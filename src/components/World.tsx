@@ -36,7 +36,7 @@ import {isChromaSubject} from '../chromaKey';
 import TransformControls from './HaloTransformControls';
 import { materialBitmapRole } from './MaterialBitmapSwap';
 import {BspRouteGizmo} from './BspSourceHandles';
-import {applyBspVertexEdits,bspVertexPoint,moveBspVertices,pickedBspVertices} from '../bspSurfaceEdit';
+import {applyBspVertexEdits,bspVertexPoint,groupBspSelection,moveBspVertices,pickedBspVertices,selectBspSurface} from '../bspSurfaceEdit';
 import useEndToFloor from '../useEndToFloor';
 import type {DropBody} from '../useEndToFloor';
 import {draggedAsset} from '../assetDragRegistry';
@@ -68,7 +68,7 @@ import type { MapInspection, MeshData, Project, SceneObject, Vec3,ShaderPreview,
 import { extraTextureKey } from '../haloMaterial';
 import {nativeBumpedReflection} from '../nativeShaderTextures';
 import {nativeEdgePick,donorPoint} from '../seamEdges';
-import type {NativeSurfacePick} from '../nativeSurfacePick';
+import {nativeSurfacePicks,type NativeSurfacePick,type NativeSurfaceSelection} from '../nativeSurfacePick';
 import {configureSourceTexture} from '../sourceTexture';
 import {readOwnedBitmapMipmaps} from '../ownedBitmapMipmaps';
 import {playerStartCamera} from '../sourceCamera';
@@ -382,7 +382,7 @@ function Scene({
   onSceneDragStart,onSceneDragEnd,
   onSnapError,
   cinematic=false,cameraLocked=false,externalCameraAuthority=false,greenScreen=false,
-  ownedModels,assembly,assemblyPlan,joinedPreview,additionalBounds,focusBounds,pickTarget,surfacePick,surfaceMode,onMoveSurface,sourceScope,transformLocked=false,
+  ownedModels,assembly,assemblyPlan,joinedPreview,additionalBounds,focusBounds,pickTarget,surfacePicks,surfaceMode,bspMovePoints,surfaceMoveKey,onMoveSurface,sourceScope,transformLocked=false,
   routePoints,onRoutePoint,routeKey,routeGradeLimit,routeFixedEnds,routeFailure,routePointSelection=0,onSelectRoutePoint,
 }: {
   project: Project;
@@ -392,7 +392,7 @@ function Scene({
   setSelected: (s: string | null, shaderId?: number) => void;
   onTransform: (o: SceneObject,duplicate?:boolean,sourceScope?:string) => void;
   onOpenTag?: (tagId: number) => void;
-  onPickSurface?: (pick:NativeSurfacePick)=>void;
+  onPickSurface?: (pick:NativeSurfacePick,additive:boolean)=>void;
   shaderTextures: Record<number, THREE.Texture>;
   lightmapTextures: Record<string, THREE.Texture>;
   mode: 'translate' | 'rotate' | 'scale';
@@ -419,7 +419,7 @@ function Scene({
   joinedPreview?:import('../bspAssembly').AssemblyReport['viewport'];
   additionalBounds:{min:Vec3;max:Vec3}|null;
   focusBounds?:THREE.Box3|null;
-  pickTarget?:'base'|'donor'|null;surfacePick?:NativeSurfacePick|null;surfaceMode?:'face'|'edge'|'vertex';onMoveSurface?:(delta:Vec3)=>void;sourceScope?:string;transformLocked?:boolean;
+  pickTarget?:'base'|'donor'|null;surfacePicks:NativeSurfacePick[];surfaceMode:'face'|'edge'|'vertex';bspMovePoints:Vec3[];surfaceMoveKey:string;onMoveSurface?:(delta:Vec3)=>void;sourceScope?:string;transformLocked?:boolean;
 }) {
   const group = useRef<THREE.Group>(null);
   const sourceDragScope=useRef<string|undefined>(undefined);
@@ -531,7 +531,7 @@ function Scene({
           shaderTextures={viewMode === 'render' || viewMode === 'materials' ? shaderTextures : EMPTY_SHADER_TEXTURES}
           lightmapTextures={viewMode === 'render' || viewMode === 'materials' ? lightmapTextures : EMPTY_LIGHTMAP_TEXTURES}
           onShaderClick={onOpenTag}
-          onSurfaceClick={!cinematic&&inspection&&previewMesh&&onPickSurface&&pickTarget!=='donor'?(triangle,point)=>{const pick=nativeEdgePick(previewMesh,inspection.sha256,triangle,point);if(pick)onPickSurface(pick);}:undefined}
+          onSurfaceClick={!cinematic&&inspection&&previewMesh&&onPickSurface&&pickTarget!=='donor'?(triangle,point,additive)=>{const pick=nativeEdgePick(previewMesh,inspection.sha256,triangle,point);if(pick)onPickSurface(pick,additive);}:undefined}
         />
         </group>
       ) : null}
@@ -542,7 +542,7 @@ function Scene({
           ? resolveBspMesh(source.inspection, 'collision', plan.donorBspIndex)
           : assembly.terrain;
         return <group name="gs-assembly-donor" userData={{assetSurface:true}} position={plan.translation} rotation={[0,0,plan.yawDegrees*Math.PI/180]}>
-          {(!joinedPreview||joinedPreview.retainsDonor)&&terrain&&<Mesh greenScreen={greenScreen} data={terrain} wireframe={viewMode==='wireframe'} flatShading={viewMode==='solid'} materialLens={viewMode==='materials'} shaderTextures={viewMode==='render'||viewMode==='materials'?view?.shaderTextures:EMPTY_SHADER_TEXTURES} lightmapTextures={viewMode==='render'||viewMode==='materials'?view?.lightmapTextures:EMPTY_LIGHTMAP_TEXTURES} shaderMetadata={view?.shaderMetadata} extraTextures={view?.extraTextures} onSurfaceClick={!cinematic&&onPickSurface&&pickTarget==='donor'?(triangle,point)=>{const pick=nativeEdgePick(terrain,source.inspection!.sha256,triangle,donorPoint(point,plan,true));if(pick)onPickSurface(pick);}:undefined}/>}
+          {(!joinedPreview||joinedPreview.retainsDonor)&&terrain&&<Mesh greenScreen={greenScreen} data={terrain} wireframe={viewMode==='wireframe'} flatShading={viewMode==='solid'} materialLens={viewMode==='materials'} shaderTextures={viewMode==='render'||viewMode==='materials'?view?.shaderTextures:EMPTY_SHADER_TEXTURES} lightmapTextures={viewMode==='render'||viewMode==='materials'?view?.lightmapTextures:EMPTY_LIGHTMAP_TEXTURES} shaderMetadata={view?.shaderMetadata} extraTextures={view?.extraTextures} onSurfaceClick={!cinematic&&onPickSurface&&pickTarget==='donor'?(triangle,point)=>{const pick=nativeEdgePick(terrain,source.inspection!.sha256,triangle,donorPoint(point,plan,true));if(pick)onPickSurface(pick,false);}:undefined}/>}
           {(!joinedPreview||joinedPreview.retainsDonor)&&!greenScreen&&viewMode==='render'&&source.inspection?.decals?.length&&<MapDecals mesh={assembly.terrain} decals={source.inspection.decals} textures={view?.extraTextures??{}} lightmaps={view?.lightmapTextures??{}}/>}
           {assembly.scenery.map(object=>{const model=ownedModels[forgeModelKey({...identity,tagId:object.tagId!})];return <group key={object.id} position={object.position} rotation={[object.rotation[2],object.rotation[1],object.rotation[0],'ZYX']} scale={object.scale}><ObjectVisual greenScreen={greenScreen} object={object} asset={model?.mesh??source.inspection?.modelMeshes?.[object.tagId!]} selected={false} size={markerSize} wireframe={viewMode==='wireframe'} shaderTextures={viewMode==='render'?model?.shaderTextures:EMPTY_SHADER_TEXTURES} shaderMetadata={model?.shaderMetadata} extraTextures={model?.extraTextures}/></group>;})}
         </group>;
@@ -576,36 +576,30 @@ function Scene({
             : [])}
         </>;
       })()}
-      {surfacePick?.edge && (() => {
+      {surfacePicks.map((pick, index) => {
         const plan = project.bspAssembly;
-        const donor = plan?.donorSource.sha256 === surfacePick.sourceHash;
-        const transformPoint = (point:Vec3) => donor && plan ? donorPoint(point,plan) : point;
-        const face = surfacePick.faceVertices;
+        const donor = plan?.donorSource.sha256 === pick.sourceHash;
         const part = pickTarget ? 'edge' : surfaceMode;
-        const ids = !donor && viewMode !== 'collision' && previewMesh && part ? pickedBspVertices(surfacePick,part) : [];
-        if (ids.length && previewMesh) {
-          const selected = ids.map(id => bspVertexPoint(previewMesh,id));
-          const pivot = [0,1,2].map(axis => selected.reduce((sum,point)=>sum+point[axis],0)/selected.length) as Vec3;
-          return <>
-            {selected.length > 1 && <Line points={part === 'face' ? [...selected,selected[0]] : selected}
-              color="#ffe280" lineWidth={4} depthTest={false} renderOrder={1000} raycast={()=>null}/>}
-            {onMoveSurface ? <BspRouteGizmo key={surfacePick.sourceHash+':'+surfacePick.bspIndex+':'+ids.join(',')}
-              points={[pivot]} selected={0} onSelect={()=>{}} snap={snap} enabled={!fly&&!cameraLocked&&!externalCameraAuthority}
-              onDrag={moving=>moving ? onSceneDragStart?.() : onSceneDragEnd?.()}
-              onChange={(_,point)=>onMoveSurface(point.map((axis,i)=>axis-pivot[i]) as Vec3)}/>
-              : selected.length === 1 && <mesh position={pivot} renderOrder={1000} raycast={()=>{}}><sphereGeometry args={[.11,10,8]} /><meshBasicMaterial color="#ffe280" depthTest={false} depthWrite={false}/></mesh>}
-          </>;
-        }
-        if (part === 'vertex' && face) {
-          const distance = (point:Vec3) => point.reduce((sum, value, axis) => sum + (value - surfacePick.point[axis]) ** 2, 0);
-          const vertex = face.reduce((closest, point) => distance(point) < distance(closest) ? point : closest);
-          return <mesh position={transformPoint(vertex)} renderOrder={1000} raycast={() => {}}>
-            <sphereGeometry args={[.11, 10, 8]} />
-            <meshBasicMaterial color="#ffe280" depthTest={false} depthWrite={false} />
-          </mesh>;
-        }
-        const points = part === 'face' && face ? [...face, face[0]] : surfacePick.edge.vertices;
-        return <Line points={points.map(transformPoint)} color="#ffe280" lineWidth={4} depthTest={false} renderOrder={1000}/>;
+        const ids = !donor && viewMode !== 'collision' && previewMesh && part ? pickedBspVertices(pick,part) : [];
+        const transform = (point:Vec3) => donor && plan ? donorPoint(point,plan) : point;
+        const selected = ids.length && previewMesh ? ids.map(id => bspVertexPoint(previewMesh,id))
+          : part === 'face' ? pick.faceVertices
+          : part === 'vertex' && pick.faceVertices ? pickedBspVertices(pick,'vertex').map(id => pick.faceVertices![pick.vertexIds!.indexOf(id)])
+          : pick.edge?.vertices.map(transform);
+        if (!selected?.length) return null;
+        const key = [pick.sourceHash, pick.bspIndex, pick.triangle, index].join(':');
+        if (selected.length === 1) return <mesh key={key} position={selected[0]} renderOrder={1000} raycast={()=>{}}>
+          <sphereGeometry args={[.11,10,8]} /><meshBasicMaterial color="#ffe280" depthTest={false} depthWrite={false}/>
+        </mesh>;
+        return <Line key={key} points={part === 'face' ? [...selected,selected[0]] : selected}
+          color="#ffe280" lineWidth={4} depthTest={false} renderOrder={1000} raycast={()=>null}/>;
+      })}
+      {onMoveSurface && bspMovePoints.length > 0 && (() => {
+        const pivot = [0,1,2].map(axis => bspMovePoints.reduce((sum,point)=>sum+point[axis],0)/bspMovePoints.length) as Vec3;
+        return <BspRouteGizmo key={surfaceMoveKey} points={[pivot]} selected={0} onSelect={()=>{}} snap={snap}
+          enabled={!fly&&!cameraLocked&&!externalCameraAuthority}
+          onDrag={moving=>moving ? onSceneDragStart?.() : onSceneDragEnd?.()}
+          onChange={(_,point)=>onMoveSurface(point.map((axis,i)=>axis-pivot[i]) as Vec3)}/>;
       })()}
       {all
         .filter((o) => o.id !== selected&&!(playerView&&o.id===cameraStartId&&o.kind==='Player spawn'))
@@ -747,7 +741,7 @@ export default function World({
   library?: ViewportLibraryControls;
 }) {
   const [localSelected,setLocalSelected]=useMapState<string|null>(project.id,'world.selection',null);
-  const [surfacePick,setSurfacePick]=useMapState<NativeSurfacePick|null>(project.id,'world.surface-selection',()=>null);
+  const [surfaceSelection,setSurfaceSelection]=useMapState<NativeSurfaceSelection>(project.id,'world.surface-selection',()=>null);
   const [surfaceMode, setSurfaceMode]=useMapState<'face'|'edge'|'vertex'>(project.id,'world.surface-mode','edge');
   const [pickTarget,setPickTarget]=useMapState<'base'|'donor'|null>(project.id,'bsp.edgeTarget',null);
   const [pickingLanding, setPickingLanding] = useMapState<'connector'|'ridge'|null>(project.id, 'bsp.pickingLanding', null);
@@ -794,7 +788,7 @@ export default function World({
   const [nativeCamera,setNativeCamera]=useMapState<NativeCameraView|null>(project.id,NATIVE_CAMERA_VIEW,()=>null);
   const [nativeAiStart,setNativeAiStart]=useMapState<NativeAiStartView|null>(project.id,NATIVE_AI_START_VIEW,()=>null);
   const [nativeCommand,setNativeCommand]=useMapState<NativeCommandDraft|null>(project.id,NATIVE_COMMAND_VIEW,()=>null);
-  const setSelected=(id:string|null, shaderId?:number)=>{if(id)setNativeCommand(v=>v?.active?{...v,active:false}:v);if(id!==null&&nativeDevice?.active&&id!==deviceObjectId(nativeDevice.original))setNativeDevice({...nativeDevice,active:false});if(id)setNativeVolume(v=>v?.active?{...v,active:false}:v);if(id)setNativeAiStart(value=>value?.active?{...value,active:false}:value);setSurfacePick(null);setLocalSelected(id);if(id){setZoneSelection(null);const object=project.scene.find(o=>o.id===id);if(!cinematic&&selectedId===undefined){if(object?.sourceModel)openObjectTag(object.sourceModel.tagId,object.sourceModel.projectId,shaderId);else if(object?.tagId!=null)openObjectTag(object.tagId,project.id,shaderId);else revealPanel('inspector');}}onSelectObject?.(id);};
+  const setSelected=(id:string|null, shaderId?:number)=>{if(id)setNativeCommand(v=>v?.active?{...v,active:false}:v);if(id!==null&&nativeDevice?.active&&id!==deviceObjectId(nativeDevice.original))setNativeDevice({...nativeDevice,active:false});if(id)setNativeVolume(v=>v?.active?{...v,active:false}:v);if(id)setNativeAiStart(value=>value?.active?{...value,active:false}:value);setSurfaceSelection(null);setLocalSelected(id);if(id){setZoneSelection(null);const object=project.scene.find(o=>o.id===id);if(!cinematic&&selectedId===undefined){if(object?.sourceModel)openObjectTag(object.sourceModel.tagId,object.sourceModel.projectId,shaderId);else if(object?.tagId!=null)openObjectTag(object.tagId,project.id,shaderId);else revealPanel('inspector');}}onSelectObject?.(id);};
   const tagDocument=library?.documents.find(document=>document.id===tagSource);
   const tagContext=tagSource===project.id?{project,inspection}:tagDocument?.history.current?{project:tagDocument.history.current,inspection:tagDocument.inspection}:null;
   const librarySources = useAssetLibrarySources(library?.documents ?? []);
@@ -1581,16 +1575,22 @@ export default function World({
     try { return applyBspVertexEdits(sourceMesh,bspDraft.vertices); }
     catch { return sourceMesh; }
   }, [sourceMesh,bspDraft,inspection?.sha256,viewMode]);
+  const surfacePicks = nativeSurfacePicks(surfaceSelection).filter(pick => pickTarget ||
+    (pick.sourceHash === inspection?.sha256 && (bsp < 0 || pick.bspIndex === bsp)));
+  const surfacePick = surfacePicks.at(-1);
   const canMoveBspSurface = !cinematic && !pickTarget && !assemblyDonor.preview && viewMode !== 'collision' &&
-    !!inspection?.renderMesh && !!surfacePick?.vertexIds && surfacePick.sourceHash === inspection.sha256 &&
-    project.source?.sha256 === inspection.sha256 && (bsp < 0 || surfacePick.bspIndex === bsp);
+    !!sourceMesh && !!inspection?.renderMesh && project.source?.sha256 === inspection.sha256 && surfacePicks.length > 0;
+  const groups = canMoveBspSurface && sourceMesh ? groupBspSelection(surfacePicks,surfaceMode,sourceMesh) : [];
+  const bspMovePoints = previewMesh ? groups.flatMap(group => group.ids.map(id=>bspVertexPoint(previewMesh,id))) : [];
+  const surfaceMoveKey = JSON.stringify([surfaceMode,groups]);
   function moveSurface(delta: Vec3) {
-    if (!canMoveBspSurface || !surfacePick || !inspection?.renderMesh) return;
+    if (!canMoveBspSurface || !inspection?.renderMesh) return;
+    const mesh = inspection.renderMesh;
     try {
-      const vertices=moveBspVertices(bspDraft?.vertices ?? [], inspection.renderMesh, surfacePick.bspIndex,
-        pickedBspVertices(surfacePick,surfaceMode),delta);
-      applyBspVertexEdits(inspection.renderMesh,vertices);
-      edit({...project,bspSurfaceDraft:vertices.length ? {sourceSha256:inspection.sha256,vertices} : null},'Move BSP '+surfaceMode);
+      const vertices=groups.reduce((edits, group) => moveBspVertices(edits,mesh,group.bspIndex,group.ids,delta),bspDraft?.vertices ?? []);
+      applyBspVertexEdits(mesh,vertices);
+      edit({...project,bspSurfaceDraft:vertices.length ? {sourceSha256:inspection.sha256,vertices} : null},
+        surfacePicks.length === 1 ? 'Move BSP '+surfaceMode : 'Move BSP selection');
     } catch (reason) { notify(String(reason)); }
   }
   const materials = useMemo(() => shaderLegend(previewMesh), [previewMesh]);
@@ -1960,7 +1960,11 @@ export default function World({
           <select
             aria-label="Viewport display mode"
             value={viewMode}
-            onChange={(e) => setViewMode(e.target.value as typeof viewMode)}
+            onChange={(e) => {
+              const next=e.target.value as ViewMode;
+              if ((viewMode === 'collision') !== (next === 'collision')) setSurfaceSelection(null);
+              setViewMode(next);
+            }}
           >
             <option value="render" disabled={!renderAvailable}>
               BSP render · optional local textures
@@ -1999,7 +2003,7 @@ export default function World({
                 dpr={rendererQuality.dpr}
                 gl={{ antialias: rendererQuality.antialias, alpha: false, preserveDrawingBuffer: true }}
                 onPointerMissed={(event) => {
-                  if (event.button === 0 && event.type === 'click') {setSelected(null);setZoneSelection(null);}
+                  if (event.button === 0 && event.type === 'click' && !event.ctrlKey) {setSelected(null);setZoneSelection(null);}
                 }}
               >
                 <ViewportActivity continuous={cinematic||xrActive} />
@@ -2037,13 +2041,17 @@ export default function World({
                     cinematic,greenScreen,
                     cameraLocked:cameraLocked||xrActive,
                     externalCameraAuthority:externalCameraAuthority||xrActive,
-                    routePoints,routeFailure,routeGradeLimit,routeFixedEnds:!!currentRouteDraft?.rebuildNativeConnector&&routeKey==='primary',routePointSelection,onSelectRoutePoint:setRoutePointSelection,onRoutePoint:changeRoutePoint,routeKey:project.id+':'+(moveDonorHandle?'donor':routeKey),ownedModels,assembly,assemblyPlan,joinedPreview:pickTarget||!assembly?undefined:assemblyDonor.preview,additionalBounds:donorBounds,focusBounds:diagnosticBounds ?? switchPose?.bounds,pickTarget,surfacePick,surfaceMode,onMoveSurface:canMoveBspSurface ? moveSurface : undefined,
+                    routePoints,routeFailure,routeGradeLimit,routeFixedEnds:!!currentRouteDraft?.rebuildNativeConnector&&routeKey==='primary',routePointSelection,onSelectRoutePoint:setRoutePointSelection,onRoutePoint:changeRoutePoint,routeKey:project.id+':'+(moveDonorHandle?'donor':routeKey),ownedModels,assembly,assemblyPlan,joinedPreview:pickTarget||!assembly?undefined:assemblyDonor.preview,additionalBounds:donorBounds,focusBounds:diagnosticBounds ?? switchPose?.bounds,pickTarget,surfacePicks,surfaceMode,bspMovePoints,surfaceMoveKey,onMoveSurface:canMoveBspSurface ? moveSurface : undefined,
                   }}
                   inspection={inspection}
                   onSnapError={notify}
                   onTransform={update}
                   onOpenTag={cinematic ? onOpenTag : openObjectTag}
-                  onPickSurface={pick=>{setSelected(null);setSurfacePick(pick);}}
+                  onPickSurface={(pick,additive)=>{
+                    const next=selectBspSurface(surfacePicks,pick,surfaceMode,additive&&!pickTarget,sourceMesh);
+                    setSelected(null);
+                    setSurfaceSelection(next);
+                  }}
                   shaderTextures={renderedShaderTextures}
                   lightmapTextures={lightmapTextures}
                 />
@@ -2130,18 +2138,23 @@ export default function World({
           </div>}
           {pickTarget&&<div className="viewport-object-actions" role="status">Click {pickingLanding==='ridge'?'a walkable canyon-top floor':pickingLanding?'the landing floor':'an edge'} on {pickTarget==='base'?'this region':'the donor region'}. <button onClick={()=>{setPickTarget(null);setPickingLanding(null);}}>{pickingLanding==='ridge'?'Cancel ridge selection':pickingLanding?'Cancel landing selection':'Cancel edge selection'}</button></div>}
           {!pickTarget&&!cinematic&&!chosen&&surfacePick&&inspection&&surfacePick.sourceHash===inspection.sha256&&<div className="viewport-object-actions" data-native-surface={surfacePick.bspIndex} data-source-hash={surfacePick.sourceHash}
-            data-move-pivot={canMoveBspSurface && previewMesh ? JSON.stringify(pickedBspVertices(surfacePick,surfaceMode).map(id=>bspVertexPoint(previewMesh,id))) : undefined}>
-            <strong title={canMoveBspSurface ? "Drag an axis to edit the BSP draft" : "This view inspects source geometry"}>BSP {surfacePick.bspIndex+1} · {canMoveBspSurface ? "move geometry" : "inspect"}</strong>
+            data-move-pivot={bspMovePoints.length ? JSON.stringify(bspMovePoints) : undefined}>
+            <strong title="Ctrl-click to add or remove a selection. Drag an axis to move the selection.">{surfacePicks.length > 1
+              ? surfacePicks.length + (surfaceMode === 'vertex' ? ' vertices' : surfaceMode + 's')
+              : <>BSP {surfacePick.bspIndex+1} · {canMoveBspSurface ? "move geometry" : "inspect"}</>}</strong>
             {surfacePick.faceVertices && <div role="group" aria-label="Compiled BSP selection">
               {(['face','edge','vertex'] as const).map(mode =>
-                <button key={mode} type="button" aria-pressed={surfaceMode === mode} onClick={() => setSurfaceMode(mode)}>
+                <button key={mode} type="button" aria-pressed={surfaceMode === mode} onClick={() => {
+                  if (mode !== surfaceMode && surfacePicks.length > 1) setSurfaceSelection([surfacePick]);
+                  setSurfaceMode(mode);
+                }}>
                   {mode==='face'?'Face':mode==='edge'?'Edge':'Vertex'}
                 </button>)}
             </div>}
             <button onClick={()=>openObjectTag(surfacePick.shaderTagId)}>Surface shader</button>
             {!!bspDraft?.vertices.length && <button type="button" title="Export the edited render geometry as OBJ" onClick={()=>exportInspectedMesh(previewMesh,`${inspection.header.name}_bsp_draft`)}>Export geometry</button>}
             <button onClick={()=>{writeMapSession(project.id,'bsp.open',true);revealPanel('construction');}}>Connect / tunnel</button>
-            <button onClick={()=>setSurfacePick(null)}>Deselect surface</button>
+            <button onClick={()=>setSurfaceSelection(null)}>{surfacePicks.length > 1 ? 'Deselect all' : 'Deselect surface'}</button>
           </div>}
           {assetDrag.dragging && (
             <div className="viewport-asset-drop-hint">Drop to place at the surface · Esc cancels</div>
@@ -2185,7 +2198,7 @@ export default function World({
               className="bsp-control"
               aria-label="Visible BSP"
               value={bsp}
-              onChange={(e) => setBsp(Number(e.target.value))}
+              onChange={(e) => {setSurfaceSelection(null);setBsp(Number(e.target.value));}}
             >
               {inspection.mesh.parts.map((p, i) => (
                 <option key={i} value={i}>

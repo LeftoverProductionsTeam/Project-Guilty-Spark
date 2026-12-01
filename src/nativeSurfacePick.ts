@@ -10,6 +10,12 @@ export interface NativeSurfacePick {
   edgeIds?: [number,number];
   edge?:{vertices:[Vec3,Vec3];point:Vec3};
 }
+export type NativeSurfaceSelection = NativeSurfacePick[] | NativeSurfacePick | null;
+
+export function nativeSurfacePicks(selection: NativeSurfaceSelection): NativeSurfacePick[] {
+  return Array.isArray(selection) ? selection : selection ? [selection] : [];
+}
+
 /** Select only an attributed triangle of the displayed native BSP. Rebased
  * material spans retain their original BSP identity; selection grants no
  * writable compiled-map bytes or claim of recovered brush source. */

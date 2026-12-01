@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { call, native } from '../api';
 import { useMapState } from '../mapSession';
 import {donorPoint, selectedSeamEdge} from '../seamEdges';
-import type {NativeSurfacePick} from '../nativeSurfacePick';
+import {nativeSurfacePicks,type NativeSurfaceSelection} from '../nativeSurfacePick';
 import type { LibraryEntry, MapInspection, OpenProject, Project, RuntimeRegistration, Vec3 } from '../types';
 import { reviewedMcc13Target, runtimeProfileLabel } from '../runtimeWorkbench';
 import BitmapPreview from './BitmapPreview';
@@ -258,7 +258,8 @@ export default function BspAssembly({
   const [viewedBsp, setViewedBsp] = useMapState(project.id, 'world.bsp', 0);
   const sourceShaders=inspection&&project.source&&inspection.sha256===project.source.sha256?inspection.tags.filter(tag=>tag.class==='senv'):[];
   const sourceMetal=sourceShaders.find(tag=>/metal.*plate.*floor/i.test(tag.path))??sourceShaders.find(tag=>/metal.*flat/i.test(tag.path));
-  const [pickedSurface,setPickedSurface]=useMapState<NativeSurfacePick|null>(project.id,'world.surface-selection',()=>null);
+  const [surfaceSelection,setPickedSurface]=useMapState<NativeSurfaceSelection>(project.id,'world.surface-selection',()=>null);
+  const pickedSurface=nativeSurfacePicks(surfaceSelection).at(-1) ?? null;
   const [sealText, setSealText] = useMapState(project.id, 'bsp.nativeSealVertices', '');
   const [sealLift, setSealLift] = useMapState(project.id, 'bsp.nativeSealLift', 0);
   const [nativeBspIndex, setNativeBspIndex] = useMapState(project.id, 'bsp.nativePartitionPreview', 0);

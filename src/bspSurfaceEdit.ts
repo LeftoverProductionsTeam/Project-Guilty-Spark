@@ -25,6 +25,31 @@ export function bspVertexPoint(mesh: MeshData, id: number): Vec3 {
 
 const key = (bsp: number, point: Vec3) => bsp + ':' + point.join(',');
 
+export function selectBspSurface(picks: readonly NativeSurfacePick[], pick: NativeSurfacePick,
+  part: BspSurfacePart, additive: boolean, source: MeshData | null): NativeSurfacePick[] {
+  if (!additive) return [pick];
+  const identity = (entry: NativeSurfacePick) => {
+    if (part === 'face' || !source) return String(entry.triangle);
+    return pickedBspVertices(entry, part).map(id => bspVertexPoint(source, id).join(',')).sort().join(';');
+  };
+  const candidates = picks.filter(entry => entry.sourceHash === pick.sourceHash);
+  const selected = identity(pick);
+  const index = candidates.findIndex(entry => entry.bspIndex === pick.bspIndex && identity(entry) === selected);
+  if (index < 0) return [...candidates, pick];
+  return candidates.filter((_, i) => i !== index);
+}
+
+// Same-position vertices in one BSP move together even when a UV seam duplicates their IDs.
+export function groupBspSelection(picks: readonly NativeSurfacePick[], part: BspSurfacePart, source: MeshData) {
+  const groups = new Map<number, Map<string, number>>();
+  for (const pick of picks) {
+    const vertices = groups.get(pick.bspIndex) ?? new Map<string, number>();
+    for (const id of pickedBspVertices(pick, part)) vertices.set(bspVertexPoint(source, id).join(','), id);
+    groups.set(pick.bspIndex, vertices);
+  }
+  return [...groups].map(([bspIndex, vertices]) => ({bspIndex, ids: [...vertices.values()]}));
+}
+
 export function moveBspVertices(edits: BspVertexEdit[], source: MeshData, bspIndex: number, ids: number[], delta: Vec3) {
   const next = new Map(edits.map(edit => [key(edit.bspIndex, edit.original), edit]));
   const points = new Map(ids.map(id => {

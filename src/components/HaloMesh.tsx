@@ -36,7 +36,7 @@ export default function HaloMesh({
   shaderTextures?: Record<number, THREE.Texture>;
   lightmapTextures?: Record<string, THREE.Texture>;
   onShaderClick?: (tagId: number) => void;
-  onSurfaceClick?: (triangle:number,point:[number,number,number])=>void;
+  onSurfaceClick?: (triangle:number,point:[number,number,number],additive:boolean)=>void;
   shaderMetadata?: Record<number, ShaderPreview>;
   extraTextures?: Record<string, THREE.Texture>;
   sky?: boolean;
@@ -146,7 +146,7 @@ export default function HaloMesh({
       }
       raycast={sky ? () => null : undefined}
       onClick={(event) => {
-        if(onSurfaceClick&&!materialLens&&event.faceIndex!=null&&event.button===0&&event.delta<=5){event.stopPropagation();onSurfaceClick(event.faceIndex,event.point.toArray());return;}
+        if(onSurfaceClick&&!materialLens&&event.faceIndex!=null&&event.button===0&&event.delta<=5){event.stopPropagation();onSurfaceClick(event.faceIndex,event.point.toArray(),event.ctrlKey);return;}
         if (
           !onShaderClick ||
           (!materialLens && !sourceObject) ||
