@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { defaultTagContext, inspectTagContexts } from './tagContexts';
+import { collisionMaterialOwner, defaultTagContext, inspectTagContexts } from './tagContexts';
 import type { MapInspection, Project, Tag } from './types';
 
 const tag = (id:number, className:string):Tag => ({id,index:id,class:className,path:`test/${id}`,dataOffset:id,external:false,fields:[],references:[]});
@@ -29,4 +29,17 @@ test('staged reference edits select the new valid material without changing the 
   expect(inspectTagContexts(f.project,f.inspection,f.object).materials).toEqual([replacement]);
   expect(JSON.stringify(f.inspection)).toBe(original);
   expect(defaultTagContext(f.sound)).toBe('Sound');expect(defaultTagContext(f.bitmap)).toBe('Materials');
+});
+
+test('collision materials resolve a verified render owner and ignore a same-name unrelated object',()=>{
+  const f=fixture(),collision=tag(10,'coll'),sameName=tag(11,'vehi');
+  sameName.path=collision.path;
+  sameName.references=[{label:'Model',class:'mod2',targetId:f.model.id,offset:40}];
+  f.inspection.tags.push(collision,sameName);
+  expect(collisionMaterialOwner(f.project,f.inspection,collision)).toBeUndefined();
+  f.object.references.push({label:'Collision model',class:'coll',targetId:collision.id,offset:112});
+  const owner=collisionMaterialOwner(f.project,f.inspection,collision);
+  expect(owner).toBe(f.object);
+  expect(inspectTagContexts(f.project,f.inspection,owner!).materials).toEqual([f.shader]);
+  expect(collisionMaterialOwner({...f.project,source:{...f.project.source!,sha256:'b'.repeat(64)}},f.inspection,collision)).toBeUndefined();
 });

@@ -34,7 +34,7 @@ import SmartEditPanel from './SmartEditPanel';
 import TagRenamePanel from './TagRenamePanel';
 import { renamedTagPath } from '../tagRenames';
 import { WorkspacePanel, useWorkspaceFileActions } from './WorkspacePanels';
-import { defaultTagContext, inspectTagContexts, isTagContext, TAG_CONTEXTS } from '../tagContexts';
+import { collisionMaterialOwner, defaultTagContext, inspectTagContexts, isTagContext, TAG_CONTEXTS } from '../tagContexts';
 import type { TagContext } from '../tagContexts';
 import LogicEvents from './LogicEvents';
 import '../tagWorkspace.css';
@@ -167,17 +167,30 @@ export default function Tags({
   const openedContext = (value:TagContext) => context===value||!!openedContexts[`${contextKey}:${value}`];
   const related = useMemo(() => selectedTag && inspection ? inspectTagContexts(project,inspection,selectedTag) : null,
     [inspection,selectedTag,project.source?.sha256,project.tagEdits]);
+  const appearanceOwner = useMemo(() => selectedTag && inspection ? collisionMaterialOwner(project,inspection,selectedTag) : undefined,
+    [inspection,selectedTag,project.source?.sha256,project.tagEdits]);
+  const appearanceTag = appearanceOwner ?? selectedTag;
+  const materialRelated = useMemo(() => appearanceOwner && inspection ? inspectTagContexts(project,inspection,appearanceOwner) : related,
+    [appearanceOwner,inspection,related,project.source?.sha256,project.tagEdits]);
   const relatedTag = (kind:string, options:Tag[]) => options.find(tag=>tag.id===relatedSelection[`${contextKey}:${kind}`])??options[0];
   const captureMaterials=useCallback((ids:number[])=>setPreviewMaterials({key:contextKey,ids}),[contextKey]);
   const previewShaderIds=previewMaterials?.key===contextKey?previewMaterials.ids:[];
-  const materials=useMemo(()=>[...(related?.materials??[])].sort((a,b)=>Number(previewShaderIds.includes(b.id))-Number(previewShaderIds.includes(a.id))),[related,previewMaterials,contextKey]);
+  const modelRanges = appearanceTag ? inspection?.modelMeshes?.[appearanceTag.id]?.materialRanges : undefined;
+  const materials = useMemo(() => {
+    const used = new Set([...previewShaderIds, ...(modelRanges ?? []).map(range => range.shaderTagId)]);
+    const choices = new Map<number, Tag>();
+    for (const tag of tags) if (used.has(tag.id) && (tag.shaderPreview || materialBitmapField(tag))) choices.set(tag.id,tag);
+    if (selectedTag && (selectedTag.shaderPreview || materialBitmapField(selectedTag))) choices.set(selectedTag.id,selectedTag);
+    for (const tag of materialRelated?.materials ?? []) choices.set(tag.id,tag);
+    return [...choices.values()];
+  }, [materialRelated, previewMaterials, contextKey, modelRanges, selectedTag, tags]);
   const material = relatedTag('material',materials);
   const materialField = materialBitmapField(material);
   const ownBitmapField = materialBitmapField(selectedTag);
   const bitmaps=useMemo(()=>material?material.references.flatMap(reference=>{
     const target=reference.class==='bitm'?tags.find(tag=>tag.id===effectiveReferenceId(project,material,reference)&&tag.class==='bitm'):undefined;
     return target?[target]:[];
-  }).filter((tag,index,values)=>values.findIndex(value=>value.id===tag.id)===index):related?.bitmaps??[],[material,related,inspection,project.tagEdits]);
+  }).filter((tag,index,values)=>values.findIndex(value=>value.id===tag.id)===index):materialRelated?.bitmaps??[],[material,materialRelated,inspection,project.tagEdits]);
   const [bitmapQuery,setBitmapQuery]=useState('');
   const [liveBitmap,setLiveBitmap]=useState<{context:string;shader:number;bitmap:number}|null>(null);
   const replacementBitmaps=useMemo(()=>tags.filter(t=>t.class==='bitm'&&t.path.toLowerCase().includes(bitmapQuery.trim().toLowerCase())).slice(0,100),[tags,bitmapQuery]);
@@ -192,12 +205,13 @@ export default function Tags({
     if(new URLSearchParams(location.search).get('panel')==='object-tags'&&selectedTag)
       writeMapSession(project.id,'viewport.tags.selected',selectedTag.id);
   },[project.id,selectedTag?.id,focusTagId]);
+  const previewTag = context === 'Materials' ? appearanceTag : selectedTag;
   const selectedModel = useMemo(
     () =>
-      selectedTag && ['mod2','mode'].includes(selectedTag.class) && project.source
-        ? { tagId: selectedTag.id, sourceProjectId: project.id, sourceSha256: project.source.sha256 }
-        : catalogAssets({ project, inspection }).find((asset) => asset.tagId === selectedTag?.id),
-    [project.id, project.source?.sha256, inspection, selectedTag?.id],
+      previewTag && ['mod2','mode'].includes(previewTag.class) && project.source
+        ? { tagId: previewTag.id, sourceProjectId: project.id, sourceSha256: project.source.sha256 }
+        : catalogAssets({ project, inspection }).find((asset) => asset.tagId === previewTag?.id),
+    [project.id, project.source?.sha256, inspection, previewTag?.id],
   );
   const bitmapSource = useMemo(() => ({id:project.id,source:project.source}), [project.id,project.source]);
   const temporaryShader = material && !materialField && liveBitmap?.context === contextKey && liveBitmap.shader === material.id ? liveBitmap.shader : undefined;
@@ -292,7 +306,7 @@ export default function Tags({
         </fieldset>}
         {!materialField && pick(`bitmap:${material?.id??'asset'}`,bitmaps,bitmap)}
         {!materialField&&bitmap&&openedContext('Materials')&&<BitmapPreview key={`${project.id}:${inspection?.sha256}:${bitmap.id}`} project={project} tagId={bitmap.id} cube={tags.some(tag=>tag.shaderPreview?.reflection?.bitmapTagId===bitmap.id)}/>}
-        {!material&&!bitmap&&!related.error&&<p className="subtle">No shader or bitmap is indexed for this tag. Follow Dependencies or use a compatible native tag editor.</p>}
+        {!material&&!bitmap&&!related.error&&<p className="subtle">{selectedTag.class==='coll' && !appearanceOwner ? 'No renderable object in this map references this collision model.' : 'No render material found for this tag.'}</p>}
         {related.warning&&<p className="subtle">{related.warning}</p>}
       </div>
       <div className="tag-context-panel" role="tabpanel" id="tag-panel-Animation" aria-labelledby="tag-context-Animation" hidden={context!=='Animation'}>

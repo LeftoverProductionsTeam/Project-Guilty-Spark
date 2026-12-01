@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { RotateCcw } from 'lucide-react';
 import { fieldValue, shortPath } from '../editor';
 import { readOwnedBitmapImage } from '../ownedBitmapPreview';
 import { renamedTagPath } from '../tagRenames';
@@ -19,17 +20,16 @@ export default function MaterialBitmapSwap({
   tags: Tag[];
   change: (field: TagField, value: number) => void;
 }) {
-  const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const latest = useRef(0);
   const value = fieldValue(project, shader, field);
-  const current = tags.find(tag => tag.id === value && tag.class === 'bitm');
-  const currentPath = current ? renamedTagPath(project, current) : '';
-  const bitmaps = useMemo(() => tags.filter(tag => tag.class === 'bitm'), [tags]);
-  const text = query.trim().toLowerCase();
-  const matches = bitmaps.filter(tag => tag.id !== value &&
-    (tag.path.toLowerCase().includes(text) || renamedTagPath(project, tag).toLowerCase().includes(text)));
+  const bitmaps = useMemo(() => tags.filter(tag => tag.class === 'bitm').map(tag => {
+    const path = renamedTagPath(project, tag);
+    const parts = path.split(/[\\/]/);
+    return {id:tag.id, path, label:shortPath(path) + (parts.length > 1 ? ' · ' + parts.slice(0,-1).join('/') : '')};
+  }).sort((a,b) => a.label.localeCompare(b.label)), [tags,project.tagRenames]);
+  const current = bitmaps.find(tag => tag.id === value);
   useEffect(() => {
     setLoading(false);
     setError('');
@@ -53,21 +53,18 @@ export default function MaterialBitmapSwap({
   return <section className="material-bitmap-swap" aria-label="Material bitmap">
     <div className="material-bitmap-current">
       {current && <BitmapPreview key={current.id} project={project} tagId={current.id} compact />}
-      <div className="material-bitmap-name">
-        <span>Current bitmap</span>
-        <strong title={currentPath}>{currentPath ? shortPath(currentPath) : 'Unavailable'}</strong>
-        {value !== field.value && <button type="button" className="material-bitmap-reset" onClick={() => void swap(field.value)}>Reset bitmap</button>}
+      <div className="material-bitmap-controls">
+        <label>Bitmap
+          <select value={value} title={current?.path} onChange={event => void swap(Number(event.currentTarget.value))}>
+            {!current && <option value={value} disabled>Unavailable</option>}
+            {bitmaps.map(tag => <option key={tag.id} value={tag.id}>{tag.label}</option>)}
+          </select>
+        </label>
+        <button type="button" className="field-reset" title="Reset bitmap" aria-label="Reset bitmap"
+          disabled={value === field.value} onClick={() => void swap(field.value)}>
+          <RotateCcw size={13} />
+        </button>
       </div>
-    </div>
-    <div className="material-bitmap-results">
-      <input type="search" aria-label="Find a bitmap in this map" placeholder="Search this map’s bitmaps…" value={query}
-        onChange={event => setQuery(event.currentTarget.value)} />
-      <label>Replace with <select aria-label="Replace with bitmap" value="" disabled={!matches.length}
-        onChange={event => { if (event.currentTarget.value) void swap(Number(event.currentTarget.value)); }}>
-        <option value="">{matches.length ? 'Choose a bitmap…' : 'No matching bitmaps'}</option>
-        {matches.slice(0, 100).map(tag => <option key={tag.id} value={tag.id}>{renamedTagPath(project, tag)}</option>)}
-      </select></label>
-      {matches.length > 100 && <small>{matches.length} matches. Search to narrow the list.</small>}
     </div>
     {(loading || error) && <small role="status">{loading ? 'Loading bitmap…' : error}</small>}
   </section>;
