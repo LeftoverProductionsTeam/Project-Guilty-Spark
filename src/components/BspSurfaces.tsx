@@ -4,6 +4,7 @@ import { useEffect, useMemo } from 'react';
 import {createChromaMaterial} from '../chromaKey';
 import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+import type { Vec3 } from '../types';
 import type { ForgeMesh, QuickForgeDocument } from '../forge';
 
 /** One evaluated surface renderer for geometry authoring and object placement. */
@@ -20,7 +21,7 @@ export default function BspSurfaces({
   mesh: ForgeMesh;
   doc: QuickForgeDocument;
   selection?: { brushId: string; faceId?: string } | null;
-  onSelect?: (s: { brushId: string; faceId?: string }) => void;
+  onSelect?: (s: { brushId: string; faceId?: string }, point: Vec3) => void;
   wire: boolean;
   greenScreen?:boolean;
   textures: Record<string, THREE.Texture>;
@@ -106,7 +107,7 @@ export default function BspSurfaces({
               if (e.button !== 0 || e.delta > 5) return;
               e.stopPropagation();
               const hit = surface.hits[e.faceIndex ?? -1];
-              if (hit) onSelect({ brushId: hit.brushId, faceId: hit.faceId });
+              if (hit) onSelect({ brushId: hit.brushId, faceId: hit.faceId }, e.point.toArray() as Vec3);
             }
           : undefined
       }

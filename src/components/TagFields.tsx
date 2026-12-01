@@ -1,3 +1,4 @@
+import { materialBitmapRole } from './MaterialBitmapSwap';
 import { useId, useState } from 'react';
 import { ArrowRight, ChevronDown, FileCode2, RotateCcw } from 'lucide-react';
 import { classNames, effectiveReferenceId, fieldValue, formatNumber, shortPath } from '../editor';
@@ -71,7 +72,7 @@ export default function TagFields({
     .filter(ref => ref.class === 'phys')
     .map(ref => tags.find(target => target.id === effectiveReferenceId(project,tag,ref) && target.class === 'phys'))
     .find(target => target !== undefined) : undefined;
-  const fields = tag.fields.filter(field => !isVehicleRule(field) && (!hideMaterialBitmap || field.key !== 'shader-base-bitmap'));
+  const fields = tag.fields.filter(field => !isVehicleRule(field) && (!hideMaterialBitmap || !materialBitmapRole(field.key)));
   if (compact) fields.sort((a,b) => Number(b.kind === 'reference') - Number(a.kind === 'reference'));
   return tag.fields.length ? (
     <>

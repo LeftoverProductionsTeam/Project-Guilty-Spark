@@ -153,7 +153,11 @@ configureMapViewWindow(native?getCurrentWindow().label:null);
 function requestedWorkspace():Workspace|null{const value=new URLSearchParams(location.search).get('workspace');if(value==='how-to'||value==='academy')return 'learning';return nav.some(item=>item.id===value)||value==='settings'||value==='preservation'?value as Workspace:null;}
 function returnWorkspace():Workspace|null{const value=new URLSearchParams(location.search).get('returnWorkspace');return nav.some(item=>item.id===value)?value as Workspace:null;}
 function initialLearningSection():LearningSection{const query=new URLSearchParams(location.search);if(query.get('workspace')==='academy'||query.has('lesson'))return 'academy';if(query.get('workspace')==='how-to')return 'guides';const saved=query.get('workspace')==='learning'?query.get('section')??readMapSession<string>('global','learning.section','guides'):readMapSession<string>('global','learning.section','guides');return saved==='academy'||saved==='glossary'?saved:'guides';}
-function rememberedWorkspace(project:Project,inspection?:MapInspection|null):Workspace{const fallback:Workspace=project.quickForge?'quickforge':inspection?.header.scenarioType===2?'tags':'world';const stored=readMapSession<Workspace>(project.id,'workspace',fallback);return mapWorkspaces.includes(stored)?stored:fallback;}
+function rememberedWorkspace(project: Project, inspection?: MapInspection | null): Workspace {
+  const fallback: Workspace = project.quickForge ? 'quickforge' : inspection?.header.scenarioType === 2 ? 'tags' : 'world';
+  const stored = readMapSession<Workspace>(project.id, 'workspace', fallback);
+  return stored !== 'machinima' && mapWorkspaces.includes(stored) ? stored : fallback;
+}
 export default function App() {
   const [data, setData] = useState<Bootstrap>(browserBootstrap);
   const [ready, setReady] = useState(!native);
@@ -283,8 +287,21 @@ export default function App() {
     }).catch(reason=>{if(!disposed)notice('Sound resources: '+String(reason),'error');});
     return()=>{disposed=true;};
   },[current?.id,current?.source?.sha256,data.installation.mccPath]);
-  const[dockedDirector,setDockedDirector]=useMapState(current?.id??'global','director.docked',false);
-  useEffect(()=>{if(!native)return;const stop=listen<string>('spark:director-docked',({payload})=>{if(typeof payload!=='string')return;writeMapSession(payload,'director.docked',true);if(historyRef.current.current?.id===payload)setWorkspace('machinima');});return()=>{void stop.then(stop=>stop());};},[]);
+  const [dockedDirectorProject, setDockedDirectorProject] = useState<string | null>(null);
+  useEffect(() => {
+    if (!native) return;
+    const stop = listen<string>('spark:director-docked', ({payload}) => {
+      if (typeof payload !== 'string' || historyRef.current.current?.id !== payload) return;
+      setDockedDirectorProject(payload);
+      setWorkspace('machinima');
+    });
+    return () => { void stop.then(unlisten => unlisten()); };
+  }, [setWorkspace]);
+  useEffect(() => {
+    if (workspace !== 'machinima' || dockedDirectorProject !== current?.id) {
+      setDockedDirectorProject(null);
+    }
+  }, [workspace, current?.id, dockedDirectorProject]);
   // Do not seed a launch preference from the loading placeholder before saved settings arrive.
   const [runtimeChoice,setDependencyRuntime]=useMapState<RuntimeId|null>(current?.id??'global','hosting.runtime',ready?(current?.quickForge?.runtimeId??current?.buildTargets?.find(t=>t.id===current.activeBuildTarget)?.runtimeId??data.settings.preferredHalo??PREFERRED_RUNTIME):null);
   const dependencyRuntime=runtimeChoice??data.settings.preferredHalo??PREFERRED_RUNTIME;
@@ -930,6 +947,7 @@ export default function App() {
     return next;
   }
   async function runMapImport(paths?: string[], destination?: 'build') {
+    workspaceNavigation.current++;
     setBusy(true);
     setMapImportStatus(paths ? 'Importing '+paths.length+' files…' : 'Importing maps or archives…');
     try {
@@ -1019,7 +1037,7 @@ export default function App() {
     }catch(error){notice(String(error),'error');}finally{setBusy(false);}
   }
   async function openProject(id: string, stayInWorkspace?: Workspace) {
-    const requestedNavigation=workspaceNavigation.current;
+    const requestedNavigation=++workspaceNavigation.current;
     const existing=documentsRef.current.documents.find(d=>d.id===id);if(existing?.history.current){selectMap(id,stayInWorkspace);return true;}
     setBusy(true);
     try {
@@ -1217,12 +1235,25 @@ export default function App() {
     await call('update_workspace_view',{view:{...row.view,documents:order,places:[]}});
     return failures;
   }
-  async function restoreWorkspaceLayout(){
-    if(!native||layoutOperation.current||busy)return;layoutOperation.current=true;setBusy(true);
-    const failures:string[]=[];
-    try{
-      const name=layoutName;const layout=await call<SavedWorkspaceLayout>('read_workspace_layout',{name});await save();
-      const main=layout.windows.find(row=>row.main)!;
+  async function restoreWorkspaceLayout(startup = false) {
+    if (!native || layoutOperation.current || busy) return;
+    layoutOperation.current = true;
+    let restoring = false;
+    const navigation = workspaceNavigation.current;
+    const failures: string[] = [];
+    try {
+      const name = layoutName.trim();
+      if (startup) {
+        const names = await call<string[]>('workspace_layout_names');
+        if (!names.includes(name) || workspaceNavigation.current !== navigation) return;
+      }
+      const layout = await call<SavedWorkspaceLayout>('read_workspace_layout', {name});
+      if (startup && workspaceNavigation.current !== navigation) return;
+      restoring = true;
+      setBusy(true);
+      await save();
+      if (startup && workspaceNavigation.current !== navigation) return;
+      const main = layout.windows.find(row => row.main)!;
       failures.push(...await restoreWindowView(main));
       await call('restore_workspace_placement',{label:workspaceWindows.label,index:layout.windows.indexOf(main),name});
       for(const [index,row] of layout.windows.entries()){
@@ -1239,7 +1270,12 @@ export default function App() {
       }
       await workspaceWindows.refresh();
       notice(failures.length?`Layout restored with ${failures.length} unavailable place${failures.length===1?'':'s'}: ${failures.join(' · ')}`:'Workspace windows restored. Existing source histories and other open windows are preserved.',failures.length?'warning':'success');
-    }catch(e){notice(String(e),'error');}finally{setBusy(false);layoutOperation.current=false;}
+    } catch (error) {
+      notice(String(error), 'error');
+    } finally {
+      if (restoring) setBusy(false);
+      layoutOperation.current = false;
+    }
   }
   const restoredWindow=useRef(false);
   useEffect(()=>{
@@ -1256,7 +1292,7 @@ export default function App() {
   },[ready,initialDocumentReady]);
   useEffect(()=>{
     if(!native||!ready||startupLayout.current||getCurrentWindow().label!=='main'||new URLSearchParams(location.search).has('workspace')||new URLSearchParams(location.search).has('project'))return;
-    startupLayout.current=true;if(interfacePreferences.restoreWorkspaceLayout)void restoreWorkspaceLayout();
+    startupLayout.current=true;if(interfacePreferences.restoreWorkspaceLayout)void restoreWorkspaceLayout(true);
   },[ready]);
   async function transferAsset(selection: TransferSelection) {
     const target=historyRef.current.current;
@@ -1534,7 +1570,7 @@ export default function App() {
       }
       await call('director_popout',{projectId:project.id});
       if (historyRef.current.current?.id === project.id) {
-        setDockedDirector(false);
+        setDockedDirectorProject(null);
         if(!shots && workspace==='machinima')setWorkspace('world');
       }
       notice(shots?.length ? 'Camera range queued in Recording Director.' :
@@ -1677,7 +1713,7 @@ export default function App() {
     switch (workspace) {
       case 'firefight': return <Firefight key={current.id} project={current} entries={data.entries} edit={edit} onSave={!activeJob&&windowWriters[current.id]!==false?()=>save(false,current.id):undefined} />;
       case 'creator': return <CreatorStudio project={current} inspection={inspection} edit={edit} notify={notice} onOpenRuntimes={() => setWorkspace('runtimes')} onBuild={()=>setWorkspace('build')} onLevelEditor={()=>setWorkspace('quickforge')} onMachinima={()=>setWorkspace('machinima')}/>;
-      case 'machinima': if(dockedDirector)return <DockedDirector key={current.id} projectId={current.id} embedded onPopout={()=>void openRecordingDirector()} onClose={()=>setDockedDirector(false)}/>;return <MachinimaWorkspace key={current.id} project={current} inspection={inspection} assetMeshes={meshes} data={data} edit={edit} notify={notice} onResourcesConnected={applyResourceMetadata} onSave={save} onLive={()=>setWorkspace('live')} onEditor={()=>setWorkspace('quickforge')} onDirector={shots=>void openRecordingDirector(shots)} onBuild={()=>setWorkspace('build')}/>;
+      case 'machinima': if(dockedDirectorProject===current.id)return <DockedDirector key={current.id} projectId={current.id} embedded onPopout={()=>void openRecordingDirector()} onClose={()=>setDockedDirectorProject(null)} onEditLevel={()=>{setDockedDirectorProject(null);setWorkspace('world');}}/>;return <MachinimaWorkspace key={current.id} project={current} inspection={inspection} assetMeshes={meshes} data={data} edit={edit} notify={notice} onResourcesConnected={applyResourceMetadata} onSave={save} onLive={()=>setWorkspace('live')} onEditor={()=>setWorkspace('quickforge')} onDirector={shots=>void openRecordingDirector(shots)} onBuild={()=>setWorkspace('build')}/>;
       case 'tags':
         return (
           <Tags key={current.id} project={current} inspection={inspection} entries={data.entries} hasUnsavedChanges={history.dirty} onSave={()=>save(false,current.id)}

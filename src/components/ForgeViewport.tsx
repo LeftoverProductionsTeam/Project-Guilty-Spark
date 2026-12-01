@@ -36,6 +36,8 @@ import { forgeNodes, nodeRotation, transformForgeNode } from '../forge';
 import { hillAreas, raceCoursePoints, teleporterLinks } from '../haloGametypeScenario';
 import type { SpawnZone } from '../firefight';
 import type { Vec3 } from '../types';
+import { worldVertex, type BspBrush } from '../bspWorkshop';
+import { BspPartGizmo } from './BspSourceHandles';
 import { sourceSurfaceEnvironment, sunlightPosition, toHex } from '../environment';
 import { ViewportBoundary } from './World';
 import {forgeModelKey,useOwnedForgeModels} from '../useOwnedForgeModels';
@@ -69,7 +71,9 @@ export interface ForgeViewportProps {
   snapshot: ForgeSnapshot | null;
   selected: string[];
   onSelect: (id: string | null, additive: boolean) => void;
-  onGeometrySelect?: (selection: {brushId:string;faceId?:string}) => void;
+  onGeometrySelect?: (selection: {brushId:string;faceId?:string}, point: Vec3) => void;
+  geometryPart?: {brush:BspBrush;vertices:number[]};
+  onGeometryMove?: (brush:BspBrush) => void;
   geometrySelection?: {brushId:string;faceId?:string} | null;
   onTransform: (nodes: ForgeNode[],duplicate?:boolean) => void;
   mode: 'translate' | 'rotate' | 'scale';
@@ -336,6 +340,12 @@ function CameraFrame({ document, frame, mode, diagnosticBounds, selected }: { do
         half = new THREE.Vector3(...brush.dimensions).multiplyScalar(0.5);
       bounds.expandByPoint(p.clone().add(half));
       bounds.expandByPoint(p.clone().sub(half));
+    }
+    if (!diagnosticBounds && !selection.length) {
+      const point = new THREE.Vector3();
+      for (const brush of document.workshop?.brushes ?? [])
+        for (const vertex of brush.vertices)
+          bounds.expandByPoint(point.fromArray(worldVertex(brush, vertex)));
     }
     if (bounds.isEmpty()) bounds.setFromCenterAndSize(new THREE.Vector3(), new THREE.Vector3(16, 20, 6));
     const center = bounds.getCenter(new THREE.Vector3()),
@@ -606,6 +616,12 @@ function ForgeScene(props: ForgeViewportProps) {
           selection={props.geometrySelection}
         />
       )}
+      {props.geometryPart && props.onGeometryMove && cameraMode === 'orbit' && sourceActivity.active &&
+        <BspPartGizmo key={props.geometryPart.brush.id + ':' + props.geometryPart.vertices.join(',')}
+          brush={props.geometryPart.brush} vertices={props.geometryPart.vertices} snap={snap}
+          onChange={props.onGeometryMove} onDrag={dragging => {
+            if (props.selectionGuard) props.selectionGuard.current = dragging ? Infinity : performance.now() + 250;
+          }} />}
       {props.showHillAreas && <HillRegions objectives={doc.objectives} />}
       {props.showGameRoutes && <NetgameRoutes objectives={doc.objectives} />}
       {nodes.filter((node) => !chosen.includes(node)).map((node) => visual(node))}

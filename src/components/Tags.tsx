@@ -1,6 +1,6 @@
 import NativeModelPreview from './NativeModelPreview';
 import BitmapPreview from './BitmapPreview';
-import MaterialBitmapSwap, { materialBitmapField } from './MaterialBitmapSwap';
+import MaterialBitmapSwap, { materialBitmapField, materialBitmapFields, materialBitmapRole } from './MaterialBitmapSwap';
 import { catalogAssets } from '../forge';
 import TagFields from './TagFields';
 import HudEditor from './HudEditor';
@@ -218,12 +218,13 @@ export default function Tags({
   const temporaryBitmap = temporaryShader !== undefined ? liveBitmap?.bitmap : undefined;
   const bitmapPreview = useMemo(() => {
     if (!selectedModel) return undefined;
-    const swaps: Record<number,number> = {};
-    for (const edit of project.tagEdits) {
-      if (edit.fieldKey === 'shader-base-bitmap') swaps[edit.tagId] = edit.value;
-    }
-    if (temporaryShader !== undefined && temporaryBitmap !== undefined) swaps[temporaryShader] = temporaryBitmap;
-    return Object.keys(swaps).length ? {project:bitmapSource,swaps} : undefined;
+    const swaps = project.tagEdits.flatMap(edit => {
+      const role = materialBitmapRole(edit.fieldKey);
+      return role ? [{shader:edit.tagId, bitmap:edit.value, role}] : [];
+    });
+    if (temporaryShader !== undefined && temporaryBitmap !== undefined)
+      swaps.push({shader:temporaryShader, bitmap:temporaryBitmap, role:'base'});
+    return swaps.length ? {project:bitmapSource,swaps} : undefined;
   }, [selectedModel,project.tagEdits,temporaryShader,temporaryBitmap,bitmapSource]);
   const classes = useMemo(() => [...new Set(tags.map((t) => t.class))].sort(), [tags]);
   const shown = useMemo(
@@ -274,7 +275,7 @@ export default function Tags({
         {related.error&&<Notice>{related.error}</Notice>}
         {pick('material',materials,material)}
         {material&&<>
-          {materialField && context==='Materials' && <MaterialBitmapSwap key={material.id} project={project} shader={material} field={materialField} tags={tags} change={(field,value)=>change(material,field,value)} />}
+          {context==='Materials' && materialBitmapFields(material).map(field => <MaterialBitmapSwap key={material.id + ':' + field.key} project={project} shader={material} field={field} tags={tags} change={(field,value)=>change(material,field,value)} />)}
           <details className="tag-material-diagnostics"><summary>Shader details</summary>
           <code>{renamedTagPath(project,material)}</code>
           <dl className="tag-material-summary">

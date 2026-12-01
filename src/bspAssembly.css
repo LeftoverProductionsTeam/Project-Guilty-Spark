@@ -150,3 +150,5 @@
 .bsp-precision > summary, .atlas-source-inventory > summary { cursor: pointer; padding-block: .24rem; font-size: .78rem; }
 .bsp-build-actions > button:first-child:not(:disabled) { border-color: var(--accent); }
 .atlas-source-inventory .atlas-list { max-height: 10rem; overflow: auto; }
+
+.bsp-selection-label { display: inline-block; margin-block: 3px; font-size: .78rem; color: var(--muted); }

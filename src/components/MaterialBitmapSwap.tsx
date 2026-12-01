@@ -7,8 +7,24 @@ import type { Project, Tag, TagField } from '../types';
 import BitmapPreview from './BitmapPreview';
 import '../materialBitmapSwap.css';
 
+const bitmapRoles: Readonly<Record<string, string | undefined>> = {
+  'shader-base-bitmap': 'base',
+  'shader-multipurpose-bitmap': 'multipurpose',
+  'shader-primary-detail-bitmap': 'primaryDetail',
+  'shader-secondary-detail-bitmap': 'secondaryDetail',
+  'shader-micro-detail-bitmap': 'microDetail',
+};
+
+export function materialBitmapRole(key: string) {
+  return bitmapRoles[key];
+}
+
+export function materialBitmapFields(tag: Tag | undefined) {
+  return tag?.fields.filter(field => field.kind === 'reference' && materialBitmapRole(field.key)) ?? [];
+}
+
 export function materialBitmapField(tag: Tag | undefined) {
-  return tag?.fields.find(field => field.key === 'shader-base-bitmap' && field.kind === 'reference');
+  return materialBitmapFields(tag)[0];
 }
 
 export default function MaterialBitmapSwap({
@@ -29,6 +45,7 @@ export default function MaterialBitmapSwap({
     const parts = path.split(/[\\/]/);
     return {id:tag.id, path, label:shortPath(path) + (parts.length > 1 ? ' · ' + parts.slice(0,-1).join('/') : '')};
   }).sort((a,b) => a.label.localeCompare(b.label)), [tags,project.tagRenames]);
+  const label = field.key === 'shader-base-bitmap' ? 'Bitmap' : field.label;
   const current = bitmaps.find(tag => tag.id === value);
   useEffect(() => {
     setLoading(false);
@@ -50,17 +67,17 @@ export default function MaterialBitmapSwap({
     }
   }
 
-  return <section className="material-bitmap-swap" aria-label="Material bitmap">
+  return <section className="material-bitmap-swap" aria-label={label}>
     <div className="material-bitmap-current">
       {current && <BitmapPreview key={current.id} project={project} tagId={current.id} compact />}
       <div className="material-bitmap-controls">
-        <label>Bitmap
+        <label>{label}
           <select value={value} title={current?.path} onChange={event => void swap(Number(event.currentTarget.value))}>
             {!current && <option value={value} disabled>Unavailable</option>}
             {bitmaps.map(tag => <option key={tag.id} value={tag.id}>{tag.label}</option>)}
           </select>
         </label>
-        <button type="button" className="field-reset" title="Reset bitmap" aria-label="Reset bitmap"
+        <button type="button" className="field-reset" title={`Reset ${label}`} aria-label={`Reset ${label}`}
           disabled={value === field.value} onClick={() => void swap(field.value)}>
           <RotateCcw size={13} />
         </button>

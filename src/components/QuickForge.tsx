@@ -97,7 +97,9 @@ import ForgeViewport from './ForgeViewport';
 import BspWorkshop from './BspWorkshop';
 import LogicEvents from './LogicEvents';
 import { addLogicTrigger, type NativeLogicSource } from '../nativeLogic';
-import {workshopSurfaceSelection} from '../bspWorkshop';
+import {workshopSurfaceSelection, worldVertex, workshopPivot} from '../bspWorkshop';
+import type {BspBrush} from '../bspWorkshop';
+import {nearestWorkshopPart} from '../bspPicking';
 import type {BspTool} from '../bspWorkshop';
 import EnvironmentControls from './EnvironmentControls';
 import { environmentValue, validateEnvironment } from '../environment';
@@ -346,7 +348,10 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   const buildRuntime = activeBuildTarget?.runtimeId ?? props.document.runtimeId;
   const beginAssetImport=useAssetImportGuard(project.id,activity.active);
   const [bspMode, setBspMode] = useMapState(project.id, 'forge.bspWorkshop', !!doc.workshop);
-  const [surfaceSelection, setSurfaceSelection] = useMapState<{brushId:string;faceId?:string}|null>(project.id, 'forge.sourceSurface', () => null);
+  const [surfaceSelection, setSurfaceSelection] = useMapState<{brushId:string;faceId?:string;point?:Vec3}|null>(project.id, 'forge.sourceSurface', () => null);
+  const [surfaceMode, setSurfaceMode] = useMapState<'face' | 'edge' | 'vertex'>(project.id, 'forge.surfaceMode', 'face');
+  const surfaceEditing = useRef(false);
+  const [surfaceBusy, setSurfaceBusy] = useState(false);
   const [bspBusy, setBspBusy] = useState(false);
   const [nativeVolume,setNativeVolume]=useMapState<NativeVolumeView|null>(project.id,NATIVE_VOLUME_VIEW,()=>null);
   const [nativeAiStart,setNativeAiStart]=useMapState<NativeAiStartView|null>(project.id,NATIVE_AI_START_VIEW,()=>null);
@@ -1366,11 +1371,49 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       (!!receipt.sources &&
         !!report &&
         (receipt.sourceDocumentSha256 ?? receipt.sources.sourceSha256) !== report.sourceSha256));
-  const sourceSurface = snapshot?.document === doc ? workshopSurfaceSelection(doc.workshop, surfaceSelection) : null;
+  const editableGeometryCurrent = !!snapshot && forgeGeometryKey(snapshot.document) === forgeGeometryKey(doc);
+  const sourceSurface = editableGeometryCurrent ? workshopSurfaceSelection(doc.workshop, surfaceSelection) : null;
   const sourceBrush = doc.workshop?.brushes.find(b => b.id === sourceSurface?.brushId);
+  const pickedFace = sourceBrush?.faces.find(face => face.id === sourceSurface?.faceId);
+  const partVertices = sourceBrush && pickedFace && sourceSurface
+    ? nearestWorkshopPart(sourceBrush, pickedFace, surfaceMode,
+        surfaceSelection?.point ?? worldVertex(sourceBrush, sourceBrush.vertices[pickedFace.vertices[0]]))
+    : undefined;
+  async function moveSurface(brush: BspBrush) {
+    if (!doc.workshop || surfaceEditing.current || studioRole === 'viewer') return;
+    surfaceEditing.current = true;
+    setSurfaceBusy(true);
+    const release = beginProjectMutation(project.id);
+    let failure: Error | undefined;
+    const candidate = {...doc, workshop: {...doc.workshop,
+      brushes: doc.workshop.brushes.map(item => item.id === brush.id ? brush : item),
+    }};
+    try {
+      const result = await call<GeometryReport>('quickforge_validate', {document:candidate});
+      if (latestProject.current.quickForge !== doc) throw Error('The map changed during this move. Select the geometry again.');
+      const blockers = result.issues.filter(issue =>
+        issue.severity === 'error' && !['WORKSHOP_DISCONNECTED', 'WORKSHOP_SPAWN_CLEARANCE'].includes(issue.code));
+      if (blockers.length) throw Error(blockers.map(issue => issue.message).join('\n'));
+      commit(candidate, 'Move BSP ' + surfaceMode);
+      if (sourceBrush && partVertices) {
+        const before = workshopPivot(sourceBrush, partVertices);
+        const after = workshopPivot(brush, partVertices);
+        setSurfaceSelection(current => current === surfaceSelection && current?.point
+          ? {...current, point:current.point.map((value, axis) => value + after[axis] - before[axis]) as Vec3}
+          : current);
+      }
+    } catch (error) {
+      failure = new Error('The BSP move could not be saved.');
+      notify(String(error), 'error');
+    } finally {
+      release(failure);
+      surfaceEditing.current = false;
+      setSurfaceBusy(false);
+    }
+  }
   function editSurface(tool: BspTool) {
     const selection = workshopSurfaceSelection(doc.workshop, surfaceSelection);
-    if (!selection || snapshot?.document !== doc) return;
+    if (!selection || !editableGeometryCurrent) return;
     writeMapSession(project.id, 'bsp.selection', {...selection, vertices: tool === 'face' ? selection.vertices : undefined});
     writeMapSession(project.id, 'bsp.tool', tool);
     setBspMode(true);
@@ -1851,9 +1894,13 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   selected={selected}
                   onSelect={select}
                   geometrySelection={sourceSurface}
-                  onGeometrySelect={selection => {
-                    if (!workshopSurfaceSelection(doc.workshop, selection) || snapshot?.document !== doc) return;
-                    setSurfaceSelection(selection);
+                  geometryPart={sourceBrush && partVertices && !surfaceBusy && !bspBusy && studioRole !== 'viewer'
+                    ? {brush:sourceBrush, vertices:partVertices} : undefined}
+                  onGeometryMove={moveSurface}
+                  onGeometrySelect={(selection, point) => {
+                    if (performance.now() < nativeAiSelectionGuard.current) return;
+                    if (!editableGeometryCurrent || !workshopSurfaceSelection(doc.workshop, selection)) return;
+                    setSurfaceSelection({...selection, point});
                     setSelected([]);
                     setSelectedZone(null);
                   }}
@@ -1986,13 +2033,16 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   </button>
                 )}
                 {sourceSurface && cameraMode !== 'walk' && cameraMode !== 'machinima' && <div className="forge-source-actions" data-source-face={sourceSurface.faceId}>
-                  <strong>{sourceBrush?.name} · {sourceSurface.faceId}</strong>
+                  <strong>{sourceBrush?.name}</strong>
+                  <div role="group" aria-label="BSP selection">
+                    {(['face', 'edge', 'vertex'] as const).map(mode =>
+                      <button key={mode} type="button" aria-pressed={surfaceMode === mode} disabled={surfaceBusy}
+                        onClick={() => setSurfaceMode(mode)}>{mode === 'face' ? 'Face' : mode === 'edge' ? 'Edge' : 'Vertex'}</button>)}
+                  </div>
                   <select aria-label="Edit selected source geometry" value="" onChange={e => editSurface(e.target.value as BspTool)}>
                     <option value="" disabled>Edit geometry…</option>
                     <optgroup label="Reshape editable source">
-                      <option value="face">Extend / extrude face</option>
-                      <option value="vertex">Raise / move vertices</option>
-                      <option value="edge">Edit edges</option>
+                      <option value="face">Extrude face</option>
                       <option value="clip">Cut / clip volume</option>
                     </optgroup>
                     <optgroup label="Construct and finish">
@@ -2002,7 +2052,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                     </optgroup>
                   </select>
                   <button onClick={()=>setSurfaceSelection(null)}>Deselect surface</button>
-                  <small title="Existing Workshop operations edit brush source. Halo Tool must rebuild native collision, portals and lightmaps. Draw passages overlapping both source rooms; solid slabs must lie inside playable space.">Editable source · rebuild for Halo</small>
+
                 </div>}
                 <div className="forge-viewport-note">
                   {cameraMode === 'fly'

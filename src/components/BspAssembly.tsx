@@ -611,8 +611,12 @@ export default function BspAssembly({
       )}
       {open && (
         <div className="bsp-assembly-body">
-          {report?.connectorTriangles!==undefined&&<p className="subtle" aria-label="Connector triangle budget">Connector: {report.connectorTriangles.toLocaleString()} triangles · {report.viewport?.retainsDonor ? 'connector export' : 'full source'}: {report.outputTriangles.toLocaleString()}. Native compilation and gameplay remain separate.</p>}
-          {pickedSurface&&project.source&&pickedSurface.sourceHash===project.source.sha256&&<p className="subtle" role="status">Selected BSP {pickedSurface.bspIndex+1}. Connect or extend with a rebuilt tunnel below. You can move connection points here. To edit mesh vertices, open an editable source map in BSP Workshop and choose Vertex.</p>}
+          {report?.connectorTriangles!==undefined&&<span className="bsp-selection-label" tabIndex={0}
+            title={'Connector: '+report.connectorTriangles.toLocaleString()+' triangles · Output: '+report.outputTriangles.toLocaleString()+' triangles'}>Connector preview ready</span>}
+          {pickedSurface&&project.source&&pickedSurface.sourceHash===project.source.sha256&&
+            <span className="bsp-selection-label" role="status" tabIndex={0} title="You can move connection points here. Move corners in an editable BSP Workshop project.">
+              BSP {pickedSurface.bspIndex+1} selected
+            </span>}
           <MegaworldAtlas projectId={project.id} project={project} assembly={project.bspAssembly} sourceSha={project.source?.sha256} baseBspIndex={baseIndex} compiledRegions={atlasBuilt} allowTerrainSeam={!nativePartitioned} onPrepareConnection={native && active && (!nativePartitioned || canExtend) ? prepareAtlasConnection : undefined} layout={project.megaworldLayout} onLayout={(layout,description)=>onEdit({...project,megaworldLayout:layout},description)}/>
           {nativePartitioned && <NativeBspTransitionReport key={project.id+':'+sourceSha256} projectId={project.id} sourceSha256={sourceSha256!} partCount={baseParts.length} mcc={inspection?.header.version===13} onViewBsp={setViewedBsp}/>}
           {nativePartitioned && native && inherited.some(plan => plan.preserveDonorBsp) && (
@@ -631,11 +635,7 @@ export default function BspAssembly({
             </details>
           )}
           {(!nativePartitioned || canExtend || editingRetained) && <>
-          <details className="bsp-help">
-            <summary>Connection help</summary>
-            {canExtend ? <p>Use a walkable entrance and build for MCC13 to keep existing BSP slots and switches.</p>
-              : <p>Choose terrain or a tunnel between two original BSPs. Rebuilding creates collision and new lightmaps. Campaign actors and scripts use their own transfer tools.</p>}
-          </details>
+
           {!native && <p>Open the desktop app to inspect and compile owned Halo geometry.</p>}
           {Boolean(project.inheritedBspConnections?.length) && (
             <details className="bsp-help">
@@ -690,7 +690,7 @@ export default function BspAssembly({
             <label>
               Donor map
               <select
-                aria-label="BSP donor map"
+                aria-label="BSP donor map" title={canExtend ? "Choose a map to connect using a walkable entrance. Build for MCC to keep the existing regions and switches." : "Choose the map to connect by a tunnel or terrain seam."}
                 value={donor}
                 onChange={(e) => {
                   setDonor(e.target.value);

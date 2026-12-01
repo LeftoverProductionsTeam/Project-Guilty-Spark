@@ -48,6 +48,23 @@ export function pickWorkshopOrtho(
   }
   return nearest;
 }
+export function nearestWorkshopPart(brush: BspBrush, face: BspFace, mode: 'face' | 'edge' | 'vertex', point: Vec3) {
+  if (mode === 'face') return [...face.vertices];
+  const hit = new THREE.Vector3(...point);
+  const world = face.vertices.map(index => new THREE.Vector3(...worldVertex(brush, brush.vertices[index])));
+  const closest = new THREE.Vector3();
+  let nearest = 0, distance = Infinity;
+  for (let index = 0; index < world.length; index++) {
+    const next = (index + 1) % world.length;
+    const candidate = mode === 'vertex' ? world[index] :
+      new THREE.Line3(world[index], world[next]).closestPointToPoint(hit, true, closest);
+    const length = candidate.distanceToSquared(hit);
+    if (length < distance) { nearest = index; distance = length; }
+  }
+  return mode === 'vertex' ? [face.vertices[nearest]]
+    : [face.vertices[nearest], face.vertices[(nearest + 1) % face.vertices.length]];
+}
+
 type ScreenPoint = { x: number; y: number };
 /** Edge/vertex handles belong to the nearest face, never to an occluded face. */
 export function workshopPartSelection(

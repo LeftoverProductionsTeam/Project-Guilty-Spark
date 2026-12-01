@@ -19,6 +19,8 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { ComponentRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import {OrbitControls} from '@react-three/drei';
+import { configureSourceTexture } from '../sourceTexture';
+import { extraTextureKey } from '../haloMaterial';
 import * as THREE from 'three';
 import type { ForgeAsset } from '../forge';
 
@@ -230,7 +232,7 @@ export default function NativeModelPreview({
   animate?: boolean;
   surface?: 'render' | 'collision';
   onMaterials?: (shaderIds:number[]) => void;
-  bitmapPreview?: {project:Pick<Project,'id'|'source'>;swaps:Readonly<Record<number,number>>};
+  bitmapPreview?: {project:Pick<Project,'id'|'source'>;swaps:ReadonlyArray<{shader:number;bitmap:number;role:string}>};
   environment?: EditorEnvironment | null;
   onSnapshot?: (url: string) => void;
 }) {
@@ -272,17 +274,17 @@ export default function NativeModelPreview({
   );
   const key = forgeModelKey(placement),
     original = models[key];
-  const [bitmapSwap,setBitmapSwap]=useState<{request:typeof bitmapPreview;textures:Record<number,THREE.Texture>;resolved:Record<number,number>;failed:boolean}|null>(null);
+  const [bitmapSwap,setBitmapSwap]=useState<{request:typeof bitmapPreview;textures:Record<number,THREE.Texture>;extras:Record<string,THREE.Texture>;resolved:Record<number,number>;failed:boolean}|null>(null);
   useEffect(()=>{
     if(!bitmapPreview || !activity.active || !original) return;
     const request = bitmapPreview, model = original;
     let active=true, failed=false, bytes=0;
     const textures: Record<number, THREE.Texture> = {};
+    const extras: Record<string, THREE.Texture> = {};
     const used = new Set(model.mesh.materialRanges?.map(range => range.shaderTagId));
     const resolved: Record<number,number> = {};
     async function load() {
-      for (const [shaderKey, bitmap] of Object.entries(request.swaps)) {
-        const shader = Number(shaderKey);
+      for (const {shader,bitmap,role} of request.swaps) {
         if (!active) return;
         if (!used.has(shader)) continue;
         try {
@@ -291,25 +293,29 @@ export default function NativeModelPreview({
           if (bytes + image.pixels.byteLength > texturePreviewBudget()) throw Error('Texture preview budget exceeded');
           bytes += image.pixels.byteLength;
           const texture = new THREE.DataTexture(image.pixels,image.width,image.height,THREE.RGBAFormat);
-          texture.colorSpace = THREE.SRGBColorSpace;
-          texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-          texture.minFilter = texture.magFilter = THREE.LinearFilter;
-          const metadata = model.shaderMetadata[shader];
-          if (metadata) texture.repeat.set(...metadata.uvScale);
-          texture.needsUpdate = true;
-          textures[shader] = texture;
-          resolved[shader] = bitmap;
+          configureSourceTexture(texture, role==='base'?'shader':'detail', [image]);
+          if (role === 'base') {
+            const metadata = model.shaderMetadata[shader];
+            if (metadata) texture.repeat.set(...metadata.uvScale);
+            textures[shader]?.dispose();
+            textures[shader] = texture;
+            resolved[shader] = bitmap;
+          } else {
+            const key = extraTextureKey(shader, role);
+            extras[key]?.dispose();
+            extras[key] = texture;
+          }
         } catch {
           failed = true;
         }
       }
-      if (active) setBitmapSwap({request,textures,resolved,failed});
+      if (active) setBitmapSwap({request,textures,extras,resolved,failed});
     }
     void load();
-    return()=>{active=false;Object.values(textures).forEach(texture => texture.dispose());};
+    return()=>{active=false;[...Object.values(textures), ...Object.values(extras)].forEach(texture => texture.dispose());};
   },[bitmapPreview,activity.active,original]);
   const swap=activity.active&&bitmapSwap?.request===bitmapPreview?bitmapSwap:null;
-  const view=useMemo(()=>original&&swap?{...original,shaderTextures:{...original.shaderTextures,...swap.textures}}:original,[original,swap]);
+  const view=useMemo(()=>original&&swap?{...original,shaderTextures:{...original.shaderTextures,...swap.textures},extraTextures:{...original.extraTextures,...swap.extras}}:original,[original,swap]);
   const materialIds=useMemo(()=>view?[...new Set(view.mesh.materialRanges?.map(range=>range.shaderTagId)??[])]:[],[view?.mesh]);
   const unassignedTriangles=useMemo(()=>view?unassignedNativeTriangles(view.mesh):null,[view?.mesh]);
   const missingShaderCount=view?materialIds.filter(id=>!view.shaderMetadata[id]||!view.shaderTextures[id]&&!glassWithoutDiffuse(view.shaderMetadata[id])||view.shaderMetadata[id]?.kind==='meter'&&!nativeMeterInputs(view.shaderMetadata[id],view.mesh.stationaryFunctionValues)).length:0;

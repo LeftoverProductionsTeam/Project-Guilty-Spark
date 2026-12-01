@@ -12,7 +12,7 @@ export function nativeEdgePick(mesh:MeshData,hash:string,triangle:number,point:V
   const t=Math.max(0,Math.min(1,d.reduce((n,v,k)=>n+v*(point[k]-a[k]),0)/length)),edgePoint=a.map((n,k)=>n+d[k]*t) as Vec3,distance=edgePoint.reduce((n,v,k)=>n+(v-point[k])**2,0);
   if(!best||distance<best.distance)best={vertices:[a,b],point:edgePoint,distance};
  }
- return best?{...pick,edge:{vertices:best.vertices,point:best.point}}:null;
+ return best?{...pick,faceVertices:[vertices[0], vertices[1], vertices[2]],edge:{vertices:best.vertices,point:best.point}}:null;
 }
 export function selectedSeamEdge(pick:NativeSurfacePick|null,hash:string,bspIndex:number):SeamEdge|null {
  return pick?.edge&&pick.sourceHash===hash&&pick.bspIndex===bspIndex?{sourceSha256:hash,bspIndex,vertices:pick.edge.vertices,point:pick.edge.point}:null;

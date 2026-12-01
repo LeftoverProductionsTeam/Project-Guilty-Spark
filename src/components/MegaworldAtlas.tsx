@@ -34,7 +34,7 @@ export default function MegaworldAtlas({projectId,project,assembly,sourceSha,bas
   function addOriginals(){try{const found=originalRegions(atlas?.regions.filter(r=>runtime==='all'||r.runtimes.includes(runtime))??[]);if(!found.regions.length)throw Error('No original multiplayer regions in this runtime scan.');add(found.regions);}catch(e){setError(String(e));}}
   async function importRegion(){if(!region)return;setBusy(true);setError('');try{const result=await call<OpenProject>('import_megaworld_region',{regionId:region.id});window.dispatchEvent(new CustomEvent('gs:atlas-open',{detail:result}));}catch(e){setError(String(e));}finally{setBusy(false);}}
   return <details className="megaworld-atlas" open={open} onToggle={e=>setOpen(e.currentTarget.open)}>
-    <summary>Megaworld Atlas <small>{atlas?`${atlas.regions.length} source regions`:'owned map regions'}</small></summary>
+    <summary title="Plan the positions and connections of map regions">Megaworld Atlas {atlas && <small>{atlas.regions.length} regions</small>}</summary>
     {open&&<>
     <LayoutEditor project={project} layout={layout} atlas={atlas} onLayout={onLayout} readOnly={readOnly} compiledRegions={compiledRegions} allowTerrainSeam={allowTerrainSeam} sourceRegion={layout?.regions.find(r=>r.cacheSha256===sourceSha&&r.bspIndex===baseBspIndex)} onPrepareConnection={onPrepareConnection}/>
     <details className="atlas-source-inventory" open={!layout?.regions.length}>
@@ -146,14 +146,14 @@ function LayoutEditor({project,layout,atlas,onLayout,sourceRegion,compiledRegion
   }
   const originalNames=new Set(regions.filter(r=>r.bspIndex===0).map(r=>r.mapName.toLowerCase()));
   return <section className="atlas-layout" aria-label="Saved region layout">
-    <div className="atlas-controls"><button disabled={readOnly} onClick={()=>{try{onLayout(spreadLayout(layout!,selected?.regionId),'Arrange Atlas hex cluster');setError('');}catch(e){setError(String(e));}}}>Hex cluster draft</button></div>{error&&<p role="alert">{error}</p>}
+    <div className="atlas-controls"><button title="Arrange regions in a hexagonal cluster around the selected map" disabled={readOnly} onClick={()=>{try{onLayout(spreadLayout(layout!,selected?.regionId),'Arrange Atlas hex cluster');setError('');}catch(e){setError(String(e));}}}>Hex cluster draft</button></div>{error&&<p role="alert">{error}</p>}
     <label>Layout view <select aria-label="Atlas layout view" value={view} onChange={event=>setView(event.target.value as typeof view)}>
       <option value="all">Overhead · all regions</option>
       <option value="surface">Overhead · surface</option>
       <option value="underground">Overhead · underground</option>
       <option value="elevation">Elevation · X/Z bounds</option>
     </select></label>
-    {visible.length?<svg width="100%" height="180" role="img" aria-label={view==='elevation'?'Planned source bounds in elevation':'Planned source bounds in top view'} viewBox={
+    {visible.length?<svg width="100%" height="124" role="img" aria-label={view==='elevation'?'Planned source bounds in elevation':'Planned source bounds in top view'} viewBox={
       [low[0]-8,-high[1]-8,Math.max(1,high[0]-low[0])+16,Math.max(1,high[1]-low[1])+16].join(' ')}>
       {edges.map(([a,b])=>{
         const [x1,y1]=centers.get(a.regionId)!,[x2,y2]=centers.get(b.regionId)!;
@@ -167,8 +167,8 @@ function LayoutEditor({project,layout,atlas,onLayout,sourceRegion,compiledRegion
         strokeDasharray={r.underground?'3 2':undefined} vectorEffect="non-scaling-stroke"
         onClick={()=>setSelection(r.regionId)}><title>{r.mapName} / {r.bspName}</title></polygon></g>)}
     </svg>:<p className="atlas-note">No {view} regions in this layout.</p>}
-    <label>Planned region <select aria-label="Planned Atlas region" value={selected?.regionId} onChange={e=>setSelection(e.target.value)}>{regions.map(r=><option value={r.regionId} key={r.regionId}>{r.mapName} · v{r.cacheVersion} · BSP {r.bspIndex+1}</option>)}</select></label>
-    {selected&&<><div className="atlas-transform">{['X','Y','Z','Yaw'].map((axis,i)=><label key={axis}>{axis}<NumberField disabled={readOnly} label={'Atlas region '+axis} value={i===3?selected.yawDegrees:selected.translation[i]} onCommit={value=>transform(i,value)} min={i===3?-360000:-1000000} max={i===3?360000:1000000}/></label>)}</div><div className="atlas-controls"><button disabled={readOnly} onClick={removeRegion}>Remove region plan</button><small title={selected.cacheSha256}>Source {selected.cacheSha256.slice(0,10)} · v{selected.cacheVersion}</small></div></>}
+    <label>Region <select title={selected ? "BSP "+(selected.bspIndex+1)+" · Cache v"+selected.cacheVersion+" · "+selected.cacheSha256 : undefined} aria-label="Planned Atlas region" value={selected?.regionId} onChange={e=>setSelection(e.target.value)}>{regions.map(r=><option value={r.regionId} key={r.regionId}>{r.mapName} · BSP {r.bspIndex+1}</option>)}</select></label>
+    {selected&&<><div className="atlas-transform">{['X','Y','Z','Yaw'].map((axis,i)=><label key={axis}>{axis}<NumberField disabled={readOnly} label={'Atlas region '+axis} value={i===3?selected.yawDegrees:selected.translation[i]} onCommit={value=>transform(i,value)} min={i===3?-360000:-1000000} max={i===3?360000:1000000}/></label>)}</div><div className="atlas-controls"><button title="Remove this region from the layout" disabled={readOnly} onClick={removeRegion}>Remove region</button></div></>}
     {selected&&<label><input type="checkbox" checked={selected.underground??false} disabled={readOnly}
       onChange={event=>setUnderground(event.target.checked)}/> Underground region</label>}
     {layout&&selected&&[13,609].includes(selected.cacheVersion)&&
@@ -217,8 +217,7 @@ function LayoutEditor({project,layout,atlas,onLayout,sourceRegion,compiledRegion
       <button disabled={readOnly||preparing||!allowTerrainSeam||!selectedNeighbor||base.underground||selectedNeighbor.underground} title={allowTerrainSeam?undefined:"A merged terrain seam needs one BSP. Draft a native passage to keep the current BSPs intact."} onClick={()=>void prepare(true)}>Draft terrain seam</button>
       <button disabled={readOnly||preparing||!selectedNeighbor} onClick={()=>void prepare(false)}>Draft passage</button>
     </div>}
-    <p className="atlas-note">{originalMultiplayerCount(originalNames)}/19 original maps · {regions.filter(region=>region.underground).length} underground · {overlaps.length} bounding-box overlaps.</p>
-    {!!overlaps.length&&<details><summary>Review overlapping bounds</summary>{overlaps.slice(0,12).map(pair=><p key={pair.join('|')}>{pair.map(id=>regions.find(r=>r.regionId===id)!.mapName).join(' / ')}</p>)}{overlaps.length>12&&<small>{overlaps.length-12} more pairs; move regions apart to review.</small>}</details>}
+    {!!overlaps.length&&<details><summary title={originalMultiplayerCount(originalNames)+'/19 original maps · '+regions.filter(region=>region.underground).length+' underground · '+overlaps.length+' pairs overlap'}>Overlaps ({overlaps.length})</summary>{overlaps.slice(0,12).map(pair=><p key={pair.join('|')}>{pair.map(id=>regions.find(r=>r.regionId===id)!.mapName).join(' / ')}</p>)}{overlaps.length>12&&<small>{overlaps.length-12} more pairs; move regions apart to review.</small>}</details>}
     {!!missing.length&&<p role="status">{missing.length} saved source identities are unavailable in this scan. Restore their originals or rescan; plans are preserved.</p>}
 
   </section>;

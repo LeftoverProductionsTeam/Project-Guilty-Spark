@@ -1597,13 +1597,18 @@ fn shader_bitmap_references(
             if index == 0 { primary_status = "invalid"; }
             continue;
         }
-        // Only diffuse/base 2D dependencies are editable here. Normal, detail,
-        // cubemap and multi-pass inputs have separate native slot semantics.
-        let editable = index == 0 && matches!(tag.class.as_str(), "soso" | "senv" | "sgla");
-        reference(r, tag, field_at, label, editable.then_some("bitm"), ids)?;
-        if editable {
+        let key = match (tag.class.as_str(), *label) {
+            ("soso" | "sgla", "Diffuse map") | ("senv", "Base map") => Some("shader-base-bitmap"),
+            ("soso", "Multipurpose map") => Some("shader-multipurpose-bitmap"),
+            ("soso", "Detail map") | ("senv", "Primary detail map") => Some("shader-primary-detail-bitmap"),
+            ("senv", "Secondary detail map") => Some("shader-secondary-detail-bitmap"),
+            ("senv", "Micro detail map") => Some("shader-micro-detail-bitmap"),
+            _ => None,
+        };
+        reference(r, tag, field_at, label, key.map(|_| "bitm"), ids)?;
+        if let Some(key) = key {
             if let Some(field) = tag.fields.last_mut() {
-                field.key = "shader-base-bitmap".into();
+                field.key = key.into();
             }
         }
         if index == 0 { primary_status = "resolved"; }
@@ -1883,6 +1888,29 @@ fn read_fields(
             10000.0,
             "world units",
         )?;
+        // The magazine reflexive immediately precedes the trigger reflexive.
+        // Its native loaded limit is the signed short at byte 10.
+        if let Ok((magazines, magazine_count)) = space.block(r, at + 0x4f0, 112, 2) {
+            for i in 0..magazine_count {
+                let magazine = magazines + i * 112;
+                let capacity = r.u16(magazine + 10)? as i16;
+                if capacity <= 0 {
+                    continue;
+                }
+                let total = r.u16(magazine + 8)? as i16;
+                tag.fields.push(TagField {
+                    key: format!("magazine-capacity-{i}"),
+                    label: if magazine_count == 1 { "Magazine size".into() } else { format!("Magazine {} · size", i + 1) },
+                    offset: magazine + 10,
+                    kind: "i16".into(),
+                    value: serde_json::json!(capacity),
+                    min: 1.0,
+                    max: f64::from(total.max(capacity)),
+                    unit: "rounds".into(),
+                    target_class: None,
+                });
+            }
+        }
         let (triggers, count) = space.block(r, at + 0x4fc, 276, 2)?;
         for i in 0..count {
             let t = triggers + i * 276;
@@ -1891,7 +1919,7 @@ fn read_fields(
                 tag,
                 t + 4,
                 &format!("fire-min-{i}"),
-                &format!("Trigger {} · minimum rate", i + 1),
+                &format!("Trigger {} · minimum fire rate", i + 1),
                 1000.0,
                 "rounds / second",
             )?;
@@ -1900,7 +1928,7 @@ fn read_fields(
                 tag,
                 t + 8,
                 &format!("fire-max-{i}"),
-                &format!("Trigger {} · maximum rate", i + 1),
+                &format!("Trigger {} · maximum fire rate", i + 1),
                 1000.0,
                 "rounds / second",
             )?;

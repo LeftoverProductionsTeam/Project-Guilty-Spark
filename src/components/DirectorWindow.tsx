@@ -25,6 +25,8 @@ import { prepareDirectorAudio } from '../directorAudio';
 import type { DirectorAudio } from '../directorAudio';
 import '../directorWindow.css';
 const World = lazy(() => import('./World'));
+const noAssetMeshes = {};
+const poseKey = (pose: CameraPose) => JSON.stringify(pose);
 function apply(camera: PerspectiveCamera, pose: CameraPose) {
   camera.position.fromArray(pose.position);
   camera.up.set(0, 0, 1);
@@ -39,15 +41,17 @@ function DirectorRig({
   objects,
   bridge,
   resolution,
+  savedPoses,
   onEnded,
 }: {
   composition: DirectorComposition;
   objects: OpenProject['project']['scene'];
   bridge: React.MutableRefObject<DirectorBridge>;
   resolution: number;
+  savedPoses: React.MutableRefObject<ReadonlySet<string>>;
   onEnded: (pose: CameraPose) => void;
 }) {
-  const { camera, gl, size } = useThree(),
+  const { camera, gl, size, viewport, setDpr } = useThree(),
     applied = useRef(''),
     offset = useRef(new Vector3()),
     tracking = useRef(''),
@@ -64,17 +68,19 @@ function DirectorRig({
     };
   }, [gl, bridge]);
   useEffect(() => {
-    gl.setPixelRatio(
-      resolution ? Math.min(4, resolution / Math.max(1, size.width)) : Math.min(2, window.devicePixelRatio),
-    );
-    gl.setSize(size.width, size.height);
-  }, [gl, size.width, size.height, resolution]);
+    const ratio = resolution
+      ? Math.min(4, resolution / Math.max(1, size.width))
+      : Math.min(2, window.devicePixelRatio);
+    if (ratio !== viewport.dpr) setDpr(ratio);
+  }, [size.width, resolution, viewport.dpr, setDpr]);
   useFrame(() => {
     if (!(camera instanceof PerspectiveCamera)) return;
-    const poseKey = JSON.stringify(composition.pose);
-    if (poseKey !== applied.current) {
-      apply(camera, composition.pose);
-      applied.current = poseKey;
+    const key = poseKey(composition.pose);
+    if (key !== applied.current) {
+      // Saving a local flight must not replay the captured pose after input resumes.
+      if (!applied.current || composition.tracking !== 'free' || composition.playing || !savedPoses.current.has(key))
+        apply(camera, composition.pose);
+      applied.current = key;
       tracking.current = '';
     }
     const elapsed =
@@ -143,11 +149,13 @@ export default function DirectorWindow({
   embedded = false,
   onPopout,
   onClose,
+  onEditLevel,
 }: {
   projectId: string;
   embedded?: boolean;
   onPopout?: () => void;
   onClose?: () => void;
+  onEditLevel?: () => void;
 }) {
   const { fullscreen } = useWindowFullscreen();
   const { session, error, update } = useDirectorSession(projectId),
@@ -171,6 +179,7 @@ export default function DirectorWindow({
   const [mapAudio, setMapAudio] = useMapState(projectId, 'director.recordingMapAudio', false);
   const [takeName, setTakeName] = useState(nextTakeName);
   const [finishingSound, setFinishingSound] = useState(false);
+  const savedPoses = useRef<ReadonlySet<string>>(new Set());
   const bridge = useRef<DirectorBridge>({ canvas: null, pose: null }),
     video = useRef<HTMLVideoElement>(null),
     [feed, setFeed] = useState<MediaStream | null>(null),
@@ -268,7 +277,10 @@ export default function DirectorWindow({
       pose.lookAt.every((v, i) => Math.abs(v - before.lookAt[i]) < 1e-5)
     )
       return;
-    void update((old) => ({ ...old, pose }));
+    const key = poseKey(pose);
+    if (savedPoses.current.has(key)) return;
+    savedPoses.current = new Set([...savedPoses.current, key].slice(-16));
+    void update(old => old.tracking === 'free' && !old.playing ? {...old, pose} : old);
   };
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -280,14 +292,15 @@ export default function DirectorWindow({
     };
     window.addEventListener('keydown', key);
     window.addEventListener('blur', savePose);
-    window.addEventListener('pointerup', savePose);
+    const saveFlight = (event: PointerEvent) => { if (event.button === 2) savePose(); };
+    window.addEventListener('pointerup', saveFlight);
     const stopFocus = observeWindowFocus((focused) => {
       if (!focused) savePose();
     });
     return () => {
       window.removeEventListener('keydown', key);
       window.removeEventListener('blur', savePose);
-      window.removeEventListener('pointerup', savePose);
+      window.removeEventListener('pointerup', saveFlight);
       stopFocus();
     };
   }, [session?.revision]);
@@ -473,6 +486,7 @@ export default function DirectorWindow({
         <header>
           <strong>Recording Director · {opened?.project.title ?? 'Loading map'}</strong>
           <button onClick={onPopout}>Pop out Director ↗</button>
+          {onEditLevel && <button disabled={recording !== "idle"} title={recording !== "idle" ? "Stop and save your recording before leaving the Director" : undefined} onClick={onEditLevel}>Return to level editor</button>}
           <button onClick={onClose}>Camera tracks &amp; actors</button>
           <button title="Press Esc to bring the controls back" onClick={() => setClean(true)}>Hide interface</button>
         </header>
@@ -750,6 +764,7 @@ export default function DirectorWindow({
                       objects={cameraObjects}
                       bridge={bridge}
                       resolution={resolution}
+                      savedPoses={savedPoses}
                       onEnded={(pose) =>
                         void update((old) => ({ ...old, playing: false, playheadMs: duration, pose }))
                       }
@@ -762,7 +777,7 @@ export default function DirectorWindow({
                 externalCameraAuthority
                 project={displayedProject!}
                 inspection={opened.inspection}
-                assetMeshes={{}}
+                assetMeshes={noAssetMeshes}
                 edit={() => setMessage('Edit the map in the main Spark window.')}
                 notify={setMessage}
                 selectedId={null}
@@ -775,6 +790,7 @@ export default function DirectorWindow({
                       objects={cameraObjects}
                       bridge={bridge}
                       resolution={resolution}
+                      savedPoses={savedPoses}
                       onEnded={(pose) =>
                         void update((old) => ({ ...old, playing: false, playheadMs: duration, pose }))
                       }

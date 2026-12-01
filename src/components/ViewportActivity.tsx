@@ -11,9 +11,18 @@ export default function ViewportActivity({ continuous = false }: { continuous?: 
     const canvas = gl.domElement;
     let focused = !document.hidden, visible = !document.hidden, pressed = false;
     let settle: ReturnType<typeof setTimeout> | undefined;
+    const switchLoop = (mode: 'always' | 'demand' | 'never') => {
+      const state = get();
+      if (state.frameloop === mode) return;
+      // Fiber restarts the clock when the render mode changes. Keep scene time
+      // continuous across a pointer release, while excluding time spent paused.
+      const elapsed = state.clock.elapsedTime;
+      setFrameloop(mode);
+      state.clock.elapsedTime = elapsed;
+    };
     const refresh = (focused: boolean) => {
       if (!active || !visible || document.hidden || gl.getContext().isContextLost()) {
-        setFrameloop('never');
+        switchLoop('never');
         // R3F stops accepting invalidations in "never", but an already queued
         // demand frame survives. WebView2 can defer it until after minimization.
         // Retire that pending frame as well; resuming explicitly invalidates.
@@ -24,7 +33,7 @@ export default function ViewportActivity({ continuous = false }: { continuous?: 
       }
       const interactive = focused && (pressed || document.pointerLockElement === canvas);
       gl.domElement.dataset.gsEditorActivity = continuous ? 'continuous' : interactive ? 'interactive' : focused ? 'idle' : 'background';
-      setFrameloop(continuous || interactive ? 'always' : 'demand');
+      switchLoop(continuous || interactive ? 'always' : 'demand');
       invalidate();
       clearTimeout(settle);
       // Final diagnostics/orbit damping settle after the gesture. This is one

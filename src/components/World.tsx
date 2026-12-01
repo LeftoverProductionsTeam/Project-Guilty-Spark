@@ -34,6 +34,7 @@ import ImmersiveMapEditor from './ImmersiveMapEditor';
 import type {ImmersiveControl} from './ImmersiveMapEditor';
 import {isChromaSubject} from '../chromaKey';
 import TransformControls from './HaloTransformControls';
+import { materialBitmapRole } from './MaterialBitmapSwap';
 import {BspRouteGizmo} from './BspSourceHandles';
 import useEndToFloor from '../useEndToFloor';
 import type {DropBody} from '../useEndToFloor';
@@ -379,7 +380,7 @@ function Scene({
   onSceneDragStart,onSceneDragEnd,
   onSnapError,
   cinematic=false,cameraLocked=false,externalCameraAuthority=false,greenScreen=false,
-  ownedModels,assembly,assemblyPlan,joinedPreview,additionalBounds,focusBounds,pickTarget,surfacePick,sourceScope,transformLocked=false,
+  ownedModels,assembly,assemblyPlan,joinedPreview,additionalBounds,focusBounds,pickTarget,surfacePick,surfaceMode,sourceScope,transformLocked=false,
   routePoints,onRoutePoint,routeKey,routeGradeLimit,routeFixedEnds,routeFailure,routePointSelection=0,onSelectRoutePoint,
 }: {
   project: Project;
@@ -416,7 +417,7 @@ function Scene({
   joinedPreview?:import('../bspAssembly').AssemblyReport['viewport'];
   additionalBounds:{min:Vec3;max:Vec3}|null;
   focusBounds?:THREE.Box3|null;
-  pickTarget?:'base'|'donor'|null;surfacePick?:NativeSurfacePick|null;sourceScope?:string;transformLocked?:boolean;
+  pickTarget?:'base'|'donor'|null;surfacePick?:NativeSurfacePick|null;surfaceMode?:'face'|'edge'|'vertex';sourceScope?:string;transformLocked?:boolean;
 }) {
   const group = useRef<THREE.Group>(null);
   const sourceDragScope=useRef<string|undefined>(undefined);
@@ -573,7 +574,23 @@ function Scene({
             : [])}
         </>;
       })()}
-      {surfacePick?.edge&&(()=>{const donor=surfacePick.sourceHash===project.bspAssembly?.donorSource.sha256;const points=surfacePick.edge.vertices.map(p=>donor&&project.bspAssembly?donorPoint(p,project.bspAssembly):p);return <Line points={points} color="#ffe280" lineWidth={4} depthTest={false} renderOrder={1000}/>;})()}
+      {surfacePick?.edge && (() => {
+        const plan = project.bspAssembly;
+        const donor = plan?.donorSource.sha256 === surfacePick.sourceHash;
+        const transformPoint = (point:Vec3) => donor && plan ? donorPoint(point,plan) : point;
+        const face = surfacePick.faceVertices;
+        const part = pickTarget ? 'edge' : surfaceMode;
+        if (part === 'vertex' && face) {
+          const distance = (point:Vec3) => point.reduce((sum, value, axis) => sum + (value - surfacePick.point[axis]) ** 2, 0);
+          const vertex = face.reduce((closest, point) => distance(point) < distance(closest) ? point : closest);
+          return <mesh position={transformPoint(vertex)} renderOrder={1000} raycast={() => {}}>
+            <sphereGeometry args={[.11, 10, 8]} />
+            <meshBasicMaterial color="#ffe280" depthTest={false} depthWrite={false} />
+          </mesh>;
+        }
+        const points = part === 'face' && face ? [...face, face[0]] : surfacePick.edge.vertices;
+        return <Line points={points.map(transformPoint)} color="#ffe280" lineWidth={4} depthTest={false} renderOrder={1000}/>;
+      })()}
       {all
         .filter((o) => o.id !== selected&&!(playerView&&o.id===cameraStartId&&o.kind==='Player spawn'))
         .map((o) => (
@@ -713,6 +730,7 @@ export default function World({
 }) {
   const [localSelected,setLocalSelected]=useMapState<string|null>(project.id,'world.selection',null);
   const [surfacePick,setSurfacePick]=useMapState<NativeSurfacePick|null>(project.id,'world.surface-selection',()=>null);
+  const [surfaceMode, setSurfaceMode]=useMapState<'face'|'edge'|'vertex'>(project.id,'world.surface-mode','edge');
   const [pickTarget,setPickTarget]=useMapState<'base'|'donor'|null>(project.id,'bsp.edgeTarget',null);
   const [pickingLanding, setPickingLanding] = useMapState<'connector'|'ridge'|null>(project.id, 'bsp.pickingLanding', null);
   const activity=useWorkspaceActivity();
@@ -1023,12 +1041,11 @@ export default function World({
     ...(sourceAppearance?.skyMesh?.materialRanges??[]),
   ].map(range=>range.shaderTagId)),[inspection,materialModels,sourceAppearance]);
   const reflectionPreview = useReflectionTextures(project, inspection, shaderTextures,materialShaderIds);
-  const extraTextures = useMemo(
+  const sourceExtraTextures = useMemo(
     () => ({ ...detailTextures, ...reflectionPreview.textures }),
     [detailTextures, reflectionPreview.textures],
   );
-  const extrasRef=useRef(extraTextures);
-  extrasRef.current=extraTextures;
+  const extrasRef=useRef(sourceExtraTextures);
   const residentTextures=useRef(new Set<THREE.Texture>());
   useEffect(()=>()=>{Object.values(extrasRef.current).forEach(t=>t.dispose());},[]);
   const [lightmapNames,setLightmapNames] = useState<Record<string, string>>({});
@@ -1056,14 +1073,15 @@ export default function World({
   useEffect(() => () => { Object.values(texturesRef.current).forEach(t => t.dispose()); }, []);
   useEffect(() => { setResourceAudit(null); }, [project.id, inspection?.sha256, bitmapResourceSha256(project.source)]);
   const [bitmapRevision, refreshBitmapSwaps] = useState(0);
-  const liveBitmaps = useRef(new Map<number, {scope:string;bitmap:number;texture?:THREE.Texture;error?:string}>());
+  const liveBitmaps = useRef(new Map<string, {scope:string;bitmap:number;texture?:THREE.Texture;error?:string}>());
   const bitmapScope = project.id + ':' + textureResourceScope(project.source);
   const bitmapSwaps = useMemo(() => {
-    const desired = new Map<number, number>();
+    const desired = new Map<string, {shader:number;role:string;bitmap:number}>();
     if (inspection && project.source?.sha256 === inspection.sha256) {
       for (const edit of project.tagEdits) {
-        if (edit.fieldKey === 'shader-base-bitmap' && materialShaderIds.has(edit.tagId))
-          desired.set(edit.tagId, edit.value);
+        const role = materialBitmapRole(edit.fieldKey);
+        if (role && materialShaderIds.has(edit.tagId))
+          desired.set(extraTextureKey(edit.tagId, role), {shader:edit.tagId, role, bitmap:edit.value});
       }
     }
     return desired;
@@ -1073,31 +1091,31 @@ export default function World({
   useEffect(() => {
     let current = true;
     for (const [shader, entry] of liveBitmaps.current) {
-      if (entry.scope !== bitmapScope || entry.bitmap !== bitmapSwaps.get(shader)) {
+      if (entry.scope !== bitmapScope || entry.bitmap !== bitmapSwaps.get(shader)?.bitmap) {
         entry.texture?.dispose();
         liveBitmaps.current.delete(shader);
       }
     }
     const source = bitmapSource.current;
     async function load() {
-      for (const [shader, bitmap] of bitmapSwaps) {
+      for (const [key, {shader,role,bitmap}] of bitmapSwaps) {
         if (!current) return;
-        if (liveBitmaps.current.has(shader)) continue;
+        if (liveBitmaps.current.has(key)) continue;
         try {
           const {image} = await readOwnedBitmapImage(source, bitmap, 0);
           if (!current) return;
           const texture = new THREE.DataTexture(image.pixels, image.width, image.height, THREE.RGBAFormat);
-          configureSourceTexture(texture, 'shader', [image]);
-          const appearance = inspection?.tags.find(tag => tag.id === shader)?.shaderPreview;
+          configureSourceTexture(texture, role === 'base' ? 'shader' : 'detail', [image]);
+          const appearance = role === 'base' ? inspection?.tags.find(tag => tag.id === shader)?.shaderPreview : undefined;
           if (appearance) {
             texture.userData.alphaTest = appearance.alphaTest;
             texture.repeat.set(...appearance.uvScale);
           }
           withinTextureBudget(texture);
-          liveBitmaps.current.set(shader, {scope:bitmapScope, bitmap, texture});
+          liveBitmaps.current.set(key, {scope:bitmapScope, bitmap, texture});
         } catch {
           if (!current) return;
-          liveBitmaps.current.set(shader, {scope:bitmapScope, bitmap, error:'Bitmap preview unavailable'});
+          liveBitmaps.current.set(key, {scope:bitmapScope, bitmap, error:'Bitmap preview unavailable'});
         }
         refreshBitmapSwaps(value => value + 1);
       }
@@ -1109,21 +1127,28 @@ export default function World({
     for (const entry of liveBitmaps.current.values()) entry.texture?.dispose();
     liveBitmaps.current.clear();
   }, []);
-  const { renderedShaderTextures, bitmapSwapStatus, activeBitmapSwaps } = useMemo(() => {
+  const { renderedShaderTextures, extraTextures, bitmapSwapStatus, activeBitmapSwaps } = useMemo(() => {
     const textures = {...shaderTextures};
+    const extras = {...sourceExtraTextures};
     const status: Record<number,string> = {};
     const active: Record<number,number> = {};
-    for (const [shader, bitmap] of bitmapSwaps) {
-      const entry = liveBitmaps.current.get(shader);
+    for (const [key, {shader,role,bitmap}] of bitmapSwaps) {
+      const entry = liveBitmaps.current.get(key);
       if (entry?.scope === bitmapScope && entry.bitmap === bitmap) {
-        if (entry.texture) { textures[shader] = entry.texture; active[shader] = bitmap; }
-        status[shader] = entry.error ?? 'Bitmap applied in viewport';
+        if (entry.texture && role === 'base') {
+          textures[shader] = entry.texture;
+          active[shader] = bitmap;
+        } else if (entry.texture) {
+          extras[key] = entry.texture;
+        }
+        if (entry.error) status[shader] = entry.error;
       } else {
-        status[shader] = 'Updating viewport…';
+        status[shader] ??= 'Updating viewport…';
       }
     }
-    return {renderedShaderTextures:textures, bitmapSwapStatus:status, activeBitmapSwaps:active};
-  }, [shaderTextures, bitmapSwaps, bitmapScope, bitmapRevision]);
+    return {renderedShaderTextures:textures, extraTextures:extras, bitmapSwapStatus:status, activeBitmapSwaps:active};
+  }, [shaderTextures, sourceExtraTextures, bitmapSwaps, bitmapScope, bitmapRevision]);
+  extrasRef.current = extraTextures;
   /** Preview a matching classic bitmap using verified internal cache data or
    * strictly indexed external pixels from the user's explicitly pinned file. */
   async function previewInternalBitmap(shaderTagId: number, bitmapTagId: number) {
@@ -1974,7 +1999,7 @@ export default function World({
                     cinematic,greenScreen,
                     cameraLocked:cameraLocked||xrActive,
                     externalCameraAuthority:externalCameraAuthority||xrActive,
-                    routePoints,routeFailure,routeGradeLimit,routeFixedEnds:!!currentRouteDraft?.rebuildNativeConnector&&routeKey==='primary',routePointSelection,onSelectRoutePoint:setRoutePointSelection,onRoutePoint:changeRoutePoint,routeKey:project.id+':'+(moveDonorHandle?'donor':routeKey),ownedModels,assembly,assemblyPlan,joinedPreview:pickTarget||!assembly?undefined:assemblyDonor.preview,additionalBounds:donorBounds,focusBounds:diagnosticBounds ?? switchPose?.bounds,pickTarget,surfacePick,
+                    routePoints,routeFailure,routeGradeLimit,routeFixedEnds:!!currentRouteDraft?.rebuildNativeConnector&&routeKey==='primary',routePointSelection,onSelectRoutePoint:setRoutePointSelection,onRoutePoint:changeRoutePoint,routeKey:project.id+':'+(moveDonorHandle?'donor':routeKey),ownedModels,assembly,assemblyPlan,joinedPreview:pickTarget||!assembly?undefined:assemblyDonor.preview,additionalBounds:donorBounds,focusBounds:diagnosticBounds ?? switchPose?.bounds,pickTarget,surfacePick,surfaceMode,
                   }}
                   inspection={inspection}
                   onSnapError={notify}
@@ -2067,7 +2092,13 @@ export default function World({
           </div>}
           {pickTarget&&<div className="viewport-object-actions" role="status">Click {pickingLanding==='ridge'?'a walkable canyon-top floor':pickingLanding?'the landing floor':'an edge'} on {pickTarget==='base'?'this region':'the donor region'}. <button onClick={()=>{setPickTarget(null);setPickingLanding(null);}}>{pickingLanding==='ridge'?'Cancel ridge selection':pickingLanding?'Cancel landing selection':'Cancel edge selection'}</button></div>}
           {!pickTarget&&!cinematic&&!chosen&&surfacePick&&inspection&&surfacePick.sourceHash===inspection.sha256&&<div className="viewport-object-actions" data-native-surface={surfacePick.bspIndex} data-source-hash={surfacePick.sourceHash}>
-            <strong>BSP {surfacePick.bspIndex+1} · landscape</strong>
+            <strong title="Inspect edges here. Moving a corner requires editable BSP source.">BSP {surfacePick.bspIndex+1} · inspect only</strong>
+            {surfacePick.faceVertices && <div role="group" aria-label="Compiled BSP selection">
+              {(['face','edge','vertex'] as const).map(mode =>
+                <button key={mode} type="button" aria-pressed={surfaceMode === mode} onClick={() => setSurfaceMode(mode)}>
+                  {mode==='face'?'Face':mode==='edge'?'Edge':'Vertex'}
+                </button>)}
+            </div>}
             <button onClick={()=>openObjectTag(surfacePick.shaderTagId)}>Surface shader</button>
             <button onClick={()=>{writeMapSession(project.id,'bsp.open',true);revealPanel('construction');}}>Connect / tunnel</button>
             <button onClick={()=>setSurfacePick(null)}>Deselect surface</button>
