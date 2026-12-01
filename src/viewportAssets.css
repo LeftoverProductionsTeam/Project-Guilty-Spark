@@ -1,44 +1,25 @@
-.viewport-tags {
-  min-width: 0;
+
+.viewport-tags { display: grid; gap: 5px; min-width: 0; }
+.viewport-tag-heading, .viewport-tags .viewport-tag-actions {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 5px; min-width: 0;
 }
-.viewport-tags .panel-heading {
-  padding: 4px 0 12px;
-  flex-wrap: wrap;
+.viewport-tag-heading strong { flex: 1 1 60px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.viewport-tag-picker { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 5px; }
+.viewport-tag-picker select { min-width: 0; width: 100%; }
+.viewport-tag-fields { display: grid; gap: 5px; }
+.viewport-tags .viewport-tag-fields .property-row {
+  --gs-tag-field-columns: minmax(0, 1fr) minmax(106px, 53%);
+  padding: 0; gap: 5px; border: 0; align-items: center; min-height: 0;
 }
-.viewport-tag-path {
-  display: block;
-  overflow-wrap: anywhere;
-  font-size: 11px;
+.viewport-tags .viewport-tag-fields .property-row label {
+  display: block; font-size: var(--gs-font-size, 12px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.viewport-tags .property-row {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
-}
-.viewport-tags .property-value {
-  min-width: 0;
-}
-.viewport-tags .property-value select {
-  width: 100%;
-  min-width: 0;
-}
-.viewport-tags .property-diff {
-  grid-column: 1;
-  overflow-wrap: anywhere;
-}
-.viewport-tag-links {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px 0;
-}
-.viewport-tag-links button {
-  text-align: left;
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-.viewport-tags > button {
-  margin: 6px 0;
-}
+.viewport-tags .property-value { display: flex; gap: 3px; min-width: 0; }
+.viewport-tags .property-value > :is(input,select) { min-width: 0; flex: 1 1 auto; }
+.viewport-tags .property-value .field-reset { flex: 0 0 22px; }
+.viewport-tags .viewport-placement-action { justify-self: start; }
+.viewport-tags .viewport-tag-more[open] > summary { margin-bottom: 5px; }
+.viewport-material-status { font-size: 11px; color: var(--gs-muted, #a8bbce); }
 .viewport-asset-library {
   display: flex;
   flex-direction: column;

@@ -2066,7 +2066,6 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
               <WorkspacePanel id="object-tags" label="Object tags">
                 {tagProject && tagDocument?.inspection ? (
                   <>
-                    <p className="subtle">{tagProject.title} · source tags</p>
                     <ViewportTags
                       project={tagProject}
                       dirty={tagDocument.history.dirty}
@@ -2081,7 +2080,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   </>
                 ) : (
                   <>
-                    <p>Edit the original source tags in their own map. Placed copies keep their validated import revision until you save a native copy and replace their import.</p>
+                    <p>Open the source map to edit its tags.</p>
                     {tagRequest !== null && <button disabled={library.busy} onClick={() => void library.onOpenSourceTag(tagSource, tagRequest)}>Open source map in Tag editor</button>}
                   </>
                 )}

@@ -462,6 +462,10 @@ fn select_mip(meta:&TopMipMetadata,level:usize)->Result<(TopMipMetadata,BitmapMi
 fn read_top_mip_metadata(bytes: &[u8], header: &MapHeader, tag_data: usize, index: usize) -> Result<TopMipMetadata> {
     read_image_metadata(bytes,header,tag_data,index,false)
 }
+pub(crate) fn validate_shader_bitmap(bytes: &[u8], header: &MapHeader, tag_data: usize) -> Result<()> {
+    read_image_metadata(bytes, header, tag_data, 0, false).map(|_| ())
+}
+
 fn read_image_metadata(bytes: &[u8], header: &MapHeader, tag_data: usize, index: usize, cube:bool) -> Result<TopMipMetadata> {
     let region = TagRegion::from_header(bytes, header)?;
     read_image_metadata_in_region(bytes,header,tag_data,index,cube,region)

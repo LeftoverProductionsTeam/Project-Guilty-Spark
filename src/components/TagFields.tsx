@@ -8,10 +8,11 @@ import { renamedTagPath } from '../tagRenames';
 const isVehicleRule = (field: TagField) => field.key.startsWith('vehicle-spawn-flags-');
 const vehicleModes = ['Slayer', 'Capture the Flag', 'King of the Hill', 'Oddball'];
 
-function VehicleRules({ project, tag, rules, change }: {
+function VehicleRules({ project, tag, rules, compact, change }: {
   project: Project;
   tag: Tag;
   rules: TagField[];
+  compact: boolean;
   change: (field: TagField, value: number) => void;
 }) {
   const [selected, select] = useState('');
@@ -19,7 +20,7 @@ function VehicleRules({ project, tag, rules, change }: {
   const value = fieldValue(project, tag, field);
   return <fieldset className="vehicle-placement-rules">
     <legend>Multiplayer vehicle placement</legend>
-    <p className="subtle">Standard variants use Default. Forerunner’s MCC Survival menu includes Allowed placements from the map’s authored roster.</p>
+    {!compact && <p className="subtle">Standard variants use Default. Forerunner’s MCC Survival menu includes Allowed placements from the map’s authored roster.</p>}
     <label>Vehicle placement <select value={field.key} onChange={event => select(event.target.value)}>
       {rules.map(rule => <option key={rule.key} value={rule.key}>{rule.label}</option>)}
     </select></label>
@@ -45,6 +46,7 @@ export default function TagFields({
   tag,
   tags,
   advanced = false,
+  compact = false,
   change,
   onNavigate,
 }: {
@@ -52,6 +54,7 @@ export default function TagFields({
   tag: Tag;
   tags: Tag[];
   advanced?: boolean;
+  compact?: boolean;
   change: (field: TagField, value: number) => void;
   onNavigate?: (id: number) => void;
 }) {
@@ -68,16 +71,17 @@ export default function TagFields({
     .find(target => target !== undefined) : undefined;
   return tag.fields.length ? (
     <>
-      {usesCarrierReference && <p className="subtle">Choose a replacement from this map. Save an edited map copy and test it in the target game.</p>}
+      {!compact && usesCarrierReference && <p className="subtle">Choose a replacement from this map. Save an edited map copy and test it in the target game.</p>}
       {physics && onNavigate && <button type="button" className="small-button" onClick={()=>onNavigate(physics.id)}>Open carrier physics</button>}
-      {tag.class === 'phys' && <p className="subtle">These coefficients apply to every object that uses this physics tag.</p>}
-      {!!vehicleRules.length && <VehicleRules project={project} tag={tag} rules={vehicleRules} change={change} />}
+      {!compact && tag.class === 'phys' && <p className="subtle">These coefficients apply to every object that uses this physics tag.</p>}
+      {!!vehicleRules.length && <VehicleRules project={project} tag={tag} rules={vehicleRules} compact={compact} change={change} />}
       {tag.fields.filter(field => !isVehicleRule(field)).map((field) => {
         const value = fieldValue(project, tag, field),
           changed = value !== field.value;
         const detailedReference = field.kind === 'reference' && ['proj', 'actv', 'vehi'].includes(field.targetClass ?? '');
         const references=field.kind==='reference' ? tags.filter(candidate=>candidate.class===field.targetClass) : [];
-        const linked = detailedReference && references.some(candidate=>candidate.id===value);
+        const linked = (compact || detailedReference) && references.some(candidate=>candidate.id===value);
+        if (compact && field.targetClass === 'bitm') references.sort((a,b)=>a.path.localeCompare(b.path));
         if(detailedReference)references.sort((a,b)=>shortPath(renamedTagPath(project,a)).localeCompare(shortPath(renamedTagPath(project,b)))||renamedTagPath(project,a).localeCompare(renamedTagPath(project,b)));
         const picker = field.kind === 'reference' && (
           <select
@@ -96,7 +100,7 @@ export default function TagFields({
                 <option key={candidate.id} value={candidate.id}>
                   {detailedReference
                     ? shortPath(path) + ' · ' + (path.split(/[\\/]/).slice(0, -1).join('/') || 'map root')
-                    : shortPath(path)}
+                    : field.targetClass === 'bitm' ? path : shortPath(path)}
                 </option>
               );
             })}
@@ -105,18 +109,18 @@ export default function TagFields({
         return (
           <div className={['property-row', changed && 'changed', detailedReference && 'property-row--projectile'].filter(Boolean).join(' ')} key={field.key}>
             <div>
-              <label htmlFor={`${prefix}-${field.key}`}>{field.label}</label>
-              <small>
+              <label htmlFor={`${prefix}-${field.key}`} title={compact ? [field.label, field.unit].filter(Boolean).join(" · ") : undefined}>{field.label}</label>
+              {(!compact || advanced) && <small>
                 {field.unit ||
                   (field.kind === 'reference'
                     ? `Reference · ${classNames[field.targetClass ?? ''] ?? field.targetClass}`
                     : field.kind === 'f32' ? 'Float32' : field.kind.toUpperCase())}
                 {advanced && ` · 0x${field.offset.toString(16).toUpperCase()}`}
-              </small>
+              </small>}
             </div>
             <div className="property-value">
               {field.kind === 'reference' ? (
-                detailedReference ? (
+                detailedReference && !compact ? (
                   <div className="property-projectile-picker">
                     {picker}
                     <span className="property-projectile-path" aria-hidden="true">{referencePath(value)}</span>
@@ -146,7 +150,7 @@ export default function TagFields({
                 <RotateCcw size={13} />
               </button>
             </div>
-            {changed && (
+            {changed && !compact && (
               <div className="property-diff">
                 <span>
                   {field.kind === 'reference'
@@ -165,7 +169,7 @@ export default function TagFields({
         );
       })}
     </>
-  ) : tag.class==='bitm' ? (
+  ) : compact ? null : tag.class==='bitm' ? (
     <p className="subtle">Original pixels are read-only. Full field editing requires compatible source tags and tools; unknown bytes stay preserved.</p>
   ) : (
     <div className="read-only-tag">

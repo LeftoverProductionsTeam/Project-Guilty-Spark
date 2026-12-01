@@ -1098,8 +1098,8 @@ test('object tag dependencies stay selected through session updates until a new 
  await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();
  await openDrawer(page,'Objects');await page.getByRole('button',{name:'Dependency test weapon',exact:true}).click();
  const drawer=page.getByRole('region',{name:'Object tags panel',exact:true});
- await revealPagedControl(drawer.getByRole('button',{name:'Model → dependency',exact:true,includeHidden:true}));await drawer.getByRole('button',{name:'Model → dependency',exact:true}).click();await expect(drawer.locator('.viewport-tag-path')).toHaveText('models/dependency');
- await openViewMenu(page);await page.getByRole('slider',{name:'Map sound volume',exact:true}).fill('0.52');await expect(drawer.locator('.viewport-tag-path')).toHaveText('models/dependency');
+ const linked=drawer.getByRole('combobox',{name:'Linked tag',exact:true});await revealPagedControl(linked);await linked.selectOption({label:'Model · dependency'});await expect(drawer.getByTitle('models/dependency')).toHaveText('dependency');
+ await openViewMenu(page);await page.getByRole('slider',{name:'Map sound volume',exact:true}).fill('0.52');await expect(drawer.getByTitle('models/dependency')).toHaveText('dependency');
  await page.keyboard.press('Escape');
  await drawer.getByRole('button',{name:'Back to object tag',exact:true}).click();await revealPagedControl(drawer.getByLabel('Velocity',{exact:true}));await expect(drawer.getByLabel('Velocity',{exact:true})).toBeVisible();
 });

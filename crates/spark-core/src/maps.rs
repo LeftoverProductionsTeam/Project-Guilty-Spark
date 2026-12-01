@@ -1597,12 +1597,15 @@ fn shader_bitmap_references(
             if index == 0 { primary_status = "invalid"; }
             continue;
         }
-        tag.references.push(TagReference {
-            label: (*label).into(), target_id: datum,
-            class: "bitm".into(), offset: field_at,
-        });
-        // Do not create editable TagField records: source-only attribution
-        // must not silently turn shader metadata into a writable operation.
+        // Only diffuse/base 2D dependencies are editable here. Normal, detail,
+        // cubemap and multi-pass inputs have separate native slot semantics.
+        let editable = index == 0 && matches!(tag.class.as_str(), "soso" | "senv" | "sgla");
+        reference(r, tag, field_at, label, editable.then_some("bitm"), ids)?;
+        if editable {
+            if let Some(field) = tag.fields.last_mut() {
+                field.key = "shader-base-bitmap".into();
+            }
+        }
         if index == 0 { primary_status = "resolved"; }
     }
     // A null diffuse dependency is legal for native glass: its authored tint
@@ -2854,7 +2857,10 @@ mod shader_dependency_tests {
         assert_eq!(tag.references[1].label, "Primary detail map");
         assert_eq!(tag.references[2].label, "Bump map");
         assert!(!tag.shader_preview.as_ref().unwrap().two_sided,"environment shaders must not invent a two-sided flag");
-        assert!(tag.fields.is_empty(), "preview metadata must not become writable fields");
+        assert_eq!(tag.fields.len(), 1);
+        assert_eq!(tag.fields[0].key, "shader-base-bitmap");
+        assert_eq!(tag.fields[0].offset, 64 + 0x88);
+        assert_eq!(tag.fields[0].target_class.as_deref(), Some("bitm"));
     }
     #[test]
     fn model_shader_uses_diffuse_not_multipurpose() {
@@ -2891,7 +2897,7 @@ mod shader_dependency_tests {
             let original=bytes.clone();let mut tag=shader_fixture("soso");
             shader_bitmap_references(&Reader(&bytes),&region,&mut tag,&ids,at).unwrap();
             let preview=tag.shader_preview.unwrap();assert_eq!(preview.detail_after_reflection,flags&1!=0);
-            assert!(tag.fields.is_empty());assert_eq!(bytes,original);
+            assert_eq!(tag.fields.len(), 1);assert_eq!(tag.fields[0].offset, at + 0xa4);assert_eq!(bytes,original);
             let mut old=serde_json::to_value(&preview).unwrap();old.as_object_mut().unwrap().remove("detailAfterReflection");
             assert!(!serde_json::from_value::<ShaderPreview>(old).unwrap().detail_after_reflection);
         }
@@ -2916,7 +2922,7 @@ mod shader_dependency_tests {
             let preview=tag.shader_preview.unwrap();
             assert_eq!(preview.alpha_test,flags&12==0,"native model flags {flags:#x}");
             assert_eq!(preview.alpha_blended,flags&8!=0);assert_eq!(preview.decal,flags&8!=0);
-            assert!(tag.fields.is_empty());assert_eq!(bytes,original);
+            assert_eq!(tag.fields.len(), 1);assert_eq!(tag.fields[0].offset, at + 0xa4);assert_eq!(bytes,original);
         }
     }
     #[test]

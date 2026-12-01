@@ -87,7 +87,7 @@ import { createPreviewEvidence } from '../qaEvidence';
 import { loadUserShaderTexture } from '../haloTexture';
 import { decodeHaloDds } from '../haloDds';
 import { call, native } from '../api';
-import { decodeOwnedBitmapPreview } from '../ownedBitmapPreview';
+import { decodeOwnedBitmapPreview, readOwnedBitmapImage } from '../ownedBitmapPreview';
 import { MAX_OWNED_PREVIEWS_PER_CLICK, planOwnedMaterialPreviews,canRequestBitmapMetadata } from '../ownedMaterialBatch';
 import type { OwnedMaterialPreviewTask } from '../ownedMaterialBatch';
 import {bitmapImageKey, decodeOwnedBitmapBatch, uniqueBitmapTargets, MAX_NATIVE_BATCH_RGBA_BYTES} from '../ownedBitmapBatch';
@@ -1055,6 +1055,75 @@ export default function World({
   }
   useEffect(() => () => { Object.values(texturesRef.current).forEach(t => t.dispose()); }, []);
   useEffect(() => { setResourceAudit(null); }, [project.id, inspection?.sha256, bitmapResourceSha256(project.source)]);
+  const [bitmapRevision, refreshBitmapSwaps] = useState(0);
+  const liveBitmaps = useRef(new Map<number, {scope:string;bitmap:number;texture?:THREE.Texture;error?:string}>());
+  const bitmapScope = project.id + ':' + textureResourceScope(project.source);
+  const bitmapSwaps = useMemo(() => {
+    const desired = new Map<number, number>();
+    if (inspection && project.source?.sha256 === inspection.sha256) {
+      for (const edit of project.tagEdits) {
+        if (edit.fieldKey === 'shader-base-bitmap' && materialShaderIds.has(edit.tagId))
+          desired.set(edit.tagId, edit.value);
+      }
+    }
+    return desired;
+  }, [project.tagEdits, project.source?.sha256, inspection, materialShaderIds]);
+  const bitmapSource = useRef(project);
+  bitmapSource.current = project;
+  useEffect(() => {
+    let current = true;
+    for (const [shader, entry] of liveBitmaps.current) {
+      if (entry.scope !== bitmapScope || entry.bitmap !== bitmapSwaps.get(shader)) {
+        entry.texture?.dispose();
+        liveBitmaps.current.delete(shader);
+      }
+    }
+    const source = bitmapSource.current;
+    async function load() {
+      for (const [shader, bitmap] of bitmapSwaps) {
+        if (!current) return;
+        if (liveBitmaps.current.has(shader)) continue;
+        try {
+          const {image} = await readOwnedBitmapImage(source, bitmap, 0);
+          if (!current) return;
+          const texture = new THREE.DataTexture(image.pixels, image.width, image.height, THREE.RGBAFormat);
+          configureSourceTexture(texture, 'shader', [image]);
+          const appearance = inspection?.tags.find(tag => tag.id === shader)?.shaderPreview;
+          if (appearance) {
+            texture.userData.alphaTest = appearance.alphaTest;
+            texture.repeat.set(...appearance.uvScale);
+          }
+          withinTextureBudget(texture);
+          liveBitmaps.current.set(shader, {scope:bitmapScope, bitmap, texture});
+        } catch {
+          if (!current) return;
+          liveBitmaps.current.set(shader, {scope:bitmapScope, bitmap, error:'Bitmap preview unavailable'});
+        }
+        refreshBitmapSwaps(value => value + 1);
+      }
+    }
+    void load();
+    return () => { current = false; };
+  }, [bitmapScope, bitmapSwaps, inspection]);
+  useEffect(() => () => {
+    for (const entry of liveBitmaps.current.values()) entry.texture?.dispose();
+    liveBitmaps.current.clear();
+  }, []);
+  const { renderedShaderTextures, bitmapSwapStatus, activeBitmapSwaps } = useMemo(() => {
+    const textures = {...shaderTextures};
+    const status: Record<number,string> = {};
+    const active: Record<number,number> = {};
+    for (const [shader, bitmap] of bitmapSwaps) {
+      const entry = liveBitmaps.current.get(shader);
+      if (entry?.scope === bitmapScope && entry.bitmap === bitmap) {
+        if (entry.texture) { textures[shader] = entry.texture; active[shader] = bitmap; }
+        status[shader] = entry.error ?? 'Bitmap applied in viewport';
+      } else {
+        status[shader] = 'Updating viewport…';
+      }
+    }
+    return {renderedShaderTextures:textures, bitmapSwapStatus:status, activeBitmapSwaps:active};
+  }, [shaderTextures, bitmapSwaps, bitmapScope, bitmapRevision]);
   /** Preview a matching classic bitmap using verified internal cache data or
    * strictly indexed external pixels from the user's explicitly pinned file. */
   async function previewInternalBitmap(shaderTagId: number, bitmapTagId: number) {
@@ -1856,6 +1925,7 @@ export default function World({
           ref={viewportElement}
           className={`viewport${assetDrag.dragging ? ' viewport-asset-drop-active' : ''}`}
           data-testid="viewport"
+          data-viewport-bitmap-swaps={viewMode==='render'||viewMode==='materials'?JSON.stringify(activeBitmapSwaps):undefined}
           data-bsp-donor-target={activity.active && !cinematic && immersiveWritable ? project.id : undefined}
         >
           <ViewportBoundary>
@@ -1911,7 +1981,7 @@ export default function World({
                   onTransform={update}
                   onOpenTag={cinematic ? onOpenTag : openObjectTag}
                   onPickSurface={pick=>{setSelected(null);setSurfacePick(pick);}}
-                  shaderTextures={shaderTextures}
+                  shaderTextures={renderedShaderTextures}
                   lightmapTextures={lightmapTextures}
                 />
                 {visibleSwitch && switchPose && <mesh position={switchPose.center} quaternion={switchPose.rotation} name="compiled-bsp-switch-volume">
@@ -2089,9 +2159,7 @@ export default function World({
           return id===null?Promise.resolve(false):onDetachTags(tagContext.project.id,id);
         }:undefined}>
           {tagContext?.inspection ? (
-            <>
-              <p className="subtle">{tagContext.project.title} · source tags</p>
-              <ViewportTags
+            <ViewportTags
                 key={tagContext.project.id}
                 project={tagContext.project}
                 dirty={tagDocument?.history.dirty??false}
@@ -2099,16 +2167,17 @@ export default function World({
                 requestedTagId={tagRequest}
                 requestRevision={tagRevision}
                 onSelectMap={onSelectMap}
-                instance={tagContext.project.id===project.id&&chosen&&!chosen.sourceModel&&chosen.tagId===tagRequest&&['Control','Machine','Vehicle'].includes(chosen.kind)&&onReviewDevice?{id:chosen.id,name:chosen.name,busy:openingPlacement,onEdit:()=>void reviewObjectPlacement(chosen)}:undefined}
+                materialStatus={tagContext.project.id===project.id ? bitmapSwapStatus : undefined}
+                onBitmapChange={tagContext.project.id===project.id && renderAvailable ? () => setViewMode('render') : undefined}
+                instance={tagContext.project.id===project.id&&chosen&&!chosen.sourceModel&&chosen.tagId===tagRequest&&['Control','Machine','Vehicle'].includes(chosen.kind)&&onReviewDevice?{name:chosen.name,busy:openingPlacement,onEdit:()=>void reviewObjectPlacement(chosen)}:undefined}
                 edit={edit}
                 notify={notify}
                 onFullEditor={(id) => onOpenTag?.(id, tagContext.project.id)}
                 onSave={library ? () => library.onSaveMap(tagContext.project.id) : onBeforeResources}
               />
-            </>
           ) : (
             <>
-              <p>Edit the original source tags in their own map. Placed copies keep their validated import revision until you save a native copy and replace their import.</p>
+              <p>Open the source map to edit its tags.</p>
               {library && tagRequest !== null && <button disabled={library.busy} onClick={() => void library.onOpenSourceTag(tagSource, tagRequest)}>Open source map in Tag editor</button>}
             </>
           )}

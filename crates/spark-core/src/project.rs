@@ -1173,6 +1173,13 @@ pub fn patched_cache(project: &Project, inspection: &MapInspection) -> Result<Ve
                 .iter()
                 .find(|t| t.id == edit.value.as_u64().unwrap() as u32)
                 .unwrap();
+            if f.key == "shader-base-bitmap" {
+                // CE may keep the bitmap metadata itself in its shared bank.
+                // Embedded metadata still has to identify a valid 2D image.
+                if let Some(offset) = target.data_offset {
+                    crate::bitmap_preview::validate_shader_bitmap(&bytes, &header, offset)?;
+                }
+            }
             let class = target.class.as_bytes();
             if class.len() != 4 {
                 return invalid("Invalid reference class");
