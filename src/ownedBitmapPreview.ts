@@ -177,7 +177,7 @@ export function decodeOwnedBitmapPreview(
 }
 
 /** Shared checked read/decode path for inspection and HUD composition. No new cache. */
-export async function readOwnedBitmapImage(project:Project,bitmapTagId:number,imageIndex:number,mipLevel=0){
+export async function readOwnedBitmapImage(project:Pick<Project,'id'|'source'>,bitmapTagId:number,imageIndex:number,mipLevel=0){
   const source=project.source;if(!source)throw Error("Open a preserved source map first.");
   const preview=await nativePreviewResource<OwnedBitmapPreview>("preview_owned_cache_bitmap",
     {projectId:project.id,bitmapTagId,imageIndex,mipLevel},source.sha256,textureResourceScope(source));

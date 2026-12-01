@@ -47,6 +47,7 @@ export default function TagFields({
   tags,
   advanced = false,
   compact = false,
+  hideMaterialBitmap = false,
   change,
   onNavigate,
 }: {
@@ -55,6 +56,7 @@ export default function TagFields({
   tags: Tag[];
   advanced?: boolean;
   compact?: boolean;
+  hideMaterialBitmap?: boolean;
   change: (field: TagField, value: number) => void;
   onNavigate?: (id: number) => void;
 }) {
@@ -69,13 +71,15 @@ export default function TagFields({
     .filter(ref => ref.class === 'phys')
     .map(ref => tags.find(target => target.id === effectiveReferenceId(project,tag,ref) && target.class === 'phys'))
     .find(target => target !== undefined) : undefined;
+  const fields = tag.fields.filter(field => !isVehicleRule(field) && (!hideMaterialBitmap || field.key !== 'shader-base-bitmap'));
+  if (compact) fields.sort((a,b) => Number(b.kind === 'reference') - Number(a.kind === 'reference'));
   return tag.fields.length ? (
     <>
       {!compact && usesCarrierReference && <p className="subtle">Choose a replacement from this map. Save an edited map copy and test it in the target game.</p>}
       {physics && onNavigate && <button type="button" className="small-button" onClick={()=>onNavigate(physics.id)}>Open carrier physics</button>}
       {!compact && tag.class === 'phys' && <p className="subtle">These coefficients apply to every object that uses this physics tag.</p>}
       {!!vehicleRules.length && <VehicleRules project={project} tag={tag} rules={vehicleRules} compact={compact} change={change} />}
-      {tag.fields.filter(field => !isVehicleRule(field)).map((field) => {
+      {fields.map((field) => {
         const value = fieldValue(project, tag, field),
           changed = value !== field.value;
         const detailedReference = field.kind === 'reference' && ['proj', 'actv', 'vehi'].includes(field.targetClass ?? '');

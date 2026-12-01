@@ -1,5 +1,6 @@
 import NativeModelPreview from './NativeModelPreview';
 import BitmapPreview from './BitmapPreview';
+import MaterialBitmapSwap, { materialBitmapField } from './MaterialBitmapSwap';
 import { catalogAssets } from '../forge';
 import TagFields from './TagFields';
 import HudEditor from './HudEditor';
@@ -10,6 +11,7 @@ import type { LibraryEntry, MapInspection, Project, Tag, TagField } from '../typ
 import {
   classNames,
   effectiveReferenceId,
+  fieldValue,
   formatNumber,
   setTagValue,
   shortPath,
@@ -170,6 +172,8 @@ export default function Tags({
   const previewShaderIds=previewMaterials?.key===contextKey?previewMaterials.ids:[];
   const materials=useMemo(()=>[...(related?.materials??[])].sort((a,b)=>Number(previewShaderIds.includes(b.id))-Number(previewShaderIds.includes(a.id))),[related,previewMaterials,contextKey]);
   const material = relatedTag('material',materials);
+  const materialField = materialBitmapField(material);
+  const ownBitmapField = materialBitmapField(selectedTag);
   const bitmaps=useMemo(()=>material?material.references.flatMap(reference=>{
     const target=reference.class==='bitm'?tags.find(tag=>tag.id===effectiveReferenceId(project,material,reference)&&tag.class==='bitm'):undefined;
     return target?[target]:[];
@@ -178,6 +182,8 @@ export default function Tags({
   const [liveBitmap,setLiveBitmap]=useState<{context:string;shader:number;bitmap:number}|null>(null);
   const replacementBitmaps=useMemo(()=>tags.filter(t=>t.class==='bitm'&&t.path.toLowerCase().includes(bitmapQuery.trim().toLowerCase())).slice(0,100),[tags,bitmapQuery]);
   const bitmap = relatedTag(`bitmap:${material?.id??'asset'}`,bitmaps);
+  const otherBitmaps = material && materialField ? bitmaps.filter(tag => tag.id !== fieldValue(project, material, materialField)) : [];
+  const otherBitmap = relatedTag(`other-bitmap:${material?.id}`,otherBitmaps);
   const sound = relatedTag('sound',related?.sounds??[]);
   const logicPlacements = project.quickForge?.placements.filter(placement=>placement.tagId===selectedTag?.id&&placement.sourceProjectId===project.id&&placement.sourceSha256===project.source?.sha256)??[];
   const logicPlacement = logicPlacements.find(placement=>placement.id===String(relatedSelection[`${contextKey}:logic`]))??logicPlacements[0];
@@ -193,8 +199,18 @@ export default function Tags({
         : catalogAssets({ project, inspection }).find((asset) => asset.tagId === selectedTag?.id),
     [project.id, project.source?.sha256, inspection, selectedTag?.id],
   );
-  const bitmapPreview=useMemo(()=>material && selectedModel && liveBitmap?.context===contextKey && liveBitmap.shader===material.id
-    ? {project,shaderTagId:material.id,bitmapTagId:liveBitmap.bitmap} : undefined,[project,material?.id,selectedModel,liveBitmap,contextKey]);
+  const bitmapSource = useMemo(() => ({id:project.id,source:project.source}), [project.id,project.source]);
+  const temporaryShader = material && !materialField && liveBitmap?.context === contextKey && liveBitmap.shader === material.id ? liveBitmap.shader : undefined;
+  const temporaryBitmap = temporaryShader !== undefined ? liveBitmap?.bitmap : undefined;
+  const bitmapPreview = useMemo(() => {
+    if (!selectedModel) return undefined;
+    const swaps: Record<number,number> = {};
+    for (const edit of project.tagEdits) {
+      if (edit.fieldKey === 'shader-base-bitmap') swaps[edit.tagId] = edit.value;
+    }
+    if (temporaryShader !== undefined && temporaryBitmap !== undefined) swaps[temporaryShader] = temporaryBitmap;
+    return Object.keys(swaps).length ? {project:bitmapSource,swaps} : undefined;
+  }, [selectedModel,project.tagEdits,temporaryShader,temporaryBitmap,bitmapSource]);
   const classes = useMemo(() => [...new Set(tags.map((t) => t.class))].sort(), [tags]);
   const shown = useMemo(
     () =>
@@ -244,6 +260,8 @@ export default function Tags({
         {related.error&&<Notice>{related.error}</Notice>}
         {pick('material',materials,material)}
         {material&&<>
+          {materialField && context==='Materials' && <MaterialBitmapSwap key={material.id} project={project} shader={material} field={materialField} tags={tags} change={(field,value)=>change(material,field,value)} />}
+          <details className="tag-material-diagnostics"><summary>Shader details</summary>
           <code>{renamedTagPath(project,material)}</code>
           <dl className="tag-material-summary">
             <dt>Shader</dt><dd>{material.shaderPreview?.kind??material.class}</dd>
@@ -253,22 +271,27 @@ export default function Tags({
             <dt>Reflection</dt><dd>{material.shaderPreview?.reflection?'Source cubemap':'None indexed'}</dd>
             {selectedModel&&<><dt>Preview</dt><dd>{previewShaderIds.includes(material.id)?'Used by this model':'Other referenced shader'}</dd></>}
           </dl>
-          {material.fields.length>0?<div className="field-table"><TagFields project={project} tag={material} tags={tags} advanced={advanced} change={(field,value)=>change(material,field,value)}/></div>:<p className="subtle">Read-only shader inspection. Edit its full schema through Native Output.</p>}
-          <button className="small-button" onClick={()=>navigateToTag(material.id)}>Open shader tag</button>
-          <p className="subtle">Source shader data. Rebuild a map copy to preview saved native changes.</p>
+          {!!otherBitmaps.length && <label className="tag-context-pick">Other bitmaps
+            <select aria-label="Other material bitmaps" value={otherBitmap?.id ?? ''} onChange={event=>setRelatedSelection(previous=>({...previous,[contextKey+':other-bitmap:'+material.id]:Number(event.currentTarget.value)}))}>
+              {otherBitmaps.map(tag => <option key={tag.id} value={tag.id}>{shortPath(renamedTagPath(project,tag))}</option>)}
+            </select>
+            {otherBitmap && <button type="button" onClick={()=>navigateToTag(otherBitmap.id)}>View bitmap</button>}
+          </label>}
+          {material.id!==selectedTag.id && <button className="small-button" onClick={()=>navigateToTag(material.id)}>Open shader tag</button>}
+          </details>
         </>}
-        {material && previewShaderIds.includes(material.id) && <fieldset className="tag-bitmap-swap">
+        {material && !materialField && previewShaderIds.includes(material.id) && <fieldset className="tag-bitmap-swap">
           <legend>Preview a bitmap swap</legend>
           <input type="search" aria-label="Find replacement bitmap" placeholder="Find a bitmap in this map…" value={bitmapQuery} onChange={e=>setBitmapQuery(e.target.value)}/>
-          <select aria-label="Preview replacement bitmap" value={bitmapPreview?.bitmapTagId??''} onChange={e=>setLiveBitmap(e.target.value?{context:contextKey,shader:material.id,bitmap:Number(e.target.value)}:null)}>
+          <select aria-label="Preview replacement bitmap" value={liveBitmap?.context===contextKey&&liveBitmap.shader===material.id?liveBitmap.bitmap:''} onChange={e=>setLiveBitmap(e.target.value?{context:contextKey,shader:material.id,bitmap:Number(e.target.value)}:null)}>
             <option value="">Original texture</option>
             {replacementBitmaps.map(t=><option key={t.id} value={t.id}>{t.path}</option>)}
-            {bitmapPreview&&!replacementBitmaps.some(t=>t.id===bitmapPreview.bitmapTagId)&&<option value={bitmapPreview.bitmapTagId}>Current preview</option>}
+            {liveBitmap?.context===contextKey&&liveBitmap.shader===material.id&&!replacementBitmaps.some(t=>t.id===liveBitmap.bitmap)&&<option value={liveBitmap.bitmap}>Current preview</option>}
           </select>
           <small>Preview only. Use Native Output to save a shader change.</small>
         </fieldset>}
-        {pick(`bitmap:${material?.id??'asset'}`,bitmaps,bitmap)}
-        {bitmap&&openedContext('Materials')&&<BitmapPreview key={`${project.id}:${inspection?.sha256}:${bitmap.id}`} project={project} tagId={bitmap.id} cube={tags.some(tag=>tag.shaderPreview?.reflection?.bitmapTagId===bitmap.id)}/>}
+        {!materialField && pick(`bitmap:${material?.id??'asset'}`,bitmaps,bitmap)}
+        {!materialField&&bitmap&&openedContext('Materials')&&<BitmapPreview key={`${project.id}:${inspection?.sha256}:${bitmap.id}`} project={project} tagId={bitmap.id} cube={tags.some(tag=>tag.shaderPreview?.reflection?.bitmapTagId===bitmap.id)}/>}
         {!material&&!bitmap&&!related.error&&<p className="subtle">No shader or bitmap is indexed for this tag. Follow Dependencies or use a compatible native tag editor.</p>}
         {related.warning&&<p className="subtle">{related.warning}</p>}
       </div>
@@ -443,9 +466,10 @@ export default function Tags({
                   Show offsets
                 </label>
               </div>
+              {ownBitmapField && context==='Properties' && <MaterialBitmapSwap key={selectedTag.id} project={project} shader={selectedTag} field={ownBitmapField} tags={tags} change={(field,value)=>change(selectedTag,field,value)} />}
               {isNativeHud(selectedTag)?<HudEditor key={project.id+':'+inspection.sha256+':'+selectedTag.id}
                 project={project} tag={selectedTag} tags={tags} advanced={advanced} edit={edit} notify={notify} onNavigate={navigateToTag}/>:<TagFields
-                project={project} tag={selectedTag} tags={tags} advanced={advanced}
+                project={project} tag={selectedTag} tags={tags} advanced={advanced} hideMaterialBitmap
                 change={(field, value) => change(selectedTag, field, value)} onNavigate={navigateToTag}/>}
               <SmartEditPanel project={project} onSave={onSave} onSelectMap={onSelectMap} notify={notify}/>
             </div>

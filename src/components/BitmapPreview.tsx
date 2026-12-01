@@ -17,7 +17,7 @@ export interface HudArtworkFrame {
   displayedCrop:{left:number;top:number;width:number;height:number};nativeFrame:BitmapSequenceFrame;
 }
 /** Original, source-checked pixels. HUD sequence edits are explicit parent transactions. */
-export default function BitmapPreview({project,tagId,cube=false,hudSequence,onHudFrame}:{project:Project;tagId:number;cube?:boolean;
+export default function BitmapPreview({project,tagId,cube=false,compact=false,hudSequence,onHudFrame}:{project:Project;tagId:number;cube?:boolean;compact?:boolean;
   hudSequence?:{index:number;onSelect:(index:number)=>void};onHudFrame?:(frame:HudArtworkFrame|null)=>void}){
   const hudMode=!!hudSequence&&!cube;
   const resourceScope=textureResourceScope(project.source),layoutScope=project.id+':'+tagId+':'+resourceScope;
@@ -96,8 +96,8 @@ export default function BitmapPreview({project,tagId,cube=false,hudSequence,onHu
       displayedCrop:crop,nativeFrame:selected.frame});
     return()=>{artworkCallback.current?.(null);};
   },[hudMode,shown,crop,selected.frame,hudSequence?.index,hudFrame,layoutScope,tagId]);
-  return <section className={'gs-bitmap-preview'+(hudMode?' hud-sequence-preview':'')} aria-label={hudMode?'Original HUD sequence preview':'Original bitmap preview'}>
-    <div className="gs-bitmap-toolbar"><strong>{cube?'Original reflection cube':hudMode?'Original HUD artwork':'Original bitmap'}</strong>
+  return <section className={'gs-bitmap-preview'+(compact?' gs-bitmap-compact':'')+(hudMode?' hud-sequence-preview':'')} aria-label={hudMode?'Original HUD sequence preview':'Original bitmap preview'}>
+    {!compact && <div className="gs-bitmap-toolbar"><strong>{cube?'Original reflection cube':hudMode?'Original HUD artwork':'Original bitmap'}</strong>
       {cube?<select aria-label="Cubemap face" value={face} onChange={event=>setFace(Number(event.target.value))}>
         {['+X','−X','+Y','−Y','+Z','−Z'].map((label,index)=><option key={label} value={index}>{label}</option>)}
       </select>:hudMode?<>
@@ -116,18 +116,18 @@ export default function BitmapPreview({project,tagId,cube=false,hudSequence,onHu
         {(levels>1||mip>0)&&<select aria-label="Original texture detail" title="Texture levels stored in the original Halo bitmap" value={mip} disabled={loading} onChange={event=>setMip(Number(event.target.value))}>
           {Array.from({length:Math.max(levels,mip+1)},(_,level)=><option key={level} value={level}>{level===0?'Full resolution':'1/'+2**level+' resolution'}</option>)}
         </select>}</>}
-    </div>
+    </div>}
     {shown&&crop&&<><canvas ref={canvas} width={crop.width} height={crop.height}
       aria-label={hudMode?'Verified original HUD frame pixels':'Verified original bitmap pixels'} data-format={shown.preview.format} data-image-index={shown.preview.imageIndex}
       data-mip-level={shown.preview.mipLevel??0} data-mip-levels={shown.preview.mipLevels??1}
       data-source-sha256={shown.preview.sourceSha256} data-resource-sha256={shown.preview.resourceSha256??''} data-cube-face={cube?face:undefined}
       data-hud-sequence={hudMode?hudSequence?.index:undefined} data-hud-frame={hudMode?hudFrame:undefined}/>
-      <small>{crop.width} × {crop.height} · {shown.preview.format} · {shown.preview.sourceKind==='verified-resource'?'Verified resource':'Embedded image'}</small>
+      {!compact && <small>{crop.width} × {crop.height} · {shown.preview.format} · {shown.preview.sourceKind==='verified-resource'?'Verified resource':'Embedded image'}</small>}
       {hudMode&&selected.frame&&<small>Native frame {selected.frame.width.toFixed(2)} × {selected.frame.height.toFixed(2)} · registration {selected.frame.registration.map(n=>n.toFixed(2)).join(', ')}. Raw artwork; HUD tint, meter fill, flashing and font composition are not applied.</small>}
       {shown.preview.sharedNativeBitmapPath&&<small title={shown.preview.sharedNativeBitmapPath}>Reuses original pixels · complete native image array verified</small>}
     </>}
     {(loading||layoutLoading)&&<small role="status">{layoutLoading?'Reading original HUD sequences…':'Reading original image…'}</small>}
-    {(layoutError||selected.error||error)&&<small role="status">{layoutError||selected.error||error}</small>}
+    {(layoutError||selected.error||error)&&<small role="status">{compact?'Unavailable':layoutError||selected.error||error}</small>}
     {error&&!cube&&!hudMode&&<>{mip>0&&<button className="small-button" onClick={()=>setMip(0)}>Full resolution</button>}{index>0&&<button className="small-button" onClick={()=>setIndex(0)}>First bitmap image</button>}</>}
   </section>;
 }

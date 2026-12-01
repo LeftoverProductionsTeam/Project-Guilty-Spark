@@ -1,5 +1,7 @@
 # Permanent Spark repository policy
 
+- For Spark playtest updates, replace only Latest. Do not create or rotate a Previous folder or retain a backup of the replaced playtest. Leave any existing Previous folder alone.
+
 - Use existing physical project directories for builds and tests. Never create or map drive letters, SUBST drives, virtual disks, or network mounts. Remove only exact mappings from our completed tests after verifying target and process ownership. Never remove user drives or delete mapped contents.
 
 - The canonical development directory is `D:\Project Guilty Spark`. Work on local `master` there. Existing registered worktrees may be inspected solely to complete the explicitly authorized consolidation; do not start new feature work in them.

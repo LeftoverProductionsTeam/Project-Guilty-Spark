@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { classNames, effectiveReferenceId, setTagValue, shortPath } from '../editor';
 import { useMapState } from '../mapSession';
-import { readOwnedBitmapImage } from '../ownedBitmapPreview';
+import MaterialBitmapSwap, { materialBitmapField } from './MaterialBitmapSwap';
 import type { MapInspection, Project, TagField } from '../types';
 import TagFields from './TagFields';
 import NativeTagOperations from './NativeTagOperations';
@@ -32,8 +32,7 @@ export default function ViewportTags({
 }) {
   const [selected, select] = useMapState<number | null>(project.id, 'viewport.tags.selected', null);
   const [advanced, setAdvanced] = useMapState(project.id, 'viewport.tags.offsets', false);
-  const [loading, setLoading] = useState(false);
-  const pending = useRef(0);
+  const [materialSelection, setMaterialSelection] = useState<{request:string;id:number} | null>(null);
   const tagsById = useMemo(() => new Map(inspection.tags.map(tag => [tag.id, tag])), [inspection.tags]);
   const request = JSON.stringify([project.id, inspection.sha256, requestedTagId, requestRevision]);
   const applied = useRef<string | null>(null);
@@ -42,37 +41,33 @@ export default function ViewportTags({
     applied.current = request;
     select(requestedTagId);
   }, [request, requestedTagId, tagsById, select]);
-  useEffect(() => {
-    setLoading(false);
-    return () => { pending.current++; };
-  }, [request, selected, project.source, project.tagEdits]);
   const tag = selected === null ? undefined : tagsById.get(selected);
   const ranges = requestedTagId === null ? [] : inspection.modelMeshes?.[requestedTagId]?.materialRanges ?? [];
-  const materials = [...new Set(ranges.map(range => range.shaderTagId))]
-    .flatMap(id => { const shader = tagsById.get(id); return shader ? [shader] : []; });
+  const counts = new Map<number, number>();
+  for (const range of ranges) counts.set(range.shaderTagId, (counts.get(range.shaderTagId) ?? 0) + range.indexCount);
+  const materials = [...counts].sort(([,a],[,b]) => b-a)
+    .flatMap(([id]) => { const shader = tagsById.get(id); return shader ? [shader] : []; });
   if (!tag) return <p>Select an object to edit its tags.</p>;
+  const shader = materialBitmapField(tag) ? tag : selected === requestedTagId
+    ? materials.find(shader => materialSelection?.request === request && shader.id === materialSelection.id) ??
+      materials.find(shader => materialBitmapField(shader)) ?? materials[0]
+    : undefined;
+  const bitmapField = materialBitmapField(shader);
   const links = tag.references.flatMap(ref => {
     const target = tagsById.get(effectiveReferenceId(project, tag, ref));
-    return target && target.id !== tag.id ? [{ref, target}] : [];
+    const directControl = tag.fields.some(field => field.kind === 'reference' && field.offset === ref.offset);
+    return target && target.id !== tag.id && !directControl && !materials.some(material => material.id === target.id)
+      ? [{ref, target}] : [];
   });
   const tagName = (target: typeof tag) => shortPath(renamedTagPath(project, target));
-  const change = async (field: TagField, value: number) => {
-    const revision = ++pending.current;
+  const change = (target: typeof tag, field: TagField, value: number) => {
     try {
       if (field.kind === 'reference' && tagsById.get(value)?.class !== field.targetClass)
         throw Error('Choose a tag of the required class from this map.');
-      if (field.key === 'shader-base-bitmap' && value !== field.value) {
-        setLoading(true);
-        await readOwnedBitmapImage(project, value, 0);
-        if (revision !== pending.current) return;
-      }
-      edit(setTagValue(project, tag, field, value), shortPath(tag.path) + ': ' + field.label);
+      edit(setTagValue(project, target, field, value), shortPath(target.path) + ': ' + field.label);
       if (field.key === 'shader-base-bitmap') onBitmapChange?.();
     } catch (reason) {
-      if (revision === pending.current)
-        notify(field.key === 'shader-base-bitmap' ? 'Could not load this bitmap. Choose a 2D bitmap available to this map.' : String(reason));
-    } finally {
-      if (revision === pending.current) setLoading(false);
+      notify(String(reason));
     }
   };
   return (
@@ -84,30 +79,30 @@ export default function ViewportTags({
         <strong title={renamedTagPath(project,tag)}>{tagName(tag)}</strong>
         <Pill>{classNames[tag.class] ?? tag.class}</Pill>
       </div>
-      {!!materials.length && (
+      {selected === requestedTagId && materials.length > 1 && (
         <label className="viewport-tag-picker">
           <span>Material</span>
-          <select aria-label="Object material" value={materials.some(shader => shader.id === selected) ? selected ?? '' : ''}
-            onChange={event => select(event.currentTarget.value ? Number(event.currentTarget.value) : requestedTagId)}>
-            <option value="">Choose a material…</option>
+          <select aria-label="Object material" value={shader?.id ?? ''}
+            onChange={event => setMaterialSelection({request, id:Number(event.currentTarget.value)})}>
             {materials.map(shader => <option key={shader.id} value={shader.id} title={shader.path}>{tagName(shader)}</option>)}
           </select>
         </label>
       )}
-      {!!links.length && (
-        <label className="viewport-tag-picker">
-          <span>Linked tag</span>
-          <select aria-label="Linked tag" value="" onChange={event => { if (event.currentTarget.value) select(Number(event.currentTarget.value)); }}>
-            <option value="">Choose a linked tag…</option>
-            {links.map(({ref,target}, index) => <option key={ref.offset ?? index} value={target.id} title={target.path}>{ref.label} · {tagName(target)}</option>)}
-          </select>
-        </label>
-      )}
+      {shader && bitmapField && <MaterialBitmapSwap key={shader.id} project={project} shader={shader}
+        field={bitmapField} tags={inspection.tags} change={(field,value) => change(shader,field,value)} />}
+      {shader && !bitmapField && onFullEditor && <button onClick={() => onFullEditor(shader.id)}>Open material in Tag editor</button>}
       {instance && selected===requestedTagId && <button className="viewport-placement-action" title={instance.name} disabled={instance.busy} onClick={instance.onEdit}>{instance.busy?'Opening placement…':'Edit this native placement'}</button>}
-      {(loading || materialStatus?.[tag.id]) && <div role="status" className="viewport-material-status">{loading ? 'Loading bitmap…' : materialStatus?.[tag.id]}</div>}
+      {shader && materialStatus?.[shader.id] && <div role="status" className="viewport-material-status">{materialStatus[shader.id]}</div>}
       {tag.class==='bitm' && <BitmapPreview key={project.id+':'+tag.id} project={project} tagId={tag.id}/>}
-      {!!tag.fields.length && <div className="viewport-tag-fields"><TagFields project={project} tag={tag} tags={inspection.tags} compact advanced={advanced} change={(field,value) => void change(field,value)} onNavigate={select} /></div>}
+      {!!tag.fields.length && <div className="viewport-tag-fields"><TagFields project={project} tag={tag} tags={inspection.tags} compact hideMaterialBitmap advanced={advanced} change={(field,value) => change(tag,field,value)} onNavigate={select} /></div>}
       {tag.class!=='bitm' && !tag.fields.length && onFullEditor && <button onClick={() => onFullEditor(tag.id)}>Open in full Tag editor</button>}
+      {links.length > 0 && <details>
+        <summary>Related tags</summary>
+        <div className="viewport-tag-related">
+          {links.map(({ref,target}, index) => <button key={ref.offset ?? index} type="button"
+            onClick={() => select(target.id)} title={target.path}>{ref.label} · {tagName(target)}</button>)}
+        </div>
+      </details>}
       <details className="viewport-tag-more">
         <summary>More</summary>
         <div className="viewport-tag-actions">

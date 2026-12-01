@@ -1877,105 +1877,67 @@ async function retirePlaytest(directory) {
 
 // Rotate executables and their two receipts only. Application data lives in
 // the user's library, outside these managed directories.
-export async function promoteValidatedPlaytest(candidate, { seedPrevious } = {}) {
+export async function promoteValidatedPlaytest(candidate) {
   candidate = await canonicalOutputPath(candidate);
   if (contains(projectRoot, candidate) || contains(candidate, projectRoot))
     throw Error('Choose the startup-verified candidate from isolated build output');
   const identity = await validatedPlaytest(candidate);
   const latest = path.join(projectRoot, 'Latest');
-  const previous = path.join(projectRoot, 'Previous');
-  const slotExists = async directory => {
-    await noLinks(directory);
-    return (await fs.lstat(directory).catch(error => {
-      if (error.code !== 'ENOENT') throw error;
-      return null;
-    })) !== null;
-  };
   const lock = path.join(projectRoot, '.spark-playtest.lock');
   const held = await fs.open(lock, 'wx');
-  let scratch, incoming, retired, seed;
-  let hasRetired = false, movedLatest = false, installed = false, seeded = false;
-  let latestBefore, previousBefore;
+  let scratch, incoming, retired;
+  let displaced = false, installed = false;
   const present = directory => fs.stat(directory).then(() => true, error => {
-    if (error.code !== 'ENOENT') throw error;
-    return false;
+    if (error.code === 'ENOENT') return false;
+    throw error;
   });
-  const copy = async (from, to) => {
-    await fs.mkdir(to);
-    for (const name of playtestFiles)
-      await fs.copyFile(path.join(from, name), path.join(to, name), fs.constants.COPYFILE_EXCL);
-    return validatedPlaytest(to);
-  };
   try {
     await held.writeFile(JSON.stringify({ pid: process.pid, candidate: identity.sha256 }));
-    if (await slotExists(latest)) latestBefore = await validatedPlaytest(latest);
-    if (await slotExists(previous)) previousBefore = await validatedPlaytest(previous);
-    if (latestBefore?.sha256 === identity.sha256)
-      return { latest, previous: previousBefore ? previous : null, ...identity, reclaimedBytes: 0 };
-    if (seedPrevious && (latestBefore || previousBefore))
-      throw Error('A rollback can be seeded only on first playtest promotion');
-    if (latestBefore) {
-      const result = isEarlierPlaytestCommit(latestBefore.sourceCommit, identity.sourceCommit);
-      if (!result) throw Error('Candidate does not descend from the current validated Spark build');
-    }
-    scratch = await fs.mkdtemp(path.join(projectRoot, '.spark-playtest-'));
-    if (key(await canonicalOutputPath(scratch)) !== key(scratch) || !contains(projectRoot, scratch))
-      throw Error('Playtest rotation directory redirects');
-    incoming = path.join(scratch, 'incoming');
-    retired = path.join(scratch, 'retired');
-    if ((await copy(candidate, incoming)).sha256 !== identity.sha256)
-      throw Error('Candidate changed while staging');
-    if (seedPrevious) {
-      const source = await canonicalOutputPath(seedPrevious);
-      if (contains(projectRoot, source) || contains(source, projectRoot))
-        throw Error('Choose an isolated, validated first rollback');
-      const expected = await validatedPlaytest(source);
-      if (expected.sha256 === identity.sha256 ||
-          !isEarlierPlaytestCommit(expected.sourceCommit, identity.sourceCommit))
-        throw Error('The seeded rollback must be an earlier validated build');
-      seed = path.join(scratch, 'seed');
-      if ((await copy(source, seed)).sha256 !== expected.sha256) throw Error('Rollback changed while staging');
-    }
-    if (previousBefore && latestBefore) {
-      await fs.rename(previous, retired);
-      hasRetired = true;
-    }
-    if (latestBefore) {
-      await fs.rename(latest, previous);
-      movedLatest = true;
-    } else if (seed) {
-      await fs.rename(seed, previous);
-      seeded = true;
-    }
-    await fs.rename(incoming, latest);
-    installed = true;
-    if ((await validatedPlaytest(latest)).sha256 !== identity.sha256)
-      throw Error('Installed playtest differs from its verified candidate');
-  } catch (error) {
-    if (installed) await fs.rename(latest, incoming);
-    if (movedLatest) await fs.rename(previous, latest);
-    if (seeded) await fs.rename(previous, seed);
-    if (hasRetired) await fs.rename(retired, previous);
-    for (const dir of [incoming, seed].filter(Boolean)) {
-      // A partial copy contains only this transaction's known fixture files.
-      await noLinks(dir);
-      if (await present(dir)) {
-        for (const name of playtestFiles) await fs.unlink(path.join(dir, name)).catch(error => {
+    try {
+      await noLinks(latest);
+      const latestBefore = await present(latest) ? await validatedPlaytest(latest) : null;
+      if (latestBefore?.sha256 === identity.sha256)
+        return { latest, ...identity, reclaimedBytes: 0 };
+      if (latestBefore && !isEarlierPlaytestCommit(latestBefore.sourceCommit, identity.sourceCommit))
+        throw Error('Candidate does not descend from the current validated Spark build');
+      scratch = await fs.mkdtemp(path.join(projectRoot, '.spark-playtest-'));
+      if (key(await canonicalOutputPath(scratch)) !== key(scratch) || !contains(projectRoot, scratch))
+        throw Error('Playtest update directory redirects');
+      incoming = path.join(scratch, 'incoming');
+      retired = path.join(scratch, 'retired');
+      await fs.mkdir(incoming);
+      for (const name of playtestFiles)
+        await fs.copyFile(path.join(candidate, name), path.join(incoming, name), fs.constants.COPYFILE_EXCL);
+      if ((await validatedPlaytest(incoming)).sha256 !== identity.sha256)
+        throw Error('Candidate changed while staging');
+      if (latestBefore) {
+        await fs.rename(latest, retired);
+        displaced = true;
+      }
+      await fs.rename(incoming, latest);
+      installed = true;
+      if ((await validatedPlaytest(latest)).sha256 !== identity.sha256)
+        throw Error('Installed playtest differs from its verified candidate');
+    } catch (error) {
+      if (installed) await fs.rename(latest, incoming);
+      if (displaced) await fs.rename(retired, latest);
+      if (incoming && await present(incoming)) {
+        await noLinks(incoming);
+        for (const name of playtestFiles) await fs.unlink(path.join(incoming, name)).catch(error => {
           if (error.code !== 'ENOENT') throw error;
         });
-        await fs.rmdir(dir);
+        await fs.rmdir(incoming);
       }
+      if (scratch) await fs.rmdir(scratch);
+      throw error;
     }
+    const disposed = displaced ? await retirePlaytest(retired) : { bytes: 0, allocatedBytes: 0 };
     if (scratch) await fs.rmdir(scratch);
-    throw error;
+    return { latest, ...identity, reclaimedLogicalBytes: disposed.bytes, reclaimedBytes: disposed.allocatedBytes };
   } finally {
     await held.close();
     await fs.unlink(lock);
   }
-  const disposed = hasRetired ? await retirePlaytest(retired) : { bytes: 0, allocatedBytes: 0 };
-  if (scratch) await fs.rmdir(scratch);
-  return { latest, previous: await present(previous) ? previous : null, ...identity,
-    reclaimedLogicalBytes: disposed.bytes, reclaimedBytes: disposed.allocatedBytes };
 }
 
 function isEarlierPlaytestCommit(previous, next) {
