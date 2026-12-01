@@ -1776,6 +1776,20 @@ fn read_fields(
     }
     // Read-only dependency metadata from Invader's HEK definitions. Actor variants
     // and item collections can drive AI even when the scenario has no encounters.
+    if tag.class == "jpt!" && matches!(version, 5 | 6 | 7 | 13 | 609) {
+        // Damage-effect header and damage definition, before material modifiers.
+        space.pointer(space.address + (at - space.begin) as u32, 0x1dc)?;
+        for (offset, key, label, unit) in [
+            (0x00, "damage-falloff-radius", "Inner damage radius", "world units"),
+            (0x04, "damage-cutoff-radius", "Outer damage radius", "world units"),
+            (0x1d0, "damage-minimum", "Minimum damage", "hit points"),
+            (0x1d4, "damage-lower-bound", "Damage lower bound", "hit points"),
+            (0x1d8, "damage-upper-bound", "Damage upper bound", "hit points"),
+        ] {
+            numeric(r, tag, at + offset, key, label, 1_000_000.0, unit)?;
+        }
+        reference(r, tag, at + 0x114, "Damage sound", Some("snd!"), ids)?;
+    }
     if tag.class == "actv" {
         space.pointer(space.address + (at - space.begin) as u32, 568)?;
         for (offset, label) in [
@@ -1892,8 +1906,17 @@ fn read_fields(
         let (attachments,count)=space.block(r,at+0x140,72,8)?;
         for i in 0..count{reference(r,tag,attachments+i*72,&format!("Attachment {}",i+1),None,ids)?;}
     }
+    if tag.class == "eqip" && matches!(version, 5 | 6 | 7 | 13 | 609) {
+        space.pointer(space.address + (at - space.begin) as u32, 0x320)?;
+        numeric(r, tag, at + 0x30c, "equipment-powerup-time", "Power-up duration", 86_400.0, "seconds")?;
+        reference(r, tag, at + 0x310, "Pickup sound", Some("snd!"), ids)?;
+    }
     if tag.class == "weap" {
         space.pointer(space.address + (at - space.begin) as u32, 0x508)?;
+        if matches!(version, 5 | 6 | 7 | 13 | 609) {
+            reference(r, tag, at + 0x394, "Melee damage", Some("jpt!"), ids)?;
+            reference(r, tag, at + 0x3a4, "Melee response damage", Some("jpt!"), ids)?;
+        }
         numeric(
             r,
             tag,
@@ -1977,6 +2000,18 @@ fn read_fields(
     }
     if tag.class == "proj" {
         space.pointer(space.address + (at - space.begin) as u32, 0x24c)?;
+        if matches!(version, 5 | 6 | 7 | 13 | 609) {
+            for (offset, label, class) in [
+                (0x18c, "Super detonation effect", "effe"),
+                (0x1ac, "Detonation effect", "effe"),
+                (0x1f4, "Detonation start effect", "effe"),
+                (0x204, "Flyby sound", "snd!"),
+                (0x214, "Attached detonation damage", "jpt!"),
+                (0x224, "Impact damage", "jpt!"),
+            ] {
+                reference(r, tag, at + offset, label, Some(class), ids)?;
+            }
+        }
         for (o, key, label, max, unit) in [
             (
                 0x1a0,

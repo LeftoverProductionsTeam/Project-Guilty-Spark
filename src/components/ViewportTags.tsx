@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { classNames, effectiveReferenceId, setTagValue, shortPath } from '../editor';
 import { useMapState } from '../mapSession';
 import MaterialBitmapSwap, { materialBitmapField, materialBitmapFields, materialBitmapRole } from './MaterialBitmapSwap';
-import type { MapInspection, Project, TagField } from '../types';
+import type { MapInspection, Project, Tag, TagField } from '../types';
 import TagFields from './TagFields';
 import NativeTagOperations from './NativeTagOperations';
 import BitmapPreview from './BitmapPreview';
@@ -37,13 +37,29 @@ export default function ViewportTags({
   const tagsById = useMemo(() => new Map(inspection.tags.map(tag => [tag.id, tag])), [inspection.tags]);
   const request = JSON.stringify([project.id, inspection.sha256, requestedTagId, requestRevision]);
   const applied = useRef<string | null>(null);
+  const [trail, setTrail] = useState<number[]>([]);
+  const [query, setQuery] = useState('');
   useEffect(() => {
     if (applied.current === request || requestedTagId === null || !tagsById.has(requestedTagId)) return;
     applied.current = request;
+    setTrail([]);
+    setQuery('');
     select(requestedTagId);
   }, [request, requestedTagId, tagsById, select]);
   const [itemSelection, setItemSelection] = useState<{request:string;id:number} | null>(null);
   const selectedTag = selected === null ? undefined : tagsById.get(selected);
+  function openTag(id: number) {
+    if (selected === id || !tagsById.has(id)) return;
+    if (selected !== null) setTrail(previous => [...previous, selected]);
+    setQuery('');
+    select(id);
+  }
+  function backToTag() {
+    const back = trail.at(-1) ?? requestedTagId;
+    setTrail(previous => previous.slice(0, -1));
+    setQuery('');
+    select(back);
+  }
   const itemIds = selectedTag?.class === 'itmc' ? new Set(selectedTag.references.map(ref =>
     effectiveReferenceId(project, selectedTag, ref))) : new Set<number>();
   const items = [...itemIds].flatMap(id => {
@@ -52,15 +68,16 @@ export default function ViewportTags({
   });
   const item = items.find(tag => itemSelection?.request === request && tag.id === itemSelection.id) ?? items[0];
   const tag = item ?? selectedTag;
-  const ranges = requestedTagId === null ? [] : inspection.modelMeshes?.[requestedTagId]?.materialRanges ?? [];
+  const modelRanges = (id: number | undefined) => id === undefined ? undefined : inspection.modelMeshes?.[id]?.materialRanges;
+  const ranges = modelRanges(tag?.id) ?? modelRanges(selectedTag?.id) ?? [];
   const counts = new Map<number, number>();
   for (const range of ranges) counts.set(range.shaderTagId, (counts.get(range.shaderTagId) ?? 0) + range.indexCount);
   const materials = [...counts].sort(([,a],[,b]) => b-a)
     .flatMap(([id]) => { const shader = tagsById.get(id); return shader ? [shader] : []; });
   if (!tag) return <p>Select an object to edit its tags.</p>;
-  const shader = materialBitmapField(tag) ? tag : selected === requestedTagId
+  const shader = materialBitmapField(tag) ? tag : materials.length
     ? materials.find(shader => materialSelection?.request === request && shader.id === materialSelection.id) ??
-      materials.find(shader => shader.id === requestedMaterial) ??
+      materials.find(shader => selected === requestedTagId && shader.id === requestedMaterial) ??
       materials.find(shader => materialBitmapField(shader)) ?? materials[0]
     : undefined;
   const bitmapFields = materialBitmapFields(shader);
@@ -70,10 +87,14 @@ export default function ViewportTags({
   const links = tag.references.flatMap(ref => {
     const target = tagsById.get(effectiveReferenceId(project, tag, ref));
     const directControl = tag.fields.some(field => field.kind === 'reference' && field.offset === ref.offset);
-    return target && target.id !== tag.id && !directControl && !materials.some(material => material.id === target.id)
+    return target && target.id !== tag.id && !directControl
       ? [{ref, target}] : [];
   });
-  const tagName = (target: typeof tag) => shortPath(renamedTagPath(project, target));
+  const tagName = (target: Tag) => shortPath(renamedTagPath(project, target));
+  const normalizedQuery = query.trim().toLowerCase();
+  const matchingTags = normalizedQuery ? inspection.tags.filter(candidate =>
+    [renamedTagPath(project, candidate), candidate.class, classNames[candidate.class] ?? '']
+      .some(label => label.toLowerCase().includes(normalizedQuery))) : [];
   const change = (target: typeof tag, field: TagField, value: number) => {
     try {
       if (field.kind === 'reference' && tagsById.get(value)?.class !== field.targetClass)
@@ -87,8 +108,12 @@ export default function ViewportTags({
   return (
     <div className="viewport-tags" data-history-project={project.id}>
       <div className="viewport-tag-heading">
-        {selected !== requestedTagId && requestedTagId !== null && (
-          <button onClick={() => select(requestedTagId)} title="Back to object tag" aria-label="Back to object tag">←</button>
+        {(trail.length > 0 || selected !== requestedTagId && requestedTagId !== null) && (
+          <button type="button" onClick={backToTag} title="Back to previous tag" aria-label="Back to previous tag">←</button>
+        )}
+        {trail.length > 1 && requestedTagId !== null && selected !== requestedTagId && (
+          <button type="button" onClick={() => { setTrail([]); setQuery(''); select(requestedTagId); }}
+            title="Return to selected object" aria-label="Return to selected object">⌂</button>
         )}
         <strong title={renamedTagPath(project,tag)}>{tagName(tag)}</strong>
         <Pill>{classNames[tag.class] ?? tag.class}</Pill>
@@ -100,7 +125,7 @@ export default function ViewportTags({
           {items.map(item => <option key={item.id} value={item.id} title={item.path}>{tagName(item)}</option>)}
         </select>
       </label>}
-      {selected === requestedTagId && materials.length > 1 && (
+      {materials.length > 1 && (
         <label className="viewport-tag-picker">
           <span>Material</span>
           <select aria-label="Object material" value={shader?.id ?? ''}
@@ -111,7 +136,7 @@ export default function ViewportTags({
       )}
       {shader && bitmapFields.map(field => <MaterialBitmapSwap key={shader.id + ':' + field.key} project={project} shader={shader}
         field={field} tags={inspection.tags} change={(field,value) => change(shader,field,value)} />)}
-      {shader && !bitmapFields.length && onFullEditor && <button onClick={() => onFullEditor(shader.id)}>Open material in Tag editor</button>}
+      {shader && shader.id !== tag.id && !bitmapFields.length && <button type="button" onClick={() => openTag(shader.id)}>Open material tag</button>}
       {instance && selected===requestedTagId && <button className="viewport-placement-action" title={instance.name} disabled={instance.busy} onClick={instance.onEdit}>{instance.busy?'Opening placement…':'Edit this native placement'}</button>}
       {shader && materialStatus?.[shader.id] && <div role="status" className="viewport-material-status">{materialStatus[shader.id]}</div>}
       {tag.class==='bitm' && <BitmapPreview key={project.id+':'+tag.id} project={project} tagId={tag.id}/>}
@@ -120,15 +145,28 @@ export default function ViewportTags({
         <TagFields project={project} tag={{...collision,fields:healthFields}} tags={inspection.tags} compact
           advanced={advanced} change={(field,value) => change(collision,field,value)} />
       </div>}
-      {!!tag.fields.length && <div className="viewport-tag-fields"><TagFields project={project} tag={tag} tags={inspection.tags} compact hideMaterialBitmap advanced={advanced} change={(field,value) => change(tag,field,value)} onNavigate={select} /></div>}
+      {!!tag.fields.length && <div className="viewport-tag-fields"><TagFields project={project} tag={tag} tags={inspection.tags} compact hideMaterialBitmap advanced={advanced} change={(field,value) => change(tag,field,value)} onNavigate={openTag} /></div>}
       {tag.class!=='bitm' && !tag.fields.length && onFullEditor && <button onClick={() => onFullEditor(tag.id)}>Open in full Tag editor</button>}
       {links.length > 0 && <details>
         <summary>Related tags</summary>
         <div className="viewport-tag-related">
           {links.map(({ref,target}, index) => <button key={ref.offset ?? index} type="button"
-            onClick={() => select(target.id)} title={target.path}>{ref.label} · {tagName(target)}</button>)}
+            onClick={() => openTag(target.id)} title={target.path}>{ref.label} · {tagName(target)}</button>)}
         </div>
       </details>}
+      <details className="viewport-tag-browser">
+        <summary>Find any map tag</summary>
+        <input type="search" aria-label="Find any map tag" placeholder="Tag name, path or class" value={query}
+          onChange={event => setQuery(event.currentTarget.value)} />
+        {normalizedQuery && <div className="viewport-tag-related" aria-label="Matching map tags">
+          {matchingTags.slice(0, 60).map(candidate => <button type="button" key={candidate.id}
+            title={renamedTagPath(project, candidate)} onClick={() => openTag(candidate.id)}>
+            {tagName(candidate)} · {classNames[candidate.class] ?? candidate.class}
+          </button>)}
+          {matchingTags.length === 0 && <small role="status">No matching tags</small>}
+          {matchingTags.length > 60 && <small role="status">Showing 60 of {matchingTags.length} matches</small>}
+        </div>}
+      </details>
       <details className="viewport-tag-more">
         <summary>More</summary>
         <div className="viewport-tag-actions">

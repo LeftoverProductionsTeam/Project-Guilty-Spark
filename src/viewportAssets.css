@@ -7,6 +7,9 @@
 .viewport-tag-picker { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 5px; }
 .viewport-tag-picker select { min-width: 0; width: 100%; }
 .viewport-tag-fields { display: grid; gap: 5px; }
+.viewport-tag-browser[open] > summary { margin-bottom: 5px; }
+.viewport-tag-browser > input { width: 100%; }
+.viewport-tag-browser .viewport-tag-related { max-height: 250px; overflow: auto; margin-top: 5px; }
 .viewport-tags .viewport-tag-fields .property-row {
   --gs-tag-field-columns: minmax(0, 1fr) minmax(106px, 53%);
   padding: 0; gap: 5px; border: 0; align-items: center; min-height: 0;

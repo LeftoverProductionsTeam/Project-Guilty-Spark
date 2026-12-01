@@ -45,6 +45,8 @@ Folder prefix is `megaworld-compact-native-`. Keep f5a4ca22 / 4a095213 as the re
 
 Field generator editing: Windows desktop Rat Race verified the shield material from viewport selection, visible live bitmap replacement, Body health and Shield health edits, and Undo/Redo. The release check also verifies project Save and compares the original cache hash. The editor uses the collision tag shared by all matching placements.
 
+Object tag editing: A selected object now provides a browsable tag chain plus search of map tags in the same drawer. Native projectile damage links, damage values and equipment pickup fields have been added. Packaged Windows selection, save and Undo checks are pending. Field coverage remains dependent on the verified native schema for each tag class.
+
 ## Operations and safe checkpoint
 
 Physical paths only. Reuse verified inputs, selective builds and evidence. Preserve active sessions, originals and unfinished BSP/Atlas work. Private candidates stay separate from Latest/Previous. No pushes.
