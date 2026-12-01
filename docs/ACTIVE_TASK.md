@@ -47,7 +47,7 @@ Field generator editing: Windows desktop Rat Race verified the shield material f
 
 Object tag editing: A selected object now provides a browsable tag chain plus search of map tags in the same drawer. Native projectile damage links, damage values and equipment pickup fields have been added. Packaged Windows selection, save and Undo checks are pending. Field coverage remains dependent on the verified native schema for each tag class.
 
-BSP editor feedback: Face, edge and vertex selections now use world axes on the preserved render mesh and save source-bound geometry drafts. Drafts export as OBJ and require a separate native collision and lighting rebuild. The environment reflection blend now follows the native squared-facing and broad-to-glossy response. Windows Sidewinder at aeb0dd90 verified Z drag, Undo/Redo and Save. Ctrl-click selection for multiple faces, edges and vertices is ready for its desktop gate.
+BSP editor feedback: Face, edge and vertex selections now use world axes on the preserved render mesh and save source-bound geometry drafts. Drafts export as OBJ and require a separate native collision and lighting rebuild. The environment reflection blend now follows the native squared-facing and broad-to-glossy response. Windows Sidewinder at aeb0dd90 verified Z drag, Undo/Redo and Save. Latest bf870c9f / b9d3f2b0 passed Windows Sidewinder Ctrl-click add/remove in all three modes, a shared Z drag, Undo/Redo and Save. Reflection diagnosis: Sidewinder metal shaders reference original environment cubes, and Spark omits the native baked-light reflection mask. Matched in-game validation and that mask repair remain open.
 
 ## Operations and safe checkpoint
 
