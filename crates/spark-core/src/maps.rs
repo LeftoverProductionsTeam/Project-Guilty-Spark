@@ -1646,7 +1646,7 @@ fn shader_bitmap_references(
                 bitmap_tag_id: reference.target_id,
                 native_type: if environment { Some(r.u16(at + 0x2d2)?).filter(|mode| *mode <= 2) } else { None },
                 lightmap_brightness_scale: if environment {
-                    Some(r.f32(at + 0x2d4)?).filter(|scale| (0.0..=1.0).contains(scale))
+                    r.f32(at + 0x2d4).ok().filter(|scale| (0.0..=1.0).contains(scale))
                 } else { None },
                 perpendicular_brightness: perpendicular,
                 parallel_brightness: parallel,
