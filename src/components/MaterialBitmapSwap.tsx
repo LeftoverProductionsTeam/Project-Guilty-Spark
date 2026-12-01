@@ -13,6 +13,9 @@ const bitmapRoles: Readonly<Record<string, string | undefined>> = {
   'shader-primary-detail-bitmap': 'primaryDetail',
   'shader-secondary-detail-bitmap': 'secondaryDetail',
   'shader-micro-detail-bitmap': 'microDetail',
+  'shader-layer-1-bitmap': 'layer1',
+  'shader-layer-2-bitmap': 'layer2',
+  'shader-layer-3-bitmap': 'layer3',
 };
 
 export function materialBitmapRole(key: string) {
@@ -72,7 +75,9 @@ export default function MaterialBitmapSwap({
       {current && <BitmapPreview key={current.id} project={project} tagId={current.id} compact />}
       <div className="material-bitmap-controls">
         <label>{label}
-          <select value={value} title={current?.path} onChange={event => void swap(Number(event.currentTarget.value))}>
+          <select value={value} title={field.key === 'shader-multipurpose-bitmap'
+            ? [current?.path, 'Material mask for effects such as reflection and color.'].filter(Boolean).join(' · ')
+            : current?.path} onChange={event => void swap(Number(event.currentTarget.value))}>
             {!current && <option value={value} disabled>Unavailable</option>}
             {bitmaps.map(tag => <option key={tag.id} value={tag.id}>{tag.label}</option>)}
           </select>

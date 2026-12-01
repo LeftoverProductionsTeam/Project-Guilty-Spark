@@ -158,6 +158,8 @@ fn push_float(cells: &mut Vec<Cell>, offset: usize, before: f32, after: f32) {
 /// read schema. Being visible or float-sized does not grant cache write support.
 fn scalar_layout(class: &str, key: &str) -> Option<usize> {
     match key {
+        "maximum-body-vitality" if class == "coll" => Some(0x08),
+        "maximum-shield-vitality" if class == "coll" => Some(0xcc),
         "bounding-radius"
             if [
                 "weap", "scen", "vehi", "bipd", "eqip", "proj", "mach", "ctrl", "lifi", "garb",

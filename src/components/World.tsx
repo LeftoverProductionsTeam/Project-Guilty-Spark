@@ -205,7 +205,7 @@ function ObjectVisual({
   size,
   wireframe,
   shaderTextures,
-  shaderMetadata,extraTextures,greenScreen=false,localLighting,
+  shaderMetadata,extraTextures,greenScreen=false,localLighting,onShaderClick,
 }: {
   object: SceneObject;
   asset?: MeshData;
@@ -216,8 +216,9 @@ function ObjectVisual({
   localLighting?:SourceObjectLighting|null;
   shaderTextures?:Record<number,THREE.Texture>;
   shaderMetadata?:Record<number,ShaderPreview>;extraTextures?:Record<string,THREE.Texture>;
+  onShaderClick?: (shaderId: number) => void;
 }) {
-  if (asset) return <Mesh data={asset} sourceObject localLighting={localLighting} greenScreen={greenScreen} color={selected ? '#82ded0' : '#7098ab'} wireframe={wireframe} shaderTextures={shaderTextures} shaderMetadata={shaderMetadata} extraTextures={extraTextures}/>;
+  if (asset) return <Mesh data={asset} sourceObject localLighting={localLighting} greenScreen={greenScreen} color={selected ? '#82ded0' : '#7098ab'} wireframe={wireframe} shaderTextures={shaderTextures} shaderMetadata={shaderMetadata} extraTextures={extraTextures} onShaderClick={onShaderClick}/>;
   if (object.kind === 'Forge objective' && !greenScreen) {
     const tint = selected ? '#fff5da' : '#f3bc67';
     return <group>
@@ -387,7 +388,7 @@ function Scene({
   inspection: MapInspection | null;
   assetMeshes: Record<string, MeshData>;
   selected: string | null;
-  setSelected: (s: string | null) => void;
+  setSelected: (s: string | null, shaderId?: number) => void;
   onTransform: (o: SceneObject,duplicate?:boolean,sourceScope?:string) => void;
   onOpenTag?: (tagId: number) => void;
   onPickSurface?: (pick:NativeSurfacePick)=>void;
@@ -610,6 +611,7 @@ function Scene({
               inspection={inspection} assetMeshes={assetMeshes} ownedModels={ownedModels} spawnModel={spawnModel}
               shaderMetadata={shaderMetadata} extraTextures={extraTextures}
               object={o} localLighting={nativeLights?.get(o.id)}
+              onShaderClick={cinematic ? undefined : shader => setSelected(o.id,shader)}
               greenScreen={greenScreen}
               selected={false}
               size={markerSize}
@@ -622,6 +624,7 @@ function Scene({
         <>
           <group userData={{assetSurface:true,sceneObjectId:chosen.id}} ref={group} position={chosen.position} rotation={[chosen.rotation[2],chosen.rotation[1],chosen.rotation[0],'ZYX']} scale={chosen.scale} onClick={event=>{if(event.button!==0||event.delta>5)return;event.stopPropagation();setSelected(chosen.id);}}>
             <SceneObjectVisual greenScreen={greenScreen} inspection={inspection} assetMeshes={assetMeshes} ownedModels={ownedModels} spawnModel={spawnModel} shaderMetadata={shaderMetadata} extraTextures={extraTextures} object={chosen} localLighting={nativeLights?.get(chosen.id)}
+              onShaderClick={cinematic ? undefined : shader => setSelected(chosen.id,shader)}
               selected size={markerSize} wireframe={viewMode==='wireframe'} shaderTextures={viewMode==='render'?shaderTextures:EMPTY_SHADER_TEXTURES}/>
           </group>
         <TransformControls
@@ -738,12 +741,14 @@ export default function World({
   const [tagRequest,setTagRequest]=useMapState<number|null>(project.id,'viewport.tags.request',null);
   const [tagSource,setTagSource]=useMapState(project.id,'viewport.tags.source',project.id);
   const [tagRevision,setTagRevision]=useState(0);
+  const [requestedMaterial, setRequestedMaterial] = useState<number>();
   const revealPanel=useRevealWorkspacePanel();
   const [forgeLayoutRequest,setForgeLayoutRequest]=useState(0);
-  const openObjectTag=(tagId:number,sourceId=project.id)=>{
+  const openObjectTag=(tagId:number,sourceId=project.id,shaderId?:number)=>{
     const source=sourceId===project.id?inspection:library?.documents.find(document=>document.id===sourceId)?.inspection;
     if(source&&!source.tags.some(tag=>tag.id===tagId))return;
     setTagSource(sourceId);
+    setRequestedMaterial(shaderId);
     setTagRequest(tagId);setTagRevision(value=>value+1);revealPanel('object-tags');
   };
   const [xrControl,setXrControl]=useState<ImmersiveControl|null>(null);
@@ -774,7 +779,7 @@ export default function World({
   const [nativeCamera,setNativeCamera]=useMapState<NativeCameraView|null>(project.id,NATIVE_CAMERA_VIEW,()=>null);
   const [nativeAiStart,setNativeAiStart]=useMapState<NativeAiStartView|null>(project.id,NATIVE_AI_START_VIEW,()=>null);
   const [nativeCommand,setNativeCommand]=useMapState<NativeCommandDraft|null>(project.id,NATIVE_COMMAND_VIEW,()=>null);
-  const setSelected=(id:string|null)=>{if(id)setNativeCommand(v=>v?.active?{...v,active:false}:v);if(id!==null&&nativeDevice?.active&&id!==deviceObjectId(nativeDevice.original))setNativeDevice({...nativeDevice,active:false});if(id)setNativeVolume(v=>v?.active?{...v,active:false}:v);if(id)setNativeAiStart(value=>value?.active?{...value,active:false}:value);setSurfacePick(null);setLocalSelected(id);if(id){setZoneSelection(null);const object=project.scene.find(o=>o.id===id);if(!cinematic&&selectedId===undefined){if(object?.sourceModel)openObjectTag(object.sourceModel.tagId,object.sourceModel.projectId);else if(object?.tagId!=null)openObjectTag(object.tagId);else revealPanel('inspector');}}onSelectObject?.(id);};
+  const setSelected=(id:string|null, shaderId?:number)=>{if(id)setNativeCommand(v=>v?.active?{...v,active:false}:v);if(id!==null&&nativeDevice?.active&&id!==deviceObjectId(nativeDevice.original))setNativeDevice({...nativeDevice,active:false});if(id)setNativeVolume(v=>v?.active?{...v,active:false}:v);if(id)setNativeAiStart(value=>value?.active?{...value,active:false}:value);setSurfacePick(null);setLocalSelected(id);if(id){setZoneSelection(null);const object=project.scene.find(o=>o.id===id);if(!cinematic&&selectedId===undefined){if(object?.sourceModel)openObjectTag(object.sourceModel.tagId,object.sourceModel.projectId,shaderId);else if(object?.tagId!=null)openObjectTag(object.tagId,project.id,shaderId);else revealPanel('inspector');}}onSelectObject?.(id);};
   const tagDocument=library?.documents.find(document=>document.id===tagSource);
   const tagContext=tagSource===project.id?{project,inspection}:tagDocument?.history.current?{project:tagDocument.history.current,inspection:tagDocument.inspection}:null;
   const librarySources = useAssetLibrarySources(library?.documents ?? []);
@@ -2197,6 +2202,7 @@ export default function World({
                 inspection={tagContext.inspection}
                 requestedTagId={tagRequest}
                 requestRevision={tagRevision}
+                requestedMaterial={requestedMaterial}
                 onSelectMap={onSelectMap}
                 materialStatus={tagContext.project.id===project.id ? bitmapSwapStatus : undefined}
                 onBitmapChange={tagContext.project.id===project.id && renderAvailable ? () => setViewMode('render') : undefined}

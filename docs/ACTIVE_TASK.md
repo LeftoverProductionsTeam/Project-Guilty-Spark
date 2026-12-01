@@ -43,6 +43,8 @@ Folder prefix is `megaworld-compact-native-`. Keep f5a4ca22 / 4a095213 as the re
 - Construction can select and save an in-place edit to an inherited isolated connector. Preview and Build require its original landings, switch volumes and BSP slot identities. The actual editor-led native bake/reopen and traversal remain unverified. This path edits the connector alone. The entrance ramp and floor patches in b517 still use the retained native repair harness.
 - Exact d0c4c13b passed the first-person 11→10→3→10→11 foot loop on 02aa847e. d08ec305 restored Warthog spawn and passed the Ghost round trip. The Elite lacks a Warthog seat-entry animation. Evidence and the separate mask-only control are recorded in MEGAWORLD_SEAM_ROUTES_20261108.md. Two-way Warthog and the final receipt await native acceptance.
 
+Field generator editing: Windows desktop Rat Race verified the shield material from viewport selection, visible live bitmap replacement, Body health and Shield health edits, and Undo/Redo. The release check also verifies project Save and compares the original cache hash. The editor uses the collision tag shared by all matching placements.
+
 ## Operations and safe checkpoint
 
 Physical paths only. Reuse verified inputs, selective builds and evidence. Preserve active sessions, originals and unfinished BSP/Atlas work. Private candidates stay separate from Latest/Previous. No pushes.

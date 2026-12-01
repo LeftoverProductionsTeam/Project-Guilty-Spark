@@ -13,7 +13,7 @@ import TagRenamePanel from './TagRenamePanel';
 import { renamedTagPath } from '../tagRenames';
 
 export default function ViewportTags({
-  project, inspection, requestedTagId, requestRevision, edit, notify, onFullEditor,
+  project, inspection, requestedTagId, requestRevision, requestedMaterial, edit, notify, onFullEditor,
   onSave, onSelectMap, instance, materialStatus, onBitmapChange, dirty = false,
 }: {
   dirty?: boolean;
@@ -22,6 +22,7 @@ export default function ViewportTags({
   inspection: MapInspection;
   requestedTagId: number | null;
   requestRevision: number;
+  requestedMaterial?: number;
   edit: (project: Project, description: string) => void;
   notify: (message: string) => void;
   onFullEditor?: (tagId: number) => void;
@@ -59,9 +60,13 @@ export default function ViewportTags({
   if (!tag) return <p>Select an object to edit its tags.</p>;
   const shader = materialBitmapField(tag) ? tag : selected === requestedTagId
     ? materials.find(shader => materialSelection?.request === request && shader.id === materialSelection.id) ??
+      materials.find(shader => shader.id === requestedMaterial) ??
       materials.find(shader => materialBitmapField(shader)) ?? materials[0]
     : undefined;
   const bitmapFields = materialBitmapFields(shader);
+  const collisionRef = tag.references.find(ref => ref.class === 'coll' && ref.label === 'Collision model');
+  const collision = collisionRef ? tagsById.get(effectiveReferenceId(project, tag, collisionRef)) : undefined;
+  const healthFields = collision?.fields.filter(field => field.key === 'maximum-body-vitality' || field.key === 'maximum-shield-vitality') ?? [];
   const links = tag.references.flatMap(ref => {
     const target = tagsById.get(effectiveReferenceId(project, tag, ref));
     const directControl = tag.fields.some(field => field.kind === 'reference' && field.offset === ref.offset);
@@ -110,6 +115,11 @@ export default function ViewportTags({
       {instance && selected===requestedTagId && <button className="viewport-placement-action" title={instance.name} disabled={instance.busy} onClick={instance.onEdit}>{instance.busy?'Opening placement…':'Edit this native placement'}</button>}
       {shader && materialStatus?.[shader.id] && <div role="status" className="viewport-material-status">{materialStatus[shader.id]}</div>}
       {tag.class==='bitm' && <BitmapPreview key={project.id+':'+tag.id} project={project} tagId={tag.id}/>}
+      {collision && healthFields.length > 0 && <div className="viewport-tag-fields" aria-label="Health"
+        title="Health settings are shared by objects using this collision model.">
+        <TagFields project={project} tag={{...collision,fields:healthFields}} tags={inspection.tags} compact
+          advanced={advanced} change={(field,value) => change(collision,field,value)} />
+      </div>}
       {!!tag.fields.length && <div className="viewport-tag-fields"><TagFields project={project} tag={tag} tags={inspection.tags} compact hideMaterialBitmap advanced={advanced} change={(field,value) => change(tag,field,value)} onNavigate={select} /></div>}
       {tag.class!=='bitm' && !tag.fields.length && onFullEditor && <button onClick={() => onFullEditor(tag.id)}>Open in full Tag editor</button>}
       {links.length > 0 && <details>

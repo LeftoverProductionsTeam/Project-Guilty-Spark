@@ -1,4 +1,4 @@
-//! Bounded read-only transparent-generic texture/register-combiner metadata.
+//! Bounded transparent-generic texture references and register-combiner metadata.
 //! Layouts: Invader 696830ff, shader_transparent_generic.json (100/112-byte rows).
 use super::*;
 use std::collections::HashMap;
@@ -162,7 +162,7 @@ pub(super) fn inspect(
             alpha_outputs: words[22..26].try_into().unwrap(),
         });
     }
-    tag.references.extend(references);
+    add_editable_shader_layers(tag, references);
     tag.primary_bitmap_status = Some("resolved".into());
     tag.shader_preview = Some(ShaderPreview {
         kind: "generic".into(),
@@ -231,6 +231,10 @@ mod tests {
         assert_eq!(m.stages[0].color_inputs[2], 23);
         assert_eq!(b, before);
         assert_eq!(t.references[0].offset, 156);
+        assert_eq!(t.fields[0].key, "shader-base-bitmap");
+        assert_eq!(t.fields[0].offset, 156);
+        assert_eq!(t.fields[0].target_class.as_deref(), Some("bitm"));
+        assert_eq!(t.fields[0].value, serde_json::json!(7));
     }
     #[test]fn screen_space_maps_keep_authored_uv_flags_instead_of_losing_cortana_layers(){
         let(mut b,mut tag,ids)=fixture();b[41]=72;let space=Space{begin:0,end:b.len(),address:0};inspect(&Reader(&b),&space,&mut tag,&ids,0).unwrap();

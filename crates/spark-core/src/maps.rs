@@ -1492,7 +1492,7 @@ fn numeric(
 ) -> Result<()> {
     let min = 0.0;
     let value = r.f32(at)? as f64;
-    if value < min || value > max {
+    if !(min..=max).contains(&value) {
         return Ok(());
     }
     tag.fields.push(TagField {
@@ -1677,7 +1677,8 @@ fn chicago_bitmap_references(r:&Reader,space:&Space,tag:&mut Tag,ids:&std::colle
     let table=space.pointer(r.u32(block+4)?,count*220)?;
     if table.checked_add(count*220).is_none_or(|end|end>space.end){return invalid("Chicago stage array escapes tag region");}
     r.bytes(table,count*220)?;
-    let mut layers=vec![];
+    let mut layers=Vec::with_capacity(count);
+    let mut references=Vec::with_capacity(count);
     for index in 0..count {let p=table+index*220;let reference=p+0x6c;let datum=r.u32(reference+12)?;
         if r.fourcc(reference)?!="bitm"||ids.get(&datum).is_none_or(|c|c!="bitm"){return invalid("Chicago bitmap stage has invalid class or datum");}
         let color_function=r.u16(p+0x2c)?;let alpha_function=r.u16(p+0x2e)?;
@@ -1686,10 +1687,27 @@ fn chicago_bitmap_references(r:&Reader,space:&Space,tag:&mut Tag,ids:&std::colle
             uv_offset:[r.f32(p+0x5c)?,r.f32(p+0x60)?],rotation:r.f32(p+0x64)?,color_function,alpha_function,
             flags:r.u16(p)?,animations:shader_transparent::animations(r,p+164)?,
             rotation_center:[r.f32(p+212)?,r.f32(p+216)?]});
-        tag.references.push(TagReference{label:if index==0{"Base map".into()}else{format!("Chicago layer {index}")},target_id:datum,class:"bitm".into(),offset:reference});
+        references.push(TagReference{label:if index==0{"Base map".into()}else{format!("Chicago layer {index}")},target_id:datum,class:"bitm".into(),offset:reference});
     }
+    add_editable_shader_layers(tag, references);
     tag.primary_bitmap_status=Some("resolved".into());tag.shader_preview=Some(ShaderPreview{kind:"chicago".into(),
         alpha_test:r.bytes(at+0x29,1)?[0]&1!=0,uv_scale:[1.,1.],two_sided:r.bytes(at+0x29,1)?[0]&4!=0,decal:r.bytes(at+0x29,1)?[0]&2!=0,framebuffer_blend:r.u16(at+0x2c)?,layers,..Default::default()});Ok(())
+}
+
+fn add_editable_shader_layers(tag: &mut Tag, references: Vec<TagReference>) {
+    for (index, reference) in references.iter().enumerate() {
+        let (key, label) = if index == 0 {
+            ("shader-base-bitmap".to_owned(), "Base map".to_owned())
+        } else {
+            (format!("shader-layer-{index}-bitmap"), format!("Layer {} bitmap", index + 1))
+        };
+        tag.fields.push(TagField {
+            key, label, offset: reference.offset, kind: "reference".into(),
+            value: serde_json::json!(reference.target_id), min: 0.0, max: u32::MAX as f64,
+            unit: String::new(), target_class: Some("bitm".into()),
+        });
+    }
+    tag.references.extend(references);
 }
 
 fn read_fields(
@@ -1750,6 +1768,12 @@ fn read_fields(
     }
     if matches!(tag.class.as_str(),"schi"|"scex")&&matches!(version,5|6|7|13|609){chicago_bitmap_references(r,space,tag,ids,at)?;}
     if tag.class=="sotr"&&matches!(version,5|6|7|13|609){shader_transparent::inspect(r,space,tag,ids,at)?;}
+    if tag.class == "coll" && matches!(version, 5 | 6 | 7 | 13 | 609) {
+        // Native collision damage resistance contains the maximum body and shield pools.
+        space.pointer(space.address + (at - space.begin) as u32, 0xd0)?;
+        numeric(r, tag, at + 0x08, "maximum-body-vitality", "Body health", 1_000_000.0, "hit points")?;
+        numeric(r, tag, at + 0xcc, "maximum-shield-vitality", "Shield health", 1_000_000.0, "hit points")?;
+    }
     // Read-only dependency metadata from Invader's HEK definitions. Actor variants
     // and item collections can drive AI even when the scenario has no encounters.
     if tag.class == "actv" {
@@ -2885,10 +2909,12 @@ mod shader_dependency_tests {
         assert_eq!(tag.references[1].label, "Primary detail map");
         assert_eq!(tag.references[2].label, "Bump map");
         assert!(!tag.shader_preview.as_ref().unwrap().two_sided,"environment shaders must not invent a two-sided flag");
-        assert_eq!(tag.fields.len(), 1);
+        assert_eq!(tag.fields.len(), 2);
         assert_eq!(tag.fields[0].key, "shader-base-bitmap");
         assert_eq!(tag.fields[0].offset, 64 + 0x88);
         assert_eq!(tag.fields[0].target_class.as_deref(), Some("bitm"));
+        assert_eq!(tag.fields[1].key, "shader-primary-detail-bitmap");
+        assert_eq!(tag.fields[1].offset, 64 + 0xb8);
     }
     #[test]
     fn model_shader_uses_diffuse_not_multipurpose() {
@@ -3013,6 +3039,19 @@ mod shader_dependency_tests {
         assert!(shader_bitmap_references(&Reader(&bytes), &too_short, &mut tag,
             &std::collections::HashMap::new(), 64).is_err());
         assert!(tag.references.is_empty());
+    }
+    #[test]
+    fn collision_health_fields_use_native_body_and_shield_cells() {
+        let mut bytes = vec![0u8; 512];
+        let at = 64;
+        bytes[at + 8..at + 12].copy_from_slice(&0.25f32.to_le_bytes());
+        bytes[at + 0xcc..at + 0xd0].copy_from_slice(&125.0f32.to_le_bytes());
+        let space = Space { begin: 0, end: bytes.len(), address: 0 };
+        let mut tag = shader_fixture("coll");
+        read_fields(&Reader(&bytes), &space, &mut tag, &Default::default(), 5).unwrap();
+        assert_eq!(tag.fields.iter().map(|f| (f.key.as_str(),f.offset,f.value.as_f64().unwrap())).collect::<Vec<_>>(), vec![
+            ("maximum-body-vitality", at + 8, 0.25), ("maximum-shield-vitality", at + 0xcc, 125.0),
+        ]);
     }
     #[test]
     fn chicago_stages_keep_exact_image_id_and_uv_transform() {

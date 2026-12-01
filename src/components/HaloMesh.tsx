@@ -47,6 +47,11 @@ export default function HaloMesh({
   const {invalidate}=useThree();
   const matte=useMemo(()=>greenScreen?createChromaMaterial():null,[greenScreen]);
   useEffect(()=>()=>matte?.dispose(),[matte]);
+  const fallback = useMemo(() => new THREE.MeshStandardMaterial({
+    color, side: THREE.DoubleSide, roughness: 0.85, metalness: 0.1,
+    wireframe, flatShading, transparent: wireframe, opacity: wireframe ? 0.65 : 1,
+  }), [color, wireframe, flatShading]);
+  useEffect(() => () => fallback.dispose(), [fallback]);
   const needsMaterialLegend=materialLens||Object.keys(shaderTextures).length>0||Object.keys(lightmapTextures).length>0||Object.values(shaderMetadata).some(glassWithoutDiffuse);
   const legend=useMemo(()=>needsMaterialLegend?shaderLegend(data):[],[data,needsMaterialLegend]);
   const hasSecondUvs =
@@ -134,7 +139,7 @@ export default function HaloMesh({
     <mesh
       userData={{haloNativeShadow:sourceObject&&!greenScreen&&!wireframe?{data,localLighting}:null}}
       geometry={geometry}
-      material={matte ?? materials?.values ?? undefined}
+      material={matte ?? materials?.values ?? fallback}
       frustumCulled={!sky}
       onBeforeRender={(_renderer, scene, camera, _geometry, material) =>
         updateHaloMaterial(material, scene, camera, invalidate)
@@ -144,7 +149,7 @@ export default function HaloMesh({
         if(onSurfaceClick&&!materialLens&&event.faceIndex!=null&&event.button===0&&event.delta<=5){event.stopPropagation();onSurfaceClick(event.faceIndex,event.point.toArray());return;}
         if (
           !onShaderClick ||
-          !materialLens ||
+          (!materialLens && !sourceObject) ||
           event.faceIndex == null ||
           event.button !== 0 ||
           event.delta > 5
@@ -155,19 +160,6 @@ export default function HaloMesh({
         event.stopPropagation();
         onShaderClick(tagId);
       }}
-    >
-      {!matte && !materials && (
-        <meshStandardMaterial
-          color={color}
-          side={THREE.DoubleSide}
-          roughness={0.85}
-          metalness={0.1}
-          wireframe={wireframe}
-          flatShading={flatShading}
-          transparent={wireframe}
-          opacity={wireframe ? 0.65 : 1}
-        />
-      )}
-    </mesh>
+    />
   );
 }
