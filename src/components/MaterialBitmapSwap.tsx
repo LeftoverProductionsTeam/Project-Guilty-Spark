@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { fieldValue, shortPath } from '../editor';
 import { readOwnedBitmapImage } from '../ownedBitmapPreview';
 import { renamedTagPath } from '../tagRenames';
@@ -19,8 +19,6 @@ export default function MaterialBitmapSwap({
   tags: Tag[];
   change: (field: TagField, value: number) => void;
 }) {
-  const id = useId();
-  const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -30,8 +28,8 @@ export default function MaterialBitmapSwap({
   const currentPath = current ? renamedTagPath(project, current) : '';
   const bitmaps = useMemo(() => tags.filter(tag => tag.class === 'bitm'), [tags]);
   const text = query.trim().toLowerCase();
-  const matches = open ? bitmaps.filter(tag => tag.id !== value &&
-    (tag.path.toLowerCase().includes(text) || renamedTagPath(project, tag).toLowerCase().includes(text))) : [];
+  const matches = bitmaps.filter(tag => tag.id !== value &&
+    (tag.path.toLowerCase().includes(text) || renamedTagPath(project, tag).toLowerCase().includes(text)));
   useEffect(() => {
     setLoading(false);
     setError('');
@@ -58,13 +56,10 @@ export default function MaterialBitmapSwap({
       <div className="material-bitmap-name">
         <span>Current bitmap</span>
         <strong title={currentPath}>{currentPath ? shortPath(currentPath) : 'Unavailable'}</strong>
-        <div className="material-bitmap-actions">
-          <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(value => !value)}>Swap bitmap</button>
-          {value !== field.value && <button type="button" onClick={() => void swap(field.value)}>Reset bitmap</button>}
-        </div>
+        {value !== field.value && <button type="button" className="material-bitmap-reset" onClick={() => void swap(field.value)}>Reset bitmap</button>}
       </div>
     </div>
-    {open && <div id={id} className="material-bitmap-results">
+    <div className="material-bitmap-results">
       <input type="search" aria-label="Find a bitmap in this map" placeholder="Search this map’s bitmaps…" value={query}
         onChange={event => setQuery(event.currentTarget.value)} />
       <label>Replace with <select aria-label="Replace with bitmap" value="" disabled={!matches.length}
@@ -73,7 +68,7 @@ export default function MaterialBitmapSwap({
         {matches.slice(0, 100).map(tag => <option key={tag.id} value={tag.id}>{renamedTagPath(project, tag)}</option>)}
       </select></label>
       {matches.length > 100 && <small>{matches.length} matches. Search to narrow the list.</small>}
-    </div>}
+    </div>
     {(loading || error) && <small role="status">{loading ? 'Loading bitmap…' : error}</small>}
   </section>;
 }
