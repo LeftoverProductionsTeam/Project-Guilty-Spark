@@ -6,6 +6,8 @@ export interface NativeSurfacePick {
   triangle: number;
   point: Vec3;
   faceVertices?: [Vec3,Vec3,Vec3];
+  vertexIds?: [number,number,number];
+  edgeIds?: [number,number];
   edge?:{vertices:[Vec3,Vec3];point:Vec3};
 }
 /** Select only an attributed triangle of the displayed native BSP. Rebased

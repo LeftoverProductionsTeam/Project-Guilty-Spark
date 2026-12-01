@@ -358,6 +358,7 @@ pub fn compatibility(
 
     let mut blockers = vec![];
     let mut warnings = vec![];
+    if let Err(error) = project.require_compilable_bsp() { blockers.push(error.to_string()); }
     if let Some(source)=&project.source {
         if let Err(problem)=crate::source_identity::validate(source,inspection){blockers.push(problem.to_string());}
     }
@@ -998,6 +999,7 @@ pub fn selected_ce_source(project:&Project)->bool {
 }
 fn ce_source_preflight(project:&Project,inspection:&MapInspection,tools:&Toolchain)->Result<()> {
     project.validate()?;
+    project.require_compilable_bsp()?;
     crate::source_identity::validate(project.source.as_ref().ok_or_else(||SparkError::Invalid("Native source is missing".into()))?,inspection)?;
     if !selected_ce_source(project){return invalid("Choose an explicit Custom Edition or Chupathingy native source target");}
     let target=project.build_targets.iter().find(|t|Some(&t.id)==project.active_build_target.as_ref()).unwrap();

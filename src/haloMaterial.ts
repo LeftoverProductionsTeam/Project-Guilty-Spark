@@ -170,14 +170,14 @@ void main(){
       // Native glass uses the camera axis and squared facing. Its authored
       // reflection colour blends glossy and broad cube response; it is not
       // the multiplicative tint used by opaque model/environment shaders.
-      float grazing=1.0-(kind==4?facing*facing:facing);float brightness=mix(reflectionBrightness.x,reflectionBrightness.y,grazing);vec3 tint=mix(reflectionPerpTint,reflectionParallelTint,grazing);
+      // Environment reflection uses squared facing and blends a broad cube response.
+      float grazing=1.0-((kind==0||kind==4)?facing*facing:facing);float brightness=mix(reflectionBrightness.x,reflectionBrightness.y,grazing);vec3 tint=mix(reflectionPerpTint,reflectionParallelTint,grazing);
       if(nativeModel){vec4 endpoint=gl_FrontFacing?haloReflectionFront:haloReflectionBack;tint=endpoint.rgb;brightness=endpoint.a;}
       float mask=1.0;if(kind==1&&hasMultipurpose){vec4 masks=texture2D(multipurpose,haloUv*baseScale);mask=multipurposeXbox?masks.r:masks.b;}
       else if(bumpIsSpecular&&hasNormal)mask=texture2D(normalMap,haloUv*normalScale).a;
-      else if(kind==0&&shaderType==2)mask=base.a;
       float fade=reflectionRange.y>0.0?1.0-clamp((length(haloView)-reflectionRange.x)/max(.001,reflectionRange.y-reflectionRange.x),0.0,1.0):1.0;
       vec3 cubeColour=textureCube(reflectionCube,reflected).rgb;
-      vec3 reflectionColour=kind==4?mix(pow(cubeColour,vec3(8.0)),cubeColour,tint):cubeColour*tint;
+      vec3 reflectionColour=(kind==0||kind==4)?mix(pow(cubeColour,vec3(8.0)),cubeColour,tint):cubeColour*tint;
       if(localObjectLighting&&kind<=1&&!nativeModel)reflectionColour*=localReflectionTint*localReflectionBrightness;
       base.rgb+=reflectionColour*brightness*mask*fade*(kind==4?1.0-glassOpacity:1.0);}
     // Preserve the model tag's authored combiner order. Reflection remains

@@ -36,6 +36,7 @@ import {isChromaSubject} from '../chromaKey';
 import TransformControls from './HaloTransformControls';
 import { materialBitmapRole } from './MaterialBitmapSwap';
 import {BspRouteGizmo} from './BspSourceHandles';
+import {applyBspVertexEdits,bspVertexPoint,moveBspVertices,pickedBspVertices} from '../bspSurfaceEdit';
 import useEndToFloor from '../useEndToFloor';
 import type {DropBody} from '../useEndToFloor';
 import {draggedAsset} from '../assetDragRegistry';
@@ -381,7 +382,7 @@ function Scene({
   onSceneDragStart,onSceneDragEnd,
   onSnapError,
   cinematic=false,cameraLocked=false,externalCameraAuthority=false,greenScreen=false,
-  ownedModels,assembly,assemblyPlan,joinedPreview,additionalBounds,focusBounds,pickTarget,surfacePick,surfaceMode,sourceScope,transformLocked=false,
+  ownedModels,assembly,assemblyPlan,joinedPreview,additionalBounds,focusBounds,pickTarget,surfacePick,surfaceMode,onMoveSurface,sourceScope,transformLocked=false,
   routePoints,onRoutePoint,routeKey,routeGradeLimit,routeFixedEnds,routeFailure,routePointSelection=0,onSelectRoutePoint,
 }: {
   project: Project;
@@ -418,7 +419,7 @@ function Scene({
   joinedPreview?:import('../bspAssembly').AssemblyReport['viewport'];
   additionalBounds:{min:Vec3;max:Vec3}|null;
   focusBounds?:THREE.Box3|null;
-  pickTarget?:'base'|'donor'|null;surfacePick?:NativeSurfacePick|null;surfaceMode?:'face'|'edge'|'vertex';sourceScope?:string;transformLocked?:boolean;
+  pickTarget?:'base'|'donor'|null;surfacePick?:NativeSurfacePick|null;surfaceMode?:'face'|'edge'|'vertex';onMoveSurface?:(delta:Vec3)=>void;sourceScope?:string;transformLocked?:boolean;
 }) {
   const group = useRef<THREE.Group>(null);
   const sourceDragScope=useRef<string|undefined>(undefined);
@@ -581,6 +582,20 @@ function Scene({
         const transformPoint = (point:Vec3) => donor && plan ? donorPoint(point,plan) : point;
         const face = surfacePick.faceVertices;
         const part = pickTarget ? 'edge' : surfaceMode;
+        const ids = !donor && viewMode !== 'collision' && previewMesh && part ? pickedBspVertices(surfacePick,part) : [];
+        if (ids.length && previewMesh) {
+          const selected = ids.map(id => bspVertexPoint(previewMesh,id));
+          const pivot = [0,1,2].map(axis => selected.reduce((sum,point)=>sum+point[axis],0)/selected.length) as Vec3;
+          return <>
+            {selected.length > 1 && <Line points={part === 'face' ? [...selected,selected[0]] : selected}
+              color="#ffe280" lineWidth={4} depthTest={false} renderOrder={1000} raycast={()=>null}/>}
+            {onMoveSurface ? <BspRouteGizmo key={surfacePick.sourceHash+':'+surfacePick.bspIndex+':'+ids.join(',')}
+              points={[pivot]} selected={0} onSelect={()=>{}} snap={snap} enabled={!fly&&!cameraLocked&&!externalCameraAuthority}
+              onDrag={moving=>moving ? onSceneDragStart?.() : onSceneDragEnd?.()}
+              onChange={(_,point)=>onMoveSurface(point.map((axis,i)=>axis-pivot[i]) as Vec3)}/>
+              : selected.length === 1 && <mesh position={pivot} renderOrder={1000} raycast={()=>{}}><sphereGeometry args={[.11,10,8]} /><meshBasicMaterial color="#ffe280" depthTest={false} depthWrite={false}/></mesh>}
+          </>;
+        }
         if (part === 'vertex' && face) {
           const distance = (point:Vec3) => point.reduce((sum, value, axis) => sum + (value - surfacePick.point[axis]) ** 2, 0);
           const vertex = face.reduce((closest, point) => distance(point) < distance(closest) ? point : closest);
@@ -1556,10 +1571,28 @@ export default function World({
     setExtraTextures(previous=>{Object.values(previous).forEach(t=>t.dispose());return {};});
     setTextureFailures([]);
   }, [inspection?.sha256, project.id, textureScope]);
-  const previewMesh = useMemo(
+  const sourceMesh = useMemo(
     () => resolveBspMesh(inspection, viewMode, bsp, assemblyDonor.preview?.replacementSlot),
     [inspection, viewMode, bsp, assemblyDonor.preview?.replacementSlot],
   );
+  const bspDraft = project.bspSurfaceDraft;
+  const previewMesh = useMemo(() => {
+    if (!sourceMesh || viewMode === 'collision' || !bspDraft || bspDraft.sourceSha256 !== inspection?.sha256) return sourceMesh;
+    try { return applyBspVertexEdits(sourceMesh,bspDraft.vertices); }
+    catch { return sourceMesh; }
+  }, [sourceMesh,bspDraft,inspection?.sha256,viewMode]);
+  const canMoveBspSurface = !cinematic && !pickTarget && !assemblyDonor.preview && viewMode !== 'collision' &&
+    !!inspection?.renderMesh && !!surfacePick?.vertexIds && surfacePick.sourceHash === inspection.sha256 &&
+    project.source?.sha256 === inspection.sha256 && (bsp < 0 || surfacePick.bspIndex === bsp);
+  function moveSurface(delta: Vec3) {
+    if (!canMoveBspSurface || !surfacePick || !inspection?.renderMesh) return;
+    try {
+      const vertices=moveBspVertices(bspDraft?.vertices ?? [], inspection.renderMesh, surfacePick.bspIndex,
+        pickedBspVertices(surfacePick,surfaceMode),delta);
+      applyBspVertexEdits(inspection.renderMesh,vertices);
+      edit({...project,bspSurfaceDraft:vertices.length ? {sourceSha256:inspection.sha256,vertices} : null},'Move BSP '+surfaceMode);
+    } catch (reason) { notify(String(reason)); }
+  }
   const materials = useMemo(() => shaderLegend(previewMesh), [previewMesh]);
   const availableLightmapPages = useMemo(() => inspectLightmapPages(previewMesh), [previewMesh]);
   const ownedPreviewPlan = useMemo(() => {
@@ -1610,7 +1643,7 @@ export default function World({
       const exported=exportMeshObj(mesh,label);
       const clean=label.replace(/[^A-Za-z0-9_-]+/g,'_').slice(0,60) || 'halo_geometry';
       downloadLocalText(`${clean}.obj`,exported.text,'text/plain;charset=utf-8');
-      notify(`Exported ${exported.triangles} real source triangles as OBJ (read-only). Material IDs are diagnostic; compiled BSP/collision and game textures are not included.`);
+      notify(`Exported ${exported.triangles} viewport triangles as OBJ. Native collision and lighting require a BSP rebuild.`);
     } catch (error) { notify(`OBJ export rejected: ${String(error)}`); }
   }
   function update(o: SceneObject,asCopy=false,sourceScope?:string): boolean | void {
@@ -2004,7 +2037,7 @@ export default function World({
                     cinematic,greenScreen,
                     cameraLocked:cameraLocked||xrActive,
                     externalCameraAuthority:externalCameraAuthority||xrActive,
-                    routePoints,routeFailure,routeGradeLimit,routeFixedEnds:!!currentRouteDraft?.rebuildNativeConnector&&routeKey==='primary',routePointSelection,onSelectRoutePoint:setRoutePointSelection,onRoutePoint:changeRoutePoint,routeKey:project.id+':'+(moveDonorHandle?'donor':routeKey),ownedModels,assembly,assemblyPlan,joinedPreview:pickTarget||!assembly?undefined:assemblyDonor.preview,additionalBounds:donorBounds,focusBounds:diagnosticBounds ?? switchPose?.bounds,pickTarget,surfacePick,surfaceMode,
+                    routePoints,routeFailure,routeGradeLimit,routeFixedEnds:!!currentRouteDraft?.rebuildNativeConnector&&routeKey==='primary',routePointSelection,onSelectRoutePoint:setRoutePointSelection,onRoutePoint:changeRoutePoint,routeKey:project.id+':'+(moveDonorHandle?'donor':routeKey),ownedModels,assembly,assemblyPlan,joinedPreview:pickTarget||!assembly?undefined:assemblyDonor.preview,additionalBounds:donorBounds,focusBounds:diagnosticBounds ?? switchPose?.bounds,pickTarget,surfacePick,surfaceMode,onMoveSurface:canMoveBspSurface ? moveSurface : undefined,
                   }}
                   inspection={inspection}
                   onSnapError={notify}
@@ -2096,8 +2129,9 @@ export default function World({
             <button type="button" onClick={()=>setCompiledSwitch(null)}>Hide switch volume</button>
           </div>}
           {pickTarget&&<div className="viewport-object-actions" role="status">Click {pickingLanding==='ridge'?'a walkable canyon-top floor':pickingLanding?'the landing floor':'an edge'} on {pickTarget==='base'?'this region':'the donor region'}. <button onClick={()=>{setPickTarget(null);setPickingLanding(null);}}>{pickingLanding==='ridge'?'Cancel ridge selection':pickingLanding?'Cancel landing selection':'Cancel edge selection'}</button></div>}
-          {!pickTarget&&!cinematic&&!chosen&&surfacePick&&inspection&&surfacePick.sourceHash===inspection.sha256&&<div className="viewport-object-actions" data-native-surface={surfacePick.bspIndex} data-source-hash={surfacePick.sourceHash}>
-            <strong title="Inspect edges here. Moving a corner requires editable BSP source.">BSP {surfacePick.bspIndex+1} · inspect only</strong>
+          {!pickTarget&&!cinematic&&!chosen&&surfacePick&&inspection&&surfacePick.sourceHash===inspection.sha256&&<div className="viewport-object-actions" data-native-surface={surfacePick.bspIndex} data-source-hash={surfacePick.sourceHash}
+            data-move-pivot={canMoveBspSurface && previewMesh ? JSON.stringify(pickedBspVertices(surfacePick,surfaceMode).map(id=>bspVertexPoint(previewMesh,id))) : undefined}>
+            <strong title={canMoveBspSurface ? "Drag an axis to edit the BSP draft" : "This view inspects source geometry"}>BSP {surfacePick.bspIndex+1} · {canMoveBspSurface ? "move geometry" : "inspect"}</strong>
             {surfacePick.faceVertices && <div role="group" aria-label="Compiled BSP selection">
               {(['face','edge','vertex'] as const).map(mode =>
                 <button key={mode} type="button" aria-pressed={surfaceMode === mode} onClick={() => setSurfaceMode(mode)}>
@@ -2105,6 +2139,7 @@ export default function World({
                 </button>)}
             </div>}
             <button onClick={()=>openObjectTag(surfacePick.shaderTagId)}>Surface shader</button>
+            {!!bspDraft?.vertices.length && <button type="button" title="Export the edited render geometry as OBJ" onClick={()=>exportInspectedMesh(previewMesh,`${inspection.header.name}_bsp_draft`)}>Export geometry</button>}
             <button onClick={()=>{writeMapSession(project.id,'bsp.open',true);revealPanel('construction');}}>Connect / tunnel</button>
             <button onClick={()=>setSurfacePick(null)}>Deselect surface</button>
           </div>}

@@ -212,6 +212,8 @@ pub struct Project {
     pub gameplay_controls:Option<crate::gameplay::Controls>,
     #[serde(default,skip_serializing_if="Option::is_none")]
     pub bsp_assembly:Option<crate::bsp_assembly::BspAssembly>,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub bsp_surface_draft: Option<BspSurfaceDraft>,
     /// Routes already present in this project's preserved compiled source.
     /// Native CE extensions recheck them alongside the new editable assembly.
     #[serde(default,skip_serializing_if="Vec::is_empty")]
@@ -262,7 +264,29 @@ pub struct Project {
     #[serde(default)]
     pub source_scene_version:u32,
 }
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BspSurfaceDraft {
+    pub source_sha256: String,
+    pub vertices: Vec<BspVertexEdit>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BspVertexEdit {
+    pub bsp_index: usize,
+    pub original: [f64; 3],
+    pub delta: [f64; 3],
+}
+
 impl Project {
+    pub(crate) fn require_compilable_bsp(&self) -> Result<()> {
+        if self.bsp_surface_draft.as_ref().is_some_and(|draft| !draft.vertices.is_empty()) {
+            return invalid("Export the edited BSP geometry for a source rebuild. Game builds cannot use a render geometry draft directly.");
+        }
+        Ok(())
+    }
+
     pub fn scenario_path(&self) -> Result<String> {
         if let Some(document) = &self.quick_forge {
             return crate::quickforge::scenario_path(document);
@@ -286,6 +310,7 @@ impl Project {
             source: None,
             gameplay_controls:None,
             bsp_assembly:None,
+            bsp_surface_draft:None,
             inherited_bsp_connections:vec![],
             megaworld_layout:None,
             conversion_profile:None,
@@ -320,6 +345,14 @@ impl Project {
         next.active_build_target=Some(id);next.validate()?;*self=next;Ok(true)
     }
     pub fn validate(&self) -> Result<()> {
+        if let Some(draft) = &self.bsp_surface_draft {
+            if self.source.as_ref().is_none_or(|source| source.sha256 != draft.source_sha256) ||
+                draft.vertices.len() > 4096 || draft.vertices.iter().any(|vertex| vertex.bsp_index > 65535 ||
+                    vertex.original.iter().any(|axis| !axis.is_finite() || axis.abs() > 1e6) ||
+                    vertex.delta.iter().any(|axis| !axis.is_finite() || axis.abs() > 1024.)) {
+                return invalid("BSP draft points require the matching map and bounded positions");
+            }
+        }
         if let Some(draft)=&self.scenario_script_draft{draft.validate()?;}
         if let Some(draft) = &self.shape_draft {
             draft.validate()?;
@@ -539,6 +572,13 @@ impl Project {
             hash.update(serde_json::to_vec(active)?);
             crate::hex_bytes(hash.finalize())
         };
+        let base = if let Some(draft) = self.bsp_surface_draft.as_ref().filter(|draft| !draft.vertices.is_empty()) {
+            let mut hash = Sha256::new();
+            hash.update(b"bsp-surface-draft-v1\0");
+            hash.update(base.as_bytes());
+            hash.update(fingerprint_json(serde_json::to_vec(draft)?));
+            crate::hex_bytes(hash.finalize())
+        } else { base };
         let camera = self.studio.as_ref().map(crate::creative::CreatorStudio::enabled_engine_camera).transpose()?.flatten();
         let profile=self.conversion_profile.as_deref().filter(|p|*p!="faithful");
         let native_audio=crate::native_audio::fingerprint_inputs(self);
@@ -1136,6 +1176,7 @@ pub fn validate_edits(project: &Project, inspection: &MapInspection) -> Result<(
     Ok(())
 }
 pub fn patched_cache(project: &Project, inspection: &MapInspection) -> Result<Vec<u8>> {
+    project.require_compilable_bsp()?;
     if project.scene.iter().any(|object| object.source_model.is_some()) {
         if project.scene.iter().filter(|o|o.source_model.is_some()).all(|o|crate::native_asset_imports::allowed_addition(project,o,inspection)){let mut native=project.clone();native.scene.retain(|o|o.source_model.is_none());return patched_cache(&native,inspection); }
         return invalid("Source-linked preview models require editable scenario placement tags before a game build. Use QuickForge source placements or remove the preview placement.");

@@ -209,6 +209,7 @@ pub fn analyze(project: &Project, map: &MapInspection) -> Result<Analysis> {
         (!project.tag_duplicates.is_empty(), "tag duplication"),
         (!project.tag_renames.is_empty(), "native tag renaming"),
         (project.bsp_assembly.is_some(), "BSP assembly"),
+        (project.require_compilable_bsp().is_err(), "BSP surface draft"),
         (
             !project.animation_assignments.is_empty(),
             "animation replacement",
