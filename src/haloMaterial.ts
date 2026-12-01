@@ -44,6 +44,7 @@ varying vec3 haloVertexColor;
 uniform samplerCube reflectionCube;uniform bool hasReflection,nativeBumpedReflection;uniform mat3 viewToWorld;uniform vec2 reflectionBrightness,reflectionRange;uniform vec3 reflectionPerpTint,reflectionParallelTint;
 uniform sampler2D baseMap,lightMap,primaryDetail,secondaryDetail,microDetail,alphaMask,layer1,layer2,layer3;
 uniform bool hasBase,hasLight,hasPrimary,hasSecondary,hasMicro,hasMask,alphaTest,baseEncoded,alphaBlended;
+uniform float reflectionLightmapScale;
 uniform int kind,shaderType,detailFunction,microFunction,layerCount,detailMask;
 uniform bool bumpIsSpecular,detailAfterReflection;uniform float detailVScale;
 uniform bool glassTintPass,hasGlassTintMap;uniform vec3 glassTint;uniform sampler2D glassTintMap;uniform float glassTintScale;
@@ -142,7 +143,8 @@ void main(){
     if(kind==1&&hasMultipurpose&&hasChangeColor){vec4 masks=texture2D(multipurpose,haloUv*baseScale);float mask=multipurposeXbox?masks.b:masks.a;base.rgb*=mix(vec3(1.0),changeColor,mask);}
     if(alphaTest){float mask=hasMask?texture2D(alphaMask,haloUv).a:base.a;if(mask<0.5)discard;}
     vec3 surface=base.rgb;
-    if(hasLight)base.rgb*=texture2D(lightMap,haloLightUv).rgb;
+    vec3 bakedLight=hasLight?texture2D(lightMap,haloLightUv).rgb:vec3(1.0);
+    base.rgb*=bakedLight;
     vec3 n=normalize(haloNormal)*(gl_FrontFacing?1.0:-1.0);
     vec3 nativeReflectionNormal=hasReflection&&hasNormal&&nativeBumpedReflection?bumpNormal(n,1.0):n;
     if(hasNormal&&enhancedNormal){vec3 perturbed=bumpNormal(n,normalStrength);
@@ -169,12 +171,15 @@ void main(){
     if(hasReflection){bool nativeModel=kind==1&&!(hasNormal&&enhancedNormal);vec3 reflectionNormal=nativeBumpedReflection&&hasNormal?nativeReflectionNormal:n;vec3 reflected=viewToWorld*(nativeModel?haloReflectionDirection:reflect(normalize(haloView),reflectionNormal));float facing=kind==4?clamp(normalize(haloNormal).z,0.0,1.0):clamp(dot(normalize(-haloView),reflectionNormal),0.0,1.0);
       // Native glass uses the camera axis and squared facing. Its authored
       // reflection colour blends glossy and broad cube response; it is not
-      // the multiplicative tint used by opaque model/environment shaders.
-      // Environment reflection uses squared facing and blends a broad cube response.
+      // the multiplicative tint used by opaque model shaders. Environment
+      // reflection also uses squared facing and the broad-to-glossy blend.
       float grazing=1.0-((kind==0||kind==4)?facing*facing:facing);float brightness=mix(reflectionBrightness.x,reflectionBrightness.y,grazing);vec3 tint=mix(reflectionPerpTint,reflectionParallelTint,grazing);
       if(nativeModel){vec4 endpoint=gl_FrontFacing?haloReflectionFront:haloReflectionBack;tint=endpoint.rgb;brightness=endpoint.a;}
       float mask=1.0;if(kind==1&&hasMultipurpose){vec4 masks=texture2D(multipurpose,haloUv*baseScale);mask=multipurposeXbox?masks.r:masks.b;}
       else if(bumpIsSpecular&&hasNormal)mask=texture2D(normalMap,haloUv*normalScale).a;
+      // Halo uses the lightmap dot product in destination alpha, interpolated
+      // towards full reflection by the shader environment brightness scale.
+      if(kind==0&&hasLight)mask*=mix(clamp(dot(bakedLight,vec3(128.0,176.0,80.0)/255.0),0.0,1.0),1.0,reflectionLightmapScale);
       float fade=reflectionRange.y>0.0?1.0-clamp((length(haloView)-reflectionRange.x)/max(.001,reflectionRange.y-reflectionRange.x),0.0,1.0):1.0;
       vec3 cubeColour=textureCube(reflectionCube,reflected).rgb;
       vec3 reflectionColour=(kind==0||kind==4)?mix(pow(cubeColour,vec3(8.0)),cubeColour,tint):cubeColour*tint;
@@ -260,6 +265,7 @@ export function createHaloMaterial(
         ),
       },
       reflectionRange: { value: new THREE.Vector2(reflection?.falloff ?? 0, reflection?.cutoff ?? 0) },
+      reflectionLightmapScale: { value: reflection?.lightmapBrightnessScale ?? 1 },
       reflectionPerpTint: { value: new THREE.Vector3(...(reflection?.perpendicularTint ?? [1, 1, 1])) },
       reflectionParallelTint: { value: new THREE.Vector3(...(reflection?.parallelTint ?? [1, 1, 1])) },
       baseMap: { value: kind >= 2 ? stageTexture(base, 0) : base },

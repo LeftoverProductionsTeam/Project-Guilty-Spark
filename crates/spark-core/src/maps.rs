@@ -240,6 +240,8 @@ pub struct ShaderReflection {
     pub bitmap_tag_id:u32,
     #[serde(default,skip_serializing_if="Option::is_none")]
     pub native_type:Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lightmap_brightness_scale: Option<f32>,
     pub perpendicular_brightness:f32,
     pub parallel_brightness:f32,
     pub perpendicular_tint:[f32;3],
@@ -1639,7 +1641,20 @@ fn shader_bitmap_references(
         let perp=if model{tint(0x148)}else if glass{tint(0x90)}else{tint(0x2a8)};let para=if model{tint(0x158)}else if glass{tint(0xa0)}else{tint(0x2b4)};
         let falloff=if model{r.f32(at+0x13c)?}else{0.};let cutoff=if model{r.f32(at+0x140)?}else{0.};
         if [perpendicular,parallel].iter().all(|v|v.is_finite()&&(0.0..=1.0).contains(v))&&perp.iter().chain(&para).all(|v|v.is_finite()&&(0.0..=1.0).contains(v))&&[falloff,cutoff].iter().all(|v|v.is_finite()&&(0.0..=1e6).contains(v)){
-            Some(ShaderReflection{bitmap_tag_id:reference.target_id,native_type:if tag.class=="senv"{Some(r.u16(at+0x2d2)?).filter(|mode|*mode<=2)}else{None},perpendicular_brightness:perpendicular,parallel_brightness:parallel,perpendicular_tint:perp,parallel_tint:para,falloff,cutoff})
+            let environment = tag.class == "senv";
+            Some(ShaderReflection {
+                bitmap_tag_id: reference.target_id,
+                native_type: if environment { Some(r.u16(at + 0x2d2)?).filter(|mode| *mode <= 2) } else { None },
+                lightmap_brightness_scale: if environment {
+                    Some(r.f32(at + 0x2d4)?).filter(|scale| (0.0..=1.0).contains(scale))
+                } else { None },
+                perpendicular_brightness: perpendicular,
+                parallel_brightness: parallel,
+                perpendicular_tint: perp,
+                parallel_tint: para,
+                falloff,
+                cutoff,
+            })
         }else{None}
     }else{None};
     let glass=tag.class=="sgla";
@@ -2950,6 +2965,23 @@ mod shader_dependency_tests {
         assert_eq!(tag.fields[0].target_class.as_deref(), Some("bitm"));
         assert_eq!(tag.fields[1].key, "shader-primary-detail-bitmap");
         assert_eq!(tag.fields[1].offset, 64 + 0xb8);
+    }
+    #[test]
+    fn environment_reflection_preserves_authored_lightmap_brightness_scale() {
+        let at = 64;
+        let mut bytes = vec![0u8; 1200];
+        install_ref(&mut bytes, at + 0x88, 44, b"mtib");
+        install_ref(&mut bytes, at + 0x324, 45, b"mtib");
+        let ids = std::collections::HashMap::from([(44, "bitm".into()), (45, "bitm".into())]);
+        let space = Space { begin: 0, end: bytes.len(), address: 0 };
+        for (scale, expected) in [(0.0f32, Some(0.0)), (0.7, Some(0.7)), (1.0, Some(1.0)), (1.5, None), (f32::NAN, None)] {
+            bytes[at + 0x2d4..at + 0x2d8].copy_from_slice(&scale.to_le_bytes());
+            let mut tag = shader_fixture("senv");
+            shader_bitmap_references(&Reader(&bytes), &space, &mut tag, &ids, at).unwrap();
+            let reflection = tag.shader_preview.unwrap().reflection.unwrap();
+            assert_eq!(reflection.bitmap_tag_id, 45);
+            assert_eq!(reflection.lightmap_brightness_scale, expected);
+        }
     }
     #[test]
     fn model_shader_uses_diffuse_not_multipurpose() {

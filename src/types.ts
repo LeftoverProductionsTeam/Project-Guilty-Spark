@@ -105,6 +105,7 @@ export interface ShaderPreview {
     bitmapTagId: number;
     /** Native environment enum: 0 bumped cube, 1 flat cube, 2 bumped radiosity. */
     nativeType?:number|null;
+    lightmapBrightnessScale?: number;
     perpendicularBrightness: number;
     parallelBrightness: number;
     perpendicularTint: Vec3;
