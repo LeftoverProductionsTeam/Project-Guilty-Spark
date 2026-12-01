@@ -121,7 +121,7 @@ export function BspPartGizmo({
 
 /** Manipulate draft route points in the same snapped world-space controls as brush edits. */
 export function BspRouteGizmo({ points, selected, onSelect, snap, enabled, gradeLimit, fixedEnds, onChange, onDrag }: {
-  points: Vec3[]; selected: number; onSelect: (index: number) => void;
+  points: Vec3[]; selected: number; onSelect?: (index: number) => void;
   snap: boolean; enabled: boolean; gradeLimit?: number; fixedEnds?: boolean;
   onChange: (index: number, point: Vec3) => void; onDrag: (dragging: boolean) => void;
 }) {
@@ -142,7 +142,8 @@ export function BspRouteGizmo({ points, selected, onSelect, snap, enabled, grade
         lineWidth={excessive ? 4 : 2} depthTest={false} renderOrder={1001} raycast={() => null} />;
     })}
     {display.map((point, i) => <mesh key={i} position={point} renderOrder={1002}
-      onClick={event => { if (enabled && !fixed(i) && event.button === 0 && event.delta <= 5) { event.stopPropagation(); onSelect(i); }}}>
+      raycast={onSelect ? undefined : () => null}
+      onClick={event => { if (onSelect && enabled && !fixed(i) && event.button === 0 && event.delta <= 5) { event.stopPropagation(); onSelect(i); }}}>
       <sphereGeometry args={[i === index ? 0.24 : 0.18, 12, 8]} />
       <meshBasicMaterial color={fixed(i) ? '#778d92' : i === index ? '#fff098' : '#66ddc8'} depthTest={false} />
     </mesh>)}

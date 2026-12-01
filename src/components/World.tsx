@@ -596,7 +596,7 @@ function Scene({
       })}
       {onMoveSurface && bspMovePoints.length > 0 && (() => {
         const pivot = [0,1,2].map(axis => bspMovePoints.reduce((sum,point)=>sum+point[axis],0)/bspMovePoints.length) as Vec3;
-        return <BspRouteGizmo key={surfaceMoveKey} points={[pivot]} selected={0} onSelect={()=>{}} snap={snap}
+        return <BspRouteGizmo key={surfaceMoveKey} points={[pivot]} selected={0} snap={snap}
           enabled={!fly&&!cameraLocked&&!externalCameraAuthority}
           onDrag={moving=>moving ? onSceneDragStart?.() : onSceneDragEnd?.()}
           onChange={(_,point)=>onMoveSurface(point.map((axis,i)=>axis-pivot[i]) as Vec3)}/>;
@@ -2140,7 +2140,7 @@ export default function World({
           {!pickTarget&&!cinematic&&!chosen&&surfacePick&&inspection&&surfacePick.sourceHash===inspection.sha256&&<div className="viewport-object-actions" data-native-surface={surfacePick.bspIndex} data-source-hash={surfacePick.sourceHash}
             data-move-pivot={bspMovePoints.length ? JSON.stringify(bspMovePoints) : undefined}>
             <strong title="Ctrl-click to add or remove a selection. Drag an axis to move the selection.">{surfacePicks.length > 1
-              ? surfacePicks.length + (surfaceMode === 'vertex' ? ' vertices' : surfaceMode + 's')
+              ? surfacePicks.length + ' ' + (surfaceMode === 'vertex' ? 'vertices' : surfaceMode + 's')
               : <>BSP {surfacePick.bspIndex+1} · {canMoveBspSurface ? "move geometry" : "inspect"}</>}</strong>
             {surfacePick.faceVertices && <div role="group" aria-label="Compiled BSP selection">
               {(['face','edge','vertex'] as const).map(mode =>
