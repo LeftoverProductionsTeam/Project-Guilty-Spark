@@ -625,8 +625,8 @@ export default function BspAssembly({
           {nativePartitioned && <NativeBspTransitionReport key={project.id+':'+sourceSha256} projectId={project.id} sourceSha256={sourceSha256!} partCount={baseParts.length} mcc={inspection?.header.version===13} onViewBsp={setViewedBsp}/>}
           {nativePartitioned && native && inherited.some(plan => plan.preserveDonorBsp) && (
             <details className="bsp-help">
-              <summary>Edit a compiled connector</summary>
-              <p>Select an inherited route. Its end landings and native switches must stay fixed.</p>
+              <summary title="Edit bends while keeping the end landings and switches fixed.">Edit a compiled connector</summary>
+
               {inherited.map((plan, index) => plan.preserveDonorBsp && (
                 <button key={index} type="button" disabled={busy}
                   onClick={() => {
@@ -644,7 +644,7 @@ export default function BspAssembly({
           {Boolean(project.inheritedBspConnections?.length) && (
             <details className="bsp-help">
               <summary>Inherited connections · {project.inheritedBspConnections?.length}</summary>
-              <p>The next native build rechecks these connections alongside the new route.</p>
+
               {!nativePartitioned && project.inheritedBspConnections?.map((plan, index) => plan.separateNativeBsps ? null : (
                 <div key={plan.donorProjectId + ':' + index}>
                 <label title="Restore door portals between the original sky regions when this BSP is rebuilt.">
@@ -887,13 +887,12 @@ export default function BspAssembly({
                   </button>
                 </div>
               )}
-              <ol className="bsp-workflow" aria-label="Connection steps">
+              <ol className="bsp-workflow" aria-label="Connection steps" title="Pick both landings, adjust the route, preview clearance, then apply and build.">
                 <li data-done={selectionMatches}>1 · Plan</li>
                 <li data-done={!!report && selectionMatches}>2 · Preview</li>
                 <li data-done={applied && selectionMatches}>3 · Apply</li>
                 <li>4 · Build &amp; test in Halo</li>
               </ol>
-              <p className="subtle">Pick both floors, then drag the route points or add a bend. Preview clearance before applying.</p>
               {!editingRetained && !ridge && (!draft.separateNativeBsps || canExtend && baseParts.length <= 14) && (
                 <div className="bsp-actions" aria-label="Pick connection landings">
                   <button type="button" disabled={busy || !selectionMatches} aria-pressed={pickingLanding === 'connector' && edgeTarget === 'base'}
@@ -903,20 +902,17 @@ export default function BspAssembly({
                 </div>
               )}
               <div className="bsp-actions" aria-label="Edit route points">
-                <button type="button" aria-pressed={showRouteHandles && !moveDonorHandle} disabled={busy || !selectionMatches}
+                <button type="button" aria-pressed={showRouteHandles && !moveDonorHandle} aria-label={showRouteHandles&&!moveDonorHandle?"Hide route handles":undefined} title="Select a point and drag an axis. Snap moves in half units. Red segments exceed the vehicle grade limit." disabled={busy || !selectionMatches}
                   onClick={() => {setMoveDonorHandle(false);setShowRouteHandles(!showRouteHandles || moveDonorHandle);}}>
-                  {showRouteHandles && !moveDonorHandle ? 'Hide route handles' : 'Drag route points'}
+                  {showRouteHandles && !moveDonorHandle ? 'Hide points' : 'Drag route points'}
                 </button>
-                <button type="button" disabled={busy || !selectionMatches || editingRetained} aria-pressed={showRouteHandles && moveDonorHandle}
+                <button type="button" disabled={busy || !selectionMatches || editingRetained} aria-pressed={showRouteHandles && moveDonorHandle} title="Drag the square or an axis to move the donor BSP and its landings together."
                   onClick={() => {setShowRouteHandles(!showRouteHandles || !moveDonorHandle);setMoveDonorHandle(!moveDonorHandle);}}>
                   {showRouteHandles && moveDonorHandle ? 'Hide BSP handle' : 'Move neighboring BSP'}
                 </button>
                 {!draft.terrainSeam && (!draft.separateNativeBsps || draft.preserveDonorBsp && !draft.openRoad) &&
-                  <button type="button" disabled={busy || routeDraft!.tunnelPoints.length >= 16} onClick={addRouteBend}>Add bend before imported floor</button>}
+                  <button type="button" disabled={busy || routeDraft!.tunnelPoints.length >= 16} aria-label="Add bend before imported floor" title="Add a route point before the donor landing" onClick={addRouteBend}>Add bend</button>}
               </div>
-              {showRouteHandles && <p className="subtle">{moveDonorHandle
-  ? 'Drag the donor entrance handle to move the entire BSP and its landings. Apply after checking the gap.'
-  : 'Select a point and drag an axis. Use snap for half-unit moves. Red vehicle segments exceed a 25% grade. Preview for floor and clearance checks before Apply.'}</p>}
               {selectedSection&&<label className="bsp-section-name">Section name<input aria-label="Seam section name" maxLength={60} value={selectedSection.name} onChange={e=>update({sections:draft.sections!.map(section=>section.id===selectedSection.id?{...section,name:e.target.value}:section)})}/></label>}
               {(!draft.terrainSeam || !!selectedSection) && !routeKey && (
                 <label>Opening <select aria-label="Seam opening shape"
@@ -994,7 +990,7 @@ export default function BspAssembly({
               </div>
               <div className="bsp-settings">
 
-                {draft.tunnelPoints.length>=2&&<label>Distance between landings
+                {draft.tunnelPoints.length>=2&&<label title="Move the donor and all its landings together, then check clearance.">Distance between landings
                   <NumberField
                     value={Math.hypot(draft.tunnelPoints.at(-1)![0]-draft.tunnelPoints[0][0], draft.tunnelPoints.at(-1)![1]-draft.tunnelPoints[0][1])}
                     min={0.5} max={6000} step={0.5} label="Distance between BSP landings" disabled={busy || editingRetained}
@@ -1003,7 +999,6 @@ export default function BspAssembly({
                       if(next!==draft){update(next);void previewDraft(next);}
                     }}
                   />
-                  <small>Adjust horizontal spacing. The donor and all its entrances move together. Preview checks the resulting seam and clearance.</small>
                 </label>}
                 {vector(
                   draft.translation,
@@ -1040,7 +1035,7 @@ export default function BspAssembly({
                     disabled={editingRetained && routeView === 'primary'}
                     onCommit={(v) => updateRoute({ tunnelWidth:routeDraft!.archSegments?v*2:v })}
                   />
-                  {routeDraft!.archSegments&&<small>Horizontal radius. Clear height controls the roof above the route.</small>}
+
                 </label>
                 <label>
                   Clear height
@@ -1285,17 +1280,13 @@ export default function BspAssembly({
                   </button>
                 )}
               </div>
-              {!applied && (
-                <p role="status">
-                  Apply these settings before checking or building. Ctrl+Z restores the previous connection.
-                </p>
-              )}
               {report && selectionMatches && (
                 <div role="status">
                   <strong>
                     Source clearance checked at {report.walkSamples} points ·{' '}
                     {report.outputTriangles.toLocaleString()} triangles.
                   </strong>
+                  <details className="bsp-help"><summary>Preview details</summary>
                   {(report.donorScenery ?? 0) > 0 && (
                     <p>{report.donorScenery} donor scenery placements will be retained in the build.</p>
                   )}
@@ -1321,6 +1312,8 @@ export default function BspAssembly({
                   {report.sourcePreflight?.overlapCheckIncomplete && (
                     <p>The overlap check reached its search limit. Check dense regions in smaller joins for a complete preview.</p>
                   )}
+                  {report.warnings.map(w=><p key={w}>{w}</p>)}
+                  </details>
                   {!!report.terrainStartIssues?.length && <div role="alert">
                     <p>The landing covers {report.terrainStartIssues.length === 1 ? "one spawn" : report.terrainStartIssues.length + " spawns"}. Adjust the landing or a destination spawn before building.</p>
                     <ul>{report.terrainStartIssues.map(issue => <li key={String(issue.imported) + issue.index}>
@@ -1343,10 +1336,7 @@ export default function BspAssembly({
                         <li key={issue.triangle}>Triangle {issue.triangle} · {issue.material} · {issue.center.map(value => value.toFixed(3)).join(', ')} · {issue.reason}{issue.overlapsTriangle !== undefined ? ` with triangle ${issue.overlapsTriangle}` : ''}</li>
                       ))}</ul>
                     </div>
-                  ) : !report.terrainStartIssues?.length && <p>{draft.separateNativeBsps ? 'Build next to check the compiled BSPs. Test both directions of the passage and the switch volumes in a supported runtime.' : 'Build next to check compiled collision. Walk the cave and high ground, drive the road in both directions, then test cross-region sniper visibility in Halo.'}</p>}
-                  {report.warnings.map((w) => (
-                    <p key={w}>{w}</p>
-                  ))}
+                  ) : null}
                 </div>
               )}
             </>

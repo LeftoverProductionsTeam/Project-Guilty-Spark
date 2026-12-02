@@ -7,8 +7,11 @@ test('Open Work is keyboard accessible and stays separate from visibility recove
   await page.keyboard.press('Control+Shift+p');const work=page.getByRole('dialog',{name:'Open work',exact:true});await expect(work).toBeVisible();await expect(work.getByLabel('Search open work',{exact:true})).toBeFocused();
   await work.getByLabel('Workspace in this window',{exact:true}).selectOption('creator');await expect(page.locator('.gs-workspace-shell')).toHaveAttribute('data-workspace','creator');
   await page.keyboard.press('Control+Shift+p');await work.getByLabel('Workspace in this window',{exact:true}).selectOption('features');
-  await page.keyboard.press('Control+Shift+p');const recent=work.getByRole('region',{name:'Recent places',exact:true});await expect(recent.getByRole('button').filter({hasText:'Creator Studio'})).toBeVisible();
-  await work.getByRole('button',{name:'Open another view',exact:true}).focus();await page.keyboard.press('Tab');await expect(work.getByRole('button',{name:'Close open work',exact:true})).toBeFocused();
+  await page.keyboard.press('Control+Shift+p');const windows=work.getByRole('tab',{name:'Open windows',exact:true});await windows.focus();await page.keyboard.press('End');
+  const history=work.getByRole('tabpanel',{name:'History',exact:true});await expect(history).toBeVisible();
+  await work.getByLabel('Search open work',{exact:true}).fill('missing-workspace');await expect(history.getByRole('status')).toHaveText('No history matches.');
+  await work.getByLabel('Search open work',{exact:true}).fill('studio creator');const creator=history.getByRole('button',{name:/Creator Studio/});await expect(creator).toBeVisible();
+  await creator.focus();await page.keyboard.press('Tab');await expect(work.getByRole('button',{name:'Close open work',exact:true})).toBeFocused();
   await page.keyboard.press('Escape');await expect(work).toBeHidden();await expect(page.getByRole('button',{name:'Open work and workspace windows',exact:true})).toBeFocused();
   await page.getByRole('button',{name:'Back to previous workspace',exact:true}).click();await expect(page.locator('.gs-workspace-shell')).toHaveAttribute('data-workspace','creator');
 });

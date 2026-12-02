@@ -152,3 +152,12 @@
 .atlas-source-inventory .atlas-list { max-height: 10rem; overflow: auto; }
 
 .bsp-selection-label { display: inline-block; margin-block: 3px; font-size: .78rem; color: var(--muted); }
+
+.bsp-assembly { margin:0 5px 5px; border-radius:9px; }
+.bsp-assembly > summary { padding:5px 6px; }
+.bsp-assembly-body { padding:0 5px 5px; }
+.bsp-assembly-body p { margin-block:5px; }
+.bsp-assembly :is(.bsp-actions,.bsp-settings,.bsp-workflow,.bsp-seam-sliders,.bsp-toggles) { gap:5px; margin-block:5px; }
+.bsp-assembly :is(.bsp-actions,.bsp-settings) > label { gap:3px; }
+.bsp-assembly .bsp-edge-controls { padding:4px 5px; margin-block:5px; }
+.bsp-assembly .bsp-draft-heading { margin-top:5px; }

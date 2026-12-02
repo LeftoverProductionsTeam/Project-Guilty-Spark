@@ -1180,7 +1180,9 @@ export default function App() {
     if(mapWorkspaces.includes(route.workspace)&&route.projectId&&!documentsRef.current.documents.some(d=>d.id===route.projectId)){
       if(!await openProject(route.projectId,route.workspace))return;await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
     }
-    workflow.restore(route);
+    const activeId=documentsRef.current.activeId;
+    workflow.restore(mapWorkspaces.includes(route.workspace)&&!route.projectId&&activeId
+      ? {...route,projectId:activeId,place:undefined} : route);
   }
   const layoutOperation=useRef(false),startupLayout=useRef(false);
   const [desktopOrb]=useMapState('global','workspace.desktopOrb',false);
@@ -1235,14 +1237,14 @@ export default function App() {
     await call('update_workspace_view',{view:{...row.view,documents:order,places:[]}});
     return failures;
   }
-  async function restoreWorkspaceLayout(startup = false) {
+  async function restoreWorkspaceLayout(startup = false, savedName = layoutName) {
     if (!native || layoutOperation.current || busy) return;
     layoutOperation.current = true;
     let restoring = false;
     const navigation = workspaceNavigation.current;
     const failures: string[] = [];
     try {
-      const name = layoutName.trim();
+      const name = savedName.trim();
       if (startup) {
         const names = await call<string[]>('workspace_layout_names');
         if (!names.includes(name) || workspaceNavigation.current !== navigation) return;
@@ -2016,7 +2018,7 @@ export default function App() {
             >
               <WorkspacePanels
                 onSaveLayout={native?()=>void saveWorkspaceLayout():undefined}
-                onRestoreLayout={native?()=>void restoreWorkspaceLayout():undefined}
+                onRestoreLayout={native?name=>void restoreWorkspaceLayout(false,name):undefined}
                 layoutName={layoutName} layoutNames={layoutNames} onLayoutName={native?setLayoutName:undefined} onListLayouts={listWorkspaceLayouts}
                 onPopout={() => void popoutWorkspace()}
                 onNewWindow={() => void openWorkspaceView(workspaceRef.current, true)}

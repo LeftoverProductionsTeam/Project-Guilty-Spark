@@ -90,13 +90,15 @@ export default function WorkspacePanels({
   onDetachPanel?:(id:string)=>Promise<boolean>;
   canDetachPanel?:(id:string)=>boolean;
   onSaveLayout?:()=>void;
-  onRestoreLayout?:()=>void;
+  onRestoreLayout?:(name:string)=>void;
   layoutName?:string;
   layoutNames?:string[];
   onLayoutName?:(name:string)=>void;
   onListLayouts?:()=>void;
 }) {
   const detached=native?requestedPanel(location.search,workspace):null;
+  const [restoreChoice,setRestoreChoice]=useState('');
+  const savedArrangement=layoutNames?.includes(restoreChoice)?restoreChoice:layoutNames?.includes(layoutName?.trim()??'')?layoutName!.trim():layoutNames?.[0]??'';
   const contentRoot=useRef<HTMLDivElement>(null);
   const [contentSize,setContentSize]=useState({width:innerWidth,height:innerHeight});
   useLayoutEffect(()=>{const node=contentRoot.current;if(!node)return;const observer=new ResizeObserver(()=>{const r=node.getBoundingClientRect();setContentSize(old=>old.width===r.width&&old.height===r.height?old:{width:r.width,height:r.height});});observer.observe(node);return()=>observer.disconnect();},[]);
@@ -285,9 +287,14 @@ export default function WorkspacePanels({
                 </section>
                 {viewActions&&<section className="gs-view-audio" aria-label="Map preview sound"><strong>Map preview sound</strong>{viewActions}</section>}
                 {!detached&&<>
-                {onLayoutName&&<label className="gs-layout-profile">Saved arrangement<input title="Name for the current arrangement of Spark windows" aria-label="Window layout name" maxLength={80} value={layoutName??'Studio'} list="gs-saved-layouts" onChange={event=>onLayoutName(event.target.value)}/><datalist id="gs-saved-layouts">{layoutNames?.map(name=><option key={name} value={name}/>)}</datalist></label>}
-                {onSaveLayout&&<button onClick={onSaveLayout}>Save arrangement</button>}
-                {onRestoreLayout&&<button onClick={onRestoreLayout}>Restore arrangement</button>}
+                {onLayoutName&&<section className="gs-layout-profile" aria-label="Window arrangements">
+                  <label>Save window arrangement<input title="Names the arrangement of windows and maps" aria-label="Window layout name" maxLength={80} value={layoutName??'Studio'} onChange={event=>onLayoutName(event.target.value)}/></label>
+                  {onSaveLayout&&<button disabled={!layoutName?.trim()} onClick={onSaveLayout}>Save arrangement</button>}
+                  {onRestoreLayout&&<><label>Saved arrangements<select aria-label="Saved window arrangements" value={savedArrangement} disabled={!layoutNames?.length} onChange={event=>setRestoreChoice(event.target.value)}>
+                    {!layoutNames?.length&&<option value="">No saved arrangements</option>}
+                    {layoutNames?.map(name=><option key={name} value={name}>{name}</option>)}
+                  </select></label><button disabled={!savedArrangement} onClick={()=>onRestoreLayout(savedArrangement)}>Restore arrangement</button></>}
+                </section>}
                 {descriptors.map((panel) => (
                   <label key={panel.id}>
                     <input

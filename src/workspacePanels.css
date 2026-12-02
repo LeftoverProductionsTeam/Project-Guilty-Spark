@@ -128,7 +128,9 @@
   color: var(--text);
 }
 .gs-layout-menu .gs-layout-profile{display:grid;gap:4px;padding:4px 0 8px;font-size:11px;}
-.gs-layout-profile input{width:100%;min-width:0;min-height:28px;}
+.gs-layout-profile label{display:grid;gap:3px;}
+.gs-layout-profile :is(input,select){width:100%;min-width:0;min-height:28px;}
+.gs-layout-profile button{justify-self:start;}
 .gs-view-menu{position:relative;}
 .gs-view-menu>summary{white-space:nowrap;list-style:none;}
 .gs-view-menu>summary::-webkit-details-marker{display:none;}
