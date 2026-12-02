@@ -227,8 +227,7 @@ export default function BaboonTools({
         </Pill>
       </summary>
       <p>
-        Full loose-tag editing by Zoephie’s Baboon and blam-tags. Spark keeps a starting source copy, watches
-        saved changes and builds a new working revision.
+        Edit a working copy in a native tag editor, then review its saved changes in Spark.
       </p>
       {!native && (
         <Notice tone="info">Open the Windows desktop app to inspect and launch an installed editor.</Notice>
@@ -251,7 +250,7 @@ export default function BaboonTools({
         </p>
       )}
       {report?.setupIssue && <Notice tone="info">{report.setupIssue}</Notice>}
-      {report?.sourceIssue && (
+      {report?.sourceIssue && !(tagId != null && report.invaderQtReady) && (
         <Notice tone="info">
           {report.sourceIssue} Legacy Demo/Mac caches remain available in Spark’s integrated editor and
           compatible classic companions.
@@ -271,8 +270,12 @@ export default function BaboonTools({
         </button>
       )}
       {tagId != null && report?.invaderQtReady && (
-        <button type="button" disabled={!native || busy || dirty || !report.sourceReady}
+        <button type="button" disabled={!native || busy || dirty || !report.invaderSourceReady}
+          title={report.invaderSourceIssue}
           onClick={() => void open(true)}>Edit this tag with Invader Qt</button>
+      )}
+      {tagId != null && report?.invaderQtReady && report.invaderSourceIssue && !dirty && (
+        <Notice tone="info">{report.invaderSourceIssue}</Notice>
       )}
       {dirty && (
         <p className="subtle">

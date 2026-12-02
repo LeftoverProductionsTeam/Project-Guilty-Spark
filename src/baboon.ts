@@ -13,6 +13,8 @@ export interface BaboonDashboard {
   sourceIssue: string | null;
   sourceReady: boolean;
   invaderQtReady?: boolean;
+  invaderSourceReady?: boolean;
+  invaderSourceIssue?: string;
   sessionId: string | null;
   sessions?: { id: string; tag: string }[];
   compatibleKits: { game: string; names: string[]; flag: string; family: string }[];

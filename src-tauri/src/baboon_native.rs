@@ -134,6 +134,8 @@ pub(super) struct Dashboard {
     sessions: Vec<SessionSummary>,
     source_ready: bool,
     invader_qt_ready: bool,
+    invader_source_ready: bool,
+    invader_source_issue: Option<String>,
 }
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -365,6 +367,23 @@ pub(super) fn compilation_source(
     transaction::fork(&source, &output, cancel).map_err(error)?;
     Ok(output)
 }
+fn handoff_source(state: &AppState, project: &Project, invader: bool) -> Reply<(BuildRecord, PathBuf)> {
+    if invader {
+        return runtime_workbench::current_editor_source(state, project);
+    }
+    let build = current_native_build(state, project)?;
+    let tags = runtime_workbench::compiled_tags(state, project, &build)?;
+    Ok((build, tags))
+}
+
+fn session_source(state: &AppState, project: &Project, session: &Session) -> Reply<(BuildRecord, PathBuf)> {
+    let (build, tags) = handoff_source(state, project, session.invader_executable.is_some())?;
+    if build.id != session.parent_build_id {
+        return Err("The active source build changed. Prepare a fresh external editor copy.".into());
+    }
+    Ok((build, tags))
+}
+
 fn invader_qt(state: &AppState, project: &Project) -> Reply<(PathBuf, String)> {
     let directory = native_tag_parser::invader_directory(state, project)?;
     let (executable, hash, _) = dependency_install::pe_identity(&directory.join("invader-edit-qt.exe"))?;
@@ -380,10 +399,16 @@ pub(super) async fn baboon_report(
     let owner = window.label().to_string();
     tauri::async_runtime::spawn_blocking(move||{
         let state=app.state::<AppState>();let (installed,setup_issue)=match installation(&state){Ok(i)=>(Some(i),None),Err(e)=>(None,Some(e))};
-        let mut source_issue=None;let mut source_ready=false;let mut invader_qt_ready=false;let mut session_id=None;let mut sessions:Vec<SessionSummary>=vec![];
+        let mut source_issue=None;let mut source_ready=false;let mut invader_qt_ready=false;let mut invader_source_ready=false;let mut invader_source_issue=None;let mut session_id=None;let mut sessions:Vec<SessionSummary>=vec![];
         if let Some(id)=project_id {
             check_document_owner(&state,&id,&owner)?;let p=lock(&state.library)?.get(&id).map_err(error)?;
             invader_qt_ready=invader_qt(&state,&p).is_ok();
+            if invader_qt_ready {
+                match handoff_source(&state, &p, true) {
+                    Ok(_) => invader_source_ready = true,
+                    Err(issue) => invader_source_issue = Some(issue),
+                }
+            }
             match current_native_build(&state,&p).and_then(|b|runtime_workbench::compiled_tags(&state,&p,&b)){Ok(_)=>source_ready=true,Err(e)=>source_issue=Some(format!("Baboon edits loose MCC H1 tags, not this preserved compiled cache. Build or convert this map to a validated MCC working tag tree first. {e}"))}
             let recent:Option<String>=lock(&state.library)?.setting(&latest_key(&id)).map_err(error)?;
             if let Some(id)=recent {if load(&state,&id,&owner,&p.id).is_ok(){session_id=Some(id);}}
@@ -391,7 +416,7 @@ pub(super) async fn baboon_report(
             if sessions.len()>32{return Err("Native handoff history exceeds its supported bound".into());}
             sessions.retain(|s|s.owner==owner);
         }
-        Ok(Dashboard{installed,setup_issue,source_issue,source_ready,invader_qt_ready,session_id,sessions,compatible_kits:baboon::KITS})
+        Ok(Dashboard{installed,setup_issue,source_issue,source_ready,invader_qt_ready,invader_source_ready,invader_source_issue,session_id,sessions,compatible_kits:baboon::KITS})
     }).await.map_err(error)?
 }
 #[tauri::command]
@@ -430,9 +455,9 @@ pub(super) async fn baboon_prepare(
     let owner = window.label().to_string();
     tauri::async_runtime::spawn_blocking(move||{
         let started=Instant::now();let state=app.state::<AppState>();check_document_owner(&state,&project_id,&owner)?;
-        let p=lock(&state.library)?.get(&project_id).map_err(error)?;let build=current_native_build(&state,&p)?;
-        let tags=runtime_workbench::compiled_tags(&state,&p,&build)?;
+        let p=lock(&state.library)?.get(&project_id).map_err(error)?;
         let use_invader_qt = use_invader_qt.unwrap_or(false);
+        let (build, tags) = handoff_source(&state, &p, use_invader_qt)?;
         if use_invader_qt && tag_id.is_none() {
             return Err("Select the exact tag to edit in Invader Qt".into());
         }
@@ -636,6 +661,7 @@ pub(super) async fn baboon_launch(
                     .into(),
             );
         }
+        let _ = session_source(&state, &p, &session)?;
         let directory = root(&state, &session.id)?;
         let tags = directory.join("HCEEK/tags");
         let selected = core::safe_relative(&session.selected_tag).map_err(error)?;
@@ -700,7 +726,7 @@ pub(super) async fn baboon_reconcile(
         let observed=poll(&state,&session)?;
         if observed.changes.status=="saving" {return Err("Baboon is still saving. Wait for the stable saved change before keeping a revision".into());}
         if observed.integrity.blocked(){return Err(format!("Native tag integrity check failed or is pending. Review the live warning and restore/re-save the affected file before keeping it. {}",observed.writer_context));}
-        let build=current_native_build(&state,&p)?;let current=runtime_workbench::compiled_tags(&state,&p,&build)?;
+        let (build, current)=session_source(&state,&p,&session)?;
         let directory=root(&state,&session.id)?;let external=directory.join("HCEEK/tags");let working=transaction::inventory(&current).map_err(error)?;let edited=transaction::inventory(&external).map_err(error)?;
         let watched=watched(&state,&session)?;if lock(&watched)?.monitor.accepted_hashes()!=&edited {return Err("The external source changed after its stable observation; scan it again before keeping the revision".into());}
         let review=transaction::compare(&session.baseline,&working,&edited);
@@ -750,12 +776,7 @@ fn reviewed_project_fields(
     use spark_core::native_operations::number;
 
     let mut reviewed = Vec::new();
-    for (key, native_key) in [
-        ("bounding-radius", "bounding_radius"),
-        ("acceleration-scale", "acceleration_scale"),
-        ("ready-time", "ready_time"),
-        ("autoaim-range", "autoaim_range"),
-    ] {
+    for (key, native_key) in core::build::NATIVE_PROJECT_NUMBER_FIELDS {
         let Some(field) = tag.fields.iter().find(|field| field.key == key && field.kind == "f32") else {
             continue;
         };
@@ -880,14 +901,13 @@ pub(super) async fn baboon_review_project_fields(
         let baseline = root.join("baseline");
         let candidate = root.join("HCEEK/tags");
         let path = core::safe_relative(&session.selected_tag).map_err(error)?;
-        let build = current_native_build(&state, &project)?;
-        let current = runtime_workbench::compiled_tags(&state, &project, &build)?;
+        let (_, current) = session_source(&state, &project, &session)?;
         let hash_at = |root: &Path| -> Reply<String> {
             let file = root.join(&path);
             core::reject_links(&file).map_err(error)?;
             maps::hash_file(&file).map_err(error)
         };
-        if build.id != session.parent_build_id || hash_at(&current)? != *initial || hash_at(&baseline)? != *initial {
+        if hash_at(&current)? != *initial || hash_at(&baseline)? != *initial {
             return Err("The native source has changed since this editor was prepared. Review both source revisions separately.".into());
         }
         if hash_at(&candidate)? != accepted {
@@ -952,7 +972,7 @@ pub(super) async fn baboon_restore_start(
         let p=lock(&state.library)?.get(&project_id).map_err(error)?;
         if p.fingerprint().map_err(error)?!=session.fingerprint{return Err("Open the matching saved project revision before restoring this native source. Both sources and old builds remain preserved.".into());}
         if session.revisions.len()>=100{return Err("Native revision history is full; previous sources remain available.".into());}
-        let build=current_native_build(&state,&p)?;
+        let (build, _)=session_source(&state,&p,&session)?;
         let directory=root(&state,&session_id)?;
         let revision=uuid::Uuid::new_v4().to_string();let parent=directory.join("revisions");fs::create_dir_all(&parent).map_err(error)?;
         let revision_root=parent.join(&revision);fs::create_dir(&revision_root).map_err(error)?;

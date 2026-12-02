@@ -326,6 +326,17 @@ fn working_source_context(state:&AppState,project:&Project,build:BuildRecord)->R
     if header.version!=609||header.extended{return Err("This native source route requires a standard CE609 parent cache, not MCC, Xbox or extended content".into());}
     owned_source_context(state,project,build)
 }
+// Editing an installed runtime's loose tags requires a current build of the
+// explicitly selected source target. Never revive a previous revision here.
+pub(super) fn current_editor_source(state: &AppState, project: &Project) -> Reply<(BuildRecord, PathBuf)> {
+    let build = current_build_matching(state, project, Some(working_target(project)?))?;
+    let context = working_source_context(state, project, build)?;
+    if context.authoring_pending {
+        return Err("Build the current saved source before opening an external editor".into());
+    }
+    Ok((context.build, context.tags))
+}
+
 fn source_context(state: &AppState, project: &Project) -> Reply<SourceContext> {
     let target=working_target(project)?;
     match current_build_matching(state, project, Some(target)) {

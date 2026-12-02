@@ -1599,7 +1599,7 @@ test('Invader Qt receives the selected tag and shared reviewed values support Un
     const map=w.__sparkMock.projects.a,tag=map.inspection.tags[0];
     w.__sparkMock.invaderPrepare=null;
     w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
-      if(command==='baboon_report')return {installed:{version:'0.3.2',directory:'C:/fixture'},sourceReady:true,invaderQtReady:true,sessionId:'fixture',compatibleKits:[]};
+      if(command==='baboon_report')return {installed:{version:'0.3.2',directory:'C:/fixture'},sourceReady:false,invaderQtReady:true,invaderSourceReady:true,sessionId:'fixture',compatibleKits:[]};
       const poll={sessionId:'fixture',tag:'weapons/test.weapon',editorName:'Invader Qt',running:false,revisions:[],
         changes:{status:'changed',revision:1,changedFiles:1,totalFiles:1,changes:[{path:'weapons/test.weapon',kind:'modified'}]}};
       if(command==='baboon_prepare'){

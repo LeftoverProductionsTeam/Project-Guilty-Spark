@@ -368,7 +368,7 @@ pub fn compatibility(
     inspection: &MapInspection,
     tools: &Toolchain,
 ) -> CompatibilityReport {
-    if selected_ce_source(project){let blockers=ce_source_preflight(project,inspection,tools).err().map(|e|vec![e.to_string()]).unwrap_or_default();return CompatibilityReport{target:"Custom Edition / Chupathingy · CE609".into(),pipeline:"Reviewed matching CE tags → isolated source/module staging → Invader CE build → independent cache/CRC/signature readback".into(),ready:blockers.is_empty(),blockers,warnings:vec!["Native source must match this scenario. The selected tags are compiled without overwriting them; cache edits and gameplay are separate workflows. Stripped HaloScript cannot be reconstructed.".into()],bitmap_dependencies:None};}
+    if selected_ce_source(project){let blockers=ce_source_preflight(project,inspection,tools).err().map(|e|vec![e.to_string()]).unwrap_or_default();return CompatibilityReport{target:"Custom Edition / Chupathingy · CE609".into(),pipeline:"Reviewed matching CE tags → isolated source/module staging → Invader CE build → independent cache/CRC/signature readback".into(),ready:blockers.is_empty(),blockers,warnings:vec!["Native source must match this scenario. The selected tags are compiled without overwriting them. Supported numeric project edits are checked in the compiled cache. Gameplay is a separate step. Stripped HaloScript cannot be reconstructed.".into()],bitmap_dependencies:None};}
 
     let mut blockers = vec![];
     let mut warnings = vec![];
@@ -1015,6 +1015,39 @@ pub fn selected_ce_source(project:&Project)->bool {
     project.active_build_target.as_ref().and_then(|id|project.build_targets.iter().find(|t|&t.id==id))
         .is_some_and(|t|matches!(t.runtime_id,crate::runtime::RuntimeId::HaloCustomEdition|crate::runtime::RuntimeId::ChupathingyCe))
 }
+/// Cache field keys with a verified counterpart in an editable native tag.
+pub const NATIVE_PROJECT_NUMBER_FIELDS: [(&str, &str); 4] = [
+    ("bounding-radius", "bounding_radius"),
+    ("acceleration-scale", "acceleration_scale"),
+    ("ready-time", "ready_time"),
+    ("autoaim-range", "autoaim_range"),
+];
+
+struct CeNumberEdit<'a> {
+    tag: &'a maps::Tag,
+    key: &'a str,
+    native_key: &'static str,
+    original: f32,
+    value: f32,
+}
+
+fn ce_number_edits<'a>(project: &'a Project, inspection: &'a MapInspection) -> Result<Vec<CeNumberEdit<'a>>> {
+    project.tag_edits.iter().map(|edit| {
+        let tag = inspection.tags.iter().find(|tag| tag.id == edit.tag_id && !tag.external)
+            .ok_or_else(|| SparkError::Invalid("CE numeric edit has no embedded source tag".into()))?;
+        let field = tag.fields.iter().find(|field| field.key == edit.field_key && field.kind == "f32")
+            .ok_or_else(|| SparkError::Invalid(format!("{} has no supported CE scalar {}", tag.path, edit.field_key)))?;
+        let native_key = NATIVE_PROJECT_NUMBER_FIELDS.iter().find(|(key, _)| *key == edit.field_key)
+            .map(|(_, native)| *native).ok_or_else(|| SparkError::Invalid(format!(
+                "{} cannot be applied to editable CE source. Edit that field in the native working tag.", field.label)))?;
+        let original = field.value.as_f64().filter(|value| value.is_finite())
+            .ok_or_else(|| SparkError::Invalid(format!("{} has no finite source value", field.label)))?;
+        let value = edit.value.as_f64().filter(|value| value.is_finite() && *value >= field.min && *value <= field.max)
+            .ok_or_else(|| SparkError::Invalid(format!("{} is outside its supported range", field.label)))?;
+        Ok(CeNumberEdit { tag, key: &field.key, native_key, original: original as f32, value: value as f32 })
+    }).collect()
+}
+
 fn ce_source_preflight(project:&Project,inspection:&MapInspection,tools:&Toolchain)->Result<()> {
     project.validate()?;
     project.require_compilable_bsp()?;
@@ -1024,7 +1057,8 @@ fn ce_source_preflight(project:&Project,inspection:&MapInspection,tools:&Toolcha
     if target.builder!="invader-ce"||!target.ce_compatible_tagset||target.open_sauce{return invalid("Native CE source needs the reviewed standard CE tagset and Invader CE builder; extended caches are separate");}
     let source=project.source.as_ref().unwrap();
     if source.sha256!=inspection.sha256||source.scenario_path.replace('\\',"/")!=inspection.scenario_path.replace('\\',"/")||source.cache_version!=609||inspection.header.version!=609||inspection.header.extended||inspection.header.scenario_type>1{return invalid("This source rebuild requires the exact standard CE609 campaign or multiplayer map. Other formats need their reviewed conversion workflow");}
-    if project.scene!=inspection.objects||!project.tag_edits.is_empty()||!project.tag_renames.is_empty()||!project.tag_duplicates.is_empty()||!project.native_asset_imports.is_empty()||!project.powerups.is_empty()||!project.animation_assignments.is_empty()||!crate::native_audio::fingerprint_inputs(project).is_empty()||project.firefight.is_some()||project.conversion_profile.as_ref().is_some_and(|p|p!="faithful")||project.studio.as_ref().and_then(|s|s.engine_machinima.as_ref()).is_some_and(|m|m.enabled){return invalid("This build compiles the selected editable CE tags. Pending cache edits, imports, Firefight rules, recording or conversion changes cannot be silently omitted. Apply them through their supported native source workflow first");}
+    if project.scene!=inspection.objects||!project.tag_renames.is_empty()||!project.tag_duplicates.is_empty()||!project.native_asset_imports.is_empty()||!project.powerups.is_empty()||!project.animation_assignments.is_empty()||!crate::native_audio::fingerprint_inputs(project).is_empty()||project.firefight.is_some()||project.conversion_profile.as_ref().is_some_and(|p|p!="faithful")||project.studio.as_ref().and_then(|s|s.engine_machinima.as_ref()).is_some_and(|m|m.enabled){return invalid("This build compiles the selected editable CE tags. Pending cache edits, imports, Firefight rules, recording or conversion changes cannot be silently omitted. Apply them through their supported native source workflow first");}
+    ce_number_edits(project, inspection)?;
     let root=tools.base_tags_directory.as_ref().filter(|p|p.is_dir()).ok_or_else(||SparkError::Invalid("Select this map's complete matching editable CE tags in Engine build targets; a map cache or stock SDK is not a replacement scenario".into()))?;
     crate::reject_links(root)?;
     if target.tags_directory.as_ref().map(fs::canonicalize).transpose()?!=Some(fs::canonicalize(root)?){return invalid("The selected CE source root differs from its reviewed target");}
@@ -1036,6 +1070,7 @@ fn ce_source_preflight(project:&Project,inspection:&MapInspection,tools:&Toolcha
 }
 fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolchain,jobs:&Path,id:&str,cancel:Arc<AtomicBool>,event:impl Fn(JobEvent)+Send+Sync)->Result<BuildRecord>{
     ce_source_preflight(project,inspection,tools)?;
+    let edits = ce_number_edits(project, inspection)?;
     let source=project.source.as_ref().unwrap();if maps::hash_file(&source.preserved_path)?!=source.sha256{return invalid("Preserved CE source changed before compilation");}
     // Preserve Windows' canonical verbatim spelling for Invader. Ordinary paths
     // can make existing nested imported tags appear BROKEN beyond MAX_PATH.
@@ -1058,6 +1093,23 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
         let tags=dir.join("tags");let hashes=crate::native_staging::copy(base,&tags,&inventory,&cancel,|done,total,_,_|{if done==total{runner.emit("stage",format!("Prepared {total} matching native CE tags; originals unchanged"),20,"info");}})?;
         let tags=fs::canonicalize(&tags)?;
         project::atomic_write(&dir.join("input-tags.json"),&serde_json::to_vec_pretty(&hashes)?,false)?;
+        let tag_root = tags.to_string_lossy().into_owned();
+        for edit in &edits {
+            let relative = format!("{}.{}", edit.tag.path.replace('\\', "/"), crate::tag_exchange::extension(&edit.tag.class)?);
+            let mut read_args = vec!["-t".into(), tag_root.clone(), "-G".into(), edit.native_key.into(), relative.clone()];
+            let tool = &executables["invader-edit"].0;
+            let read = runner.run(tool, &read_args, &dir, "stage-ce-edits", 21)?;
+            let baseline = read.trim().parse::<f32>().map_err(|_| SparkError::Invalid(format!("Cannot read {} in {relative}", edit.key)))?;
+            let near = |value: f32| baseline == value || (baseline - value).abs() <= 0.0000005;
+            if !near(edit.original) && !near(edit.value) {
+                return invalid(format!("Selected CE source has a conflicting {} in {relative}. Review the source and map values before building.", edit.key));
+            }
+            if baseline != edit.value {
+                read_args[2] = "-S".into();
+                read_args.insert(4, edit.value.to_string());
+                runner.run(tool, &read_args, &dir, "stage-ce-edits", 21)?;
+            }
+        }
         let data=dir.join("data");fs::create_dir(&data)?;let data=fs::canonicalize(data)?;
         let scenario=format!("{}.scenario",inspection.scenario_path);
         recheck()?;
@@ -1079,6 +1131,14 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
         let stem=inspection.scenario_path.rsplit(['\\','/']).next().ok_or_else(||SparkError::Invalid("Missing native CE scenario name".into()))?;
         let output=output_dir.join(format!("{stem}.map"));let compiled=maps::inspect_map(&output,None)?;
         if compiled.header.version!=609||compiled.header.extended||compiled.header.scenario_type!=inspection.header.scenario_type||compiled.scenario_path.replace('\\',"/").to_lowercase()!=inspection.scenario_path.replace('\\',"/").to_lowercase()||(!inspection.mesh.indices.is_empty()&&compiled.mesh.indices.is_empty()){return invalid("CE source build has the wrong format/scenario/type or lost native collision");}
+        for edit in &edits {
+            let value = compiled.tags.iter().find(|tag| tag.class == edit.tag.class && tag.path.eq_ignore_ascii_case(&edit.tag.path))
+                .and_then(|tag| tag.fields.iter().find(|field| field.key == edit.key && field.kind == "f32"))
+                .and_then(|field| field.value.as_f64());
+            if value.map(|value| value as f32) != Some(edit.value) {
+                return invalid(format!("Compiled CE edit did not read back: {} in {}", edit.key, edit.tag.path));
+            }
+        }
         for script in &inspection.scripts {if !compiled.scripts.iter().any(|s|s.name==script.name&&s.script_type==script.script_type&&s.return_type==script.return_type){return invalid("CE source rebuild lost an original script signature; reconcile the source instead of dropping it");}}
         for check in ["crc32_mismatched","is_protected","stub_count"] {
             let value=runner.run(&executables["invader-info"].0,&["-T".into(),check.into(),output.to_string_lossy().into()],&dir,"verify",90)?;
