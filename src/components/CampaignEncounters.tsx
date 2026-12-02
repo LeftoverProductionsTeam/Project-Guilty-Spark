@@ -7,8 +7,15 @@ import {beginProjectMutation} from '../projectMutation';
 import { useMapState } from '../mapSession';
 import {campaignMccSearchReview,campaignCombatPoints,campaignFiringId,campaignTacticalModes,customizeCampaignCombat,campaignAiStates,campaignAiStateReady,campaignPatrolPoints,campaignPatrolId,campaignEncounterStarts,campaignStartId,scaleCampaignDifficulty} from '../nativeOperations';
 import type { NativeEncounterAppend } from '../nativeOperations';
-import type { OpenProject,Project } from '../types';
+import type { OpenProject,Project,Vec3 } from '../types';
 import { Notice, NumberField } from './ui';
+
+// Standard actor-variant paths also present in the stock campaign cache.
+const stockEnemies=[
+  ['Grunt · plasma pistol','characters/grunt/grunt minor plasma pistol'],
+  ['Elite · plasma rifle','characters/elite/elite minor/elite minor plasma rifle'],
+  ['Jackal · plasma pistol','characters/jackal/jackal minor plasma pistol'],
+] as const;
 
 const safeName = (name:string) => /^[A-Za-z_][A-Za-z0-9_]{0,30}$/.test(name);
 const safeActor = (path:string) => path.length>0 && path.length<=240 && !path.startsWith('-') &&
@@ -16,12 +23,13 @@ const safeActor = (path:string) => path.length>0 && path.length<=240 && !path.st
   /^[A-Za-z0-9_\\/ .-]+$/.test(path);
 
 /** Fresh campaign source; recovered scenario edits keep their existing review UI. */
-export default function CampaignEncounters({project,edit,onSelectStart}:{
-  project:Project; edit:(next:Project,description:string)=>void;onSelectStart?:(id:string)=>void;
+export default function CampaignEncounters({project,edit,onSelectStart,onPlaceStart,placing=false}:{
+  project:Project; edit:(next:Project,description:string)=>void;onSelectStart?:(id:string,frame?:boolean)=>void;
+  onPlaceStart?:(place:(position:Vec3)=>boolean)=>void; placing?:boolean;
 }) {
   const doc=project.quickForge;
   const entries=doc?.campaignEncounters??[];
-  const [viewportSelection]=useMapState<string[]>(project.id,'forge.selected',[]);
+  const [viewportSelection]=useMapState<string[]>(project.id,'forge.selection',[]);
   const [firingId,setFiringId]=useMapState(project.id,'campaign-firing','');
   const [tacticalMode,setTacticalMode]=useMapState<import('../nativeOperations').CampaignTacticalMode>(project.id,'campaign-tactical-mode','attacking');
   const [patrolId,setPatrolId]=useMapState(project.id,'campaign-patrol','');
@@ -56,19 +64,50 @@ export default function CampaignEncounters({project,edit,onSelectStart}:{
   const patrol=entry?campaignPatrolPoints(entry):[],waypoint=patrol.find(p=>p.id===patrolId)??patrol[0];
   const firing=entry?campaignCombatPoints(entry):[],firePoint=firing.find(p=>p.id===firingId)??firing[0];
   const mccSearch=entry?.combat?campaignMccSearchReview(entry.combat):undefined;
-  const actors=(project.nativeAssetImports??[]).filter(binding=>binding.tagClass==='actv').map(binding=>binding.nativePath);
+  const actors=[...new Set([...(project.nativeAssetImports??[]).filter(binding=>binding.tagClass==='actv').map(binding=>binding.nativePath),...entries.map(value=>value.actorPath)])];
   const total=entries.reduce((sum,value)=>sum+(value.count??1),0);
-  const commit=(values:NativeEncounterAppend[],label:string)=>{
-    if(!doc||doc.gameMode!=='campaign')return;
+  const commit=(values:NativeEncounterAppend[],label:string,input=project)=>{
+    const source=input.quickForge;
+    if(!source||source.gameMode!=='campaign')return false;
     if(values.length>16||values.reduce((sum,value)=>sum+(value.count??1),0)>128){
-      setError('This native writer accepts up to 16 encounters and 128 starting locations in one reviewed source operation.');return;
+      setError('This native writer accepts up to 16 encounters and 128 starting locations in one reviewed source operation.');return false;
     }
     if(values.some(value=>value.difficulty&&[value.difficulty.normal,value.difficulty.insane].some(count=>!Number.isInteger(count)||count<0||count>(value.count??1)))){
-      setError('Keep native difficulty counts between 0 and the number of authored starting positions. Add starts first, or lower the overrides before removing starts.');return;
+      setError('Keep native difficulty counts between 0 and the number of authored starting positions. Add starts first, or lower the overrides before removing starts.');return false;
     }
-    try{for(const value of values)campaignEncounterStarts(value);}catch(problem){setError(String(problem));return;}
-    edit({...project,quickForge:{...doc,campaignEncounters:values.length?values:undefined}},label);setError('');
+    try{for(const value of values)campaignEncounterStarts(value);}catch(problem){setError(String(problem));return false;}
+    edit({...input,quickForge:{...source,campaignEncounters:values.length?values:undefined}},label);setError('');return true;
   };
+  const canAdd=!importing&&safeName(name)&&safeActor(actor)&&entries.length<16&&total<128&&
+    !entries.some(value=>value.name.toLowerCase()===name.toLowerCase());
+  function addEncounter(position:Vec3, direct:boolean){
+    const input=latest.current, values=input.quickForge?.campaignEncounters??[];
+    if(!scope.current.active||values.some(value=>value.name.toLowerCase()===name.toLowerCase())){
+      setError('Choose a unique encounter name.');return false;
+    }
+    const point={id:crypto.randomUUID(),position,facingRadians:0};
+    if(!commit([...values,{name,actorPath:actor,position,startActive:false,count:1,spacing:.75,
+      ...(direct?{starts:[point]}:{})}],'Add campaign encounter source',input))return false;
+    setSelected(name);
+    if(direct){setStartId(point.id);onSelectStart?.(campaignStartId(name,point.id),false);}
+    let index=values.length+2;
+    while(values.some(value=>value.name==='gs_patrol_'+index)||name==='gs_patrol_'+index)index++;
+    setName('gs_patrol_'+index);return true;
+  }
+  function placeAnotherStart(position:Vec3){
+    const input=latest.current, values=input.quickForge?.campaignEncounters??[];
+    const squad=values.find(value=>value.name===entry?.name);
+    if(!scope.current.active||!squad){setError('Select an encounter to add a start.');return false;}
+    const starts=campaignEncounterStarts(squad);
+    if(starts.length>=32){setError('A squad can have up to 32 starts.');return false;}
+    if(starts.some(start=>Math.hypot(...start.position.map((axis,i)=>axis-position[i]))<.1)){
+      setError('Choose a different spot for this start.');return false;
+    }
+    const added={id:crypto.randomUUID(),position,facingRadians:0};
+    const next={...squad,grid:undefined,starts:[...starts,added],count:starts.length+1};
+    if(!commit(values.map(value=>value===squad?next:value),'Place campaign AI start',input))return false;
+    setStartId(added.id);onSelectStart?.(campaignStartId(squad.name,added.id),false);return true;
+  }
   const update=(patch:Partial<NativeEncounterAppend>)=>{
     if(entry)commit(entries.map(value=>value.name===entry.name?{...value,...patch}:value),'Edit campaign encounter source');
   };
@@ -85,16 +124,16 @@ export default function CampaignEncounters({project,edit,onSelectStart}:{
   function mutateFiring(remove=false){if(!entry||!firePoint||!doc)return;try{const id=campaignFiringId(entry.name,firePoint.id);if(remove)commit(removeForgeNodes(doc,[id]).campaignEncounters??[],'Remove firing position');else{const next=duplicateForgeNodes(doc,[id]);commit(next.document.campaignEncounters??[],'Duplicate firing position');setFiringId(next.ids[0]?.slice(('campaignFiring:'+entry.name+':').length)??'');}}catch(problem){setError(String(problem));}}
   const tacticalLabel=(mode:string)=>mode.replace(/[A-Z]/g,c=>' '+c.toLowerCase()).replace(/^./,c=>c.toUpperCase());
   const routeLabel=(state:string)=>state.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
-  return <details className="studio-handoff">
-    <summary>Campaign AI encounters · {entries.length} groups · {total} starts</summary>
+  const contents=<>
+    {onPlaceStart&&<strong>AI encounters · {entries.length} squads · {total} starts</strong>}
     {!doc||doc.gameMode!=='campaign'?<p className="studio-hint">
       In Level Editor → Map properties, choose Campaign / scripted solo. Recovered scenario encounters
       keep their separate AI &amp; scenario native review workflow.
     </p>:<>
-      <p className="studio-hint">Build &amp; playtest uses the existing native encounter writer.
+      {!onPlaceStart&&<p className="studio-hint">Build &amp; playtest uses the existing native encounter writer.
         Choose a reviewed actor import below, or enter its exact editing-kit actor-variant path without an extension.
-        These source groups do not enable a wave director or multiplayer replication.</p>
-      <details><summary>Include actors from a map · Xbox and other native sources</summary>
+        These source groups do not enable a wave director or multiplayer replication.</p>}
+      <details><summary>{onPlaceStart?'Choose an enemy from a map':'Include actors from a map · Xbox and other native sources'}</summary>
         <AssetSourceBrowser actionLabel="Read campaign actor source" onLoaded={source=>{setActorSource(source);setSourceTag('');setSourceQuery('');}}/>
         {actorSource&&<>
           <p className="studio-hint">{actorSource.project.title} · cache {actorSource.inspection?.header.version??'unavailable'} · source {actorSource.inspection?.sha256.slice(0,12)}…</p>
@@ -105,30 +144,30 @@ export default function CampaignEncounters({project,edit,onSelectStart}:{
             {matches.slice(0,100).map(tag=><option key={tag.id} value={tag.id}>{tag.path}</option>)}
           </select></label>
           <small>{matches.length} matches · showing up to100; search to narrow the source list.</small>
-          <button type="button" disabled={importing||!sourceTag} onClick={()=>void includeActor()}>{importing?'Including actor dependencies…':'Include actor for new encounter'}</button>
+          <button type="button" disabled={placing||importing||!sourceTag} onClick={()=>void includeActor()}>{importing?'Including actor dependencies…':'Include actor for new encounter'}</button>
         </>}
         <p className="studio-hint">Reads your owned map and preserves its native actor, model, animation, sound and other dependencies in the existing managed import.
-          After inclusion, enter the encounter name and click Add encounter. Xbox model conversion, when required by a PC build, applies only to that build's disposable tags.
+          After inclusion, enter the encounter name and {onPlaceStart?'choose Place new encounter':'click Add encounter'}. Xbox model conversion, when required by a PC build, applies only to that build's disposable tags.
           Missing dependencies or unsupported data block the native build; import is not gameplay acceptance.</p>
       </details>
       <datalist id={choices}>{actors.map(path=><option key={path} value={path}/>)}</datalist>
+      {onPlaceStart&&<label>Stock enemy<select aria-label="Stock enemy" value={stockEnemies.some(([,path])=>path===actor)?actor:''} disabled={placing||importing}
+        onChange={event=>setActor(event.target.value)}>
+        <option value="">Choose stock enemy</option>
+        {stockEnemies.map(([label,path])=><option key={path} value={path}>{label}</option>)}
+      </select></label>}
       <div className="studio-fields">
-        <label>New encounter name<input aria-label="New campaign encounter name" value={name} maxLength={31}
+        <label>New encounter name<input aria-label="New campaign encounter name" value={name} disabled={placing} maxLength={31}
           onChange={event=>setName(event.target.value)}/></label>
-        <label>Actor variant tag<input aria-label="New campaign actor tag" value={actor} disabled={importing} list={choices} maxLength={240}
+        <label>{onPlaceStart?'Actor tag path':'Actor variant tag'}<input aria-label="New campaign actor tag" value={actor} disabled={importing||placing} list={choices} maxLength={240}
           onChange={event=>setActor(event.target.value)}/></label>
       </div>
-      <button type="button" title="Choose a unique native name and a valid actor-variant tag path before adding an encounter."
-        disabled={importing||!safeName(name)||!safeActor(actor)||entries.length>=16||total>=128||
-        entries.some(value=>value.name.toLowerCase()===name.toLowerCase())}
+      <button type="button" title="Choose a unique encounter name and an actor variant." disabled={!canAdd||placing}
         onClick={()=>{
+          if(onPlaceStart){setError('');onPlaceStart(position=>addEncounter(position,true));return;}
           const start=doc.spawns[0]?.position??[0,0,0];
-          commit([...entries,{name,actorPath:actor,position:start.map((value,index)=>Math.max(-2000,Math.min(2000,value+(index===0?5:0)))) as [number,number,number],
-            startActive:false,count:1,spacing:.75}],'Add campaign encounter source');
-          setSelected(name);let index=entries.length+2;
-          while(entries.some(value=>value.name===`gs_patrol_${index}`)||name===`gs_patrol_${index}`)index++;
-          setName(`gs_patrol_${index}`);
-        }}>Add encounter</button>
+          addEncounter(start.map((value,index)=>Math.max(-2000,Math.min(2000,value+(index===0?5:0)))) as Vec3,false);
+        }}>{onPlaceStart?'Place new encounter':'Add encounter'}</button>
       {!!entries.length&&<details className="campaign-difficulty-batch"><summary>Scale campaign difficulty populations</summary>
         <p className="studio-hint">Review native normal/insane population fields together. Counts are rounded and capped by each group's authored starts. Add starting positions separately to support more actors; this changes neither placement, AI damage/health/behavior nor multiplayer authority.</p>
         <div className="studio-fields">
@@ -142,18 +181,20 @@ export default function CampaignEncounters({project,edit,onSelectStart}:{
         <button type="button" disabled={!scaling?.changed} onClick={()=>{if(scaling?.changed)commit(scaling.entries,'Scale campaign native difficulty populations');}}>Apply campaign population scaling</button>
       </details>}
       {entry&&<>
-        <label>Encounter<select aria-label="Campaign encounter" value={entry.name} onChange={event=>setSelected(event.target.value)}>
+        <label>{onPlaceStart?'Encounter squad':'Encounter'}<select aria-label="Campaign encounter" value={entry.name} disabled={placing} onChange={event=>setSelected(event.target.value)}>
           {entries.map(value=><option key={value.name} value={value.name}>{value.name}</option>)}
         </select></label>
-        <p className="studio-hint">Use this exact encounter name in a mission beat. Names stay stable;
-          removing a group keeps mission references for explicit review and Undo.</p>
+        {onPlaceStart&&<button type="button" disabled={placing||points.length>=32||total>=128}
+          onClick={()=>{setError('');onPlaceStart(placeAnotherStart);}}>Place another start</button>}
+        {!onPlaceStart&&<p className="studio-hint">Use this exact encounter name in a mission beat. Names stay stable;
+          removing a group keeps mission references for explicit review and Undo.</p>}
         <label>Actor tag<input aria-label="Campaign encounter actor tag" key={entry.name+':'+entry.actorPath}
           list={choices} defaultValue={entry.actorPath} maxLength={240} onBlur={event=>{
             if(event.target.value===entry.actorPath)return;
             if(!safeActor(event.target.value)){setError('Actor path was not applied. Choose an exact relative actor-variant path without an extension.');return;}
             update({actorPath:event.target.value});
           }}/></label>
-        <div className="studio-fields">
+        <div className="studio-fields" hidden={!!onPlaceStart&&!!entry.starts}>
           <label>Starting positions<NumberField label="Campaign starting position count" value={entry.count??1} min={Math.max(1,entry.difficulty?.normal??1,entry.difficulty?.insane??1)} max={32} step={1}
             disabled={!!entry.starts} onCommit={value=>update({count:Math.round(value)})}/></label>
           <label>Spacing<NumberField label="Campaign actor spacing" value={entry.spacing??.75} min={.25} max={16} step={.25}
@@ -170,7 +211,7 @@ export default function CampaignEncounters({project,edit,onSelectStart}:{
           <label><input type="checkbox" checked={point.visible!==false} onChange={event=>updatePoint({visible:event.target.checked})}/>Show start marker (editor only)</label>
           <label><input type="checkbox" checked={!!point.locked} onChange={event=>updatePoint({locked:event.target.checked})}/>Lock start editing</label>
           <p className="studio-hint">Hidden starts still compile and count toward difficulty populations. Locks protect editor changes. Group center moves all starts, patrol and firing points together; count/spacing controls stay unchanged until Reset to grid, so custom poses cannot be silently dropped.</p>
-          <div className="button-row"><button disabled={!onSelectStart||point.visible===false} title={point.visible===false?'Show the marker first to select it in Level Editor.':'Select this exact authored start; originals and native tags stay unchanged until building.'} onClick={()=>onSelectStart?.(campaignStartId(entry.name,point.id))}>Select AI start in Level Editor</button>
+          <div className="button-row"><button disabled={!onSelectStart||point.visible===false} title={point.visible===false?'Show the marker first to select it in Level Editor.':'Select this exact authored start; originals and native tags stay unchanged until building.'} onClick={()=>onSelectStart?.(campaignStartId(entry.name,point.id))}>{onPlaceStart?'Frame selected start':'Select AI start in Level Editor'}</button>
           <button disabled={!!point.locked||points.length>=32||total>=128} onClick={()=>changeStart()}>Duplicate AI start</button>
           <button disabled={!!point.locked||points.length<=1||!!entry.difficulty&&Math.max(entry.difficulty.normal,entry.difficulty.insane)>=points.length} onClick={()=>changeStart(true)}>Remove AI start</button>
           <button disabled={!entry.starts||points.some(point=>point.locked)} title="Replace individual poses with the original group-center grid in one Undo step." onClick={()=>update({starts:undefined})}>Reset AI starts to grid</button></div>
@@ -236,5 +277,7 @@ export default function CampaignEncounters({project,edit,onSelectStart}:{
         the actual scenario, and checks compiled actors and positions. This is not combat or peer acceptance.</p>
     </>}
     {error&&<Notice>{error}</Notice>}
-  </details>;
+  </>;
+  return onPlaceStart?<section className="forge-ai-encounters" aria-label="AI encounters">{contents}</section>
+    :<details className="studio-handoff"><summary>Campaign AI encounters · {entries.length} groups · {total} starts</summary>{contents}</details>;
 }

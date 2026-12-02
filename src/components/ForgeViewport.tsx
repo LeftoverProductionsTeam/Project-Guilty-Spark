@@ -85,7 +85,7 @@ export interface ForgeViewportProps {
   cameraMode: ForgeCamera;
   frame: number;
   errors: Set<string>;
-  dropPoint: MutableRefObject<((x: number, y: number) => Vec3 | null) | null>;
+  dropPoint: MutableRefObject<((x: number, y: number, floorOnly?: boolean) => Vec3 | null) | null>;
   ghost: Vec3 | null;
   /** Source-only, non-colliding visualization of Halo CE King hill flag convex hulls. */
   showHillAreas?: boolean;
@@ -516,7 +516,7 @@ function ForgeScene(props: ForgeViewportProps) {
   ),[selectionBasis]);
   const baseRotation = useMemo(()=>new THREE.Euler().setFromQuaternion(base, 'XYZ'),[base]);
   useEffect(() => {
-    props.dropPoint.current = (x, y) => {
+    props.dropPoint.current = (x, y, floorOnly) => {
       const rect = gl.domElement.getBoundingClientRect();
       const ray = new THREE.Raycaster();
       ray.setFromCamera(
@@ -526,6 +526,12 @@ function ForgeScene(props: ForgeViewportProps) {
       const hit = ray
         .intersectObjects(scene.children, true)
         .find((result) => result.object.userData.dropSurface);
+      if (floorOnly) {
+        if (!geometryCurrent || !hit?.face) return null;
+        const normal = hit.face.normal.clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld));
+        if (normal.z < .45) return null;
+        return [hit.point.x, hit.point.y, hit.point.z + .05];
+      }
       if (hit) return hit.point.toArray() as Vec3;
       const target = new THREE.Vector3();
       return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), target)
@@ -535,7 +541,7 @@ function ForgeScene(props: ForgeViewportProps) {
     return () => {
       props.dropPoint.current = null;
     };
-  }, [camera, gl, scene, props.dropPoint]);
+  }, [camera, gl, scene, props.dropPoint, geometryCurrent]);
   function visual(node: ForgeNode, anchored = false) {
     if(cameraMode==='machinima'&&node.type==='spawn')return null;
     const pos = new THREE.Vector3(...node.value.position),

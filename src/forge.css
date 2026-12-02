@@ -243,3 +243,12 @@
 .forge-handwritten-sources label { display: grid; gap: 3px; }
 
 .firefight-native-binding{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:6px;align-items:center}.firefight-native-binding select{min-width:0;max-width:100%}
+
+.forge-ai-encounters { display:grid; gap:8px; min-width:0; }
+.forge-ai-encounters .studio-fields { display:grid; gap:6px; }
+.forge-ai-encounters label { display:grid; gap:4px; min-width:0; }
+.forge-ai-encounters label:has(> input[type=checkbox]) { display:flex; align-items:center; }
+.forge-ai-encounters :is(select,input:not([type=checkbox])) { min-width:0; width:100%; }
+.forge-ai-encounters details { padding:5px; }
+.forge-ai-encounters .studio-hint { font-size:.8rem; }
+.forge-ai-encounters .studio-fields[hidden] { display:none; }

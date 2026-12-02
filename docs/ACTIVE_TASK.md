@@ -49,6 +49,8 @@ Object tag editing: A selected object now provides a browsable tag chain plus se
 
 BSP editor feedback: Face, edge and vertex selections now use world axes on the preserved render mesh and save source-bound geometry drafts. Drafts export as OBJ and require a separate native collision and lighting rebuild. The environment reflection blend now follows the native squared-facing and broad-to-glossy response. Windows Sidewinder at aeb0dd90 verified Z drag, Undo/Redo and Save. Latest bf870c9f / b9d3f2b0 passed Windows Sidewinder Ctrl-click add/remove in all three modes, a shared Z drag, Undo/Redo and Save. Reflection diagnosis: Sidewinder metal shaders reference original environment cubes, and Spark omits the native baked-light reflection mask. Spark now reads the authored scale and applies Halo’s baked-light reflection mask. Latest aa2b47a3 / be13bfb6 passed a matched Windows Sidewinder base-interior A/B, with 83,032 metal pixels dimmer by more than three RGB levels and no stable pixels brighter above that threshold. Original cache SHA verified unchanged. Fifteen shader tests passed. Comparison against Halo in-game remains open.
 
+AI encounters: the Level Editor reuses Campaign Encounters for selecting stock or owned actor variants, placing starts on authored floors, and editing squad behavior and population. Windows Save/reopen verification is pending.
+
 ## Operations and safe checkpoint
 
 Physical paths only. Reuse verified inputs, selective builds and evidence. Preserve active sessions, originals and unfinished BSP/Atlas work. Private candidates stay separate from Latest/Previous. No pushes.

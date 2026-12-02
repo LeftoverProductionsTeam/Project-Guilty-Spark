@@ -94,6 +94,7 @@ import type {
 } from '../forge';
 import { HelpTip, IconButton, Notice, NumberField, PageTitle, Pill } from './ui';
 import ForgeViewport from './ForgeViewport';
+import CampaignEncounters from './CampaignEncounters';
 import BspWorkshop from './BspWorkshop';
 import LogicEvents from './LogicEvents';
 import { addLogicTrigger, type NativeLogicSource } from '../nativeLogic';
@@ -374,12 +375,15 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     [cutaway, setCutaway] = useMapState(project.id, 'forge.cutaway', true),
     [cameraMode, setCameraMode] = useMapState<ForgeCamera>(project.id, 'forge.cameraMode', 'orbit'),
     [frame, setFrame] = useMapState(project.id,'forge.frame',0);
-  const [tab, setTab] = useMapState<'palette' | 'properties' | 'firefight' | 'sound'>(
+  const [tab, setTab] = useMapState<'palette' | 'properties' | 'firefight' | 'sound' | 'encounters'>(
     project.id,
     'forge.inspector',
     'palette',
   );
   const [actorId, setActorId] = useState('');
+  const [encounterPlacement,setEncounterPlacement] = useState<{place:(position:Vec3)=>boolean}|null>(null);
+  const [encounterMessage,setEncounterMessage] = useState('');
+  const encounterPointer = useRef<[number,number]|null>(null);
   useEffect(()=>{if(activity.active&&nativeVolume?.active&&nativeVolume.focus){setBspMode(false);setCameraMode("orbit");setMode(nativeVolume.mode??"translate");setSelected([]);setSelectedZone(null);setWorkshopSelected(null);setNativeAiStart(null);}},[activity.active,nativeVolume?.focus]);
   useEffect(()=>{
     nativeAiSelectionGuard.current=0;
@@ -450,7 +454,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   }, [wrlSource, wrlCentimetres]);
   const [ghost, setGhost] = useState<Vec3 | null>(null),
     [dragging, setDragging] = useState<PaletteItem | null>(null);
-  const dropPoint = useRef<((x: number, y: number) => Vec3 | null) | null>(null);
+  const dropPoint = useRef<((x: number, y: number, floorOnly?: boolean) => Vec3 | null) | null>(null);
   const library = props.library,
     revealPanel = useRevealWorkspacePanel(),
     viewportElement = useRef<HTMLDivElement | null>(null),
@@ -901,6 +905,17 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       `Selected source brush for diagnostic triangle ${triangle}. Fix its geometry and regenerate the preview before rerunning Tool.`,
     );
   }
+  function cancelEncounterPlacement() {
+    setEncounterPlacement(null);
+    setEncounterMessage('');
+    encounterPointer.current=null;
+  }
+  function selectEncounterStart(id:string,frameStart=true) {
+    setNativeVolume(null);setNativeAiStart(null);setSurfaceSelection(null);
+    setWorkshopSelected(null);setSelectedZone(null);setSelected([id]);
+    setTab('encounters');setMode('translate');
+    if(frameStart){setWrlFocus(false);setFrame(value=>value+1);}
+  }
   function select(id: string | null, additive: boolean) {
     if(performance.now()<nativeAiSelectionGuard.current)return;
     if(id)setNativeVolume(v=>v?.active?{...v,active:false}:v);if(id)setNativeAiStart(value=>value?.active?{...value,active:false}:value);
@@ -917,7 +932,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
           : [id],
     );
     if (id) {
-      setTab('properties');
+      const encounterPoint=id.startsWith('campaign:')||id.startsWith('campaignPatrol:')||id.startsWith('campaignFiring:');
+      setTab(encounterPoint?'encounters':'properties');
       if (!additive) {
         const placement = doc.placements.find((value) => value.id === id);
         if (placement?.sourceProjectId && placement.tagId != null) openPlacementTag(id);
@@ -925,6 +941,10 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       }
     }
   }
+  useEffect(()=>{
+    if(bspMode||tab!=='encounters'||doc.gameMode!=='campaign'||studioRole==='viewer'||cameraMode!=='orbit'||!activity.active)
+      cancelEncounterPlacement();
+  },[bspMode,tab,doc.gameMode,studioRole,cameraMode,activity.active]);
   function changeNode(update: (node: ForgeNode) => ForgeNode, description: string) {
     try {
       commit(
@@ -972,6 +992,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     function key(event: KeyboardEvent) {
       if(!activity.active)return;
       if (bspMode) return;
+      if(event.key==='Escape'&&encounterPlacement){event.preventDefault();cancelEncounterPlacement();return;}
       if (
         (event.target as HTMLElement)?.closest(
           'input,textarea,select,[contenteditable="true"],[role="dialog"]',
@@ -1021,7 +1042,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     }
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [activity.active,doc, selected, selectedZone, project.firefight, cameraMode, bspMode, workshop,assetBusy,studioRole,nativeAiStart,nativeVolume]);
+  }, [activity.active,doc, selected, selectedZone, project.firefight, cameraMode, bspMode, workshop,assetBusy,studioRole,nativeAiStart,nativeVolume,encounterPlacement]);
   function addPolygonHill(rawPoint: Vec3 = [0, 0, 0]) {
     const usageId = nextFreeUsageId(doc, 'hill');
     if (usageId === null || doc.objectives.length + 4 > 200) {
@@ -1431,6 +1452,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
         <button className={bspMode ? 'selected' : ''} onClick={() => setBspMode(true)}>
           BSP Workshop
         </button>
+        {doc.gameMode==='campaign'&&<button type="button" className={!bspMode&&tab==='encounters'?'selected':''}
+          onClick={()=>{setBspMode(false);setCameraMode('orbit');setTab('encounters');revealPanel('forge-inspector');}}>AI encounters</button>}
       </div>
       <WorkspacePanelAddon id="connection">
         {props.onLive && (
@@ -1767,6 +1790,22 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                 ref={viewportElement}
                 tabIndex={0}
                 className={`forge-viewport ${dragging || assetDrag.dragging ? 'drag-active' : ''}`}
+                onPointerDownCapture={event=>{
+                  if(encounterPlacement&&event.button===0&&event.target instanceof HTMLCanvasElement)
+                    encounterPointer.current=[event.clientX,event.clientY];
+                }}
+                onPointerCancelCapture={()=>{encounterPointer.current=null;}}
+                onClickCapture={event=>{
+                  if(!encounterPlacement||!activity.active||studioRole==='viewer'||cameraMode!=='orbit'||event.button!==0||
+                    !(event.target instanceof HTMLCanvasElement))return;
+                  event.stopPropagation();
+                  const start=encounterPointer.current;
+                  encounterPointer.current=null;
+                  if(!start||Math.hypot(event.clientX-start[0],event.clientY-start[1])>5)return;
+                  const point=dropPoint.current?.(event.clientX,event.clientY,true);
+                  if(!point){setEncounterMessage('Click a floor or gentle slope to place the start.');return;}
+                  if(encounterPlacement.place(point))cancelEncounterPlacement();
+                }}
                 onDragOver={(event) => {
                   if (!dragging && !event.dataTransfer.types.includes(dragType)) return;
                   event.preventDefault();
@@ -1823,6 +1862,10 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   }
                 }}
               >
+                {encounterPlacement&&<div className="forge-source-actions" role="status">
+                  <span>{encounterMessage||'Click the floor to place the AI start.'}</span>
+                  <button type="button" onClick={cancelEncounterPlacement}>Cancel placement</button>
+                </div>}
                 <ForgeViewport
                   selectionGuard={nativeAiSelectionGuard}
                   materialSource={materialOpen}
@@ -2248,6 +2291,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   >
                     Firefight
                   </button>
+                  {doc.gameMode==='campaign'&&<button className={tab==='encounters'?'selected':''}
+                    onClick={()=>{setCameraMode('orbit');setTab('encounters');}}>AI</button>}
                   <button
                     className={tab === 'sound' ? 'selected' : ''}
                     onClick={() => {
@@ -2259,7 +2304,11 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   </button>
                 </div>
                 <div className="forge-inspector-scroll">
-                  <RenderFeatures project={project} edit={props.edit} />
+                  {tab!=='encounters'&&<RenderFeatures project={project} edit={props.edit} />}
+                  {tab==='encounters'&&(doc.gameMode!=='campaign'||studioRole==='viewer'
+                    ?<p>{doc.gameMode!=='campaign'?'Choose Campaign in Map properties to place encounters.':'Only the editing participant can place AI starts.'}</p>
+                    :<CampaignEncounters project={project} edit={edit} onSelectStart={selectEncounterStart} placing={!!encounterPlacement}
+                      onPlaceStart={place=>{setEncounterMessage('');setEncounterPlacement({place});}}/>)}
                   {tab === 'sound' && !library && (
                     <>
                       <label>
