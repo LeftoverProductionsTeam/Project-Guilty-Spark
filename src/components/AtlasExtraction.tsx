@@ -1,7 +1,7 @@
-import {useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {call,native} from '../api';
 import type {Project} from '../types';
-import {previewExtractionRoll,selectedExtractionPoints,stockExtractionDraft} from '../megaworldLayout';
+import {authoredExtractionFields,previewExtractionRoll,selectedExtractionPoints,stockExtractionDraft} from '../megaworldLayout';
 import type {ExtractionPoints,ExtractionPool,LayoutRegion,MegaworldLayout} from '../megaworldLayout';
 
 const fields=[
@@ -11,11 +11,12 @@ const fields=[
 ] as const;
 const pointLabel=(point:ExtractionPoints['weapons'][number])=>point.row<0?point.label:String(point.row+1)+'. '+point.label.split('/').at(-1);
 
-export default function AtlasExtraction({region,layout,project,readOnly,onLayout}:{
+export default function AtlasExtraction({region,layout,project,readOnly,onLayout,inline=false}:{
   region:LayoutRegion;
   layout:MegaworldLayout;
   project?:Pick<Project,'scene'|'nativeAssetImports'|'inheritedBspConnections'|'bspAssembly'>;
   readOnly:boolean;
+  inline?:boolean;
   onLayout:(layout:MegaworldLayout,description:string)=>void;
 }){
   const saved=layout.extraction?.[region.regionId];
@@ -26,31 +27,35 @@ export default function AtlasExtraction({region,layout,project,readOnly,onLayout
   const [preview,setPreview]=useState<{key:string;draw:ExtractionPoints}|null>(null);
   const [working,setWorking]=useState(false);
   const [error,setError]=useState('');
+  const reviewRequest=useRef(0);
   const pool=draft?.savedKey===savedKey?draft.pool:saved??{playerStarts:[],weapons:[],vehicles:[]};
   const poolKey=JSON.stringify(pool);
   const assignedElsewhere=new Set(Object.entries(layout.extraction??{}).filter(([id])=>id!==region.regionId)
-    .flatMap(([,entry])=>entry.authoredVehicleIds??[]));
-  const editorVehicles=new Map<string,ExtractionPoints['vehicles'][number]>();
+    .flatMap(([,entry])=>authoredExtractionFields.flatMap(field=>entry[field]??[])));
+  const classes=['weap','eqip','vehi'] as const;
+  const labels=['Placed weapons','Fixed equipment',inline?'Placed vehicles':'Editor-placed vehicle points'];
+  const editorPoints=new Map<string,ExtractionPoints['vehicles'][number]&{tagClass:string}>();
   for(const object of project?.scene??[]){
     const source=object.sourceModel;
-    if(!object.visible||source?.class!=='vehi'||object.sourceOffset!=null||object.rotationOffset!=null
+    if(!object.visible||(!source||!classes.some(tagClass=>tagClass===source.class))||object.sourceOffset!=null||object.rotationOffset!=null
       ||object.assetId!=null||!object.scale.every(n=>n===1)||assignedElsewhere.has(object.id)) continue;
-    const binding=project?.nativeAssetImports?.find(item=>item.tagClass==='vehi'&&item.sourceProjectId===source.projectId
+    const binding=project?.nativeAssetImports?.find(item=>item.tagClass===source.class&&item.sourceProjectId===source.projectId
       &&item.sourceSha256===source.sourceSha256&&item.tagId===source.tagId&&item.tagPath===source.path);
-    if(binding) editorVehicles.set(object.id,{row:-1,label:object.name,position:object.position});
+    if(binding) editorPoints.set(object.id,{row:-1,label:object.name,position:object.position,tagClass:source.class});
   }
   const origin=[...(project?.inheritedBspConnections??[]),project?.bspAssembly].find(route=>route?.atlasOrigin)?.atlasOrigin;
-  const editorRows=[...editorVehicles];
+  const editorRows=[...editorPoints];
   const reviewKey=JSON.stringify([region.translation,region.yawDegrees,origin,editorRows.map(([id,point])=>[id,point.position])]);
   const currentReview=review?.key===reviewKey;
-  const placedVehicles=new Map(editorRows.filter((_,index)=>currentReview&&review.support[index]));
+  const placedPoints=new Map(editorRows.filter((_,index)=>currentReview&&review.support[index]));
   let selection:ExtractionPoints|null=null, feedback='';
   if(candidates){
-    if(pool.authoredVehicleIds?.length&&!currentReview) feedback='Read native points again to verify the current vehicle positions.';
-    else try { selection=selectedExtractionPoints(pool,candidates,placedVehicles); }
+    if(!currentReview&&(inline||authoredExtractionFields.some(field=>pool[field]?.length))) feedback=inline?'Checking updated placements…':'Refresh points to verify the updated placements.';
+    else try { selection=selectedExtractionPoints(pool,candidates,placedPoints); }
     catch(problem){ feedback=problem instanceof Error?problem.message:String(problem); }
   }
   async function readPoints(){
+    const request=++reviewRequest.current;
     setWorking(true);
     setError('');
     setPreview(null);
@@ -59,10 +64,17 @@ export default function AtlasExtraction({region,layout,project,readOnly,onLayout
       const points=await call<ExtractionPoints&{authoredVehicleSupport?:boolean[]}>('review_atlas_extraction_points',{
         layout,regionId:region.regionId,atlasOrigin:origin,authoredPositions:editorRows.map(([,point])=>point.position),
       });
-      setReview({key:reviewKey,points,support:points.authoredVehicleSupport??[]});
-    }catch(problem){setError(String(problem));}
-    finally{setWorking(false);}
+      if(request===reviewRequest.current)setReview({key:reviewKey,points,support:points.authoredVehicleSupport??[]});
+    }catch(problem){if(request===reviewRequest.current)setError(String(problem));}
+    finally{if(request===reviewRequest.current)setWorking(false);}
   }
+  const readCurrent=useRef(readPoints);
+  readCurrent.current=readPoints;
+  useEffect(()=>{
+    if(!inline||!native)return;
+    const pending=window.setTimeout(()=>void readCurrent.current(),250);
+    return()=>{window.clearTimeout(pending);reviewRequest.current++;};
+  },[inline,region.regionId,reviewKey]);
   function save(){
     onLayout({...layout,extraction:{...layout.extraction,[region.regionId]:pool}},'Set '+region.mapName+' Extraction pool');
     setDraft(null);
@@ -74,20 +86,16 @@ export default function AtlasExtraction({region,layout,project,readOnly,onLayout
     setDraft(null);
     setPreview(null);
   }
-  return <details className="atlas-region">
-    <summary>Extraction spawns and loot{saved?' · Saved':''}</summary>
-    <p className="atlas-note">Choose two possible player starts. Plan one shared roll per match for this region: three weapons and one vehicle at separate points.</p>
-    <button disabled={!native||working} onClick={()=>void readPoints()}>{working?'Reviewing native points…':'Read native points'}</button>
+  const controls=<>
+    {inline&&working&&<small role="status">Checking pool points…</small>}
+    {(!inline||error)&&<button title="Read current map points and check the ground below your placements." disabled={!native||working} onClick={()=>void readPoints()}>{working?'Checking points…':inline?(review?'Refresh points':'Load pool points'):'Read native points'}</button>}
     {error&&<p role="alert">{error}</p>}
     {candidates&&<>
       {!saved&&pool.playerStarts.length===0&&pool.weapons.length===0&&pool.vehicles.length===0&&!pool.authoredVehicleIds?.length&&
         <button type="button" disabled={readOnly||!currentReview} onClick={()=>{
           setDraft({savedKey,pool:stockExtractionDraft(candidates)});
           setPreview(null);
-        }}>Fill from reviewed stock placements</button>}
-      {!candidates.vehicles.length&&<p role="status" className="atlas-note">
-        This region has no stock vehicle point. Place an imported native vehicle on supported ground in World, then assign it here.
-      </p>}
+        }}>{inline?'Use stock points':'Fill from reviewed stock placements'}</button>}
       <div className="atlas-controls">
         {fields.map(([kind,label])=><label key={kind}>{label} ({pool[kind].length} selected)
           <select multiple size={5} aria-label={label} value={pool[kind].map(String)} disabled={readOnly}
@@ -101,21 +109,24 @@ export default function AtlasExtraction({region,layout,project,readOnly,onLayout
           </select>
         </label>)}
       </div>
-      {!!editorVehicles.size&&!placedVehicles.size&&<p className="atlas-note">{currentReview
-        ? 'None of the editor-placed vehicles has supported ground in this region.'
-        : 'Read native points again after moving a vehicle or this region.'}</p>}
-      {(placedVehicles.size>0||!!pool.authoredVehicleIds?.length)&&<label>Editor-placed vehicle points
-        <select multiple size={3} aria-label="Editor-placed vehicle points" value={pool.authoredVehicleIds??[]} disabled={readOnly}
+      {!!editorPoints.size&&!placedPoints.size&&<p className="atlas-note">{currentReview
+        ? 'No placed loot or vehicles are on supported ground in this region.'
+        : inline?'Checking placed loot…':'Refresh points after placing or moving loot.'}</p>}
+      {authoredExtractionFields.map((field,index)=>{
+        const points=[...placedPoints].filter(([,point])=>point.tagClass===classes[index]);
+        const ids=pool[field]??[];
+        if(!points.length&&!ids.length)return null;
+        return <label key={field} title={field==="authoredEquipmentIds"?"Equipment stays at its placed point every match.":"Choose placements to include in the region’s random roll."}>{labels[index]}
+        <select multiple size={Math.min(4,Math.max(2,points.length))} aria-label={labels[index]} value={ids} disabled={readOnly}
           onChange={event=>{
             const ids=Array.from(event.currentTarget.selectedOptions,option=>option.value);
-            setDraft({savedKey,pool:{...pool,authoredVehicleIds:ids}});
+            setDraft({savedKey,pool:{...pool,[field]:ids}});
             setPreview(null);
           }}>
-          {[...placedVehicles].map(([id,point])=><option key={id} value={id}>{point.label} · {point.position.map(n=>n.toFixed(1)).join(', ')}</option>)}
-          {(pool.authoredVehicleIds??[]).filter(id=>!placedVehicles.has(id)).map(id=><option key={id} value={id}>{editorVehicles.get(id)?.label??'Unavailable placement'} · unsupported or unreviewed</option>)}
+          {points.map(([id,point])=><option key={id} value={id}>{point.label} · {point.position.map(n=>n.toFixed(1)).join(', ')}</option>)}
+          {ids.filter(id=>!placedPoints.has(id)).map(id=><option key={id} value={id}>{editorPoints.get(id)?.label??'Unavailable placement'} · unsupported or unreviewed</option>)}
         </select>
-        <small>Spark checks the source terrain here and verifies the final vehicle row when you export.</small>
-      </label>}
+      </label>;})}
       {feedback&&<p role="status" className="atlas-note">{feedback}</p>}
       <div className="atlas-controls">
         <button disabled={!selection||readOnly||poolKey===savedKey} onClick={save}>Save region pool</button>
@@ -125,6 +136,9 @@ export default function AtlasExtraction({region,layout,project,readOnly,onLayout
       {preview?.key===poolKey&&<ul aria-label="Previewed Extraction roll">{fields.map(([kind,label])=>
         <li key={kind}>{label} {preview.draw[kind].map(pointLabel).join(', ')}</li>)}</ul>}
     </>}
-    <p className="atlas-note">Saved with the Atlas. In-game rolls require Forerunner support.</p>
+  </>;
+  return inline?controls:<details className="atlas-region">
+    <summary>Extraction spawns and loot{saved?" · Saved":""}</summary>
+    {controls}
   </details>;
 }

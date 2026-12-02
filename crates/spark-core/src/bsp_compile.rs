@@ -2136,9 +2136,10 @@ pub(crate) fn connected_additions<'a>(project: &'a Project, base: &MapInspection
         let binding = object.source_model.as_ref().and_then(|source| crate::native_asset_imports::find(project, source));
         if uuid::Uuid::parse_str(&object.id).is_err() || object.kind != "Source model" || object.tag_id.is_some()
             || !crate::native_asset_imports::allowed_addition(project, object, base)
-            || binding.is_none_or(|binding| binding.tag_class != "scen")
+            || binding.is_none_or(|binding| binding.tag_class != "scen" && !(base.header.version == 13
+                && base.header.scenario_type == 1 && matches!(binding.tag_class.as_str(), "weap" | "eqip")))
             || object.position.iter().any(|value| !value.is_finite() || value.abs() > 2048.) {
-            return invalid("Connected CE additions require visible, unit-scale, source-bound scenery from Asset library. Other classes, replacements and unbound meshes need their validated native authoring path");
+            return invalid("Connected worlds require visible, unit-scale native scenery or supported MCC13 weapon and equipment pickups");
         }
         additions.push(object);
     }

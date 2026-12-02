@@ -135,6 +135,19 @@ pub fn root_file(binding: &Binding) -> Result<String> {
         tag_exchange::extension(&binding.tag_class)?
     ))
 }
+pub(crate) fn netgame_collection_name(project: &Project, object_id: &str, binding: &Binding) -> Result<String> {
+    if binding.tag_class == "itmc" { return root_file(binding); }
+    uuid::Uuid::parse_str(object_id).map_err(|_| SparkError::Invalid("Imported placement UUID is invalid".into()))?;
+    let project = project.id.replace('-', "");
+    let placement = object_id.replace('-', "");
+    Ok(format!("spark_placements/{project}/{placement}.item_collection"))
+}
+
+pub(crate) fn netgame_collection_path(project: &Project, object_id: &str, binding: &Binding) -> Result<String> {
+    let name = netgame_collection_name(project, object_id, binding)?;
+    Ok(name.trim_end_matches(".item_collection").to_ascii_lowercase())
+}
+
 pub fn find<'a>(
     project: &'a Project,
     source: &crate::maps::SourceModelReference,
@@ -700,25 +713,19 @@ pub(crate) fn append_scenario(
         if inspection.header.scenario_type == 1
             && matches!(binding.tag_class.as_str(), "weap" | "eqip" | "itmc")
         {
-            let collection = if binding.tag_class == "itmc" {
-                reference
-            } else {
-                uuid::Uuid::parse_str(&object.id).map_err(|_| {
-                    SparkError::Invalid("Imported placement UUID is invalid".into())
-                })?;
-                let tag = format!(
-                    "spark_placements/{}/{}.item_collection",
-                    project.id.replace('-', ""),
-                    object.id.replace('-', "")
-                );
-                let file = tags.join(safe_relative(&tag)?);
+            let collection = if binding.tag_class == "itmc" { reference.clone() } else {
+                netgame_collection_name(project, &object.id, binding)?
+            };
+            if binding.tag_class != "itmc" {
+                let tag = &collection;
+                let file = tags.join(safe_relative(tag)?);
                 reject_links(&file)?;
                 if file.exists() {
                     return invalid("Generated native item namespace already exists");
                 }
                 fs::create_dir_all(file.parent().unwrap())?;
                 run(
-                    &tag,
+                    tag,
                     vec![
                         "-N".into(),
                         "-I".into(),
@@ -736,8 +743,7 @@ pub(crate) fn append_scenario(
                         "30".into(),
                     ],
                 )?;
-                tag
-            };
+            }
             let index = count("netgame_equipment")?;
             let prefix = format!("netgame_equipment[{index}]");
             let mut args = vec![
@@ -759,8 +765,23 @@ pub(crate) fn append_scenario(
             set(&mut args, format!("{prefix}.team_index"), "0".into());
             set(&mut args, format!("{prefix}.spawn_time"), "30".into());
             set(&mut args, format!("{prefix}.type_0"), "all_games".into());
-            set(&mut args, format!("{prefix}.item_collection"), collection);
+            set(&mut args, format!("{prefix}.item_collection"), collection.clone());
             run(&scenario, args)?;
+            let fields = ["position", "facing", "team_index", "spawn_time", "type_0", "item_collection"];
+            let output = run(&scenario, fields.into_iter().flat_map(|field| ["-G".into(), format!("{prefix}.{field}")]).collect())?;
+            let values = output.lines().map(str::trim).collect::<Vec<_>>();
+            let close = |actual: &str, expected: f32| actual.parse::<f32>().is_ok_and(|value| (value - expected).abs() <= 0.000002);
+            let matches = match values.as_slice() {
+                [position, facing, "0", "30", "all_games", item] => {
+                    let axes = position.split(',').collect::<Vec<_>>();
+                    axes.len() == 3 && axes.into_iter().zip(object.position).all(|(actual, expected)| close(actual, expected))
+                        && close(facing, object.rotation[0]) && item.replace('\\', "/").eq_ignore_ascii_case(&collection.replace('\\', "/"))
+                }
+                _ => false,
+            };
+            if !matches || count("netgame_equipment")? != index + 1 {
+                return invalid(format!("Invader could not read back the pickup placement for {}", object.name));
+            }
         } else {
             let (array, palette) =
                 match binding.tag_class.as_str() {

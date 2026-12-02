@@ -61,6 +61,10 @@ pub struct ExtractionPool {
     pub vehicles: Vec<u16>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub authored_vehicle_ids: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub authored_weapon_ids: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub authored_equipment_ids: Vec<String>,
 }
 
 impl ExtractionPool {
@@ -68,7 +72,7 @@ impl ExtractionPool {
         if !matches!(cache_version, 609 | 13) { return invalid("Extraction pools require CE609 or MCC13 sources"); }
         for (rows, minimum, limit) in [
             (self.player_starts.as_slice(), 2, maps::player_start_read_limit(cache_version)),
-            (self.weapons.as_slice(), 3, maps::netgame_equipment_read_limit(cache_version)),
+            (self.weapons.as_slice(), 0, maps::netgame_equipment_read_limit(cache_version)),
             (self.vehicles.as_slice(), 0, crate::bsp_vehicles::limit(cache_version)),
         ] {
             if !(minimum..=limit).contains(&rows.len())
@@ -77,6 +81,14 @@ impl ExtractionPool {
             {
                 return invalid("Extraction needs two distinct starts and enough distinct native points for three weapons and one vehicle");
             }
+        }
+        let pickups = self.weapons.len() + self.authored_weapon_ids.len() + self.authored_equipment_ids.len();
+        let authored_pickups = self.authored_weapon_ids.iter().chain(&self.authored_equipment_ids).collect::<Vec<_>>();
+        if self.weapons.len() + self.authored_weapon_ids.len() < 3 || pickups > maps::netgame_equipment_read_limit(13)
+            || authored_pickups.iter().any(|id| uuid::Uuid::parse_str(id).is_err())
+            || authored_pickups.iter().collect::<BTreeSet<_>>().len() != authored_pickups.len()
+        {
+            return invalid("Extraction needs at least three weapon points and distinct eligible equipment placements");
         }
         if self.vehicles.len() + self.authored_vehicle_ids.len() == 0
             || self.authored_vehicle_ids.len() > crate::bsp_vehicles::limit(13) - self.vehicles.len()
@@ -105,6 +117,8 @@ pub struct ExtractionPoints {
     player_starts: Vec<ExtractionPoint>,
     weapons: Vec<ExtractionPoint>,
     vehicles: Vec<ExtractionPoint>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    equipment: Vec<ExtractionPoint>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub authored_vehicle_support: Vec<bool>,
 }
@@ -139,14 +153,19 @@ fn read_supported_extraction_points(region: &LayoutRegion, path: &Path, map: &Ma
     let pickups = maps::scenario_netgame_pickups(path, map)?;
     let names = pickups.iter().map(|row| row.collection.clone()).collect::<BTreeSet<_>>();
     let collections = maps::native_item_collections(path, map, &names)?;
-    let weapons = pickups.into_iter().enumerate().filter_map(|(index, row)| {
-        let mut items = collections.get(&row.collection)?.permutations.iter().filter_map(|(weight, tag)| {
+    let (mut weapons, mut equipment) = (Vec::new(), Vec::new());
+    for (index, row) in pickups.into_iter().enumerate() {
+        let Some(collection) = collections.get(&row.collection) else { continue; };
+        let items = collection.permutations.iter().filter_map(|(weight, tag)| {
             let weight = f32::from_bits(*weight);
             (weight.is_finite() && weight > 0.).then_some(tag)
-        }).peekable();
-        let is_weapon = items.peek().is_some() && items.all(|tag| tag.ends_with(".weapon"));
-        is_weapon.then(|| point(index, row.collection, row.position))
-    }).collect::<Vec<_>>();
+        }).collect::<Vec<_>>();
+        if !items.is_empty() && items.iter().all(|tag| tag.ends_with(".weapon")) {
+            weapons.push(point(index, row.collection, row.position));
+        } else if !items.is_empty() && items.iter().all(|tag| tag.ends_with(".equipment")) {
+            equipment.push(point(index, row.collection, row.position));
+        }
+    }
     let vehicles = maps::scenario_vehicles(path, map)?.into_iter().enumerate()
         .take(crate::bsp_vehicles::limit(map.header.version))
         .filter(|(_, row)| row.name.is_none() && row.not_placed & 1 == 0)
@@ -176,6 +195,7 @@ fn read_supported_extraction_points(region: &LayoutRegion, path: &Path, map: &Ma
         player_starts,
         weapons: supported(weapons)?,
         vehicles: supported(vehicles)?,
+        equipment: if distinct_positions { Vec::new() } else { supported(equipment)? },
         authored_vehicle_support: Vec::new(),
     })
 }
@@ -286,7 +306,7 @@ pub fn review_extraction_layout_region(
     let weapons = bindings.weapons.iter().map(|point| point.source_row).collect::<Vec<_>>();
     let vehicles = bindings.vehicles.iter().map(|point| point.source_row).collect::<Vec<_>>();
     let pool = starts.filter(|_| weapons.len() >= 3 && !vehicles.is_empty()).map(|player_starts|
-        ExtractionPool { player_starts, weapons, vehicles, authored_vehicle_ids: vec![] });
+        ExtractionPool { player_starts, weapons, vehicles, authored_vehicle_ids: vec![], authored_weapon_ids: vec![], authored_equipment_ids: vec![] });
     Ok(serde_json::json!({"region":region,"bindings":bindings,"factionStarts":starts,"stockPool":pool}))
 }
 
@@ -443,6 +463,34 @@ pub fn review_extraction_vehicle_support(
     }).collect())
 }
 
+pub(crate) fn verify_authored_pickups(project: &crate::project::Project, path: &Path, map: &MapInspection) -> Result<usize> {
+    let authored = project.scene.iter().filter_map(|object| {
+        let binding = crate::native_asset_imports::find(project, object.source_model.as_ref()?)?;
+        matches!(binding.tag_class.as_str(), "weap" | "eqip").then_some((object, binding))
+    }).collect::<Vec<_>>();
+    if authored.is_empty() { return Ok(0); }
+    let rows = maps::scenario_netgame_pickups(path, map)?;
+    let expected = authored.iter().map(|(object, binding)| {
+        Ok((crate::native_asset_imports::netgame_collection_path(project, &object.id, binding)?, *object, *binding))
+    }).collect::<Result<Vec<_>>>()?;
+    let names = expected.iter().map(|(name, _, _)| name.clone()).collect::<BTreeSet<_>>();
+    let collections = maps::native_item_collections(path, map, &names)?;
+    let offset = rows.len().checked_sub(expected.len()).ok_or_else(|| crate::SparkError::Invalid("Compiled map omitted authored pickups".into()))?;
+    for (row, (name, object, binding)) in rows[offset..].iter().zip(expected) {
+        let item = crate::native_asset_imports::root_file(binding)?;
+        let valid_collection = collections.get(&name).is_some_and(|collection|
+            collection.permutations == vec![(1f32.to_bits(), item.to_ascii_lowercase())] && collection.spawn_seconds == 30);
+        let facing = row.facing - object.rotation[0];
+        if row.collection != name || !valid_collection || row.spawn_time != 30 || row.flags != 0
+            || row.spawn_types != [12,0,0,0] || row.team_index != 0
+            || row.position.iter().zip(object.position).any(|(actual, expected)| (actual - expected).abs() > 0.0002)
+            || facing.sin().atan2(facing.cos()).abs() > 0.00002 {
+            return invalid(format!("Compiled loot point {} differs from its reviewed native item or placement", object.name));
+        }
+    }
+    Ok(authored.len())
+}
+
 /// Bind exact authored source rows to the exported scenario. Determine each
 /// physical owner from the compiled geometry so merged logical regions can
 /// share a BSP and reviewed same-slot replacements keep their native index.
@@ -492,9 +540,21 @@ pub fn compiled_extraction_pools(
                 .ok_or_else(|| crate::SparkError::Invalid(format!("{} pool vehicle has no verified native vehicle tag", region.map_name)))?;
             Ok((placement.position, crate::native_asset_imports::root_file(binding)?))
         }).collect::<Result<Vec<_>>>()?;
-        let authored_positions = authored_vehicles.iter().map(|(point, _)| *point).collect::<Vec<_>>();
+        let pickup = |id: &String, class: &str| {
+            let object = project.scene.iter().find(|object| &object.id == id)
+                .filter(|object| crate::native_asset_imports::allowed_addition(project, object, &source))
+                .ok_or_else(|| crate::SparkError::Invalid(format!("{} has a missing or unsupported loot placement", region.map_name)))?;
+            let binding = object.source_model.as_ref().and_then(|model| crate::native_asset_imports::find(project, model))
+                .filter(|binding| binding.tag_class == class)
+                .ok_or_else(|| crate::SparkError::Invalid(format!("{} has a loot placement with the wrong native class", region.map_name)))?;
+            Ok((object.position, crate::native_asset_imports::netgame_collection_path(project, id, binding)?))
+        };
+        let authored_weapons = pool.authored_weapon_ids.iter().map(|id| pickup(id, "weap")).collect::<Result<Vec<_>>>()?;
+        let authored_equipment = pool.authored_equipment_ids.iter().map(|id| pickup(id, "eqip")).collect::<Result<Vec<_>>>()?;
+        let authored_positions = authored_vehicles.iter().chain(&authored_weapons).chain(&authored_equipment)
+            .map(|(point, _)| *point).collect::<Vec<_>>();
         if review_extraction_vehicle_support(region, origin, &path, &source, &authored_positions)?.contains(&false) {
-            return invalid(format!("{} has an authored vehicle outside its supported source region", region.map_name));
+            return invalid(format!("{} has an authored vehicle or loot point outside its supported source region", region.map_name));
         }
         if maps::hash_file(&path)? != region.cache_sha256 {
             return invalid(format!("{} source cache changed during pool readback", region.map_name));
@@ -502,7 +562,7 @@ pub fn compiled_extraction_pools(
         let poses = starts.iter().chain(&weapons).chain(&vehicles).map(|point|
             crate::bsp_assembly::transform(point.position.map(f64::from), native_region.translation, native_region.yaw_degrees)
                 .map(|axis| axis as f32))
-            .chain(authored_vehicles.iter().map(|(point, _)| *point)).collect::<Vec<_>>();
+            .chain(authored_positions).collect::<Vec<_>>();
         let mut occupied = BTreeSet::new();
         for position in &poses[starts.len()..] {
             // Normalize signed zero so equal native coordinates share a key.
@@ -547,10 +607,24 @@ pub fn compiled_extraction_pools(
             }
             vehicle_rows.push(point.row);
         }
+        let mut weapon_rows = compiled_extraction_rows(&weapons, &target.weapons, &native_region, "weapon", true, &mut seen_weapons)?;
+        for (points, authored, weapon) in [(&target.weapons, authored_weapons, true), (&target.equipment, authored_equipment, false)] {
+            for (position, tag) in authored {
+                let mut matches = points.iter().filter(|point| point.label.replace('\\', "/").eq_ignore_ascii_case(&tag)
+                    && point.position.iter().zip(position).all(|(actual, expected)| (actual - expected).abs() <= 0.0002));
+                let Some(point) = matches.next() else {
+                    return invalid(format!("{} authored loot is missing from the compiled map. Rebuild before exporting.", region.map_name));
+                };
+                if matches.next().is_some() || !seen_weapons.insert(point.row) {
+                    return invalid(format!("{} authored loot matches ambiguous or shared compiled rows", region.map_name));
+                }
+                if weapon { weapon_rows.push(point.row); }
+            }
+        }
         result.push(CompiledExtractionPool {
             region_id: native_region.region_id.clone(), bsp_index,
             player_starts: [start_rows[0], start_rows[1]],
-            weapons: compiled_extraction_rows(&weapons, &target.weapons, &native_region, "weapon", true, &mut seen_weapons)?,
+            weapons: weapon_rows,
             vehicles: vehicle_rows,
         });
     }
@@ -561,6 +635,9 @@ pub fn compiled_extraction_pools(
 }
 
 impl Layout {
+    pub fn has_authored_loot(&self) -> bool {
+        self.extraction.values().any(|pool| !pool.authored_weapon_ids.is_empty() || !pool.authored_equipment_ids.is_empty())
+    }
     pub fn connection(&self, base: &str, donor: &str) -> Result<(&LayoutRegion, &LayoutRegion)> {
         self.validate()?;
         let find = |id| self.regions.iter().find(|region| region.region_id == id)
@@ -606,8 +683,9 @@ impl Layout {
             let region = self.regions.iter().find(|row| &row.region_id == id)
                 .ok_or_else(|| crate::SparkError::Invalid("Extraction pool refers to a removed Atlas region".into()))?;
             pool.validate(region.cache_version)?;
-            if pool.authored_vehicle_ids.iter().any(|id| !authored_vehicle_ids.insert(id)) {
-                return invalid("An authored vehicle can belong to only one Extraction pool");
+            if pool.authored_vehicle_ids.iter().chain(&pool.authored_weapon_ids).chain(&pool.authored_equipment_ids)
+                .any(|id| !authored_vehicle_ids.insert(id)) {
+                return invalid("An authored placement can belong to only one Extraction pool");
             }
         }
         for room in &self.regions {
@@ -828,8 +906,14 @@ pub fn inventory(inputs:&[(PathBuf,String)],previous:Option<&Atlas>)->Result<Atl
 #[cfg(test)]mod tests{
     #[test]
     fn rejects_conflicting_atlas_extraction_rows() {
-        let mut pool = ExtractionPool { player_starts: [1, 2], weapons: vec![3, 5, 9], vehicles: vec![4], authored_vehicle_ids: vec![] };
+        let mut pool = ExtractionPool { player_starts: [1, 2], weapons: vec![3, 5, 9], vehicles: vec![4], authored_vehicle_ids: vec![], authored_weapon_ids: vec![], authored_equipment_ids: vec![] };
         assert!(pool.validate(609).is_ok());
+        pool.weapons.pop();
+        pool.authored_weapon_ids.push(uuid::Uuid::new_v4().to_string());
+        assert!(pool.validate(609).is_ok());
+        pool.authored_equipment_ids = pool.authored_weapon_ids.clone();
+        assert!(pool.validate(609).is_err());
+        pool.authored_equipment_ids.clear();
         pool.player_starts = [1, 1];
         assert!(pool.validate(609).is_err());
         pool.player_starts = [1, 2];
@@ -906,7 +990,7 @@ pub fn inventory(inputs:&[(PathBuf,String)],previous:Option<&Atlas>)->Result<Atl
             schema_version: 1, regions: vec![region.clone()], extraction: BTreeMap::from([(region.region_id, ExtractionPool {
                 player_starts: [bindings.player_starts[0].source_row, bindings.player_starts[1].source_row],
                 weapons: bindings.weapons.iter().take(3).map(|row| row.source_row).collect(),
-                vehicles: vec![], authored_vehicle_ids: vec![id],
+                vehicles: vec![], authored_vehicle_ids: vec![id], authored_weapon_ids: vec![], authored_equipment_ids: vec![],
             })]),
         });
         let source_for = |_: &LayoutRegion| Ok((stock.clone(), source.clone()));

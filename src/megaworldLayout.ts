@@ -3,9 +3,10 @@ import stockCompactAtlas from './stockCompactAtlas.json';
 export const originalMultiplayerMaps=['beavercreek','bloodgulch','boardingaction','carousel','chillout','damnation','dangercanyon','deathisland','gephyrophobia','hangemhigh','icefields','infinity','longest','prisoner','putput','ratrace','sidewinder','timberland','wizard'] as const;
 export interface AtlasRegion {id:string;mapName:string;bspName:string;bspIndex:number;cacheSha256:string;cacheVersion:number;scenarioType:number;coordinates:string;minimum:Vec3;maximum:Vec3;collisionTriangles:number;renderTriangles:number;boundaryEdges:number;nonmanifoldEdges:number;degenerateTriangles:number;shaders:string[];runtimes:string[];translation:Vec3;yawDegrees:number}
 export interface LayoutRegion {regionId:string;cacheSha256:string;cacheVersion:number;bspIndex:number;mapName:string;bspName:string;minimum:Vec3;maximum:Vec3;translation:Vec3;yawDegrees:number;hexSlot?:[number,number];underground?:boolean;surfaceAccess?:{surfaceRegionId:string;roofClearance:number;headingDegrees:number}}
-export interface ExtractionPool {playerStarts:number[];weapons:number[];vehicles:number[];authoredVehicleIds?:string[]}
+export interface ExtractionPool {playerStarts:number[];weapons:number[];vehicles:number[];authoredVehicleIds?:string[];authoredWeaponIds?:string[];authoredEquipmentIds?:string[]}
 export interface ExtractionPoint {row:number;label:string;position:Vec3;teamIndex?:number}
 export type ExtractionPoints = Record<"playerStarts"|"weapons"|"vehicles", ExtractionPoint[]>;
+export const authoredExtractionFields = ["authoredWeaponIds","authoredEquipmentIds","authoredVehicleIds"] as const;
 export interface MegaworldLayout {schemaVersion:1;regions:LayoutRegion[];extraction?:Record<string, ExtractionPool>}
 
 export function stockExtractionDraft(points:ExtractionPoints):ExtractionPool {
@@ -23,7 +24,7 @@ export function stockExtractionDraft(points:ExtractionPoints):ExtractionPool {
   return {playerStarts:first&&second?[first.row,second.row]:[],weapons,vehicles};
 }
 
-export function selectedExtractionPoints(pool:ExtractionPool, candidates:ExtractionPoints, authoredVehicles:ReadonlyMap<string,ExtractionPoint>=new Map()):ExtractionPoints {
+export function selectedExtractionPoints(pool:ExtractionPool, candidates:ExtractionPoints, authored:ReadonlyMap<string,ExtractionPoint>=new Map()):ExtractionPoints {
   const select = (kind:keyof ExtractionPoints, minimum:number, maximum=Infinity) => {
     const rows = pool[kind];
     if (rows.length<minimum || rows.length>maximum || new Set(rows).size!==rows.length)
@@ -34,21 +35,25 @@ export function selectedExtractionPoints(pool:ExtractionPool, candidates:Extract
       return point;
     });
   };
-  const playerStarts=select('playerStarts',2,2), weapons=select('weapons',3), vehicles=select('vehicles',0);
+  const playerStarts=select('playerStarts',2,2), weapons=select('weapons',0), vehicles=select('vehicles',0);
   if (playerStarts.every(point => point.teamIndex !== undefined) &&
       ![0, 1].every(team => playerStarts.some(point => point.teamIndex === team || point.teamIndex === -1)))
     throw Error('Choose starts that cover both UNSC and Covenant, or include a start usable by either faction.');
-  const authoredIds=pool.authoredVehicleIds??[];
-  if(new Set(authoredIds).size!==authoredIds.length) throw Error('Choose distinct placed vehicles.');
-  for(const id of authoredIds){
-    const vehicle=authoredVehicles.get(id);
-    if(!vehicle) throw Error('A saved vehicle placement is unavailable. Review the selected vehicles.');
-    vehicles.push(vehicle);
-  }
+  const authoredIds=authoredExtractionFields.flatMap(field=>pool[field]??[]);
+  if(new Set(authoredIds).size!==authoredIds.length) throw Error('Choose distinct placed loot and vehicles.');
+  const placed=(field:typeof authoredExtractionFields[number])=>(pool[field]??[]).map(id=>{
+    const point=authored.get(id);
+    if(!point) throw Error('A placement is unavailable. Review the selected points.');
+    return point;
+  });
+  weapons.push(...placed('authoredWeaponIds'));
+  vehicles.push(...placed('authoredVehicleIds'));
+  const equipment=placed('authoredEquipmentIds');
+  if(weapons.length<3) throw Error('Choose at least three weapon points.');
   if(!vehicles.length) throw Error('Choose at least one stock or placed vehicle point.');
   // Stock points use source coordinates. Editor placements use built-map coordinates.
-  const occupied=new Set([...weapons,...vehicles].map(point=>(point.row<0?'placed:':'stock:')+point.position.join(',')));
-  if (occupied.size!==weapons.length+vehicles.length) throw Error('Choose separate weapon and vehicle points.');
+  const occupied=new Set([...weapons,...vehicles,...equipment].map(point=>(point.row<0?'placed:':'stock:')+point.position.join(',')));
+  if (occupied.size!==weapons.length+vehicles.length+equipment.length) throw Error('Choose separate loot and vehicle points.');
   return {playerStarts,weapons,vehicles};
 }
 

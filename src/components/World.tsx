@@ -122,6 +122,9 @@ import type { ViewMode } from '../renderView';
 import RightMouseFly from './RightMouseFly';
 import EnvironmentControls from './EnvironmentControls';
 import{WorkspacePanel,useRevealWorkspacePanel}from'./WorkspacePanels';
+import AtlasExtraction from './AtlasExtraction';
+import {addOpenedAtlasBsp} from '../megaworldLayout';
+import '../megaworldLayout.css';
 import ForgeSidecarPanel from './ForgeSidecarPanel';
 import { addHmvPlacement, isHmvPlacement, removeHmvPlacement } from '../forgeSidecar';
 import ViewportTags from './ViewportTags';
@@ -236,9 +239,9 @@ function ObjectVisual({
   }
   return null;
 }
-function ViewportDropPoint({point,onReady}:{point:MutableRefObject<((x:number,y:number)=>Vec3|null)|null>;onReady:(ready:boolean)=>void}){
+function ViewportDropPoint({point,onReady}:{point:MutableRefObject<((x:number,y:number,bspOnly?:boolean)=>Vec3|null)|null>;onReady:(ready:boolean)=>void}){
   const {camera,gl,scene}=useThree();
-  useEffect(()=>{point.current=(x,y)=>{const rect=gl.domElement.getBoundingClientRect(),ray=new THREE.Raycaster();ray.setFromCamera(new THREE.Vector2((x-rect.x)/rect.width*2-1,-(y-rect.y)/rect.height*2+1),camera);const hit=ray.intersectObjects(scene.children,true).find(result=>{let object:THREE.Object3D|null=result.object;while(object){if(object.userData.assetSurface)return true;object=object.parent;}return false;});return (hit?.point??ray.ray.at(5,new THREE.Vector3())).toArray() as Vec3;};onReady(true);return()=>{point.current=null;onReady(false);};},[camera,gl,scene,point,onReady]);
+  useEffect(()=>{point.current=(x,y,bspOnly)=>{const rect=gl.domElement.getBoundingClientRect(),ray=new THREE.Raycaster();ray.setFromCamera(new THREE.Vector2((x-rect.x)/rect.width*2-1,-(y-rect.y)/rect.height*2+1),camera);const hit=ray.intersectObjects(scene.children,true).find(result=>{let object:THREE.Object3D|null=result.object;while(object){if(bspOnly?object.userData.lootSurface:object.userData.assetSurface)return true;object=object.parent;}return false;});return hit?.point.toArray() as Vec3|undefined??(bspOnly?null:ray.ray.at(5,new THREE.Vector3()).toArray() as Vec3);};onReady(true);return()=>{point.current=null;onReady(false);};},[camera,gl,scene,point,onReady]);
   return null;
 }
 function SceneObjectVisual({object,inspection,assetMeshes,ownedModels,spawnModel,greenScreen=false,...props}:{object:SceneObject;inspection:MapInspection|null;assetMeshes:Record<string,MeshData>;ownedModels:Record<string,OwnedModelView>;spawnModel?:MeshData}&Omit<Parameters<typeof ObjectVisual>[0],'object'|'asset'>){
@@ -519,7 +522,7 @@ function Scene({
         />
       )}
       {(!joinedPreview || joinedPreview.retainsBase)&&previewMesh?.positions.length ? (
-        <group userData={{assetSurface:true}}>
+        <group userData={{assetSurface:true,lootSurface:true}}>
         <Mesh
           data={previewMesh}
           greenScreen={greenScreen}
@@ -788,7 +791,7 @@ export default function World({
   const [nativeCamera,setNativeCamera]=useMapState<NativeCameraView|null>(project.id,NATIVE_CAMERA_VIEW,()=>null);
   const [nativeAiStart,setNativeAiStart]=useMapState<NativeAiStartView|null>(project.id,NATIVE_AI_START_VIEW,()=>null);
   const [nativeCommand,setNativeCommand]=useMapState<NativeCommandDraft|null>(project.id,NATIVE_COMMAND_VIEW,()=>null);
-  const setSelected=(id:string|null, shaderId?:number)=>{if(id)setNativeCommand(v=>v?.active?{...v,active:false}:v);if(id!==null&&nativeDevice?.active&&id!==deviceObjectId(nativeDevice.original))setNativeDevice({...nativeDevice,active:false});if(id)setNativeVolume(v=>v?.active?{...v,active:false}:v);if(id)setNativeAiStart(value=>value?.active?{...value,active:false}:value);setSurfaceSelection(null);setLocalSelected(id);if(id){setZoneSelection(null);const object=project.scene.find(o=>o.id===id);if(!cinematic&&selectedId===undefined){if(object?.sourceModel)openObjectTag(object.sourceModel.tagId,object.sourceModel.projectId,shaderId);else if(object?.tagId!=null)openObjectTag(object.tagId,project.id,shaderId);else revealPanel('inspector');}}onSelectObject?.(id);};
+  const setSelected=(id:string|null, shaderId?:number)=>{if(placingLoot)return;if(id)setNativeCommand(v=>v?.active?{...v,active:false}:v);if(id!==null&&nativeDevice?.active&&id!==deviceObjectId(nativeDevice.original))setNativeDevice({...nativeDevice,active:false});if(id)setNativeVolume(v=>v?.active?{...v,active:false}:v);if(id)setNativeAiStart(value=>value?.active?{...value,active:false}:value);setSurfaceSelection(null);setLocalSelected(id);if(id){setZoneSelection(null);const object=project.scene.find(o=>o.id===id);if(!cinematic&&selectedId===undefined){if(object?.sourceModel)openObjectTag(object.sourceModel.tagId,object.sourceModel.projectId,shaderId);else if(object?.tagId!=null)openObjectTag(object.tagId,project.id,shaderId);else revealPanel('inspector');}}onSelectObject?.(id);};
   const tagDocument=library?.documents.find(document=>document.id===tagSource);
   const tagContext=tagSource===project.id?{project,inspection}:tagDocument?.history.current?{project:tagDocument.history.current,inspection:tagDocument.inspection}:null;
   const librarySources = useAssetLibrarySources(library?.documents ?? []);
@@ -798,13 +801,22 @@ export default function World({
   const xrAssets=useMemo(()=>catalog.filter(item=>(item.kind==='model'||item.kind==='mesh')&&
     (xrLibrarySource==='all'||item.sourceId===xrLibrarySource)&&`${item.name} ${item.path}`.toLowerCase().includes(xrLibraryQuery.toLowerCase())),[catalog,xrLibraryQuery,xrLibrarySource]);
   useEffect(()=>{if(xrActive&&(!activity.active||!immersiveWritable))void xrControl?.stop().catch(error=>notify(String(error)));},[xrActive,activity.active,immersiveWritable,xrControl,notify]);
-  const viewportElement=useRef<HTMLDivElement|null>(null),dropPoint=useRef<((x:number,y:number)=>Vec3|null)|null>(null),projectValue=useRef(project),alive=useRef(true);
+  const viewportElement=useRef<HTMLDivElement|null>(null),dropPoint=useRef<((x:number,y:number,bspOnly?:boolean)=>Vec3|null)|null>(null),projectValue=useRef(project),alive=useRef(true);
   projectValue.current=project;
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[project.id]);
   const rendererQuality=useRendererQuality(project.id);
   const [assetBusy,setAssetBusy]=useState(false);
   useEffect(()=>setAssetBusy(false),[project.id,activity.active]);
   const [dropReady,setDropReady]=useState(false);
+  const [lootPanel,setLootPanel]=useState(false);
+  const [lootCategory,setLootCategory]=useState<'weap'|'eqip'>('weap');
+  const [lootAsset,setLootAsset]=useState('');
+  const [lootRegionId,setLootRegionId]=useState('');
+  const [placingLoot,setPlacingLoot]=useState(false);
+  const [checkingLoot,setCheckingLoot]=useState(false);
+  const lootClick=useRef<{x:number;y:number}|null>(null);
+  const lootAssets=catalog.filter(item=>item.kind==='model'&&item.sourceId===project.id&&item.asset.class===lootCategory);
+  const lootAssetKey=lootAssets.find(item=>item.key===lootAsset)?.key??lootAssets[0]?.key??'';
   const linked=useMemo(()=>project.scene.map(sourcePlacement).filter((value):value is NonNullable<typeof value>=>!!value),[project.scene]);
   const resourceScopes=useMemo(()=>Object.fromEntries((library?.documents??[]).map(document=>[document.id,JSON.stringify(document.history.current?.source?.resourceSha256??{})])),[library?.documents]);
   const [bspWitness, setBspWitness] = useMapState<BspStructureWitness | null>(project.id, BSP_STRUCTURE_WITNESS, () => null);
@@ -869,7 +881,7 @@ export default function World({
           position,
           replaceId,
         );
-        edit(placed.project,`${replaceId?'Replace':'Place'} source model ${item.name}`);
+        if(edit(placed.project,`${replaceId?'Replace':'Place'} source model ${item.name}`)===false)return false;
         setLocalSelected(placed.selectedId);
       } else if (item.kind === 'mesh') await library.onPlaceMesh(item,position,replaceId);
       else {
@@ -944,6 +956,31 @@ export default function World({
   const [bsp, setBsp] = useMapState(project.id,'world.bsp',0);
   const sourceSha=inspection?.sha256;
   const bspCount=inspection?.mesh.parts?.length??0;
+  const canAuthorLoot=native&&!!library&&!cinematic&&!project.quickForge&&!!inspection&&sourceSha===project.source?.sha256&&
+    inspection.header.scenarioType===1&&[609,13].includes(inspection.header.version)&&bspCount>0;
+  const lootLayout=project.megaworldLayout;
+  const visibleLootRegionId=sourceSha+':'+bsp;
+  const lootRegion=lootLayout?.regions.find(region=>region.regionId===(lootRegionId||visibleLootRegionId));
+  useEffect(()=>setPlacingLoot(false),[project.id,bsp,lootRegionId,lootAssetKey,canAuthorLoot,activity.active,immersiveWritable]);
+  async function placeExtractionLoot(x:number,y:number){
+    if(!activity.active||!immersiveWritable||!canAuthorLoot||!lootLayout||!lootRegion||!lootAssetKey||checkingLoot||assetBusy)return;
+    const position=dropPoint.current?.(x,y,true);
+    if(!position){notify('Click the ground to place loot.');return;}
+    position[2]+=0.05;
+    const current=projectValue.current;
+    const atlasOrigin=[...(current.inheritedBspConnections??[]),current.bspAssembly].find(route=>route?.atlasOrigin)?.atlasOrigin;
+    const valid=beginAssetImport();
+    setCheckingLoot(true);
+    try{
+      const report=await call<{authoredVehicleSupport?:boolean[]}>('review_atlas_extraction_points',{
+        layout:lootLayout,regionId:lootRegion.regionId,atlasOrigin,authoredPositions:[position],
+      });
+      if(!valid()||projectValue.current!==current)return;
+      if(!report.authoredVehicleSupport?.[0]){notify('Choose solid ground inside the selected region.');return;}
+      if(await dropAsset(lootAssetKey,position))setPlacingLoot(false);
+    }catch(error){if(valid())notify(String(error));}
+    finally{if(alive.current)setCheckingLoot(false);}
+  }
   const canReadRegions=native&&!!sourceSha&&bspCount>1&&bspCount<=16&&
     (inspection?.header.version===609||inspection?.header.version===13);
   const regionKey=canReadRegions?project.id+'@'+sourceSha:'';
@@ -1892,6 +1929,7 @@ export default function World({
             title={xrAvailable?'Use a headset and tracked controllers to edit this source map. Select Perspective and close native placement review before entering.':'This renderer has no immersive WebXR session available. You can keep working in the desktop viewport.'}
             onClick={()=>{if(!xrActive&&(nativeSourceScope||nativeAiStart?.active||nativeVolume?.active||nativeCommand?.active||nativeCamera?.active||pickTarget)){notify('Close the native placement or BSP review before entering VR.');return;}void xrControl?.toggle().catch(error=>notify(String(error)));}}>{xrActive?'Exit VR editing':'Enter VR editing'}</button>}
           {!cinematic&&inspection&&project.source?.sha256===inspection.sha256&&(inspection.header.version===5&&inspection.header.scenarioType===1||inspection.header.version===609&&[0,1].includes(inspection.header.scenarioType))&&<button type="button" className="small-button" onClick={()=>{revealPanel("objects");setForgeLayoutRequest(value=>value+1);}}>Forge layouts</button>}
+          {canAuthorLoot&&<button className="small-button" onClick={()=>{setLootPanel(true);revealPanel("extraction-loot");}}>Extraction loot</button>}
           <div className="button-group">
             <IconButton
               label="Translate (W)"
@@ -1991,10 +2029,24 @@ export default function World({
         <div
           ref={viewportElement}
           className={`viewport${assetDrag.dragging ? ' viewport-asset-drop-active' : ''}`}
+          onPointerDownCapture={event=>{
+            lootClick.current=placingLoot&&event.button===0?{x:event.clientX,y:event.clientY}:null;
+          }}
+          onClickCapture={event=>{
+            if(!placingLoot||event.button!==0||(event.target as HTMLElement).closest(".extraction-placement-prompt"))return;
+            event.stopPropagation();
+            const down=lootClick.current;
+            lootClick.current=null;
+            if(down&&Math.hypot(event.clientX-down.x,event.clientY-down.y)<5)void placeExtractionLoot(event.clientX,event.clientY);
+          }}
           data-testid="viewport"
           data-viewport-bitmap-swaps={viewMode==='render'||viewMode==='materials'?JSON.stringify(activeBitmapSwaps):undefined}
           data-bsp-donor-target={activity.active && !cinematic && immersiveWritable ? project.id : undefined}
         >
+          {placingLoot&&<div className="extraction-placement-prompt" role="status">
+            {checkingLoot?"Checking placement…":"Click the ground to place loot."}
+            <button className="small-button" disabled={checkingLoot} onPointerDown={event=>event.stopPropagation()} onClick={()=>setPlacingLoot(false)}>Cancel</button>
+          </div>}
           <ViewportBoundary>
             <Suspense fallback={<div className="loading">Preparing geometry…</div>}>
               {activity.graphicsResident&&<Canvas
@@ -2003,7 +2055,7 @@ export default function World({
                 dpr={rendererQuality.dpr}
                 gl={{ antialias: rendererQuality.antialias, alpha: false, preserveDrawingBuffer: true }}
                 onPointerMissed={(event) => {
-                  if (event.button === 0 && event.type === 'click' && !event.ctrlKey) {setSelected(null);setZoneSelection(null);}
+                  if (!placingLoot && event.button === 0 && event.type === 'click' && !event.ctrlKey) {setSelected(null);setZoneSelection(null);}
                 }}
               >
                 <ViewportActivity continuous={cinematic||xrActive} />
@@ -2046,8 +2098,9 @@ export default function World({
                   inspection={inspection}
                   onSnapError={notify}
                   onTransform={update}
-                  onOpenTag={cinematic ? onOpenTag : openObjectTag}
+                  onOpenTag={placingLoot?undefined:cinematic?onOpenTag:openObjectTag}
                   onPickSurface={(pick,additive)=>{
+                    if(placingLoot)return;
                     const next=selectBspSurface(surfacePicks,pick,surfaceMode,additive&&!pickTarget,sourceMesh);
                     setSelected(null);
                     setSurfaceSelection(next);
@@ -2326,6 +2379,36 @@ export default function World({
           )}
         </WorkspacePanel>
       )}
+      {canAuthorLoot&&lootPanel&&<WorkspacePanel id="extraction-loot" label="Extraction loot">
+        <div className="extraction-loot-controls">
+          <label>Spawn pool<select aria-label="Spawn pool" disabled={checkingLoot} value={lootRegion?.regionId??""} onChange={event=>setLootRegionId(event.target.value)}>
+            <option value="">Choose a region</option>
+            {lootLayout?.regions.map(region=><option key={region.regionId} value={region.regionId}>
+              {region.mapName} · BSP {region.bspIndex+1}{lootLayout.extraction?.[region.regionId]?" · Saved":""}
+            </option>)}
+          </select></label>
+          {!lootLayout?.regions.some(region=>region.regionId===visibleLootRegionId)&&<button disabled={!immersiveWritable}
+            onClick={()=>{
+              try{
+                const layout=addOpenedAtlasBsp(lootLayout,inspection!,bsp);
+                if(edit({...project,megaworldLayout:layout},"Add visible Extraction region")!==false)setLootRegionId(visibleLootRegionId);
+              }catch(error){notify(String(error));}
+            }}>Add visible BSP</button>}
+          {lootRegion&&lootLayout&&<>
+            <label>Loot type<select disabled={checkingLoot} value={lootCategory} onChange={event=>setLootCategory(event.target.value as typeof lootCategory)}>
+              <option value="weap">Weapon</option><option value="eqip">Equipment</option>
+            </select></label>
+            <label>Loot item<select disabled={checkingLoot} value={lootAssetKey} onChange={event=>setLootAsset(event.target.value)}>
+              {lootAssets.length===0&&<option value="">No matching items in this map</option>}
+              {lootAssets.map(item=><option key={item.key} value={item.key} title={item.path}>{item.path}</option>)}
+            </select></label>
+            <button disabled={!immersiveWritable||!dropReady||!lootAssetKey||assetBusy||checkingLoot} aria-pressed={placingLoot}
+              onClick={()=>setPlacingLoot(active=>!active)}>{placingLoot?"Cancel placement":"Place in viewport"}</button>
+            <AtlasExtraction key={lootRegion.regionId} inline layout={lootLayout} region={lootRegion} project={project} readOnly={!immersiveWritable}
+              onLayout={(layout,description)=>edit({...projectValue.current,megaworldLayout:layout},description)}/>
+          </>}
+        </div>
+      </WorkspacePanel>}
       <WorkspacePanel id="inspector" label="Inspector">
         <aside className="panel inspector">
           <div className="panel-heading world-inspector-heading">

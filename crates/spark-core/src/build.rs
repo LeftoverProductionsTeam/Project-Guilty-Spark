@@ -183,6 +183,10 @@ fn write_map_mode(
         return invalid("Mode metadata requires the exact verified native export");
     }
     let extraction = crate::creative::compiled_extraction_requirements(output, &map)?;
+    if project.megaworld_layout.as_ref().is_some_and(crate::megaworld::Layout::has_authored_loot)
+        && !extraction.as_ref().is_some_and(|features| features.iter().any(|feature| feature == crate::creative::MEGAWORLD_EXTRACTION_FEATURE)) {
+        return invalid("Authored Extraction loot requires a compiled MCC13 map with both faction hubs and grounded field calls");
+    }
     let authored_survival = project.quick_forge.as_ref().is_some_and(|document| document.game_mode == "zombie");
     let reviewed_recovery = project.conversion_profile.as_deref() == Some("zombie-recovery");
     let round_scripts = ["gs_firefight", "gs_ff_reset", "gs_ff_bootstrap"];
@@ -349,6 +353,16 @@ pub fn has_unsupported_world_edits(project:&Project,inspection:&MapInspection)->
             .iter()
             .any(|o| !crate::native_asset_imports::allowed_addition(project,o,inspection)&&(!inspection.objects.iter().any(|v| v.id == o.id) || o.scale != [1.0; 3] || o.source_model.is_some() || o.asset_id.is_some()))
 }
+fn embedded_extraction_loot_build(project: &Project, inspection: &MapInspection) -> bool {
+    inspection.header.version == 13 && inspection.header.scenario_type == 1 && project.bsp_assembly.is_none()
+        && project.megaworld_layout.as_ref().is_some_and(crate::megaworld::Layout::has_authored_loot)
+        && !inspection.resources.iter().any(|resource| resource.required)
+        && !inspection.tags.iter().any(|tag| tag.external)
+        && project.tag_renames.is_empty() && project.tag_duplicates.is_empty() && project.powerups.is_empty()
+        && project.conversion_profile.is_none() && project.native_lighting.is_none()
+        && project.scene.iter().filter_map(|object| object.source_model.as_ref())
+            .all(|model| matches!(model.class.as_str(), "weap" | "eqip"))
+}
 pub fn compatibility(
     project: &Project,
     inspection: &MapInspection,
@@ -382,7 +396,8 @@ pub fn compatibility(
             warnings.push("Source resource identity is unverified for this older project; choose its original resource folder to record hashes.".into());
         }
     }
-    let native=tools.h1a_directory.is_some();
+    let embedded_loot = embedded_extraction_loot_build(project, inspection);
+    let native=tools.h1a_directory.is_some() && !embedded_loot;
     if !project.tag_renames.is_empty(){
         if !native{blockers.push("Native tag renaming requires the matching MCC H1A source compiler".into());}
         for name in ["invader-refactor","invader-dependency","invader-edit"]{if tool_path(tools,name).is_none(){blockers.push(format!("{name} is required for verified native tag renaming"));}}
@@ -493,7 +508,10 @@ pub fn compatibility(
     {
         blockers.push("Editor-only instances, duplication, deletion and per-instance scale cannot be compiled into Halo tags yet".into());
     }
-    if !native&&project.scene.iter().any(|o|o.source_model.is_some()){blockers.push("Imported native placements in compiled source maps require the native MCC source rebuild path".into());}
+    if embedded_loot && tool_path(tools,"invader-edit").is_none() {
+        blockers.push("Invader Edit is required to add the reviewed Extraction loot rows".into());
+    }
+    if !native&&!embedded_loot&&project.scene.iter().any(|o|o.source_model.is_some()){blockers.push("Imported native placements in compiled source maps require the native MCC source rebuild path".into());}
     if !project.assets.is_empty() {
         warnings
             .push("This imported-cache rebuild does not compile OBJ/audio workshop assets. Supported static models and sounds use the separate QuickForge/Workshop native build; unplaced previews are not included in this cache".into());
@@ -1141,7 +1159,8 @@ fn run_build_with_retention(
     }
     safe_relative(&inspection.scenario_path)?;
     let dir = jobs_root.join(job_id);
-    let sdk_bytes=if let Some(tags)=tools.base_tags_directory.as_ref().filter(|p|p.is_dir()){let plan=crate::native_staging::inventory(tags,&cancel)?;crate::storage::estimate_copy(plan.files.len(),plan.bytes)}else{0};
+    let embedded_loot = embedded_extraction_loot_build(project, inspection);
+    let sdk_bytes=if let Some(tags)=tools.base_tags_directory.as_ref().filter(|p|p.is_dir() && !embedded_loot){let plan=crate::native_staging::inventory(tags,&cancel)?;crate::storage::estimate_copy(plan.files.len(),plan.bytes)}else{0};
     let estimate=sdk_bytes.saturating_add(inspection.header.declared_size as u64*2).saturating_add(1024*1024*1024);
     let storage_lease=crate::storage::Store::for_output(&dir)?.reserve(&dir,Some(&source.preserved_path),estimate,crate::storage::Category::Staging,"Imported-cache conversion: isolated input, native tags and compiler output")?;
     crate::reject_links(&dir)?;
@@ -1171,7 +1190,7 @@ fn run_build_with_retention(
     let result = (|| -> Result<(PathBuf,String)> {
         let info = tool_path(tools, "invader-info").unwrap();
         let extract = tool_path(tools, "invader-extract").unwrap();
-        let native=crate::conversion::native_tool(tools);
+        let native=if embedded_loot { None } else { crate::conversion::native_tool(tools) };
         if !project.powerups.is_empty()&&native.is_none(){return invalid("Custom power-up conversion requires the native MCC H1A compiler and invader-edit; select the installed MCC tools before rebuilding");}
         let build = tool_path(tools, "invader-build");
         for exe in [&info, &extract].into_iter().chain(build.as_ref().filter(|_|native.is_none())) {
@@ -1279,6 +1298,10 @@ fn run_build_with_retention(
             return invalid("Extractor did not produce the indexed scenario; refusing to compile a different map");
         }
         if !project.native_asset_imports.is_empty(){let root=jobs_root.parent().ok_or_else(||SparkError::Invalid("Managed job root is missing".into()))?;crate::native_asset_imports::stage(root,project,&tag_dir)?;}
+        if embedded_loot {
+            let edit = tool_path(tools,"invader-edit").ok_or_else(|| SparkError::Invalid("Invader Edit is required to add Extraction loot".into()))?;
+            crate::native_asset_imports::append_scenario(project, inspection, &tag_dir, &edit, &dir, &runner)?;
+        }
         if native.is_some(){crate::conversion::compile_native(project,inspection,tools,&runner,&dir,&tag_dir,&output_dir)?;}else{runner.run(
             build.as_ref().ok_or_else(||SparkError::Invalid("Invader builder missing".into()))?,
             &[
@@ -1306,6 +1329,16 @@ fn run_build_with_retention(
             output = output_dir.join(format!("{}.map", stem.to_ascii_lowercase()));
         }
         let validated = maps::inspect_map(&output, Some(resource_dir))?;
+        if embedded_loot {
+            if !crate::creative::compiled_extraction_requirements(&output, &validated)?
+                .is_some_and(|features| features.iter().any(|feature| feature == crate::creative::MEGAWORLD_EXTRACTION_FEATURE)) {
+                return invalid("The compiled map lost its grounded Extraction bindings");
+            }
+            if maps::scenario_bsp_tag_paths(&source.preserved_path, inspection)? != maps::scenario_bsp_tag_paths(&output, &validated)? {
+                return invalid("The compiled Extraction map changed its original BSP slots");
+            }
+            crate::megaworld::verify_authored_pickups(project, &output, &validated)?;
+        }
         let sound_classes=crate::audio_rules::verify(&output,&validated)?;
         project::atomic_write(&dir.join("native-sound-classes.json"),&serde_json::to_vec_pretty(&sound_classes)?,false)?;
         crate::native_asset_imports::verify_compiled(project,&validated)?;
@@ -1327,7 +1360,8 @@ fn run_build_with_retention(
             crate::bsp_assembly::verify_compiled_sky_portals(&manifest, &output, &validated)?;
             crate::bsp_assembly::verify_compiled_outdoor_sky_splits(project, &output, &validated)?;
             crate::bsp_netgame_flags::verify_merged_manifest(&manifest,&output,&validated)?;
-            crate::bsp_pickups::verify_merged_manifest(&manifest,&output,&validated)?;
+            let added_pickups = crate::megaworld::verify_authored_pickups(project, &output, &validated)?;
+            crate::bsp_pickups::verify_merged_manifest(&manifest,&output,&validated,added_pickups)?;
             crate::bsp_player_starts::verify_merged_manifest(&manifest,&output,&validated)?;
             let samples=crate::bsp_assembly::verify_route(&compiled_collision,assembly)?;
             if assembly.include_donor_scenery {

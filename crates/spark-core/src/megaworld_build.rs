@@ -214,7 +214,8 @@ pub fn preflight(project:&Project,inspection:&MapInspection)->Result<Toolchain>{
         if build::tool_path(&tools, "invader-extract").is_none() {
             return invalid("Separate native BSPs require Invader extraction for placement and ambience readback");
         }
-        if !crate::bsp_compile::connected_additions(project, inspection)?.is_empty() {
+        if crate::bsp_compile::connected_additions(project, inspection)?.iter()
+            .any(|object| cache_target(project).is_none_or(|target| target.version != 13) || object.source_model.as_ref().is_none_or(|model| model.class == "scen")) {
             return invalid("Save new scenery imports in the source region before compiling separate native BSPs");
         }
     }
@@ -410,6 +411,10 @@ fn build_partition_cache(
             starts.append(&source.scenario_path, tools, runner, workspace)?;
         }
     }
+    if regional && !crate::bsp_compile::connected_additions(project, source)?.is_empty() {
+        let edit = build::tool_path(tools, "invader-edit").unwrap();
+        crate::native_asset_imports::append_scenario(project, source, tags, &edit, workspace, runner)?;
+    }
     runner.run(&compiler, &["-g".into(), target.engine.into(), "-t".into(), tags.to_string_lossy().into_owned(),
         "-m".into(), output.to_string_lossy().into_owned(), "--resource-usage".into(), "none".into(), source.scenario_path.clone()],
         workspace, "partition-cache", 75)?;
@@ -476,7 +481,12 @@ fn build_partition_cache(
             return invalid("Compiled partition switch differs from the reviewed markerless volume");
         }
     }
-    let pickups = if prepared.pickups.is_some() { maps::scenario_netgame_pickups(&path, &map)? } else { Vec::new() };
+    let added_pickups = crate::megaworld::verify_authored_pickups(project, &path, &map)?;
+    let pickups = if prepared.pickups.is_some() {
+        let mut pickups = maps::scenario_netgame_pickups(&path, &map)?;
+        pickups.truncate(pickups.len() - added_pickups);
+        pickups
+    } else { Vec::new() };
     let flags = if prepared.netgame_flags.is_some() { maps::scenario_netgame_flags(&path, &map)? } else { Vec::new() };
     let starts = if prepared.player_starts.is_some() { maps::scenario_region_starts(&path, &map)? } else { Vec::new() };
     let positions = pickups.iter().map(|row| row.position)
@@ -611,7 +621,9 @@ pub fn run_with_reviewed_runtime(
     let base=tools.base_tags_directory.as_ref().unwrap();let inputs=crate::native_staging::inventory(base,&cancel)?;
     let import_root=jobs.parent().ok_or_else(||SparkError::Invalid("Managed import root is missing".into()))?;
     let imported=crate::native_asset_imports::staging_inventory(import_root,project)?;
-    let additions=crate::bsp_compile::connected_additions(project,inspection)?.len();
+    let additions=crate::bsp_compile::connected_additions(project,inspection)?;
+    let added_scenery=additions.iter().filter(|object|object.source_model.as_ref().is_some_and(|model|model.class=="scen")).count();
+    let additions=additions.len();
     let storage_lease=crate::storage::Store::for_output(&dir)?.reserve(&dir,Some(base),crate::storage::estimate_copy(inputs.files.len(),inputs.bytes).saturating_add(crate::storage::estimate_copy(imported.files.len(),imported.bytes)).saturating_add(2*1024*1024*1024),crate::storage::Category::Staging,"Connected native BSP build; source copy and bounded dependency/compiler allowance")?;
     crate::reject_links(&dir)?;fs::create_dir(&dir)?;storage_lease.mark_owned()?;let dir=fs::canonicalize(dir)?;
     let runner=Runner{id,project:&project.id,cancel:&cancel,event:&event};
@@ -634,6 +646,7 @@ pub fn run_with_reviewed_runtime(
     let authored=crate::bsp_compile::apply_base_transforms(project,inspection,&build::tool_path(&tools,"invader-edit").unwrap(),&runner,&dir,&tags)?;
         project::atomic_write(&dir.join("authored-scenario.json"),&serde_json::to_vec_pretty(&authored)?,false)?;
     if plan.separate_native_bsps {
+        let import_hashes = crate::native_asset_imports::stage(import_root, project, &tags)?;
         let parts = crate::bsp_compile::prepare_partition_structure(project, inspection, &tools, &runner, &dir, &tags,
             crate::bsp_compile::PartitionStage::Lighting, target.version,
             if target.version == 609 { GameplayLimits::partition(target.version) } else { limits }, retained_connector)?;
@@ -646,6 +659,9 @@ pub fn run_with_reviewed_runtime(
             if maps::hash_file(&original.preserved_path)? != original.sha256 {
                 return invalid("Original region identity changed during build");
             }
+        }
+        if crate::native_asset_imports::source_hashes(import_root, project)? != import_hashes {
+            return invalid("Imported native inputs changed during partition compilation");
         }
         let fingerprint = project.fingerprint()?;
         let record = BuildRecord {
@@ -701,7 +717,8 @@ pub fn run_with_reviewed_runtime(
     }
     let imported_teleporters = crate::bsp_netgame_flags::verify_merged_manifest(&manifest,&file,&compiled)?;
     if let Some(report)=imported_teleporters { project::atomic_write(&dir.join("teleporter-readback.json"), &serde_json::to_vec_pretty(&report)?, false)?; }
-    if let Some(report) = crate::bsp_pickups::verify_merged_manifest(&manifest, &file, &compiled)? {
+    let added_pickups = crate::megaworld::verify_authored_pickups(project, &file, &compiled)?;
+    if let Some(report) = crate::bsp_pickups::verify_merged_manifest(&manifest, &file, &compiled, added_pickups)? {
         project::atomic_write(&dir.join("pickup-readback.json"), &serde_json::to_vec_pretty(&report)?, false)?;
     }
     if let Some(report) = crate::bsp_player_starts::verify_merged_manifest(&manifest, &file, &compiled)? {
@@ -717,7 +734,7 @@ pub fn run_with_reviewed_runtime(
     let (_,faces)=maps::collision_source(&file,&compiled)?;
     for face in &faces{if let Some(id)=face.shader{let tag=compiled.tags.iter().find(|t|t.id==id).ok_or_else(||SparkError::Invalid("Compiled collision shader is not indexed".into()))?;let name=tag.path.rsplit(['\\','/']).next().unwrap_or("");if expected.get(name).copied()!=Some(face.flags&15){return invalid("Compiled CE collision flags differ from the source surface identities");}}}
     let scenery:Vec<crate::bsp_scenery::Placement>=serde_json::from_value(manifest["donorScenery"].clone())?;
-    if plan.include_donor_scenery{crate::bsp_scenery::verify_compiled(inspection,&compiled,&file,&scenery,&format!("gsbsp_{}_1",&id[..8]),additions)?;}
+    if plan.include_donor_scenery{crate::bsp_scenery::verify_compiled(inspection,&compiled,&file,&scenery,&format!("gsbsp_{}_1",&id[..8]),added_scenery)?;}
     for (relative,sha) in &hashes{if cancel.load(Ordering::Relaxed){return invalid("Build cancelled");}if maps::hash_file(&base_tags.join(crate::safe_relative(relative)?))?!=*sha{return invalid("CE source changed while the world was compiling");}}
     for s in [source,&plan.donor_source]{if maps::hash_file(&s.preserved_path)?!=s.sha256{return invalid("Original region identity changed during build");}}
     if crate::native_asset_imports::source_hashes(import_root,project)?!=import_hashes{return invalid("Imported scenery source changed while the world was compiling; the previous-good build was retained");}

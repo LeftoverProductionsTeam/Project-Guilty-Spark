@@ -2153,7 +2153,32 @@ fn begin_build(app: tauri::AppHandle, id: String) -> Reply<String> {
         };
         let state = app.state::<AppState>();
         match record {
-            Ok(record) => {
+
+            Ok(mut record) => {
+                if record.status == "validated" && project.megaworld_layout.as_ref().is_some_and(core::megaworld::Layout::has_authored_loot) {
+                    let checked = (|| -> Reply<()> {
+                        let output = record.output.as_ref().ok_or("Missing compiled Extraction map")?;
+                        let compiled = maps::inspect_map(output, None).map_err(error)?;
+                        let atlas = megaworld_native::cached(&state)?;
+                        let pools = core::megaworld::compiled_extraction_pools(&project, output, &compiled, |region|
+                            megaworld_native::region_source(&state, atlas.as_ref(), region).map_err(core::SparkError::Invalid)
+                        ).map_err(error)?;
+                        project::atomic_write(&jobs.join(&job_id).join("extraction-loot-readback.json"),
+                            &serde_json::to_vec_pretty(&pools).map_err(error)?, false).map_err(error)?;
+                        Ok(())
+                    })();
+                    if let Err(problem) = checked {
+                        record.status = "failed".into();
+                        record.message = format!("Extraction loot verification failed during build: {problem}");
+                        record.sha256 = None;
+                        record.output = None;
+                        event(&app,JobEvent{job_id:job_id.clone(),project_id:id.clone(),phase:"failed".into(),severity:"error".into(),message:record.message.clone(),progress:100,timestamp:chrono::Utc::now().to_rfc3339()});
+                        if let Err(problem) = serde_json::to_vec_pretty(&record).map_err(error).and_then(|bytes|
+                            project::atomic_write(&jobs.join(&job_id).join("receipt.json"), &bytes, false).map_err(error)) {
+                            event(&app,JobEvent{job_id:job_id.clone(),project_id:id.clone(),phase:"failed".into(),severity:"error".into(),message:problem,progress:100,timestamp:chrono::Utc::now().to_rfc3339()});
+                        }
+                    }
+                }
                 let recorded=lock(&state.library).and_then(|library|library.record_build(&id,&record).map_err(error));
                 if let Err(problem)=recorded {event(&app,JobEvent{job_id:job_id.clone(),project_id:id.clone(),phase:"failed".into(),severity:"error".into(),message:format!("Native output retained, but build history could not be recorded: {problem}"),progress:100,timestamp:chrono::Utc::now().to_rfc3339()});}
             }

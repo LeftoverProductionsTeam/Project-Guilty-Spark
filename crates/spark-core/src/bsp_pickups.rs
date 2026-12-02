@@ -124,13 +124,15 @@ impl PreparedPickups {
 }
 
 pub(crate) fn verify_merged_manifest(
-    manifest: &serde_json::Value, path: &Path, map: &MapInspection,
+    manifest: &serde_json::Value, path: &Path, map: &MapInspection, added_pickups: usize,
 ) -> Result<Option<serde_json::Value>> {
     let Some(receipt) = manifest.get("mergedNetgamePickups").filter(|value| !value.is_null()) else {
         return Ok(None);
     };
     let planned: PreparedPickups = serde_json::from_value(receipt.clone())?;
-    let actual = maps::scenario_netgame_pickups(path, map)?;
+    let mut actual = maps::scenario_netgame_pickups(path, map)?;
+    if added_pickups > actual.len() { return invalid("Compiled map omitted appended pickups"); }
+    actual.truncate(actual.len() - added_pickups);
     planned.verify_inventory(path, map, &actual, true)?;
     if planned.donor_membership.len() != planned.donor.len()
         || planned.moved_base.iter().any(|&index| index >= planned.base.len())
