@@ -16,6 +16,8 @@ Next action: verify the packaged Sidewinder metal reflection correction in the W
 
 ## Verified milestones
 
+- The Timberland–Sidewinder BSP connection shipped in Spark Latest at ec2d19e2 (executable b8704506). The Windows desktop workflow placed the donor, graded the road, validated native collision and exported CE609 map dfcb0e35. Forerunner 1114e170 recorded Warthog driving across the join in both directions from staged starts, with the driver remaining seated and at full health and shields. The export, drive receipt, native logs and join/landing captures are retained in D:/Spark Private Playtests/Timberland Sidewinder dfcb0e35.
+
 - Installed Invader Qt saved a private pistol field from 0.1 to 0.375. Independent Invader readback found one changed field. Spark Latest 2e946f79 accepted the saved value through Review and Apply and verified project Undo and Redo. The original tag hash remained 10060ad3. CE source handoff and broader field coverage remain open.
 
 - Open Work and compact Construction are live in Latest after native Windows workflow checks. The prior Extraction loot, Forerunner setup, waterfall and BSP drag acceptance remains under fc5bed25 / ba707a11.
