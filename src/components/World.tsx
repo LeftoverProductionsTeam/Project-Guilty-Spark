@@ -848,7 +848,15 @@ export default function World({
   const [routeKey] = useMapState<AssemblyRouteKey>(project.id, 'bsp.route', 'primary');
   const [routeDraft, setRouteDraft] = useMapState<BspAssembly|null>(project.id, 'bsp.draft', () => project.bspAssembly ?? null);
   const [routeBaseline] = useMapState(project.id, 'bsp.applied', () => assemblySignature(project.bspAssembly ?? null));
-  const currentRouteDraft = routeHandles && routeBaseline === assemblySignature(project.bspAssembly ?? null) ? routeDraft : null;
+  const [selectedDonor] = useMapState(project.id, 'bsp.donor', project.bspAssembly?.donorProjectId ?? '');
+  const [selectedDonorBsp] = useMapState(project.id, 'bsp.section', project.bspAssembly?.donorBspIndex ?? 0);
+  const [selectedBaseBsp] = useMapState(project.id, 'bsp.baseSection', project.bspAssembly?.baseBspIndex ?? 0);
+  const placementDraft = routeDraft
+    && routeDraft.donorProjectId === selectedDonor
+    && routeDraft.donorBspIndex === selectedDonorBsp
+    && (routeDraft.baseBspIndex ?? 0) === selectedBaseBsp
+    && routeBaseline === assemblySignature(project.bspAssembly ?? null) ? routeDraft : null;
+  const currentRouteDraft = routeHandles ? placementDraft : null;
   const donorHandlePoint = moveDonorHandle ? currentRouteDraft?.tunnelPoints.at(-1) : undefined;
   const routePoints = donorHandlePoint ? [donorHandlePoint]
     : currentRouteDraft ? assemblyRoutePoints(currentRouteDraft, routeKey) : undefined;
@@ -872,7 +880,8 @@ export default function World({
     writeMapSession(project.id, 'bsp.view.needsDragReview', true);
     writeMapSession(project.id, 'bsp.view.previewRequest', assemblySignature(next));
   };
-  const assemblyDonor=useAssemblyDonor(project,!!currentRouteDraft||pickTarget==='donor'&&!!pickingLanding),assembly=assemblyDonor.source,assemblyPlan=assemblyDonor.plan;
+  const assemblyDonor = useAssemblyDonor(project, placementDraft);
+  const { source: assembly, plan: assemblyPlan } = assemblyDonor;
   const donorBounds=useMemo(()=>assembly&&assemblyPlan?assemblyBounds(assembly.terrain,assemblyPlan.translation,assemblyPlan.yawDegrees):null,[assembly?.terrain,assemblyPlan?.translation,assemblyPlan?.yawDegrees]);
   const joinedBaseMesh=assemblyDonor.preview?.surfaces.find(surface=>surface.source===0)?.mesh;
   const joinedDonorMesh=assemblyDonor.preview?.surfaces.find(surface=>surface.source===1)?.mesh;

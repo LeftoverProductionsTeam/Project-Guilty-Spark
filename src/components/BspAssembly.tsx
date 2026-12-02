@@ -279,6 +279,9 @@ export default function BspAssembly({
       'bsp.donor',
       project.bspAssembly?.donorProjectId ?? candidates[0]?.id ?? '',
     );
+  useEffect(() => {
+    if (!donor && candidates[0]) setDonor(candidates[0].id);
+  }, [donor, candidates[0]?.id]);
   const [sectionList, setSectionList] = useState<{ donor: string; values: BspOption[] } | null>(null),
     [optionsError, setOptionsError] = useState(''),
     [index, setIndex] = useMapState(project.id, 'bsp.section', project.bspAssembly?.donorBspIndex ?? 0),
@@ -531,7 +534,15 @@ export default function BspAssembly({
   }
   const [previewRequest, setPreviewRequest] = useMapState<string|null>(project.id, 'bsp.view.previewRequest', null);
   const [needsDragReview,setNeedsDragReview]=useMapState(project.id,'bsp.view.needsDragReview',false);
-  const dragReviewReady=checkedDraft===draftSignature&&!!report&&!report.sourcePreflight?.blockedFaces&&!report.sourcePreflight?.overlapCheckIncomplete;
+  const dragReviewReady = checkedDraft === draftSignature && !!report
+    && !report.sourcePreflight?.blockedFaces && !report.sourcePreflight?.overlapCheckIncomplete;
+  function updatePlacement(next: Plan) {
+    const signature = assemblySignature(next);
+    if (signature === draftSignature) return;
+    update(next);
+    setNeedsDragReview(true);
+    setPreviewRequest(signature);
+  }
   useEffect(() => {
     if (!previewRequest || !active || !native || !open || busy || !selectionMatches) return;
     const timer = setTimeout(() => {
@@ -938,6 +949,8 @@ export default function BspAssembly({
                 <button disabled={busy||!native||!selectionMatches} onClick={()=>void previewDraft()}>{busy?'Rebuilding preview…':'Preview draft & triangles'}</button>
 
               </div>
+              {needsDragReview && !dragReviewReady && selectionMatches && !applied &&
+                <small role="status">{busy ? 'Checking the moved connection…' : 'Preview the moved connection before applying.'}</small>}
               <div className="bsp-actions bsp-build-actions" aria-label="Connection actions">
                 <button
                   disabled={busy || applied || !selectionMatches || needsDragReview&&!dragReviewReady}
@@ -996,13 +1009,13 @@ export default function BspAssembly({
                     min={0.5} max={6000} step={0.5} label="Distance between BSP landings" disabled={busy || editingRetained}
                     onCommit={distance=>{
                       const next=moveDonorToLandingDistance(draft,distance);
-                      if(next!==draft){update(next);void previewDraft(next);}
+                      updatePlacement(next);
                     }}
                   />
                 </label>}
                 {vector(
                   draft.translation,
-                  (v) => update(transformAssembly(draft, v, draft.yawDegrees)),
+                  (v) => updatePlacement(transformAssembly(draft, v, draft.yawDegrees)),
                   'Section position',
                   editingRetained,
                 )}
@@ -1016,7 +1029,7 @@ export default function BspAssembly({
                     label="BSP section yaw"
                     disabled={editingRetained}
                     onCommit={(v) =>
-                      update(
+                      updatePlacement(
                         entrancePivot
                           ? rotateAssemblyAtEntrance(draft, v)
                           : transformAssembly(draft, draft.translation, v),
