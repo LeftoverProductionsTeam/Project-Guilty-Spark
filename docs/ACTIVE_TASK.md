@@ -5,7 +5,7 @@ Status: active
 Starting revision: 42499887481c37ec5a5dffc4261cc86db8132c32, canonical master.
 Latest verified revision: Spark 3e8b989e / 2e946f79 ships Open Work with separate window, project and history views, named window arrangements, and compact Construction. Windows desktop checked project opening, history navigation, two-window save/restore, two viewport widths and native donor planning.
 Zombie Survival: 05a4268a logged 102 failed carrier exits. Forerunner deaca69b loaded earlier plow 901cacc5 through Host Zombie Apocalypse. Spark normal Build proved project a3a62b39 / paint bbd1dfd9 / MCC13 61f8d17b, native CRC, dependencies and road-plow collision. Exact 61f8d17b appeared in Forerunner’s Zombies chooser. Windows blocked Host before map load. Latest guides users to Play Solo and keeps Stop available after edits.
-Next action: verify live Invader Qt save and Spark Apply/Undo. Native MCC rebuild and field restoration verified independently. Ladder gameplay remains open.
+Next action: verify the packaged Sidewinder metal reflection correction in the Windows viewport, then compare the same pose in Forerunner. Invader Qt Apply/Undo is verified for a reviewed MCC weapon field. Ladder gameplay remains open.
 
 ## Acceptance
 
@@ -15,6 +15,8 @@ Next action: verify live Invader Qt save and Spark Apply/Undo. Native MCC rebuil
 - Update only Latest. Preserve reviewed regression assets independently.
 
 ## Verified milestones
+
+- Installed Invader Qt saved a private pistol field from 0.1 to 0.375. Independent Invader readback found one changed field. Spark Latest 2e946f79 accepted the saved value through Review and Apply and verified project Undo and Redo. The original tag hash remained 10060ad3. CE source handoff and broader field coverage remain open.
 
 - Open Work and compact Construction are live in Latest after native Windows workflow checks. The prior Extraction loot, Forerunner setup, waterfall and BSP drag acceptance remains under fc5bed25 / ba707a11.
 

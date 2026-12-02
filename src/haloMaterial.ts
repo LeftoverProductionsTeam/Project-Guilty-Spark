@@ -86,6 +86,15 @@ vec4 combine(vec4 current,vec4 next,int c,int a){
   else if(a==11)alpha=mix(alpha,next.a,next.a);else if(a==12)alpha=mix(next.a,alpha,next.a);
   return clamp(vec4(rgb,alpha),0.0,1.0);
 }
+float reflectionFacing(vec3 normal){
+  // The native environment combiner compares a bumped normal to the
+  // camera forward axis. A per-pixel eye vector creates a false sweep
+  // across broad flat walls. The flat reflection with a bump map uses
+  // its existing separate path.
+  if(kind==4)return clamp(normalize(haloNormal).z,0.0,1.0);
+  if(kind==0&&(nativeBumpedReflection||!hasNormal))return clamp(normal.z,0.0,1.0);
+  return clamp(dot(normalize(-haloView),normal),0.0,1.0);
+}
 // Reuse the existing UV derivative basis for source reflection relief and
 // optional diffuse enhancement, with independent strengths and lighting scope.
 vec3 bumpNormal(vec3 n,float strength){
@@ -169,7 +178,7 @@ void main(){
     // as an opaque additive mask. Tint is a separate source-controlled pass.
     float glassOpacity=kind==4?clamp(base.a,0.0,1.0):0.0;
     if(kind==4)base.rgb*=glassOpacity;
-    if(hasReflection){bool nativeModel=kind==1&&!(hasNormal&&enhancedNormal);vec3 reflectionNormal=nativeBumpedReflection&&hasNormal?nativeReflectionNormal:n;vec3 reflected=viewToWorld*(nativeModel?haloReflectionDirection:reflect(normalize(haloView),reflectionNormal));float facing=kind==4?clamp(normalize(haloNormal).z,0.0,1.0):clamp(dot(normalize(-haloView),reflectionNormal),0.0,1.0);
+    if(hasReflection){bool nativeModel=kind==1&&!(hasNormal&&enhancedNormal);vec3 reflectionNormal=nativeBumpedReflection&&hasNormal?nativeReflectionNormal:n;vec3 reflected=viewToWorld*(nativeModel?haloReflectionDirection:reflect(normalize(haloView),reflectionNormal));float facing=reflectionFacing(reflectionNormal);
       // Native glass uses the camera axis and squared facing. Its authored
       // reflection colour blends glossy and broad cube response; it is not
       // the multiplicative tint used by opaque model shaders. Environment
