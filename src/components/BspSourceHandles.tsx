@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { useThree } from '@react-three/fiber';
-import { Line } from '@react-three/drei';
+import { Html, Line } from '@react-three/drei';
 import * as THREE from 'three';
 import TransformControls from './HaloTransformControls';
 import { moveWorkshopVertices, workshopPivot } from '../bspWorkshop';
@@ -127,13 +127,32 @@ export function BspRouteGizmo({ points, selected, onSelect, snap, enabled, grade
   onChange: (index: number, point: Vec3) => void; onDrag: (dragging: boolean) => void;
 }) {
   const [movingPoint, setMovingPoint] = useState<Vec3 | null>(null);
+  const {camera,gl}=useThree();
+  const planeDrag=useRef<{pointer:number;start:THREE.Vector3;origin:Vec3;point:Vec3}|null>(null);
   const group = useRef<THREE.Group>(null);
   const moving = useRef(false);
   const fixed = (i: number) => fixedEnds && (i < 2 || i >= points.length - 2);
   const index = fixedEnds ? Math.max(2, Math.min(selected, points.length - 3)) : Math.min(selected, points.length - 1);
   const pivot = fixed(index) ? undefined : points[index];
   const display = movingPoint ? points.map((point, i) => i === index ? movingPoint : point) : points;
-  useEffect(() => () => { if (moving.current) { onDrag(false); onPointPreview?.(null); } }, []);
+  useEffect(() => () => { if (moving.current||planeDrag.current) { onDrag(false); onPointPreview?.(null); } }, []);
+  function planeHit(event:PointerEvent<HTMLButtonElement>,z:number){
+    const rect=gl.domElement.getBoundingClientRect();
+    if(!rect.width||!rect.height)return null;
+    const ray=new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2((event.clientX-rect.x)/rect.width*2-1,1-(event.clientY-rect.y)/rect.height*2),camera);
+    return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,0,1),-z),new THREE.Vector3());
+  }
+  function finishPlaneDrag(event:PointerEvent<HTMLButtonElement>,commit:boolean){
+    const drag=planeDrag.current;
+    if(!drag||drag.pointer!==event.pointerId)return;
+    event.stopPropagation();
+    planeDrag.current=null;
+    setMovingPoint(null);
+    onPointPreview?.(null);
+    onDrag(false);
+    if(commit&&drag.point.some((value,axis)=>Math.abs(value-drag.origin[axis])>1e-6))onChange(index,drag.point);
+  }
   return <>
     {display.slice(1).map((end, i) => {
       const start = display[i];
@@ -142,12 +161,35 @@ export function BspRouteGizmo({ points, selected, onSelect, snap, enabled, grade
       return <Line key={i} points={[start,end]} color={excessive ? '#ff617a' : '#9cf8e2'}
         lineWidth={excessive ? 4 : 2} depthTest={false} renderOrder={1001} raycast={() => null} />;
     })}
-    {display.map((point, i) => <mesh key={i} position={point} renderOrder={1002}
+    {!donor&&display.map((point, i) => <mesh key={i} position={point} renderOrder={1002}
       raycast={onSelect ? undefined : () => null}
       onClick={event => { if (onSelect && enabled && !fixed(i) && event.button === 0 && event.delta <= 5) { event.stopPropagation(); onSelect(i); }}}>
-      {donor?<boxGeometry args={[0.55,0.55,0.06]}/>:<sphereGeometry args={[i === index ? 0.24 : 0.18, 12, 8]} />}
+      <sphereGeometry args={[i === index ? 0.24 : 0.18, 12, 8]} />
       <meshBasicMaterial color={fixed(i) ? '#778d92' : i === index ? '#fff098' : '#66ddc8'} depthTest={false} />
     </mesh>)}
+    {donor&&pivot&&<Html position={movingPoint??pivot} center>
+      <button type="button" aria-label="Drag BSP square" title="Drag the BSP on the ground plane" disabled={!enabled}
+        style={{width:20,height:20,padding:0,border:'1px solid #fff098',borderRadius:2,background:'#fff09855',cursor:'move',touchAction:'none'}}
+        onPointerDown={event=>{
+          if(!enabled||event.button!==0)return;
+          const start=planeHit(event,pivot[2]);
+          if(!start)return;
+          event.stopPropagation();event.preventDefault();
+          event.currentTarget.setPointerCapture(event.pointerId);
+          planeDrag.current={pointer:event.pointerId,start,origin:pivot,point:pivot};
+          onDrag(true);
+        }} onPointerMove={event=>{
+          const drag=planeDrag.current;
+          if(!drag||drag.pointer!==event.pointerId)return;
+          event.stopPropagation();
+          const hit=planeHit(event,drag.origin[2]);
+          if(!hit)return;
+          const step=(value:number)=>snap?Math.round(value*2)/2:value;
+          drag.point=[drag.origin[0]+step(hit.x-drag.start.x),drag.origin[1]+step(hit.y-drag.start.y),drag.origin[2]];
+          setMovingPoint(drag.point);onPointPreview?.(drag.point);
+        }} onPointerUp={event=>finishPlaneDrag(event,true)} onPointerCancel={event=>finishPlaneDrag(event,false)}
+        onLostPointerCapture={event=>finishPlaneDrag(event,false)} />
+    </Html>}
     {pivot && <><group ref={group} position={pivot} />
     <TransformControls object={group as React.RefObject<THREE.Object3D>}
       enabled={enabled} mode='translate' space='world' translationSnap={snap ? 0.5 : null}
