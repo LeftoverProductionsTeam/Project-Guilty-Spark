@@ -3,7 +3,7 @@
 Task: Product Completion V3. Compact MegaWorld, the creator toolchain, native gameplay, Machinima, upstream reuse and quality.
 Status: active
 Starting revision: 42499887481c37ec5a5dffc4261cc86db8132c32, canonical master.
-Latest verified revision: Spark 14cbdef8 / adda1835 ships compact Object tags and live base/diffuse bitmap swaps. Windows desktop Blood Gulch Ghost confirmed a visible swap, Undo/Redo and project Save; field gaps measured 5 px. Previous 4f28d8f8 / bf4c156e includes the curved Box plow. Native Studio → About opened and About and Machinima passed four layout sizes. Earlier 42c19e04 / d0135aaa built the plow and reviewed spawn rules together, reopened MCC13 8a2c2c22 and staged it on Forerunner deaca69b.
+Latest verified revision: Spark fc5bed25 / ba707a11 ships viewport Extraction loot with native preflight and the signed waterfall shader fix. Includes Forerunner setup and native-checked BSP square movement.
 Zombie Survival: 05a4268a logged 102 failed carrier exits. Forerunner deaca69b loaded earlier plow 901cacc5 through Host Zombie Apocalypse. Spark normal Build proved project a3a62b39 / paint bbd1dfd9 / MCC13 61f8d17b, native CRC, dependencies and road-plow collision. Exact 61f8d17b appeared in Forerunner’s Zombies chooser. Windows blocked Host before map load. Latest guides users to Play Solo and keeps Stop available after edits.
 Next action: verify live Invader Qt save and Spark Apply/Undo. Native MCC rebuild and field restoration verified independently. Ladder gameplay remains open.
 
@@ -12,9 +12,11 @@ Next action: verify live Invader Qt save and Spark Apply/Undo. Native MCC rebuil
 - Compact the existing 19-region world while preserving stock terrain, materials, lighting, placements, teleporters, and region ownership.
 - Native acceptance uses normal menus/controls and includes a rendered check, both traversal directions, and Warthog clearance. Source generation, native compiler output and hash readback are separate evidence.
 - After geometry acceptance, carry the sealed 19-region Extraction content forward through the existing publisher. Derive a new hash-bound receipt from actual compiled roster rows and BSP ownership. Maintain two viable starts, three weapon draws, and one vehicle draw per logical region.
-- Keep only one reviewed MegaWorld in Latest and one Previous rollback. Preserve the regression assets independently.
+- Update only Latest. Preserve reviewed regression assets independently.
 
 ## Verified milestones
+
+- Windows Extraction loot workflow saved, reopened and exported pistol and health pack placements in eca1ef82 with a hash-bound mode receipt. Private supply dispatch integration map deb86e7c has both faction stores, drop zones and aircraft hooks. Forerunner gameplay dispatch acceptance and matched base-metal reflection comparison remain open.
 
 - Spark browser validation at 967300f7 exercised actual viewport drag, Preview, Apply, Save and Undo with mocked desktop IPC. Tunnel, cave and ridge routes use the same draft-point editor. The neighboring BSP handle translates the donor and its landings together. Preview marks grades and native clearance error locations and shows copied stock facing disagreements as purple advisories. The shared native BSP preflight runs before structure compilation.
 - Exact private b5178c77 / 4a7f6920 on Win64 2beae96a passed a continuous normal-input foot loop through native slots 11→10→3→10→11 at ticks 25858, 28746, 31201 and 34320. The same Elite returned at full vitality via the new Carousel ramp. Forerunner verified the regional transition log and Ice Fields opacity along the sampled route. Warthog and wider rendering remain open.
@@ -53,7 +55,7 @@ AI encounters: the Level Editor reuses Campaign Encounters for selecting stock o
 
 ## Operations and safe checkpoint
 
-Physical paths only. Reuse verified inputs, selective builds and evidence. Preserve active sessions, originals and unfinished BSP/Atlas work. Private candidates stay separate from Latest/Previous. No pushes.
+Physical paths only. Reuse verified inputs, selective builds and evidence. Preserve active sessions, originals and unfinished BSP/Atlas work. Private candidates stay separate from Latest. No pushes.
 
 ## Deferred requests
 
