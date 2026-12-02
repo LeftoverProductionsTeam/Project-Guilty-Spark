@@ -3,7 +3,7 @@
 Task: Product Completion V3. Compact MegaWorld, the creator toolchain, native gameplay, Machinima, upstream reuse and quality.
 Status: active
 Starting revision: 42499887481c37ec5a5dffc4261cc86db8132c32, canonical master.
-Latest verified revision: Spark fc5bed25 / ba707a11 ships viewport Extraction loot with native preflight and the signed waterfall shader fix. Includes Forerunner setup and native-checked BSP square movement.
+Latest verified revision: Spark 3e8b989e / 2e946f79 ships Open Work with separate window, project and history views, named window arrangements, and compact Construction. Windows desktop checked project opening, history navigation, two-window save/restore, two viewport widths and native donor planning.
 Zombie Survival: 05a4268a logged 102 failed carrier exits. Forerunner deaca69b loaded earlier plow 901cacc5 through Host Zombie Apocalypse. Spark normal Build proved project a3a62b39 / paint bbd1dfd9 / MCC13 61f8d17b, native CRC, dependencies and road-plow collision. Exact 61f8d17b appeared in Forerunner’s Zombies chooser. Windows blocked Host before map load. Latest guides users to Play Solo and keeps Stop available after edits.
 Next action: verify live Invader Qt save and Spark Apply/Undo. Native MCC rebuild and field restoration verified independently. Ladder gameplay remains open.
 
@@ -15,6 +15,8 @@ Next action: verify live Invader Qt save and Spark Apply/Undo. Native MCC rebuil
 - Update only Latest. Preserve reviewed regression assets independently.
 
 ## Verified milestones
+
+- Open Work and compact Construction are live in Latest after native Windows workflow checks. The prior Extraction loot, Forerunner setup, waterfall and BSP drag acceptance remains under fc5bed25 / ba707a11.
 
 - Windows Extraction loot workflow saved, reopened and exported pistol and health pack placements in eca1ef82 with a hash-bound mode receipt. Private supply dispatch integration map deb86e7c has both faction stores, drop zones and aircraft hooks. Forerunner gameplay dispatch acceptance and matched base-metal reflection comparison remain open.
 
@@ -58,5 +60,7 @@ AI encounters: the Level Editor reuses Campaign Encounters for selecting stock o
 Physical paths only. Reuse verified inputs, selective builds and evidence. Preserve active sessions, originals and unfinished BSP/Atlas work. Private candidates stay separate from Latest. No pushes.
 
 ## Deferred requests
+
+New Extraction maps should use one player-facing terminal per faction hub for stash, loadout, squad, deploy, report and the supply store. Retain field evacuation where needed and existing map bindings for compatibility. Forerunner source began unifying the base controls at 579a64940. Complete player-facing purchasing, squad integration and gameplay acceptance remain open. Preserve the exact deb86e7c handoff.
 
 All 475 requirements, M1–M6, Operation 110%, later owner directives, and existing licensing, safety and original-asset protections remain in effect. Continue independent reusable work when the native gate is blocked. Keep standalone Be Native for regression and preserve the currently released ground preview.
