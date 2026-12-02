@@ -263,7 +263,7 @@ function FrameCamera({
   startId,
   focus,
   director=false,
-  sessionId,additionalBounds,focusBounds,
+  sessionId,additionalBounds,focusBounds,bspPoint,
 }: {
   mesh: MeshData | null;
   objects: SceneObject[];
@@ -275,17 +275,32 @@ function FrameCamera({
   sessionId?:string;
   additionalBounds?:{min:Vec3;max:Vec3}|null;
   focusBounds?:THREE.Box3|null;
+  bspPoint?:Vec3;
 }) {
   const { camera, controls } = useThree();
-  const request=useRef({frame,playerView,startId});
+  const movingBsp=!!bspPoint;
+  const request=useRef({frame,playerView,startId,movingBsp});
   useEffect(() => {
-    const previous=request.current;request.current={frame,playerView,startId};
-    if(sessionId&&previous.frame===frame&&previous.playerView===playerView&&previous.startId===startId&&hasViewportSession(sessionId,director?'machinima':'world',camera.type))return;
+    const previous=request.current;request.current={frame,playerView,startId,movingBsp};
+    if(sessionId&&previous.frame===frame&&previous.playerView===playerView&&previous.startId===startId&&previous.movingBsp===movingBsp&&hasViewportSession(sessionId,director?'machinima':'world',camera.type))return;
     const start = objects.find(o => o.id === startId && o.kind === 'Player spawn') ?? objects.find(o => o.kind === 'Player spawn');
     const orbit = controls as unknown as { target?: THREE.Vector3; update?: () => void; enableDamping?:boolean };
     // Clear a previous orbit gesture before teleporting to an authored camera.
     const damping=orbit?.enableDamping;
     if(orbit){orbit.enableDamping=false;orbit.update?.();orbit.enableDamping=damping;}
+    if (bspPoint) {
+      const center = new THREE.Vector3(...bspPoint);
+      camera.up.set(0, 0, 1);
+      camera.position.copy(center).add(new THREE.Vector3(26, -32, 26));
+      camera.lookAt(center);
+      if (camera instanceof THREE.OrthographicCamera) {
+        camera.zoom = 10;
+        camera.updateProjectionMatrix();
+      }
+      orbit?.target?.copy(center);
+      orbit?.update?.();
+      return;
+    }
     if (playerView && start && camera instanceof THREE.PerspectiveCamera) {
       const pose = playerStartCamera(start);
       camera.up.set(0, 0, 1);
@@ -320,7 +335,7 @@ function FrameCamera({
     }
     orbit?.target?.copy(center);
     orbit?.update?.();
-  }, [camera, controls, mesh, frame, playerView, startId,additionalBounds,focusBounds]);
+  }, [camera, controls, mesh, frame, playerView, startId,additionalBounds,focusBounds,bspPoint,movingBsp]);
   return null;
 }
 function SkyGeometry({data,shaderTextures,shaderMetadata,extraTextures}:{data:MeshData;shaderTextures:Record<number,THREE.Texture>;shaderMetadata:Record<number,ShaderPreview>;extraTextures:Record<string,THREE.Texture>}){
@@ -684,7 +699,7 @@ function Scene({
         objects={project.scene}
         frame={frame}
         playerView={playerView} startId={startId} director={cinematic} sessionId={project.id}
-        focus={chosen} additionalBounds={additionalBounds} focusBounds={focusBounds}
+        focus={chosen} additionalBounds={additionalBounds} focusBounds={focusBounds} bspPoint={moveDonor?routePoints?.[0]:undefined}
       />}
     </>
   );
@@ -1936,7 +1951,7 @@ export default function World({
             onClick={()=>{if(!xrActive&&(nativeSourceScope||nativeAiStart?.active||nativeVolume?.active||nativeCommand?.active||nativeCamera?.active||pickTarget)){notify('Close the native placement or BSP review before entering VR.');return;}void xrControl?.toggle().catch(error=>notify(String(error)));}}>{xrActive?'Exit VR editing':'Enter VR editing'}</button>}
           {!cinematic&&inspection&&project.source?.sha256===inspection.sha256&&(inspection.header.version===5&&inspection.header.scenarioType===1||inspection.header.version===609&&[0,1].includes(inspection.header.scenarioType))&&<button type="button" className="small-button" onClick={()=>{revealPanel("objects");setForgeLayoutRequest(value=>value+1);}}>Forge layouts</button>}
           {!cinematic&&immersiveWritable&&routeDraft&&!routeDraft.rebuildNativeConnector&&routeBaseline===assemblySignature(project.bspAssembly??null)&&
-            <button className="small-button" aria-pressed={routeHandles&&moveDonorHandle} title="Drag the XY square or a single axis to move the neighboring BSP. Spark checks the connection when you release it."
+            <button className="small-button" aria-pressed={routeHandles&&moveDonorHandle} title="Drag the square or a single axis to move the neighboring BSP. Spark checks the connection when you release it."
               onClick={()=>{
                 const enable=!(routeHandles&&moveDonorHandle);
                 setRouteHandles(enable);setMoveDonorHandle(enable);setRoutePointSelection(0);
