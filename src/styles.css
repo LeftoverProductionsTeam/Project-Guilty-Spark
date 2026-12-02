@@ -1713,7 +1713,7 @@ small {
   min-height: 0;
   background: #101820;
 }
-.viewport > div:first-child {
+.viewport > div:first-child:not(.viewport-placement-prompt) {
   height: 100%;
 }
 .viewport canvas {

@@ -1966,11 +1966,11 @@ export default function World({
                 setRouteHandles(enable);setMoveDonorHandle(enable);setRoutePointSelection(0);
                 if(enable){setPickTarget(null);writeMapSession(project.id,"bsp.open",true);revealPanel("construction");}
               }}>Move BSP</button>}
-          {!cinematic&&immersiveWritable&&routeDraft?.preserveDonorBsp&&!routeDraft.rebuildNativeConnector&&!routeDraft.openRoad&&routeDraft.tunnelPoints.length===2&&
+          {!cinematic&&immersiveWritable&&placementDraft?.preserveDonorBsp&&!placementDraft.rebuildNativeConnector&&!placementDraft.openRoad&&placementDraft.tunnelPoints.length===2&&
             routeBaseline===assemblySignature(project.bspAssembly??null)&&<button className="small-button" title="Preview an open, drivable connection between these BSPs."
               onClick={()=>{
-                const next={...routeDraft,openRoad:true,archSegments:undefined,directionalDonorLanding:undefined,fitPassageFloor:undefined,
-                  tunnelWidth:Math.max(6,routeDraft.tunnelWidth),tunnelHeight:Math.max(4,routeDraft.tunnelHeight)};
+                const next={...placementDraft,openRoad:true,archSegments:undefined,directionalDonorLanding:undefined,fitPassageFloor:undefined,
+                  tunnelWidth:Math.max(6,placementDraft.tunnelWidth),tunnelHeight:Math.max(4,placementDraft.tunnelHeight)};
                 setRouteDraft(next);writeMapSession(project.id,"bsp.open",true);revealPanel("construction");
                 writeMapSession(project.id,"bsp.view.needsDragReview",true);
                 writeMapSession(project.id,"bsp.view.previewRequest",assemblySignature(next));
@@ -2089,7 +2089,7 @@ export default function World({
           data-viewport-bitmap-swaps={viewMode==='render'||viewMode==='materials'?JSON.stringify(activeBitmapSwaps):undefined}
           data-bsp-donor-target={activity.active && !cinematic && immersiveWritable ? project.id : undefined}
         >
-          {donorHandlePoint&&!placingLoot&&<div className="viewport-placement-prompt" role="status">Drag the square or an axis to move the BSP.</div>}
+          {donorHandlePoint&&!placingLoot&&<span className="viewport-placement-prompt bsp-move-prompt" role="status">Drag the square or an axis to move the BSP.</span>}
           {placingLoot&&<div className="viewport-placement-prompt" role="status">
             {checkingLoot?"Checking placement…":"Click the ground to place loot."}
             <button className="small-button" disabled={checkingLoot} onPointerDown={event=>event.stopPropagation()} onClick={()=>setPlacingLoot(false)}>Cancel</button>
