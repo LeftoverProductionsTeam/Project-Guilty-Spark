@@ -1,0 +1,16 @@
+{
+  "cacheSha256": "dfcb0e3522a8abe294ab26f24c94638da5278e66d09605ad64c36a83df56d432",
+  "cacheVersion": 609,
+  "fileName": "timberland.map",
+  "mode": "multiplayer",
+  "requiredNativeFeatures": [],
+  "requiredResourceBanks": [
+    "bitmaps.map",
+    "loc.map",
+    "sounds.map"
+  ],
+  "runtimeSettings": {},
+  "scenarioPath": "levels\\test\\timberland\\timberland",
+  "scenarioType": 1,
+  "schemaVersion": 1
+}

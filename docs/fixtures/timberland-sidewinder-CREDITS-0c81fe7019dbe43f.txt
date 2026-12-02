@@ -1,0 +1,9 @@
+Credits for timberland.map
+Map SHA-256: dfcb0e3522a8abe294ab26f24c94638da5278e66d09605ad64c36a83df56d432
+Use the original authors’ terms when sharing. Credit and local export do not grant redistribution rights.
+
+Project: timberland
+Creator: Not recorded
+Source: Not recorded
+Recorded permissions: Not recorded
+Source map SHA-256: 69d539409004bde866e3fb510d43fa9e155fb8dd0525fe6e2ffe1efe3664e0ea

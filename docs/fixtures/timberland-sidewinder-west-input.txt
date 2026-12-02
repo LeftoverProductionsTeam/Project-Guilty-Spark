@@ -1,0 +1,3 @@
+wait wait wait wait wait wait wait shot
+aim:243:0 hold:W hold:W hold:W hold:W hold:W hold:W hold:W hold:W hold:W hold:W shot
+shot

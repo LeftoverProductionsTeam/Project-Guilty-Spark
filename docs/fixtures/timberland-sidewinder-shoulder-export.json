@@ -1,0 +1,37 @@
+{
+  "binary": "b870450635b4ce82d54f05d2cfea9e23d9d8347e470f03b9b2c545c0f12b6f75",
+  "originals": [
+    "69d539409004bde866e3fb510d43fa9e155fb8dd0525fe6e2ffe1efe3664e0ea",
+    "ac8580a914f96249fa10fd95ee10065a4513fd6147f1d1e2d768adae59407b4a"
+  ],
+  "steps": [
+    {
+      "name": "Reopened saved project, cleared the west approach and extended road into the Sidewinder floor",
+      "detail": null
+    },
+    {
+      "name": "Refit build",
+      "detail": {
+        "id": "bbbb4865-49d3-4463-926c-18d598e56b9d",
+        "timestamp": "2026-12-02T19:34:16.771541100+00:00",
+        "status": "validated",
+        "target": "gbx-custom",
+        "output": "\\\\?\\C:\\Users\\patri\\AppData\\Local\\Temp\\spark-two-bsp-d1203\\desktop-8SJrgG\\data\\jobs\\bbbb4865-49d3-4463-926c-18d598e56b9d\\output\\timberland.map",
+        "sha256": "dfcb0e3522a8abe294ab26f24c94638da5278e66d09605ad64c36a83df56d432",
+        "message": "Custom Edition CE609 · one resident BSP · 10.17 / 23.00 MiB tag space · 3 clusters, 8 portals, 200 max subclusters per cluster. All 1 connections passed native collision checks. Runtime traversal remains unverified.",
+        "projectFingerprint": "bc78c468c93ffe1efa62ae0a7cc06512e1190ebd3b824738069efef461b9b2e8"
+      }
+    },
+    {
+      "name": "Exported refit",
+      "detail": {
+        "output": "\\\\?\\C:\\Users\\patri\\AppData\\Local\\Temp\\spark-two-bsp-d1203\\desktop-8SJrgG\\data\\Mods\\Spark-bbbb4865-49d3-4463-926c-18d598e56b9d\\timberland.map",
+        "sha256": "dfcb0e3522a8abe294ab26f24c94638da5278e66d09605ad64c36a83df56d432"
+      }
+    }
+  ],
+  "after": [
+    "69d539409004bde866e3fb510d43fa9e155fb8dd0525fe6e2ffe1efe3664e0ea",
+    "ac8580a914f96249fa10fd95ee10065a4513fd6147f1d1e2d768adae59407b4a"
+  ]
+}

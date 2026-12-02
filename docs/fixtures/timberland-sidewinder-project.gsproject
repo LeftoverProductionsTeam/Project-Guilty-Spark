@@ -1,0 +1,9144 @@
+{
+  "automaticBackupRetention": 0,
+  "bspAssembly": {
+    "schemaVersion": 1,
+    "donorProjectId": "384eeedb-9659-417a-bb0a-1a2bde0fd373",
+    "donorTitle": "sidewinder",
+    "donorSource": {
+      "originalPath": "\\\\?\\D:\\Project Guilty Spark\\Runtimes\\Halo Custom Edition\\maps\\sidewinder.map",
+      "preservedPath": "\\\\?\\D:\\Project Guilty Spark\\Runtimes\\Halo Custom Edition\\maps\\sidewinder.map",
+      "sha256": "ac8580a914f96249fa10fd95ee10065a4513fd6147f1d1e2d768adae59407b4a",
+      "cacheVersion": 609,
+      "engine": "Halo Custom Edition",
+      "scenarioPath": "levels\\test\\sidewinder\\sidewinder",
+      "archive": null,
+      "resourceDirectory": "\\\\?\\D:\\Project Guilty Spark\\Runtimes\\Halo Custom Edition\\maps",
+      "resourceSha256": {
+        "bitmaps.map": "317658e0ebd4aa189bac68e994fe0b515928f44d17b62ba676d8850aa329dd3d",
+        "loc.map": "1321e17b5a86be84b1930b6eb2e7fdfe9285275d5d54cbe3d4a3635e2bf04041",
+        "sounds.map": "81658a8d9b127b2771558a35e664ec3f1a2b370f271fe957426d945001ceb5d2"
+      }
+    },
+    "donorTagsDirectory": "C:\\Users\\patri\\AppData\\Local\\Temp\\GuiltySpark-Atlas-Seam-fe3567ffb82e495a9249fccfcb405855\\source-inputs\\tag-exchanges\\d3ebb2af-50b4-4e40-b055-3c850e709af5\\tags",
+    "donorBspIndex": 0,
+    "translation": [
+      114.25503386921454,
+      9.3280029296875,
+      -17.233085022040342
+    ],
+    "yawDegrees": 0.0,
+    "tunnelPoints": [
+      [
+        38.811767578125,
+        36.5,
+        -21.075042829581236
+      ],
+      [
+        87.4,
+        36.5,
+        -21.075042829581236
+      ]
+    ],
+    "tunnelWidth": 6.5,
+    "tunnelHeight": 4.0,
+    "tunnelShaderPath": "levels\\test\\timberland\\shaders\\timberland_metal_plate_floor",
+    "openRoad": true,
+    "terrainSeam": {
+      "shoulderWidth": 7.75,
+      "bankHeight": 0.0,
+      "baseShaderPath": "levels\\test\\timberland\\shaders\\timberland_ground",
+      "donorShaderPath": "levels\\test\\sidewinder\\shaders\\sidewinder ground",
+      "bearingDegrees": 0.0,
+      "gradeRoad": true
+    }
+  },
+  "schemaVersion": 1,
+  "id": "4bab6ec1-224d-44e3-9d08-f4a88284ecf0",
+  "title": "timberland",
+  "createdAt": "2026-12-02T19:13:02.287458400+00:00",
+  "modifiedAt": "2026-12-02T19:29:44.401780500+00:00",
+  "source": {
+    "originalPath": "\\\\?\\D:\\Project Guilty Spark\\Runtimes\\Halo Custom Edition\\maps\\timberland.map",
+    "preservedPath": "\\\\?\\D:\\Project Guilty Spark\\Runtimes\\Halo Custom Edition\\maps\\timberland.map",
+    "sha256": "69d539409004bde866e3fb510d43fa9e155fb8dd0525fe6e2ffe1efe3664e0ea",
+    "cacheVersion": 609,
+    "engine": "Halo Custom Edition",
+    "scenarioPath": "levels\\test\\timberland\\timberland",
+    "archive": null,
+    "resourceDirectory": "\\\\?\\D:\\Project Guilty Spark\\Runtimes\\Halo Custom Edition\\maps",
+    "resourceSha256": {
+      "bitmaps.map": "317658e0ebd4aa189bac68e994fe0b515928f44d17b62ba676d8850aa329dd3d",
+      "loc.map": "1321e17b5a86be84b1930b6eb2e7fdfe9285275d5d54cbe3d4a3635e2bf04041",
+      "sounds.map": "81658a8d9b127b2771558a35e664ec3f1a2b370f271fe957426d945001ceb5d2"
+    },
+    "audioResources": {
+      "kind": "classic",
+      "directory": "\\\\?\\D:\\Project Guilty Spark\\Runtimes\\Halo Custom Edition\\maps",
+      "sha256": {
+        "sounds.map": "81658a8d9b127b2771558a35e664ec3f1a2b370f271fe957426d945001ceb5d2"
+      }
+    }
+  },
+  "provenance": {
+    "creator": "",
+    "community": "",
+    "releaseYear": null,
+    "description": "",
+    "sourceUrl": "",
+    "permissions": ""
+  },
+  "scene": [
+    {
+      "id": "Scenery-0",
+      "name": "simple_beacon_blue · 1",
+      "kind": "Scenery",
+      "tagId": 3785228330,
+      "position": [
+        -18.195,
+        53.65,
+        -9.55
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9428420,
+      "rotationOffset": 9428432,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-1",
+      "name": "mp_beacon_blue · 2",
+      "kind": "Scenery",
+      "tagId": 3786670144,
+      "position": [
+        -13.409649,
+        49.488987,
+        -17.716888
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9428492,
+      "rotationOffset": 9428504,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-2",
+      "name": "mp_beacon_blue · 3",
+      "kind": "Scenery",
+      "tagId": 3786670144,
+      "position": [
+        -13.407128,
+        51.233967,
+        -17.716475
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9428564,
+      "rotationOffset": 9428576,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-3",
+      "name": "mp_beacon_blue · 4",
+      "kind": "Scenery",
+      "tagId": 3786670144,
+      "position": [
+        -19.310093,
+        51.240944,
+        -17.724205
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9428636,
+      "rotationOffset": 9428648,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-4",
+      "name": "mp_beacon_blue · 5",
+      "kind": "Scenery",
+      "tagId": 3786670144,
+      "position": [
+        -19.30894,
+        49.535152,
+        -17.724335
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9428708,
+      "rotationOffset": 9428720,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-5",
+      "name": "mp_beacon_red · 6",
+      "kind": "Scenery",
+      "tagId": 3786080311,
+      "position": [
+        14.342815,
+        -49.508625,
+        -17.713566
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9428780,
+      "rotationOffset": 9428792,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-6",
+      "name": "mp_beacon_red · 7",
+      "kind": "Scenery",
+      "tagId": 3786080311,
+      "position": [
+        14.353205,
+        -51.201996,
+        -17.708593
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9428852,
+      "rotationOffset": 9428864,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-7",
+      "name": "mp_beacon_red · 8",
+      "kind": "Scenery",
+      "tagId": 3786080311,
+      "position": [
+        20.246445,
+        -49.527657,
+        -17.723236
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9428924,
+      "rotationOffset": 9428936,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-8",
+      "name": "mp_beacon_red · 9",
+      "kind": "Scenery",
+      "tagId": 3786080311,
+      "position": [
+        20.24411,
+        -51.257805,
+        -17.723253
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9428996,
+      "rotationOffset": 9429008,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-9",
+      "name": "simple_beacon_red · 10",
+      "kind": "Scenery",
+      "tagId": 3785687089,
+      "position": [
+        15.7328,
+        -53.5232,
+        -10.428
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9429068,
+      "rotationOffset": 9429080,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-10",
+      "name": "simple_beacon_red · 11",
+      "kind": "Scenery",
+      "tagId": 3785687089,
+      "position": [
+        15.62,
+        -53.42,
+        -9.45
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9429140,
+      "rotationOffset": 9429152,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-11",
+      "name": "mp_boulder_granite_large_01 · 12",
+      "kind": "Scenery",
+      "tagId": 3789357161,
+      "position": [
+        -41.356266,
+        37.00266,
+        -18.505503
+      ],
+      "rotation": [
+        -0.55147314,
+        -0.4122323,
+        0.08124628
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9429212,
+      "rotationOffset": 9429224,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-12",
+      "name": "mp_tree_pine_tall · 13",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        -24.10283,
+        -3.030313,
+        -19.514696
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9429284,
+      "rotationOffset": 9429296,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-13",
+      "name": "mp_tree_pine_tall · 14",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        -20.833447,
+        1.9193026,
+        -20.025099
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9429356,
+      "rotationOffset": 9429368,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-14",
+      "name": "mp_boulder_granite_large_01 · 15",
+      "kind": "Scenery",
+      "tagId": 3789357161,
+      "position": [
+        -23.566471,
+        0.27844942,
+        -19.185093
+      ],
+      "rotation": [
+        0.0,
+        -0.1730212,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9429428,
+      "rotationOffset": 9429440,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-15",
+      "name": "mp_tree_pine_tall · 16",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        -25.023153,
+        4.7032413,
+        -19.285152
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9429500,
+      "rotationOffset": 9429512,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-16",
+      "name": "mp_boulder_granite_large_02 · 17",
+      "kind": "Scenery",
+      "tagId": 3789553772,
+      "position": [
+        -22.237097,
+        4.386194,
+        -19.952913
+      ],
+      "rotation": [
+        -2.345897e-8,
+        -0.21761122,
+        -0.133114
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9429572,
+      "rotationOffset": 9429584,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-17",
+      "name": "mp_boulder_granite_medium · 18",
+      "kind": "Scenery",
+      "tagId": 3784114201,
+      "position": [
+        -19.034431,
+        0.9492143,
+        -20.499493
+      ],
+      "rotation": [
+        0.0,
+        -0.20526831,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9429644,
+      "rotationOffset": 9429656,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-18",
+      "name": "mp_boulder_granite_large_02 · 19",
+      "kind": "Scenery",
+      "tagId": 3789553772,
+      "position": [
+        -20.908697,
+        -1.4755691,
+        -20.13142
+      ],
+      "rotation": [
+        -0.9834382,
+        -0.1101649,
+        0.16366668
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9429716,
+      "rotationOffset": 9429728,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-19",
+      "name": "mp_tree_pine_tall · 20",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        33.0,
+        43.0,
+        -19.58
+      ],
+      "rotation": [
+        1.4221885,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9429788,
+      "rotationOffset": 9429800,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-20",
+      "name": "mp_boulder_granite_large_02 · 21",
+      "kind": "Scenery",
+      "tagId": 3789553772,
+      "position": [
+        35.0,
+        41.5,
+        -20.65
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9429860,
+      "rotationOffset": 9429872,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-21",
+      "name": "mp_tree_pine_tall · 22",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        25.438677,
+        -4.5298624,
+        -19.41822
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9429932,
+      "rotationOffset": 9429944,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-22",
+      "name": "mp_tree_pine_tall · 23",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        25.16616,
+        2.1975963,
+        -19.373842
+      ],
+      "rotation": [
+        -0.29374424,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9430004,
+      "rotationOffset": 9430016,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-23",
+      "name": "mp_tree_pine_tall · 24",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        21.469099,
+        -1.9056886,
+        -20.110973
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9430076,
+      "rotationOffset": 9430088,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-24",
+      "name": "mp_boulder_granite_large_01 · 25",
+      "kind": "Scenery",
+      "tagId": 3789357161,
+      "position": [
+        21.698954,
+        -4.335716,
+        -20.379072
+      ],
+      "rotation": [
+        0.015822237,
+        0.19304751,
+        0.099885575
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9430148,
+      "rotationOffset": 9430160,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-25",
+      "name": "mp_boulder_granite_large_03 · 26",
+      "kind": "Scenery",
+      "tagId": 3789750383,
+      "position": [
+        25.572067,
+        0.055829376,
+        -18.991768
+      ],
+      "rotation": [
+        -2.5299113,
+        0.1481455,
+        -0.20740871
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9430220,
+      "rotationOffset": 9430232,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-26",
+      "name": "mp_boulder_granite_large_00 · 27",
+      "kind": "Scenery",
+      "tagId": 3789160550,
+      "position": [
+        22.221458,
+        1.5806258,
+        -20.0474
+      ],
+      "rotation": [
+        0.0,
+        0.26657304,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9430292,
+      "rotationOffset": 9430304,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-27",
+      "name": "mp_boulder_granite_medium · 28",
+      "kind": "Scenery",
+      "tagId": 3784114201,
+      "position": [
+        23.838232,
+        -1.7080318,
+        -19.416573
+      ],
+      "rotation": [
+        1.5660536,
+        0.19490947,
+        -0.0009185782
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9430364,
+      "rotationOffset": 9430376,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-28",
+      "name": "mp_tree_pine_tall · 29",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        19.733236,
+        28.340298,
+        -15.819351
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9430436,
+      "rotationOffset": 9430448,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-29",
+      "name": "mp_tree_pine_tall · 30",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        15.292014,
+        28.567186,
+        -16.212744
+      ],
+      "rotation": [
+        -1.3446839,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9430508,
+      "rotationOffset": 9430520,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-30",
+      "name": "mp_boulder_granite_medium · 31",
+      "kind": "Scenery",
+      "tagId": 3784114201,
+      "position": [
+        18.221228,
+        26.761175,
+        -15.904263
+      ],
+      "rotation": [
+        0.36244786,
+        -0.043843027,
+        0.11507192
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9430580,
+      "rotationOffset": 9430592,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-31",
+      "name": "mp_boulder_granite_large_00 · 32",
+      "kind": "Scenery",
+      "tagId": 3789160550,
+      "position": [
+        17.641594,
+        29.069107,
+        -15.956759
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9430652,
+      "rotationOffset": 9430664,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-32",
+      "name": "mp_boulder_granite_large_03 · 33",
+      "kind": "Scenery",
+      "tagId": 3789750383,
+      "position": [
+        18.66265,
+        20.214428,
+        -16.107428
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.14752728
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9430724,
+      "rotationOffset": 9430736,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-33",
+      "name": "mp_boulder_granite_large_03 · 34",
+      "kind": "Scenery",
+      "tagId": 3789750383,
+      "position": [
+        11.55444,
+        24.293552,
+        -16.56625
+      ],
+      "rotation": [
+        -0.40301922,
+        0.36456087,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9430796,
+      "rotationOffset": 9430808,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-34",
+      "name": "mp_boulder_granite_large_00 · 35",
+      "kind": "Scenery",
+      "tagId": 3789160550,
+      "position": [
+        15.25725,
+        20.578157,
+        -16.204304
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.17684212
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9430868,
+      "rotationOffset": 9430880,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-35",
+      "name": "mp_tree_pine_tall · 36",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        5.9477706,
+        19.49585,
+        -21.188318
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9430940,
+      "rotationOffset": 9430952,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-36",
+      "name": "mp_tree_pine_tall · 37",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        13.043033,
+        21.75591,
+        -16.406734
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9431012,
+      "rotationOffset": 9431024,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-37",
+      "name": "mp_tree_pine_tall · 38",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        21.534422,
+        20.576895,
+        -15.818011
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9431084,
+      "rotationOffset": 9431096,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-38",
+      "name": "mp_tree_pine_tall · 39",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        -5.5677223,
+        45.410686,
+        -16.619541
+      ],
+      "rotation": [
+        -1.7645814,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9431156,
+      "rotationOffset": 9431168,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-39",
+      "name": "mp_tree_pine_tall · 40",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        -20.591911,
+        40.67691,
+        -17.291258
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9431228,
+      "rotationOffset": 9431240,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-40",
+      "name": "mp_tree_pine_tall · 41",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        -10.329791,
+        42.91911,
+        -17.914188
+      ],
+      "rotation": [
+        -0.46360442,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9431300,
+      "rotationOffset": 9431312,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-41",
+      "name": "mp_tree_pine_tall · 42",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        -11.643939,
+        32.06878,
+        -15.278674
+      ],
+      "rotation": [
+        -0.5601991,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9431372,
+      "rotationOffset": 9431384,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-42",
+      "name": "mp_tree_pine_tall · 43",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        -28.383102,
+        38.01587,
+        -15.057465
+      ],
+      "rotation": [
+        -1.19639,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9431444,
+      "rotationOffset": 9431456,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-43",
+      "name": "mp_boulder_granite_large_01 · 44",
+      "kind": "Scenery",
+      "tagId": 3789357161,
+      "position": [
+        -29.908396,
+        42.437904,
+        -15.780552
+      ],
+      "rotation": [
+        0.013235261,
+        -0.06344771,
+        -0.20579787
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9431516,
+      "rotationOffset": 9431528,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-44",
+      "name": "mp_boulder_granite_large_03 · 45",
+      "kind": "Scenery",
+      "tagId": 3789750383,
+      "position": [
+        -7.0348573,
+        32.473194,
+        -15.016163
+      ],
+      "rotation": [
+        -2.2934964,
+        0.16228755,
+        -0.009867568
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9431588,
+      "rotationOffset": 9431600,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-45",
+      "name": "mp_boulder_granite_large_01 · 46",
+      "kind": "Scenery",
+      "tagId": 3789357161,
+      "position": [
+        -26.073574,
+        36.514305,
+        -15.108525
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9431660,
+      "rotationOffset": 9431672,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-46",
+      "name": "mp_boulder_granite_large_04 · 47",
+      "kind": "Scenery",
+      "tagId": 3789946994,
+      "position": [
+        -19.334593,
+        33.026688,
+        -15.2750845
+      ],
+      "rotation": [
+        0.53354585,
+        -0.021534603,
+        -0.012718604
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9431732,
+      "rotationOffset": 9431744,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-47",
+      "name": "mp_boulder_granite_large_04 · 48",
+      "kind": "Scenery",
+      "tagId": 3789946994,
+      "position": [
+        -20.461613,
+        24.95236,
+        -20.868649
+      ],
+      "rotation": [
+        -1.0840276,
+        0.04259532,
+        0.02253272
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9431804,
+      "rotationOffset": 9431816,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-48",
+      "name": "mp_tree_pine_tall · 49",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        -13.952533,
+        17.837317,
+        -20.970552
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9431876,
+      "rotationOffset": 9431888,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-49",
+      "name": "mp_boulder_granite_large_04 · 50",
+      "kind": "Scenery",
+      "tagId": 3789946994,
+      "position": [
+        -3.9540932,
+        12.610558,
+        -21.124113
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9431948,
+      "rotationOffset": 9431960,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-50",
+      "name": "mp_boulder_granite_large_01 · 51",
+      "kind": "Scenery",
+      "tagId": 3789357161,
+      "position": [
+        -11.507149,
+        10.602196,
+        -20.87189
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9432020,
+      "rotationOffset": 9432032,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-51",
+      "name": "mp_boulder_granite_large_02 · 52",
+      "kind": "Scenery",
+      "tagId": 3789553772,
+      "position": [
+        6.951709,
+        16.796513,
+        -20.997236
+      ],
+      "rotation": [
+        0.0,
+        0.02850446,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9432092,
+      "rotationOffset": 9432104,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-52",
+      "name": "mp_boulder_granite_large_02 · 53",
+      "kind": "Scenery",
+      "tagId": 3789553772,
+      "position": [
+        -7.337959,
+        19.367277,
+        -20.706629
+      ],
+      "rotation": [
+        0.39148074,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9432164,
+      "rotationOffset": 9432176,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-53",
+      "name": "mp_tree_pine_tall · 54",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        -7.291329,
+        11.466656,
+        -21.060377
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9432236,
+      "rotationOffset": 9432248,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-54",
+      "name": "mp_boulder_granite_medium · 55",
+      "kind": "Scenery",
+      "tagId": 3784114201,
+      "position": [
+        24.548016,
+        33.181232,
+        -19.30019
+      ],
+      "rotation": [
+        -0.9209442,
+        -0.085452646,
+        -0.06477181
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9432308,
+      "rotationOffset": 9432320,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-55",
+      "name": "mp_boulder_granite_large_03 · 56",
+      "kind": "Scenery",
+      "tagId": 3789750383,
+      "position": [
+        14.533848,
+        35.316547,
+        -18.398993
+      ],
+      "rotation": [
+        0.4636152,
+        0.09964856,
+        -0.16368932
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9432380,
+      "rotationOffset": 9432392,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-56",
+      "name": "mp_boulder_granite_medium · 57",
+      "kind": "Scenery",
+      "tagId": 3784114201,
+      "position": [
+        5.3538346,
+        37.8078,
+        -19.2992
+      ],
+      "rotation": [
+        -0.021218242,
+        -0.21656953,
+        0.098440014
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9432452,
+      "rotationOffset": 9432464,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-57",
+      "name": "mp_tree_pine_tall · 58",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        -25.333502,
+        17.629196,
+        -18.713604
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9432524,
+      "rotationOffset": 9432536,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-58",
+      "name": "mp_tree_pine_tall · 59",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        -34.4472,
+        23.86353,
+        -17.591343
+      ],
+      "rotation": [
+        -2.0689712,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9432596,
+      "rotationOffset": 9432608,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-59",
+      "name": "mp_boulder_granite_medium · 60",
+      "kind": "Scenery",
+      "tagId": 3784114201,
+      "position": [
+        -23.543186,
+        15.983751,
+        -18.87733
+      ],
+      "rotation": [
+        -2.0219352,
+        -0.12857316,
+        0.062037405
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9432668,
+      "rotationOffset": 9432680,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-60",
+      "name": "mp_tree_pine_tall · 61",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        -11.397138,
+        -4.891668,
+        -18.754925
+      ],
+      "rotation": [
+        -0.31562042,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9432740,
+      "rotationOffset": 9432752,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-61",
+      "name": "mp_tree_pine_tall · 62",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        -8.922351,
+        0.103305146,
+        -18.694708
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9432812,
+      "rotationOffset": 9432824,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-62",
+      "name": "mp_boulder_granite_large_03 · 63",
+      "kind": "Scenery",
+      "tagId": 3789750383,
+      "position": [
+        -8.493734,
+        -3.4409602,
+        -18.694708
+      ],
+      "rotation": [
+        -1.2729943,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9432884,
+      "rotationOffset": 9432896,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-63",
+      "name": "mp_tree_pine_tall · 64",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        12.012563,
+        4.941273,
+        -19.165207
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9432956,
+      "rotationOffset": 9432968,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-64",
+      "name": "mp_tree_pine_tall · 65",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        9.753386,
+        -1.7916554,
+        -19.127853
+      ],
+      "rotation": [
+        -1.1943785,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9433028,
+      "rotationOffset": 9433040,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-65",
+      "name": "mp_boulder_granite_large_04 · 66",
+      "kind": "Scenery",
+      "tagId": 3789946994,
+      "position": [
+        9.932267,
+        2.6873405,
+        -19.127853
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9433100,
+      "rotationOffset": 9433112,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-66",
+      "name": "mp_tree_pine_tall · 67",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        26.098642,
+        -17.767214,
+        -18.703482
+      ],
+      "rotation": [
+        1.3271544,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9433172,
+      "rotationOffset": 9433184,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-67",
+      "name": "mp_tree_pine_tall · 68",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        34.903423,
+        -23.206823,
+        -17.726156
+      ],
+      "rotation": [
+        1.0001968,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9433244,
+      "rotationOffset": 9433256,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-68",
+      "name": "mp_tree_pine_tall · 69",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        11.068645,
+        -10.725313,
+        -21.279589
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9433316,
+      "rotationOffset": 9433328,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-69",
+      "name": "mp_tree_pine_tall · 70",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        -3.9847355,
+        -19.114794,
+        -20.924665
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9433388,
+      "rotationOffset": 9433400,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-70",
+      "name": "mp_boulder_granite_large_01 · 71",
+      "kind": "Scenery",
+      "tagId": 3789357161,
+      "position": [
+        -5.787249,
+        -16.549372,
+        -20.793758
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9433460,
+      "rotationOffset": 9433472,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-71",
+      "name": "mp_tree_pine_tall · 72",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        11.114529,
+        -19.11379,
+        -20.74438
+      ],
+      "rotation": [
+        0.74624294,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9433532,
+      "rotationOffset": 9433544,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-72",
+      "name": "mp_boulder_granite_large_02 · 73",
+      "kind": "Scenery",
+      "tagId": 3789553772,
+      "position": [
+        8.476944,
+        -20.734064,
+        -20.988474
+      ],
+      "rotation": [
+        0.0,
+        0.18403345,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9433604,
+      "rotationOffset": 9433616,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-73",
+      "name": "mp_boulder_granite_large_04 · 74",
+      "kind": "Scenery",
+      "tagId": 3789946994,
+      "position": [
+        13.927262,
+        -17.768015,
+        -20.628784
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9433676,
+      "rotationOffset": 9433688,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-74",
+      "name": "mp_boulder_granite_large_00 · 75",
+      "kind": "Scenery",
+      "tagId": 3789160550,
+      "position": [
+        -6.614534,
+        -37.021175,
+        -20.303595
+      ],
+      "rotation": [
+        0.7925811,
+        0.011271517,
+        -0.07006245
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9433748,
+      "rotationOffset": 9433760,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-75",
+      "name": "mp_boulder_granite_medium · 76",
+      "kind": "Scenery",
+      "tagId": 3784114201,
+      "position": [
+        24.525019,
+        -16.681702,
+        -18.870743
+      ],
+      "rotation": [
+        -2.2175932,
+        0.09927018,
+        -0.07470295
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9433820,
+      "rotationOffset": 9433832,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-76",
+      "name": "mp_boulder_granite_large_02 · 77",
+      "kind": "Scenery",
+      "tagId": 3789553772,
+      "position": [
+        30.196434,
+        -41.40396,
+        -15.601187
+      ],
+      "rotation": [
+        0.004653216,
+        0.10251575,
+        0.04543889
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9433892,
+      "rotationOffset": 9433904,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-77",
+      "name": "mp_tree_pine_tall · 78",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        -33.65583,
+        -35.95243,
+        -21.292473
+      ],
+      "rotation": [
+        -0.77418,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9433964,
+      "rotationOffset": 9433976,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-78",
+      "name": "mp_tree_pine_tall · 79",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        -20.121002,
+        -28.162453,
+        -15.930566
+      ],
+      "rotation": [
+        0.30055934,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9434036,
+      "rotationOffset": 9434048,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-79",
+      "name": "mp_tree_pine_tall · 80",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        -14.824103,
+        -28.788862,
+        -16.159893
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9434108,
+      "rotationOffset": 9434120,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-80",
+      "name": "boulder_granite_small · 81",
+      "kind": "Scenery",
+      "tagId": 3784376349,
+      "position": [
+        -16.06387,
+        -26.696299,
+        -16.03403
+      ],
+      "rotation": [
+        0.004535651,
+        -0.09605287,
+        -0.047258057
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9434180,
+      "rotationOffset": 9434192,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-81",
+      "name": "mp_boulder_granite_large_03 · 82",
+      "kind": "Scenery",
+      "tagId": 3789750383,
+      "position": [
+        -18.34438,
+        -27.397024,
+        -15.820518
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        -0.10667515
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9434252,
+      "rotationOffset": 9434264,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-82",
+      "name": "mp_boulder_granite_large_00 · 83",
+      "kind": "Scenery",
+      "tagId": 3789160550,
+      "position": [
+        -16.87375,
+        -29.543747,
+        -15.934048
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9434324,
+      "rotationOffset": 9434336,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-83",
+      "name": "mp_tree_pine_tall · 84",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        -12.538786,
+        -22.411886,
+        -16.225054
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9434396,
+      "rotationOffset": 9434408,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-84",
+      "name": "mp_tree_pine_tall · 85",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        -20.515196,
+        -20.436241,
+        -15.871952
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9434468,
+      "rotationOffset": 9434480,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-85",
+      "name": "mp_boulder_granite_large_03 · 86",
+      "kind": "Scenery",
+      "tagId": 3789750383,
+      "position": [
+        -15.051514,
+        -21.031845,
+        -16.010279
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        -0.056410026
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9434540,
+      "rotationOffset": 9434552,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-86",
+      "name": "mp_boulder_granite_large_01 · 87",
+      "kind": "Scenery",
+      "tagId": 3789357161,
+      "position": [
+        -17.95697,
+        -20.410074,
+        -16.08144
+      ],
+      "rotation": [
+        -2.6168242,
+        0.01629726,
+        -0.15854229
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9434612,
+      "rotationOffset": 9434624,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-87",
+      "name": "mp_boulder_granite_large_01 · 88",
+      "kind": "Scenery",
+      "tagId": 3789357161,
+      "position": [
+        -10.291452,
+        -25.107891,
+        -16.58127
+      ],
+      "rotation": [
+        -1.0899967,
+        -0.35150596,
+        -0.062809415
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9434684,
+      "rotationOffset": 9434696,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-88",
+      "name": "mp_boulder_granite_large_04 · 89",
+      "kind": "Scenery",
+      "tagId": 3789946994,
+      "position": [
+        -24.193016,
+        -32.05156,
+        -19.343765
+      ],
+      "rotation": [
+        -0.9338312,
+        0.16492638,
+        0.015546888
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9434756,
+      "rotationOffset": 9434768,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-89",
+      "name": "mp_boulder_granite_large_03 · 90",
+      "kind": "Scenery",
+      "tagId": 3789750383,
+      "position": [
+        -30.84163,
+        -37.373993,
+        -20.993303
+      ],
+      "rotation": [
+        0.0,
+        0.109085634,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9434828,
+      "rotationOffset": 9434840,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-90",
+      "name": "mp_boulder_granite_large_02 · 91",
+      "kind": "Scenery",
+      "tagId": 3789553772,
+      "position": [
+        -13.298581,
+        -35.218407,
+        -18.664896
+      ],
+      "rotation": [
+        -0.015239988,
+        -0.24056067,
+        0.24329136
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9434900,
+      "rotationOffset": 9434912,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-91",
+      "name": "mp_boulder_granite_large_00 · 92",
+      "kind": "Scenery",
+      "tagId": 3789160550,
+      "position": [
+        -1.937403,
+        -37.374943,
+        -18.636114
+      ],
+      "rotation": [
+        3.0740516,
+        0.47894982,
+        -0.11531523
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9434972,
+      "rotationOffset": 9434984,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-92",
+      "name": "mp_boulder_granite_large_00 · 93",
+      "kind": "Scenery",
+      "tagId": 3789160550,
+      "position": [
+        -10.355837,
+        36.74911,
+        -16.745628
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        -0.2590434
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9435044,
+      "rotationOffset": 9435056,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-93",
+      "name": "mp_boulder_granite_large_03 · 94",
+      "kind": "Scenery",
+      "tagId": 3789750383,
+      "position": [
+        -16.263615,
+        41.381176,
+        -18.120712
+      ],
+      "rotation": [
+        -2.4163358,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9435116,
+      "rotationOffset": 9435128,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-94",
+      "name": "boulder_granite_small · 95",
+      "kind": "Scenery",
+      "tagId": 3784376349,
+      "position": [
+        -22.346819,
+        47.789196,
+        -17.459616
+      ],
+      "rotation": [
+        1.1083058,
+        -0.067767255,
+        0.06664048
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9435188,
+      "rotationOffset": 9435200,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-95",
+      "name": "boulder_granite_small · 96",
+      "kind": "Scenery",
+      "tagId": 3784376349,
+      "position": [
+        -11.286632,
+        47.535213,
+        -17.5123
+      ],
+      "rotation": [
+        -2.8572106,
+        0.10466856,
+        0.07527251
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9435260,
+      "rotationOffset": 9435272,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-96",
+      "name": "mp_boulder_granite_large_00 · 97",
+      "kind": "Scenery",
+      "tagId": 3789160550,
+      "position": [
+        -19.112648,
+        46.269566,
+        -17.926924
+      ],
+      "rotation": [
+        -1.2089045,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9435332,
+      "rotationOffset": 9435344,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-97",
+      "name": "mp_boulder_granite_medium · 98",
+      "kind": "Scenery",
+      "tagId": 3784114201,
+      "position": [
+        12.051732,
+        41.204334,
+        -19.098806
+      ],
+      "rotation": [
+        0.0037903762,
+        0.07472328,
+        0.39353058
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9435404,
+      "rotationOffset": 9435416,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-98",
+      "name": "mp_tree_pine_tall · 99",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        6.2584276,
+        42.25205,
+        -18.891874
+      ],
+      "rotation": [
+        1.5338411,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9435476,
+      "rotationOffset": 9435488,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-99",
+      "name": "mp_boulder_granite_medium · 100",
+      "kind": "Scenery",
+      "tagId": 3784114201,
+      "position": [
+        22.655537,
+        -47.189766,
+        -17.524385
+      ],
+      "rotation": [
+        0.0,
+        0.068879955,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9435548,
+      "rotationOffset": 9435560,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-100",
+      "name": "boulder_granite_small · 101",
+      "kind": "Scenery",
+      "tagId": 3784376349,
+      "position": [
+        11.804572,
+        -46.80506,
+        -17.547163
+      ],
+      "rotation": [
+        0.011159275,
+        -0.09601523,
+        -0.11588601
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9435620,
+      "rotationOffset": 9435632,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-101",
+      "name": "mp_boulder_granite_large_04 · 102",
+      "kind": "Scenery",
+      "tagId": 3789946994,
+      "position": [
+        16.880331,
+        -40.87591,
+        -18.129078
+      ],
+      "rotation": [
+        0.85261816,
+        0.008532545,
+        -0.007455934
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9435692,
+      "rotationOffset": 9435704,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-102",
+      "name": "mp_tree_pine_tall · 103",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        20.991655,
+        -39.6332,
+        -17.257162
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9435764,
+      "rotationOffset": 9435776,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-103",
+      "name": "mp_tree_pine_tall · 104",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        6.476837,
+        -45.345318,
+        -16.662266
+      ],
+      "rotation": [
+        1.369075,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9435836,
+      "rotationOffset": 9435848,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-104",
+      "name": "mp_tree_pine_tall · 105",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        10.619891,
+        -42.47275,
+        -17.903452
+      ],
+      "rotation": [
+        -0.2884507,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9435908,
+      "rotationOffset": 9435920,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-105",
+      "name": "mp_tree_pine_tall · 106",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        28.033981,
+        -36.742462,
+        -15.110124
+      ],
+      "rotation": [
+        1.4749867,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9435980,
+      "rotationOffset": 9435992,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-106",
+      "name": "mp_tree_pine_tall · 107",
+      "kind": "Scenery",
+      "tagId": 3787063366,
+      "position": [
+        9.672876,
+        -31.490543,
+        -15.07997
+      ],
+      "rotation": [
+        0.24812546,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9436052,
+      "rotationOffset": 9436064,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-107",
+      "name": "mp_boulder_granite_large_03 · 108",
+      "kind": "Scenery",
+      "tagId": 3789750383,
+      "position": [
+        6.9411583,
+        -32.952335,
+        -14.887307
+      ],
+      "rotation": [
+        -1.717022,
+        -0.02852302,
+        -0.058294807
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9436124,
+      "rotationOffset": 9436136,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-108",
+      "name": "mp_boulder_granite_large_02 · 109",
+      "kind": "Scenery",
+      "tagId": 3789553772,
+      "position": [
+        19.634106,
+        -32.682346,
+        -15.402673
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9436196,
+      "rotationOffset": 9436208,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-109",
+      "name": "mp_boulder_granite_large_00 · 110",
+      "kind": "Scenery",
+      "tagId": 3789160550,
+      "position": [
+        25.36928,
+        -35.439423,
+        -15.200443
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9436268,
+      "rotationOffset": 9436280,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-110",
+      "name": "mp_boulder_granite_large_04 · 111",
+      "kind": "Scenery",
+      "tagId": 3789946994,
+      "position": [
+        7.5570807,
+        -10.922386,
+        -21.445759
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9436340,
+      "rotationOffset": 9436352,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-111",
+      "name": "mp_boulder_granite_large_00 · 112",
+      "kind": "Scenery",
+      "tagId": 3789160550,
+      "position": [
+        -1.9630013,
+        -11.456852,
+        -20.826143
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9436412,
+      "rotationOffset": 9436424,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-112",
+      "name": "mp_boulder_granite_large_04 · 113",
+      "kind": "Scenery",
+      "tagId": 3789946994,
+      "position": [
+        32.653507,
+        -10.6015415,
+        -19.789566
+      ],
+      "rotation": [
+        0.077695884,
+        0.1962424,
+        0.37988055
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9436484,
+      "rotationOffset": 9436496,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-113",
+      "name": "mp_boulder_granite_large_04 · 114",
+      "kind": "Scenery",
+      "tagId": 3789946994,
+      "position": [
+        19.861355,
+        -23.955141,
+        -20.7308
+      ],
+      "rotation": [
+        0.95488375,
+        -0.043562908,
+        -0.06145378
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9436556,
+      "rotationOffset": 9436568,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-114",
+      "name": "mp_boulder_granite_large_04 · 115",
+      "kind": "Scenery",
+      "tagId": 3789946994,
+      "position": [
+        -31.185986,
+        11.560231,
+        -20.05211
+      ],
+      "rotation": [
+        1.4465333e-9,
+        -0.16648856,
+        -0.029983973
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9436628,
+      "rotationOffset": 9436640,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-115",
+      "name": "mp_boulder_granite_large_02 · 116",
+      "kind": "Scenery",
+      "tagId": 3789553772,
+      "position": [
+        -31.526924,
+        16.786385,
+        -20.756622
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9436700,
+      "rotationOffset": 9436712,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-116",
+      "name": "mp_boulder_moss_large · 117",
+      "kind": "Scenery",
+      "tagId": 3784638497,
+      "position": [
+        -1.9078835,
+        2.7426436,
+        -21.67174
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9436772,
+      "rotationOffset": 9436784,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-117",
+      "name": "mp_boulder_moss_large · 118",
+      "kind": "Scenery",
+      "tagId": 3784638497,
+      "position": [
+        2.8058875,
+        -20.662985,
+        -22.021769
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9436844,
+      "rotationOffset": 9436856,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-118",
+      "name": "mp_boulder_moss_small · 119",
+      "kind": "Scenery",
+      "tagId": 3785097256,
+      "position": [
+        0.5348221,
+        -19.955502,
+        -22.010035
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9436916,
+      "rotationOffset": 9436928,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-119",
+      "name": "mp_boulder_moss_small · 120",
+      "kind": "Scenery",
+      "tagId": 3785097256,
+      "position": [
+        -3.1101458,
+        -31.929949,
+        -21.906511
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9436988,
+      "rotationOffset": 9437000,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-120",
+      "name": "mp_boulder_moss_small · 121",
+      "kind": "Scenery",
+      "tagId": 3785097256,
+      "position": [
+        1.3083038,
+        21.163303,
+        -21.813997
+      ],
+      "rotation": [
+        -0.8145773,
+        -0.036399405,
+        -0.034313835
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9437060,
+      "rotationOffset": 9437072,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-121",
+      "name": "mp_boulder_granite_large_02 · 122",
+      "kind": "Scenery",
+      "tagId": 3789553772,
+      "position": [
+        10.208547,
+        10.259498,
+        -20.567677
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9437132,
+      "rotationOffset": 9437144,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-122",
+      "name": "mp_boulder_moss_small · 123",
+      "kind": "Scenery",
+      "tagId": 3785097256,
+      "position": [
+        1.750097,
+        -1.8199811,
+        -21.425222
+      ],
+      "rotation": [
+        -6.603828e-9,
+        -0.034388922,
+        0.24277174
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9437204,
+      "rotationOffset": 9437216,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-123",
+      "name": "mp_boulder_moss_small · 124",
+      "kind": "Scenery",
+      "tagId": 3785097256,
+      "position": [
+        0.45601344,
+        -0.4553987,
+        -21.156948
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        -0.062348597
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9437276,
+      "rotationOffset": 9437288,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-124",
+      "name": "mp_boulder_moss_small · 125",
+      "kind": "Scenery",
+      "tagId": 3785097256,
+      "position": [
+        3.093038,
+        19.726543,
+        -21.968275
+      ],
+      "rotation": [
+        0.0,
+        0.069605224,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9437348,
+      "rotationOffset": 9437360,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-125",
+      "name": "mp_boulder_moss_small · 126",
+      "kind": "Scenery",
+      "tagId": 3785097256,
+      "position": [
+        3.363564,
+        -4.6183085,
+        -21.85859
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9437420,
+      "rotationOffset": 9437432,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-126",
+      "name": "mp_boulder_granite_large_03 · 127",
+      "kind": "Scenery",
+      "tagId": 3789750383,
+      "position": [
+        -3.2300572,
+        37.992405,
+        -15.557057
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9437492,
+      "rotationOffset": 9437504,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-127",
+      "name": "mp_boulder_granite_large_00 · 128",
+      "kind": "Scenery",
+      "tagId": 3789160550,
+      "position": [
+        -25.070782,
+        -16.856674,
+        -20.826647
+      ],
+      "rotation": [
+        1.2244091,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9437564,
+      "rotationOffset": 9437576,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-128",
+      "name": "flag_base · 129",
+      "kind": "Scenery",
+      "tagId": 3787718736,
+      "position": [
+        -16.3299,
+        52.36,
+        -17.7414
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9437636,
+      "rotationOffset": 9437648,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-129",
+      "name": "flag_base · 130",
+      "kind": "Scenery",
+      "tagId": 3787718736,
+      "position": [
+        17.3221,
+        -52.365,
+        -17.7414
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9437708,
+      "rotationOffset": 9437720,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-130",
+      "name": "mp_boulder_granite_medium · 131",
+      "kind": "Scenery",
+      "tagId": 3784114201,
+      "position": [
+        -13.439797,
+        -6.363546,
+        -18.882078
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9437780,
+      "rotationOffset": 9437792,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-131",
+      "name": "mp_boulder_granite_medium · 132",
+      "kind": "Scenery",
+      "tagId": 3784114201,
+      "position": [
+        -8.916004,
+        2.6963606,
+        -18.748035
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        -0.12861747
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9437852,
+      "rotationOffset": 9437864,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-132",
+      "name": "mp_boulder_granite_medium · 133",
+      "kind": "Scenery",
+      "tagId": 3784114201,
+      "position": [
+        9.454421,
+        -4.0018954,
+        -19.393764
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.12712659
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9437924,
+      "rotationOffset": 9437936,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-133",
+      "name": "mp_boulder_granite_medium · 134",
+      "kind": "Scenery",
+      "tagId": 3784114201,
+      "position": [
+        15.636861,
+        7.1572566,
+        -19.406626
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9437996,
+      "rotationOffset": 9438008,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-134",
+      "name": "mp_boulder_granite_medium · 135",
+      "kind": "Scenery",
+      "tagId": 3784114201,
+      "position": [
+        11.382317,
+        0.2052664,
+        -19.127853
+      ],
+      "rotation": [
+        0.0,
+        -0.14748754,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9438068,
+      "rotationOffset": 9438080,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-135",
+      "name": "mp_boulder_granite_medium · 136",
+      "kind": "Scenery",
+      "tagId": 3784114201,
+      "position": [
+        -10.167857,
+        -1.3007799,
+        -18.694708
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9438140,
+      "rotationOffset": 9438152,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-136",
+      "name": "mp_boulder_moss_small · 137",
+      "kind": "Scenery",
+      "tagId": 3785097256,
+      "position": [
+        13.963547,
+        49.89167,
+        -15.38046
+      ],
+      "rotation": [
+        -1.6978655,
+        0.52410865,
+        6.884579e-8
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9438212,
+      "rotationOffset": 9438224,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-137",
+      "name": "waterfall_spray_emitter_small · 138",
+      "kind": "Scenery",
+      "tagId": 3788570717,
+      "position": [
+        13.45,
+        50.86,
+        -15.3932
+      ],
+      "rotation": [
+        -1.7948267,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9438284,
+      "rotationOffset": 9438296,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-138",
+      "name": "mp_boulder_moss_small · 139",
+      "kind": "Scenery",
+      "tagId": 3785097256,
+      "position": [
+        12.70828,
+        50.953022,
+        -15.210841
+      ],
+      "rotation": [
+        2.7346048,
+        -0.5303547,
+        0.21468426
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9438356,
+      "rotationOffset": 9438368,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-139",
+      "name": "mp_boulder_moss_small · 140",
+      "kind": "Scenery",
+      "tagId": 3785097256,
+      "position": [
+        12.527188,
+        49.750134,
+        -15.48023
+      ],
+      "rotation": [
+        0.0,
+        -0.5682693,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9438428,
+      "rotationOffset": 9438440,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-140",
+      "name": "mp_boulder_moss_small · 141",
+      "kind": "Scenery",
+      "tagId": 3785097256,
+      "position": [
+        -6.149154,
+        -34.531155,
+        -21.724276
+      ],
+      "rotation": [
+        -0.48513994,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9438500,
+      "rotationOffset": 9438512,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-141",
+      "name": "mp_boulder_granite_large_02 · 142",
+      "kind": "Scenery",
+      "tagId": 3789553772,
+      "position": [
+        -25.967672,
+        -1.719483,
+        -18.848974
+      ],
+      "rotation": [
+        0.057639338,
+        -0.28773987,
+        -0.016373916
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9438572,
+      "rotationOffset": 9438584,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-142",
+      "name": "mp_boulder_granite_large_00 · 143",
+      "kind": "Scenery",
+      "tagId": 3789160550,
+      "position": [
+        27.781887,
+        -2.445667,
+        -18.1517
+      ],
+      "rotation": [
+        -1.5357028,
+        0.454115,
+        0.10054108
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9438644,
+      "rotationOffset": 9438656,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-143",
+      "name": "mp_boulder_granite_large_02 · 144",
+      "kind": "Scenery",
+      "tagId": 3789553772,
+      "position": [
+        32.103775,
+        -16.712137,
+        -20.777205
+      ],
+      "rotation": [
+        -2.113389,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9438716,
+      "rotationOffset": 9438728,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-144",
+      "name": "mp_beacon_blue · 145",
+      "kind": "Scenery",
+      "tagId": 3786670144,
+      "position": [
+        26.756357,
+        17.704468,
+        -20.802616
+      ],
+      "rotation": [
+        0.735233,
+        -0.09250665,
+        0.20233008
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9438788,
+      "rotationOffset": 9438800,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-145",
+      "name": "mp_beacon_blue · 146",
+      "kind": "Scenery",
+      "tagId": 3786670144,
+      "position": [
+        27.866486,
+        13.086132,
+        -20.811243
+      ],
+      "rotation": [
+        0.7952238,
+        0.021893416,
+        -0.021462344
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9438860,
+      "rotationOffset": 9438872,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-146",
+      "name": "mp_beacon_blue · 147",
+      "kind": "Scenery",
+      "tagId": 3786670144,
+      "position": [
+        -19.27717,
+        12.440135,
+        -20.743656
+      ],
+      "rotation": [
+        -0.6364558,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9438932,
+      "rotationOffset": 9438944,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-147",
+      "name": "mp_beacon_blue · 148",
+      "kind": "Scenery",
+      "tagId": 3786670144,
+      "position": [
+        -14.504605,
+        9.641624,
+        -20.671225
+      ],
+      "rotation": [
+        1.1960531,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9439004,
+      "rotationOffset": 9439016,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-148",
+      "name": "mp_beacon_blue · 149",
+      "kind": "Scenery",
+      "tagId": 3786670144,
+      "position": [
+        -14.6145,
+        16.216988,
+        -21.018559
+      ],
+      "rotation": [
+        2.0904706,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9439076,
+      "rotationOffset": 9439088,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-149",
+      "name": "mp_beacon_blue · 150",
+      "kind": "Scenery",
+      "tagId": 3786670144,
+      "position": [
+        23.788757,
+        12.2704,
+        -21.077492
+      ],
+      "rotation": [
+        0.5469992,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9439148,
+      "rotationOffset": 9439160,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-150",
+      "name": "mp_beacon_red · 151",
+      "kind": "Scenery",
+      "tagId": 3786080311,
+      "position": [
+        -22.871344,
+        -11.342277,
+        -20.626616
+      ],
+      "rotation": [
+        0.79953116,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9439220,
+      "rotationOffset": 9439232,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-151",
+      "name": "mp_beacon_red · 152",
+      "kind": "Scenery",
+      "tagId": 3786080311,
+      "position": [
+        -25.12754,
+        -15.648575,
+        -20.874695
+      ],
+      "rotation": [
+        0.4394004,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9439292,
+      "rotationOffset": 9439304,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-152",
+      "name": "mp_beacon_red · 153",
+      "kind": "Scenery",
+      "tagId": 3786080311,
+      "position": [
+        -25.328844,
+        -8.533154,
+        -20.815302
+      ],
+      "rotation": [
+        0.8584245,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9439364,
+      "rotationOffset": 9439376,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-153",
+      "name": "mp_beacon_red · 154",
+      "kind": "Scenery",
+      "tagId": 3786080311,
+      "position": [
+        14.483682,
+        -9.621771,
+        -21.194136
+      ],
+      "rotation": [
+        0.97580117,
+        0.056641825,
+        0.08344986
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9439436,
+      "rotationOffset": 9439448,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-154",
+      "name": "mp_beacon_red · 155",
+      "kind": "Scenery",
+      "tagId": 3786080311,
+      "position": [
+        14.516879,
+        -16.019638,
+        -20.654522
+      ],
+      "rotation": [
+        1.0104067,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9439508,
+      "rotationOffset": 9439520,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-155",
+      "name": "mp_beacon_red · 156",
+      "kind": "Scenery",
+      "tagId": 3786080311,
+      "position": [
+        19.67029,
+        -13.295519,
+        -21.112495
+      ],
+      "rotation": [
+        1.5620383,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9439580,
+      "rotationOffset": 9439592,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-156",
+      "name": "mp_boulder_moss_small · 157",
+      "kind": "Scenery",
+      "tagId": 3785097256,
+      "position": [
+        -4.7633476,
+        -35.488495,
+        -21.562828
+      ],
+      "rotation": [
+        3.0240467,
+        -0.014787069,
+        -0.12456543
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9439652,
+      "rotationOffset": 9439664,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-157",
+      "name": "mp_boulder_granite_large_02 · 158",
+      "kind": "Scenery",
+      "tagId": 3789553772,
+      "position": [
+        2.9654818,
+        -35.416336,
+        -15.749395
+      ],
+      "rotation": [
+        1.0380119,
+        0.6265732,
+        -0.10471976
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9439724,
+      "rotationOffset": 9439736,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-158",
+      "name": "mp_boulder_granite_large_01 · 159",
+      "kind": "Scenery",
+      "tagId": 3789357161,
+      "position": [
+        41.030605,
+        -44.180943,
+        -17.596825
+      ],
+      "rotation": [
+        -0.020720655,
+        0.2097879,
+        -0.2860811
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9439796,
+      "rotationOffset": 9439808,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-159",
+      "name": "mp_boulder_granite_large_03 · 160",
+      "kind": "Scenery",
+      "tagId": 3789750383,
+      "position": [
+        7.4418287,
+        -24.707693,
+        -20.690884
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        -0.06240439
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9439868,
+      "rotationOffset": 9439880,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-160",
+      "name": "mp_boulder_granite_large_03 · 161",
+      "kind": "Scenery",
+      "tagId": 3789750383,
+      "position": [
+        -11.180943,
+        21.823906,
+        -20.328573
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.014876463
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9439940,
+      "rotationOffset": 9439952,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-161",
+      "name": "mp_boulder_granite_gigantic · 162",
+      "kind": "Scenery",
+      "tagId": 3783589905,
+      "position": [
+        -3.18558,
+        21.7375,
+        -20.8792
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9440012,
+      "rotationOffset": 9440024,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-162",
+      "name": "mp_boulder_granite_gigantic · 163",
+      "kind": "Scenery",
+      "tagId": 3783589905,
+      "position": [
+        -36.482,
+        -32.4857,
+        -21.1871
+      ],
+      "rotation": [
+        0.42354256,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9440084,
+      "rotationOffset": 9440096,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-163",
+      "name": "boulder_granite_small · 164",
+      "kind": "Scenery",
+      "tagId": 3784376349,
+      "position": [
+        16.4485,
+        27.3764,
+        -16.1175
+      ],
+      "rotation": [
+        -0.38329488,
+        0.11331462,
+        -0.037714723
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9440156,
+      "rotationOffset": 9440168,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-164",
+      "name": "boulder_granite_small · 165",
+      "kind": "Scenery",
+      "tagId": 3784376349,
+      "position": [
+        8.631323,
+        36.75817,
+        -19.817253
+      ],
+      "rotation": [
+        1.3737459,
+        0.031660646,
+        0.12560189
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9440228,
+      "rotationOffset": 9440240,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-165",
+      "name": "mp_boulder_granite_medium · 166",
+      "kind": "Scenery",
+      "tagId": 3784114201,
+      "position": [
+        33.19459,
+        -21.931585,
+        -18.087955
+      ],
+      "rotation": [
+        -2.906923,
+        0.050665885,
+        -0.20874852
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9440300,
+      "rotationOffset": 9440312,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-166",
+      "name": "mp_boulder_granite_large_01 · 167",
+      "kind": "Scenery",
+      "tagId": 3789357161,
+      "position": [
+        33.0,
+        30.0,
+        -21.24
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9440372,
+      "rotationOffset": 9440384,
+      "assetId": null
+    },
+    {
+      "id": "Scenery-167",
+      "name": "mp_boulder_granite_large_00 · 168",
+      "kind": "Scenery",
+      "tagId": 3789160550,
+      "position": [
+        13.139106,
+        -31.873001,
+        -15.220075
+      ],
+      "rotation": [
+        -0.89994526,
+        -8.297118e-10,
+        0.031166872
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9440444,
+      "rotationOffset": 9440456,
+      "assetId": null
+    },
+    {
+      "id": "Vehicle-0",
+      "name": "mp_warthog · 1",
+      "kind": "Vehicle",
+      "tagId": 3823108716,
+      "position": [
+        -11.7132,
+        46.014,
+        -17.7225
+      ],
+      "rotation": [
+        -0.53906935,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9441332,
+      "rotationOffset": 9441344,
+      "assetId": null
+    },
+    {
+      "id": "Vehicle-1",
+      "name": "mp_warthog · 2",
+      "kind": "Vehicle",
+      "tagId": 3823108716,
+      "position": [
+        12.14968,
+        -45.321568,
+        -17.745693
+      ],
+      "rotation": [
+        2.511707,
+        1.1547283e-8,
+        0.057242945
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9441452,
+      "rotationOffset": 9441464,
+      "assetId": null
+    },
+    {
+      "id": "Vehicle-2",
+      "name": "rwarthog · 3",
+      "kind": "Vehicle",
+      "tagId": 3816358405,
+      "position": [
+        -21.907791,
+        45.913837,
+        -17.591656
+      ],
+      "rotation": [
+        -2.2512698,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9441572,
+      "rotationOffset": 9441584,
+      "assetId": null
+    },
+    {
+      "id": "Vehicle-3",
+      "name": "rwarthog · 4",
+      "kind": "Vehicle",
+      "tagId": 3816358405,
+      "position": [
+        21.79571,
+        -45.014812,
+        -17.76991
+      ],
+      "rotation": [
+        0.9686016,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9441692,
+      "rotationOffset": 9441704,
+      "assetId": null
+    },
+    {
+      "id": "Vehicle-4",
+      "name": "scorpion_mp · 5",
+      "kind": "Vehicle",
+      "tagId": 3806265707,
+      "position": [
+        16.68166,
+        -37.44622,
+        -17.289625
+      ],
+      "rotation": [
+        1.5836357,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9441812,
+      "rotationOffset": 9441824,
+      "assetId": null
+    },
+    {
+      "id": "Vehicle-5",
+      "name": "scorpion_mp · 6",
+      "kind": "Vehicle",
+      "tagId": 3806265707,
+      "position": [
+        -16.102957,
+        37.974174,
+        -17.36838
+      ],
+      "rotation": [
+        -1.5707964,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9441932,
+      "rotationOffset": 9441944,
+      "assetId": null
+    },
+    {
+      "id": "Vehicle-6",
+      "name": "rwarthog · 7",
+      "kind": "Vehicle",
+      "tagId": 3816358405,
+      "position": [
+        -13.42953,
+        43.24728,
+        -18.161686
+      ],
+      "rotation": [
+        -0.91862804,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9442052,
+      "rotationOffset": 9442064,
+      "assetId": null
+    },
+    {
+      "id": "Vehicle-7",
+      "name": "mp_warthog · 8",
+      "kind": "Vehicle",
+      "tagId": 3823108716,
+      "position": [
+        -18.142027,
+        43.396927,
+        -18.030163
+      ],
+      "rotation": [
+        -2.3881109,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9442172,
+      "rotationOffset": 9442184,
+      "assetId": null
+    },
+    {
+      "id": "Vehicle-8",
+      "name": "rwarthog · 9",
+      "kind": "Vehicle",
+      "tagId": 3816358405,
+      "position": [
+        13.750564,
+        -42.777332,
+        -18.169138
+      ],
+      "rotation": [
+        2.3199518,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9442292,
+      "rotationOffset": 9442304,
+      "assetId": null
+    },
+    {
+      "id": "Vehicle-9",
+      "name": "mp_warthog · 10",
+      "kind": "Vehicle",
+      "tagId": 3823108716,
+      "position": [
+        19.884426,
+        -42.669548,
+        -17.889809
+      ],
+      "rotation": [
+        0.9237647,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9442412,
+      "rotationOffset": 9442424,
+      "assetId": null
+    },
+    {
+      "id": "Vehicle-10",
+      "name": "ghost_mp · 11",
+      "kind": "Vehicle",
+      "tagId": 3790143605,
+      "position": [
+        -13.328652,
+        40.472206,
+        -18.08365
+      ],
+      "rotation": [
+        -0.8305304,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9442532,
+      "rotationOffset": 9442544,
+      "assetId": null
+    },
+    {
+      "id": "Vehicle-11",
+      "name": "ghost_mp · 12",
+      "kind": "Vehicle",
+      "tagId": 3790143605,
+      "position": [
+        -18.46653,
+        41.05793,
+        -17.77318
+      ],
+      "rotation": [
+        -2.3639119,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9442652,
+      "rotationOffset": 9442664,
+      "assetId": null
+    },
+    {
+      "id": "Vehicle-12",
+      "name": "ghost_mp · 13",
+      "kind": "Vehicle",
+      "tagId": 3790143605,
+      "position": [
+        13.608587,
+        -39.87532,
+        -17.869467
+      ],
+      "rotation": [
+        2.4148555,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9442772,
+      "rotationOffset": 9442784,
+      "assetId": null
+    },
+    {
+      "id": "Vehicle-13",
+      "name": "ghost_mp · 14",
+      "kind": "Vehicle",
+      "tagId": 3790143605,
+      "position": [
+        18.913076,
+        -39.767643,
+        -17.69648
+      ],
+      "rotation": [
+        0.88401604,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9442892,
+      "rotationOffset": 9442904,
+      "assetId": null
+    },
+    {
+      "id": "Vehicle-14",
+      "name": "ghost_mp · 15",
+      "kind": "Vehicle",
+      "tagId": 3790143605,
+      "position": [
+        38.937218,
+        -45.308285,
+        -17.556854
+      ],
+      "rotation": [
+        1.9696347,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9443012,
+      "rotationOffset": 9443024,
+      "assetId": null
+    },
+    {
+      "id": "Vehicle-15",
+      "name": "ghost_mp · 16",
+      "kind": "Vehicle",
+      "tagId": 3790143605,
+      "position": [
+        -41.08081,
+        39.66878,
+        -18.428013
+      ],
+      "rotation": [
+        -0.80339295,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9443132,
+      "rotationOffset": 9443144,
+      "assetId": null
+    },
+    {
+      "id": "Vehicle-16",
+      "name": "ghost_mp · 17",
+      "kind": "Vehicle",
+      "tagId": 3790143605,
+      "position": [
+        12.479158,
+        10.565388,
+        -20.70717
+      ],
+      "rotation": [
+        0.9381289,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9443252,
+      "rotationOffset": 9443264,
+      "assetId": null
+    },
+    {
+      "id": "Vehicle-17",
+      "name": "ghost_mp · 18",
+      "kind": "Vehicle",
+      "tagId": 3790143605,
+      "position": [
+        -13.88163,
+        45.68353,
+        -17.936377
+      ],
+      "rotation": [
+        -0.9485118,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9443372,
+      "rotationOffset": 9443384,
+      "assetId": null
+    },
+    {
+      "id": "Vehicle-18",
+      "name": "ghost_mp · 19",
+      "kind": "Vehicle",
+      "tagId": 3790143605,
+      "position": [
+        14.32713,
+        -45.269222,
+        -17.963829
+      ],
+      "rotation": [
+        2.2236881,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9443492,
+      "rotationOffset": 9443504,
+      "assetId": null
+    },
+    {
+      "id": "Vehicle-19",
+      "name": "ghost_mp · 20",
+      "kind": "Vehicle",
+      "tagId": 3790143605,
+      "position": [
+        19.702044,
+        -45.2713,
+        -18.04999
+      ],
+      "rotation": [
+        0.85478,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9443612,
+      "rotationOffset": 9443624,
+      "assetId": null
+    },
+    {
+      "id": "Vehicle-20",
+      "name": "ghost_mp · 21",
+      "kind": "Vehicle",
+      "tagId": 3790143605,
+      "position": [
+        -21.682348,
+        43.562138,
+        -17.48341
+      ],
+      "rotation": [
+        -2.4361618,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9443732,
+      "rotationOffset": 9443744,
+      "assetId": null
+    },
+    {
+      "id": "Vehicle-21",
+      "name": "ghost_mp · 22",
+      "kind": "Vehicle",
+      "tagId": 3790143605,
+      "position": [
+        -4.1394143,
+        -10.642248,
+        -20.846155
+      ],
+      "rotation": [
+        -2.4609478,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9443852,
+      "rotationOffset": 9443864,
+      "assetId": null
+    },
+    {
+      "id": "Vehicle-22",
+      "name": "scorpion_mp · 23",
+      "kind": "Vehicle",
+      "tagId": 3806265707,
+      "position": [
+        31.86485,
+        38.322906,
+        -21.198034
+      ],
+      "rotation": [
+        -2.1309998,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9443972,
+      "rotationOffset": 9443984,
+      "assetId": null
+    },
+    {
+      "id": "Vehicle-23",
+      "name": "scorpion_mp · 24",
+      "kind": "Vehicle",
+      "tagId": 3806265707,
+      "position": [
+        -27.298824,
+        -38.046257,
+        -20.274536
+      ],
+      "rotation": [
+        1.2990713,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9444092,
+      "rotationOffset": 9444104,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-0",
+      "name": "timberland_stream_high · 1",
+      "kind": "Sound scenery",
+      "tagId": 3827630769,
+      "position": [
+        6.326959,
+        34.32266,
+        -21.62022
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9444404,
+      "rotationOffset": 9444416,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-1",
+      "name": "timberland_stream_high · 2",
+      "kind": "Sound scenery",
+      "tagId": 3827630769,
+      "position": [
+        6.78336,
+        35.644646,
+        -20.470287
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9444444,
+      "rotationOffset": 9444456,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-2",
+      "name": "timberland_stream_medium · 3",
+      "kind": "Sound scenery",
+      "tagId": 3827499695,
+      "position": [
+        4.529443,
+        30.22772,
+        -21.932482
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9444484,
+      "rotationOffset": 9444496,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-3",
+      "name": "timberland_stream_medium · 4",
+      "kind": "Sound scenery",
+      "tagId": 3827499695,
+      "position": [
+        2.794159,
+        25.819208,
+        -21.937157
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9444524,
+      "rotationOffset": 9444536,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-4",
+      "name": "timberland_stream_medium · 5",
+      "kind": "Sound scenery",
+      "tagId": 3827499695,
+      "position": [
+        2.103763,
+        18.926765,
+        -21.994825
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9444564,
+      "rotationOffset": 9444576,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-5",
+      "name": "timberland_stream_medium · 6",
+      "kind": "Sound scenery",
+      "tagId": 3827499695,
+      "position": [
+        -0.0731813,
+        12.663738,
+        -21.89144
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9444604,
+      "rotationOffset": 9444616,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-6",
+      "name": "timberland_stream_medium · 7",
+      "kind": "Sound scenery",
+      "tagId": 3827499695,
+      "position": [
+        -1.6556287,
+        6.332178,
+        -21.815363
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9444644,
+      "rotationOffset": 9444656,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-7",
+      "name": "timberland_stream_low · 8",
+      "kind": "Sound scenery",
+      "tagId": 3827303084,
+      "position": [
+        4.1462455,
+        1.425528,
+        -21.592237
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9444684,
+      "rotationOffset": 9444696,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-8",
+      "name": "timberland_stream_low · 9",
+      "kind": "Sound scenery",
+      "tagId": 3827303084,
+      "position": [
+        -2.8443863,
+        -1.036047,
+        -21.332834
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9444724,
+      "rotationOffset": 9444736,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-9",
+      "name": "timberland_stream_low · 10",
+      "kind": "Sound scenery",
+      "tagId": 3827303084,
+      "position": [
+        0.92470753,
+        -1.0322526,
+        -21.170305
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9444764,
+      "rotationOffset": 9444776,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-10",
+      "name": "timberland_stream_medium · 11",
+      "kind": "Sound scenery",
+      "tagId": 3827499695,
+      "position": [
+        2.9413269,
+        -7.720746,
+        -21.87783
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9444804,
+      "rotationOffset": 9444816,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-11",
+      "name": "timberland_stream_low · 12",
+      "kind": "Sound scenery",
+      "tagId": 3827303084,
+      "position": [
+        3.3036118,
+        -11.516093,
+        -21.940117
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9444844,
+      "rotationOffset": 9444856,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-12",
+      "name": "timberland_stream_low · 13",
+      "kind": "Sound scenery",
+      "tagId": 3827303084,
+      "position": [
+        2.3417664,
+        -19.20199,
+        -22.034332
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9444884,
+      "rotationOffset": 9444896,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-13",
+      "name": "timberland_stream_low · 14",
+      "kind": "Sound scenery",
+      "tagId": 3827303084,
+      "position": [
+        -0.08714294,
+        -24.84755,
+        -22.06671
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9444924,
+      "rotationOffset": 9444936,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-14",
+      "name": "timberland_stream_low · 15",
+      "kind": "Sound scenery",
+      "tagId": 3827303084,
+      "position": [
+        -2.4680064,
+        -28.999977,
+        -22.044626
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9444964,
+      "rotationOffset": 9444976,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-15",
+      "name": "timberland_stream_low · 16",
+      "kind": "Sound scenery",
+      "tagId": 3827303084,
+      "position": [
+        -4.1813583,
+        -32.30771,
+        -21.832212
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9445004,
+      "rotationOffset": 9445016,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-16",
+      "name": "timberland_stream_high · 17",
+      "kind": "Sound scenery",
+      "tagId": 3827630769,
+      "position": [
+        12.596375,
+        46.657963,
+        -16.34869
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9445044,
+      "rotationOffset": 9445056,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-17",
+      "name": "timberland_stream_low · 18",
+      "kind": "Sound scenery",
+      "tagId": 3827303084,
+      "position": [
+        -5.74378,
+        -35.37142,
+        -20.886366
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9445084,
+      "rotationOffset": 9445096,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-18",
+      "name": "timberland_stream_low · 19",
+      "kind": "Sound scenery",
+      "tagId": 3827303084,
+      "position": [
+        3.118714,
+        -15.059218,
+        -21.999754
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9445124,
+      "rotationOffset": 9445136,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-19",
+      "name": "timberland_stream_high · 20",
+      "kind": "Sound scenery",
+      "tagId": 3827630769,
+      "position": [
+        13.1564,
+        49.1896,
+        -15.2
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9445164,
+      "rotationOffset": 9445176,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-20",
+      "name": "timberland_stream_high · 21",
+      "kind": "Sound scenery",
+      "tagId": 3827630769,
+      "position": [
+        11.97996,
+        44.470505,
+        -17.61108
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9445204,
+      "rotationOffset": 9445216,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-21",
+      "name": "timberland_stream_high · 22",
+      "kind": "Sound scenery",
+      "tagId": 3827630769,
+      "position": [
+        10.938295,
+        42.862724,
+        -18.716421
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9445244,
+      "rotationOffset": 9445256,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-22",
+      "name": "timberland_stream_medium · 23",
+      "kind": "Sound scenery",
+      "tagId": 3827499695,
+      "position": [
+        8.70807,
+        39.686165,
+        -19.691105
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9445284,
+      "rotationOffset": 9445296,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-23",
+      "name": "timberland_stream_high · 24",
+      "kind": "Sound scenery",
+      "tagId": 3827630769,
+      "position": [
+        7.436622,
+        36.987736,
+        -19.965504
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9445324,
+      "rotationOffset": 9445336,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-24",
+      "name": "timberland_waterfall · 25",
+      "kind": "Sound scenery",
+      "tagId": 3827106473,
+      "position": [
+        13.45,
+        50.6033,
+        -14.6538
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9445364,
+      "rotationOffset": 9445376,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-25",
+      "name": "birds1_detail · 26",
+      "kind": "Sound scenery",
+      "tagId": 3826909862,
+      "position": [
+        -28.3313,
+        37.9537,
+        -13.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9445404,
+      "rotationOffset": 9445416,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-26",
+      "name": "birds1_detail · 27",
+      "kind": "Sound scenery",
+      "tagId": 3826909862,
+      "position": [
+        -11.7544,
+        32.2335,
+        -14.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9445444,
+      "rotationOffset": 9445456,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-27",
+      "name": "birds1_detail · 28",
+      "kind": "Sound scenery",
+      "tagId": 3826909862,
+      "position": [
+        -10.2861,
+        43.0593,
+        -16.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9445484,
+      "rotationOffset": 9445496,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-28",
+      "name": "birds1_detail · 29",
+      "kind": "Sound scenery",
+      "tagId": 3826909862,
+      "position": [
+        19.9341,
+        28.5976,
+        -15.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9445524,
+      "rotationOffset": 9445536,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-29",
+      "name": "birds1_detail · 30",
+      "kind": "Sound scenery",
+      "tagId": 3826909862,
+      "position": [
+        37.486,
+        35.699,
+        -20.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9445564,
+      "rotationOffset": 9445576,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-30",
+      "name": "birds1_detail · 31",
+      "kind": "Sound scenery",
+      "tagId": 3826909862,
+      "position": [
+        11.9539,
+        5.0301,
+        -17.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9445604,
+      "rotationOffset": 9445616,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-31",
+      "name": "birds1_detail · 32",
+      "kind": "Sound scenery",
+      "tagId": 3826909862,
+      "position": [
+        21.6459,
+        -1.96931,
+        -18.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9445644,
+      "rotationOffset": 9445656,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-32",
+      "name": "birds1_detail · 33",
+      "kind": "Sound scenery",
+      "tagId": 3826909862,
+      "position": [
+        -20.76,
+        1.95452,
+        -18.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9445684,
+      "rotationOffset": 9445696,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-33",
+      "name": "birds1_detail · 34",
+      "kind": "Sound scenery",
+      "tagId": 3826909862,
+      "position": [
+        -8.85855,
+        0.145998,
+        -17.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9445724,
+      "rotationOffset": 9445736,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-34",
+      "name": "birds1_detail · 35",
+      "kind": "Sound scenery",
+      "tagId": 3826909862,
+      "position": [
+        -34.5308,
+        23.8582,
+        -16.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9445764,
+      "rotationOffset": 9445776,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-35",
+      "name": "birds1_detail · 36",
+      "kind": "Sound scenery",
+      "tagId": 3826909862,
+      "position": [
+        26.1931,
+        -17.7582,
+        -17.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9445804,
+      "rotationOffset": 9445816,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-36",
+      "name": "birds1_detail · 37",
+      "kind": "Sound scenery",
+      "tagId": 3826909862,
+      "position": [
+        -12.5688,
+        -22.3897,
+        -15.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9445844,
+      "rotationOffset": 9445856,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-37",
+      "name": "birds1_detail · 38",
+      "kind": "Sound scenery",
+      "tagId": 3826909862,
+      "position": [
+        -20.142,
+        -28.1398,
+        -15.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9445884,
+      "rotationOffset": 9445896,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-38",
+      "name": "birds1_detail · 39",
+      "kind": "Sound scenery",
+      "tagId": 3826909862,
+      "position": [
+        -33.8081,
+        -35.9166,
+        -20.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9445924,
+      "rotationOffset": 9445936,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-39",
+      "name": "birds1_detail · 40",
+      "kind": "Sound scenery",
+      "tagId": 3826909862,
+      "position": [
+        9.71707,
+        -31.5109,
+        -14.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9445964,
+      "rotationOffset": 9445976,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-40",
+      "name": "birds1_detail · 41",
+      "kind": "Sound scenery",
+      "tagId": 3826909862,
+      "position": [
+        28.1338,
+        -36.6696,
+        -14.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9446004,
+      "rotationOffset": 9446016,
+      "assetId": null
+    },
+    {
+      "id": "Sound scenery-41",
+      "name": "birds1_detail · 42",
+      "kind": "Sound scenery",
+      "tagId": 3826909862,
+      "position": [
+        10.521,
+        -42.5258,
+        -16.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9446044,
+      "rotationOffset": 9446056,
+      "assetId": null
+    },
+    {
+      "id": "spawn-0",
+      "name": "Player spawn 1 · team 0",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        -16.3068,
+        51.4952,
+        -13.3514
+      ],
+      "rotation": [
+        -1.5707964,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9446316,
+      "rotationOffset": 9446328,
+      "assetId": null
+    },
+    {
+      "id": "spawn-1",
+      "name": "Player spawn 2 · team 1",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        -17.53033,
+        46.434235,
+        -17.954084
+      ],
+      "rotation": [
+        -1.5707964,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9446368,
+      "rotationOffset": 9446380,
+      "assetId": null
+    },
+    {
+      "id": "spawn-2",
+      "name": "Player spawn 3 · team 0",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        18.86696,
+        -45.627735,
+        -18.046505
+      ],
+      "rotation": [
+        1.5707964,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9446420,
+      "rotationOffset": 9446432,
+      "assetId": null
+    },
+    {
+      "id": "spawn-3",
+      "name": "Player spawn 4 · team 1",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        -22.560143,
+        45.508686,
+        -17.558058
+      ],
+      "rotation": [
+        -1.5707964,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9446472,
+      "rotationOffset": 9446484,
+      "assetId": null
+    },
+    {
+      "id": "spawn-4",
+      "name": "Player spawn 5 · team 1",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        -15.761499,
+        64.23368,
+        -13.35139
+      ],
+      "rotation": [
+        -1.5707964,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9446524,
+      "rotationOffset": 9446536,
+      "assetId": null
+    },
+    {
+      "id": "spawn-5",
+      "name": "Player spawn 6 · team 0",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        15.356411,
+        -45.6795,
+        -17.95081
+      ],
+      "rotation": [
+        1.5707964,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9446576,
+      "rotationOffset": 9446588,
+      "assetId": null
+    },
+    {
+      "id": "spawn-6",
+      "name": "Player spawn 7 · team 0",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        18.298386,
+        -62.98325,
+        -13.35139
+      ],
+      "rotation": [
+        1.9142305,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9446628,
+      "rotationOffset": 9446640,
+      "assetId": null
+    },
+    {
+      "id": "spawn-7",
+      "name": "Player spawn 8 · team 1",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        -10.4436245,
+        45.69758,
+        -17.632458
+      ],
+      "rotation": [
+        -1.5707964,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9446680,
+      "rotationOffset": 9446692,
+      "assetId": null
+    },
+    {
+      "id": "spawn-8",
+      "name": "Player spawn 9 · team 1",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        -7.9645753,
+        47.48478,
+        -17.085161
+      ],
+      "rotation": [
+        -1.0144621,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9446732,
+      "rotationOffset": 9446744,
+      "assetId": null
+    },
+    {
+      "id": "spawn-9",
+      "name": "Player spawn 10 · team 1",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        -23.845625,
+        50.05245,
+        -17.227865
+      ],
+      "rotation": [
+        -2.3985484,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9446784,
+      "rotationOffset": 9446796,
+      "assetId": null
+    },
+    {
+      "id": "spawn-10",
+      "name": "Player spawn 11 · team 1",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        -13.178438,
+        48.048035,
+        -17.7137
+      ],
+      "rotation": [
+        -0.7853982,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9446836,
+      "rotationOffset": 9446848,
+      "assetId": null
+    },
+    {
+      "id": "spawn-11",
+      "name": "Player spawn 12 · team 1",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        -19.737865,
+        48.241673,
+        -17.691988
+      ],
+      "rotation": [
+        -2.1816616,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9446888,
+      "rotationOffset": 9446900,
+      "assetId": null
+    },
+    {
+      "id": "spawn-12",
+      "name": "Player spawn 13 · team 1",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        -15.2,
+        46.5226,
+        -17.8723
+      ],
+      "rotation": [
+        -1.5707964,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9446940,
+      "rotationOffset": 9446952,
+      "assetId": null
+    },
+    {
+      "id": "spawn-13",
+      "name": "Player spawn 14 · team 0",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        23.911587,
+        -45.945763,
+        -17.514288
+      ],
+      "rotation": [
+        1.5707964,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9446992,
+      "rotationOffset": 9447004,
+      "assetId": null
+    },
+    {
+      "id": "spawn-14",
+      "name": "Player spawn 15 · team 0",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        10.799732,
+        -44.862926,
+        -17.669954
+      ],
+      "rotation": [
+        1.5707964,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9447044,
+      "rotationOffset": 9447056,
+      "assetId": null
+    },
+    {
+      "id": "spawn-15",
+      "name": "Player spawn 16 · team 0",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        7.858236,
+        -46.840237,
+        -16.920626
+      ],
+      "rotation": [
+        1.8759125,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9447096,
+      "rotationOffset": 9447108,
+      "assetId": null
+    },
+    {
+      "id": "spawn-16",
+      "name": "Player spawn 17 · team 0",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        13.912791,
+        -48.064632,
+        -17.711227
+      ],
+      "rotation": [
+        2.3712728,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9447148,
+      "rotationOffset": 9447160,
+      "assetId": null
+    },
+    {
+      "id": "spawn-17",
+      "name": "Player spawn 18 · team 0",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        24.90315,
+        -49.35976,
+        -17.249052
+      ],
+      "rotation": [
+        0.78769433,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9447200,
+      "rotationOffset": 9447212,
+      "assetId": null
+    },
+    {
+      "id": "spawn-18",
+      "name": "Player spawn 19 · team 0",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        20.482813,
+        -48.14302,
+        -17.734459
+      ],
+      "rotation": [
+        0.19314456,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9447252,
+      "rotationOffset": 9447264,
+      "assetId": null
+    },
+    {
+      "id": "spawn-19",
+      "name": "Player spawn 20 · team 1",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        -16.352453,
+        64.28311,
+        -17.751392
+      ],
+      "rotation": [
+        -1.5707964,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9447304,
+      "rotationOffset": 9447316,
+      "assetId": null
+    },
+    {
+      "id": "spawn-20",
+      "name": "Player spawn 21 · team 1",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        -13.872261,
+        56.95095,
+        -17.751392
+      ],
+      "rotation": [
+        -3.1415925,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9447356,
+      "rotationOffset": 9447368,
+      "assetId": null
+    },
+    {
+      "id": "spawn-21",
+      "name": "Player spawn 22 · team 1",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        -18.862053,
+        57.503506,
+        -17.751392
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9447408,
+      "rotationOffset": 9447420,
+      "assetId": null
+    },
+    {
+      "id": "spawn-22",
+      "name": "Player spawn 23 · team 0",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        19.76325,
+        -57.53284,
+        -17.751392
+      ],
+      "rotation": [
+        -3.1415925,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9447460,
+      "rotationOffset": 9447472,
+      "assetId": null
+    },
+    {
+      "id": "spawn-23",
+      "name": "Player spawn 24 · team 0",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        14.748935,
+        -56.9224,
+        -17.751392
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9447512,
+      "rotationOffset": 9447524,
+      "assetId": null
+    },
+    {
+      "id": "spawn-24",
+      "name": "Player spawn 25 · team 0",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        17.28527,
+        -64.34381,
+        -17.751392
+      ],
+      "rotation": [
+        1.5707964,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9447564,
+      "rotationOffset": 9447576,
+      "assetId": null
+    },
+    {
+      "id": "spawn-25",
+      "name": "Player spawn 26 · team 1",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        -14.966064,
+        49.391037,
+        -17.751392
+      ],
+      "rotation": [
+        1.5707964,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9447616,
+      "rotationOffset": 9447628,
+      "assetId": null
+    },
+    {
+      "id": "spawn-26",
+      "name": "Player spawn 27 · team 1",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        -17.57747,
+        49.35962,
+        -17.751392
+      ],
+      "rotation": [
+        1.5707964,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9447668,
+      "rotationOffset": 9447680,
+      "assetId": null
+    },
+    {
+      "id": "spawn-27",
+      "name": "Player spawn 28 · team 0",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        16.19126,
+        -49.33772,
+        -17.749628
+      ],
+      "rotation": [
+        -1.5707964,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9447720,
+      "rotationOffset": 9447732,
+      "assetId": null
+    },
+    {
+      "id": "spawn-28",
+      "name": "Player spawn 29 · team 0",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        18.4479,
+        -49.3377,
+        -17.7496
+      ],
+      "rotation": [
+        -1.5707964,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9447772,
+      "rotationOffset": 9447784,
+      "assetId": null
+    },
+    {
+      "id": "spawn-29",
+      "name": "Player spawn 30 · team 1",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        37.48517,
+        37.395985,
+        -21.246
+      ],
+      "rotation": [
+        -2.358651,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9447824,
+      "rotationOffset": 9447836,
+      "assetId": null
+    },
+    {
+      "id": "spawn-30",
+      "name": "Player spawn 31 · team 1",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        20.433737,
+        27.410969,
+        -15.943274
+      ],
+      "rotation": [
+        -1.5834295,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9447876,
+      "rotationOffset": 9447888,
+      "assetId": null
+    },
+    {
+      "id": "spawn-31",
+      "name": "Player spawn 32 · team 1",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        14.665185,
+        29.56494,
+        -16.26734
+      ],
+      "rotation": [
+        -1.7258084,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9447928,
+      "rotationOffset": 9447940,
+      "assetId": null
+    },
+    {
+      "id": "spawn-32",
+      "name": "Player spawn 33 · team 0",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        -33.560314,
+        -37.992115,
+        -21.330444
+      ],
+      "rotation": [
+        0.97121626,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9447980,
+      "rotationOffset": 9447992,
+      "assetId": null
+    },
+    {
+      "id": "spawn-33",
+      "name": "Player spawn 34 · team 0",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        -35.208324,
+        -36.59062,
+        -21.326353
+      ],
+      "rotation": [
+        0.939401,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9448032,
+      "rotationOffset": 9448044,
+      "assetId": null
+    },
+    {
+      "id": "spawn-34",
+      "name": "Player spawn 35 · team 0",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        -19.150389,
+        -29.649605,
+        -15.855894
+      ],
+      "rotation": [
+        1.560139,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9448084,
+      "rotationOffset": 9448096,
+      "assetId": null
+    },
+    {
+      "id": "spawn-35",
+      "name": "Player spawn 36 · team 0",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        -14.193118,
+        -29.984478,
+        -16.285782
+      ],
+      "rotation": [
+        1.394886,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9448136,
+      "rotationOffset": 9448148,
+      "assetId": null
+    },
+    {
+      "id": "spawn-36",
+      "name": "Player spawn 37 · team 1",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        38.811768,
+        34.449123,
+        -21.074003
+      ],
+      "rotation": [
+        -2.5211587,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9448188,
+      "rotationOffset": 9448200,
+      "assetId": null
+    },
+    {
+      "id": "spawn-37",
+      "name": "Player spawn 38 · team 1",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        10.761632,
+        1.3736535,
+        -19.13813
+      ],
+      "rotation": [
+        -2.9793394,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9448240,
+      "rotationOffset": 9448252,
+      "assetId": null
+    },
+    {
+      "id": "spawn-38",
+      "name": "Player spawn 39 · team 0",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        -8.661502,
+        -1.84939,
+        -18.704702
+      ],
+      "rotation": [
+        0.12515733,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9448292,
+      "rotationOffset": 9448304,
+      "assetId": null
+    },
+    {
+      "id": "spawn-39",
+      "name": "Player spawn 40 · team 0",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        35.17379,
+        -24.725864,
+        -17.605188
+      ],
+      "rotation": [
+        2.531255,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9448344,
+      "rotationOffset": 9448356,
+      "assetId": null
+    },
+    {
+      "id": "spawn-40",
+      "name": "Player spawn 41 · team 0",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        -34.92658,
+        25.20117,
+        -17.613527
+      ],
+      "rotation": [
+        -0.639659,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9448396,
+      "rotationOffset": 9448408,
+      "assetId": null
+    },
+    {
+      "id": "spawn-41",
+      "name": "Player spawn 42 · team 0",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        -10.105963,
+        -3.177256,
+        -18.704702
+      ],
+      "rotation": [
+        -1.0290967,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9448448,
+      "rotationOffset": 9448460,
+      "assetId": null
+    },
+    {
+      "id": "spawn-42",
+      "name": "Player spawn 43 · team 1",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        11.822106,
+        2.4935625,
+        -19.1607
+      ],
+      "rotation": [
+        2.2220573,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9448500,
+      "rotationOffset": 9448512,
+      "assetId": null
+    },
+    {
+      "id": "spawn-43",
+      "name": "Player spawn 44 · team 0",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        42.0369,
+        -45.199436,
+        -17.293936
+      ],
+      "rotation": [
+        2.4366195,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9448552,
+      "rotationOffset": 9448564,
+      "assetId": null
+    },
+    {
+      "id": "spawn-44",
+      "name": "Player spawn 45 · team 1",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        -40.567806,
+        44.60723,
+        -17.46876
+      ],
+      "rotation": [
+        -0.8924699,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9448604,
+      "rotationOffset": 9448616,
+      "assetId": null
+    },
+    {
+      "id": "spawn-45",
+      "name": "Player spawn 46 · team 0",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        -8.829247,
+        1.1765565,
+        -18.704702
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9448656,
+      "rotationOffset": 9448668,
+      "assetId": null
+    },
+    {
+      "id": "spawn-46",
+      "name": "Player spawn 47 · team 1",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        11.047448,
+        -0.87185866,
+        -19.137848
+      ],
+      "rotation": [
+        3.0658314,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9448708,
+      "rotationOffset": 9448720,
+      "assetId": null
+    },
+    {
+      "id": "spawn-47",
+      "name": "Player spawn 48 · team 1",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        -17.434275,
+        63.034527,
+        -13.35139
+      ],
+      "rotation": [
+        -1.2329644,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9448760,
+      "rotationOffset": 9448772,
+      "assetId": null
+    },
+    {
+      "id": "spawn-48",
+      "name": "Player spawn 49 · team 1",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        36.35415,
+        39.08991,
+        -21.409092
+      ],
+      "rotation": [
+        -2.6228378,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9448812,
+      "rotationOffset": 9448824,
+      "assetId": null
+    },
+    {
+      "id": "spawn-49",
+      "name": "Player spawn 50 · team 0",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        -30.540358,
+        -39.588463,
+        -20.92619
+      ],
+      "rotation": [
+        1.0817633,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9448864,
+      "rotationOffset": 9448876,
+      "assetId": null
+    },
+    {
+      "id": "spawn-50",
+      "name": "Player spawn 51 · team 1",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        -15.785874,
+        64.286934,
+        -17.751392
+      ],
+      "rotation": [
+        -1.5707964,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9448916,
+      "rotationOffset": 9448928,
+      "assetId": null
+    },
+    {
+      "id": "spawn-51",
+      "name": "Player spawn 52 · team 0",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        16.738289,
+        -64.34935,
+        -17.751392
+      ],
+      "rotation": [
+        1.5707964,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9448968,
+      "rotationOffset": 9448980,
+      "assetId": null
+    },
+    {
+      "id": "spawn-52",
+      "name": "Player spawn 53 · team 1",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        -15.037414,
+        62.283344,
+        -13.35139
+      ],
+      "rotation": [
+        -1.8850514,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9449020,
+      "rotationOffset": 9449032,
+      "assetId": null
+    },
+    {
+      "id": "spawn-53",
+      "name": "Player spawn 54 · team 1",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        -15.458015,
+        63.018238,
+        -13.35139
+      ],
+      "rotation": [
+        -1.8557178,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9449072,
+      "rotationOffset": 9449084,
+      "assetId": null
+    },
+    {
+      "id": "spawn-54",
+      "name": "Player spawn 55 · team 1",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        -17.821243,
+        62.268185,
+        -13.35139
+      ],
+      "rotation": [
+        -1.2067813,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9449124,
+      "rotationOffset": 9449136,
+      "assetId": null
+    },
+    {
+      "id": "spawn-55",
+      "name": "Player spawn 56 · team 0",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        18.746748,
+        -62.281963,
+        -13.35139
+      ],
+      "rotation": [
+        1.8737515,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9449176,
+      "rotationOffset": 9449188,
+      "assetId": null
+    },
+    {
+      "id": "spawn-56",
+      "name": "Player spawn 57 · team 0",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        16.314318,
+        -62.985165,
+        -13.35139
+      ],
+      "rotation": [
+        1.2488594,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9449228,
+      "rotationOffset": 9449240,
+      "assetId": null
+    },
+    {
+      "id": "spawn-57",
+      "name": "Player spawn 58 · team 0",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        15.908538,
+        -62.2752,
+        -13.35139
+      ],
+      "rotation": [
+        1.2731353,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9449280,
+      "rotationOffset": 9449292,
+      "assetId": null
+    },
+    {
+      "id": "spawn-58",
+      "name": "Player spawn 59 · team 0",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        18.23419,
+        -63.120403,
+        -17.751392
+      ],
+      "rotation": [
+        1.7936972,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9449332,
+      "rotationOffset": 9449344,
+      "assetId": null
+    },
+    {
+      "id": "spawn-59",
+      "name": "Player spawn 60 · team 0",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        18.648382,
+        -62.339916,
+        -17.751392
+      ],
+      "rotation": [
+        1.811351,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9449384,
+      "rotationOffset": 9449396,
+      "assetId": null
+    },
+    {
+      "id": "spawn-60",
+      "name": "Player spawn 61 · team 0",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        15.93183,
+        -62.238155,
+        -17.751392
+      ],
+      "rotation": [
+        1.2204541,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9449436,
+      "rotationOffset": 9449448,
+      "assetId": null
+    },
+    {
+      "id": "spawn-61",
+      "name": "Player spawn 62 · team 0",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        16.405575,
+        -63.097317,
+        -17.751392
+      ],
+      "rotation": [
+        1.2616894,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9449488,
+      "rotationOffset": 9449500,
+      "assetId": null
+    },
+    {
+      "id": "spawn-62",
+      "name": "Player spawn 63 · team 1",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        -17.365644,
+        63.138744,
+        -17.751392
+      ],
+      "rotation": [
+        -1.2976466,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9449540,
+      "rotationOffset": 9449552,
+      "assetId": null
+    },
+    {
+      "id": "spawn-63",
+      "name": "Player spawn 64 · team 1",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        -17.820772,
+        62.41439,
+        -17.751392
+      ],
+      "rotation": [
+        -1.4350005,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9449592,
+      "rotationOffset": 9449604,
+      "assetId": null
+    },
+    {
+      "id": "spawn-64",
+      "name": "Player spawn 65 · team 1",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        -14.850652,
+        62.45601,
+        -17.751392
+      ],
+      "rotation": [
+        -1.8283384,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9449644,
+      "rotationOffset": 9449656,
+      "assetId": null
+    },
+    {
+      "id": "spawn-65",
+      "name": "Player spawn 66 · team 1",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        -15.282235,
+        63.16816,
+        -17.751392
+      ],
+      "rotation": [
+        -1.8012768,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9449696,
+      "rotationOffset": 9449708,
+      "assetId": null
+    },
+    {
+      "id": "spawn-66",
+      "name": "Player spawn 67 · team 0",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        -23.793839,
+        2.2374108,
+        -19.260674
+      ],
+      "rotation": [
+        0.3582114,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9449748,
+      "rotationOffset": 9449760,
+      "assetId": null
+    },
+    {
+      "id": "spawn-67",
+      "name": "Player spawn 68 · team 1",
+      "kind": "Player spawn",
+      "tagId": null,
+      "position": [
+        23.85266,
+        -3.156385,
+        -19.600807
+      ],
+      "rotation": [
+        -2.2886443,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9449800,
+      "rotationOffset": 9449812,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-0",
+      "name": "assault rifle · pickup 1",
+      "kind": "Netgame item",
+      "tagId": 3827761843,
+      "position": [
+        -18.1814,
+        61.4113,
+        -17.7514
+      ],
+      "rotation": [
+        -1.5707964,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9472116,
+      "rotationOffset": 9472128,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-1",
+      "name": "flame thrower · pickup 2",
+      "kind": "Netgame item",
+      "tagId": 3832480507,
+      "position": [
+        -18.010572,
+        61.366886,
+        -13.35139
+      ],
+      "rotation": [
+        -0.48995334,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9472260,
+      "rotationOffset": 9472272,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-2",
+      "name": "frag grenades · pickup 3",
+      "kind": "Netgame item",
+      "tagId": 3837723467,
+      "position": [
+        -18.036978,
+        53.733818,
+        -13.35139
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9472404,
+      "rotationOffset": 9472416,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-3",
+      "name": "pistol · pickup 4",
+      "kind": "Netgame item",
+      "tagId": 3838706522,
+      "position": [
+        -18.086966,
+        53.833405,
+        -17.751392
+      ],
+      "rotation": [
+        -1.5707964,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9472548,
+      "rotationOffset": 9472560,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-4",
+      "name": "rocket launcher · pickup 5",
+      "kind": "Netgame item",
+      "tagId": 3844015019,
+      "position": [
+        -8.393143,
+        -4.937919,
+        -18.704702
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9472692,
+      "rotationOffset": 9472704,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-5",
+      "name": "shotgun · pickup 6",
+      "kind": "Netgame item",
+      "tagId": 3846046666,
+      "position": [
+        -17.99233,
+        52.97707,
+        -13.35139
+      ],
+      "rotation": [
+        1.5707964,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9472836,
+      "rotationOffset": 9472848,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-6",
+      "name": "sniper rifle · pickup 7",
+      "kind": "Netgame item",
+      "tagId": 3851682848,
+      "position": [
+        -14.673494,
+        61.421074,
+        -13.35139
+      ],
+      "rotation": [
+        -1.5707964,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9472980,
+      "rotationOffset": 9472992,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-7",
+      "name": "plasma rifle · pickup 8",
+      "kind": "Netgame item",
+      "tagId": 3857319030,
+      "position": [
+        -14.577784,
+        61.416393,
+        -17.751392
+      ],
+      "rotation": [
+        1.5707964,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9473124,
+      "rotationOffset": 9473136,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-8",
+      "name": "powerup health pack · pickup 9",
+      "kind": "Netgame item",
+      "tagId": 3860399269,
+      "position": [
+        -16.332825,
+        49.41607,
+        -17.751392
+      ],
+      "rotation": [
+        1.5707964,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9473268,
+      "rotationOffset": 9473280,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-9",
+      "name": "rocket launcher · pickup 10",
+      "kind": "Netgame item",
+      "tagId": 3844015019,
+      "position": [
+        9.6635475,
+        4.190752,
+        -19.187078
+      ],
+      "rotation": [
+        -3.1415925,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9473412,
+      "rotationOffset": 9473424,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-10",
+      "name": "frag grenades · pickup 11",
+      "kind": "Netgame item",
+      "tagId": 3837723467,
+      "position": [
+        -18.027885,
+        54.069855,
+        -13.35139
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9473556,
+      "rotationOffset": 9473568,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-11",
+      "name": "plasma pistol · pickup 12",
+      "kind": "Netgame item",
+      "tagId": 3860923565,
+      "position": [
+        -14.621444,
+        53.85386,
+        -17.751392
+      ],
+      "rotation": [
+        1.5707964,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9473700,
+      "rotationOffset": 9473712,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-12",
+      "name": "powerup health pack · pickup 13",
+      "kind": "Netgame item",
+      "tagId": 3860399269,
+      "position": [
+        23.912203,
+        0.7420815,
+        -19.485744
+      ],
+      "rotation": [
+        1.7432082,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9473844,
+      "rotationOffset": 9473856,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-13",
+      "name": "powerup health pack · pickup 14",
+      "kind": "Netgame item",
+      "tagId": 3860399269,
+      "position": [
+        -22.36256,
+        -0.9666388,
+        -19.66932
+      ],
+      "rotation": [
+        -1.5707964,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9473988,
+      "rotationOffset": 9474000,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-14",
+      "name": "shotgun · pickup 15",
+      "kind": "Netgame item",
+      "tagId": 3846046666,
+      "position": [
+        18.938007,
+        -53.092815,
+        -13.35139
+      ],
+      "rotation": [
+        -1.5707964,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9474132,
+      "rotationOffset": 9474144,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-15",
+      "name": "frag grenades · pickup 16",
+      "kind": "Netgame item",
+      "tagId": 3837723467,
+      "position": [
+        18.986225,
+        -53.768005,
+        -13.35139
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9474276,
+      "rotationOffset": 9474288,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-16",
+      "name": "frag grenades · pickup 17",
+      "kind": "Netgame item",
+      "tagId": 3837723467,
+      "position": [
+        18.98303,
+        -54.01937,
+        -13.35139
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9474420,
+      "rotationOffset": 9474432,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-17",
+      "name": "sniper rifle · pickup 18",
+      "kind": "Netgame item",
+      "tagId": 3851682848,
+      "position": [
+        15.559185,
+        -61.449463,
+        -13.35139
+      ],
+      "rotation": [
+        1.5707964,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9474564,
+      "rotationOffset": 9474576,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-18",
+      "name": "flame thrower · pickup 19",
+      "kind": "Netgame item",
+      "tagId": 3832480507,
+      "position": [
+        18.943762,
+        -61.42365,
+        -13.35139
+      ],
+      "rotation": [
+        2.6910594,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9474708,
+      "rotationOffset": 9474720,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-19",
+      "name": "powerup health pack · pickup 20",
+      "kind": "Netgame item",
+      "tagId": 3860399269,
+      "position": [
+        17.325617,
+        -49.38137,
+        -17.749628
+      ],
+      "rotation": [
+        -1.5707964,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9474852,
+      "rotationOffset": 9474864,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-20",
+      "name": "pistol · pickup 21",
+      "kind": "Netgame item",
+      "tagId": 3838706522,
+      "position": [
+        19.01428,
+        -53.87237,
+        -17.751392
+      ],
+      "rotation": [
+        1.5707964,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9474996,
+      "rotationOffset": 9475008,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-21",
+      "name": "plasma pistol · pickup 22",
+      "kind": "Netgame item",
+      "tagId": 3860923565,
+      "position": [
+        15.5205555,
+        -53.856617,
+        -17.751392
+      ],
+      "rotation": [
+        -1.5707964,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9475140,
+      "rotationOffset": 9475152,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-22",
+      "name": "plasma rifle · pickup 23",
+      "kind": "Netgame item",
+      "tagId": 3857319030,
+      "position": [
+        15.485172,
+        -61.402767,
+        -17.751392
+      ],
+      "rotation": [
+        -1.5707964,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9475284,
+      "rotationOffset": 9475296,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-23",
+      "name": "assault rifle · pickup 24",
+      "kind": "Netgame item",
+      "tagId": 3827761843,
+      "position": [
+        19.10866,
+        -61.40679,
+        -17.751392
+      ],
+      "rotation": [
+        1.5707964,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9475428,
+      "rotationOffset": 9475440,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-24",
+      "name": "plasma_cannon · pickup 25",
+      "kind": "Netgame item",
+      "tagId": 3867018506,
+      "position": [
+        -32.349842,
+        -35.368317,
+        -21.280876
+      ],
+      "rotation": [
+        -1.0471976,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9475572,
+      "rotationOffset": 9475584,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-25",
+      "name": "plasma_cannon · pickup 26",
+      "kind": "Netgame item",
+      "tagId": 3867018506,
+      "position": [
+        35.44951,
+        34.619686,
+        -21.378597
+      ],
+      "rotation": [
+        2.0109043,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9475716,
+      "rotationOffset": 9475728,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-26",
+      "name": "powerup super shield · pickup 27",
+      "kind": "Netgame item",
+      "tagId": 3871147337,
+      "position": [
+        0.93579,
+        -1.17541,
+        -21.12
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9475860,
+      "rotationOffset": 9475872,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-27",
+      "name": "plasma grenades · pickup 28",
+      "kind": "Netgame item",
+      "tagId": 3871933781,
+      "position": [
+        35.76858,
+        34.290554,
+        -21.352064
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9476004,
+      "rotationOffset": 9476016,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-28",
+      "name": "plasma grenades · pickup 29",
+      "kind": "Netgame item",
+      "tagId": 3871933781,
+      "position": [
+        35.498077,
+        34.178196,
+        -21.357656
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9476148,
+      "rotationOffset": 9476160,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-29",
+      "name": "plasma grenades · pickup 30",
+      "kind": "Netgame item",
+      "tagId": 3871933781,
+      "position": [
+        -32.794952,
+        -34.92555,
+        -21.273743
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9476292,
+      "rotationOffset": 9476304,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-30",
+      "name": "plasma grenades · pickup 31",
+      "kind": "Netgame item",
+      "tagId": 3871933781,
+      "position": [
+        -32.59301,
+        -34.605568,
+        -21.26232
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9476436,
+      "rotationOffset": 9476448,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-31",
+      "name": "sniper rifle · pickup 32",
+      "kind": "Netgame item",
+      "tagId": 3851682848,
+      "position": [
+        -16.113897,
+        -28.029724,
+        -16.046549
+      ],
+      "rotation": [
+        -3.1347268,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9476580,
+      "rotationOffset": 9476592,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-32",
+      "name": "powerup health pack · pickup 33",
+      "kind": "Netgame item",
+      "tagId": 3860399269,
+      "position": [
+        -16.798008,
+        -27.655659,
+        -15.941064
+      ],
+      "rotation": [
+        1.5707964,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9476724,
+      "rotationOffset": 9476736,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-33",
+      "name": "powerup health pack · pickup 34",
+      "kind": "Netgame item",
+      "tagId": 3860399269,
+      "position": [
+        17.373743,
+        27.429302,
+        -15.994437
+      ],
+      "rotation": [
+        -1.5707964,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9476868,
+      "rotationOffset": 9476880,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-34",
+      "name": "sniper rifle · pickup 35",
+      "kind": "Netgame item",
+      "tagId": 3851682848,
+      "position": [
+        17.268217,
+        27.880589,
+        -16.01332
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9477012,
+      "rotationOffset": 9477024,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-35",
+      "name": "needler · pickup 36",
+      "kind": "Netgame item",
+      "tagId": 3873178984,
+      "position": [
+        -25.830149,
+        18.450146,
+        -18.66783
+      ],
+      "rotation": [
+        -0.053410344,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9477156,
+      "rotationOffset": 9477168,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-36",
+      "name": "needler · pickup 37",
+      "kind": "Netgame item",
+      "tagId": 3873178984,
+      "position": [
+        26.658228,
+        -18.865326,
+        -18.64836
+      ],
+      "rotation": [
+        -2.2235527,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9477300,
+      "rotationOffset": 9477312,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-37",
+      "name": "plasma grenades · pickup 38",
+      "kind": "Netgame item",
+      "tagId": 3871933781,
+      "position": [
+        -26.172905,
+        18.07059,
+        -18.694695
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9477444,
+      "rotationOffset": 9477456,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-38",
+      "name": "plasma grenades · pickup 39",
+      "kind": "Netgame item",
+      "tagId": 3871933781,
+      "position": [
+        -26.336761,
+        18.36578,
+        -18.674932
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9477588,
+      "rotationOffset": 9477600,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-39",
+      "name": "plasma grenades · pickup 40",
+      "kind": "Netgame item",
+      "tagId": 3871933781,
+      "position": [
+        27.263918,
+        -18.34545,
+        -18.676058
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9477732,
+      "rotationOffset": 9477744,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-40",
+      "name": "plasma grenades · pickup 41",
+      "kind": "Netgame item",
+      "tagId": 3871933781,
+      "position": [
+        27.458538,
+        -18.697191,
+        -18.655386
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9477876,
+      "rotationOffset": 9477888,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-41",
+      "name": "powerup invisibility · pickup 42",
+      "kind": "Netgame item",
+      "tagId": 3878290870,
+      "position": [
+        -26.128687,
+        1.190529,
+        -18.41237
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9478020,
+      "rotationOffset": 9478032,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-42",
+      "name": "powerup invisibility · pickup 43",
+      "kind": "Netgame item",
+      "tagId": 3878290870,
+      "position": [
+        27.453781,
+        -0.05423596,
+        -18.328814
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9478164,
+      "rotationOffset": 9478176,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-43",
+      "name": "shotgun · pickup 44",
+      "kind": "Netgame item",
+      "tagId": 3846046666,
+      "position": [
+        23.562431,
+        0.06824165,
+        -19.464533
+      ],
+      "rotation": [
+        -3.0060651,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9478308,
+      "rotationOffset": 9478320,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-44",
+      "name": "shotgun · pickup 45",
+      "kind": "Netgame item",
+      "tagId": 3846046666,
+      "position": [
+        -23.154272,
+        -1.5552106,
+        -19.56619
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9478452,
+      "rotationOffset": 9478464,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-45",
+      "name": "assault rifle · pickup 46",
+      "kind": "Netgame item",
+      "tagId": 3827761843,
+      "position": [
+        -8.66205,
+        3.7894635,
+        -18.93378
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9478596,
+      "rotationOffset": 9478608,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-46",
+      "name": "assault rifle · pickup 47",
+      "kind": "Netgame item",
+      "tagId": 3827761843,
+      "position": [
+        8.903123,
+        -5.0903945,
+        -19.574263
+      ],
+      "rotation": [
+        -3.1415925,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9478740,
+      "rotationOffset": 9478752,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-47",
+      "name": "frag grenades · pickup 48",
+      "kind": "Netgame item",
+      "tagId": 3837723467,
+      "position": [
+        -9.257143,
+        3.8450372,
+        -18.943933
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9478884,
+      "rotationOffset": 9478896,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-48",
+      "name": "frag grenades · pickup 49",
+      "kind": "Netgame item",
+      "tagId": 3837723467,
+      "position": [
+        -9.177811,
+        3.528142,
+        -18.893425
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9479028,
+      "rotationOffset": 9479040,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-49",
+      "name": "frag grenades · pickup 50",
+      "kind": "Netgame item",
+      "tagId": 3837723467,
+      "position": [
+        9.373574,
+        -5.0366344,
+        -19.5645
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9479172,
+      "rotationOffset": 9479184,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-50",
+      "name": "frag grenades · pickup 51",
+      "kind": "Netgame item",
+      "tagId": 3837723467,
+      "position": [
+        9.403346,
+        -5.367732,
+        -19.616264
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9479316,
+      "rotationOffset": 9479328,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-51",
+      "name": "pistol · pickup 52",
+      "kind": "Netgame item",
+      "tagId": 3838706522,
+      "position": [
+        13.790759,
+        -19.263733,
+        -20.66215
+      ],
+      "rotation": [
+        -3.1415925,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9479460,
+      "rotationOffset": 9479472,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-52",
+      "name": "pistol · pickup 53",
+      "kind": "Netgame item",
+      "tagId": 3838706522,
+      "position": [
+        -11.035825,
+        23.198124,
+        -20.230598
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9479604,
+      "rotationOffset": 9479616,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-53",
+      "name": "frag grenades · pickup 54",
+      "kind": "Netgame item",
+      "tagId": 3837723467,
+      "position": [
+        -11.395139,
+        23.01712,
+        -20.23378
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9479748,
+      "rotationOffset": 9479760,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-54",
+      "name": "frag grenades · pickup 55",
+      "kind": "Netgame item",
+      "tagId": 3837723467,
+      "position": [
+        14.203634,
+        -19.11494,
+        -20.62986
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9479892,
+      "rotationOffset": 9479904,
+      "assetId": null
+    },
+    {
+      "id": "netgame-equipment-55",
+      "name": "powerup invisibility · pickup 56",
+      "kind": "Netgame item",
+      "tagId": 3878290870,
+      "position": [
+        13.3034,
+        50.2256,
+        -15.0
+      ],
+      "rotation": [
+        -1.769873,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "visible": true,
+      "sourceOffset": 9480036,
+      "rotationOffset": 9480048,
+      "assetId": null
+    }
+  ],
+  "assets": [],
+  "tagEdits": [],
+  "history": [
+    {
+      "id": "b7c57e71-2298-4662-929a-64100eaf6eb7",
+      "timestamp": "2026-12-02T19:13:30.195Z",
+      "description": "Transform Player spawn 30 · team 1"
+    },
+    {
+      "id": "208fe5a3-9c37-40ac-a93c-1c248d4d3160",
+      "timestamp": "2026-12-02T19:13:38.441Z",
+      "description": "Join adjacent native terrain"
+    },
+    {
+      "id": "5a7f09f9-a2a3-4dbc-a4e8-e1ee847dbc88",
+      "timestamp": "2026-12-02T19:24:47.961Z",
+      "description": "Transform mp_tree_pine_tall · 20"
+    },
+    {
+      "id": "e0a2478a-48df-47be-9f78-43cba0633425",
+      "timestamp": "2026-12-02T19:24:48.747Z",
+      "description": "Transform mp_tree_pine_tall · 20"
+    },
+    {
+      "id": "ca4c840b-a389-456a-8aff-b89025c525c9",
+      "timestamp": "2026-12-02T19:24:49.635Z",
+      "description": "Transform mp_tree_pine_tall · 20"
+    },
+    {
+      "id": "f30c2959-b920-430b-b929-12cdafc5d7a3",
+      "timestamp": "2026-12-02T19:24:51.771Z",
+      "description": "Transform mp_boulder_granite_large_02 · 21"
+    },
+    {
+      "id": "4a667edc-92a7-4c07-86cf-4bf5b9a44d24",
+      "timestamp": "2026-12-02T19:24:52.182Z",
+      "description": "Transform mp_boulder_granite_large_02 · 21"
+    },
+    {
+      "id": "eb2f04e0-a73a-48e6-8478-b6642da6f0ce",
+      "timestamp": "2026-12-02T19:24:52.597Z",
+      "description": "Transform mp_boulder_granite_large_02 · 21"
+    },
+    {
+      "id": "50c4a203-9d72-42ae-a552-8214481f0f56",
+      "timestamp": "2026-12-02T19:24:53.667Z",
+      "description": "Transform mp_boulder_granite_large_01 · 167"
+    },
+    {
+      "id": "47651c2c-5ffe-4a8f-a2ef-22324f276514",
+      "timestamp": "2026-12-02T19:24:53.883Z",
+      "description": "Transform mp_boulder_granite_large_01 · 167"
+    },
+    {
+      "id": "1d9df9e5-0527-4b39-ba67-92e51f2b7cae",
+      "timestamp": "2026-12-02T19:24:54.102Z",
+      "description": "Transform mp_boulder_granite_large_01 · 167"
+    },
+    {
+      "id": "e8fa9711-2287-4092-8486-0df035ea7ff9",
+      "timestamp": "2026-12-02T19:25:03.099Z",
+      "description": "Join adjacent native terrain"
+    },
+    {
+      "id": "b6dfc95f-a267-4881-ae3e-eccf629903b7",
+      "timestamp": "2026-12-02T19:28:13.755Z",
+      "description": "Join adjacent native terrain"
+    },
+    {
+      "id": "f9334b8a-2901-4e6c-9fb9-a93d9a72b66b",
+      "timestamp": "2026-12-02T19:29:44.311Z",
+      "description": "Join adjacent native terrain"
+    }
+  ],
+  "builds": [
+    {
+      "id": "d1727798-ddd7-4384-aed3-88993beefd26",
+      "timestamp": "2026-12-02T19:18:42.157953400+00:00",
+      "status": "validated",
+      "target": "gbx-custom",
+      "output": "\\\\?\\C:\\Users\\patri\\AppData\\Local\\Temp\\spark-two-bsp-d1203\\desktop-8SJrgG\\data\\jobs\\d1727798-ddd7-4384-aed3-88993beefd26\\output\\timberland.map",
+      "sha256": "43a02a193226290b73cc733c47f6c22a2b1dcda599adcb17e686e0ce8c647cac",
+      "message": "Custom Edition CE609 · one resident BSP · 10.30 / 23.00 MiB tag space · 3 clusters, 6 portals, 204 max subclusters per cluster. All 1 connections passed native collision checks. Runtime traversal remains unverified.",
+      "projectFingerprint": "aa3c612c418603bd7af931ef19995b6367961b1d1eb741cbf1cf55a57493903f"
+    }
+  ],
+  "buildTargets": [
+    {
+      "id": "161740c8-dfb1-4f11-82bd-1780abfd73d6",
+      "name": "Reviewed CE source for Chupathingy",
+      "runtimeId": "chupathingyCe",
+      "builder": "invader-ce",
+      "hekDirectory": "\\\\?\\D:\\Games\\SteamLibrary\\steamapps\\common\\HCEEK",
+      "hekFlavor": "h1aEk",
+      "tagsDirectory": "\\\\?\\C:\\Users\\patri\\AppData\\Local\\Temp\\GuiltySpark-Atlas-Seam-fe3567ffb82e495a9249fccfcb405855\\stock-ce-copy\\tags",
+      "invaderDirectory": "\\\\?\\D:\\Project Guilty Spark\\tools\\invader",
+      "ceCompatibleTagset": true,
+      "openSauce": false
+    }
+  ],
+  "activeBuildTarget": "161740c8-dfb1-4f11-82bd-1780abfd73d6",
+  "sourceSceneVersion": 1
+}
