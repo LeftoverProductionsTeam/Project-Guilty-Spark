@@ -360,10 +360,8 @@ export default function App() {
   const workflow=useWorkflowHistory({workspace,projectId:activeMap?.id??null,settingsTab,learningSection},mapWorkspaces,route=>{
     const target=documentsRef.current.documents.find(d=>d.id===route.projectId)?.history.current;
     if(mapWorkspaces.includes(route.workspace)&&!restoreWorkflowPlace(route,target)){notice('This place belongs to an older source revision. The current map stays open.','warning');return;}
-    if(mapWorkspaces.includes(route.workspace)&&route.projectId&&documentsRef.current.documents.some(d=>d.id===route.projectId))dispatchDocument({type:'select',id:route.projectId});
-    if(route.workspace==='settings')setSettingsTabState(route.settingsTab);
-    if(route.workspace==='learning')setLearningSection(route.learningSection??'guides');
-    workspaceNavigation.current++;workspaceRef.current=route.workspace;setWorkspaceState(route.workspace);
+    if(route.projectId&&documentsRef.current.documents.some(d=>d.id===route.projectId))dispatchDocument({type:'select',id:route.projectId});
+    setSettingsTabState(route.settingsTab);if(route.learningSection)setLearningSection(route.learningSection);workspaceNavigation.current++;workspaceRef.current=route.workspace;setWorkspaceState(route.workspace);
   },route=>!mapWorkspaces.includes(route.workspace)||(route.projectId?documentsRef.current.documents.some(d=>d.id===route.projectId):!documentsRef.current.activeId),route=>mapWorkspaces.includes(route.workspace)?captureWorkflowPlace(route,documentsRef.current.documents.find(d=>d.id===route.projectId)?.history.current):route);
   const workspaceWindows=useWorkspaceWindows({workspace,project:activeMap?.id??null,section:workspace==='learning'?learningSection:workspace==='settings'?settingsTab:null,dirty:history.dirty,documents:documents.documents.filter(d=>!d.queuedTitle).map(d=>d.id)},ready&&initialDocumentReady,()=>documentsRef.current.documents.flatMap(document=>{
     const project=document.history.current;if(!project)return [];
@@ -595,11 +593,11 @@ export default function App() {
     };
   }, [notice, save, chooseClose]);
   const load = useCallback(
-    async (open: OpenProject,writer?:boolean,activate:boolean|(()=>boolean)=true) => {
+    async (open: OpenProject,writer?:boolean,activate=true) => {
       const observe=writer===undefined?new URLSearchParams(location.search).get('observe')==='1':!writer;
       if(native&&!observe)await call('claim_project_document',{id:open.project.id});
       const attached=native?await windowHistories.current.attach(open.project.id):null;
-      dispatchDocument({type:'open',open,activate:typeof activate==='function'?activate():activate});
+      dispatchDocument({type:'open',open,activate});
       if(attached){setWindowWriters(old=>({...old,[open.project.id]:attached.status.writable}));if(attached.history)dispatchDocument({type:'window-history',id:open.project.id,history:attached.history});}
       if(native&&(!attached||attached.status.writable)&&open.project.source){const version=open.project.source.cacheVersion;
         const command=[6,7,609].includes(version)?'auto_connect_classic_textures':version===13&&(!open.project.source.resourceSha256?.['mcc-textures']||!open.project.source.resourceSha256?.['mcc-shared-bitmaps.map'])?'connect_mcc_texture_resources':null;
@@ -1038,21 +1036,17 @@ export default function App() {
       await workspaceWindows.refresh();
     }catch(error){notice(String(error),'error');}finally{setBusy(false);}
   }
-  async function openProject(id: string, stayInWorkspace?: Workspace, {preserveDraft=false,place}: {preserveDraft?:boolean;place?:WorkflowRoute} = {}) {
+  async function openProject(id: string, stayInWorkspace?: Workspace) {
     const requestedNavigation=++workspaceNavigation.current;
     const existing=documentsRef.current.documents.find(d=>d.id===id);if(existing?.history.current){selectMap(id,stayInWorkspace);return true;}
     setBusy(true);
     try {
       const prior=historyRef.current;
-      if(!preserveDraft&&prior.dirty&&prior.current&&(!native||windowWritersRef.current[prior.current.id]!==false))await save();
+      if(prior.dirty&&prior.current&&(!native||windowWritersRef.current[prior.current.id]!==false))await save();
       const open = await call<OpenProject>('open_project', { id });
-      const currentIntent=()=>workspaceNavigation.current===requestedNavigation;
-      await load(open,undefined,preserveDraft?currentIntent:true);
+      await load(open);
       // Compare navigation intent, including leaving and returning to the same route.
-      if(place){
-        await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
-        if(currentIntent())workflow.restore(place);
-      }else if(currentIntent())setWorkspace(stayInWorkspace ?? rememberedWorkspace(open.project,open.inspection));
+      if(workspaceNavigation.current===requestedNavigation)setWorkspace(stayInWorkspace ?? rememberedWorkspace(open.project,open.inspection));
       return true;
     } catch (e) {
       notice(String(e), 'error');return false;
@@ -1183,9 +1177,8 @@ export default function App() {
     }catch(e){notice(String(e),'error');}
   }
   async function returnToPlace(route:WorkflowRoute){
-    if(mapWorkspaces.includes(route.workspace)&&route.projectId&&!documentsRef.current.documents.some(d=>d.id===route.projectId&&d.history.current)){
-      await openProject(route.projectId,route.workspace,{preserveDraft:true,place:route});
-      return;
+    if(mapWorkspaces.includes(route.workspace)&&route.projectId&&!documentsRef.current.documents.some(d=>d.id===route.projectId)){
+      if(!await openProject(route.projectId,route.workspace))return;await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
     }
     const activeId=documentsRef.current.activeId;
     workflow.restore(mapWorkspaces.includes(route.workspace)&&!route.projectId&&activeId
@@ -1851,7 +1844,7 @@ export default function App() {
             <div className="gs-titlebar-drag-space" data-tauri-drag-region="deep" aria-hidden="true" />
             <div id="gs-header-workspace-tools"/>
             <OpenWork workspace={workspace} documents={documents} entries={data.entries} windows={workspaceWindows.windows} recent={workflow.recent} error={workspaceWindows.error} jobs={logs}
-              disabled={busy||closing} onNavigate={setWorkspace} onSelect={selectMap} onOpenProject={id=>void openProject(id,undefined,{preserveDraft:true})} onProjectWindow={id=>void openSavedProjectWindow(id)} onRecent={route=>void returnToPlace(route)}
+              disabled={busy||closing} onNavigate={setWorkspace} onSelect={selectMap} onOpenProject={id=>void openProject(id)} onProjectWindow={id=>void openSavedProjectWindow(id)} onRecent={route=>void returnToPlace(route)}
               onFocus={label=>void workspaceWindows.focus(label).catch(e=>notice(String(e),'error'))} onRefresh={()=>void workspaceWindows.refresh()} onWindow={(target,another)=>void openWorkspaceView(target,another)}/>
             <details className="gs-studio-menu" onToggle={event=>{if(event.currentTarget.open)closeOtherHeaderMenus(event.currentTarget);}} onKeyDown={headerMenuKeyDown}>
               <summary aria-label="Studio options" title="Halo runtime, collaboration, tools and help">Studio <span aria-hidden="true">▾</span></summary>

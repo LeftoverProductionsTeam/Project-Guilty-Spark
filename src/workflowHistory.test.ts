@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { startWorkflow, travelWorkflow, visitWorkflow, workflowTarget,recentWorkflow,restoreWorkflowSnapshot,workflowSnapshot } from './workflowHistory';
+import { startWorkflow, travelWorkflow, visitWorkflow, workflowTarget,restoreWorkflowSnapshot,workflowSnapshot } from './workflowHistory';
 import type { WorkflowRoute } from './workflowHistory';
 const route = (
   workspace: WorkflowRoute['workspace'],
@@ -54,13 +54,6 @@ describe('workflow location history stays separate from edit history', () => {
     expect(history.forward).toHaveLength(1);
     history = visitWorkflow(history, route('academy', 'b'), false);
     expect(history.forward).toEqual([]);
-  });
-  it('lists a shared workspace once across maps and background settings', () => {
-    let history = startWorkflow(route('features','a'));
-    history = visitWorkflow(history,route('tags','a'),true);
-    history = visitWorkflow(history,route('features','b','storage'),false);
-    history = visitWorkflow(history,route('tags','b'),true);
-    expect(recentWorkflow(history).map(({workspace,projectId})=>[workspace,projectId])).toEqual([['features','b'],['tags','a']]);
   });
   it('bounds navigation without changing caller routes or adding duplicate visits', () => {
     const original = route('tags');

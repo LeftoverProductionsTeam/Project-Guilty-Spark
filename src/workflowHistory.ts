@@ -1,6 +1,5 @@
 import type { Workspace } from './types';
 import {WORKBENCH_GUIDES} from './workbenchGuide';
-import {mapWorkspaces} from './workspaceCatalog';
 export type LearningSection = 'guides' | 'glossary' | 'academy';
 export interface WorkflowRoute {
   workspace: Workspace;
@@ -20,11 +19,6 @@ const same = (a: WorkflowRoute, b: WorkflowRoute) =>
   a.workspace === b.workspace &&
   a.projectId === b.projectId &&
   a.settingsTab === b.settingsTab &&
-  (a.workspace !== 'learning' || (a.learningSection ?? 'guides') === (b.learningSection ?? 'guides'));
-const sameVisiblePlace = (a: WorkflowRoute, b: WorkflowRoute) =>
-  a.workspace === b.workspace &&
-  (!mapWorkspaces.includes(a.workspace) || a.projectId === b.projectId) &&
-  (a.workspace !== 'settings' || a.settingsTab === b.settingsTab) &&
   (a.workspace !== 'learning' || (a.learningSection ?? 'guides') === (b.learningSection ?? 'guides'));
 function lastAvailable(stack: WorkflowRoute[], available: (route: WorkflowRoute) => boolean) {
   for (let i = stack.length - 1; i >= 0; i--) if (available(stack[i])) return i;
@@ -78,7 +72,7 @@ export function travelWorkflow(
 export function recentWorkflow(history:WorkflowHistory):WorkflowRoute[]{
   const recent:WorkflowRoute[]=[];
   for(const route of [...history.back].reverse().concat(history.forward)){
-    if(sameVisiblePlace(route,history.current)||recent.some(prior=>sameVisiblePlace(prior,route)))continue;
+    if(same(route,history.current)||recent.some(prior=>same(prior,route)))continue;
     recent.push(route);if(recent.length===24)break;
   }
   return recent;
@@ -101,7 +95,7 @@ export function restoreWorkflowSnapshot(value:unknown,route:WorkflowRoute):Workf
   if(!value||typeof value!=='object'||JSON.stringify(value).length>131072)return fallback;
   const saved=value as Record<string,unknown>;
   if(saved.version!==1||!Array.isArray(saved.recent))return fallback;
-  const recent=saved.recent.slice(0,24).map(checkedRoute).filter((r):r is WorkflowRoute=>!!r&&!sameVisiblePlace(r,route));
+  const recent=saved.recent.slice(0,24).map(checkedRoute).filter((r):r is WorkflowRoute=>!!r&&!same(r,route));
   return {...fallback,back:recent.reverse()};
 }
 export function workflowSnapshot(history:WorkflowHistory){

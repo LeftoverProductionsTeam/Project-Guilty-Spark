@@ -29,7 +29,7 @@ const mark=(name,evidence={})=>{report.cases.push({name,...evidence});console.lo
 async function nextPage(before){let page;await expect.poll(()=>{page=pages().find(p=>!before.has(p));return !!page;}).toBe(true);page.on('pageerror',e=>report.errors.push(String(e)));await expect(page.getByRole('button',{name:'Close window',exact:true})).toHaveCount(1);return page;}
 async function close(page){await page.getByRole('button',{name:'Close window',exact:true}).click();await expect.poll(()=>page.isClosed()).toBe(true);}
 async function work(page){const button=page.getByRole('button',{name:'Open work and workspace windows',exact:true});if(!await page.getByRole('dialog',{name:'Open work',exact:true}).isVisible())await button.click();return page.getByRole('dialog',{name:'Open work',exact:true});}
-async function role(page,value){const panel=await work(page);await panel.getByRole('tab',{name:'Open windows',exact:true}).click();await panel.getByLabel('Workspace in this window',{exact:true}).selectOption(value);await expect(shell(page)).toHaveAttribute('data-workspace',['world','quickforge','live'].includes(value)?'level':value);}
+async function role(page,value){await(await work(page)).getByLabel('Workspace in this window',{exact:true}).selectOption(value);await expect(shell(page)).toHaveAttribute('data-workspace',['world','quickforge','live'].includes(value)?'level':value);}
 async function mapOpen(page,title){await chooseTool(page,'Map library');console.log('MAP_CHOICES',JSON.stringify({wanted:title,cards:await page.locator('.map-card h3').allTextContents()}));await page.locator('.map-card').filter({hasText:title}).click();await expect(page.locator('.runtime-dock-heading>span').first()).toHaveText(title);}
 async function inspector(page,select=false){if(select){await openDrawer(page,'Build tools');await page.getByRole('region',{name:'Build tools panel',exact:true}).locator('.forge-tree-select').first().click();}await openDrawer(page,'Inspector');await row(page).getByRole('button',{name:'Properties',exact:true}).click();await expect(x(page)).toBeVisible();}
 async function setX(page,value){await x(page).fill(String(value));await x(page).press('Tab');}
@@ -64,7 +64,7 @@ try{
   await role(main,'creator');await main.getByRole('tab',{name:'Custom power-ups',exact:true}).click();
   await main.locator('.creator-workspace,.creator-page').first().evaluate(el=>window.c69Creator=el).catch(()=>{});
   await role(main,'assets');await expect(main.getByRole('heading',{name:'Give an idea some shape.',exact:true})).toBeVisible();
-  let previous=new Set(pages()),began=performance.now();await(await work(main)).getByRole('button',{name:'Open another view',exact:true}).click();const assetWindow=await nextPage(previous);
+  let previous=new Set(pages()),began=performance.now();await(await work(main)).getByRole('button',{name:'Open workspace in another window',exact:true}).click();const assetWindow=await nextPage(previous);
   report.timing.newWorkspaceWindowMs=performance.now()-began;
   await expect(assetWindow.locator('.runtime-dock-heading>span').first()).toHaveText('C69 Flow A');
   await role(assetWindow,'creator');await assetWindow.getByRole('tab',{name:'Custom power-ups',exact:true}).click();await role(assetWindow,'assets');await role(assetWindow,'creator');
@@ -107,8 +107,7 @@ try{
   const savedFace=await bsp.getAttribute('data-selected-face'),savedBrush=await bsp.getAttribute('data-selected-brush'),savedView=await top.getAttribute('viewBox');
   const bspHead=(await history(main,b.project.id)).history.head.past.length;
   await role(main,'creator');await role(main,'assets');
-  const chooser=await work(main);await chooser.getByRole('tab',{name:'History',exact:true}).click();
-  const recent=chooser.getByRole('region',{name:'Workspace history',exact:true});
+  const recent=(await work(main)).getByRole('region',{name:'Recent places',exact:true});
   await recent.getByRole('button').filter({hasText:'Level editor'}).filter({hasText:'C69 Flow B'}).first().click();
   await expect(bsp).toHaveAttribute('data-selected-face',savedFace);await expect(bsp).toHaveAttribute('data-selected-brush',savedBrush);await expect(top).toHaveAttribute('viewBox',savedView);
   await main.getByRole('button',{name:'Back to previous workspace',exact:true}).click();await expect(shell(main)).toHaveAttribute('data-workspace','assets');
@@ -148,7 +147,7 @@ try{
   await call(main,'save_workspace_layout',{name:'Asset Creator'});expect(await call(main,'workspace_layout_names')).toEqual(['Asset Creator','Map Builder']);
   expect(await call(main,'read_workspace_layout',{name:'Map Builder'})).toEqual(saved);
   await close(assetWindow);await expect.poll(()=>call(main,'workspace_window_inventory').then(rows=>rows.length)).toBe(1);
-  const layout=main.locator('.gs-layout-menu');await layout.locator('summary').click();await layout.getByLabel('Saved window arrangements',{exact:true}).selectOption('Map Builder');await layout.getByRole('button',{name:'Restore arrangement',exact:true}).click();
+  const layout=main.locator('.gs-layout-menu');await layout.locator('summary').click();await layout.getByLabel('Window layout name',{exact:true}).fill('Map Builder');await layout.getByRole('button',{name:'Restore workspace windows',exact:true}).click();
   await expect.poll(()=>call(main,'workspace_window_inventory').then(rows=>rows.length)).toBe(2);
   await expect(main.locator('.toast')).toContainText('Workspace windows restored');
   report.savedLayout=saved;mark('Saved roles, source identities and native window placement restore without running a tool or build');
