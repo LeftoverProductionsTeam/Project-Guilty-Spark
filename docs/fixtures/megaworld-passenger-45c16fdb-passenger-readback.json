@@ -1,0 +1,763 @@
+{
+  "schemaVersion": 1,
+  "parentMapSha256": "deb86e7cd106df83e24c49cb081821fb688be504e2c1cf94f2f95f69e2f0fece",
+  "mapSha256": "45c16fdb1eb53978a51e93accf6f4ea368e924e091400bf359bf3025b2f5d308",
+  "scenario": "levels\\test\\timberland\\timberland",
+  "nativeMode": "extraction",
+  "modeReceiptSchemaVersion": 1,
+  "compiledCacheVersion": 13,
+  "flightTechnology": "native AI command lists and HaloScript",
+  "recordedAnimations": 0,
+  "diagnostics": {
+    "crc32_mismatched": "0",
+    "is_protected": "0",
+    "stub_count": "0"
+  },
+  "originalScripts": 11,
+  "preservedStructureTags": [
+    {
+      "path": "levels/spark/assembly_0cbf51dd/base.scenario_structure_bsp",
+      "sha256": "45532dd7b4a5ea2bd51d81d64445cc7af779c01ed2ad414501c2b06e4de1aebd"
+    },
+    {
+      "path": "levels/spark/assembly_0cbf51dd/donor.scenario_structure_bsp",
+      "sha256": "4bb2ce7e5528c97eb4d4a5a2f2094b57c2e2baaffe07947ca443f5b295019e9d"
+    },
+    {
+      "path": "levels/spark/assembly_cb8edc44/region_2.scenario_structure_bsp",
+      "sha256": "b38985213ae272f658e4ea8697f4e4065a647a49625d65a6ec7a7944220459c8"
+    },
+    {
+      "path": "gsbsp_f5a30ee9_1/levels/test/carousel/carousel.scenario_structure_bsp",
+      "sha256": "e9526fef517878c32fe0c6098861bb1d76bebbaac117d2dbadf2a17fec14f599"
+    },
+    {
+      "path": "levels/spark/assembly_0ddbfd06/region_4.scenario_structure_bsp",
+      "sha256": "efb1213d2c64912bc745891875bfb038f6c841551d74de9c63ea6df3db6bb2f6"
+    },
+    {
+      "path": "gsbsp_65dd0c65_1/levels/test/deathisland/deathisland.scenario_structure_bsp",
+      "sha256": "b8757f8ad2fc69b0a222d2c4e823d5eeefb07d3cbb63951faf0524f835952f86"
+    },
+    {
+      "path": "levels/spark/assembly_efcddfce/region_6.scenario_structure_bsp",
+      "sha256": "7747e8c3e3527b88462b2a2c2aeac33cbbf22aa1ec4a548a24ae654b77599fbf"
+    },
+    {
+      "path": "gsbsp_74e945e1_1/levels/test/boardingaction/boardingaction.scenario_structure_bsp",
+      "sha256": "4500ddfdbcb93a903d2b6ffef4fe420ab74b795011831274e86902857efc9630"
+    },
+    {
+      "path": "levels/spark/assembly_9a07c497/region_8.scenario_structure_bsp",
+      "sha256": "1a83bf1ea35242694cabef4af4fb7415595ba43c6b9d21b2e62be021fdd4de20"
+    },
+    {
+      "path": "gsbsp_eebefae5_1/levels/test/gephyrophobia/gephyrophobia.scenario_structure_bsp",
+      "sha256": "35a9de22e76fc3ab9459944ded1822c5541f72353febbe81ca0acde97c434051"
+    },
+    {
+      "path": "levels/spark/assembly_92b9ce75/region_10.scenario_structure_bsp",
+      "sha256": "0842403650b3ed3d838623f37bb2cb55e7dfa20fe3fa029ac44b1bd6bb9deebd"
+    },
+    {
+      "path": "gsbsp_3a6bc6b4_1/levels/test/icefields/icefields.scenario_structure_bsp",
+      "sha256": "3b27da404bc49539430e1077e35698b27553524b0059605845db1b4ca8ae0a6a"
+    },
+    {
+      "path": "levels/spark/assembly_f6858dca/region_12.scenario_structure_bsp",
+      "sha256": "fa823a23c990cb3397895c09dbff6bd3978cf3e3880833154994d61667b60f26"
+    },
+    {
+      "path": "gsbsp_4851ef77_1/levels/test/infinity/infinity.scenario_structure_bsp",
+      "sha256": "12c6600dbffe2f8a74e3bbb1007b30decdf874c291251e1619f3526203e1fcf4"
+    }
+  ],
+  "transportBindings": [
+    {
+      "faction": "unsc",
+      "short": "pelican",
+      "team": "human",
+      "slot": 0,
+      "nameIndex": 7,
+      "vehicle": 227,
+      "baseGroup": 10,
+      "retIndex": 30,
+      "control": 8,
+      "pilot": "characters/marine_armored/marine_armored assault rifle.actor_variant",
+      "biped": "characters/marine_armored/marine_armored.biped",
+      "driver": "P-driver",
+      "seats": [
+        "P-riderLF",
+        "P-riderLM",
+        "P-riderLB",
+        "P-riderRF",
+        "P-riderRM",
+        "P-riderRB",
+        "P-riderRB01",
+        "P-riderRB02",
+        "P-riderLB02",
+        "P-riderLB01"
+      ],
+      "base": [
+        -46,
+        55.200001,
+        -8.632854
+      ],
+      "baseYaw": -2.617993878,
+      "baseExit": [
+        -48.5,
+        54.2,
+        -8.7
+      ],
+      "field": [
+        -13.08,
+        41.8,
+        -18.094687
+      ],
+      "fieldYaw": -0.25,
+      "radio": [
+        -10.879012,
+        45.796288,
+        -17.399368
+      ],
+      "zone": [
+        -16.079012,
+        38.796288,
+        -18.699368
+      ],
+      "span": [
+        14,
+        14,
+        5.3
+      ],
+      "cruise": 0.1,
+      "ship": "extraction_pelican",
+      "returnVolume": "pelican_return",
+      "fieldVolume": "extraction_pelican_zone",
+      "callControl": "extraction_pelican_activate",
+      "routes": {
+        "deploy": {
+          "i": 2,
+          "name": "pt_pelican_deploy",
+          "slot": 0,
+          "points": [
+            [
+              -50.33012701894346,
+              52.700001000036835,
+              0.1
+            ],
+            [
+              -21.800211795395803,
+              44.0266356332907,
+              0.1
+            ],
+            [
+              -16.95564968684258,
+              42.78961583701809,
+              -14.894687000000001
+            ],
+            [
+              -13.08,
+              41.8,
+              -18.094687
+            ],
+            [
+              -6.297613048025487,
+              40.06817228521834,
+              -18.094687
+            ]
+          ],
+          "commands": [
+            [
+              "set_radius",
+              2.3
+            ],
+            [
+              "go_to",
+              0,
+              0
+            ],
+            [
+              "go_to",
+              0,
+              1
+            ],
+            [
+              "set_radius",
+              1.5
+            ],
+            [
+              "go_to",
+              0,
+              2
+            ],
+            [
+              "set_radius",
+              0.72
+            ],
+            [
+              "go_to_and_face",
+              0,
+              3,
+              4
+            ],
+            [
+              "pause",
+              2
+            ]
+          ]
+        },
+        "recall": {
+          "i": 3,
+          "name": "pt_pelican_recall",
+          "slot": 0,
+          "points": [
+            [
+              -50.33012701894346,
+              52.700001000036835,
+              0.1
+            ],
+            [
+              -23.738036638817093,
+              44.52144355179975,
+              0.1
+            ],
+            [
+              -16.95564968684258,
+              42.78961583701809,
+              -14.894687000000001
+            ],
+            [
+              -13.08,
+              41.8,
+              -18.094687
+            ],
+            [
+              -6.297613048025487,
+              40.06817228521834,
+              -18.094687
+            ]
+          ],
+          "commands": [
+            [
+              "set_radius",
+              2.3
+            ],
+            [
+              "go_to",
+              0,
+              0
+            ],
+            [
+              "go_to",
+              0,
+              1
+            ],
+            [
+              "set_radius",
+              1.5
+            ],
+            [
+              "go_to",
+              0,
+              2
+            ],
+            [
+              "set_radius",
+              0.72
+            ],
+            [
+              "go_to_and_face",
+              0,
+              3,
+              4
+            ],
+            [
+              "pause",
+              2
+            ]
+          ]
+        },
+        "home": {
+          "i": 4,
+          "name": "pt_pelican_home",
+          "slot": 0,
+          "points": [
+            [
+              -8.235437891446775,
+              40.562980203727385,
+              0.1
+            ],
+            [
+              -38.205771365901775,
+              59.70000099993371,
+              0.1
+            ],
+            [
+              -42.53589838484523,
+              57.200000999970534,
+              -5.432854
+            ],
+            [
+              -46,
+              55.200001,
+              -8.632854
+            ],
+            [
+              -52.06217782652084,
+              51.700001000051564,
+              -8.632854
+            ]
+          ],
+          "commands": [
+            [
+              "set_radius",
+              2.3
+            ],
+            [
+              "go_to",
+              0,
+              0
+            ],
+            [
+              "go_to",
+              0,
+              1
+            ],
+            [
+              "set_radius",
+              1.5
+            ],
+            [
+              "go_to",
+              0,
+              2
+            ],
+            [
+              "set_radius",
+              0.72
+            ],
+            [
+              "go_to_and_face",
+              0,
+              3,
+              4
+            ],
+            [
+              "pause",
+              2
+            ]
+          ]
+        },
+        "hold": {
+          "i": 5,
+          "name": "pt_pelican_hold",
+          "slot": 0,
+          "points": [
+            [
+              -46,
+              55.200001,
+              -8.632854
+            ]
+          ],
+          "commands": [
+            [
+              "pause",
+              2
+            ],
+            [
+              "loop",
+              0
+            ]
+          ]
+        }
+      },
+      "nativeVehicleTag": "forerunner\\transport\\pelican.vehicle",
+      "playerGraph": "characters\\cyborg\\cyborg.model_animations",
+      "confirmedPassengerLabels": [
+        {
+          "label": "P-riderLF",
+          "enter": 18,
+          "exit": 19,
+          "exitFrames": 34,
+          "nativeEntry": "authored entry clip"
+        },
+        {
+          "label": "P-riderRF",
+          "enter": 21,
+          "exit": 22,
+          "exitFrames": 34,
+          "nativeEntry": "authored entry clip"
+        }
+      ],
+      "pilotGraph": "characters\\marine\\marine.model_animations"
+    },
+    {
+      "faction": "covenant",
+      "short": "spirit",
+      "team": "covenant",
+      "slot": 11,
+      "nameIndex": 9,
+      "vehicle": 228,
+      "baseGroup": 15,
+      "retIndex": 31,
+      "control": 9,
+      "pilot": "gs_assets_a60d7776035d49b5969e53cbcfccc9db/forerunner/transport/spirit_pilot.actor_variant",
+      "biped": "gs_assets_a60d7776035d49b5969e53cbcfccc9db/forerunner/transport/spirit_pilot.biped",
+      "driver": "c_dropship driver",
+      "seats": [
+        "CD-passengerL01",
+        "CD-passengerL02",
+        "CD-passengerL03",
+        "CD-passengerL04",
+        "CD-passengerR01",
+        "CD-passengerR02",
+        "CD-passengerR03",
+        "CD-passengerR04"
+      ],
+      "base": [
+        1319.155884,
+        587.841125,
+        -14.707323
+      ],
+      "baseYaw": 0,
+      "baseExit": [
+        1317.35,
+        589,
+        -14.465
+      ],
+      "field": [
+        1331.6166,
+        557.1763,
+        -14.9739495
+      ],
+      "fieldYaw": -1.1,
+      "radio": [
+        1327.616577,
+        562.97627,
+        -14.963667
+      ],
+      "zone": [
+        1320.616577,
+        554.17627,
+        -15.963667
+      ],
+      "span": [
+        14,
+        14,
+        5
+      ],
+      "cruise": -4.4,
+      "ship": "extraction_spirit",
+      "returnVolume": "spirit_return",
+      "fieldVolume": "extraction_spirit_zone",
+      "callControl": "extraction_spirit_activate",
+      "routes": {
+        "deploy": {
+          "i": 6,
+          "name": "pt_spirit_deploy",
+          "slot": 11,
+          "points": [
+            [
+              1324.155884,
+              587.841125,
+              -4.4
+            ],
+            [
+              1327.5342349071698,
+              565.1971662405529,
+              -4.4
+            ],
+            [
+              1329.8022155142978,
+              560.7411294402457,
+              -11.7739495
+            ],
+            [
+              1331.6166,
+              557.1763,
+              -14.9739495
+            ],
+            [
+              1334.791772849979,
+              550.9378484795699,
+              -14.9739495
+            ]
+          ],
+          "commands": [
+            [
+              "set_radius",
+              2.3
+            ],
+            [
+              "go_to",
+              0,
+              0
+            ],
+            [
+              "go_to",
+              0,
+              1
+            ],
+            [
+              "set_radius",
+              1.5
+            ],
+            [
+              "go_to",
+              0,
+              2
+            ],
+            [
+              "set_radius",
+              0.72
+            ],
+            [
+              "go_to_and_face",
+              0,
+              3,
+              4
+            ],
+            [
+              "pause",
+              2
+            ]
+          ]
+        },
+        "recall": {
+          "i": 7,
+          "name": "pt_spirit_recall",
+          "slot": 11,
+          "points": [
+            [
+              1324.155884,
+              587.841125,
+              -4.4
+            ],
+            [
+              1326.6270426643187,
+              566.9795809606758,
+              -4.4
+            ],
+            [
+              1329.8022155142978,
+              560.7411294402457,
+              -11.7739495
+            ],
+            [
+              1331.6166,
+              557.1763,
+              -14.9739495
+            ],
+            [
+              1334.791772849979,
+              550.9378484795699,
+              -14.9739495
+            ]
+          ],
+          "commands": [
+            [
+              "set_radius",
+              2.3
+            ],
+            [
+              "go_to",
+              0,
+              0
+            ],
+            [
+              "go_to",
+              0,
+              1
+            ],
+            [
+              "set_radius",
+              1.5
+            ],
+            [
+              "go_to",
+              0,
+              2
+            ],
+            [
+              "set_radius",
+              0.72
+            ],
+            [
+              "go_to_and_face",
+              0,
+              3,
+              4
+            ],
+            [
+              "pause",
+              2
+            ]
+          ]
+        },
+        "home": {
+          "i": 8,
+          "name": "pt_spirit_home",
+          "slot": 11,
+          "points": [
+            [
+              1333.8845806071279,
+              552.7202631996928,
+              -4.4
+            ],
+            [
+              1310.155884,
+              587.841125,
+              -4.4
+            ],
+            [
+              1315.155884,
+              587.841125,
+              -11.507323
+            ],
+            [
+              1319.155884,
+              587.841125,
+              -14.707323
+            ],
+            [
+              1326.155884,
+              587.841125,
+              -14.707323
+            ]
+          ],
+          "commands": [
+            [
+              "set_radius",
+              2.3
+            ],
+            [
+              "go_to",
+              0,
+              0
+            ],
+            [
+              "go_to",
+              0,
+              1
+            ],
+            [
+              "set_radius",
+              1.5
+            ],
+            [
+              "go_to",
+              0,
+              2
+            ],
+            [
+              "set_radius",
+              0.72
+            ],
+            [
+              "go_to_and_face",
+              0,
+              3,
+              4
+            ],
+            [
+              "pause",
+              2
+            ]
+          ]
+        },
+        "hold": {
+          "i": 9,
+          "name": "pt_spirit_hold",
+          "slot": 11,
+          "points": [
+            [
+              1319.155884,
+              587.841125,
+              -14.707323
+            ]
+          ],
+          "commands": [
+            [
+              "pause",
+              2
+            ],
+            [
+              "loop",
+              0
+            ]
+          ]
+        }
+      },
+      "nativeVehicleTag": "forerunner\\transport\\spirit.vehicle",
+      "playerGraph": "gs_assets_04f1039aa23e4ef98e06328f629bf34a\\characters\\elite\\elite.model_animations",
+      "confirmedPassengerLabels": [
+        {
+          "label": "CD-passengerL01",
+          "enter": null,
+          "exit": 8,
+          "exitFrames": 41,
+          "nativeEntry": "Forerunner exit-clip endpoint"
+        },
+        {
+          "label": "CD-passengerL02",
+          "enter": null,
+          "exit": 8,
+          "exitFrames": 41,
+          "nativeEntry": "Forerunner exit-clip endpoint"
+        },
+        {
+          "label": "CD-passengerL03",
+          "enter": null,
+          "exit": 8,
+          "exitFrames": 41,
+          "nativeEntry": "Forerunner exit-clip endpoint"
+        },
+        {
+          "label": "CD-passengerL04",
+          "enter": null,
+          "exit": 8,
+          "exitFrames": 41,
+          "nativeEntry": "Forerunner exit-clip endpoint"
+        },
+        {
+          "label": "CD-passengerR01",
+          "enter": null,
+          "exit": 8,
+          "exitFrames": 41,
+          "nativeEntry": "Forerunner exit-clip endpoint"
+        },
+        {
+          "label": "CD-passengerR02",
+          "enter": null,
+          "exit": 8,
+          "exitFrames": 41,
+          "nativeEntry": "Forerunner exit-clip endpoint"
+        },
+        {
+          "label": "CD-passengerR03",
+          "enter": null,
+          "exit": 8,
+          "exitFrames": 41,
+          "nativeEntry": "Forerunner exit-clip endpoint"
+        },
+        {
+          "label": "CD-passengerR04",
+          "enter": null,
+          "exit": 8,
+          "exitFrames": 41,
+          "nativeEntry": "Forerunner exit-clip endpoint"
+        }
+      ],
+      "pilotGraph": "gs_assets_a60d7776035d49b5969e53cbcfccc9db\\forerunner\\transport\\spirit_pilot.model_animations"
+    }
+  ],
+  "runtimeVerified": false,
+  "modeReceiptSha256": "e34d8563520ef8def58b41969036f841ec996c1d6a6e3ea5e2e123f764e63aa5",
+  "runtimeSmoke": {
+    "executableSha256": "92dbff155e95bbf25d9d2d84348233b9614a83fd158cb1d53c80e893aa55fb0c",
+    "mapDiscovered": true,
+    "mapLoaded": false,
+    "note": "MCC file discovered. The isolated host attempt could not join while native loopback ports 5150/5160 were occupied."
+  }
+}

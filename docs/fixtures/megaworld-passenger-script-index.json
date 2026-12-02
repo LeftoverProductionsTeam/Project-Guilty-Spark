@@ -1,0 +1,248 @@
+[
+  {
+    "phase": "baseline",
+    "filename": "author-passengers.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-baseline-author-passengers.mjs",
+    "sha256": "ccd3d50515c0f9b61b7b492adc1c369c4ce17eaa3df067f5ae8f29b04fde1eeb"
+  },
+  {
+    "phase": "baseline",
+    "filename": "stage-parent.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-baseline-stage-parent.mjs",
+    "sha256": "2903030e72358ce603845574b029b11a015b6b307efbacc2f2fd742085caf1b9"
+  },
+  {
+    "phase": "baseline",
+    "filename": "survey.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-baseline-survey.mjs",
+    "sha256": "3cac042d9c2330cccb799bcbf819c10c26bc56d792a467a9d1c7836c8748cab8"
+  },
+  {
+    "phase": "baseline",
+    "filename": "verify-passengers.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-baseline-verify-passengers.mjs",
+    "sha256": "5d3d58a961733c70d3e665a1dcd74137563e1bef6e95cf0c45c945f0ac30eac1"
+  },
+  {
+    "phase": "repair",
+    "filename": "author-repair.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-repair-author-repair.mjs",
+    "sha256": "7f02d892f851a2b319d684aecae4cabfd5971788c6b3d02ae53ba7117cadddf4"
+  },
+  {
+    "phase": "repair",
+    "filename": "repair-flight-clearance.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-repair-repair-flight-clearance.mjs",
+    "sha256": "7e293374b9352c0d066a67197694237ed681ca97d664259ce82158707095afdb"
+  },
+  {
+    "phase": "repair",
+    "filename": "repair-hsc.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-repair-repair-hsc.mjs",
+    "sha256": "771c1f2579b85f26494d6a0075b2d600fa0b7ddb65f9d9123e847fa1c73def6a"
+  },
+  {
+    "phase": "repair",
+    "filename": "repair-pelican-field.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-repair-repair-pelican-field.mjs",
+    "sha256": "04b69b236212421c3e1ea1fa7de114d37695f6d9b9b71cd6dc795b0a896d7e44"
+  },
+  {
+    "phase": "repair",
+    "filename": "repair-spirit-corridor.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-repair-repair-spirit-corridor.mjs",
+    "sha256": "16abc6addbaf66e0dc259156a946d77c0b025e2b245d2d1b9dca8ef980ae4893"
+  },
+  {
+    "phase": "repair",
+    "filename": "repair-spirit-pad.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-repair-repair-spirit-pad.mjs",
+    "sha256": "1a134cf4f2245b3f8cf1c9f627e7941ceeef71d518f13e92606924209ac70d56"
+  },
+  {
+    "phase": "repair",
+    "filename": "repair-spirit-south.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-repair-repair-spirit-south.mjs",
+    "sha256": "326fe341494517248e8efda6f538fa031a949f321e2a4724e92563c02ba5b5e6"
+  },
+  {
+    "phase": "repair",
+    "filename": "reapply-hsc-masks.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-repair-reapply-hsc-masks.mjs",
+    "sha256": "dc331684f89b662a8aafdc256bcf9312a9b7a1986765df76bf52aea4759cbae8"
+  },
+  {
+    "phase": "repair",
+    "filename": "seal-candidate.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-repair-seal-candidate.mjs",
+    "sha256": "564090ff9b2fd8da940739082c941e6e55c3818460bca1820b1b0350ae0c954f"
+  },
+  {
+    "phase": "repair",
+    "filename": "stage.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-repair-stage.mjs",
+    "sha256": "9358aa643151c9b3e8885c3096777ec1ca365ad62703d9e5ba4980d7ac7d8bff"
+  },
+  {
+    "phase": "repair",
+    "filename": "audit-passenger-spirit.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-repair-audit-passenger-spirit.mjs",
+    "sha256": "6b4574085da991763d6d9733b28a79a24171b7a9c8db2a1779752753886c4a5f"
+  },
+  {
+    "phase": "repair",
+    "filename": "audit-transport-native.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-repair-audit-transport-native.mjs",
+    "sha256": "9425eaac3bf542ca337309c75782c8aa511a4950369f3f54fb15624570ac34b9"
+  },
+  {
+    "phase": "repair",
+    "filename": "survey-field.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-repair-survey-field.mjs",
+    "sha256": "53a511037eab367c1908d6c784782043b79d0b3a38d00e66ab5edc7217cda9ce"
+  },
+  {
+    "phase": "repair",
+    "filename": "survey-grid.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-repair-survey-grid.mjs",
+    "sha256": "ed9938af04223f0f662ef5eca0210aac86db9ab2e63b4d291b7848e918555780"
+  },
+  {
+    "phase": "repair",
+    "filename": "survey-open-field.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-repair-survey-open-field.mjs",
+    "sha256": "f4b931e432b001baf34a7a51ac006817aadca1e80aa23fee791098a61843e74d"
+  },
+  {
+    "phase": "repair",
+    "filename": "survey-repair.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-repair-survey-repair.mjs",
+    "sha256": "e1fb24f6c2982a496ca9c381931315eaca00ca636ea94deb173e605584df6b15"
+  },
+  {
+    "phase": "repair",
+    "filename": "survey-spirit-home.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-repair-survey-spirit-home.mjs",
+    "sha256": "622599c2e5b96ba47332506669d02cdd03d950fb13469e59788cf939dd969650"
+  },
+  {
+    "phase": "repair",
+    "filename": "survey-spirit-south.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-repair-survey-spirit-south.mjs",
+    "sha256": "0b4e4e8cfa5d385588321b43d2acd6884fdc80184a4a509235866f7d2f479389"
+  },
+  {
+    "phase": "repair",
+    "filename": "landing-nearby.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-repair-landing-nearby.mjs",
+    "sha256": "a9cc44d5a1957abd515d1f327feb6ee07ff984db53466f90197354e6297b298a"
+  },
+  {
+    "phase": "settled",
+    "filename": "export-validated-transport.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-settled-export-validated-transport.mjs",
+    "sha256": "99e6fe81b1aed07958294eb48c1f7cd0a32f8e3f0dff961d2e82d28800f2bffa"
+  },
+  {
+    "phase": "settled",
+    "filename": "seal-candidate.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-settled-seal-candidate.mjs",
+    "sha256": "9605bc9c244751e1a17611064190cdac27a308447ca0425bbfd10158206ca4c2"
+  },
+  {
+    "phase": "settled",
+    "filename": "stage.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-settled-stage.mjs",
+    "sha256": "14765181c0f1c65d30c6153827e62da34bc6b09d89f3ce504a3003a41bbad92f"
+  },
+  {
+    "phase": "settled",
+    "filename": "audit-passenger-spirit.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-repair-audit-passenger-spirit.mjs",
+    "sha256": "6b4574085da991763d6d9733b28a79a24171b7a9c8db2a1779752753886c4a5f"
+  },
+  {
+    "phase": "settled",
+    "filename": "audit-transport-native.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-repair-audit-transport-native.mjs",
+    "sha256": "9425eaac3bf542ca337309c75782c8aa511a4950369f3f54fb15624570ac34b9"
+  },
+  {
+    "phase": "settled",
+    "filename": "summarize-flight.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-settled-summarize-flight.mjs",
+    "sha256": "d0346abe248d2acd725831c937b1b67a57f3e083bc751d5a07740809d36aeb54"
+  },
+  {
+    "phase": "settled",
+    "filename": "verify-spirit-only.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-settled-verify-spirit-only.mjs",
+    "sha256": "4687469e16ae0b540d8ceb2a020d12df2a0de1fb1ad8f6217113423ce8433859"
+  },
+  {
+    "phase": "final",
+    "filename": "compare-field-axis.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-final-compare-field-axis.mjs",
+    "sha256": "df3e78dd00e522e4f857dde0780abc5529d01650d0f0dae6df4829d8241b1fdd"
+  },
+  {
+    "phase": "final",
+    "filename": "compare-landing-pads.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-final-compare-landing-pads.mjs",
+    "sha256": "26064a585217ea7e2b1ef989b7fd35f6acdf3a6b733fa3a010b97ff83b136f9d"
+  },
+  {
+    "phase": "final",
+    "filename": "park-after-touchdown.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-final-park-after-touchdown.mjs",
+    "sha256": "e0981dd58798fffcdb6606e96cd09d567c47615ca083ff0f86c069b5eac7dcd9"
+  },
+  {
+    "phase": "final",
+    "filename": "reapply-hsc-masks.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-repair-reapply-hsc-masks.mjs",
+    "sha256": "dc331684f89b662a8aafdc256bcf9312a9b7a1986765df76bf52aea4759cbae8"
+  },
+  {
+    "phase": "final",
+    "filename": "seal-candidate.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-final-seal-candidate.mjs",
+    "sha256": "b910ce6d756466d7d5bbb220db000497b8809f410d1cb3d9e99a77a303774546"
+  },
+  {
+    "phase": "final",
+    "filename": "stage.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-final-stage.mjs",
+    "sha256": "205754745320dc16abb03a2989a5ab586c0fa8ec480e33cdbbe89008de52c71f"
+  },
+  {
+    "phase": "final",
+    "filename": "audit-passenger-spirit.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-repair-audit-passenger-spirit.mjs",
+    "sha256": "6b4574085da991763d6d9733b28a79a24171b7a9c8db2a1779752753886c4a5f"
+  },
+  {
+    "phase": "final",
+    "filename": "audit-transport-native.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-final-audit-transport-native.mjs",
+    "sha256": "a3fa1e67cfa2d69aeed9553d0a27c116019b01c641086915a503ba3b3e994795"
+  },
+  {
+    "phase": "final",
+    "filename": "export-verified-map.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-final-export-verified-map.mjs",
+    "sha256": "e446e08d5efb8d87ac794be5f05ea7f00c4fdbc9078f161d9a7fe8f6411581d7"
+  },
+  {
+    "phase": "final",
+    "filename": "summarize-flight.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-final-summarize-flight.mjs",
+    "sha256": "b07599d0ef42aa9225b8f52fae8f0b53ee115ec2081d92d8153cbc9a82d6f37d"
+  },
+  {
+    "phase": "final",
+    "filename": "survey-return-contact.mjs",
+    "repositoryPath": "scripts/megaworld-passenger-final-survey-return-contact.mjs",
+    "sha256": "8891df4693b5db5ed6bb13dc4969cb8006ed61617075f299c5050213556bef35"
+  }
+]

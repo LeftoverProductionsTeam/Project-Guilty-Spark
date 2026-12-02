@@ -1,0 +1,310 @@
+{
+  "status": "private gameplay candidate",
+  "parentMapSha256": "45c16fdb1eb53978a51e93accf6f4ea368e924e091400bf359bf3025b2f5d308",
+  "mapSha256": "c6db5e7300f465a189f64b4f4a9da665cb767299eb81eae933c2dcc1683bab93",
+  "homeBsp": [
+    {
+      "aircraft": "pelican",
+      "vehicleRow": 227,
+      "bsp": 0,
+      "mask": 1
+    },
+    {
+      "aircraft": "spirit",
+      "vehicleRow": 228,
+      "bsp": 11,
+      "mask": 2048
+    }
+  ],
+  "diagnostics": {
+    "crc32_mismatched": "0",
+    "is_protected": "0",
+    "stub_count": "0"
+  },
+  "structureTags": [
+    {
+      "path": "levels/spark/assembly_0cbf51dd/base.scenario_structure_bsp",
+      "sha256": "45532dd7b4a5ea2bd51d81d64445cc7af779c01ed2ad414501c2b06e4de1aebd"
+    },
+    {
+      "path": "levels/spark/assembly_0cbf51dd/donor.scenario_structure_bsp",
+      "sha256": "4bb2ce7e5528c97eb4d4a5a2f2094b57c2e2baaffe07947ca443f5b295019e9d"
+    },
+    {
+      "path": "levels/spark/assembly_cb8edc44/region_2.scenario_structure_bsp",
+      "sha256": "b38985213ae272f658e4ea8697f4e4065a647a49625d65a6ec7a7944220459c8"
+    },
+    {
+      "path": "gsbsp_f5a30ee9_1/levels/test/carousel/carousel.scenario_structure_bsp",
+      "sha256": "e9526fef517878c32fe0c6098861bb1d76bebbaac117d2dbadf2a17fec14f599"
+    },
+    {
+      "path": "levels/spark/assembly_0ddbfd06/region_4.scenario_structure_bsp",
+      "sha256": "efb1213d2c64912bc745891875bfb038f6c841551d74de9c63ea6df3db6bb2f6"
+    },
+    {
+      "path": "gsbsp_65dd0c65_1/levels/test/deathisland/deathisland.scenario_structure_bsp",
+      "sha256": "b8757f8ad2fc69b0a222d2c4e823d5eeefb07d3cbb63951faf0524f835952f86"
+    },
+    {
+      "path": "levels/spark/assembly_efcddfce/region_6.scenario_structure_bsp",
+      "sha256": "7747e8c3e3527b88462b2a2c2aeac33cbbf22aa1ec4a548a24ae654b77599fbf"
+    },
+    {
+      "path": "gsbsp_74e945e1_1/levels/test/boardingaction/boardingaction.scenario_structure_bsp",
+      "sha256": "4500ddfdbcb93a903d2b6ffef4fe420ab74b795011831274e86902857efc9630"
+    },
+    {
+      "path": "levels/spark/assembly_9a07c497/region_8.scenario_structure_bsp",
+      "sha256": "1a83bf1ea35242694cabef4af4fb7415595ba43c6b9d21b2e62be021fdd4de20"
+    },
+    {
+      "path": "gsbsp_eebefae5_1/levels/test/gephyrophobia/gephyrophobia.scenario_structure_bsp",
+      "sha256": "35a9de22e76fc3ab9459944ded1822c5541f72353febbe81ca0acde97c434051"
+    },
+    {
+      "path": "levels/spark/assembly_92b9ce75/region_10.scenario_structure_bsp",
+      "sha256": "0842403650b3ed3d838623f37bb2cb55e7dfa20fe3fa029ac44b1bd6bb9deebd"
+    },
+    {
+      "path": "gsbsp_3a6bc6b4_1/levels/test/icefields/icefields.scenario_structure_bsp",
+      "sha256": "3b27da404bc49539430e1077e35698b27553524b0059605845db1b4ca8ae0a6a",
+      "adjusted": "8cd8754b90d95dd3d919aa11122a8636f591dd9d87d646736936afa899a88973",
+      "differentBytes": [
+        40,
+        41,
+        42,
+        43,
+        80,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        87
+      ],
+      "originalFlightBounds": [
+        -16.45038,
+        -16.45038
+      ],
+      "restoredStockFlightBounds": [
+        0,
+        0
+      ]
+    },
+    {
+      "path": "levels/spark/assembly_f6858dca/region_12.scenario_structure_bsp",
+      "sha256": "fa823a23c990cb3397895c09dbff6bd3978cf3e3880833154994d61667b60f26"
+    },
+    {
+      "path": "gsbsp_4851ef77_1/levels/test/infinity/infinity.scenario_structure_bsp",
+      "sha256": "12c6600dbffe2f8a74e3bbb1007b30decdf874c291251e1619f3526203e1fcf4"
+    }
+  ],
+  "routes": [
+    {
+      "aircraft": "pelican",
+      "type": "deploy",
+      "list": 2,
+      "name": "pt_pelican_deploy",
+      "homeBsp": 0,
+      "points": [
+        "-54.400002,50.349998,-3.100000",
+        "-39.200001,46.799999,-6.100000",
+        "-34.500000,47.000000,-11.250000",
+        "-28.000000,47.000000,-15.650000",
+        "-21.000000,47.000000,-15.650000"
+      ],
+      "modifiers": [
+        "0",
+        "1",
+        "1",
+        "0",
+        "1",
+        "0",
+        "0",
+        "0"
+      ]
+    },
+    {
+      "aircraft": "pelican",
+      "type": "recall",
+      "list": 3,
+      "name": "pt_pelican_recall",
+      "homeBsp": 0,
+      "points": [
+        "-54.400002,50.349998,-3.100000",
+        "-40.000000,47.400002,-6.000000",
+        "-34.500000,47.000000,-11.250000",
+        "-28.000000,47.000000,-15.650000",
+        "-21.000000,47.000000,-15.650000"
+      ],
+      "modifiers": [
+        "0",
+        "1",
+        "1",
+        "0",
+        "1",
+        "0",
+        "0",
+        "0"
+      ]
+    },
+    {
+      "aircraft": "pelican",
+      "type": "home",
+      "list": 4,
+      "name": "pt_pelican_home",
+      "homeBsp": 0,
+      "points": [
+        "-19.400000,47.000000,-10.500000",
+        "-38.205769,59.700001,-1.400000",
+        "-42.535900,57.200001,-5.432854",
+        "-46.000000,55.200001,-7.370000",
+        "-52.062180,51.700001,-7.370000"
+      ],
+      "modifiers": [
+        "0",
+        "1",
+        "1",
+        "0",
+        "1",
+        "0",
+        "0",
+        "0"
+      ]
+    },
+    {
+      "aircraft": "spirit",
+      "type": "deploy",
+      "list": 6,
+      "name": "pt_spirit_deploy",
+      "homeBsp": 11,
+      "points": [
+        "1324.000000,568.000000,-10.100000",
+        "1326.000000,559.500000,-5.500000",
+        "1329.800049,560.741028,-9.700000",
+        "1331.619995,557.179993,-13.530000",
+        "1334.790039,550.940002,-13.530000"
+      ],
+      "modifiers": [
+        "0",
+        "1",
+        "1",
+        "0",
+        "1",
+        "0",
+        "0",
+        "0"
+      ]
+    },
+    {
+      "aircraft": "spirit",
+      "type": "recall",
+      "list": 7,
+      "name": "pt_spirit_recall",
+      "homeBsp": 11,
+      "points": [
+        "1324.000000,568.000000,-10.100000",
+        "1326.000000,559.099976,-5.500000",
+        "1329.800049,560.741028,-9.700000",
+        "1331.619995,557.179993,-13.530000",
+        "1334.790039,550.940002,-13.530000"
+      ],
+      "modifiers": [
+        "0",
+        "1",
+        "1",
+        "0",
+        "1",
+        "0",
+        "0",
+        "0"
+      ]
+    },
+    {
+      "aircraft": "spirit",
+      "type": "home",
+      "list": 8,
+      "name": "pt_spirit_home",
+      "homeBsp": 11,
+      "points": [
+        "1337.290039,546.030029,-6.250000",
+        "1326.300049,558.900024,-5.400000",
+        "1313.500000,564.250000,-8.100000",
+        "1316.000000,563.000000,-12.880000",
+        "1323.000000,567.375000,-12.880000"
+      ],
+      "modifiers": [
+        "0",
+        "1",
+        "1",
+        "0",
+        "1",
+        "0",
+        "0",
+        "0"
+      ]
+    }
+  ],
+  "modeReceiptSha256": "c8942b9edf38e02c17f4b8652178486da71ea71fdcdb79333ca60864b4eb3e7d",
+  "bindings": {
+    "trigger_volumes[30].name": "pelican_return",
+    "trigger_volumes[30].starting_corner": "-50.000000,51.200001,-9.450000",
+    "trigger_volumes[30].ending_corner_offset": "8.000000,8.000000,3.600000",
+    "trigger_volumes[31].name": "spirit_return",
+    "trigger_volumes[31].starting_corner": "1310.000000,559.000000,-15.940000",
+    "trigger_volumes[31].ending_corner_offset": "11.500000,8.250000,4.600000",
+    "trigger_volumes[34].name": "extraction_pelican_zone",
+    "trigger_volumes[34].starting_corner": "-35.000000,41.000000,-17.799999",
+    "trigger_volumes[34].ending_corner_offset": "14.000000,12.000000,7.150000",
+    "trigger_volumes[35].name": "extraction_spirit_zone",
+    "trigger_volumes[35].starting_corner": "1320.616577,554.176270,-15.963667",
+    "trigger_volumes[35].ending_corner_offset": "14.000000,14.000000,5.000000",
+    "controls[8].name": "12",
+    "controls[8].type": "0",
+    "controls[8].position": "-25.000000,48.000000,-16.940001",
+    "controls[8].rotation": "292.500010,0.000000,0.000000",
+    "controls[8].power_group": "26",
+    "controls[8].position_group": "27",
+    "controls[9].name": "13",
+    "controls[9].type": "0",
+    "controls[9].position": "1327.616577,562.976257,-14.963667",
+    "controls[9].rotation": "180.000005,0.000000,0.000000",
+    "controls[9].power_group": "28",
+    "controls[9].position_group": "29",
+    "vehicles[227].name": "7",
+    "vehicles[227].position": "-46.000000,55.200001,-8.632854",
+    "vehicles[227].rotation": "-149.999997,0.000000,0.000000",
+    "vehicles[227].bsp_indices": "1",
+    "vehicles[228].name": "9",
+    "vehicles[228].position": "1316.000000,563.000000,-15.490000",
+    "vehicles[228].rotation": "32.005382,0.000000,0.000000",
+    "vehicles[228].bsp_indices": "2048",
+    "command_lists[4].commands[5].parameter1": "3.050000",
+    "command_lists[8].commands[5].parameter1": "2.100000"
+  },
+  "supplyUnchanged": true,
+  "spirit": {
+    "supplyTag": "forerunner/transport/spirit.vehicle",
+    "supplyTagSourceSha256": "b301d850357ea7a746ef02b2910a99174334ff85bc259b432181c465aecf695a",
+    "passengerTag": "forerunner/transport/passenger_spirit.vehicle",
+    "values": {
+      "forerunner/transport/spirit.vehicle": {
+        "ai_throttle_maximum": 0.3,
+        "ai_destination_radius": 5
+      },
+      "forerunner/transport/passenger_spirit.vehicle": {
+        "ai_throttle_maximum": 0.65,
+        "ai_destination_radius": 0
+      }
+    },
+    "binding": {
+      "vehicle_palette[36].name": "forerunner/transport/spirit.vehicle",
+      "vehicle_palette[37].name": "forerunner/transport/passenger_spirit.vehicle",
+      "vehicles[228].type": "37",
+      "vehicles[228].bsp_indices": "2048"
+    }
+  }
+}

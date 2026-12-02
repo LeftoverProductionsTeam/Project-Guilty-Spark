@@ -1,0 +1,28 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+const root=process.argv[2],scenario='levels/test/timberland/timberland.scenario';
+const cache=label=>path.join(root,'working',label);
+const a=fs.readFileSync(path.join(cache('landed-pads'),'readback',scenario));
+const b=fs.readFileSync(path.join(cache('field-axis'),'readback',scenario));
+assert.equal(a.length,b.length);
+const encode=values=>{const buf=Buffer.alloc(values.length*4);values.forEach((v,i)=>buf.writeFloatBE(v,i*4));return buf;};
+const changes=[[[2.6],[3.2]],[[1331.62,557.18,-13.53],[1330.8,558.2,-13.52]]];
+const diff=changes.map(([from,to])=>{
+ const old=encode(from),newValue=encode(to),hits=[];
+ for(let i=44;i+old.length<=a.length;i++)if(a.subarray(i,i+old.length).equals(old)&&b.subarray(i,i+old.length).equals(newValue))hits.push(i);
+ assert.equal(hits.length,1);
+ return {offset:hits[0],from,to};
+});
+const patched=Buffer.from(a);
+for(const {offset,to} of diff)encode(to).copy(patched,offset);
+b.copy(patched,40,40,44);
+assert.ok(patched.equals(b));
+const team=JSON.parse(fs.readFileSync(path.join(root,'compiled-pilot-team-proof.json'),'utf8'));
+for(const {offset,rawTeam} of Object.values(team))assert.equal(b[offset],rawTeam);
+const file=path.join(root,'compiled-transport-comparison.json');
+const earlier=JSON.parse(fs.readFileSync(file,'utf8'));
+const hash=JSON.parse(fs.readFileSync(path.join(cache('field-axis'),'candidate-readback.json'),'utf8')).mapSha256;
+const result={...earlier,comparedWith:earlier.comparedWith,previousMapSha256:earlier.thisMapSha256,thisMapSha256:hash,finalSpiritFieldAxisChanges:diff,pilotTeamOpcodes:team};
+fs.writeFileSync(path.join(root,'final-compiled-transport-comparison.json'),JSON.stringify(result,null,2)+'\n');
+console.log(hash,result.pilotTeamOpcodes);

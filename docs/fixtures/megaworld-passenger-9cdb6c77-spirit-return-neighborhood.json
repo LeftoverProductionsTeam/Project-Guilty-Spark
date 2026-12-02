@@ -1,0 +1,255 @@
+{
+  "neighborhood": {
+    "kind": "return-contact-neighborhood",
+    "origin": [
+      1322.589,
+      564.807,
+      -12.515
+    ],
+    "neighboringPlacements": [
+      {
+        "name": "boulder_snow_small · 751",
+        "kind": "Scenery",
+        "position": [
+          1321.8934,
+          563.7689,
+          -12.971256
+        ],
+        "horizontalDistance": 1.2496043253766325
+      },
+      {
+        "name": "mp_boulder_snow_large_04 · 810",
+        "kind": "Scenery",
+        "position": [
+          1321.716,
+          566.3363,
+          -15.600768
+        ],
+        "horizontalDistance": 1.7609336983544237
+      },
+      {
+        "name": "mp_tree_pine_snow_small · 745",
+        "kind": "Scenery",
+        "position": [
+          1322.4639,
+          563.03125,
+          -12.703091
+        ],
+        "horizontalDistance": 1.7801511375442398
+      },
+      {
+        "name": "boulder_snow_small · 750",
+        "kind": "Scenery",
+        "position": [
+          1320.972,
+          562.8651,
+          -12.935049
+        ],
+        "horizontalDistance": 2.5269872595642426
+      },
+      {
+        "name": "mp_tree_pine_snow_tall · 809",
+        "kind": "Scenery",
+        "position": [
+          1319.8312,
+          565.73724,
+          -15.659707
+        ],
+        "horizontalDistance": 2.9104651342352965
+      },
+      {
+        "name": "b40_holo control · 10",
+        "kind": "Control",
+        "position": [
+          1327.6166,
+          562.97626,
+          -14.963667
+        ],
+        "horizontalDistance": 5.350548636130802
+      },
+      {
+        "name": "b40_holo control · 6",
+        "kind": "Control",
+        "position": [
+          1327.6166,
+          561.1763,
+          -14.963667
+        ],
+        "horizontalDistance": 6.201511448832579
+      },
+      {
+        "name": "ghost_mp · 169",
+        "kind": "Vehicle",
+        "position": [
+          1318.9387,
+          569.95355,
+          -15.702118
+        ],
+        "horizontalDistance": 6.309648721798975
+      },
+      {
+        "name": "mp_warthog · 165",
+        "kind": "Vehicle",
+        "position": [
+          1321.4205,
+          571.4126,
+          -15.921726
+        ],
+        "horizontalDistance": 6.708155007898948
+      },
+      {
+        "name": "mp_boulder_snow_large_03 · 813",
+        "kind": "Scenery",
+        "position": [
+          1326.8596,
+          569.9984,
+          -15.683119
+        ],
+        "horizontalDistance": 6.722250986090878
+      },
+      {
+        "name": "passenger_spirit · 229",
+        "kind": "Vehicle",
+        "position": [
+          1316,
+          563,
+          -15.49
+        ],
+        "horizontalDistance": 6.832288781952888
+      },
+      {
+        "name": "scorpion_mp · 168",
+        "kind": "Vehicle",
+        "position": [
+          1315.8506,
+          567.87006,
+          -15.70313
+        ],
+        "horizontalDistance": 7.401916719580078
+      }
+    ],
+    "terrain": [
+      {
+        "offset": [
+          -4,
+          -2
+        ],
+        "surface": [
+          {
+            "z": 9.549585,
+            "up": false
+          },
+          {
+            "z": -15.704249834839647,
+            "up": true
+          }
+        ]
+      },
+      {
+        "offset": [
+          -2,
+          0
+        ],
+        "surface": [
+          {
+            "z": 9.549585,
+            "up": false
+          },
+          {
+            "z": -13.422709780749994,
+            "up": true
+          },
+          {
+            "z": -14.594697980453414,
+            "up": false
+          },
+          {
+            "z": -14.77770833456518,
+            "up": true
+          }
+        ]
+      },
+      {
+        "offset": [
+          0,
+          0
+        ],
+        "surface": [
+          {
+            "z": 9.549585,
+            "up": false
+          },
+          {
+            "z": -15.529111569169018,
+            "up": true
+          }
+        ]
+      },
+      {
+        "offset": [
+          0,
+          2
+        ],
+        "surface": [
+          {
+            "z": 9.549585,
+            "up": false
+          },
+          {
+            "z": -15.68857003908169,
+            "up": true
+          }
+        ]
+      },
+      {
+        "offset": [
+          2,
+          0
+        ],
+        "surface": [
+          {
+            "z": 9.549585,
+            "up": false
+          },
+          {
+            "z": -15.568748898520571,
+            "up": true
+          }
+        ]
+      },
+      {
+        "offset": [
+          4,
+          0
+        ],
+        "surface": [
+          {
+            "z": 9.549585,
+            "up": false
+          },
+          {
+            "z": -15.622070047100019,
+            "up": true
+          }
+        ]
+      },
+      {
+        "offset": [
+          0,
+          -2
+        ],
+        "surface": [
+          {
+            "z": 9.549585,
+            "up": false
+          },
+          {
+            "z": -12.630169455123525,
+            "up": true
+          }
+        ]
+      }
+    ]
+  },
+  "mapSha256": "9cdb6c77dd104ff5427ee94ed0baf1ec0358ac635f83ec1621843ae92c87a695"
+}

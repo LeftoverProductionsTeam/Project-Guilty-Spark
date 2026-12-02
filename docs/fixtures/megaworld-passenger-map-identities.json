@@ -1,0 +1,17 @@
+[
+  {
+    "revision": "45c16fdb",
+    "mapSha256": "45c16fdb1eb53978a51e93accf6f4ea368e924e091400bf359bf3025b2f5d308",
+    "receiptSha256": "e34d8563520ef8def58b41969036f841ec996c1d6a6e3ea5e2e123f764e63aa5"
+  },
+  {
+    "revision": "c6db5e73",
+    "mapSha256": "c6db5e7300f465a189f64b4f4a9da665cb767299eb81eae933c2dcc1683bab93",
+    "receiptSha256": "c8942b9edf38e02c17f4b8652178486da71ea71fdcdb79333ca60864b4eb3e7d"
+  },
+  {
+    "revision": "9cdb6c77",
+    "mapSha256": "9cdb6c77dd104ff5427ee94ed0baf1ec0358ac635f83ec1621843ae92c87a695",
+    "receiptSha256": "004a458d0378c61e914e43a567dd02dcb2c25395d0e4b1deda80bbbc6b007938"
+  }
+]

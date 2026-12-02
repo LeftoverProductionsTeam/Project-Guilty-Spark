@@ -1,0 +1,1268 @@
+{
+  "assets": [
+    {
+      "class": "vehi",
+      "compiledDatum": 3934587153,
+      "file": "vehicles/warthog/mp_warthog.vehicle",
+      "tagPath": "vehicles/warthog/mp_warthog"
+    },
+    {
+      "class": "weap",
+      "compiledDatum": 4018343439,
+      "file": "weapons/rocket launcher/rocket launcher.weapon",
+      "tagPath": "weapons/rocket launcher/rocket launcher"
+    },
+    {
+      "class": "eqip",
+      "compiledDatum": 4038135613,
+      "file": "powerups/over shield.equipment",
+      "tagPath": "powerups/over shield"
+    },
+    {
+      "class": "vehi",
+      "compiledDatum": 3998944487,
+      "file": "forerunner/transport/pelican.vehicle",
+      "tagPath": "forerunner/transport/pelican"
+    },
+    {
+      "class": "vehi",
+      "compiledDatum": 4002745633,
+      "file": "forerunner/transport/spirit.vehicle",
+      "tagPath": "forerunner/transport/spirit"
+    }
+  ],
+  "bspCount": 14,
+  "cacheVersion": 13,
+  "factions": [
+    {
+      "clearanceOffsets": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          2,
+          0,
+          0
+        ],
+        [
+          -2,
+          0,
+          0
+        ],
+        [
+          0,
+          2,
+          0
+        ],
+        [
+          0,
+          -2,
+          0
+        ],
+        [
+          0,
+          0,
+          1.25
+        ],
+        [
+          0,
+          0,
+          -1.25
+        ]
+      ],
+      "faction": "unsc",
+      "groundSamples": [
+        {
+          "bsps": [
+            0
+          ],
+          "ground": [
+            {
+              "bsp": 0,
+              "z": -11.530445098876953
+            }
+          ],
+          "nearPartition": false,
+          "point": [
+            0.7709879875183105,
+            49.64628601074219,
+            -10.472434043884277
+          ],
+          "supports": []
+        },
+        {
+          "bsps": [
+            0
+          ],
+          "ground": [
+            {
+              "bsp": 0,
+              "z": -11.530445098876953
+            }
+          ],
+          "nearPartition": false,
+          "point": [
+            0.7709879875183105,
+            49.64628601074219,
+            -8.87243366241455
+          ],
+          "supports": []
+        },
+        {
+          "bsps": [
+            0
+          ],
+          "ground": [
+            {
+              "bsp": 0,
+              "z": -11.33832836151123
+            }
+          ],
+          "nearPartition": false,
+          "point": [
+            0.7709879875183105,
+            51.796287536621094,
+            -10.472434043884277
+          ],
+          "supports": []
+        },
+        {
+          "bsps": [
+            0
+          ],
+          "ground": [
+            {
+              "bsp": 0,
+              "z": -11.33832836151123
+            }
+          ],
+          "nearPartition": false,
+          "point": [
+            0.7709879875183105,
+            51.796287536621094,
+            -8.87243366241455
+          ],
+          "supports": []
+        },
+        {
+          "bsps": [
+            0
+          ],
+          "ground": [
+            {
+              "bsp": 0,
+              "z": -10.941582679748535
+            }
+          ],
+          "nearPartition": false,
+          "point": [
+            0.7709879875183105,
+            53.9462890625,
+            -10.472434043884277
+          ],
+          "supports": [
+            {
+              "bsp": 0,
+              "z": -10.941582679748535
+            }
+          ]
+        },
+        {
+          "bsps": [
+            0
+          ],
+          "ground": [
+            {
+              "bsp": 0,
+              "z": -10.941582679748535
+            }
+          ],
+          "nearPartition": false,
+          "point": [
+            0.7709879875183105,
+            53.9462890625,
+            -8.87243366241455
+          ],
+          "supports": []
+        },
+        {
+          "bsps": [
+            0
+          ],
+          "ground": [
+            {
+              "bsp": 0,
+              "z": -11.922531127929688
+            }
+          ],
+          "nearPartition": false,
+          "point": [
+            2.920988082885742,
+            49.64628601074219,
+            -10.472434043884277
+          ],
+          "supports": []
+        },
+        {
+          "bsps": [
+            0
+          ],
+          "ground": [
+            {
+              "bsp": 0,
+              "z": -11.922531127929688
+            }
+          ],
+          "nearPartition": false,
+          "point": [
+            2.920988082885742,
+            49.64628601074219,
+            -8.87243366241455
+          ],
+          "supports": []
+        },
+        {
+          "bsps": [
+            0
+          ],
+          "ground": [
+            {
+              "bsp": 0,
+              "z": -11.672433853149414
+            }
+          ],
+          "nearPartition": false,
+          "point": [
+            2.920988082885742,
+            51.796287536621094,
+            -10.472434043884277
+          ],
+          "supports": []
+        },
+        {
+          "bsps": [
+            0
+          ],
+          "ground": [
+            {
+              "bsp": 0,
+              "z": -11.672433853149414
+            }
+          ],
+          "nearPartition": false,
+          "point": [
+            2.920988082885742,
+            51.796287536621094,
+            -8.87243366241455
+          ],
+          "supports": []
+        },
+        {
+          "bsps": [
+            0
+          ],
+          "ground": [
+            {
+              "bsp": 0,
+              "z": -11.439528465270996
+            }
+          ],
+          "nearPartition": false,
+          "point": [
+            2.920988082885742,
+            53.9462890625,
+            -10.472434043884277
+          ],
+          "supports": []
+        },
+        {
+          "bsps": [
+            0
+          ],
+          "ground": [
+            {
+              "bsp": 0,
+              "z": -11.439528465270996
+            }
+          ],
+          "nearPartition": false,
+          "point": [
+            2.920988082885742,
+            53.9462890625,
+            -8.87243366241455
+          ],
+          "supports": []
+        },
+        {
+          "bsps": [
+            0
+          ],
+          "ground": [
+            {
+              "bsp": 0,
+              "z": -12.369866371154785
+            }
+          ],
+          "nearPartition": false,
+          "point": [
+            5.070988178253174,
+            49.64628601074219,
+            -10.472434043884277
+          ],
+          "supports": []
+        },
+        {
+          "bsps": [
+            0
+          ],
+          "ground": [
+            {
+              "bsp": 0,
+              "z": -12.369866371154785
+            }
+          ],
+          "nearPartition": false,
+          "point": [
+            5.070988178253174,
+            49.64628601074219,
+            -8.87243366241455
+          ],
+          "supports": []
+        },
+        {
+          "bsps": [
+            0
+          ],
+          "ground": [
+            {
+              "bsp": 0,
+              "z": -12.139644622802734
+            }
+          ],
+          "nearPartition": false,
+          "point": [
+            5.070988178253174,
+            51.796287536621094,
+            -10.472434043884277
+          ],
+          "supports": []
+        },
+        {
+          "bsps": [
+            0
+          ],
+          "ground": [
+            {
+              "bsp": 0,
+              "z": -12.139644622802734
+            }
+          ],
+          "nearPartition": false,
+          "point": [
+            5.070988178253174,
+            51.796287536621094,
+            -8.87243366241455
+          ],
+          "supports": []
+        },
+        {
+          "bsps": [
+            0
+          ],
+          "ground": [
+            {
+              "bsp": 0,
+              "z": -11.937474250793457
+            }
+          ],
+          "nearPartition": false,
+          "point": [
+            5.070988178253174,
+            53.9462890625,
+            -10.472434043884277
+          ],
+          "supports": []
+        },
+        {
+          "bsps": [
+            0
+          ],
+          "ground": [
+            {
+              "bsp": 0,
+              "z": -11.937474250793457
+            }
+          ],
+          "nearPartition": false,
+          "point": [
+            5.070988178253174,
+            53.9462890625,
+            -8.87243366241455
+          ],
+          "supports": []
+        }
+      ],
+      "hooks": [
+        {
+          "facingRadians": [
+            0,
+            0
+          ],
+          "index": 22,
+          "name": "supply_unsc_in",
+          "position": [
+            -11.079011917114258,
+            51.796287536621094,
+            -0.6724339723587036
+          ]
+        },
+        {
+          "facingRadians": [
+            0,
+            0
+          ],
+          "index": 23,
+          "name": "supply_unsc_release",
+          "position": [
+            2.920988082885742,
+            51.796287536621094,
+            -3.172434091567993
+          ]
+        },
+        {
+          "facingRadians": [
+            0,
+            0
+          ],
+          "index": 24,
+          "name": "supply_unsc_out",
+          "position": [
+            16.920988082885742,
+            51.796287536621094,
+            0.327565997838974
+          ]
+        },
+        {
+          "facingRadians": [
+            0,
+            0
+          ],
+          "index": 25,
+          "name": "supply_unsc_cargo",
+          "position": [
+            2.920988082885742,
+            51.796287536621094,
+            -11.02243423461914
+          ]
+        }
+      ],
+      "origin": [
+        -11.079011917114258,
+        51.796287536621094,
+        -0.6724339723587036
+      ],
+      "route": {
+        "bsp": 0,
+        "commands": [
+          {
+            "animation": -1,
+            "atom": "set_radius",
+            "command": -1,
+            "modifier": 0,
+            "objectName": -1,
+            "parameters": [
+              0.699999988079071,
+              0
+            ],
+            "point1": -1,
+            "point2": -1,
+            "recording": -1,
+            "script": -1
+          },
+          {
+            "animation": -1,
+            "atom": "go_to",
+            "command": -1,
+            "modifier": 0,
+            "objectName": -1,
+            "parameters": [
+              0,
+              0
+            ],
+            "point1": 0,
+            "point2": -1,
+            "recording": -1,
+            "script": -1
+          },
+          {
+            "animation": -1,
+            "atom": "pause",
+            "command": -1,
+            "modifier": 0,
+            "objectName": -1,
+            "parameters": [
+              2,
+              0
+            ],
+            "point1": -1,
+            "point2": -1,
+            "recording": -1,
+            "script": -1
+          },
+          {
+            "animation": -1,
+            "atom": "go_to",
+            "command": -1,
+            "modifier": 0,
+            "objectName": -1,
+            "parameters": [
+              0,
+              0
+            ],
+            "point1": 1,
+            "point2": -1,
+            "recording": -1,
+            "script": -1
+          },
+          {
+            "animation": -1,
+            "atom": "go_to",
+            "command": -1,
+            "modifier": 0,
+            "objectName": -1,
+            "parameters": [
+              0,
+              0
+            ],
+            "point1": 2,
+            "point2": -1,
+            "recording": -1,
+            "script": -1
+          }
+        ],
+        "flags": [
+          false,
+          false,
+          true,
+          true,
+          false,
+          true
+        ],
+        "index": 0,
+        "name": "supply_unsc_delivery",
+        "points": [
+          [
+            2.920988082885742,
+            51.796287536621094,
+            -3.172434091567993
+          ],
+          [
+            9.920988082885742,
+            51.796287536621094,
+            -0.6724339723587036
+          ],
+          [
+            16.920988082885742,
+            51.796287536621094,
+            0.327565997838974
+          ]
+        ]
+      },
+      "signals": {
+        "abort": "supply_unsc_aborted",
+        "abortIndex": 21,
+        "success": "supply_unsc_delivered",
+        "successIndex": 20
+      },
+      "store": {
+        "class": "ctrl",
+        "customControlName": 0,
+        "index": 6,
+        "initiallyOff": false,
+        "initiallyOpen": false,
+        "interactionDisabled": false,
+        "nameIndex": 10,
+        "position": [
+          -15.200000762939453,
+          63.349998474121094,
+          -17.65287971496582
+        ],
+        "positionGroup": 19,
+        "powerGroup": 18,
+        "rotationRadians": [
+          3.1415927410125732,
+          0,
+          0
+        ],
+        "tagPath": "levels\\b40\\devices\\holo control\\b40_holo control",
+        "usableFromBothSides": false
+      },
+      "storeContract": {
+        "bsp": 0,
+        "compiledPaletteTag": "levels\\b40\\devices\\holo control\\b40_holo control",
+        "interaction": "supply_unsc_store_use",
+        "name": "extraction_unsc_store",
+        "nameRow": 10,
+        "nextGroup": 18,
+        "position": [
+          -15.200000762939451,
+          63.349998474121094,
+          -17.65287971496582
+        ],
+        "power": "supply_unsc_store_on",
+        "row": 6,
+        "safeHub": "extraction_unsc_hub",
+        "trigger": "touched_by_player"
+      },
+      "zone": {
+        "geometry": {
+          "corner": [
+            0.7209880352020264,
+            49.59628677368164,
+            -12.52243423461914
+          ],
+          "dimensions": [
+            4.400000095367432,
+            4.400000095367432,
+            4.599999904632568
+          ],
+          "forward": [
+            1,
+            0,
+            0
+          ],
+          "up": [
+            0,
+            0,
+            1
+          ]
+        },
+        "kind": 1,
+        "name": "supply_unsc_drop_zone"
+      },
+      "zoneIndex": 32
+    },
+    {
+      "clearanceOffsets": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          2,
+          0,
+          0
+        ],
+        [
+          -2,
+          0,
+          0
+        ],
+        [
+          0,
+          2,
+          0
+        ],
+        [
+          0,
+          -2,
+          0
+        ],
+        [
+          0,
+          0,
+          1.25
+        ],
+        [
+          0,
+          0,
+          -1.25
+        ]
+      ],
+      "faction": "cov",
+      "groundSamples": [
+        {
+          "bsps": [
+            11
+          ],
+          "ground": [
+            {
+              "bsp": 11,
+              "z": 0.15692651271820068
+            }
+          ],
+          "nearPartition": false,
+          "point": [
+            1328.966552734375,
+            531.0262451171875,
+            0.5372275710105896
+          ],
+          "supports": [
+            {
+              "bsp": 11,
+              "z": 0.15692651271820068
+            }
+          ]
+        },
+        {
+          "bsps": [
+            11
+          ],
+          "ground": [
+            {
+              "bsp": 11,
+              "z": 0.15692651271820068
+            }
+          ],
+          "nearPartition": false,
+          "point": [
+            1328.966552734375,
+            531.0262451171875,
+            2.1372275352478027
+          ],
+          "supports": []
+        },
+        {
+          "bsps": [
+            11
+          ],
+          "ground": [
+            {
+              "bsp": 11,
+              "z": -0.6544739007949829
+            }
+          ],
+          "nearPartition": false,
+          "point": [
+            1328.966552734375,
+            533.17626953125,
+            0.5372275710105896
+          ],
+          "supports": []
+        },
+        {
+          "bsps": [
+            11
+          ],
+          "ground": [
+            {
+              "bsp": 11,
+              "z": -0.6544739007949829
+            }
+          ],
+          "nearPartition": false,
+          "point": [
+            1328.966552734375,
+            533.17626953125,
+            2.1372275352478027
+          ],
+          "supports": []
+        },
+        {
+          "bsps": [
+            11
+          ],
+          "ground": [
+            {
+              "bsp": 11,
+              "z": -1.3438924551010132
+            }
+          ],
+          "nearPartition": false,
+          "point": [
+            1328.966552734375,
+            535.3262939453125,
+            0.5372275710105896
+          ],
+          "supports": []
+        },
+        {
+          "bsps": [
+            11
+          ],
+          "ground": [
+            {
+              "bsp": 11,
+              "z": -1.3438924551010132
+            }
+          ],
+          "nearPartition": false,
+          "point": [
+            1328.966552734375,
+            535.3262939453125,
+            2.1372275352478027
+          ],
+          "supports": []
+        },
+        {
+          "bsps": [
+            11
+          ],
+          "ground": [
+            {
+              "bsp": 11,
+              "z": 0.12879632413387299
+            }
+          ],
+          "nearPartition": false,
+          "point": [
+            1331.1165771484375,
+            531.0262451171875,
+            0.5372275710105896
+          ],
+          "supports": [
+            {
+              "bsp": 11,
+              "z": 0.12879632413387299
+            }
+          ]
+        },
+        {
+          "bsps": [
+            11
+          ],
+          "ground": [
+            {
+              "bsp": 11,
+              "z": 0.12879632413387299
+            }
+          ],
+          "nearPartition": false,
+          "point": [
+            1331.1165771484375,
+            531.0262451171875,
+            2.1372275352478027
+          ],
+          "supports": []
+        },
+        {
+          "bsps": [
+            11
+          ],
+          "ground": [
+            {
+              "bsp": 11,
+              "z": -0.6627724766731262
+            }
+          ],
+          "nearPartition": false,
+          "point": [
+            1331.1165771484375,
+            533.17626953125,
+            0.5372275710105896
+          ],
+          "supports": []
+        },
+        {
+          "bsps": [
+            11
+          ],
+          "ground": [
+            {
+              "bsp": 11,
+              "z": -0.6627724766731262
+            }
+          ],
+          "nearPartition": false,
+          "point": [
+            1331.1165771484375,
+            533.17626953125,
+            2.1372275352478027
+          ],
+          "supports": []
+        },
+        {
+          "bsps": [
+            11
+          ],
+          "ground": [
+            {
+              "bsp": 11,
+              "z": -0.5015040040016174
+            }
+          ],
+          "nearPartition": false,
+          "point": [
+            1331.1165771484375,
+            535.3262939453125,
+            0.5372275710105896
+          ],
+          "supports": []
+        },
+        {
+          "bsps": [
+            11
+          ],
+          "ground": [
+            {
+              "bsp": 11,
+              "z": -0.5015040040016174
+            }
+          ],
+          "nearPartition": false,
+          "point": [
+            1331.1165771484375,
+            535.3262939453125,
+            2.1372275352478027
+          ],
+          "supports": []
+        },
+        {
+          "bsps": [
+            11
+          ],
+          "ground": [
+            {
+              "bsp": 11,
+              "z": 0.004199215676635504
+            }
+          ],
+          "nearPartition": false,
+          "point": [
+            1333.2666015625,
+            531.0262451171875,
+            0.5372275710105896
+          ],
+          "supports": []
+        },
+        {
+          "bsps": [
+            11
+          ],
+          "ground": [
+            {
+              "bsp": 11,
+              "z": 0.004199215676635504
+            }
+          ],
+          "nearPartition": false,
+          "point": [
+            1333.2666015625,
+            531.0262451171875,
+            2.1372275352478027
+          ],
+          "supports": []
+        },
+        {
+          "bsps": [
+            11
+          ],
+          "ground": [
+            {
+              "bsp": 11,
+              "z": -0.5148894786834717
+            }
+          ],
+          "nearPartition": false,
+          "point": [
+            1333.2666015625,
+            533.17626953125,
+            0.5372275710105896
+          ],
+          "supports": []
+        },
+        {
+          "bsps": [
+            11
+          ],
+          "ground": [
+            {
+              "bsp": 11,
+              "z": -0.5148894786834717
+            }
+          ],
+          "nearPartition": false,
+          "point": [
+            1333.2666015625,
+            533.17626953125,
+            2.1372275352478027
+          ],
+          "supports": []
+        },
+        {
+          "bsps": [
+            11
+          ],
+          "ground": [
+            {
+              "bsp": 11,
+              "z": -0.23716787993907928
+            }
+          ],
+          "nearPartition": false,
+          "point": [
+            1333.2666015625,
+            535.3262939453125,
+            0.5372275710105896
+          ],
+          "supports": []
+        },
+        {
+          "bsps": [
+            11
+          ],
+          "ground": [
+            {
+              "bsp": 11,
+              "z": -0.23716787993907928
+            }
+          ],
+          "nearPartition": false,
+          "point": [
+            1333.2666015625,
+            535.3262939453125,
+            2.1372275352478027
+          ],
+          "supports": []
+        }
+      ],
+      "hooks": [
+        {
+          "facingRadians": [
+            0.7854053378105164,
+            0
+          ],
+          "index": 26,
+          "name": "supply_cov_in",
+          "position": [
+            1339.6005859375,
+            541.6602783203125,
+            6.937227249145508
+          ]
+        },
+        {
+          "facingRadians": [
+            0.7854053378105164,
+            0
+          ],
+          "index": 27,
+          "name": "supply_cov_release",
+          "position": [
+            1331.1165771484375,
+            533.17626953125,
+            5.3372273445129395
+          ]
+        },
+        {
+          "facingRadians": [
+            0.7854053378105164,
+            0
+          ],
+          "index": 28,
+          "name": "supply_cov_out",
+          "position": [
+            1339.6005859375,
+            541.6602783203125,
+            8.137228012084961
+          ]
+        },
+        {
+          "facingRadians": [
+            0.7854053378105164,
+            0
+          ],
+          "index": 29,
+          "name": "supply_cov_cargo",
+          "position": [
+            1331.1165771484375,
+            533.17626953125,
+            -0.01277250051498413
+          ]
+        }
+      ],
+      "origin": [
+        1339.6005859375,
+        541.6602783203125,
+        6.937227249145508
+      ],
+      "route": {
+        "bsp": 11,
+        "commands": [
+          {
+            "animation": -1,
+            "atom": "set_radius",
+            "command": -1,
+            "modifier": 0,
+            "objectName": -1,
+            "parameters": [
+              0.699999988079071,
+              0
+            ],
+            "point1": -1,
+            "point2": -1,
+            "recording": -1,
+            "script": -1
+          },
+          {
+            "animation": -1,
+            "atom": "go_to",
+            "command": -1,
+            "modifier": 0,
+            "objectName": -1,
+            "parameters": [
+              0,
+              0
+            ],
+            "point1": 0,
+            "point2": -1,
+            "recording": -1,
+            "script": -1
+          },
+          {
+            "animation": -1,
+            "atom": "pause",
+            "command": -1,
+            "modifier": 0,
+            "objectName": -1,
+            "parameters": [
+              2,
+              0
+            ],
+            "point1": -1,
+            "point2": -1,
+            "recording": -1,
+            "script": -1
+          },
+          {
+            "animation": -1,
+            "atom": "go_to",
+            "command": -1,
+            "modifier": 0,
+            "objectName": -1,
+            "parameters": [
+              0,
+              0
+            ],
+            "point1": 1,
+            "point2": -1,
+            "recording": -1,
+            "script": -1
+          },
+          {
+            "animation": -1,
+            "atom": "go_to",
+            "command": -1,
+            "modifier": 0,
+            "objectName": -1,
+            "parameters": [
+              0,
+              0
+            ],
+            "point1": 2,
+            "point2": -1,
+            "recording": -1,
+            "script": -1
+          }
+        ],
+        "flags": [
+          false,
+          false,
+          true,
+          true,
+          false,
+          true
+        ],
+        "index": 1,
+        "name": "supply_cov_delivery",
+        "points": [
+          [
+            1331.1165771484375,
+            533.17626953125,
+            5.3372273445129395
+          ],
+          [
+            1335.3585205078125,
+            537.4182739257812,
+            6.937227249145508
+          ],
+          [
+            1339.6005859375,
+            541.6602783203125,
+            8.137228012084961
+          ]
+        ]
+      },
+      "signals": {
+        "abort": "supply_cov_aborted",
+        "abortIndex": 25,
+        "success": "supply_cov_delivered",
+        "successIndex": 24
+      },
+      "store": {
+        "class": "ctrl",
+        "customControlName": 0,
+        "index": 7,
+        "initiallyOff": false,
+        "initiallyOpen": false,
+        "interactionDisabled": false,
+        "nameIndex": 11,
+        "position": [
+          1316.050048828125,
+          575.2000122070312,
+          -14.250869750976562
+        ],
+        "positionGroup": 23,
+        "powerGroup": 22,
+        "rotationRadians": [
+          6.2831854820251465,
+          0,
+          0
+        ],
+        "tagPath": "levels\\b40\\devices\\holo control\\b40_holo control",
+        "usableFromBothSides": false
+      },
+      "storeContract": {
+        "bsp": 11,
+        "compiledPaletteTag": "levels\\b40\\devices\\holo control\\b40_holo control",
+        "interaction": "supply_cov_store_use",
+        "name": "extraction_covenant_store",
+        "nameRow": 11,
+        "nextGroup": 22,
+        "position": [
+          1316.050048828125,
+          575.2000122070312,
+          -14.250869750976562
+        ],
+        "power": "supply_cov_store_on",
+        "row": 7,
+        "safeHub": "extraction_covenant_hub",
+        "trigger": "touched_by_player"
+      },
+      "zone": {
+        "geometry": {
+          "corner": [
+            1328.9166259765625,
+            530.9762573242188,
+            -1.512772560119629
+          ],
+          "dimensions": [
+            4.400000095367432,
+            4.400000095367432,
+            4.599999904632568
+          ],
+          "forward": [
+            1,
+            0,
+            0
+          ],
+          "up": [
+            0,
+            0,
+            1
+          ]
+        },
+        "kind": 1,
+        "name": "supply_cov_drop_zone"
+      },
+      "zoneIndex": 33
+    }
+  ],
+  "mapSha256": "deb86e7cd106df83e24c49cb081821fb688be504e2c1cf94f2f95f69e2f0fece",
+  "scenario": "levels\\test\\timberland\\timberland",
+  "schemaVersion": 1,
+  "sourceSha256": "fcfe9d449aed9683421e22ed80c412e74ebb05fdcb121ae988b13b3ea5e7f01f",
+  "verification": "Invader source readback and compiled native tag/BSP checks. Aircraft steering, live drop and purchases await runtime acceptance."
+}

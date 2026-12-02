@@ -1,0 +1,625 @@
+{
+  "parentSha": "deb86e7cd106df83e24c49cb081821fb688be504e2c1cf94f2f95f69e2f0fece",
+  "originalHsc": "506054bc296d9709749992a0bb28aa2e78e211feda13c99fcd1d9b95debc7de3",
+  "originalScripts": [
+    "player0",
+    "player1",
+    "player_count",
+    "cinematic_skip_start",
+    "cinematic_skip_stop",
+    "script_dialog_start",
+    "script_dialog_stop",
+    "player_effect_impact",
+    "player_effect_explosion",
+    "player_effect_rumble",
+    "player_effect_vibration"
+  ],
+  "originalGlobals": [
+    "global_dialog_on",
+    "global_music_on",
+    "global_delay_music",
+    "global_delay_music_alt"
+  ],
+  "craft": [
+    {
+      "faction": "unsc",
+      "short": "pelican",
+      "team": "human",
+      "slot": 0,
+      "nameIndex": 7,
+      "vehicle": 227,
+      "baseGroup": 10,
+      "retIndex": 30,
+      "control": 8,
+      "pilot": "characters/marine_armored/marine_armored assault rifle.actor_variant",
+      "biped": "characters/marine_armored/marine_armored.biped",
+      "driver": "P-driver",
+      "seats": [
+        "P-riderLF",
+        "P-riderLM",
+        "P-riderLB",
+        "P-riderRF",
+        "P-riderRM",
+        "P-riderRB",
+        "P-riderRB01",
+        "P-riderRB02",
+        "P-riderLB02",
+        "P-riderLB01"
+      ],
+      "base": [
+        -46,
+        55.200001,
+        -8.632854
+      ],
+      "baseYaw": -2.617993878,
+      "baseExit": [
+        -48.5,
+        54.2,
+        -8.7
+      ],
+      "field": [
+        -13.08,
+        41.8,
+        -18.094687
+      ],
+      "fieldYaw": -0.25,
+      "radio": [
+        -10.879012,
+        45.796288,
+        -17.399368
+      ],
+      "zone": [
+        -16.079012,
+        38.796288,
+        -18.699368
+      ],
+      "span": [
+        14,
+        14,
+        5.3
+      ],
+      "cruise": 0.1,
+      "ship": "extraction_pelican",
+      "returnVolume": "pelican_return",
+      "fieldVolume": "extraction_pelican_zone",
+      "callControl": "extraction_pelican_activate",
+      "routes": {
+        "deploy": {
+          "i": 2,
+          "name": "pt_pelican_deploy",
+          "slot": 0,
+          "points": [
+            [
+              -50.33012701894346,
+              52.700001000036835,
+              0.1
+            ],
+            [
+              -21.800211795395803,
+              44.0266356332907,
+              0.1
+            ],
+            [
+              -16.95564968684258,
+              42.78961583701809,
+              -14.894687000000001
+            ],
+            [
+              -13.08,
+              41.8,
+              -18.094687
+            ],
+            [
+              -6.297613048025487,
+              40.06817228521834,
+              -18.094687
+            ]
+          ],
+          "commands": [
+            [
+              "set_radius",
+              2.3
+            ],
+            [
+              "go_to",
+              0,
+              0
+            ],
+            [
+              "go_to",
+              0,
+              1
+            ],
+            [
+              "set_radius",
+              1.5
+            ],
+            [
+              "go_to",
+              0,
+              2
+            ],
+            [
+              "set_radius",
+              0.72
+            ],
+            [
+              "go_to_and_face",
+              0,
+              3,
+              4
+            ],
+            [
+              "pause",
+              2
+            ]
+          ]
+        },
+        "recall": {
+          "i": 3,
+          "name": "pt_pelican_recall",
+          "slot": 0,
+          "points": [
+            [
+              -50.33012701894346,
+              52.700001000036835,
+              0.1
+            ],
+            [
+              -23.738036638817093,
+              44.52144355179975,
+              0.1
+            ],
+            [
+              -16.95564968684258,
+              42.78961583701809,
+              -14.894687000000001
+            ],
+            [
+              -13.08,
+              41.8,
+              -18.094687
+            ],
+            [
+              -6.297613048025487,
+              40.06817228521834,
+              -18.094687
+            ]
+          ],
+          "commands": [
+            [
+              "set_radius",
+              2.3
+            ],
+            [
+              "go_to",
+              0,
+              0
+            ],
+            [
+              "go_to",
+              0,
+              1
+            ],
+            [
+              "set_radius",
+              1.5
+            ],
+            [
+              "go_to",
+              0,
+              2
+            ],
+            [
+              "set_radius",
+              0.72
+            ],
+            [
+              "go_to_and_face",
+              0,
+              3,
+              4
+            ],
+            [
+              "pause",
+              2
+            ]
+          ]
+        },
+        "home": {
+          "i": 4,
+          "name": "pt_pelican_home",
+          "slot": 0,
+          "points": [
+            [
+              -8.235437891446775,
+              40.562980203727385,
+              0.1
+            ],
+            [
+              -38.205771365901775,
+              59.70000099993371,
+              0.1
+            ],
+            [
+              -42.53589838484523,
+              57.200000999970534,
+              -5.432854
+            ],
+            [
+              -46,
+              55.200001,
+              -8.632854
+            ],
+            [
+              -52.06217782652084,
+              51.700001000051564,
+              -8.632854
+            ]
+          ],
+          "commands": [
+            [
+              "set_radius",
+              2.3
+            ],
+            [
+              "go_to",
+              0,
+              0
+            ],
+            [
+              "go_to",
+              0,
+              1
+            ],
+            [
+              "set_radius",
+              1.5
+            ],
+            [
+              "go_to",
+              0,
+              2
+            ],
+            [
+              "set_radius",
+              0.72
+            ],
+            [
+              "go_to_and_face",
+              0,
+              3,
+              4
+            ],
+            [
+              "pause",
+              2
+            ]
+          ]
+        },
+        "hold": {
+          "i": 5,
+          "name": "pt_pelican_hold",
+          "slot": 0,
+          "points": [
+            [
+              -46,
+              55.200001,
+              -8.632854
+            ]
+          ],
+          "commands": [
+            [
+              "pause",
+              2
+            ],
+            [
+              "loop",
+              0
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "faction": "covenant",
+      "short": "spirit",
+      "team": "covenant",
+      "slot": 11,
+      "nameIndex": 9,
+      "vehicle": 228,
+      "baseGroup": 15,
+      "retIndex": 31,
+      "control": 9,
+      "pilot": "gs_assets_a60d7776035d49b5969e53cbcfccc9db/forerunner/transport/spirit_pilot.actor_variant",
+      "biped": "gs_assets_a60d7776035d49b5969e53cbcfccc9db/forerunner/transport/spirit_pilot.biped",
+      "driver": "c_dropship driver",
+      "seats": [
+        "CD-passengerL01",
+        "CD-passengerL02",
+        "CD-passengerL03",
+        "CD-passengerL04",
+        "CD-passengerR01",
+        "CD-passengerR02",
+        "CD-passengerR03",
+        "CD-passengerR04"
+      ],
+      "base": [
+        1319.155884,
+        587.841125,
+        -14.707323
+      ],
+      "baseYaw": 0,
+      "baseExit": [
+        1317.35,
+        589,
+        -14.465
+      ],
+      "field": [
+        1331.6166,
+        557.1763,
+        -14.9739495
+      ],
+      "fieldYaw": -1.1,
+      "radio": [
+        1327.616577,
+        562.97627,
+        -14.963667
+      ],
+      "zone": [
+        1320.616577,
+        554.17627,
+        -15.963667
+      ],
+      "span": [
+        14,
+        14,
+        5
+      ],
+      "cruise": -4.4,
+      "ship": "extraction_spirit",
+      "returnVolume": "spirit_return",
+      "fieldVolume": "extraction_spirit_zone",
+      "callControl": "extraction_spirit_activate",
+      "routes": {
+        "deploy": {
+          "i": 6,
+          "name": "pt_spirit_deploy",
+          "slot": 11,
+          "points": [
+            [
+              1324.155884,
+              587.841125,
+              -4.4
+            ],
+            [
+              1327.5342349071698,
+              565.1971662405529,
+              -4.4
+            ],
+            [
+              1329.8022155142978,
+              560.7411294402457,
+              -11.7739495
+            ],
+            [
+              1331.6166,
+              557.1763,
+              -14.9739495
+            ],
+            [
+              1334.791772849979,
+              550.9378484795699,
+              -14.9739495
+            ]
+          ],
+          "commands": [
+            [
+              "set_radius",
+              2.3
+            ],
+            [
+              "go_to",
+              0,
+              0
+            ],
+            [
+              "go_to",
+              0,
+              1
+            ],
+            [
+              "set_radius",
+              1.5
+            ],
+            [
+              "go_to",
+              0,
+              2
+            ],
+            [
+              "set_radius",
+              0.72
+            ],
+            [
+              "go_to_and_face",
+              0,
+              3,
+              4
+            ],
+            [
+              "pause",
+              2
+            ]
+          ]
+        },
+        "recall": {
+          "i": 7,
+          "name": "pt_spirit_recall",
+          "slot": 11,
+          "points": [
+            [
+              1324.155884,
+              587.841125,
+              -4.4
+            ],
+            [
+              1326.6270426643187,
+              566.9795809606758,
+              -4.4
+            ],
+            [
+              1329.8022155142978,
+              560.7411294402457,
+              -11.7739495
+            ],
+            [
+              1331.6166,
+              557.1763,
+              -14.9739495
+            ],
+            [
+              1334.791772849979,
+              550.9378484795699,
+              -14.9739495
+            ]
+          ],
+          "commands": [
+            [
+              "set_radius",
+              2.3
+            ],
+            [
+              "go_to",
+              0,
+              0
+            ],
+            [
+              "go_to",
+              0,
+              1
+            ],
+            [
+              "set_radius",
+              1.5
+            ],
+            [
+              "go_to",
+              0,
+              2
+            ],
+            [
+              "set_radius",
+              0.72
+            ],
+            [
+              "go_to_and_face",
+              0,
+              3,
+              4
+            ],
+            [
+              "pause",
+              2
+            ]
+          ]
+        },
+        "home": {
+          "i": 8,
+          "name": "pt_spirit_home",
+          "slot": 11,
+          "points": [
+            [
+              1333.8845806071279,
+              552.7202631996928,
+              -4.4
+            ],
+            [
+              1310.155884,
+              587.841125,
+              -4.4
+            ],
+            [
+              1315.155884,
+              587.841125,
+              -11.507323
+            ],
+            [
+              1319.155884,
+              587.841125,
+              -14.707323
+            ],
+            [
+              1326.155884,
+              587.841125,
+              -14.707323
+            ]
+          ],
+          "commands": [
+            [
+              "set_radius",
+              2.3
+            ],
+            [
+              "go_to",
+              0,
+              0
+            ],
+            [
+              "go_to",
+              0,
+              1
+            ],
+            [
+              "set_radius",
+              1.5
+            ],
+            [
+              "go_to",
+              0,
+              2
+            ],
+            [
+              "set_radius",
+              0.72
+            ],
+            [
+              "go_to_and_face",
+              0,
+              3,
+              4
+            ],
+            [
+              "pause",
+              2
+            ]
+          ]
+        },
+        "hold": {
+          "i": 9,
+          "name": "pt_spirit_hold",
+          "slot": 11,
+          "points": [
+            [
+              1319.155884,
+              587.841125,
+              -14.707323
+            ]
+          ],
+          "commands": [
+            [
+              "pause",
+              2
+            ],
+            [
+              "loop",
+              0
+            ]
+          ]
+        }
+      }
+    }
+  ],
+  "addedPilotTagFiles": 0,
+  "originalScenarioBytes": 1196232
+}

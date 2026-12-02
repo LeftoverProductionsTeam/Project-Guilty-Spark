@@ -3,9 +3,9 @@
 Task: Product Completion V3. Compact MegaWorld, the creator toolchain, native gameplay, Machinima, upstream reuse and quality.
 Status: active
 Starting revision: 42499887481c37ec5a5dffc4261cc86db8132c32, canonical master.
-Latest verified revision: Spark 3e8b989e / 2e946f79 ships Open Work with separate window, project and history views, named window arrangements, and compact Construction. Windows desktop checked project opening, history navigation, two-window save/restore, two viewport widths and native donor planning.
+Latest verified revision: Spark ec2d19e2 / b8704506 ships viewport BSP placement and road grading. Spark 206785b0 / 1b48737f corrects the Sidewinder metal highlight response in the Windows editor. Spark 3e8b989e / 2e946f79 ships Open Work with separate window, project and history views, named window arrangements, and compact Construction. Windows desktop checked project opening, history navigation, two-window save/restore, two viewport widths and native donor planning.
 Zombie Survival: 05a4268a logged 102 failed carrier exits. Forerunner deaca69b loaded earlier plow 901cacc5 through Host Zombie Apocalypse. Spark normal Build proved project a3a62b39 / paint bbd1dfd9 / MCC13 61f8d17b, native CRC, dependencies and road-plow collision. Exact 61f8d17b appeared in Forerunner’s Zombies chooser. Windows blocked Host before map load. Latest guides users to Play Solo and keeps Stop available after edits.
-Next action: verify the packaged Sidewinder metal reflection correction in the Windows viewport, then compare the same pose in Forerunner. Invader Qt Apply/Undo is verified for a reviewed MCC weapon field. Ladder gameplay remains open.
+Next action: Resolve the Spirit base return before replacing private 45c16fdb. Validation map 9cdb6c77 and matching receipt 004a458d are retained in D:/Spark Private Playtests/MegaWorld Passenger Validation 9cdb6c77. Native home masks are Pelican 0x0001 and Spirit 0x0800 with compiled pilot teams 0 and 1. Forerunner verified Pelican parking and boarding after diagnostic player positioning. The exact Spirit reaches full field rest at tick 2010 and catches near (1322.589,564.807,-12.515) on base return, below the native upright landing threshold. Supply route readback and original package hashes are preserved. The validation bundle is not a replacement.
 
 ## Acceptance
 
@@ -16,7 +16,12 @@ Next action: verify the packaged Sidewinder metal reflection correction in the W
 
 ## Verified milestones
 
+- Private MegaWorld passenger map 45c16fdb / mode e34d8563 rebuilt from the byte-identical deb86e7c parent. Independent native readback verified named Pelican/Spirit, pilot, pads, field calls, separate outbound/recall routes and return callbacks, both seat profiles, original supply routes and all 14 BSP tags. Local runtime discovery passed. Occupied loopback ports blocked a match. The map and readback are in D:/Spark Private Playtests/MegaWorld Passenger 45c16fdb and were handed to Forerunner.
+
 - The Timberland–Sidewinder BSP connection shipped in Spark Latest at ec2d19e2 (executable b8704506). The Windows desktop workflow placed the donor, graded the road, validated native collision and exported CE609 map dfcb0e35. Forerunner 1114e170 recorded Warthog driving across the join in both directions from staged starts, with the driver remaining seated and at full health and shields. The export, drive receipt, native logs and join/landing captures are retained in D:/Spark Private Playtests/Timberland Sidewinder dfcb0e35.
+
+
+- The stock Sidewinder metal shader uses the authored bumped cube response. Matched native Spark desktop captures verified the angular correction on the same wall and camera. Forerunner reached the same eye and heading at a narrower aspect ratio. Color and highlight differences remain visible.
 
 - Installed Invader Qt saved a private pistol field from 0.1 to 0.375. Independent Invader readback found one changed field. Spark Latest 2e946f79 accepted the saved value through Review and Apply and verified project Undo and Redo. The original tag hash remained 10060ad3. CE source handoff and broader field coverage remain open.
 

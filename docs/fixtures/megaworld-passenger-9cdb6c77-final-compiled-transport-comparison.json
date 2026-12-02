@@ -1,0 +1,91 @@
+{
+  "comparedWith": "46c3372c",
+  "thisMapSha256": "9cdb6c77dd104ff5427ee94ed0baf1ec0358ac635f83ec1621843ae92c87a695",
+  "changes": [
+    {
+      "field": "Spirit deployment stop radius",
+      "offset": 535546,
+      "from": [
+        1.8
+      ],
+      "to": [
+        2.6
+      ]
+    },
+    {
+      "field": "Spirit home stop",
+      "offset": 536442,
+      "from": [
+        1316,
+        563,
+        -12.88
+      ],
+      "to": [
+        1317.3,
+        564.5,
+        -12.8
+      ]
+    },
+    {
+      "field": "Spirit home stop radius",
+      "offset": 536290,
+      "from": [
+        2.1
+      ],
+      "to": [
+        3.2
+      ]
+    },
+    {
+      "field": "Spirit return zone",
+      "offset": 198222,
+      "from": [
+        11.5,
+        8.25,
+        4.6
+      ],
+      "to": [
+        11.5,
+        9.7,
+        4.6
+      ]
+    }
+  ],
+  "previousMapSha256": "4da2cb371647b30462f3b038590c4604d82c07b19bb3a30606dc65477b7f54e9",
+  "finalSpiritFieldAxisChanges": [
+    {
+      "offset": 535546,
+      "from": [
+        2.6
+      ],
+      "to": [
+        3.2
+      ]
+    },
+    {
+      "offset": 535698,
+      "from": [
+        1331.62,
+        557.18,
+        -13.53
+      ],
+      "to": [
+        1330.8,
+        558.2,
+        -13.52
+      ]
+    }
+  ],
+  "pilotTeamOpcodes": {
+    "pelican": {
+      "rawTeam": 0,
+      "control": 6,
+      "offset": 542101
+    },
+    "spirit": {
+      "rawTeam": 1,
+      "control": 6,
+      "offset": 550961
+    }
+  }
+}

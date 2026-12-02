@@ -1,0 +1,61 @@
+Forerunner native passenger diagnostics on 41b01aa0
+
+Private native MegaWorld passenger validation
+Exact cache SHA-256: 41b01aa0efbfa34c24dae5fdeaa6e7afc23c979bf4bb9c51f0b8813459aba2ff
+Exact mode receipt SHA-256: a3f560ce44f6af92224c697cc93001e8bf6eb893d594bf405fc1c444db79300d
+Exact Latest executable SHA-256: f8a55aa3255bf293a042574005be7fd64f35eae3fc44ffd8d5f9ddeb4057014c
+Private stage only. Latest and its map were not modified. Test opened via normal Spark Missions / Host Extraction.
+
+Normal play: UNSC Deploy terminal, then approach on foot and use the actual field call control. The AI Pelican followed the recall list and landed with no recorded clip.
+chupathingyce: extraction: native hub admitted; deploy -1 activate -1 return -1 zone -1 pelican 7 spirit 9
+chupathingyce: network test: extraction notice player 0 phase 1: DEPLOYED | Board a Pelican passenger seat.
+chupathingyce: network test: extraction notice player 0 phase 2: EXTRACTION ACTIVATED | Hold this zone for ten seconds. Leaving cancels activation.
+chupathingyce: network test: extraction notice player 0 phase 3: EVAC SIGNAL READY | Wait for your dropship, then board and stay aboard.
+chupathingyce: network test: aircraft 8430 929 ground 1 rest 1 landed 1 up 0.991 motion 0.0020 spin 0.0002 throttle 0.000 facing 0.761 0.649 0.000 origin -24.578 46.834 -15.832 center -24.475 47.053 -16.388 scale 0.000 forward 0.754 0.643 0.135 bsp 0
+chupathingyce: network test: aircraft 10710 929 ground 1 rest 1 landed 1 up 0.976 motion 0.0006 spin 0.0010 throttle 0.000 facing 0.656 0.755 0.000 origin -22.744 47.777 -15.910 center -22.674 48.059 -16.442 scale 0.000 forward 0.642 0.738 0.206 bsp 0
+
+Native boarding did not appear on the ramp. Compiled Invader readback: encounter 0 pt_pelican_pilot human (2); encounter 1 pt_spirit_pilot covenant (3). The UNSC multiplayer passenger is team 0 (default). Native seat checks reject a rider if any occupant is treated as enemy. The observed craft datum was e7f003a1; its own team was not independently measured.
+chupathingyce: network test: boarding 15540 0 e7f003a1 seat -1 distance 340282346638528859811704183484516925440.000 entrance 0.000 0.000 0.000 target 0.000 0.000 0.000 speed 0.000 turning 0.001 up 0.976 locked 0 action 0 health 1.000 damage 00000000
+After normal-play evidence, the only controlled intervention was running ai_set_team pt_pelican_pilot default in this isolated session; no map, position, land mode, aircraft physics, seat, gear or save was forced.
+chupathingyce: network test: boarding 15570 0 e7f003a1 seat 1 distance 3.187 entrance -22.942 48.264 -17.333 target -22.759 48.956 -16.871 speed 0.000 turning 0.001 up 0.976 locked 0 action 0 health 1.000 damage 00000000
+chupathingyce: network test: seated 16800 0 e7f003a1 seat 1
+chupathingyce: network test: extraction notice player 0 phase 3: BOARDED | Stay aboard through departure. Recovery follows arrival and the authored cinematic.
+chupathingyce: network test: aircraft 17790 929 ground 0 rest 0 landed 0 up 0.875 motion 0.1013 spin 0.0177 throttle 0.098 facing 0.517 0.852 -0.082 origin -42.069 58.728 0.418 center -42.419 58.962 -0.017 scale 0.000 forward -0.058 0.969 0.240 bsp 0
+chupathingyce: network test: extraction notice player 0 phase 5: GEAR BANKED | Stash 2/32 | Frag 1 Plasma 0. Use your seat exit to disembark at the hub.
+chupathingyce: extraction: Pelican crew banked; authored transport completion woken
+chupathingyce: network test: tick 19080 player 0: (-40.752 54.204 -9.463) h1.00/1.00 g0/0 w a-134/0 f-129 l-134/0 as50/120 st0 thr0.00 s0 k0 d0 f0 t0 m0 | items 475 (+0 -0 !0 x0) | playing to 50 | sent 29303 received 2545 corrected 0 | hits 0 dealt 0 rejected 0 replayed 0 | local 0 camera (-40.8 54.2 -8.8) respawn 0 | sight 0 | drift 0 0 0.000000 0.000000 | host_tick -1
+
+After the intervention, normal E interaction seated the passenger. The loaded aircraft flew to base, banking two stash slots and one frag; normal exit then placed the player on foot.
+Separate initial-pad instability: no throttle, then runway drift from about (-45.84,55.04,-7.37) to (-37.63,41.90,-17.00) while the player went to the field. After return, banking triggered before the aircraft drifted out of the return volume.
+chupathingyce: network test: aircraft 300 929 ground 1 rest 0 landed 1 up 0.992 motion 0.0013 spin 0.0001 throttle 0.000 facing -0.865 -0.502 0.000 origin -45.841 55.038 -7.372 center -45.977 54.841 -7.929 scale 0.000 forward -0.858 -0.498 0.129 bsp 0
+chupathingyce: network test: aircraft 4950 929 ground 1 rest 1 landed 1 up 0.998 motion 0.0000 spin 0.0000 throttle 0.000 facing -0.660 -0.752 0.000 origin -37.629 41.897 -16.995 center -37.672 41.694 -17.565 scale 0.000 forward -0.658 -0.750 0.066 bsp 0
+chupathingyce: network test: aircraft 18660 929 ground 1 rest 0 landed 1 up 0.992 motion 0.0042 spin 0.0002 throttle 0.000 facing -0.525 -0.851 0.000 origin -42.499 55.671 -7.535 center -42.521 55.431 -8.091 scale 0.000 forward -0.520 -0.844 0.128 bsp 0
+The newer south-home-line candidate a760e4bd retains both compiled campaign pilot teams. Covenant default/blue mapping (team 1, script enum player) is a proposed counterpart. It was not exercised here.
+Normal UNSC deployment flight was not proven, and the matched-roster return was a controlled diagnostic. Do not promote this candidate based on this test.
+
+
+Forerunner native parking and boarding review on 46c3372c
+
+Private MegaWorld UNSC pilot and parking check
+Exact map: 46c3372c6e2b664b542a22a9b8f8521421f603b9695ce2a1c4a33929fe36f20d
+Exact mode: 2553816cdc8e7fb462344226989842cd08b505fad2832fc04a14cc3f54b70a14
+Exact runtime: f8a55aa3255bf293a042574005be7fd64f35eae3fc44ffd8d5f9ddeb4057014c
+Started via normal Spark Missions / Host Extraction. No gameplay or release files changed.
+chupathingyce: extraction: native hub admitted; deploy -1 activate -1 return -1 zone -1 pelican 7 spirit 9
+chupathingyce: network test: extraction notice player 0 phase 1: DEPLOYED | Board a Pelican passenger seat.
+
+Before the passenger interaction the aircraft held the same recorded origin, to .001 world units, from tick 150 through tick 25350 (840 simulation seconds; 841 samples).
+chupathingyce: network test: aircraft 150 929 ground 1 rest 0 landed 1 up 0.993 motion 0.0042 spin 0.0038 throttle 0.000 facing -0.866 -0.500 0.000 origin -45.992 55.195 -7.395 center -46.122 55.003 -7.955 scale 0.000 forward -0.860 -0.497 0.114 bsp 0
+chupathingyce: network test: aircraft 25350 929 ground 1 rest 0 landed 1 up 0.993 motion 0.0042 spin 0.0038 throttle 0.000 facing -0.866 -0.500 0.000 origin -45.992 55.195 -7.395 center -46.122 55.003 -7.955 scale 0.000 forward -0.860 -0.497 0.114 bsp 0
+
+Player's normal-control approaches from the south and southeast arrived below the pad but were blocked on the slopes. No complete walk to the pad was verified.
+chupathingyce: network test: tick 23730 player 0: (-42.007 45.372 -16.680) h1.00/1.00 g1/0 w a90/9 f112 l90/9 as161/120 st0 thr0.00 4f7:600 s0 k0 d0 f0 t0 m0 | items 477 (+0 -0 !0 x0) | playing to 50 | sent 36201 received 3151 corrected 0 | hits 0 dealt 0 rejected 0 replayed 0 | local 0 camera (-42.0 45.4 -16.1) respawn 0 | sight 0 | drift 0 0 0.000000 0.000000 | host_tick -1
+After normal-control attempts, used the isolated camera-position command to move only the already-deployed player beside the aircraft. No pilot, transport, boarding, route or gear state was forced.
+chupathingyce: network test: boarding 24480 0 e7f003a1 seat 1 distance 1.885 entrance -45.886 54.801 -8.857 target -46.313 54.171 -8.475 speed 0.000 turning 0.004 up 0.993 locked 0 action 0 health 1.000 damage 00000000
+chupathingyce: network test: boarding 25290 0 e7f003a1 seat 1 distance 0.694 entrance -45.886 54.801 -8.857 target -46.313 54.171 -8.475 speed 0.000 turning 0.004 up 0.993 locked 0 action 8 health 1.000 damage 00000000
+Normal E interaction then attached the player to native passenger seat 1 and the authored AI departure took off.
+chupathingyce: network test: seated 25350 0 e7f003a1 seat 1
+chupathingyce: network test: aircraft 25410 929 ground 0 rest 0 landed 0 up 0.953 motion 0.2671 spin 0.0053 throttle 0.603 facing -0.753 -0.429 0.500 origin -49.098 53.368 -6.880 center -49.321 53.127 -7.390 scale 0.000 forward -0.826 -0.475 0.304 bsp 0
+chupathingyce: network test: seated 25500 0 e7f003a1 seat 1
+Private test reached its configured run limit while airborne. No field drop-off, Covenant behavior or return/banking was claimed from this pair.
+chupathingyce: exiting after debug.exit_after

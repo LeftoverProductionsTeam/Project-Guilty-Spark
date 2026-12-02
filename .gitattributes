@@ -17,3 +17,10 @@ docs/licenses/*.txt -text -whitespace
 "docs/Master Engineering Prompts/GS_2026-11-07_GitHub_Sync_Verified_Release.md" -text -whitespace
 
 "docs/Master Engineering Prompts/GS_2026-11-08_Make_Megaworld_Seam_Work.md" -text -whitespace
+
+/docs/fixtures/megaworld-passenger-*.scenario binary
+/docs/fixtures/megaworld-passenger-*.vehicle binary
+/docs/fixtures/megaworld-passenger-*.scenario_structure_bsp binary
+/docs/fixtures/megaworld-passenger-*.hsc -text -whitespace
+/docs/fixtures/megaworld-passenger-*-mode.json -text -whitespace
+/scripts/megaworld-passenger-*.mjs -text -whitespace
