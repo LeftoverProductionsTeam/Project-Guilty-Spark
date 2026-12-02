@@ -11,9 +11,11 @@ test('Open Work is keyboard accessible and stays separate from visibility recove
   const history=work.getByRole('tabpanel',{name:'History',exact:true});await expect(history).toBeVisible();
   await work.getByLabel('Search open work',{exact:true}).fill('missing-workspace');await expect(history.getByRole('status')).toHaveText('No history matches.');
   await work.getByLabel('Search open work',{exact:true}).fill('studio creator');const creator=history.getByRole('button',{name:/Creator Studio/});await expect(creator).toBeVisible();
-  await creator.focus();await page.keyboard.press('Tab');await expect(work.getByRole('button',{name:'Close open work',exact:true})).toBeFocused();
+  await page.keyboard.press('ArrowDown');await expect(creator).toBeFocused();
+  await page.keyboard.press('Tab');await expect(work.getByRole('button',{name:'Close open work',exact:true})).toBeFocused();
   await page.keyboard.press('Escape');await expect(work).toBeHidden();await expect(page.getByRole('button',{name:'Open work and workspace windows',exact:true})).toBeFocused();
-  await page.getByRole('button',{name:'Back to previous workspace',exact:true}).click();await expect(page.locator('.gs-workspace-shell')).toHaveAttribute('data-workspace','creator');
+  await page.keyboard.press('Control+Shift+p');await work.getByLabel('Search open work',{exact:true}).press('Enter');
+  await expect(work).toBeHidden();await expect(page.locator('.gs-workspace-shell')).toHaveAttribute('data-workspace','creator');
 });
 
 test('Workspace fades affect content only and honor saved reduced-motion and animation choices',async({page})=>{
