@@ -301,6 +301,7 @@ export default function BspAssembly({
   const [visibleWitness, setVisibleWitness] = useMapState<BspStructureWitness | null>(project.id, BSP_STRUCTURE_WITNESS, () => null);
   const [structureCheck, setStructureCheck] = useState<(StructureCheck & {key: string}) | null>(null);
   const structureKey = JSON.stringify([project.id, project.source?.sha256, buildRuntime, assemblySignature(draft)]);
+  const [checkedDraft,setCheckedDraft]=useState<string|null>(null);
   const draftSignature = assemblySignature(draft);
   const editingRetained = !!draft?.rebuildNativeConnector;
   const applied = draftSignature === assemblySignature(project.bspAssembly ?? null);
@@ -525,10 +526,12 @@ export default function BspAssembly({
         if (point && current() && latest.current.signature === signature) setRouteIssue({signature,point});
         throw cause;
       });
-      if(current()&&latest.current.signature===signature&&latest.current.donor===value.donorProjectId&&latest.current.index===value.donorBspIndex&&latest.current.baseIndex===(value.baseBspIndex??0)){setReport(checked);if(checked.viewport)window.dispatchEvent(new CustomEvent('gs:bsp-source-preview',{detail:checked.viewport}));}
+      if(current()&&latest.current.signature===signature&&latest.current.donor===value.donorProjectId&&latest.current.index===value.donorBspIndex&&latest.current.baseIndex===(value.baseBspIndex??0)){setReport(checked);setCheckedDraft(signature);if(checked.viewport)window.dispatchEvent(new CustomEvent('gs:bsp-source-preview',{detail:checked.viewport}));}
     });
   }
   const [previewRequest, setPreviewRequest] = useMapState<string|null>(project.id, 'bsp.view.previewRequest', null);
+  const [needsDragReview,setNeedsDragReview]=useMapState(project.id,'bsp.view.needsDragReview',false);
+  const dragReviewReady=checkedDraft===draftSignature&&!!report&&!report.sourcePreflight?.blockedFaces&&!report.sourcePreflight?.overlapCheckIncomplete;
   useEffect(() => {
     if (!previewRequest || !active || !native || !open || busy || !selectionMatches) return;
     const timer = setTimeout(() => {
@@ -941,10 +944,12 @@ export default function BspAssembly({
               </div>
               <div className="bsp-actions bsp-build-actions" aria-label="Connection actions">
                 <button
-                  disabled={busy || applied || !selectionMatches}
-                  onClick={() =>
-                    onEdit({ ...project, bspAssembly: draft }, editingRetained ? 'Edit inherited native connector' : draft.terrainSeam?'Join adjacent native terrain':'Connect imported BSP with a tunnel')
-                  }
+                  disabled={busy || applied || !selectionMatches || needsDragReview&&!dragReviewReady}
+                  title={needsDragReview&&!dragReviewReady?"Preview the moved BSP and resolve any clearance failures before applying.":undefined}
+                  onClick={() => {
+                    setNeedsDragReview(false);
+                    onEdit({ ...project, bspAssembly: draft }, editingRetained ? 'Edit inherited native connector' : draft.terrainSeam?'Join adjacent native terrain':draft.openRoad?'Connect imported BSP with a land bridge':'Connect imported BSP with a tunnel');
+                  }}
                 >
                   Apply connection
                 </button>

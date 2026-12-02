@@ -6,6 +6,7 @@ import { call, native } from '../api';
 import ConnectGames from './ConnectGames';
 import CustomEditionSetup from './CustomEditionSetup';
 import { primaryRuntimes, useRuntimeConnections } from '../useRuntimeConnections';
+const forerunnerCapabilities=['Zombie Survival','Extraction','Machinima Tools','Firefight'];
 const halos: { id: RuntimeId; name: string; icon: LucideIcon; description: string; bestFor: string; offers: string[] }[] = [
   {
     id: 'mccSteam',
@@ -77,6 +78,7 @@ export default function StartupSetup({
   const forerunnerInstallation=connections.reports.find(report=>report.id==='openCe')?.installation;
   const isForerunnerActive=forerunnerInstallation?.validation==='pass'&&!!forerunnerProfile&&forerunnerInstallation.registrationId===forerunnerProfile.id;
   const selectingForerunner=choice==='openCe'&&(forerunnerChoice??isForerunnerActive);
+  const forerunnerStatus=isForerunnerActive?'Connected':forerunnerProfile?'Available':forerunnerCandidate?(forerunnerCandidate.contentReady?'Detected':'Needs content'):connections.checking?'Checking…':'Not connected';
   const selectedCandidate=selectingForerunner?forerunnerCandidate:connections.detected.find(item=>item.runtimeId===choice&&item.version!=='Forerunner');
   const selectedHaloName=selectingForerunner?'Forerunner':choice==='openCe'&&flavorProfile?runtimeProfileName(flavorProfile):halos.find(halo=>halo.id===choice)?.name;
   async function selectFlavor(key:string) {
@@ -133,7 +135,7 @@ export default function StartupSetup({
       <section className="analysis-card gs-setup-saved">
         <h2>Your workbench is ready</h2>
         <p>
-          {halos.find((h) => h.id === (data.settings.preferredHalo ?? choice))?.name ?? 'Your Halo'} · game
+          {selectedHaloName ?? 'Your Halo'} · game
           and tool choices are saved on this device.
         </p>
         <p>Setup will not reopen on each boot. Change these choices here whenever you need to.</p>
@@ -156,11 +158,24 @@ export default function StartupSetup({
       {step === 0 ? (
         <section className="analysis-card">
           <h2>Which Halo are you working with?</h2>
-          <p className="subtle">Chupathingy is Spark’s recommended runtime. You can also connect MCC, Custom Edition, OpenCE and other compatible editions.</p>
           <p>
             Choose where you want to create and play. You can switch later or connect more than one Halo.
           </p>
           <div className="gs-halo-choices" role="group" aria-label="Your Halo edition">
+            <button className={selectingForerunner?"selected":""} aria-label="Forerunner" aria-describedby="gs-forerunner-capabilities" aria-pressed={selectingForerunner}
+              disabled={busy} data-connected={isForerunnerActive} title={forerunnerCandidate?.root}
+              onClick={()=>{
+                if(forerunnerProfile&&!isForerunnerActive){void selectFlavor("profile:"+forerunnerProfile.id);return;}
+                flavorIntent.current++;setChoice("openCe");setForerunnerChoice(true);
+              }}>
+              <span className="gs-halo-card-heading">
+                <span className="gs-halo-emblem" aria-hidden="true"><Layers3 size={25} strokeWidth={1.6}/></span>
+                <strong>Forerunner</strong>
+                {selectingForerunner&&<Check className="gs-halo-selected" size={15} aria-hidden="true"/>}
+              </span>
+              <span id="gs-forerunner-capabilities" className="gs-halo-description">{forerunnerCapabilities.join(" · ")}</span>
+              <span className="gs-halo-status" data-ready={isForerunnerActive||!!forerunnerCandidate?.contentReady}><i aria-hidden="true"/>{forerunnerStatus}</span>
+            </button>
             {primaryRuntimes.map(id => halos.find(h => h.id === id)!).map((h) => {
               const installed = connections.reports.find(item => item.id === h.id)?.installation;
               const candidate = connections.detected.find(item => item.runtimeId === h.id && item.version!=='Forerunner');

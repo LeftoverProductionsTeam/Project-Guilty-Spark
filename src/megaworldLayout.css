@@ -7,4 +7,4 @@
 .extraction-loot-controls label { display:grid; gap:5px; min-width:0; }
 .extraction-loot-controls select { width:100%; min-width:0; }
 .extraction-loot-controls .atlas-controls { display:grid; gap:5px; }
-.extraction-placement-prompt { position:absolute; z-index:3; top:8px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:8px; padding:5px 8px; border-radius:10px; background:#111d2be8; color:#fff; }
+.viewport-placement-prompt { position:absolute; z-index:3; top:8px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:8px; padding:5px 8px; border-radius:10px; background:#111d2be8; color:#fff; }

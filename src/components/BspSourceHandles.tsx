@@ -120,9 +120,10 @@ export function BspPartGizmo({
 }
 
 /** Manipulate draft route points in the same snapped world-space controls as brush edits. */
-export function BspRouteGizmo({ points, selected, onSelect, snap, enabled, gradeLimit, fixedEnds, onChange, onDrag }: {
+export function BspRouteGizmo({ points, selected, onSelect, snap, enabled, gradeLimit, fixedEnds, donor=false, onChange, onDrag, onPointPreview }: {
   points: Vec3[]; selected: number; onSelect?: (index: number) => void;
-  snap: boolean; enabled: boolean; gradeLimit?: number; fixedEnds?: boolean;
+  snap: boolean; enabled: boolean; gradeLimit?: number; fixedEnds?: boolean; donor?:boolean;
+  onPointPreview?: (point:Vec3|null)=>void;
   onChange: (index: number, point: Vec3) => void; onDrag: (dragging: boolean) => void;
 }) {
   const [movingPoint, setMovingPoint] = useState<Vec3 | null>(null);
@@ -132,7 +133,7 @@ export function BspRouteGizmo({ points, selected, onSelect, snap, enabled, grade
   const index = fixedEnds ? Math.max(2, Math.min(selected, points.length - 3)) : Math.min(selected, points.length - 1);
   const pivot = fixed(index) ? undefined : points[index];
   const display = movingPoint ? points.map((point, i) => i === index ? movingPoint : point) : points;
-  useEffect(() => () => { if (moving.current) onDrag(false); }, []);
+  useEffect(() => () => { if (moving.current) { onDrag(false); onPointPreview?.(null); } }, []);
   return <>
     {display.slice(1).map((end, i) => {
       const start = display[i];
@@ -144,20 +145,26 @@ export function BspRouteGizmo({ points, selected, onSelect, snap, enabled, grade
     {display.map((point, i) => <mesh key={i} position={point} renderOrder={1002}
       raycast={onSelect ? undefined : () => null}
       onClick={event => { if (onSelect && enabled && !fixed(i) && event.button === 0 && event.delta <= 5) { event.stopPropagation(); onSelect(i); }}}>
-      <sphereGeometry args={[i === index ? 0.24 : 0.18, 12, 8]} />
+      {donor?<boxGeometry args={[0.55,0.55,0.06]}/>:<sphereGeometry args={[i === index ? 0.24 : 0.18, 12, 8]} />}
       <meshBasicMaterial color={fixed(i) ? '#778d92' : i === index ? '#fff098' : '#66ddc8'} depthTest={false} />
     </mesh>)}
     {pivot && <><group ref={group} position={pivot} />
     <TransformControls object={group as React.RefObject<THREE.Object3D>}
       enabled={enabled} mode='translate' space='world' translationSnap={snap ? 0.5 : null}
       onMouseDown={() => { if (enabled) { moving.current = true; onDrag(true); } }}
-      onObjectChange={() => { if (moving.current && group.current) setMovingPoint(group.current.position.toArray() as Vec3); }}
+      onObjectChange={() => {
+        if (!moving.current || !group.current) return;
+        const point=group.current.position.toArray() as Vec3;
+        setMovingPoint(point);
+        onPointPreview?.(point);
+      }}
       onMouseUp={() => {
         if (!moving.current || !group.current) return;
         const point = group.current.position.toArray() as Vec3;
         group.current.position.fromArray(pivot);
         moving.current = false;
         setMovingPoint(null);
+        onPointPreview?.(null);
         onDrag(false);
         if (Math.hypot(...point.map((axis, i) => axis - pivot[i])) > 1e-6) onChange(index, point);
       }} /></>}
