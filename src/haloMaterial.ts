@@ -62,7 +62,8 @@ uniform vec4 meterParameters;uniform vec2 meterTransparencies;uniform bool meter
 vec3 lightUnit(vec3 value){return value/max(length(value),.000001);}
 vec4 sourceColor(vec4 c){return baseEncoded?c:sRGBTransferOETF(c);}
 ${haloWaveGlsl}
-float animation(vec4 m){return haloWave(m.x,time/max(abs(m.y),0.001)+m.z)*m.w;}
+// Native map periods are signed. Waterfalls use negative periods to scroll down.
+float animation(vec4 m){float period=m.y==0.0?1.0:m.y;return haloWave(m.x,(time+m.z)/period)*m.w;}
 vec2 layerUv(int i){vec2 uv=haloUv;if(i==0&&firstMapScreenspace){uv=haloClip.xy/max(abs(haloClip.w),.00001)*.5+.5;if(scaleFirstMapWithDistance)uv=(uv-.5)*length(haloView)+.5;}
 vec2 p=uv*layerScale[i]+layerOffset[i]+vec2(animation(motionU[i]),animation(motionV[i]));
 float angle=layerRotation[i]+animation(motionRotation[i])*0.0174532925199433,c=cos(angle),s=sin(angle);
