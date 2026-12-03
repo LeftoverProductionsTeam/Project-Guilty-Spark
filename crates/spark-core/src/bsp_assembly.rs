@@ -3251,9 +3251,23 @@ pub(crate) fn stock_surface_source(
         extrude_stock_face(&mut collision, &mut slots, face)?;
         extrude_stock_face(&mut render, &mut render_slots, face)?;
     }
-    let render_base = u32::try_from(collision.positions.len() / 3)
+    // Reuse native collision cleanup after the edit so it removes duplicate
+    // stock shell faces without invalidating the viewport's triangle identity.
+    let mut edited_collision = MeshGL64 {
+        num_prop: 3,
+        vert_properties: collision.positions.iter().copied().map(f64::from).collect(),
+        tri_verts: collision.indices.chunks_exact(3).flat_map(|ids| [ids[0], ids[2], ids[1]].map(u64::from)).collect(),
+        face_id: slots.into_iter().map(|id| id as u64).collect(),
+        ..Default::default()
+    };
+    edited_collision.merge();
+    let solid = checked(Manifold::from_mesh_gl64_robust(&edited_collision), "Edited stock BSP collision")?;
+    let (mut mesh, mut slots) = collision_output(
+        &collision_precision_cleanup(solid.get_mesh_gl64(-1))?,
+        &mut materials,
+    )?;
+    let render_base = u32::try_from(mesh.positions.len() / 3)
         .map_err(|_| SparkError::Invalid("Stock BSP vertex limit exceeded".into()))?;
-    let mut mesh = collision;
     mesh.positions.extend(render.positions);
     mesh.normals.extend(render.normals);
     mesh.uvs.extend(render.uvs);
@@ -5825,7 +5839,7 @@ fn collision_output(output: &MeshGL64, materials: &mut Vec<AssemblyMaterial>) ->
         if key >= source.len() {
             return invalid("Collision simplification crossed a source material boundary");
         }
-        let slot = if source[key].shader_path.is_none() {
+        let slot = if source[key].collision_only || source[key].shader_path.is_none() {
             key
         } else {
             *copies.entry(key).or_insert_with(|| {
