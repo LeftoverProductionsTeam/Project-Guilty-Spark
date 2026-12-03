@@ -11,6 +11,10 @@ Next action: Forerunner to verify occupied Spirit evacuation and gear settlement
 
 Private export 420ecde6 / 379b5a6f in D:/Spark Private Playtests/MegaWorld Passenger Validation c6db5e73. Disabled only unnamed Timberland pine row 48 at the Infinity connector. All 14 structure tags matched the preserved 73baf6b0 passenger base. Existing passenger and supply scripts, routes and placement ownership passed readback. The 19 regional pools passed Forerunner’s v2 parser, with native Human guard rows 2 and 3 grounded in Timberland (BSP 0) and Infinity (BSP 13). Invader reported zero CRC mismatches and zero stubs. Next: verify ordinary Warthog clearance and encounter persistence across 0→12→13 and return in Forerunner. Keep the sealed controls and Latest.
 
+## Warthog Workshop verification
+
+Spark Latest 3eadd73e / e65f2979 adds editable native surface material and independent plow collision thickness. Windows desktop verified shape edits, texture replacement, paint, Undo/Redo, Save, full reopen and native Build. Invader verified the sheet-metal shader, bitmap binding and rebuilt collision on MCC13 cd4291f7. Forerunner ce00ddd8 loaded that exact map through Zombies Play Solo. The staged Warthog boarded with the ordinary Action key and drove under throttle in seat 0 from (106.093, -143.531, 1.068) to (98.734, -142.241, 0.810). Evidence: spark-asset-surface-gameplay-accepted.json in the Windows temporary folder. Latest updated; no push.
+
 ## Acceptance
 
 - Compact the existing 19-region world while preserving stock terrain, materials, lighting, placements, teleporters, and region ownership.
