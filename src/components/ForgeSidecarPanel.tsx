@@ -23,6 +23,13 @@ export interface CampaignLivePreview {
 type CampaignMove = { before: Vec3; after: Vec3 };
 type CampaignHistory = { past: CampaignMove[]; future: CampaignMove[] };
 
+function isNextCampaignRevision(before: string, after: string) {
+  const revision = (value: string) => /^Spark Live (\d+)$/.exec(value)?.[1];
+  const previous = revision(before);
+  const next = revision(after);
+  return previous !== undefined && next !== undefined && ((Number(previous) + 1) >>> 0) === Number(next);
+}
+
 export default function ForgeSidecarPanel({ project, map, edit, selected, onSelect, openRequest, onCampaignPreview, sourceDirty, savedSourceModifiedAt }: {
   project: Project;
   map: MapInspection;
@@ -109,6 +116,7 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
   const isPose = (a: Vec3, b: Vec3) => a.every((value, axis) => Math.abs(value - b[axis]) < .001);
   const lastPosition = useRef<Vec3 | null>(null);
   const received = useRef(false);
+  const campaignRevision = useRef<string | null>(null);
   const pending = useRef<{desired: Vec3; revision: string; expires: number; campaignMove?: CampaignMove; action?: 'move' | 'undo' | 'redo'} | null>(null);
   const gameRequest = (args: {expected?: number[]; layout?: number[]; stop?: boolean} = {}) =>
     call<number[] | null>('exchange_forge_live', {projectId:project.id,...args});
@@ -131,9 +139,14 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
             setLiveStatus(campaign ? 'Linked to the host. Move the selected scenery in the viewport.' : 'Linked. Move the selected placement in Spark.');
           }
           const wait = pending.current;
-          if (wait && wait.revision !== snapshot.details.description) {
+          const revision = snapshot.details.description;
+          const campaignAdvanced = campaign && campaignRevision.current !== null && campaignRevision.current !== revision;
+          if (campaign) campaignRevision.current = revision;
+          if (wait && wait.revision !== revision) {
             pending.current = null;
-            if (wait.campaignMove && isPose(snapshot.objectRecords[0].position, wait.desired)) {
+            const accepted = isPose(snapshot.objectRecords[0].position, wait.desired)
+              && (!campaign || isNextCampaignRevision(wait.revision, revision));
+            if (wait.campaignMove && accepted) {
               const move = wait.campaignMove;
               setCampaignHistory(history => wait.action === 'undo'
                 ? {past:history.past.slice(0,-1),future:[move,...history.future]}
@@ -141,8 +154,15 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
                   ? {past:[...history.past,move],future:history.future.slice(1)}
                   : {past:[...history.past,move].slice(-readHistoryLimit()),future:[]});
             }
-            setLiveStatus(isPose(snapshot.objectRecords[0].position, wait.desired)
-              ? 'Position accepted in Forerunner.' : 'The game moved the placement. Read its position before editing again.');
+            if (campaign && !accepted) {
+              setCampaignHistory({past:[],future:[]});
+              setLiveStatus('The host reported a different revision. Earlier live Undo and Redo were cleared.');
+            } else {
+              setLiveStatus(accepted ? 'Position accepted in Forerunner.' : 'The game moved the placement. Read its position before editing again.');
+            }
+          } else if (campaignAdvanced && !wait) {
+            setCampaignHistory({past:[],future:[]});
+            setLiveStatus('The host updated the scenery. Earlier live Undo and Redo were cleared.');
           } else if (wait && Date.now() > wait.expires) {
             pending.current = null;
             setLiveStatus(campaign ? 'The host kept the last position. Check clearance and keep the campaign running.' : 'Forerunner kept the last position. Check clearance and keep the Forge session open.');
@@ -295,6 +315,7 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
         move:()=>setLiveStatus('Wait for the host to report the scenery position.'),
       });
       received.current = false;
+      campaignRevision.current = null;
       pending.current = null;
       setObserved(null);
       setCampaignHistory({past:[],future:[]});

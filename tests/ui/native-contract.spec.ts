@@ -7545,10 +7545,10 @@ test('campaign Live Link binds one authored scenery and waits for host readback'
   const layout = content.append('scen','scenery/c_storage/c_storage'.replaceAll('/','\\'),[4,2,3],[0,0,0]);
   const fixed = readHmv(Array.from(layout),multiplayer);
   fixed.writeProperties(0,{team:-1,physics:'fixed',respawnSeconds:0,placeAtStart:true});
-  const snapshots = [4,6,4,6].map((x,index)=>{
+  const snapshots = [4,6,4,6,5,7,5,9].map((x,index)=>{
     const state = readHmv(Array.from(fixed.finish()),multiplayer);
     state.write(0,[x,2,3],[0,0,0]);
-    return Array.from(state.writeDetails({title:'Campaign test',author:'',description:'Spark Live '+(index+1)}));
+    return Array.from(state.writeDetails({title:'Campaign test',author:'',description:'Spark Live '+(index===7?9:index+1)}));
   });
   expect(()=>readHmv(snapshots[0],campaign)).toThrow();
   expect(readHmv(snapshots[0],campaign,true).objectRecords[0].position).toEqual([4,2,3]);
@@ -7571,6 +7571,7 @@ test('campaign Live Link binds one authored scenery and waits for host readback'
       external:false,dataOffset:100,fields:[],references:[]});
     let at=0,started=false;
     mock.campaignWrites=[];
+    mock.reportCampaignCheckpoint=()=>{at=4;};
     const sha='a'.repeat(64);
     const registration={id:'campaign-forerunner',runtimeId:'openCe',reviewedCompanion:{executableSha256:sha,
       capabilities:{native_features:['forge.hmv_live_campaign_scenery.v1']}}};
@@ -7626,6 +7627,28 @@ test('campaign Live Link binds one authored scenery and waits for host readback'
   await expect(revisions.locator('time')).toHaveAttribute('datetime','2026-12-03T10:00:00Z');
   await expect(keep).toBeDisabled();
   expect(await page.evaluate(()=>(window as any).__sparkMock.saved)).toBeNull();
+  const undo = panel.getByRole('button',{name:'Undo campaign move',exact:true});
+  const redo = panel.getByRole('button',{name:'Redo campaign move',exact:true});
+  const apply = panel.getByRole('button',{name:'Apply campaign position',exact:true});
+  await expect(undo).toBeEnabled();
+  await page.evaluate(()=>(window as any).__sparkMock.reportCampaignCheckpoint());
+  await expect(panel).toContainText('Game position 5.000, 2.000, 3.000');
+  await expect(panel).toContainText('Project position 6.000, 2.000, 3.000');
+  await expect(undo).toBeDisabled();
+  await expect(redo).toBeDisabled();
+  await x.focus();await page.keyboard.press('Control+z');
+  expect(await page.evaluate(()=>(window as any).__sparkMock.campaignWrites)).toEqual([6,4,6]);
+  await x.fill('7');await x.press('Tab');await apply.click();
+  await expect(panel).toContainText('Game position 7.000, 2.000, 3.000');
+  await expect(undo).toBeEnabled();
+  await undo.click();
+  await expect(panel).toContainText('Game position 5.000, 2.000, 3.000');
+  await expect(redo).toBeEnabled();
+  await x.fill('9');await x.press('Tab');await apply.click();
+  await expect(panel).toContainText('The host reported a different revision.');
+  await expect(panel).toContainText('Game position 9.000, 2.000, 3.000');
+  await expect(undo).toBeDisabled();
+  await expect(redo).toBeDisabled();
   await panel.getByRole('button',{name:'Stop Live Link',exact:true}).click();
   await expect(panel.getByRole('button',{name:'Start private campaign Live Link',exact:true})).toBeEnabled();
   const savedPosition=()=>page.evaluate(()=>(window as any).__sparkMock.saved?.scene[0].position);
@@ -7641,7 +7664,7 @@ test('campaign Live Link binds one authored scenery and waits for host readback'
   await page.keyboard.press('Control+y');
   await page.keyboard.press('Control+s');
   await expect.poll(savedPosition).toEqual([6,2,3]);
-  expect(await page.evaluate(()=>(window as any).__sparkMock.campaignWrites)).toEqual([6,4,6]);
+  expect(await page.evaluate(()=>(window as any).__sparkMock.campaignWrites)).toEqual([6,4,6,7,5,9]);
 });
 
 test('Chupathingy Forge places and reopens a base-map control', async ({page}) => {
