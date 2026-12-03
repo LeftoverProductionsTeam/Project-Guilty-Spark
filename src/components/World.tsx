@@ -1676,6 +1676,16 @@ export default function World({
   const currentTextureScopeRef=useRef(textureScope);
   currentTextureScopeRef.current=textureScope;
   const chosen = renderProject.scene.find((o) => o.id === selected);
+  const authoredNames = inspection?.sha256 === project.source?.sha256
+    ? inspection?.authoredObjectNames : undefined;
+  function authoredName(object: SceneObject) {
+    const name = authoredNames?.[object.id];
+    if (!name || object.sourceModel || object.sourceOffset == null) return undefined;
+    const original = originals.get(object.id);
+    return original?.sourceOffset === object.sourceOffset && original.tagId === object.tagId
+      ? name : undefined;
+  }
+  const selectedAuthoredName = chosen ? authoredName(chosen) : undefined;
   const hmvSelected = !!chosen && isHmvPlacement(project, chosen);
   async function reviewObjectPlacement(object:SceneObject){
     if(!native||openingPlacement||!onReviewDevice)return;
@@ -1950,13 +1960,14 @@ export default function World({
               .filter(
                 (o) =>
                   o.name.toLowerCase().includes(query.toLowerCase()) ||
+                  authoredName(o)?.toLowerCase().includes(query.toLowerCase()) ||
                   o.kind.toLowerCase().includes(query.toLowerCase()),
               )
               .map((o) => (
                 <div className={`object-row ${selected === o.id ? 'selected' : ''}`} key={o.id}>
-                  <button className="object-name" onClick={() => setSelected(o.id)}>
+                  <button className="object-name" title={authoredName(o) ? o.name : undefined} onClick={() => setSelected(o.id)}>
                     <Box size={13} style={{ color: colors[o.kind] }} />
-                    <span>{o.name}</span>
+                    <span>{authoredName(o) ?? o.name}</span>
                   </button>
                   <button
                     className="visibility"
@@ -2326,7 +2337,7 @@ export default function World({
           </div>}
           {!cinematic && chosen && !nativeSourceScope && (
             <div className="viewport-object-actions">
-              <strong>{chosen.name}</strong>
+              <strong title={selectedAuthoredName ? chosen.name : undefined}>{selectedAuthoredName ?? chosen.name}</strong>
               {(chosen.tagId !== null || chosen.sourceModel) && (
                 <button
                   onClick={() =>

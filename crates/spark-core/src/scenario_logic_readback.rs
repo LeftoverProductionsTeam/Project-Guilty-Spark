@@ -827,6 +827,22 @@ fn xbox_named_object_bindings(
     Ok(result)
 }
 
+pub(super) fn xbox_scene_names(
+    reader: &Reader,
+    space: &Space,
+    scenario: usize,
+    tags: &[Tag],
+) -> Result<std::collections::BTreeMap<String, String>> {
+    let names = parse_names(reader, space, scenario)?;
+    Ok(xbox_named_object_bindings(reader, space, scenario, &names, tags)?
+        .into_iter()
+        .filter_map(|object| {
+            let block = NAMED_OBJECT_BLOCKS.iter().find(|entry| entry.2 == object.class)?;
+            Some((format!("{}-{}", block.8, object.index), object.name))
+        })
+        .collect())
+}
+
 pub fn scenario_faction_body_readback(
     path: &Path, map: &MapInspection, name: &str,
 ) -> Result<Option<crate::native_operations::NativeFactionBodyBinding>> {
@@ -946,6 +962,7 @@ mod tests {
         let map = inspect_map(&path, None).unwrap();
         let expected_hash = "a6e2ae628f96b666922d6429541068c3e117e8aa5031d00d187b3c853630be0f";
         assert_eq!(map.sha256, expected_hash);
+        assert_eq!(map.authored_object_names["Scenery-538"], "shaft_box_7");
         let objects = scenario_named_object_readback(&path, &map).unwrap();
         let target = objects.iter().find(|object| object.name == "shaft_box_7").unwrap();
         assert_eq!((target.class.as_str(), target.index, target.name_index), ("scen", 538, 21));

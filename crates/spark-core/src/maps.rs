@@ -467,6 +467,8 @@ pub struct MapInspection {
     pub sha256: String,
     pub tags: Vec<Tag>,
     pub objects: Vec<SceneObject>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub authored_object_names: std::collections::BTreeMap<String, String>,
     #[serde(default)]
     pub decals: Vec<SceneDecal>,
     pub mesh: MeshData,
@@ -1189,6 +1191,17 @@ pub(crate) fn inspect_snapshot(path:&Path,resource_directory:Option<&Path>,mut h
             )),
         }
     }
+    let authored_object_names = if header.version == 5 {
+        match scenario_logic_readback::xbox_scene_names(&r, &space, scenario_at, &tags) {
+            Ok(names) => names,
+            Err(error) => {
+                diagnostics.push(Diagnostic::warning("SCENARIO_NAMES", error.to_string()));
+                Default::default()
+            }
+        }
+    } else {
+        Default::default()
+    };
     if header.scenario_type == 1 && matches!(header.version, 6 | 7 | 13 | 609) {
         use scenario_logic_readback::{VEHICLE_SPAWN_FLAGS_KEY_PREFIX, VEHICLE_SPAWN_FLAGS_OFFSET};
         // These offsets come from the validated native placement rows above.
@@ -1407,6 +1420,7 @@ pub(crate) fn inspect_snapshot(path:&Path,resource_directory:Option<&Path>,mut h
         sha256,
         tags,
         objects,
+        authored_object_names,
         decals,
         mesh,
         render_mesh,

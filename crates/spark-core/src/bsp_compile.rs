@@ -2479,7 +2479,7 @@ mod base_transform_tests {
     fn source() -> (Project, MapInspection) {
         let object = maps::SceneObject {id:"spawn-0".into(),name:"Player spawn 1".into(),kind:"Player spawn".into(),tag_id:None,
             position:[1.,2.,3.],rotation:[0.,0.,0.],scale:[1.;3],visible:true,source_offset:Some(100),rotation_offset:Some(112),asset_id:None,source_model:None};
-        let base = MapInspection {header:maps::MapHeader {version:609,engine:"synthetic".into(),name:"fixture".into(),build:"fixture".into(),scenario_type:1,
+        let base = MapInspection { authored_object_names: Default::default(),header:maps::MapHeader {version:609,engine:"synthetic".into(),name:"fixture".into(),build:"fixture".into(),scenario_type:1,
             file_size:2048,declared_size:2048,tag_offset:0,tag_size:0,crc32:0,flags:0,demo_layout:false,compressed:false,extended:false,legacy_tag_size_repair:false},
             sha256:"0".repeat(64),tag_checksum:None,tags:vec![],objects:vec![object.clone()],decals:vec![],mesh:Default::default(),render_mesh:None,
             model_meshes:Default::default(),player_starting_profiles:None,encounters:vec![],scripts:vec![],resources:vec![],diagnostics:vec![],scenario_path:"levels/fixture/fixture".into()};

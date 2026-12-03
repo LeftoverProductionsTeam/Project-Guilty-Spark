@@ -169,6 +169,7 @@ export interface MapInspection {
   sha256: string;
   tags: Tag[];
   objects: SceneObject[];
+  authoredObjectNames?: Record<string,string>;
   decals?: SceneDecal[];
   mesh: MeshData;
   renderMesh?: MeshData | null;
