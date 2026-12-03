@@ -9,11 +9,12 @@ import {NATIVE_VOLUME_VIEW,nativeVolumeMatches,volumeDraft} from '../nativeTrigg
 import type {NativeVolumeView} from '../nativeTriggerVolume';
 import CampaignEncounters from './CampaignEncounters';
 import GameModeAuthoring from './GameModeAuthoring';
+import type { NativeScenarioTool } from './NativeTagOperations';
 import MissionSourceReview from './MissionSourceReview';
 import { Camera, ClipboardCheck, Download, Film, Flag, Plus, Server, ShieldCheck, Trash2 } from 'lucide-react';
 import type { LibraryEntry, MapInspection, Project, Vec3 } from '../types';
 import {
-  emptyCreatorStudio, exportStudioEvidence, validateCreatorStudio, extractionTerminalReview, addBlackEchoDraft, connectBlackEchoObjectives, defaultBlackEchoOptions, missionSoundImport, missionBranchGroups, missionCollectionSources, missionCinematicShots, missionCameraUsers,
+  emptyCreatorStudio, exportStudioEvidence, validateCreatorStudio, extractionTerminalReview, addBlackEchoDraft, connectBlackEchoObjectives, defaultBlackEchoOptions, missionSoundImport, missionBranchGroups, missionCollectionSources, missionCinematicShots, missionCameraUsers, isCampaignRetryCheckpoint,
 } from '../creatorStudio';
 import type { CameraShot, CreatorStudioDocument, MissionBeat, PlaytestRecord, BlackEchoOptions } from '../creatorStudio';
 import { Notice, NumberField, PageTitle, Pill } from './ui';
@@ -84,7 +85,7 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
   const [pane, setPane] = useMapState<Pane>(project.id,'creator-studio-pane','mission');
   const [openBeats,setOpenBeats]=useMapState<Record<string,boolean>>(project.id,'creator-mission-expanded',{});
   const [scriptActivation,setScriptActivation]=useState<Activation>('none');
-  const [missionActivation,setMissionActivation]=useMapState<'manual'|'startup'>(project.id,'native-mission-startup','manual');
+  const [missionActivation,setMissionActivation]=useMapState<'manual'|'startup'>(project.id,'native-mission-startup',project.quickForge&&!project.quickForge.native?'startup':'manual');
   const [nextCinematic,setNextCinematic]=useMapState<'source'|'enabled'|'disabled'>(project.id,'native-mission-intro','source');
   const attachedCinematic=project.quickForge?.logic?.handwrittenSources?.some(source=>source.content.startsWith(nativeMissionBinding)&&source.content.split('\n',1)[0].includes('"cinematic":[')&&!source.content.split('\n',1)[0].includes('"cinematicIntro":false'))??false;
   const missionCinematic=nextCinematic==='source'?attachedCinematic:nextCinematic==='enabled';
@@ -270,6 +271,10 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
     writeMapSession(project.id,'forge.mode','translate');writeMapSession(project.id,'forge.frame',readMapSession<number>(project.id,'forge.frame',0)+1);
     writeMapSession(project.id,'forge.bspWorkshop',false);writeMapSession(project.id,'forge.cameraMode','orbit');onLevelEditor();
   }
+  function openCampaignTool(tool:NativeScenarioTool) {
+    writeMapSession(project.id,'scenario.tool',tool);
+    onScenario();
+  }
   function updateBeat(id: string, patch: Partial<MissionBeat>) {
     change({ ...studio, missions: studio.missions.map(m => m.id === id ? { ...m, ...patch } : m) }, 'Update mission beat');
   }
@@ -370,6 +375,14 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
       <div className="studio-heading"><div><h2><Flag size={18}/> Mission director</h2><p>Ordered objectives and scenario triggers with a Halo CE .hsc source generator. Every trigger must exist in your editable scenario.</p></div>
         <button className="primary" type="button" disabled={studio.missions.length >= 128} onClick={() => {const id=freshId();change({ ...studio,
           missions: [...studio.missions, { id, title: `Beat ${studio.missions.length + 1}`, objective: '', trigger: 'manual', encounterName: '' }] }, 'Add mission beat');setOpenBeats(previous=>({...previous,[id]:true}));}}><Plus size={15}/> Add beat</button></div>
+      <div className="analysis-actions" aria-label="Campaign authoring tools">
+        {onLevelEditor&&<button type="button" onClick={onLevelEditor}>Level editor</button>}
+        {recoveredSource&&<><button type="button" onClick={()=>openCampaignTool('areas')}>Mission areas</button>
+          <button type="button" onClick={()=>openCampaignTool('encounters')}>AI encounters</button>
+          <button type="button" onClick={()=>openCampaignTool('flights')}>Insertion flight paths</button></>}
+        <button type="button" onClick={()=>setPane('cinematic')}>Edit campaign scenes</button>
+        <button type="button" onClick={onBuild}>Build &amp; playtest</button>
+      </div>
       {!studio.missions.length&&<details><summary>Black Echo faction &amp; encounters</summary><div className="studio-fields">
         <label>Mission faction<select aria-label="Black Echo faction" value={blackEchoOptions.faction} onChange={event=>chooseBlackEchoFaction(event.target.value as BlackEchoOptions['faction'])}><option value="unsc">UNSC · Pelican</option><option value="covenant">Covenant · Spirit</option></select></label>
         {([['rescue','Rescue allies'],['facility','Facility opponents'],['defense','Extraction opponents']] as const).map(([key,label])=><label key={key}>{label}<input aria-label={'Black Echo '+label} list={encounterChoices} value={blackEchoOptions[key]} maxLength={31} onChange={event=>setBlackEchoOptions({...blackEchoOptions,[key]:event.target.value})}/></label>)}
@@ -517,9 +530,10 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
           <label className="checkbox-label"><input type="checkbox" checked={beat.escortRequiresPlayer===true}
             onChange={event=>updateBeat(beat.id,{escortRequiresPlayer:event.target.checked||undefined})}/>A player must reach the rescue area</label>
           <small>{beat.squadNumber?'Wait for a player from this squad to reach the destination with the survivors.':'Wait for a player to reach the destination with the survivors.'}</small>
-          <label title="Later rescue-result conditions require continuation. Remove those conditions before choosing Stop.">On rescue failure<select aria-label={'On rescue failure '+(i+1)} value={beat.escortFailure??'stop'}
-            onChange={event=>updateBeat(beat.id,{escortFailure:event.target.value==='continue'?'continue':undefined})}>
+          <label title="Rescue-result branches require Continue. A checkpoint retry applies to the shared campaign.">On rescue failure<select aria-label={'On rescue failure '+(i+1)} value={beat.escortFailure??'stop'}
+            onChange={event=>updateBeat(beat.id,{escortFailure:event.target.value==='stop'?undefined:event.target.value as MissionBeat['escortFailure']})}>
             <option value="stop" disabled={studio.missions.some(row=>row.conditionResult?.beatId===beat.id)}>Stop this mission · world stays active</option><option value="continue">Continue to failure handling</option>
+            <option value="retryCheckpoint" disabled={beat.escortFailure!=='retryCheckpoint'&&(beat.squadNumber!=null||studio.missions.some(row=>row.trigger==='forerunnerExtractionSettled'||row.conditionResult?.beatId===beat.id)||!studio.missions.slice(0,i).some(isCampaignRetryCheckpoint))}>Retry from last safe checkpoint</option>
           </select></label>
           <p className="studio-hint">{beat.transportInsertion?'The transport controller releases the group after first insertion.':beat.squadNumber?'The mission creates the group using its selected or authored team.':'The mission creates the group using its selected team. The default assigns the human team and player-human allegiance.'}
             {' '}{beat.escortRoute?'Survivors take the selected route to the rally, then follow players.':beat.squadNumber?'Survivors follow a current squad participant.':'Survivors follow the closest players.'}
@@ -639,8 +653,10 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
           <label className="checkbox-label" title="Only the final unconditional beat can request completion; disable its checkpoint and optional condition first.">
             <input type="checkbox" checked={beat.completeMission===true}
               disabled={beat.completeMission!==true&&(i+1!==studio.missions.length||beat.checkpoint===true||beat.conditionVolume!=null||beat.conditionResult!=null)}
-              onChange={event=>updateBeat(beat.id,{completeMission:event.target.checked?true:undefined})}/>Request native level completion after this beat
-          </label></div>
+              onChange={event=>updateBeat(beat.id,event.target.checked?{completeMission:true}:{completeMission:undefined,nextLevel:undefined})}/>Request native level completion after this beat
+          </label>{beat.completeMission===true&&<><label>Campaign destination<select aria-label={'Campaign destination '+(i+1)} value={beat.nextLevel==null?'order':'named'} onChange={event=>updateBeat(beat.id,{nextLevel:event.target.value==='named'?'':undefined})}>
+            <option value="order">Use campaign order</option><option value="named">Named map in Forerunner campaign</option>
+          </select></label>{beat.nextLevel!=null&&<label>Next map name<input aria-label={'Next map '+(i+1)} value={beat.nextLevel} maxLength={31} placeholder="black_echo_chapter_2" onChange={event=>updateBeat(beat.id,{nextLevel:event.target.value.toLowerCase()})}/></label>}</>}</div>
         </details>
       </div>}
       </details>)}

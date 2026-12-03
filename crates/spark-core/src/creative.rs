@@ -181,6 +181,8 @@ pub struct MissionBeat {
     #[serde(default,skip_serializing_if="Option::is_none")]
     pub complete_mission:Option<bool>,
     #[serde(default,skip_serializing_if="Option::is_none")]
+    pub next_level:Option<String>,
+    #[serde(default,skip_serializing_if="Option::is_none")]
     pub condition_volume:Option<String>,
     #[serde(default,skip_serializing_if="Option::is_none")]
     pub condition_group:Option<String>,
@@ -371,6 +373,7 @@ pub(crate) fn validate_working_mission(project:&crate::project::Project,binding:
         cinematic_markers(shots)?;
     }
     for (index,beat) in binding.missions.iter().enumerate() {
+        if beat.next_level.as_deref()==Some("") { return invalid("Choose the destination map before preparing the campaign"); }
         if beat.complete_mission==Some(true) && (index+1!=binding.missions.len()||beat.checkpoint==Some(true)||beat.condition_volume.is_some()||beat.condition_result.is_some()) {
             return invalid("Native level completion must be the final beat, without a checkpoint or optional condition on the same beat");
         }
@@ -903,7 +906,21 @@ impl CreatorStudio {
             if beat.encounter_team.as_deref().is_some_and(|team|!matches!(beat.trigger.as_str(),"escort"|"encounterCleared")||!["source","human","covenant","flood"].contains(&team)){return invalid("Encounter team needs a native combat or survivor objective");}
             if beat.escort_requires_player.is_some()&&beat.trigger!="escort"{return invalid("Requiring a player at rescue arrival needs a survivor escort");}
             if beat.escort_route.as_deref().is_some_and(|route|beat.trigger!="escort"||!script_ident(route)){return invalid("An escort route needs a native command-list identifier and a survivor escort");}
-            if beat.escort_failure.as_deref().is_some_and(|mode|beat.trigger!="escort"||!["stop","continue"].contains(&mode)){return invalid("Rescue failure handling requires a survivor escort");}
+            if beat.escort_failure.as_deref().is_some_and(|mode|beat.trigger!="escort"||!["stop","continue","retryCheckpoint"].contains(&mode)){return invalid("Rescue failure handling requires a survivor escort");}
+            let extraction=self.missions.iter().any(|row|row.trigger=="forerunnerExtractionSettled");
+            if let Some(level)=&beat.next_level {
+                let valid_name=(1..=31).contains(&level.len())&&level.as_bytes()[0].is_ascii_alphanumeric()
+                    &&level.bytes().all(|c|c.is_ascii_lowercase()||c.is_ascii_digit()||b"_-".contains(&c));
+                if (!level.is_empty()&&!valid_name)||beat.complete_mission!=Some(true)||beat.squad_number.is_some()||extraction
+                    ||index+1!=self.missions.len()||beat.checkpoint==Some(true)||beat.condition_volume.is_some()||beat.condition_result.is_some() {
+                    return invalid("Choose a valid next map on the final shared campaign objective. Extraction controls its own finish.");
+                }
+            }
+            if beat.escort_failure.as_deref()==Some("retryCheckpoint")&&(beat.squad_number.is_some()||extraction
+                ||!self.missions[..index].iter().any(|row|row.checkpoint==Some(true)&&row.squad_number.is_none()
+                    &&row.trigger!="escort"&&row.condition_volume.is_none()&&row.condition_result.is_none())) {
+                return invalid("Retry on rescue failure requires an earlier unconditional checkpoint in a shared campaign.");
+            }
             if let Some(result)=&beat.condition_result {
                 if !self.missions[..index].iter().any(|source|source.id==result.beat_id&&source.squad_number==beat.squad_number&&source.trigger=="escort"&&source.escort_failure.as_deref()==Some("continue")){return invalid("Choose an earlier survivor escort configured to continue on failure");}
             }

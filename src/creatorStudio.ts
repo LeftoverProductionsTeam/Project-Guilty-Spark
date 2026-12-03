@@ -133,11 +133,12 @@ export interface MissionBeat {
   escortRequiresPlayer?: boolean | null;
   /** Existing native ground command list that leads the escort into its rally area. */
   escortRoute?: string | null;
-  escortFailure?: 'stop' | 'continue' | null;
+  escortFailure?: 'stop' | 'continue' | 'retryCheckpoint' | null;
   hudObjective?: boolean | null;
   hudText?: string | null;
   checkpoint?: boolean | null;
   completeMission?: boolean | null;
+  nextLevel?: string | null;
   /** Evaluate this native player-volume condition when the beat begins; false skips it. */
   conditionVolume?: string | null;
   /** Shared native volume decision, sampled once at the first member. */
@@ -389,10 +390,23 @@ export function missionCollectionSources(missions:MissionBeat[],index:number):Mi
   return missions.slice(0,index).filter(source=>source.trigger==='weaponOwned'&&(source.squadNumber??0)===(missions[index]?.squadNumber??0)&&source.conditionVolume==null&&source.conditionResult==null);
 }
 /** Validate area conditions and assign stable numbers to shared decisions. */
-export function missionBranchGroups(missions:MissionBeat[]):Map<string,{volume:string;firstBeat:MissionBeat;index:number}> {
+export function validCampaignLevel(value:unknown):value is string {
+  return typeof value==='string'&&/^[a-z0-9][a-z0-9_-]{0,30}$/.test(value);
+}
+
+export function isCampaignRetryCheckpoint(beat:MissionBeat):boolean {
+  return beat.checkpoint===true&&beat.squadNumber==null&&beat.trigger!=='escort'&&beat.conditionVolume==null&&beat.conditionResult==null;
+}
+
+export function missionBranchGroups(missions:MissionBeat[],allowDraft=false):Map<string,{volume:string;firstBeat:MissionBeat;index:number}> {
   const groups=new Map<string,{volume:string;firstBeat:MissionBeat;index:number}>();
   for(const [index,beat] of missions.entries()){
-    if(beat.escortFailure!=null&&(beat.trigger!=='escort'||!['stop','continue'].includes(beat.escortFailure)))throw Error('Rescue failure handling requires a survivor escort');
+    if(beat.escortFailure!=null&&(beat.trigger!=='escort'||!['stop','continue','retryCheckpoint'].includes(beat.escortFailure)))throw Error('Rescue failure handling requires a survivor escort');
+    const extraction=missions.some(row=>row.trigger==='forerunnerExtractionSettled');
+    if(beat.nextLevel!=null&&(!(allowDraft&&beat.nextLevel===''||validCampaignLevel(beat.nextLevel))||beat.completeMission!==true||beat.squadNumber!=null||extraction))
+      throw Error('Choose a valid next map on the final shared campaign objective. Extraction controls its own finish.');
+    if(beat.escortFailure==='retryCheckpoint'&&(beat.squadNumber!=null||extraction||!missions.slice(0,index).some(isCampaignRetryCheckpoint)))
+      throw Error('Retry on rescue failure requires an earlier unconditional checkpoint in a shared campaign.');
     if(beat.conditionResult!=null){
       const result=beat.conditionResult;
       if(!result||typeof result!=='object'||Array.isArray(result)||Object.keys(result).some(key=>!['beatId','failed'].includes(key))||typeof result.beatId!=='string'||typeof result.failed!=='boolean')throw Error('Invalid mission rescue result');
@@ -458,7 +472,7 @@ export function validateCreatorStudio(doc: CreatorStudioDocument): string[] {
       [m.hudObjective,m.checkpoint,m.completeMission].some(value=>value!=null&&typeof value!=='boolean'))
       failures.push(`Invalid mission beat ${m.id?.slice(0, 40) ?? '(unknown)'}`);
   }
-  try{missionBranchGroups(doc.missions);}catch(error){failures.push(String(error));}
+  try{missionBranchGroups(doc.missions,true);}catch(error){failures.push(String(error));}
   for (const shot of doc.shots) {
     if (!unique(shot.id) || !safeText(shot.name, 120) || !safeText(shot.subtitle, 2048) ||
       !Number.isInteger(shot.durationMs) || shot.durationMs < 100 || shot.durationMs > 600000 ||

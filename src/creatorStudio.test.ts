@@ -30,6 +30,28 @@ describe('Project-integrated Creator Studio', () => {
     ]);
   });
 
+  it('generates scoped native campaign retry and sequel calls and rejects unsafe routes', async () => {
+    const studio=emptyCreatorStudio();
+    studio.missions=[
+      {id:'insertion',title:'Insertion',objective:'Regroup',trigger:'timer',timerSeconds:2,encounterName:'',checkpoint:true},
+      {id:'rescue',title:'Rescue',objective:'Reach the rally',trigger:'escort',triggerRef:'be_survivors',encounterName:'be_marines',escortFailure:'retryCheckpoint'},
+      {id:'departure',title:'Departure',objective:'Leave for the next chapter',trigger:'timer',timerSeconds:2,encounterName:'',completeMission:true,nextLevel:'black_echo_chapter_2'},
+    ];
+    const source=recoveredCampaignMission(studio,'startup',true);
+    expect(source.content).toMatch(/\(sleep 60\)\s*\(game_lost\)\s*\(sleep_until false 15\)/);
+    expect(source.content.indexOf('(game_save)')).toBeLessThan(source.content.indexOf('(ai_place be_marines)'));
+    expect(source.content).toContain('(map_name "black_echo_chapter_2")');
+    expect(source.content).not.toContain('(game_won)');
+    expect((await readRecoveredMissionSource(source.content)).missions).toEqual(studio.missions);
+    const missing=structuredClone(studio);missing.missions[0].checkpoint=false;
+    expect(()=>exportHaloCeMission(missing)).toThrow(/earlier unconditional checkpoint/);
+    const blank=structuredClone(studio);blank.missions[2].nextLevel='';
+    expect(validateCreatorStudio(blank)).toEqual([]);
+    expect(()=>exportHaloCeMission(blank)).toThrow(/valid next map/);
+    blank.missions[2].nextLevel='levels/other';
+    expect(()=>exportHaloCeMission(blank)).toThrow(/valid next map/);
+  });
+
   it('starts private without fabricated gameplay evidence', () => {
     const doc = emptyCreatorStudio();
     expect(validateCreatorStudio(doc)).toEqual([]);

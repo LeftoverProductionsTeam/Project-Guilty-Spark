@@ -1,11 +1,11 @@
 # Active engineering checkpoint
 
-Task: Master Prompt 19 Island Warfare.
-Status: implementation incomplete
-Starting revision: 2c1d9de3, canonical master.
+Task: Master Prompt 10 Black Echo campaign authoring.
+Status: active
+Starting revision: c67717af, canonical master.
 Latest verified revision: Spark 2c1d9de3 / f5715d42 (Creator Studio).
 Zombie Survival: 05a4268a logged 102 failed carrier exits. Forerunner deaca69b loaded earlier plow 901cacc5 through Host Zombie Apocalypse. Spark normal Build proved project a3a62b39 / paint bbd1dfd9 / MCC13 61f8d17b, native CRC, dependencies and road-plow collision. Exact 61f8d17b appeared in Forerunner’s Zombies chooser. Windows blocked Host before map load. Latest guides users to Play Solo and keeps Stop available after edits.
-Next action: Fit the original shorelines with a reviewed ocean-envelope trim. Hold Latest until a connected map and mode pass gameplay.
+Next action: Verify visual checkpoint retry and named sequel generation against owned Black Echo source, then test the native campaign. Hold Latest until verified.
 Relay Sweep passed Windows Save/reopen, independent MCC13 export readback and both terminal outcomes in solo Forerunner. The solo script keeps its usual pause-menu replay. Authored LAN match completion remains open. Compact MegaWorld and transport continuity are recorded below and in their existing evidence.
 
 ## Compact desktop layout
