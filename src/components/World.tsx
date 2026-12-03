@@ -994,6 +994,21 @@ export default function World({
   }, [bspWitness, currentBspDiagnostics, cinematic, cameraLocked, externalCameraAuthority, frame, setBspWitness, setFly, setPlayerView]);
   const [startId,setStartId]=useMapState(project.id,'world.start','');
   const [bsp, setBsp] = useMapState(project.id,'world.bsp',0);
+  useEffect(()=>{
+    const draft=nativeAiStart;
+    const parts=inspection?.mesh.parts?.length??0;
+    if(!native||cinematic||!draft?.active||draft.kind||parts<2)return;
+    let live=true;
+    void call<{buildId:string;tagSha256:string;points:{bsps:number[]}[]}>('native_scenario_geometry',{
+      projectId:project.id,expectedBuildId:draft.buildId,expectedTagSha256:draft.sourceSha256,points:[draft.original],
+    }).then(review=>{
+      const slots=review.points[0]?.bsps;
+      const selected=slots?.[0];
+      if(live&&review.buildId===draft.buildId&&review.tagSha256===draft.sourceSha256&&slots?.length===1&&
+        selected!==undefined&&Number.isInteger(selected)&&selected>=0&&selected<parts)setBsp(selected);
+    }).catch(()=>{});
+    return()=>{live=false;};
+  },[cinematic,nativeAiStart?.key,nativeAiStart?.active,inspection?.mesh.parts?.length,project.id]);
   const sourceSha=inspection?.sha256;
   const bspCount=inspection?.mesh.parts?.length??0;
   const canAuthorLoot=native&&!!library&&!cinematic&&!project.quickForge&&!!inspection&&sourceSha===project.source?.sha256&&
