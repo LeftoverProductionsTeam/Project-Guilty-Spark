@@ -169,6 +169,22 @@ pub fn install_map(
     name: &str,
     version: u32,
 ) -> Result<PreparedMap> {
+    install_map_with_resources(shared_root, source, expected_sha256, name, version, None)
+}
+
+/// Set up an imported multiplayer cache, preparing CE banks only after the
+/// cache and destination have passed identity checks.
+pub fn install_map_with_resources(
+    shared_root: &Path,
+    source: &Path,
+    expected_sha256: &str,
+    name: &str,
+    version: u32,
+    ce_installation: Option<&Path>,
+) -> Result<PreparedMap> {
+    if ce_installation.is_some() && version != 609 {
+        return invalid("CE resource banks require a Custom Edition map");
+    }
     if name.is_empty()
         || name.len() > 64
         || !name
@@ -186,14 +202,14 @@ pub fn install_map(
     native_ui(&root, 5)?;
     reject_links(source)?;
     if fs::metadata(source)?.len() > 768 * 1024 * 1024 {
-        return invalid("Downloaded map exceeds the 768 MiB setup bound");
+        return invalid("Imported map exceeds the 768 MiB setup bound");
     }
     let header = maps::inspect_header(source)?;
     if header.version != version
         || !header.name.eq_ignore_ascii_case(name)
         || header.scenario_type != 1
     {
-        return invalid("Downloaded map identity does not match the selected multiplayer game; it stays in the library");
+        return invalid("Imported map identity does not match the selected multiplayer game; it stays in the library");
     }
     let hash = maps::hash_file(source)?;
     if hash != expected_sha256 {
@@ -206,6 +222,9 @@ pub fn install_map(
     let relative_path = format!("{folder}/{name}.map");
     if target.exists() {
         if target.is_file() && maps::hash_file(&target)? == hash {
+            if let Some(ce) = ce_installation {
+                prepare_ce_resources(&root, ce)?;
+            }
             return Ok(PreparedMap {
                 relative_path,
                 sha256: hash,
@@ -229,7 +248,10 @@ pub fn install_map(
     output.sync_all()?;
     drop(output);
     if copied != size || maps::hash_file(&part)? != hash || maps::hash_file(source)? != hash {
-        return invalid("Downloaded map changed during setup");
+        return invalid("Imported map changed during setup");
+    }
+    if let Some(ce) = ce_installation {
+        prepare_ce_resources(&root, ce)?;
     }
     fs::hard_link(&part, &target).map_err(|e| {
         SparkError::Invalid(format!(

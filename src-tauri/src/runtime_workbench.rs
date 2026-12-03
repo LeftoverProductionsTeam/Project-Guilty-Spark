@@ -1596,11 +1596,8 @@ pub(super) async fn install_downloaded_community_map(app:tauri::AppHandle,server
             return Err("The selected engine or content folder changed; check this game's requirements again before installing the map".into());
         }
         let source=lock(&state.library)?.get(&project_id).map_err(error)?.source.ok_or("The selected project has no imported native map")?;
-        if version==609{
-            let ce=runtime_connections::ce_resource_source(&state)?;
-            core::runtime_content::prepare_ce_resources(&installed.data_root,&ce).map_err(error)?;
-        }
-        let result=core::runtime_content::install_map(&installed.data_root,&source.preserved_path,&source.sha256,&server.map.name,version).map_err(error)?;
+        let ce = if version == 609 { Some(runtime_connections::ce_resource_source(&state)?) } else { None };
+        let result=core::runtime_content::install_map_with_resources(&installed.data_root,&source.preserved_path,&source.sha256,&server.map.name,version,ce.as_deref()).map_err(error)?;
         let _=app.emit("spark:runtime-connections-changed",());Ok(result)
     }).await.map_err(error)?
 }

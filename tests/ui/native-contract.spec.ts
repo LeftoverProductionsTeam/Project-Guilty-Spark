@@ -3765,7 +3765,7 @@ test('saved OpenCE engines switch without launching or changing the map source',
  expect(await page.evaluate(()=>(window as any).__sparkMock.calls.some((c:any)=>c.command==='launch_registered_runtime'||c.command==='community_join'))).toBe(false);
 });
 
-test('a missing CE map offers protected setup and direct-link download without joining',async({page})=>{
+test('a missing CE map offers protected local and direct-link setup without joining',async({page})=>{
  await mockDesktop(page);await openFixture(page);await includeCommunityRuntime(page);
  await page.evaluate(()=>{const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
   if(command==='community_listing'){const result=await invoke(command,args);if(result.listing)for(const row of result.listing.servers)row.map={family:'customEdition',name:'alpine',pack:null,displayName:'Alpine'};return result;}
@@ -3773,11 +3773,11 @@ test('a missing CE map offers protected setup and direct-link download without j
   if(command==='prepare_runtime_ce_resources'){w.__sparkMock.calls.push({command,args});return {copied:['bitmaps.map','sounds.map','loc.map'],reused:[],bytesCopied:100};}
   return invoke(command,args);
  };});
- await chooseTool(page,'Online');await page.getByLabel('Runtime adapter',{exact:true}).selectOption('openCe');await (await pagedControl(page,'button','Join server')).click();
+ await chooseTool(page,'Online');await page.getByLabel('Runtime adapter',{exact:true}).selectOption('openCe');
  const advertised=page.getByRole('list',{name:'Advertised games',includeHidden:true}).getByRole('listitem',{includeHidden:true}).first();await revealPagedControl(advertised);await advertised.click();await (await pagedControl(page,'button','Check installed runtime & map')).click();
  await (await pagedControl(page,'button','Find and set up CE resource banks')).click();
  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.calls.some((c:any)=>c.command==='prepare_runtime_ce_resources'&&c.args.expectedDataRoot==='D:/SharedHalo'))).toBe(true);
- const download=page.locator('summary',{hasText:'Download and set up Alpine'});await revealPagedControl(download);await download.click();
+ const download=page.locator('summary',{hasText:'Set up Alpine'});await revealPagedControl(download);await download.click();
  await expect((await pagedControl(page,'textbox','Direct map download URL'))).toHaveValue('https://github.com/csauve/alpine/releases/download/1.0.0/alpine.zip');
  await expect((await pagedControl(page,'button','Download, verify & set up'))).toBeEnabled();
  await expect(page.getByRole('combobox',{name:'Downloaded map action',exact:true})).toHaveCount(0);
@@ -3785,13 +3785,30 @@ test('a missing CE map offers protected setup and direct-link download without j
  // Controlled IPC tests the explicit download action and source binding; it is not an HTTP/game acceptance claim.
  await page.evaluate(()=>{const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
   if(command==='prepare_map_download')return {id:'synthetic-map-setup',phase:'queued',bytes:0,total:null,detail:'Synthetic browser download',projectIds:[]};
-  if(command==='download_and_import_maps'){w.__sparkMock.calls.push({command,args});return [{project:{id:'synthetic-alpine'},inspection:{header:{name:'alpine'}}}];}
+  if(command==='download_and_import_maps'){w.__sparkMock.calls.push({command,args});return [{project:{id:'synthetic-alpine'},inspection:{header:{name:'alpine',version:609,scenarioType:1}}}];}
   if(command==='map_download_status')return {id:'synthetic-map-setup',phase:'imported',bytes:100,total:100,detail:'Synthetic browser import',projectIds:['synthetic-alpine']};
+  if(command==='import_dialog'){
+   w.__sparkMock.calls.push({command,args});
+   const projects=[
+    {project:{id:'wrong-edition'},inspection:{header:{name:'alpine',version:5,scenarioType:1}}},
+    {project:{id:'wrong-scenario'},inspection:{header:{name:'alpine',version:609,scenarioType:0}}},
+   ];
+   if(w.__sparkMock.calls.filter((c:any)=>c.command==='import_dialog').length===2)projects.push({project:{id:'local-alpine'},inspection:{header:{name:'Alpine',version:609,scenarioType:1}}});
+   return {projects,failures:[]};
+  }
   if(command==='install_downloaded_community_map'){w.__sparkMock.calls.push({command,args});return {relativePath:'maps_ce/alpine.map',sha256:'b'.repeat(64),reused:false};}
   return invoke(command,args);
  };});
+ const chooseLocal=()=>pagedControl(page,'button','Choose local file & set up');
+ await (await chooseLocal()).click();
+ await expect(page.getByText('No multiplayer map matched the advertised name and edition.',{exact:false})).toBeVisible();
+ expect(await page.evaluate(()=>(window as any).__sparkMock.calls.some((c:any)=>c.command==='install_downloaded_community_map'))).toBe(false);
+ await (await chooseLocal()).click();
+ await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.calls.find((c:any)=>c.command==='install_downloaded_community_map')?.args)).toEqual(expect.objectContaining({runtimeId:'openCe',projectId:'local-alpine',expectedRegistrationId:'synthetic-community',expectedDataRoot:'D:/SharedHalo',expectedExecutableSha256:'a'.repeat(64)}));
+ await revealPagedControl(download);
+ if (!await download.evaluate(element=>element.parentElement?.hasAttribute('open'))) await download.click();
  await (await pagedControl(page,'button','Download, verify & set up')).click();
- await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.calls.find((c:any)=>c.command==='install_downloaded_community_map')?.args)).toEqual(expect.objectContaining({runtimeId:'openCe',projectId:'synthetic-alpine',expectedRegistrationId:'synthetic-community',expectedDataRoot:'D:/SharedHalo',expectedExecutableSha256:'a'.repeat(64)}));
+ await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.calls.filter((c:any)=>c.command==='install_downloaded_community_map').at(-1)?.args)).toEqual(expect.objectContaining({runtimeId:'openCe',projectId:'synthetic-alpine',expectedRegistrationId:'synthetic-community',expectedDataRoot:'D:/SharedHalo',expectedExecutableSha256:'a'.repeat(64)}));
  expect(await page.evaluate(()=>(window as any).__sparkMock.calls.some((c:any)=>c.command==='community_join'))).toBe(false);
 });
 

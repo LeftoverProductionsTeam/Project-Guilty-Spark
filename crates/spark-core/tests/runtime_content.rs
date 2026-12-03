@@ -216,6 +216,39 @@ fn downloaded_map_installation_checks_native_identity_and_never_overwrites() {
     assert_eq!(spark_core::maps::hash_file(&path).unwrap(), hash);
 }
 
+#[test]
+fn imported_ce_map_validates_identity_before_copying_resources() {
+    use spark_core::runtime_content::install_map_with_resources;
+
+    let root = tempfile::tempdir().unwrap();
+    let ce = tempfile::tempdir().unwrap();
+    content(root.path(), 5);
+    source(ce.path());
+    let map = ce.path().join("fixture.map");
+    fs::write(&map, common::fixture(609)).unwrap();
+    let hash = spark_core::maps::hash_file(&map).unwrap();
+    let bitmap_bank = root.path().join("maps_ce/bitmaps.map");
+
+    assert!(
+        install_map_with_resources(root.path(), &map, &hash, "other", 609, Some(ce.path()))
+            .is_err()
+    );
+    assert!(!bitmap_bank.exists());
+    assert!(!root.path().join("maps_ce/other.map").exists());
+
+    let installed =
+        install_map_with_resources(root.path(), &map, &hash, "fixture", 609, Some(ce.path()))
+            .unwrap();
+    assert!(!installed.reused);
+    assert_eq!(installed.sha256, hash);
+    assert_eq!(
+        spark_core::maps::hash_file(&root.path().join(&installed.relative_path)).unwrap(),
+        hash
+    );
+    assert_eq!(fs::read(bitmap_bank).unwrap(), bank(1));
+    assert_eq!(spark_core::maps::hash_file(&map).unwrap(), hash);
+}
+
 #[cfg(windows)]
 #[test]
 fn native_runtime_paths_keep_source_identity_and_allow_engine_slash_joins() {

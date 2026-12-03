@@ -33,6 +33,10 @@ Windows desktop 6b9f7beb reopened the authoring view during a real two-process c
 
 Windows 6728157a: the guest saw Trigger 1 selected and cleared at r0. Rust covered transient selection expiry and journal preservation. Windows 6feb1046: two Spark instances displayed the build owner. The guest was refused a build. The host job failed before map output and cleared its status. Rust verified peers see the frozen build revision even while shared source advances. Two browser checks passed. A confirmed desktop build through completion remains open.
 
+## Community game map setup
+
+Master Prompt 20 now accepts an existing map or ZIP from the selected game’s missing-map check. The native installer checks multiplayer identity before copying CE resources. Windows imported Blood Gulch from a real ZIP and preserved the original SHA-256. Nine native content tests and the Online UI checks passed. A live server join remains open.
+
 ## Universal Live Link
 
 Spark 178395e3 / c83d94e0 and Forerunner 164aadc01 implement the private Local Forge HMV position adapter for one fixed scenery copy. TypeScript, Spark Win64 build, 25 existing HMV and live-session tests, and Forerunner Win64 source syntax passed. Actual Spark desktop selected an owned Blood Gulch boulder, created the HMV and correctly rejected installed Forerunner ce00ddd8 through runtime capability discovery. Forerunner’s managed Win64 reservation is held by the independent active two-process B30 co-op test. Next: after that reservation is released, build the exact native revision, review its advertised capability, then verify Local Forge move, Undo/Redo, Save/reopen and game HMV readback before replacing Spark Latest.
