@@ -602,8 +602,9 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
 .application .gs-panel-content :is(h2,h3,h4,p) { margin-block:var(--gs-ui-gap); }
 .application :is(.gs-file-menu,.gs-tools-menu) .gs-page-body>section { display:grid;gap:var(--gs-ui-gap);padding-block:var(--gs-ui-gap); }
 .application.gs-drawers>.gs-navigation-drawer .gs-nav-groups,
-.application.gs-drawers>.gs-navigation-drawer .gs-nav-group { display:grid;gap:var(--gs-ui-gap); }
-.application.gs-drawers>.gs-navigation-drawer .nav-item { gap:var(--gs-ui-gap); }
+.application.gs-drawers>.gs-navigation-drawer .gs-nav-group { display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:var(--gs-ui-gap); }
+.application.gs-drawers>.gs-navigation-drawer .nav-item { min-width:0;gap:var(--gs-ui-gap);white-space:normal; }
+.application.gs-drawers>.gs-navigation-drawer .nav-item>span { min-width:0;overflow-wrap:anywhere; }
 .application .gs-workspace-panel[data-panel-id="object-tags"] .gs-panel-content { padding:var(--gs-ui-gap); }
 .application .gs-map-switcher-list,.application .gs-map-choice-row { gap:var(--gs-ui-gap); }
 .application .gs-features :is(.feature-journey,.feature-filters,.feature-catalog,.feature-card) { gap:var(--gs-ui-gap); }
