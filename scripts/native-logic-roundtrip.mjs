@@ -3,7 +3,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import {originalMultiplayerMaps,overlappingRegions} from '../src/megaworldLayout.ts';
 import {PerspectiveCamera,Vector3} from 'three';
 import {openDrawer,chooseTool,createMultiplayerMap,revealPagedControl} from '../tests/ui/helpers/navigation.ts';
 export async function nativeLogicRoundTrip({page,root,kit,tags,invader,cache,call,receipt,expect,resume=false,run,verifyEditedAsset=false,reviewControl}){
@@ -735,6 +734,7 @@ export async function nativeMegaWorldCreation({page,call,receipt,expect,baseFile
 }
 
 async function nativeAtlasLayout({page,call,receipt,expect,root}){
+ const {originalMultiplayerMaps,overlappingRegions}=await import('../src/megaworldLayout.ts');
  const before=(await call('open_project',{id:receipt.projectId})).project,folder=path.join(process.env.SPARK_QA_RUNTIME_ROOT,'Halo Custom Edition','maps');
  const hashes=[];for(const name of originalMultiplayerMaps){const file=path.join(folder,name+'.map'),sha256=crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');hashes.push({name,sha256});}
  const atlas=page.locator('.megaworld-atlas');if(await atlas.getAttribute('open')===null)await atlas.locator(':scope>summary').click();
