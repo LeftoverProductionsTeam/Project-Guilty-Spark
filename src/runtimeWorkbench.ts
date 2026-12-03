@@ -12,6 +12,10 @@ export function verifyForerunnerLocalForge(requiresPhysics = false) {
   return verifyForerunnerForge(required, 'Local Forge', requiresPhysics ? 'Local Forge Fixed and Phased physics' : 'Local Forge support');
 }
 
+export function verifyForerunnerLivePlacement() {
+  return verifyForerunnerForge(['forge.hmv_live_fixed_scenery.v1'], 'Live Link', 'live scenery placement');
+}
+
 export function verifyForerunnerHostPhysics() {
   return verifyForerunnerForge(['forge.hmv_base_placements.v1', hostForgePhysicsFeature],
     'Hosted Forge', 'hosted Forge Fixed and Phased physics');

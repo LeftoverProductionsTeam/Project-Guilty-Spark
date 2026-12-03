@@ -167,6 +167,7 @@ struct AppState {
     diagnostics: Mutex<Vec<String>>,
     live_mcc: Mutex<Option<crate::live_mcc::Session>>,
     forge_session: Mutex<Option<shared_editing::Session>>,
+    forge_live: Mutex<Option<ForgeLiveSession>>,
     document_owners: Mutex<HashMap<String,String>>,
     workspace_windows: Mutex<workspace_windows::WindowState>,
     window_history: Mutex<core::workspace_history::Session>,
@@ -3257,6 +3258,134 @@ async fn launch_registered_runtime(
         Ok(plan.warnings.join(" "))
     }).await.map_err(error)?
 }
+const FORGE_LIVE_FEATURE: &str = "forge.hmv_live_fixed_scenery.v1";
+
+struct ForgeLiveSession {
+    child: std::process::Child,
+    _profile: tempfile::TempDir,
+    project_id: String,
+    request: PathBuf,
+    snapshot: PathBuf,
+}
+
+impl Drop for ForgeLiveSession {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn forge_live_header(bytes: &[u8]) -> Reply<&str> {
+    if !(64..=65536).contains(&bytes.len()) || bytes.get(..4) != Some(b"HFRG")
+        || bytes[48..54] != [0, 0, 1, 0, 1, 0]
+    {
+        return Err("Live Link needs an HMV with one placement and one base tag.".into());
+    }
+    let name_size = bytes[12..44].iter().position(|byte| *byte == 0).unwrap_or(32);
+    let name = std::str::from_utf8(&bytes[12..12 + name_size]).map_err(error)?;
+    if name.is_empty() || name.len() > 31 || !name.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_') {
+        return Err("The HMV needs a valid base map name.".into());
+    }
+    Ok(name)
+}
+
+#[tauri::command]
+async fn start_forge_live(
+    app: tauri::AppHandle, window: tauri::WebviewWindow, project_id: String,
+    registration_id: String, layout: Vec<u8>,
+) -> Reply<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        check_document_owner(&state, &project_id, window.label())?;
+        let name = forge_live_header(&layout)?;
+        let mut live = lock(&state.forge_live)?;
+        if let Some(session) = live.as_mut() {
+            if session.child.try_wait().map_err(error)?.is_none() {
+                return Err("Stop the current Forerunner Live Link session first.".into());
+            }
+        }
+        live.take();
+        let library = lock(&state.library)?;
+        let project = library.get(&project_id).map_err(error)?;
+        let registrations: Vec<runtime::RuntimeRegistration> = library.setting("runtimeRegistrations").map_err(error)?;
+        drop(library);
+        let source = project.source.ok_or("Open the preserved multiplayer map.")?;
+        let header = maps::inspect_header(&source.preserved_path).map_err(error)?;
+        if source.cache_version != 5 || header.scenario_type != 1 ||
+            header.crc32.to_le_bytes() != layout[44..48] {
+            return Err("Live Link currently needs the matching stock Xbox multiplayer cache.".into());
+        }
+        let registration = registrations.into_iter().find(|item| item.id == registration_id)
+            .ok_or("Choose a reviewed Forerunner runtime.")?;
+        let plan = runtime::prepare_launch(&registration).map_err(error)?;
+        let review = registration.reviewed_companion.as_ref().ok_or("Review the Forerunner runtime first.")?;
+        review.capabilities.require_native_features(&[FORGE_LIVE_FEATURE.into()]).map_err(error)?;
+        let root = plan.environment.get("HALO_DATA_ROOT").map(PathBuf::from).unwrap_or(registration.root.clone());
+        let cache = root.join("maps").join(format!("{name}.map"));
+        core::reject_links(&cache).map_err(error)?;
+        if maps::hash_file(&cache).map_err(error)? != source.sha256 {
+            return Err("Forerunner's installed stock map differs from the opened map.".into());
+        }
+        let profiles = state.root.join("runtime-state");
+        core::reject_links(&profiles).map_err(error)?;
+        fs::create_dir_all(&profiles).map_err(error)?;
+        let profile = tempfile::Builder::new().prefix("forge-live-").tempdir_in(profiles).map_err(error)?;
+        let mut command = registered_runtime_command_at(&state, &registration, &plan, Some(profile.path()))?;
+        let forge = profile.path().join("saves").join("forge").join(name);
+        fs::create_dir_all(&forge).map_err(error)?;
+        core::project::atomic_write(&forge.join("import.hmv"), &layout, false).map_err(error)?;
+        let token = uuid::Uuid::new_v4().simple().to_string();
+        command.env("HALO_SPARK_FORGE_LIVE", &token)
+            .env("HALO_NET_ONLINE", "false").env("HALO_NET_PUBLIC_LOBBY", "false")
+            .env("HALO_NET_ALLOW_UPNP", "false").env("HALO_NET_JOIN_FROM_CLIPBOARD", "never");
+        let child = command.spawn().map_err(error)?;
+        *live = Some(ForgeLiveSession {
+            child, _profile: profile, project_id,
+            request: forge.join(format!("spark-{token}-in.hmv")),
+            snapshot: forge.join(format!("spark-{token}-out.hmv")),
+        });
+        Ok(())
+    }).await.map_err(error)?
+}
+
+#[tauri::command]
+fn exchange_forge_live(
+    app: tauri::AppHandle, window: tauri::WebviewWindow, project_id: String,
+    expected: Option<Vec<u8>>, layout: Option<Vec<u8>>, stop: Option<bool>,
+) -> Reply<Option<Vec<u8>>> {
+    use std::io::Read;
+    let state = app.state::<AppState>();
+    check_document_owner(&state, &project_id, window.label())?;
+    let mut live = lock(&state.forge_live)?;
+    let session = live.as_mut().filter(|item| item.project_id == project_id)
+        .ok_or("This project has no active Forerunner Live Link session.")?;
+    if stop.unwrap_or(false) {
+        live.take();
+        return Ok(None);
+    }
+    if session.child.try_wait().map_err(error)?.is_some() {
+        live.take();
+        return Err("The linked Forerunner session has ended.".into());
+    }
+    core::reject_links(&session.snapshot).map_err(error)?;
+    let file = match fs::File::open(&session.snapshot) {
+        Ok(file) => file,
+        Err(problem) if problem.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(problem) => return Err(error(problem)),
+    };
+    let mut observed = Vec::new();
+    file.take(65537).read_to_end(&mut observed).map_err(error)?;
+    let map = forge_live_header(&observed)?;
+    if let Some(layout) = layout {
+        if expected.as_ref() != Some(&observed) || forge_live_header(&layout)? != map
+            || observed[44..48] != layout[44..48] {
+            return Err("Forerunner's placement changed. Read the game position before retrying.".into());
+        }
+        core::reject_links(&session.request).map_err(error)?;
+        core::project::atomic_write(&session.request, &layout, false).map_err(error)?;
+    }
+    Ok(Some(observed))
+}
 // User-owned legacy programs stay outside Spark's map/tag build pipeline.
 // The private library records exact executable hashes and canonical paths;
 // the frontend sees only names and compatibility *candidates*.
@@ -3819,6 +3948,7 @@ pub fn run() {
                 diagnostics: Mutex::new(vec![]),
                 live_mcc: Mutex::new(None),
                 forge_session: Mutex::new(None),
+                forge_live: Mutex::new(None),
                 document_owners: Mutex::new(HashMap::new()),
                 workspace_windows: Mutex::new(workspace_windows::WindowState::default()),
                 window_history: Mutex::new(Default::default()),
@@ -4181,6 +4311,8 @@ pub fn run() {
             runtime_inventory,
             choose_runtime_path,
             launch_registered_runtime,
+            start_forge_live,
+            exchange_forge_live,
             runtime_mods_native::runtime_mod_packs,
             runtime_mods_native::save_runtime_mod_packs,
             runtime_mods_native::choose_runtime_pack_zip,
@@ -4278,6 +4410,7 @@ mod readiness_tests {
             diagnostics: Mutex::new(vec![]),
             live_mcc: Mutex::new(None),
             forge_session: Mutex::new(None),
+                forge_live: Mutex::new(None),
             document_owners:Mutex::new(HashMap::new()),
             workspace_windows:Mutex::new(workspace_windows::WindowState::default()),
             window_history:Mutex::new(Default::default()),

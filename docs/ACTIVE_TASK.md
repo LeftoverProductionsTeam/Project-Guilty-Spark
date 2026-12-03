@@ -19,6 +19,10 @@ Spark Latest 3eadd73e / e65f2979 adds editable native surface material and indep
 
 Spark Latest b098a957 / 17e52b0f ships WAV replacement permutations and editable sound settings through Tag editor / Sound. Windows desktop verified preview, Undo/Redo, Save and full reopen, then compiled the edited stock Wizard with a 32-unit pistol sound distance. Native readback confirmed the embedded replacement, and Forerunner ce00ddd8 played the exact 9be4f566 cache during ordinary Slayer fire. The final mixer recorded all three test tones. Evidence is in spark-audio-accepted.json and spark-audio-gameplay.wav in the Windows temporary folder. Ogg remains available for editor preview.
 
+## Universal Live Link
+
+Private Local Forge HMV position adapter in progress. It uses the existing reviewed Forerunner launch, native fixed-scenery validation, HMV readback and Spark document history. The installed runtime does not advertise this new capability. Preserve Latest until the Windows move / Undo / Redo / Save / readback gate passes on a compatible native build.
+
 ## Acceptance
 
 - Compact the existing 19-region world while preserving stock terrain, materials, lighting, placements, teleporters, and region ownership.

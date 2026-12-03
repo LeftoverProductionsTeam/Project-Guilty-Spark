@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { call } from "../api";
 import { downloadMedia } from '../machinimaCapture';
 import { addHmvObjective, addHmvPlacement, addHmvTeleporterPair, canPlaceHmvSpawn, changeHmvObjectiveSlot, changeHmvTeleporterChannel, exportForerunnerTextHmv, exportForgeSidecar, FORGE_SIDECAR_LIMIT, hmvPlacementTag, importForgeSidecar, inspectForgeSidecar, removeForgeSidecar, showHmvDevices, showHmvMarkers, updateHmvAdvancedPose, updateHmvLayoutDetails, updateHmvPlacementProperties, updateHmvSpawnProperties } from '../forgeSidecar';
-import { HMV_LIMIT, HMV_NAME, HMV_OBJECTIVES, HMV_SPAWN_MODES, HMV_TELEPORTER_CHANNELS, hmvObjectiveDefinition, isHmvDeviceGroup, supportsChupathingyForge, supportsHmvMap, type ForgeLayoutTarget, type HmvObjectiveType, type HmvPlacementProperties, type HmvSpawnProperties } from '../forgeHmv';
-import type { MapInspection, Project, SceneObject } from '../types';
+import { readHmv, HMV_LIMIT, HMV_NAME, HMV_OBJECTIVES, HMV_SPAWN_MODES, HMV_TELEPORTER_CHANNELS, hmvObjectiveDefinition, isHmvDeviceGroup, supportsChupathingyForge, supportsHmvMap, type ForgeLayoutTarget, type HmvObjectiveType, type HmvPlacementProperties, type HmvSpawnProperties } from '../forgeHmv';
+import type { MapInspection, Project, SceneObject, Vec3 } from '../types';
 import { useMapState } from '../mapSession';
-import { verifyForerunnerHostPhysics, verifyForerunnerLocalForge } from '../runtimeWorkbench';
+import { verifyForerunnerHostPhysics, verifyForerunnerLivePlacement, verifyForerunnerLocalForge } from '../runtimeWorkbench';
 import ForerunnerGuestForge from './ForerunnerGuestForge';
 import { Notice, NumberField } from './ui';
 
@@ -55,6 +56,136 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
   const hiddenObjectives = objectives.filter(record => !sceneIds.has(record.id));
   const visibleMarkers = (summary?.spawns.length ?? 0) - hiddenSpawns.length + teleporters.length - hiddenTeleporters.length
     + objectives.length - hiddenObjectives.length;
+  const [live, setLive] = useState(false);
+  const [liveBusy, setLiveBusy] = useState(false);
+  const [liveStatus, setLiveStatus] = useState('');
+  const [observed, setObserved] = useState<number[] | null>(null);
+  const nativeState = observed && readHmv(observed, map);
+  const nativeCopy = nativeState && nativeState.objectRecords[0];
+  const sceneCopies = project.scene.filter(item => summary?.properties.has(item.id));
+  const eligible = map.header.version === 5 && selected?.sourceModel?.class === 'scen'
+    && sceneCopies.length === 1 && properties?.physics === 'fixed';
+  const isPose = (a: Vec3, b: Vec3) => a.every((value, axis) => Math.abs(value - b[axis]) < .001);
+  const lastPosition = useRef<Vec3 | null>(null);
+  const received = useRef(false);
+  const pending = useRef<{desired: Vec3; revision: string; expires: number} | null>(null);
+  const gameRequest = (args: {expected?: number[]; layout?: number[]; stop?: boolean} = {}) =>
+    call<number[] | null>('exchange_forge_live', {projectId:project.id,...args});
+
+  useEffect(() => {
+    if (!live) return;
+    let active = true;
+    let reading = false;
+    const timer = window.setInterval(async () => {
+      if (reading || !active) return;
+      reading = true;
+      try {
+        const bytes = await call<number[] | null>('exchange_forge_live', {projectId:project.id});
+        if (!active) return;
+        if (bytes) {
+          const snapshot = readHmv(bytes, map);
+          setObserved(bytes);
+          if (!received.current) {
+            received.current = true;
+            setLiveStatus('Linked. Move the selected scenery in Spark.');
+          }
+          const wait = pending.current;
+          if (wait && wait.revision !== snapshot.details.description) {
+            pending.current = null;
+            setLiveStatus(isPose(snapshot.objectRecords[0].position, wait.desired)
+              ? 'Position accepted in Forerunner.' : 'The game moved the placement. Read its position before editing again.');
+          } else if (wait && Date.now() > wait.expires) {
+            pending.current = null;
+            setLiveStatus('Forerunner kept the last position. Check clearance and stay in Local Forge.');
+          }
+        }
+      } catch (reason) {
+        if (active) {
+          setLiveStatus(String(reason));
+          setLive(false);
+          setObserved(null);
+        }
+      } finally {
+        reading = false;
+      }
+    }, 200);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [live, map, project.id]);
+
+  useEffect(() => {
+    if (!live || !eligible || !selected || !observed || !nativeCopy || !nativeState || pending.current) return;
+    const previous = lastPosition.current;
+    if (!previous || isPose(previous, selected.position)) return;
+    lastPosition.current = selected.position;
+    if (selected.sourceModel?.path.replaceAll('\\','/').toLowerCase() !== nativeCopy.path.replaceAll('\\','/').toLowerCase()
+      || !isPose(selected.rotation, nativeCopy.rotation)) {
+      setLiveStatus('Live Link can move this fixed scenery. Reopen the layout to change its rotation or tag.');
+      return;
+    }
+    if (isPose(selected.position, nativeCopy.position)) {
+      setLiveStatus('Spark and Forerunner positions match.');
+      return;
+    }
+    if (!isPose(previous, nativeCopy.position)) {
+      setLiveStatus('The game position differs. Read it before submitting another move.');
+      return;
+    }
+    nativeState.write(nativeCopy.index, selected.position, nativeCopy.rotation);
+    const request = { desired:selected.position, revision:nativeState.details.description, expires:Date.now()+2500 };
+    pending.current = request;
+    setLiveStatus('Checking position in Forerunner…');
+    void gameRequest({expected:observed,layout:Array.from(nativeState.finish())}).catch(reason=>{
+      if (pending.current === request) {
+        pending.current = null;
+        setLiveStatus(String(reason));
+      }
+    });
+  }, [live, eligible, selected, observed, map]);
+
+  async function startLive() {
+    if (!selected || !eligible) return;
+    setLiveBusy(true);
+    try {
+      const profile = await verifyForerunnerLivePlacement();
+      const bytes = exportForgeSidecar(project, map, 'forerunner-local');
+      if (typeof bytes === 'string') throw Error('Choose the binary HMV layout.');
+      const layout = readHmv(Array.from(bytes), map);
+      if (layout.recordsCount !== 1 || layout.forerunnerLocalIssue) throw Error('Live Link needs one fixed scenery placement.');
+      await call('start_forge_live', {projectId:project.id, registrationId:profile.id, layout:Array.from(bytes)});
+      lastPosition.current = selected.position;
+      received.current = false;
+      setObserved(null);
+      setLive(true);
+      setLiveStatus('Open the matching map in Local Forge, then choose Forge Tools → Load Layout (.HMV).');
+    } catch (reason) {
+      setLiveStatus(String(reason));
+    } finally {
+      setLiveBusy(false);
+    }
+  }
+
+  async function stopLive() {
+    try {
+      await gameRequest({stop:true});
+      pending.current = null;
+      setObserved(null);
+      setLive(false);
+      setLiveStatus('Forerunner Live Link ended.');
+    } catch (reason) {
+      setLiveStatus(String(reason));
+    }
+  }
+
+  function readGamePosition() {
+    if (!eligible || !selected || !nativeCopy || pending.current ||
+      selected.sourceModel?.path.replaceAll('\\','/').toLowerCase() !== nativeCopy.path.replaceAll('\\','/').toLowerCase()) return;
+    lastPosition.current = nativeCopy.position;
+    edit({...project, scene:project.scene.map(item => item.id===selected.id ? {...item,position:nativeCopy.position} : item)}, 'Read Forerunner position');
+  }
+
   if (!compatible && !layout) return null;
 
   async function open(file: File, replaceCurrent: boolean) {
@@ -189,6 +320,18 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
 
   return <details className="forge-sidecar-panel" open={expanded} onToggle={event=>setExpanded(event.currentTarget.open)}>
     <summary>Forge layout</summary>
+    {(eligible || live) && <section aria-label="Forerunner Live Link">
+      <strong>Forerunner Live Link</strong>
+      <p>Move one fixed scenery copy in Local Forge. Position edits and project Undo or Redo are sent to Forerunner. Save keeps the layout in Spark.</p>
+      {!live ? <button type="button" disabled={liveBusy} onClick={()=>void startLive()}>Start private Live Link</button>
+        : <>
+          <button type="button" onClick={()=>void stopLive()}>Stop Live Link</button>
+          {nativeCopy && <button type="button" disabled={!eligible || !!pending.current} onClick={readGamePosition}>Read game position</button>}
+        </>}
+      {nativeCopy && <small>Game position {nativeCopy.position.map(value=>value.toFixed(2)).join(', ')}</small>}
+      {liveStatus && <p role="status">{liveStatus}</p>}
+      <small>Tag edits, geometry and collision changes use the native build workflow.</small>
+    </section>}
     {canAddHmv && <>
       <button type="button" disabled={!selectedTag && !selectedSpawn} onClick={addPlacement}>
         {selectedSpawn ? (layout ? 'Add selected spawn to HMV' : 'Create HMV from selected spawn')
