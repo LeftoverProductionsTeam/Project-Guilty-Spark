@@ -271,6 +271,24 @@ pub struct Project {
 pub struct BspSurfaceDraft {
     pub source_sha256: String,
     pub vertices: Vec<BspVertexEdit>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extrusions: Vec<BspFaceExtrusion>,
+}
+
+impl BspSurfaceDraft {
+    pub(crate) fn is_empty(&self) -> bool { self.vertices.is_empty() && self.extrusions.is_empty() }
+    pub(crate) fn slot(&self) -> Option<usize> {
+        self.vertices.first().map(|edit| edit.bsp_index)
+            .or_else(|| self.extrusions.first().map(|edit| edit.bsp_index))
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BspFaceExtrusion {
+    pub bsp_index: usize,
+    pub original: [[f64; 3]; 3],
+    pub delta: [f64; 3],
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -283,8 +301,8 @@ pub struct BspVertexEdit {
 
 impl Project {
     pub(crate) fn require_compilable_bsp(&self) -> Result<()> {
-        if self.bsp_surface_draft.as_ref().is_some_and(|draft| !draft.vertices.is_empty()) {
-            return invalid("Export the edited BSP geometry for a source rebuild. Game builds cannot use a render geometry draft directly.");
+        if self.bsp_surface_draft.as_ref().is_some_and(|draft| !draft.is_empty()) {
+            return invalid("Use a Custom Edition source build with the installed H1A Map Builder to rebuild edited BSP geometry.");
         }
         Ok(())
     }
@@ -350,6 +368,10 @@ impl Project {
     pub fn validate(&self) -> Result<()> {
         if let Some(draft) = &self.bsp_surface_draft {
             if self.source.as_ref().is_none_or(|source| source.sha256 != draft.source_sha256) ||
+                draft.extrusions.len() > 16 || draft.extrusions.iter().any(|face| face.bsp_index > 65535 ||
+                    face.original.iter().flatten().any(|axis| !axis.is_finite() || axis.abs() > 1e6) ||
+                    face.delta.iter().any(|axis| !axis.is_finite() || axis.abs() > 10.) ||
+                    face.delta.iter().map(|axis| axis * axis).sum::<f64>() < 1e-6) ||
                 draft.vertices.len() > 4096 || draft.vertices.iter().any(|vertex| vertex.bsp_index > 65535 ||
                     vertex.original.iter().any(|axis| !axis.is_finite() || axis.abs() > 1e6) ||
                     vertex.delta.iter().any(|axis| !axis.is_finite() || axis.abs() > 1024.)) {
@@ -576,7 +598,7 @@ impl Project {
             hash.update(serde_json::to_vec(active)?);
             crate::hex_bytes(hash.finalize())
         };
-        let base = if let Some(draft) = self.bsp_surface_draft.as_ref().filter(|draft| !draft.vertices.is_empty()) {
+        let base = if let Some(draft) = self.bsp_surface_draft.as_ref().filter(|draft| !draft.is_empty()) {
             let mut hash = Sha256::new();
             hash.update(b"bsp-surface-draft-v1\0");
             hash.update(base.as_bytes());

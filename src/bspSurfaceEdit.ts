@@ -7,6 +7,56 @@ export interface BspVertexEdit {
   delta: Vec3;
 }
 
+
+export interface BspFaceExtrusion {
+  bspIndex: number;
+  original: [Vec3, Vec3, Vec3];
+  delta: Vec3;
+}
+
+export function extrudeBspFace(mesh: MeshData, face: BspFaceExtrusion): MeshData {
+  const key = (points: Vec3[]) => points.map(point => point.join(',')).sort().join(';');
+  const wanted = key(face.original);
+  const range = mesh.materialRanges?.find(range => range.bspIndex === face.bspIndex &&
+    Array.from({length: range.indexCount / 3}, (_, i) => range.indexStart + i * 3).some(at =>
+      key(mesh.indices.slice(at, at + 3).map(id => bspVertexPoint(mesh, id))) === wanted));
+  if (!range) return mesh;
+  let at = range.indexStart;
+  while (key(mesh.indices.slice(at, at + 3).map(id => bspVertexPoint(mesh, id))) !== wanted) at += 3;
+  const ids = mesh.indices.slice(at, at + 3);
+  const old = ids.map(id => bspVertexPoint(mesh, id));
+  const cap = old.map(point => point.map((axis, i) => axis + face.delta[i]) as Vec3);
+  const next = { ...mesh, indices: mesh.indices.slice(), positions: mesh.positions.slice(),
+    normals: mesh.normals?.slice(), uvs: mesh.uvs?.slice(), lightmapUvs: mesh.lightmapUvs?.slice() };
+  const emit = (points: Vec3[], uv: number[][]) => {
+    const n = [points[1].map((axis, i) => axis - points[0][i]), points[2].map((axis, i) => axis - points[0][i])];
+    const cross = [n[0][1]*n[1][2]-n[0][2]*n[1][1], n[0][2]*n[1][0]-n[0][0]*n[1][2], n[0][0]*n[1][1]-n[0][1]*n[1][0]];
+    const length = Math.hypot(...cross);
+    if (length < 1e-8) throw Error('That extrusion collapses a BSP wall.');
+    const first = next.positions.length / 3;
+    for (const [i, point] of points.entries()) {
+      next.positions.push(...point);
+      next.normals?.push(...cross.map(value => value / length));
+      next.uvs?.push(...uv[i]);
+      next.lightmapUvs?.push(0, 0);
+    }
+    return [first, first + 1, first + 2];
+  };
+  const capUv = ids.map(id => mesh.uvs?.slice(id*2, id*2+2) ?? [0, 0]);
+  next.indices.splice(at, 3, ...emit(cap, capUv));
+  const sideStart = next.indices.length;
+  const depth = Math.hypot(...face.delta);
+  for (let a = 0; a < 3; a++) {
+    const b = (a + 1) % 3;
+    const width = Math.hypot(...old[a].map((axis, i) => axis - old[b][i]));
+    next.indices.push(...emit([old[a], old[b], cap[b]], [[0,0], [width,0], [width,depth]]),
+      ...emit([old[a], cap[b], cap[a]], [[0,0], [width,depth], [0,depth]]));
+  }
+  next.materialRanges = [...(mesh.materialRanges ?? []),
+    {...range, indexStart: sideStart, indexCount: 18, lightmapPage: -1, hasLightmapUvs: false, hasIncidentRadiosity: false}];
+  return next;
+}
+
 export type BspSurfacePart = 'face' | 'edge' | 'vertex';
 
 export function pickedBspVertices(pick: NativeSurfacePick, part: BspSurfacePart): number[] {

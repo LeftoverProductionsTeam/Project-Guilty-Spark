@@ -3085,6 +3085,184 @@ fn generate_preserved_connector_for_slots(
     })
 }
 
+
+
+fn stock_point_key(point: V) -> [u32; 3] {
+    point.map(|axis| if axis == 0. { 0 } else { (axis as f32).to_bits() })
+}
+
+fn extrude_stock_face(
+    mesh: &mut MeshData, materials: &mut Vec<usize>, face: &crate::project::BspFaceExtrusion,
+) -> Result<()> {
+    let mut wanted = face.original.map(stock_point_key);
+    wanted.sort_unstable();
+    let mut matches = mesh.indices.chunks_exact(3).enumerate().filter(|(_, triangle)| {
+        let mut keys = std::array::from_fn(|i| stock_point_key(vertex(mesh, triangle[i])));
+        keys.sort_unstable();
+        keys == wanted
+    });
+    let (index, ids) = matches.next()
+        .ok_or_else(|| SparkError::Invalid("Extrude needs one triangle shared by stock rendering and collision".into()))?;
+    let ids: [u32; 3] = ids.try_into().unwrap();
+    if matches.next().is_some() { return invalid("Extrusion matches more than one stock surface"); }
+    let original = ids.map(|id| vertex(mesh, id));
+    let cap = original.map(|v| add(v, face.delta));
+    let n = normal(original[0], original[1], original[2]);
+    if n.iter().any(|v| !v.is_finite()) || dot(n, face.delta).abs() < 0.001 {
+        return invalid("Extrusion depth must move the selected face off its plane");
+    }
+    let base_uv = ids.map(|id| {
+        let start = id as usize * 2;
+        [mesh.uvs[start], mesh.uvs[start+1]]
+    });
+    let old = ids[0] as usize * 3;
+    let facing = if dot([mesh.normals[old].into(), mesh.normals[old+1].into(), mesh.normals[old+2].into()], n) < 0. { -1. } else { 1. };
+    let mut emit = |points: [V; 3], uv: [[f32; 2]; 3]| -> Result<[u32; 3]> {
+        let n = normal(points[0], points[1], points[2]);
+        let first = (mesh.positions.len() / 3) as u32;
+        for (point, coordinates) in points.into_iter().zip(uv) {
+            validate_native_bsp_point(point)?;
+            mesh.positions.extend(point.map(|v| v as f32));
+            mesh.normals.extend(n.map(|v| (v * facing) as f32));
+            mesh.uvs.extend(coordinates);
+        }
+        Ok([first, first+1, first+2])
+    };
+    let cap_ids = emit(cap, base_uv)?;
+    let mut sides = Vec::new();
+    for a in 0..3 {
+        let b = (a + 1) % 3;
+        let edge = sub(original[b], original[a]);
+        let width = dot(edge, edge).sqrt() as f32;
+        let depth = dot(face.delta, face.delta).sqrt() as f32;
+        sides.extend(emit([original[a], original[b], cap[b]], [[0.,0.], [width,0.], [width,depth]])?);
+        sides.extend(emit([original[a], cap[b], cap[a]], [[0.,0.], [width,depth], [0.,depth]])?);
+    }
+    mesh.indices[index*3..index*3+3].copy_from_slice(&cap_ids);
+    mesh.indices.extend(sides);
+    let slot = materials[index];
+    materials.extend([slot; 6]);
+    Ok(())
+}
+
+/// Reconstruct the stock render and collision layers through the same
+/// source builders used for native entrance edits. Only reviewed vertices
+/// in one BSP can change; all other scenario BSP references are retained.
+pub(crate) fn stock_surface_source(
+    project: &Project, inspection: &MapInspection, cancel: &AtomicBool,
+) -> Result<Option<(usize, AssemblyGeometry)>> {
+    let Some(draft) = project.bsp_surface_draft.as_ref().filter(|draft| !draft.is_empty()) else {
+        return Ok(None);
+    };
+    let source = project.source.as_ref().ok_or_else(|| SparkError::Invalid("Stock BSP source is missing".into()))?;
+    let slot = draft.slot().ok_or_else(|| SparkError::Invalid("BSP draft is empty".into()))?;
+    if draft.source_sha256 != inspection.sha256 || source.sha256 != inspection.sha256
+        || draft.vertices.iter().any(|point| point.bsp_index != slot)
+        || draft.extrusions.iter().any(|face| face.bsp_index != slot)
+    {
+        return invalid("Build a structural edit from one BSP of its original map at a time");
+    }
+    if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+        return invalid("BSP rebuild cancelled");
+    }
+    let (shell, faces, sheets) = maps::entrance_collision_source(&source.preserved_path, inspection, slot)?;
+    if !sheets.is_empty() {
+        return invalid("This BSP contains climbable sheets that need a native surface mapping before reconstruction");
+    }
+    let mut materials = Vec::new();
+    let mut fallbacks = 0;
+    let stock = source_solid(inspection, &shell, &faces, slot, 0, [0.; 3], 0., None, &mut materials, &mut fallbacks)?;
+    let (mut collision, mut slots) = collision_layer_with_topology(
+        &stock.get_mesh_gl64(-1), &mut materials, CollisionTopology::PreserveRoadCreases,
+    )?;
+    let mut render = MeshData::default();
+    let mut render_slots = Vec::new();
+    append_stock_render(inspection, slot, 0, [0.; 3], 0., &mut render, &mut materials, &mut render_slots, &[], true)?;
+    let position_key = stock_point_key;
+    let edits: BTreeMap<_, _> = draft.vertices.iter().map(|edit| (position_key(edit.original), edit.delta)).collect();
+    let apply = |mesh: &mut MeshData| -> Result<BTreeSet<[u32; 3]>> {
+        let mut found = BTreeSet::new();
+        let mut moved = BTreeSet::new();
+        let original = mesh.positions.clone();
+        for (index, point) in mesh.positions.chunks_exact_mut(3).enumerate() {
+            let before = [point[0].into(), point[1].into(), point[2].into()];
+            let key = position_key(before);
+            if let Some(&delta) = edits.get(&key) {
+                let next = add(before, delta);
+                validate_native_bsp_point(next)?;
+                point.copy_from_slice(&next.map(|axis| axis as f32));
+                found.insert(key);
+                moved.insert(index as u32);
+            }
+        }
+        for triangle in mesh.indices.chunks_exact(3) {
+            if !triangle.iter().any(|id| moved.contains(id)) { continue; }
+            let before = std::array::from_fn(|i| {
+                let at = triangle[i] as usize * 3;
+                [original[at].into(), original[at+1].into(), original[at+2].into()]
+            });
+            let after = std::array::from_fn(|i| vertex(mesh, triangle[i]));
+            let previous = triangle_area_normal(before);
+            let next = triangle_area_normal(after);
+            if dot(previous, next) <= 0. || dot(next, next) < 1e-16 {
+                return invalid("A BSP move collapsed or inverted a structural triangle");
+            }
+            let n = normal(after[0], after[1], after[2]);
+            for &id in triangle {
+                let start = id as usize * 3;
+                let old = [mesh.normals[start].into(), mesh.normals[start+1].into(), mesh.normals[start+2].into()];
+                let facing = if dot(old, previous) < 0. { -1. } else { 1. };
+                mesh.normals[start..start+3].copy_from_slice(&n.map(|v| (v * facing) as f32));
+            }
+        }
+        Ok(found)
+    };
+    let collision_points = apply(&mut collision)?;
+    let render_points = apply(&mut render)?;
+    if edits.keys().any(|point| !collision_points.contains(point) || !render_points.contains(point)) {
+        return invalid("Each moved point must have an exact matching stock render and collision vertex");
+    }
+    for face in &draft.extrusions {
+        if face.original.iter().any(|point| edits.contains_key(&position_key(*point))) {
+            return invalid("Move or extrude the same stock face in one operation, without detaching its boundary");
+        }
+        extrude_stock_face(&mut collision, &mut slots, face)?;
+        extrude_stock_face(&mut render, &mut render_slots, face)?;
+    }
+    let render_base = u32::try_from(collision.positions.len() / 3)
+        .map_err(|_| SparkError::Invalid("Stock BSP vertex limit exceeded".into()))?;
+    let mut mesh = collision;
+    mesh.positions.extend(render.positions);
+    mesh.normals.extend(render.normals);
+    mesh.uvs.extend(render.uvs);
+    mesh.indices.extend(render.indices.into_iter().map(|id| render_base+id));
+    slots.extend(render_slots);
+    let portals = maps::compiled_portals(&source.preserved_path, inspection, slot)?;
+    let extruded: BTreeSet<_> = draft.extrusions.iter().flat_map(|face| face.original.map(position_key)).collect();
+    if portals.iter().any(|portal| portal.ring.iter().any(|point| {
+        let key = position_key(*point);
+        edits.contains_key(&key) || extruded.contains(&key)
+    })) {
+        return invalid("The edit touches a stock visibility portal. Choose a point away from that portal");
+    }
+    let outlines: Vec<_> = portals.into_iter().map(|portal| portal.ring).collect();
+    let portal_count = append_exact_portals(&outlines, &mut mesh, &mut materials, &mut slots)?;
+    if slots.len() > MAX_OUTPUT_TRIANGLES {
+        return invalid("The edited BSP exceeds the native geometry budget");
+    }
+    mesh.parts.push(maps::MeshPart { name: shell.parts[slot].name.clone(), index_start: 0, index_count: mesh.indices.len() });
+    let geometry = AssemblyGeometry {
+        report: AssemblyReport {
+            input_triangles: shell.parts[slot].index_count / 3, output_triangles: slots.len(),
+            connector_triangles: 0, generated_uv_faces: fallbacks, walk_samples: 0, portal_count,
+            route_clearance: vec![], donor_scenery: 0, warnings: vec![],
+        },
+        mesh, materials, triangle_materials: slots, exact_sky_portals: vec![],
+    };
+    geometry.source_preflight()?.require_buildable()?;
+    Ok(Some((slot, geometry)))
+}
+
 struct EntranceSource {
     geometry: AssemblyGeometry,
     collision: MeshData,

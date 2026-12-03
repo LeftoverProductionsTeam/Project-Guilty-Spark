@@ -1081,7 +1081,9 @@ fn ce_number_edits<'a>(project: &'a Project, inspection: &'a MapInspection) -> R
 
 fn ce_source_preflight(project:&Project,inspection:&MapInspection,tools:&Toolchain)->Result<()> {
     project.validate()?;
-    project.require_compilable_bsp()?;
+    if project.bsp_surface_draft.as_ref().is_some_and(|draft| !draft.is_empty()) && crate::conversion::native_tool(tools).is_none() {
+        return invalid("Select the installed H1A Map Builder in the Custom Edition build target to rebuild geometry, collision and lightmaps");
+    }
     crate::source_identity::validate(project.source.as_ref().ok_or_else(||SparkError::Invalid("Native source is missing".into()))?,inspection)?;
     if !selected_ce_source(project){return invalid("Choose an explicit Custom Edition or Chupathingy native source target");}
     let target=project.build_targets.iter().find(|t|Some(&t.id)==project.active_build_target.as_ref()).unwrap();
@@ -1157,6 +1159,7 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
             let files=crate::working_tags::script_source_inventory(Some(&data),&cancel)?.0;
             if files.len()!=modules{return invalid("Recovered HaloScript modules are incomplete; no native source build was accepted");}
         }
+        crate::bsp_compile::prepare_stock_surface_edit(project, inspection, tools, &runner, &dir, &tags)?;
         let output_dir=dir.join("output");fs::create_dir(&output_dir)?;let output_dir=fs::canonicalize(output_dir)?;recheck()?;
         runner.run(&executables["invader-build"].0,&["-g".into(),"gbx-custom".into(),"-t".into(),tags.to_string_lossy().into(),"-m".into(),output_dir.to_string_lossy().into(),"--resource-usage".into(),"none".into(),inspection.scenario_path.clone()],&dir,"compile-ce",55)?;
         let stem=inspection.scenario_path.rsplit(['\\','/']).next().ok_or_else(||SparkError::Invalid("Missing native CE scenario name".into()))?;
@@ -1170,6 +1173,7 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
                 return invalid(format!("Compiled CE edit did not read back: {} in {}", edit.key, edit.tag.path));
             }
         }
+        crate::bsp_compile::verify_stock_surface_edit(project, inspection, &output, &compiled)?;
         for script in &inspection.scripts {if !compiled.scripts.iter().any(|s|s.name==script.name&&s.script_type==script.script_type&&s.return_type==script.return_type){return invalid("CE source rebuild lost an original script signature; reconcile the source instead of dropping it");}}
         for check in ["crc32_mismatched","is_protected","stub_count"] {
             let value=runner.run(&executables["invader-info"].0,&["-T".into(),check.into(),output.to_string_lossy().into()],&dir,"verify",90)?;

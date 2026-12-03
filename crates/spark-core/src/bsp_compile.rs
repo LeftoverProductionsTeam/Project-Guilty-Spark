@@ -1869,6 +1869,92 @@ pub(crate) fn prepare_partition_structure(
     Ok(PreparedPartitions { receipt, switches, overlap, intact_overlaps, intact_sky_offset, replacement_slots: None, retained_entrance_caps: [false; 2], structure_tags, scenery, donor_tag, donor_environment, replacement_environment: None, pickups, netgame_flags, player_starts })
 }
 
+
+pub(crate) fn prepare_stock_surface_edit(
+    project: &Project, inspection: &MapInspection, tools: &Toolchain,
+    runner: &Runner, workspace: &Path, tags: &Path,
+) -> Result<()> {
+    let Some((slot, geometry)) = bsp_assembly::stock_surface_source(project, inspection, runner.cancel)? else {
+        return Ok(());
+    };
+    let source = project.source.as_ref().ok_or_else(|| SparkError::Invalid("Stock BSP source is missing".into()))?;
+    let original = bsp_tag(&source.preserved_path, inspection, slot)?;
+    let tool = crate::conversion::native_tool(tools)
+        .ok_or_else(|| SparkError::Invalid("Select the installed H1A Map Builder for this stock BSP rebuild".into()))?;
+    let edit = find_tool(tools, "invader-edit")?;
+    namespace_materials(tags, &original, 0, &geometry, &[], tools, runner, workspace, tags, None, &[], true)?;
+    let parent = format!("levels\\spark\\bsp_edit_{}", &runner.id[..8]);
+    let name = "stock_edit";
+    let (bsp, jms, _) = compile_structure(&tool, runner, workspace, tags, &parent, name, &geometry)?;
+    let scenario = format!("{}.scenario", inspection.scenario_path);
+    let field = format!("structure_bsps[{slot}].structure_bsp");
+    let old = format!("{original}.scenario_structure_bsp");
+    let new = format!("{bsp}.scenario_structure_bsp");
+    let invoke = |fields: &[String], tag: &str| {
+        let mut args = vec!["-t".into(), tags.to_string_lossy().into_owned()];
+        args.extend_from_slice(fields);
+        args.push(tag.to_owned());
+        runner.run(&edit, &args, workspace, "stock-bsp-source", 51)
+    };
+    if !native_reference_matches(&invoke(&["-G".into(), field.clone()], &scenario)?, &old) {
+        return invalid("The editable scenario does not contain the original BSP in the edited slot");
+    }
+    invoke(&["-S".into(), field.clone(), new.clone()], &scenario)?;
+    if !native_reference_matches(&invoke(&["-G".into(), field], &scenario)?, &new) {
+        return invalid("The native scenario did not retain the replacement BSP");
+    }
+    let restored = restore_collision_flags(&geometry, &edit, runner, workspace, tags, &bsp)?;
+    crate::bsp_audio::stage_replacement_environment(
+        |args| invoke(&args, &old), |args| invoke(&args, &new),
+    )?;
+    with_native_bake_scenario(&inspection.scenario_path, &edit, runner, workspace, tags, [&*bsp],
+        |scenario| bake_structure_lightmaps(project, &tool, runner, workspace, scenario, name, false))?;
+    project::atomic_write(&workspace.join("stock-bsp-rebuild.json"), &serde_json::to_vec_pretty(&serde_json::json!({
+        "sourceSha256": inspection.sha256, "slot": slot, "original": original, "replacement": bsp,
+        "sourceGeometrySha256": maps::hash_file(&jms)?, "restoredCollisionSurfaces": restored, "report": geometry.report
+    }))?, false)?;
+    Ok(())
+}
+
+pub(crate) fn verify_stock_surface_edit(
+    project: &Project, inspection: &MapInspection, output: &Path, compiled: &MapInspection,
+) -> Result<()> {
+    let Some(draft) = project.bsp_surface_draft.as_ref().filter(|draft| !draft.is_empty()) else {
+        return Ok(());
+    };
+    let slot = draft.slot().ok_or_else(|| SparkError::Invalid("BSP draft is empty".into()))?;
+    let part = compiled.mesh.parts.get(slot).filter(|part| part.index_count > 0)
+        .ok_or_else(|| SparkError::Invalid("Rebuilt BSP has no compiled collision".into()))?;
+    if compiled.mesh.parts.len() != inspection.mesh.parts.len() {
+        return invalid("Stock BSP rebuild changed the scenario's BSP count");
+    }
+    let source = project.source.as_ref().ok_or_else(|| SparkError::Invalid("Stock BSP source is missing".into()))?;
+    let from = maps::scenario_bsp_tag_paths(&source.preserved_path, inspection)?;
+    let to = maps::scenario_bsp_tag_paths(output, compiled)?;
+    if from.len() != to.len() || from.iter().zip(&to).enumerate().any(|(index, (a, b))|
+        if index == slot { a == b || !b.ends_with("\\stock_edit") && !b.ends_with("/stock_edit") }
+        else { a != b })
+    {
+        return invalid("Native compilation did not preserve untouched BSP slots");
+    }
+    let positions = &compiled.mesh.positions;
+    let indices = &compiled.mesh.indices[part.index_start..part.index_start + part.index_count];
+    let render = maps::render_bsp_source(output, compiled, slot)?;
+    let peaks = draft.vertices.iter().map(|edit| (edit.original, edit.delta))
+        .chain(draft.extrusions.iter().flat_map(|face| face.original.map(|point| (point, face.delta))));
+    for (point, delta) in peaks {
+        let expected = std::array::from_fn::<_, 3, _>(|i| point[i] + delta[i]);
+        if !indices.iter().any(|&id| (0..3).all(|i| (f64::from(positions[id as usize * 3 + i]) - expected[i]).abs() < 0.002)) {
+            return invalid("A moved surface point was missing from the rebuilt native collision");
+        }
+        if !render.positions.chunks_exact(3).any(|position| (0..3).all(|i| (f64::from(position[i]) - expected[i]).abs() < 0.002)) {
+            return invalid("A moved surface point was missing from the rebuilt render geometry");
+        }
+    }
+    crate::native_lighting::verify_bsp_lightmaps(output, compiled, slot)?;
+    verify_compiled_base(project, inspection, compiled)
+}
+
 pub fn prepare_native(
     project: &Project,
     inspection: &MapInspection,

@@ -36,7 +36,7 @@ import {isChromaSubject} from '../chromaKey';
 import TransformControls from './HaloTransformControls';
 import { materialBitmapRole } from './MaterialBitmapSwap';
 import {BspRouteGizmo} from './BspSourceHandles';
-import {applyBspVertexEdits,bspVertexPoint,groupBspSelection,moveBspVertices,pickedBspVertices,selectBspSurface} from '../bspSurfaceEdit';
+import {applyBspVertexEdits,extrudeBspFace,bspVertexPoint,groupBspSelection,moveBspVertices,pickedBspVertices,selectBspSurface} from '../bspSurfaceEdit';
 import useEndToFloor from '../useEndToFloor';
 import type {DropBody} from '../useEndToFloor';
 import {draggedAsset} from '../assetDragRegistry';
@@ -1662,16 +1662,18 @@ export default function World({
     [inspection, viewMode, bsp, assemblyDonor.preview?.replacementSlot],
   );
   const bspDraft = project.bspSurfaceDraft;
+  const [extrusionDepth, setExtrusionDepth] = useState(0.35);
+  const hasBspEdits = !!(bspDraft?.vertices.length || bspDraft?.extrusions?.length);
   const previewMesh = useMemo(() => {
     if (!sourceMesh || viewMode === 'collision' || !bspDraft || bspDraft.sourceSha256 !== inspection?.sha256) return sourceMesh;
-    try { return applyBspVertexEdits(sourceMesh,bspDraft.vertices); }
+    try { return (bspDraft.extrusions ?? []).reduce(extrudeBspFace,applyBspVertexEdits(sourceMesh,bspDraft.vertices)); }
     catch { return sourceMesh; }
   }, [sourceMesh,bspDraft,inspection?.sha256,viewMode]);
   const surfacePicks = nativeSurfacePicks(surfaceSelection).filter(pick => pickTarget ||
     (pick.sourceHash === inspection?.sha256 && (bsp < 0 || pick.bspIndex === bsp)));
   const surfacePick = surfacePicks.at(-1);
   const canMoveBspSurface = !cinematic && !pickTarget && !assemblyDonor.preview && viewMode !== 'collision' &&
-    !!sourceMesh && !!inspection?.renderMesh && project.source?.sha256 === inspection.sha256 && surfacePicks.length > 0;
+    !!sourceMesh && !!inspection?.renderMesh && project.source?.sha256 === inspection.sha256 && surfacePicks.length > 0 && surfacePicks.every(pick => pick.vertexIds?.every(id => id < sourceMesh.positions.length / 3));
   const groups = canMoveBspSurface && sourceMesh ? groupBspSelection(surfacePicks,surfaceMode,sourceMesh) : [];
   const bspMovePoints = previewMesh ? groups.flatMap(group => group.ids.map(id=>bspVertexPoint(previewMesh,id))) : [];
   const surfaceMoveKey = JSON.stringify([surfaceMode,groups]);
@@ -1680,9 +1682,30 @@ export default function World({
     const mesh = inspection.renderMesh;
     try {
       const vertices=groups.reduce((edits, group) => moveBspVertices(edits,mesh,group.bspIndex,group.ids,delta),bspDraft?.vertices ?? []);
+      const moved = new Set(vertices.map(point => point.original.join(',')));
+      if (bspDraft?.extrusions?.some(face => face.original.some(point => moved.has(point.join(','))))) throw Error('These points anchor a face extrusion. Undo that extrusion before moving its edges.');
       applyBspVertexEdits(mesh,vertices);
-      edit({...project,bspSurfaceDraft:vertices.length ? {sourceSha256:inspection.sha256,vertices} : null},
+      const extrusions = bspDraft?.extrusions;
+      edit({...project,bspSurfaceDraft:vertices.length || extrusions?.length ? {sourceSha256:inspection.sha256,vertices,extrusions} : null},
         surfacePicks.length === 1 ? 'Move BSP '+surfaceMode : 'Move BSP selection');
+    } catch (reason) { notify(String(reason)); }
+  }
+  function extrudeSelectedFace() {
+    if (!canMoveBspSurface || surfaceMode !== 'face' || surfacePicks.length !== 1 || !surfacePick?.vertexIds || !inspection?.renderMesh) return;
+    try {
+      const original = surfacePick.vertexIds.map(id => bspVertexPoint(inspection.renderMesh!, id)) as [Vec3, Vec3, Vec3];
+      const [a,b,c] = original;
+      const u = b.map((v,i) => v-a[i]), v = c.map((n,i) => n-a[i]);
+      const n = [u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+      const length = Math.hypot(...n);
+      if (!Number.isFinite(extrusionDepth) || Math.abs(extrusionDepth) < 0.01 || Math.abs(extrusionDepth) > 10 || length < 1e-8) throw Error('Use a depth between 0.01 and 10 world units in either direction.');
+      if (bspDraft?.vertices.some(edit => original.some(point => point.join(',') === edit.original.join(',')))) throw Error('Undo the selected face’s vertex moves before extruding it.');
+      const delta = n.map(axis => axis / length * extrusionDepth) as Vec3;
+      const face = { bspIndex: surfacePick.bspIndex, original, delta };
+      if ((bspDraft?.extrusions?.length ?? 0) >= 16) throw Error('This draft already has 16 extrusions.');
+      if (!previewMesh || extrudeBspFace(previewMesh, face) === previewMesh) throw Error('Choose an unchanged stock face for extrusion.');
+      edit({...project,bspSurfaceDraft:{sourceSha256:inspection.sha256,vertices:bspDraft?.vertices ?? [],extrusions:[...(bspDraft?.extrusions ?? []),face]}}, 'Extrude stock BSP face');
+      setSurfaceSelection(null);
     } catch (reason) { notify(String(reason)); }
   }
   const materials = useMemo(() => shaderLegend(previewMesh), [previewMesh]);
@@ -2288,7 +2311,12 @@ export default function World({
                 </button>)}
             </div>}
             <button onClick={()=>openObjectTag(surfacePick.shaderTagId)}>Surface shader</button>
-            {!!bspDraft?.vertices.length && <button type="button" title="Export the edited render geometry as OBJ" onClick={()=>exportInspectedMesh(previewMesh,`${inspection.header.name}_bsp_draft`)}>Export geometry</button>}
+            {canMoveBspSurface && surfaceMode === 'face' && surfacePicks.length === 1 && <>
+              <NumberField label="Extrusion depth" value={extrusionDepth} onCommit={setExtrusionDepth} min={-10} max={10} step={0.05} />
+              <button type="button" onClick={extrudeSelectedFace}>Extrude face</button>
+            </>}
+            {hasBspEdits && onBakeBuild && <button type="button" title="Build the edited geometry, collision and lighting through the selected Custom Edition target." onClick={()=>void onBakeBuild()}>Rebuild edited BSP</button>}
+            {hasBspEdits && <button type="button" title="Export the edited render geometry as OBJ" onClick={()=>exportInspectedMesh(previewMesh,`${inspection.header.name}_bsp_draft`)}>Export geometry</button>}
             <button onClick={()=>{writeMapSession(project.id,'bsp.open',true);revealPanel('construction');}}>Connect / tunnel</button>
             <button onClick={()=>setSurfaceSelection(null)}>{surfacePicks.length > 1 ? 'Deselect all' : 'Deselect surface'}</button>
           </div>}
