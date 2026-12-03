@@ -59,11 +59,19 @@ struct Identity {
 }
 #[derive(Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PendingReviewBase {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    logic: Option<core::native_logic::Document>,
+}
+#[derive(Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Pending {
     session_id: String,
     operation_id: String,
     revision: u64,
     document: quickforge::QuickForgeDocument,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    review_base: Option<PendingReviewBase>,
 }
 fn preserve_pending(old: Option<&Pending>, next: &Pending) -> Reply<()> {
     if old.is_some_and(|old| old != next) {
@@ -87,12 +95,16 @@ pub(super) fn save_pending(
     state: &AppState,
     owner: &str,
     project: &str,
-    value: Pending,
-) -> Reply<()> {
+    mut value: Pending,
+) -> Reply<Pending> {
     check_document_owner(state, project, owner)?;
     uuid::Uuid::parse_str(&value.session_id).map_err(error)?;
     uuid::Uuid::parse_str(&value.operation_id).map_err(error)?;
     quickforge::validate_portable_document(&value.document).map_err(error)?;
+    const MAX_PENDING_BYTES: usize = 2 * 1024 * 1024;
+    if value.review_base.is_some() && serde_json::to_vec(&value).map_err(error)?.len() > MAX_PENDING_BYTES {
+        value.review_base = None;
+    }
     let library = lock(&state.library)?;
     let retained: Option<Pending> = library
         .setting(&format!("studio-pending-{project}"))
@@ -102,7 +114,7 @@ pub(super) fn save_pending(
     if p.quick_forge
         .as_ref()
         .is_none_or(|d| d.runtime_id != value.document.runtime_id)
-        || serde_json::to_vec(&value).map_err(error)?.len() > 2 * 1024 * 1024
+        || serde_json::to_vec(&value).map_err(error)?.len() > MAX_PENDING_BYTES
     {
         return Err(
             "The pending shared edit does not match this source/runtime or exceeds its bound"
@@ -110,8 +122,9 @@ pub(super) fn save_pending(
         );
     }
     library
-        .set_setting(&format!("studio-pending-{project}"), &Some(value))
-        .map_err(error)
+        .set_setting(&format!("studio-pending-{project}"), &Some(&value))
+        .map_err(error)?;
+    Ok(value)
 }
 pub(super) fn clear_pending(
     state: &AppState,
@@ -892,6 +905,7 @@ mod tests {
             operation_id: uuid::Uuid::new_v4().to_string(),
             revision: 7,
             document: quickforge::create_arena("Pending", "emptyArena").unwrap(),
+            review_base: None,
         };
         assert!(preserve_pending(None, &pending).is_ok());
         assert!(preserve_pending(Some(&pending), &pending.clone()).is_ok());
@@ -906,6 +920,26 @@ mod tests {
         assert!(preserve_pending(Some(&pending), &altered).is_err());
         assert_eq!(pending.revision, 7);
     }
+    #[test]
+    fn pending_review_can_distinguish_missing_and_empty_logic_baselines() {
+        let mut pending = Pending {
+            session_id: uuid::Uuid::new_v4().to_string(),
+            operation_id: uuid::Uuid::new_v4().to_string(),
+            revision: 0,
+            document: quickforge::create_arena("Review", "emptyArena").unwrap(),
+            review_base: None,
+        };
+        let legacy = serde_json::to_value(&pending).unwrap();
+        assert!(legacy.get("reviewBase").is_none());
+        assert!(serde_json::from_value::<Pending>(legacy).unwrap().review_base.is_none());
+        pending.review_base = Some(PendingReviewBase { logic: None });
+        let bytes = serde_json::to_value(&pending).unwrap();
+        assert_eq!(bytes["reviewBase"], serde_json::json!({}));
+        let reopened: Pending = serde_json::from_value(bytes).unwrap();
+        assert!(pending == reopened);
+        assert_eq!(pending.operation_id, reopened.operation_id);
+    }
+
     #[test]
     fn guest_credentials_are_scoped_to_durable_tls_session_and_never_plaintext() {
         let project = uuid::Uuid::new_v4().to_string();

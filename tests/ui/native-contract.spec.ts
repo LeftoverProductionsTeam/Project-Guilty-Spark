@@ -580,13 +580,13 @@ async function mockDesktop(page: Page, preferredHalo: 'mccSteam' | null = 'mccSt
         if(command==='live_mcc_camera_toggle'){const enabled=!mock.camera.enabled;mock.camera={...mock.camera,enabled,active:enabled,config:enabled?(args.config??mock.camera.config):mock.camera.config,observed:{...mock.camera.observed,weaponThirdPerson:enabled}};return structuredClone(mock.camera);}
         if(command==='live_mcc_camera_shortcut'){mock.camera={...mock.camera,shortcut:args.shortcut};return structuredClone(mock.camera);}
         if(command==='live_mcc_camera_configure'){mock.camera={...mock.camera,enabled:args.enabled,active:args.enabled,config:args.config,observed:{...mock.camera.observed,weaponThirdPerson:args.enabled}};return structuredClone(mock.camera);}
-        if(command==='forge_session_status')return structuredClone(mock.session);
-        if(command==='forge_studio_pending')return null;
+        if(command==='forge_session_status')return structuredClone(mock.session ?? JSON.parse(localStorage.getItem('spark-test-restored-session') ?? 'null'));
+        if(command==='forge_studio_pending')return JSON.parse(localStorage.getItem('spark-test-restored-edit') ?? 'null');
         if(command==='forge_session_host'){
           const view={sessionId:'11111111-1111-4111-8111-111111111111',revision:0,document:args.document,peers:1,lastAuthor:'host',detail:'Synthetic source session'};
           mock.session={projectId:args.projectId,projectTitle:projects[args.projectId].project.title,sessionId:view.sessionId,role:'host',transport:args.transport,endpoint:'127.0.0.1:32145',key:'a'.repeat(32),view,lan:args.lan};return structuredClone(mock.session);
         }
-        if(command==='forge_session_poll'||command==='forge_session_resume')return structuredClone(mock.session.view);
+        if(command==='forge_session_poll'||command==='forge_session_resume')return structuredClone((mock.session ?? JSON.parse(localStorage.getItem('spark-test-restored-session') ?? 'null')).view);
         if(command==='forge_session_leave'){mock.session=null;return null;}
         if(command==='steam_module_status'||command==='choose_steam_module')return {configured:false,appId:480,testMode:true,cancelled:command==='choose_steam_module',detail:'Choose the optional module to enable Steam test transport.'};
         if(command==='runtime_hosting_plan')return {mapTitle:args.projectId?projects[args.projectId].project.title:null,scenarioType:1,cacheVersion:7,plan:{title:'Synthetic MCC Custom Games guide',status:'documented',testStatus:'notRun',automatic:false,steps:['Use Halo CE Custom Games for this multiplayer map.'],limitations:['Two physical game clients were not tested.'],sources:[]}};
@@ -2477,7 +2477,7 @@ test('SparkLink shows three logic revisions and keeps the rejected draft when re
   await page.evaluate(()=>{
     const w=window as any, invoke=w.__TAURI_INTERNALS__.invoke;
     w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
-      if(command==='forge_studio_save_pending'){w.__retainedLogic=structuredClone(args.pending);return;}
+      if(command==='forge_studio_save_pending'){w.__retainedLogic=structuredClone(args.pending);return structuredClone(w.__retainedLogic);}
       if(command==='forge_session_update'){
         const view=w.__sparkMock.session.view;
         view.revision=1;
@@ -2502,11 +2502,24 @@ test('SparkLink shows three logic revisions and keeps the rejected draft when re
   await expect(conflict).toContainText('Base r0: [3,');
   await expect(conflict).toContainText('Shared r1: [7,');
   await expect(conflict).toContainText('Mine: [5,');
+  await page.evaluate(()=>{
+    const w=window as any;
+    localStorage.setItem('spark-test-restored-session',JSON.stringify(w.__sparkMock.session));
+    localStorage.setItem('spark-test-restored-edit',JSON.stringify(w.__retainedLogic));
+  });
+  await page.reload();await chooseTool(page,'Map library');
+  await page.locator('.map-card[data-project-id="a"]').click();
+  await chooseTool(page,'Level editor');await openDrawer(page,'SparkLink');
+  if(await sharing.getAttribute('open')===null)await sharing.locator(':scope > summary').click();
+  await expect(conflict).toContainText('Both edited this field');
+  await expect(conflict).toContainText('Base r0: [3,');
+  await expect(conflict).toContainText('Shared r1: [7,');
+  await expect(conflict).toContainText('Mine: [5,');
   await (await pagedControl(page,'button','Use shared version and resume')).click();
   await expect(session).toContainText('Using the authoritative source');
-  expect(await page.evaluate(()=>(window as any).__retainedLogic.document.logic.triggers[0].dimensions[0])).toBe(5);
-  await openDrawer(page,'Inspector');
-  await revealPagedControl(width);await expect(width).toHaveValue('7');
+  await page.keyboard.press('Control+s');
+  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge.logic.triggers[0].dimensions[0])).toBe(7);
+  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('spark-test-restored-edit')!).document.logic.triggers[0].dimensions[0])).toBe(5);
 });
 
 test('SparkLink exports an acknowledged peer move for its exact Forge base', async ({page}) => {

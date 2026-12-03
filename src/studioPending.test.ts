@@ -1,6 +1,7 @@
 import { it, expect } from 'vitest';
 import { retainedStudioProposal, studioJoinDraft } from './studioPending';
 import { mergeForge } from './forgeSession';
+import { studioDifferences, type PendingStudioEdit } from './studioClient';
 import type { QuickForgeDocument } from './forge';
 const base: QuickForgeDocument = {
   schemaVersion: 1,
@@ -83,4 +84,22 @@ it('another session parks the retained operation while joining its own source', 
   expect(resumed.document).toBe(shared);
   expect(resumed.parked).toBe(true);
   expect(pending.document.name).toBe('Earlier draft');
+});
+
+it('preserves the acknowledged logic baseline outside the unchanged native proposal', () => {
+  const original: QuickForgeDocument = {...base,logic:{schemaVersion:1,triggers:[],devices:[],rules:[
+    {id:'timer',name:'Start',enabled:true,once:false,event:{kind:'timer',seconds:3},actions:[]},
+  ]}};
+  const mine = structuredClone(original), shared = structuredClone(original);
+  mine.logic!.rules[0].event = {kind:'timer',seconds:5};
+  shared.logic!.rules[0].event = {kind:'timer',seconds:7};
+  const packet = retainedStudioProposal('same',0,mine,null,()=> 'new',original);
+  const reopened: PendingStudioEdit = JSON.parse(JSON.stringify(packet));
+  expect(reopened.document).toEqual(mine);
+  expect(studioDifferences(reopened.document,shared,reopened.reviewBase)[0]).toMatchObject({
+    target:'Logic rules/timer/event',base:'{"kind":"timer","seconds":3}',overlapping:true,
+  });
+  expect(retainedStudioProposal('same',1,shared,reopened,()=> 'replacement',shared)).toBe(reopened);
+  expect(retainedStudioProposal('same',0,mine,null,()=> 'new',base).reviewBase).toEqual({logic:undefined});
+  expect(retainedStudioProposal('same',0,mine,null,()=> 'new',mine)).not.toHaveProperty('reviewBase');
 });

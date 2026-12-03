@@ -4016,7 +4016,7 @@ async fn forge_studio_recover(app:tauri::AppHandle,window:tauri::WebviewWindow,p
 #[tauri::command]
 async fn forge_studio_pending(app:tauri::AppHandle,window:tauri::WebviewWindow,project_id:String)->Reply<Option<shared_editing::Pending>>{let owner=window.label().to_string();tauri::async_runtime::spawn_blocking(move||shared_editing::pending(&app.state::<AppState>(),&owner,&project_id)).await.map_err(error)?}
 #[tauri::command]
-async fn forge_studio_save_pending(app:tauri::AppHandle,window:tauri::WebviewWindow,project_id:String,pending:shared_editing::Pending)->Reply<()>{let owner=window.label().to_string();tauri::async_runtime::spawn_blocking(move||shared_editing::save_pending(&app.state::<AppState>(),&owner,&project_id,pending)).await.map_err(error)?}
+async fn forge_studio_save_pending(app:tauri::AppHandle,window:tauri::WebviewWindow,project_id:String,pending:shared_editing::Pending)->Reply<shared_editing::Pending>{let owner=window.label().to_string();tauri::async_runtime::spawn_blocking(move||shared_editing::save_pending(&app.state::<AppState>(),&owner,&project_id,pending)).await.map_err(error)?}
 #[tauri::command]
 async fn forge_studio_clear_pending(app:tauri::AppHandle,window:tauri::WebviewWindow,project_id:String,operation_id:String)->Reply<()>{let owner=window.label().to_string();tauri::async_runtime::spawn_blocking(move||shared_editing::clear_pending(&app.state::<AppState>(),&owner,&project_id,&operation_id)).await.map_err(error)?}
 #[tauri::command]

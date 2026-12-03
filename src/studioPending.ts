@@ -28,6 +28,7 @@ export function retainedStudioProposal(
   document: QuickForgeDocument,
   pending: PendingStudioEdit | null,
   newId: () => string,
+  base?: Pick<QuickForgeDocument, 'logic'>,
 ): PendingStudioEdit {
   if (pending) {
     if (pending.sessionId !== sessionId)
@@ -36,5 +37,7 @@ export function retainedStudioProposal(
       );
     return pending;
   }
-  return { sessionId, operationId: newId(), revision, document };
+  const packet = { sessionId, operationId: newId(), revision, document };
+  if (!base || sameJson(base.logic, document.logic)) return packet;
+  return {...packet, reviewBase: {logic: structuredClone(base.logic)}};
 }

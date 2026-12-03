@@ -301,11 +301,10 @@ export default function ForgeCollaboration({
       if (changed || (pending.current && !pendingParked.current)) {
         if (before.role === 'viewer')
           throw Error('This is a viewer session. The local draft is retained; shared content is unchanged.');
-        const packet = retainedStudioProposal(id, before.revision, sent, pending.current, () =>
-          crypto.randomUUID(),
-        );
+        let packet = retainedStudioProposal(id, before.revision, sent, pending.current,
+          () => crypto.randomUUID(), before.document);
         if (!pending.current) {
-          await call('forge_studio_save_pending', { projectId, pending: packet });
+          packet = await call<Pending>('forge_studio_save_pending', { projectId, pending: packet });
           pending.current = packet;
           setRetained(packet);
         }
@@ -570,11 +569,13 @@ export default function ForgeCollaboration({
     }
   }
   const people = view?.participants ?? [];
+  const conflictView = remoteConflict?.sessionId === session?.sessionId ? remoteConflict : null;
+  const proposal = retained?.sessionId === conflictView?.sessionId ? retained : null;
   const acknowledged = shared.current;
-  const reviewBase = retained && acknowledged?.sessionId === retained.sessionId
-    && acknowledged.revision === retained.revision ? acknowledged : null;
-  const differences = remoteConflict
-    ? studioDifferences(latest.current.doc, remoteConflict.document, reviewBase?.document) : [];
+  const reviewBase = proposal && acknowledged?.sessionId === proposal.sessionId && acknowledged.revision === proposal.revision
+    ? acknowledged.document : proposal?.reviewBase;
+  const differences = conflictView
+    ? studioDifferences(proposal?.document ?? doc, conflictView.document, reviewBase) : [];
   if (hidden) return null;
   const sharedPlacements = view?.document.placements ?? [];
   const sharedPhysics = sharedPlacements.some(placement => placement.hmvPhysics === 'fixed' || placement.hmvPhysics === 'phased');
@@ -1113,8 +1114,8 @@ export default function ForgeCollaboration({
                     <div key={row.target}>
                       <code>{row.target}</code>
                       {row.overlapping && <strong>Both edited this field</strong>}
-                      {row.base !== undefined && <span>Base r{reviewBase?.revision}: {row.base}</span>}
-                      <span>Shared r{remoteConflict?.revision}: {row.shared}</span>
+                      {row.base !== undefined && <span>Base r{proposal?.revision}: {row.base}</span>}
+                      <span>Shared r{conflictView?.revision}: {row.shared}</span>
                       <span>Mine: {row.mine}</span>
                     </div>
                   ))}

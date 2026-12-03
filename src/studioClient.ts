@@ -44,6 +44,7 @@ export interface PendingStudioEdit {
   operationId: string;
   revision: number;
   document: QuickForgeDocument;
+  reviewBase?: Pick<QuickForgeDocument, 'logic'>;
 }
 export interface StudioInfo {
   projectId: string;
@@ -81,7 +82,7 @@ function brief(value: unknown): string {
   return text.length > 120 ? text.slice(0, 117) + '…' : text;
 }
 
-function logicDifferences(local: QuickForgeDocument, shared: QuickForgeDocument, base?: QuickForgeDocument): StudioDifference[] {
+function logicDifferences(local: QuickForgeDocument, shared: QuickForgeDocument, base?: Pick<QuickForgeDocument, 'logic'>): StudioDifference[] {
   const overlapping: StudioDifference[] = [];
   const other: StudioDifference[] = [];
   function compare(target: string, mine: unknown, theirs: unknown, original: unknown, display = brief) {
@@ -125,7 +126,7 @@ function logicDifferences(local: QuickForgeDocument, shared: QuickForgeDocument,
 export function studioDifferences(
   local: QuickForgeDocument,
   shared: QuickForgeDocument,
-  base?: QuickForgeDocument,
+  base?: Pick<QuickForgeDocument, 'logic'>,
 ): StudioDifference[] {
   const rows = logicDifferences(local, shared, base);
   if (rows.length >= 12) return rows;
