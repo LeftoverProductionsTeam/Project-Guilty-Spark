@@ -138,6 +138,8 @@ pub struct View {
     pub participants: Vec<Presence>,
     #[serde(default)]
     pub selection_presence: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_build_revision: Option<u64>,
     pub history: Vec<Activity>,
     pub can_undo: bool,
     pub can_redo: bool,
@@ -157,6 +159,8 @@ struct Heartbeat {
     last_author: String,
     role: String,
     participants: Vec<Presence>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    active_build_revision: Option<u64>,
     history: Vec<Activity>,
     can_undo: bool,
     can_redo: bool,
@@ -221,6 +225,7 @@ struct Room {
     leases: BTreeMap<String, (String, Instant)>,
     previews: BTreeMap<String, (crate::studio_workshop::BrushTransform, Instant)>,
     selections: BTreeMap<String, (Vec<String>, Instant)>,
+    active_build_revision: Option<u64>,
 }
 const MAX_SELECTED_OBJECTS: usize = 8;
 fn selectable_object(document: &QuickForgeDocument, id: &str) -> bool {
@@ -385,7 +390,7 @@ impl Room {
                 remaining_ms: until.saturating_duration_since(Instant::now()).as_millis(),
             })
             .collect();
-        View{session_id:self.journal.session_id.clone(),revision:self.journal.revision,document:self.journal.document.clone(),peers:participants.iter().filter(|p|p.online).count(),last_author:self.journal.transactions.back().map_or("host",|t|t.author.as_str()).into(),detail:"Shared source, including bounded Workshop brush edits. Native/game-side replication has separate acceptance gates.".into(),game:self.game.clone(),author_id:author.into(),role:role.into(),encrypted:self.encrypted,durable:self.storage.is_some(),leases:self.leases.iter().filter(|(_,(_,until))|*until>Instant::now()).map(|(target,(author,until))|LeaseView{target:target.clone(),author:author.clone(),remaining_ms:until.saturating_duration_since(Instant::now()).as_millis()}).collect(),workshop_previews,acknowledged_operations:self.journal.acknowledged_operations(),operation_limit:self.journal.operation_limit(),participants,selection_presence:true,history:self.journal.transactions.iter().rev().take(12).map(|t|Activity{id:t.id.clone(),author:t.author.clone(),kind:format!("{:?}",t.kind).to_ascii_lowercase(),revision:t.revision,accepted_at:t.accepted_at.clone()}).collect(),can_undo:role!="viewer"&&self.journal.can_undo(author),can_redo:role!="viewer"&&self.journal.can_redo(author),acknowledged_operation_id:ack}
+        View{session_id:self.journal.session_id.clone(),revision:self.journal.revision,document:self.journal.document.clone(),peers:participants.iter().filter(|p|p.online).count(),last_author:self.journal.transactions.back().map_or("host",|t|t.author.as_str()).into(),detail:"Shared source, including bounded Workshop brush edits. Native/game-side replication has separate acceptance gates.".into(),game:self.game.clone(),author_id:author.into(),role:role.into(),encrypted:self.encrypted,durable:self.storage.is_some(),leases:self.leases.iter().filter(|(_,(_,until))|*until>Instant::now()).map(|(target,(author,until))|LeaseView{target:target.clone(),author:author.clone(),remaining_ms:until.saturating_duration_since(Instant::now()).as_millis()}).collect(),workshop_previews,acknowledged_operations:self.journal.acknowledged_operations(),operation_limit:self.journal.operation_limit(),participants,selection_presence:true,active_build_revision:self.active_build_revision,history:self.journal.transactions.iter().rev().take(12).map(|t|Activity{id:t.id.clone(),author:t.author.clone(),kind:format!("{:?}",t.kind).to_ascii_lowercase(),revision:t.revision,accepted_at:t.accepted_at.clone()}).collect(),can_undo:role!="viewer"&&self.journal.can_undo(author),can_redo:role!="viewer"&&self.journal.can_redo(author),acknowledged_operation_id:ack}
     }
     fn heartbeat(view: View) -> Heartbeat {
         Heartbeat {
@@ -395,6 +400,7 @@ impl Room {
             last_author: view.last_author,
             role: view.role,
             participants: view.participants,
+            active_build_revision: view.active_build_revision,
             history: view.history,
             can_undo: view.can_undo,
             can_redo: view.can_redo,
@@ -560,7 +566,31 @@ pub struct Host {
     pub certificate: Option<String>,
     in_flight: AtomicUsize,
 }
+/// Host-local status for one admitted build of immutable source. The
+/// guard clears the participant status on every exit from the native job.
+pub struct BuildActivity {
+    host: Arc<Host>,
+}
+impl Drop for BuildActivity {
+    fn drop(&mut self) {
+        if let Ok(mut room) = self.host.room.lock() {
+            room.active_build_revision = None;
+        }
+    }
+}
 impl Host {
+    pub fn begin_build(self: &Arc<Self>, revision: u64) -> Result<BuildActivity> {
+        self.open()?;
+        let mut room = locked(&self.room)?;
+        if room.sealed || room.journal.revision != revision {
+            return invalid("The shared source advanced before the build began. Save the latest shared revision and try again.");
+        }
+        if room.active_build_revision.is_some() {
+            return invalid("A SparkLink build is already active in this session");
+        }
+        room.active_build_revision = Some(revision);
+        Ok(BuildActivity { host: self.clone() })
+    }
     pub fn start(document: QuickForgeDocument, lan: bool) -> Result<Arc<Self>> {
         Self::start_with_game(document, lan, None)
     }
@@ -699,6 +729,7 @@ impl Host {
                 leases: BTreeMap::new(),
                 previews: BTreeMap::new(),
                 selections: BTreeMap::new(),
+                active_build_revision: None,
             }),
         });
         locked(&host.room)?.encrypted = host.tls.is_some();
@@ -978,6 +1009,7 @@ impl Guest {
             view.last_author = update.last_author;
             view.role = update.role;
             view.participants = update.participants;
+            view.active_build_revision = update.active_build_revision;
             view.history = update.history;
             view.can_undo = update.can_undo;
             view.can_redo = update.can_redo;
@@ -989,6 +1021,7 @@ impl Guest {
             view
         };
         if view.workshop_previews.len() > MAX_PARTICIPANTS
+            || view.active_build_revision.is_some_and(|revision| revision > view.revision)
             || view.operation_limit != 4096
             || view.acknowledged_operations > view.operation_limit
         {
@@ -1189,6 +1222,36 @@ mod studio_tests {
         assert!(!view.can_undo);assert!(new_dir.join("head.json").exists());
         Peer::Guest(joined_new).leave();next.close();host.close();
     }
+    #[test]
+    fn host_build_activity_keeps_the_frozen_revision_visible_as_source_advances() {
+        let doc = crate::bsp_workshop::example().unwrap();
+        let host = Host::start(doc.clone(), false).unwrap();
+        let (guest, _) = Guest::join_studio(&host.endpoint.to_string(), &host.key(),
+            host.certificate.as_deref(), "Editor", None, Duration::from_secs(3)).unwrap();
+        let guest = Peer::Guest(guest);
+        let owner = Peer::Host(host.clone());
+
+        let build = host.begin_build(0).unwrap();
+        assert_eq!(guest.poll().unwrap().active_build_revision, Some(0));
+        assert!(host.begin_build(0).is_err());
+        let mut draft = doc.clone();
+        draft.name = "Edited during build".into();
+        let accepted = guest.propose(0, draft.clone()).unwrap();
+        assert_eq!(accepted.revision, 1);
+        assert_eq!(accepted.active_build_revision, Some(0));
+        assert_eq!(owner.poll().unwrap().document, draft);
+        drop(build);
+        let idle = guest.poll().unwrap();
+        assert_eq!(idle.revision, 1);
+        assert_eq!(idle.active_build_revision, None);
+        assert!(host.begin_build(0).is_err());
+        let next = host.begin_build(1).unwrap();
+        assert_eq!(guest.poll().unwrap().active_build_revision, Some(1));
+        drop(next);
+        guest.leave();
+        host.close();
+    }
+
     #[test]
     fn object_selections_use_heartbeats_without_writing_shared_source() {
         let directory = tempfile::tempdir().unwrap();

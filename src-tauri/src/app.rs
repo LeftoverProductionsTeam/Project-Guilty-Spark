@@ -1193,11 +1193,14 @@ fn quickforge_build(app:tauri::AppHandle,project_id:String)->Reply<String> {
     let tools=forge_build::tools_for_target(&project,forge_tools(&state)?).map_err(error)?;verify_compiler_location(&state,&tools)?;
     let blockers=forge_provenance_blockers(&state,&project);
     let job_id=uuid::Uuid::new_v4().to_string();let cancel=Arc::new(AtomicBool::new(false));
-    let mut jobs=lock(&state.jobs)?;if !jobs.is_empty(){return Err("Another build is already running".into());}jobs.insert(job_id.clone(),cancel.clone());drop(jobs);
+    let mut jobs=lock(&state.jobs)?;if !jobs.is_empty(){return Err("Another build is already running".into());}
+    let build_activity = shared_binding.as_ref().map(|binding|shared_editing::begin_build(&state,binding)).transpose()?;
+    jobs.insert(job_id.clone(),cancel.clone());drop(jobs);
     let jobs_root=state.root.join("jobs");let returned=job_id.clone();
     tauri::async_runtime::spawn_blocking(move||{
         let state=app.state::<AppState>();
         let result=(||{let mut tools=tools;let prepared=studio_native_source::prepare_build(&state,&project,&mut tools,cancel.clone())?;forge_build::run_prepared_job(&project,&tools,&jobs_root,&job_id,false,blockers,cancel,prepared.as_ref(),|e|event(&app,e)).map_err(error)})().and_then(|receipt|{if let Some(binding)=&shared_binding{project::atomic_write(&jobs_root.join(&job_id).join("studio-binding.json"),&serde_json::to_vec_pretty(binding).map_err(error)?,false).map_err(error)?;}save_forge_receipt(&state,&receipt)});
+        drop(build_activity);
         if let Err(message)=result {event(&app,JobEvent{job_id:job_id.clone(),project_id:project_id.clone(),phase:"failed".into(),severity:"error".into(),message,progress:100,timestamp:chrono::Utc::now().to_rfc3339()});}
         if let Ok(mut jobs)=state.jobs.lock(){jobs.remove(&job_id);}
         let _=app.emit("spark:library-changed",());

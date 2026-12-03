@@ -2458,9 +2458,22 @@ test('shared source stays synchronized across tools with one game connection dra
   await expect(page.getByText('Live Halo adapter · MCC',{exact:true})).toBeVisible();
   await chooseTool(page,"Tag editor");
   expect(await page.evaluate(()=>(window as any).__sparkMock.calls.filter((call:any)=>call.command==='forge_session_leave').length)).toBe(0);
-  await page.evaluate(()=>{(window as any).__sparkMock.session.view.document.name='Another editor changed the name';});
+  await page.evaluate(()=>{
+    const view=(window as any).__sparkMock.session.view;
+    view.document.name='Another editor changed the name';
+    view.revision=1;
+    view.durable=true;
+    view.authorId='host';
+    view.participants=[{id:'host',name:'Map owner',role:'owner',online:true}];
+    view.activeBuildRevision=0;
+  });
   await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.calls.filter((call:any)=>call.command==='forge_session_poll').length)).toBeGreaterThan(0);
   await chooseTool(page,"Level editor");await revealSession();
+  const build=session.getByLabel('Shared build status',{exact:true});
+  await expect(build).toContainText('Build owner Map owner (you) · Building revision 0');
+  await expect(session.getByText(/shared revision 1/)).toBeVisible();
+  await page.evaluate(()=>{(window as any).__sparkMock.session.view.activeBuildRevision=null;});
+  await expect(build).toHaveText('Build owner Map owner (you)');
   await expect(page.getByText('Paused · local draft retained',{exact:false})).toHaveCount(0);
   await expect(page.locator('.gs-panel-overflow [role="menuitemcheckbox"][aria-label="Game connection"]')).toHaveCount(1);
   await (await pagedControl(page,'button','Leave session')).click();

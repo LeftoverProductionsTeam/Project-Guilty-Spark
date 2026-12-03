@@ -586,6 +586,8 @@ export default function ForgeCollaboration({
     }
   }
   const people = view?.participants ?? [];
+  const buildOwner = people.find(person => person.role === 'owner');
+  const activeBuildRevision = view?.activeBuildRevision;
   const sharedSource = view?.document;
   const objectNames = new Map([
     ...(sharedSource?.geometry ?? []), ...(sharedSource?.placements ?? []), ...(sharedSource?.spawns ?? []),
@@ -913,6 +915,12 @@ export default function ForgeCollaboration({
                   : 'Legacy cleartext'}
               {roundTrip !== null ? ` · ${roundTrip} ms response` : ''}
             </p>
+            {view?.durable && buildOwner && (
+              <p className="studio-build-status" aria-label="Shared build status">
+                Build owner {buildOwner.name}{buildOwner.id === view.authorId ? ' (you)' : ''}
+                {activeBuildRevision != null && <> · Building revision {activeBuildRevision}</>}
+              </p>
+            )}
             {view?.operationLimit && view.operationLimit - (view.acknowledgedOperations ?? 0) < 256 && (
               <Notice>
                 This session is nearing its acknowledged-operation limit. Save the converged source and host a

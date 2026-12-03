@@ -328,6 +328,14 @@ pub(super) fn build_binding(state: &AppState, project: &Project) -> Reply<Option
         document_sha256: document_hash(document)?,
     }))
 }
+pub(super) fn begin_build(state: &AppState, binding: &BuildBinding) -> Reply<core::studio_session::BuildActivity> {
+    let slot = lock(&state.forge_session)?;
+    let host = slot.as_ref().and_then(|session| match &session.peer {
+        Peer::Host(host) if session.studio && session.id == binding.session_id && session.project_id == binding.project_id => Some(host),
+        _ => None,
+    }).ok_or("The SparkLink session changed before the build began. Open the active shared map and try again.")?;
+    host.begin_build(binding.session_revision).map_err(error)
+}
 pub(super) fn build_snapshot(state: &AppState, project: &Project, id: &str) -> Reply<Project> {
     uuid::Uuid::parse_str(id).map_err(error)?;
     let job = state.root.join("jobs").join(id);

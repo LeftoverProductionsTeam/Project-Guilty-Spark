@@ -21,6 +21,7 @@ export interface StudioView {
   durable?: boolean;
   participants?: StudioPerson[];
   selectionPresence?: boolean;
+  activeBuildRevision?: number | null;
   history?: { id: string; author: string; kind: string; revision: number; acceptedAt?: string }[];
   canUndo?: boolean;
   canRedo?: boolean;

@@ -29,9 +29,9 @@ The existing SparkLink review now shows competing trigger, device, rule and scri
 
 Windows desktop 6b9f7beb reopened the authoring view during a real two-process conflict and loaded the pending edit and its exact logic baseline from disk. The review showed 3/5/7 again, then Save persisted 7 while keeping the original proposal. Thirteen focused frontend unit checks and two interaction checks passed. The optional review baseline fits within the existing pending-edit size limit. Previously saved records still load in the new build. Reopening the editor view was verified independently of recovery after a host-process crash.
 
-## SparkLink selection presence
+## SparkLink presence and builds
 
-Windows 6728157a: the guest saw the host select and clear Trigger 1, with identical source at r0. Rust verified both directions, invalid IDs, expiry and unchanged journal. Two interaction regressions passed. Existing authenticated heartbeats share selections with compatible peers.
+Windows 6728157a: the guest saw Trigger 1 selected and cleared at r0. Rust covered transient selection expiry and journal preservation. Windows 6feb1046: two Spark instances displayed the build owner. The guest was refused a build. The host job failed before map output and cleared its status. Rust verified peers see the frozen build revision even while shared source advances. Two browser checks passed. A confirmed desktop build through completion remains open.
 
 ## Universal Live Link
 
