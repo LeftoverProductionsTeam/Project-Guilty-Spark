@@ -3260,12 +3260,21 @@ async fn launch_registered_runtime(
 }
 const FORGE_LIVE_SCENERY: &str = "forge.hmv_live_fixed_scenery.v1";
 const FORGE_LIVE_NETWORK_OBJECTS: &str = "forge.hmv_live_fixed_network_objects.v1";
+const FORGE_LIVE_CAMPAIGN_SCENERY: &str = "forge.hmv_live_campaign_scenery.v1";
+
+struct CampaignLiveTarget {
+    map: String,
+    name: String,
+    tag: String,
+    checksum: u32,
+}
 
 struct ForgeLiveSession {
     child: std::process::Child,
     _profile: tempfile::TempDir,
     project_id: String,
     capability: &'static str,
+    campaign: Option<CampaignLiveTarget>,
     request: PathBuf,
     snapshot: PathBuf,
 }
@@ -3340,12 +3349,11 @@ fn live_forge_admits_only_fixed_scenery_and_network_placement_groups() {
 #[tauri::command]
 async fn start_forge_live(
     app: tauri::AppHandle, window: tauri::WebviewWindow, project_id: String,
-    registration_id: String, layout: Vec<u8>,
+    registration_id: String, layout: Vec<u8>, campaign_object_id: Option<String>,
 ) -> Reply<()> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         check_document_owner(&state, &project_id, window.label())?;
-        let (name, capability, _) = forge_live_header(&layout)?;
         let mut live = lock(&state.forge_live)?;
         if let Some(session) = live.as_mut() {
             if session.child.try_wait().map_err(error)?.is_none() {
@@ -3357,12 +3365,49 @@ async fn start_forge_live(
         let project = library.get(&project_id).map_err(error)?;
         let registrations: Vec<runtime::RuntimeRegistration> = library.setting("runtimeRegistrations").map_err(error)?;
         drop(library);
-        let source = project.source.ok_or("Open the preserved multiplayer map.")?;
+        let source = project.source.as_ref().ok_or("Open a preserved stock Xbox map.")?;
         let header = maps::inspect_header(&source.preserved_path).map_err(error)?;
-        if source.cache_version != 5 || header.scenario_type != 1 ||
-            header.crc32.to_le_bytes() != layout[44..48] {
-            return Err("Live Link currently needs the matching stock Xbox multiplayer cache.".into());
-        }
+        let campaign = if let Some(id) = campaign_object_id {
+            if !layout.is_empty() || source.cache_version != 5 || header.scenario_type != 0 || project.quick_forge.is_some() {
+                return Err("Campaign Live Link requires an original Xbox campaign placement.".into());
+            }
+            let map = maps::inspect_map(&source.preserved_path, None).map_err(error)?;
+            if map.sha256 != source.sha256 {
+                return Err("The campaign source changed after import.".into());
+            }
+            let original = map.objects.iter().find(|object| object.id == id && object.kind == "Scenery")
+                .ok_or("Select original named campaign scenery.")?;
+            let selected = project.scene.iter().find(|object| object.id == id)
+                .ok_or("The selected scenery is missing from this project.")?;
+            if selected.source_model.is_some() || selected.source_offset != original.source_offset ||
+                selected.tag_id != original.tag_id || original.source_offset.is_none() {
+                return Err("The selected scenery no longer uses its original campaign placement.".into());
+            }
+            let name = map.authored_object_names.get(&id).filter(|name| !name.is_empty() && name.len() <= 31 &&
+                name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_'))
+                .ok_or("This scenery has no supported native campaign name.")?;
+            let tag = map.tags.iter().find(|tag| Some(tag.id) == original.tag_id && tag.class == "scen")
+                .ok_or("This scenery has no matching native tag.")?;
+            let short = map.scenario_path.rsplit(['/', '\\']).next().unwrap_or_default().to_ascii_lowercase();
+            if short.is_empty() || short.len() > 31 || !short.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_') {
+                return Err("The campaign has no supported scenario name.".into());
+            }
+            Some(CampaignLiveTarget {
+                map: short, name: name.clone(), tag: tag.path.replace('/', "\\").to_ascii_lowercase(), checksum: header.crc32,
+            })
+        } else {
+            None
+        };
+        let (name, capability) = if let Some(target) = &campaign {
+            (target.map.as_str(), FORGE_LIVE_CAMPAIGN_SCENERY)
+        } else {
+            let (name, capability, _) = forge_live_header(&layout)?;
+            if source.cache_version != 5 || header.scenario_type != 1 ||
+                header.crc32.to_le_bytes() != layout[44..48] {
+                return Err("Live Link currently needs the matching stock Xbox multiplayer cache.".into());
+            }
+            (name, capability)
+        };
         let registration = registrations.into_iter().find(|item| item.id == registration_id)
             .ok_or("Choose a reviewed Forerunner runtime.")?;
         let plan = runtime::prepare_launch(&registration).map_err(error)?;
@@ -3388,7 +3433,11 @@ async fn start_forge_live(
         let mut command = registered_runtime_command_at(&state, &registration, &plan, Some(profile.path()))?;
         let forge = profile.path().join("saves").join("forge").join(name);
         fs::create_dir_all(&forge).map_err(error)?;
-        core::project::atomic_write(&forge.join("import.hmv"), &layout, false).map_err(error)?;
+        if let Some(target) = &campaign {
+            command.env("HALO_SPARK_CAMPAIGN_SCENERY", &target.name);
+        } else {
+            core::project::atomic_write(&forge.join("import.hmv"), &layout, false).map_err(error)?;
+        }
         let token = uuid::Uuid::new_v4().simple().to_string();
         command.env("HALO_SPARK_FORGE_LIVE", &token)
             .env("HALO_NET_ONLINE", "false").env("HALO_NET_PUBLIC_LOBBY", "false")
@@ -3397,7 +3446,7 @@ async fn start_forge_live(
             .env("HALO_NET_ALLOW_UPNP", "false").env("HALO_NET_JOIN_FROM_CLIPBOARD", "never");
         let child = command.spawn().map_err(error)?;
         *live = Some(ForgeLiveSession {
-            child, _profile: profile, project_id, capability,
+            child, _profile: profile, project_id, capability, campaign,
             request: forge.join(format!("spark-{token}-in.hmv")),
             snapshot: forge.join(format!("spark-{token}-out.hmv")),
         });
@@ -3433,7 +3482,13 @@ fn exchange_forge_live(
     let mut observed = Vec::new();
     file.take(65537).read_to_end(&mut observed).map_err(error)?;
     let (map, capability, position) = forge_live_header(&observed)?;
-    if capability != session.capability {
+    if let Some(target) = &session.campaign {
+        if capability != FORGE_LIVE_SCENERY || map != target.map ||
+            observed[44..48] != target.checksum.to_le_bytes() ||
+            !observed[69..position - 4].eq_ignore_ascii_case(target.tag.as_bytes()) {
+            return Err("The running campaign map or scenery differs from this Live Link target.".into());
+        }
+    } else if capability != session.capability {
         return Err("The game's placement differs from the Live Link session type.".into());
     }
     if let Some(layout) = layout {

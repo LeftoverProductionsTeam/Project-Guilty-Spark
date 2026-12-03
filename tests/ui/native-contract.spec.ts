@@ -7468,6 +7468,80 @@ test('Spark creates and authors HMV placements from a selected base-map object',
   await expect(startLive).toBeEnabled();
 });
 
+test('campaign Live Link binds one authored scenery and waits for host readback', async ({page}) => {
+  await mockDesktop(page);
+  const {emptyHmv,readHmv} = await import('../../src/forgeHmv');
+  const multiplayer = {header:{name:'b30',version:5,scenarioType:1,crc32:123456}};
+  const campaign = {header:{...multiplayer.header,scenarioType:0}};
+  const content = readHmv(Array.from(emptyHmv(multiplayer)),multiplayer);
+  const layout = content.append('scen','scenery/c_storage/c_storage'.replaceAll('/','\\'),[4,2,3],[0,0,0]);
+  const fixed = readHmv(Array.from(layout),multiplayer);
+  fixed.writeProperties(0,{team:-1,physics:'fixed',respawnSeconds:0,placeAtStart:true});
+  const snapshots = [4,6,4,6].map((x,index)=>{
+    const state = readHmv(Array.from(fixed.finish()),multiplayer);
+    state.write(0,[x,2,3],[0,0,0]);
+    return Array.from(state.writeDetails({title:'Campaign test',author:'',description:'Spark Live '+(index+1)}));
+  });
+  expect(()=>readHmv(snapshots[0],campaign)).toThrow();
+  expect(readHmv(snapshots[0],campaign,true).objectRecords[0].position).toEqual([4,2,3]);
+  await page.evaluate(snapshots => {
+    const w=window as any,mock=w.__sparkMock, open=mock.projects.a, invoke=w.__TAURI_INTERNALS__.invoke;
+    const source={id:'Scenery-538',name:'c_storage · 539',kind:'Scenery',tagId:42,
+      position:[4,2,3],rotation:[0,0,0],scale:[1,1,1],visible:true,sourceOffset:8,rotationOffset:20,assetId:null};
+    open.project.scene=[source];
+    open.project.source.cacheVersion=5;
+    Object.assign(open.inspection.header,{name:'b30',version:5,scenarioType:0,crc32:123456});
+    open.inspection.scenarioPath='levels/b30/b30';
+    open.inspection.authoredObjectNames={'Scenery-538':'shaft_box_7'};
+    open.inspection.objects=structuredClone(open.project.scene);
+    open.inspection.tags.push({id:42,index:1,class:'scen',path:'scenery/c_storage/c_storage',
+      external:false,dataOffset:100,fields:[],references:[]});
+    let at=0,started=false;
+    mock.campaignWrites=[];
+    const sha='a'.repeat(64);
+    const registration={id:'campaign-forerunner',runtimeId:'openCe',reviewedCompanion:{executableSha256:sha,
+      capabilities:{native_features:['forge.hmv_live_campaign_scenery.v1']}}};
+    w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
+      if(command==='list_runtime_registrations')return [registration];
+      if(command==='inspect_runtime_registration')return {registrationId:registration.id,validation:'pass',executableSha256:sha};
+      if(command==='start_forge_live'){mock.campaignLaunch=args;started=true;return;}
+      if(command==='exchange_forge_live'){
+        if(args.stop){started=false;return null;}
+        if(args.layout){
+          if(JSON.stringify(args.expected)!==JSON.stringify(snapshots[at]))throw Error('Stale campaign request');
+          const offset=69+args.layout[68]+4;
+          mock.campaignWrites.push(new DataView(Uint8Array.from(args.layout).buffer).getFloat32(offset,true));
+          at++;
+        }
+        return started?snapshots[at]:null;
+      }
+      return invoke(command,args);
+    };
+  },snapshots);
+  await openFixture(page);
+  await chooseTool(page,'Level editor');
+  await openDrawer(page,'Objects');
+  await page.getByRole('button',{name:'shaft_box_7',exact:true}).click();
+  await openDrawer(page,'Objects');
+  const panel=page.getByRole('region',{name:'Campaign Live Link',exact:true});
+  await panel.getByRole('button',{name:'Start private campaign Live Link',exact:true}).click();
+  await expect(panel).toContainText('Game position 4.000, 2.000, 3.000');
+  expect(await page.evaluate(()=>(window as any).__sparkMock.campaignLaunch))
+    .toEqual({projectId:'a',registrationId:'campaign-forerunner',campaignObjectId:'Scenery-538',layout:[]});
+  const x=panel.getByRole('spinbutton',{name:'Campaign position X',exact:true});
+  await x.fill('6');await x.press('Tab');
+  await panel.getByRole('button',{name:'Apply campaign position',exact:true}).click();
+  await expect(panel).toContainText('Game position 6.000, 2.000, 3.000');
+  await panel.getByRole('button',{name:'Undo campaign move',exact:true}).click();
+  await expect(panel).toContainText('Game position 4.000, 2.000, 3.000');
+  await panel.getByRole('button',{name:'Redo campaign move',exact:true}).click();
+  await expect(panel).toContainText('Game position 6.000, 2.000, 3.000');
+  expect(await page.evaluate(()=>(window as any).__sparkMock.campaignWrites)).toEqual([6,4,6]);
+  expect(await page.evaluate(()=>(window as any).__sparkMock.projects.a.project.scene[0].position)).toEqual([4,2,3]);
+  await panel.getByRole('button',{name:'Stop Live Link',exact:true}).click();
+  await expect(panel.getByRole('button',{name:'Start private campaign Live Link',exact:true})).toBeEnabled();
+});
+
 test('Chupathingy Forge places and reopens a base-map control', async ({page}) => {
   await mockDesktop(page);
   await page.evaluate(() => {

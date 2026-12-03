@@ -126,7 +126,7 @@ import NativeTagOperations from './NativeTagOperations';
 import AtlasExtraction,{ExtractionSupply} from './AtlasExtraction';
 import {addOpenedAtlasBsp} from '../megaworldLayout';
 import '../megaworldLayout.css';
-import ForgeSidecarPanel from './ForgeSidecarPanel';
+import ForgeSidecarPanel, {type CampaignLivePreview} from './ForgeSidecarPanel';
 import { addHmvPlacement, isHmvPlacement, removeHmvPlacement } from '../forgeSidecar';
 import ViewportTags from './ViewportTags';
 import ViewportAssetLibrary from './ViewportAssetLibrary';
@@ -859,7 +859,17 @@ export default function World({
   const nativeDeviceIdentity=!cinematic&&nativeDevice?.active?deviceIdentity(nativeDevice):'';
   const nativeDeviceReady=!!nativeDeviceIdentity&&nativeDeviceIdentity===verifiedDevice&&project.builds.some(build=>build.id===nativeDevice?.buildId&&build.status==='validated');
   const sourceDevice=nativeDeviceReady&&nativeDevice?deviceSceneObject(nativeDevice,project,inspection):null;
-  const renderProject=sourceDevice?{...project,scene:project.scene.map(object=>object.id===sourceDevice.id?sourceDevice:object)}:project;
+  const [campaignPreview,setCampaignPreview]=useState<CampaignLivePreview|null>(null);
+  const renderProject=useMemo(()=>{
+    if(!sourceDevice&&!campaignPreview)return project;
+    return {...project,scene:project.scene.map(object=>{
+      if(object.id===sourceDevice?.id)return sourceDevice;
+      if(object.id===campaignPreview?.objectId){
+        return {...object,position:campaignPreview.position,rotation:campaignPreview.rotation};
+      }
+      return object;
+    })};
+  },[project,sourceDevice,campaignPreview]);
   const nativeSourceScope=!cinematic&&nativeDevice?.active?deviceScope(nativeDevice):undefined;
   useEffect(()=>{let live=true;setVerifiedDevice('');if(!nativeDeviceIdentity||!nativeDevice||!native)return;const requested=nativeDevice;void call<NativeTagContext>('native_tag_context',{projectId:project.id}).then(context=>{if(!live)return;if(deviceMatches(requested,context)&&deviceSceneObject(requested,project,inspection))setVerifiedDevice(nativeDeviceIdentity);else{setNativeDevice(null);setLocalSelected(null);notify('Native device source/instance changed. Refresh source controls or rebuild/reopen its compiled map.');}}).catch(error=>{if(live){setNativeDevice(null);setLocalSelected(null);notify('Native device could not verify its source: '+String(error));}});return()=>{live=false;};},[nativeDeviceIdentity,project.id]);
   useEffect(()=>{const changed=(event:Event)=>{if((event as CustomEvent<{projectId:string}>).detail?.projectId===project.id){if(nativeDeviceLatest.current?.active)setLocalSelected(null);setNativeDevice(null);}};window.addEventListener('guilty-spark-native-source-changed',changed);return()=>window.removeEventListener('guilty-spark-native-source-changed',changed);},[project.id]);
@@ -1823,6 +1833,14 @@ export default function World({
     } catch (error) { notify(`OBJ export rejected: ${String(error)}`); }
   }
   function update(o: SceneObject,asCopy=false,sourceScope?:string): boolean | void {
+    if(campaignPreview?.objectId===o.id){
+      const original=project.scene.find(object=>object.id===o.id);
+      if(asCopy||!original||o.rotation.some((value,axis)=>Math.abs(value-campaignPreview.rotation[axis])>.0001)
+        ||o.scale.some((value,axis)=>value!==original.scale[axis])){
+        notify('Campaign Live Link supports position changes for this scenery.');
+      }else campaignPreview.move(o.position);
+      return false;
+    }
     if(sourceScope||(!cinematic&&nativeDeviceLatest.current?.active&&o.id===deviceObjectId(nativeDeviceLatest.current.original))){const current=nativeDeviceLatest.current,proof=sourceScope??nativeSourceScope;const next=!asCopy&&proof&&nativeDeviceReady&&!fly&&!cameraLocked&&!externalCameraAuthority?deviceTransform(current,proof,o):null;if(next)setNativeDevice(next);else notify('Native device proposal retained: source/selection changed, handles are locked, or scale/duplicate is unsupported.');return;}
     try {
       validateSceneTransform(o);
@@ -1950,7 +1968,7 @@ export default function World({
               onChange={(e) => setQuery(e.target.value)}
             />
           </div>
-          {inspection&&!cinematic&&<ForgeSidecarPanel key={project.id} project={project} map={inspection} edit={edit} selected={chosen} onSelect={id => { setLocalSelected(id); onSelectObject?.(id); }} openRequest={forgeLayoutRequest}/>}
+          {inspection&&!cinematic&&<ForgeSidecarPanel key={project.id} project={project} map={inspection} edit={edit} selected={chosen} onSelect={id => { setLocalSelected(id); onSelectObject?.(id); }} openRequest={forgeLayoutRequest} onCampaignPreview={setCampaignPreview}/> }
           <div className="hierarchy-group">
             <Box size={14} />
             {inspection?.header.name ?? 'Workshop scene'}

@@ -157,7 +157,7 @@ function paddedName(bytes: Uint8Array, pattern: RegExp, requiresZero = false) {
   return name;
 }
 
-export function readHmv(input: number[], map: HmvBaseIdentity) {
+export function readHmv(input: number[], map: HmvBaseIdentity, campaignScenery = false) {
   requireLayout(input.length >= headerSize && input.length <= HMV_LIMIT
     && input.every(value => Number.isInteger(value) && value >= 0 && value <= 255), 'invalid file length or bytes.');
   const bytes = Uint8Array.from(input);
@@ -171,7 +171,9 @@ export function readHmv(input: number[], map: HmvBaseIdentity) {
   const headerFlags = u32(8);
   requireLayout(!(headerFlags & ~(version >= 11 ? 5 : 1)), 'unsupported layout flags.');
   const mapName = paddedName(bytes.subarray(12, 44), /^[a-z0-9_]{1,31}$/, true);
-  requireLayout(supportsHmvMap(map) && mapName === scenarioShortName(map) && u32(44) === (map.header.crc32 >>> 0),
+  const supported = campaignScenery ? map.header.version === 5 && map.header.scenarioType === 0
+    : supportsHmvMap(map);
+  requireLayout(supported && mapName === scenarioShortName(map) && u32(44) === (map.header.crc32 >>> 0),
     'open the matching Xbox multiplayer or Halo Custom Edition base map. The scenario name and original cache checksum must match.');
   const packs = u16(48), pathsCount = u16(50), recordsCount = u16(52), metaSize = u16(54);
   requireLayout(packs <= 8 && pathsCount <= 256 && recordsCount <= (version >= 13 ? 512 : 256) && metaSize >= 4 && metaSize <= 2048

@@ -17,6 +17,10 @@ export function verifyForerunnerLivePlacement(mode: 'local' | 'lan') {
   return verifyForerunnerForge([feature], 'Live Link', mode === 'lan' ? 'private LAN Live Link' : 'live scenery placement');
 }
 
+export function verifyForerunnerCampaignScenery() {
+  return verifyForerunnerForge(['forge.hmv_live_campaign_scenery.v1'], 'Campaign Live Link', 'campaign scenery Live Link');
+}
+
 export function verifyForerunnerHostPhysics() {
   return verifyForerunnerForge(['forge.hmv_base_placements.v1', hostForgePhysicsFeature],
     'Hosted Forge', 'hosted Forge Fixed and Phased physics');
