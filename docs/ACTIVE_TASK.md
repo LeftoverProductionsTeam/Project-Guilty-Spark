@@ -25,7 +25,7 @@ Spark 178395e3 / c83d94e0 and Forerunner 164aadc01 implement the private Local F
 
 ## Master prompt audit
 
-All 25 archive files match. Per-prompt gaps are reconciled in MASTER_FEATURE_LEDGER.md at 37f3d313. Prompt 06 now routes Tag Editor looping previews through the existing multi-track mixer at 4b3dd624. TypeScript and focused audio tests passed. Windows playback and edited track verification are pending. The earlier Live Link runtime gate is still independent.
+All 25 archive files match. Per-prompt gaps are reconciled in MASTER_FEATURE_LEDGER.md at 37f3d313. Prompt 06 now routes Tag Editor looping previews through the existing multi-track mixer at 4b3dd624. TypeScript and 21 focused audio tests passed. Windows 0b7f4f01 / 30c15b1e played both original Blood Gulch Warthog engine tracks, scheduled the authored ending, changed only track 2 gain from 0.30 to 0.17, and preserved the edit through Undo, Redo, Save and reopen. WebView2 instrumentation observed the real audio graph. Original map bytes match. Exact evidence is spark-master-loop-audit-proof.json in the Windows temporary folder. Spark Latest remains the prior verified release. The inherited Live Link native gate is still open.
 
 ## Acceptance
 
