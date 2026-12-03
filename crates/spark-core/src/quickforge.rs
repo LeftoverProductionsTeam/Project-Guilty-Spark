@@ -126,6 +126,22 @@ pub fn verify_starting_profile(doc:&QuickForgeDocument,map:&maps::MapInspection)
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SkyLight {
+    pub color: [f32; 3],
+    pub intensity: f32,
+    pub azimuth: f32,
+    pub elevation: f32,
+}
+impl SkyLight {
+    fn valid(&self) -> bool {
+        self.color.iter().all(|value| (0.0..=1.0).contains(value))
+            && (0.0..=10.0).contains(&self.intensity)
+            && (-180.0..=180.0).contains(&self.azimuth)
+            && (-90.0..=90.0).contains(&self.elevation)
+    }
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all="camelCase", deny_unknown_fields)]
 pub struct EditorEnvironment {
     pub preview_enabled: bool,
     pub sky_color: [f32; 3],
@@ -135,6 +151,8 @@ pub struct EditorEnvironment {
     pub sun_intensity: f32,
     pub sun_azimuth: f32,
     pub sun_elevation: f32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub additional_lights: Vec<SkyLight>,
     pub fog_enabled: bool,
     pub fog_color: [f32; 3],
     pub fog_near: f32,
@@ -145,7 +163,7 @@ impl Default for EditorEnvironment {
         preview_enabled:true, sky_color:[0.051,0.098,0.133],
         ambient_color:[0.69,0.83,0.91],ambient_intensity:0.75,
         sun_color:[1.0,0.92,0.77],sun_intensity:2.2,
-        sun_azimuth:-35.0,sun_elevation:50.0,
+        sun_azimuth:-35.0,sun_elevation:50.0, additional_lights:vec![],
         fog_enabled:false,fog_color:[0.30,0.43,0.51],fog_near:25.0,fog_far:180.0,
     } }
 }
@@ -162,6 +180,9 @@ impl EditorEnvironment {
             (self.fog_near,0.0,20000.0),(self.fog_far,1.0,20000.0),
         ] {
             if !n.is_finite() || n < min || n > max {return invalid("Environment brightness, sun or fog value out of bounds");}
+        }
+        if self.additional_lights.len() > 7 || self.additional_lights.iter().any(|light| !light.valid()) {
+            return invalid("A sky supports seven additional directional lights with finite colors, power and directions");
         }
         if self.fog_far <= self.fog_near + 0.5 {return invalid("Fog far must exceed fog near by at least 0.5");}
         Ok(())

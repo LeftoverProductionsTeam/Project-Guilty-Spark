@@ -29,7 +29,7 @@ import type { OwnedModelView } from '../useOwnedForgeModels';
 import type { EditorEnvironment } from '../environment';
 import { sourceSurfaceEnvironment } from '../environment';
 import {modelSourceAppearance} from '../modelSourceAppearance';
-import {nativeMeterInputs,glassWithoutDiffuse,unassignedNativeTriangles} from '../nativeShaderTextures';
+import {nativeMeterInputs,glassWithoutDiffuse,unassignedNativeTriangles,withEditedReflections} from '../nativeShaderTextures';
 import type {ModelSourceAppearance} from '../modelSourceAppearance';
 import HaloMesh from './HaloMesh';
 import AnimatedBiped from './AnimatedBiped';
@@ -223,7 +223,7 @@ export default function NativeModelPreview({
   animate = showcase,
   surface = 'render',
   onMaterials,
-  bitmapPreview,
+  bitmapPreview, reflectionEdits,
 }: {
   asset: Pick<ForgeAsset, 'tagId' | 'sourceProjectId' | 'sourceSha256' | 'modelVariant'>;
   live?: boolean;
@@ -232,6 +232,7 @@ export default function NativeModelPreview({
   animate?: boolean;
   surface?: 'render' | 'collision';
   onMaterials?: (shaderIds:number[]) => void;
+  reflectionEdits?: Project['tagEdits'];
   bitmapPreview?: {project:Pick<Project,'id'|'source'>;swaps:ReadonlyArray<{shader:number;bitmap:number;role:string}>};
   environment?: EditorEnvironment | null;
   onSnapshot?: (url: string) => void;
@@ -315,7 +316,14 @@ export default function NativeModelPreview({
     return()=>{active=false;[...Object.values(textures), ...Object.values(extras)].forEach(texture => texture.dispose());};
   },[bitmapPreview,activity.active,original]);
   const swap=activity.active&&bitmapSwap?.request===bitmapPreview?bitmapSwap:null;
-  const view=useMemo(()=>original&&swap?{...original,shaderTextures:{...original.shaderTextures,...swap.textures},extraTextures:{...original.extraTextures,...swap.extras}}:original,[original,swap]);
+  const view=useMemo(()=>{
+    if (!original) return original;
+    const shaderMetadata = withEditedReflections(original.shaderMetadata, reflectionEdits);
+    if (!swap && shaderMetadata === original.shaderMetadata) return original;
+    return {...original, shaderMetadata,
+      shaderTextures: swap ? {...original.shaderTextures,...swap.textures} : original.shaderTextures,
+      extraTextures: swap ? {...original.extraTextures,...swap.extras} : original.extraTextures};
+  },[original,swap,reflectionEdits]);
   const materialIds=useMemo(()=>view?[...new Set(view.mesh.materialRanges?.map(range=>range.shaderTagId)??[])]:[],[view?.mesh]);
   const unassignedTriangles=useMemo(()=>view?unassignedNativeTriangles(view.mesh):null,[view?.mesh]);
   const missingShaderCount=view?materialIds.filter(id=>!view.shaderMetadata[id]||!view.shaderTextures[id]&&!glassWithoutDiffuse(view.shaderMetadata[id])||view.shaderMetadata[id]?.kind==='meter'&&!nativeMeterInputs(view.shaderMetadata[id],view.mesh.stationaryFunctionValues)).length:0;

@@ -3,6 +3,7 @@ import BitmapPreview from './BitmapPreview';
 import MaterialBitmapSwap, { materialBitmapField, materialBitmapFields, materialBitmapRole } from './MaterialBitmapSwap';
 import { catalogAssets } from '../forge';
 import TagFields from './TagFields';
+import {isReflectionField} from '../nativeShaderTextures';
 import HudEditor from './HudEditor';
 import {isNativeHud} from '../nativeHud';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -276,6 +277,11 @@ export default function Tags({
         {pick('material',materials,material)}
         {material&&<>
           {context==='Materials' && materialBitmapFields(material).map(field => <MaterialBitmapSwap key={material.id + ':' + field.key} project={project} shader={material} field={field} tags={tags} change={(field,value)=>change(material,field,value)} />)}
+          {context==='Materials' && material.fields.some(field=>isReflectionField(field.key)) && <details open>
+            <summary>Reflection</summary>
+            <TagFields project={project} tag={{...material,fields:material.fields.filter(field=>isReflectionField(field.key))}}
+              tags={tags} change={(field,value)=>change(material,field,value)} compact />
+          </details>}
           <details className="tag-material-diagnostics"><summary>Shader details</summary>
           <code>{renamedTagPath(project,material)}</code>
           <dl className="tag-material-summary">
@@ -742,7 +748,7 @@ export default function Tags({
             </div>
             {selectedModel&&<section className="tag-model-preview" aria-label="Actual model preview">
               {selectedTag.references.some(reference=>reference.label==='Animation graph')&&<label className="tag-preview-animation-toggle checkbox-label"><input type="checkbox" checked={animatePreview} onChange={event=>setAnimatePreview(event.target.checked)}/> Native animation</label>}
-              <NativeModelPreview key={`${project.id}:${selectedModel.tagId}`} asset={selectedModel} environment={project.worldEnvironment} animate={animatePreview&&selectedTag.references.some(reference=>reference.label==='Animation graph')} surface={context==='Collision'&&related?.collision?'collision':'render'} onMaterials={captureMaterials} bitmapPreview={bitmapPreview}/>
+              <NativeModelPreview key={`${project.id}:${selectedModel.tagId}`} asset={selectedModel} environment={project.worldEnvironment} animate={animatePreview&&selectedTag.references.some(reference=>reference.label==='Animation graph')} surface={context==='Collision'&&related?.collision?'collision':'render'} onMaterials={captureMaterials} bitmapPreview={bitmapPreview} reflectionEdits={project.tagEdits}/>
             </section>}
           </div>
         ) : (

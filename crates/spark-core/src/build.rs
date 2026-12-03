@@ -456,6 +456,9 @@ pub fn compatibility(
         for name in ["invader-dependency","invader-refactor"]{if tool_path(tools,name).is_none(){blockers.push(format!("{name} is required to namespace imported BSP materials"));}}
         warnings.push("BSP assembly rebuilds a derived world and regenerates lightmaps. Review imported geometry, per-cluster atmosphere/audio and campaign-only content, then perform a player walkthrough.".into());
     }
+    if project.native_lighting.is_some() && !native {
+        blockers.push("Stock lighting requires the installed H1A Map Builder and matching native tags".into());
+    }
     if native {
         if crate::conversion::native_tool(tools).is_none(){blockers.push("The selected MCC H1A Tool is missing".into());}
         if tools.base_tags_directory.as_ref().is_none_or(|p|!p.join("globals/globals.globals").is_file()){
@@ -1081,7 +1084,7 @@ fn ce_number_edits<'a>(project: &'a Project, inspection: &'a MapInspection) -> R
 
 fn ce_source_preflight(project:&Project,inspection:&MapInspection,tools:&Toolchain)->Result<()> {
     project.validate()?;
-    if project.bsp_surface_draft.as_ref().is_some_and(|draft| !draft.is_empty()) && crate::conversion::native_tool(tools).is_none() {
+    if (project.native_lighting.is_some() || project.bsp_surface_draft.as_ref().is_some_and(|draft| !draft.is_empty())) && crate::conversion::native_tool(tools).is_none() {
         return invalid("Select the installed H1A Map Builder in the Custom Edition build target to rebuild geometry, collision and lightmaps");
     }
     crate::source_identity::validate(project.source.as_ref().ok_or_else(||SparkError::Invalid("Native source is missing".into()))?,inspection)?;
@@ -1160,6 +1163,7 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
             if files.len()!=modules{return invalid("Recovered HaloScript modules are incomplete; no native source build was accepted");}
         }
         crate::bsp_compile::prepare_stock_surface_edit(project, inspection, tools, &runner, &dir, &tags)?;
+        crate::bsp_compile::prepare_stock_relight(project, inspection, tools, &runner, &dir, &tags)?;
         let output_dir=dir.join("output");fs::create_dir(&output_dir)?;let output_dir=fs::canonicalize(output_dir)?;recheck()?;
         runner.run(&executables["invader-build"].0,&["-g".into(),"gbx-custom".into(),"-t".into(),tags.to_string_lossy().into(),"-m".into(),output_dir.to_string_lossy().into(),"--resource-usage".into(),"none".into(),inspection.scenario_path.clone()],&dir,"compile-ce",55)?;
         let stem=inspection.scenario_path.rsplit(['\\','/']).next().ok_or_else(||SparkError::Invalid("Missing native CE scenario name".into()))?;
@@ -1174,6 +1178,7 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
             }
         }
         crate::bsp_compile::verify_stock_surface_edit(project, inspection, &output, &compiled)?;
+        crate::native_lighting::verify_cache(project,&output,&compiled)?;
         for script in &inspection.scripts {if !compiled.scripts.iter().any(|s|s.name==script.name&&s.script_type==script.script_type&&s.return_type==script.return_type){return invalid("CE source rebuild lost an original script signature; reconcile the source instead of dropping it");}}
         for check in ["crc32_mismatched","is_protected","stub_count"] {
             let value=runner.run(&executables["invader-info"].0,&["-T".into(),check.into(),output.to_string_lossy().into()],&dir,"verify",90)?;

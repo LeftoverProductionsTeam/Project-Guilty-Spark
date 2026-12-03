@@ -2,6 +2,12 @@
  * No value in this module changes an installed game's sky, fog or lightmap.
  */
 import type { Vec3 } from './types';
+export interface SkyLight {
+  color: Vec3;
+  intensity: number;
+  azimuth: number;
+  elevation: number;
+}
 export interface EditorEnvironment {
   previewEnabled: boolean;
   skyColor: Vec3;
@@ -11,6 +17,7 @@ export interface EditorEnvironment {
   sunIntensity: number;
   sunAzimuth: number;
   sunElevation: number;
+  additionalLights?: SkyLight[];
   fogEnabled: boolean;
   fogColor: Vec3;
   fogNear: number;
@@ -61,6 +68,15 @@ export function validateEnvironment(value: EditorEnvironment): void {
     if (typeof n!=='number'||!Number.isFinite(n)||n<min||n>max)
       throw Error(`${field}: expected a finite number between ${min} and ${max}.`);
   }
+  if (value.additionalLights !== undefined && (!Array.isArray(value.additionalLights) ||
+    value.additionalLights.length > 7 || value.additionalLights.some(light => !light ||
+      !Array.isArray(light.color) || light.color.length!==3 ||
+      !light.color.every(channel=>Number.isFinite(channel)&&channel>=0&&channel<=1) ||
+      !Number.isFinite(light.intensity)||light.intensity<0||light.intensity>10 ||
+      !Number.isFinite(light.azimuth)||Math.abs(light.azimuth)>180 ||
+      !Number.isFinite(light.elevation)||Math.abs(light.elevation)>90))) {
+    throw Error('A sky supports up to seven additional directional lights with valid color, intensity and direction.');
+  }
   if (value.fogFar<=value.fogNear+0.5) throw Error('Fog far must be more than 0.5 world units beyond fog near.');
 }
 export function toHex(color:Vec3):string {
@@ -72,7 +88,10 @@ export function fromHex(hex:string):Vec3 {
 }
 export function sunlightPosition(value: EditorEnvironment, radius=80):Vec3 {
   validateEnvironment(value);
-  const a=value.sunAzimuth*Math.PI/180, e=value.sunElevation*Math.PI/180;
+  return skyLightDirection(value.sunAzimuth,value.sunElevation,radius);
+}
+export function skyLightDirection(azimuth:number,elevation:number,radius=80):Vec3 {
+  const a=azimuth*Math.PI/180,e=elevation*Math.PI/180;
   return [radius*Math.cos(e)*Math.cos(a),radius*Math.cos(e)*Math.sin(a),radius*Math.sin(e)];
 }
 export function hasCustomEnvironment(value?:EditorEnvironment|null):boolean {

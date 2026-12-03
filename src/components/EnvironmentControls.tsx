@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { EditorEnvironment } from '../environment';
+import type { EditorEnvironment, SkyLight } from '../environment';
 import { DEFAULT_ENVIRONMENT, fromHex, toHex, validateEnvironment } from '../environment';
 import { downloadLocalText } from '../exportHelpers';
 import { HelpTip, Notice, NumberField } from './ui';
@@ -15,6 +15,10 @@ export default function EnvironmentControls({value,onChange,persisted=false,skyP
     const next={...value,[key]:newValue};
     try { validateEnvironment(next);setError('');onChange(next); }
     catch(e) { setError(String(e)); }
+  };
+  const lights=value.additionalLights??[];
+  const changeLight=(index:number,patch:Partial<SkyLight>)=>{
+    edit('additionalLights',lights.map((light,at)=>at===index?{...light,...patch}:light));
   };
   return <div className="gs-environment-controls">
     <p className="forge-hint">{persisted?'Saved project lighting/fog intent.':'Temporary, read-only inspection lighting/fog.'} {onBake?'Choose Bake lighting & rebuild to apply it to native source.':'Visual preview only; native sky/fog tags are not edited.'} PVS and sky model textures are unchanged.</p>
@@ -38,6 +42,23 @@ export default function EnvironmentControls({value,onChange,persisted=false,skyP
           <NumberField label={label} value={value[key]} min={min} max={max} step={step} onCommit={n=>edit(key,n)}/>
         </div>)}
     </div>
+    <details className="gs-sky-sources">
+      <summary>Additional sky lights · {lights.length}</summary>
+      {lights.map((light,index)=><fieldset key={index} className="gs-env-grid">
+        <legend>Sky light {index+2}</legend>
+        <label className="forge-field">Color<input type="color" aria-label={'Sky light '+(index+2)+' color'}
+          value={toHex(light.color)} onChange={e=>changeLight(index,{color:fromHex(e.target.value)})}/></label>
+        {([{key:'intensity',label:'intensity',min:0,max:10,step:.1},
+          {key:'azimuth',label:'bearing',min:-180,max:180,step:1},
+          {key:'elevation',label:'elevation',min:-90,max:90,step:1}] as const).map(({key,label,min,max,step})=>
+          <div className="forge-field" key={key}><span>{label}</span>
+            <NumberField label={'Sky light '+(index+2)+' '+label} value={light[key]} min={min} max={max} step={step}
+              onCommit={n=>changeLight(index,{[key]:n})}/></div>)}
+      </fieldset>)}
+      <button type="button" disabled={lights.length>=7}
+        title="Add a directional sky light. Set intensity to zero to switch it off."
+        onClick={()=>edit('additionalLights',[...lights,{color:[1,1,1],intensity:.5,azimuth:45,elevation:45}])}>Add sky light</button>
+    </details>
     <label className="gs-env-switch" title={onBake?'Include atmospheric fog in the native bake. The viewport is an approximation.':'Show a distance-based fog approximation in the editor, not an actual Halo sky or fog tag edit.'}>
       <input type="checkbox" checked={value.fogEnabled} onChange={e=>edit('fogEnabled',e.target.checked)}/> Enable preview distance fog
     </label>

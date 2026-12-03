@@ -65,19 +65,32 @@ pub(crate) fn apply(project:&Project,tags:&Path,scenario:&str,edit:&Path,runner:
     let lights=runner.run(edit,&["-t".into(),tags.to_string_lossy().into_owned(),"-C".into(),"lights".into(),format!("{name}.sky")],workspace,"lighting-source",65)?.trim().parse::<usize>().map_err(|_|SparkError::Invalid("Native sky light count is invalid".into()))?;
     if lights>8{return invalid("Native sky exceeds eight supported lights");}
     let mut args=vec!["-t".into(),tags.to_string_lossy().into_owned()];
-    let add_sun=lights==0;
-    if add_sun{args.extend(["-I".into(),"lights".into(),"1".into(),"end".into(),"-S".into(),"lights[0].flags.affects_exteriors".into(),"1".into()]);}
-    let mut values=request.values();
-    if lights>0||add_sun {values.extend([
-        ("lights[0].color".into(),request.environment.sun_color.to_vec()),
-        ("lights[0].power".into(),vec![request.environment.sun_intensity]),
-        ("lights[0].direction".into(),vec![request.environment.sun_azimuth.to_radians(),request.environment.sun_elevation.to_radians()]),
-    ]);}
+    let desired = 1 + request.environment.additional_lights.len();
+    if !request.environment.additional_lights.is_empty() && desired < lights {
+        return invalid("The authored lighting profile omits existing sky lights. Load the map's lighting and revise its sources.");
+    }
+    if desired > lights {
+        args.extend(["-I".into(), "lights".into(), (desired-lights).to_string(), "end".into()]);
+        for index in lights..desired {
+            args.extend(["-S".into(),format!("lights[{index}].flags.affects_exteriors"),"1".into()]);
+        }
+    }
+    let mut values = request.values();
+    let e = &request.environment;
+    let inputs = std::iter::once((e.sun_color,e.sun_intensity,e.sun_azimuth,e.sun_elevation))
+        .chain(e.additional_lights.iter().map(|light| (light.color,light.intensity,light.azimuth,light.elevation)));
+    for (index,(color,power,azimuth,elevation)) in inputs.enumerate() {
+        values.extend([
+            (format!("lights[{index}].color"),color.to_vec()),
+            (format!("lights[{index}].power"),vec![power]),
+            (format!("lights[{index}].direction"),vec![azimuth.to_radians(),elevation.to_radians()]),
+        ]);
+    }
     for (key,value) in &values{args.extend(["-S".into(),key.clone(),value.iter().map(f32::to_string).collect::<Vec<_>>().join(",")]);}
     args.push(format!("{name}.sky"));runner.run(edit,&args,workspace,"lighting-author",66)?;
     for (key,value) in &values{
         // Pinned Invader CLI SET uses native radians, GET presents Euler degrees.
-        let expected=if key=="lights[0].direction"{value.iter().map(|v|v.to_degrees()).collect::<Vec<_>>()}else{value.clone()};
+        let expected=if key.ends_with(".direction"){value.iter().map(|v|v.to_degrees()).collect::<Vec<_>>()}else{value.clone()};
         floats(&query(key,&name)?,&expected)?;
     }
     runner.run(edit,&["-t".into(),tags.to_string_lossy().into_owned(),"-S".into(),"skies[0].sky".into(),format!("{name}.sky"),scenario_tag],workspace,"lighting-bind",67)?;
@@ -107,6 +120,13 @@ pub(crate) fn verify_cache(project:&Project,path:&Path,inspection:&maps::MapInsp
     let e=actual.environment.ok_or_else(||SparkError::Invalid("Compiled native sky could not be independently read".into()))?;let wanted=&request.environment;
     for (a,b) in [(e.ambient_color,wanted.ambient_color),(e.sun_color,wanted.sun_color),(e.fog_color,wanted.fog_color)] {floats(&a.iter().map(f32::to_string).collect::<Vec<_>>().join(","),&b)?;}
     floats(&format!("{},{},{},{}",e.ambient_intensity,e.sun_intensity,e.sun_azimuth,e.sun_elevation),&[wanted.ambient_intensity,wanted.sun_intensity,wanted.sun_azimuth,wanted.sun_elevation])?;
+    if !wanted.additional_lights.is_empty() {
+        if e.additional_lights.len() != wanted.additional_lights.len() { return invalid("Compiled sky lost an authored light source"); }
+        for (actual,expected) in e.additional_lights.iter().zip(&wanted.additional_lights) {
+            floats(&format!("{},{},{},{},{},{}",actual.color[0],actual.color[1],actual.color[2],actual.intensity,actual.azimuth,actual.elevation),
+                &[expected.color[0],expected.color[1],expected.color[2],expected.intensity,expected.azimuth,expected.elevation])?;
+        }
+    }
     // Halo/Invader interpret zero density as the native default (one). A zero
     // distance range disables atmospheric fog, as in the original space skies.
     // Compare raw compiled distances, never the renderer's positive-range clamp.

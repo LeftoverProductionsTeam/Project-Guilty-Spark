@@ -66,7 +66,7 @@ import {
 } from 'lucide-react';
 import type { MapInspection, MeshData, Project, SceneObject, Vec3,ShaderPreview,RuntimeId } from '../types';
 import { extraTextureKey } from '../haloMaterial';
-import {nativeBumpedReflection} from '../nativeShaderTextures';
+import {nativeBumpedReflection,withEditedReflections} from '../nativeShaderTextures';
 import {nativeEdgePick,donorPoint} from '../seamEdges';
 import {nativeSurfacePicks,type NativeSurfacePick,type NativeSurfaceSelection} from '../nativeSurfacePick';
 import {configureSourceTexture} from '../sourceTexture';
@@ -449,7 +449,7 @@ function Scene({
   const chosen = project.scene.find((o) => o.id === selected);
   const all = project.scene.filter((o) => o.visible);
   const markerSize = inspection ? 0.22 : 0.15;
-  const shaderMetadata=useMemo(()=>Object.fromEntries((inspection?.tags??[]).filter(t=>t.shaderPreview).map(t=>[t.id,t.shaderPreview!])),[inspection]);
+  const shaderMetadata=useMemo(()=>withEditedReflections(Object.fromEntries((inspection?.tags??[]).filter(t=>t.shaderPreview).map(t=>[t.id,t.shaderPreview!])),project.tagEdits),[inspection,project.tagEdits]);
   const spartan=sourceSpartan(inspection),spawnModel=spartan?inspection?.modelMeshes?.[spartan.id]:undefined;
   const lightPoints=useMemo(()=>{
     if(!inspection||![5,6,7,13,609].includes(inspection.header.version))return [];
@@ -1089,10 +1089,11 @@ export default function World({
     setFly(false);setPlayerView(false);setFrame(value=>value+1);
   },[visibleSwitch,cameraLocked,externalCameraAuthority]);
   const [exportModelId, setExportModelId] = useState('');
-  const [environment, setEnvironment] = useState<EditorEnvironment>(() => project.worldEnvironment??structuredClone(DEFAULT_ENVIRONMENT));
   const [sourceAppearance,setSourceAppearance]=useState<SourceAppearance|null>(null);
-  const overrideRef=useRef(project.worldEnvironment);
-  overrideRef.current=project.worldEnvironment;
+  const [mapLighting,setMapLighting]=useState<SourceAppearance|null>(null);
+  const nativeSky = sourceAppearance?.skyPath ? sourceAppearance : mapLighting;
+  const environment: EditorEnvironment = project.worldEnvironment ?? sourceAppearance?.environment
+    ?? mapLighting?.environment ?? DEFAULT_ENVIRONMENT;
   const skyBsp = regionView ? bsp : inspection?.header.version === 13 && bspCount === 1 ? 0 : undefined;
   const cameraSkyRegion = useMemo<CameraSkyRegion|null>(() =>
     native && !cinematic && !xrActive && sourceSha && skyBsp !== undefined
@@ -1102,7 +1103,7 @@ export default function World({
   const clusterIndex = cameraSky && cameraSky.key === cameraSkyRegion?.key ? cameraSky.clusterIndex : undefined;
   useEffect(() => {
     setSourceAppearance(null);
-    setEnvironment(overrideRef.current ?? structuredClone(DEFAULT_ENVIRONMENT));
+    setMapLighting(null);
   }, [project.id,sourceSha,skyBsp]);
   useEffect(() => {
     let live = true;
@@ -1110,7 +1111,11 @@ export default function World({
       void call<SourceAppearance>('inspect_source_appearance', {projectId: project.id, bspIndex: skyBsp, clusterIndex}).then(value => {
         if (live && value.sourceSha256 === sourceSha) {
           setSourceAppearance(value);
-          setEnvironment(overrideRef.current ?? value.environment ?? structuredClone(DEFAULT_ENVIRONMENT));
+          if (!value.skyPath && value.skyReferenceCount === 1) {
+            void call<SourceAppearance>('inspect_source_appearance', {projectId:project.id}).then(fallback=>{
+              if(live&&fallback.sourceSha256===sourceSha)setMapLighting(fallback);
+            }).catch(()=>{});
+          }
         }
       }).catch(() => {});
     }
@@ -2666,8 +2671,8 @@ export default function World({
           )}
           <RenderFeatures project={project} edit={edit} />
           <details className="gs-world-environment-panel">
-            <summary title="Temporary local fog, sun and ambient preview for comparing your owned map. Never modifies or exports a compiled Halo map.">
-              Environment · preview sun, ambient &amp; fog
+            <summary title="Preview sky lights and atmosphere, then bake a native lighting copy.">
+              Lighting Studio
             </summary>
             <p>
               {project.worldEnvironment
@@ -2682,17 +2687,16 @@ export default function World({
             <EnvironmentControls
               value={environment}
               persisted
-              skyPath={sourceAppearance?.skyPath}
+              skyPath={nativeSky?.skyPath}
               bakedQuality={project.nativeLighting?.quality}
-              bakeDisabled={!native?'Native baking requires the desktop application.':!project.bspAssembly?'Native baking here requires editable BSP source and a configured build target. Use BSP Workshop or connect a BSP assembly first.':!sourceAppearance?.skyPath?'This source has no supported single sky tag.':sourceAppearance.skyReferenceCount>1?'Native baking currently requires one scenario sky.':undefined}
+              bakeDisabled={!native?'Native baking requires the desktop application.':!nativeSky?.skyPath||nativeSky.skyReferenceCount!==1?'Choose a supported map with one scenario sky.':!project.bspAssembly&&![13,609].includes(inspection?.header.version??0)?'Stock baking supports standard MCC and Custom Edition maps.':(project.bspSurfaceDraft?.vertices.length || project.bspSurfaceDraft?.extrusions?.length)?'Build the geometry edits before relighting the stock BSP.':undefined}
               onBake={onBakeBuild?async quality=>{
-                if(!project.bspAssembly||!sourceAppearance?.skyPath||sourceAppearance.skyReferenceCount!==1)throw Error('Connect editable native BSP source with one scenario sky before baking.');
-                edit({...project,nativeLighting:{skyPath:sourceAppearance.skyPath,environment:structuredClone(environment),quality}},'Apply native sky lighting and bake');
+                if(!nativeSky?.skyPath||nativeSky.skyReferenceCount!==1)throw Error('A native bake needs one source sky.');
+                edit({...project,nativeLighting:{skyPath:nativeSky.skyPath,environment:structuredClone(environment),quality}},'Apply native sky lighting and bake');
                 await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
                 await onBeforeResources?.(true);await onBakeBuild();
               }:undefined}
               onChange={(next) => {
-                setEnvironment(next);
                 edit({ ...project, worldEnvironment: next }, 'Change world lighting and fog');
               }}
             />
@@ -2700,7 +2704,6 @@ export default function World({
               <button
                 className="small-button"
                 onClick={() => {
-                  setEnvironment(sourceAppearance?.environment ?? structuredClone(DEFAULT_ENVIRONMENT));
                   edit({ ...project, worldEnvironment: null }, 'Use map-authored environment');
                 }}
               >

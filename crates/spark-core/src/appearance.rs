@@ -83,11 +83,23 @@ pub fn inspect_bsp_cluster(path: &Path, hash: &str, inspection: &MapInspection, 
         fog_color:fog,fog_near:near,fog_far:far.max(near+1.),fog_enabled:density>0.&&far>near,..Default::default()};
     let lights=r.u32(at+0xc4)? as usize;
     if lights>32{return invalid("Source sky light count exceeds the bounded preview limit");}
-    if lights>0 {let light=pointer(r.u32(at+0xc8)?,lights*116)?;
-        env.sun_color=rgb(light+0x50)?;env.sun_intensity=r.f32(light+0x5c)?.clamp(0.,10.);
-        env.sun_azimuth=r.f32(light+0x68)?.to_degrees().rem_euclid(360.);if env.sun_azimuth>180.{env.sun_azimuth-=360.;}
-        env.sun_elevation=r.f32(light+0x6c)?.to_degrees().clamp(-90.,90.);
-    }else{env.sun_intensity=0.;}
+    if lights > 0 {
+        let start = pointer(r.u32(at+0xc8)?, lights*116)?;
+        for index in 0..lights {
+            let light = start + index*116;
+            let mut azimuth = r.f32(light+0x68)?.to_degrees().rem_euclid(360.);
+            if azimuth > 180. { azimuth -= 360.; }
+            let elevation = r.f32(light+0x6c)?.to_degrees().clamp(-90.,90.);
+            let color = rgb(light+0x50)?;
+            let intensity = r.f32(light+0x5c)?.clamp(0.,10.);
+            if index == 0 {
+                env.sun_color = color; env.sun_intensity = intensity;
+                env.sun_azimuth = azimuth; env.sun_elevation = elevation;
+            } else if index < 8 {
+                env.additional_lights.push(crate::quickforge::SkyLight { color, intensity, azimuth, elevation });
+            }
+        }
+    } else { env.sun_intensity=0.; }
     result.sky_tag_id=Some(id);result.sky_path=Some(sky.path.clone());result.environment=Some(env);result.fog_maximum_density=density;result.fog_start_distance=near;result.fog_opaque_distance=far;
     if density>0.&&far==near{result.warnings.push("Atmospheric fog has no positive native distance range; the preview does not invent one".into());}
     if matches!(r.fourcc(at)?.as_str(),"mod2"|"mode") {

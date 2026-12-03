@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import type {ShaderPreview} from './types';
-import {sunlightPosition} from './environment';
+import {skyLightDirection,sunlightPosition} from './environment';
 import {applyHaloBlend,genericCombiner,haloWaveGlsl} from './haloTransparency';
 import {glassWithoutDiffuse,nativeMeterInputs,nativeBumpedReflection} from './nativeShaderTextures';
 import type {SourceObjectLighting} from './haloLightmap';
@@ -52,6 +52,7 @@ uniform vec2 baseScale,layerScale[4],layerOffset[4];uniform float layerRotation[
 uniform vec2 rotationCenter[4];uniform vec4 motionU[4],motionV[4],motionRotation[4];uniform int layerFlags[4];uniform float time;
 uniform vec3 detailScales;uniform int colorFunction[4],alphaFunction[4];
 uniform bool fogEnabled;uniform vec3 fogColor;uniform float fogNear,fogFar,fogMaximum;
+uniform int extraSkyCount;uniform vec3 extraSkyColors[7],extraSkyDirections[7];
 uniform bool overrideLighting,localObjectLighting;uniform vec3 lightDirection,ambientFill,sunFill,bounceFill,bounceDirection,localReflectionTint;uniform float localReflectionBrightness;
 uniform sampler2D normalMap,multipurpose;uniform bool hasNormal,hasMultipurpose,multipurposeXbox,linearOutput,enhancedNormal,enhancedSpecular,enhancedSelfIllum;
 uniform float normalScale,normalStrength,specularStrength,selfIllumStrength;
@@ -164,6 +165,10 @@ void main(){
       if(enhancedSpecular){float mask=multipurposeXbox?masks.r:masks.b;vec3 halfVector=normalize(lightUnit(lightDirection)+normalize(-haloView));base.rgb+=sunFill*mask*pow(max(0.0,dot(n,halfVector)),32.0)*specularStrength;}}
     if(overrideLighting||localObjectLighting){vec3 illumination=ambientFill+sunFill*max(0.0,dot(n,lightUnit(lightDirection)))+
       (localObjectLighting?bounceFill*max(0.0,dot(n,lightUnit(bounceDirection))):vec3(0.0));
+      for(int skyIndex=0;skyIndex<7;skyIndex++){
+        if(skyIndex>=extraSkyCount)break;
+        illumination+=extraSkyColors[skyIndex]*max(0.0,dot(n,lightUnit(extraSkyDirections[skyIndex])));
+      }
       // Native diffuse lighting saturates before modulating the texture. Keep
       // source reflections/emission and explicit artist HDR overrides separate.
       base.rgb*=localObjectLighting?clamp(illumination,0.0,1.0):illumination;}
@@ -345,6 +350,9 @@ export function createHaloMaterial(
       localObjectLighting:{value:false},bounceFill:{value:new THREE.Vector3()},bounceDirection:{value:new THREE.Vector3(0,0,-1)},
       localReflectionTint:{value:new THREE.Vector3(1,1,1)},localReflectionBrightness:{value:1},
       overrideLighting: { value: false },
+      extraSkyCount: { value: 0 },
+      extraSkyColors: { value: Array.from({length:7},()=>new THREE.Vector3()) },
+      extraSkyDirections: { value: Array.from({length:7},()=>new THREE.Vector3()) },
       lightDirection: { value: new THREE.Vector3() },
       ambientFill: { value: new THREE.Vector3() },
       sunFill: { value: new THREE.Vector3() },
@@ -434,6 +442,14 @@ export function updateHaloMaterial(material: THREE.Material, scene: THREE.Scene,
     m.uniforms.lightDirection.value.fromArray(local!.primaryDirection).transformDirection(camera.matrixWorldInverse);
     m.uniforms.bounceFill.value.fromArray(local!.bounce);m.uniforms.bounceDirection.value.fromArray(local!.bounceDirection).transformDirection(camera.matrixWorldInverse);
     m.uniforms.localReflectionTint.value.fromArray(local!.reflection);m.uniforms.localReflectionBrightness.value=local!.reflectionBrightness;
+  }
+  const additional=environment?.value?.additionalLights??[];
+  const count=m.uniforms.overrideLighting.value&&!useLocal?additional.length:0;
+  m.uniforms.extraSkyCount.value=count;
+  for(let index=0;index<count;index++){
+    const light=additional[index];
+    m.uniforms.extraSkyColors.value[index].fromArray(light.color).multiplyScalar(light.intensity);
+    m.uniforms.extraSkyDirections.value[index].fromArray(skyLightDirection(light.azimuth,light.elevation)).transformDirection(camera.matrixWorldInverse);
   }
   if(!useLocal&&environment?.value){const v=environment.value;m.uniforms.lightDirection.value.fromArray(sunlightPosition(v)).transformDirection(camera.matrixWorldInverse);
     m.uniforms.ambientFill.value.fromArray(v.ambientColor).multiplyScalar(v.ambientIntensity);m.uniforms.sunFill.value.fromArray(v.sunColor).multiplyScalar(v.sunIntensity);}

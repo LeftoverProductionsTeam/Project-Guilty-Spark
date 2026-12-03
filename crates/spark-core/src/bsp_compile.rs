@@ -1999,6 +1999,39 @@ pub(crate) fn verify_stock_surface_edit(
     verify_compiled_base(project, inspection, compiled)
 }
 
+/// Relight the recovered stock BSP tags in place inside the disposable build.
+pub(crate) fn prepare_stock_relight(
+    project: &Project, inspection: &MapInspection, tools: &Toolchain,
+    runner: &Runner, workspace: &Path, tags: &Path,
+) -> Result<()> {
+    if project.native_lighting.is_none() || project.bsp_assembly.is_some() { return Ok(()); }
+    if !matches!(inspection.header.version, 13 | 609) || inspection.header.extended ||
+        project.bsp_surface_draft.as_ref().is_some_and(|draft| !draft.is_empty()) {
+        return invalid("Stock lighting needs an unchanged BSP from a standard MCC or Custom Edition map");
+    }
+    let source = project.source.as_ref().ok_or_else(|| SparkError::Invalid("Stock lighting requires a source cache".into()))?;
+    let bsps = maps::scenario_bsp_tag_paths(&source.preserved_path, inspection)?;
+    if bsps.is_empty() { return invalid("The source has no BSP to relight"); }
+    let tool = crate::conversion::native_tool(tools)
+        .ok_or_else(|| SparkError::Invalid("Set the installed H1A Map Builder to bake stock lightmaps".into()))?;
+    let edit = find_tool(tools, "invader-edit")?;
+    let scenario_tag = format!("{}.scenario",inspection.scenario_path);
+    let paths = runner.run(&edit, &["-t".into(),tags.to_string_lossy().into_owned(),"-G".into(),
+        "structure_bsps[*].structure_bsp".into(),scenario_tag],workspace,"stock-lighting-source",63)?;
+    if paths.lines().count() != bsps.len() || !paths.lines().zip(&bsps).all(|(actual,expected)|
+        native_reference_matches(actual, &format!("{expected}.scenario_structure_bsp"))) {
+        return invalid("Editable BSP slots differ from the indexed stock map");
+    }
+    crate::native_lighting::apply(project,tags,&inspection.scenario_path,&edit,runner,workspace)?;
+    with_native_bake_scenario(&inspection.scenario_path,&edit,runner,workspace,tags,bsps.iter().map(String::as_str),|scenario| {
+        for bsp in &bsps {
+            let stem = bsp.rsplit(['\\','/']).next().ok_or_else(|| SparkError::Invalid("Missing native BSP name".into()))?;
+            bake_structure_lightmaps(project,&tool,runner,workspace,scenario,stem,false)?;
+        }
+        Ok(())
+    })
+}
+
 pub fn prepare_native(
     project: &Project,
     inspection: &MapInspection,

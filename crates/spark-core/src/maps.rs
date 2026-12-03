@@ -1779,6 +1779,24 @@ fn read_fields(
     // PC-derived layouts, including the verified MCC v13 classic shader bodies.
     if matches!(tag.class.as_str(), "senv" | "soso" | "sgla" | "smet") && matches!(version, 5 | 6 | 7 | 13 | 609) {
         shader_bitmap_references(r, space, tag, ids, at)?;
+        if tag.shader_preview.as_ref().and_then(|shader| shader.reflection.as_ref()).is_some() {
+            let (face_strength, edge_strength, face_tint, edge_tint) = match tag.class.as_str() {
+                "soso" => (0x144, 0x154, 0x148, 0x158),
+                "sgla" => (0x8c, 0x9c, 0x90, 0xa0),
+                _ => (0x2f4, 0x2f8, 0x2a8, 0x2b4),
+            };
+            for (name, label, strength, tint) in [
+                ("face", "Face", face_strength, face_tint),
+                ("edge", "Edge", edge_strength, edge_tint),
+            ] {
+                numeric(r, tag, at + strength, &format!("shader-reflection-{name}-strength"),
+                    &format!("{label} reflection strength"), 1.0, "")?;
+                for (channel, color) in ["red", "green", "blue"].into_iter().enumerate() {
+                    numeric(r, tag, at + tint + 4 * channel, &format!("shader-reflection-{name}-{color}"),
+                        &format!("{label} reflection · {color}"), 1.0, "")?;
+                }
+            }
+        }
         if version==5&&tag.class=="soso"{if let Some(preview)=tag.shader_preview.as_mut(){preview.multipurpose_xbox=true;}}
     }
     if matches!(tag.class.as_str(),"schi"|"scex")&&matches!(version,5|6|7|13|609){chicago_bitmap_references(r,space,tag,ids,at)?;}

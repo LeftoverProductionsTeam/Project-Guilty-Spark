@@ -1,7 +1,7 @@
 import {useLayoutEffect} from 'react';
 import {useThree} from '@react-three/fiber';
 import * as THREE from 'three';
-import {sunlightPosition,toHex} from '../environment';
+import {skyLightDirection,sunlightPosition,toHex} from '../environment';
 import type {EditorEnvironment} from '../environment';
 import {CHROMA_GREEN} from '../chromaKey';
 /** One owner for background/fog; cleanup restores the previous scene state. */
@@ -33,6 +33,8 @@ export default function SceneEnvironment({
     return()=>{scene.background=background;scene.fog=fog;scene.userData.gsEnvironment=previous;delete gl.domElement.dataset.gsEnvironment;};
   }, [scene, gl, invalidate, value, maximumFogDensity, overrideLighting, sourceObjectLighting, transparentBackground, greenScreen]);
   return value.previewEnabled?<><ambientLight color={toHex(value.ambientColor)} intensity={value.ambientIntensity}/>
-    <directionalLight color={toHex(value.sunColor)} position={sunlightPosition(value)} intensity={value.sunIntensity}/></>:<>
+    <directionalLight color={toHex(value.sunColor)} position={sunlightPosition(value)} intensity={value.sunIntensity}/>
+    {value.additionalLights?.map((light,index)=><directionalLight key={index} color={toHex(light.color)}
+      position={skyLightDirection(light.azimuth,light.elevation)} intensity={light.intensity}/>)}</>:<>
     <ambientLight intensity={1.4}/><directionalLight position={[50,-20,80]} intensity={2.1}/></>;
 }

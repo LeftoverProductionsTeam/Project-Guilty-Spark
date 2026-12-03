@@ -1,4 +1,32 @@
-import type {MeshData,ShaderPreview} from './types';
+import type {MeshData,ShaderPreview,TagEdit} from './types';
+
+export const isReflectionField = (key: string) => key.startsWith('shader-reflection-');
+
+export function withEditedReflections(
+  shaders: Record<number, ShaderPreview>,
+  edits: readonly TagEdit[] = [],
+): Record<number, ShaderPreview> {
+  let result = shaders;
+  for (const {tagId, fieldKey, value} of edits) {
+    const shader = result[tagId];
+    if (!isReflectionField(fieldKey) || !shader?.reflection || !Number.isFinite(value) || value < 0 || value > 1) continue;
+    const [, , angle, component] = fieldKey.split('-');
+    if (angle !== 'face' && angle !== 'edge') continue;
+    const reflection = {...shader.reflection};
+    if (component === 'strength') {
+      reflection[angle === 'face' ? 'perpendicularBrightness' : 'parallelBrightness'] = value;
+    } else {
+      const channel = ['red', 'green', 'blue'].indexOf(component);
+      if (channel < 0) continue;
+      const tint = angle === 'face' ? 'perpendicularTint' : 'parallelTint';
+      reflection[tint] = [...reflection[tint]];
+      reflection[tint][channel] = value;
+    }
+    if (result === shaders) result = {...shaders};
+    result[tagId] = {...shader, reflection};
+  }
+  return result;
+}
 /** Only an explicitly null native glass diffuse map permits texture-free
  * diffuse contribution. Missing/corrupt required images remain failures. */
 export const glassWithoutDiffuse=(shader:ShaderPreview|undefined|null)=>shader?.kind==='glass'&&shader.glassDiffuseAbsent===true;
