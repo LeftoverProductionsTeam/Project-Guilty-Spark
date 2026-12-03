@@ -2941,6 +2941,7 @@ test('comparison renders semantic values and warns about undecoded payloads', as
   await expect(changed).toContainText('10');
   await expect(changed).toContainText('25');
   await openDrawer(page,'Comparison info');
+  await page.getByText('Comparison coverage and limits',{exact:true}).click();
   await expect(
     page.getByText('Unchanged tag names are not proof of identical asset data.', { exact: false }),
   ).toBeVisible();
@@ -2950,7 +2951,7 @@ test('comparison renders semantic values and warns about undecoded payloads', as
   await expect(page.locator('.difference-row')).toContainText('BSP mesh');
 });
 
-test('compact comparison fits rows to the window and preserves filters, pages and full values', async ({page}, testInfo) => {
+test('compact comparison scrolls all rows and preserves filters and full values', async ({page}, testInfo) => {
   await mockDesktop(page);
   await page.evaluate(() => {
     const projects=(window as any).__sparkMock.projects;
@@ -2963,16 +2964,16 @@ test('compact comparison fits rows to the window and preserves filters, pages an
   await page.setViewportSize({width:1920,height:1080});
   await chooseTool(page,'Compare variants');
   const rows=page.locator('.difference-row'), list=page.locator('.difference-list');
-  await expect.poll(()=>rows.count()).toBeGreaterThanOrEqual(20);
-  const first=await rows.first().textContent();
-  await expect.poll(()=>list.evaluate(e=>e.scrollHeight-e.clientHeight)).toBeLessThanOrEqual(2);
+  await expect(rows).toHaveCount(180);
+  await expect.poll(()=>list.evaluate(e=>e.scrollHeight-e.clientHeight)).toBeGreaterThan(0);
   const largeRows=await rows.count();
   await page.screenshot({path:testInfo.outputPath('compare-1920.png')});
-  await page.getByRole('button',{name:'Next',exact:true}).click();
-  await expect(rows.first()).not.toHaveText(first!);
-  const next=await rows.first().textContent();
+  await rows.last().locator('summary').click();
+  await expect(rows.last()).toHaveAttribute('open','');
+  await expect.poll(()=>list.evaluate(e=>e.scrollTop)).toBeGreaterThan(0);
+  await expect(page.getByRole('navigation',{name:'Difference pages',exact:true})).toHaveCount(0);
   await chooseTool(page,'Features & workflows');await chooseTool(page,'Compare variants');
-  await expect(rows.first()).toHaveText(next!);
+  await expect(rows).toHaveCount(180);
   await page.getByRole('textbox',{name:'Search differences',exact:true}).fill('Tuning value 042');
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).not.toHaveAttribute('open','');
@@ -2983,13 +2984,13 @@ test('compact comparison fits rows to the window and preserves filters, pages an
   const info=page.getByRole('region',{name:'Comparison info panel',exact:true});
   await info.locator('.compare-source-details > summary').click();
   await expect(info.locator('.compare-identities code').first()).toHaveText('a'.repeat(64));
+  await info.getByText('Comparison coverage and limits',{exact:true}).click();
   await expect(info.getByText('Bitmap / sound / model / animation payloads')).toBeVisible();
   await page.getByRole('button',{name:'Close Comparison info',exact:true}).click();
   await page.getByRole('textbox',{name:'Search differences',exact:true}).fill('');
   await page.setViewportSize({width:800,height:600});
-  await expect.poll(()=>rows.count()).toBeLessThan(20);
-  await expect.poll(()=>rows.count()).toBeGreaterThanOrEqual(5);
-  await expect.poll(()=>list.evaluate(e=>e.scrollHeight-e.clientHeight)).toBeLessThanOrEqual(2);
+  await expect(rows).toHaveCount(180);
+  await expect.poll(()=>list.evaluate(e=>e.scrollHeight-e.clientHeight)).toBeGreaterThan(0);
   expect(await page.locator('.compare-page').evaluate(e=>e.scrollWidth<=e.clientWidth&&e.scrollHeight<=e.clientHeight)).toBe(true);
   await page.screenshot({path:testInfo.outputPath('compare-800.png')});
   await testInfo.attach('comparison-layout', {contentType:'application/json',body:Buffer.from(JSON.stringify({largeRows,smallRows:await rows.count(),smallList:await list.evaluate(e=>({height:e.clientHeight,content:e.scrollHeight})),syntheticIpc:true}))});
@@ -3794,12 +3795,12 @@ test('Atlas plans all19 original sources with one-action transforms, overlap rev
  await page.evaluate(()=>{const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke,names=['beavercreek','bloodgulch','boardingaction','carousel','chillout','damnation','dangercanyon','deathisland','gephyrophobia','hangemhigh','icefields','infinity','longest','prisoner','putput','ratrace','sidewinder','timberland','wizard'];w.__sparkMock.atlasSources=names.map((mapName,index)=>({id:index.toString(16).padStart(64,'0')+':0',cacheSha256:index.toString(16).padStart(64,'0'),cacheVersion:609,bspIndex:0,mapName,bspName:mapName,scenarioType:1,minimum:[-10,-5,-2],maximum:[10,5,4],translation:[0,0,0],yawDegrees:0,coordinates:'Halo Z up',collisionTriangles:2,renderTriangles:2,boundaryEdges:0,nonmanifoldEdges:0,degenerateTriangles:0,shaders:[],runtimes:['Custom Edition']}));w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>command==='megaworld_atlas'?{regions:structuredClone(w.__sparkMock.atlasSources),caches:[],elapsedMs:1,limitations:[]}:invoke(command,args);});
  await chooseTool(page,'Level editor');await openDrawer(page,'Construction');const summary=page.locator('.bsp-assembly>summary');await revealPagedControl(summary);await summary.click();const atlas=page.locator('.megaworld-atlas>summary');await revealPagedControl(atlas);await atlas.click();
  await (await pagedControl(page,'button','Scan installed maps')).click();await (await pagedControl(page,'combobox','Atlas runtime')).selectOption('Custom Edition');await (await pagedControl(page,'button','Add originals to layout')).click();
- const layout=page.getByLabel('Saved region layout',{exact:true});await expect(layout.getByLabel('Planned Atlas region',{exact:true}).locator('option')).toHaveCount(19);await expect(layout).toContainText('19/19');
+ const layout=page.getByLabel('Saved region layout',{exact:true});await expect(layout.getByLabel('Planned Atlas region',{exact:true}).locator('option')).toHaveCount(19);await expect(page.getByRole('list',{name:'Owned BSP regions',exact:true,includeHidden:true}).getByRole('listitem',{includeHidden:true})).toHaveCount(19);
  const x=await pagedControl(page,'spinbutton','Atlas region X',layout);await x.fill('125');await x.press('Tab');await page.keyboard.press('Control+s');
  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.megaworldLayout?.regions[0]?.translation[0])).toBe(125);
  await page.keyboard.press('Control+z');await page.keyboard.press('Control+s');await expect(x).toHaveValue('0');await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.megaworldLayout?.regions[0]?.translation[0])).toBe(0);
  await page.keyboard.press('Control+y');await page.keyboard.press('Control+s');await expect(x).toHaveValue('125');
- const yaw=await pagedControl(page,'spinbutton','Atlas region Yaw',layout);await yaw.fill('37');await yaw.press('Tab');await (await pagedControl(page,'button','Hex cluster draft',layout)).click();await expect(layout).toContainText('0 bounding-box overlaps');await page.keyboard.press('Control+s');
+ const yaw=await pagedControl(page,'spinbutton','Atlas region Yaw',layout);await yaw.fill('37');await yaw.press('Tab');await (await pagedControl(page,'button','Hex cluster draft',layout)).click();await expect(layout.getByText(/^Overlaps/)).toHaveCount(0);await page.keyboard.press('Control+s');
  expect(await page.evaluate(()=>(window as any).__sparkMock.saved.megaworldLayout.regions.length)).toBe(19);expect(await page.evaluate(()=>(window as any).__sparkMock.atlasSources.every((r:any)=>r.translation.every((n:number)=>n===0)&&r.yawDegrees===0))).toBe(true);
  await chooseTool(page,'Map library');await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();await chooseTool(page,'Level editor');await openDrawer(page,'Construction');
  await expect(page.getByLabel('Saved region layout',{exact:true}).getByLabel('Planned Atlas region',{exact:true}).locator('option')).toHaveCount(19);
@@ -4823,6 +4824,10 @@ test('BSP End floor snap excludes the selected solid, preserves typed input, Und
 
 test('workspace compaction scrolls one continuous page and restores its place after navigation and reload',async({page})=>{
  await page.setViewportSize({width:800,height:600});await mockDesktop(page);await chooseTool(page,'Settings & tools');
+ await page.getByRole('button',{name:'Toggle workspace navigation',exact:true}).click();
+ const nav=page.locator('[data-surface="navigation"] > .gs-page-viewport');
+ await expect.poll(()=>nav.evaluate(node=>node.scrollWidth-node.clientWidth)).toBeLessThanOrEqual(1);
+ await page.keyboard.press('Escape');
  await page.getByRole('tab',{name:'Interface Studio',exact:true}).click();
  const surface=page.locator('[data-surface="settings-interface"]'),view=surface.locator(':scope > .gs-page-viewport');
  await expect(surface).toHaveAttribute('data-navigation','scroll');

@@ -42,10 +42,10 @@ try{
   await expect(atlasPanel.getByRole('button',{name:'Rescan installed maps',exact:true})).toBeEnabled({timeout:180000});
   const atlas=JSON.parse(await fs.readFile(path.join(output,'library/megaworld-atlas.json'),'utf8'));
   expect(atlas.regions.length).toBeGreaterThan(0);expect(atlas.caches.filter(c=>c.error)).toEqual([]);
-  const shown=Math.min(12,atlas.regions.length);await expect(atlasPanel.getByRole('listitem')).toHaveCount(shown);
+  await expect(atlasPanel.getByRole('listitem')).toHaveCount(atlas.regions.length);
   await atlasPanel.getByRole('listitem').first().click();await expect(atlasPanel.getByText('Bounds XYZ',{exact:true})).toBeVisible();
-  if(atlas.regions.length>12){await atlasPanel.getByRole('button',{name:'Next',exact:true}).click();await expect(atlasPanel.getByText(new RegExp(`13–${Math.min(24,atlas.regions.length)} / ${atlas.regions.length}`))).toBeVisible();}
-  report.atlas={elapsedMs:performance.now()-atlasAt,caches:atlas.caches.length,regions:atlas.regions.length,uniqueSourceHashes:new Set(atlas.regions.map(r=>r.cacheSha256)).size,regionIds:atlas.regions.map(r=>r.id).sort(),paged:true,sourceBoundsVisible:true};
+  await atlasPanel.getByRole('listitem').last().click();await expect(atlasPanel.getByText('Bounds XYZ',{exact:true})).toBeVisible();
+  report.atlas={elapsedMs:performance.now()-atlasAt,caches:atlas.caches.length,regions:atlas.regions.length,uniqueSourceHashes:new Set(atlas.regions.map(r=>r.cacheSha256)).size,regionIds:atlas.regions.map(r=>r.id).sort(),continuousScroll:true,sourceBoundsVisible:true};
   await page.screenshot({path:path.join(output,'atlas-native.png')});
   console.log(JSON.stringify({atlas:report.atlas}));
   let first;
