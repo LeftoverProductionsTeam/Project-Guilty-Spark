@@ -88,10 +88,19 @@ pub(super) fn baseline(job: &Path) -> Reply<Option<Hashes>> {
             if saved.fingerprint().map_err(error)?!=record.project_fingerprint || source.cache_version!=609 {
                 return Err("CE source snapshot no longer matches its compiled revision".into());
             }
-            core::working_tags::TagHashManifest {
+            if let Some(compiled) = conversion.get("compiledTagHashes") {
+                let manifest: core::working_tags::TagHashManifest =
+                    serde_json::from_value(compiled.clone()).map_err(error)?;
+                if manifest.relative_path != "compiled-tag-hashes.json" {
+                    return Err("Compiled CE source inventory has an unexpected filename".into());
+                }
+                manifest
+            } else {
+                core::working_tags::TagHashManifest {
                 relative_path:"input-tags.json".into(),
                 sha256:conversion["inputTagsSha256"].as_str().ok_or("CE input inventory identity is missing")?.into(),
                 file_count:conversion["selectedTagFiles"].as_u64().and_then(|n|usize::try_from(n).ok()).filter(|n|*n>0).ok_or("CE input inventory count is invalid")?,
+                }
             }
         } else {
             let proof: serde_json::Value = serde_json::from_slice(&bounded_read(&preservation, 64 * 1024)?).map_err(error)?;

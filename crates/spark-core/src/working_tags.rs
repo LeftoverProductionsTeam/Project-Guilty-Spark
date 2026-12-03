@@ -300,7 +300,7 @@ pub struct TagHashManifest {
     pub file_count: usize,
 }
 
-fn save_hash_manifest(
+pub(crate) fn save_hash_manifest(
     directory: &Path,
     name: &str,
     hashes: &BTreeMap<String, String>,
