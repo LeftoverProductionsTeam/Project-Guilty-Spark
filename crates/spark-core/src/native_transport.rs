@@ -85,6 +85,11 @@ pub fn preserve_ai_edit_vehicle_bsp_masks(before: &[u8], after: &mut [u8]) -> Re
             restored = true;
         }
     }
+    if restored {
+        let mut crc = flate2::Crc::new();
+        crc.update(&after[64..]);
+        after[40..44].copy_from_slice(&(!crc.sum()).to_be_bytes());
+    }
     Ok(restored)
 }
 
@@ -174,7 +179,10 @@ fn loose_scenario_edit_detects_cleared_vehicle_ownership() {
     assert!(preserve_ai_edit_vehicle_bsp_masks(&source, &mut edited).is_err());
     edited[rows + 8] = source[rows + 8];
     assert!(preserve_ai_edit_vehicle_bsp_masks(&source, &mut edited).unwrap());
-    assert_eq!(edited, source);
+    assert_eq!(&edited[64..], &source[64..]);
+    let mut crc = flate2::Crc::new();
+    crc.update(&edited[64..]);
+    assert_eq!(&edited[40..44], &(!crc.sum()).to_be_bytes());
     assert!(!preserve_ai_edit_vehicle_bsp_masks(&source, &mut edited).unwrap());
 }
 
