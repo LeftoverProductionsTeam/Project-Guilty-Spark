@@ -278,7 +278,7 @@ fn write_map_mode(
         // existing bounded mode-receipt parser.
         receipt["extractionSupplySchemaVersion"] = serde_json::json!(1);
         receipt["extractionSupply"] = serde_json::to_value(supplies.iter().map(|store| &store.route).collect::<Vec<_>>())?;
-        let offers: Vec<_> = supplies.iter().flat_map(|store| store.offers.iter().map(|offer|
+        let offers: Vec<_> = supplies.iter().flat_map(|store| store.offers.iter().map(move |offer|
             crate::native_operations::ExtractionSupplyReceiptOffer { faction: &store.route.faction, offer })).collect();
         receipt["extractionSupplyOffers"] = serde_json::to_value(offers)?;
     }
