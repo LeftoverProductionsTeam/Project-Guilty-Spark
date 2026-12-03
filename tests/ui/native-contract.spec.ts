@@ -7075,6 +7075,33 @@ test('Creator Studio Firefight controls preserve keyboard edits through Undo, Re
  await expect(page.getByRole('tab',{name:'Mission director',exact:true})).toHaveAttribute('aria-selected','true');
 });
 
+test('Mission director saves visual retry and next-map choices', async ({page})=>{
+ await mockDesktop(page);
+ await page.evaluate(()=>{
+  const project=(window as any).__sparkMock.projects.a.project;
+  project.studio={schemaVersion:1,server:{runtime:'haloCustomEdition',name:'Private',publicListing:false,port:2302,maxPlayers:8,rotation:[]},shots:[],playtests:[],missions:[
+   {id:'insertion',title:'Insertion',objective:'Regroup',trigger:'timer',timerSeconds:2,encounterName:'',checkpoint:true},
+   {id:'rescue',title:'Rescue',objective:'Reach the rally',trigger:'escort',encounterName:'be_marines',triggerRef:'be_survivors'},
+   {id:'evac',title:'Evacuation',objective:'Leave the island',trigger:'timer',timerSeconds:2,encounterName:''},
+  ]};
+ });
+ await openFixture(page);await chooseTool(page,'Creator Studio');
+ await page.getByRole('tab',{name:'Mission director',exact:true}).click();
+ const rows=page.locator('.studio-mission-record');
+ const rescue=rows.nth(1),finish=rows.nth(2);
+ await rescue.locator(':scope > summary').click();
+ await rescue.getByRole('combobox',{name:'On rescue failure 2',exact:true}).selectOption('retryCheckpoint');
+ await finish.locator(':scope > summary').click();
+ await finish.getByText('Native objective & completion',{exact:true}).click();
+ await finish.getByRole('checkbox',{name:'Request native level completion after this beat',exact:true}).check();
+ await finish.getByRole('combobox',{name:'Campaign destination 3',exact:true}).selectOption('named');
+ const sequel=finish.getByRole('textbox',{name:'Next map 3',exact:true});
+ await sequel.fill('be_chapter_2');await sequel.press('Tab');
+ await page.keyboard.press('Control+s');
+ await expect.poll(()=>page.evaluate(()=> (window as any).__sparkMock.saved?.studio?.missions?.map((row:any)=>[row.escortFailure??null,row.nextLevel??null])))
+   .toEqual([[null,null],['retryCheckpoint',null],[null,'be_chapter_2']]);
+});
+
 test('Regional warfare opens the matching native authoring controls', async ({page})=>{
  await mockDesktop(page);
  await page.evaluate(()=>{

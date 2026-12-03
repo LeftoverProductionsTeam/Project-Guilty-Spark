@@ -371,7 +371,7 @@ export const recoveredMissionPrefix='; Spark recovered campaign mission v1\n';
 const retainedMissionMarker='\n; Spark retained module body v1\n';
 const generatedMissionMarker='\n; Spark generated mission body v1\n';
 function retainedMissionSource(content:string):string{const start=content.indexOf(retainedMissionMarker),end=content.indexOf(generatedMissionMarker,start+retainedMissionMarker.length);if(start<0||end<0||content.indexOf(retainedMissionMarker,start+1)>=0||content.indexOf(generatedMissionMarker,end+1)>=0)throw Error('Retained module source boundary is missing or ambiguous.');return content.slice(start+retainedMissionMarker.length,end);}
-export interface RecoveredMissionComposition {filename:string;sourceSha256:string;retainedSha256?:string;retiredStartups:string[];replaceExtractionCallback:boolean}
+export interface RecoveredMissionComposition {filename:string;sourceSha256:string;retainedSha256?:string;retiredStartups:string[];replaceExtractionCallback:boolean;replaceMissionController?:boolean}
 export interface HaloSourceDeclaration {kind:'script'|'global';type:string;name:string;start:number;end:number;headerEnd:number}
 /** Bounded lossless source spans, not a replacement HaloScript compiler. */
 export function haloSourceDeclarations(source:string,visitToken?:(start:number,end:number,token:string)=>void):HaloSourceDeclaration[]{
@@ -396,7 +396,20 @@ export function haloSourceDeclarations(source:string,visitToken?:(start:number,e
  if(depth)throw Error('Unbalanced native source parentheses.');return rows;
 }
 function validateMissionComposition(value:RecoveredMissionComposition,requireRetained=false){
- if(!value||Object.keys(value).some(key=>!['filename','sourceSha256','retainedSha256','retiredStartups','replaceExtractionCallback'].includes(key))||!/^([A-Za-z0-9_-]{1,31})\.hsc$/.test(value.filename)||value.filename.toLowerCase()==='global_scripts.hsc'||!/^[a-f0-9]{64}$/i.test(value.sourceSha256)||!Array.isArray(value.retiredStartups)||value.retiredStartups.length>16||value.retiredStartups.some(name=>!ident.test(name))||new Set(value.retiredStartups.map(name=>name.toLowerCase())).size!==value.retiredStartups.length||typeof value.replaceExtractionCallback!=='boolean'||requireRetained&&!/^[a-f0-9]{64}$/i.test(value.retainedSha256??''))throw Error('Invalid reviewed mission source composition.');
+ if(!value||Object.keys(value).some(key=>!['filename','sourceSha256','retainedSha256','retiredStartups','replaceExtractionCallback','replaceMissionController'].includes(key))||!/^([A-Za-z0-9_-]{1,31})\.hsc$/.test(value.filename)||value.filename.toLowerCase()==='global_scripts.hsc'||!/^[a-f0-9]{64}$/i.test(value.sourceSha256)||!Array.isArray(value.retiredStartups)||value.retiredStartups.length>16||value.retiredStartups.some(name=>!ident.test(name))||new Set(value.retiredStartups.map(name=>name.toLowerCase())).size!==value.retiredStartups.length||typeof value.replaceExtractionCallback!=='boolean'||value.replaceMissionController!=null&&typeof value.replaceMissionController!=='boolean'||requireRetained&&!/^[a-f0-9]{64}$/i.test(value.retainedSha256??''))throw Error('Invalid reviewed mission source composition.');
+}
+function missionReplacementPairs(composition:RecoveredMissionComposition,original:HaloSourceDeclaration[],generated:HaloSourceDeclaration[]) {
+ const bindings:{name:string;type:string;required:boolean}[]=[];
+ if(composition.replaceMissionController)bindings.push({name:'gs_mission',type:'dormant',required:true},{name:'gs_mission_bootstrap',type:'startup',required:false});
+ if(composition.replaceExtractionCallback)bindings.push({name:'forerunner_extraction_complete',type:'dormant',required:true});
+ return bindings.flatMap(({name,type,required})=>{
+  const old=original.filter(row=>row.kind==='script'&&row.name.toLowerCase()===name);
+  if(!old.length&&!required)return [];
+  const replacement=generated.filter(row=>row.kind==='script'&&row.name===name&&row.type===type);
+  if(old.length!==1||old[0].name!==name||old[0].type!==type||replacement.length!==1||composition.retiredStartups.includes(name))
+   throw Error('Choose one reviewed '+type+' declaration for '+name+'; replacement and retirement cannot overlap.');
+  return [{original:old[0],generated:replacement[0]}];
+ });
 }
 function legacyMissionRadioSource(content:string,missions:CreatorStudioDocument['missions']):string {
  for(const beat of missions){const cue=beat.soundCue;if(!cue)continue;for(const op of ['sound_impulse_start','sound_impulse_time'])content=content.replaceAll('('+op+' "'+cue.soundPath.replaceAll('/','\\')+'"','('+op+' "'+cue.soundPath+'"');}return content;
@@ -411,11 +424,12 @@ function recoveredMissionDocument(studio:CreatorStudioDocument,activation:'manua
  if(composition){
   validateMissionComposition(composition,true);if(retained==null||retained.includes(retainedMissionMarker))throw Error('Missing or ambiguous retained native source.');
   if(retained.includes(generatedMissionMarker))throw Error('Retained source contains a reserved mission boundary.');
-  const allGenerated=haloSourceDeclarations(body),callback=allGenerated.filter(row=>row.kind==='script'&&row.name==='forerunner_extraction_complete');
-  if(composition.replaceExtractionCallback){
-   const original=haloSourceDeclarations(retained).filter(row=>row.kind==='script'&&row.type==='dormant'&&row.name==='forerunner_extraction_complete');
-   if(callback.length!==1||original.length!==1||retained.slice(original[0].start,original[0].end)!==body.slice(callback[0].start,callback[0].end))throw Error('The revised mission must retain its reviewed extraction callback in its original declaration slot.');
-   body=body.slice(0,callback[0].start)+body.slice(callback[0].end);
+  const pairs=missionReplacementPairs(composition,haloSourceDeclarations(retained),haloSourceDeclarations(body));
+  for(const pair of pairs.sort((a,b)=>b.generated.start-a.generated.start)){
+   const {original,generated}=pair;
+   if(retained.slice(original.start,original.end)!==body.slice(generated.start,generated.end))
+    throw Error('The revised mission must retain '+original.name+' in its reviewed declaration slot.');
+   body=body.slice(0,generated.start)+body.slice(generated.end);
   }
   const generated=haloSourceDeclarations(body),rows=haloSourceDeclarations(retained),key=(row:HaloSourceDeclaration)=>row.kind+':'+row.name.toLowerCase();
   if(rows.some(row=>generated.some(other=>key(row)===key(other))))throw Error('A generated mission declaration still belongs to retained source. Reconcile it manually; no source was replaced.');
@@ -425,22 +439,23 @@ function recoveredMissionDocument(studio:CreatorStudioDocument,activation:'manua
  const header=JSON.stringify(configuration).replace(/[\u007f-\uffff]/g,character=>'\\u'+character.charCodeAt(0).toString(16).padStart(4,'0'));
  const content=recoveredMissionPrefix+'; configuration: '+header+'\n'+body;
  if(new TextEncoder().encode(content).length>256*1024)throw Error('Recovered mission source exceeds the256KiB native file budget; no source was replaced.');
- return {...source,filename:composition?.filename??source.filename,content,activation:activation==='startup'?'Level startup':'(wake gs_mission)',warnings:[...source.warnings,...(composition?['Only the explicitly selected startup bodies and extraction callback were replaced. Every other original form and comment is retained. Review remaining startup/continuous scripts for competing gameplay ownership. Original source remains in the previous native build; existing license notices remain in the retained output.']:[])]};
+ return {...source,filename:composition?.filename??source.filename,content,activation:activation==='startup'?'Level startup':'(wake gs_mission)',warnings:[...source.warnings,...(composition?['Only the explicitly selected controller forms were replaced. Every other original form and comment is retained. Review remaining startup/continuous scripts for competing gameplay ownership. Original source remains in the previous native build; existing license notices remain in the retained output.']:[])]};
 }
 export function recoveredCampaignMission(studio:CreatorStudioDocument,activation:'manual'|'startup',forerunner:boolean):ScriptExport{return recoveredMissionDocument(studio,activation,forerunner);}
 /** One reviewed module revision, using the same mission writer and native transaction. */
 export async function composeRecoveredCampaignMission(studio:CreatorStudioDocument,activation:'manual'|'startup',forerunner:boolean,original:string,composition:RecoveredMissionComposition):Promise<ScriptExport>{
  validateMissionComposition(composition);if(await nativeMissionHash(original)!==composition.sourceSha256)throw Error('The original module differs from its reviewed SHA256. Read ownership again.');
  if(original.startsWith(recoveredMissionPrefix)){
-  const prior=await readRecoveredMissionSource(original);if(!prior.composition||prior.composition.filename!==composition.filename||JSON.stringify(prior.composition.retiredStartups)!==JSON.stringify(composition.retiredStartups)||prior.composition.replaceExtractionCallback!==composition.replaceExtractionCallback)throw Error('Keep the existing composition ownership or reconcile it through the manual source editor.');
+  const prior=await readRecoveredMissionSource(original);if(!prior.composition||prior.composition.filename!==composition.filename||JSON.stringify(prior.composition.retiredStartups)!==JSON.stringify(composition.retiredStartups)||prior.composition.replaceExtractionCallback!==composition.replaceExtractionCallback||!!prior.composition.replaceMissionController!==!!composition.replaceMissionController)throw Error('Keep the existing composition ownership or reconcile it through the manual source editor.');
   let retained=retainedMissionSource(original);
-  if(composition.replaceExtractionCallback){const current=haloSourceDeclarations(retained).find(row=>row.kind==='script'&&row.name==='forerunner_extraction_complete')!,nextSource=recoveredCampaignMission(studio,activation,forerunner).content,next=haloSourceDeclarations(nextSource).find(row=>row.kind==='script'&&row.name==='forerunner_extraction_complete');if(!next)throw Error('The revised mission no longer supplies the original extraction callback.');retained=retained.slice(0,current.start)+nextSource.slice(next.start,next.end)+retained.slice(current.end);}
+  const next=recoveredCampaignMission(studio,activation,forerunner).content;
+  for(const {original,generated} of missionReplacementPairs(composition,haloSourceDeclarations(retained),haloSourceDeclarations(next)).sort((a,b)=>b.original.start-a.original.start))
+   retained=retained.slice(0,original.start)+next.slice(generated.start,generated.end)+retained.slice(original.end);
   return recoveredMissionDocument(studio,activation,forerunner,{...composition,retainedSha256:await nativeMissionHash(retained)},retained);
  }
  const generatedSource=recoveredCampaignMission(studio,activation,forerunner).content,rows=haloSourceDeclarations(original),generated=haloSourceDeclarations(generatedSource),edits:{start:number;end:number;content:string}[]=[];
- const shared=rows.filter(row=>generated.some(other=>other.kind===row.kind&&other.name.toLowerCase()===row.name.toLowerCase()));
- for(const row of shared){if(row.kind!=='script'||row.type!=='dormant'||row.name!=='forerunner_extraction_complete'||!composition.replaceExtractionCallback)throw Error('A generated declaration belongs to the original source: '+row.name+'. Reconcile through the manual source editor.');const replacement=generated.find(other=>other.kind==='script'&&other.name===row.name)!;edits.push({start:row.start,end:row.end,content:generatedSource.slice(replacement.start,replacement.end)});}
- if(composition.replaceExtractionCallback&&shared.filter(row=>row.name==='forerunner_extraction_complete').length!==1)throw Error('Select exactly one existing dormant extraction callback for replacement.');
+ for(const {original,generated:replacement} of missionReplacementPairs(composition,rows,generated))
+  edits.push({start:original.start,end:original.end,content:generatedSource.slice(replacement.start,replacement.end)});
  for(const name of composition.retiredStartups){const found=rows.filter(row=>row.kind==='script'&&row.type==='startup'&&row.name===name);if(found.length!==1)throw Error('Selected native startup is missing or ambiguous: '+name);const row=found[0];edits.push({start:row.headerEnd,end:row.end,content:'\n  (sleep -1)\n)'});}
  let retained=original;for(const edit of edits.sort((a,b)=>b.start-a.start))retained=retained.slice(0,edit.start)+edit.content+retained.slice(edit.end);
  return recoveredMissionDocument(studio,activation,forerunner,{...composition,retainedSha256:await nativeMissionHash(retained)},retained);

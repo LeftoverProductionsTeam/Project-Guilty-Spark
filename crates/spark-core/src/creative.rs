@@ -399,7 +399,7 @@ pub fn recovered_mission_binding_for_module(project:&crate::project::Project,sou
     struct Configuration {activation:String,forerunner:bool,missions:Vec<MissionBeat>,shots:Vec<CameraShot>,#[serde(default)]composition:Option<Composition>}
     #[derive(Deserialize)]
     #[serde(rename_all="camelCase",deny_unknown_fields)]
-    struct Composition {filename:String,source_sha256:String,retained_sha256:String,retired_startups:Vec<String>,replace_extraction_callback:bool}
+    struct Composition {filename:String,source_sha256:String,retained_sha256:String,retired_startups:Vec<String>,replace_extraction_callback:bool,#[serde(default,rename="replaceMissionController")] _replace_mission_controller:bool}
     let header=lines.next().unwrap_or("").trim_end_matches('\r').strip_prefix("; configuration: ")
         .ok_or_else(||crate::SparkError::Invalid("Recovered mission configuration is missing".into()))?;
     let config:Configuration=serde_json::from_str(header)?;
@@ -790,7 +790,7 @@ pub fn mission_hud_messages(missions:&[MissionBeat])->Result<Vec<crate::firefigh
     let mut messages=vec![];
     for (index,beat) in missions.iter().enumerate() {
         if beat.trigger=="escort" {
-            messages.push(crate::firefight::NativeRoundHudMessage{name:format!("gs_mission_fail_{}",index+1),text:if beat.escort_failure.as_deref()==Some("continue"){"Rescue failed: not enough survivors. Continuing the operation.".into()}else{"Rescue failed: not enough survivors. Restart or revise the operation.".into()}});
+            messages.push(crate::firefight::NativeRoundHudMessage{name:format!("gs_mission_fail_{}",index+1),text:match beat.escort_failure.as_deref(){Some("continue")=>"Rescue failed: not enough survivors. Continuing the operation.".into(),Some("retryCheckpoint")=>"Rescue failed. Returning to the last safe checkpoint.".into(),_=>"Rescue failed: not enough survivors. Restart or revise the operation.".into()}});
         }
         if let Some(cue)=&beat.sound_cue {
             if !cue.valid(){return invalid("Invalid native mission radio cue");}

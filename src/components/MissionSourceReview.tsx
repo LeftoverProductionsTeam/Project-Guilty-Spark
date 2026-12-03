@@ -16,7 +16,7 @@ function BeatView({side,beat,other,index}:{side:string;beat?:MissionBeat;other?:
     {field:'transportInsertion',label:beat.trigger==='triggerVolume'?'Passenger arrival source':'Rescue troop source',value:beat.transportInsertion?'First '+(beat.transportInsertion==='pelican'?'Pelican':'Spirit')+(beat.trigger==='triggerVolume'?' passenger insertion':' insertion'):beat.trigger==='escort'?'Mission spawns this group':beat.trigger==='triggerVolume'?'Any player in the area':'Not applicable'},
     {field:'minimumSurvivors',label:'Minimum survivors',value:beat.trigger==='escort'?String(beat.minimumSurvivors??1):'Not applicable'},
     {field:'escortRequiresPlayer',label:'Rescue arrival',value:beat.trigger!=='escort'?'Not applicable':beat.escortRequiresPlayer?'Survivors and a player':'Survivors'},
-    {field:'escortFailure',label:'On rescue failure',value:beat.trigger!=='escort'?'Not applicable':beat.escortFailure==='continue'?'Continue to authored failure handling':'Stop mission; world stays active'},
+    {field:'escortFailure',label:'On rescue failure',value:beat.trigger!=='escort'?'Not applicable':beat.escortFailure==='retryCheckpoint'?'Retry from last safe checkpoint':beat.escortFailure==='continue'?'Continue to authored failure handling':'Stop mission; world stays active'},
     {field:'weaponPath',label:'Collected native weapon',value:beat.weaponPath||'Not selected'},
     {field:'conditionVolume',label:'Optional branch area',value:beat.conditionVolume||'No area condition'},
     {field:'conditionGroup',label:'Shared area decision',value:beat.conditionGroup||'Evaluate this objective separately'},
@@ -30,8 +30,8 @@ function BeatView({side,beat,other,index}:{side:string;beat?:MissionBeat;other?:
   return <section>
     <h4>{side}{beat?' · beat '+(index+1):''}</h4>
     {!beat?<p>No matching beat.</p>:<>
-      {(['id','title','trigger','encounterName','triggerRef','timerSeconds','hudObjective','checkpoint','completeMission'] as const).map(field=><label key={field} data-changed={changed(field)||undefined}>
-        {{id:'Identity',title:'Title',trigger:'Trigger',encounterName:'Encounter',triggerRef:'Volume',timerSeconds:'Delay (seconds)',hudObjective:'Native HUD objective',checkpoint:'Checkpoint request',completeMission:'Level completion request'}[field]}
+      {(['id','title','trigger','encounterName','triggerRef','timerSeconds','hudObjective','checkpoint','completeMission','nextLevel'] as const).map(field=><label key={field} data-changed={changed(field)||undefined}>
+        {{id:'Identity',title:'Title',trigger:'Trigger',encounterName:'Encounter',triggerRef:'Volume',timerSeconds:'Delay (seconds)',hudObjective:'Native HUD objective',checkpoint:'Checkpoint request',completeMission:'Level completion request',nextLevel:'Named next map'}[field]}
         <input aria-label={side+' mission '+field} readOnly value={String(beat[field]??'')}/>
       </label>)}
       {beat.createWeaponObject&&<label data-changed={changed('createWeaponObject')||undefined}>Create native weapon<input aria-label={side+' mission create weapon'} readOnly value={beat.createWeaponObject}/></label>}

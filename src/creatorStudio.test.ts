@@ -52,6 +52,26 @@ describe('Project-integrated Creator Studio', () => {
     expect(()=>exportHaloCeMission(blank)).toThrow(/valid next map/);
   });
 
+  it('only replaces the selected Black Echo campaign controller in a recovered module',async()=>{
+    const studio=emptyCreatorStudio();
+    studio.missions=[{id:'next',title:'Depart',objective:'Continue',trigger:'timer',timerSeconds:2,encounterName:'',completeMission:true,nextLevel:'black_echo_chapter_2'}];
+    const original='; Original flight notes\n(script startup be_operation (wake gs_mission))\n(script dormant gs_mission (sleep -1))\n(script startup gs_mission_bootstrap (sleep -1))\n(script continuous gs_pelican_trip (sleep 30))\n';
+    const sha=async(value:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),b=>b.toString(16).padStart(2,'0')).join('');
+    const options={filename:'extracted.hsc',sourceSha256:await sha(original),retiredStartups:['be_operation'],replaceExtractionCallback:false};
+    await expect(composeRecoveredCampaignMission(studio,'startup',true,original,options)).rejects.toThrow(/retained source/);
+    const accepted=await composeRecoveredCampaignMission(studio,'startup',true,original,{...options,replaceMissionController:true});
+    expect(accepted.content.match(/\(script dormant gs_mission\b/g)).toHaveLength(1);
+    expect(accepted.content).toContain('(script continuous gs_pelican_trip (sleep 30))');
+    expect(accepted.content).toContain('; Original flight notes');
+    expect(accepted.content).toContain('(script startup be_operation\n  (sleep -1)\n)');
+    expect(accepted.content).toContain('(map_name "black_echo_chapter_2")');
+    expect((await readRecoveredMissionSource(accepted.content)).composition?.replaceMissionController).toBe(true);
+    studio.missions[0].nextLevel='black_echo_chapter_3';
+    const revised=await composeRecoveredCampaignMission(studio,'startup',true,accepted.content,{...options,sourceSha256:await sha(accepted.content),replaceMissionController:true});
+    expect(revised.content).toContain('(map_name "black_echo_chapter_3")');
+    expect(revised.content).not.toContain('(map_name "black_echo_chapter_2")');
+  });
+
   it('starts private without fabricated gameplay evidence', () => {
     const doc = emptyCreatorStudio();
     expect(validateCreatorStudio(doc)).toEqual([]);

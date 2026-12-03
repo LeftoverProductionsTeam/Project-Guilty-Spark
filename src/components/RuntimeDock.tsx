@@ -205,7 +205,7 @@ export default function RuntimeDock({
   const [missionModule,setMissionModule]=useMapState<string>(id,'sourceScripts.missionModule','');
   const pickedMissionModule=modules?.modules.find(module=>module.filename===missionModule);
   const [missionOriginal,setMissionOriginal]=useState<{key:string;filename:string;sha256:string;content:string}|null>(null);
-  const [retiredStartups,setRetiredStartups]=useState<string[]>([]),[replaceMissionCallback,setReplaceMissionCallback]=useState(false),[missionOwnershipConfirmed,setMissionOwnershipConfirmed]=useState(false);
+  const [retiredStartups,setRetiredStartups]=useState<string[]>([]),[replaceMissionCallback,setReplaceMissionCallback]=useState(false),[replaceMissionController,setReplaceMissionController]=useState(false),[missionOwnershipConfirmed,setMissionOwnershipConfirmed]=useState(false);
   const reviewedMissionOriginal=missionOriginal?.key===scriptSourceKey&&missionOriginal.filename===missionModule&&pickedMissionModule?.sha256===missionOriginal.sha256&&!pickedMissionModule.unavailable?missionOriginal:null;
 
   const missionCompositionLocked=reviewedMissionOriginal?.content.startsWith(recoveredMissionPrefix)??false;
@@ -607,7 +607,7 @@ export default function RuntimeDock({
     setRecoveredMissionPlan(null);setMissionOwnershipConfirmed(false);
     setMissionModule(composition?review.module.filename:'');
     setMissionOriginal(composition?{key:scriptSourceKey,filename:review.module.filename,sha256:review.recovered!.sha256,content:review.module.content}:null);
-    setRetiredStartups(composition?.retiredStartups??[]);setReplaceMissionCallback(composition?.replaceExtractionCallback??false);
+    setRetiredStartups(composition?.retiredStartups??[]);setReplaceMissionCallback(composition?.replaceExtractionCallback??false);setReplaceMissionController(composition?.replaceMissionController??false);
     setNotice('Recovered mission data applied through project history. Save, then read source again and review controller ownership before preparing its next native revision. Camera geometry and native files were not edited.');
   }
   async function listScriptModules(includeCameras=false,includeTransport=false,includeMission=false) {
@@ -660,7 +660,7 @@ export default function RuntimeDock({
       const prior=value.script.content.startsWith(recoveredMissionPrefix)?await readRecoveredMissionSource(value.script.content):null;
       if(prior&&!prior.composition)throw Error('This is the separate generated mission module. Keep the new-module workflow or reconcile through the manual editor.');
       if(request!==moduleRequest.current||key!==currentScriptSourceKey.current)return;
-      setMissionOriginal({key,filename:previous.filename,sha256:previous.sha256,content:value.script.content});setRetiredStartups(prior?.composition?.retiredStartups??[]);setReplaceMissionCallback(prior?.composition?.replaceExtractionCallback??false);
+      setMissionOriginal({key,filename:previous.filename,sha256:previous.sha256,content:value.script.content});setRetiredStartups(prior?.composition?.retiredStartups??[]);setReplaceMissionCallback(prior?.composition?.replaceExtractionCallback??false);setReplaceMissionController(prior?.composition?.replaceMissionController??false);
     }catch(problem){if(request===moduleRequest.current&&key===currentScriptSourceKey.current)setError(String(problem));}finally{if(request===moduleRequest.current)setModuleBusy(false);}
   }
   async function prepareRecoveredMission(){
@@ -682,7 +682,7 @@ export default function RuntimeDock({
       }
       const composition=missionModule?reviewedMissionOriginal:null;
       if(missionModule&&(!composition||!missionOwnershipConfirmed))throw Error('Read and explicitly review the selected original module ownership before preparing a composed revision.');
-      const generated=composition?await composeRecoveredCampaignMission(studio,activation,forerunner,composition.content,{filename:composition.filename,sourceSha256:composition.sha256,retiredStartups,replaceExtractionCallback:replaceMissionCallback}):recoveredCampaignMission(studio,activation,forerunner);
+      const generated=composition?await composeRecoveredCampaignMission(studio,activation,forerunner,composition.content,{filename:composition.filename,sourceSha256:composition.sha256,retiredStartups,replaceExtractionCallback:replaceMissionCallback,...(replaceMissionController?{replaceMissionController:true}:{})}):recoveredCampaignMission(studio,activation,forerunner);
       const scopes=[...new Set(studio.missions.flatMap(beat=>beat.squadNumber==null?[]:[beat.squadNumber]))];
       for(const number of scopes){
         const matches=refs.extractionSquads?.filter(row=>row.terminal.number===number);
@@ -1326,6 +1326,7 @@ export default function RuntimeDock({
                   <details><summary>Inspect original module source</summary><textarea aria-label="Original mission module source" readOnly rows={6} value={reviewedMissionOriginal.content}/></details>
                   {missionCompositionLocked&&<p>This module already has reviewed controller ownership. Objective edits remain subject to the native source checks; changing retired controllers or callback ownership requires the manual source editor or the previous native build.</p>}
                   {missionDeclarations.filter(row=>row.kind==='script'&&row.type==='startup'&&row.name!=='gs_mission_bootstrap').map(row=><label key={row.name}><input type="checkbox" checked={retiredStartups.includes(row.name)} disabled={busy||working||moduleBusy||missionCompositionLocked} onChange={event=>{setRetiredStartups(names=>event.target.checked?[...names,row.name]:names.filter(name=>name!==row.name));setMissionOwnershipConfirmed(false);setRecoveredMissionPlan(null);}}/>Retire startup body · {row.name}</label>)}
+                  {missionDeclarations.some(row=>row.kind==='script'&&row.type==='dormant'&&row.name==='gs_mission')&&<label><input type="checkbox" checked={replaceMissionController} disabled={busy||working||moduleBusy||missionCompositionLocked} onChange={event=>{setReplaceMissionController(event.target.checked);setMissionOwnershipConfirmed(false);setRecoveredMissionPlan(null);}}/>Replace the existing mission controller and its startup with this mission timeline.</label>}
                   {missionDeclarations.some(row=>row.kind==='script'&&row.name==='forerunner_extraction_complete')&&<label><input type="checkbox" checked={replaceMissionCallback} disabled={busy||working||moduleBusy||missionCompositionLocked} onChange={event=>{setReplaceMissionCallback(event.target.checked);setMissionOwnershipConfirmed(false);setRecoveredMissionPlan(null);}}/>Replace the dormant extraction callback body with the new mission's settlement gate; original callback side effects are replaced.</label>}
                   <label><input type="checkbox" aria-label="Confirm original mission ownership" checked={missionOwnershipConfirmed} disabled={busy||working||moduleBusy} onChange={event=>{setMissionOwnershipConfirmed(event.target.checked);setRecoveredMissionPlan(null);}}/>I reviewed the selected controller changes and remaining startup/continuous scripts for competing gameplay ownership.</label>
                 </>}
