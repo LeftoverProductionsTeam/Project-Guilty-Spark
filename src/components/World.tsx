@@ -375,6 +375,15 @@ function CameraSky({region,onChange}:{region:CameraSkyRegion;onChange:(selection
   return null;
 }
 
+type ObjectLightingInspection = {
+  objectId: string;
+  bspIndex?: number;
+  page?: string;
+  shader?: string;
+  primary?: Vec3;
+  message: string;
+};
+
 function Scene({
   project,
   inspection,
@@ -402,6 +411,7 @@ function Scene({
   onSnapError,
   cinematic=false,cameraLocked=false,externalCameraAuthority=false,greenScreen=false,
   ownedModels,assembly,assemblyPlan,joinedPreview:checkedJoinedPreview,additionalBounds,focusBounds,pickTarget,surfacePicks,surfaceMode,bspMovePoints,surfaceMoveKey,onMoveSurface,sourceScope,transformLocked=false,
+  onObjectLighting,
   routePoints,onRoutePoint,routeKey,routeGradeLimit,routeFixedEnds,routeFailure,routePointSelection=0,onSelectRoutePoint,moveDonor=false,
 }: {
   project: Project;
@@ -414,6 +424,7 @@ function Scene({
   onPickSurface?: (pick:NativeSurfacePick,additive:boolean)=>void;
   shaderTextures: Record<number, THREE.Texture>;
   lightmapTextures: Record<string, THREE.Texture>;
+  onObjectLighting?: (report: ObjectLightingInspection) => void;
   mode: 'translate' | 'rotate' | 'scale';
   snap: boolean;
   grid: boolean;
@@ -486,6 +497,33 @@ function Scene({
   },[lightMesh,lightIndexPending,lightPoints,lightBitmaps,shaderMetadata]);
   const localLightState=useNativeObjectLighting(project.id,project.source?.sha256===inspection?.sha256?inspection?.sha256:undefined,bitmapResourceSha256(project.source),inspection?.header.version,lightProbes);
   const nativeLights=localLightState.lights;
+  useEffect(()=>{
+    if(!onObjectLighting||!selected)return;
+    const report:ObjectLightingInspection={objectId:selected,message:''};
+    const point=lightPoints.find(candidate=>candidate.id===selected);
+    const probe=lightProbes.find(candidate=>candidate.id===selected);
+    const sample=probe?.sample ?? (point&&lightMesh&&!lightIndexPending
+      ? sampleIncidentRadiosity(lightMesh,point.point) : null);
+    const lighting=nativeLights?.get(selected);
+    if(!point)report.message='Baked object lighting is available for supported vehicles, bipeds, weapons and equipment with loaded models.';
+    else if(lightIndexPending||(probe&&localLightState.pending))report.message='Reading baked lighting…';
+    else if(!sample)report.message='No baked sample found beneath this placement. Check its position and the BSP’s baked lighting.';
+    else {
+      report.bspIndex=sample.bspIndex;
+      report.page=sample.lightmapKey.split(':page')[1];
+      report.shader=inspection?.tags.find(tag=>tag.id===sample.shaderTagId)?.path;
+      if(lighting){
+        report.primary=lighting.primary;
+        report.message='Baked lighting sampled from the map.';
+      }else if(!probe){
+        report.message='The sampled surface has no resolved environment bitmap. Check its shader and bitmap reference.';
+      }else{
+        report.message='Could not read the baked page or diffuse bitmap. Check the map’s connected bitmap resources.';
+      }
+    }
+    onObjectLighting(report);
+  },[onObjectLighting,selected,lightPoints,lightProbes,lightMesh,lightIndexPending,
+    localLightState.pending,nativeLights,inspection]);
   const materialRevision = useMemo(() => ({}), [previewMesh, viewMode, inspection, shaderTextures,
     lightmapTextures, extraTextures, ownedModels, assetMeshes, nativeLights, sourceAppearance?.skyMesh]);
   useEffect(()=>{gl.domElement.dataset.gsOriginalMips=JSON.stringify(Object.entries(shaderTextures).map(([shader,texture])=>({shader:Number(shader),levels:texture.userData.originalMipLevels??0,generated:texture.generateMipmaps})));},[gl,shaderTextures]);
@@ -807,6 +845,14 @@ export default function World({
   },[scopedXr]);
   const [,setZoneSelection]=useMapState<string|null>(project.id,'visibility.selected',null);
   const selected=selectedId!==undefined?selectedId:localSelected;
+  const [inspectObjectLighting,setInspectObjectLighting]=useState(false);
+  const [objectLighting,setObjectLighting]=useState<ObjectLightingInspection|null>(null);
+  useEffect(()=>{
+    if(!selected||cinematic){
+      setInspectObjectLighting(false);
+      setObjectLighting(null);
+    }
+  },[selected,cinematic]);
   const [nativeDevice,setNativeDevice]=useMapState<NativeDeviceView|null>(project.id,NATIVE_DEVICE_VIEW,()=>null);
   const [openingPlacement,setOpeningPlacement]=useState(false);
   const [verifiedDevice,setVerifiedDevice]=useState('');const nativeDeviceLatest=useRef(nativeDevice);nativeDeviceLatest.current=nativeDevice;
@@ -2174,6 +2220,7 @@ export default function World({
                     assetMeshes,
                     selected,
                     setSelected,
+                    onObjectLighting:inspectObjectLighting&&!cinematic?setObjectLighting:undefined,
                     mode: hmvSelected && mode === 'scale' ? 'translate' : mode,
                     snap,
                     grid,
@@ -2684,6 +2731,26 @@ export default function World({
                     : 'Reading the map’s authored environment…'}
             </p>
             {sourceAppearance?.warnings[0] && <p className="subtle">{sourceAppearance.warnings[0]}</p>}
+            {chosen && !cinematic && <details className="gs-object-lighting-report" onToggle={event=>{
+              const open=event.currentTarget.open;
+              if(!open)setObjectLighting(null);
+              setInspectObjectLighting(open);
+            }}>
+              <summary title="Inspect the baked sample under the selected object.">Selected object lighting</summary>
+              <div aria-live="polite">
+                <strong>{chosen.name}</strong>
+                {objectLighting?.objectId===chosen.id ? <>
+                  <div>{objectLighting.message}</div>
+                  {objectLighting.bspIndex!==undefined && <div title={objectLighting.shader}>
+                    BSP {objectLighting.bspIndex+1} · Lightmap page {objectLighting.page}
+                  </div>}
+                  {objectLighting.primary && <div title="Incoming RGB sampled by the editor preview.">
+                    Incoming RGB {objectLighting.primary.map(channel=>channel.toFixed(2)).join(' / ')}
+                  </div>}
+                </> : <div>Reading baked lighting…</div>}
+                <div className="subtle">Editor preview at the object’s current placement.</div>
+              </div>
+            </details>}
             <EnvironmentControls
               value={environment}
               persisted

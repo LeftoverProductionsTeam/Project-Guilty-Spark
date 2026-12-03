@@ -41,6 +41,8 @@ On Spark 36f2a317, the existing signed-in Windows Steam client initialized the p
 
 All 25 archive files match. Per-prompt gaps are reconciled in MASTER_FEATURE_LEDGER.md at 37f3d313. Prompt 06 now routes Tag Editor looping previews through the existing multi-track mixer at 4b3dd624. TypeScript and 21 focused audio tests passed. Windows 0b7f4f01 / 30c15b1e played both original Blood Gulch Warthog engine tracks, scheduled the authored ending, changed only track 2 gain from 0.30 to 0.17, and preserved the edit through Undo, Redo, Save and reopen. WebView2 instrumentation observed the real audio graph. Original map bytes match. Exact evidence is spark-master-loop-audit-proof.json in the Windows temporary folder. Spark Latest remains the prior verified release. The inherited Live Link native gate is still open.
 
+Prompt 08 now exposes selected-object lighting in Level Editor → Inspector → Lighting Studio. The Windows WebView2 app sampled stock CE Blood Gulch Warthog 1 at BSP 1, page 1, RGB 1.00/0.97/0.87, then cleared those values when inspection switched to a tree outside the supported sampling path. The stock cache hash remained 81764a45. Debug executable e3dc09f3, TypeScript and existing lightmap tests passed. This is editor sampling of authored data. Runtime motion interpolation and broader native diagnostic tools remain open. The installed Latest was not part of this test.
+
 ## Acceptance
 
 - Compact the existing 19-region world while preserving stock terrain, materials, lighting, placements, teleporters, and region ownership.

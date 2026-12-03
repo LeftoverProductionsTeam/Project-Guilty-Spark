@@ -199,6 +199,7 @@
 .gs-env-switch {display:flex;align-items:center;gap:8px;font-size:11px;line-height:1.5;}
 .gs-environment-panel {margin-top:14px;border-top:1px solid #3c5963;padding-top:12px;}
 .gs-world-environment-panel {padding:12px;border-bottom:1px solid #36515b;}
+.gs-object-lighting-report{margin-block:5px;padding:5px;border:1px solid #36515b;border-radius:5px;overflow-wrap:anywhere}
 .gs-environment-panel summary,.gs-world-environment-panel summary {cursor:pointer;color:#a5e0d7;font-size:12px;line-height:1.6;}
 .gs-environment-controls .notice {font-size:10px;}
 @media(max-width:600px){.gs-env-grid{grid-template-columns:1fr;}}
