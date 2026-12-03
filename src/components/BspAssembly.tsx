@@ -36,6 +36,11 @@ interface NativeBspTransitions {
   transitions: {triggerIndex: number; triggerName: string; sourceBsp: number; destinationBsp: number; arrivalMarker?: number; geometry?: NativeVolumeGeometry}[];
 }
 
+interface RegionalTransferObservation {
+  result: string; tick: number; playerSlot: number; switchIndex: number; volumeIndex: number;
+  sourceBsp: number; destinationBsp: number; position: Vec3; rootDatum: string; definitionDatum: string; blockerDatum: string|null;
+}
+
 interface RegionalTransferReport {
   cacheSha256: string;
   loadedMap: string;
@@ -43,8 +48,10 @@ interface RegionalTransferReport {
   transfers: number;
   rejections: number;
   unresolvedRecords: number;
-  recent: {result: string; tick: number; playerSlot: number; switchIndex: number; volumeIndex: number;
-    sourceBsp: number; destinationBsp: number; position: Vec3; rootDatum: string; definitionDatum: string; blockerDatum: string|null}[];
+  recent: RegionalTransferObservation[];
+  directions: {switchIndex: number; volumeIndex: number; sourceBsp: number; destinationBsp: number;
+    infantry: number; vehicles: number; unclassified: number; rejections: number;
+    lastRejected: RegionalTransferObservation|null}[];
 }
 
 function NativeBspTransitionReport({projectId, sourceSha256, partCount, mcc, onViewBsp}: {projectId: string; sourceSha256: string; partCount: number; mcc: boolean; onViewBsp: (slot:number) => void}) {
@@ -52,6 +59,7 @@ function NativeBspTransitionReport({projectId, sourceSha256, partCount, mcc, onV
   const [transferReport, setTransferReport] = useState<RegionalTransferReport|null>(null);
   const [reviewingTransfers, setReviewingTransfers] = useState(false);
   const [transferError, setTransferError] = useState('');
+  const [vehicleGapsOnly, setVehicleGapsOnly] = useState(false);
   async function reviewTransfers() {
     setReviewingTransfers(true);
     setTransferError('');
@@ -68,6 +76,10 @@ function NativeBspTransitionReport({projectId, sourceSha256, partCount, mcc, onV
   const [, setPreview] = useMapState<NativeBspSwitchPreview | null>(projectId, NATIVE_BSP_SWITCH_PREVIEW, () => null);
   const [, setReviewPoint] = useMapState<BspReviewPoint | null>(projectId, BSP_REVIEW_POINT, null);
   function viewBsp(slot: number) { setReviewPoint(null); setPreview(null); onViewBsp(slot); }
+  function frameTransfer(row: RegionalTransferObservation) {
+    viewBsp(row.sourceBsp);
+    setReviewPoint({sourceSha256, bspIndex:row.sourceBsp, position:row.position});
+  }
   const [sourceFilter, setSourceFilter] = useState(-1);
   const transitions = report?.transitions.filter(row => sourceFilter < 0 || row.sourceBsp === sourceFilter) ?? [];
   const [busy, setBusy] = useState(false);
@@ -98,14 +110,23 @@ function NativeBspTransitionReport({projectId, sourceSha256, partCount, mcc, onV
       {transferReport && <>
         <p><strong>{transferReport.loadedMap}</strong> · {transferReport.cacheSha256.slice(0,12)} · {transferReport.matchedLoads} matching loads</p>
         <p>{transferReport.transfers} transfers · {transferReport.rejections} rejected · {transferReport.unresolvedRecords} unresolved</p>
+        {!!transferReport.directions.length && <details>
+          <summary>Crossings by direction</summary>
+          <label title="A direction is observed when its switch accepts a transfer with a known native vehicle. Check road and landing clearance in game.">
+            <input type="checkbox" checked={vehicleGapsOnly} onChange={event=>setVehicleGapsOnly(event.target.checked)}/> Without a recorded vehicle crossing
+          </label>
+          <ul aria-label="Crossings by direction">{transferReport.directions.filter(row=>!vehicleGapsOnly || row.vehicles===0).map(row=><li key={row.switchIndex}>
+            <strong>BSP {row.sourceBsp} → BSP {row.destinationBsp}</strong> · volume {row.volumeIndex}
+            <div>{row.infantry} on foot · {row.vehicles} by vehicle{row.unclassified>0&&' · '+row.unclassified+' unknown'} · {row.rejections} rejected</div>
+            {row.lastRejected&&<button type="button" disabled={row.sourceBsp>=partCount}
+              onClick={()=>frameTransfer(row.lastRejected!)}>Frame last rejection for volume {row.volumeIndex}</button>}
+          </li>)}</ul>
+        </details>}
         <ol aria-label="Recent regional transfers">{transferReport.recent.map((row,index)=><li key={index}>
           <strong>BSP {row.sourceBsp} → BSP {row.destinationBsp}</strong> · {row.result} · tick {row.tick} · player {row.playerSlot}<br/>
           Switch {row.switchIndex} · volume {row.volumeIndex} · position {row.position.map(axis=>axis.toFixed(3)).join(' / ')}
           {row.blockerDatum && <> · blocker <code>{row.blockerDatum}</code></>}
-          <button type="button" disabled={row.sourceBsp>=partCount} onClick={()=>{
-            viewBsp(row.sourceBsp);
-            setReviewPoint({sourceSha256, bspIndex:row.sourceBsp, position:row.position});
-          }}>Frame transfer point on BSP {row.sourceBsp}</button>
+          <button type="button" disabled={row.sourceBsp>=partCount} onClick={()=>frameTransfer(row)}>Frame transfer point on BSP {row.sourceBsp}</button>
         </li>)}</ol>
       </>}
     </details>}

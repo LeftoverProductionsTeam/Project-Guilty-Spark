@@ -8365,11 +8365,16 @@ test('Forerunner transfer review presents paired native switch observations', as
     w.__TAURI_INTERNALS__.invoke = async (command: string, args: any) => {
       if (command !== 'review_regional_transfer_log') return invoke(command, args);
       w.__regionalLogReviewArgs = args;
+      const rejected = {result:'blocked_destination',tick:42,playerSlot:0,switchIndex:2,volumeIndex:3,sourceBsp:1,destinationBsp:0,
+        position:[1,2,3],rootDatum:'e6a00431',definitionDatum:'e7e0066c',blockerDatum:'e7e0033d'};
       return {
         cacheSha256: base.inspection.sha256, loadedMap: 'mcc_maps/test', matchedLoads: 1,
         transfers: 1, rejections: 1, unresolvedRecords: 0,
-        recent: [{result:'blocked_destination',tick:42,playerSlot:0,switchIndex:2,volumeIndex:3,sourceBsp:1,destinationBsp:0,
-          position:[1,2,3],rootDatum:'e6a00431',definitionDatum:'e7e0066c',blockerDatum:'e7e0033d'}],
+        recent: [rejected],
+        directions: [
+          {switchIndex:1,volumeIndex:2,sourceBsp:0,destinationBsp:1,infantry:0,vehicles:1,unclassified:0,rejections:0,lastRejected:null},
+          {switchIndex:2,volumeIndex:3,sourceBsp:1,destinationBsp:0,infantry:0,vehicles:0,unclassified:0,rejections:1,lastRejected:rejected},
+        ],
       };
     };
   });
@@ -8385,7 +8390,16 @@ test('Forerunner transfer review presents paired native switch observations', as
   await expect(observed).toContainText('BSP 1 → BSP 0 · blocked_destination · tick 42 · player 0');
   await expect(observed).toContainText('e7e0033d');
   expect(await page.evaluate(() => (window as any).__regionalLogReviewArgs)).toMatchObject({projectId:'a',sourceSha256:await page.evaluate(()=> (window as any).__sparkMock.projects.a.inspection.sha256)});
-  await (await constructionControl(page,'button','Frame transfer point on BSP 1')).click();
+  const directionDetails = panel.getByText('Crossings by direction',{exact:true});
+  await revealPagedControl(directionDetails); await directionDetails.click();
+  const crossings = panel.getByRole('list',{name:'Crossings by direction',exact:true,includeHidden:true});
+  await expect(crossings).toContainText('BSP 0 → BSP 1');
+  await expect(crossings).toContainText('1 by vehicle');
+  const gaps = panel.getByRole('checkbox',{name:'Without a recorded vehicle crossing',exact:true,includeHidden:true});
+  await revealPagedControl(gaps); await gaps.check();
+  await expect(crossings).not.toContainText('BSP 0 → BSP 1');
+  await expect(crossings).toContainText('BSP 1 → BSP 0');
+  await (await constructionControl(page,'button','Frame last rejection for volume 3')).click();
   await expect(page.getByRole('combobox',{name:'Visible BSP',exact:true})).toHaveValue('1');
 });
 

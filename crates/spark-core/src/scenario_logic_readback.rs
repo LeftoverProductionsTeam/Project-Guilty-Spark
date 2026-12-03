@@ -585,7 +585,7 @@ pub fn scenario_bsp_transitions(path: &Path, map: &MapInspection) -> Result<Nati
     })
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RegionalTransferObservation {
     pub result: String,
@@ -611,6 +611,21 @@ pub struct RegionalTransferReport {
     pub rejections: usize,
     pub unresolved_records: usize,
     pub recent: Vec<RegionalTransferObservation>,
+    pub directions: Vec<RegionalTransferDirection>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RegionalTransferDirection {
+    pub switch_index: usize,
+    pub volume_index: usize,
+    pub source_bsp: usize,
+    pub destination_bsp: usize,
+    pub infantry: usize,
+    pub vehicles: usize,
+    pub unclassified: usize,
+    pub rejections: usize,
+    pub last_rejected: Option<RegionalTransferObservation>,
 }
 
 fn parse_regional_transfer(line: &str) -> Option<RegionalTransferObservation> {
@@ -645,6 +660,7 @@ fn parse_regional_transfer(line: &str) -> Option<RegionalTransferObservation> {
 
 fn read_regional_transfer_log(
     reader: impl std::io::BufRead, name: &str, native: &NativeBspTransitions,
+    root_classes: &std::collections::HashMap<u32, &str>,
 ) -> Result<RegionalTransferReport> {
     use std::io::{BufRead, Read};
     const MAX_BYTES: u64 = 128 * 1024 * 1024;
@@ -653,12 +669,19 @@ fn read_regional_transfer_log(
     let expected = format!("mcc_maps/{name}");
     let mut report = RegionalTransferReport {
         cache_sha256: native.cache_sha256.clone(), loaded_map: expected.clone(), matched_loads: 0,
-        transfers: 0, rejections: 0, unresolved_records: 0, recent: Vec::new(),
+        transfers: 0, rejections: 0, unresolved_records: 0, recent: Vec::new(), directions: Vec::new(),
     };
     let mut stream = reader.take(MAX_BYTES + 1);
     let mut buffer = Vec::new();
     let mut current = false;
     let mut recent = std::collections::VecDeque::new();
+    let mut directions = native.transitions.iter().enumerate().map(|(switch_index, row)| {
+        row.arrival_marker.is_none().then_some(RegionalTransferDirection {
+            switch_index, volume_index: row.trigger_index, source_bsp: row.source_bsp,
+            destination_bsp: row.destination_bsp, infantry: 0, vehicles: 0, unclassified: 0,
+            rejections: 0, last_rejected: None,
+        })
+    }).collect::<Vec<_>>();
     loop {
         buffer.clear();
         let size = (&mut stream).take((MAX_LINE + 1) as u64).read_until(b'\n', &mut buffer)?;
@@ -677,7 +700,22 @@ fn read_regional_transfer_log(
                     switch.trigger_index == row.volume_index && switch.source_bsp == row.source_bsp
                     && switch.destination_bsp == row.destination_bsp && switch.arrival_marker.is_none()));
             if let Some(row) = observation {
-                if row.result == "transferred" { report.transfers += 1; } else { report.rejections += 1; }
+                if let Some(direction) = &mut directions[row.switch_index] {
+                    if row.result == "transferred" {
+                        report.transfers += 1;
+                        let definition = u32::from_str_radix(&row.definition_datum, 16).ok()
+                            .and_then(|datum| root_classes.get(&datum)).copied();
+                        match definition {
+                            Some("bipd") => direction.infantry += 1,
+                            Some("vehi") => direction.vehicles += 1,
+                            _ => direction.unclassified += 1,
+                        }
+                    } else {
+                        report.rejections += 1;
+                        direction.rejections += 1;
+                        direction.last_rejected = Some(row.clone());
+                    }
+                }
                 if recent.len() == MAX_RECENT { recent.pop_front(); }
                 recent.push_back(row);
             } else {
@@ -689,6 +727,7 @@ fn read_regional_transfer_log(
         return invalid("The log does not record loading this staged MCC map name");
     }
     report.recent = recent.into();
+    report.directions = directions.into_iter().flatten().collect();
     Ok(report)
 }
 
@@ -712,7 +751,9 @@ pub fn review_regional_transfer_log(
         .filter(|name| !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'))
         .ok_or_else(|| SparkError::Invalid("The staged map has no supported native filename".into()))?;
     let transitions = scenario_bsp_transitions(preserved_cache, map)?;
-    read_regional_transfer_log(std::io::BufReader::new(std::fs::File::open(log)?), name, &transitions)
+    let root_classes = map.tags.iter().filter(|tag| !tag.external && matches!(tag.class.as_str(), "bipd" | "vehi"))
+        .map(|tag| (tag.id, tag.class.as_str())).collect();
+    read_regional_transfer_log(std::io::BufReader::new(std::fs::File::open(log)?), name, &transitions, &root_classes)
 }
 
 fn oriented_volume_geometry(r: &Reader, at: usize) -> Result<Option<ScenarioLogicVolumeGeometry>> {
@@ -995,12 +1036,16 @@ mod tests {
             .replace("blocker=ffffffff", "blocker=e7e0033d");
         let unrelated = transfer.replace("volume=4", "volume=9");
         let log = format!("{transfer}\nclock mcc: loaded mcc_maps\\test (12 tags, 400 bytes of runtime tags)\n{transfer}\n{failed}\n{unrelated}\nclock mcc: loaded mcc_maps\\other (1 tags, 4 bytes of runtime tags)\n{transfer}\n");
-        let result = read_regional_transfer_log(log.as_bytes(), "test", &native).unwrap();
+        let result = read_regional_transfer_log(log.as_bytes(), "test", &native, &[(0xe7e0066c, "bipd")].into()).unwrap();
         assert_eq!((result.matched_loads, result.transfers, result.rejections, result.unresolved_records), (1, 1, 1, 1));
+        assert_eq!(result.directions.len(), 1);
+        let direction = &result.directions[0];
+        assert_eq!((direction.infantry, direction.vehicles, direction.unclassified, direction.rejections), (1, 0, 0, 1));
+        assert_eq!(direction.last_rejected.as_ref().unwrap().blocker_datum.as_deref(), Some("e7e0033d"));
         assert_eq!(result.recent[0].position, [-12.5, 2.1, 3.]);
         assert_eq!(result.recent[0].blocker_datum, None);
         assert_eq!(result.recent[1].blocker_datum.as_deref(), Some("e7e0033d"));
-        assert!(read_regional_transfer_log(transfer.as_bytes(), "test", &native).is_err());
+        assert!(read_regional_transfer_log(transfer.as_bytes(), "test", &native, &Default::default()).is_err());
         assert!(parse_regional_transfer(&transfer.replace("-12.500", "NaN")).is_none());
     }
 
