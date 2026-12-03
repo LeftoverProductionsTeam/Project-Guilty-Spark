@@ -344,6 +344,24 @@ fn dependency_subset(
     let (selected,bindings)=crate::native_staging::collect_dependency_files(source,roots,h1a,all.files.len().max(1),20000,read)?;
     Ok((crate::native_staging::selected_inventory(all, &selected)?, bindings))
 }
+fn hud_tag_path(scenario: &str) -> String {
+    format!("{}/gs_mission_messages", scenario.replace('\\', "/"))
+}
+
+fn verify_authored_hud(
+    hud: Option<&crate::firefight::NativeHudAppendPlan>,
+    inspection: &maps::MapInspection,
+    cache: &Path,
+) -> Result<()> {
+    let Some(hud) = hud else { return Ok(()) };
+    let actual = maps::scenario_hud_messages(cache, inspection)?
+        .ok_or_else(|| SparkError::Invalid("Compiled campaign is missing the authored objective messages".into()))?;
+    if !actual.tag_path.replace('\\', "/").eq_ignore_ascii_case(&hud_tag_path(&inspection.scenario_path)) {
+        return invalid("Compiled campaign references unexpected objective messages");
+    }
+    crate::firefight::verify_preserving_hud(hud, &actual)
+}
+
 pub fn run_job(
     project:&Project,tools:&ForgeToolchain,jobs_root:&Path,job_id:&str,export_only:bool,
     extra_blockers:Vec<String>,cancel:Arc<AtomicBool>,on_event:impl Fn(JobEvent)+Send+Sync,
@@ -362,7 +380,13 @@ pub fn run_prepared_job(
     uuid::Uuid::parse_str(job_id).map_err(|_|SparkError::Invalid("Job ID is not a UUID".into()))?;
     let document=&custom.document;
     let mission=crate::creative::native_mission_binding(project,document);
-    let mission_hud=if let Ok(Some(binding))=&mission {crate::creative::native_mission_hud(binding)?} else {None};
+    let mut hud_messages = if let Ok(Some(binding)) = &mission {
+        crate::creative::mission_hud_messages(&binding.missions)?
+    } else { vec![] };
+    hud_messages.extend(crate::native_logic::objective_messages(document));
+    let mission_hud = if hud_messages.is_empty() { None } else {
+        crate::firefight::format_native_hud_append(hud_messages, None, &[])?
+    };
     let started=Instant::now();
     let jobs_root=future_jobs_root(jobs_root)?;
     if !export_only&&prepared.is_none()&&extra_blockers.is_empty()&&mission.is_ok(){
@@ -378,7 +402,11 @@ pub fn run_prepared_job(
                 crate::quickforge::verify_starting_profile(document,&inspected)?;
                 crate::quickforge::verify_campaign_encounters(document,&inspected)?;
                 crate::native_logic::verify_compiled(document,&inspected,output)?;
-                if let Ok(Some(binding))=&mission {crate::creative::verify_native_mission(binding,&inspected,output)?;}
+                verify_authored_hud(mission_hud.as_ref(), &inspected, output)?;
+                if let Ok(Some(binding))=&mission {
+                    let retained = mission_hud.as_ref().map(|hud| (hud_tag_path(&inspected.scenario_path), hud.messages.as_slice()));
+                    crate::creative::verify_native_mission_with_hud(binding, &inspected, output, retained.as_ref().map(|(path, messages)| (path.as_str(), *messages)))?;
+                }
                 Ok(())
             })();
             match readback {
@@ -668,7 +696,11 @@ pub fn run_prepared_job(
             }))?,false)?;
             emit("verify",format!("Native marker readback passed: {} named objects and {} oriented volumes. Actual use, collision and gameplay still need a runtime test.",markers.names.len(),markers.volumes.len()),94,"info");
         }
-        if let Ok(Some(binding))=&mission {crate::creative::verify_native_mission(binding,&inspected,&output)?;}
+        verify_authored_hud(mission_hud.as_ref(), &inspected, &output)?;
+        if let Ok(Some(binding))=&mission {
+            let retained = mission_hud.as_ref().map(|hud| (hud_tag_path(&inspected.scenario_path), hud.messages.as_slice()));
+            crate::creative::verify_native_mission_with_hud(binding, &inspected, &output, retained.as_ref().map(|(path, messages)| (path.as_str(), *messages)))?;
+        }
         if let Some(plan)=&native_round {crate::firefight::verify_native_round(plan,&inspected,&output)?;}
         crate::native_logic::verify_exported_sources(document,workspace,&sources.scenario_path)?;
         if crate::native_asset_imports::source_hashes(import_root,project)?!=import_hashes{return invalid("Imported native inputs changed during compilation");}

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ForgeNode, QuickForgeDocument } from '../forge';
 import {
   addLogicTrigger,
+  addLogicSequence,
+  bindLogicDevice,
   addHandwrittenSource,
   centerDoorTrigger,
   connectDoor,
@@ -16,7 +18,8 @@ import {
   extractionLayout,
   addExtractionZone,
 } from '../nativeLogic';
-import type { LogicRule, NativeLogicSource } from '../nativeLogic';
+import type { LogicAction, LogicEvent, LogicRule, NativeLogicSource } from '../nativeLogic';
+import { haloSourceDeclarations } from '../haloScript';
 import { downloadLocalText } from '../exportHelpers';
 import { NumberField } from './ui';
 
@@ -55,6 +58,25 @@ export default function LogicEvents({
   const handwritten = logic?.handwrittenSources ?? [];
   const selectedModule = handwritten.find((m) => m.filename === moduleName) ?? handwritten[0];
   const overridden = logic?.manualSource != null;
+  const campaign = doc.gameMode === 'campaign' && !doc.native;
+  const groups = campaign ? doc.campaignEncounters ?? [] : [];
+  const inactiveGroups = groups.filter(group => !group.startActive);
+  const namedVehicles = campaign ? doc.placements.filter(p => p.tagClass === 'vehi' && p.nativeName) : [];
+  const dormantScripts = useMemo(() => {
+    const names = new Set<string>();
+    for (const module of doc.logic?.handwrittenSources ?? []) {
+      try {
+        for (const declaration of haloSourceDeclarations(module.content)) {
+          const name = declaration.name;
+          if (declaration.kind === 'script' && declaration.type === 'dormant' &&
+            /^[A-Za-z_][A-Za-z0-9_]{0,30}$/.test(name) && !/^gs_/i.test(name)) names.add(name);
+        }
+      } catch {
+        // The existing compiler reports errors in an unfinished source module.
+      }
+    }
+    return Array.from(names).sort();
+  }, [doc.logic?.handwrittenSources]);
   const extraction=useMemo(()=>extractionLayout(doc,{activationPowered:!missionGatedExtraction}),[doc,missionGatedExtraction]);
   const vehicleSelected=node?.type==='placement'&&node.value.tagClass==='vehi';
   const vehicleNamingUnavailable=vehicleSelected&&(!!doc.native||!['campaign','firefight','zombie'].includes(doc.gameMode));
@@ -86,8 +108,9 @@ export default function LogicEvents({
       (r) =>
         !node ||
         !isLogicTarget(node) ||
-        (node.type === 'trigger' && r.event.kind !== 'timer' && r.event.triggerId === node.value.id) ||
-        r.actions.some((a) => a.kind !== 'delay' && a.targetId === node.value.id),
+        (node.type === 'trigger' && 'triggerId' in r.event && r.event.triggerId === node.value.id) ||
+        ('targetId' in r.event && r.event.targetId === node.value.id) ||
+        r.actions.some((a) => 'targetId' in a && a.targetId === node.value.id),
     ) ?? [];
   const applyNativeBinding=(name:string)=>{
     if(!node)return false;
@@ -120,9 +143,18 @@ export default function LogicEvents({
     } catch(error){setError(String(error));}
   };
   const changeRule = (id: string, update: (rule: LogicRule) => LogicRule) => {
-    const next = logicDocument(doc);
-    next.rules = next.rules.map((r) => (r.id === id ? update(r) : r));
-    commit({ ...doc, logic: next }, 'Edit Logic / Events connection');
+    const current = latestDocument.current;
+    const next = logicDocument(current);
+    next.rules = next.rules.map(rule => {
+      if (rule.id !== id) return rule;
+      const updated = update(rule);
+      for (const action of updated.actions) {
+        if (action.kind === 'devicePosition' || action.kind === 'devicePower') bindLogicDevice(next, action.targetId);
+      }
+      if (updated.condition) bindLogicDevice(next, updated.condition.targetId);
+      return updated;
+    });
+    commit({ ...current, logic: next }, 'Edit Logic / Events connection');
   };
   const add = () => {
     const position = node
@@ -380,222 +412,20 @@ export default function LogicEvents({
             </div>
           )}
           </>}
-          {rules.map((rule) => (
-            <section className="forge-logic-rule" key={rule.id} aria-label={`Logic connection ${rule.name}`}>
-              <div className="forge-logic-rule-heading">
-                <input
-                  aria-label="Logic connection name"
-                  maxLength={160}
-                  value={rule.name}
-                  onChange={(e) => changeRule(rule.id, (r) => ({ ...r, name: e.target.value }))}
-                />
-                <button
-                  title="Remove connection; Undo restores it"
-                  aria-label={`Remove logic ${rule.name}`}
-                  onClick={() => {
-                    const next = logicDocument(doc);
-                    next.rules = next.rules.filter((r) => r.id !== rule.id);
-                    commit({ ...doc, logic: next }, 'Remove logic connection');
-                  }}
-                >
-                  ×
-                </button>
-              </div>
-              <div className="forge-logic-pair">
-                <label>
-                  When
-                  <select
-                    aria-label="Logic event"
-                    value={rule.event.kind}
-                    onChange={(e) =>
-                      changeRule(rule.id, (r) => ({
-                        ...r,
-                        event:
-                          e.target.value === 'timer'
-                            ? { kind: 'timer', seconds: 1 }
-                            : { kind: e.target.value as 'enter' | 'exit', triggerId: trigger },
-                      }))
-                    }
-                  >
-                    <option value="enter">Player enters</option>
-                    <option value="exit">Player leaves</option>
-                    <option value="timer">Timer after level starts</option>
-                  </select>
-                </label>
-                {rule.event.kind === 'timer' ? (
-                  <label>
-                    Seconds
-                    <NumberField
-                      label="Logic timer seconds"
-                      value={rule.event.seconds}
-                      min={0.034}
-                      max={3600}
-                      onCommit={(seconds) =>
-                        changeRule(rule.id, (r) => ({ ...r, event: { kind: 'timer', seconds } }))
-                      }
-                    />
-                  </label>
-                ) : (
-                  <label>
-                    Volume
-                    <select
-                      aria-label="Connection trigger"
-                      value={rule.event.triggerId}
-                      onChange={(e) =>
-                        changeRule(rule.id, (r) => ({
-                          ...r,
-                          event: {
-                            kind: r.event.kind === 'exit' ? 'exit' : 'enter',
-                            triggerId: e.target.value,
-                          },
-                        }))
-                      }
-                    >
-                      {logic?.triggers.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-              </div>
-              {rule.actions.map((action, index) => (
-                <div className="forge-logic-pair" key={index}>
-                  {action.kind === 'delay' ? (
-                    <label>
-                      Wait seconds
-                      <NumberField
-                        label="Logic delay seconds"
-                        value={action.seconds}
-                        min={0}
-                        max={3600}
-                        onCommit={(seconds) =>
-                          changeRule(rule.id, (r) => ({
-                            ...r,
-                            actions: r.actions.map((a, i) => (i === index ? { kind: 'delay', seconds } : a)),
-                          }))
-                        }
-                      />
-                    </label>
-                  ) : action.kind==='aiVehicleLoad' ? <>
-                    <label>AI encounter<select aria-label="Connection AI crew" value={action.encounterName} onChange={event=>changeRule(rule.id,r=>({...r,actions:r.actions.map((a,i)=>i===index&&a.kind==='aiVehicleLoad'?{...a,encounterName:event.target.value}:a)}))}>{!doc.campaignEncounters?.some(group=>group.name===action.encounterName)&&<option value={action.encounterName}>{action.encounterName} · missing source</option>}{doc.campaignEncounters?.map(group=><option key={group.name} value={group.name}>{group.name}</option>)}</select></label>
-                    <label>Named vehicle<select aria-label="Connection crew vehicle" value={action.targetId} onChange={event=>changeRule(rule.id,r=>({...r,actions:r.actions.map((a,i)=>i===index&&a.kind==='aiVehicleLoad'?{...a,targetId:event.target.value}:a)}))}>{doc.placements.filter(p=>p.tagClass==='vehi'&&p.nativeName).map(p=><option key={p.id} value={p.id}>{p.name} · {p.nativeName}</option>)}</select></label>
-                    <label>Seat label text<input aria-label="Connection crew seat text" maxLength={31} value={action.seat} onChange={event=>changeRule(rule.id,r=>({...r,actions:r.actions.map((a,i)=>i===index&&a.kind==='aiVehicleLoad'?{...a,seat:event.target.value}:a)}))}/></label>
-                    <small className="forge-hint">Seat existing AI after the event. Native seat capacity is checked on build; flight and live occupancy need game testing.</small>
-                  </> : (
-                    <>
-                      <label>
-                        Action
-                        <select
-                          aria-label="Logic device action"
-                          value={`${action.kind}:${action.value}`}
-                          onChange={(e) => {
-                            const [kind, value] = e.target.value.split(':');
-                            changeRule(rule.id, (r) => ({
-                              ...r,
-                              actions: r.actions.map((a, i) =>
-                                i === index
-                                  ? {
-                                      kind: kind as 'devicePosition' | 'devicePower',
-                                      targetId: action.targetId,
-                                      value: Number(value),
-                                    }
-                                  : a,
-                              ),
-                            }));
-                          }}
-                        >
-                          <option value="devicePosition:1">Open (position 1)</option>
-                          <option value="devicePosition:0">Close (position 0)</option>
-                          <option value="devicePower:1">Power on</option>
-                          <option value="devicePower:0">Power off</option>
-                        </select>
-                      </label>
-                      <label>
-                        Target
-                        <select
-                          aria-label="Connection target device"
-                          value={action.targetId}
-                          onChange={(e) => {
-                            const next = logicDocument(doc);
-                            if (!next.devices.some((d) => d.placementId === e.target.value))
-                              next.devices.push({
-                                placementId: e.target.value,
-                                initialPosition: 0,
-                                powered: true,
-                              });
-                            next.rules = next.rules.map((r) =>
-                              r.id === rule.id
-                                ? {
-                                    ...r,
-                                    actions: r.actions.map((a, i) =>
-                                      i === index && a.kind !== 'delay'
-                                        ? { ...a, targetId: e.target.value }
-                                        : a,
-                                    ),
-                                  }
-                                : r,
-                            );
-                            commit({ ...doc, logic: next }, 'Change logic target');
-                          }}
-                        >
-                          {doors.map((d) => (
-                            <option key={d.id} value={d.id}>
-                              {d.name}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    </>
-                  )}
-                </div>
-              ))}
-              <div className="button-row">
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={rule.enabled}
-                    onChange={(e) => changeRule(rule.id, (r) => ({ ...r, enabled: e.target.checked }))}
-                  />
-                  Enabled
-                </label>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={rule.once}
-                    onChange={(e) => changeRule(rule.id, (r) => ({ ...r, once: e.target.checked }))}
-                  />
-                  Once
-                </label>
-                <button
-                  disabled={rule.actions.length >= 8}
-                  onClick={() =>
-                    changeRule(rule.id, (r) => ({
-                      ...r,
-                      actions: [{ kind: 'delay', seconds: 1 }, ...r.actions],
-                    }))
-                  }
-                >
-                  Add delay
-                </button>
-              </div>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={!!rule.condition}
-                  onChange={(e) =>
-                    changeRule(rule.id, (r) => ({
-                      ...r,
-                      condition: e.target.checked ? { targetId: target, atLeast: 0.95 } : undefined,
-                    }))
-                  }
-                  disabled={!target}
-                />
-                Only if selected device is open
-              </label>
-            </section>
-          ))}
+          <RuleSequences rules={rules} logic={logic} trigger={trigger} selectedVehicle={vehicleSelected ? node.value.id : ''}
+            doors={doors} selectedDoor={target} vehicles={namedVehicles} groups={groups} inactiveGroups={inactiveGroups}
+            dormantScripts={dormantScripts} campaign={campaign} onSelect={onSelect} changeRule={changeRule}
+            addSequence={event=>{
+              try {
+                commit(addLogicSequence(latestDocument.current, event, {kind:'delay', seconds:1}), 'Add Logic / Events sequence');
+                setError('');
+              } catch (problem) { setError(String(problem)); }
+            }}
+            removeRule={id=>{
+              const current=latestDocument.current, next=logicDocument(current);
+              next.rules=next.rules.filter(rule=>rule.id!==id);
+              commit({...current,logic:next}, 'Remove logic connection');
+            }} />
           {node?.type === 'placement' &&
             ['mach','ctrl'].includes(node.value.tagClass) &&
             logic?.devices
@@ -789,4 +619,154 @@ export default function LogicEvents({
       </div>
     </details>
   );
+}
+
+type SequenceProps = {
+  rules: LogicRule[];
+  logic?: QuickForgeDocument['logic'];
+  trigger: string;
+  selectedVehicle: string;
+  doors: QuickForgeDocument['placements'];
+  selectedDoor: string;
+  vehicles: QuickForgeDocument['placements'];
+  groups: NonNullable<QuickForgeDocument['campaignEncounters']>;
+  inactiveGroups: NonNullable<QuickForgeDocument['campaignEncounters']>;
+  dormantScripts: string[];
+  campaign: boolean;
+  onSelect: (id:string)=>void;
+  changeRule: (id:string, update:(rule:LogicRule)=>LogicRule)=>void;
+  addSequence: (event:LogicEvent)=>void;
+  removeRule: (id:string)=>void;
+};
+
+function RuleSequences({rules,logic,trigger,selectedVehicle,doors,selectedDoor,vehicles,groups,inactiveGroups,dormantScripts,
+  campaign,onSelect,changeRule,addSequence,removeRule}:SequenceProps) {
+  const firstVehicle = vehicles.find(vehicle=>vehicle.id===selectedVehicle) ?? vehicles[0];
+  const eventFor = (kind:LogicEvent['kind']):LogicEvent => {
+    if (kind==='timer') return {kind, seconds:1};
+    if (kind==='enter' || kind==='exit') return {kind, triggerId:trigger};
+    return {kind, targetId:firstVehicle!.id};
+  };
+  const actions: {label:string; action:LogicAction}[] = [{label:'Wait',action:{kind:'delay',seconds:1}}];
+  if (doors[0]) {
+    for (const [label,kind,value] of [
+      ['Open door','devicePosition',1], ['Close door','devicePosition',0],
+      ['Power on','devicePower',1], ['Power off','devicePower',0],
+    ] as const) actions.push({label,action:{kind,value,targetId:doors[0].id}});
+  }
+  if (inactiveGroups[0]) actions.push({label:'Spawn encounter',action:{kind:'aiPlace',encounterName:inactiveGroups[0].name}});
+  if (groups[0]) actions.push({label:'Wait for encounter clear',action:{kind:'waitForEncounterClear',encounterName:groups[0].name}});
+  if (campaign) actions.push({label:'Set objective',action:{kind:'objective',text:'Objective updated.'}});
+  if (dormantScripts[0]) actions.push({label:'Start dormant script',action:{kind:'wakeScript',scriptName:dormantScripts[0]}});
+  const actionKey = (action:LogicAction) => 'value' in action ? action.kind+':'+action.value : action.kind;
+  return <>
+    <button type="button" disabled={(logic?.rules.length??0)>=32} onClick={()=>addSequence(eventFor(
+      selectedVehicle && firstVehicle?.id===selectedVehicle ? 'vehicleOccupied' : trigger ? 'enter' : 'timer',
+    ))}>Add sequence</button>
+    {rules.map(rule=>{
+      const updateAction=(index:number, action:LogicAction)=>changeRule(rule.id,current=>({
+        ...current,actions:current.actions.map((step,i)=>i===index?action:step),
+      }));
+      const moveAction=(index:number, direction:number)=>changeRule(rule.id,current=>{
+        const steps=[...current.actions];
+        [steps[index],steps[index+direction]]=[steps[index+direction],steps[index]];
+        return {...current,actions:steps};
+      });
+      return <section className="forge-logic-rule" key={rule.id} aria-label={'Logic connection '+rule.name}>
+        <div className="forge-logic-rule-heading">
+          <input aria-label="Logic connection name" maxLength={160} value={rule.name}
+            onChange={e=>changeRule(rule.id,r=>({...r,name:e.target.value}))}/>
+          <button aria-label={'Remove logic '+rule.name} title="Remove sequence" onClick={()=>removeRule(rule.id)}>×</button>
+        </div>
+        <div className="forge-logic-pair">
+          <label>When<select aria-label="Logic event" value={rule.event.kind}
+            onChange={e=>changeRule(rule.id,r=>({...r,event:eventFor(e.target.value as LogicEvent['kind'])}))}>
+            <option value="enter" disabled={!trigger}>Player enters volume</option>
+            <option value="exit" disabled={!trigger}>Player leaves volume</option>
+            <option value="timer">Timer</option>
+            {(firstVehicle || 'targetId' in rule.event) && <>
+              <option value="vehicleOccupied" disabled={!firstVehicle}>Vehicle becomes occupied</option>
+              <option value="vehicleEmpty" disabled={!firstVehicle}>Vehicle empties after use</option>
+            </>}
+          </select></label>
+          {rule.event.kind==='timer' ? <label>Seconds<NumberField label="Logic timer seconds"
+            value={rule.event.seconds} min={0.034} max={3600}
+            onCommit={seconds=>changeRule(rule.id,r=>({...r,event:{kind:'timer',seconds}}))}/></label>
+            : <label>{'triggerId' in rule.event ? 'Volume' : 'Vehicle'}
+              <select aria-label={'triggerId' in rule.event ? 'Connection trigger' : 'Connection vehicle'}
+                value={'triggerId' in rule.event ? rule.event.triggerId : rule.event.targetId}
+                onChange={e=>changeRule(rule.id,r=>({...r,event:'triggerId' in r.event
+                  ? {...r.event,triggerId:e.target.value} : {...(r.event as Extract<LogicEvent,{targetId:string}>),targetId:e.target.value}}))}>
+                {('triggerId' in rule.event ? logic?.triggers??[] : vehicles).map(item=>
+                  <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
+            </label>}
+        </div>
+        <ol className="forge-sequence">
+          {rule.actions.map((action,index)=>{
+            const key=actionKey(action);
+            const choices=action.kind==='aiPlace'?inactiveGroups:groups;
+            return <li key={index} className="forge-sequence-step">
+              <div className="forge-sequence-controls">
+                <select aria-label={'Sequence step '+(index+1)} value={key} onChange={e=>{
+                  const selected=actions.find(item=>actionKey(item.action)===e.target.value)?.action;
+                  if (selected) updateAction(index,'value' in selected && 'value' in action
+                    ? {...selected,targetId:action.targetId} : selected);
+                }}>
+                  {!actions.some(item=>actionKey(item.action)===key) &&
+                    <option value={key}>{action.kind==='aiVehicleLoad'?'Seat AI crew':'Existing step'}</option>}
+                  {actions.map(item=><option key={actionKey(item.action)} value={actionKey(item.action)}>{item.label}</option>)}
+                </select>
+                <button title="Move step up" aria-label={'Move step '+(index+1)+' up'} disabled={!index} onClick={()=>moveAction(index,-1)}>↑</button>
+                <button title="Move step down" aria-label={'Move step '+(index+1)+' down'} disabled={index===rule.actions.length-1} onClick={()=>moveAction(index,1)}>↓</button>
+                <button title="Remove step" aria-label={'Remove step '+(index+1)} disabled={rule.actions.length===1}
+                  onClick={()=>changeRule(rule.id,r=>({...r,actions:r.actions.filter((_,i)=>i!==index)}))}>×</button>
+              </div>
+              {action.kind==='delay' && <label>Seconds<NumberField label="Logic delay seconds"
+                value={action.seconds} min={0} max={3600} onCommit={seconds=>updateAction(index,{...action,seconds})}/></label>}
+              {'value' in action && <div className="forge-sequence-target">
+                <label>Door<select aria-label="Connection target device" value={action.targetId}
+                  onChange={e=>updateAction(index,{...action,targetId:e.target.value})}>
+                  {doors.map(door=><option key={door.id} value={door.id}>{door.name}</option>)}
+                </select></label>
+                <button title="Select door in viewport" onClick={()=>onSelect(action.targetId)}>Select</button>
+              </div>}
+              {'encounterName' in action && <label>Encounter<select aria-label={action.kind==='aiVehicleLoad'?'Connection AI crew':'Sequence encounter'}
+                value={action.encounterName} onChange={e=>updateAction(index,{...action,encounterName:e.target.value})}>
+                  {!choices.some(group=>group.name===action.encounterName)&&<option value={action.encounterName}>{action.encounterName} · unavailable</option>}
+                  {choices.map(group=><option key={group.name} value={group.name}>{group.name}</option>)}
+              </select></label>}
+              {action.kind==='aiVehicleLoad' && <div className="forge-logic-pair">
+                <label>Vehicle<select aria-label="Connection crew vehicle" value={action.targetId} onChange={e=>updateAction(index,{...action,targetId:e.target.value})}>
+                  {vehicles.map(vehicle=><option key={vehicle.id} value={vehicle.id}>{vehicle.name}</option>)}
+                </select></label>
+                <label>Seat label<input aria-label="Connection crew seat text" maxLength={31} value={action.seat}
+                  onChange={e=>updateAction(index,{...action,seat:e.target.value})}/></label>
+              </div>}
+              {action.kind==='objective' && <label>Objective text<input aria-label="Sequence objective text" maxLength={254}
+                value={action.text} onChange={e=>updateAction(index,{...action,text:e.target.value})}/></label>}
+              {action.kind==='wakeScript' && <label>Dormant script<select aria-label="Sequence dormant script" value={action.scriptName}
+                onChange={e=>updateAction(index,{...action,scriptName:e.target.value})}>
+                {!dormantScripts.includes(action.scriptName)&&<option value={action.scriptName}>{action.scriptName} · unavailable</option>}
+                {dormantScripts.map(name=><option key={name}>{name}</option>)}
+              </select></label>}
+            </li>;
+          })}
+        </ol>
+        <div className="button-row">
+          <button type="button" disabled={rule.actions.length>=8} onClick={()=>changeRule(rule.id,r=>({
+            ...r,actions:[...r.actions,{kind:'delay',seconds:1}],
+          }))}>Add step</button>
+          <label><input type="checkbox" checked={rule.enabled} onChange={e=>changeRule(rule.id,r=>({...r,enabled:e.target.checked}))}/>Enabled</label>
+          <label><input type="checkbox" checked={rule.once} onChange={e=>changeRule(rule.id,r=>({...r,once:e.target.checked}))}/>Once</label>
+        </div>
+        {(selectedDoor || rule.condition) && <label title="Evaluate this door's position when the event starts">
+          <input type="checkbox" checked={!!rule.condition} disabled={!selectedDoor && !rule.condition}
+            onChange={e=>changeRule(rule.id,r=>({...r,condition:e.target.checked
+              ? {targetId:selectedDoor,atLeast:0.95} : undefined}))}/>
+          Only if {doors.find(door=>door.id===(rule.condition?.targetId??selectedDoor))?.name??'the door'} is open
+        </label>}
+      </section>;
+    })}
+  </>;
 }

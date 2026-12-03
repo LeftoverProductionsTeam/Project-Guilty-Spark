@@ -700,3 +700,44 @@ fn native_seat_reader_preserves_duplicate_capacity_and_refuses_ambiguous_listing
  assert_eq!(native_vehicle_seats(fields).unwrap(),vec!["P-driver","P-passenger","P-passenger"]);
  assert!(native_vehicle_seats(&fields.replace("seats[3]","seats[17]")).is_err());assert!(native_vehicle_seats(&fields.replace("label (P-driver)","other (P-driver)")).is_err());assert!(native_vehicle_seats(&format!("{fields}{fields}")).is_err());assert!(native_vehicle_seats(&fields.replace("string","enum")).is_err());
 }
+
+#[test]
+fn visual_campaign_sequence_emits_ordered_native_actions_and_one_objective() {
+    let mut doc = level();
+    doc.game_mode = "campaign".into();
+    let encounter = serde_json::from_value(serde_json::json!({
+        "name":"guard","actorPath":"characters/grunt/grunt","position":[6.,0.,0.],
+        "startActive":false
+    })).unwrap();
+    doc.campaign_encounters.push(encounter);
+    let mut vehicle = doc.placements[0].clone();
+    vehicle.id = "hog".into();
+    vehicle.tag_class = "vehi".into();
+    vehicle.tag_path = "vehicles/warthog/warthog".into();
+    vehicle.native_name = Some("escape_hog".into());
+    doc.placements.push(vehicle);
+    let rule = &mut doc.logic.as_mut().unwrap().rules[0];
+    rule.event = l::Event::VehicleOccupied { target_id: "hog".into() };
+    rule.once = false;
+    rule.actions.extend([
+        l::Action::AiPlace { encounter_name: "guard".into() },
+        l::Action::Delay { seconds: 3600. },
+        l::Action::WaitForEncounterClear { encounter_name: "guard".into() },
+        l::Action::Objective { text: "Return to the door.".into() },
+        l::Action::WakeScript { script_name: "signal_exit".into() },
+    ]);
+    let source = l::generate(&doc).unwrap().unwrap().content;
+    let ordered = [
+        "(vehicle_riders (unit escape_hog))", "(device_set_position", "(ai_place guard)",
+        "(sleep 32767)", "(sleep 9699)", "(ai_living_count guard)", "(hud_set_objective_text",
+        "(wake signal_exit)", "(sleep_until (not (> (list_count (vehicle_riders",
+    ];
+    let mut remainder = source.as_str();
+    for expression in ordered {
+        let index = remainder.find(expression).unwrap_or_else(|| panic!("Missing {expression} in {remainder}"));
+        remainder = &remainder[index + expression.len()..];
+    }
+    assert_eq!(source.matches("(sleep 32767)").count(), 3);
+    doc.campaign_encounters[0].start_active = true;
+    assert!(l::generate(&doc).unwrap_err().to_string().contains("Start active"));
+}

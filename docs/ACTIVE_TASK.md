@@ -74,6 +74,9 @@ AI encounters: the Level Editor reuses Campaign Encounters for selecting stock o
 
 ## Operations and safe checkpoint
 
+Visual Logic / Events: master adds ordered trigger and timer sequences, native Campaign objectives and encounter actions, and vehicle occupancy events. The release gate is Windows Save/reopen and native export followed by the timed door sequence in Forerunner. Preserve the existing Latest until that passes.
+
+
 Physical paths only. Reuse verified inputs, selective builds and evidence. Preserve active sessions, originals and unfinished BSP/Atlas work. Private candidates stay separate from Latest. No pushes.
 
 ## Deferred requests

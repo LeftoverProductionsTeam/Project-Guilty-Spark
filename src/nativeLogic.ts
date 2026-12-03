@@ -12,11 +12,17 @@ export interface LogicTrigger {
   visible: boolean;
   locked: boolean;
 }
-export type LogicEvent = { kind: 'enter' | 'exit'; triggerId: string } | { kind: 'timer'; seconds: number };
+export type LogicEvent =
+  | { kind: 'enter' | 'exit'; triggerId: string }
+  | { kind: 'timer'; seconds: number }
+  | { kind: 'vehicleOccupied' | 'vehicleEmpty'; targetId: string };
 export type LogicAction =
   | { kind: 'devicePosition' | 'devicePower'; targetId: string; value: number }
   | { kind: 'aiVehicleLoad'; targetId: string; encounterName: string; seat: string }
-  | { kind: 'delay'; seconds: number };
+  | { kind: 'delay'; seconds: number }
+  | { kind: 'aiPlace' | 'waitForEncounterClear'; encounterName: string }
+  | { kind: 'objective'; text: string }
+  | { kind: 'wakeScript'; scriptName: string };
 export interface LogicRule {
   id: string;
   name: string;
@@ -44,6 +50,22 @@ export interface NativeLogicSource {
 export function logicDocument(doc: QuickForgeDocument): NativeLogicDocument {
   return structuredClone(doc.logic ?? { schemaVersion: 1, triggers: [], devices: [], rules: [] });
 }
+export function addLogicSequence(doc: QuickForgeDocument, event: LogicEvent, action: LogicAction): QuickForgeDocument {
+  const logic = logicDocument(doc);
+  if (logic.manualSource != null || logic.rules.length >= 32) throw Error('This level cannot add another visual connection.');
+  logic.rules.push({
+    id: crypto.randomUUID(), name: 'New sequence', enabled: true, once: true, event, actions: [action],
+  });
+  if ('targetId' in action && action.kind !== 'aiVehicleLoad') bindLogicDevice(logic, action.targetId);
+  return { ...doc, logic };
+}
+
+export function bindLogicDevice(logic: NativeLogicDocument, targetId: string) {
+  if (!logic.devices.some(device => device.placementId === targetId)) {
+    logic.devices.push({ placementId: targetId, initialPosition: 0, powered: true });
+  }
+}
+
 /** Explicit native binding. Display names/UUIDs and handwritten source stay intact.
  * Blank restores the existing generated name; a copied object needs its own binding.
  */
@@ -63,7 +85,7 @@ export function setNativeLogicName(doc:QuickForgeDocument,node:ForgeNode,name:st
   if(value.startsWith('extraction_')&&device?.tagClass==='ctrl'&&logic.devices.some(d=>d.positionControlId===device.id))
     throw Error('Disconnect this switch from its machines before giving it an Extraction role.');
   if(vehicle?.transportSignals)throw Error('Disable transport groups before changing this vehicle name; handwritten references are never rewritten.');
-  if(vehicle&&!value&&logic.rules.some(rule=>rule.actions.some(a=>a.kind==='aiVehicleLoad'&&a.targetId===vehicle.id)))throw Error('Remove the vehicle’s AI seating connections before clearing its native name.');
+  if(vehicle&&!value&&logic.rules.some(rule=>('targetId' in rule.event && rule.event.targetId===vehicle.id)||rule.actions.some(a=>a.kind==='aiVehicleLoad'&&a.targetId===vehicle.id)))throw Error('Remove the vehicle’s event and AI seating connections before clearing its native name.');
   if(value&&[...logic.triggers.filter(t=>t.id!==trigger?.id).map(t=>t.nativeName),
       ...logic.devices.filter(d=>d.placementId!==device?.id).map(d=>d.nativeName),
       ...doc.placements.filter(p=>p.id!==vehicle?.id).map(p=>p.nativeName)].includes(value))
@@ -284,7 +306,7 @@ export function connectVehicleCrew(doc:QuickForgeDocument,targetId:string,encoun
   throw Error('Choose an authored campaign encounter with at least one actor on every difficulty. Its existing startup flag or mission still owns creation.');
  if(logic.rules.length>=32)throw Error('Native logic supports at most32 connections.');
  if(logic.rules.some(rule=>rule.enabled&&rule.actions.some(a=>a.kind==='aiVehicleLoad'&&a.encounterName===encounterName)))throw Error('This encounter already has an enabled seating owner. Disable or edit that connection first.');
- if(event.kind==='timer'?(!Number.isFinite(event.seconds)||event.seconds<0||event.seconds>3600):!logic.triggers.some(t=>t.id===event.triggerId))throw Error('Choose an existing trigger or a finite startup delay within one hour.');
+ if(event.kind==='timer'?(!Number.isFinite(event.seconds)||event.seconds<0||event.seconds>3600):!('triggerId' in event)||!logic.triggers.some(t=>t.id===event.triggerId))throw Error('Choose an existing trigger or a finite startup delay within one hour.');
  logic.rules.push({id:crypto.randomUUID(),name:'Seat '+encounterName+' in '+vehicle.name,enabled:true,once:true,event,actions:[{kind:'aiVehicleLoad',targetId,encounterName,seat}]});
  return {...doc,logic};
 }
@@ -313,7 +335,7 @@ export function copyDeviceBehavior(
       'Automatic trigger copying currently supports yaw-only devices. Rebind tilted devices manually.',
     );
   const related = (r: LogicRule, id: string) =>
-    r.actions.some((a) => a.kind !== 'delay' && a.targetId === id) || r.condition?.targetId === id;
+    r.actions.some((a) => 'targetId' in a && a.targetId === id) || r.condition?.targetId === id;
   const rules = logic.rules.filter((r) => related(r, fromId));
   if (!rules.length) throw Error('The source device has no behavior to copy.');
   if (logic.rules.some((r) => related(r, toId)))
@@ -321,14 +343,15 @@ export function copyDeviceBehavior(
   if (
     rules.some(
       (r) =>
-        r.actions.some((a) => a.kind !== 'delay' && a.targetId !== fromId) ||
+        'targetId' in r.event ||
+        r.actions.some((a) => a.kind !== 'delay' && (!('targetId' in a) || a.targetId !== fromId)) ||
         (r.condition && r.condition.targetId !== fromId),
     )
   )
     throw Error(
       'This setup controls another device. Copying it requires explicit rebinding; no connection was dropped.',
     );
-  const ids = new Set(rules.flatMap((r) => (r.event.kind === 'timer' ? [] : [r.event.triggerId])));
+  const ids = new Set(rules.flatMap((r) => 'triggerId' in r.event ? [r.event.triggerId] : []));
   const sourceTriggers = [...ids].map((id) => logic.triggers.find((t) => t.id === id));
   if (sourceTriggers.some((t) => !t)) throw Error('A source trigger is missing; repair it before copying.');
   if (
@@ -370,10 +393,10 @@ export function copyDeviceBehavior(
       id: crypto.randomUUID(),
       name: `${rule.name} · ${to.name}`.slice(0, 160),
       event:
-        rule.event.kind === 'timer'
-          ? { ...rule.event }
-          : { ...rule.event, triggerId: remap.get(rule.event.triggerId)! },
-      actions: rule.actions.map((a) => (a.kind === 'delay' ? { ...a } : { ...a, targetId: toId })),
+        'triggerId' in rule.event
+          ? { ...rule.event, triggerId: remap.get(rule.event.triggerId)! }
+          : { ...rule.event },
+      actions: rule.actions.map((a) => 'targetId' in a ? { ...a, targetId: toId } : { ...a }),
       condition: rule.condition ? { ...rule.condition, targetId: toId } : undefined,
     });
   return { document: { ...doc, logic }, triggerIds: [...remap.values()] };
@@ -445,8 +468,9 @@ export function removeLogicReferences(
     }),
     rules: doc.logic.rules.filter(
       (r) =>
-        !(r.event.kind !== 'timer' && removed.has(r.event.triggerId)) &&
-        !r.actions.some((a) => a.kind !== 'delay' && removed.has(a.targetId)) &&
+        !('triggerId' in r.event && removed.has(r.event.triggerId)) &&
+        !('targetId' in r.event && removed.has(r.event.targetId)) &&
+        !r.actions.some((a) => 'targetId' in a && removed.has(a.targetId)) &&
         !(r.condition && removed.has(r.condition.targetId)),
     ),
   };

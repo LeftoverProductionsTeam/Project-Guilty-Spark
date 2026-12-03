@@ -75,6 +75,8 @@ pub enum Event {
     Enter { trigger_id: String },
     Exit { trigger_id: String },
     Timer { seconds: f32 },
+    VehicleOccupied { target_id: String },
+    VehicleEmpty { target_id: String },
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(
@@ -88,6 +90,10 @@ pub enum Action {
     DevicePower { target_id: String, value: f32 },
     AiVehicleLoad { target_id: String, encounter_name: String, seat: String },
     Delay { seconds: f32 },
+    AiPlace { encounter_name: String },
+    WaitForEncounterClear { encounter_name: String },
+    Objective { text: String },
+    WakeScript { script_name: String },
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -303,6 +309,7 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<()> {
             return invalid("Native switch wiring needs an editable machine and a bound, non-Extraction control.");
         }
     }
+    let campaign_sequence = doc.native.is_none() && doc.game_mode == "campaign";
     let mut crew_owners=BTreeSet::new();
     for rule in &logic.rules {
         if !text(&rule.id, 72)
@@ -315,6 +322,9 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<()> {
         }
         match &rule.event {
             Event::Enter{trigger_id}|Event::Exit{trigger_id} if !logic.triggers.iter().any(|t|&t.id==trigger_id)=>return invalid(format!("Logic rule '{}' references a missing trigger",rule.name)),
+            Event::VehicleOccupied { target_id } | Event::VehicleEmpty { target_id }
+                if !campaign_sequence || !doc.placements.iter().any(|p| p.id == *target_id && p.tag_class == "vehi" && p.native_name.is_some()) =>
+                    return invalid("Vehicle occupancy events require a named vehicle in editable Campaign source"),
             Event::Timer{seconds:s} if !seconds(*s)||(!rule.once&&*s<1./30.)=>return invalid("A repeating timer must yield for at least one native tick; maximum delay is one hour"),
             _=>(),
         }
@@ -333,6 +343,23 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<()> {
                     crew_population(doc,target_id,encounter_name,seat)?;
                     if rule.enabled&&!crew_owners.insert(encounter_name){return invalid("One enabled AI seating owner per encounter; disable or edit the existing connection");}
                 }
+                Action::AiPlace { encounter_name } | Action::WaitForEncounterClear { encounter_name } => {
+                    let group = doc.campaign_encounters.iter().find(|group| group.name == *encounter_name);
+                    if !campaign_sequence || !crate::creative::script_ident(encounter_name) || group.is_none() {
+                        return invalid("Choose an authored encounter in editable Campaign source");
+                    }
+                    if let Action::AiPlace { .. } = action {
+                        if group.is_some_and(|group| group.start_active) {
+                            return invalid("Turn off this encounter's Start active option before spawning it from Logic / Events");
+                        }
+                    }
+                }
+                Action::Objective { text } if !campaign_sequence || text.trim().is_empty()
+                    || text.encode_utf16().count() > 254 || text.contains('%') || text.chars().any(char::is_control) =>
+                    return invalid("An objective needs editable Campaign source and 1–254 characters without percent or control characters"),
+                Action::WakeScript { script_name } if !crate::creative::script_ident(script_name)
+                    || script_name.to_ascii_lowercase().starts_with("gs_") =>
+                    return invalid("Start script requires a valid, non-reserved dormant script name"),
                 Action::Delay { seconds: s } if !seconds(*s) => {
                     return invalid("Logic delays must be finite within one hour")
                 }
@@ -376,6 +403,29 @@ fn real(v: f32) -> String {
 }
 fn ticks(v: f32) -> u32 {
     ((v * 30.).round() as u32).max(1)
+}
+fn sleep_lines(seconds: f32) -> impl Iterator<Item = String> {
+    // HaloScript sleep accepts a signed short. Preserve multi-minute timers.
+    let ticks = ticks(seconds);
+    (0..ticks).step_by(i16::MAX as usize).map(move |elapsed| {
+        format!("  (sleep {})", (ticks - elapsed).min(i16::MAX as u32))
+    })
+}
+fn objective_name(rule: &Rule, step: usize) -> String {
+    format!("{}_{step}", native_name("obj", &rule.id))
+}
+pub(crate) fn objective_messages(doc: &QuickForgeDocument) -> Vec<crate::firefight::NativeRoundHudMessage> {
+    doc.logic.iter().flat_map(|logic| &logic.rules).filter(|rule| rule.enabled)
+        .flat_map(|rule| rule.actions.iter().enumerate().filter_map(move |(step, action)| {
+            if let Action::Objective { text } = action {
+                Some(crate::firefight::NativeRoundHudMessage { name: objective_name(rule, step), text: text.clone() })
+            } else { None }
+        })).collect()
+}
+fn vehicle_occupied(doc: &QuickForgeDocument, id: &str) -> String {
+    let vehicle = doc.placements.iter().find(|p| p.id == id)
+        .and_then(|p| p.native_name.as_deref()).expect("validated vehicle event");
+    format!("(> (list_count (vehicle_riders (unit {vehicle}))) 0)")
 }
 fn volume(logic: &Document, id: &str) -> String {
     let name = logic.triggers.iter().find(|t| t.id == id).map(trigger_name)
@@ -440,7 +490,13 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
                 format!("  (sleep_until {} 1)", volume(logic, trigger_id)),
                 format!("  (sleep_until (not {}) 1)", volume(logic, trigger_id)),
             ]),
-            Event::Timer { seconds } => lines.push(format!("  (sleep {})", ticks(*seconds))),
+            Event::Timer { seconds } => lines.extend(sleep_lines(*seconds)),
+            Event::VehicleOccupied { target_id } =>
+                lines.push(format!("  (sleep_until {} 1)", vehicle_occupied(doc, target_id))),
+            Event::VehicleEmpty { target_id } => {
+                let occupied = vehicle_occupied(doc, target_id);
+                lines.extend([format!("  (sleep_until {occupied} 1)"), format!("  (sleep_until (not {occupied}) 1)")]);
+            }
         }
         if let Some(condition) = &rule.condition {
             lines.push(format!(
@@ -449,11 +505,15 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
                 real(condition.at_least)
             ));
         }
-        for action in &rule.actions {
+        for (step, action) in rule.actions.iter().enumerate() {
             if let Action::AiVehicleLoad{target_id,encounter_name,seat}=action {
                 let vehicle=doc.placements.iter().find(|p|p.id==*target_id).unwrap().native_name.as_deref().unwrap();
                 lines.push(format!("  (sleep_until (and (> (ai_living_count {encounter_name}) 0) (> (unit_get_health (unit {vehicle})) 0)) 1)"));
                 lines.push(format!("  (vehicle_load_magic (unit {vehicle}) \"{seat}\" (ai_actors {encounter_name}))"));
+                continue;
+            }
+            if let Action::Delay { seconds } = action {
+                lines.extend(sleep_lines(*seconds));
                 continue;
             }
             lines.push(match action {
@@ -467,16 +527,25 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
                     device_name(logic, target_id),
                     real(*value)
                 ),
-                Action::Delay { seconds } => format!("  (sleep {})", ticks(*seconds)),
-                Action::AiVehicleLoad{..}=>unreachable!("handled above"),
+                Action::AiPlace { encounter_name } => format!("  (ai_place {encounter_name})"),
+                Action::WaitForEncounterClear { encounter_name } =>
+                    format!("  (sleep_until (= (ai_living_count {encounter_name}) 0) 1)"),
+                Action::Objective { .. } => format!("  (hud_set_objective_text {})", objective_name(rule, step)),
+                Action::WakeScript { script_name } => format!("  (wake {script_name})"),
+                Action::Delay { .. } | Action::AiVehicleLoad { .. } => unreachable!("handled above"),
             });
         }
         if rule.condition.is_some() {
             lines.push("  ))".into());
         }
         if !rule.once {
-            if let Event::Enter { trigger_id } = &rule.event {
-                lines.push(format!("  (sleep_until (not {}) 1)", volume(logic, trigger_id)));
+            let reset = match &rule.event {
+                Event::Enter { trigger_id } => Some(volume(logic, trigger_id)),
+                Event::VehicleOccupied { target_id } => Some(vehicle_occupied(doc, target_id)),
+                _ => None,
+            };
+            if let Some(active) = reset {
+                lines.push(format!("  (sleep_until (not {active}) 1)"));
             }
         }
         lines.push(")".into());
