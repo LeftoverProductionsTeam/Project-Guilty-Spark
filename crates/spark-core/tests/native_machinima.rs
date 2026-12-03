@@ -36,6 +36,14 @@ fn build_receipts_track_native_camera_and_recovery_inputs_but_preserve_old_metad
     let reopened: Project = serde_json::from_slice(&serde_json::to_vec(&p).unwrap()).unwrap();
     let notes = &reopened.studio.unwrap().camera_notes;
     assert_eq!(notes.get("one").map(String::as_str), Some("Wait for the door cue"));
+    let marker = spark_core::creative::CameraTimelineMarker {
+        id: "cue".into(), label: "Door cue".into(), at_ms: 350,
+    };
+    p.studio.as_mut().unwrap().camera_markers.push(marker);
+    p.studio.as_ref().unwrap().validate().unwrap();
+    assert_eq!(p.fingerprint().unwrap(), named);
+    let reopened: Project = serde_json::from_slice(&serde_json::to_vec(&p).unwrap()).unwrap();
+    assert_eq!(reopened.studio.unwrap().camera_markers[0].at_ms, 350);
     p.studio.as_mut().unwrap().shots[0].camera_position[0] = 12.;
     assert_ne!(p.fingerprint().unwrap(), named);
 }

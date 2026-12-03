@@ -8643,3 +8643,40 @@ test('Machinima shot notes follow timeline keys through Undo and project reopen'
   await expect(await openNotes()).toHaveValue('Wait for the door cue');
   await expect(page.getByRole('textbox',{name:'Camera subtitle',exact:true})).toHaveValue('On-screen line');
 });
+
+test('Machinima markers jump between camera keys and survive Save, Undo and reopen',async({page})=>{
+  await mockDesktop(page);
+  await page.evaluate(()=>{
+    const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;
+    w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
+      if(command!=='open_project')return invoke(command,args);
+      const opened=await invoke(command,args);
+      const shot={id:'first',name:'First',durationMs:3000,cameraPosition:[0,0,1],lookAt:[0,1,1],fov:60,subtitle:''};
+      opened.project.studio??={schemaVersion:1,missions:[],shots:[shot,{...shot,id:'second',name:'Second',cameraPosition:[1,0,1]}],playtests:[],server:{name:'Test',runtime:'mcc',maxPlayers:1,publicListing:false,rotation:[],gameTypes:[]}};
+      return opened;
+    };
+  });
+  await openFixture(page);await chooseTool(page,'Machinima');
+  await openDrawer(page,'Camera keys');
+  const disclosure=page.locator('.director-marker-controls summary:visible');
+  await revealPagedControl(disclosure);await disclosure.click();
+  const slider=page.getByRole('slider',{name:'Camera timeline',exact:true});
+  await slider.focus();await slider.press('ArrowRight');
+  await (await pagedControl(page,'button','Mark playhead')).click();
+  const name=page.getByRole('textbox',{name:'Marker name',exact:true});
+  await name.fill('Door cue');await name.press('Tab');
+  const time=page.getByRole('spinbutton',{name:'Marker time (seconds)',exact:true});
+  await time.fill('1.25');await time.press('Tab');
+  const marker=page.getByRole('button',{name:'Go to marker Door cue',exact:true});
+  await marker.click();
+  await expect(page.locator('.director-transport output')).toHaveText('1.25 / 6.00 s');
+  await marker.focus();await page.keyboard.press('Control+z');
+  await expect(marker).toHaveAttribute('title','Door cue · 0.033 s');
+  await page.keyboard.press('Control+y');
+  await expect(marker).toHaveAttribute('title','Door cue · 1.250 s');
+  await page.keyboard.press('Control+s');
+  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.studio?.cameraMarkers)).toMatchObject([{label:'Door cue',atMs:1250}]);
+  await page.getByRole('button',{name:'Close map Synthetic baseline',exact:true}).click();
+  await chooseTool(page,'Map library');await openFixture(page);await chooseTool(page,'Machinima');
+  await expect(marker).toHaveAttribute('title','Door cue · 1.250 s');
+});

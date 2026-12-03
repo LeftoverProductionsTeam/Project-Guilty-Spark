@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {DEFAULT_MACHINIMA,encodeCameraTake,parseCameraTake,sampleCamera,takeDuration,poseShot,validMachinimaSettings,shotListCsv} from './machinima';
+import {DEFAULT_MACHINIMA,encodeCameraTake,parseCameraTake,sampleCamera,takeDuration,poseShot,validMachinimaSettings,shotListCsv,cameraMarkersInRange} from './machinima';
 import {cropFrame} from './machinimaCapture';
 import {emptyCreatorStudio,validateCreatorStudio} from './creatorStudio';
 const a=poseShot({position:[0,0,1],lookAt:[0,1,1],fov:60,roll:170},'First'),b=poseShot({position:[10,0,1],lookAt:[10,1,1],fov:90,roll:-170},'Second');a.durationMs=1000;b.durationMs=1000;
@@ -30,4 +30,18 @@ it('round trips shot notes on fresh keys and exports them separately from subtit
   const invalid = JSON.parse(json);
   invalid.shots[0].note = 'é'.repeat(201);
   expect(() => parseCameraTake(JSON.stringify(invalid))).toThrow(/Invalid shot/);
+});
+
+it('exports markers in the selected range and reads them at take-relative times', () => {
+  const markers = [{id:'prior',label:'Before range',atMs:250},{id:'cue',label:'Door cue',atMs:1350}];
+  const selected = cameraMarkersInRange(markers, 1000, 1000);
+  expect(selected.map(({label,atMs})=>({label,atMs}))).toEqual([{label:'Door cue',atMs:350}]);
+  const encoded = encodeCameraTake([b], DEFAULT_MACHINIMA, undefined, selected);
+  const opened = parseCameraTake(encoded);
+  expect(opened.markers[0]).toMatchObject({label:'Door cue',atMs:350});
+  expect(opened.markers[0].id).not.toBe('cue');
+  expect(parseCameraTake(encodeCameraTake([b],DEFAULT_MACHINIMA)).markers).toEqual([]);
+  const bad=JSON.parse(encoded);
+  bad.markers[0].atMs=1001;
+  expect(()=>parseCameraTake(JSON.stringify(bad))).toThrow(/Invalid timeline markers/);
 });

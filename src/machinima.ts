@@ -8,6 +8,27 @@ export function validCameraNote(value: unknown): value is string {
     && new TextEncoder().encode(value).length <= CAMERA_NOTE_BYTES;
 }
 
+export interface CameraTimelineMarker {
+  id: string;
+  label: string;
+  atMs: number;
+}
+export const CAMERA_MARKER_LIMIT = 128;
+export const CAMERA_MARKER_LABEL_BYTES = 120;
+export function validCameraMarker(value: unknown, maxMs = 256 * 600_000): value is CameraTimelineMarker {
+  if (!value || typeof value !== 'object') return false;
+  const marker = value as CameraTimelineMarker;
+  return typeof marker.id === 'string' && /^[A-Za-z0-9_-]{1,72}$/.test(marker.id)
+    && typeof marker.label === 'string' && !!marker.label.trim()
+    && !/[\x00-\x1f\x7f-\x9f]/.test(marker.label)
+    && new TextEncoder().encode(marker.label).length <= CAMERA_MARKER_LABEL_BYTES
+    && Number.isInteger(marker.atMs) && marker.atMs >= 0 && marker.atMs <= maxMs;
+}
+export function cameraMarkersInRange(markers: readonly CameraTimelineMarker[], start: number, duration: number) {
+  return markers.filter(({ atMs }) => atMs >= start && atMs <= start + duration)
+    .map(marker => ({ ...marker, atMs: marker.atMs - start }));
+}
+
 export interface MachinimaSettings {
   fps: 24 | 30 | 60;
   aspect: '16:9' | '2.39:1' | '1:1' | '9:16';
@@ -117,7 +138,7 @@ export function poseShot(pose: CameraPose, name: string): CameraShot {
   };
 }
 /** Import only bounded camera data. Never accepts scripts, paths or engine commands. */
-export function parseCameraTake(text: string): { shots: CameraShot[]; settings: MachinimaSettings; notes: Map<string, string> } {
+export function parseCameraTake(text: string): { shots: CameraShot[]; settings: MachinimaSettings; notes: Map<string, string>; markers: CameraTimelineMarker[] } {
   if (text.length > 512 * 1024) throw new Error('Camera take exceeds 512 KiB.');
   const data = JSON.parse(text);
   if (
@@ -130,7 +151,7 @@ export function parseCameraTake(text: string): { shots: CameraShot[]; settings: 
   )
     throw new Error('Unsupported camera take or lens settings.');
   const notes = new Map<string, string>();
-  const shots = data.shots.map((s: CameraShot & { note?: string }) => {
+  const shots: CameraShot[] = data.shots.map((s: CameraShot & { note?: string }) => {
     if (
       !s ||
       typeof s.name !== 'string' ||
@@ -158,9 +179,16 @@ export function parseCameraTake(text: string): { shots: CameraShot[]; settings: 
       subtitle: s.subtitle,
     };
   });
-  return { shots, settings: data.settings, notes };
+  const importedMarkers: unknown = data.markers === undefined ? [] : data.markers;
+  const length = takeDuration(shots);
+  if (!Array.isArray(importedMarkers) || importedMarkers.length > CAMERA_MARKER_LIMIT
+      || !importedMarkers.every(marker => validCameraMarker(marker, length))) {
+    throw new Error('Invalid timeline markers in camera take.');
+  }
+  const markers = importedMarkers.map(({ label, atMs }) => ({ id: crypto.randomUUID(), label, atMs }));
+  return { shots, settings: data.settings, notes, markers };
 }
-export function encodeCameraTake(shots: CameraShot[], settings: MachinimaSettings, notes?: ReadonlyMap<string, string>): string {
+export function encodeCameraTake(shots: CameraShot[], settings: MachinimaSettings, notes?: ReadonlyMap<string, string>, markers: readonly CameraTimelineMarker[] = []): string {
   return JSON.stringify(
     {
       schemaVersion: 1,
@@ -169,6 +197,7 @@ export function encodeCameraTake(shots: CameraShot[], settings: MachinimaSetting
       gamePlaybackVerified: false,
       shots: shots.map(shot => ({ ...shot, note: notes?.get(shot.id) })),
       settings,
+      markers: markers.length ? markers : undefined,
     },
     null,
     2,

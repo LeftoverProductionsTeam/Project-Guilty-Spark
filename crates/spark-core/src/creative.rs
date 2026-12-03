@@ -20,12 +20,21 @@ pub struct CreatorStudio {
     pub camera_notes: std::collections::BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub camera_takes: Vec<CameraTake>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub camera_markers: Vec<CameraTimelineMarker>,
     pub server: ServerPlan,
     pub playtests: Vec<PlaytestRecord>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machinima: Option<MachinimaSettings>,
     #[serde(default,skip_serializing_if="Option::is_none")]
     pub engine_machinima:Option<EngineMachinima>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CameraTimelineMarker {
+    pub id: String,
+    pub label: String,
+    pub at_ms: u32,
 }
 #[derive(Clone,Debug,Serialize,Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
@@ -872,6 +881,14 @@ impl CreatorStudio {
             .any(|(id, note)| !valid_id(id) || !bounded(note, 400)) {
             return invalid("Invalid camera shot notes");
         }
+        let mut marker_ids = HashSet::new();
+        if self.camera_markers.len() > 128 || self.camera_markers.iter().any(|marker|
+            !valid_id(&marker.id) || !marker_ids.insert(&marker.id)
+            || marker.label.trim().is_empty() || !bounded(&marker.label, 120)
+            || marker.at_ms > 256 * 600_000
+        ) {
+            return invalid("Invalid camera timeline markers");
+        }
         let server = &self.server;
         if !bounded(&server.name, 63) || server.name.trim().is_empty()
             || server.name.contains('"') || server.name.contains('\\')
@@ -981,7 +998,7 @@ mod tests {
     use super::*;
     fn studio() -> CreatorStudio {
         CreatorStudio {
-            schema_version: 1, missions: vec![], shots: vec![], camera_notes: Default::default(), camera_takes: vec![], playtests: vec![], machinima: None,engine_machinima:None,cinematic_trigger_volume:None,
+            schema_version: 1, missions: vec![], shots: vec![], camera_notes: Default::default(), camera_takes: vec![], camera_markers: vec![], playtests: vec![], machinima: None,engine_machinima:None,cinematic_trigger_volume:None,
             server: ServerPlan { name: "LAN Test".into(), runtime: "haloCustomEdition".into(),
                 max_players: 8, public_listing: false, rotation: vec![], game_types: vec![] },
         }

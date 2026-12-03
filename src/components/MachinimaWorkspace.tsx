@@ -2,7 +2,7 @@ import {useWorkspaceFileActions} from './WorkspacePanels';
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import {WorkspacePanel} from './WorkspacePanels';
 import {useWorkspaceActivity} from './WorkspaceActivity';
-import { Camera, Clapperboard, Pause, Play, Plus, Square, Download, Upload, Video, StickyNote } from 'lucide-react';
+import { Camera, Clapperboard, Pause, Play, Plus, Square, Download, Upload, Video, StickyNote, Flag } from 'lucide-react';
 import type { Bootstrap, MapInspection, MeshData, OpenProject, Project, Vec3 } from '../types';
 import type { CameraShot, CameraTake, CreatorStudioDocument } from '../creatorStudio';
 import { emptyCreatorStudio, validateCreatorStudio, missionCameraUsers, cameraTakeShots, engineCameraShots } from '../creatorStudio';
@@ -17,6 +17,11 @@ import {useMapState,readMapSession,writeMapSession} from '../mapSession';
 import {
   DEFAULT_MACHINIMA,
   CAMERA_NOTE_BYTES,
+  CAMERA_MARKER_LIMIT,
+  CAMERA_MARKER_LABEL_BYTES,
+  cameraMarkersInRange,
+  validCameraMarker,
+  type CameraTimelineMarker,
   aspectRatio,
   encodeCameraTake,
   parseCameraTake,
@@ -196,18 +201,24 @@ export default function MachinimaWorkspace({
       '',
   );
   const [takeId, setTakeId] = useMapState(project.id, 'director.take', '');
+  const [markerId, setMarkerId] = useState('');
   const takes = studio.cameraTakes ?? [];
   const take = takes.find(row => row.id === takeId);
   const playShots = take ? cameraTakeShots(shots, take) : shots;
   const notes = new Map(Object.entries(studio.cameraNotes ?? {}));
   const duration = takeDuration(playShots);
+  const fullDuration = takeDuration(shots);
+  const rangeStart = take ? shotStart(shots, shots.findIndex(key => key.id === take.firstShotId)) : 0;
+  const markers = [...(studio.cameraMarkers ?? [])].sort((first, second) => first.atMs - second.atMs);
+  const visibleMarkers = cameraMarkersInRange(markers, rangeStart, duration);
+  const currentMarker = markers.find(marker => marker.id === markerId) ?? markers[0];
   const shot = shots.find(s => s.id === selected);
   const playing = transport.playing;
   const engine = studio.engineMachinima;
   const boundary = shot && takes.some(row => row.firstShotId === shot.id || row.lastShotId === shot.id);
   const missionUsers = shot ? missionCameraUsers(studio, shot.id) : [];
   useWorkspaceFileActions('director:'+project.id,[
-    {id:'export-take',label:'Export camera take…',run:()=>downloadLocalText('spark-camera-take.json',encodeCameraTake(playShots,settings,notes),'application/json')},
+    {id:'export-take',label:'Export camera take…',run:()=>downloadLocalText('spark-camera-take.json',encodeCameraTake(playShots,settings,notes,visibleMarkers),'application/json')},
     {id:'import-take',label:'Import camera take…',disabled:playing||recording,run:()=>takeInput.current?.click()},
     {id:'import-hrec',label:'Import Forerunner recording…',disabled:playing||recording||!inspection,run:()=>replayInput.current?.click()},
     {id:'export-shots',label:'Export shot list CSV…',run:()=>downloadLocalText('spark-shot-list.csv',shotListCsv(shots, notes),'text/csv')},
@@ -239,7 +250,7 @@ export default function MachinimaWorkspace({
     next: CameraShot[],
     description: string,
     preferences: MachinimaSettings = settings,
-    changes: Partial<Pick<CreatorStudioDocument, 'cameraTakes' | 'engineMachinima' | 'cameraNotes'>> = {},
+    changes: Partial<Pick<CreatorStudioDocument, 'cameraTakes' | 'engineMachinima' | 'cameraNotes' | 'cameraMarkers'>> = {},
   ) {
     const entries = Object.entries(changes.cameraNotes ?? studio.cameraNotes ?? {});
     const retainedNotes = entries.filter(([id, note]) => note && next.some(shot => shot.id === id));
@@ -264,6 +275,30 @@ export default function MachinimaWorkspace({
     const next = Math.max(0, Math.min(length, value));
     setTime(next);
     setTransport((t) => ({ ...t, time: next, preview, seek: t.seek + 1 }));
+  }
+  function addMarker() {
+    const marker = {
+      id: crypto.randomUUID(),
+      label: 'Marker ' + (markers.length + 1),
+      atMs: rangeStart + Math.max(0, Math.min(duration, Math.round(time))),
+    };
+    if (save(shots, 'Add timeline marker', settings, { cameraMarkers: [...markers, marker] })) {
+      setMarkerId(marker.id);
+    }
+  }
+  function editMarker(marker: CameraTimelineMarker, patch: Partial<Pick<CameraTimelineMarker, 'label' | 'atMs'>>) {
+    save(shots, 'Edit timeline marker', settings, {
+      cameraMarkers: markers.map(row => row.id === marker.id ? { ...row, ...patch } : row),
+    });
+  }
+  function jumpToMarker(marker: CameraTimelineMarker) {
+    setMarkerId(marker.id);
+    if (marker.atMs < rangeStart || marker.atMs > rangeStart + duration) {
+      chooseTake('');
+      seek(marker.atMs, true, fullDuration);
+    } else {
+      seek(marker.atMs - rangeStart);
+    }
   }
   function selectShot(id: string) {
     if (recording) return;
@@ -516,12 +551,45 @@ export default function MachinimaWorkspace({
             <button disabled={!native || !playShots.length || playing || recording}
               onClick={() => onDirector(playShots)}>Queue range in Recording Director ↗</button>
           </details>
+          <details className="director-marker-controls">
+            <summary>Timeline markers</summary>
+            <button type="button" onClick={addMarker} disabled={!duration || playing || recording || markers.length >= CAMERA_MARKER_LIMIT}>
+              <Flag size={14}/> Mark playhead
+            </button>
+            {currentMarker && (
+              <>
+                <label>Marker<select value={currentMarker.id} onChange={event => setMarkerId(event.target.value)}>
+                  {markers.map(marker => <option key={marker.id} value={marker.id}>{marker.label} · {(marker.atMs / 1000).toFixed(3)} s</option>)}
+                </select></label>
+                <label>Marker name<input key={currentMarker.id + ':' + currentMarker.label} maxLength={CAMERA_MARKER_LABEL_BYTES}
+                  defaultValue={currentMarker.label} disabled={playing || recording}
+                  onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }}
+                  onBlur={event => {
+                    const label = event.currentTarget.value.trim();
+                    if (label === currentMarker.label) return;
+                    if (validCameraMarker({ ...currentMarker, label })) editMarker(currentMarker, { label });
+                    else event.currentTarget.value = currentMarker.label;
+                  }}/></label>
+                <NumberField label="Marker time (seconds)" value={currentMarker.atMs / 1000} min={0}
+                  max={Math.max(currentMarker.atMs, fullDuration) / 1000} step={0.001}
+                  disabled={playing || recording}
+                  onCommit={value => editMarker(currentMarker, { atMs: Math.round(value * 1000) })}/>
+                <div className="compact-action-row">
+                  <button disabled={playing || recording || !fullDuration || currentMarker.atMs > fullDuration}
+                    onClick={() => jumpToMarker(currentMarker)}>Go to marker</button>
+                  <button disabled={playing || recording} onClick={() => save(shots, 'Remove timeline marker', settings, {
+                    cameraMarkers: markers.filter(marker => marker.id !== currentMarker.id),
+                  })}>Delete marker</button>
+                </div>
+              </>
+            )}
+          </details>
           <h3>Take files</h3>
           <button
             onClick={() =>
               downloadLocalText(
                 'spark-camera-take.json',
-                encodeCameraTake(playShots, settings, notes),
+                encodeCameraTake(playShots, settings, notes, visibleMarkers),
                 'application/json',
               )
             }
@@ -545,8 +613,12 @@ export default function MachinimaWorkspace({
                 const take = parseCameraTake(await file.text());
                 if (take.shots.length + shots.length > 256)
                   throw new Error('Imported take would exceed 256 camera keys.');
+                if (markers.length + take.markers.length > CAMERA_MARKER_LIMIT) {
+                  throw new Error('Imported take would exceed the timeline marker limit.');
+                }
                 if (!save([...shots, ...take.shots], 'Import camera take', take.settings, {
                   cameraNotes: Object.fromEntries([...notes, ...take.notes]),
+                  cameraMarkers: [...markers, ...take.markers.map(marker => ({ ...marker, atMs: marker.atMs + fullDuration }))],
                 })) return;
                 chooseTake('');
                 setMessage(`Appended ${take.shots.length} camera keys.`);
@@ -745,6 +817,18 @@ export default function MachinimaWorkspace({
               {(Math.min(time,duration) / 1000).toFixed(2)} / {(duration / 1000).toFixed(2)} s
             </output>
           </div>
+          {duration > 0 && visibleMarkers.length > 0 && (
+            <div className="director-marker-lane" role="group" aria-label="Timeline markers">
+              {visibleMarkers.map(marker => (
+                <button type="button" key={marker.id} style={{ left: (100 * marker.atMs / duration) + '%' }}
+                  disabled={playing || recording} title={marker.label + ' · ' + (marker.atMs / 1000).toFixed(3) + ' s'}
+                  aria-label={'Go to marker ' + marker.label} aria-pressed={currentMarker?.id === marker.id}
+                  onClick={() => jumpToMarker({ ...marker, atMs: marker.atMs + rangeStart })}>
+                  <Flag size={13} aria-hidden="true"/>
+                </button>
+              ))}
+            </div>
+          )}
           <div className="director-timeline">
             {playShots.map((s, index) => (
               <button
