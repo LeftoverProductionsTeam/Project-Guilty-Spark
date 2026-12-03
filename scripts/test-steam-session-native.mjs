@@ -167,6 +167,8 @@ try {
   expect(after.revision).toBe(hosted.view.revision);
   receipt.unverifiedSteamRecoveryGatedWithoutChangingSource = true;
   await owner.panel.getByRole('button', { name: 'Leave session', exact: true }).click();
+  await expect.poll(() => owner.call('forge_session_status', { projectId: owner.id })).toBe(null);
+  await openStudioMenu(owner.page);
   await expect(owner.page.getByRole('button', { name: 'Live Studio · Solo', exact: true })).toBeVisible();
   receipt.ownedHostAndBridgeClosed = true;
   receipt.complete = true;
