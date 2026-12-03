@@ -20,7 +20,7 @@ import SpatialAudioListener from './SpatialAudioListener';
 import { Suspense, useEffect, useMemo, useRef,useState } from 'react';
 import MachinimaActor from './MachinimaActor';
 import ViewportSession from './ViewportSession';
-import type {RehearsalFrame} from './MachinimaActor';
+import type {RehearsalActorControl,RehearsalFrame} from './MachinimaActor';
 import {downloadLocalText} from '../exportHelpers';
 import type { MutableRefObject } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
@@ -66,6 +66,7 @@ export interface ForgeViewportProps {
   actorId?: string;
   recording?: boolean;
   rehearsalTake?: MutableRefObject<RehearsalFrame[]>;
+  rehearsalActor?: MutableRefObject<RehearsalActorControl | null>;
   selectionGuard?: MutableRefObject<number>;
   document: QuickForgeDocument;
   snapshot: ForgeSnapshot | null;
@@ -636,7 +637,7 @@ function ForgeScene(props: ForgeViewportProps) {
         props.rehearsalTake &&
         (() => {
           const actor=doc.spawns.find(s=>s.id===props.actorId)??doc.spawns[0],model=props.ownedModels?.[forgeModelKey(props.spawnModelSource!)];
-          return actor&&model?<MachinimaActor actor={actor} model={model} sessionId={props.sessionId} animation={props.actorAnimation} snapshot={snapshot} recording={!!props.recording} take={props.rehearsalTake!} onError={props.onError}/>:null;
+          return actor&&model?<MachinimaActor actor={actor} model={model} sessionId={props.sessionId} animation={props.actorAnimation} snapshot={snapshot} recording={!!props.recording} take={props.rehearsalTake!} rehearsalActor={props.rehearsalActor} onError={props.onError}/>:null;
         })()}
       {chosen.length > 0 && (
         <>

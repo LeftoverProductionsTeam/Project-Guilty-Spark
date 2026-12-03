@@ -1,5 +1,6 @@
+import type {ActorPoseCue} from './machinima';
 import {describe,it,expect} from 'vitest';
-import {DEFAULT_MACHINIMA,encodeCameraTake,parseCameraTake,sampleCamera,takeDuration,poseShot,validMachinimaSettings,shotListCsv,cameraMarkersInRange} from './machinima';
+import {DEFAULT_MACHINIMA,encodeCameraTake,parseCameraTake,sampleCamera,takeDuration,poseShot,validMachinimaSettings,shotListCsv,cameraMarkersInRange,actorPoseAt,validActorPoseCues} from './machinima';
 import {cropFrame} from './machinimaCapture';
 import {emptyCreatorStudio,validateCreatorStudio} from './creatorStudio';
 const a=poseShot({position:[0,0,1],lookAt:[0,1,1],fov:60,roll:170},'First'),b=poseShot({position:[10,0,1],lookAt:[10,1,1],fov:90,roll:-170},'Second');a.durationMs=1000;b.durationMs=1000;
@@ -44,4 +45,17 @@ it('exports markers in the selected range and reads them at take-relative times'
   const bad=JSON.parse(encoded);
   bad.markers[0].atMs=1001;
   expect(()=>parseCameraTake(JSON.stringify(bad))).toThrow(/Invalid timeline markers/);
+});
+
+it('holds the first actor pose and changes at the exact project time without interpolating', () => {
+  const first: ActorPoseCue = {atMs:250,position:[1,2,3],yaw:0};
+  const turn: ActorPoseCue = {atMs:1500,position:[1,2,3],yaw:1.2};
+  expect(validActorPoseCues([first,turn])).toBe(true);
+  expect(actorPoseAt([],0)).toBeNull();
+  expect(actorPoseAt([first,turn],0)).toEqual(first);
+  expect(actorPoseAt([first,turn],1499.9)).toEqual(first);
+  expect(actorPoseAt([first,turn],1500)).toEqual(turn);
+  expect(validActorPoseCues([turn,first])).toBe(false);
+  expect(validActorPoseCues([first,first])).toBe(false);
+  expect(validActorPoseCues([{...first,yaw:10}])).toBe(false);
 });

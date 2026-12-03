@@ -1,5 +1,7 @@
 import {useWorkspaceFileActions} from './WorkspacePanels';
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import type { MutableRefObject } from 'react';
+import type { RehearsalActorControl } from './MachinimaActor';
 import {WorkspacePanel} from './WorkspacePanels';
 import {useWorkspaceActivity} from './WorkspaceActivity';
 import { Camera, Clapperboard, Pause, Play, Plus, Square, Download, Upload, Video, StickyNote, Flag } from 'lucide-react';
@@ -17,6 +19,9 @@ import {useMapState,readMapSession,writeMapSession} from '../mapSession';
 import {
   DEFAULT_MACHINIMA,
   CAMERA_NOTE_BYTES,
+  ACTOR_POSE_CUE_LIMIT,
+  actorPoseAt,
+  type ActorPoseCue,
   CAMERA_MARKER_LIMIT,
   CAMERA_MARKER_LABEL_BYTES,
   cameraMarkersInRange,
@@ -67,6 +72,7 @@ export function SourceStage({
   onError,
   animation,
   greenScreen=false,
+  rehearsalActor,
 }: {
   projectId:string;
   document: QuickForgeDocument;
@@ -75,6 +81,7 @@ export function SourceStage({
   onError: (m: string) => void;
   animation:AnimationPreview|null;
   greenScreen?:boolean;
+  rehearsalActor?: MutableRefObject<RehearsalActorControl | null>;
 }) {
   const [snapshot, setSnapshot] = useState<ForgeSnapshot | null>(null),
     [spawn, setSpawn] = useState<ForgePlacement | undefined>(),
@@ -143,6 +150,7 @@ export function SourceStage({
         onError={onError}
         spawnModelSource={spawn}
         actorAnimation={animation}
+        rehearsalActor={rehearsalActor}
         cameraLocked={cinema.locked}
         externalCameraAuthority={cinema.externalAuthority}
         cinema
@@ -185,7 +193,10 @@ export default function MachinimaWorkspace({
     [message, setMessage] = useState(''),
     [recording, setRecording] = useState(false),
     [captureReady, setCaptureReady] = useState(false);
-  const [takeCapture, setTakeCapture] = useState<{ shots: CameraShot[]; settings: MachinimaSettings } | null>(null);
+  const [actorReady, setActorReady] = useState(false);
+  const [selectedCueTime, setSelectedCueTime] = useState<number | null>(null);
+  const rehearsalActor = useRef<RehearsalActorControl | null>(null);
+  const [takeCapture, setTakeCapture] = useState<{ shots: CameraShot[]; settings: MachinimaSettings; cues: ActorPoseCue[]; rangeStart: number } | null>(null);
   const waitingForTakeFrame = useRef(false);
   const bridge = useRef<DirectorBridge>({ pose: null, canvas: null }),
     stopRecording = useRef<(() => void) | null>(null),
@@ -214,6 +225,8 @@ export default function MachinimaWorkspace({
   const markers = [...(studio.cameraMarkers ?? [])].sort((first, second) => first.atMs - second.atMs);
   const visibleMarkers = cameraMarkersInRange(markers, rangeStart, duration);
   const currentMarker = markers.find(marker => marker.id === markerId) ?? markers[0];
+  const actorCues = takeCapture?.cues ?? studio.actorPoseCues ?? [];
+  const actorCue = actorCues.find(cue => cue.atMs === selectedCueTime) ?? actorCues[0];
   const shot = shots.find(s => s.id === selected);
   const playing = transport.playing;
   const engine = studio.engineMachinima;
@@ -237,9 +250,13 @@ export default function MachinimaWorkspace({
       setTakeCapture(null);
       return;
     }
-    const timer = setInterval(() => setCaptureReady(!!bridge.current.canvas), 300);
+    const timer = setInterval(() => {
+      setCaptureReady(!!bridge.current.canvas);
+      setActorReady(!!rehearsalActor.current?.readPose());
+    }, 300);
     return () => {
       clearInterval(timer);
+      rehearsalActor.current?.applyPose(null);
       stopRecording.current?.();
     };
   }, [active]);
@@ -256,7 +273,7 @@ export default function MachinimaWorkspace({
     next: CameraShot[],
     description: string,
     preferences: MachinimaSettings = settings,
-    changes: Partial<Pick<CreatorStudioDocument, 'cameraTakes' | 'engineMachinima' | 'cameraNotes' | 'cameraMarkers'>> = {},
+    changes: Partial<Pick<CreatorStudioDocument, 'cameraTakes' | 'engineMachinima' | 'cameraNotes' | 'cameraMarkers' | 'actorPoseCues'>> = {},
   ) {
     const entries = Object.entries(changes.cameraNotes ?? studio.cameraNotes ?? {});
     const retainedNotes = entries.filter(([id, note]) => note && next.some(shot => shot.id === id));
@@ -297,13 +314,28 @@ export default function MachinimaWorkspace({
       cameraMarkers: markers.map(row => row.id === marker.id ? { ...row, ...patch } : row),
     });
   }
+  function jumpToTime(atMs: number) {
+    if (atMs < rangeStart || atMs > rangeStart + duration) {
+      chooseTake('');
+      seek(atMs, true, fullDuration);
+    } else {
+      seek(atMs - rangeStart);
+    }
+  }
   function jumpToMarker(marker: CameraTimelineMarker) {
     setMarkerId(marker.id);
-    if (marker.atMs < rangeStart || marker.atMs > rangeStart + duration) {
-      chooseTake('');
-      seek(marker.atMs, true, fullDuration);
-    } else {
-      seek(marker.atMs - rangeStart);
+    jumpToTime(marker.atMs);
+  }
+  const actorCueTime = rangeStart + Math.max(0, Math.min(duration, Math.round(time)));
+  const canSaveActorCue = actorReady && duration > 0 && !transport.preview && !playing && !recording && !takeCapture
+    && (actorCues.length < ACTOR_POSE_CUE_LIMIT || actorCues.some(cue => cue.atMs === actorCueTime));
+  function saveActorCue() {
+    const pose = rehearsalActor.current?.readPose();
+    if (!canSaveActorCue || !pose) return;
+    const next = [...actorCues.filter(cue => cue.atMs !== actorCueTime), { atMs: actorCueTime, ...pose }]
+      .sort((first, second) => first.atMs - second.atMs);
+    if (save(shots, 'Save actor pose cue', settings, { actorPoseCues: next })) {
+      setSelectedCueTime(actorCueTime);
     }
   }
   function selectShot(id: string) {
@@ -385,7 +417,7 @@ export default function MachinimaWorkspace({
   function recordCameraTake() {
     if (!captureReady || !playShots.length || takeTooLong || recording || takeCapture) return;
     waitingForTakeFrame.current = true;
-    setTakeCapture({ shots: playShots, settings: { ...settings, loopPlayback: false } });
+    setTakeCapture({ shots: playShots, settings: { ...settings, loopPlayback: false }, cues: actorCues, rangeStart });
     setTime(0);
     setTransport(old => ({ ...old, time: 0, playing: false, preview: true, seek: old.seek + 1 }));
   }
@@ -408,6 +440,7 @@ export default function MachinimaWorkspace({
       shots={playShots}
       settings={takeCapture?.settings ?? settings}
       onFrameRendered={takeCapture ? startAfterFirstFrame : undefined}
+      onActorPoseTime={atMs => rehearsalActor.current?.applyPose(atMs === null ? null : actorPoseAt(actorCues, (takeCapture?.rangeStart ?? rangeStart) + atMs))}
       transport={transport}
       bridge={bridge}
       onTick={(t, ended) => {
@@ -629,6 +662,27 @@ export default function MachinimaWorkspace({
               </>
             )}
           </details>
+          <details className="director-actor-controls">
+            <summary>Actor blocking</summary>
+            <button disabled={!canSaveActorCue} onClick={saveActorCue}
+              title="Use Free camera and move the biped with the arrow keys and Q/E. Saves its current pose for editor playback.">
+              Save actor pose at playhead
+            </button>
+            {actorCue && (
+              <>
+                <label>Actor cue<select value={actorCue.atMs} onChange={event => setSelectedCueTime(Number(event.target.value))}>
+                  {actorCues.map(cue => <option key={cue.atMs} value={cue.atMs}>{(cue.atMs / 1000).toFixed(3)} s</option>)}
+                </select></label>
+                <div className="compact-action-row">
+                  <button disabled={playing || recording || !!takeCapture || !fullDuration || actorCue.atMs > fullDuration}
+                    onClick={() => jumpToTime(actorCue.atMs)}>Go to actor cue</button>
+                  <button disabled={playing || recording || !!takeCapture} onClick={() => save(shots, 'Remove actor pose cue', settings, {
+                    actorPoseCues: actorCues.filter(cue => cue.atMs !== actorCue.atMs),
+                  })}>Delete actor cue</button>
+                </div>
+              </>
+            )}
+          </details>
           <h3>Take files</h3>
           <button
             onClick={() =>
@@ -769,6 +823,7 @@ export default function MachinimaWorkspace({
                   projectId={project.id}
                   document={project.quickForge}
                   sourceId={sourceId}
+                  rehearsalActor={rehearsalActor}
                   animation={animation}
                   greenScreen={!!settings.greenScreen}
                   cinema={{ locked: transport.preview, rig }}
@@ -787,7 +842,7 @@ export default function MachinimaWorkspace({
                   cinematic
                   greenScreen={!!settings.greenScreen}
                   cameraLocked={transport.preview}
-                  viewportChildren={<>{rig}<MachinimaCast project={project} inspection={inspection} animation={animation} onError={notify}/></>}
+                  viewportChildren={<>{rig}<MachinimaCast project={project} inspection={inspection} animation={animation} rehearsalActor={rehearsalActor} onError={notify}/></>}
                 />
               )}
             </Suspense>

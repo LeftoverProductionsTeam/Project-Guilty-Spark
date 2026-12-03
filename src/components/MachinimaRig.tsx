@@ -53,6 +53,7 @@ export default function MachinimaRig({
   bridge,
   onTick,
   onFrameRendered,
+  onActorPoseTime,
   renderProfile,
 }: {
   shots: CameraShot[];
@@ -61,6 +62,7 @@ export default function MachinimaRig({
   bridge: MutableRefObject<DirectorBridge>;
   onTick: (time: number, ended: boolean) => void;
   onFrameRendered?: (canvas: HTMLCanvasElement, time: number) => void;
+  onActorPoseTime?: (time: number | null) => void;
   renderProfile?:RenderFeatures|null;
 }) {
   const { camera, scene, gl, size, viewport } = useThree();
@@ -101,6 +103,7 @@ export default function MachinimaRig({
     const time = transport.playing && settings.loopPlayback && duration > 0 ? elapsed % duration : Math.min(elapsed, duration),
       ended = transport.playing && !settings.loopPlayback && elapsed >= duration;
     const sampled = sampleCamera(shots, time);
+    onActorPoseTime?.(transport.preview && sampled ? time : null);
     if (transport.preview && sampled && camera instanceof PerspectiveCamera) applyCameraPose(camera, sampled.pose);
     const direction = new Vector3();
     camera.getWorldDirection(direction);

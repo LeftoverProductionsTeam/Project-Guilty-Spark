@@ -44,6 +44,13 @@ fn build_receipts_track_native_camera_and_recovery_inputs_but_preserve_old_metad
     assert_eq!(p.fingerprint().unwrap(), named);
     let reopened: Project = serde_json::from_slice(&serde_json::to_vec(&p).unwrap()).unwrap();
     assert_eq!(reopened.studio.unwrap().camera_markers[0].at_ms, 350);
+    p.studio.as_mut().unwrap().actor_pose_cues.push(spark_core::creative::ActorPoseCue {
+        at_ms: 200, position: [1.0, 2.0, 3.0], yaw: 1.2,
+    });
+    p.studio.as_ref().unwrap().validate().unwrap();
+    assert_eq!(p.fingerprint().unwrap(), named);
+    let reopened: Project = serde_json::from_slice(&serde_json::to_vec(&p).unwrap()).unwrap();
+    assert_eq!(reopened.studio.unwrap().actor_pose_cues[0].position, [1.0, 2.0, 3.0]);
     p.studio.as_mut().unwrap().shots[0].camera_position[0] = 12.;
     assert_ne!(p.fingerprint().unwrap(), named);
 }

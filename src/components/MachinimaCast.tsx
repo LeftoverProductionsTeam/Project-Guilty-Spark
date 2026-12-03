@@ -1,21 +1,24 @@
 import { useMemo, useRef } from 'react';
+import type { MutableRefObject } from 'react';
 import type { Project, MapInspection } from '../types';
 import type { AnimationPreview } from '../animation';
 import { catalogAssets, placeAsset } from '../forge';
 import { sourceSpartan } from '../sourceSpartan';
 import { forgeModelKey, useOwnedForgeModels } from '../useOwnedForgeModels';
 import MachinimaActor from './MachinimaActor';
-import type { RehearsalFrame } from './MachinimaActor';
+import type { RehearsalActorControl, RehearsalFrame } from './MachinimaActor';
 export default function MachinimaCast({
   project,
   inspection,
   animation,
   onError,
+  rehearsalActor,
 }: {
   project: Project;
   inspection: MapInspection | null;
   animation: AnimationPreview | null;
   onError: (message: string) => void;
+  rehearsalActor?: MutableRefObject<RehearsalActorControl | null>;
 }) {
   const take = useRef<RehearsalFrame[]>([]);
   const source = useMemo(() => {
@@ -51,6 +54,7 @@ export default function MachinimaCast({
       recording={false}
       take={take}
       onError={onError}
+      rehearsalActor={rehearsalActor}
     />
   ) : null;
 }

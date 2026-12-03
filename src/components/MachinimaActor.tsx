@@ -10,6 +10,12 @@ import { isEditingText } from '../editorFlight';
 import AnimatedBiped from './AnimatedBiped';
 import type { AnimationPreview } from '../animation';
 import { readMapSession, writeMapSession } from '../mapSession';
+import type { ActorRehearsalPose } from '../machinima';
+
+export interface RehearsalActorControl {
+  readPose: () => ActorRehearsalPose | null;
+  applyPose: (pose: ActorRehearsalPose | null) => void;
+}
 export interface RehearsalFrame {
   time: number;
   actor: { position: number[]; yaw: number };
@@ -26,6 +32,7 @@ export default function MachinimaActor({
   onError,
   animation,
   sessionId,
+  rehearsalActor,
 }: {
   actor: ForgeSpawn;
   model: OwnedModelView;
@@ -35,9 +42,11 @@ export default function MachinimaActor({
   onError: (message: string) => void;
   animation?: AnimationPreview | null;
   sessionId?: string;
+  rehearsalActor?: MutableRefObject<RehearsalActorControl | null>;
 }) {
   const group = useRef<THREE.Group>(null),
     keys = useRef(new Set<string>()),
+    directed = useRef(false),
     yaw = useRef(actor.facing),
     elapsed = useRef(0),
     sample = useRef(0);
@@ -58,6 +67,32 @@ export default function MachinimaActor({
     const height = Math.max(0.2, hi - lo);
     return { height, radius: Math.max(0.04, height * 0.18) };
   }, [model.mesh]);
+  useEffect(() => {
+    if (!rehearsalActor) return;
+    const control: RehearsalActorControl = {
+      readPose: () => motion.current.grounded ? {
+        position: [...motion.current.feet],
+        yaw: Math.atan2(Math.sin(yaw.current), Math.cos(yaw.current)),
+      } : null,
+      applyPose: pose => {
+        if (pose && group.current) {
+          if (!directed.current) keys.current.clear();
+          group.current.position.fromArray(pose.position);
+          group.current.rotation.z = pose.yaw;
+          gl.domElement.dataset.gsActor = JSON.stringify({
+            position: pose.position, yaw: pose.yaw, height: body.height, directed: true, gameActor: false,
+          });
+        }
+        directed.current = !!pose;
+      },
+    };
+    rehearsalActor.current = control;
+    return () => {
+      if (rehearsalActor.current === control) rehearsalActor.current = null;
+      directed.current = false;
+    };
+  }, [rehearsalActor, gl, body.height]);
+
   const collider = useMemo(() => {
     try {
       return { world: snapshot ? createSourceCollisionWorld(snapshot.mesh, body) : null, error: '' };
@@ -116,6 +151,7 @@ export default function MachinimaActor({
     ];
     const down = (event: KeyboardEvent) => {
       if (
+        directed.current ||
         event.defaultPrevented ||
         event.ctrlKey ||
         event.metaKey ||
@@ -185,7 +221,7 @@ export default function MachinimaActor({
     return () => window.removeEventListener('gs:frame-director-actor', frame);
   }, [camera, controls, scene, body]);
   useFrame((_, delta) => {
-    if (!group.current || !collider.world) return;
+    if (!group.current || !collider.world || directed.current) return;
     const dt = Math.min(delta, 0.05),
       input = keys.current;
     yaw.current += ((input.has('KeyQ') ? 1 : 0) - (input.has('KeyE') ? 1 : 0)) * dt * 1.8;

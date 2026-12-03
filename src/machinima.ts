@@ -29,6 +29,31 @@ export function cameraMarkersInRange(markers: readonly CameraTimelineMarker[], s
     .map(marker => ({ ...marker, atMs: marker.atMs - start }));
 }
 
+export interface ActorRehearsalPose {
+  position: Vec3;
+  yaw: number;
+}
+export interface ActorPoseCue extends ActorRehearsalPose {
+  atMs: number;
+}
+export const ACTOR_POSE_CUE_LIMIT = 256;
+
+export function validActorPoseCues(rows: unknown): rows is ActorPoseCue[] {
+  return Array.isArray(rows) && rows.length <= ACTOR_POSE_CUE_LIMIT && rows.every((cue, index) =>
+    cue && Number.isInteger(cue.atMs) && finite(cue.atMs, 0, 256 * 600_000)
+    && (index === 0 || rows[index - 1].atMs < cue.atMs)
+    && vec(cue.position) && finite(cue.yaw, -Math.fround(Math.PI), Math.fround(Math.PI)),
+  );
+}
+
+/** Before the first cue, hold its pose so replay has a deterministic starting pose. */
+export function actorPoseAt(cues: readonly ActorPoseCue[], atMs: number): ActorPoseCue | null {
+  for (let index = cues.length - 1; index > 0; index--) {
+    if (cues[index].atMs <= atMs) return cues[index];
+  }
+  return cues[0] ?? null;
+}
+
 export interface MachinimaSettings {
   fps: 24 | 30 | 60;
   aspect: '16:9' | '2.39:1' | '1:1' | '9:16';
