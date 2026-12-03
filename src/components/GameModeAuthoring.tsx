@@ -119,7 +119,15 @@ export default function GameModeAuthoring({
         </select></label>}
         <LogicEvents document={doc} node={target} initiallyOpen
           missionGatedExtraction={project.studio?.missions.some(beat=>beat.trigger==='forerunnerExtractionSettled')}
-          commit={(next,description)=>edit({...project,quickForge:next},description)} onSelect={setLogicId}/>
+          commit={(next,description)=>edit({...project,quickForge:next},description)} onSelect={id=>{
+            const pickup=doc.placements.find(item=>item.id===id&&(item.tagClass==='weap'||item.tagClass==='eqip'));
+            if(!pickup||!onLevelEditor){setLogicId(id);return;}
+            writeMapSession(project.id,'level.target','source');
+            writeMapSession(project.id,'level.creating',false);
+            writeMapSession(project.id,'forge.selection',[id]);
+            writeMapSession(project.id,'forge.inspector','properties');
+            onLevelEditor();
+          }}/>
       </div>:<p>{readOnly?'Use the editing window to edit connections.':'Use the recovered scenario controls to edit native triggers and devices.'}</p>}
     </>}
     {activeSection==='regional'&&<div className="analysis-actions" aria-label="Regional authoring tools">
