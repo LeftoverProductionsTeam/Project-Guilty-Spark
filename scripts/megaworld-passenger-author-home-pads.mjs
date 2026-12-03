@@ -6,7 +6,8 @@ import { resolve } from 'node:path';
 
 const [inputRoot, outputTag, variant] = process.argv.slice(2);
 assert.ok(inputRoot && outputTag, 'Pass the existing tag tree and a separate scenario output file.');
-assert.ok(variant === undefined || variant === '--lower-hub', 'Unknown passenger map variant.');
+const apronReturn = variant === '--passenger-apron';
+assert.ok(variant === undefined || variant === '--lower-hub' || apronReturn, 'Unknown passenger map variant.');
 const linux = input => resolve(input).replace(/^([A-Za-z]):/, (_, drive) => '/mnt/' + drive.toLowerCase()).replaceAll('\\', '/');
 const tools = '/mnt/d/Project Guilty Spark/tools/invader-mcc-placement';
 const scenario = 'levels/test/timberland/timberland.scenario';
@@ -57,16 +58,23 @@ for (const list of [6, 7]) {
   routePoint(list, 0, [1318, 578, -7.1]);
   routePoint(list, 1, [1325, 565, -4.8]);
 }
-[
+const spiritHome = [
   [1337.29, 546.03, -6.25], [1337.5, 566, 0.6], [1335, 578, -1.2],
   [1324, 578, -12.76], [1316, 578, -12.76], [1328, 578, -7.8],
-].forEach((point, index) => routePoint(8, index, point));
+];
+if (apronReturn) {
+  // Clear the ridge before the Spirit enters the active 3.4-unit arrival radius.
+  spiritHome[1] = [1324.1, 558.9, -5.4];
+  spiritHome[2] = [1325.7, 571, -5.75];
+  spiritHome[5] = [1326.2, 578, -7.8];
+}
+spiritHome.forEach((point, index) => routePoint(8, index, point));
 assert.equal(edit('-G', 'command_lists[8].commands[5].point_1'), '5');
 set('command_lists[8].commands[6].parameter1', 2.1);
 
-if (variant === '--lower-hub') {
+if (variant === '--lower-hub' || apronReturn) {
   set('controls[1].position', [1316.050049, 576.25, -15.55087]);
-  set('controls[3].position', [1315.550049, 577.25, -15.55087]);
+  set('controls[3].position', apronReturn ? [1318.55, 575.6, -14.245] : [1315.550049, 577.25, -15.55087]);
   set('trigger_volumes[27].starting_corner', [1312.800049, 572.5, -15.9]);
   set('trigger_volumes[27].ending_corner_offset', [6.4, 7.5, 3.8]);
 }
