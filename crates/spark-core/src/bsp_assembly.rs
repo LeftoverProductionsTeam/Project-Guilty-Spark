@@ -3281,8 +3281,14 @@ pub(crate) fn stock_surface_source(
     })) {
         return invalid("The edit touches a stock visibility portal. Choose a point away from that portal");
     }
-    let outlines: Vec<_> = portals.into_iter().map(|portal| portal.ring).collect();
-    let portal_count = append_exact_portals(&outlines, &mut mesh, &mut materials, &mut slots)?;
+    // Compiled rings are clipped PVS fragments, not the original source
+    // partition sheets. Tool must recalculate visibility for the edited shell.
+    if portals.iter().any(|portal| portal.flags != 0) {
+        return invalid("This stock BSP has special visibility portal flags that require the original source geometry");
+    }
+    let visibility_warnings = (!portals.is_empty()).then(|| {
+        format!("Recalculated visibility without {} compiled portal fragments. The original cache is unchanged.", portals.len())
+    }).into_iter().collect();
     if slots.len() > MAX_OUTPUT_TRIANGLES {
         return invalid("The edited BSP exceeds the native geometry budget");
     }
@@ -3290,8 +3296,8 @@ pub(crate) fn stock_surface_source(
     let geometry = AssemblyGeometry {
         report: AssemblyReport {
             input_triangles: shell.parts[slot].index_count / 3, output_triangles: slots.len(),
-            connector_triangles: 0, generated_uv_faces: fallbacks, walk_samples: 0, portal_count,
-            route_clearance: vec![], donor_scenery: 0, warnings: vec![],
+            connector_triangles: 0, generated_uv_faces: fallbacks, walk_samples: 0, portal_count: 0,
+            route_clearance: vec![], donor_scenery: 0, warnings: visibility_warnings,
         },
         mesh, materials, triangle_materials: slots, exact_sky_portals: vec![],
     };

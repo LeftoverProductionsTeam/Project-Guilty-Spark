@@ -1905,9 +1905,11 @@ pub(crate) fn prepare_stock_surface_edit(
     }
     let restored = restore_collision_flags(&geometry, &edit, runner, workspace, tags, &bsp)?;
     restore_stock_shader_permutations(&permutations, |fields| invoke(fields, &new))?;
-    crate::bsp_audio::stage_replacement_environment(
+    if crate::bsp_audio::stage_replacement_environment(
         |args| invoke(&args, &old), |args| invoke(&args, &new),
-    )?;
+    )?.is_none() {
+        return invalid("This stock BSP has spatial sky, fog or ambience assignments that require editable source geometry");
+    }
     with_native_bake_scenario(&inspection.scenario_path, &edit, runner, workspace, tags, [&*bsp],
         |scenario| bake_structure_lightmaps(project, &tool, runner, workspace, scenario, name, false))?;
     project::atomic_write(&workspace.join("stock-bsp-rebuild.json"), &serde_json::to_vec_pretty(&serde_json::json!({
