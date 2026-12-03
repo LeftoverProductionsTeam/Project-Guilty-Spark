@@ -74,7 +74,7 @@ AI encounters: the Level Editor reuses Campaign Encounters for selecting stock o
 
 ## Operations and safe checkpoint
 
-Visual Logic / Events: master adds ordered trigger and timer sequences, native Campaign objectives and encounter actions, and vehicle occupancy events. The release gate is Windows Save/reopen and native export followed by the timed door sequence in Forerunner. Preserve the existing Latest until that passes.
+Visual Logic / Events 208923bf / Windows bb02292c passed native desktop authoring, manual source editing and regeneration, Save and full restart. Invader found zero CRC mismatches in exact MCC13 1c234c04. Forerunner ce00ddd8 loaded that cache in local Slayer. Ordinary movement entered the trigger, crossed the open door at X=14 and reached X=17.250 at full health and shields. The door closed after the authored four-second wait and blocked return at X=14.225. The AI, objective and vehicle event types passed source-generation checks. Their own live gameplay remains unverified. Promote this verified executable to Latest only.
 
 
 Physical paths only. Reuse verified inputs, selective builds and evidence. Preserve active sessions, originals and unfinished BSP/Atlas work. Private candidates stay separate from Latest. No pushes.
