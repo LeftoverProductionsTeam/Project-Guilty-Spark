@@ -65,8 +65,9 @@ const spiritHome = [
 if (apronReturn) {
   // Clear the ridge before the Spirit enters the active 3.4-unit arrival radius.
   spiritHome[1] = [1324.1, 558.9, -5.4];
-  spiritHome[2] = [1325.7, 571, -5.75];
-  spiritHome[5] = [1326.2, 578, -7.8];
+  spiritHome[2] = [1321.45, 563.6, -6.45];
+  spiritHome[3] = [1324.6, 578.2, -12.8];
+  spiritHome[5] = [1325.2, 577.8, -7.3];
 }
 spiritHome.forEach((point, index) => routePoint(8, index, point));
 assert.equal(edit('-G', 'command_lists[8].commands[5].point_1'), '5');
