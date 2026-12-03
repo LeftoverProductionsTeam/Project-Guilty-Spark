@@ -754,6 +754,7 @@ export default function World({
   onSelectMap,
   onReviewAiStart,
   nativeSourceDirty = false,
+  savedSourceModifiedAt,
   nativeSourceEpoch = 0,
   onReviewCamera,
   onReviewTrigger,
@@ -785,6 +786,7 @@ export default function World({
   onSelectMap?: (id:string)=>void;
   onReviewAiStart?:()=>void;
   nativeSourceDirty?:boolean;
+  savedSourceModifiedAt?:string;
   nativeSourceEpoch?:number;
   onReviewCamera?:()=>void;
   onReviewTrigger?:()=>void;
@@ -1970,7 +1972,7 @@ export default function World({
               onChange={(e) => setQuery(e.target.value)}
             />
           </div>
-          {inspection&&!cinematic&&<ForgeSidecarPanel key={project.id} project={project} map={inspection} edit={edit} selected={chosen} onSelect={id => { setLocalSelected(id); onSelectObject?.(id); }} openRequest={forgeLayoutRequest} onCampaignPreview={setCampaignPreview}/> }
+          {inspection&&!cinematic&&<ForgeSidecarPanel key={project.id} project={project} map={inspection} edit={edit} selected={chosen} onSelect={id => { setLocalSelected(id); onSelectObject?.(id); }} openRequest={forgeLayoutRequest} onCampaignPreview={setCampaignPreview} sourceDirty={nativeSourceDirty} savedSourceModifiedAt={savedSourceModifiedAt}/> }
           <div className="hierarchy-group">
             <Box size={14} />
             {inspection?.header.name ?? 'Workshop scene'}

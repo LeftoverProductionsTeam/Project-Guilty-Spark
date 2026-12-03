@@ -23,7 +23,7 @@ export interface CampaignLivePreview {
 type CampaignMove = { before: Vec3; after: Vec3 };
 type CampaignHistory = { past: CampaignMove[]; future: CampaignMove[] };
 
-export default function ForgeSidecarPanel({ project, map, edit, selected, onSelect, openRequest, onCampaignPreview }: {
+export default function ForgeSidecarPanel({ project, map, edit, selected, onSelect, openRequest, onCampaignPreview, sourceDirty, savedSourceModifiedAt }: {
   project: Project;
   map: MapInspection;
   edit: (next: Project, description: string) => boolean | void;
@@ -31,6 +31,8 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
   onSelect: (id: string | null) => void;
   openRequest: number;
   onCampaignPreview: (preview: CampaignLivePreview | null) => void;
+  sourceDirty: boolean;
+  savedSourceModifiedAt?: string;
 }) {
   const {active:workspaceActive} = useWorkspaceActivity();
   const current = useRef({project,map,selected});
@@ -360,8 +362,22 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
 
   if (campaignName || campaign) {
     const undo = campaignHistory.past.at(-1), redo = campaignHistory.future[0];
+    const build = project.builds.filter(item=>item.status==='validated' && item.output && item.sha256).at(-1);
+    const savedDate = savedSourceModifiedAt ? new Date(savedSourceModifiedAt) : null;
+    const gameRevision = campaign && nativeState ? nativeState.details.description : null;
     return <section aria-label="Campaign Live Link" className="forge-sidecar-panel campaign-live-controls">
       <strong>Campaign Live Link</strong>
+      <div className="campaign-revisions" aria-label="Campaign revisions" role="group">
+        <small>Saved source {savedDate && Number.isFinite(savedDate.getTime())
+          ? <time dateTime={savedSourceModifiedAt}>{savedDate.toLocaleString()}</time>
+          : 'unavailable'}{sourceDirty && ' · Unsaved changes'}</small>
+        <small>Compiled project map {build?.sha256
+          ? <span title={build.sha256}>{build.target} · {build.sha256.slice(0,8)}</span>
+          : 'None yet'}</small>
+        <small>Running game {gameRevision
+          ? <span title={map.sha256}>{map.header.name} · stock Xbox · {gameRevision}</span>
+          : campaign ? 'Waiting for host readback' : 'Disconnected'}</small>
+      </div>
       {campaign ? <>
         <button type="button" onClick={()=>void stopLive()}>Stop Live Link</button>
         <button type="button" disabled={!!pending.current||!undo} aria-keyshortcuts="Control+Z Meta+Z" onClick={()=>campaignHistoryAction('undo')}>Undo campaign move</button>

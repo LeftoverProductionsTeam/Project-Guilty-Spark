@@ -7489,6 +7489,11 @@ test('campaign Live Link binds one authored scenery and waits for host readback'
     const source={id:'Scenery-538',name:'c_storage · 539',kind:'Scenery',tagId:42,
       position:[4,2,3],rotation:[0,0,0],scale:[1,1,1],visible:true,sourceOffset:8,rotationOffset:20,assetId:null};
     open.project.scene=[source];
+    open.project.modifiedAt='2026-12-03T10:00:00Z';
+    open.project.builds=[
+      {id:'accepted',timestamp:'2026-12-03T10:00:00Z',status:'validated',target:'gbx-custom',output:'fixture.map',sha256:'b'.repeat(64),message:'',projectFingerprint:'c'.repeat(64)},
+      {id:'refused',timestamp:'2026-12-03T11:00:00Z',status:'failed',target:'gbx-custom',output:null,sha256:null,message:'',projectFingerprint:'d'.repeat(64)},
+    ];
     open.project.source.cacheVersion=5;
     Object.assign(open.inspection.header,{name:'b30',version:5,scenarioType:0,crc32:123456});
     open.inspection.scenarioPath='levels/b30/b30';
@@ -7524,8 +7529,13 @@ test('campaign Live Link binds one authored scenery and waits for host readback'
   await page.getByRole('button',{name:'shaft_box_7',exact:true}).click();
   await page.getByRole('button',{name:'Campaign Live Link',exact:true}).click();
   const panel=page.getByRole('region',{name:'Campaign Live Link',exact:true});
+  const revisions=panel.getByRole('group',{name:'Campaign revisions'});
+  await expect(revisions.locator('time')).toHaveAttribute('datetime','2026-12-03T10:00:00Z');
+  await expect(revisions).toContainText('Compiled project map gbx-custom · bbbbbbbb');
+  await expect(revisions).toContainText('Running game Disconnected');
   await panel.getByRole('button',{name:'Start private campaign Live Link',exact:true}).click();
   await expect(panel).toContainText('Game position 4.000, 2.000, 3.000');
+  await expect(revisions).toContainText('Running game b30 · stock Xbox · Spark Live 1');
   const keep=panel.getByRole('button',{name:'Keep game position in project',exact:true});
   await expect(keep).toBeDisabled();
   expect(await page.evaluate(()=>(window as any).__sparkMock.campaignLaunch))
@@ -7543,6 +7553,9 @@ test('campaign Live Link binds one authored scenery and waits for host readback'
   await expect(panel).toContainText('Project position 4.000, 2.000, 3.000');
   await keep.click();
   await expect(panel).toContainText('Project position 6.000, 2.000, 3.000');
+  await expect(revisions).toContainText('Unsaved changes');
+  await expect(revisions).toContainText('Running game b30 · stock Xbox · Spark Live 4');
+  await expect(revisions.locator('time')).toHaveAttribute('datetime','2026-12-03T10:00:00Z');
   await expect(keep).toBeDisabled();
   expect(await page.evaluate(()=>(window as any).__sparkMock.saved)).toBeNull();
   await panel.getByRole('button',{name:'Stop Live Link',exact:true}).click();
@@ -7550,6 +7563,10 @@ test('campaign Live Link binds one authored scenery and waits for host readback'
   const savedPosition=()=>page.evaluate(()=>(window as any).__sparkMock.saved?.scene[0].position);
   await page.keyboard.press('Control+s');
   await expect.poll(savedPosition).toEqual([6,2,3]);
+  await expect(revisions).not.toContainText('Unsaved changes');
+  await expect(revisions.locator('time')).not.toHaveAttribute('datetime','2026-12-03T10:00:00Z');
+  await expect(revisions).toContainText('Compiled project map gbx-custom · bbbbbbbb');
+  await expect(revisions).toContainText('Running game Disconnected');
   await page.keyboard.press('Control+z');
   await page.keyboard.press('Control+s');
   await expect.poll(savedPosition).toEqual([4,2,3]);

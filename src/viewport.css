@@ -30,3 +30,9 @@
 .world-layout > .inspector > .material-lens,
 .world-layout > .inspector > .inspector-placeholder,
 .world-layout > .inspector > .gs-world-environment-panel { flex-shrink:0; }
+
+.campaign-revisions {
+  display: grid;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
