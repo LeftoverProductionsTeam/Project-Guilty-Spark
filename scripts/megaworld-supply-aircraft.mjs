@@ -119,6 +119,21 @@ await withDevelopmentWorkspace('megaworld-supply-aircraft',async context=>{
     'cutscene_flags[*].name','cutscene_flags[*].position','device_groups[*].name','device_groups[*].initial_value',
   ];
   const originalFields=await get(preserved);
+  // Ice Fields inherited a lower-deck vehicle ceiling near -16.45. The
+  // already verified Ice Fields flight build uses 0 for both native limits.
+  // Correct only these fields in the authored overlay, preserving the BSP.
+  const [covenantStructure]=await get(['structure_bsps[11].structure_bsp']);
+  const flightBsp=covenantStructure.replaceAll('\\','/');
+  assert.equal(flightBsp,'gsbsp_3a6bc6b4_1/levels/test/icefields/icefields.scenario_structure_bsp');
+  const structure=path.join(overlay,flightBsp);
+  const limits=['vehicle_floor','vehicle_ceiling'];
+  const bspArgs=limits.flatMap(key=>['-G',key]);
+  await fs.mkdir(path.dirname(structure),{recursive:true});
+  await fs.copyFile(path.join(base,flightBsp),structure,fs.constants.COPYFILE_EXCL);
+  const editBsp=(root,args)=>wsl('invader-edit',['-t',linux(root),...args,flightBsp]);
+  const inherited=(await editBsp(overlay,bspArgs)).split(/\s+/).map(Number);
+  assert.deepEqual(inherited,[-16.45038,-16.45038]);
+  await editBsp(overlay,limits.flatMap(key=>['-S',key,'0']));
   const paletteField='vehicle_palette[*].name';
   const originalPalette=await get([paletteField]);
   const supplySpirit=craft.find(row=>row.vehicleTag);
@@ -220,7 +235,8 @@ await withDevelopmentWorkspace('megaworld-supply-aircraft',async context=>{
   const map=path.join(work,'timberland.map');
   const integrity=await Promise.all(['crc32_mismatched','is_protected','stub_count'].map(key=>wsl('invader-info',['-T',key,linux(map)])));
   assert.ok(integrity.every(result=>['0','false'].includes(result)),integrity.join(', '));
-  await wsl('invader-extract',['-t',linux(readback),'-s',tag,linux(map)]);
+  await wsl('invader-extract',['-t',linux(readback),'-s',tag,'-s',flightBsp,linux(map)]);
+  assert.deepEqual((await editBsp(readback,bspArgs)).split(/\s+/).map(Number),[0,0]);
   assert.deepEqual(await get(preserved,readback),originalFields);
   assert.deepEqual(await get(['vehicles[*].bsp_indices'],readback),sourceMasks);
   assert.deepEqual(await get([paletteField,'vehicles['+(vehicles+1)+'].type'],readback),
