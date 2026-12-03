@@ -3258,12 +3258,14 @@ async fn launch_registered_runtime(
         Ok(plan.warnings.join(" "))
     }).await.map_err(error)?
 }
-const FORGE_LIVE_FEATURE: &str = "forge.hmv_live_fixed_scenery.v1";
+const FORGE_LIVE_SCENERY: &str = "forge.hmv_live_fixed_scenery.v1";
+const FORGE_LIVE_NETWORK_OBJECTS: &str = "forge.hmv_live_fixed_network_objects.v1";
 
 struct ForgeLiveSession {
     child: std::process::Child,
     _profile: tempfile::TempDir,
     project_id: String,
+    capability: &'static str,
     request: PathBuf,
     snapshot: PathBuf,
 }
@@ -3275,8 +3277,9 @@ impl Drop for ForgeLiveSession {
     }
 }
 
-fn forge_live_header(bytes: &[u8]) -> Reply<&str> {
+fn forge_live_header(bytes: &[u8]) -> Reply<(&str, &'static str, usize)> {
     if !(64..=65536).contains(&bytes.len()) || bytes.get(..4) != Some(b"HFRG")
+        || bytes[4..12] != [7, 0, 64, 0, 0, 0, 0, 0]
         || bytes[48..54] != [0, 0, 1, 0, 1, 0]
     {
         return Err("Live Link needs an HMV with one placement and one base tag.".into());
@@ -3286,7 +3289,52 @@ fn forge_live_header(bytes: &[u8]) -> Reply<&str> {
     if name.is_empty() || name.len() > 31 || !name.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_') {
         return Err("The HMV needs a valid base map name.".into());
     }
-    Ok(name)
+    let capability = match bytes.get(64..68) {
+        Some(b"necs") => FORGE_LIVE_SCENERY,
+        Some(b"ihev" | b"paew" | b"piqe") => FORGE_LIVE_NETWORK_OBJECTS,
+        _ => return Err("Live Link supports fixed scenery, vehicles, weapons and equipment.".into()),
+    };
+    // The one tag path follows the header. Its length locates the placement.
+    let path_size = usize::from(*bytes.get(68).ok_or("Missing Live Link tag path.")?);
+    let start = 69 + path_size;
+    let record = bytes.get(start..start + 48).ok_or("Missing Live Link placement.")?;
+    let meta_size = usize::from(u16::from_le_bytes([bytes[54], bytes[55]]));
+    if !(1..=127).contains(&path_size) || start + 48 + meta_size != bytes.len()
+        || record[..3] != [0, 0, 0] || record[28..35] != [0, 0, 1, 0, 0, 0, 0x11]
+        || record[35..].iter().any(|&value| value != 0)
+    {
+        return Err("Live Link needs a single fixed placement at start with no custom respawn.".into());
+    }
+    Ok((name, capability, start + 4))
+}
+
+#[cfg(test)]
+#[test]
+fn live_forge_admits_only_fixed_scenery_and_network_placement_groups() {
+    const PATH: &[u8] = b"test";
+    let record = 69 + PATH.len();
+    let mut hmv = vec![0; record + 48 + 4];
+    hmv[..12].copy_from_slice(b"HFRG\x07\0\x40\0\0\0\0\0");
+    hmv[12..22].copy_from_slice(b"bloodgulch");
+    hmv[48..56].copy_from_slice(&[0, 0, 1, 0, 1, 0, 4, 0]);
+    hmv[68] = PATH.len() as u8;
+    hmv[69..record].copy_from_slice(PATH);
+    hmv[record + 30] = 1;
+    hmv[record + 34] = 0x11;
+    for (group, feature) in [
+        (b"necs", FORGE_LIVE_SCENERY),
+        (b"ihev", FORGE_LIVE_NETWORK_OBJECTS),
+        (b"paew", FORGE_LIVE_NETWORK_OBJECTS),
+        (b"piqe", FORGE_LIVE_NETWORK_OBJECTS),
+    ] {
+        hmv[64..68].copy_from_slice(group);
+        assert_eq!(forge_live_header(&hmv).unwrap().1, feature);
+    }
+    hmv[64..68].copy_from_slice(b"hcam");
+    assert!(forge_live_header(&hmv).is_err());
+    hmv[64..68].copy_from_slice(b"ihev");
+    hmv[record + 34] = 0x21;
+    assert!(forge_live_header(&hmv).is_err());
 }
 
 #[tauri::command]
@@ -3297,7 +3345,7 @@ async fn start_forge_live(
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         check_document_owner(&state, &project_id, window.label())?;
-        let name = forge_live_header(&layout)?;
+        let (name, capability, _) = forge_live_header(&layout)?;
         let mut live = lock(&state.forge_live)?;
         if let Some(session) = live.as_mut() {
             if session.child.try_wait().map_err(error)?.is_none() {
@@ -3318,12 +3366,15 @@ async fn start_forge_live(
         let registration = registrations.into_iter().find(|item| item.id == registration_id)
             .ok_or("Choose a reviewed Forerunner runtime.")?;
         let plan = runtime::prepare_launch(&registration).map_err(error)?;
+        if plan.profile_interface.as_deref() != Some("forerunner") {
+            return Err("Live Link requires a reviewed Forerunner runtime profile.".into());
+        }
         let canonical_data = fs::canonicalize(&state.root).map_err(error)?;
         if plan.executable.starts_with(canonical_data.join("archives")) || plan.executable.starts_with(canonical_data.join("Inbox")) {
             return Err("Archived or Inbox executables cannot be launched. Use a separately installed runtime.".into());
         }
         let review = registration.reviewed_companion.as_ref().ok_or("Review the Forerunner runtime first.")?;
-        review.capabilities.require_native_features(&[FORGE_LIVE_FEATURE.into()]).map_err(error)?;
+        review.capabilities.require_native_features(&[capability.into()]).map_err(error)?;
         let root = plan.environment.get("HALO_DATA_ROOT").map(PathBuf::from).unwrap_or(registration.root.clone());
         let cache = root.join("maps").join(format!("{name}.map"));
         core::reject_links(&cache).map_err(error)?;
@@ -3341,10 +3392,12 @@ async fn start_forge_live(
         let token = uuid::Uuid::new_v4().simple().to_string();
         command.env("HALO_SPARK_FORGE_LIVE", &token)
             .env("HALO_NET_ONLINE", "false").env("HALO_NET_PUBLIC_LOBBY", "false")
+            .env("HALO_NET_HOST_PUBLIC", "false").env("HALO_NET_COOP_PUBLIC", "false")
+            .env("HALO_NET_LIST_GAMES", "false").env("HALO_NET_REPORT_HOSTED", "false")
             .env("HALO_NET_ALLOW_UPNP", "false").env("HALO_NET_JOIN_FROM_CLIPBOARD", "never");
         let child = command.spawn().map_err(error)?;
         *live = Some(ForgeLiveSession {
-            child, _profile: profile, project_id,
+            child, _profile: profile, project_id, capability,
             request: forge.join(format!("spark-{token}-in.hmv")),
             snapshot: forge.join(format!("spark-{token}-out.hmv")),
         });
@@ -3379,11 +3432,18 @@ fn exchange_forge_live(
     };
     let mut observed = Vec::new();
     file.take(65537).read_to_end(&mut observed).map_err(error)?;
-    let map = forge_live_header(&observed)?;
+    let (map, capability, position) = forge_live_header(&observed)?;
+    if capability != session.capability {
+        return Err("The game's placement differs from the Live Link session type.".into());
+    }
     if let Some(layout) = layout {
-        if expected.as_ref() != Some(&observed) || forge_live_header(&layout)? != map
-            || observed[44..48] != layout[44..48] {
+        if expected.as_ref() != Some(&observed) {
             return Err("Forerunner's placement changed. Read the game position before retrying.".into());
+        }
+        if forge_live_header(&layout)? != (map, capability, position)
+            || observed[..60] != layout[..60] || observed[64..position] != layout[64..position]
+            || observed[position + 12..] != layout[position + 12..] {
+            return Err("Live Link can change only the linked placement's position.".into());
         }
         core::reject_links(&session.request).map_err(error)?;
         core::project::atomic_write(&session.request, &layout, false).map_err(error)?;

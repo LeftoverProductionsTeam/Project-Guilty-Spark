@@ -12,8 +12,9 @@ export function verifyForerunnerLocalForge(requiresPhysics = false) {
   return verifyForerunnerForge(required, 'Local Forge', requiresPhysics ? 'Local Forge Fixed and Phased physics' : 'Local Forge support');
 }
 
-export function verifyForerunnerLivePlacement() {
-  return verifyForerunnerForge(['forge.hmv_live_fixed_scenery.v1'], 'Live Link', 'live scenery placement');
+export function verifyForerunnerLivePlacement(mode: 'local' | 'lan') {
+  const feature = mode === 'lan' ? 'forge.hmv_live_fixed_network_objects.v1' : 'forge.hmv_live_fixed_scenery.v1';
+  return verifyForerunnerForge([feature], 'Live Link', mode === 'lan' ? 'private LAN Live Link' : 'live scenery placement');
 }
 
 export function verifyForerunnerHostPhysics() {

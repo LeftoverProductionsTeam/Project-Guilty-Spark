@@ -56,15 +56,19 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
   const hiddenObjectives = objectives.filter(record => !sceneIds.has(record.id));
   const visibleMarkers = (summary?.spawns.length ?? 0) - hiddenSpawns.length + teleporters.length - hiddenTeleporters.length
     + objectives.length - hiddenObjectives.length;
-  const [live, setLive] = useState(false);
+  const [live, setLive] = useState<{id: string; mode: 'local' | 'lan'} | null>(null);
   const [liveBusy, setLiveBusy] = useState(false);
   const [liveStatus, setLiveStatus] = useState('');
   const [observed, setObserved] = useState<number[] | null>(null);
   const nativeState = observed && readHmv(observed, map);
   const nativeCopy = nativeState && nativeState.objectRecords[0];
   const sceneCopies = project.scene.filter(item => summary?.properties.has(item.id));
-  const eligible = map.header.version === 5 && selected?.sourceModel?.class === 'scen'
-    && sceneCopies.length === 1 && properties?.physics === 'fixed';
+  const placementClass = selectedTag && selectedTag.class;
+  const mode = placementClass === 'scen' ? 'local'
+    : placementClass === 'vehi' || placementClass === 'weap' || placementClass === 'eqip' ? 'lan' : null;
+  const eligible = map.header.version === 5 && mode !== null && sceneCopies.length === 1
+    && properties?.physics === 'fixed' && properties.placeAtStart && !properties.respawnSeconds;
+  const activeSelection = eligible && selected?.id === live?.id && mode === live?.mode;
   const isPose = (a: Vec3, b: Vec3) => a.every((value, axis) => Math.abs(value - b[axis]) < .001);
   const lastPosition = useRef<Vec3 | null>(null);
   const received = useRef(false);
@@ -87,7 +91,7 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
           setObserved(bytes);
           if (!received.current) {
             received.current = true;
-            setLiveStatus('Linked. Move the selected scenery in Spark.');
+            setLiveStatus('Linked. Move the selected placement in Spark.');
           }
           const wait = pending.current;
           if (wait && wait.revision !== snapshot.details.description) {
@@ -96,13 +100,13 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
               ? 'Position accepted in Forerunner.' : 'The game moved the placement. Read its position before editing again.');
           } else if (wait && Date.now() > wait.expires) {
             pending.current = null;
-            setLiveStatus('Forerunner kept the last position. Check clearance and stay in Local Forge.');
+            setLiveStatus('Forerunner kept the last position. Check clearance and keep the Forge session open.');
           }
         }
       } catch (reason) {
         if (active) {
           setLiveStatus(String(reason));
-          setLive(false);
+          setLive(null);
           setObserved(null);
         }
       } finally {
@@ -116,13 +120,13 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
   }, [live, map, project.id]);
 
   useEffect(() => {
-    if (!live || !eligible || !selected || !observed || !nativeCopy || !nativeState || pending.current) return;
+    if (!live || !activeSelection || !selected || !observed || !nativeCopy || !nativeState || pending.current) return;
     const previous = lastPosition.current;
     if (!previous || isPose(previous, selected.position)) return;
     lastPosition.current = selected.position;
     if (selected.sourceModel?.path.replaceAll('\\','/').toLowerCase() !== nativeCopy.path.replaceAll('\\','/').toLowerCase()
       || !isPose(selected.rotation, nativeCopy.rotation)) {
-      setLiveStatus('Live Link can move this fixed scenery. Reopen the layout to change its rotation or tag.');
+      setLiveStatus('Live Link can move this placement. Reopen the layout to change its rotation or tag.');
       return;
     }
     if (isPose(selected.position, nativeCopy.position)) {
@@ -143,23 +147,31 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
         setLiveStatus(String(reason));
       }
     });
-  }, [live, eligible, selected, observed, map]);
+  }, [live, activeSelection, selected, observed, map]);
 
   async function startLive() {
-    if (!selected || !eligible) return;
+    if (!selected || !eligible || !mode) return;
     setLiveBusy(true);
     try {
-      const profile = await verifyForerunnerLivePlacement();
-      const bytes = exportForgeSidecar(project, map, 'forerunner-local');
+      const target = mode === 'lan' ? 'forerunner-host-physics' : 'forerunner-local';
+      const bytes = exportForgeSidecar(project, map, target);
       if (typeof bytes === 'string') throw Error('Choose the binary HMV layout.');
       const layout = readHmv(Array.from(bytes), map);
-      if (layout.recordsCount !== 1 || layout.forerunnerLocalIssue) throw Error('Live Link needs one fixed scenery placement.');
+      const record = layout.objectRecords[0];
+      if (layout.recordsCount !== 1 || layout.objectRecords.length !== 1 || record.group !== placementClass
+        || record.properties.physics !== 'fixed') throw Error('Live Link needs one fixed placement from this map.');
+      const profile = await verifyForerunnerLivePlacement(mode);
+      if (current.current.project !== project || current.current.selected?.id !== selected.id) {
+        throw Error('The placement changed. Start Live Link again with the current layout.');
+      }
       await call('start_forge_live', {projectId:project.id, registrationId:profile.id, layout:Array.from(bytes)});
       lastPosition.current = selected.position;
       received.current = false;
       setObserved(null);
-      setLive(true);
-      setLiveStatus('Open the matching map in Local Forge, then choose Forge Tools → Load Layout (.HMV).');
+      setLive({id:selected.id,mode});
+      setLiveStatus(mode === 'lan'
+        ? 'Choose Forge → Create Session on the matching map. Join the guest over LAN, then use Forge Tools → Load Layout (.HMV) on the host.'
+        : 'Open the matching map in Local Forge, then choose Forge Tools → Load Layout (.HMV).');
     } catch (reason) {
       setLiveStatus(String(reason));
     } finally {
@@ -172,7 +184,7 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
       await gameRequest({stop:true});
       pending.current = null;
       setObserved(null);
-      setLive(false);
+      setLive(null);
       setLiveStatus('Forerunner Live Link ended.');
     } catch (reason) {
       setLiveStatus(String(reason));
@@ -180,7 +192,7 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
   }
 
   function readGamePosition() {
-    if (!eligible || !selected || !nativeCopy || pending.current ||
+    if (!activeSelection || !selected || !nativeCopy || pending.current ||
       selected.sourceModel?.path.replaceAll('\\','/').toLowerCase() !== nativeCopy.path.replaceAll('\\','/').toLowerCase()) return;
     lastPosition.current = nativeCopy.position;
     edit({...project, scene:project.scene.map(item => item.id===selected.id ? {...item,position:nativeCopy.position} : item)}, 'Read Forerunner position');
@@ -322,11 +334,15 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
     <summary>Forge layout</summary>
     {(eligible || live) && <section aria-label="Forerunner Live Link">
       <strong>Forerunner Live Link</strong>
-      <p>Move one fixed scenery copy in Local Forge. Position edits and project Undo or Redo are sent to Forerunner. Save keeps the layout in Spark.</p>
-      {!live ? <button type="button" disabled={liveBusy} onClick={()=>void startLive()}>Start private Live Link</button>
+      <p>{(live?.mode ?? mode) === 'lan'
+        ? 'Move one fixed vehicle, weapon or equipment copy in a private LAN Forge session.'
+        : 'Move one fixed scenery copy in Local Forge.'} Undo and Redo send position changes to Forerunner. Save keeps the layout in Spark.</p>
+      {!live ? <button type="button" disabled={liveBusy} onClick={()=>void startLive()}>
+        {mode === 'lan' ? 'Start private LAN Live Link' : 'Start private Live Link'}
+      </button>
         : <>
           <button type="button" onClick={()=>void stopLive()}>Stop Live Link</button>
-          {nativeCopy && <button type="button" disabled={!eligible || !!pending.current} onClick={readGamePosition}>Read game position</button>}
+          {nativeCopy && <button type="button" disabled={!activeSelection || !!pending.current} onClick={readGamePosition}>Read game position</button>}
         </>}
       {nativeCopy && <small>Game position {nativeCopy.position.map(value=>value.toFixed(2)).join(', ')}</small>}
       {liveStatus && <p role="status">{liveStatus}</p>}

@@ -7427,6 +7427,31 @@ test('Spark creates and authors HMV placements from a selected base-map object',
   expect(output.readUInt16LE(52)).toBe(1);
   expect(output.readInt8(64 + 5 + output[68] + 3)).toBe(1);
   expect(output.readUInt32LE(60)).toBe(crc32(output.subarray(64)));
+  await placement.getByLabel('Physics').selectOption('fixed');
+  const startLive = panel.getByRole('button', {name:'Start private LAN Live Link',exact:true});
+  await startLive.click();
+  await expect(panel).toContainText('Review a Forerunner build with private LAN Live Link');
+  await page.evaluate(() => {
+    const w = window as any, previous = w.__TAURI_INTERNALS__.invoke;
+    const sha = 'd'.repeat(64);
+    const registration = {id:'live-forge',runtimeId:'openCe',root:'D:/Native',
+      reviewedCompanion:{executableSha256:sha,capabilities:{native_features:['forge.hmv_live_fixed_network_objects.v1']}}};
+    w.__TAURI_INTERNALS__.invoke = async (command:string,args:any) => {
+      if (command === 'list_runtime_registrations') return [registration];
+      if (command === 'inspect_runtime_registration') return {registrationId:registration.id,validation:'pass',executableSha256:sha};
+      if (command === 'start_forge_live') { w.__sparkMock.liveForgeStart = args; return; }
+      if (command === 'exchange_forge_live') return null;
+      return previous(command,args);
+    };
+  });
+  await startLive.click();
+  await expect(panel).toContainText(/Forge . Create Session/);
+  const launched = await page.evaluate(() => (window as any).__sparkMock.liveForgeStart);
+  expect(launched).toMatchObject({projectId:'a',registrationId:'live-forge'});
+  expect(launched.layout.slice(48,54)).toEqual([0,0,1,0,1,0]);
+  expect(launched.layout.slice(64,68)).toEqual([112,97,101,119]);
+  await panel.getByRole('button', {name:'Stop Live Link',exact:true}).click();
+  await expect(startLive).toBeEnabled();
 });
 
 test('Chupathingy Forge places and reopens a base-map control', async ({page}) => {
