@@ -8320,7 +8320,7 @@ test('Forerunner transfer review presents paired native switch observations', as
   await expect(observed).toContainText('BSP 1 → BSP 0 · blocked_destination · tick 42 · player 0');
   await expect(observed).toContainText('e7e0033d');
   expect(await page.evaluate(() => (window as any).__regionalLogReviewArgs)).toMatchObject({projectId:'a',sourceSha256:await page.evaluate(()=> (window as any).__sparkMock.projects.a.inspection.sha256)});
-  await (await constructionControl(page,'button','View transfer source BSP 1')).click();
+  await (await constructionControl(page,'button','Frame transfer point on BSP 1')).click();
   await expect(page.getByRole('combobox',{name:'Visible BSP',exact:true})).toHaveValue('1');
 });
 

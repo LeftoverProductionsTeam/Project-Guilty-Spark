@@ -1,6 +1,13 @@
 import type { Project, Vec3 } from './types';
 import type { NativeVolumeGeometry } from './nativeOperations';
 export const NATIVE_BSP_SWITCH_PREVIEW = 'world.compiled-bsp-switch';
+export const BSP_REVIEW_POINT = 'bsp.view.reviewPoint';
+export interface BspReviewPoint {
+  sourceSha256: string;
+  draftSignature?: string;
+  bspIndex: number;
+  position: Vec3;
+}
 export interface NativeBspSwitchPreview {
   cacheSha256: string;
   triggerIndex: number;

@@ -7,7 +7,7 @@ import type { LibraryEntry, MapInspection, OpenProject, Project, RuntimeRegistra
 import { reviewedMcc13Target, runtimeProfileLabel } from '../runtimeWorkbench';
 import BitmapPreview from './BitmapPreview';
 import type { AssemblyRouteKey } from '../bspAssembly';
-import { addRetainedConnectorBend, retainedConnectorAnchor, assemblyRouteIssuePoint, addInfantryTunnel, addHighGroundRoute, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblySignature, nativeSealVertices, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, NATIVE_BSP_SWITCH_PREVIEW } from '../bspAssembly';
+import { addRetainedConnectorBend, retainedConnectorAnchor, assemblyRouteIssuePoint, addInfantryTunnel, addHighGroundRoute, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblySignature, nativeSealVertices, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, BSP_REVIEW_POINT, NATIVE_BSP_SWITCH_PREVIEW, type BspReviewPoint } from '../bspAssembly';
 import type { BspAssembly as Plan, BspOption, AssemblyReport, SeamEdge, NativeBspSwitchPreview } from '../bspAssembly';
 import { NumberField } from './ui';
 import {mergeZoneOnlyUpdate} from '../visibilityZones';
@@ -66,7 +66,8 @@ function NativeBspTransitionReport({projectId, sourceSha256, partCount, mcc, onV
     } finally { setReviewingTransfers(false); }
   }
   const [, setPreview] = useMapState<NativeBspSwitchPreview | null>(projectId, NATIVE_BSP_SWITCH_PREVIEW, () => null);
-  function viewBsp(slot: number) { setPreview(null); onViewBsp(slot); }
+  const [, setReviewPoint] = useMapState<BspReviewPoint | null>(projectId, BSP_REVIEW_POINT, null);
+  function viewBsp(slot: number) { setReviewPoint(null); setPreview(null); onViewBsp(slot); }
   const [sourceFilter, setSourceFilter] = useState(-1);
   const transitions = report?.transitions.filter(row => sourceFilter < 0 || row.sourceBsp === sourceFilter) ?? [];
   const [busy, setBusy] = useState(false);
@@ -101,7 +102,10 @@ function NativeBspTransitionReport({projectId, sourceSha256, partCount, mcc, onV
           <strong>BSP {row.sourceBsp} → BSP {row.destinationBsp}</strong> · {row.result} · tick {row.tick} · player {row.playerSlot}<br/>
           Switch {row.switchIndex} · volume {row.volumeIndex} · position {row.position.map(axis=>axis.toFixed(3)).join(' / ')}
           {row.blockerDatum && <> · blocker <code>{row.blockerDatum}</code></>}
-          <button type="button" disabled={row.sourceBsp>=partCount} onClick={()=>viewBsp(row.sourceBsp)}>View transfer source BSP {row.sourceBsp}</button>
+          <button type="button" disabled={row.sourceBsp>=partCount} onClick={()=>{
+            viewBsp(row.sourceBsp);
+            setReviewPoint({sourceSha256, bspIndex:row.sourceBsp, position:row.position});
+          }}>Frame transfer point on BSP {row.sourceBsp}</button>
         </li>)}</ol>
       </>}
     </details>}
@@ -140,7 +144,7 @@ function NativeBspTransitionReport({projectId, sourceSha256, partCount, mcc, onV
           <button type="button" disabled={row.destinationBsp>=partCount} onClick={()=>viewBsp(row.destinationBsp)}>View destination BSP {row.destinationBsp}</button>
           {row.geometry && <button type="button" disabled={row.sourceBsp>=partCount} onClick={()=>{
             if (!row.geometry) return;
-            onViewBsp(row.sourceBsp);
+            viewBsp(row.sourceBsp);
             setPreview({...row, geometry:row.geometry, cacheSha256:sourceSha256});
           }}>Frame switch volume {row.triggerIndex}</button>}
         </div>
@@ -292,7 +296,7 @@ export default function BspAssembly({
       assemblySignature(project.bspAssembly ?? null),
     ),
     [routeView,setRouteView]=useMapState<AssemblyRouteKey>(project.id,'bsp.route','primary'),
-    [,setRouteIssue] = useMapState<{signature:string;point:Vec3}|null>(project.id, 'bsp.view.routeIssue', null),
+    [routeIssue,setRouteIssue] = useMapState<{signature:string;point:Vec3}|null>(project.id, 'bsp.view.routeIssue', null),
     [showRouteHandles, setShowRouteHandles] = useMapState(project.id, 'bsp.view.handles', false),
     [moveDonorHandle, setMoveDonorHandle] = useMapState(project.id, 'bsp.view.moveDonor', false),
     [,setRoutePointSelection] = useMapState(project.id, 'bsp.view.routePoint', 0),
@@ -306,6 +310,7 @@ export default function BspAssembly({
   const structureKey = JSON.stringify([project.id, project.source?.sha256, buildRuntime, assemblySignature(draft)]);
   const [checkedDraft,setCheckedDraft]=useState<string|null>(null);
   const draftSignature = assemblySignature(draft);
+  const [, setReviewPoint] = useMapState<BspReviewPoint|null>(project.id, BSP_REVIEW_POINT, null);
   const editingRetained = !!draft?.rebuildNativeConnector;
   const applied = draftSignature === assemblySignature(project.bspAssembly ?? null);
   useEffect(() => { setReport(null); }, [draftSignature]);
@@ -1365,6 +1370,11 @@ export default function BspAssembly({
           {error && (
             <p role="alert" className="bsp-error">
               {error}
+              {sourceSha256 && routeIssue?.signature === draftSignature && <button type="button" onClick={() => {
+                const bspIndex = draft?.baseBspIndex ?? 0;
+                setViewedBsp(bspIndex);
+                setReviewPoint({sourceSha256, bspIndex, draftSignature, position:routeIssue.point});
+              }}>Frame clearance issue</button>}
             </p>
           )}
           </>}

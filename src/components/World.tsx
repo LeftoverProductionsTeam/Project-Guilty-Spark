@@ -6,10 +6,10 @@ import {NATIVE_COMMAND_VIEW} from '../nativeOperations';
 import type {NativeTagContext,NativeCommandDraft} from '../nativeOperations';
 import NativeTriggerVolumeOverlay from './NativeTriggerVolumeOverlay';
 import {NATIVE_VOLUME_VIEW,volumeCenter,volumeQuaternion} from '../nativeTriggerVolume';
-import {transformAssembly, assemblyVehicleGrade, assemblyRoutePoints, editAssemblyRoutePoints, assemblySignature, NATIVE_BSP_SWITCH_PREVIEW} from '../bspAssembly';
+import {transformAssembly, assemblyVehicleGrade, assemblyRoutePoints, editAssemblyRoutePoints, assemblySignature, BSP_REVIEW_POINT, NATIVE_BSP_SWITCH_PREVIEW} from '../bspAssembly';
 import {BSP_STRUCTURE_WITNESS, type BspStructureWitness, type WrlDiagnostics} from '../haloWrl';
 import {WrlErrorOverlay} from './ForgeViewport';
-import type {AssemblyRouteKey, BspAssembly, NativeBspSwitchPreview} from '../bspAssembly';
+import type {AssemblyRouteKey, BspAssembly, BspReviewPoint, NativeBspSwitchPreview} from '../bspAssembly';
 import type {NativeVolumeView} from '../nativeTriggerVolume';
 import {NATIVE_CAMERA_VIEW,cameraPoint,nativeCameraPose} from '../nativeCutsceneCamera';
 import type {NativeCameraView} from '../nativeCutsceneCamera';
@@ -1131,6 +1131,25 @@ export default function World({
     });
     return {...renderProject,scene};
   },[bsp,originals,regionReport,renderProject,sourceDevice]);
+  const [reviewPoint] = useMapState<BspReviewPoint|null>(project.id, BSP_REVIEW_POINT, null);
+  const visibleReviewPoint = !cinematic && !xrActive && !pickTarget
+    && reviewPoint?.sourceSha256 === inspection?.sha256 && reviewPoint?.bspIndex === bsp
+    && (!reviewPoint.draftSignature || reviewPoint.draftSignature === assemblySignature(routeDraft))
+    ? reviewPoint : null;
+  const [framedReview, setFramedReview] = useState<{point: BspReviewPoint; frame: number}|null>(null);
+  const lastFramedReview = useRef<BspReviewPoint|null>(null);
+  const reviewBounds = useMemo(() => {
+    if (!framedReview || framedReview.point !== visibleReviewPoint || framedReview.frame !== frame) return null;
+    return new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(...framedReview.point.position), new THREE.Vector3(5,5,3));
+  }, [framedReview,visibleReviewPoint,frame]);
+  useEffect(() => {
+    if (!visibleReviewPoint || visibleReviewPoint === lastFramedReview.current || cameraLocked || externalCameraAuthority) return;
+    lastFramedReview.current = visibleReviewPoint;
+    setFramedReview({point:visibleReviewPoint,frame:frame+1});
+    setFly(false);
+    setPlayerView(false);
+    setFrame(frame+1);
+  }, [visibleReviewPoint,cameraLocked,externalCameraAuthority,frame,setFly,setPlayerView]);
   const [compiledSwitch, setCompiledSwitch] = useMapState<NativeBspSwitchPreview|null>(project.id,NATIVE_BSP_SWITCH_PREVIEW,()=>null);
   const visibleSwitch = !cinematic && !pickTarget && !xrActive && compiledSwitch?.cacheSha256 === inspection?.sha256
     && compiledSwitch?.sourceBsp === bsp ? compiledSwitch : null;
@@ -2274,7 +2293,7 @@ export default function World({
                     cinematic,greenScreen,
                     cameraLocked:cameraLocked||xrActive,
                     externalCameraAuthority:externalCameraAuthority||xrActive,
-                    moveDonor:!!donorHandlePoint,routePoints,routeFailure,routeGradeLimit,routeFixedEnds:!!currentRouteDraft?.rebuildNativeConnector&&routeKey==='primary',routePointSelection,onSelectRoutePoint:setRoutePointSelection,onRoutePoint:changeRoutePoint,routeKey:project.id+':'+(moveDonorHandle?'donor':routeKey),ownedModels,assembly,assemblyPlan,joinedPreview:pickTarget||!assembly?undefined:assemblyDonor.preview,additionalBounds:donorBounds,focusBounds:diagnosticBounds ?? switchPose?.bounds,pickTarget,surfacePicks,surfaceMode,bspMovePoints,surfaceMoveKey,onMoveSurface:canMoveBspSurface ? moveSurface : undefined,
+                    moveDonor:!!donorHandlePoint,routePoints,routeFailure:visibleReviewPoint?.position ?? routeFailure,routeGradeLimit,routeFixedEnds:!!currentRouteDraft?.rebuildNativeConnector&&routeKey==='primary',routePointSelection,onSelectRoutePoint:setRoutePointSelection,onRoutePoint:changeRoutePoint,routeKey:project.id+':'+(moveDonorHandle?'donor':routeKey),ownedModels,assembly,assemblyPlan,joinedPreview:pickTarget||!assembly?undefined:assemblyDonor.preview,additionalBounds:donorBounds,focusBounds:diagnosticBounds ?? reviewBounds ?? switchPose?.bounds,pickTarget,surfacePicks,surfaceMode,bspMovePoints,surfaceMoveKey,onMoveSurface:canMoveBspSurface ? moveSurface : undefined,
                   }}
                   inspection={inspection}
                   onSnapError={notify}
