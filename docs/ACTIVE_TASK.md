@@ -17,7 +17,7 @@ Spark Latest 3eadd73e / e65f2979 adds editable native surface material and indep
 
 ## Audio Studio verification
 
-The Sound tab now binds imported samples to existing native sound tags. Desktop Save, reopen, map export and audible Forerunner acceptance are in progress.
+Spark Latest b098a957 / 17e52b0f ships WAV replacement permutations and editable sound settings through Tag editor / Sound. Windows desktop verified preview, Undo/Redo, Save and full reopen, then compiled the edited stock Wizard with a 32-unit pistol sound distance. Native readback confirmed the embedded replacement, and Forerunner ce00ddd8 played the exact 9be4f566 cache during ordinary Slayer fire. The final mixer recorded all three test tones. Evidence is in spark-audio-accepted.json and spark-audio-gameplay.wav in the Windows temporary folder. Ogg remains available for editor preview.
 
 ## Acceptance
 
