@@ -218,19 +218,27 @@ export default function BaboonTools({
     });
   }
   if (monitorOnly) return null;
+  const invaderReady = tagId != null && report?.invaderQtReady && report.invaderSourceReady;
+  const editorStatus = invaderReady ? 'Invader Qt ready' : report?.installed ? 'Verified ' + report.installed.version : 'Set up';
   return (
     <details className="baboon-tools" open={expanded} onToggle={(e) => setExpanded(e.currentTarget.open)}>
       <summary>
         {tagId != null ? 'External tag editors' : 'Baboon · native tag editing'}{' '}
-        <Pill tone={report?.installed ? 'green' : 'muted'}>
-          {report?.installed ? `Verified ${report.installed.version}` : 'Set up'}
-        </Pill>
+        <Pill tone={invaderReady || report?.installed ? 'green' : 'muted'}>{editorStatus}</Pill>
       </summary>
       <p>
         Edit a working copy in a native tag editor, then review its saved changes in Spark.
       </p>
       {!native && (
         <Notice tone="info">Open the Windows desktop app to inspect and launch an installed editor.</Notice>
+      )}
+      {tagId != null && report?.invaderQtReady && (
+        <button type="button" disabled={!native || busy || dirty || !report.invaderSourceReady}
+          title={report.invaderSourceIssue}
+          onClick={() => void open(true)}>Edit this tag with Invader Qt</button>
+      )}
+      {tagId != null && report?.invaderQtReady && report.invaderSourceIssue && !dirty && (
+        <Notice tone="info">{report.invaderSourceIssue}</Notice>
       )}
       <div className="button-row">
         <a href={baboonReleaseUrl} target="_blank" rel="noreferrer">
@@ -268,14 +276,6 @@ export default function BaboonTools({
               ? 'Edit this tag with Baboon'
               : 'Open this map’s scenario in Baboon'}
         </button>
-      )}
-      {tagId != null && report?.invaderQtReady && (
-        <button type="button" disabled={!native || busy || dirty || !report.invaderSourceReady}
-          title={report.invaderSourceIssue}
-          onClick={() => void open(true)}>Edit this tag with Invader Qt</button>
-      )}
-      {tagId != null && report?.invaderQtReady && report.invaderSourceIssue && !dirty && (
-        <Notice tone="info">{report.invaderSourceIssue}</Notice>
       )}
       {dirty && (
         <p className="subtle">

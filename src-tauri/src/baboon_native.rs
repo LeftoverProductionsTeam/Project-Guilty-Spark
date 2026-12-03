@@ -701,7 +701,9 @@ pub(super) async fn baboon_launch(
                 return Err("Invader Qt changed since the working copy was prepared. Prepare it again.".into());
             }
             let mut command = Command::new(executable);
-            command.current_dir(&directory).args(["-t", "HCEEK/tags", &session.selected_tag]);
+            command.current_dir(&directory)
+                .args(["-t", "HCEEK/tags", "-P"])
+                .arg(Path::new("HCEEK/tags").join(&selected));
             command
         } else {
             let editor = baboon::inspect(&directory.join("editor"), "HCEEK").map_err(error)?;
