@@ -2373,8 +2373,18 @@ async fn import_asset(app: tauri::AppHandle, window: tauri::WebviewWindow, id: S
     .map_err(error)?
 }
 #[tauri::command]
-async fn import_custom_sound(app:tauri::AppHandle,window:tauri::WebviewWindow,project_id:String,path:Option<PathBuf>)->Reply<Option<serde_json::Value>>{
-    let path=if let Some(path)=path{path}else{let Some(file)=rfd::AsyncFileDialog::new().set_title("Import a custom sound into this map").add_filter("WAVE or Vorbis audio",&["wav","ogg"]).pick_file().await else{return Ok(None)};file.path().to_path_buf()};
+async fn import_custom_sound(app:tauri::AppHandle,window:tauri::WebviewWindow,project_id:String,path:Option<PathBuf>,native_replacement:Option<bool>)->Reply<Option<serde_json::Value>>{
+    let native_replacement=native_replacement.unwrap_or(false);
+    let path=if let Some(path)=path { path } else {
+        let picker=rfd::AsyncFileDialog::new().set_title("Import a custom sound into this map");
+        let picker=if native_replacement {picker.add_filter("WAVE audio",&["wav"])}
+            else {picker.add_filter("WAVE or Vorbis audio",&["wav","ogg"])};
+        let Some(file)=picker.pick_file().await else{return Ok(None)};
+        file.path().to_path_buf()
+    };
+    if native_replacement && !path.extension().and_then(|ext|ext.to_str()).is_some_and(|ext|ext.eq_ignore_ascii_case("wav")){
+        return Err("Choose a WAV file for native sound replacement.".into());
+    }
     let owner=window.label().to_string();
     tauri::async_runtime::spawn_blocking(move||{let state=app.state::<AppState>();check_document_owner(&state,&project_id,&owner)?;let lib=lock(&state.library)?;let(project,asset)=core::custom_sounds::import(&lib,&project_id,&path).map_err(error)?;Ok(Some(serde_json::json!({"project":project,"asset":asset})))}).await.map_err(error)?
 }

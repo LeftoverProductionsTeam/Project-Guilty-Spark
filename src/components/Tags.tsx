@@ -331,7 +331,7 @@ export default function Tags({
       <div className="tag-context-panel" role="tabpanel" id="tag-panel-Sound" aria-labelledby="tag-context-Sound" hidden={context!=='Sound'}>
         {pick('sound',related.sounds,sound)}
         {sound?.class==='snd!'&&openedContext('Sound')&&<Sound key={`${sound.id}:${JSON.stringify(project.source?.audioResources??project.source?.resourceSha256)}`} projectId={project.id} tagId={sound.id} sourceHash={project.source?.sha256??''} active={context==='Sound'} onAssign={onAssignSound} onResources={onResources}
-          assets={project.assets.filter(asset=>asset.kind==='custom-sound')}
+          assets={project.assets.filter(asset=>asset.kind==='custom-sound'&&/\.wav$/i.test(asset.path))}
           replacement={project.soundReplacements?.find(item=>item.tagId===sound.id)?.assetIds}
           onImport={project.source && !sound.external ? onImportSound : undefined}
           onReplace={assetIds=>{

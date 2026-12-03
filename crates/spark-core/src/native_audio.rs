@@ -27,9 +27,10 @@ pub(crate) fn validate_replacements(project: &Project) -> Result<()> {
         let assets: HashSet<_> = replacement.asset_ids.iter().collect();
         if !tags.insert(replacement.tag_id) || assets.is_empty() || assets.len() > 8
             || assets.len() != replacement.asset_ids.len()
-            || assets.iter().any(|id| !project.assets.iter().any(|asset| &asset.id == *id && asset.kind == "custom-sound"))
+            || assets.iter().any(|id| !project.assets.iter().any(|asset| &asset.id == *id && asset.kind == "custom-sound"
+                && asset.path.extension().and_then(|ext| ext.to_str()).is_some_and(|ext| ext.eq_ignore_ascii_case("wav"))))
         {
-            return invalid("Each sound replacement needs one to eight different imported clips.");
+            return invalid("Each sound replacement needs one to eight different imported WAV clips.");
         }
     }
     Ok(())
@@ -132,9 +133,8 @@ pub(crate) fn prepare_replacements(
             if crate::hex_bytes(<sha2::Sha256 as sha2::Digest>::digest(&bytes)) != asset.sha256 {
                 return invalid(format!("Imported sound changed: {}", asset.name));
             }
-            let extension = asset.path.extension().and_then(|ext| ext.to_str()).unwrap_or("").to_ascii_lowercase();
-            crate::custom_sounds::inspect(&bytes, &extension)?;
-            fs::write(folder.join(format!("spark_{:02}.{extension}", index + 1)), bytes)?;
+            crate::custom_sounds::inspect(&bytes, "wav")?;
+            fs::write(folder.join(format!("spark_{:02}.wav", index + 1)), bytes)?;
         }
         runner.run(&encoder, &[
             "-d".into(), samples.to_string_lossy().into_owned(),

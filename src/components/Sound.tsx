@@ -85,7 +85,7 @@ export default function Sound({ projectId, tagId, sourceHash = '', onAssign, onR
           <button type="button" disabled={importing} onClick={async()=>{
             setImporting(true);
             try { await onImport(); } finally { setImporting(false); }
-          }}>Import WAV or OGG…</button>
+          }}>Import WAV…</button>
         </div>
         {choice&&assets.some(asset=>asset.id===choice)&&<SoundAudition label="Preview imported clip" volume={volume} repeat={repeat}
           enabled={active} tracks={async()=>[{projectId,customSound:{assetId:choice,sha256:assets.find(asset=>asset.id===choice)!.sha256}}]}/>}

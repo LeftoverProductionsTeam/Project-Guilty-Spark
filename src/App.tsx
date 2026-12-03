@@ -1476,7 +1476,7 @@ export default function App() {
     try {
       await save(false, projectId);
       const result = await call<{project: Project; asset: import('./types').Asset} | null>(
-        'import_custom_sound', {projectId},
+        'import_custom_sound', {projectId,nativeReplacement:true},
       );
       if (result) {
         dispatchDocument({type:'history', id: projectId, action:{type:'assets', project: result.project}});
