@@ -57,6 +57,7 @@ function script(row){
     '      (if (and (volume_test_object '+p+'_release_air '+ship+') '+seated+' (not '+failed+'))',
     '        (begin',
     '          (device_group_set_immediate '+p+'_delivered 1)',
+    '          (ai_command_list_advance '+pilot+')',
     '          (set '+p+'_deadline (+ (game_time) 450))',
     '          (sleep_until (or (volume_test_object '+p+'_exit_air '+ship+')',
     '                           (not '+seated+') '+failed+' (>= (game_time) '+p+'_deadline)) 1)))))',
@@ -127,6 +128,16 @@ await withDevelopmentWorkspace('megaworld-supply-aircraft',async context=>{
     const [routeName,bsp,releaseText,exitText]=await get([field+'.name',field+'.manual_bsp_index',field+'.points[0].position',field+'.points[2].position']);
     assert.equal(routeName,p+'_delivery');
     assert.equal(Number(bsp),row.bsp);
+    const volumeNames=await get(['trigger_volumes[*].name']);
+    const dropIndex=volumeNames.indexOf(p+'_drop_zone');
+    assert.ok(dropIndex>=0 && volumeNames.lastIndexOf(p+'_drop_zone')===dropIndex);
+    const drop='trigger_volumes['+dropIndex+']';
+    const [dropCorner,dropSize,dropForward,dropUp]=(await get([
+      drop+'.starting_corner',drop+'.ending_corner_offset',
+      drop+'.rotation_vector_forward',drop+'.rotation_vector_up',
+    ])).map(pos);
+    assert.deepEqual(dropForward,[1,0,0]);
+    assert.deepEqual(dropUp,[0,0,1]);
     const flagNames=await get(['cutscene_flags[*].name']);
     const findFlag=name=>{
       const i=flagNames.indexOf(name);
@@ -161,8 +172,12 @@ await withDevelopmentWorkspace('megaworld-supply-aircraft',async context=>{
       values[volume+'.name']=p+'_'+name+'_air';
       values[volume+'.rotation_vector_forward']=[1,0,0];
       values[volume+'.rotation_vector_up']=[0,0,1];
-      values[volume+'.starting_corner']=point.map(axis=>axis-1.25);
-      values[volume+'.ending_corner_offset']=[2.5,2.5,2.5];
+      // The craft releases only above the original cargo pad. Its flyover
+      // may pass through the pad before arriving at the exact flight waypoint.
+      values[volume+'.starting_corner']=sector===0
+        ? [dropCorner[0],dropCorner[1],release[2]-1.5] : point.map(axis=>axis-2.0);
+      values[volume+'.ending_corner_offset']=sector===0
+        ? [dropSize[0],dropSize[1],4.5] : [4,4,4];
     }
     for(const [key,value] of Object.entries(values))set(args,key,value);
     await edit(args);
