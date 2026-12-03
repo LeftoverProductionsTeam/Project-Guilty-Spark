@@ -26,7 +26,9 @@
 .gs-tool-output{padding:12px;background:#0b131a;border:1px solid #263e45;max-height:260px;overflow:auto;}
 .gs-setup-mod-folder {border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px;}
 .gs-setup-mod-folder summary {cursor:pointer;font-weight:600;}
-.gs-setup-mod-folder > div {display:flex;gap:8px;align-items:center;margin:6px 0;}
+.gs-setup-storage-row {display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:5px 0;}
+.gs-setup-storage-row > strong {min-width:6.5rem;}
+.gs-setup-storage-row > span {color:var(--muted);}
 .gs-setup-mod-folder code {flex:1;min-width:0;overflow-wrap:anywhere;font-size:11px;}
 .gs-setup-mod-folder small {display:block;color:var(--muted);line-height:1.4;}
 .gs-setup-mod-folder button {flex:none;}

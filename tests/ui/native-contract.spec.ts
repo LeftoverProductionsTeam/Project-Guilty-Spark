@@ -22,7 +22,7 @@ async function mockStorageControls(page: Page) {
   await page.evaluate(() => {
     const w = window as any, invoke = w.__TAURI_INTERNALS__.invoke, mock = w.__sparkMock;
     const automatic: Record<string, number> = { a: 3, b: 1, c: 0 }, manual: Record<string, number> = { a: 1, b: 0, c: 0 };
-    const locations = { modDirectory: 'C:/Synthetic/Mods', defaultDirectory: 'C:/Synthetic/Mods', runtimeExportDirectories: {} as Record<string, string>, exists: true, note: 'Synthetic export preferences; no files are created.' };
+    const locations = { modDirectory: 'C:/Synthetic/Mods', defaultDirectory: 'C:/Synthetic/Mods', runtimeExportDirectories: {} as Record<string, string>, exists: true, projectsDirectory: 'C:/Synthetic/projects', projectsFreeBytes: 20 * 1024 ** 3, modsFreeBytes: 20 * 1024 ** 3, note: 'Synthetic export preferences; no files are created.' };
     const usage = (count: number) => ({ count, logicalBytes: count * 256, allocatedBytes: count * 4096 });
     w.__TAURI_INTERNALS__.invoke = async (command: string, args: any = {}) => {
       if (!['storage_overview', 'storage_mod_locations', 'storage_choose_mod_location', 'storage_open_mod_location', 'project_backup_overview', 'create_project_snapshot', 'cleanup_project_backups'].includes(command)) return invoke(command, args);
@@ -33,7 +33,10 @@ async function mockStorageControls(page: Page) {
         if (args.runtimeId) {
           if (args.reset) delete locations.runtimeExportDirectories[args.runtimeId];
           else locations.runtimeExportDirectories[args.runtimeId] = `C:/Chosen/${args.runtimeId}`;
-        } else locations.modDirectory = args.reset ? locations.defaultDirectory : 'C:/Chosen/Mods';
+        } else {
+          locations.modDirectory = args.reset ? locations.defaultDirectory : 'C:/Chosen/Mods';
+          locations.modsFreeBytes = args.reset ? 20 * 1024 ** 3 : 350 * 1024 ** 2;
+        }
         return structuredClone(locations);
       }
       if (command === 'storage_open_mod_location') return null;
@@ -54,17 +57,30 @@ test('first-run mod folder is optional and completed setup does not ask again', 
   await mockDesktop(page,null); await mockStorageControls(page); await chooseTool(page, 'Start here');
   await revealPagedControl(page.getByRole('button', { name: 'Continue to tools', exact: true, includeHidden:true }));await page.getByRole('button', { name: 'Continue to tools', exact: true }).click();
   const setup = page.getByRole('region', { name: 'First launch Halo setup', exact: true });
-  await revealPagedControl(setup.getByText('Mods & exported maps · optional', { exact: true }));await setup.getByText('Mods & exported maps · optional', { exact: true }).click();
-  await expect(setup).toContainText('Would you like to choose a folder for your Halo mods and exported maps?');
+  await revealPagedControl(setup.getByText('Project storage & mod exports', { exact: true }));await setup.getByText('Project storage & mod exports', { exact: true }).click();
+  await expect(setup).toContainText('C:/Synthetic/projects');
+  await expect(setup.getByText('20.0 GiB free', { exact: true })).toHaveCount(2);
   await expect(setup).toContainText('C:/Synthetic/Mods');
   await revealPagedControl(setup.getByRole('button', { name: 'Choose mod folder', exact: true, includeHidden:true }));await setup.getByRole('button', { name: 'Choose mod folder', exact: true }).click();
   await expect(setup).toContainText('C:/Chosen/Mods');
+  await expect(setup).toContainText('350 MiB free');
   expect(await page.evaluate(() => (window as any).__sparkMock.calls.filter((row: any) => row.command === 'storage_choose_mod_location').map((row: any) => row.args))).toEqual([{ runtimeId: null, reset: false }]);
   await revealPagedControl(setup.getByRole('button', { name: 'Configure tools later', exact: true, includeHidden:true }));await setup.getByRole('button', { name: 'Configure tools later', exact: true }).click();
   await expect(setup).toBeHidden();
   await chooseTool(page, 'Start here');
   await expect(page.getByRole('heading', { name: 'Your workbench is ready', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Choose mod folder', exact: true })).toHaveCount(0);
+  await page.evaluate(() => {
+    const w = window as any, invoke = w.__TAURI_INTERNALS__.invoke;
+    w.__TAURI_INTERNALS__.invoke = async (command: string, args: any) => {
+      if (command !== 'import_dialog') return invoke(command, args);
+      w.__sparkMock.calls.push({ command, args });
+      return { projects: [await invoke('open_project', { id: 'a' })], failures: [] };
+    };
+  });
+  await (await pagedControl(page, 'button', 'Open a map…')).click();
+  await expect(page.getByRole('tab', { name: 'Synthetic baseline', exact: true })).toHaveAttribute('aria-selected','true');
+  expect(await page.evaluate(() => (window as any).__sparkMock.calls.find((row: any) => row.command === 'import_dialog')?.args)).toEqual({ includeReport: true });
 });
 
 test('project backup limits preserve None, custom values, manual saves and map isolation', async ({ page }) => {

@@ -6,6 +6,21 @@ import { call, native } from '../api';
 import ConnectGames from './ConnectGames';
 import CustomEditionSetup from './CustomEditionSetup';
 import { primaryRuntimes, useRuntimeConnections } from '../useRuntimeConnections';
+interface SetupLocations {
+  modDirectory: string;
+  defaultDirectory: string;
+  exists: boolean;
+  projectsDirectory: string;
+  projectsFreeBytes: number | null;
+  modsFreeBytes: number | null;
+}
+function availableSpace(bytes: number | null | undefined) {
+  if (bytes == null) return 'Free space unavailable';
+  return bytes < 1024 ** 3
+    ? `${Math.floor(bytes / 1024 ** 2)} MiB free`
+    : `${(bytes / 1024 ** 3).toFixed(1)} GiB free`;
+}
+
 const forerunnerCapabilities=['Zombie Survival','Extraction','Machinima Tools','Firefight'];
 const halos: { id: RuntimeId; name: string; icon: LucideIcon; description: string; bestFor: string; offers: string[] }[] = [
   {
@@ -53,11 +68,15 @@ export default function StartupSetup({
   onApply,
   navigate,
   onSetupFlavor,
+  onImport,
+  importing,
 }: {
   data: Bootstrap;
   onApply: (settings: Settings) => Promise<void>;
   navigate: (w: Workspace) => void;
   onSetupFlavor: (flavor: OpenCeFlavor) => void;
+  onImport: () => void;
+  importing: boolean;
 }) {
   const connections = useRuntimeConnections(data);
   const [choice, setChoice] = useState<RuntimeId>(data.settings.preferredHalo ?? PREFERRED_RUNTIME),
@@ -67,7 +86,7 @@ export default function StartupSetup({
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const selectedRuntime = connections.reports.find(item => item.id === choice);
-  const [modDirectory, setModDirectory] = useState(data.settings.modDirectory ?? '');
+  const [locations, setLocations] = useState<SetupLocations | null>(null);
   const [choosingMods, setChoosingMods] = useState(false);
   const [modError, setModError] = useState('');
   const flavorIntent=useRef(0);
@@ -97,8 +116,10 @@ export default function StartupSetup({
   useEffect(() => {
     if (step !== 1 || !native) return;
     let current = true;
-    void call<{ modDirectory: string }>('storage_mod_locations').then(locations => {
-      if (current) setModDirectory(locations.modDirectory);
+    setLocations(null);
+    setModError('');
+    void call<SetupLocations>('storage_mod_locations').then(result => {
+      if (current) setLocations(result);
     }).catch(problem => { if (current) setModError(String(problem)); });
     return () => { current = false; };
   }, [step]);
@@ -107,8 +128,8 @@ export default function StartupSetup({
     setChoosingMods(true);
     setModError('');
     try {
-      const locations = await call<{ modDirectory: string }>('storage_choose_mod_location', { runtimeId: null, reset: false });
-      if (mounted.current) setModDirectory(locations.modDirectory);
+      const result = await call<SetupLocations>('storage_choose_mod_location', { runtimeId: null, reset: false });
+      if (mounted.current) setLocations(result);
     } catch (problem) {
       if (mounted.current) setModError(String(problem));
     } finally {
@@ -135,13 +156,13 @@ export default function StartupSetup({
       <section className="analysis-card gs-setup-saved">
         <h2>Your workbench is ready</h2>
         <p>
-          {selectedHaloName ?? 'Your Halo'} · game
-          and tool choices are saved on this device.
+          Setup preferences are saved on this device.
         </p>
         <p>Setup will not reopen on each boot. Change these choices here whenever you need to.</p>
         <p className="subtle">Using several engines? In Games &amp; tools → Runtime folders, share one compatible content library across OpenCE, Faber and Chupathingy. Keep Xbox maps in maps and CE maps/resources in maps_ce; stock CE and MCC keep their own native layouts.</p>
         <div className="analysis-actions">
-          <button className="primary" onClick={() => navigate('how-to')}>
+          <button className="primary" onClick={onImport} disabled={importing}>Open a map…</button>
+          <button onClick={() => navigate('how-to')}>
             Open Learning center
           </button>
           <button onClick={() => setStep(0)}>Change Halo or tools</button>
@@ -242,14 +263,25 @@ export default function StartupSetup({
             <button onClick={() => selectingForerunner ? onSetupFlavor('forerunner') : navigate('runtimes')}>{selectingForerunner?'Forerunner setup':'Runtime setup'}</button>
           </div>
           <details className="gs-setup-mod-folder">
-            <summary>Mods &amp; exported maps · optional</summary>
-            <p>Would you like to choose a folder for your Halo mods and exported maps?</p>
-            <div><code>{modDirectory || 'Spark’s separate Mods folder (default)'}</code>
-              <button disabled={!native || busy || choosingMods} onClick={() => void chooseModFolder()}>
+            <summary>Project storage &amp; mod exports</summary>
+            {locations?.projectsDirectory && (
+              <div className="gs-setup-storage-row">
+                <strong>Project library</strong>
+                <code title={locations.projectsDirectory}>{locations.projectsDirectory}</code>
+                <span>{availableSpace(locations.projectsFreeBytes)}</span>
+              </div>
+            )}
+            <div className="gs-setup-storage-row">
+              <strong>Mod exports</strong>
+              <code title={locations?.modDirectory}>{locations?.modDirectory ?? data.settings.modDirectory ?? 'Spark’s Mods folder'}</code>
+              {locations && <span>{!locations.exists && locations.modDirectory !== locations.defaultDirectory
+                ? 'Folder unavailable'
+                : availableSpace(locations.modsFreeBytes)}</span>}
+              <button disabled={!native || busy || choosingMods || (!locations && !modError)} onClick={() => void chooseModFolder()}>
                 <FolderOpen size={14} />{choosingMods ? 'Choosing…' : 'Choose mod folder'}
               </button>
             </div>
-            <small>Keep the default or choose your own location. Original game maps stay in place. Change folders and per-Halo export preferences later in Settings → Storage.</small>
+            <small title="Change export folders any time in Settings → Storage">Original game files stay in place.</small>
             {modError && <p role="status">{modError} You can continue setup and choose a folder later.</p>}
           </details>
           <ConnectGames

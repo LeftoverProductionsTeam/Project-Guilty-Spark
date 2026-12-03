@@ -31,15 +31,42 @@ pub(super) struct ModLocations {
     default_directory: PathBuf,
     runtime_export_directories: std::collections::BTreeMap<String, PathBuf>,
     exists: bool,
+    projects_directory: PathBuf,
+    projects_free_bytes: Option<u64>,
+    mods_free_bytes: Option<u64>,
     note: &'static str,
 }
+// Missing built-in folders can use the known parent volume. Missing custom
+// destinations must stay unavailable until the user reconnects them.
+fn destination_free_bytes(path: &std::path::Path, use_parent_if_missing: bool) -> Option<u64> {
+    core::reject_links(path).ok()?;
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.is_dir() => storage::free_bytes(path),
+        Err(reason) if use_parent_if_missing && reason.kind() == std::io::ErrorKind::NotFound => {
+            storage::free_bytes(path.parent()?)
+        }
+        _ => None,
+    }
+}
+
 fn locations(state: &AppState) -> Reply<ModLocations> {
     let settings = lock(&state.settings)?;
     let default_directory = state.root.join("Mods");
     let mod_directory = settings.mod_directory.clone().unwrap_or_else(|| default_directory.clone());
+    let using_default = settings.mod_directory.is_none();
+    let runtime_export_directories = settings.runtime_export_directories.clone();
+    drop(settings);
+    let projects_directory = state.root.join("projects");
+    let projects_free_bytes = destination_free_bytes(&projects_directory, true);
+    let mods_free_bytes = destination_free_bytes(&mod_directory, using_default);
     Ok(ModLocations {
-        exists: mod_directory.is_dir(), mod_directory, default_directory,
-        runtime_export_directories: settings.runtime_export_directories.clone(),
+        exists: mod_directory.is_dir(),
+        mod_directory,
+        default_directory,
+        runtime_export_directories,
+        projects_directory,
+        projects_free_bytes,
+        mods_free_bytes,
         note: "These are optional destinations for your mods and exports. Connecting a folder does not copy installed maps. Native builds remain in their validated job until you deliberately export them.",
     })
 }

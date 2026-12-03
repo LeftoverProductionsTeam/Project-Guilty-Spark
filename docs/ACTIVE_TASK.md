@@ -37,6 +37,10 @@ Windows 6728157a: the guest saw Trigger 1 selected and cleared at r0. Rust cover
 
 Master Prompt 20 now accepts an existing map or ZIP from the selected game’s missing-map check. The native installer checks multiplayer identity before copying CE resources. Windows imported Blood Gulch from a real ZIP and preserved the original SHA-256. Nine native content tests and the Online UI checks passed. A live server join remains open.
 
+## First-run setup
+
+Master Prompt 22 shows project and export folders with available space and opens a first map from Start Here. Windows desktop verified storage, saved setup, and a Blood Gulch import through the native picker with the original hash preserved. Clean-machine installer and first-project build/playtest remain open.
+
 ## Universal Live Link
 
 Spark 178395e3 / c83d94e0 and Forerunner 164aadc01 implement the private Local Forge HMV position adapter for one fixed scenery copy. TypeScript, Spark Win64 build, 25 existing HMV and live-session tests, and Forerunner Win64 source syntax passed. Actual Spark desktop selected an owned Blood Gulch boulder, created the HMV and correctly rejected installed Forerunner ce00ddd8 through runtime capability discovery. Forerunner’s managed Win64 reservation is held by the independent active two-process B30 co-op test. Next: after that reservation is released, build the exact native revision, review its advertised capability, then verify Local Forge move, Undo/Redo, Save/reopen and game HMV readback before replacing Spark Latest.
