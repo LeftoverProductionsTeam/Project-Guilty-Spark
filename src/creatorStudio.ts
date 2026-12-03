@@ -7,7 +7,7 @@ import type {NativeTagContext} from './nativeOperations';
  */
 import {addLogicTrigger,missionExtractionFields,setNativeLogicName} from './nativeLogic.ts';
 import type {Project} from './types';
-import {CAMERA_MARKER_LIMIT,validActorPoseCues,validCameraMarker,validCameraNote,validMachinimaSettings} from './machinima.ts';
+import {CAMERA_MARKER_LIMIT,validActorAnimationCues,validActorPoseCues,validCameraMarker,validCameraNote,validMachinimaSettings} from './machinima.ts';
 
 const extractionTerminalRoles = new Map<string, {purpose:string; effect:string}>([
   ['extraction_deploy', {purpose:'Deploy', effect:'Issues the selected kit and starts deployment.'}],
@@ -219,6 +219,7 @@ export interface CreatorStudioDocument {
   cameraTakes?: CameraTake[];
   cameraMarkers?: import('./machinima').CameraTimelineMarker[];
   actorPoseCues?: import('./machinima').ActorPoseCue[];
+  actorAnimationCues?: import('./machinima').ActorAnimationCue[];
   cameraNotes?: Record<string, string>;
   server: ServerPlan;
   playtests: PlaytestRecord[];
@@ -464,6 +465,9 @@ export function validateCreatorStudio(doc: CreatorStudioDocument): string[] {
       (shot.easing !== undefined && !['linear','smooth','cut'].includes(shot.easing)) ||
       !boundedPos(shot.cameraPosition) || !boundedPos(shot.lookAt) ||
       (shot.cameraMarker != null && shot.cameraMarker !== '' && !scriptIdent.test(shot.cameraMarker))) failures.push(`Invalid camera shot ${shot.id?.slice(0, 40) ?? '(unknown)'}`);
+  }
+  if (doc.actorAnimationCues !== undefined && !validActorAnimationCues(doc.actorAnimationCues)) {
+    failures.push('Invalid animation cues. Use distinct times and up to four clips.');
   }
   if (doc.actorPoseCues !== undefined && !validActorPoseCues(doc.actorPoseCues)) {
     failures.push('Invalid actor poses or timeline positions.');

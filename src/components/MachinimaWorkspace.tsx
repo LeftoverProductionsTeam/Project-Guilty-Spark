@@ -14,12 +14,17 @@ import type { ForgeMesh, ForgePlacement, QuickForgeDocument } from '../forge';
 import { sourceSpartan } from '../sourceSpartan';
 import AnimationStudio from './AnimationStudio';
 import MachinimaCast from './MachinimaCast';
-import type {AnimationPreview} from '../animation';
+import {animationMapping} from '../animation';
+import type {AnimationClip, AnimationPreview} from '../animation';
 import {useMapState,readMapSession,writeMapSession} from '../mapSession';
 import {
   DEFAULT_MACHINIMA,
   CAMERA_NOTE_BYTES,
   ACTOR_POSE_CUE_LIMIT,
+  ACTOR_ANIMATION_CUE_LIMIT,
+  ACTOR_ANIMATION_CLIP_LIMIT,
+  ACTOR_ANIMATION_TRANSFORM_LIMIT,
+  type ActorAnimationCue,
   actorPoseAt,
   type ActorPoseCue,
   CAMERA_MARKER_LIMIT,
@@ -196,7 +201,7 @@ export default function MachinimaWorkspace({
   const [actorReady, setActorReady] = useState(false);
   const [selectedCueTime, setSelectedCueTime] = useState<number | null>(null);
   const rehearsalActor = useRef<RehearsalActorControl | null>(null);
-  const [takeCapture, setTakeCapture] = useState<{ shots: CameraShot[]; settings: MachinimaSettings; cues: ActorPoseCue[]; rangeStart: number } | null>(null);
+  const [takeCapture, setTakeCapture] = useState<{ shots: CameraShot[]; settings: MachinimaSettings; cues: ActorPoseCue[]; animationCues: ActorAnimationCue[]; rangeStart: number } | null>(null);
   const waitingForTakeFrame = useRef(false);
   const bridge = useRef<DirectorBridge>({ pose: null, canvas: null }),
     stopRecording = useRef<(() => void) | null>(null),
@@ -225,6 +230,20 @@ export default function MachinimaWorkspace({
   const markers = [...(studio.cameraMarkers ?? [])].sort((first, second) => first.atMs - second.atMs);
   const visibleMarkers = cameraMarkersInRange(markers, rangeStart, duration);
   const currentMarker = markers.find(marker => marker.id === markerId) ?? markers[0];
+  const [selectedAnimationAsset, setSelectedAnimationAsset] = useState('');
+  const [selectedAnimationTime, setSelectedAnimationTime] = useState<number | null>(null);
+  const [loadedAnimations, setLoadedAnimations] = useState<{key:string; clips:Map<string, AnimationClip>; error?:string} | null>(null);
+  const animationFrameTime = useRef<number | null>(null);
+  const animationAssets = (project.animations ?? []).filter(asset => asset.kind === 'clip');
+  const selectedClip = animationAssets.find(asset => asset.id === selectedAnimationAsset) ?? animationAssets[0];
+  const animationCues = takeCapture?.animationCues ?? studio.actorAnimationCues ?? [];
+  const animationCue = animationCues.find(cue => cue.atMs === selectedAnimationTime) ?? animationCues[0];
+  const cueClipIds = [...new Set(animationCues.map(cue => cue.assetId))].sort().join(',');
+  const animationKey = project.id + ':' + cueClipIds + ':' + animationAssets
+    .filter(asset => cueClipIds.split(',').includes(asset.id)).map(asset => asset.dataSha256).join(',');
+  const matchingAnimations = loadedAnimations?.key === animationKey ? loadedAnimations : null;
+  const needsCueClips = !project.quickForge && animationCues.length > 0;
+  const animationUnavailable = needsCueClips && (!matchingAnimations || !!matchingAnimations.error);
   const actorCues = takeCapture?.cues ?? studio.actorPoseCues ?? [];
   const actorCue = actorCues.find(cue => cue.atMs === selectedCueTime) ?? actorCues[0];
   const shot = shots.find(s => s.id === selected);
@@ -238,6 +257,36 @@ export default function MachinimaWorkspace({
     {id:'import-hrec',label:'Import Forerunner recording…',disabled:playing||recording||!inspection,run:()=>replayInput.current?.click()},
     {id:'export-shots',label:'Export shot list CSV…',run:()=>downloadLocalText('spark-shot-list.csv',shotListCsv(shots, notes),'text/csv')},
   ]);
+  useEffect(() => {
+    if (!cueClipIds || project.quickForge) return;
+    let current = true;
+    const loadClips = async () => {
+      const ids = cueClipIds.split(',');
+      const assets = ids.map(id => project.animations?.find(asset => asset.id === id && asset.kind === 'clip'));
+      if (assets.some(asset => !asset)) throw Error('An animation cue references a missing clip.');
+      if (assets.reduce((sum, asset) => sum + (asset?.frameCount ?? 0) * (asset?.nodeNames.length ?? 0) * 8, 0) > ACTOR_ANIMATION_TRANSFORM_LIMIT) {
+        throw Error('The scheduled clips exceed the rehearsal animation memory limit.');
+      }
+      const biped = sourceSpartan(inspection);
+      if (!biped || !project.source) throw Error('This map has no supported Director biped.');
+      const { mesh } = await call<{mesh:MeshData}>('preview_owned_object_model', {
+        projectId: project.id, tagId: biped.id, sourceSha256: project.source.sha256,
+      });
+      if (!mesh.rig) throw Error('The Director biped has no verified rig.');
+      const clips = new Map<string, AnimationClip>();
+      for (const asset of assets) {
+        if (!asset || !current) return;
+        const clip = await call<AnimationClip>('preview_animation_clip', {projectId: project.id, asset});
+        animationMapping(clip, mesh.rig);
+        clips.set(asset.id, clip);
+      }
+      if (current) setLoadedAnimations({key:animationKey, clips});
+    };
+    void loadClips().catch(error => {
+      if (current) setLoadedAnimations({key:animationKey, clips:new Map(), error:String(error)});
+    });
+    return () => { current = false; };
+  }, [animationKey, cueClipIds, project.id, project.animations, project.source, project.quickForge, inspection]);
   useEffect(()=>{replayEpoch.current++;setReplay(null);return ()=>{replayEpoch.current++;};},[project.id,inspection?.sha256]);
   const rememberedTime=useRef(time);rememberedTime.current=time;useEffect(()=>()=>writeMapSession(project.id,'director.time',rememberedTime.current),[project.id]);
   useEffect(() => {
@@ -273,7 +322,7 @@ export default function MachinimaWorkspace({
     next: CameraShot[],
     description: string,
     preferences: MachinimaSettings = settings,
-    changes: Partial<Pick<CreatorStudioDocument, 'cameraTakes' | 'engineMachinima' | 'cameraNotes' | 'cameraMarkers' | 'actorPoseCues'>> = {},
+    changes: Partial<Pick<CreatorStudioDocument, 'cameraTakes' | 'engineMachinima' | 'cameraNotes' | 'cameraMarkers' | 'actorPoseCues' | 'actorAnimationCues'>> = {},
   ) {
     const entries = Object.entries(changes.cameraNotes ?? studio.cameraNotes ?? {});
     const retainedNotes = entries.filter(([id, note]) => note && next.some(shot => shot.id === id));
@@ -336,6 +385,19 @@ export default function MachinimaWorkspace({
       .sort((first, second) => first.atMs - second.atMs);
     if (save(shots, 'Save actor pose cue', settings, { actorPoseCues: next })) {
       setSelectedCueTime(actorCueTime);
+    }
+  }
+  function saveAnimationCue() {
+    if (!selectedClip || !duration || playing || recording || takeCapture) return;
+    const next = [...animationCues.filter(cue => cue.atMs !== actorCueTime), { atMs: actorCueTime, assetId: selectedClip.id }]
+      .sort((a,b) => a.atMs - b.atMs);
+    if (new Set(next.map(cue => cue.assetId)).size > ACTOR_ANIMATION_CLIP_LIMIT
+        || next.length > ACTOR_ANIMATION_CUE_LIMIT) {
+      setMessage('This timeline supports up to four clips and 128 animation cues.');
+      return;
+    }
+    if (save(shots, 'Save biped animation cue', settings, { actorAnimationCues: next })) {
+      setSelectedAnimationTime(actorCueTime);
     }
   }
   function selectShot(id: string) {
@@ -415,9 +477,9 @@ export default function MachinimaWorkspace({
   }
 
   function recordCameraTake() {
-    if (!captureReady || !playShots.length || takeTooLong || recording || takeCapture) return;
+    if (!captureReady || !playShots.length || takeTooLong || recording || takeCapture || animationUnavailable) return;
     waitingForTakeFrame.current = true;
-    setTakeCapture({ shots: playShots, settings: { ...settings, loopPlayback: false }, cues: actorCues, rangeStart });
+    setTakeCapture({ shots: playShots, settings: { ...settings, loopPlayback: false }, cues: actorCues, animationCues, rangeStart });
     setTime(0);
     setTransport(old => ({ ...old, time: 0, playing: false, preview: true, seek: old.seek + 1 }));
   }
@@ -440,6 +502,7 @@ export default function MachinimaWorkspace({
       shots={playShots}
       settings={takeCapture?.settings ?? settings}
       onFrameRendered={takeCapture ? startAfterFirstFrame : undefined}
+      onAnimationTime={atMs => { animationFrameTime.current = atMs === null ? null : (takeCapture?.rangeStart ?? rangeStart) + atMs; }}
       onActorPoseTime={atMs => rehearsalActor.current?.applyPose(atMs === null ? null : actorPoseAt(actorCues, (takeCapture?.rangeStart ?? rangeStart) + atMs))}
       transport={transport}
       bridge={bridge}
@@ -683,6 +746,35 @@ export default function MachinimaWorkspace({
               </>
             )}
           </details>
+          {!project.quickForge && (
+            <details className="director-actor-controls">
+              <summary>Animation cues</summary>
+              <label>Cue clip<select value={selectedClip?.id ?? ''} onChange={event => setSelectedAnimationAsset(event.target.value)}>
+                {!animationAssets.length && <option value="">Import a biped clip below</option>}
+                {animationAssets.map(asset => <option key={asset.id} value={asset.id}>{asset.name}</option>)}
+              </select></label>
+              <button disabled={!selectedClip || !duration || playing || recording || !!takeCapture} onClick={saveAnimationCue}>
+                Start clip at playhead
+              </button>
+              {animationCue && (
+                <>
+                  <label>Animation cue<select value={animationCue.atMs} onChange={event => setSelectedAnimationTime(Number(event.target.value))}>
+                    {animationCues.map(cue => <option key={cue.atMs} value={cue.atMs}>
+                      {(cue.atMs / 1000).toFixed(3)} s · {animationAssets.find(asset => asset.id === cue.assetId)?.name ?? 'Missing clip'}
+                    </option>)}
+                  </select></label>
+                  <div className="compact-action-row">
+                    <button disabled={playing || recording || !!takeCapture || animationCue.atMs > fullDuration}
+                      onClick={() => jumpToTime(animationCue.atMs)}>Go to animation cue</button>
+                    <button disabled={playing || recording || !!takeCapture} onClick={() => save(shots, 'Remove biped animation cue', settings, {
+                      actorAnimationCues: animationCues.filter(cue => cue.atMs !== animationCue.atMs),
+                    })}>Delete animation cue</button>
+                  </div>
+                </>
+              )}
+              {animationUnavailable && <p role="status">{matchingAnimations?.error ?? 'Checking biped clips…'}</p>}
+            </details>
+          )}
           <h3>Take files</h3>
           <button
             onClick={() =>
@@ -842,7 +934,8 @@ export default function MachinimaWorkspace({
                   cinematic
                   greenScreen={!!settings.greenScreen}
                   cameraLocked={transport.preview}
-                  viewportChildren={<>{rig}<MachinimaCast project={project} inspection={inspection} animation={animation} rehearsalActor={rehearsalActor} onError={notify}/></>}
+                  viewportChildren={<>{rig}<MachinimaCast project={project} inspection={inspection} animation={animation} rehearsalActor={rehearsalActor}
+                    rehearsalAnimation={needsCueClips && matchingAnimations && !matchingAnimations.error ? { time: animationFrameTime, cues: animationCues, clips: matchingAnimations.clips } : undefined} onError={notify}/></>}
                 />
               )}
             </Suspense>
@@ -868,7 +961,7 @@ export default function MachinimaWorkspace({
           </div>
           <div className="director-transport">
             <button
-              disabled={!playShots.length || !!takeCapture}
+              disabled={!playShots.length || !!takeCapture || (animationUnavailable && !playing)}
               aria-label={playing ? 'Pause camera take' : 'Play camera take'}
               onClick={() => {
                 if (playing) {
@@ -1039,7 +1132,7 @@ export default function MachinimaWorkspace({
             <Camera size={15} /> Capture PNG frame
           </button>
           <button
-            disabled={!captureReady || !playShots.length || takeTooLong || recording || !!takeCapture}
+            disabled={!captureReady || !playShots.length || takeTooLong || recording || !!takeCapture || animationUnavailable}
             title={takeTooLong ? 'The take exceeds 120 seconds at the selected playback speed.' : 'Record the selected camera take from the start.'}
             onClick={recordCameraTake}
           >

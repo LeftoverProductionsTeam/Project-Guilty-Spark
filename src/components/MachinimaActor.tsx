@@ -8,6 +8,7 @@ import { createSourceCollisionWorld, stepSourceWalk } from '../liveCollision';
 import type { WalkState } from '../liveCollision';
 import { isEditingText } from '../editorFlight';
 import AnimatedBiped from './AnimatedBiped';
+import type { RehearsalAnimationTrack } from './AnimatedBiped';
 import type { AnimationPreview } from '../animation';
 import { readMapSession, writeMapSession } from '../mapSession';
 import type { ActorRehearsalPose } from '../machinima';
@@ -33,6 +34,7 @@ export default function MachinimaActor({
   animation,
   sessionId,
   rehearsalActor,
+  rehearsalAnimation,
 }: {
   actor: ForgeSpawn;
   model: OwnedModelView;
@@ -43,6 +45,7 @@ export default function MachinimaActor({
   animation?: AnimationPreview | null;
   sessionId?: string;
   rehearsalActor?: MutableRefObject<RehearsalActorControl | null>;
+  rehearsalAnimation?: RehearsalAnimationTrack;
 }) {
   const group = useRef<THREE.Group>(null),
     keys = useRef(new Set<string>()),
@@ -262,7 +265,7 @@ export default function MachinimaActor({
   });
   return (
     <group ref={group} position={actor.position} rotation={[0, 0, actor.facing]}>
-      <AnimatedBiped model={model} animation={animation} onError={onError} />
+      <AnimatedBiped model={model} animation={animation} timeline={rehearsalAnimation} onError={onError} />
     </group>
   );
 }

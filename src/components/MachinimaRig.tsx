@@ -54,6 +54,7 @@ export default function MachinimaRig({
   onTick,
   onFrameRendered,
   onActorPoseTime,
+  onAnimationTime,
   renderProfile,
 }: {
   shots: CameraShot[];
@@ -63,12 +64,14 @@ export default function MachinimaRig({
   onTick: (time: number, ended: boolean) => void;
   onFrameRendered?: (canvas: HTMLCanvasElement, time: number) => void;
   onActorPoseTime?: (time: number | null) => void;
+  onAnimationTime?: (time: number | null) => void;
   renderProfile?:RenderFeatures|null;
 }) {
   const { camera, scene, gl, size, viewport } = useThree();
   const {active}=useWorkspaceActivity();
   const features=renderFeatures(renderProfile);
   const clock = useRef({ time: transport.time, stamp: performance.now(), lastUi: 0 });
+  const lockedFrame = useRef({ now: 0, time: 0, ended: false });
   useEffect(()=>{
     clock.current.stamp=performance.now();
     return()=>{if(active&&transport.playing)clock.current.time+=(performance.now()-clock.current.stamp)*settings.speed;};
@@ -102,6 +105,12 @@ export default function MachinimaRig({
       elapsed = clock.current.time + (transport.playing ? (now - clock.current.stamp) * settings.speed : 0);
     const time = transport.playing && settings.loopPlayback && duration > 0 ? elapsed % duration : Math.min(elapsed, duration),
       ended = transport.playing && !settings.loopPlayback && elapsed >= duration;
+    lockedFrame.current = { now, time, ended };
+    onAnimationTime?.(transport.preview ? time : null);
+  }, -1);
+  useFrame(() => {
+    if (!active) return;
+    const { now, time, ended } = lockedFrame.current;
     const sampled = sampleCamera(shots, time);
     onActorPoseTime?.(transport.preview && sampled ? time : null);
     if (transport.preview && sampled && camera instanceof PerspectiveCamera) applyCameraPose(camera, sampled.pose);

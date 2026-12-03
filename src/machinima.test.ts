@@ -1,6 +1,6 @@
 import type {ActorPoseCue} from './machinima';
 import {describe,it,expect} from 'vitest';
-import {DEFAULT_MACHINIMA,encodeCameraTake,parseCameraTake,sampleCamera,takeDuration,poseShot,validMachinimaSettings,shotListCsv,cameraMarkersInRange,actorPoseAt,validActorPoseCues} from './machinima';
+import {DEFAULT_MACHINIMA,encodeCameraTake,parseCameraTake,sampleCamera,takeDuration,poseShot,validMachinimaSettings,shotListCsv,cameraMarkersInRange,actorPoseAt,validActorPoseCues,actorAnimationAt,validActorAnimationCues} from './machinima';
 import {cropFrame} from './machinimaCapture';
 import {emptyCreatorStudio,validateCreatorStudio} from './creatorStudio';
 const a=poseShot({position:[0,0,1],lookAt:[0,1,1],fov:60,roll:170},'First'),b=poseShot({position:[10,0,1],lookAt:[10,1,1],fov:90,roll:-170},'Second');a.durationMs=1000;b.durationMs=1000;
@@ -58,4 +58,16 @@ it('holds the first actor pose and changes at the exact project time without int
   expect(validActorPoseCues([turn,first])).toBe(false);
   expect(validActorPoseCues([first,first])).toBe(false);
   expect(validActorPoseCues([{...first,yaw:10}])).toBe(false);
+});
+
+it('starts each scheduled clip at zero and derives its elapsed time after a seek', () => {
+  const first = {atMs:1000,assetId:'10000000-0000-4000-8000-000000000001'};
+  const second = {atMs:3000,assetId:'20000000-0000-4000-8000-000000000002'};
+  expect(validActorAnimationCues([first,second])).toBe(true);
+  expect(validActorAnimationCues([{...first,assetId:'not-an-id'}])).toBe(false);
+  expect(validActorAnimationCues([first,{...second,atMs:1000}])).toBe(false);
+  expect(actorAnimationAt([first,second],999)).toBeNull();
+  expect(actorAnimationAt([first,second],1250)).toEqual({assetId:first.assetId,time:0.25});
+  expect(actorAnimationAt([first,second],3000)).toEqual({assetId:second.assetId,time:0});
+  expect(actorAnimationAt([first,second],3600)).toEqual({assetId:second.assetId,time:0.6});
 });

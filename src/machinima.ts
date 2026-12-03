@@ -54,6 +54,29 @@ export function actorPoseAt(cues: readonly ActorPoseCue[], atMs: number): ActorP
   return cues[0] ?? null;
 }
 
+export interface ActorAnimationCue {
+  atMs: number;
+  assetId: string;
+}
+export const ACTOR_ANIMATION_CUE_LIMIT = 128;
+export const ACTOR_ANIMATION_CLIP_LIMIT = 4;
+export const ACTOR_ANIMATION_TRANSFORM_LIMIT = 2_000_000;
+export function validActorAnimationCues(rows: unknown): rows is ActorAnimationCue[] {
+  return Array.isArray(rows) && rows.length <= ACTOR_ANIMATION_CUE_LIMIT
+    && rows.every((cue, index) => cue && Number.isInteger(cue.atMs) && finite(cue.atMs, 0, 256 * 600_000)
+      && (index === 0 || rows[index - 1].atMs < cue.atMs)
+      && typeof cue.assetId === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(cue.assetId))
+    && new Set(rows.map(cue => cue.assetId)).size <= ACTOR_ANIMATION_CLIP_LIMIT;
+}
+
+export function actorAnimationAt(cues: readonly ActorAnimationCue[], atMs: number) {
+  for (let index = cues.length - 1; index >= 0; index--) {
+    const cue = cues[index];
+    if (cue.atMs <= atMs) return { assetId: cue.assetId, time: (atMs - cue.atMs) / 1000 };
+  }
+  return null;
+}
+
 export interface MachinimaSettings {
   fps: 24 | 30 | 60;
   aspect: '16:9' | '2.39:1' | '1:1' | '9:16';
