@@ -35,6 +35,65 @@ pub(crate) fn validate_replacements(project: &Project) -> Result<()> {
     Ok(())
 }
 
+pub(crate) fn sound_scalar_key(key: &str) -> Option<&'static str> {
+    match key {
+        "sound-min-distance" => Some("minimum_distance"),
+        "sound-max-distance" => Some("maximum_distance"),
+        "sound-skip-fraction" => Some("skip_fraction"),
+        "sound-outer-gain" => Some("outer_cone_gain"),
+        "sound-random-gain" => Some("random_gain_modifier"),
+        _ => None,
+    }
+}
+
+pub(crate) fn stage_mcc_settings(
+    project: &Project, inspection: &maps::MapInspection, tools: &crate::build::Toolchain,
+    runner: &Runner, workspace: &Path, tags: &Path,
+) -> Result<()> {
+    if inspection.header.version != 13 {
+        return Ok(());
+    }
+    for edit in &project.tag_edits {
+        let Some(tag) = inspection.tags.iter().find(|tag| tag.id == edit.tag_id && tag.class == "snd!") else { continue };
+        let key = sound_scalar_key(&edit.field_key).ok_or_else(|| SparkError::Invalid(
+            format!("{} needs an editable native sound field: {}", tag.path, edit.field_key)
+        ))?;
+        let value = edit.value.as_f64().ok_or_else(|| SparkError::Invalid("Sound setting must be numeric.".into()))?;
+        let editor = crate::build::tool_path(tools, "invader-edit")
+            .ok_or_else(|| SparkError::Invalid("MCC sound settings require Invader Edit.".into()))?;
+        crate::reject_links(&editor)?;
+        let relative = format!("{}.sound", tag.path);
+        crate::reject_links(&tags.join(safe_relative(&relative)?))?;
+        runner.run(&editor, &[
+            "-t".into(), tags.to_string_lossy().into_owned(), "-S".into(), key.into(),
+            value.to_string(), relative,
+        ], workspace, "edit-sound", 47)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn verify_settings(project: &Project, source: &maps::MapInspection, compiled: &maps::MapInspection) -> Result<()> {
+    for edit in &project.tag_edits {
+        let Some(tag) = source.tags.iter().find(|tag| tag.id == edit.tag_id && matches!(tag.class.as_str(), "snd!" | "lsnd")) else { continue };
+        if !tag.fields.iter().any(|field| field.key == edit.field_key && field.kind == "f32") {
+            continue;
+        }
+        let target = compiled.tags.iter().find(|target| target.class == tag.class && matches_path(project, tag, target));
+        let observed = target.and_then(|tag| tag.fields.iter().find(|field| field.key == edit.field_key))
+            .and_then(|field| field.value.as_f64()).map(|value| value as f32);
+        if observed != edit.value.as_f64().map(|value| value as f32) {
+            return invalid(format!("The compiled sound setting did not match {} on {}", edit.field_key, tag.path));
+        }
+    }
+    Ok(())
+}
+
+fn matches_path(project: &Project, tag: &maps::Tag, candidate: &maps::Tag) -> bool {
+    let path = project.tag_renames.iter().find(|rename| rename.source_tag_id == tag.id)
+        .map_or(tag.path.as_str(), |rename| rename.path.as_str());
+    same_path(path, &candidate.path)
+}
+
 fn replacement_tag(inspection: &maps::MapInspection, id: u32) -> Result<&maps::Tag> {
     inspection.tags.iter().find(|tag| tag.id == id && tag.class == "snd!")
         .ok_or_else(|| SparkError::Invalid("The sound being replaced is missing from the source map.".into()))
@@ -99,10 +158,8 @@ pub(crate) fn verify_replacements(
     let mut ids = Vec::new();
     for replacement in &project.sound_replacements {
         let tag = replacement_tag(source, replacement.tag_id)?;
-        let path = project.tag_renames.iter().find(|rename| rename.source_tag_id == tag.id)
-            .map_or(tag.path.as_str(), |rename| rename.path.as_str()).replace('\\', "/");
-        let target = compiled.tags.iter().find(|tag| tag.class == "snd!" && tag.path.replace('\\', "/").eq_ignore_ascii_case(&path))
-            .ok_or_else(|| SparkError::Invalid(format!("Compiled map lost the replacement sound: {path}")))?;
+        let target = compiled.tags.iter().find(|target| target.class == "snd!" && matches_path(project, tag, target))
+            .ok_or_else(|| SparkError::Invalid(format!("Compiled map lost the replacement sound: {}", tag.path)))?;
         ids.push(target.id);
     }
     let reports = crate::audio::inspect_sound_batch(output, &compiled.sha256, &ids, None)?;

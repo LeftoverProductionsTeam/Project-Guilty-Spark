@@ -1078,10 +1078,7 @@ fn ce_number_edits<'a>(project: &'a Project, inspection: &'a MapInspection) -> R
         let native_key = NATIVE_PROJECT_NUMBER_FIELDS.iter().find(|(key, _)| *key == edit.field_key)
             .map(|(_, native)| (*native).to_owned())
             .or_else(|| match (tag.class.as_str(), edit.field_key.as_str()) {
-                ("snd!", "sound-min-distance") => Some("minimum_distance".into()),
-                ("snd!", "sound-max-distance") => Some("maximum_distance".into()),
-                ("snd!", "sound-outer-gain") => Some("outer_cone_gain".into()),
-                ("snd!", "sound-random-gain") => Some("random_gain_modifier".into()),
+                ("snd!", key) => crate::native_audio::sound_scalar_key(key).map(str::to_owned),
                 ("lsnd", key) => {
                     let (index, name) = key.strip_prefix("loop-")?.split_once('-')?;
                     let index = index.parse::<usize>().ok()?;
@@ -1429,6 +1426,9 @@ fn run_build_with_retention(
             let edit = tool_path(tools,"invader-edit").ok_or_else(|| SparkError::Invalid("Invader Edit is required to add Extraction loot".into()))?;
             crate::native_asset_imports::append_scenario(project, inspection, &tag_dir, &edit, &dir, &runner)?;
         }
+        if native.is_some() {
+            crate::native_audio::stage_mcc_settings(project, inspection, tools, &runner, &dir, &tag_dir)?;
+        }
         crate::native_audio::prepare_replacements(project, inspection, tools, &runner, &dir, &tag_dir)?;
         if native.is_some(){crate::conversion::compile_native(project,inspection,tools,&runner,&dir,&tag_dir,&output_dir)?;}else{runner.run(
             build.as_ref().ok_or_else(||SparkError::Invalid("Invader builder missing".into()))?,
@@ -1467,6 +1467,7 @@ fn run_build_with_retention(
             }
             crate::megaworld::verify_authored_pickups(project, &output, &validated)?;
         }
+        crate::native_audio::verify_settings(project, inspection, &validated)?;
         crate::native_audio::verify_replacements(project, inspection, &validated, &output, &dir)?;
         let sound_classes=crate::audio_rules::verify(&output,&validated)?;
         project::atomic_write(&dir.join("native-sound-classes.json"),&serde_json::to_vec_pretty(&sound_classes)?,false)?;

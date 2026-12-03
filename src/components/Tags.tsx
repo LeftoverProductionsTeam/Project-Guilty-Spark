@@ -346,7 +346,9 @@ export default function Tags({
             const tagId=project.tagEdits.find(item=>item.tagId===sound.id&&item.fieldKey===loop.key)?.value??loop.value;
             return [{projectId:project.id,tagId,sourceHash:project.source.sha256}];
           }}/>}
-          <TagFields project={project} tag={sound} tags={tags} advanced={advanced}
+          <TagFields project={project} tag={sound.class==='lsnd' ? sound : {...sound, fields:sound.fields.filter(field=>
+            ['sound-min-distance','sound-max-distance','sound-skip-fraction','sound-outer-gain','sound-random-gain'].includes(field.key)
+          )}} tags={tags} advanced={advanced}
             change={(field,value)=>change(sound,field,value)}
             onNavigate={id=>setRelatedSelection(previous=>({...previous,[contextKey+':sound']:id}))}/>
         </>}
