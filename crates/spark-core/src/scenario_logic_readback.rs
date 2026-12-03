@@ -754,7 +754,11 @@ pub(crate) const NAMED_OBJECT_BLOCKS:&[(&str,&str,&str,&str,i16,usize,usize,usiz
 pub struct NativeNamedObject {pub name:String,pub class:String,pub index:u16,pub name_index:u16,pub tag_path:String,pub position:[f32;3]}
 pub fn scenario_named_object_readback(path:&Path,map:&MapInspection)->Result<Vec<NativeNamedObject>>{
  with_scenario(path,map,|r,space,sc|{
-  let names=parse_names(r,space,sc)?;let mut result=vec![];
+  let names=parse_names(r,space,sc)?;
+  if map.header.version == 5 {
+      return xbox_named_object_bindings(r, space, sc, &names, &map.tags);
+  }
+  let mut result=vec![];
   for &(_,_,class,_,object_type,offset,palette,stride,kind)in NAMED_OBJECT_BLOCKS{
    if !names.iter().any(|n|n.object_type==object_type){continue;}
    let mut diagnostics=vec![];let objects=placements(r,space,sc,(offset,palette,stride,kind),&map.tags,&mut diagnostics)?;
@@ -771,6 +775,58 @@ pub fn scenario_named_object_readback(path:&Path,map:&MapInspection)->Result<Vec
   }Ok(result)
  })
 }
+// Xbox computes the forward name table from placement rows during scenario
+// setup. Follow the same native placement indices and reject ambiguous names.
+fn xbox_named_object_bindings(
+    reader: &Reader,
+    space: &Space,
+    scenario: usize,
+    names: &[ScenarioLogicName],
+    tags: &[Tag],
+) -> Result<Vec<NativeNamedObject>> {
+    let mut bound = std::collections::BTreeSet::new();
+    let mut result = Vec::new();
+    for &(_, _, class, _, _, block, palette, stride, _) in NAMED_OBJECT_BLOCKS {
+        let (rows, count) = space.block(reader, scenario + block, stride, 4096)?;
+        let (palette_rows, palette_count) = space.block(reader, scenario + palette, 48, 4096)?;
+        for index in 0..count {
+            let row = rows + index * stride;
+            let name_index = reader.u16(row + 2)?;
+            if name_index == u16::MAX {
+                continue;
+            }
+            let name = names.get(usize::from(name_index)).ok_or_else(||
+                SparkError::Invalid("Xbox named placement references a missing scenario name".into())
+            )?;
+            if name.name.is_empty() || !bound.insert(name.name.to_ascii_lowercase()) {
+                return invalid(format!("Xbox named placement '{}' is empty or ambiguous", name.name));
+            }
+            let palette_index = usize::from(reader.u16(row)?);
+            if palette_index >= palette_count {
+                return invalid(format!("Xbox named placement '{}' has no valid palette entry", name.name));
+            }
+            let tag_datum = reader.u32(palette_rows + palette_index * 48 + 12)?;
+            let mut matches = tags.iter().filter(|tag| tag.id == tag_datum);
+            let tag = matches.next().filter(|tag| tag.class == class && !tag.external)
+                .ok_or_else(|| SparkError::Invalid(format!("Xbox named placement '{}' has no valid embedded tag", name.name)))?;
+            let position = vec3(reader, row + 8)?;
+            if matches.next().is_some() || position.iter().any(|value| !value.is_finite()) {
+                return invalid(format!("Xbox named placement '{}' has an ambiguous tag or invalid pose", name.name));
+            }
+            result.push(NativeNamedObject {
+                name: name.name.clone(),
+                class: class.into(),
+                index: index as u16,
+                name_index,
+                tag_path: tag.path.clone(),
+                position,
+            });
+        }
+    }
+    result.sort_by_key(|object| object.name_index);
+    Ok(result)
+}
+
 pub fn scenario_faction_body_readback(
     path: &Path, map: &MapInspection, name: &str,
 ) -> Result<Option<crate::native_operations::NativeFactionBodyBinding>> {
@@ -880,6 +936,24 @@ fn parse_placements(r:&Reader,space:&Space,sc:usize,tags:&[Tag],all_vehicles:boo
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    #[ignore = "requires an owned copy of Xbox Silent Cartographer"]
+    fn xbox_named_objects_follow_compiled_placement_rows() {
+        use super::*;
+        let path = std::path::PathBuf::from(
+            std::env::var_os("SPARK_XBOX_B30_CACHE").expect("owned Xbox b30.map"),
+        );
+        let map = inspect_map(&path, None).unwrap();
+        let expected_hash = "a6e2ae628f96b666922d6429541068c3e117e8aa5031d00d187b3c853630be0f";
+        assert_eq!(map.sha256, expected_hash);
+        let objects = scenario_named_object_readback(&path, &map).unwrap();
+        let target = objects.iter().find(|object| object.name == "shaft_box_7").unwrap();
+        assert_eq!((target.class.as_str(), target.index, target.name_index), ("scen", 538, 21));
+        assert!(target.tag_path.replace('\\', "/").eq_ignore_ascii_case("scenery/c_storage/c_storage"));
+        assert_eq!(target.position, [29.490856, 26.535839, 18.045923]);
+        assert_eq!(hash_file(&path).unwrap(), expected_hash);
+    }
+
     #[test]
     fn regional_log_review_binds_each_observation_to_its_load_and_switch() {
         let native = NativeBspTransitions {
@@ -1009,6 +1083,28 @@ mod tests {
         if std::env::var_os("SPARK_NATIVE_LOGIC_REQUIRE_MARKERS").is_some(){assert!(!read.names.is_empty()&&!read.devices.is_empty()&&!read.volumes.is_empty(),"Selected campaign cache must exercise actual named devices and volumes");}
         println!("Native marker readback: cacheSHA={before}; version={}; names={}; devices={}; volumes={}; originalUnchanged=true",inspection.header.version,read.names.len(),read.devices.len(),read.volumes.len());
     }
+    #[test]
+    fn xbox_named_objects_reject_duplicate_names_and_failed_tag_bindings() {
+        let (mut bytes, tags) = fixture();
+        let checked = |bytes: &[u8], tags: &[Tag]| {
+            let space = Space { begin: 0, end: bytes.len(), address: 0 };
+            let reader = Reader(bytes);
+            let names = parse_names(&reader, &space, 0).unwrap();
+            xbox_named_object_bindings(&reader, &space, 0, &names, tags)
+        };
+        // The Xbox runtime builds this forward metadata from the placement.
+        bytes[0x720..0x724].fill(0xff);
+        let initial = checked(&bytes, &tags).unwrap();
+        assert_eq!(initial[0].name, "deploy");
+        assert_eq!(initial[0].tag_path, "devices/terminal");
+        let mut wrong_tags = tags.clone();
+        wrong_tags[0].class = "scen".into();
+        assert!(checked(&bytes, &wrong_tags).unwrap_err().to_string().contains("no valid embedded tag"));
+        // Two control placements pointing at the same scenario name are ambiguous.
+        bytes[0x2ac..0x2b0].copy_from_slice(&2u32.to_le_bytes());
+        assert!(checked(&bytes, &tags).unwrap_err().to_string().contains("ambiguous"));
+    }
+
     #[test]
     fn native_marker_layout_reads_basis_names_and_exact_device_reference(){
         let (bytes,tags)=fixture();let space=Space{begin:0,end:bytes.len(),address:0};let read=parse(&Reader(&bytes),&space,0,&tags).unwrap();
