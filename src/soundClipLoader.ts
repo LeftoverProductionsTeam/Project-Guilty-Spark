@@ -28,6 +28,7 @@ export async function loadMapSoundClip(
   sourceProjectId: string,
   sourceSha256: string,
   cancelled: () => boolean,
+  loopingPreview?: LoopingInspection,
 ): Promise<LoadedSound> {
   if (cancelled()) throw Error('Sound loading was stopped.');
   const projectId = emitter.sourceProjectId ?? sourceProjectId;
@@ -74,7 +75,7 @@ export async function loadMapSoundClip(
     );
   };
   if (!emitter.loopingSource) return decode(emitter.tagId, true);
-  const report = await call<LoopingInspection>('inspect_looping_sound', {
+  const report = loopingPreview ?? await call<LoopingInspection>('inspect_looping_sound', {
     projectId,
     tagId: emitter.loopingSource.tagId,
   });

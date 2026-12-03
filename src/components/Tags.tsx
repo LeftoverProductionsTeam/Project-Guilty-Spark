@@ -340,12 +340,27 @@ export default function Tags({
             edit({...project,soundReplacements:replacements},assetIds.length?'Replace sound permutations':'Restore original sound');
           }}/>}
         {sound&&openedContext('Sound')&&<>
-          {sound.class==='lsnd'&&<SoundAudition enabled={context==='Sound'} label="Play loop" repeat tracks={async()=>{
-            const loop=sound.fields.find(field=>/^Track [0-9]+ · Loop$/.test(field.label));
-            if(!loop||typeof loop.value!=='number'||!project.source) return [];
-            const tagId=project.tagEdits.find(item=>item.tagId===sound.id&&item.fieldKey===loop.key)?.value??loop.value;
-            return [{projectId:project.id,tagId,sourceHash:project.source.sha256}];
-          }}/>}
+          {sound.class==='lsnd'&&project.source&&<SoundAudition
+            key={JSON.stringify([sound.id, project.source.audioResources, project.source.resourceSha256,
+              project.tagEdits.filter(item=>item.tagId===sound.id)])}
+            enabled={context==='Sound'} label="Preview all main tracks" finishLoop tracks={async()=>[{
+              looping:{projectId:project.id,sha256:project.source!.sha256,tagId:sound.id,name:shortPath(sound.path)},
+              tracks:report=>({...report,tracks:report.tracks.map(track=>{
+                const number=track.index+1;
+                const value=(label:string, fallback:number|null)=>{
+                  const field=sound.fields.find(item=>item.label===label);
+                  return field ? fieldValue(project,sound,field) : fallback;
+                };
+                return {...track,
+                  gain:value('Track '+number+' · Gain',track.gain) ?? track.gain,
+                  fadeInSeconds:value('Track '+number+' · Fade in duration',track.fadeInSeconds) ?? track.fadeInSeconds,
+                  fadeOutSeconds:value('Track '+number+' · Fade out duration',track.fadeOutSeconds) ?? track.fadeOutSeconds,
+                  startTagId:value('Track '+number+' · Start',track.startTagId),
+                  loopTagId:value('Track '+number+' · Loop',track.loopTagId),
+                  endTagId:value('Track '+number+' · End',track.endTagId),
+                };
+              })}),
+            }]}/>}
           <TagFields project={project} tag={sound.class==='lsnd' ? sound : {...sound, fields:sound.fields.filter(field=>
             ['sound-min-distance','sound-max-distance','sound-skip-fraction','sound-outer-gain','sound-random-gain'].includes(field.key)
           )}} tags={tags} advanced={advanced}

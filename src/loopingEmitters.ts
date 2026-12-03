@@ -17,6 +17,7 @@ export async function loopingSoundEmitters(
   position: Vec3,
   namespace?: string,
   cancelled: () => boolean = () => false,
+  preview?: LoopingInspection,
 ): Promise<SoundEmitter[]> {
   const check = () => {
     if (cancelled()) throw Error('Looping sound loading was stopped.');
@@ -31,7 +32,7 @@ export async function loopingSoundEmitters(
     !position.every((value) => Number.isFinite(value) && Math.abs(value) <= 1e6)
   )
     throw Error('The looping sound needs its exact source identity and a finite position.');
-  const report = await call<LoopingInspection>('inspect_looping_sound', {
+  const report = preview ?? await call<LoopingInspection>('inspect_looping_sound', {
     projectId: source.projectId,
     tagId: source.tagId,
   });

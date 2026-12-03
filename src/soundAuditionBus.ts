@@ -1,12 +1,18 @@
 import { call } from './api';
 import type { AudioPreview, SoundInspection } from './types';
 import { loadMapSoundClip } from './soundClipLoader';
-import { createEmitter } from './spatialAudio';
-import { soundPlayback } from './soundPlayback';
+import { createEmitter, emptySoundScene, SpatialSoundMixer } from './spatialAudio';
+import type { SoundEmitter } from './spatialAudio';
+import { soundBytes, soundPlayback } from './soundPlayback';
+import type { SoundPlayback } from './soundPlayback';
+import { loopingSoundEmitters } from './loopingEmitters';
+import type { LoopingSoundSource } from './loopingEmitters';
+import type { LoopingInspection } from './soundClipLoader';
 
 interface NativeTrack { projectId: string; tagId: number; sourceHash: string; pitchRange?: number; permutation?: number }
-export type AuditionTrack = NativeTrack | { projectId: string; customSound: {assetId:string;sha256:string} };
-export interface AuditionState { owner: string | null; phase: 'idle' | 'loading' | 'playing'; name: string; duration: number; error: string }
+export type AuditionTrack = NativeTrack | { projectId: string; customSound: {assetId:string;sha256:string} }
+  | { looping: LoopingSoundSource; tracks: (report: LoopingInspection) => LoopingInspection };
+export interface AuditionState { owner: string | null; phase: 'idle' | 'loading' | 'playing' | 'finishing'; name: string; duration: number; error: string }
 const idle: AuditionState = { owner: null, phase: 'idle', name: '', duration: 0, error: '' };
 
 /** One cancellable, identity-checked audition bus per window. Requested samples
@@ -18,16 +24,41 @@ export function createSoundAuditionBus(dependencies: {
   let context: AudioContext | undefined, source: AudioBufferSourceNode | undefined;
   let gain: GainNode | undefined, generation = 0, state = idle;
   let settings = {volume:.65, repeat:false};
+  let mix: { player: SpatialSoundMixer; emitters: SoundEmitter[]; finishing: boolean } | undefined;
+  const volume = () => Number.isFinite(settings.volume) ? Math.max(0, Math.min(1, settings.volume)) : .65;
   const listeners = new Set<() => void>();
   const publish = (next: AuditionState) => { state = next; for (const listener of listeners) listener(); };
   function disconnect() {
     if (source) { source.onended = null; try { source.stop(); } catch { /* A failed start has no playing source. */ } source.disconnect(); source = undefined; }
     gain?.disconnect(); gain = undefined;
+    const previous = mix;
+    mix = undefined;
+    previous?.player.dispose();
   }
   function stop(owner?: string) {
     if (owner !== undefined && state.owner !== owner) return;
     generation++; disconnect(); publish(idle);
   }
+  async function finish(owner: string) {
+    if (state.owner !== owner || !mix) {
+      stop(owner);
+      return;
+    }
+    if (mix.finishing) return;
+    mix.finishing = true;
+    const token = generation;
+    publish({...state, phase:'finishing'});
+    try {
+      await mix.player.finish();
+      if (token === generation) stop(owner);
+    } catch (error) {
+      if (token === generation) {
+        stop(owner);
+        publish({...idle, owner, error:String(error)});
+      }
+    }
+  }
+
   async function play(owner: string, tracks: () => Promise<AuditionTrack[]>, options = { volume: .65, repeat: false }) {
     stop();
     settings={...options};
@@ -45,6 +76,41 @@ export function createSoundAuditionBus(dependencies: {
       let chosen: { track: NativeTrack; pitch: number; permutation: number } | undefined;
       for (const track of choices.slice(0, 8)) {
         if (!current()) return;
+        if ('looping' in track) {
+          const input = track.looping;
+          const report = await dependencies.invoke<LoopingInspection>('inspect_looping_sound', {
+            projectId: input.projectId, tagId: input.tagId,
+          });
+          if (!current()) return;
+          const edited = track.tracks(report);
+          const emitters = await loopingSoundEmitters(input, [0, 0, 0], undefined, () => !current(), edited);
+          const clips = new Map<string, SoundPlayback>();
+          let decodedBytes = 0;
+          for (const emitter of emitters) {
+            emitter.spatial = false;
+            const clip = soundPlayback(await loadMapSoundClip(context, emitter, input.projectId, input.sha256, () => !current(), edited));
+            decodedBytes += soundBytes(clip);
+            if (decodedBytes > 64 * 1024 * 1024) throw Error('The looping preview exceeds the 64 MiB mix limit.');
+            clips.set(emitter.id, clip);
+          }
+          if (!current()) return;
+          let playing = false;
+          const player = new SpatialSoundMixer(context, async emitter => {
+            const clip = clips.get(emitter.id);
+            if (!clip) throw Error('The preview track is no longer available.');
+            return clip;
+          }, () => {
+            if (playing && current() && mix && !mix.finishing && !mix.player.stats.voices && !mix.player.stats.loading) stop(owner);
+          });
+          mix = { player, emitters, finishing:false };
+          player.configure({...emptySoundScene(), master:volume(), emitters});
+          await Promise.all(emitters.map(emitter => player.play(emitter)));
+          if (!current()) return;
+          if (!player.stats.voices) throw Error('The looping sound has no playable main tracks.');
+          playing = true;
+          publish({ owner, phase:'playing', name:input.name, duration:Math.max(...Array.from(clips.values(), clip => clip.buffer.duration)), error:'' });
+          return;
+        }
         if ('customSound' in track) {
           const emitter = createEmitter(0, name, [0, 0, 0]);
           emitter.customSound = track.customSound;
@@ -76,7 +142,7 @@ export function createSoundAuditionBus(dependencies: {
       if (!buffer) throw Error('No playable sample in the connected sound resources.');
       if (!Number.isFinite(buffer.duration) || buffer.duration <= 0) throw Error('Decoded sound has no playable frames.');
       source = context.createBufferSource(); source.buffer = buffer; source.loop = settings.repeat;
-      gain = context.createGain(); gain.gain.value = Number.isFinite(settings.volume)?Math.max(0, Math.min(1, settings.volume)):.65;
+      gain = context.createGain(); gain.gain.value = volume();
       source.connect(gain); gain.connect(context.destination);
       source.onended = () => {
         if (current()) { source?.disconnect(); source = undefined; gain?.disconnect(); gain = undefined; publish({ ...state, phase: 'idle' }); }
@@ -91,8 +157,9 @@ export function createSoundAuditionBus(dependencies: {
     settings={...options};
     if(gain&&Number.isFinite(options.volume))gain.gain.value=Math.max(0,Math.min(1,options.volume));
     if(source)source.loop=options.repeat;
+    if(mix)mix.player.configure({...emptySoundScene(),master:volume(),emitters:mix.emitters});
   }
-  return { play, stop, configure, getSnapshot: () => state, subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; } };
+  return { play, stop, finish, configure, getSnapshot: () => state, subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; } };
 }
 export const soundAuditionBus = createSoundAuditionBus({
   context: () => new AudioContext(), invoke: call,
