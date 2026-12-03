@@ -116,7 +116,7 @@ fn saved_atlas_edge_reconstructs_stock_timberland_sidewinder_terrain() {
 #[test]
 #[ignore = "requires the released MegaWorld and owned CE Timberland and Sidewinder caches"]
 fn exports_two_authored_pools_in_the_same_native_bsp() {
-    use spark_core::{build::{self, MapExport}, maps, megaworld::{self, ExtractionPool}, runtime::RuntimeId};
+    use spark_core::{build::{self, MapExport}, maps, megaworld::{self, ExtractionPool, ExtractionQuantities}, runtime::RuntimeId};
     use std::{path::PathBuf, sync::Arc};
 
     let stock = PathBuf::from(std::env::var_os("SPARK_ATLAS_STOCK").expect("owned CE maps directory"));
@@ -146,14 +146,32 @@ fn exports_two_authored_pools_in_the_same_native_bsp() {
         region.translation = translation;
 
         let bindings = megaworld::review_compiled_extraction_bindings(&region, (&path, &source), (&released, &compiled), 0).unwrap();
-        let starts = [&bindings.player_starts[0], &bindings.player_starts[1]];
+        let source_points = serde_json::to_value(
+            megaworld::review_extraction_points(&region, &path, &source).unwrap()
+        ).unwrap();
+        let source_teams = source_points["playerStarts"].as_array().unwrap().iter()
+            .map(|row| (row["row"].as_u64().unwrap() as u16, row["teamIndex"].as_i64().unwrap()))
+            .collect::<std::collections::BTreeMap<_, _>>();
+        let source_teams = &source_teams;
+        let eligible = |team| bindings.player_starts.iter().filter(move |binding| {
+            source_teams.get(&binding.source_row).is_some_and(|value| *value == -1 || *value == team)
+        });
+        let starts = eligible(0).find_map(|unsc| eligible(1)
+            .find(|covenant| covenant.compiled_row != unsc.compiled_row)
+            .map(|covenant| [unsc, covenant]))
+            .unwrap_or_else(|| panic!("{name} has no distinct compiled faction starts"));
         let weapons = &bindings.weapons[..4];
         let vehicles = &bindings.vehicles[..2];
         authoring.extraction.insert(region.region_id.clone(), ExtractionPool {
             player_starts: starts.map(|binding| binding.source_row),
             weapons: weapons.iter().map(|binding| binding.source_row).collect(),
             vehicles: vehicles.iter().map(|binding| binding.source_row).collect(),
+            equipment: Vec::new(),
+            encounters: Vec::new(),
+            quantities: None,
             authored_vehicle_ids: Vec::new(),
+            authored_weapon_ids: Vec::new(),
+            authored_equipment_ids: Vec::new(),
         });
         expected.push(serde_json::json!({
             "regionId": region.region_id, "bspIndex": 0,
@@ -179,12 +197,40 @@ fn exports_two_authored_pools_in_the_same_native_bsp() {
     assert_eq!(mode, "extraction");
     let receipt_bytes = std::fs::read(&receipt).unwrap();
     let metadata: serde_json::Value = serde_json::from_slice(&receipt_bytes).unwrap();
-    assert_eq!(metadata["extractionPools"], serde_json::json!(expected));
+    assert_eq!(metadata["extractionPools"], serde_json::json!(&expected));
     assert!(metadata["requiredNativeFeatures"].as_array().unwrap().iter()
         .any(|feature| feature == megaworld::REGIONAL_EXTRACTION_POOLS_FEATURE));
 
-    project.megaworld_layout.as_mut().unwrap().regions[1].translation[0] += 2.;
-    assert!(build::write_map_export_mode_with_atlas_sources(&export, &project, sources_for).is_err());
+    let layout = project.megaworld_layout.as_mut().unwrap();
+    let first_region = layout.regions[0].region_id.clone();
+    let quantities = ExtractionQuantities { weapons: 2, ..Default::default() };
+    layout.extraction.get_mut(&first_region).unwrap().quantities = Some(quantities);
+    let project_path = scratch.path().join("extraction.gsproject");
+    project::save_project(&project_path, &project).unwrap();
+    let mut reopened = project::load_project(&project_path).unwrap();
+    assert_eq!(reopened.megaworld_layout, project.megaworld_layout);
+    let v2_folder = scratch.path().join("quantities");
+    std::fs::create_dir(&v2_folder).unwrap();
+    let v2_map = v2_folder.join("megaworld_19_playtest.map");
+    std::fs::copy(&export.output, &v2_map).unwrap();
+    let export = MapExport { output: v2_map, project_fingerprint: reopened.fingerprint().unwrap(), ..export };
+    let (v2_receipt, _) = build::write_map_export_mode_with_atlas_sources(&export, &reopened, sources_for).unwrap();
+    let current_receipt = std::fs::read(&v2_receipt).unwrap();
+    let current: serde_json::Value = serde_json::from_slice(&current_receipt).unwrap();
+    for (index, row) in expected.iter_mut().enumerate() {
+        row["quantities"] = serde_json::to_value(if index == 0 { quantities } else { ExtractionQuantities::default() }).unwrap();
+        row["equipment"] = serde_json::json!([]);
+        row["encounters"] = serde_json::json!([]);
+    }
+    assert_eq!(current["extractionPools"], serde_json::json!(expected));
+    let features = current["requiredNativeFeatures"].as_array().unwrap();
+    assert!(features.iter().any(|feature| feature == megaworld::REGIONAL_EXTRACTION_QUANTITIES_FEATURE));
+    assert!(!features.iter().any(|feature| feature == megaworld::REGIONAL_EXTRACTION_POOLS_FEATURE));
+
+    reopened.megaworld_layout.as_mut().unwrap().regions[1].translation[0] += 2.;
+    let mismatched_export = MapExport { project_fingerprint: reopened.fingerprint().unwrap(), ..export };
+    assert!(build::write_map_export_mode_with_atlas_sources(&mismatched_export, &reopened, sources_for).is_err());
+    assert_eq!(std::fs::read(&v2_receipt).unwrap(), current_receipt);
     assert_eq!(std::fs::read(&receipt).unwrap(), receipt_bytes);
     assert_eq!(maps::hash_file(&released).unwrap(), compiled.sha256);
     println!("Authored Extraction mode receipt: {}", serde_json::to_string(&metadata).unwrap());

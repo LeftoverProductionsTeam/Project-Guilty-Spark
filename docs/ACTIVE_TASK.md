@@ -43,6 +43,8 @@ All 25 archive files match. Per-prompt gaps are reconciled in MASTER_FEATURE_LED
 
 Prompt 08 now exposes selected-object lighting in Level Editor → Inspector → Lighting Studio. The Windows WebView2 app sampled stock CE Blood Gulch Warthog 1 at BSP 1, page 1, RGB 1.00/0.97/0.87, then cleared those values when inspection switched to a tree outside the supported sampling path. The stock cache hash remained 81764a45. Debug executable e3dc09f3, TypeScript and existing lightmap tests passed. This is editor sampling of authored data. Runtime motion interpolation and broader native diagnostic tools remain open. The installed Latest was not part of this test.
 
+Prompt 09 regional receipt regression restored. The fixture now selects distinct compiled starts covering both factions, verifies both receipt versions and default quantities after Save/reopen, and confirms a changed placement cannot replace the valid receipt. Three Atlas layout checks and the native receipt test passed against exact released MCC13 fcfe9d44 plus owned CE Timberland and Sidewinder. The test leaves the released map byte-identical. Full 19-region vehicle traversal and live campaign/co-op runtime acceptance remain open.
+
 ## Acceptance
 
 - Compact the existing 19-region world while preserving stock terrain, materials, lighting, placements, teleporters, and region ownership.
