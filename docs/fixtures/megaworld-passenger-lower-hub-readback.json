@@ -1,0 +1,32 @@
+{
+  "status": "native readback passed; gameplay pending",
+  "mapSha256": "4306bd91b069acb5e9ee11e87b86095799f37fac6d6cc86041ebb9275bdd501b",
+  "modeReceiptSha256": "2a85f08e546c6e85a56c135555a0691c11d8cdde435e8955573e1bab5d17b3a1",
+  "parentSha256": "a5103888696ffd0c60a03c2090e49a471ce805949d6eb87b3212b9fa70231299",
+  "preserved": [
+    "ordered native tag inventory",
+    "original terrain and scenery",
+    "both supply routes",
+    "field triggers and controls (unchanged apart from Covenant hub boarding access)",
+    "aircraft home masks",
+    "existing script and globals"
+  ],
+  "nativeFields": {
+    "controls[1].position": {
+      "before": "1316.050049,576.250000,-14.250870",
+      "after": "1316.050049,576.250000,-15.550870"
+    },
+    "controls[3].position": {
+      "before": "1315.550049,577.250000,-14.250870",
+      "after": "1315.550049,577.250000,-15.550870"
+    },
+    "trigger_volumes[27].starting_corner": {
+      "before": "1312.800049,572.500000,-14.600000",
+      "after": "1312.800049,572.500000,-15.900000"
+    },
+    "trigger_volumes[27].ending_corner_offset": {
+      "before": "6.400000,7.500000,2.500000",
+      "after": "6.400000,7.500000,3.800000"
+    }
+  }
+}

@@ -4,9 +4,11 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const [parentMap, outputMap, outputReceipt] = process.argv.slice(2);
+const [parentMap, outputMap, outputReceipt, variant] = process.argv.slice(2);
 assert.ok(parentMap && outputMap && outputReceipt, 'Pass the exact 9cdb6c77 map and two new output paths.');
-const fixture = name => new URL('../docs/fixtures/megaworld-passenger-walk-up-' + name, import.meta.url);
+assert.ok(variant === undefined || variant === '--lower-hub', 'Unknown passenger map variant.');
+const revision = variant === '--lower-hub' ? 'lower-hub' : 'walk-up';
+const fixture = name => new URL('../docs/fixtures/megaworld-passenger-' + revision + '-' + name, import.meta.url);
 const patch = JSON.parse(readFileSync(fixture('cache-delta.json'), 'utf8'));
 const receipt = readFileSync(fixture('mode.json'));
 const cache = readFileSync(parentMap);

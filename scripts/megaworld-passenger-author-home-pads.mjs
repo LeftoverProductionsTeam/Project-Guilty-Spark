@@ -4,8 +4,9 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const [inputRoot, outputTag] = process.argv.slice(2);
+const [inputRoot, outputTag, variant] = process.argv.slice(2);
 assert.ok(inputRoot && outputTag, 'Pass the existing tag tree and a separate scenario output file.');
+assert.ok(variant === undefined || variant === '--lower-hub', 'Unknown passenger map variant.');
 const linux = input => resolve(input).replace(/^([A-Za-z]):/, (_, drive) => '/mnt/' + drive.toLowerCase()).replaceAll('\\', '/');
 const tools = '/mnt/d/Project Guilty Spark/tools/invader-mcc-placement';
 const scenario = 'levels/test/timberland/timberland.scenario';
@@ -62,6 +63,13 @@ for (const list of [6, 7]) {
 ].forEach((point, index) => routePoint(8, index, point));
 assert.equal(edit('-G', 'command_lists[8].commands[5].point_1'), '5');
 set('command_lists[8].commands[6].parameter1', 2.1);
+
+if (variant === '--lower-hub') {
+  set('controls[1].position', [1316.050049, 576.25, -15.55087]);
+  set('controls[3].position', [1315.550049, 577.25, -15.55087]);
+  set('trigger_volumes[27].starting_corner', [1312.800049, 572.5, -15.9]);
+  set('trigger_volumes[27].ending_corner_offset', [6.4, 7.5, 3.8]);
+}
 
 edit('-n', '-o', linux(outputTag), ...[...fields].flatMap(([key, value]) => ['-S', key, value]));
 console.log(JSON.stringify(Object.fromEntries(fields), null, 2));

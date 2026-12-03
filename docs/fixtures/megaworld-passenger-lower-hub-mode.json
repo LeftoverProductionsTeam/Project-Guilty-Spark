@@ -1,0 +1,19 @@
+{
+  "cacheSha256": "4306bd91b069acb5e9ee11e87b86095799f37fac6d6cc86041ebb9275bdd501b",
+  "cacheVersion": 13,
+  "fileName": "timberland.map",
+  "mode": "extraction",
+  "requiredNativeFeatures": [
+    "extraction.megaworld.v1",
+    "maps.mcc13_sky_slots_16.v1",
+    "maps.mcc13_tag_space_64m.v1"
+  ],
+  "requiredResourceBanks": [],
+  "runtimeSettings": {
+    "game.extraction": true,
+    "network.firefight_encounter": false
+  },
+  "scenarioPath": "levels\\test\\timberland\\timberland",
+  "scenarioType": 1,
+  "schemaVersion": 1
+}
