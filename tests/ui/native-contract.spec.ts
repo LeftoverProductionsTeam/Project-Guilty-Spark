@@ -8737,7 +8737,7 @@ test('Machinima dialogue follows the playhead and edits follow project Undo', as
   await openFixture(page);
   await chooseTool(page,'Machinima');
   await openDrawer(page,'Camera keys');
-  const cues = page.locator('.director-dialogue-controls:visible');
+  const cues = page.locator('.director-dialogue-controls:visible').filter({has:page.getByText('Dialogue cues',{exact:true})});
   const summary = cues.locator('summary');
   await revealPagedControl(summary);
   await summary.click();

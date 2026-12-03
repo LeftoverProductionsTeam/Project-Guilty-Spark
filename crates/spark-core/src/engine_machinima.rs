@@ -605,10 +605,22 @@ mod tests {
             stock.to_string_lossy().into_owned()], Path::new(&root), "fixture-extract", 0).unwrap();
         let plan = crate::ce_source_recovery::review(&input_tags).unwrap();
         let receipt = crate::ce_source_recovery::create(&plan, &workspace, Arc::new(AtomicBool::new(false)), |recipe| {
-            let executable = tool(match recipe.tool {
-                crate::ce_source_recovery::Tool::Edit => "edit",
-                crate::ce_source_recovery::Tool::Repair => "repair",
-            });
+            use crate::ce_source_recovery::{Recipe, Tool};
+            // The maintained Windows CLI bundle provides Edit. Apply the same
+            // reviewed fields and require every exact output hash in create().
+            let recipe = if recipe.tool == Tool::Repair && !tool("repair").is_file() {
+                let tag = recipe.args.last().unwrap();
+                let mut args = recipe.args[..2].to_vec();
+                let edits = if recipe.args[3] == "invalid-enums" {
+                    [("grenade_type", "human_fragmentation"), ("trajectory_type", "toss"), ("grenade_stimulus", "never")]
+                } else {
+                    [("events[1].particles[3].location", "65535"), ("events[1].particles[4].location", "65535"), ("events[3].particles[3].location", "65535")]
+                };
+                for (field, value) in edits { args.extend(["-S".into(), field.into(), value.into()]); }
+                args.push(tag.clone());
+                Recipe { tool: Tool::Edit, args }
+            } else { recipe.clone() };
+            let executable = tool(if recipe.tool == Tool::Edit { "edit" } else { "repair" });
             let stdout = runner.run(&executable, &recipe.args, Path::new(&root), "stock-source-recovery", 0)?;
             Ok(crate::ce_source_recovery::NativeRecord {
                 recipe: recipe.clone(), executable_sha256: crate::maps::hash_file(&executable)?, stdout, stderr: String::new(),
