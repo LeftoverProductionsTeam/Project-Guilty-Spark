@@ -16,7 +16,8 @@ import {sameCinematicData} from '../src/haloScript.ts';
 const [appArg,outputArg,kitArg,archiveArg,invaderArg]=process.argv.slice(2);
 if(!invaderArg)throw Error('test-firefight-native <source-matched app> <fresh output> <owned H1A kit> <owned SDK archive> <Invader>');
 const app=path.resolve(appArg),output=path.resolve(outputArg),kit=path.resolve(kitArg),archive=path.resolve(archiveArg),invader=path.resolve(invaderArg);
-const creatorModeReview=process.env.SPARK_NATIVE_MODE_CREATOR==='1';
+const zombieModeReview=process.env.SPARK_NATIVE_ZOMBIE_AUTHORING==='1';
+const creatorModeReview=zombieModeReview||process.env.SPARK_NATIVE_MODE_CREATOR==='1';
 const nativeRoundHud=creatorModeReview||process.env.SPARK_NATIVE_FIREFIGHT_HUD==='1';
 const nativeRoundFacing=process.env.SPARK_NATIVE_FIREFIGHT_FACING==='1'?-135:null;
 const ceMissionReview=process.env.SPARK_NATIVE_CE_MISSION_REVIEW==='1';
@@ -679,12 +680,21 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     }
     await page.screenshot({path:path.join(output,'workshop-save.png')});await close();return;
    }
-   p.title=creatorModeReview?'Relay Sweep':'Native solo Firefight acceptance';p.quickForge.name=p.title;p.quickForge.gameMode=creatorModeReview?'slayer':'firefight';
+   p.title=zombieModeReview?'Survival Supply Gate':creatorModeReview?'Relay Sweep':'Native solo Firefight acceptance';p.quickForge.name=p.title;p.quickForge.gameMode=creatorModeReview?'slayer':'firefight';
    p.quickForge.materials[0].shaderPath='levels/test/tutorial/shaders/example_tutorial_metal_floor';p.quickForge.skyPath='levels/test/bloodgulch/bloodgulch';
    p.quickForge.spawns=p.quickForge.spawns.slice(0,1);p.quickForge.spawns[0].position=[-5,-4,0.1];p.quickForge.placements=[];p.quickForge.objectives=[];
    p.firefight={schemaVersion:1,title:'Native solo round',sourceSha256:null,seed:1,playerCount:2,teamLives:5,allowRevives:false,rounds:1,endless:false,preparationMs:1000,countdownMs:1000,intermissionMs:1000,spawnIntervalMs:500,spawnTimeoutMs:5000,stuckTimeoutMs:60000,maxSpawnAttempts:3,maxAlive:4,maxTotalPerWave:4,difficultyStepPercent:25,extraPlayerCountPercent:50,startingEquipment:[],replenishAmmoEachWave:false,supplyDropTags:[],
     enemies:[{id:'grunt',name:'Grunt',actorVariantPath:'characters/grunt/grunt minor plasma pistol',points:100}],spawnZones:[{id:'enemy-zone',position:[4,3,0.1],radius:2,enabled:true}],
     waves:[{id:'first',name:'First wave',boss:false,scoreMultiplierMilli:1000,groups:[{enemyId:'grunt',count:1}]},{id:'second',name:'Second wave',boss:false,scoreMultiplierMilli:1000,groups:[{enemyId:'grunt',count:2}]}]};
+   if(zombieModeReview){
+    const fixture=JSON.parse(await fs.readFile(new URL('../docs/fixtures/source-only-native-door.json',import.meta.url),'utf8')).quickForge;
+    const [door]=fixture.placements;
+    const {tagId,sourceProjectId,sourceSha256,...placement}=door;
+    p.quickForge.placements=[
+      {...placement,name:'Supply barricade',position:[-3,-4,0.1],rotation:[0,0,0]},
+      {...placement,id:crypto.randomUUID(),name:'Supply shotgun',tagClass:'weap',tagPath:'weapons/shotgun/shotgun',position:[-3.9,-4,0.2],rotation:[0,0,0]},
+    ];
+   }
    const seed=path.join(output,'authored-round.gsproject');await fs.writeFile(seed,JSON.stringify(p),{flag:'wx'});
    await page.getByRole('button',{name:'Close map '+created.project.title,exact:true}).click();
    const [imported]=await call('import_paths',{paths:[seed]});const id=imported.project.id,title=imported.project.title;
@@ -692,7 +702,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    if(creatorModeReview){
     await page.getByRole('tab',{name:'Game modes',exact:true}).click();
     const panel=page.getByRole('region',{name:'Game mode authoring',exact:true});
-    await panel.getByLabel('Map mode',{exact:true}).selectOption('firefight');
+    await panel.getByLabel('Map mode',{exact:true}).selectOption(zombieModeReview?'zombie':'firefight');
     const titleField=panel.getByRole('textbox',{name:'Rules title',exact:true});
     await titleField.fill('Relay Sweep'); await titleField.press('Tab');
     await panel.getByRole('textbox',{name:'Wave 1 name',exact:true}).fill('First contact');
@@ -700,6 +710,17 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     await multiplier.fill('150');await multiplier.press('Tab');
     await expect.poll(async()=>(await state(id)).project.firefight.waves[1].scoreMultiplierMilli).toBe(1500);
     p.firefight.title='Relay Sweep';p.firefight.waves[0].name='First contact';p.firefight.waves[1].scoreMultiplierMilli=1500;
+    if(zombieModeReview){
+     await panel.getByRole('tab',{name:'Logic / Events',exact:true}).click();
+     await panel.getByRole('button',{name:'Add sequence',exact:true}).click();
+     const sequence=panel.getByRole('region',{name:'Logic connection New sequence',exact:true});
+     await sequence.getByLabel('Logic event',{exact:true}).selectOption('waveCleared');
+     await sequence.getByLabel('Sequence step 1',{exact:true}).selectOption('devicePosition:1');
+     await sequence.getByRole('button',{name:'Add step',exact:true}).click();
+     await sequence.getByLabel('Sequence step 2',{exact:true}).selectOption('releaseSupplies');
+     await expect(sequence.getByLabel('Supply pickup',{exact:true})).toHaveValue(p.quickForge.placements[1].id);
+     await panel.getByRole('tab',{name:'Rules',exact:true}).click();
+    }
     await panel.getByRole('button',{name:'Save mode',exact:true}).click();
    }
    const prepare=()=>page.getByRole('button',{name:'Prepare native solo round',exact:true});
@@ -740,6 +761,12 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    await chooseTool(page,'Map library');await open(title);
    await expect.poll(source).toBe(expected);const rules=(await state(id)).project.firefight;expect(rules.playerCount).toBe(1);expect(rules.teamLives).toBe(1);expect(rules.waves).toEqual(p.firefight.waves);expect(rules.spawnZones).toEqual(nativeRoundFacing===null?p.firefight.spawnZones:[{...p.firefight.spawnZones[0],facingDegrees:nativeRoundFacing}]);
    if(nativeRoundHud)expect(rules.nativeHudMessages).toBe(true);
+   if(zombieModeReview){
+    const [connection]=(await state(id)).project.quickForge.logic.rules;
+    expect(connection.event).toEqual({kind:'waveCleared',wave:1});
+    expect(connection.actions).toEqual([{kind:'devicePosition',targetId:p.quickForge.placements[0].id,value:1},{kind:'releaseSupplies',targetId:p.quickForge.placements[1].id}]);
+    report.survivalConnection={saveReopen:true,connection};
+   }
    report.savedRestart=true;report.savedProjectReopenedThroughLibrary=true;
    if(creatorModeReview){
     await chooseTool(page,'Creator Studio');
@@ -763,7 +790,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    let modeFiles;
    if(creatorModeReview){
     const exported=await call('storage_export_map',{projectId:id,buildId:compiled.build.id,runtimeId:'mccSteam'});
-    expect(exported.gameplayMode).toBe('firefight');expect(await hash(exported.output)).toBe(compiled.build.sha256);
+    expect(exported.gameplayMode).toBe(zombieModeReview?'zombieSurvival':'firefight');expect(await hash(exported.output)).toBe(compiled.build.sha256);
     const mode=JSON.parse(await fs.readFile(exported.modeMetadata,'utf8'));
     expect(mode.cacheSha256).toBe(compiled.build.sha256);
     expect(mode.runtimeSettings['network.firefight_encounter']).toBe(false);
@@ -788,6 +815,18 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    }
    // Report the standard singleplayer loadout independently of successful
    // encounter compilation. An empty profile is not a playable round.
+   if(zombieModeReview){
+    const [rule]=report.survivalConnection.connection.actions;
+    expect(rule.kind).toBe('devicePosition');
+    const name=(await field('object_names[*].name')).split(/\r?\n/);
+    expect(name).toHaveLength(2);
+    expect(name[1]).toMatch(/^gs_supply_/);
+    expect(await field('weapons[0].name')).toBe('1');
+    expect(await field('weapons[0].not_placed.automatically')).toBe('1');
+    expect(await field('machines[0].machine_flags.does_not_operate_automatically')).toBe('1');
+    expect(text).toMatch(/gs_evt_/);
+    Object.assign(report.survivalConnection,{nativeReadback:true,supplyName:name[1]});
+   }
    const profileCount=Number(await field('player_starting_profile','-C'));
    expect(Number.isSafeInteger(profileCount)&&profileCount>=0&&profileCount<=256).toBe(true);
    const playerProfiles=[];

@@ -1,12 +1,13 @@
 # Active engineering checkpoint
 
-Task: Master Prompt 10 Black Echo campaign authoring.
-Status: automated acceptance incomplete
-Starting revision: c67717af, canonical master.
-Latest verified revision: Spark 2c1d9de3 / f5715d42 (Creator Studio).
-Zombie Survival: 05a4268a logged 102 failed carrier exits. Forerunner deaca69b loaded earlier plow 901cacc5 through Host Zombie Apocalypse. Spark normal Build proved project a3a62b39 / paint bbd1dfd9 / MCC13 61f8d17b, native CRC, dependencies and road-plow collision. Exact 61f8d17b appeared in Forerunner’s Zombies chooser. Windows blocked Host before map load. Latest guides users to Play Solo and keeps Stop available after edits.
-Next action: Resolve Black Echo escort checkpoint restore and complete a dialogue, vehicle insertion and branching campaign playthrough. Private CE609 dc822e94 loaded caaecf33 after the opening take in Forerunner eb0f19f8. Hold Latest until verified.
-Relay Sweep passed Windows Save/reopen, independent MCC13 export readback and both terminal outcomes in solo Forerunner. The solo script keeps its usual pause-menu replay. Authored LAN match completion remains open. Compact MegaWorld and transport continuity are recorded below and in their existing evidence.
+Task: Zombie Apocalypse and Survival authoring.
+Status: implementation incomplete
+Starting revision: ae33216a, canonical master.
+Latest verified revision: Spark 2c1d9de3 / f5715d42.
+Next action: Extend the preserved multiplayer map through its original carrier and item-collection path. Exact 12649191 has 7 vehicles, 90 netgame equipment rows, zero native encounters and zero scripts. Keep the original bytes and Latest.
+Verified slice: Windows Save/reopen and native MCC13 869474ed / fc8a766a passed; Invader read back the barricade and dormant shotgun binding. Forerunner sampled zero shotguns during the ordinary timeout and one shotgun plus wave-two reinforcements after a controlled clear. Ordinary combat completion and original infection behavior remain open.
+Prior campaign: Visual authoring, Save/reopen, CE609 export 1f86b876 and Forerunner camera/sequel passed. Escort checkpoint restore and the contiguous Black Echo campaign remain open.
+Prior Zombie status: 05a4268a logged 102 failed carrier exits. See the Master Feature Ledger and checkpoint history for the plow acceptance.
 
 ## Compact desktop layout
 

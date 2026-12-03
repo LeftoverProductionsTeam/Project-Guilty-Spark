@@ -741,3 +741,35 @@ fn visual_campaign_sequence_emits_ordered_native_actions_and_one_objective() {
     doc.campaign_encounters[0].start_active = true;
     assert!(l::generate(&doc).unwrap_err().to_string().contains("Start active"));
 }
+
+#[test]
+fn survival_wave_releases_one_dormant_pickup_and_rejects_duplicate_ownership() {
+    let mut doc = level();
+    doc.game_mode = "zombie".into();
+    let mut pickup = doc.placements[0].clone();
+    pickup.id = "ammo".into();
+    pickup.name = "Shotgun reward".into();
+    pickup.tag_class = "weap".into();
+    pickup.tag_path = "weapons/shotgun/shotgun".into();
+    doc.placements.push(pickup);
+    let rule = &mut doc.logic.as_mut().unwrap().rules[0];
+    rule.event = l::Event::WaveCleared { wave: 2 };
+    rule.actions.push(l::Action::ReleaseSupplies { target_id: "ammo".into() });
+
+    let source = l::generate(&doc).unwrap().unwrap().content;
+    let name = l::native_name("supply", "ammo");
+    assert!(source.contains("(sleep_until (and (= gs_ff_round 1) (= gs_ff_wave 2) (= gs_ff_state 3)) 1)"));
+    assert!(source.contains(&format!("(object_create {name})")));
+    let writes = l::scenario_commands(&doc, "levels/test/survival").unwrap();
+    let pickup_write = writes.iter().find(|row| row.args.contains(&name)).unwrap();
+    assert!(pickup_write.args.windows(2).any(|args| args == ["weapons[0].name", "1"]));
+    assert!(pickup_write.args.windows(2).any(|args| args == ["weapons[0].not_placed.automatically", "1"]));
+
+    let rule = &mut doc.logic.as_mut().unwrap().rules[0];
+    rule.actions.push(l::Action::ReleaseSupplies { target_id: "ammo".into() });
+    assert!(l::validate(&doc).unwrap_err().to_string().contains("one release action"));
+    let rule = &mut doc.logic.as_mut().unwrap().rules[0];
+    rule.actions.pop();
+    rule.once = false;
+    assert!(l::validate(&doc).unwrap_err().to_string().contains("Once enabled"));
+}
