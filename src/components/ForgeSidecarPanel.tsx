@@ -7,6 +7,7 @@ import type { MapInspection, Project, SceneObject, Vec3 } from '../types';
 import { useMapState } from '../mapSession';
 import { isEditingText } from '../editorFlight';
 import { readHistoryLimit } from '../historyPreferences';
+import { validateSceneTransform } from '../sourcePreflight';
 import { useWorkspaceActivity } from './WorkspaceActivity';
 import { verifyForerunnerCampaignScenery, verifyForerunnerHostPhysics, verifyForerunnerLivePlacement, verifyForerunnerLocalForge } from '../runtimeWorkbench';
 import ForerunnerGuestForge from './ForerunnerGuestForge';
@@ -25,7 +26,7 @@ type CampaignHistory = { past: CampaignMove[]; future: CampaignMove[] };
 export default function ForgeSidecarPanel({ project, map, edit, selected, onSelect, openRequest, onCampaignPreview }: {
   project: Project;
   map: MapInspection;
-  edit: (next: Project, description: string) => void;
+  edit: (next: Project, description: string) => boolean | void;
   selected?: SceneObject;
   onSelect: (id: string | null) => void;
   openRequest: number;
@@ -255,6 +256,24 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
     return () => document.removeEventListener('keydown',key,true);
   }, [workspaceActive, campaign, live?.id, selected?.id, observed, campaignHistory, map, project.id]);
 
+  const campaignSource = campaign && campaignName && selected?.id === live.id
+    ? project.scene.find(object=>object.id===live.id) : undefined;
+  const canKeepCampaignPosition = campaignSource && nativeCopy && !isPose(campaignSource.position,nativeCopy.position);
+
+  function keepCampaignPosition() {
+    if (!campaignSource || !nativeCopy || !canKeepCampaignPosition || pending.current) return;
+    const placement = {...campaignSource,position:nativeCopy.position};
+    try {
+      validateSceneTransform(placement);
+      if (edit({...project,scene:project.scene.map(item=>item.id===placement.id ? placement : item)},
+        'Keep campaign position for '+placement.name) !== false) {
+        setLiveStatus('Position copied to the project. Use Save to keep it. Rebuild to use it in a new game.');
+      }
+    } catch (reason) {
+      setLiveStatus(String(reason));
+    }
+  }
+
   async function startCampaign() {
     if (!selected || !campaignName) return;
     setLiveBusy(true);
@@ -348,7 +367,11 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
         <button type="button" disabled={!!pending.current||!undo} aria-keyshortcuts="Control+Z Meta+Z" onClick={()=>campaignHistoryAction('undo')}>Undo campaign move</button>
         <button type="button" disabled={!!pending.current||!redo} aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z" onClick={()=>campaignHistoryAction('redo')}>Redo campaign move</button>
         {nativeCopy && <small>Game position {nativeCopy.position.map(value=>value.toFixed(3)).join(', ')}</small>}
-        {nativeCopy && campaignDraft && selected?.id === live.id && <>
+        {nativeCopy && campaignDraft && campaignSource && <>
+          <small>Project position {campaignSource.position.map(value=>value.toFixed(3)).join(', ')}</small>
+          <button type="button" disabled={!!pending.current||!canKeepCampaignPosition} onClick={keepCampaignPosition}>
+            Keep game position in project
+          </button>
           <div className="vector-fields">{(['X','Y','Z'] as const).map((axis,index)=>
             <NumberField key={axis} label={'Campaign position '+axis} value={campaignDraft[index]}
               onCommit={value=>setCampaignDraft(previous=>previous ? previous.map((coordinate,i)=>i===index?value:coordinate) as Vec3 : null)}/>

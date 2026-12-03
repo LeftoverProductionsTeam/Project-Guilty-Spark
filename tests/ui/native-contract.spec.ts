@@ -7526,6 +7526,8 @@ test('campaign Live Link binds one authored scenery and waits for host readback'
   const panel=page.getByRole('region',{name:'Campaign Live Link',exact:true});
   await panel.getByRole('button',{name:'Start private campaign Live Link',exact:true}).click();
   await expect(panel).toContainText('Game position 4.000, 2.000, 3.000');
+  const keep=panel.getByRole('button',{name:'Keep game position in project',exact:true});
+  await expect(keep).toBeDisabled();
   expect(await page.evaluate(()=>(window as any).__sparkMock.campaignLaunch))
     .toEqual({projectId:'a',registrationId:'campaign-forerunner',campaignObjectId:'Scenery-538',layout:[]});
   const x=panel.getByRole('spinbutton',{name:'Campaign position X',exact:true});
@@ -7538,8 +7540,23 @@ test('campaign Live Link binds one authored scenery and waits for host readback'
   await expect(panel).toContainText('Game position 6.000, 2.000, 3.000');
   expect(await page.evaluate(()=>(window as any).__sparkMock.campaignWrites)).toEqual([6,4,6]);
   expect(await page.evaluate(()=>(window as any).__sparkMock.projects.a.project.scene[0].position)).toEqual([4,2,3]);
+  await expect(panel).toContainText('Project position 4.000, 2.000, 3.000');
+  await keep.click();
+  await expect(panel).toContainText('Project position 6.000, 2.000, 3.000');
+  await expect(keep).toBeDisabled();
+  expect(await page.evaluate(()=>(window as any).__sparkMock.saved)).toBeNull();
   await panel.getByRole('button',{name:'Stop Live Link',exact:true}).click();
   await expect(panel.getByRole('button',{name:'Start private campaign Live Link',exact:true})).toBeEnabled();
+  const savedPosition=()=>page.evaluate(()=>(window as any).__sparkMock.saved?.scene[0].position);
+  await page.keyboard.press('Control+s');
+  await expect.poll(savedPosition).toEqual([6,2,3]);
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+s');
+  await expect.poll(savedPosition).toEqual([4,2,3]);
+  await page.keyboard.press('Control+y');
+  await page.keyboard.press('Control+s');
+  await expect.poll(savedPosition).toEqual([6,2,3]);
+  expect(await page.evaluate(()=>(window as any).__sparkMock.campaignWrites)).toEqual([6,4,6]);
 });
 
 test('Chupathingy Forge places and reopens a base-map control', async ({page}) => {
