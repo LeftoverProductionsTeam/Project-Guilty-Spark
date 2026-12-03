@@ -8704,6 +8704,13 @@ test('Machinima records the selected take once from its first key',async({page})
   await openDrawer(page,'Lens & composition');
   const loop=page.getByRole('checkbox',{name:'Loop playback',exact:true});
   await revealPagedControl(loop);await loop.check();
+  const audio=page.getByRole('checkbox',{name:'Include map audio',exact:true});
+  await expect(audio).not.toBeChecked();
+  await audio.check();
+  await (await pagedControl(page,'button','Record camera take')).click();
+  await expect(page.locator('.director-status')).toContainText('Add an Ambient or Map start sound');
+  expect(await page.evaluate(()=>(window as any).__takeDownload)).toBeNull();
+  await audio.uncheck();
   await (await pagedControl(page,'button','Record camera take')).click();
   await expect(page.getByRole('button',{name:'Stop & save video',exact:true})).toBeVisible();
   await expect(page.locator('.director-status')).toHaveText('Silent viewport clip exported.');

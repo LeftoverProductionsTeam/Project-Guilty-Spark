@@ -1,3 +1,4 @@
+import type { DirectorAudio } from './directorAudio';
 import { aspectRatio } from './machinima';
 import type { MachinimaSettings } from './machinima';
 export const VIEWPORT_RECORDING_LIMIT_MS = 120_000;
@@ -73,31 +74,34 @@ export async function captureFrame(source: HTMLCanvasElement, aspect: MachinimaS
   downloadMedia('spark-frame-' + Date.now() + '.png', blob);
   return { width: canvas.width, height: canvas.height };
 }
-/** Records only this owned editor canvas; no desktop, microphone or game capture. */
+/** Records the owned editor canvas and, when requested, its prepared project sound mix. */
 export function recordViewport(
   source: HTMLCanvasElement,
   settings: MachinimaSettings,
   onState: (active: boolean, detail: string) => void,
-  dialogue?: () => string | undefined,
+  options: { dialogue?: () => string | undefined; audio?: DirectorAudio } = {},
 ): () => void {
-  const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(
+  const { audio, dialogue } = options;
+  const codecs = audio ? ['vp9,opus', 'vp8,opus'] : ['vp9', 'vp8'];
+  const mime = [...codecs.map(codec => 'video/webm;codecs=' + codec), 'video/webm'].find(
     (value) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(value),
   );
   if (!mime)
     throw new Error('WebM recording is unavailable in this browser. PNG frame capture is still available.');
   const { canvas, draw } = frameCanvas(source, settings.aspect, dialogue),
-    stream = canvas.captureStream(settings.fps),
+    video = canvas.captureStream(settings.fps),
     chunks: Blob[] = [];
   let recorder: MediaRecorder;
   try {
+    const stream = audio ? new MediaStream([...video.getVideoTracks(), ...audio.stream.getAudioTracks()]) : video;
     recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8_000_000 });
   } catch (error) {
-    stream.getTracks().forEach((t) => t.stop());
+    video.getTracks().forEach((t) => t.stop());
     throw error;
   }
   let raf = 0,
     total = 0,
-    failed = false,
+    failure = '',
     done = false;
   const started = performance.now();
   const beforeUnload = (e: BeforeUnloadEvent) => {
@@ -109,7 +113,8 @@ export function recordViewport(
   };
   const cleanup = () => {
     cancelAnimationFrame(raf);
-    stream.getTracks().forEach((t) => t.stop());
+    video.getTracks().forEach((t) => t.stop());
+    audio?.dispose();
     window.removeEventListener('beforeunload', beforeUnload);
   };
   recorder.ondataavailable = (e) => {
@@ -117,7 +122,7 @@ export function recordViewport(
       chunks.push(e.data);
       total += e.data.size;
       if (total > 128 * 1024 * 1024) {
-        failed = true;
+        failure = 'Recording exceeded its size limit.';
         stop();
       }
     }
@@ -125,7 +130,6 @@ export function recordViewport(
   recorder.onerror = () => {
     if (done) return;
     done = true;
-    failed = true;
     stop();
     cleanup();
     onState(false, 'Recording failed; use PNG capture or try another browser.');
@@ -134,17 +138,17 @@ export function recordViewport(
     if (done) return;
     done = true;
     cleanup();
-    if (!failed && chunks.length) {
-      downloadMedia('spark-viewport-' + Date.now() + '.webm', new Blob(chunks, { type: mime }));
-      onState(false, 'Silent viewport clip exported.');
-    } else onState(false, 'Recording exceeded its limit or returned no frames.');
+    if (!failure && chunks.length) {
+      downloadMedia('spark-viewport-' + Date.now() + '.webm', new Blob(chunks, { type: recorder.mimeType || mime }));
+      onState(false, audio ? 'Camera take with map audio exported.' : 'Silent viewport clip exported.');
+    } else onState(false, failure || 'Recording returned no frames.');
   };
   const loop = () => {
     if (recorder.state !== 'recording') return;
     try {
       draw();
     } catch {
-      failed = true;
+      failure = 'The viewport frame could not be captured.';
       stop();
       return;
     }
@@ -160,8 +164,13 @@ export function recordViewport(
     raf = requestAnimationFrame(loop);
     onState(
       true,
-      `Recording ${canvas.width} × ${canvas.height} at ${settings.fps} fps · silent · 120 s maximum`,
+      `Recording ${canvas.width} × ${canvas.height} at ${settings.fps} fps · ${audio ? 'map audio' : 'silent'} · 120 s maximum`,
     );
+    void audio?.start().catch(error => {
+      if (done) return;
+      failure = 'Map audio could not start. ' + String(error);
+      stop();
+    });
   } catch (error) {
     cleanup();
     throw error;

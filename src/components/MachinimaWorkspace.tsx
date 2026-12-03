@@ -47,6 +47,8 @@ import {
   takeDuration,
 } from '../machinima';
 import type { MachinimaSettings } from '../machinima';
+import { prepareDirectorAudio } from '../directorAudio';
+import type { DirectorAudio } from '../directorAudio';
 import { captureFrame, recordViewport, VIEWPORT_RECORDING_LIMIT_MS } from '../machinimaCapture';
 import {HREC_INPUT_LIMIT,hrecCameraShots,readHrecTake,trimHrecCameraTrack,type HrecTakeSource} from '../hrecTake';
 import { downloadLocalText } from '../exportHelpers';
@@ -206,7 +208,10 @@ export default function MachinimaWorkspace({
   const [actorReady, setActorReady] = useState(false);
   const [selectedCueTime, setSelectedCueTime] = useState<number | null>(null);
   const rehearsalActor = useRef<RehearsalActorControl | null>(null);
-  const [takeCapture, setTakeCapture] = useState<{ shots: CameraShot[]; settings: MachinimaSettings; cues: ActorPoseCue[]; animationCues: ActorAnimationCue[]; dialogue: DialogueCue[]; rangeStart: number } | null>(null);
+  const [includeMapAudio, setIncludeMapAudio] = useState(false);
+  const [preparingTake, setPreparingTake] = useState(false);
+  const takePreparation = useRef<AbortController | null>(null);
+  const [takeCapture, setTakeCapture] = useState<{ shots: CameraShot[]; settings: MachinimaSettings; cues: ActorPoseCue[]; animationCues: ActorAnimationCue[]; dialogue: DialogueCue[]; rangeStart: number; audio?: DirectorAudio } | null>(null);
   const waitingForTakeFrame = useRef(false);
   const bridge = useRef<DirectorBridge>({ pose: null, canvas: null }),
     stopRecording = useRef<(() => void) | null>(null),
@@ -300,11 +305,12 @@ export default function MachinimaWorkspace({
   const rememberedTime=useRef(time);rememberedTime.current=time;useEffect(()=>()=>writeMapSession(project.id,'director.time',rememberedTime.current),[project.id]);
   useEffect(() => {
     mounted.current = true;
-    return()=>{mounted.current=false;waitingForTakeFrame.current=false;stopRecording.current?.();};
+    return()=>{mounted.current=false;waitingForTakeFrame.current=false;cancelTakePreparation();stopRecording.current?.();};
   },[]);
   useEffect(() => {
     if (!active) {
       waitingForTakeFrame.current = false;
+      cancelTakePreparation();
       setTakeCapture(null);
       return;
     }
@@ -488,26 +494,57 @@ export default function MachinimaWorkspace({
   }
   const takeTooLong = duration / settings.speed > VIEWPORT_RECORDING_LIMIT_MS;
   function startViewportRecording(canvas: HTMLCanvasElement, captureSettings: MachinimaSettings, playTake: boolean) {
+    const take = playTake ? takeCapture : null;
     stopRecording.current = recordViewport(canvas, captureSettings, (active, detail) => {
       if (!mounted.current) return;
       setRecording(active);
-      setMessage(active && playTake ? 'Recording camera take · silent WebM' : detail);
+      setMessage(active && playTake ? (take?.audio ? 'Recording camera take · map audio' : 'Recording camera take · silent WebM') : detail);
       if (!active) {
         stopRecording.current = null;
         if (playTake) {
+          cancelTakePreparation();
           setTakeCapture(null);
           setTransport(old => old.playing ? { ...old, time: rememberedTime.current, playing: false } : old);
         }
       }
-    }, playTake && takeCapture?.dialogue.length
-      ? () => dialogueAt(takeCapture.dialogue, sceneFrameTime.current ?? takeCapture.rangeStart)?.text
-      : undefined);
+    }, {
+      audio: take?.audio,
+      dialogue: take?.dialogue.length
+        ? () => dialogueAt(take.dialogue, sceneFrameTime.current ?? take.rangeStart)?.text
+        : undefined,
+    });
   }
 
-  function recordCameraTake() {
-    if (!captureReady || !playShots.length || takeTooLong || recording || takeCapture || animationUnavailable) return;
+  function cancelTakePreparation() {
+    takePreparation.current?.abort();
+    takePreparation.current = null;
+  }
+
+  async function recordCameraTake() {
+    if (!captureReady || !playShots.length || takeTooLong || recording || takeCapture || takePreparation.current || animationUnavailable) return;
+    const snapshot = { shots: playShots, settings: { ...settings, loopPlayback: false }, cues: actorCues, animationCues, dialogue, rangeStart };
+    let audio: DirectorAudio | undefined;
+    if (includeMapAudio) {
+      const controller = new AbortController();
+      takePreparation.current = controller;
+      setPreparingTake(true);
+      setMessage('Checking map sounds…');
+      try {
+        if (!project.audioPreview) throw Error('Add an Ambient or Map start sound in Level editor → Map sounds first.');
+        audio = await prepareDirectorAudio(project.id, project.id, inspection?.sha256 ?? project.source?.sha256 ?? '', project.audioPreview, controller.signal);
+        if (controller.signal.aborted) return;
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          cancelTakePreparation();
+          setMessage(String(error));
+        }
+        return;
+      } finally {
+        if (mounted.current && (!takePreparation.current || takePreparation.current === controller)) setPreparingTake(false);
+      }
+    }
     waitingForTakeFrame.current = true;
-    setTakeCapture({ shots: playShots, settings: { ...settings, loopPlayback: false }, cues: actorCues, animationCues, dialogue, rangeStart });
+    setTakeCapture({ ...snapshot, audio });
     setTime(0);
     setTransport(old => ({ ...old, time: 0, playing: false, preview: true, seek: old.seek + 1 }));
   }
@@ -517,10 +554,12 @@ export default function MachinimaWorkspace({
     waitingForTakeFrame.current = false;
     try {
       startViewportRecording(canvas, takeCapture.settings, true);
+      takePreparation.current = null;
       setTransport(old => ({ ...old, time: 0, playing: true, preview: true, seek: old.seek + 1 }));
     } catch (problem) {
+      cancelTakePreparation();
       setTakeCapture(null);
-      notify(String(problem));
+      setMessage(String(problem));
     }
   }
 
@@ -1187,15 +1226,20 @@ export default function MachinimaWorkspace({
           >
             <Camera size={15} /> Capture PNG frame
           </button>
+          <label title="Includes enabled Ambient and Map start sounds from this project’s Map sounds mix.">
+            <input type="checkbox" checked={includeMapAudio} disabled={preparingTake || recording || !!takeCapture}
+              onChange={event => setIncludeMapAudio(event.target.checked)}/> Include map audio
+          </label>
+          {preparingTake && <button onClick={() => { cancelTakePreparation(); setPreparingTake(false); setMessage('Recording cancelled.'); }}>Cancel preparation</button>}
           <button
-            disabled={!captureReady || !playShots.length || takeTooLong || recording || !!takeCapture || animationUnavailable}
+            disabled={!captureReady || !playShots.length || takeTooLong || preparingTake || recording || !!takeCapture || animationUnavailable}
             title={takeTooLong ? 'The take exceeds 120 seconds at the selected playback speed.' : 'Record the selected camera take from the start.'}
             onClick={recordCameraTake}
           >
             <Video size={15} /> Record camera take
           </button>
           <button
-            disabled={!captureReady || (!!takeCapture && !recording)}
+            disabled={!captureReady || preparingTake || (!!takeCapture && !recording)}
             onClick={() => {
               if (recording) {
                 stopRecording.current?.();

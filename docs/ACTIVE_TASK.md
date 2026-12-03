@@ -75,7 +75,7 @@ Prompt 08 now exposes selected-object lighting in Level Editor → Inspector →
 
 Prompt 09 regional receipt regression restored. The fixture now selects distinct compiled starts covering both factions, verifies both receipt versions and default quantities after Save/reopen, and confirms a changed placement cannot replace the valid receipt. Three Atlas layout checks and the native receipt test passed against exact released MCC13 fcfe9d44 plus owned CE Timberland and Sidewinder. The test leaves the released map byte-identical. Full 19-region vehicle traversal and live campaign/co-op runtime acceptance remain open.
 
-Prompt 13 captions passed Windows Save, reopen and WebM decode. See MASTER_FEATURE_LEDGER.md.
+Prompt 13 captions and camera-take map audio passed Windows export. See MASTER_FEATURE_LEDGER.md.
 
 ## Acceptance
 
