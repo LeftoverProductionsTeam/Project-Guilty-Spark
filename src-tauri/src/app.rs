@@ -2180,6 +2180,11 @@ fn begin_build(app: tauri::AppHandle, id: String) -> Reply<String> {
                     }
                 }
                 let recorded=lock(&state.library).and_then(|library|library.record_build(&id,&record).map_err(error));
+                if recorded.is_ok() {
+                    if let Err(problem) = baboon_native::record_ce_project_field_build(&state, &project, &record) {
+                        eprintln!("Native output verified, but external review status could not be updated: {problem}");
+                    }
+                }
                 if let Err(problem)=recorded {event(&app,JobEvent{job_id:job_id.clone(),project_id:id.clone(),phase:"failed".into(),severity:"error".into(),message:format!("Native output retained, but build history could not be recorded: {problem}"),progress:100,timestamp:chrono::Utc::now().to_rfc3339()});}
             }
             Err(e) => event(

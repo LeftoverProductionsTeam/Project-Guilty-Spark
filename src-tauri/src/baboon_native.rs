@@ -38,6 +38,8 @@ struct ProjectFieldAdmission {
     candidate_sha256: String,
     tag_id: u32,
     fields: Vec<ProjectFieldValue>,
+    #[serde(default)]
+    built: bool,
 }
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -183,7 +185,7 @@ pub(super) fn guard_regeneration(state: &AppState, project: &Project) -> Reply<(
         let external = root(state, &session.id)?.join("HCEEK/tags");
         let current = transaction::inventory(&external).map_err(error)?;
         if current != session.baseline && !matches_reviewed_project_fields(project, &session, &current) {
-            return Err("Baboon has saved native changes that are not reconciled. Review or restore that handoff before regenerating this map. Existing source and compiled maps remain available.".into());
+            return Err("An external tag editor has saved native changes that are not reconciled. Review or restore that handoff before regenerating this map. Existing source and compiled maps remain available.".into());
         }
     }
     Ok(())
@@ -197,12 +199,38 @@ fn matches_reviewed_project_fields(project: &Project, session: &Session, current
         && session.baseline.iter().all(|(path, hash)|
             path == &session.selected_tag || current.get(path) == Some(hash))
         && !admission.fields.is_empty()
-        && admission.fields.iter().all(|field| {
+        && (admission.built || admission.fields.iter().all(|field| {
             let value = project.tag_edits.iter().find(|edit|
                 edit.tag_id == admission.tag_id && edit.field_key == field.key);
             value.map_or(Some(field.original), |edit| edit.value.as_f64())
                 .is_some_and(|value| value as f32 == field.after as f32)
-        })
+        }))
+}
+
+// A successful CE build has consumed the exact reviewed save. Keep the private
+// source for recovery without holding subsequent project edits or Undo open.
+pub(super) fn record_ce_project_field_build(state: &AppState, project: &Project, build: &BuildRecord) -> Reply<()> {
+    if build.status != "validated" || build.target != "gbx-custom"
+        || build.project_fingerprint != project.fingerprint().map_err(error)?
+    {
+        return Ok(());
+    }
+    let history: Vec<SessionSummary> = lock(&state.library)?.setting(&history_key(&project.id)).map_err(error)?;
+    for item in history {
+        let mut session = load(state, &item.id, &item.owner, &project.id)?;
+        if session.project_field_admission.as_ref().is_none_or(|admission| admission.built) {
+            continue;
+        }
+        let external = root(state, &session.id)?.join("HCEEK/tags");
+        let current = transaction::inventory(&external).map_err(error)?;
+        if matches_reviewed_project_fields(project, &session, &current) {
+            if let Some(admission) = &mut session.project_field_admission {
+                admission.built = true;
+            }
+            save(state, &session)?;
+        }
+    }
+    Ok(())
 }
 
 pub(super) fn working_source(
@@ -815,13 +843,13 @@ mod project_field_tests {
         let tag = "weapons/test.weapon".to_owned();
         let other = "weapons/other.weapon".to_owned();
         let baseline = transaction::Inventory::from([(tag.clone(), "starting".into()), (other.clone(), "unchanged".into())]);
-        let session = Session {
+        let mut session = Session {
             schema_version: 1, id: String::new(), owner: String::new(), project_id: String::new(),
             fingerprint: String::new(), parent_build_id: String::new(), selected_tag: tag.clone(),
             initial_baseline: baseline.clone(), baseline, revisions: vec![],
             executable_sha256: String::new(), definitions_sha256: String::new(), invader_executable: None,
             project_field_admission: Some(ProjectFieldAdmission {
-                candidate_sha256: "reviewed".into(), tag_id: 1,
+                candidate_sha256: "reviewed".into(), tag_id: 1, built: false,
                 fields: vec![ProjectFieldValue { key: "ready-time".into(), label: "Ready time".into(),
                     before: 0., after: 2., original: 0., unit: "seconds".into() }],
             }),
@@ -832,6 +860,12 @@ mod project_field_tests {
         assert!(!matches_reviewed_project_fields(&project, &session, &current));
         project.tag_edits.push(core::project::TagEdit { tag_id: 1, field_key: "ready-time".into(), value: 2.into() });
         assert!(matches_reviewed_project_fields(&project, &session, &current));
+        session.project_field_admission.as_mut().unwrap().built = true;
+        project.tag_edits.clear();
+        assert!(matches_reviewed_project_fields(&project, &session, &current));
+        let mut changed_again = current.clone();
+        changed_again.insert(session.selected_tag.clone(), "new save".into());
+        assert!(!matches_reviewed_project_fields(&project, &session, &changed_again));
         current.insert(other, "unreviewed".into());
         assert!(!matches_reviewed_project_fields(&project, &session, &current));
     }
@@ -922,7 +956,7 @@ pub(super) async fn baboon_review_project_fields(
             return Err("The working source or saved project changed during review. Review the latest save again.".into());
         }
         session.project_field_admission = (!fields.is_empty()).then(|| ProjectFieldAdmission {
-            candidate_sha256: accepted, tag_id, fields: fields.clone(),
+            candidate_sha256: accepted, tag_id, fields: fields.clone(), built: false,
         });
         save(&state, &session)?;
         Ok(ProjectFieldReview {
