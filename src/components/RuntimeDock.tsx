@@ -152,7 +152,7 @@ export default function RuntimeDock({
   const authoringPending=report?.workingSource?.authoringPending===true;
   const toolTags = useWorkingTagChanges(
     project?.id ?? null,
-    h1aSource && !authoringPending ? (report?.workingSource?.buildId ?? null) : null,
+    workingSourceAvailable && !authoringPending ? (report?.workingSource?.buildId ?? null) : null,
     report?.workingSource?.tagsDirectory ?? null,
   );
   const [handoffIntegrity, setHandoffIntegrity] = useState<{
@@ -1113,7 +1113,7 @@ export default function RuntimeDock({
             Campaign or Firefight authoring is saved but not compiled. The retained source belongs to the earlier build. For campaign objectives, use Creator Studio → Prepare recovered mission source, then review and compile below. For new encounters, use Build new Firefight groups & controller below to review and stage groups plus source together. For existing encounters, export the current bound controller in Firefight rules → Advanced script export, then attach it below. For an existing controller, edit/review its original module through Open script source folder and choose Compile scripts &amp; build. A tag-only build cannot apply these rules.
             <details><summary>Source and authored revisions</summary><p className="wrap-code">Compiled source: {report.workingSource.sourceProjectFingerprint}<br/>Saved authoring: {report.workingSource.projectFingerprint}</p></details>
           </Notice>}
-          {project && report?.workingSource && h1aSource && !authoringPending && <WorkingTagChanges {...toolTags} />}
+          {project && report?.workingSource && workingSourceAvailable && !authoringPending && <WorkingTagChanges {...toolTags} />}
           {showH1aTools && !authoringPending && <BaboonTools project={project} dirty={dirty} epoch={epoch} />}
           {workingSourceAvailable && project && report?.workingSource && !authoringPending && (
             <NativeTagOperations project={project} dirty={dirty} epoch={epoch} onLevelEditor={()=>onNavigate('quickforge')} />
