@@ -16,3 +16,18 @@ it('preserves capture greenscreen preferences and imports older takes without it
  const legacy=JSON.parse(encodeCameraTake([a],DEFAULT_MACHINIMA));delete legacy.settings.greenScreen;expect(()=>parseCameraTake(JSON.stringify(legacy))).not.toThrow();
  expect(validMachinimaSettings({...settings,greenScreen:'yes'})).toBe(false);
 });
+
+it('round trips shot notes on fresh keys and exports them separately from subtitles', () => {
+  const note = 'Hold for the "door" cue';
+  const notes = new Map([[a.id, note]]);
+  const json = encodeCameraTake([a, b], DEFAULT_MACHINIMA, notes);
+  const imported = parseCameraTake(json);
+  expect(imported.notes.get(imported.shots[0].id)).toBe(note);
+  expect(imported.notes.has(a.id)).toBe(false);
+  expect(imported.shots[0].subtitle).toBe('');
+  expect(shotListCsv([a, b], notes)).toContain('"Hold for the ""door"" cue"');
+  expect(shotListCsv([a], new Map([[a.id, '=1+1']]))).toContain(String.fromCharCode(34,39) + "=1+1" + String.fromCharCode(34));
+  const invalid = JSON.parse(json);
+  invalid.shots[0].note = 'é'.repeat(201);
+  expect(() => parseCameraTake(JSON.stringify(invalid))).toThrow(/Invalid shot/);
+});

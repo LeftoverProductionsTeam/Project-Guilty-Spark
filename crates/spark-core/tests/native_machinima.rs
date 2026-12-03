@@ -31,7 +31,11 @@ fn build_receipts_track_native_camera_and_recovery_inputs_but_preserve_old_metad
     let studio = p.studio.as_mut().unwrap();
     studio.shots[1].camera_position[0] = 9.;
     studio.camera_takes[0].name = "Renamed take".into();
+    studio.camera_notes.insert("one".into(), "Wait for the door cue".into());
     assert_eq!(p.fingerprint().unwrap(), named);
+    let reopened: Project = serde_json::from_slice(&serde_json::to_vec(&p).unwrap()).unwrap();
+    let notes = &reopened.studio.unwrap().camera_notes;
+    assert_eq!(notes.get("one").map(String::as_str), Some("Wait for the door cue"));
     p.studio.as_mut().unwrap().shots[0].camera_position[0] = 12.;
     assert_ne!(p.fingerprint().unwrap(), named);
 }

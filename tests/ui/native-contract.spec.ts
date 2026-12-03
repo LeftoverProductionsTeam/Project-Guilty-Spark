@@ -8608,3 +8608,38 @@ test('Asset Workshop shapes a curved plow, paints it, and exports the source and
   await editor.getByRole('button',{name:'Undo paint',exact:true}).click();
   await expect(editor.getByRole('button',{name:'Undo paint',exact:true})).toBeDisabled();
 });
+
+test('Machinima shot notes follow timeline keys through Undo and project reopen', async ({page})=>{
+  await mockDesktop(page);
+  await page.evaluate(()=>{
+    const w=window as any, invoke=w.__TAURI_INTERNALS__.invoke;
+    w.__TAURI_INTERNALS__.invoke=async (command:string,args:any)=> {
+      if(command!=='open_project')return invoke(command,args);
+      const result=await invoke(command,args);
+      result.project.studio??={schemaVersion:1,missions:[],shots:[{id:'arrival',name:'Arrival',durationMs:2500,cameraPosition:[0,0,1],lookAt:[0,1,1],fov:60,subtitle:'On-screen line'}],playtests:[],server:{name:'Test',runtime:'mcc',maxPlayers:1,publicListing:false,rotation:[],gameTypes:[]}};
+      return result;
+    };
+  });
+  await openFixture(page);
+  const openNotes=async()=>{
+    await chooseTool(page,'Machinima');
+    await page.locator('.director-timeline').getByRole('button',{name:'Arrival',exact:true}).click();
+    await openDrawer(page,'Lens & composition');
+    return pagedControl(page,'textbox','Shot note');
+  };
+  const note=await openNotes();
+  await note.fill('Wait for the door cue');
+  const marker=page.locator('.director-timeline').getByRole('button',{name:'Arrival',exact:true});
+  await expect(marker).toHaveAttribute('title','Wait for the door cue');
+  await marker.focus();
+  await page.keyboard.press('Control+z');
+  await expect(note).toHaveValue('');
+  await page.keyboard.press('Control+y');
+  await expect(note).toHaveValue('Wait for the door cue');
+  await page.keyboard.press('Control+s');
+  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.studio?.cameraNotes)).toEqual({arrival:'Wait for the door cue'});
+  await page.getByRole('button',{name:'Close map Synthetic baseline',exact:true}).click();
+  await chooseTool(page,'Map library');await openFixture(page);
+  await expect(await openNotes()).toHaveValue('Wait for the door cue');
+  await expect(page.getByRole('textbox',{name:'Camera subtitle',exact:true})).toHaveValue('On-screen line');
+});

@@ -16,6 +16,8 @@ pub struct CreatorStudio {
     pub schema_version: u32,
     pub missions: Vec<MissionBeat>,
     pub shots: Vec<CameraShot>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub camera_notes: std::collections::BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub camera_takes: Vec<CameraTake>,
     pub server: ServerPlan,
@@ -866,6 +868,10 @@ impl CreatorStudio {
                 || shot.camera_marker.as_deref().is_some_and(|s| !s.is_empty() && !script_ident(s))
             { return invalid("Invalid Creator Studio camera shot"); }
         }
+        if self.camera_notes.len() > 256 || self.camera_notes.iter()
+            .any(|(id, note)| !valid_id(id) || !bounded(note, 400)) {
+            return invalid("Invalid camera shot notes");
+        }
         let server = &self.server;
         if !bounded(&server.name, 63) || server.name.trim().is_empty()
             || server.name.contains('"') || server.name.contains('\\')
@@ -975,7 +981,7 @@ mod tests {
     use super::*;
     fn studio() -> CreatorStudio {
         CreatorStudio {
-            schema_version: 1, missions: vec![], shots: vec![], camera_takes: vec![], playtests: vec![], machinima: None,engine_machinima:None,cinematic_trigger_volume:None,
+            schema_version: 1, missions: vec![], shots: vec![], camera_notes: Default::default(), camera_takes: vec![], playtests: vec![], machinima: None,engine_machinima:None,cinematic_trigger_volume:None,
             server: ServerPlan { name: "LAN Test".into(), runtime: "haloCustomEdition".into(),
                 max_players: 8, public_listing: false, rotation: vec![], game_types: vec![] },
         }

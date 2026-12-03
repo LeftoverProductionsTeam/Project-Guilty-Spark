@@ -2,7 +2,7 @@ import {useWorkspaceFileActions} from './WorkspacePanels';
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import {WorkspacePanel} from './WorkspacePanels';
 import {useWorkspaceActivity} from './WorkspaceActivity';
-import { Camera, Clapperboard, Pause, Play, Plus, Square, Download, Upload, Video } from 'lucide-react';
+import { Camera, Clapperboard, Pause, Play, Plus, Square, Download, Upload, Video, StickyNote } from 'lucide-react';
 import type { Bootstrap, MapInspection, MeshData, OpenProject, Project, Vec3 } from '../types';
 import type { CameraShot, CameraTake, CreatorStudioDocument } from '../creatorStudio';
 import { emptyCreatorStudio, validateCreatorStudio, missionCameraUsers, cameraTakeShots, engineCameraShots } from '../creatorStudio';
@@ -16,6 +16,7 @@ import type {AnimationPreview} from '../animation';
 import {useMapState,readMapSession,writeMapSession} from '../mapSession';
 import {
   DEFAULT_MACHINIMA,
+  CAMERA_NOTE_BYTES,
   aspectRatio,
   encodeCameraTake,
   parseCameraTake,
@@ -198,6 +199,7 @@ export default function MachinimaWorkspace({
   const takes = studio.cameraTakes ?? [];
   const take = takes.find(row => row.id === takeId);
   const playShots = take ? cameraTakeShots(shots, take) : shots;
+  const notes = new Map(Object.entries(studio.cameraNotes ?? {}));
   const duration = takeDuration(playShots);
   const shot = shots.find(s => s.id === selected);
   const playing = transport.playing;
@@ -205,10 +207,10 @@ export default function MachinimaWorkspace({
   const boundary = shot && takes.some(row => row.firstShotId === shot.id || row.lastShotId === shot.id);
   const missionUsers = shot ? missionCameraUsers(studio, shot.id) : [];
   useWorkspaceFileActions('director:'+project.id,[
-    {id:'export-take',label:'Export camera take…',run:()=>downloadLocalText('spark-camera-take.json',encodeCameraTake(playShots,settings),'application/json')},
+    {id:'export-take',label:'Export camera take…',run:()=>downloadLocalText('spark-camera-take.json',encodeCameraTake(playShots,settings,notes),'application/json')},
     {id:'import-take',label:'Import camera take…',disabled:playing||recording,run:()=>takeInput.current?.click()},
     {id:'import-hrec',label:'Import Forerunner recording…',disabled:playing||recording||!inspection,run:()=>replayInput.current?.click()},
-    {id:'export-shots',label:'Export shot list CSV…',run:()=>downloadLocalText('spark-shot-list.csv',shotListCsv(shots),'text/csv')},
+    {id:'export-shots',label:'Export shot list CSV…',run:()=>downloadLocalText('spark-shot-list.csv',shotListCsv(shots, notes),'text/csv')},
   ]);
   useEffect(()=>{replayEpoch.current++;setReplay(null);return ()=>{replayEpoch.current++;};},[project.id,inspection?.sha256]);
   const rememberedTime=useRef(time);rememberedTime.current=time;useEffect(()=>()=>writeMapSession(project.id,'director.time',rememberedTime.current),[project.id]);
@@ -237,9 +239,12 @@ export default function MachinimaWorkspace({
     next: CameraShot[],
     description: string,
     preferences: MachinimaSettings = settings,
-    changes: Partial<Pick<CreatorStudioDocument, 'cameraTakes' | 'engineMachinima'>> = {},
+    changes: Partial<Pick<CreatorStudioDocument, 'cameraTakes' | 'engineMachinima' | 'cameraNotes'>> = {},
   ) {
-    const updated={...studio,...changes,shots:next,machinima:{...preferences}},problems=validateCreatorStudio(updated);
+    const entries = Object.entries(changes.cameraNotes ?? studio.cameraNotes ?? {});
+    const retainedNotes = entries.filter(([id, note]) => note && next.some(shot => shot.id === id));
+    const cameraNotes = retainedNotes.length ? Object.fromEntries(retainedNotes) : undefined;
+    const updated={...studio,...changes,shots:next,cameraNotes,machinima:{...preferences}},problems=validateCreatorStudio(updated);
     if(problems.length){setMessage(problems.join('; '));return false;}
     if (edit({ ...project, studio: updated }, description) === false) return false;
     setMessage('');
@@ -516,7 +521,7 @@ export default function MachinimaWorkspace({
             onClick={() =>
               downloadLocalText(
                 'spark-camera-take.json',
-                encodeCameraTake(playShots, settings),
+                encodeCameraTake(playShots, settings, notes),
                 'application/json',
               )
             }
@@ -540,7 +545,9 @@ export default function MachinimaWorkspace({
                 const take = parseCameraTake(await file.text());
                 if (take.shots.length + shots.length > 256)
                   throw new Error('Imported take would exceed 256 camera keys.');
-                if (!save([...shots, ...take.shots], 'Import camera take', take.settings)) return;
+                if (!save([...shots, ...take.shots], 'Import camera take', take.settings, {
+                  cameraNotes: Object.fromEntries([...notes, ...take.notes]),
+                })) return;
                 chooseTake('');
                 setMessage(`Appended ${take.shots.length} camera keys.`);
               } catch (error) {
@@ -612,7 +619,7 @@ export default function MachinimaWorkspace({
               }}>Append camera take</button>
             </>}
           </details>
-          <button onClick={() => downloadLocalText('spark-shot-list.csv', shotListCsv(shots), 'text/csv')}>
+          <button onClick={() => downloadLocalText('spark-shot-list.csv', shotListCsv(shots, notes), 'text/csv')}>
             Export shot list CSV
           </button>
           {project.quickForge && (
@@ -746,8 +753,10 @@ export default function MachinimaWorkspace({
                 disabled={recording}
                 className={sampled?.index === index ? 'active' : ''}
                 onClick={() => selectShot(s.id)}
-                title={s.name}
+                title={notes.get(s.id) || s.name}
+                aria-description={notes.get(s.id)}
               >
+                {notes.has(s.id) && <StickyNote size={12} aria-hidden="true" />}
                 {s.name}
               </button>
             ))}
@@ -936,6 +945,16 @@ export default function MachinimaWorkspace({
                   maxLength={2048}
                   value={shot.subtitle}
                   onChange={(e) => patchShot({ subtitle: e.target.value })}
+                />
+              </label>
+              <label>
+                Shot note
+                <input
+                  maxLength={CAMERA_NOTE_BYTES}
+                  value={notes.get(shot.id) ?? ''}
+                  onChange={event => save(shots, 'Edit shot note', settings, {
+                    cameraNotes: {...studio.cameraNotes, [shot.id]: event.target.value},
+                  })}
                 />
               </label>
               <button disabled={!captureReady} onClick={() => capture(true)}>

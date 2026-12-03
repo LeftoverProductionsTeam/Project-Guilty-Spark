@@ -1,6 +1,13 @@
 import type { CameraShot } from './creatorStudio';
 import type { Vec3 } from './types';
 
+export const CAMERA_NOTE_BYTES = 400;
+export function validCameraNote(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= CAMERA_NOTE_BYTES
+    && !/[\x00-\x1f\x7f-\x9f]/.test(value)
+    && new TextEncoder().encode(value).length <= CAMERA_NOTE_BYTES;
+}
+
 export interface MachinimaSettings {
   fps: 24 | 30 | 60;
   aspect: '16:9' | '2.39:1' | '1:1' | '9:16';
@@ -110,7 +117,7 @@ export function poseShot(pose: CameraPose, name: string): CameraShot {
   };
 }
 /** Import only bounded camera data. Never accepts scripts, paths or engine commands. */
-export function parseCameraTake(text: string): { shots: CameraShot[]; settings: MachinimaSettings } {
+export function parseCameraTake(text: string): { shots: CameraShot[]; settings: MachinimaSettings; notes: Map<string, string> } {
   if (text.length > 512 * 1024) throw new Error('Camera take exceeds 512 KiB.');
   const data = JSON.parse(text);
   if (
@@ -122,7 +129,8 @@ export function parseCameraTake(text: string): { shots: CameraShot[]; settings: 
     !validMachinimaSettings(data.settings)
   )
     throw new Error('Unsupported camera take or lens settings.');
-  const shots = data.shots.map((s: CameraShot) => {
+  const notes = new Map<string, string>();
+  const shots = data.shots.map((s: CameraShot & { note?: string }) => {
     if (
       !s ||
       typeof s.name !== 'string' ||
@@ -130,6 +138,7 @@ export function parseCameraTake(text: string): { shots: CameraShot[]; settings: 
       /[\x00-\x1f\x7f]/.test(s.name) ||
       typeof s.subtitle !== 'string' ||
       s.subtitle.length > 2048 ||
+      (s.note !== undefined && !validCameraNote(s.note)) ||
       /[\x00-\x1f\x7f]/.test(s.subtitle) ||
       !Number.isInteger(s.durationMs) ||
       !finite(s.durationMs, 100, 600000) ||
@@ -140,33 +149,38 @@ export function parseCameraTake(text: string): { shots: CameraShot[]; settings: 
       (s.easing !== undefined && !['linear', 'smooth', 'cut'].includes(s.easing))
     )
       throw new Error('Invalid shot in camera take.');
+    const key = poseShot({ position: s.cameraPosition, lookAt: s.lookAt, fov: s.fov, roll: s.roll ?? 0 }, s.name);
+    if (s.note) notes.set(key.id, s.note);
     return {
-      ...poseShot({ position: s.cameraPosition, lookAt: s.lookAt, fov: s.fov, roll: s.roll ?? 0 }, s.name),
+      ...key,
       durationMs: s.durationMs,
       easing: s.easing ?? 'smooth',
       subtitle: s.subtitle,
     };
   });
-  return { shots, settings: data.settings };
+  return { shots, settings: data.settings, notes };
 }
-export function encodeCameraTake(shots: CameraShot[], settings: MachinimaSettings): string {
+export function encodeCameraTake(shots: CameraShot[], settings: MachinimaSettings, notes?: ReadonlyMap<string, string>): string {
   return JSON.stringify(
     {
       schemaVersion: 1,
       kind: 'sparkCameraTake',
       viewportPlayback: true,
       gamePlaybackVerified: false,
-      shots,
+      shots: shots.map(shot => ({ ...shot, note: notes?.get(shot.id) })),
       settings,
     },
     null,
     2,
   );
 }
-export function shotListCsv(shots: CameraShot[]): string {
-  const quote = (s: string) => '"' + s.replaceAll('"', '""') + '"';
+export function shotListCsv(shots: CameraShot[], notes?: ReadonlyMap<string, string>): string {
+  const quote = (s: string) => {
+    const text = /^ *[=+@-]/.test(s) ? "'" + s : s;
+    return '"' + text.replaceAll('"', '""') + '"';
+  };
   return [
-    'Shot,Start seconds,Duration seconds,Camera X,Camera Y,Camera Z,FOV,Roll,Transition,Subtitle',
+    'Shot,Start seconds,Duration seconds,Camera X,Camera Y,Camera Z,FOV,Roll,Transition,Subtitle,Shot note',
     ...shots.map((s, i) =>
       [
         quote(s.name),
@@ -177,6 +191,7 @@ export function shotListCsv(shots: CameraShot[]): string {
         s.roll ?? 0,
         s.easing ?? 'smooth',
         quote(s.subtitle),
+        quote(notes?.get(s.id) ?? ''),
       ].join(','),
     ),
   ].join('\r\n');

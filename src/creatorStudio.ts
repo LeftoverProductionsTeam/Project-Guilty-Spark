@@ -7,7 +7,7 @@ import type {NativeTagContext} from './nativeOperations';
  */
 import {addLogicTrigger,missionExtractionFields,setNativeLogicName} from './nativeLogic.ts';
 import type {Project} from './types';
-import {validMachinimaSettings} from './machinima.ts';
+import {validCameraNote,validMachinimaSettings} from './machinima.ts';
 
 const extractionTerminalRoles = new Map<string, {purpose:string; effect:string}>([
   ['extraction_deploy', {purpose:'Deploy', effect:'Issues the selected kit and starts deployment.'}],
@@ -217,6 +217,7 @@ export interface CreatorStudioDocument {
   missions: MissionBeat[];
   shots: CameraShot[];
   cameraTakes?: CameraTake[];
+  cameraNotes?: Record<string, string>;
   server: ServerPlan;
   playtests: PlaytestRecord[];
   machinima?: import('./machinima').MachinimaSettings;
@@ -461,6 +462,12 @@ export function validateCreatorStudio(doc: CreatorStudioDocument): string[] {
       (shot.easing !== undefined && !['linear','smooth','cut'].includes(shot.easing)) ||
       !boundedPos(shot.cameraPosition) || !boundedPos(shot.lookAt) ||
       (shot.cameraMarker != null && shot.cameraMarker !== '' && !scriptIdent.test(shot.cameraMarker))) failures.push(`Invalid camera shot ${shot.id?.slice(0, 40) ?? '(unknown)'}`);
+  }
+  if (doc.cameraNotes !== undefined) {
+    const notes = Object.entries(doc.cameraNotes);
+    if (notes.length > 256 || notes.some(([id, note]) => !/^[A-Za-z0-9_-]{1,72}$/.test(id) || !validCameraNote(note))) {
+      failures.push('Invalid camera shot notes');
+    }
   }
   if(doc.cameraTakes!==undefined&&(!Array.isArray(doc.cameraTakes)||doc.cameraTakes.length>64))return ['The project supports up to 64 named camera takes'];
   for(const take of doc.cameraTakes??[]){
