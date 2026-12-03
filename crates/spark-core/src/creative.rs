@@ -23,6 +23,8 @@ pub struct CreatorStudio {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub camera_markers: Vec<CameraTimelineMarker>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dialogue_cues: Vec<DialogueCue>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub actor_pose_cues: Vec<ActorPoseCue>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub actor_animation_cues: Vec<ActorAnimationCue>,
@@ -40,6 +42,15 @@ pub struct CameraTimelineMarker {
     pub label: String,
     pub at_ms: u32,
 }
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DialogueCue {
+    pub id: String,
+    pub start_ms: u32,
+    pub end_ms: u32,
+    pub text: String,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ActorPoseCue {
@@ -926,6 +937,18 @@ impl CreatorStudio {
         {
             return invalid("Invalid actor animation cues");
         }
+        let mut dialogue_ids = HashSet::new();
+        if self.dialogue_cues.len() > 128
+            || self.dialogue_cues.windows(2).any(|pair| pair[0].end_ms > pair[1].start_ms)
+            || self.dialogue_cues.iter().any(|cue| {
+                !valid_id(&cue.id) || !dialogue_ids.insert(&cue.id)
+                    || cue.end_ms > 256 * 600_000
+                    || !(100..=60_000).contains(&cue.end_ms.saturating_sub(cue.start_ms))
+                    || cue.text.trim().is_empty() || !bounded(&cue.text, 256)
+            })
+        {
+            return invalid("Invalid dialogue cue text or timing");
+        }
         let server = &self.server;
         if !bounded(&server.name, 63) || server.name.trim().is_empty()
             || server.name.contains('"') || server.name.contains('\\')
@@ -1035,7 +1058,7 @@ mod tests {
     use super::*;
     fn studio() -> CreatorStudio {
         CreatorStudio {
-            schema_version: 1, missions: vec![], shots: vec![], camera_notes: Default::default(), camera_takes: vec![], camera_markers: vec![], actor_pose_cues: vec![], actor_animation_cues: vec![], playtests: vec![], machinima: None,engine_machinima:None,cinematic_trigger_volume:None,
+            schema_version: 1, missions: vec![], shots: vec![], camera_notes: Default::default(), camera_takes: vec![], camera_markers: vec![], dialogue_cues: vec![], actor_pose_cues: vec![], actor_animation_cues: vec![], playtests: vec![], machinima: None,engine_machinima:None,cinematic_trigger_volume:None,
             server: ServerPlan { name: "LAN Test".into(), runtime: "haloCustomEdition".into(),
                 max_players: 8, public_listing: false, rotation: vec![], game_types: vec![] },
         }

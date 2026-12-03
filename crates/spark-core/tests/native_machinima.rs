@@ -58,6 +58,20 @@ fn build_receipts_track_native_camera_and_recovery_inputs_but_preserve_old_metad
     assert_eq!(p.fingerprint().unwrap(), named);
     let reopened: Project = serde_json::from_slice(&serde_json::to_vec(&p).unwrap()).unwrap();
     assert_eq!(reopened.studio.unwrap().actor_animation_cues[0].at_ms, 350);
+    let dialogue = spark_core::creative::DialogueCue {
+        id: "hold".into(), start_ms: 250, end_ms: 750, text: "Hold your position.".into(),
+    };
+    p.studio.as_mut().unwrap().dialogue_cues.push(dialogue.clone());
+    p.studio.as_ref().unwrap().validate().unwrap();
+    assert_eq!(p.fingerprint().unwrap(), named);
+    let reopened: Project = serde_json::from_slice(&serde_json::to_vec(&p).unwrap()).unwrap();
+    assert_eq!(reopened.studio.unwrap().dialogue_cues[0].text, "Hold your position.");
+    let studio = p.studio.as_mut().unwrap();
+    studio.dialogue_cues.push(spark_core::creative::DialogueCue {
+        id: "overlap".into(), start_ms: 500, ..dialogue
+    });
+    assert!(studio.validate().is_err());
+    studio.dialogue_cues.pop();
     p.studio.as_mut().unwrap().shots[0].camera_position[0] = 12.;
     assert_ne!(p.fingerprint().unwrap(), named);
 }

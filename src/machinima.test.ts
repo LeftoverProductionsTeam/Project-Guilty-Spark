@@ -1,6 +1,6 @@
 import type {ActorPoseCue} from './machinima';
 import {describe,it,expect} from 'vitest';
-import {DEFAULT_MACHINIMA,encodeCameraTake,parseCameraTake,sampleCamera,takeDuration,poseShot,validMachinimaSettings,shotListCsv,cameraMarkersInRange,actorPoseAt,validActorPoseCues,actorAnimationAt,validActorAnimationCues} from './machinima';
+import {DEFAULT_MACHINIMA,encodeCameraTake,parseCameraTake,sampleCamera,takeDuration,poseShot,validMachinimaSettings,shotListCsv,cameraMarkersInRange,actorPoseAt,validActorPoseCues,actorAnimationAt,validActorAnimationCues,dialogueAt,validDialogueCues} from './machinima';
 import {cropFrame} from './machinimaCapture';
 import {emptyCreatorStudio,validateCreatorStudio} from './creatorStudio';
 const a=poseShot({position:[0,0,1],lookAt:[0,1,1],fov:60,roll:170},'First'),b=poseShot({position:[10,0,1],lookAt:[10,1,1],fov:90,roll:-170},'Second');a.durationMs=1000;b.durationMs=1000;
@@ -70,4 +70,20 @@ it('starts each scheduled clip at zero and derives its elapsed time after a seek
   expect(actorAnimationAt([first,second],1250)).toEqual({assetId:first.assetId,time:0.25});
   expect(actorAnimationAt([first,second],3000)).toEqual({assetId:second.assetId,time:0});
   expect(actorAnimationAt([first,second],3600)).toEqual({assetId:second.assetId,time:0.6});
+});
+
+it('validates saved dialogue cues and switches captions at exact timeline boundaries', () => {
+  const first = { id: 'hold', startMs: 750, endMs: 2250, text: 'Hold your position.' };
+  const second = { id: 'go', startMs: 2250, endMs: 3000, text: 'Move up.' };
+  const cues = [first, second];
+  expect(validDialogueCues(cues)).toBe(true);
+  expect(dialogueAt(cues, 749)).toBeUndefined();
+  expect(dialogueAt(cues, 750)).toBe(first);
+  expect(dialogueAt(cues, 2249)).toBe(first);
+  expect(dialogueAt(cues, 2250)).toBe(second);
+  expect(dialogueAt(cues, 3000)).toBeUndefined();
+  expect(validDialogueCues([first, { ...second, startMs: 2249 }])).toBe(false);
+  expect(validDialogueCues([first, { ...second, id: first.id }])).toBe(false);
+  expect(validDialogueCues([{ ...first, text: 'é'.repeat(129) }])).toBe(false);
+  expect(validateCreatorStudio({ ...emptyCreatorStudio(), dialogueCues: cues })).toEqual([]);
 });

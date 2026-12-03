@@ -77,6 +77,35 @@ export function actorAnimationAt(cues: readonly ActorAnimationCue[], atMs: numbe
   return null;
 }
 
+export interface DialogueCue {
+  id: string;
+  startMs: number;
+  endMs: number;
+  text: string;
+}
+export const DIALOGUE_CUE_LIMIT = 128;
+export const DIALOGUE_TEXT_BYTES = 256;
+export function validDialogueCues(value: unknown): value is DialogueCue[] {
+  if (!Array.isArray(value) || value.length > DIALOGUE_CUE_LIMIT) return false;
+  const ids = new Set<string>();
+  let previousEnd = 0;
+  for (const cue of value) {
+    if (!cue || typeof cue.id !== 'string' || !/^[a-z0-9_-]{1,72}$/i.test(cue.id) || ids.has(cue.id)
+        || !Number.isInteger(cue.startMs) || !Number.isInteger(cue.endMs)
+        || cue.startMs < previousEnd || cue.endMs > 256 * 600_000
+        || cue.endMs - cue.startMs < 100 || cue.endMs - cue.startMs > 60_000
+        || typeof cue.text !== 'string' || !cue.text.trim() || /[\x00-\x1f\x7f-\x9f]/.test(cue.text)
+        || new TextEncoder().encode(cue.text).length > DIALOGUE_TEXT_BYTES) return false;
+    ids.add(cue.id);
+    previousEnd = cue.endMs;
+  }
+  return true;
+}
+
+export function dialogueAt(cues: readonly DialogueCue[], atMs: number) {
+  return cues.find(cue => cue.startMs <= atMs && atMs < cue.endMs);
+}
+
 export interface MachinimaSettings {
   fps: 24 | 30 | 60;
   aspect: '16:9' | '2.39:1' | '1:1' | '9:16';

@@ -14,7 +14,38 @@ export function downloadMedia(name: string, blob: Blob) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
-function frameCanvas(source: HTMLCanvasElement, aspect: MachinimaSettings['aspect']) {
+function paintDialogue(context: CanvasRenderingContext2D, width: number, height: number, text: string) {
+  const size = Math.max(8, Math.floor(Math.min(width * 0.034, height * 0.043)));
+  const lineHeight = size * 1.25;
+  const padding = size * 0.35;
+  const maxWidth = width * 0.84 - 2 * padding;
+  context.save();
+  context.font = `600 ${size}px sans-serif`;
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  const lines: string[] = [];
+  let line = '';
+  for (const word of text.split(/\s+/)) {
+    const next = line ? line + ' ' + word : word;
+    if (line && context.measureText(next).width > maxWidth) {
+      lines.push(line);
+      line = word;
+    } else line = next;
+  }
+  if (line) lines.push(line);
+  let y = height * 0.91 - (lines.length - 0.5) * lineHeight;
+  for (const row of lines) {
+    const boxWidth = Math.min(maxWidth, context.measureText(row).width) + 2 * padding;
+    context.fillStyle = 'rgba(0,0,0,0.82)';
+    context.fillRect((width - boxWidth) / 2, y - lineHeight / 2, boxWidth, lineHeight);
+    context.fillStyle = '#fff';
+    context.fillText(row, width / 2, y, maxWidth);
+    y += lineHeight;
+  }
+  context.restore();
+}
+
+function frameCanvas(source: HTMLCanvasElement, aspect: MachinimaSettings['aspect'], dialogue?: () => string | undefined) {
   if (!source.width || !source.height) throw new Error('Wait for the viewport to render.');
   const crop = cropFrame(source.width, source.height, aspectRatio(aspect)),
     scale = Math.min(1, 1920 / crop.width, 1080 / crop.height),
@@ -23,8 +54,11 @@ function frameCanvas(source: HTMLCanvasElement, aspect: MachinimaSettings['aspec
   canvas.height = Math.max(2, Math.floor((crop.height * scale) / 2) * 2);
   const context = canvas.getContext('2d');
   if (!context) throw new Error('Frame capture is unavailable.');
-  const draw = () =>
+  const draw = () => {
     context.drawImage(source, crop.x, crop.y, crop.width, crop.height, 0, 0, canvas.width, canvas.height);
+    const line = dialogue?.();
+    if (line) paintDialogue(context, canvas.width, canvas.height, line);
+  };
   draw();
   return { canvas, draw };
 }
@@ -44,13 +78,14 @@ export function recordViewport(
   source: HTMLCanvasElement,
   settings: MachinimaSettings,
   onState: (active: boolean, detail: string) => void,
+  dialogue?: () => string | undefined,
 ): () => void {
   const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(
     (value) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(value),
   );
   if (!mime)
     throw new Error('WebM recording is unavailable in this browser. PNG frame capture is still available.');
-  const { canvas, draw } = frameCanvas(source, settings.aspect),
+  const { canvas, draw } = frameCanvas(source, settings.aspect, dialogue),
     stream = canvas.captureStream(settings.fps),
     chunks: Blob[] = [];
   let recorder: MediaRecorder;

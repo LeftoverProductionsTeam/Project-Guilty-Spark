@@ -8711,3 +8711,48 @@ test('Machinima records the selected take once from its first key',async({page})
   await expect(loop).toBeChecked();
   expect(await page.evaluate(()=>(window as any).__takeDownload)).toMatch(/^spark-viewport-.*\.webm$/);
 });
+
+test('Machinima dialogue follows the playhead and edits follow project Undo', async ({page}) => {
+  await mockDesktop(page);
+  await page.evaluate(() => {
+    const w = window as any, invoke = w.__TAURI_INTERNALS__.invoke;
+    w.__TAURI_INTERNALS__.invoke = async (command: string, args: any) => {
+      const result = await invoke(command, args);
+      if (command !== 'open_project') return result;
+      const first = {id:'first',name:'First',durationMs:2500,cameraPosition:[0,-3,1],lookAt:[0,1,1],fov:60,subtitle:''};
+      result.project.studio ??= {
+        schemaVersion:1, missions:[], playtests:[], shots:[first,{...first,id:'last',name:'Last'}],
+        server:{name:'Test',runtime:'mcc',maxPlayers:1,publicListing:false,rotation:[],gameTypes:[]},
+      };
+      return result;
+    };
+  });
+  await openFixture(page);
+  await chooseTool(page,'Machinima');
+  await openDrawer(page,'Camera keys');
+  const cues = page.locator('.director-dialogue-controls:visible');
+  const summary = cues.locator('summary');
+  await revealPagedControl(summary);
+  await summary.click();
+  const text = cues.getByLabel('Dialogue text');
+  const save = cues.getByRole('button',{name:'Save dialogue cue',exact:true});
+  const go = cues.getByRole('button',{name:'Go to dialogue cue',exact:true});
+  await text.fill('Hold your position.');
+  await cues.getByLabel('Start time (seconds)').fill('0.75');
+  await cues.getByLabel('Dialogue duration (seconds)').fill('1.5');
+  await save.click();
+  await go.click();
+  const caption = page.locator('.director-subtitle');
+  await expect(caption).toHaveText('Hold your position.');
+  await text.fill('Wait for my signal.');
+  await save.click();
+  await go.click();
+  await expect(caption).toHaveText('Wait for my signal.');
+  await page.keyboard.press('Control+z');
+  await expect(text).toHaveValue('Hold your position.');
+  await expect(caption).toHaveText('Hold your position.');
+  await page.keyboard.press('Control+y');
+  await expect(text).toHaveValue('Wait for my signal.');
+  await page.locator('.director-timeline').getByRole('button',{name:'Last',exact:true}).click();
+  await expect(caption).not.toHaveText('Wait for my signal.');
+});

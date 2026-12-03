@@ -20,6 +20,11 @@ import {useMapState,readMapSession,writeMapSession} from '../mapSession';
 import {
   DEFAULT_MACHINIMA,
   CAMERA_NOTE_BYTES,
+  DIALOGUE_CUE_LIMIT,
+  DIALOGUE_TEXT_BYTES,
+  dialogueAt,
+  validDialogueCues,
+  type DialogueCue,
   ACTOR_POSE_CUE_LIMIT,
   ACTOR_ANIMATION_CUE_LIMIT,
   ACTOR_ANIMATION_CLIP_LIMIT,
@@ -201,7 +206,7 @@ export default function MachinimaWorkspace({
   const [actorReady, setActorReady] = useState(false);
   const [selectedCueTime, setSelectedCueTime] = useState<number | null>(null);
   const rehearsalActor = useRef<RehearsalActorControl | null>(null);
-  const [takeCapture, setTakeCapture] = useState<{ shots: CameraShot[]; settings: MachinimaSettings; cues: ActorPoseCue[]; animationCues: ActorAnimationCue[]; rangeStart: number } | null>(null);
+  const [takeCapture, setTakeCapture] = useState<{ shots: CameraShot[]; settings: MachinimaSettings; cues: ActorPoseCue[]; animationCues: ActorAnimationCue[]; dialogue: DialogueCue[]; rangeStart: number } | null>(null);
   const waitingForTakeFrame = useRef(false);
   const bridge = useRef<DirectorBridge>({ pose: null, canvas: null }),
     stopRecording = useRef<(() => void) | null>(null),
@@ -220,6 +225,7 @@ export default function MachinimaWorkspace({
   );
   const [takeId, setTakeId] = useMapState(project.id, 'director.take', '');
   const [markerId, setMarkerId] = useState('');
+  const [dialogueId, setDialogueId] = useState('');
   const takes = studio.cameraTakes ?? [];
   const take = takes.find(row => row.id === takeId);
   const playShots = takeCapture?.shots ?? (take ? cameraTakeShots(shots, take) : shots);
@@ -230,10 +236,13 @@ export default function MachinimaWorkspace({
   const markers = [...(studio.cameraMarkers ?? [])].sort((first, second) => first.atMs - second.atMs);
   const visibleMarkers = cameraMarkersInRange(markers, rangeStart, duration);
   const currentMarker = markers.find(marker => marker.id === markerId) ?? markers[0];
+  const dialogue = takeCapture?.dialogue ?? studio.dialogueCues ?? [];
+  const selectedDialogue = dialogue.find(cue => cue.id === dialogueId);
+  const currentDialogue = dialogueAt(dialogue, (takeCapture?.rangeStart ?? rangeStart) + time);
   const [selectedAnimationAsset, setSelectedAnimationAsset] = useState('');
   const [selectedAnimationTime, setSelectedAnimationTime] = useState<number | null>(null);
   const [loadedAnimations, setLoadedAnimations] = useState<{key:string; clips:Map<string, AnimationClip>; error?:string} | null>(null);
-  const animationFrameTime = useRef<number | null>(null);
+  const sceneFrameTime = useRef<number | null>(null);
   const animationAssets = (project.animations ?? []).filter(asset => asset.kind === 'clip');
   const selectedClip = animationAssets.find(asset => asset.id === selectedAnimationAsset) ?? animationAssets[0];
   const animationCues = takeCapture?.animationCues ?? studio.actorAnimationCues ?? [];
@@ -322,7 +331,7 @@ export default function MachinimaWorkspace({
     next: CameraShot[],
     description: string,
     preferences: MachinimaSettings = settings,
-    changes: Partial<Pick<CreatorStudioDocument, 'cameraTakes' | 'engineMachinima' | 'cameraNotes' | 'cameraMarkers' | 'actorPoseCues' | 'actorAnimationCues'>> = {},
+    changes: Partial<Pick<CreatorStudioDocument, 'cameraTakes' | 'engineMachinima' | 'cameraNotes' | 'cameraMarkers' | 'actorPoseCues' | 'actorAnimationCues' | 'dialogueCues'>> = {},
   ) {
     const entries = Object.entries(changes.cameraNotes ?? studio.cameraNotes ?? {});
     const retainedNotes = entries.filter(([id, note]) => note && next.some(shot => shot.id === id));
@@ -386,6 +395,23 @@ export default function MachinimaWorkspace({
     if (save(shots, 'Save actor pose cue', settings, { actorPoseCues: next })) {
       setSelectedCueTime(actorCueTime);
     }
+  }
+  function saveDialogue(form: HTMLFormElement) {
+    const fields = new FormData(form);
+    const start = String(fields.get('start') ?? '').trim();
+    const startMs = start === '' ? rangeStart + Math.round(Math.min(time, duration)) : Math.round(Number(start) * 1000);
+    const cue = {
+      id: selectedDialogue?.id ?? crypto.randomUUID(),
+      startMs,
+      endMs: startMs + Math.round(Number(fields.get('duration')) * 1000),
+      text: String(fields.get('text') ?? '').trim(),
+    };
+    const next = [...dialogue.filter(row => row.id !== cue.id), cue].sort((a,b) => a.startMs - b.startMs);
+    if (!validDialogueCues(next) || cue.startMs >= fullDuration) {
+      setMessage('Choose a start inside the timeline and enter a short line that does not overlap another cue.');
+      return;
+    }
+    if (save(shots, 'Save dialogue cue', settings, { dialogueCues: next })) setDialogueId(cue.id);
   }
   function saveAnimationCue() {
     if (!selectedClip || !duration || playing || recording || takeCapture) return;
@@ -473,13 +499,15 @@ export default function MachinimaWorkspace({
           setTransport(old => old.playing ? { ...old, time: rememberedTime.current, playing: false } : old);
         }
       }
-    });
+    }, playTake && takeCapture?.dialogue.length
+      ? () => dialogueAt(takeCapture.dialogue, sceneFrameTime.current ?? takeCapture.rangeStart)?.text
+      : undefined);
   }
 
   function recordCameraTake() {
     if (!captureReady || !playShots.length || takeTooLong || recording || takeCapture || animationUnavailable) return;
     waitingForTakeFrame.current = true;
-    setTakeCapture({ shots: playShots, settings: { ...settings, loopPlayback: false }, cues: actorCues, animationCues, rangeStart });
+    setTakeCapture({ shots: playShots, settings: { ...settings, loopPlayback: false }, cues: actorCues, animationCues, dialogue, rangeStart });
     setTime(0);
     setTransport(old => ({ ...old, time: 0, playing: false, preview: true, seek: old.seek + 1 }));
   }
@@ -502,7 +530,7 @@ export default function MachinimaWorkspace({
       shots={playShots}
       settings={takeCapture?.settings ?? settings}
       onFrameRendered={takeCapture ? startAfterFirstFrame : undefined}
-      onAnimationTime={atMs => { animationFrameTime.current = atMs === null ? null : (takeCapture?.rangeStart ?? rangeStart) + atMs; }}
+      onAnimationTime={atMs => { sceneFrameTime.current = atMs === null ? null : (takeCapture?.rangeStart ?? rangeStart) + atMs; }}
       onActorPoseTime={atMs => rehearsalActor.current?.applyPose(atMs === null ? null : actorPoseAt(actorCues, (takeCapture?.rangeStart ?? rangeStart) + atMs))}
       transport={transport}
       bridge={bridge}
@@ -775,6 +803,34 @@ export default function MachinimaWorkspace({
               {animationUnavailable && <p role="status">{matchingAnimations?.error ?? 'Checking biped clips…'}</p>}
             </details>
           )}
+          <details className="director-dialogue-controls">
+            <summary>Dialogue cues</summary>
+            <label>Dialogue cue<select aria-label="Dialogue cue" value={selectedDialogue?.id ?? ''} onChange={event => setDialogueId(event.target.value)}>
+              <option value="">New dialogue cue</option>
+              {dialogue.map(cue => <option key={cue.id} value={cue.id}>{(cue.startMs / 1000).toFixed(3)} s · {cue.text}</option>)}
+            </select></label>
+            <form key={selectedDialogue ? JSON.stringify(selectedDialogue) : 'new'} onSubmit={event => { event.preventDefault(); saveDialogue(event.currentTarget); }}>
+              <fieldset disabled={!fullDuration || playing || recording || !!takeCapture}>
+                <label>Dialogue text<input name="text" required maxLength={DIALOGUE_TEXT_BYTES} defaultValue={selectedDialogue?.text}/></label>
+                <div className="compact-action-row">
+                  <label>Start time (seconds)<input name="start" type="number" min={0} step={0.001} placeholder="Playhead"
+                    defaultValue={selectedDialogue ? selectedDialogue.startMs / 1000 : undefined}/></label>
+                  <label>Dialogue duration (seconds)<input name="duration" type="number" min={0.1} max={60}
+                    step={0.001} required defaultValue={selectedDialogue ? (selectedDialogue.endMs - selectedDialogue.startMs) / 1000 : 2}/></label>
+                </div>
+                <div className="compact-action-row">
+                  <button type="submit" disabled={!selectedDialogue && dialogue.length >= DIALOGUE_CUE_LIMIT}>Save dialogue cue</button>
+                  {selectedDialogue && <>
+                    <button type="button" disabled={selectedDialogue.startMs > fullDuration}
+                      onClick={() => jumpToTime(selectedDialogue.startMs)}>Go to dialogue cue</button>
+                    <button type="button" onClick={() => save(shots, 'Remove dialogue cue', settings, {
+                      dialogueCues: dialogue.filter(cue => cue.id !== selectedDialogue.id),
+                    })}>Delete dialogue cue</button>
+                  </>}
+                </div>
+              </fieldset>
+            </form>
+          </details>
           <h3>Take files</h3>
           <button
             onClick={() =>
@@ -935,7 +991,7 @@ export default function MachinimaWorkspace({
                   greenScreen={!!settings.greenScreen}
                   cameraLocked={transport.preview}
                   viewportChildren={<>{rig}<MachinimaCast project={project} inspection={inspection} animation={animation} rehearsalActor={rehearsalActor}
-                    rehearsalAnimation={needsCueClips && matchingAnimations && !matchingAnimations.error ? { time: animationFrameTime, cues: animationCues, clips: matchingAnimations.clips } : undefined} onError={notify}/></>}
+                    rehearsalAnimation={needsCueClips && matchingAnimations && !matchingAnimations.error ? { time: sceneFrameTime, cues: animationCues, clips: matchingAnimations.clips } : undefined} onError={notify}/></>}
                 />
               )}
             </Suspense>
@@ -953,7 +1009,7 @@ export default function MachinimaWorkspace({
                   {settings.safeFrame && <div className="director-safe" />}
                   {settings.center && <div className="director-cross" />}
                   {sampled && transport.preview && (
-                    <span className="director-subtitle">{playShots[sampled.index].subtitle}</span>
+                    <span className="director-subtitle">{currentDialogue?.text ?? playShots[sampled.index].subtitle}</span>
                   )}
                 </div>
               </div>
@@ -1156,7 +1212,7 @@ export default function MachinimaWorkspace({
             <Video size={15} /> {recording ? 'Stop & save video' : 'Record silent WebM'}
           </button>
           <small>
-            Clean cropped viewport · up to 1920 × 1080 · 120 s limit. Composition guides and UI are excluded;
+            Camera takes include dialogue captions. Clean cropped viewport · up to 1920 × 1080 · 120 s limit. Composition guides and UI are excluded;
             hide path gizmos before recording a free-camera view.
           </small>
           {shot && (
