@@ -1,13 +1,15 @@
 import {useEffect,useRef,useState} from 'react';
 import {call,native} from '../api';
 import type {Project} from '../types';
-import {authoredExtractionFields,previewExtractionRoll,selectedExtractionPoints,stockExtractionDraft} from '../megaworldLayout';
+import {authoredExtractionFields,defaultExtractionQuantities,extractionCategories,previewExtractionRoll,selectedExtractionPoints,stockExtractionDraft} from '../megaworldLayout';
 import type {ExtractionPoints,ExtractionPool,LayoutRegion,MegaworldLayout} from '../megaworldLayout';
 
 const fields=[
   ['playerStarts','Possible player starts'],
   ['weapons','Weapon points'],
+  ['equipment','Equipment points'],
   ['vehicles','Vehicle points'],
+  ['encounters','Enemy encounters'],
 ] as const;
 const pointLabel=(point:ExtractionPoints['weapons'][number])=>point.row<0?point.label:String(point.row+1)+'. '+point.label.split('/').at(-1);
 
@@ -19,6 +21,7 @@ export default function AtlasExtraction({region,layout,project,readOnly,onLayout
   inline?:boolean;
   onLayout:(layout:MegaworldLayout,description:string)=>void;
 }){
+  const [category,setCategory]=useState<typeof fields[number][0]>('playerStarts');
   const saved=layout.extraction?.[region.regionId];
   const savedKey=JSON.stringify(saved??null);
   const [review,setReview]=useState<{key:string;points:ExtractionPoints;support:boolean[]}|null>(null);
@@ -29,11 +32,16 @@ export default function AtlasExtraction({region,layout,project,readOnly,onLayout
   const [error,setError]=useState('');
   const reviewRequest=useRef(0);
   const pool=draft?.savedKey===savedKey?draft.pool:saved??{playerStarts:[],weapons:[],vehicles:[]};
+  const quantities=pool.quantities??defaultExtractionQuantities;
   const poolKey=JSON.stringify(pool);
+  function configure(next:ExtractionPool){
+    setDraft({savedKey,pool:next});
+    setPreview(null);
+  }
   const assignedElsewhere=new Set(Object.entries(layout.extraction??{}).filter(([id])=>id!==region.regionId)
     .flatMap(([,entry])=>authoredExtractionFields.flatMap(field=>entry[field]??[])));
   const classes=['weap','eqip','vehi'] as const;
-  const labels=['Placed weapons','Fixed equipment',inline?'Placed vehicles':'Editor-placed vehicle points'];
+  const labels=['Placed weapons','Placed equipment',inline?'Placed vehicles':'Editor-placed vehicle points'];
   const editorPoints=new Map<string,ExtractionPoints['vehicles'][number]&{tagClass:string}>();
   for(const object of project?.scene??[]){
     const source=object.sourceModel;
@@ -96,27 +104,36 @@ export default function AtlasExtraction({region,layout,project,readOnly,onLayout
           setDraft({savedKey,pool:stockExtractionDraft(candidates)});
           setPreview(null);
         }}>{inline?'Use stock points':'Fill from reviewed stock placements'}</button>}
-      <div className="atlas-controls">
-        {fields.map(([kind,label])=><label key={kind}>{label} ({pool[kind].length} selected)
-          <select multiple size={5} aria-label={label} value={pool[kind].map(String)} disabled={readOnly}
-            onChange={event=>{
-              const rows=Array.from(event.currentTarget.selectedOptions,option=>Number(option.value));
-              setDraft({savedKey,pool:{...pool,[kind]:rows}});
-              setPreview(null);
-            }}>
-            {candidates[kind].map(point=><option key={point.row} value={point.row}
-              title={point.position.map(axis=>axis.toFixed(2)).join(', ')}>{pointLabel(point)}</option>)}
-          </select>
-        </label>)}
-      </div>
+      <label>Configure<select value={category} onChange={event=>setCategory(event.target.value as typeof category)}>
+        {fields.map(([kind,label])=><option key={kind} value={kind}>{label}</option>)}
+      </select></label>
+      {category!=='playerStarts'&&<label>Quantity per run
+        <input type="number" min={0} max={8} step={1} value={quantities[category]} disabled={readOnly}
+          onChange={event=>configure({...pool,quantities:{...quantities,[category]:event.currentTarget.valueAsNumber}})} />
+      </label>}
+      <fieldset className="extraction-pool-choices" disabled={readOnly}>
+        <legend>{(pool[category]??[]).length} choices selected</legend>
+        {category==='encounters'&&<small title="Use dormant encounters assigned to this BSP. Leave independently scripted encounters out of the pool.">Dormant encounters on this BSP</small>}
+        {!(candidates[category]?.length)&&<small>No eligible choices in this region.</small>}
+        {(candidates[category]??[]).map(point=>{
+          const rows=pool[category]??[];
+          const checked=rows.includes(point.row);
+          return <label key={point.row} title={point.position.map(axis=>axis.toFixed(2)).join(', ')}>
+            <input type="checkbox" checked={checked} onChange={()=>configure({...pool,
+              [category]:checked?rows.filter(row=>row!==point.row):[...rows,point.row],
+              ...(category==='equipment'||category==='encounters'?{quantities}:{})})} />{pointLabel(point)}
+          </label>;
+        })}
+      </fieldset>
       {!!editorPoints.size&&!placedPoints.size&&<p className="atlas-note">{currentReview
         ? 'No placed loot or vehicles are on supported ground in this region.'
         : inline?'Checking placed loot…':'Refresh points after placing or moving loot.'}</p>}
       {authoredExtractionFields.map((field,index)=>{
+        if(category!==extractionCategories[index])return null;
         const points=[...placedPoints].filter(([,point])=>point.tagClass===classes[index]);
         const ids=pool[field]??[];
         if(!points.length&&!ids.length)return null;
-        return <label key={field} title={field==="authoredEquipmentIds"?"Equipment stays at its placed point every match.":"Choose placements to include in the region’s random roll."}>{labels[index]}
+        return <label key={field} title={field==="authoredEquipmentIds"&&!pool.quantities?"Equipment stays at its placed point until you set a quantity.":"Choose placements to include in the region’s random roll."}>{labels[index]}
         <select multiple size={Math.min(4,Math.max(2,points.length))} aria-label={labels[index]} value={ids} disabled={readOnly}
           onChange={event=>{
             const ids=Array.from(event.currentTarget.selectedOptions,option=>option.value);
@@ -130,11 +147,11 @@ export default function AtlasExtraction({region,layout,project,readOnly,onLayout
       {feedback&&<p role="status" className="atlas-note">{feedback}</p>}
       <div className="atlas-controls">
         <button disabled={!selection||readOnly||poolKey===savedKey} onClick={save}>Save region pool</button>
-        <button disabled={!selection} onClick={()=>{if(selection)setPreview({key:poolKey,draw:previewExtractionRoll(selection)});}}>Preview a roll</button>
+        <button disabled={!selection} onClick={()=>{if(selection)setPreview({key:poolKey,draw:previewExtractionRoll(selection,Math.random,quantities)});}}>Preview a roll</button>
         {saved&&<button disabled={readOnly} onClick={remove}>Remove region pool</button>}
       </div>
       {preview?.key===poolKey&&<ul aria-label="Previewed Extraction roll">{fields.map(([kind,label])=>
-        <li key={kind}>{label} {preview.draw[kind].map(pointLabel).join(', ')}</li>)}</ul>}
+        <li key={kind}>{label} {(preview.draw[kind]??[]).map(pointLabel).join(', ') || '—'}</li>)}</ul>}
     </>}
   </>;
   return inline?controls:<details className="atlas-region">

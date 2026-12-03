@@ -183,9 +183,9 @@ fn write_map_mode(
         return invalid("Mode metadata requires the exact verified native export");
     }
     let extraction = crate::creative::compiled_extraction_requirements(output, &map)?;
-    if project.megaworld_layout.as_ref().is_some_and(crate::megaworld::Layout::has_authored_loot)
+    if project.megaworld_layout.as_ref().is_some_and(crate::megaworld::Layout::requires_regional_extraction)
         && !extraction.as_ref().is_some_and(|features| features.iter().any(|feature| feature == crate::creative::MEGAWORLD_EXTRACTION_FEATURE)) {
-        return invalid("Authored Extraction loot requires a compiled MCC13 map with both faction hubs and grounded field calls");
+        return invalid("Authored Extraction pools require a compiled MCC13 map with both faction hubs and grounded field calls");
     }
     let authored_survival = project.quick_forge.as_ref().is_some_and(|document| document.game_mode == "zombie");
     let reviewed_recovery = project.conversion_profile.as_deref() == Some("zombie-recovery");
@@ -233,13 +233,19 @@ fn write_map_mode(
             native_features.push(feature.to_owned());
         }
     }
-    let pools = if native_features.iter().any(|feature| feature == crate::creative::MEGAWORLD_EXTRACTION_FEATURE) {
+    let mut pools = if native_features.iter().any(|feature| feature == crate::creative::MEGAWORLD_EXTRACTION_FEATURE) {
         crate::megaworld::compiled_extraction_pools(project, output, &map, source_for)?
     } else {
         Vec::new()
     };
     if !pools.is_empty() {
-        native_features.push(crate::megaworld::REGIONAL_EXTRACTION_POOLS_FEATURE.to_owned());
+        let feature = if pools.iter().any(crate::megaworld::CompiledExtractionPool::requires_quantities) {
+            pools.iter_mut().for_each(crate::megaworld::CompiledExtractionPool::enable_quantities);
+            crate::megaworld::REGIONAL_EXTRACTION_QUANTITIES_FEATURE
+        } else {
+            crate::megaworld::REGIONAL_EXTRACTION_POOLS_FEATURE
+        };
+        native_features.push(feature.to_owned());
     }
     let mut receipt = serde_json::json!({
         "schemaVersion": 1, "fileName": name, "cacheSha256": export.sha256,

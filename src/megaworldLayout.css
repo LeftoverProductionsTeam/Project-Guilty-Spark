@@ -7,5 +7,8 @@
 .extraction-loot-controls label { display:grid; gap:5px; min-width:0; }
 .extraction-loot-controls select { width:100%; min-width:0; }
 .extraction-loot-controls .atlas-controls { display:grid; gap:5px; }
+.extraction-pool-choices { min-width:0; max-height:12rem; overflow:auto; margin:0; padding:4px 6px; border:1px solid var(--border); border-radius:6px; }
+.extraction-pool-choices > label { display:flex; align-items:center; gap:5px; padding:2px 0; overflow-wrap:anywhere; }
+.extraction-pool-choices input[type="checkbox"] { width:auto; flex:none; }
 .viewport > .bsp-move-prompt { pointer-events:none; }
 .viewport > .viewport-placement-prompt { height:max-content; position:absolute; z-index:3; top:8px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:8px; padding:5px 8px; border-radius:10px; background:#111d2be8; color:#fff; }

@@ -839,7 +839,7 @@ export default function World({
   useEffect(()=>setAssetBusy(false),[project.id,activity.active]);
   const [dropReady,setDropReady]=useState(false);
   const [lootPanel,setLootPanel]=useState(false);
-  const [lootCategory,setLootCategory]=useState<'weap'|'eqip'>('weap');
+  const [lootCategory,setLootCategory]=useState<'weap'|'eqip'|'vehi'>('weap');
   const [lootAsset,setLootAsset]=useState('');
   const [lootRegionId,setLootRegionId]=useState('');
   const [placingLoot,setPlacingLoot]=useState(false);
@@ -2487,7 +2487,7 @@ export default function World({
             }}>Add visible BSP</button>}
           {lootRegion&&lootLayout&&<>
             <label>Loot type<select disabled={checkingLoot} value={lootCategory} onChange={event=>setLootCategory(event.target.value as typeof lootCategory)}>
-              <option value="weap">Weapon</option><option value="eqip">Equipment</option>
+              <option value="weap">Weapon</option><option value="eqip">Equipment</option><option value="vehi">Vehicle</option>
             </select></label>
             <label>Loot item<select disabled={checkingLoot} value={lootAssetKey} onChange={event=>setLootAsset(event.target.value)}>
               {lootAssets.length===0&&<option value="">No matching items in this map</option>}
@@ -2495,6 +2495,7 @@ export default function World({
             </select></label>
             <button disabled={!immersiveWritable||!dropReady||!lootAssetKey||assetBusy||checkingLoot} aria-pressed={placingLoot}
               onClick={()=>setPlacingLoot(active=>!active)}>{placingLoot?"Cancel placement":"Place in viewport"}</button>
+            {showAiPanel&&<button onClick={()=>{setPlacingLoot(false);revealPanel('ai-encounters');}}>Edit enemy encounters</button>}
             <AtlasExtraction key={lootRegion.regionId} inline layout={lootLayout} region={lootRegion} project={project} readOnly={!immersiveWritable}
               onLayout={(layout,description)=>edit({...projectValue.current,megaworldLayout:layout},description)}/>
           </>}

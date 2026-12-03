@@ -3,9 +3,13 @@ import stockCompactAtlas from './stockCompactAtlas.json';
 export const originalMultiplayerMaps=['beavercreek','bloodgulch','boardingaction','carousel','chillout','damnation','dangercanyon','deathisland','gephyrophobia','hangemhigh','icefields','infinity','longest','prisoner','putput','ratrace','sidewinder','timberland','wizard'] as const;
 export interface AtlasRegion {id:string;mapName:string;bspName:string;bspIndex:number;cacheSha256:string;cacheVersion:number;scenarioType:number;coordinates:string;minimum:Vec3;maximum:Vec3;collisionTriangles:number;renderTriangles:number;boundaryEdges:number;nonmanifoldEdges:number;degenerateTriangles:number;shaders:string[];runtimes:string[];translation:Vec3;yawDegrees:number}
 export interface LayoutRegion {regionId:string;cacheSha256:string;cacheVersion:number;bspIndex:number;mapName:string;bspName:string;minimum:Vec3;maximum:Vec3;translation:Vec3;yawDegrees:number;hexSlot?:[number,number];underground?:boolean;surfaceAccess?:{surfaceRegionId:string;roofClearance:number;headingDegrees:number}}
-export interface ExtractionPool {playerStarts:number[];weapons:number[];vehicles:number[];authoredVehicleIds?:string[];authoredWeaponIds?:string[];authoredEquipmentIds?:string[]}
+export const extractionCategories = ['weapons','equipment','vehicles','encounters'] as const;
+export type ExtractionCategory = typeof extractionCategories[number];
+export type ExtractionQuantities = Record<ExtractionCategory,number>;
+export const defaultExtractionQuantities:ExtractionQuantities = {weapons:3,equipment:0,vehicles:1,encounters:0};
+export interface ExtractionPool {equipment?:number[];encounters?:number[];quantities?:ExtractionQuantities;playerStarts:number[];weapons:number[];vehicles:number[];authoredVehicleIds?:string[];authoredWeaponIds?:string[];authoredEquipmentIds?:string[]}
 export interface ExtractionPoint {row:number;label:string;position:Vec3;teamIndex?:number}
-export type ExtractionPoints = Record<"playerStarts"|"weapons"|"vehicles", ExtractionPoint[]>;
+export type ExtractionPoints = Record<"playerStarts"|"weapons"|"vehicles", ExtractionPoint[]> & Partial<Record<"equipment"|"encounters", ExtractionPoint[]>>;
 export const authoredExtractionFields = ["authoredWeaponIds","authoredEquipmentIds","authoredVehicleIds"] as const;
 export interface MegaworldLayout {schemaVersion:1;regions:LayoutRegion[];extraction?:Record<string, ExtractionPool>}
 
@@ -26,11 +30,11 @@ export function stockExtractionDraft(points:ExtractionPoints):ExtractionPool {
 
 export function selectedExtractionPoints(pool:ExtractionPool, candidates:ExtractionPoints, authored:ReadonlyMap<string,ExtractionPoint>=new Map()):ExtractionPoints {
   const select = (kind:keyof ExtractionPoints, minimum:number, maximum=Infinity) => {
-    const rows = pool[kind];
+    const rows = pool[kind]??[];
     if (rows.length<minimum || rows.length>maximum || new Set(rows).size!==rows.length)
       throw Error('Choose two player starts, at least three weapon points and at least one vehicle point.');
     return rows.map(row=>{
-      const point=candidates[kind].find(candidate=>candidate.row===row);
+      const point=candidates[kind]?.find(candidate=>candidate.row===row);
       if (!point) throw Error('A saved point is unavailable on the exact source. Review the selected rows.');
       return point;
     });
@@ -48,26 +52,33 @@ export function selectedExtractionPoints(pool:ExtractionPool, candidates:Extract
   });
   weapons.push(...placed('authoredWeaponIds'));
   vehicles.push(...placed('authoredVehicleIds'));
-  const equipment=placed('authoredEquipmentIds');
-  if(weapons.length<3) throw Error('Choose at least three weapon points.');
-  if(!vehicles.length) throw Error('Choose at least one stock or placed vehicle point.');
+  const equipment=[...select('equipment',0),...placed('authoredEquipmentIds')];
+  const encounters=select('encounters',0);
+  const choices={weapons,equipment,vehicles,encounters};
+  for(const kind of extractionCategories){
+    const count=(pool.quantities??defaultExtractionQuantities)[kind];
+    if(!Number.isInteger(count)||count<0||count>8) throw Error('Set each quantity from 0 to 8.');
+    if(count>choices[kind].length) throw Error('Choose at least '+count+' '+kind+' for this pool.');
+  }
   // Stock points use source coordinates. Editor placements use built-map coordinates.
   const occupied=new Set([...weapons,...vehicles,...equipment].map(point=>(point.row<0?'placed:':'stock:')+point.position.join(',')));
   if (occupied.size!==weapons.length+vehicles.length+equipment.length) throw Error('Choose separate loot and vehicle points.');
-  return {playerStarts,weapons,vehicles};
+  return pool.quantities?{playerStarts,...choices}:{playerStarts,weapons,vehicles};
 }
 
-export function previewExtractionRoll(points:ExtractionPoints, random=Math.random):ExtractionPoints {
+export function previewExtractionRoll(points:ExtractionPoints, random=Math.random, quantities=defaultExtractionQuantities):ExtractionPoints {
   const draw=(pool:ExtractionPoint[], count:number)=>{
     const options=pool.slice();
     const selected:ExtractionPoint[]=[];
-    for(let i=0;i<count;i++){
+    for(let i=0;i<count&&options.length;i++){
       const [point]=options.splice(Math.floor(random()*options.length),1);
       selected.push(point);
     }
     return selected;
   };
-  return {playerStarts:draw(points.playerStarts,1),weapons:draw(points.weapons,3),vehicles:draw(points.vehicles,1)};
+  return {playerStarts:draw(points.playerStarts,1),weapons:draw(points.weapons,quantities.weapons),vehicles:draw(points.vehicles,quantities.vehicles),
+    ...(points.equipment&&{equipment:draw(points.equipment,quantities.equipment)}),
+    ...(points.encounters&&{encounters:draw(points.encounters,quantities.encounters)})};
 }
 export function planRegion(region:AtlasRegion):LayoutRegion {
   return {regionId:region.id,cacheSha256:region.cacheSha256,cacheVersion:region.cacheVersion,bspIndex:region.bspIndex,mapName:region.mapName,bspName:region.bspName,minimum:[...region.minimum],maximum:[...region.maximum],translation:[0,0,0],yawDegrees:0};
