@@ -16,6 +16,8 @@ Next action: Verify normal Covenant Deploy, Spirit boarding and occupied home re
 
 ## Verified milestones
 
+- Regional Extraction pools shipped in Spark Latest from master 32d23ca4 (ae7622a1). Windows desktop Save, restart and Build history export preserved the Ice Fields weapon, equipment and vehicle draws. An authored guard survived restart and bound to compiled encounter row 2. Forerunner bb31ccf64 / 4ca9e4982 parsed both receipts, and the private runtime loaded the exact exported map in Slayer. Live Extraction enemy spawn remains unverified. Evidence is in the temporary spark-regional-pools-proof workspace.
+
 - Private MegaWorld passenger map 45c16fdb / mode e34d8563 rebuilt from the byte-identical deb86e7c parent. Independent native readback verified named Pelican/Spirit, pilot, pads, field calls, separate outbound/recall routes and return callbacks, both seat profiles, original supply routes and all 14 BSP tags. Local runtime discovery passed. Occupied loopback ports blocked a match. The map and readback are in D:/Spark Private Playtests/MegaWorld Passenger 45c16fdb and were handed to Forerunner.
 
 - The Timberland–Sidewinder BSP connection shipped in Spark Latest at ec2d19e2 (executable b8704506). The Windows desktop workflow placed the donor, graded the road, validated native collision and exported CE609 map dfcb0e35. Forerunner 1114e170 recorded Warthog driving across the join in both directions from staged starts, with the driver remaining seated and at full health and shields. The export, drive receipt, native logs and join/landing captures are retained in D:/Spark Private Playtests/Timberland Sidewinder dfcb0e35.
