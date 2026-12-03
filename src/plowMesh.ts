@@ -10,6 +10,9 @@ export interface VehicleMount {
   position: Vec3;
 }
 
+export const partMaterials = {metal_thick:'Heavy steel',metal_thin:'Sheet metal'} as const;
+export type PartMaterial = keyof typeof partMaterials;
+
 export interface ShapeDraft {
   id: string;
   shape: 'plow' | 'box' | 'wedge';
@@ -18,6 +21,8 @@ export interface ShapeDraft {
   curl: number;
   sweep: number;
   paintPng: string;
+  material?: PartMaterial;
+  collisionThickness?: number;
   vehicleMount?: VehicleMount;
 }
 

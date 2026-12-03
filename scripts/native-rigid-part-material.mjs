@@ -3,7 +3,8 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 
 /** Compile a user-owned Spark paint export into an independent shader_model. */
-export async function compileNativePartPaint({ source, tags, data, run }) {
+export async function compileNativePartPaint({ source, tags, data, run, materialType = 'metal_thick' }) {
+  if (!['metal_thick','metal_thin'].includes(materialType)) throw Error('Unsupported Workshop surface material');
   const stat = await fs.lstat(source);
   if (!stat.isFile() || stat.size > 8 * 1024 * 1024) throw Error('Choose a regular paint PNG within 8 MiB');
   const png = await fs.readFile(source);
@@ -26,7 +27,7 @@ export async function compileNativePartPaint({ source, tags, data, run }) {
   await run('edit', [
     '-t', tags, '-N', '-S', 'base_map', bitmap,
     '-S', 'map_u_scale', '1', '-S', 'map_v_scale', '1',
-    '-S', 'material_type', 'metal_thick',
+    '-S', 'material_type', materialType,
     '-S', 'tint_color', '1,1,1', shader,
   ]);
   const read = async (tag, args) => (await run('edit', ['-t', tags, ...args, tag]))
@@ -41,11 +42,11 @@ export async function compileNativePartPaint({ source, tags, data, run }) {
   if (bitmapCount !== '1' || Number(width) !== 512 || Number(height) !== 512 ||
       !['x8r8g8b8', 'a8r8g8b8'].includes(format) ||
       reference !== bitmap || Number(scaleU) !== 1 || Number(scaleV) !== 1 ||
-      material !== 'metal_thick' || Number(translucency) !== 0) {
+      material !== materialType || Number(translucency) !== 0) {
     throw Error('Native paint bitmap or opaque metal shader readback differs');
   }
   if (createHash('sha256').update(await fs.readFile(source)).digest('hex') !== sha256) {
     throw Error('Paint source changed during native compilation');
   }
-  return { name, bitmap, shader, sha256, width: Number(width), height: Number(height), format };
+  return { name, bitmap, shader, sha256, width: Number(width), height: Number(height), format, materialType };
 }

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { boxBrush, rampBrush, worldVertex } from '../bspWorkshop';
 import { exportMeshObj } from '../haloObj';
 import { exportMeshJms } from '../haloJms';
-import { plowMesh, type PlowProfile, type ShapeDraft } from '../plowMesh';
+import { plowMesh, partMaterials, type PartMaterial, type PlowProfile, type ShapeDraft } from '../plowMesh';
 import { downloadLocalBlob, downloadLocalText } from '../exportHelpers';
 import type { MapInspection, MeshData, Vec3 } from '../types';
 import { nativePreviewResource } from '../nativePreviewResources';
@@ -55,9 +55,10 @@ function shapeMesh(shape: Exclude<Shape, 'plow'>, dimensions: Vec3): MeshData {
   return mesh;
 }
 
-function PaintablePart({ mesh, texture, painting, revision, onPaint }: {
+function PaintablePart({ mesh, texture, material, painting, revision, onPaint }: {
   mesh: MeshData;
   texture: THREE.CanvasTexture;
+  material: PartMaterial;
   painting: boolean;
   revision: number;
   onPaint: (uv: THREE.Vector2, start: boolean) => void;
@@ -93,7 +94,7 @@ function PaintablePart({ mesh, texture, painting, revision, onPaint }: {
     invalidate();
   };
   return <mesh geometry={geometry} onPointerDown={event => paint(event, true)} onPointerMove={event => paint(event, false)}>
-    <meshStandardMaterial map={texture} roughness={0.72} metalness={0.24} />
+    <meshStandardMaterial map={texture} roughness={material==='metal_thin' ? .46 : .72} metalness={material==='metal_thin' ? .45 : .24} />
   </mesh>;
 }
 
@@ -125,6 +126,8 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
   const [scoop, setScoop] = useState(draft?.curl ?? 80);
   const [wrap, setWrap] = useState(draft?.sweep ?? 0);
   const [profile, setProfile] = useState<PlowProfile>(draft?.profile ?? 'moldboard');
+  const [material, setMaterial] = useState<PartMaterial>(draft?.material ?? 'metal_thick');
+  const [collisionThickness, setCollisionThickness] = useState(draft?.collisionThickness);
   const [painting, setPainting] = useState(false);
   const [color, setColor] = useState('#701b17');
   const [radius, setRadius] = useState(18);
@@ -169,7 +172,8 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
     return form === 'plow' ? plowMesh(size, scoop, wrap, profile) : shapeMesh(form, size);
   }, [form, selectedMesh, size, scoop, wrap, profile]);
   const collisionPart = useMemo(() => showCollision && form === 'plow'
-    ? plowMesh(size, scoop, wrap, profile, 'collision') : null, [showCollision, form, size, scoop, wrap, profile]);
+    ? plowMesh([collisionThickness ?? size[0], size[1], size[2]], scoop, wrap, profile, 'collision') : null,
+    [showCollision, form, size, scoop, wrap, profile, collisionThickness]);
   const canvas = useMemo(() => {
     const canvas = document.createElement('canvas');
     canvas.width = atlasSize;
@@ -214,9 +218,11 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
     const paintPng = canvas.toDataURL('image/png');
     const vehicleMount=form==='plow'&&vehicle&&sourceSha&&reference?.mesh
       ? {sourceSha256:sourceSha,vehicleTagId:vehicle.id,vehiclePath:vehicle.path,position:mountPosition} : undefined;
-    const next = { shape: form, dimensions: size, profile, curl: scoop, sweep: wrap, paintPng, vehicleMount };
+    const next = { shape: form, dimensions: size, profile, curl: scoop, sweep: wrap, paintPng, vehicleMount, material: material==='metal_thick' ? undefined : material,
+      collisionThickness: form==='plow' ? collisionThickness : undefined };
     if (draft && draft.shape === form && draft.profile === profile && draft.curl === scoop && draft.sweep === wrap
       && draft.dimensions.every((value, axis) => value === size[axis]) && draft.paintPng === paintPng
+      && draft.material === next.material && draft.collisionThickness === next.collisionThickness
       && JSON.stringify(draft.vehicleMount)===JSON.stringify(vehicleMount)) {
       setMessage('This shape and paint are already in the project.');
       return;
@@ -311,7 +317,7 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
           <group position={form==='plow'&&reference?.mesh ? mountPosition : [0,0,0]}>
             {collisionPart
               ? <VehicleReference mesh={collisionPart} outline="#ffce84" />
-              : <PaintablePart mesh={mesh} texture={texture} painting={painting} revision={textureRevision} onPaint={stamp}/>}
+              : <PaintablePart mesh={mesh} texture={texture} material={material} painting={painting} revision={textureRevision} onPaint={stamp}/>}
           </group>
         </Bounds>
         <OrbitControls makeDefault enabled={!painting || !!collisionPart} />
@@ -364,6 +370,9 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
           }
         }}>Undo paint</button>
       </div>
+      <label>Surface material <select value={material} onChange={event => setMaterial(event.target.value as PartMaterial)}>
+        {Object.entries(partMaterials).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+      </select></label>
       <label title="Use a local image as the base for this UV layout. Spark saves the result in the 512 × 512 paint texture.">Base texture
         <input type="file" aria-label="Replace base texture" accept="image/png,image/jpeg,image/webp"
           disabled={restoringPaint || paintLoadFailed} onChange={event => {
@@ -372,6 +381,11 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
             if (file) void replaceTexture(file);
           }} />
       </label>
+      {collisionPart && <div className="button-row">
+        <label>Collision thickness <NumberField label="Collision thickness" value={collisionThickness ?? size[0]}
+          min={0.05} max={1} step={0.01} onCommit={setCollisionThickness} /></label>
+        <button type="button" disabled={collisionThickness===undefined} onClick={() => setCollisionThickness(undefined)}>Match blade thickness</button>
+      </div>}
       {collisionPart && <small>Blade collision source{reference?.mesh && ' and original vehicle collision'}{reference?.mesh && !collision && ' · loading'}. Build to verify the merged hull.</small>}
       {collisionPart && collision?.error && <small role="alert">{collision.error}</small>}
       {painting && <div className="button-row">

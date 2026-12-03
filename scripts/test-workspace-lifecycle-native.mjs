@@ -992,6 +992,15 @@ try{
       await editor.getByRole('button', { name: 'Paint mesh', exact: true }).click();
       await expect(collision).toHaveAttribute('aria-pressed', 'false');
     }
+    const editSurface = process.env.SPARK_WARTHOG_MATERIAL_COLLISION === '1';
+    if (editSurface) {
+      await editor.getByRole('combobox',{name:'Surface material',exact:true}).selectOption('metal_thin');
+      await editor.getByRole('button',{name:'Collision preview',exact:true}).click();
+      const thickness=editor.getByRole('spinbutton',{name:'Collision thickness',exact:true});
+      await thickness.fill('.24');
+      await thickness.press('Tab');
+      await editor.getByRole('button',{name:'Paint mesh',exact:true}).click();
+    }
     await paintBlade();
     if(vehicle){
       await editor.getByText('Review Warthog mount',{exact:true}).click();
@@ -1012,6 +1021,7 @@ try{
     const entry=(await invoke(main,'bootstrap')).entries.find(entry=>opened?entry.id===opened.project.id:entry.title==='Native shape and paint');
     expect(entry).toBeTruthy();
     const saved=(await invoke(main,'open_project',{id:entry.id})).project.shapeDraft;
+    if (editSurface) expect(saved).toMatchObject({material:'metal_thin',collisionThickness:.24});
     const dimensions=[.22,Number(expectedWidth),Number(expectedHeight)];
     expect(saved).toMatchObject({shape:'plow',profile:expectedProfile,curl:Number(expectedCurl),sweep:expectedProfile==='box-plow'?60:0,dimensions});
     if(vehicle)expect(saved.vehicleMount).toEqual({sourceSha256:opened.inspection.sha256,vehicleTagId:vehicle.id,vehiclePath:vehicle.path,position:[1.098,0,.127]});
@@ -1033,6 +1043,13 @@ try{
     const reopened=main.getByRole('region',{name:'Shape and paint'});
     await expect(reopened.getByRole('combobox',{name:'Blade profile',exact:true})).toHaveValue(expectedProfile);
     await expect(reopened.getByRole('spinbutton',{name:'Width',exact:true})).toHaveValue(expectedWidth);
+    if (editSurface) {
+      await expect(reopened.getByRole('combobox',{name:'Surface material',exact:true})).toHaveValue('metal_thin');
+      const collision=reopened.getByRole('button',{name:'Collision preview',exact:true});
+      await collision.click();
+      await expect(reopened.getByRole('spinbutton',{name:'Collision thickness',exact:true})).toHaveValue('0.24');
+      await collision.click();
+    }
     await expect(reopened.getByRole('spinbutton',{name:'Blade curl (%)',exact:true})).toHaveValue(expectedCurl);
     await reopened.getByRole('button',{name:'Apply shape & paint',exact:true}).click();
     await expect(reopened.getByRole('status')).toHaveText('This shape and paint are already in the project.');
@@ -1162,6 +1179,10 @@ try{
       expect(receipt.curl).toBe(saved.curl);
       expect(receipt.sweep).toBe(saved.sweep);
       expect(receipt.paint.sha256).toBe(paintSha256);
+      if (editSurface) {
+        expect(receipt.paint.materialType).toBe('metal_thin');
+        expect(receipt.collisionThickness).toBe(.24);
+      }
       expect(receipt.collision.warnings).toEqual([]);
       expect(receipt.privateMap.crcMismatch).toBe(0);
       report.shapePaint.native={projectSha256,paintSha256,cacheSha256:receipt.privateMap.sha256,hull:receipt.collision.hullSurfaces};

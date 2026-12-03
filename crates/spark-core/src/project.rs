@@ -35,6 +35,10 @@ pub struct ShapeDraft {
     pub sweep: f64,
     pub paint_png: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub material: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collision_thickness: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vehicle_mount: Option<VehicleMount>,
 }
 impl ShapeDraft {
@@ -44,6 +48,8 @@ impl ShapeDraft {
             || self.dimensions.iter().any(|n| !(0.05..=32.).contains(n))
             || !(0.0..=100.).contains(&self.curl)
             || !(0.0..=100.).contains(&self.sweep)
+            || self.material.as_deref().is_some_and(|m| !matches!(m, "metal_thick" | "metal_thin"))
+            || self.collision_thickness.is_some_and(|depth| self.shape != "plow" || !(0.05..=1.).contains(&depth))
         {
             return invalid("Invalid Workshop shape or dimensions");
         }

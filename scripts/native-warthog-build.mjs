@@ -25,6 +25,10 @@ async function readShapeProject(file, originalMapHash){
      !Array.isArray(draft.dimensions)||draft.dimensions.length!==3||
      !draft.dimensions.every(value=>Number.isFinite(value)&&value>=.05&&value<=32)||
      !percent(draft.curl)||!percent(draft.sweep))throw Error('Apply and save an editable plow draft in Spark first');
+  if (draft.material !== undefined && !['metal_thick','metal_thin'].includes(draft.material))
+    throw Error('Unsupported Workshop surface material');
+  if (draft.collisionThickness !== undefined && (!Number.isFinite(draft.collisionThickness) || draft.collisionThickness < .05 || draft.collisionThickness > 1))
+    throw Error('Workshop collision thickness is outside its supported range');
   const mount=draft.vehicleMount;
   if(mount&&(
     mount.sourceSha256!==originalMapHash||project.source?.sha256!==originalMapHash||project.source?.cacheVersion!==13||
@@ -111,7 +115,7 @@ if(blender&&!(await fs.stat(blender)).isFile())throw Error('Expected the install
     paintPath=path.join(context.directory,'saved-shape-paint.png');
     await fs.writeFile(paintPath,supplied.png,{flag:'wx'});
   }
-  const paint=paintPath?await compileNativePartPaint({source:paintPath,tags,data,run}):null;
+  const paint=paintPath?await compileNativePartPaint({source:paintPath,tags,data,run,materialType:supplied?.draft.material}):null;
   const mount={node:'frame hull',region:'hull',material:paint?.name??'warthog hull',position:origin.map(x=>x/100)};
   for(const name of await fs.readdir(base)){
     const original=await fs.readFile(path.join(base,name),'utf8');
@@ -203,7 +207,7 @@ if(blender&&!(await fs.stat(blender)).isFile())throw Error('Expected the install
     const contactWidth=bladeWidth*.42;
     collision=await buildNativeRigidPartCollision({
       context,tags,data,run,launch,compiler:kit,blender,originalTag:sourceCollision,source:stock,
-      blade:plowMesh(dimensions,curl,sweep,bladeProfile,'collision'),mount:{...mount,material:'metal'},
+      blade:plowMesh([supplied?.draft.collisionThickness ?? dimensions[0], dimensions[1], dimensions[2]],curl,sweep,bladeProfile,'collision'),mount:{...mount,material:'metal'},
       contactSamples:[[0,0],[contactWidth,0],[-contactWidth,0]],
       mergeNearlyPlanar:bladeProfile==='box-plow',
     });
@@ -267,13 +271,15 @@ if(blender&&!(await fs.stat(blender)).isFile())throw Error('Expected the install
     }
     if((await run('edit',['-t',readback,'-G','base_map',paint.shader])).trim()!==paint.bitmap)
       throw Error('Compiled cache omitted the authored paint bitmap binding');
+    if((await run('edit',['-t',readback,'-G','material_type',paint.shader])).trim()!==paint.materialType)
+      throw Error('Compiled cache changed the authored surface material');
     privateOutput=output;
     privateMap={sha256:await hash(output),scenario,engine,compilerSha256,crcMismatch:0,vehicleReferencesVerified:true,gameplayVerified:false};
   }
   if(await hash(map)!==originalMapHash)throw Error('Original map changed during the native proof');
   if(supplied&&await hash(path.resolve(projectFile))!==supplied.sourceSha256)
     throw Error('Saved project changed during the native proof. Save your changes and try again.');
-  const receipt={mapSha256:originalMapHash,cutoffs:tune.map(Number),vehicle,renderReferenceVerified:true,collision,paint,privateMap,proof,bladeTriangles:mesh.indices.length/3,bladeProfile,curl,sweep,bladeDimensions:dimensions,mountCentimeters:origin,
+  const receipt={mapSha256:originalMapHash,cutoffs:tune.map(Number),vehicle,renderReferenceVerified:true,collision,paint,privateMap,proof,bladeTriangles:mesh.indices.length/3,bladeProfile,curl,sweep,bladeDimensions:dimensions,collisionThickness:supplied?.draft.collisionThickness ?? dimensions[0],mountCentimeters:origin,
     shapeDraft:supplied?{id:supplied.draft.id,savedProjectSha256:supplied.sourceSha256,...(reviewedMount?{vehicleMount:reviewedMount}:{})}:null,
     compilerOutput:raw.slice(-250),scope:'Compiled vehicle tag readback; gameplay requires separate validation.'};
   if(!proof.every(p=>p.after===p.expected&&p.matchedBlade===mesh.indices.length/3&&p.matchedStock===p.original&&p.checksum===stock.checksum&&p.rigIdentical&&p.markersIdentical))throw Error('H1A stock rig or blade failed exact readback');
