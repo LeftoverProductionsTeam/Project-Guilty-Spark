@@ -24,6 +24,7 @@ const craft=[
   {faction:'unsc',bsp:0,team:'human',sourceRow:227,driver:'P-driver',
     pilot:'characters/marine_armored/marine_armored assault rifle.actor_variant'},
   {faction:'cov',bsp:11,team:'covenant',sourceRow:228,driver:'c_dropship driver',
+    vehicleTag:'forerunner/transport/passenger_spirit.vehicle',
     pilot:'gs_assets_a60d7776035d49b5969e53cbcfccc9db/forerunner/transport/spirit_pilot.actor_variant'},
 ];
 
@@ -118,6 +119,18 @@ await withDevelopmentWorkspace('megaworld-supply-aircraft',async context=>{
     'cutscene_flags[*].name','cutscene_flags[*].position','device_groups[*].name','device_groups[*].initial_value',
   ];
   const originalFields=await get(preserved);
+  const paletteField='vehicle_palette[*].name';
+  const originalPalette=await get([paletteField]);
+  const supplySpirit=craft.find(row=>row.vehicleTag);
+  assert.equal(await sha(path.join(pilots,supplySpirit.vehicleTag)),
+    '19faa0894e30dff66037c31b7eb8119ba1a0fba934eca89a5afe392cc1ce2ade',
+    'Expected the flight-tested passenger Spirit');
+  const spiritPalette=originalPalette.indexOf(supplySpirit.vehicleTag);
+  const spiritIndex=spiritPalette<0 ? originalPalette.length : spiritPalette;
+  const expectedPalette=spiritPalette<0 ? [...originalPalette,supplySpirit.vehicleTag] : originalPalette;
+  if(spiritPalette<0){
+    await edit(['-I','vehicle_palette','1','end','-S','vehicle_palette['+spiritIndex+'].name',supplySpirit.vehicleTag]);
+  }
   const originalMasks=await get(['vehicles[*].bsp_indices']);
   const sourceMasks=[...originalMasks,...craft.map(row=>String(1<<row.bsp))];
   const baselineScripts=await get(['scripts[*].name','globals[*].name']);
@@ -160,6 +173,7 @@ await withDevelopmentWorkspace('megaworld-supply-aircraft',async context=>{
     const values={
       ['object_names['+nameId+'].name']:p+'_ship',
       [vehicle+'.name']:nameId,[vehicle+'.position']:start,[vehicle+'.rotation']:[yaw,0,0],
+      ...(row.vehicleTag ? {[vehicle+'.type']:spiritIndex} : {}),
       [vehicle+'.bsp_indices']:1<<row.bsp,[vehicle+'.not_placed.automatically']:1,
       ['actor_palette['+actorId+'].reference']:row.pilot,
       [encounter+'.name']:p+'_pilot',[encounter+'.flags.not_initially_created']:1,
@@ -209,6 +223,8 @@ await withDevelopmentWorkspace('megaworld-supply-aircraft',async context=>{
   await wsl('invader-extract',['-t',linux(readback),'-s',tag,linux(map)]);
   assert.deepEqual(await get(preserved,readback),originalFields);
   assert.deepEqual(await get(['vehicles[*].bsp_indices'],readback),sourceMasks);
+  assert.deepEqual(await get([paletteField,'vehicles['+(vehicles+1)+'].type'],readback),
+    [...expectedPalette,String(spiritIndex)]);
   const compiled=await get(['scripts[*].name','globals[*].name','encounters[*].name','actor_palette[*].reference','trigger_volumes[*].name'],readback);
   assert.ok(baselineScripts.every(name=>compiled.includes(name) || name===''));
   for(const row of metadata){
