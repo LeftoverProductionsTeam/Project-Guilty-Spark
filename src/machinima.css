@@ -254,6 +254,7 @@
     linear-gradient(transparent 47%, white 47%, white 53%, transparent 53%),
     linear-gradient(to right, transparent 47%, white 47%, white 53%, transparent 53%);
 }
+.director-effect { position: absolute; inset: 0; pointer-events: none; }
 .director-subtitle {
   position: absolute;
   bottom: 7%;

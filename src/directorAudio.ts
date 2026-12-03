@@ -8,6 +8,7 @@ export interface DirectorAudio {
   stream: MediaStream;
   start: () => Promise<void>;
   finish: () => Promise<void>;
+  playCue: (emitterId: string) => Promise<void>;
   dispose: () => void;
 }
 const clipKey = soundKey;
@@ -31,9 +32,17 @@ export async function prepareDirectorAudio(
   savedScene: SoundScene,
   signal: AbortSignal,
   dependencies = { context: () => new AudioContext(), load: loadMapSoundClip },
+  options: { cueIds?: readonly string[]; background?: boolean; monitor?: boolean } = {},
 ): Promise<DirectorAudio> {
-  const scene = structuredClone(savedScene),
-    emitters = directorSoundEmitters(scene);
+  const scene = structuredClone(savedScene);
+  const background = directorSoundEmitters(scene).filter(emitter => !options.cueIds?.includes(emitter.id));
+  const cues = new Map([...new Set(options.cueIds)].map(id => {
+    const emitter = scene.emitters.find(row => row.id === id && row.enabled);
+    if (!emitter) throw Error('A timeline sound is missing or disabled in Map sounds.');
+    return [id, { ...emitter, event: 'manual', loop: false, cooldownMs: 0 } as SoundEmitter] as const;
+  }));
+  const sceneBackground = options.background === false ? [] : background;
+  const emitters = [...sceneBackground, ...cues.values()];
   if (!emitters.length)
     throw Error('Save an enabled Ambient or Map start sound in Level editor → Map sounds first.');
   if (signal.aborted) throw Error('Recording audio cancelled.');
@@ -98,9 +107,9 @@ export async function prepareDirectorAudio(
         return buffer;
       },
       undefined,
-      destination,
+      options.monitor ? context.destination : destination,
     );
-    mixer.configure(scene);
+    mixer.configure({ ...scene, emitters });
     unsubscribe = followAudioListener(projectId, (pose) => mixer?.setListener(pose));
     return {
       stream: destination.stream,
@@ -110,6 +119,10 @@ export async function prepareDirectorAudio(
         started = true;
         await mixer!.event('ambient');
         await mixer!.event('mapStart');
+      },
+      async playCue(emitterId) {
+        const cue = cues.get(emitterId);
+        if (!disposed && cue) await mixer!.play(cue);
       },
       async finish() {
         await mixer?.finish();

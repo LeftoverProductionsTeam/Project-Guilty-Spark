@@ -1,6 +1,6 @@
 import type {ActorPoseCue} from './machinima';
 import {describe,it,expect} from 'vitest';
-import {DEFAULT_MACHINIMA,encodeCameraTake,parseCameraTake,sampleCamera,takeDuration,poseShot,validMachinimaSettings,shotListCsv,cameraMarkersInRange,actorPoseAt,validActorPoseCues,actorAnimationAt,validActorAnimationCues,dialogueAt,validDialogueCues} from './machinima';
+import {DEFAULT_MACHINIMA,encodeCameraTake,parseCameraTake,sampleCamera,takeDuration,poseShot,validMachinimaSettings,shotListCsv,cameraMarkersInRange,actorPoseAt,validActorPoseCues,actorAnimationAt,validActorAnimationCues,dialogueAt,validDialogueCues,validEffectCues,effectAt,takeSounds,playTakeSounds} from './machinima';
 import {cropFrame} from './machinimaCapture';
 import {emptyCreatorStudio,validateCreatorStudio} from './creatorStudio';
 const a=poseShot({position:[0,0,1],lookAt:[0,1,1],fov:60,roll:170},'First'),b=poseShot({position:[10,0,1],lookAt:[10,1,1],fov:90,roll:-170},'Second');a.durationMs=1000;b.durationMs=1000;
@@ -86,4 +86,24 @@ it('validates saved dialogue cues and switches captions at exact timeline bounda
   expect(validDialogueCues([first, { ...second, id: first.id }])).toBe(false);
   expect(validDialogueCues([{ ...first, text: 'é'.repeat(129) }])).toBe(false);
   expect(validateCreatorStudio({ ...emptyCreatorStudio(), dialogueCues: cues })).toEqual([]);
+});
+
+it('keeps timed sounds and effects tied to the selected camera range', () => {
+  const soundEmitterId = '11111111-1111-4111-8111-111111111111';
+  const effects = [{id:'flash',atMs:3000,durationMs:1000,kind:'flash' as const,soundEmitterId}];
+  expect(validEffectCues(effects)).toBe(true);
+  expect(validEffectCues([...effects,{...effects[0],id:'overlap',atMs:3500}])).toBe(false);
+  expect(effectAt(effects, 3500)).toEqual({color:'#fff',opacity:0.5});
+  expect(effectAt([{...effects[0],kind:'fadeOut'}],4500)).toEqual({color:'#000',opacity:1});
+  const dialogue = [{id:'line',startMs:2000,endMs:2500,text:'Test',soundEmitterId}];
+  const cues = takeSounds(dialogue,effects,2000,4000);
+  const observed: string[] = [];
+  const frame = playTakeSounds(cues,2000,id => observed.push(id));
+  frame(2000);frame(2001);frame(2999);
+  expect(observed).toHaveLength(1);
+  frame(3022);frame(3960);
+  expect(observed).toHaveLength(2);
+  frame(2005);
+  expect(observed).toHaveLength(3);
+  expect(takeSounds(dialogue,effects,2500,3000)).toHaveLength(0);
 });

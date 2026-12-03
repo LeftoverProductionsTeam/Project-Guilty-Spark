@@ -25,6 +25,8 @@ pub struct CreatorStudio {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dialogue_cues: Vec<DialogueCue>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub effect_cues: Vec<EffectCue>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub actor_pose_cues: Vec<ActorPoseCue>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub actor_animation_cues: Vec<ActorAnimationCue>,
@@ -49,6 +51,19 @@ pub struct DialogueCue {
     pub start_ms: u32,
     pub end_ms: u32,
     pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sound_emitter_id: Option<uuid::Uuid>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EffectCue {
+    pub id: String,
+    pub at_ms: u32,
+    pub duration_ms: u32,
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sound_emitter_id: Option<uuid::Uuid>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -816,6 +831,16 @@ impl CreatorStudio {
         }
     }
 
+    pub(crate) fn engine_effects(&self, options: &EngineMachinima) -> Result<Vec<(u32, u32, &str)>> {
+        if options.playback != "sequence" { return Ok(Vec::new()); }
+        let shots = self.engine_camera_shots(options)?;
+        let start: u32 = self.shots.iter().take_while(|shot| Some(&shot.id) != shots.first().map(|s| &s.id))
+            .map(|shot| shot.duration_ms).sum();
+        let end = start + shots.iter().map(|shot| shot.duration_ms).sum::<u32>();
+        Ok(self.effect_cues.iter().filter(|cue| cue.at_ms >= start && cue.at_ms < end)
+            .map(|cue| (cue.at_ms - start, cue.duration_ms.min(end - cue.at_ms), cue.kind.as_str())).collect())
+    }
+
     pub(crate) fn enabled_engine_camera(&self) -> Result<Option<(&EngineMachinima, &[CameraShot])>> {
         self.engine_machinima.as_ref().filter(|options| options.enabled)
             .map(|options| self.engine_camera_shots(options).map(|shots| (options, shots)))
@@ -949,6 +974,18 @@ impl CreatorStudio {
         {
             return invalid("Invalid dialogue cue text or timing");
         }
+        let mut effect_ids = HashSet::new();
+        if self.effect_cues.len() > 128
+            || self.effect_cues.windows(2).any(|pair| pair[0].at_ms.saturating_add(pair[0].duration_ms) > pair[1].at_ms)
+            || self.effect_cues.iter().any(|cue| {
+                !valid_id(&cue.id) || !effect_ids.insert(&cue.id)
+                    || !(100..=60_000).contains(&cue.duration_ms)
+                    || cue.at_ms.saturating_add(cue.duration_ms) > 256 * 600_000
+                    || !matches!(cue.kind.as_str(), "flash" | "fadeIn" | "fadeOut")
+            })
+        {
+            return invalid("Invalid effect cue kind or timing");
+        }
         let server = &self.server;
         if !bounded(&server.name, 63) || server.name.trim().is_empty()
             || server.name.contains('"') || server.name.contains('\\')
@@ -1058,7 +1095,7 @@ mod tests {
     use super::*;
     fn studio() -> CreatorStudio {
         CreatorStudio {
-            schema_version: 1, missions: vec![], shots: vec![], camera_notes: Default::default(), camera_takes: vec![], camera_markers: vec![], dialogue_cues: vec![], actor_pose_cues: vec![], actor_animation_cues: vec![], playtests: vec![], machinima: None,engine_machinima:None,cinematic_trigger_volume:None,
+            schema_version: 1, missions: vec![], shots: vec![], camera_notes: Default::default(), camera_takes: vec![], camera_markers: vec![], dialogue_cues: vec![], effect_cues: vec![], actor_pose_cues: vec![], actor_animation_cues: vec![], playtests: vec![], machinima: None,engine_machinima:None,cinematic_trigger_volume:None,
             server: ServerPlan { name: "LAN Test".into(), runtime: "haloCustomEdition".into(),
                 max_players: 8, public_listing: false, rotation: vec![], game_types: vec![] },
         }

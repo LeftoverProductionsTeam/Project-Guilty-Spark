@@ -7,7 +7,7 @@ import type {NativeTagContext} from './nativeOperations';
  */
 import {addLogicTrigger,missionExtractionFields,setNativeLogicName} from './nativeLogic.ts';
 import type {Project} from './types';
-import {CAMERA_MARKER_LIMIT,validActorAnimationCues,validActorPoseCues,validCameraMarker,validDialogueCues,validCameraNote,validMachinimaSettings} from './machinima.ts';
+import {CAMERA_MARKER_LIMIT,validActorAnimationCues,validActorPoseCues,validCameraMarker,validDialogueCues,validEffectCues,validCameraNote,validMachinimaSettings} from './machinima.ts';
 
 const extractionTerminalRoles = new Map<string, {purpose:string; effect:string}>([
   ['extraction_deploy', {purpose:'Deploy', effect:'Issues the selected kit and starts deployment.'}],
@@ -219,6 +219,7 @@ export interface CreatorStudioDocument {
   cameraTakes?: CameraTake[];
   cameraMarkers?: import('./machinima').CameraTimelineMarker[];
   dialogueCues?: import('./machinima').DialogueCue[];
+  effectCues?: import('./machinima').EffectCue[];
   actorPoseCues?: import('./machinima').ActorPoseCue[];
   actorAnimationCues?: import('./machinima').ActorAnimationCue[];
   cameraNotes?: Record<string, string>;
@@ -469,6 +470,9 @@ export function validateCreatorStudio(doc: CreatorStudioDocument): string[] {
   }
   if (doc.dialogueCues !== undefined && !validDialogueCues(doc.dialogueCues)) {
     failures.push('Dialogue needs text and a valid time range that does not overlap another line.');
+  }
+  if (doc.effectCues !== undefined && !validEffectCues(doc.effectCues)) {
+    failures.push('Effects need valid times that do not overlap.');
   }
   if (doc.actorAnimationCues !== undefined && !validActorAnimationCues(doc.actorAnimationCues)) {
     failures.push('Invalid animation cues. Use distinct times and up to four clips.');

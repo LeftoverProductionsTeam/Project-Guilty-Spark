@@ -82,6 +82,7 @@ export interface DialogueCue {
   startMs: number;
   endMs: number;
   text: string;
+  soundEmitterId?: string;
 }
 export const DIALOGUE_CUE_LIMIT = 128;
 export const DIALOGUE_TEXT_BYTES = 256;
@@ -95,7 +96,8 @@ export function validDialogueCues(value: unknown): value is DialogueCue[] {
         || cue.startMs < previousEnd || cue.endMs > 256 * 600_000
         || cue.endMs - cue.startMs < 100 || cue.endMs - cue.startMs > 60_000
         || typeof cue.text !== 'string' || !cue.text.trim() || /[\x00-\x1f\x7f-\x9f]/.test(cue.text)
-        || new TextEncoder().encode(cue.text).length > DIALOGUE_TEXT_BYTES) return false;
+        || new TextEncoder().encode(cue.text).length > DIALOGUE_TEXT_BYTES
+        || (cue.soundEmitterId !== undefined && !(typeof cue.soundEmitterId === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(cue.soundEmitterId)))) return false;
     ids.add(cue.id);
     previousEnd = cue.endMs;
   }
@@ -104,6 +106,63 @@ export function validDialogueCues(value: unknown): value is DialogueCue[] {
 
 export function dialogueAt(cues: readonly DialogueCue[], atMs: number) {
   return cues.find(cue => cue.startMs <= atMs && atMs < cue.endMs);
+}
+
+export const EFFECT_CUE_LIMIT = 128;
+export interface EffectCue {
+  id: string;
+  atMs: number;
+  durationMs: number;
+  kind: 'flash' | 'fadeIn' | 'fadeOut';
+  soundEmitterId?: string;
+}
+
+export function validEffectCues(value: unknown): value is EffectCue[] {
+  if (!Array.isArray(value) || value.length > EFFECT_CUE_LIMIT) return false;
+  const ids = new Set<string>();
+  let previousEnd = 0;
+  for (const cue of value) {
+    if (!cue || typeof cue.id !== 'string' || !/^[a-z0-9_-]{1,72}$/i.test(cue.id) || ids.has(cue.id)
+        || !Number.isInteger(cue.atMs) || !Number.isInteger(cue.durationMs) || cue.atMs < previousEnd
+        || !finite(cue.durationMs, 100, 60_000) || cue.atMs + cue.durationMs > 256 * 600_000
+        || !['flash', 'fadeIn', 'fadeOut'].includes(cue.kind)
+        || (cue.soundEmitterId !== undefined && !(typeof cue.soundEmitterId === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(cue.soundEmitterId)))) return false;
+    ids.add(cue.id);
+    previousEnd = cue.atMs + cue.durationMs;
+  }
+  return true;
+}
+
+export function effectAt(cues: readonly EffectCue[], atMs: number) {
+  const next = cues.findIndex(cue => cue.atMs > atMs);
+  const cue = cues[next < 0 ? cues.length - 1 : next - 1];
+  if (!cue) return undefined;
+  const progress = Math.min(1, (atMs - cue.atMs) / cue.durationMs);
+  if (progress === 1 && cue.kind !== 'fadeOut') return undefined;
+  return { color: cue.kind === 'flash' ? '#fff' : '#000', opacity: cue.kind === 'fadeOut' ? progress : 1 - progress };
+}
+
+export function takeSounds(dialogue: readonly DialogueCue[], effects: readonly EffectCue[], start: number, end: number) {
+  return [
+    ...dialogue.map(cue => ({atMs: cue.startMs, emitterId: cue.soundEmitterId})),
+    ...effects.map(cue => ({atMs: cue.atMs, emitterId: cue.soundEmitterId})),
+  ].flatMap(cue => cue.emitterId && cue.atMs >= start && cue.atMs < end ? [{...cue, emitterId: cue.emitterId}] : [])
+    .sort((a,b) => a.atMs - b.atMs);
+}
+
+export function playTakeSounds(
+  cues: ReturnType<typeof takeSounds>, start: number, play: (id: string) => void,
+) {
+  let next = 0;
+  let previous = start;
+  return (time: number) => {
+    if (time < previous) next = 0;
+    while (next < cues.length && cues[next].atMs <= time) {
+      play(cues[next].emitterId);
+      next++;
+    }
+    previous = time;
+  };
 }
 
 export interface MachinimaSettings {

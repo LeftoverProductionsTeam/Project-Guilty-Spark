@@ -155,6 +155,31 @@ pub fn script(names: &[String], shots: &[CameraShot], options: &EngineMachinima)
     }
     Ok(h)
 }
+fn add_effect_script(source: &mut String, effects: &[(u32, u32, &str)]) {
+    if effects.is_empty() { return; }
+    *source = source.replacen("  (camera_control false)", "  (fade_in 0 0 0 0)\n  (camera_control false)", 1);
+    source.push_str("(script continuous gs_mc_effects\n  (sleep_until gs_mc_active 1)\n");
+    let mut previous = 0;
+    for &(at_ms, duration_ms, kind) in effects {
+        let at = (at_ms * 30 + 500) / 1000;
+        let duration = ((duration_ms * 30 + 500) / 1000).max(1);
+        let mut wait = at - previous;
+        while wait > 0 {
+            let step = wait.min(30000);
+            source.push_str(&format!("  (if gs_mc_active (sleep_until (not gs_mc_active) 1 {step}))\n"));
+            wait -= step;
+        }
+        match kind {
+            "flash" => source.push_str(&format!("  (if gs_mc_active (begin (fade_out 1 1 1 0) (fade_in 1 1 1 {duration})))\n")),
+            "fadeIn" => source.push_str(&format!("  (if gs_mc_active (fade_in 0 0 0 {duration}))\n")),
+            "fadeOut" => source.push_str(&format!("  (if gs_mc_active (fade_out 0 0 0 {duration}))\n")),
+            _ => unreachable!("validated effect cue"),
+        }
+        previous = at;
+    }
+    source.push_str("  (sleep_until (not gs_mc_active) 1)\n)\n");
+}
+
 pub(crate) fn prepare(
     project: &Project,
     scenario: &str,
@@ -236,11 +261,12 @@ fn prepare_source(
     if original_scripts.is_some_and(|count|inherited_scripts.len()!=count) {
         return invalid("The staged scenario script inventory differs from the source cache. Reconcile its source before adding camera controls");
     }
-    let generated_scripts=if options.playback=="sequence" {5} else {4};
+    let effects = studio.engine_effects(options)?;
+    let generated_scripts = if options.playback == "sequence" { 5 } else { 4 } + usize::from(!effects.is_empty());
     if inherited_scripts.len()+generated_scripts>1024 || inherited_globals.len()+3>512 {
         return invalid("The existing script/global tables have no capacity for this native camera take");
     }
-    let reserved=["gs_record_stop","gs_record_start","gs_mc_initialize","gs_mc_controls","gs_mc_sequence","gs_mc_active","gs_mc_ready","gs_mc_flash"];
+    let reserved=["gs_record_stop","gs_record_start","gs_mc_initialize","gs_mc_controls","gs_mc_sequence","gs_mc_effects","gs_mc_active","gs_mc_ready","gs_mc_flash"];
     if inherited_scripts.iter().chain(&inherited_globals).any(|name|reserved.iter().any(|reserved|name.eq_ignore_ascii_case(reserved))) {
         return invalid("Existing gameplay owns a generated camera script/global name. Keep that source and resolve the name collision before adding camera controls");
     }
@@ -315,6 +341,7 @@ fn prepare_source(
     let directory = workspace.join("data").join(parent).join("scripts");
     fs::create_dir_all(&directory)?;
     let mut source = script(&names, shots, options)?;
+    add_effect_script(&mut source, &effects);
     let manifest = workspace.join("animation-manifest.json");
     if manifest.is_file() {
         let record: serde_json::Value = serde_json::from_slice(&fs::read(manifest)?)?;
@@ -382,6 +409,9 @@ fn prepare_source(
     }
     if options.playback=="sequence" && final_scripts.iter().filter(|name|name.as_str()=="gs_mc_sequence").count()!=1 {
         return invalid("Native camera sequence controller is missing or ambiguous");
+    }
+    if !effects.is_empty() && final_scripts.iter().filter(|name| name.as_str() == "gs_mc_effects").count() != 1 {
+        return invalid("Native camera effects controller is missing or ambiguous");
     }
     for name in ["gs_mc_active","gs_mc_ready","gs_mc_flash"] {
         if final_globals.iter().filter(|value|value.as_str()==name).count()!=1 {return invalid(format!("Native camera global is missing or ambiguous: {name}"));}
@@ -480,6 +510,8 @@ mod tests {
         let mut project=Project::new("Authored camera mission");project.quick_forge=Some(doc);
         project.studio=Some(serde_json::from_value(serde_json::json!({"schemaVersion":1,"missions":[],"shots":[],"server":{"name":"Camera","runtime":"mcc","maxPlayers":1,"publicListing":false,"rotation":[]},"playtests":[]})).unwrap());
         let studio=project.studio.as_mut().unwrap();studio.shots.push(shot());studio.engine_machinima=Some(EngineMachinima{enabled:true,playback:"sequence".into(),camera_id:Some("a".into()),take_id:None,auto_start:false});
+        studio.effect_cues.push(crate::creative::EffectCue { id: "flash".into(), at_ms: 500,
+            duration_ms: 200, kind: "flash".into(), sound_emitter_id: None });
         (project,source.scenario_path)
     }
     #[test]
@@ -521,7 +553,7 @@ mod tests {
         let before=query("scripts[*].name");assert!(before.lines().any(|name|name=="gs_mission"));
         let before_globals=query("globals[*].name");
         prepare_authored(&project,&scenario,&workspace,&edit,&runner).unwrap();
-        let after=query("scripts[*].name");for name in before.lines(){assert!(after.lines().any(|value|value==name));}for name in ["gs_mc_sequence","gs_record_start","gs_record_stop"]{assert!(after.lines().any(|value|value==name));}
+        let after=query("scripts[*].name");for name in before.lines(){assert!(after.lines().any(|value|value==name));}for name in ["gs_mc_sequence","gs_mc_effects","gs_record_start","gs_record_stop"]{assert!(after.lines().any(|value|value==name));}
         let globals=query("globals[*].name");for name in before_globals.lines(){assert!(globals.lines().any(|value|value==name));}
         assert_eq!(query("cutscene_camera_points[*].name").lines().count(), 3);
         assert_eq!(query("cutscene_camera_points[0].position").trim(),"0.000000,0.000000,0.000000");
@@ -547,6 +579,73 @@ mod tests {
         assert!(append_camera_points(&shots,&["ORIGINAL_CAMERA".into()],scenario,&workspace,&edit,&runner).is_err());assert_eq!(crate::maps::hash_file(&file).unwrap(),hash);
         println!("NATIVE_CAMPAIGN_CAMERAS scenarioSha256={hash} preservedPoints=1 appendedPoints=1 duplicateRefused=true gameplayVerified=false");
     }
+    #[test]
+    #[ignore = "requires the owned CE Blood Gulch cache and an installed Invader toolchain"]
+    fn compile_stock_machinima_playback_fixture() {
+        use std::sync::{Arc, atomic::AtomicBool};
+        let root = std::env::var_os("SPARK_GENERATED_ROOT").expect("owned disposable workspace required");
+        let Some(stock) = std::env::var_os("SPARK_MACHINIMA_STOCK_MAP") else {
+            eprintln!("Stock map fixture omitted. Set SPARK_MACHINIMA_STOCK_MAP for private map playback.");
+            return;
+        };
+        let stock = std::path::PathBuf::from(stock);
+        let tools = std::path::PathBuf::from(std::env::var_os("SPARK_INVADER_DIRECTORY").expect("installed Invader"));
+        let workspace = Path::new(&root).join("stock-camera-playback");
+        let input_tags = Path::new(&root).join("extracted-camera-source");
+        fs::create_dir_all(&input_tags).unwrap();
+        let tool = |name: &str| tools.join(format!("invader-{name}{}", std::env::consts::EXE_SUFFIX));
+        let cancel = AtomicBool::new(false);
+        let event = |row: crate::build::JobEvent| if row.phase == "fixture-build" { eprintln!("{}", row.message); };
+        let runner = Runner { id: "camera", project: "stock-fixture", cancel: &cancel, event: &event };
+        let input = crate::maps::hash_file(&stock).unwrap();
+        let scenario = "levels/test/bloodgulch/bloodgulch";
+        let raw = input_tags.to_string_lossy().into_owned();
+        let resources = stock.parent().unwrap().to_string_lossy().into_owned();
+        runner.run(&tool("extract"), &["-t".into(), raw, "-m".into(), resources,
+            stock.to_string_lossy().into_owned()], Path::new(&root), "fixture-extract", 0).unwrap();
+        let plan = crate::ce_source_recovery::review(&input_tags).unwrap();
+        let receipt = crate::ce_source_recovery::create(&plan, &workspace, Arc::new(AtomicBool::new(false)), |recipe| {
+            let executable = tool(match recipe.tool {
+                crate::ce_source_recovery::Tool::Edit => "edit",
+                crate::ce_source_recovery::Tool::Repair => "repair",
+            });
+            let stdout = runner.run(&executable, &recipe.args, Path::new(&root), "stock-source-recovery", 0)?;
+            Ok(crate::ce_source_recovery::NativeRecord {
+                recipe: recipe.clone(), executable_sha256: crate::maps::hash_file(&executable)?, stdout, stderr: String::new(),
+            })
+        }).unwrap();
+        let tag_dir = receipt.tags_directory.to_string_lossy().into_owned();
+        let inspection = crate::maps::inspect_map(&stock, None).unwrap();
+        let spawn = inspection.objects.iter().find(|row| row.kind == "Player spawn").unwrap();
+        let [x,y,z] = spawn.position;
+        let yaw = spawn.rotation[0];
+        let look_at = [x,y,z+0.6];
+        let camera = |distance: f32, side: f32| [x + yaw.cos()*distance - yaw.sin()*side, y + yaw.sin()*distance + yaw.cos()*side, z+1.15];
+        let mut project = Project::new("Transmission");
+        project.studio = Some(serde_json::from_value(serde_json::json!({
+            "schemaVersion": 1, "missions": [], "playtests": [],
+            "shots": [
+                {"id":"first","name":"Arrival","durationMs":10000,"cameraPosition":camera(2.55,0.55),"lookAt":look_at,"fov":64,"subtitle":""},
+                {"id":"last","name":"Hold","durationMs":20000,"cameraPosition":camera(2.85,-0.45),"lookAt":look_at,"fov":64,"subtitle":""}
+            ],
+            "cameraTakes": [{"id":"transmission","name":"Transmission","firstShotId":"first","lastShotId":"last"}],
+            "effectCues": [{"id":"flash","atMs":16000,"durationMs":1000,"kind":"flash"}],
+            "server": {"name":"Test","runtime":"mcc","maxPlayers":1,"publicListing":false,"rotation":[],"gameTypes":[]},
+            "engineMachinima": {"enabled":true,"playback":"sequence","takeId":"transmission","autoStart":true}
+        })).unwrap());
+        let tag = format!("{scenario}.scenario");
+        let original = runner.run(&tool("edit"), &["-t".into(), tag_dir.clone(), "-C".into(), "scripts".into(), tag],
+            &workspace, "fixture-original-scripts", 0).unwrap().trim().parse().unwrap();
+        prepare(&project, scenario, &workspace, &tool("edit"), &runner, original).unwrap();
+        let output = workspace.join("spark_transmission.map");
+        runner.run(&tool("build"), &["-g".into(), "mcc-cea".into(), "-t".into(), tag_dir,
+            "-N".into(), "spark_transmission".into(), "-o".into(), output.to_string_lossy().into_owned(), scenario.into()],
+            &workspace, "fixture-build", 95).unwrap();
+        assert!(output.is_file());
+        assert_eq!(crate::maps::hash_file(&stock).unwrap(), input);
+        println!("NATIVE_STOCK_CAMERA_MAP {} {}", output.display(), crate::maps::hash_file(&output).unwrap());
+    }
+
     #[test]
     fn game_angles_use_halo_z_up_radians() {
         let a = camera_angles(&shot()).unwrap();

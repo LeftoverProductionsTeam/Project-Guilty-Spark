@@ -25,6 +25,12 @@ import {
   dialogueAt,
   validDialogueCues,
   type DialogueCue,
+  type EffectCue,
+  EFFECT_CUE_LIMIT,
+  effectAt,
+  validEffectCues,
+  takeSounds,
+  playTakeSounds,
   ACTOR_POSE_CUE_LIMIT,
   ACTOR_ANIMATION_CUE_LIMIT,
   ACTOR_ANIMATION_CLIP_LIMIT,
@@ -211,7 +217,9 @@ export default function MachinimaWorkspace({
   const [includeMapAudio, setIncludeMapAudio] = useState(false);
   const [preparingTake, setPreparingTake] = useState(false);
   const takePreparation = useRef<AbortController | null>(null);
-  const [takeCapture, setTakeCapture] = useState<{ shots: CameraShot[]; settings: MachinimaSettings; cues: ActorPoseCue[]; animationCues: ActorAnimationCue[]; dialogue: DialogueCue[]; rangeStart: number; audio?: DirectorAudio } | null>(null);
+  const audioRehearsal = useRef<AbortController | null>(null);
+  const playCues = useRef<((time: number) => void) | null>(null);
+  const [takeCapture, setTakeCapture] = useState<{ shots: CameraShot[]; settings: MachinimaSettings; cues: ActorPoseCue[]; animationCues: ActorAnimationCue[]; dialogue: DialogueCue[]; effects: EffectCue[]; rangeStart: number; audio?: DirectorAudio } | null>(null);
   const waitingForTakeFrame = useRef(false);
   const bridge = useRef<DirectorBridge>({ pose: null, canvas: null }),
     stopRecording = useRef<(() => void) | null>(null),
@@ -231,6 +239,7 @@ export default function MachinimaWorkspace({
   const [takeId, setTakeId] = useMapState(project.id, 'director.take', '');
   const [markerId, setMarkerId] = useState('');
   const [dialogueId, setDialogueId] = useState('');
+  const [effectId, setEffectId] = useState('');
   const takes = studio.cameraTakes ?? [];
   const take = takes.find(row => row.id === takeId);
   const playShots = takeCapture?.shots ?? (take ? cameraTakeShots(shots, take) : shots);
@@ -243,7 +252,12 @@ export default function MachinimaWorkspace({
   const currentMarker = markers.find(marker => marker.id === markerId) ?? markers[0];
   const dialogue = takeCapture?.dialogue ?? studio.dialogueCues ?? [];
   const selectedDialogue = dialogue.find(cue => cue.id === dialogueId);
-  const currentDialogue = dialogueAt(dialogue, (takeCapture?.rangeStart ?? rangeStart) + time);
+  const projectTime = (takeCapture?.rangeStart ?? rangeStart) + time;
+  const currentDialogue = dialogueAt(dialogue, projectTime);
+  const effects = takeCapture?.effects ?? studio.effectCues ?? [];
+  const currentEffect = effectAt(effects, projectTime);
+  const selectedEffect = effects.find(cue => cue.id === effectId);
+  const availableSounds = (project.audioPreview?.emitters ?? []).filter(emitter => emitter.enabled);
   const [selectedAnimationAsset, setSelectedAnimationAsset] = useState('');
   const [selectedAnimationTime, setSelectedAnimationTime] = useState<number | null>(null);
   const [loadedAnimations, setLoadedAnimations] = useState<{key:string; clips:Map<string, AnimationClip>; error?:string} | null>(null);
@@ -305,11 +319,12 @@ export default function MachinimaWorkspace({
   const rememberedTime=useRef(time);rememberedTime.current=time;useEffect(()=>()=>writeMapSession(project.id,'director.time',rememberedTime.current),[project.id]);
   useEffect(() => {
     mounted.current = true;
-    return()=>{mounted.current=false;waitingForTakeFrame.current=false;cancelTakePreparation();stopRecording.current?.();};
+    return()=>{mounted.current=false;waitingForTakeFrame.current=false;stopCueRehearsal();cancelTakePreparation();stopRecording.current?.();};
   },[]);
   useEffect(() => {
     if (!active) {
       waitingForTakeFrame.current = false;
+      stopCueRehearsal();
       cancelTakePreparation();
       setTakeCapture(null);
       return;
@@ -337,7 +352,7 @@ export default function MachinimaWorkspace({
     next: CameraShot[],
     description: string,
     preferences: MachinimaSettings = settings,
-    changes: Partial<Pick<CreatorStudioDocument, 'cameraTakes' | 'engineMachinima' | 'cameraNotes' | 'cameraMarkers' | 'actorPoseCues' | 'actorAnimationCues' | 'dialogueCues'>> = {},
+    changes: Partial<Pick<CreatorStudioDocument, 'cameraTakes' | 'engineMachinima' | 'cameraNotes' | 'cameraMarkers' | 'actorPoseCues' | 'actorAnimationCues' | 'dialogueCues' | 'effectCues'>> = {},
   ) {
     const entries = Object.entries(changes.cameraNotes ?? studio.cameraNotes ?? {});
     const retainedNotes = entries.filter(([id, note]) => note && next.some(shot => shot.id === id));
@@ -359,9 +374,11 @@ export default function MachinimaWorkspace({
       );
   }
   function seek(value: number, preview = true, length = duration) {
+    if (takeCapture || preparingTake) return;
+    stopCueRehearsal();
     const next = Math.max(0, Math.min(length, value));
     setTime(next);
-    setTransport((t) => ({ ...t, time: next, preview, seek: t.seek + 1 }));
+    setTransport((t) => ({ ...t, time: next, playing: false, preview, seek: t.seek + 1 }));
   }
   function addMarker() {
     const marker = {
@@ -411,6 +428,7 @@ export default function MachinimaWorkspace({
       startMs,
       endMs: startMs + Math.round(Number(fields.get('duration')) * 1000),
       text: String(fields.get('text') ?? '').trim(),
+      soundEmitterId: String(fields.get('cueSound') ?? '') || undefined,
     };
     const next = [...dialogue.filter(row => row.id !== cue.id), cue].sort((a,b) => a.startMs - b.startMs);
     if (!validDialogueCues(next) || cue.startMs >= fullDuration) {
@@ -419,6 +437,32 @@ export default function MachinimaWorkspace({
     }
     if (save(shots, 'Save dialogue cue', settings, { dialogueCues: next })) setDialogueId(cue.id);
   }
+  function saveEffect(form: HTMLFormElement) {
+    const fields = new FormData(form);
+    const start = String(fields.get('time') ?? '');
+    const cue: EffectCue = {
+      id: selectedEffect?.id ?? crypto.randomUUID(),
+      atMs: start ? Math.round(Number(start) * 1000) : rangeStart + Math.round(time),
+      durationMs: Math.round(Number(fields.get('duration')) * 1000),
+      kind: fields.get('kind') as EffectCue['kind'],
+      soundEmitterId: String(fields.get('cueSound') ?? '') || undefined,
+    };
+    const next = [...effects.filter(row => row.id !== cue.id), cue].sort((a,b) => a.atMs - b.atMs);
+    if (!validEffectCues(next) || cue.atMs >= fullDuration) {
+      setMessage('Choose a time inside the timeline without overlapping another effect.');
+      return;
+    }
+    if (save(shots, 'Save effect cue', settings, {effectCues: next})) setEffectId(cue.id);
+  }
+
+  function cueSoundChoices(id?: string) {
+    return <>
+      <option value="">No sound</option>
+      {id && !availableSounds.some(emitter => emitter.id === id) && <option value={id}>Unavailable sound</option>}
+      {availableSounds.map(emitter => <option key={emitter.id} value={emitter.id}>{emitter.name}</option>)}
+    </>;
+  }
+
   function saveAnimationCue() {
     if (!selectedClip || !duration || playing || recording || takeCapture) return;
     const next = [...animationCues.filter(cue => cue.atMs !== actorCueTime), { atMs: actorCueTime, assetId: selectedClip.id }]
@@ -444,7 +488,8 @@ export default function MachinimaWorkspace({
     }
   }
   function chooseTake(id: string) {
-    if (takeCapture) return;
+    if (takeCapture || preparingTake) return;
+    stopCueRehearsal();
     setTakeId(id);
     const start = takes.find(row => row.id === id)?.firstShotId;
     if (start) setSelected(start);
@@ -498,10 +543,11 @@ export default function MachinimaWorkspace({
     stopRecording.current = recordViewport(canvas, captureSettings, (active, detail) => {
       if (!mounted.current) return;
       setRecording(active);
-      setMessage(active && playTake ? (take?.audio ? 'Recording camera take · map audio' : 'Recording camera take · silent WebM') : detail);
+      setMessage(active && playTake ? (take?.audio ? 'Recording camera take · audio included' : 'Recording camera take · silent WebM') : detail);
       if (!active) {
         stopRecording.current = null;
         if (playTake) {
+          playCues.current = null;
           cancelTakePreparation();
           setTakeCapture(null);
           setTransport(old => old.playing ? { ...old, time: rememberedTime.current, playing: false } : old);
@@ -509,6 +555,7 @@ export default function MachinimaWorkspace({
       }
     }, {
       audio: take?.audio,
+      effect: take ? () => effectAt(take.effects, sceneFrameTime.current ?? take.rangeStart) : undefined,
       dialogue: take?.dialogue.length
         ? () => dialogueAt(take.dialogue, sceneFrameTime.current ?? take.rangeStart)?.text
         : undefined,
@@ -520,18 +567,63 @@ export default function MachinimaWorkspace({
     takePreparation.current = null;
   }
 
+  function stopCueRehearsal() {
+    audioRehearsal.current?.abort();
+    audioRehearsal.current = null;
+    playCues.current = null;
+  }
+
+  async function prepareTakeMix(cues: ReturnType<typeof takeSounds>, signal: AbortSignal, background: boolean, monitor: boolean) {
+    if (!project.audioPreview) throw Error('Add an Ambient or Map start sound in Level editor → Map sounds, or connect a timeline sound there.');
+    return prepareDirectorAudio(project.id, project.id, inspection?.sha256 ?? project.source?.sha256 ?? '',
+      project.audioPreview, signal, undefined, {cueIds: cues.map(cue => cue.emitterId), background, monitor});
+  }
+
+  function useCueClock(cues: ReturnType<typeof takeSounds>, start: number, audio: DirectorAudio) {
+    playCues.current = playTakeSounds(cues, start, id => {
+      void audio.playCue(id).catch(error => {
+        setMessage(String(error));
+        stopRecording.current?.();
+      });
+    });
+  }
+
+  async function playTake() {
+    stopCueRehearsal();
+    const start = time >= duration ? 0 : time;
+    const cues = takeSounds(dialogue, effects, rangeStart + start, rangeStart + duration);
+    if (cues.length) {
+      const controller = new AbortController();
+      audioRehearsal.current = controller;
+      setMessage('Checking timeline sounds…');
+      try {
+        const audio = await prepareTakeMix(cues, controller.signal, false, true);
+        if (controller.signal.aborted) return;
+        useCueClock(cues, rangeStart + start, audio);
+        setMessage('');
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        stopCueRehearsal();
+        setMessage(String(error));
+        return;
+      }
+    }
+    setTransport(t => ({...t, time: start, playing: true, preview: true, seek: t.seek + 1}));
+  }
+
   async function recordCameraTake() {
     if (!captureReady || !playShots.length || takeTooLong || recording || takeCapture || takePreparation.current || animationUnavailable) return;
-    const snapshot = { shots: playShots, settings: { ...settings, loopPlayback: false }, cues: actorCues, animationCues, dialogue, rangeStart };
+    stopCueRehearsal();
+    const snapshot = { shots: playShots, settings: { ...settings, loopPlayback: false }, cues: actorCues, animationCues, dialogue, effects, rangeStart };
+    const timed = takeSounds(dialogue, effects, rangeStart, rangeStart + duration);
     let audio: DirectorAudio | undefined;
-    if (includeMapAudio) {
+    if (includeMapAudio || timed.length) {
       const controller = new AbortController();
       takePreparation.current = controller;
       setPreparingTake(true);
       setMessage('Checking map sounds…');
       try {
-        if (!project.audioPreview) throw Error('Add an Ambient or Map start sound in Level editor → Map sounds first.');
-        audio = await prepareDirectorAudio(project.id, project.id, inspection?.sha256 ?? project.source?.sha256 ?? '', project.audioPreview, controller.signal);
+        audio = await prepareTakeMix(timed, controller.signal, includeMapAudio, false);
         if (controller.signal.aborted) return;
       } catch (error) {
         if (!controller.signal.aborted) {
@@ -555,6 +647,11 @@ export default function MachinimaWorkspace({
     try {
       startViewportRecording(canvas, takeCapture.settings, true);
       takePreparation.current = null;
+      if (takeCapture.audio) {
+        const start = takeCapture.rangeStart;
+        useCueClock(takeSounds(takeCapture.dialogue, takeCapture.effects, start, start + duration), start, takeCapture.audio);
+        playCues.current?.(start);
+      }
       setTransport(old => ({ ...old, time: 0, playing: true, preview: true, seek: old.seek + 1 }));
     } catch (problem) {
       cancelTakePreparation();
@@ -569,7 +666,10 @@ export default function MachinimaWorkspace({
       shots={playShots}
       settings={takeCapture?.settings ?? settings}
       onFrameRendered={takeCapture ? startAfterFirstFrame : undefined}
-      onAnimationTime={atMs => { sceneFrameTime.current = atMs === null ? null : (takeCapture?.rangeStart ?? rangeStart) + atMs; }}
+      onAnimationTime={atMs => {
+        sceneFrameTime.current = atMs === null ? null : (takeCapture?.rangeStart ?? rangeStart) + atMs;
+        if (playing && sceneFrameTime.current !== null) playCues.current?.(sceneFrameTime.current);
+      }}
       onActorPoseTime={atMs => rehearsalActor.current?.applyPose(atMs === null ? null : actorPoseAt(actorCues, (takeCapture?.rangeStart ?? rangeStart) + atMs))}
       transport={transport}
       bridge={bridge}
@@ -578,7 +678,8 @@ export default function MachinimaWorkspace({
         setTime(t);
         if (ended) {
           setTransport((old) => ({ ...old, time: t, playing: false }));
-          stopRecording.current?.();
+          if (takeCapture) stopRecording.current?.();
+          else stopCueRehearsal();
         }
       }}
     />
@@ -851,6 +952,7 @@ export default function MachinimaWorkspace({
             <form key={selectedDialogue ? JSON.stringify(selectedDialogue) : 'new'} onSubmit={event => { event.preventDefault(); saveDialogue(event.currentTarget); }}>
               <fieldset disabled={!fullDuration || playing || recording || !!takeCapture}>
                 <label>Dialogue text<input name="text" required maxLength={DIALOGUE_TEXT_BYTES} defaultValue={selectedDialogue?.text}/></label>
+                <label>Voice clip<select name="cueSound" defaultValue={selectedDialogue?.soundEmitterId ?? ''}>{cueSoundChoices(selectedDialogue?.soundEmitterId)}</select></label>
                 <div className="compact-action-row">
                   <label>Start time (seconds)<input name="start" type="number" min={0} step={0.001} placeholder="Playhead"
                     defaultValue={selectedDialogue ? selectedDialogue.startMs / 1000 : undefined}/></label>
@@ -865,6 +967,34 @@ export default function MachinimaWorkspace({
                     <button type="button" onClick={() => save(shots, 'Remove dialogue cue', settings, {
                       dialogueCues: dialogue.filter(cue => cue.id !== selectedDialogue.id),
                     })}>Delete dialogue cue</button>
+                  </>}
+                </div>
+              </fieldset>
+            </form>
+          </details>
+          <details className="director-dialogue-controls">
+            <summary>Effect cues</summary>
+            <label>Effect cue<select aria-label="Effect cue" value={selectedEffect?.id ?? ''} onChange={event => setEffectId(event.target.value)}>
+              <option value="">New effect cue</option>
+              {effects.map(cue => <option key={cue.id} value={cue.id}>{cue.atMs / 1000} s · {cue.kind === 'flash' ? 'Flash' : cue.kind === 'fadeIn' ? 'Fade in' : 'Fade out'}</option>)}
+            </select></label>
+            <form key={selectedEffect ? JSON.stringify(selectedEffect) : 'new'} onSubmit={event => {event.preventDefault(); saveEffect(event.currentTarget);}}>
+              <fieldset disabled={!fullDuration || playing || recording || !!takeCapture}>
+                <label>Effect<select name="kind" defaultValue={selectedEffect?.kind ?? 'flash'}>
+                  <option value="flash">White flash</option><option value="fadeIn">Fade in from black</option><option value="fadeOut">Fade to black</option>
+                </select></label>
+                <label>Effect sound<select name="cueSound" defaultValue={selectedEffect?.soundEmitterId ?? ''}>{cueSoundChoices(selectedEffect?.soundEmitterId)}</select></label>
+                <div className="compact-action-row">
+                  <label>Effect time (seconds)<input name="time" type="number" min={0} step={0.001} placeholder="Playhead" defaultValue={selectedEffect ? selectedEffect.atMs / 1000 : undefined}/></label>
+                  <label>Effect duration (seconds)<input name="duration" type="number" min={0.1} max={60} step={0.001} required defaultValue={selectedEffect ? selectedEffect.durationMs / 1000 : 0.5}/></label>
+                </div>
+                <div className="compact-action-row">
+                  <button type="submit" disabled={!selectedEffect && effects.length >= EFFECT_CUE_LIMIT}>Save effect cue</button>
+                  {selectedEffect && <>
+                    <button type="button" onClick={() => jumpToTime(selectedEffect.atMs)}>Go to effect cue</button>
+                    <button type="button" onClick={() => save(shots, 'Remove effect cue', settings, {
+                      effectCues: effects.filter(cue => cue.id !== selectedEffect.id),
+                    })}>Delete effect cue</button>
                   </>}
                 </div>
               </fieldset>
@@ -1047,6 +1177,7 @@ export default function MachinimaWorkspace({
                   {settings.thirds && <div className="director-thirds" />}
                   {settings.safeFrame && <div className="director-safe" />}
                   {settings.center && <div className="director-cross" />}
+                  {transport.preview && currentEffect && <div className="director-effect" style={{background:currentEffect.color, opacity:currentEffect.opacity}}/>}
                   {sampled && transport.preview && (
                     <span className="director-subtitle">{currentDialogue?.text ?? playShots[sampled.index].subtitle}</span>
                   )}
@@ -1056,21 +1187,13 @@ export default function MachinimaWorkspace({
           </div>
           <div className="director-transport">
             <button
-              disabled={!playShots.length || !!takeCapture || (animationUnavailable && !playing)}
+              disabled={!playShots.length || preparingTake || !!takeCapture || (animationUnavailable && !playing)}
               aria-label={playing ? 'Pause camera take' : 'Play camera take'}
               onClick={() => {
                 if (playing) {
+                  stopCueRehearsal();
                   setTransport((t) => ({ ...t, time, playing: false }));
-                } else {
-                  const start = time >= duration ? 0 : time;
-                  setTransport((t) => ({
-                    ...t,
-                    time: start,
-                    playing: true,
-                    preview: true,
-                    seek: t.seek + 1,
-                  }));
-                }
+                } else void playTake();
               }}
             >
               {playing ? <Pause size={17} /> : <Play size={17} />}
@@ -1078,6 +1201,8 @@ export default function MachinimaWorkspace({
             <button
               aria-label="Stop camera take"
               onClick={() => {
+                if (!takeCapture) stopCueRehearsal();
+                cancelTakePreparation();
                 setTransport((t) => ({ ...t, time: 0, playing: false, seek: t.seek + 1 }));
                 setTime(0);
                 if (waitingForTakeFrame.current) {
@@ -1092,7 +1217,7 @@ export default function MachinimaWorkspace({
             <button
               aria-pressed={!transport.preview}
               disabled={!!takeCapture}
-              onClick={() => setTransport((t) => ({ ...t, time, preview: false, playing: false }))}
+              onClick={() => { stopCueRehearsal(); setTransport((t) => ({ ...t, time, preview: false, playing: false })); }}
             >
               Free camera
             </button>

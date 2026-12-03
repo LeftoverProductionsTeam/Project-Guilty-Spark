@@ -46,7 +46,7 @@ function paintDialogue(context: CanvasRenderingContext2D, width: number, height:
   context.restore();
 }
 
-function frameCanvas(source: HTMLCanvasElement, aspect: MachinimaSettings['aspect'], dialogue?: () => string | undefined) {
+function frameCanvas(source: HTMLCanvasElement, aspect: MachinimaSettings['aspect'], dialogue?: () => string | undefined, effect?: () => {color:string;opacity:number} | undefined) {
   if (!source.width || !source.height) throw new Error('Wait for the viewport to render.');
   const crop = cropFrame(source.width, source.height, aspectRatio(aspect)),
     scale = Math.min(1, 1920 / crop.width, 1080 / crop.height),
@@ -57,6 +57,14 @@ function frameCanvas(source: HTMLCanvasElement, aspect: MachinimaSettings['aspec
   if (!context) throw new Error('Frame capture is unavailable.');
   const draw = () => {
     context.drawImage(source, crop.x, crop.y, crop.width, crop.height, 0, 0, canvas.width, canvas.height);
+    const overlay = effect?.();
+    if (overlay) {
+      context.save();
+      context.fillStyle = overlay.color;
+      context.globalAlpha = overlay.opacity;
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.restore();
+    }
     const line = dialogue?.();
     if (line) paintDialogue(context, canvas.width, canvas.height, line);
   };
@@ -79,7 +87,7 @@ export function recordViewport(
   source: HTMLCanvasElement,
   settings: MachinimaSettings,
   onState: (active: boolean, detail: string) => void,
-  options: { dialogue?: () => string | undefined; audio?: DirectorAudio } = {},
+  options: { dialogue?: () => string | undefined; audio?: DirectorAudio; effect?: () => {color:string;opacity:number} | undefined } = {},
 ): () => void {
   const { audio, dialogue } = options;
   const codecs = audio ? ['vp9,opus', 'vp8,opus'] : ['vp9', 'vp8'];
@@ -88,7 +96,7 @@ export function recordViewport(
   );
   if (!mime)
     throw new Error('WebM recording is unavailable in this browser. PNG frame capture is still available.');
-  const { canvas, draw } = frameCanvas(source, settings.aspect, dialogue),
+  const { canvas, draw } = frameCanvas(source, settings.aspect, dialogue, options.effect),
     video = canvas.captureStream(settings.fps),
     chunks: Blob[] = [];
   let recorder: MediaRecorder;
@@ -140,7 +148,7 @@ export function recordViewport(
     cleanup();
     if (!failure && chunks.length) {
       downloadMedia('spark-viewport-' + Date.now() + '.webm', new Blob(chunks, { type: recorder.mimeType || mime }));
-      onState(false, audio ? 'Camera take with map audio exported.' : 'Silent viewport clip exported.');
+      onState(false, audio ? 'Camera take with audio exported.' : 'Silent viewport clip exported.');
     } else onState(false, failure || 'Recording returned no frames.');
   };
   const loop = () => {
