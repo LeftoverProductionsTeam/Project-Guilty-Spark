@@ -145,7 +145,10 @@ await withDevelopmentWorkspace('megaworld-supply-aircraft',async context=>{
       return i;
     };
     const [origin,cargo]=await get(['in','cargo'].map(name=>'cutscene_flags['+findFlag(p+'_'+name)+'].position'));
-    const start=pos(origin), release=pos(releaseText), exit=pos(exitText), pad=pos(cargo);
+    const release=pos(releaseText), exit=pos(exitText), pad=pos(cargo);
+    // The original Spirit marker resolves to BSP 11 but native creation of
+    // the full vehicle there fails. Start on the same approach further in.
+    const start=row.faction==='cov' ? [1337,539,4] : pos(origin);
     const yaw=Math.atan2(release[1]-start[1],release[0]-start[0]);
     assert.ok([start,release,exit,pad].flat().every(Number.isFinite));
     const rowId=vehicles+index, nameId=names+index, actorId=actors+index, encounterId=encounters+index;
@@ -182,7 +185,7 @@ await withDevelopmentWorkspace('megaworld-supply-aircraft',async context=>{
     for(const [key,value] of Object.entries(values))set(args,key,value);
     await edit(args);
     metadata.push({faction:row.faction,bsp:row.bsp,route:index,craft:rowId,
-      pilot:encounterId,driver:row.driver,dispatch:p+'_dispatch',cancel:p+'_cancel',busy:p+'_busy',
+      pilot:encounterId,driver:row.driver,launch:start,dispatch:p+'_dispatch',cancel:p+'_cancel',busy:p+'_busy',
       delivered:p+'_delivered',aborted:p+'_aborted',release:p+'_release_air',cargo:findFlag(p+'_cargo')});
   }
 
