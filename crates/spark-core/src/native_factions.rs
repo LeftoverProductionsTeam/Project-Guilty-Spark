@@ -1,6 +1,206 @@
 //! Forerunner's documented native faction controls/equipment profiles.
 //! Uses the existing reviewed source writer; never grants inventory or edits originals.
 use super::*;
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ExtractionSupplyStore {
+    pub faction: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub destination: Option<[f32; 3]>,
+    pub offers: Vec<ExtractionSupplyOffer>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ExtractionSupplyOffer {
+    pub class: String,
+    pub tag_path: String,
+    pub price: u32,
+}
+
+pub fn validate_extraction_supply(stores: &[ExtractionSupplyStore]) -> Result<()> {
+    let mut factions = std::collections::BTreeSet::new();
+    for store in stores {
+        if !matches!(store.faction.as_str(), "unsc" | "cov") || !factions.insert(&store.faction)
+            || store.offers.is_empty() || store.offers.len() > 32
+            || store.destination.is_some_and(|point| point.iter().any(|axis| !axis.is_finite() || axis.abs() > 8192.))
+        {
+            return invalid("Choose up to 32 supplies for each faction and a valid delivery point");
+        }
+        let mut offers = std::collections::BTreeSet::new();
+        for offer in &store.offers {
+            if !matches!(offer.class.as_str(), "weap" | "eqip" | "vehi")
+                || !(1..=1_000_000).contains(&offer.price)
+                || offer.tag_path.is_empty() || offer.tag_path.len() > 255
+                || offer.tag_path != supply_tag_path(&offer.tag_path)
+                || !offers.insert((&offer.class, &offer.tag_path))
+            {
+                return invalid("Use distinct native weapons, equipment or vehicles priced from 1 to 1,000,000 credits");
+            }
+            safe_relative(&offer.tag_path)?;
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn extraction_supply_validates_distinct_affordable_offers() {
+    let mut store = ExtractionSupplyStore {
+        faction: "unsc".into(), destination: None,
+        offers: vec![ExtractionSupplyOffer { class: "weap".into(), tag_path: "weapons/rocket launcher/rocket launcher".into(), price: 120 }],
+    };
+    assert!(validate_extraction_supply(std::slice::from_ref(&store)).is_ok());
+    store.offers.push(store.offers[0].clone());
+    assert!(validate_extraction_supply(std::slice::from_ref(&store)).is_err());
+    store.offers.pop();
+    store.offers[0].price = 1_000_001;
+    assert!(validate_extraction_supply(&[store]).is_err());
+}
+
+fn supply_tag_path(path: &str) -> String { path.replace('\\', "/").to_ascii_lowercase() }
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExtractionSupplyRoute {
+    faction: String,
+    bsp: u16,
+    route: u16,
+    zone: usize,
+    approach: u16,
+    release: u16,
+    departure: u16,
+    cargo: u16,
+    success_group: usize,
+    abort_group: usize,
+    position: [f32; 3],
+    #[serde(skip)]
+    bounds: crate::maps::ScenarioLogicVolumeGeometry,
+}
+
+pub fn extraction_supply_routes(
+    cache: &Path, map: &crate::maps::MapInspection,
+) -> Result<Vec<ExtractionSupplyRoute>> {
+    use crate::maps;
+    if map.header.version != 13 || map.header.scenario_type != 1 || map.header.extended {
+        return Ok(vec![]);
+    }
+    let logic = maps::scenario_logic_readback(cache, map)?;
+    if !logic.volumes.iter().any(|zone| matches!(zone.name.as_str(), "supply_unsc_drop_zone" | "supply_cov_drop_zone")) {
+        return Ok(vec![]);
+    }
+    let flags = maps::scenario_flag_readback(cache, map)?;
+    let commands = maps::scenario_command_readback(cache, map)?;
+    let mut routes = Vec::new();
+    for (faction, terminal) in [("unsc", "extraction_unsc"), ("cov", "extraction_covenant")] {
+        let prefix = format!("supply_{faction}");
+        let zone_name = format!("{prefix}_drop_zone");
+        let mut zones = logic.volumes.iter().enumerate().filter(|(_, row)| row.name == zone_name);
+        let Some((zone, volume)) = zones.next() else { continue; };
+        let fault = || crate::SparkError::Invalid(format!("The {faction} supply route is missing a unique native terminal, pad, marker or delivery signal"));
+        let bounds = volume.geometry.as_ref().filter(|geometry| geometry.valid()).ok_or_else(fault)?;
+        let mut terminals = logic.names.iter().enumerate().filter(|(_, row)| row.name == terminal);
+        let (terminal_index, terminal_name) = terminals.next().ok_or_else(fault)?;
+        if zones.next().is_some() || terminals.next().is_some() || terminal_name.object_type != 8
+            || !logic.devices.iter().any(|device| device.class == "ctrl" && device.name_index as usize == terminal_index
+                && device.index == terminal_name.object_index as usize && device.interaction_disabled == Some(false)
+                && device.initially_off == Some(false))
+        {
+            return Err(fault());
+        }
+        let list_name = format!("{prefix}_delivery");
+        let mut lists = commands.iter().filter(|list| list.name == list_name);
+        let list = lists.next().filter(|row| row.bsp >= 0 && (row.bsp as usize) < map.mesh.parts.len()
+            && row.points.len() >= 3 && !row.commands.is_empty()).ok_or_else(fault)?;
+        if lists.next().is_some() { return Err(fault()); }
+        let flag = |suffix| {
+            let name = format!("{prefix}_{suffix}");
+            let mut matches = flags.iter().filter(|row| row.name == name);
+            matches.next().filter(|_| matches.next().is_none()).ok_or_else(fault)
+        };
+        let group = |suffix| {
+            let name = format!("{prefix}_{suffix}");
+            let mut matches = logic.groups.iter().enumerate().filter(|(_, row)| row.name == name);
+            matches.next().filter(|(_, row)| row.initial_value == 0. && row.flags == 0 && matches.next().is_none())
+                .map(|(index, _)| index).ok_or_else(fault)
+        };
+        let approach = flag("in")?;
+        let release = flag("release")?;
+        let departure = flag("out")?;
+        let cargo = flag("cargo")?;
+        let coincides = |a: [f32; 3], b: [f32; 3]| a.into_iter().zip(b).all(|(x, y)| (x-y).abs() < 0.005);
+        if !coincides(release.position, list.points[0]) || !coincides(departure.position, *list.points.last().unwrap())
+            || !bounds.contains_native_interior(cargo.position) {
+            return Err(fault());
+        }
+        routes.push(ExtractionSupplyRoute {
+            faction: faction.into(), bsp: list.bsp as u16, route: list.index, zone,
+            approach: approach.index, release: release.index, departure: departure.index,
+            cargo: cargo.index, success_group: group("delivered")?, abort_group: group("aborted")?,
+            position: cargo.position, bounds: bounds.clone(),
+        });
+    }
+    Ok(routes)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompiledExtractionSupplyOffer {
+    #[serde(flatten)]
+    offer: ExtractionSupplyOffer,
+    tag_id: u32,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompiledExtractionSupplyStore {
+    #[serde(flatten)]
+    route: ExtractionSupplyRoute,
+    offers: Vec<CompiledExtractionSupplyOffer>,
+}
+
+/// Resolve only the existing faction delivery contracts in the exact output.
+/// A location override moves the cargo within its authored pad, never the flight.
+pub fn compile_extraction_supply(
+    cache: &Path, map: &crate::maps::MapInspection, stores: &[ExtractionSupplyStore],
+) -> Result<Vec<CompiledExtractionSupplyStore>> {
+    validate_extraction_supply(stores)?;
+    if stores.is_empty() { return Ok(vec![]); }
+    let routes = extraction_supply_routes(cache, map)?;
+    let mut result = Vec::with_capacity(stores.len());
+    for store in stores {
+        let mut route = routes.iter().find(|route| route.faction == store.faction).cloned()
+            .ok_or_else(|| crate::SparkError::Invalid(format!("The compiled map is missing the {} supply route", store.faction)))?;
+        if let Some(position) = store.destination {
+            // Keep the cargo close to the reviewed release lane, with room
+            // to correct the actual point without rebaking the waypoints.
+            if position.iter().zip(route.position).any(|(a, b)| (a-b).abs() > 0.75) {
+                return invalid("Keep the delivery point within 0.75 units of the authored cargo marker");
+            }
+            route.position = position;
+        }
+        let pose = route.position;
+        let samples = [[0.,0.], [0.6,0.], [-0.6,0.], [0.,0.6], [0.,-0.6]]
+            .map(|[x,y]| [pose[0]+x, pose[1]+y, pose[2]]);
+        if !samples.iter().all(|point| route.bounds.contains_native_interior(*point))
+            || !crate::maps::bsp_point_locations(cache, map, &samples, Some(2.))?.iter().all(|location|
+                location.bsps == [route.bsp] && location.ground.iter().any(|ground|
+                    ground.bsp == route.bsp && (0.05..=1.6).contains(&(pose[2]-ground.z))))
+        {
+            return invalid(format!("The {} delivery point must be over clear ground inside its authored drop zone", store.faction));
+        }
+        let mut offers = Vec::with_capacity(store.offers.len());
+        for offer in &store.offers {
+            let mut tags = map.tags.iter().filter(|tag| tag.class == offer.class && supply_tag_path(&tag.path) == offer.tag_path);
+            let tag = tags.next().filter(|tag| !tag.external && tag.data_offset.is_some() && tags.next().is_none())
+                .ok_or_else(|| crate::SparkError::Invalid(format!("{} is missing or ambiguous in the compiled map", offer.tag_path)))?;
+            offers.push(CompiledExtractionSupplyOffer { offer: offer.clone(), tag_id: tag.id });
+        }
+        result.push(CompiledExtractionSupplyStore { route, offers });
+    }
+    Ok(result)
+}
+
 // Parse each device's group references once, shared by faction and squad checks.
 fn device_group_bindings(fields: &str) -> Result<Vec<(&'static str, u16, [i16; 2])>> {
     let mut result = vec![];
@@ -1425,6 +1625,30 @@ pub fn verify_control_values(trigger: &str, initially_off: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires the owned MegaWorld supply cache"]
+    fn extraction_supply_compiles_authored_routes() {
+        let cache = std::path::PathBuf::from(std::env::var_os("SPARK_SUPPLY_CACHE").unwrap());
+        let map = crate::maps::inspect_map(&cache, None).unwrap();
+        let routes = extraction_supply_routes(&cache, &map).unwrap();
+        assert_eq!(routes.len(), 2);
+        let stores: Vec<_> = routes.iter().map(|route| ExtractionSupplyStore {
+            faction: route.faction.clone(), destination: None,
+            offers: [
+                ("weap", "weapons/rocket launcher/rocket launcher", 120),
+                ("eqip", "powerups/over shield", 70),
+                ("vehi", "vehicles/warthog/mp_warthog", 250),
+            ].into_iter().map(|(class, tag_path, price)| ExtractionSupplyOffer {
+                class: class.into(), tag_path: tag_path.into(), price,
+            }).collect(),
+        }).collect();
+        let compiled = compile_extraction_supply(&cache, &map, &stores).unwrap();
+        assert!(compiled.iter().all(|store| store.offers.len() == 3 && store.route.success_group != store.route.abort_group));
+        let mut unsafe_store = stores[0].clone();
+        unsafe_store.destination = Some([0.; 3]);
+        assert!(compile_extraction_supply(&cache, &map, &[unsafe_store]).is_err());
+    }
 
     #[test]
     #[ignore = "requires the retained native ground-first MCC13 candidate and its source cache"]

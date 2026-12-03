@@ -42,11 +42,18 @@ pub fn export_map_copy(
     export_map_copy_with_atlas(manager, project_id, build, runtime_id, base, None)
 }
 
-/// Track the author's pool revision independently of the compiled geometry.
-/// Re-exporting changed pools preserves the earlier self-contained bundle.
 pub fn export_map_copy_with_atlas(
     manager: &crate::storage::Store, project_id: &str, build: &BuildRecord,
     runtime_id: crate::runtime::RuntimeId, base: &Path, layout: Option<&crate::megaworld::Layout>,
+) -> Result<MapExport> {
+    export_map_copy_with_authoring(manager, project_id, build, runtime_id, base, layout, &[])
+}
+
+/// Track authoring receipt revisions independently of the compiled geometry.
+pub fn export_map_copy_with_authoring(
+    manager: &crate::storage::Store, project_id: &str, build: &BuildRecord,
+    runtime_id: crate::runtime::RuntimeId, base: &Path, layout: Option<&crate::megaworld::Layout>,
+    supply: &[crate::native_operations::ExtractionSupplyStore],
 ) -> Result<MapExport> {
     use std::io::{Read, Write};
     for id in [project_id, build.id.as_str()] {
@@ -71,11 +78,14 @@ pub fn export_map_copy_with_atlas(
     }
     let base = fs::canonicalize(base)?;
     let name_prefix = format!("Spark-{}", build.id);
-    let directory = if let Some(layout) = layout.filter(|layout| !layout.extraction.is_empty()) {
-        layout.validate()?;
-        let selected: Vec<_> = layout.regions.iter().filter_map(|region|
-            layout.extraction.get(&region.region_id).map(|pool| (region, pool))).collect();
-        let digest = crate::hex_bytes(Sha256::digest(serde_json::to_vec(&selected)?));
+    crate::native_operations::validate_extraction_supply(supply)?;
+    if let Some(layout) = layout { layout.validate()?; }
+    let selected: Vec<_> = layout.into_iter().flat_map(|layout| layout.regions.iter().filter_map(|region|
+        layout.extraction.get(&region.region_id).map(|pool| (region, pool)))).collect();
+    let directory = if !selected.is_empty() || !supply.is_empty() {
+        let inputs = if supply.is_empty() { serde_json::to_vec(&selected)? }
+            else { serde_json::to_vec(&(selected, supply))? };
+        let digest = crate::hex_bytes(Sha256::digest(inputs));
         base.join(format!("{name_prefix}-{}", &digest[..16]))
     } else {
         base.join(name_prefix)
@@ -247,6 +257,12 @@ fn write_map_mode(
         };
         native_features.push(feature.to_owned());
     }
+    if !project.extraction_supply.is_empty()
+        && !native_features.iter().any(|feature| feature == crate::creative::MEGAWORLD_EXTRACTION_FEATURE)
+    {
+        return invalid("Supply stores require a compiled regional Extraction map");
+    }
+    let supplies = crate::native_operations::compile_extraction_supply(output, &map, &project.extraction_supply)?;
     let mut receipt = serde_json::json!({
         "schemaVersion": 1, "fileName": name, "cacheSha256": export.sha256,
         "cacheVersion": map.header.version, "scenarioPath": map.scenario_path,
@@ -256,6 +272,11 @@ fn write_map_mode(
     });
     if !pools.is_empty() {
         receipt["extractionPools"] = serde_json::to_value(pools)?;
+    }
+    if !supplies.is_empty() {
+        // Authoring handoff. The current Forerunner terminal can still load
+        // the map, but does not offer purchases from this catalog.
+        receipt["extractionSupply"] = serde_json::json!({"schemaVersion": 1, "stores": supplies});
     }
     if maps::hash_file(output)? != export.sha256 {
         return invalid("Exported map changed while reviewing its mode");

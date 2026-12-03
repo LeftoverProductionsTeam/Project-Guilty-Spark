@@ -10,5 +10,12 @@
 .extraction-pool-choices { min-width:0; max-height:12rem; overflow:auto; margin:0; padding:4px 6px; border:1px solid var(--border); border-radius:6px; }
 .extraction-pool-choices > label { display:flex; align-items:center; gap:5px; padding:2px 0; overflow-wrap:anywhere; }
 .extraction-pool-choices input[type="checkbox"] { width:auto; flex:none; }
+.extraction-supply { padding:5px; border:1px solid var(--border); border-radius:6px; }
+.extraction-supply fieldset { display:grid; gap:5px; border:0; margin:5px 0; padding:0; min-width:0; }
+.extraction-supply ul { display:grid; gap:4px; padding:0; margin:0; list-style:none; }
+.extraction-supply li { display:grid; grid-template-columns:minmax(0,1fr) 6em auto; gap:4px; align-items:center; }
+.extraction-supply li input,.extraction-supply-destination input { min-width:0; width:100%; }
+.extraction-supply li span { overflow-wrap:anywhere; }
+.extraction-supply-destination > div { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; }
 .viewport > .bsp-move-prompt { pointer-events:none; }
 .viewport > .viewport-placement-prompt { height:max-content; position:absolute; z-index:3; top:8px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:8px; padding:5px 8px; border-radius:10px; background:#111d2be8; color:#fff; }

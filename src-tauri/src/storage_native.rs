@@ -188,15 +188,16 @@ pub(super) async fn storage_export_map(
             }
             fs::create_dir(&base).map_err(error)?;
         }
-        let result = build::export_map_copy_with_atlas(&store(&state)?, &project_id, &record, runtime_id,
-            &base, project.megaworld_layout.as_ref()).map_err(error)?;
+        let result = build::export_map_copy_with_authoring(&store(&state)?, &project_id, &record, runtime_id,
+            &base, project.megaworld_layout.as_ref(), &project.extraction_supply).map_err(error)?;
         // An edit in another window cannot make a completed export appear to
         // describe a newer revision. Its receipt retains the exact old hash.
         let credit_text = {
             let library = lock(&state.library)?;
             let current = library.get(&project_id).map_err(error)?;
             if current.fingerprint().map_err(error)? != record.project_fingerprint
-                || current.megaworld_layout != project.megaworld_layout {
+                || current.megaworld_layout != project.megaworld_layout
+                || current.extraction_supply != project.extraction_supply {
 
                 return Err(format!("The map changed during export. The verified earlier revision is retained at {}; rebuild before exporting the current edits.", result.output.display()));
             }

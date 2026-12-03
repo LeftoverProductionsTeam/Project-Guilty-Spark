@@ -123,7 +123,7 @@ import RightMouseFly from './RightMouseFly';
 import EnvironmentControls from './EnvironmentControls';
 import{WorkspacePanel,useRevealWorkspacePanel,useWorkspacePanelOpen}from'./WorkspacePanels';
 import NativeTagOperations from './NativeTagOperations';
-import AtlasExtraction from './AtlasExtraction';
+import AtlasExtraction,{ExtractionSupply} from './AtlasExtraction';
 import {addOpenedAtlasBsp} from '../megaworldLayout';
 import '../megaworldLayout.css';
 import ForgeSidecarPanel from './ForgeSidecarPanel';
@@ -2472,6 +2472,13 @@ export default function World({
       </WorkspacePanel>}
       {canAuthorLoot&&lootPanel&&<WorkspacePanel id="extraction-loot" label="Extraction loot">
         <div className="extraction-loot-controls">
+          {inspection?.header.version===13&&<ExtractionSupply key={project.id+inspection.sha256} projectId={project.id} inspection={inspection}
+            stores={project.extractionSupply??[]} readOnly={!immersiveWritable}
+            onChange={stores=>{
+              const current=projectValue.current;
+              if(current.id!==project.id||current.source?.sha256!==inspection.sha256)return false;
+              return edit({...current,extractionSupply:stores},'Configure Extraction supply store');
+            }}/>}
           <label>Spawn pool<select aria-label="Spawn pool" disabled={checkingLoot} value={lootRegion?.regionId??""} onChange={event=>setLootRegionId(event.target.value)}>
             <option value="">Choose a region</option>
             {lootLayout?.regions.map(region=><option key={region.regionId} value={region.regionId}>

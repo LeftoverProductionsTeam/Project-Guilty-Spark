@@ -1,8 +1,121 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {call,native} from '../api';
-import type {Project} from '../types';
+import type {MapInspection,Project,Vec3} from '../types';
 import {authoredExtractionFields,defaultExtractionQuantities,extractionCategories,previewExtractionRoll,selectedExtractionPoints,stockExtractionDraft} from '../megaworldLayout';
-import type {ExtractionPoints,ExtractionPool,LayoutRegion,MegaworldLayout} from '../megaworldLayout';
+import type {ExtractionPoints,ExtractionPool,ExtractionSupplyStore,LayoutRegion,MegaworldLayout,SupplyClass,SupplyFaction} from '../megaworldLayout';
+
+
+type SupplyRoute={faction:SupplyFaction;position:Vec3;bsp:number};
+const supplyFactions={unsc:'UNSC',cov:'Covenant'};
+const supplyClasses={weap:'Weapon',eqip:'Equipment',vehi:'Vehicle'};
+const supplyPath=(path:string)=>path.replaceAll('\\','/').toLowerCase();
+
+export function ExtractionSupply({projectId,inspection,stores,readOnly,onChange}:{
+  projectId:string;inspection:MapInspection;stores:ExtractionSupplyStore[];readOnly:boolean;
+  onChange:(stores:ExtractionSupplyStore[])=>boolean|void;
+}){
+  const [open,setOpen]=useState(false);
+  const [routes,setRoutes]=useState<SupplyRoute[]|null>(null);
+  const [faction,setFaction]=useState<SupplyFaction>('unsc');
+  const [category,setCategory]=useState<SupplyClass>('weap');
+  const [choice,setChoice]=useState('');
+  const [work,setWork]=useState(false);
+  const [error,setError]=useState('');
+  const [saved,setSaved]=useState(false);
+  const sourceKey=JSON.stringify(stores);
+  const [draft,setDraft]=useState<{sourceKey:string;stores:ExtractionSupplyStore[]}|null>(null);
+  const all=draft?.sourceKey===sourceKey?draft.stores:stores;
+  const route=routes?.find(entry=>entry.faction===faction);
+  const store=all.find(entry=>entry.faction===faction)??{faction,offers:[]};
+  const point=store.destination??route?.position;
+  const choices=useMemo(()=>inspection.tags.filter(tag=>!tag.external&&tag.class===category)
+    .map(tag=>supplyPath(tag.path)).sort((a,b)=>a.localeCompare(b)),[inspection,category]);
+  const available=choices.filter(path=>!store.offers.some(offer=>offer.class===category&&offer.tagPath===path));
+  const tagPath=available.includes(choice)?choice:available[0]??'';
+
+  useEffect(()=>{
+    if(!open)return;
+    let active=true;
+    setError('');
+    setRoutes(null);
+    void call<SupplyRoute[]>('review_extraction_supply',{projectId,expectedSha256:inspection.sha256})
+      .then(value=>{if(active){setRoutes(value);if(value.length&&!value.some(row=>row.faction===faction))setFaction(value[0].faction);}})
+      .catch(reason=>{if(active){setRoutes([]);setError(String(reason));}});
+    return()=>{active=false;};
+  },[open,projectId,inspection.sha256]);
+
+  function update(next:ExtractionSupplyStore){
+    const stores=[...all.filter(entry=>entry.faction!==faction),next].sort((a,b)=>a.faction.localeCompare(b.faction));
+    setDraft({sourceKey,stores});
+    setError('');
+    setSaved(false);
+  }
+  async function apply(){
+    const configured=all.filter(entry=>entry.offers.length);
+    setWork(true);
+    setError('');
+    try{
+      await call('review_extraction_supply',{projectId,expectedSha256:inspection.sha256,stores:configured});
+      if(onChange(configured)===false)return;
+      setDraft(null);
+      setSaved(true);
+    }catch(reason){setError(String(reason));}
+    finally{setWork(false);}
+  }
+
+  return <details className="atlas-region extraction-supply" onToggle={event=>setOpen(event.currentTarget.open)}>
+    <summary>Supply store{stores.length?' · Configured':''}</summary>
+    {open&&<>
+      {error&&<span role="alert">{error}</span>}
+      {!routes&&!error&&<small role="status">Reading the authored delivery routes…</small>}
+      {!!routes&&!routes.length&&!error&&<small>This map has no authored supply delivery routes.</small>}
+      {!!routes?.length&&<fieldset disabled={readOnly||work}>
+        <label>Faction<select value={faction} onChange={event=>{setFaction(event.target.value as SupplyFaction);setChoice('');}}>
+          {routes.map(row=><option key={row.faction} value={row.faction}>{supplyFactions[row.faction]}</option>)}
+        </select></label>
+        {route&&point&&<>
+          <div className="extraction-supply-destination" role="group" aria-label="Delivery point">
+            <small>Delivery point · BSP {route.bsp+1}</small>
+            <div>{(['X','Y','Z'] as const).map((axis,index)=><label key={axis}>{axis}
+              <input aria-label={'Delivery '+axis} type="number" step="0.05" value={Number.isFinite(point[index])?Number(point[index].toFixed(4)):''}
+                title="Adjust the cargo position within the authored drop zone."
+                onChange={event=>{
+                  const position=[...point] as Vec3;
+                  position[index]=event.currentTarget.valueAsNumber;
+                  update({...store,destination:position});
+                }} />
+            </label>)}</div>
+            {store.destination&&<button type="button" onClick={()=>update({...store,destination:undefined})}>Use authored point</button>}
+          </div>
+          <label>Supply type<select value={category} onChange={event=>{setCategory(event.target.value as SupplyClass);setChoice('');}}>
+            {Object.entries(supplyClasses).map(([value,label])=><option key={value} value={value}>{label}</option>)}
+          </select></label>
+          <label>Catalog item<select value={tagPath} onChange={event=>setChoice(event.target.value)}>
+            {!available.length&&<option value="">No available items</option>}
+            {available.map(path=><option key={path} value={path}>{path}</option>)}
+          </select></label>
+          <button type="button" disabled={!tagPath||store.offers.length>=32}
+            onClick={()=>update({...store,offers:[...store.offers,{class:category,tagPath,price:25}]})}>Add to store</button>
+          {!!store.offers.length&&<small>Price in credits</small>}
+          <ul aria-label="Store offers">{store.offers.map((offer,index)=><li key={offer.class+offer.tagPath}>
+            <span title={offer.tagPath}>{offer.tagPath.split('/').at(-1)} <small>{supplyClasses[offer.class]}</small></span>
+            <input type="number" min={1} max={1000000} step={1} aria-label={offer.tagPath+' price in credits'}
+              value={Number.isFinite(offer.price)?offer.price:''} onChange={event=>{
+                const price=event.currentTarget.valueAsNumber;
+                update({...store,offers:store.offers.map((row,i)=>i===index?{...row,price}:row)});
+              }} />
+            <button type="button" aria-label={'Remove '+offer.tagPath} onClick={()=>update({...store,offers:store.offers.filter((_,i)=>i!==index)})}>×</button>
+          </li>)}</ul>
+          <button type="button" disabled={!draft||all.some(row=>row.destination?.some(axis=>!Number.isFinite(axis))
+            || row.offers.some(offer=>!Number.isInteger(offer.price)||offer.price<1||offer.price>1000000))}
+            onClick={()=>void apply()}>{work?'Checking store…':'Apply supply store'}</button>
+          {saved&&<small role="status">Supply store applied. Save the project to keep it.</small>}
+        </>}
+      </fieldset>}
+      <small>Catalogs export with the map. This Forerunner version does not offer supply purchases.</small>
+    </>}
+  </details>;
+}
 
 const fields=[
   ['playerStarts','Possible player starts'],

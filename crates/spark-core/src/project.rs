@@ -220,6 +220,8 @@ pub struct Project {
     pub inherited_bsp_connections:Vec<crate::bsp_assembly::BspAssembly>,
     #[serde(default,skip_serializing_if="Option::is_none")]
     pub megaworld_layout:Option<crate::megaworld::Layout>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extraction_supply: Vec<crate::native_operations::ExtractionSupplyStore>,
     #[serde(default,skip_serializing_if="Vec::is_empty")]
     pub animations:Vec<crate::animations::AnimationAsset>,
     #[serde(default,skip_serializing_if="Vec::is_empty")]
@@ -313,6 +315,7 @@ impl Project {
             bsp_surface_draft:None,
             inherited_bsp_connections:vec![],
             megaworld_layout:None,
+            extraction_supply: Vec::new(),
             conversion_profile:None,
             render_features:None,
             animations:vec![],animation_assignments:vec![],
@@ -384,6 +387,7 @@ impl Project {
         crate::powerups::validate(&self.powerups)?;
         if let Some(controls)=&self.gameplay_controls{controls.validate()?;}
         if let Some(layout)=&self.megaworld_layout{layout.validate()?;}
+        crate::native_operations::validate_extraction_supply(&self.extraction_supply)?;
         if !self.inherited_bsp_connections.is_empty() {
             let total = self.inherited_bsp_connections.len()
                 + usize::from(self.bsp_assembly.as_ref().is_some_and(|plan| !plan.rebuild_native_connector));

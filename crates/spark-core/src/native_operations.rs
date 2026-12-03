@@ -8,6 +8,7 @@ use std::path::Path;
 #[path="native_transport.rs"] mod transport;
 #[path="native_factions.rs"] mod factions;
 pub(crate) use factions::{GROUND_CALL_CONTROLS, GROUND_CALL_ZONES};
+pub use factions::{compile_extraction_supply, extraction_supply_routes, validate_extraction_supply, ExtractionSupplyRoute, ExtractionSupplyStore};
 pub use factions::{faction_service_owner,needs_faction_control_readback,NativeFactionService,NativeFactionBody,NativeFactionBodyBinding,NativeFactionKit,NativeFactionSnapshot,NativeSquadTerminal,NativeSquadTerminalSnapshot};
 pub fn native_squad_terminal_snapshots(fields:&str)->Result<Vec<NativeSquadTerminalSnapshot>>{factions::squad_snapshots(fields)}
 pub fn verify_native_squad_terminals(expected:&[NativeSquadTerminalSnapshot],cache:&Path,map:&crate::maps::MapInspection)->Result<()>{factions::verify_squad_cache(expected,cache,map)}
