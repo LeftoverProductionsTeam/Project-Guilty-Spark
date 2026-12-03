@@ -16,6 +16,8 @@ Next action: Verify normal Covenant Deploy, Spirit boarding and occupied home re
 
 ## Verified milestones
 
+- Extraction supply catalog authoring shipped in Spark Latest d4012fc1 / 6483945b. Windows desktop Save, full reopen and Build history export verified both faction catalogs, native payload tags, prices and a grounded delivery offset. Forerunner F8A55AA3 admitted exact deb86e7c into offline regional Extraction with equivalent flat metadata, and its native loader accepted the final receipt. Catalog purchase and delivery consumption remains a Forerunner dependency.
+
 - Regional Extraction pools shipped in Spark Latest from master 32d23ca4 (ae7622a1). Windows desktop Save, restart and Build history export preserved the Ice Fields weapon, equipment and vehicle draws. An authored guard survived restart and bound to compiled encounter row 2. Forerunner bb31ccf64 / 4ca9e4982 parsed both receipts, and the private runtime loaded the exact exported map in Slayer. Live Extraction enemy spawn remains unverified. Evidence is in the temporary spark-regional-pools-proof workspace.
 
 - Private MegaWorld passenger map 45c16fdb / mode e34d8563 rebuilt from the byte-identical deb86e7c parent. Independent native readback verified named Pelican/Spirit, pilot, pads, field calls, separate outbound/recall routes and return callbacks, both seat profiles, original supply routes and all 14 BSP tags. Local runtime discovery passed. Occupied loopback ports blocked a match. The map and readback are in D:/Spark Private Playtests/MegaWorld Passenger 45c16fdb and were handed to Forerunner.
