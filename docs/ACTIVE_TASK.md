@@ -16,6 +16,8 @@ Next action: Verify normal Covenant Deploy, Spirit boarding and occupied home re
 
 ## Verified milestones
 
+- Private MegaWorld supply aircraft handed to Forerunner from Spark master d7be4948. Exact MCC13 dde3710e / mode 47d65936 in D:/Spark Private Playtests/MegaWorld Supply Aircraft Release preserved the original terminals, cargo pads and native waypoints. Forerunner B5BABFB7 verified seated pilots, both live release signals, duplicate dispatch suppression and separate cancellation signals in one mixed-team LAN Extraction match. Both aircraft used bounded cleanup after release. Runtime consumption and actual purchase fulfillment remain Forerunner work. The original map and Latest were preserved.
+
 - Extraction supply catalog authoring shipped in Spark Latest d4012fc1 / 6483945b. Windows desktop Save, full reopen and Build history export verified both faction catalogs, native payload tags, prices and a grounded delivery offset. Forerunner F8A55AA3 admitted exact deb86e7c into offline regional Extraction with equivalent flat metadata, and its native loader accepted the final receipt. Catalog purchase and delivery consumption remains a Forerunner dependency.
 
 - Regional Extraction pools shipped in Spark Latest from master 32d23ca4 (ae7622a1). Windows desktop Save, restart and Build history export preserved the Ice Fields weapon, equipment and vehicle draws. An authored guard survived restart and bound to compiled encounter row 2. Forerunner bb31ccf64 / 4ca9e4982 parsed both receipts, and the private runtime loaded the exact exported map in Slayer. Live Extraction enemy spawn remains unverified. Evidence is in the temporary spark-regional-pools-proof workspace.
