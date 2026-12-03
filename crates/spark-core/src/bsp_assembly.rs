@@ -1579,7 +1579,7 @@ fn append_source_surface_effects(
     slots: &mut Vec<usize>,
     water_exclusions: &[PassagePlanes],
 ) -> Result<()> {
-    append_stock_render(inspection, bsp_index, source, translation, yaw, mesh, materials, slots, water_exclusions, false)
+    append_stock_render(inspection, bsp_index, source, translation, yaw, mesh, materials, slots, water_exclusions, false, None)
 }
 
 fn append_stock_render(
@@ -1593,6 +1593,7 @@ fn append_stock_render(
     slots: &mut Vec<usize>,
     exclusions: &[PassagePlanes],
     all_faces: bool,
+    mut permutations: Option<&mut BTreeMap<String, u16>>,
 ) -> Result<()> {
     let Some(render) = inspection.render_mesh.as_ref() else {
         return if all_faces { invalid("The native render mesh is required to preserve the original entrance") } else { Ok(()) };
@@ -1604,7 +1605,7 @@ fn append_stock_render(
         if !all_faces && (!is_source_surface_effect(tag) || restored.contains(&tag.path)) {
             continue;
         }
-        if range.shader_permutation != 0 {
+        if range.shader_permutation != 0 && permutations.is_none() {
             return invalid(format!("Source surface effect shader {} uses an unsupported shader permutation", tag.path));
         }
         let end = range.index_start.checked_add(range.index_count)
@@ -1615,11 +1616,16 @@ fn append_stock_render(
         if slots.len() + indices.len() / 3 > MAX_OUTPUT_TRIANGLES {
             return invalid("Preserving native surface effects would exceed the BSP output triangle budget");
         }
-        let slot = *effect_slots.entry(tag.id).or_insert_with(|| {
+        let slot = *effect_slots.entry((tag.id, range.shader_permutation)).or_insert_with(|| {
             let slot = materials.len();
+            let name = format!("gs{}{}m{}x", if all_faces { "stock" } else { "effect" }, &inspection.sha256[..8], slot);
+            if range.shader_permutation != 0 {
+                if let Some(values) = &mut permutations {
+                    values.insert(name.clone(), range.shader_permutation);
+                }
+            }
             materials.push(AssemblyMaterial {
-                // Keep an identifiable alias when this build becomes a subsequent donor.
-                name: format!("gs{}{}m{}x", if all_faces { "stock" } else { "effect" }, &inspection.sha256[..8], slot),
+                name,
                 source,
                 shader_path: Some(tag.path.clone()),
                 shader_class: Some(tag.class.clone()),
@@ -3150,7 +3156,7 @@ fn extrude_stock_face(
 /// in one BSP can change; all other scenario BSP references are retained.
 pub(crate) fn stock_surface_source(
     project: &Project, inspection: &MapInspection, cancel: &AtomicBool,
-) -> Result<Option<(usize, AssemblyGeometry)>> {
+) -> Result<Option<(usize, AssemblyGeometry, BTreeMap<String, u16>)>> {
     let Some(draft) = project.bsp_surface_draft.as_ref().filter(|draft| !draft.is_empty()) else {
         return Ok(None);
     };
@@ -3177,7 +3183,8 @@ pub(crate) fn stock_surface_source(
     )?;
     let mut render = MeshData::default();
     let mut render_slots = Vec::new();
-    append_stock_render(inspection, slot, 0, [0.; 3], 0., &mut render, &mut materials, &mut render_slots, &[], true)?;
+    let mut permutations = BTreeMap::new();
+    append_stock_render(inspection, slot, 0, [0.; 3], 0., &mut render, &mut materials, &mut render_slots, &[], true, Some(&mut permutations))?;
     let position_key = stock_point_key;
     let edits: BTreeMap<_, _> = draft.vertices.iter().map(|edit| (position_key(edit.original), edit.delta)).collect();
     let apply = |mesh: &mut MeshData| -> Result<BTreeSet<[u32; 3]>> {
@@ -3260,7 +3267,7 @@ pub(crate) fn stock_surface_source(
         mesh, materials, triangle_materials: slots, exact_sky_portals: vec![],
     };
     geometry.source_preflight()?.require_buildable()?;
-    Ok(Some((slot, geometry)))
+    Ok(Some((slot, geometry, permutations)))
 }
 
 struct EntranceSource {
@@ -3472,7 +3479,7 @@ fn rebuild_entrance_source(
     let mut render_slots = Vec::new();
     let omitted = append_render_faces(&gl, &materials, &mut render, &mut render_slots, None)?;
     let lining_triangles = render_slots.len();
-    append_stock_render(base, index, cut.source, cut.translation, 0., &mut render, &mut materials, &mut render_slots, &planes, true)?;
+    append_stock_render(base, index, cut.source, cut.translation, 0., &mut render, &mut materials, &mut render_slots, &planes, true, None)?;
     render.parts.push(part(render.indices.len()));
     let mut mesh = collision.clone();
     let render_base = u32::try_from(mesh.positions.len() / 3)

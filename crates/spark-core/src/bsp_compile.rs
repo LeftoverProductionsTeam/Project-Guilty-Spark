@@ -1874,7 +1874,7 @@ pub(crate) fn prepare_stock_surface_edit(
     project: &Project, inspection: &MapInspection, tools: &Toolchain,
     runner: &Runner, workspace: &Path, tags: &Path,
 ) -> Result<()> {
-    let Some((slot, geometry)) = bsp_assembly::stock_surface_source(project, inspection, runner.cancel)? else {
+    let Some((slot, geometry, permutations)) = bsp_assembly::stock_surface_source(project, inspection, runner.cancel)? else {
         return Ok(());
     };
     let source = project.source.as_ref().ok_or_else(|| SparkError::Invalid("Stock BSP source is missing".into()))?;
@@ -1904,6 +1904,7 @@ pub(crate) fn prepare_stock_surface_edit(
         return invalid("The native scenario did not retain the replacement BSP");
     }
     let restored = restore_collision_flags(&geometry, &edit, runner, workspace, tags, &bsp)?;
+    restore_stock_shader_permutations(&permutations, |fields| invoke(fields, &new))?;
     crate::bsp_audio::stage_replacement_environment(
         |args| invoke(&args, &old), |args| invoke(&args, &new),
     )?;
@@ -1913,6 +1914,47 @@ pub(crate) fn prepare_stock_surface_edit(
         "sourceSha256": inspection.sha256, "slot": slot, "original": original, "replacement": bsp,
         "sourceGeometrySha256": maps::hash_file(&jms)?, "restoredCollisionSurfaces": restored, "report": geometry.report
     }))?, false)?;
+    Ok(())
+}
+
+// Material aliases allow Tool to keep stock shader variants distinct during
+// structure creation. Reapply their native permutation selectors to the
+// rebuilt material table before lighting it.
+fn restore_stock_shader_permutations(
+    permutations: &BTreeMap<String, u16>,
+    invoke: impl Fn(&[String]) -> Result<String>,
+) -> Result<()> {
+    if permutations.is_empty() { return Ok(()); }
+    let counts = invoke(&["-C".into(), "lightmaps[*].materials".into()])?;
+    let paths = invoke(&["-G".into(), "lightmaps[*].materials[*].shader".into()])?;
+    let mut paths = paths.lines();
+    let mut restored = BTreeSet::new();
+    let mut commands = Vec::new();
+    let mut checks = Vec::new();
+    for (page, count) in counts.lines().enumerate() {
+        let count: usize = count.trim().parse()
+            .map_err(|_| SparkError::Invalid("Unreadable stock BSP shader material count".into()))?;
+        for material in 0..count {
+            let path = paths.next()
+                .ok_or_else(|| SparkError::Invalid("Native stock shader material list is incomplete".into()))?;
+            let name = path.trim().rsplit(['\\', '/']).next().unwrap_or("").split('.').next().unwrap_or("");
+            if let Some(&value) = permutations.get(name) {
+                let field = format!("lightmaps[{page}].materials[{material}].shader_permutation");
+                commands.extend(["-S".into(), field.clone(), value.to_string()]);
+                checks.push((field, value));
+                restored.insert(name);
+            }
+        }
+    }
+    if paths.next().is_some() || restored.len() != permutations.len() {
+        return invalid("The rebuilt BSP lost a stock shader permutation group");
+    }
+    for batch in commands.chunks(96) { invoke(batch)?; }
+    for (field, value) in checks {
+        if invoke(&["-G".into(), field])?.trim().parse::<u16>().ok() != Some(value) {
+            return invalid("The rebuilt BSP shader permutation did not read back");
+        }
+    }
     Ok(())
 }
 
