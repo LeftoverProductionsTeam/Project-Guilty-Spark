@@ -109,7 +109,8 @@ if((missionSaveStress||recoveryFailure||snapshotRestore)&&(!saveOnly||ceMissionR
 const report={scope:snapshotRestore?'native-project-snapshot-restore':recoveryFailure?'native-save-recovery-failure':missionSaveStress?'native-seven-objective-save-stress':saveOnly?'native-workshop-immediate-save-only':'native-solo-creator',schemaVersion:1,complete:false,mockedIpc:false,gameplayVerified:false,appSha256:await hash(app),sourcePreparation:{},errors:[],normalRestarts:0};
 let browser,page,child,call,ceScenario;
 try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
- const fixtureRoot=path.join(output,'native-fixture');await fs.mkdir(fixtureRoot);
+ // Legacy Invader resolves the SDK's longest Unicode tag paths within MAX_PATH.
+ const fixtureRoot=creatorModeReview?path.join(context.directory,'src'):path.join(output,'native-fixture');await fs.mkdir(fixtureRoot);
  const exercise=async ({root:sourceRoot,run,tags})=>{
    const resumeFile=ceMissionReview?process.env.SPARK_NATIVE_CE_MISSION_RESUME:process.env.SPARK_NATIVE_AI_START_RESUME;
    let prior;
