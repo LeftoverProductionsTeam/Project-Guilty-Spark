@@ -703,6 +703,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    let compiled;await expect.poll(async()=>{compiled=await call('quickforge_build_report',{projectId:id});if(compiled)report.nativeBuild=compiled;if(compiled&&['failed','blocked'].includes(compiled.status))throw Error('Native round rejected: '+JSON.stringify(compiled.blockers));return compiled?.status;},{timeout:300000,intervals:[1000,2000]}).toBe('validated');
    report.nativeBuild=compiled;
    const map=compiled.build.output;expect(await hash(map)).toBe(compiled.build.sha256);
+   let modeFiles;
    if(creatorModeReview){
     const exported=await call('storage_export_map',{projectId:id,buildId:compiled.build.id,runtimeId:'mccSteam'});
     expect(exported.gameplayMode).toBe('firefight');expect(await hash(exported.output)).toBe(compiled.build.sha256);
@@ -710,12 +711,8 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     expect(mode.cacheSha256).toBe(compiled.build.sha256);
     expect(mode.runtimeSettings['network.firefight_encounter']).toBe(false);
     report.modeExport={mapSha256:mode.cacheSha256,receiptSha256:await hash(exported.modeMetadata),mode};
-    const handoff=process.env.SPARK_PRIVATE_MODE_HANDOFF;
-    if(handoff){
-     const destination=await fs.realpath(handoff);
-     for(const file of [exported.output,exported.modeMetadata])await fs.copyFile(file,path.join(destination,path.basename(file)),1);
-     console.log('CREATOR_MODE_HANDOFF',JSON.stringify({destination,fileName:mode.fileName,...report.modeExport}));
-    }
+    modeFiles=exported;
+
    }
    const readback=path.join(output,'independent-readback');await fs.mkdir(readback);
    const scenario=compiled.sources.scenarioPath.replaceAll('\\','/');
@@ -770,6 +767,14 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    expect((await field('actor_palette[0].reference')).replaceAll('\\','/')).toBe('characters/grunt/grunt minor plasma pistol.actor_variant');
    const [opened]=await call('import_paths',{paths:[map]});expect(opened.inspection.header.scenarioType).toBe(0);expect(opened.inspection.encounters.map(e=>e.name)).toEqual(['gs_w01_g01','gs_w02_g01']);
    report.independentReadback={nativeCounts,nativePositions,nativeFacings,scenarioSha256:await hash(path.join(readback,scenario+'.scenario')),text,cacheSha256:await hash(map),encounters:opened.inspection.encounters,scripts:opened.inspection.scripts,originalSdkUnchanged:true};
+   if(modeFiles){
+    const handoff=process.env.SPARK_PRIVATE_MODE_HANDOFF;
+    if(handoff){
+     const destination=await fs.realpath(handoff);
+     for(const file of [modeFiles.output,modeFiles.modeMetadata])await fs.copyFile(file,path.join(destination,path.basename(file)),1);
+     console.log('CREATOR_MODE_HANDOFF',JSON.stringify({destination,fileName:report.modeExport.mode.fileName,...report.modeExport}));
+    }
+   }
    // The actual stale-rules guard must retain the previous-good compiled cache.
    await chooseTool(page,'Firefight rules');const rulesTitle=page.getByRole('textbox',{name:'Rules title',exact:true});await rulesTitle.fill('Changed after prepare');await rulesTitle.press('Tab');await save(id);
    await chooseTool(page,'Level editor');await button.click();
