@@ -12,11 +12,11 @@ import {NATIVE_VOLUME_VIEW} from '../nativeTriggerVolume';
 import type {NativeVolumeView} from '../nativeTriggerVolume';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { call, native } from '../api';
-import type { Project, OpenProject, NativeAssetImport } from '../types';
+import type { Project, OpenProject, NativeAssetImport, Vec3 } from '../types';
 import AssetSourceBrowser from './AssetSourceBrowser';
 import {prepareAssetImport} from '../nativeAssetImport';
 import {
-  notifyNativeSource, campaignTacticalModes,campaignMccSearchReview,
+  notifyNativeSource, campaignTacticalModes,campaignMccSearchReview,campaignEncounterStarts,
   type NativeCombatSource,
   type NativeOperation,
   nativeMajorUpgrades,
@@ -116,6 +116,9 @@ export default function NativeTagOperations({
   epoch = 0,
   onLevelEditor,
   workspace = false,
+  viewportAi = false,
+  onPickEncounterCenter,
+  onEncounterMarkers,
   label,
 }: {
   project: Project;
@@ -124,9 +127,12 @@ export default function NativeTagOperations({
   epoch?: number;
   onLevelEditor?:()=>void;
   workspace?:boolean;
+  viewportAi?:boolean;
+  onPickEncounterCenter?:(place:(point:Vec3)=>void)=>void;
+  onEncounterMarkers?:(points:Vec3[])=>void;
   label?:string;
 }) {
-  const [expanded, setExpanded] = useState(false),
+  const [expanded, setExpanded] = useState(viewportAi),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const [context, setContext] = useState<NativeTagContext | null>(null),
@@ -175,11 +181,19 @@ export default function NativeTagOperations({
   const [hudArray,setHudArray]=useState(''),[hudIndex,setHudIndex]=useState('0');
   const hudGroup=context?.hudArrays?.find(array=>array.name===hudArray);
   const canDuplicateHudDraft=!!context?.canDuplicateHud&&/^[a-f0-9]{64}$/i.test(context.tagSha256??'')&&hudIndex.trim()!==''&&!!hudGroup&&hudGroup.count!=null&&hudGroup.count>0&&hudGroup.count<hudGroup.maximum&&Number.isInteger(Number(hudIndex))&&Number(hudIndex)>=0&&Number(hudIndex)<hudGroup.count;
+  const [showEncounterMarkers,setShowEncounterMarkers]=useState(false);
   const [majorUpgrade, setMajorUpgrade] = useState<NativeEncounterAppend["majorUpgrade"]>();
   const [encounterQueue,setEncounterQueue]=useState<NativeEncounterAppend[]>([]);
   const queuedActors=encounterQueue.reduce((sum,entry)=>sum+(entry.count??1),0);
   const validEncounterDraft=!!context?.canAppendEncounter&&nativeActorChoices.includes(actorPath)&&/^[A-Za-z0-9_]{1,31}$/.test(encounterName)&&Number.isInteger(Number(actorCount))&&Number(actorCount)>=1&&Number(actorCount)<=32&&actorSpacing.trim()!==''&&Number.isFinite(Number(actorSpacing))&&Number(actorSpacing)>=0.25&&Number(actorSpacing)<=16&&actorPosition.every(v=>v.trim()!==''&&Number.isFinite(Number(v))&&Math.abs(Number(v))<=2048);
   const encounterDraft=():NativeEncounterAppend=>({name:encounterName,actorPath,position:actorPosition.map(Number) as [number,number,number],startActive,count:Number(actorCount),spacing:Number(actorSpacing),...(majorUpgrade ? {majorUpgrade} : {})});
+  useEffect(()=>{
+    if(!onEncounterMarkers)return;
+    const draft=encounterDraft(),count=Number(actorCount),spacing=Number(actorSpacing);
+    const validGrid=showEncounterMarkers&&actorPosition.every(value=>value.trim()!=='')&&draft.position.every(value=>Number.isFinite(value)&&Math.abs(value)<=2048)&&
+      Number.isInteger(count)&&count>=1&&count<=32&&Number.isFinite(spacing)&&spacing>=0.25&&spacing<=16;
+    onEncounterMarkers(validGrid?campaignEncounterStarts(draft).map(start=>start.position):[]);
+  },[showEncounterMarkers,actorPosition,actorCount,actorSpacing,onEncounterMarkers]);
   const generation = useRef(0),proposalGeneration=useRef(0);
   function invalidateProposal(){proposalGeneration.current++;if(!accepted)setPreview(null);}
   const projectId = project.id;
@@ -193,13 +207,13 @@ export default function NativeTagOperations({
   const [cameraView]=useMapState<NativeCameraView|null>(project.id,NATIVE_CAMERA_VIEW,()=>null);
   const [aiDraft]=useMapState<NativeAiStartView|null>(project.id,NATIVE_AI_START_VIEW,()=>null);
   useEffect(()=>{if(tagId===undefined&&(aiDraft?.reviewRequest||cameraView?.reviewRequest||volumeView?.reviewRequest||deviceView?.reviewRequest||commandView?.reviewRequest)){setNativeTag(null);setExpanded(true);}},[project.id,tagId,aiDraft?.reviewRequest,cameraView?.reviewRequest,volumeView?.reviewRequest,deviceView?.reviewRequest,commandView?.reviewRequest]);
-  useEffect(()=>{if(context&&aiDraft?.kind==='patrol'&&aiDraft.reviewRequest&&nativeAiStartMatches(aiDraft,context))setSquadKey(`${aiDraft.encounter}:${aiDraft.squad}`);},[context,aiDraft?.reviewRequest]);
+  useEffect(()=>{if(context&&aiDraft&&(aiDraft.kind==='patrol'||viewportAi&&!aiDraft.kind)&&nativeAiStartMatches(aiDraft,context))setSquadKey(`${aiDraft.encounter}:${aiDraft.squad}`);},[context,aiDraft?.key,viewportAi]);
   useEffect(() => {
     setNativeTag(null);
     setChoices([]);
   }, [projectId, tagId]);
   useEffect(() => {
-    if (!expanded || tagId !== undefined || !native) return;
+    if (!expanded || viewportAi || tagId !== undefined || !native) return;
     let active = true;
     void call<typeof choices>('native_tag_inventory', { projectId })
       .then((rows) => {
@@ -211,7 +225,7 @@ export default function NativeTagOperations({
     return () => {
       active = false;
     };
-  }, [expanded, projectId, tagId, project.builds.length]);
+  }, [expanded, projectId, tagId, project.builds.length, viewportAi]);
   const refresh = useCallback(async () => {
     if (!native) return;
     const current = generation.current;
@@ -301,16 +315,17 @@ export default function NativeTagOperations({
       if (current !== generation.current) return;
       setAccepted(result);
       setPreview({ ...preview, currentState: restore ? 'before' : 'after' });
+      setShowEncounterMarkers(false);
       await refresh();
     });
   }
   return (
-    <details className={'native-tag-operations'+(workspace?' native-source-workspace':'')} open={expanded} onToggle={(e) => setExpanded(e.currentTarget.open)}>
+    <details className={'native-tag-operations'+(workspace?' native-source-workspace':'')+(viewportAi?' native-ai-viewport':'')} open={expanded} onToggle={(e) => setExpanded(e.currentTarget.open)}>
       <summary>
         {label??(workspace?'Edit native scenario & assets':'Invader · native checks & reviewed edits')} <Pill>Working source</Pill>
       </summary>
       <p className="subtle">
-        {workspace?'Preview → review → accept a source revision. Save, then rebuild to update the map.':'Check native dependencies or preview a specific tag edit. Accepted edits become a separate source revision; use Build working tag edits to compile a new map.'}
+        {viewportAi?'Select a squad to see its spawns. Preview, accept and save your edits.':workspace?'Preview → review → accept a source revision. Save, then rebuild to update the map.':'Check native dependencies or preview a specific tag edit. Accepted edits become a separate source revision; use Build working tag edits to compile a new map.'}
       </p>
       {!native && <Notice tone="info">Open the desktop app to use installed native tools.</Notice>}
       {context&&<code className="native-tag-path">{context.tag}</code>}
@@ -360,7 +375,7 @@ export default function NativeTagOperations({
               </select>
             </label>
           )}
-          <div className="button-row">
+          <div className="button-row native-tag-utilities">
             <button
               type="button"
               disabled={busy || !native}
@@ -454,7 +469,7 @@ export default function NativeTagOperations({
           {context.class==='scnr'&&<NativeObjectiveFlags context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal} onLevelEditor={project.quickForge?undefined:onLevelEditor}/>}
           {context.class==='scnr'&&<NativeCutsceneCameras context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal} onLevelEditor={project.quickForge?undefined:onLevelEditor}/>}
           {context.class==='scnr'&&<NativeStartingPositions kind="player" context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal} onLevelEditor={project.quickForge?undefined:onLevelEditor}/>}
-          {context.class==='scnr'&&<NativeStartingPositions context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal} onLevelEditor={onLevelEditor}/>}
+          {context.class==='scnr'&&<NativeStartingPositions inViewport={viewportAi} context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal} onLevelEditor={onLevelEditor}/>}
           {context.class==='scnr'&&<NativeStartingPositions kind="firing" context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal} onLevelEditor={onLevelEditor}/>}
           {!!context.hudArrays?.length&&<details className="native-hud-structure">
             <summary>Duplicate native HUD element</summary>
@@ -503,6 +518,9 @@ export default function NativeTagOperations({
               <label>Spacing<input aria-label="Native squad spacing" type="number" min={0.25} max={16} step={0.25} value={actorSpacing} disabled={busy||dirty} onChange={e=>{setActorSpacing(e.target.value);if(!accepted)setPreview(null);}}/></label>
             </div>
             <p className="subtle">Starts use an X/Y grid centered below, with spacing in native world units. Review every position in the preview; spacing is not collision or pathfinding validation.</p>
+            {onPickEncounterCenter&&<button type="button" disabled={busy||dirty||!context.canAppendEncounter} onClick={()=>onPickEncounterCenter(point=>{
+              setActorPosition(point.map(value=>String(Math.fround(value))) as [string,string,string]);setShowEncounterMarkers(true);invalidateProposal();
+            })}>Place encounter in viewport</button>}
             <fieldset><legend>Native spawn grid center</legend><div className="native-encounter-position">{(['X','Y','Z'] as const).map((axis,index)=><label key={axis}>{axis}<input aria-label={'Native actor '+axis} type="number" step="0.25" min={-2048} max={2048} disabled={busy||dirty} value={actorPosition[index]} onChange={e=>{setActorPosition(old=>old.map((v,i)=>i===index?e.target.value:v) as [string,string,string]);if(!accepted)setPreview(null);}}/></label>)}</div></fieldset>
             <label>
               Major-variant upgrades

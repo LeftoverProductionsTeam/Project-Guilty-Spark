@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import TransformControls from './HaloTransformControls';
 import {useMapState} from '../mapSession';
 import {call,native} from '../api';
-import {NATIVE_AI_START_VIEW,nativeAiStartMatches,nativeAiStartPosition,nativeAiStartDragValues,nativeAiStartFacing,nativeAiStartDragFacing} from '../nativeAiStart';
+import {NATIVE_AI_START_VIEW,nativeAiStartMatches,nativeAiStartKey,nativeAiFacingDegrees,nativeAiStartPosition,nativeAiStartDragValues,nativeAiStartFacing,nativeAiStartDragFacing} from '../nativeAiStart';
 import type {NativeAiStartView} from '../nativeAiStart';
 import {nativeCommandMatches,nativeCommandPoint,nativeCommandDrag} from '../nativeOperations';
 import type {NativeTagContext,NativeCommandDraft} from '../nativeOperations';
@@ -19,20 +19,20 @@ export default function NativeAiStartOverlay({project,enabled,snap,mode,onSelect
 }) {
   const [aiDraft,setDraft]=useMapState<NativeAiStartView|null>(project.id,NATIVE_AI_START_VIEW,()=>null);
   const isCommand=command?.active===true,draft=isCommand?null:aiDraft;
-  const [reviewed,setReviewed]=useState('');const group=useRef<THREE.Group>(null),drag=useRef<NativeAiStartView|null>(null),commandDrag=useRef<NativeCommandDraft|null>(null);
+  const [reviewed,setReviewed]=useState<NativeTagContext|null>(null);const group=useRef<THREE.Group>(null),drag=useRef<NativeAiStartView|null>(null),commandDrag=useRef<NativeCommandDraft|null>(null);
   const current=useRef({draft,command,enabled,mode});current.current={draft,command,enabled,mode};
   const dragMode=useRef<typeof mode|null>(null);
   const callbacks=useRef({onSelectScene,notify,onEnd});callbacks.current={onSelectScene,notify,onEnd};
   const {camera,controls}=useThree();
   const scope=isCommand?JSON.stringify([command.key,command.point]):draft?.active?draft.key:'';
   useEffect(()=>{
-    let live=true;setReviewed('');
+    let live=true;setReviewed(null);
     if(!scope||!native||(!draft&&!isCommand))return;
     const requested=draft,requestedCommand=isCommand?command:null;
     const hide=()=>{if(requestedCommand)onCommandChange?.(previous=>previous?.key===requestedCommand.key&&previous.point===requestedCommand.point?{...previous,active:false}:previous);else setDraft(previous=>previous?.key===scope?{...previous,active:false}:previous);};
     void call<NativeTagContext>('native_tag_context',{projectId:project.id}).then(context=>{
       if(!live)return;
-      if(requestedCommand?nativeCommandMatches(requestedCommand,context):requested&&nativeAiStartMatches(requested,context)){setReviewed(scope);callbacks.current.onSelectScene();}
+      if(requestedCommand?nativeCommandMatches(requestedCommand,context):requested&&nativeAiStartMatches(requested,context)){setReviewed(context);callbacks.current.onSelectScene();}
       else {hide();callbacks.current.notify('Native source point handles were hidden because their source changed. Refresh native source controls before reviewing another edit.');}
     }).catch(error=>{if(live){hide();callbacks.current.notify('Native source point handles could not verify their source: '+String(error));}});
     return()=>{live=false;};
@@ -46,7 +46,7 @@ export default function NativeAiStartOverlay({project,enabled,snap,mode,onSelect
   const focus=isCommand?command.focus:draft?.focus,locked=isCommand?command.locked:draft?.locked,buildId=isCommand?command.buildId:draft?.buildId;
   const facing=nativeAiStartFacing(draft?.facingDegrees);
   const knownFacing=typeof draft?.originalFacingRadians==='number'&&Number.isFinite(draft.originalFacingRadians);
-  const ready=(!knownFacing||facing!==null)&&(isCommand||!!draft?.active)&&scope===reviewed&&!!position&&!!original&&project.builds.some(build=>build.id===buildId&&build.status==='validated');
+  const ready=(!knownFacing||facing!==null)&&(isCommand||!!draft?.active)&&!!reviewed&&(isCommand?nativeCommandMatches(command,reviewed):!!draft&&nativeAiStartMatches(draft,reviewed))&&!!position&&!!original&&project.builds.some(build=>build.id===buildId&&build.status==='validated');
   useEffect(()=>{
     if(!ready||!position||!enabled)return;
     const center=new THREE.Vector3(...position).add(new THREE.Vector3(0,0,.3));
@@ -66,7 +66,15 @@ export default function NativeAiStartOverlay({project,enabled,snap,mode,onSelect
   const candidateRoute=isCommand?command.list.points:draft?.kind==='patrol'?draft.patrol?.route.points.map((p,i)=>i===draft.start?position:p.position):undefined;
   const route=candidateRoute?.every(p=>p.length===3&&p.every(v=>Number.isFinite(v)&&Math.abs(v)<=1e6))?candidateRoute:undefined;
   const pointIndex=isCommand?command.point:draft?.start;
+  const squadStarts=draft&&!draft.kind?reviewed?.scenarioStartSquads?.find(squad=>squad.encounter===draft.encounter&&squad.squad===draft.squad)?.starts:undefined;
   return <>
+    {squadStarts?.map(point=>point.index===pointIndex?null:<mesh key={point.index} name={'AI spawn '+point.index} position={point.position}
+      onClick={event=>{if(!enabled||!draft||!reviewed)return;event.stopPropagation();const facing=point.facingRadians,command=point.commandList;
+        setDraft({...draft,key:nativeAiStartKey(reviewed,draft.encounter,draft.squad,point.index),start:point.index,original:point.position,
+          values:point.position.map(String) as NativeAiStartView['values'],originalFacingRadians:facing,
+          facingDegrees:typeof facing==='number'&&Number.isFinite(facing)?nativeAiFacingDegrees(facing):undefined,
+          originalCommandList:command??undefined,commandList:command??undefined,reviewRequest:Date.now(),mode:'translate'});
+      }}><sphereGeometry args={[.12,10,6]}/><meshBasicMaterial color="#6fb4bc" depthTest={false}/></mesh>)}
     {route&&route.length>1&&<Line points={route} color="#608b9c" depthTest={false}/>}
     {route?.map((p,i)=>i===pointIndex?null:<mesh key={i} position={p} onClick={isCommand?event=>{event.stopPropagation();onCommandChange?.(current=>current?.key===command.key&&current.active?{...current,point:i,focus:Date.now(),frameRoute:false}:current);}:undefined}><sphereGeometry args={[.07,8,6]}/><meshBasicMaterial color="#608b9c" depthTest={false}/></mesh>)}
     <mesh position={original}><sphereGeometry args={[.1,8,6]}/><meshBasicMaterial color="#a7afb6" wireframe depthTest={false}/></mesh>

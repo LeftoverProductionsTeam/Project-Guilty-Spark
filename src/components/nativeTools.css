@@ -126,3 +126,11 @@
 .native-control-settings .studio-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); gap:8px; max-width:760px; }
 .native-control-settings .studio-fields label { display:grid; gap:4px; min-width:0; }
 .native-control-settings .studio-fields :is(input,select) { width:100%; min-width:0; max-width:100%; box-sizing:border-box; }
+
+.native-ai-viewport .native-source-editors { display:flex; flex-direction:column; gap:5px; }
+.native-ai-viewport .native-ai-starts { order:-1; }
+.native-ai-viewport .native-source-editors > :not(:is(.native-ai-starts,.native-ai-firing,.native-squad-difficulty,.native-trigger-volumes,.native-encounter-authoring)),
+.native-ai-viewport > :is(.native-tag-path,.native-tag-utilities),
+.native-ai-viewport .native-ai-starts > p.subtle { display:none; }
+.native-ai-viewport .native-field-edit { grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; }
+.native-ai-viewport .native-source-editors > details > label { margin-block:5px; }

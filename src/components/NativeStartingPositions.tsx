@@ -7,8 +7,8 @@ import type {NativeOperation,NativeTagContext} from '../nativeOperations';
 import {Notice} from './ui';
 
 /** A source-coordinate form; native writes/history stay in NativeTagOperations. */
-export default function NativeStartingPositions({context,busy,dirty,onPreview,onDraftChange,onLevelEditor,kind='start'}:{
-  kind?:'start'|'firing'|'player';context:NativeTagContext;busy:boolean;dirty:boolean;onPreview:(operation:NativeOperation)=>void;onDraftChange:()=>void;onLevelEditor?:()=>void;
+export default function NativeStartingPositions({context,busy,dirty,onPreview,onDraftChange,onLevelEditor,kind='start',inViewport=false}:{
+  kind?:'start'|'firing'|'player';inViewport?:boolean;context:NativeTagContext;busy:boolean;dirty:boolean;onPreview:(operation:NativeOperation)=>void;onDraftChange:()=>void;onLevelEditor?:()=>void;
 }) {
   const [squadKey,setSquadKey]=useState(''),[startIndex,setStartIndex]=useState('');
   const detail=useRef<HTMLDetailsElement>(null),lastReview=useRef(0);
@@ -59,6 +59,12 @@ export default function NativeStartingPositions({context,busy,dirty,onPreview,on
       originalCommandList:!player&&!firing&&typeof point.commandList==='number'?point.commandList:undefined,commandList:!player&&!firing?pose.commandList??commandList??undefined:undefined,
       original:point.position,values:next,originalFacingRadians:hasFacing?point.facingRadians:null,facingDegrees:hasFacing?(pose.facingDegrees??facingText):undefined,mode:pose.mode??(draft?.key===key?draft.mode:undefined)??'translate',active,focus,locked:sourceLocked,reviewRequest:draft?.key===key?draft.reviewRequest:undefined});onDraftChange();
   }
+  useEffect(()=>{
+    if(inViewport&&point&&values&&!disabled&&valid&&(!draft?.active||draft.key!==key)){
+      writeMapSession(context.projectId,'world.selection',null);
+      coordinateDraft(values,true,Date.now());
+    }
+  },[inViewport,key,disabled]);
   function preview(copy=false) {
     if(disabled||!(copy?canCopy:changed)||!squad||!point||!position||!context.tagSha256)return;
     if(player){
@@ -69,7 +75,7 @@ export default function NativeStartingPositions({context,busy,dirty,onPreview,on
     onPreview({kind:'encounterStartPosition',encounter:squad.encounter,squad:squad.squad,start:point.index,
       encounterName:squad.encounterName,squadName:squad.name,position,sourceSha256:context.tagSha256,...(commandChanged?{commandList:commandList!}:{}),...(hasFacing&&facing!==null&&(facingChanged||Math.abs(point.facingRadians!)<=Math.PI*2+1e-6)?{facingRadians:facingChanged?facing:point.facingRadians!}:{})});
   }
-  return <details className={player?'native-player-starts':firing?'native-ai-firing':'native-ai-starts'} ref={detail}>
+  return <details className={player?'native-player-starts':firing?'native-ai-firing':'native-ai-starts'} ref={detail} open={inViewport||undefined}>
     <summary>{player?'Player starting positions':firing?'AI firing positions':'AI starting positions'}</summary>
     <p className="subtle">{player?'Move an existing spawn or use it as the template for a new one. Duplicates inherit the selected start’s team, BSP and gametype filters. Give the copy a different position and check it against the compiled BSP.':firing?'Edit this encounter firing point’s XYZ and group A–Z. Actor starts, tactical masks and navigation stay unchanged.':'Edit this native start’s XYZ, facing and existing command-list binding. Command-list contents, squad behavior, firing positions and navigation stay unchanged.'} {firing?'Rebuild and validate AI firing-position use and reachability afterward.':'Rebuild and validate actual spawning and reachability afterward.'}</p>
     {issue&&<Notice tone="info">{issue}</Notice>}
@@ -108,7 +114,7 @@ export default function NativeStartingPositions({context,busy,dirty,onPreview,on
         <p className="subtle">Current source: {point.position.join(' · ')}{hasFacing?' · facing '+nativeAiFacingDegrees(point!.facingRadians!)+'°':firing?' · group '+point.group?.toUpperCase():''}. Only this point's requested fields will change.</p>
         {!valid&&<Notice tone="info">Enter three finite coordinates between −1,000,000 and1,000,000 and, when available, facing between −360° and360°.</Notice>}
         <div className="button-row">
-          <button disabled={disabled||!valid||!/^[a-f0-9]{64}$/i.test(context.tagSha256??'')} onClick={()=>{for(const key of ['world.device-placement','world.command-list','world.cutscene-camera','world.trigger-volume']){const other=readMapSession<Record<string,unknown>|null>(context.projectId,key,null);if(other?.active)writeMapSession(context.projectId,key,{...other,active:false});}writeMapSession(context.projectId,'world.selection',null);coordinateDraft(values,true,Date.now());onLevelEditor?.();}}>Show handles in Level Editor</button>
+          <button disabled={disabled||!valid||!/^[a-f0-9]{64}$/i.test(context.tagSha256??'')} onClick={()=>{for(const key of ['world.device-placement','world.command-list','world.cutscene-camera','world.trigger-volume']){const other=readMapSession<Record<string,unknown>|null>(context.projectId,key,null);if(other?.active)writeMapSession(context.projectId,key,{...other,active:false});}writeMapSession(context.projectId,'world.selection',null);coordinateDraft(values,true,Date.now());onLevelEditor?.();}}>{inViewport?'Frame spawn':'Show handles in Level Editor'}</button>
           <button disabled={disabled||!changed||!/^[a-f0-9]{64}$/i.test(context.tagSha256??'')} onClick={()=>preview()}>{player?'Preview player starting pose':firing?'Preview AI firing position':commandChanged?'Preview AI start command binding':facingChanged?(positionChanged?'Preview AI starting pose':'Preview AI facing'):'Preview AI starting position'}</button>
           {player&&<button disabled={disabled||!canCopy||!/^[a-f0-9]{64}$/i.test(context.tagSha256??'')} onClick={()=>preview(true)}>Preview duplicated player start</button>}
           <button disabled={busy||!draft||draft.key!==key} onClick={()=>{setDraft(null);onDraftChange();}}>{firing?'Reset firing draft':'Reset coordinate draft'}</button>

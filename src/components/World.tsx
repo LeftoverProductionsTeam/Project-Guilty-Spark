@@ -121,7 +121,8 @@ import { validateSceneTransform } from '../sourcePreflight';
 import type { ViewMode } from '../renderView';
 import RightMouseFly from './RightMouseFly';
 import EnvironmentControls from './EnvironmentControls';
-import{WorkspacePanel,useRevealWorkspacePanel}from'./WorkspacePanels';
+import{WorkspacePanel,useRevealWorkspacePanel,useWorkspacePanelOpen}from'./WorkspacePanels';
+import NativeTagOperations from './NativeTagOperations';
 import AtlasExtraction from './AtlasExtraction';
 import {addOpenedAtlasBsp} from '../megaworldLayout';
 import '../megaworldLayout.css';
@@ -714,6 +715,8 @@ export default function World({
   onDetachTags,
   onSelectMap,
   onReviewAiStart,
+  nativeSourceDirty = false,
+  nativeSourceEpoch = 0,
   onReviewCamera,
   onReviewTrigger,
   onReviewDevice,
@@ -743,6 +746,8 @@ export default function World({
   onDetachTags?: (sourceProjectId:string,tagId:number)=>Promise<boolean>;
   onSelectMap?: (id:string)=>void;
   onReviewAiStart?:()=>void;
+  nativeSourceDirty?:boolean;
+  nativeSourceEpoch?:number;
   onReviewCamera?:()=>void;
   onReviewTrigger?:()=>void;
   onReviewDevice?:()=>void;
@@ -775,6 +780,11 @@ export default function World({
   const [tagRevision,setTagRevision]=useState(0);
   const [requestedMaterial, setRequestedMaterial] = useState<number>();
   const revealPanel=useRevealWorkspacePanel();
+  const aiPanelOpen=useWorkspacePanelOpen('ai-encounters');
+  const [encounterPick,setEncounterPick]=useState<((point:Vec3)=>void)|null>(null);
+  const [encounterMarkers,setEncounterMarkers]=useState<Vec3[]>([]);
+  useEffect(()=>{if(!aiPanelOpen){setEncounterPick(null);setEncounterMarkers([]);}},[aiPanelOpen]);
+  const showAiPanel=!cinematic&&native&&!!project.source&&project.builds.some(build=>build.status==='validated'&&['mcc-cea','gbx-custom'].includes(build.target));
   const [forgeLayoutRequest,setForgeLayoutRequest]=useState(0);
   const openObjectTag=(tagId:number,sourceId=project.id,shaderId?:number)=>{
     const source=sourceId===project.id?inspection:library?.documents.find(document=>document.id===sourceId)?.inspection;
@@ -1975,6 +1985,7 @@ export default function World({
                 writeMapSession(project.id,"bsp.view.needsDragReview",true);
                 writeMapSession(project.id,"bsp.view.previewRequest",assemblySignature(next));
               }}>Land bridge</button>}
+          {showAiPanel&&<button className="small-button" aria-pressed={aiPanelOpen} onClick={()=>revealPanel('ai-encounters')}>AI encounters</button>}
           {canAuthorLoot&&<button className="small-button" onClick={()=>{setLootPanel(true);revealPanel("extraction-loot");}}>Extraction loot</button>}
           <div className="button-group">
             <IconButton
@@ -2147,6 +2158,12 @@ export default function World({
                   onTransform={update}
                   onOpenTag={placingLoot?undefined:cinematic?onOpenTag:openObjectTag}
                   onPickSurface={(pick,additive)=>{
+                    if(encounterPick){
+                      if(pick.point.some(value=>!Number.isFinite(value)||Math.abs(value)>2048)){
+                        notify('Choose a spawn center within the native encounter coordinate range.');return;
+                      }
+                      encounterPick(pick.point);setEncounterPick(null);return;
+                    }
                     if(placingLoot)return;
                     const next=selectBspSurface(surfacePicks,pick,surfaceMode,additive&&!pickTarget,sourceMesh);
                     setSelected(null);
@@ -2155,6 +2172,9 @@ export default function World({
                   shaderTextures={renderedShaderTextures}
                   lightmapTextures={lightmapTextures}
                 />
+                {aiPanelOpen&&encounterMarkers.map((point,index)=><mesh key={index} name={'Proposed encounter spawn '+(index+1)} position={[point[0],point[1],point[2]+0.14]}>
+                  <sphereGeometry args={[.14,10,6]}/><meshBasicMaterial color="#82ded0" depthTest={false}/>
+                </mesh>)}
                 {visibleSwitch && switchPose && <mesh position={switchPose.center} quaternion={switchPose.rotation} name="compiled-bsp-switch-volume">
                   <boxGeometry args={visibleSwitch.geometry.dimensions} />
                   <meshBasicMaterial color="#82ded0" wireframe depthTest={false} />
@@ -2208,10 +2228,10 @@ export default function World({
           {!cinematic&&nativeCommand?.active&&<div className="viewport-object-actions native-command-actions" role="status"><strong>Command route · {nativeCommand.list.name||nativeCommand.list.index} / Point {nativeCommand.point}</strong><span>Unsaved source waypoint · Move (W), F frames; not a pilot flight simulation</span><button disabled={fly||cameraLocked||!!externalCameraAuthority} onClick={()=>setNativeCommand({...nativeCommand,focus:Date.now(),frameRoute:false})}>Frame command point</button><button disabled={fly||cameraLocked||!!externalCameraAuthority} onClick={()=>setNativeCommand({...nativeCommand,focus:Date.now(),frameRoute:true})}>Frame command route</button>{onReviewCommand&&<button onClick={onReviewCommand}>Review command source</button>}<button onClick={()=>setNativeCommand({...nativeCommand,locked:!nativeCommand.locked})}>{nativeCommand.locked?'Unlock command handles':'Lock command handles'}</button><button onClick={()=>setNativeCommand({...nativeCommand,active:false})}>Hide command handles</button></div>}
           {!cinematic&&nativeAiStart?.active&&<div className="viewport-object-actions" role="status">
             <strong>{nativeAiStart.kind==='player'?'Player start draft':nativeAiStart.kind==='firing'?'AI firing draft':nativeAiStart.kind==='patrol'?'AI patrol draft':'AI start draft'} · {nativeAiStart.encounterName} / {nativeAiStart.kind==='firing'?'Group '+nativeAiStart.group?.toUpperCase():nativeAiStart.squadName} / {nativeAiStart.start}</strong>
-            <span>{nativeAiStart.kind==='firing'?'Unsaved XYZ/group proposal · Move (W), then review in Native source controls':'Unsaved pose · Move (W) / Rotate (E), then review in Native source controls'}</span>
+            <span>{nativeAiStart.kind==='firing'?'Move (W)':'Move (W) / Rotate (E)'}</span>
             <button disabled={fly||cameraLocked||externalCameraAuthority} title="Frame the coordinate proposal. Release fly navigation or camera ownership first."
               onClick={()=>setNativeAiStart({...nativeAiStart,focus:Date.now()})}>{nativeAiStart.kind==='player'?'Frame player start':nativeAiStart.kind==='firing'?'Frame AI firing position':nativeAiStart.kind==='patrol'?'Frame AI patrol point':'Frame AI start'}</button>
-            {onReviewAiStart&&<button onClick={onReviewAiStart}>{nativeAiStart.kind==='player'?'Review player start source':nativeAiStart.kind==='firing'?'Review AI firing source':nativeAiStart.kind==='patrol'?'Review AI patrol source':'Review AI start source'}</button>}
+            {onReviewAiStart&&<button onClick={showAiPanel&&!nativeAiStart.kind?()=>revealPanel('ai-encounters'):onReviewAiStart}>{nativeAiStart.kind==='player'?'Review player start source':nativeAiStart.kind==='firing'?'Review AI firing source':nativeAiStart.kind==='patrol'?'Review AI patrol source':'Review AI start source'}</button>}
             <button onClick={()=>setNativeAiStart({...nativeAiStart,active:false})}>Hide handles</button>
           </div>}
           {!cinematic && chosen && !nativeSourceScope && (
@@ -2236,6 +2256,7 @@ export default function World({
             Compiled switch volume {visibleSwitch.triggerIndex} · BSP {visibleSwitch.sourceBsp} → {visibleSwitch.destinationBsp}
             <button type="button" onClick={()=>setCompiledSwitch(null)}>Hide switch volume</button>
           </div>}
+          {encounterPick&&<div className="viewport-object-actions" role="status">Click a floor to center the encounter. <button onClick={()=>setEncounterPick(null)}>Cancel placement</button></div>}
           {pickTarget&&<div className="viewport-object-actions" role="status">Click {pickingLanding==='ridge'?'a walkable canyon-top floor':pickingLanding?'the landing floor':'an edge'} on {pickTarget==='base'?'this region':'the donor region'}. <button onClick={()=>{setPickTarget(null);setPickingLanding(null);}}>{pickingLanding==='ridge'?'Cancel ridge selection':pickingLanding?'Cancel landing selection':'Cancel edge selection'}</button></div>}
           {!pickTarget&&!cinematic&&!chosen&&surfacePick&&inspection&&surfacePick.sourceHash===inspection.sha256&&<div className="viewport-object-actions" data-native-surface={surfacePick.bspIndex} data-source-hash={surfacePick.sourceHash}
             data-move-pivot={bspMovePoints.length ? JSON.stringify(bspMovePoints) : undefined}>
@@ -2426,6 +2447,14 @@ export default function World({
           )}
         </WorkspacePanel>
       )}
+      {showAiPanel&&<WorkspacePanel id="ai-encounters" label="AI encounters">
+        {aiPanelOpen&&<NativeTagOperations project={project} dirty={nativeSourceDirty||!immersiveWritable} epoch={nativeSourceEpoch}
+          workspace viewportAi label="Encounter controls" onLevelEditor={()=>revealPanel('ai-encounters')}
+          onEncounterMarkers={setEncounterMarkers} onPickEncounterCenter={place=>{
+            setPickTarget(null);setNativeVolume(null);setNativeAiStart(null);setFly(false);setPlayerView(false);setSelected(null);
+            setEncounterPick(()=>place);
+          }}/>}
+      </WorkspacePanel>}
       {canAuthorLoot&&lootPanel&&<WorkspacePanel id="extraction-loot" label="Extraction loot">
         <div className="extraction-loot-controls">
           <label>Spawn pool<select aria-label="Spawn pool" disabled={checkingLoot} value={lootRegion?.regionId??""} onChange={event=>setLootRegionId(event.target.value)}>
