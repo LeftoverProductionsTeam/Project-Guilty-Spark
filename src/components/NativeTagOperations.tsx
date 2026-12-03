@@ -490,7 +490,7 @@ export default function NativeTagOperations({
           {context.class==='scnr'&&<details className="native-encounter-authoring">
             <summary>Append native AI encounter</summary>
             <p className="subtle">Add one source-backed squad, or queue up to 16 named groups / 128 total starts for one reviewed source revision. Each squad has up to 32 starting and firing positions. Existing encounters stay in place. Accept, then Build working tag edits; collision and navigation still need native review.</p>
-            {!context.canAppendEncounter&&<Notice tone="info">Requires unshared singleplayer CE/H1A working source with its matching reviewed native writer and build target. Multiplayer AI uses its runtime-specific path.</Notice>}
+            {!context.canAppendEncounter&&<Notice tone="info">Requires reviewed solo CE/H1A working source or a ground-supported MegaWorld multiplayer source.</Notice>}
             <div className="native-encounter-actions">
               <button disabled={busy||dirty||!context.canAppendEncounter||!context.firefightPlan}
                 title="Prepares saved source-bound wave groups with their authored zones. Preview only; no controller, loadout or source revision is applied until separately reviewed."

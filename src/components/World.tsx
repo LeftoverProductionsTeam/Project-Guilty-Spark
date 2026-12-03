@@ -2231,7 +2231,7 @@ export default function World({
             <span>{nativeAiStart.kind==='firing'?'Move (W)':'Move (W) / Rotate (E)'}</span>
             <button disabled={fly||cameraLocked||externalCameraAuthority} title="Frame the coordinate proposal. Release fly navigation or camera ownership first."
               onClick={()=>setNativeAiStart({...nativeAiStart,focus:Date.now()})}>{nativeAiStart.kind==='player'?'Frame player start':nativeAiStart.kind==='firing'?'Frame AI firing position':nativeAiStart.kind==='patrol'?'Frame AI patrol point':'Frame AI start'}</button>
-            {onReviewAiStart&&<button onClick={showAiPanel&&!nativeAiStart.kind?()=>revealPanel('ai-encounters'):onReviewAiStart}>{nativeAiStart.kind==='player'?'Review player start source':nativeAiStart.kind==='firing'?'Review AI firing source':nativeAiStart.kind==='patrol'?'Review AI patrol source':'Review AI start source'}</button>}
+            {onReviewAiStart&&<button onClick={showAiPanel&&!nativeAiStart.kind?()=>{setNativeAiStart({...nativeAiStart,reviewRequest:Date.now()});revealPanel('ai-encounters');}:onReviewAiStart}>{nativeAiStart.kind==='player'?'Review player start source':nativeAiStart.kind==='firing'?'Review AI firing source':nativeAiStart.kind==='patrol'?'Review AI patrol source':'Review AI start source'}</button>}
             <button onClick={()=>setNativeAiStart({...nativeAiStart,active:false})}>Hide handles</button>
           </div>}
           {!cinematic && chosen && !nativeSourceScope && (

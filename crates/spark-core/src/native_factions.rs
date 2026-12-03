@@ -1118,6 +1118,16 @@ fn regional_faction_hubs(volumes: &[crate::maps::ScenarioLogicVolume]) -> Result
     Ok(Some(hubs))
 }
 
+/// Encounter positions use native BSP containment and ground checks. The
+/// optional hub services belong to their own authoring and runtime validation.
+pub fn megaworld_encounter_layout(path: &Path, map: &crate::maps::MapInspection) -> Result<bool> {
+    if map.header.version != 13 || map.header.scenario_type != 1 || map.header.extended {
+        return Ok(false);
+    }
+    let volumes = crate::maps::scenario_volume_readback(path, map)?;
+    Ok(regional_faction_hubs(&volumes)?.is_some())
+}
+
 fn validate_terminal_point(
     volumes: &[crate::maps::ScenarioLogicVolume],
     regional: Option<FactionHubs<'_>>,
