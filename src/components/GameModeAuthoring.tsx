@@ -1,0 +1,132 @@
+import {useMemo, useState} from 'react';
+import type {LibraryEntry, MapInspection, Project} from '../types';
+import {forgeModes, forgeNodes, type ForgeMode} from '../forge';
+import {isLogicTarget} from '../nativeLogic';
+import {useMapState, writeMapSession} from '../mapSession';
+import Firefight from './Firefight';
+import LogicEvents from './LogicEvents';
+import AtlasExtraction, {ExtractionSupply} from './AtlasExtraction';
+
+export default function GameModeAuthoring({
+  project, inspection, entries, edit, onSave, readOnly, onBuild, onLevelEditor, onObjectives, onScenario,
+}: {
+  project: Project;
+  inspection: MapInspection | null;
+  entries: LibraryEntry[];
+  edit: (project:Project, description:string)=>void;
+  onSave?:()=>Promise<void>;
+  readOnly:boolean;
+  onBuild:()=>void;
+  onLevelEditor?:()=>void;
+  onObjectives:()=>void;
+  onScenario:()=>void;
+}) {
+  const doc=project.quickForge;
+  const [section,setSection]=useMapState<'rules'|'events'|'extraction'>(project.id,'creator.modeSection','rules');
+  const [regionId,setRegionId]=useState('');
+  const [logicId,setLogicId]=useState('');
+  const layout=project.megaworldLayout;
+  const region=layout?.regions.find(row=>row.regionId===regionId)??layout?.regions[0];
+  const targets=useMemo(()=>doc?forgeNodes(doc).filter(isLogicTarget):[],[doc]);
+  const target=targets.find(node=>node.value.id===logicId)??null;
+  const fresh=!!doc&&!doc.native;
+  const recovery=!!project.source&&(!doc||!!doc.native);
+  const compiledLoot=recovery&&!doc&&!!inspection&&inspection.sha256===project.source?.sha256&&inspection.header.scenarioType===1&&[609,13].includes(inspection.header.version);
+  const editableEncounters=!!doc||project.builds.some(build=>build.status==='validated'&&['mcc-cea','gbx-custom'].includes(build.target));
+  const compatibleSupply=compiledLoot&&inspection.header.version===13;
+  const waves=project.firefight?.waves.length??0;
+  const objectives=project.studio?.missions.length??0;
+  function openEncounters() {
+    if(editableEncounters&&onLevelEditor)inViewport('encounters');
+    else onScenario();
+  }
+  function inViewport(view:'firefight'|'extraction'|'encounters') {
+    if(!onLevelEditor)return;
+    writeMapSession(project.id,'level.target','source');
+    writeMapSession(project.id,'level.creating',false);
+    if(fresh) {
+      writeMapSession(project.id,'forge.inspector',view==='firefight'?'firefight':'encounters');
+    }
+    writeMapSession(project.id,'creator.modeViewport',view);
+    onLevelEditor();
+  }
+
+  return <section className="analysis-card" aria-label="Game mode authoring">
+    <div className="studio-heading">
+      <div><h2>Game modes</h2><p>{project.title}</p></div>
+      <div className="analysis-actions">
+        {onSave&&<button type="button" onClick={()=>void onSave().catch(()=>{})}>Save mode</button>}
+        <button type="button" onClick={onBuild}>Build &amp; playtest</button>
+      </div>
+    </div>
+    {fresh&&<label>Map mode <select aria-label="Map mode" value={doc.gameMode}
+      disabled={readOnly} onChange={event=>edit({...project,quickForge:{...doc,gameMode:event.target.value as ForgeMode}},'Change map game mode')}>
+      {Object.entries(forgeModes).map(([value,label])=><option key={value} value={value}>{label}</option>)}
+    </select></label>}
+    <div className="studio-tabs" role="tablist" aria-label="Game mode tools">
+      <button type="button" role="tab" aria-selected={section==='rules'} onClick={()=>setSection('rules')}>Rules</button>
+      <button type="button" role="tab" aria-selected={section==='events'} onClick={()=>setSection('events')}>Logic / Events</button>
+      <button type="button" role="tab" aria-selected={section==='extraction'} onClick={()=>setSection('extraction')}>Extraction</button>
+    </div>
+    {section==='rules'&&<>
+      <div className="analysis-actions">
+        <button type="button" onClick={onObjectives}>Objectives{objectives? ` · ${objectives}`:''}</button>
+        <button type="button" onClick={()=>doc?.gameMode==='firefight'&&onLevelEditor?inViewport('firefight'):openEncounters()}>
+          {doc?.gameMode==='firefight'?'Place AI spawn zones':'Open AI encounters'}
+        </button>
+      </div>
+      {(doc?.gameMode==='firefight'||project.firefight)&&<div>
+        {waves>0&&<dl className="studio-fields">
+          <div><dt>Native victory</dt><dd>Clear every wave and survive</dd></div>
+          <div><dt>Native defeat</dt><dd>Lose the player or let a wave time out</dd></div>
+          <div><dt>Reward</dt><dd>Team score for each cleared wave</dd></div>
+        </dl>}
+        {readOnly?<p>Use the editing window to change rules.</p>:<Firefight key={project.id} project={project}
+          entries={entries} edit={edit} onSave={onSave} compact onSelectZone={fresh&&doc.gameMode==='firefight'&&onLevelEditor?id=>{
+            writeMapSession(project.id,'forge.zone',id);
+            writeMapSession(project.id,'forge.selection',[]);
+            inViewport('firefight');
+          }:undefined}/>}
+      </div>}
+      {!project.firefight&&doc?.gameMode!=='firefight'&&<p>
+        {fresh?'Choose Firefight to design waves, spawn zones, starting gear and score. Campaign objectives use the mission director.':
+          'Open an editable Firefight level to author a standalone round. Use the mission director for objectives or Extraction for regional pools.'}
+      </p>}
+    </>}
+    {section==='events'&&<>
+      <div className="analysis-actions">
+        <button type="button" onClick={onObjectives}>Edit objectives</button>
+        <button type="button" onClick={openEncounters}>Open AI encounters</button>
+      </div>
+      {fresh&&!readOnly?<div>
+        {targets.length>0&&<label>Trigger or object <select aria-label="Trigger or object"
+          value={target?.value.id??''} onChange={event=>setLogicId(event.target.value)}>
+          <option value="">Map events</option>
+          {targets.map(node=><option key={node.value.id} value={node.value.id}>{node.value.name}</option>)}
+        </select></label>}
+        <LogicEvents document={doc} node={target} initiallyOpen
+          missionGatedExtraction={project.studio?.missions.some(beat=>beat.trigger==='forerunnerExtractionSettled')}
+          commit={(next,description)=>edit({...project,quickForge:next},description)} onSelect={setLogicId}/>
+      </div>:<p>{readOnly?'Use the editing window to edit connections.':'Use the recovered scenario controls to edit native triggers and devices.'}</p>}
+    </>}
+    {section==='extraction'&&<>
+      <div className="analysis-actions">
+        <button type="button" onClick={onObjectives}>Extraction objectives</button>
+        {recovery&&<button type="button" onClick={openEncounters}>Faction terminals &amp; kits</button>}
+        {onLevelEditor&&compiledLoot&&<button type="button" onClick={()=>inViewport('extraction')}>Place loot in viewport</button>}
+      </div>
+      {compatibleSupply&&<ExtractionSupply key={project.id+inspection.sha256} projectId={project.id} inspection={inspection}
+        stores={project.extractionSupply??[]} readOnly={readOnly}
+        onChange={stores=>{if(readOnly)return false;edit({...project,extractionSupply:stores},'Configure Extraction supply store');return true;}}/>}
+      {layout&&region&&<>
+        <label>Region <select aria-label="Game mode region" value={region.regionId}
+          onChange={event=>setRegionId(event.target.value)}>
+          {layout.regions.map(row=><option key={row.regionId} value={row.regionId}>{row.mapName} · BSP {row.bspIndex+1}</option>)}
+        </select></label>
+        <AtlasExtraction key={region.regionId} layout={layout} region={region} project={project} readOnly={readOnly}
+          onLayout={(next,description)=>edit({...project,megaworldLayout:next},description)}/>
+      </>}
+      {!region&&<p>{compiledLoot?'Add a visible BSP in the Extraction loot drawer to configure its pool.':'Open an Extraction map with authored regions to edit its spawn pools.'}</p>}
+    </>}
+  </section>;
+}

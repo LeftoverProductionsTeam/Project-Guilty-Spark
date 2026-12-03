@@ -1345,6 +1345,15 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       setDiagnosticError(`Tool log rejected: ${String(e)}`);
     }
   }
+  const [modeViewport,setModeViewport]=useMapState<'firefight'|'extraction'|'encounters'|null>(project.id,'creator.modeViewport',null);
+  useEffect(()=>{
+    if(!activity.active||!modeViewport)return;
+    if(modeViewport==='firefight'||modeViewport==='encounters'){
+      setTab(modeViewport);
+      revealPanel('forge-inspector');
+    }
+    setModeViewport(null);
+  },[activity.active,modeViewport,revealPanel,setModeViewport,setTab]);
   useWorkspaceFileActions('geometry:'+project.id,[{id:'export-jms',label:'Export native JMS sources…',hint:'Validated source export; the native compiler still creates the playable cache.',disabled:exporting||!!props.activeJob||!preflight.ready||scenarioRiskErrors||netgameBlocked,run:()=>void exportSources()}]);
   async function exportSources() {
     if (!preflight.ready) {

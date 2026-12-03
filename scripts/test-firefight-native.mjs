@@ -16,7 +16,8 @@ import {sameCinematicData} from '../src/haloScript.ts';
 const [appArg,outputArg,kitArg,archiveArg,invaderArg]=process.argv.slice(2);
 if(!invaderArg)throw Error('test-firefight-native <source-matched app> <fresh output> <owned H1A kit> <owned SDK archive> <Invader>');
 const app=path.resolve(appArg),output=path.resolve(outputArg),kit=path.resolve(kitArg),archive=path.resolve(archiveArg),invader=path.resolve(invaderArg);
-const nativeRoundHud=process.env.SPARK_NATIVE_FIREFIGHT_HUD==='1';
+const creatorModeReview=process.env.SPARK_NATIVE_MODE_CREATOR==='1';
+const nativeRoundHud=creatorModeReview||process.env.SPARK_NATIVE_FIREFIGHT_HUD==='1';
 const nativeRoundFacing=process.env.SPARK_NATIVE_FIREFIGHT_FACING==='1'?-135:null;
 const ceMissionReview=process.env.SPARK_NATIVE_CE_MISSION_REVIEW==='1';
 const ceMissionHudReview=process.env.SPARK_NATIVE_CE_MISSION_HUD_REVIEW==='1';
@@ -620,7 +621,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     }
     await page.screenshot({path:path.join(output,'workshop-save.png')});await close();return;
    }
-   p.title='Native solo Firefight acceptance';p.quickForge.name=p.title;p.quickForge.gameMode='firefight';
+   p.title=creatorModeReview?'Relay Sweep':'Native solo Firefight acceptance';p.quickForge.name=p.title;p.quickForge.gameMode=creatorModeReview?'slayer':'firefight';
    p.quickForge.materials[0].shaderPath='levels/test/tutorial/shaders/example_tutorial_metal_floor';p.quickForge.skyPath='levels/test/bloodgulch/bloodgulch';
    p.quickForge.spawns=p.quickForge.spawns.slice(0,1);p.quickForge.spawns[0].position=[-5,-4,0.1];p.quickForge.placements=[];p.quickForge.objectives=[];
    p.firefight={schemaVersion:1,title:'Native solo round',sourceSha256:null,seed:1,playerCount:2,teamLives:5,allowRevives:false,rounds:1,endless:false,preparationMs:1000,countdownMs:1000,intermissionMs:1000,spawnIntervalMs:500,spawnTimeoutMs:5000,stuckTimeoutMs:60000,maxSpawnAttempts:3,maxAlive:4,maxTotalPerWave:4,difficultyStepPercent:25,extraPlayerCountPercent:50,startingEquipment:[],replenishAmmoEachWave:false,supplyDropTags:[],
@@ -629,7 +630,20 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    const seed=path.join(output,'authored-round.gsproject');await fs.writeFile(seed,JSON.stringify(p),{flag:'wx'});
    await page.getByRole('button',{name:'Close map '+created.project.title,exact:true}).click();
    const [imported]=await call('import_paths',{paths:[seed]});const id=imported.project.id,title=imported.project.title;
-   await page.reload();await open(title);await chooseTool(page,'Firefight rules');
+   await page.reload();await open(title);await chooseTool(page,creatorModeReview?'Creator Studio':'Firefight rules');
+   if(creatorModeReview){
+    await page.getByRole('tab',{name:'Game modes',exact:true}).click();
+    const panel=page.getByRole('region',{name:'Game mode authoring',exact:true});
+    await panel.getByLabel('Map mode',{exact:true}).selectOption('firefight');
+    const titleField=panel.getByRole('textbox',{name:'Rules title',exact:true});
+    await titleField.fill('Relay Sweep'); await titleField.press('Tab');
+    await panel.getByRole('textbox',{name:'Wave 1 name',exact:true}).fill('First contact');
+    const multiplier=panel.getByRole('spinbutton',{name:'Wave 2 score multiplier (%)',exact:true});
+    await multiplier.fill('150');await multiplier.press('Tab');
+    await expect.poll(async()=>(await state(id)).project.firefight.waves[1].scoreMultiplierMilli).toBe(1500);
+    p.firefight.title='Relay Sweep';p.firefight.waves[0].name='First contact';p.firefight.waves[1].scoreMultiplierMilli=1500;
+    await panel.getByRole('button',{name:'Save mode',exact:true}).click();
+   }
    const prepare=()=>page.getByRole('button',{name:'Prepare native solo round',exact:true});
    await page.getByRole('button',{name:'Use solo native rules',exact:true}).click();
    await expect.poll(async()=>(await state(id)).project.firefight.maxSpawnAttempts).toBe(1);
@@ -658,6 +672,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    if(nativeRoundHud){
     expect(expected).toContain('(hud_set_help_text gs_ff_timed_out)');
     expect(expected).toContain('(hud_set_help_text gs_ff_victory)');
+    if(creatorModeReview)expect(expected).toContain('(set gs_ff_score (+ gs_ff_score 300))');
    }
    await page.keyboard.press('Control+z');await expect.poll(source).toBeUndefined();
    await page.keyboard.press('Control+y');await expect.poll(source).toBe(expected);await save(id);
@@ -668,6 +683,16 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    await expect.poll(source).toBe(expected);const rules=(await state(id)).project.firefight;expect(rules.playerCount).toBe(1);expect(rules.teamLives).toBe(1);expect(rules.waves).toEqual(p.firefight.waves);expect(rules.spawnZones).toEqual(nativeRoundFacing===null?p.firefight.spawnZones:[{...p.firefight.spawnZones[0],facingDegrees:nativeRoundFacing}]);
    if(nativeRoundHud)expect(rules.nativeHudMessages).toBe(true);
    report.savedRestart=true;report.savedProjectReopenedThroughLibrary=true;
+   if(creatorModeReview){
+    await chooseTool(page,'Creator Studio');
+    await page.getByRole('tab',{name:'Game modes',exact:true}).click();
+    const panel=page.getByRole('region',{name:'Game mode authoring',exact:true});
+    await expect(panel.getByRole('textbox',{name:'Rules title',exact:true})).toHaveValue('Relay Sweep');
+    await expect(panel.getByRole('spinbutton',{name:'Wave 2 score multiplier (%)',exact:true})).toHaveValue('150');
+    await panel.getByRole('button',{name:'Place AI spawn zones',exact:true}).click();
+    await expect(page.getByRole('region',{name:'Map viewer',exact:true}).locator('canvas')).toBeVisible();
+    await expect(page.getByRole('region',{name:'Inspector panel',exact:true}).getByText('AI spawn zones',{exact:true})).toBeVisible();
+   }
    await chooseTool(page,'Level editor');
    const button=page.getByRole('button',{name:'Build & check playtest',exact:true});await expect(button).toBeEnabled();await button.click();
    const toolbar=page.locator('.forge-build-toolbar');await expect(toolbar).toBeVisible();
@@ -677,6 +702,20 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    let compiled;await expect.poll(async()=>{compiled=await call('quickforge_build_report',{projectId:id});if(compiled)report.nativeBuild=compiled;if(compiled&&['failed','blocked'].includes(compiled.status))throw Error('Native round rejected: '+JSON.stringify(compiled.blockers));return compiled?.status;},{timeout:300000,intervals:[1000,2000]}).toBe('validated');
    report.nativeBuild=compiled;
    const map=compiled.build.output;expect(await hash(map)).toBe(compiled.build.sha256);
+   if(creatorModeReview){
+    const exported=await call('storage_export_map',{projectId:id,buildId:compiled.build.id,runtimeId:'mccSteam'});
+    expect(exported.gameplayMode).toBe('firefight');expect(await hash(exported.output)).toBe(compiled.build.sha256);
+    const mode=JSON.parse(await fs.readFile(exported.modeMetadata,'utf8'));
+    expect(mode.cacheSha256).toBe(compiled.build.sha256);
+    expect(mode.runtimeSettings['network.firefight_encounter']).toBe(false);
+    report.modeExport={mapSha256:mode.cacheSha256,receiptSha256:await hash(exported.modeMetadata),mode};
+    const handoff=process.env.SPARK_PRIVATE_MODE_HANDOFF;
+    if(handoff){
+     const destination=await fs.realpath(handoff);
+     for(const file of [exported.output,exported.modeMetadata])await fs.copyFile(file,path.join(destination,path.basename(file)),1);
+     console.log('CREATOR_MODE_HANDOFF',JSON.stringify({destination,fileName:mode.fileName,...report.modeExport}));
+    }
+   }
    const readback=path.join(output,'independent-readback');await fs.mkdir(readback);
    const scenario=compiled.sources.scenarioPath.replaceAll('\\','/');
    const extract=await run(path.join(invader,'invader-extract.exe'),['-s',scenario+'.scenario','-t',readback,map]);

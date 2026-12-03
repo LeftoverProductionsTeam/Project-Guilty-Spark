@@ -409,6 +409,14 @@ export default function Firefight({
             />
             Request ammo replenishment each wave (runtime integration required)
           </label>
+          <details>
+            <summary>Enemy score rewards</summary>
+            {config.enemies.map(enemy=><label key={enemy.id}>
+              {enemy.name} points
+              <NumberField label={enemy.name+' points'} value={enemy.points} min={0} max={100000} step={1}
+                onCommit={value=>change({...config,enemies:config.enemies.map(item=>item.id===enemy.id?{...item,points:Math.round(value)}:item)},'Set enemy score reward')}/>
+            </label>)}
+          </details>
           </section><section className="firefight-waves">
           <div className="forge-panel-heading">
             <h3>Wave timeline</h3>
@@ -554,6 +562,10 @@ export default function Firefight({
                 </div>
               ))}
               <div className="forge-wave-footer">
+                <label>Score multiplier (%)
+                  <NumberField label={'Wave '+(index+1)+' score multiplier (%)'} value={wave.scoreMultiplierMilli/10} min={0.1} max={1000} step={0.1}
+                    onCommit={value=>change({...config,waves:config.waves.map(item=>item.id===wave.id?{...item,scoreMultiplierMilli:Math.round(value*10)}:item)},'Set wave score multiplier')}/>
+                </label>
                 <label className="checkbox-label">
                   <input
                     type="checkbox"

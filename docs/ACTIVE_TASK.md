@@ -1,11 +1,11 @@
 # Active engineering checkpoint
 
-Task: Product Completion V3. Compact MegaWorld, the creator toolchain, native gameplay, Machinima, upstream reuse and quality.
+Task: Visual game-mode creation in Creator Studio.
 Status: active
-Starting revision: 42499887481c37ec5a5dffc4261cc86db8132c32, canonical master.
-Latest verified revision: Spark ec2d19e2 / b8704506 ships viewport BSP placement and road grading. Spark 206785b0 / 1b48737f corrects the Sidewinder metal highlight response in the Windows editor. Spark 3e8b989e / 2e946f79 ships Open Work with separate window, project and history views, named window arrangements, and compact Construction. Windows desktop checked project opening, history navigation, two-window save/restore, two viewport widths and native donor planning.
+Starting revision: afaa4c95316fe055def9ae72c0e54b20c23d0484, canonical master.
+Latest verified revision: Spark 430b808b / e3d6cfcd (Machinima).
 Zombie Survival: 05a4268a logged 102 failed carrier exits. Forerunner deaca69b loaded earlier plow 901cacc5 through Host Zombie Apocalypse. Spark normal Build proved project a3a62b39 / paint bbd1dfd9 / MCC13 61f8d17b, native CRC, dependencies and road-plow collision. Exact 61f8d17b appeared in Forerunner’s Zombies chooser. Windows blocked Host before map load. Latest guides users to Play Solo and keeps Stop available after edits.
-Next action: Forerunner to verify occupied Spirit evacuation and gear settlement on private 73baf6b0 / 6f6ca02d in the existing MegaWorld Passenger Validation c6db5e73 folder. Native Extraction admission, normal Covenant Deploy and on-foot apron access passed on Win64 ce00ddd8. The existing native return command list reached an upright landed stop at the named pad. See MEGAWORLD_PASSENGER_AUTHORING.md and the paired Invader readback. The original altitude clamp and later ridge contact are separate findings.
+Next action: Verify Relay Sweep via Creator Studio Save/reopen, native export and Forerunner gameplay. Hold Latest until the mode passes. Compact MegaWorld and transport continuity are recorded below and in their existing evidence.
 
 ## Compact desktop layout
 

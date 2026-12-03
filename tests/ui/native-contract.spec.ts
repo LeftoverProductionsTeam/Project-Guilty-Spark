@@ -7030,7 +7030,7 @@ test('build badge distinguishes pending, blocked and unavailable checks',async({
 });
 
 
-test('Firefight timing and facing controls preserve keyboard edits through Undo, Redo and Save', async ({page})=>{
+test('Creator Studio Firefight controls preserve keyboard edits through Undo, Redo and Save', async ({page})=>{
  await mockDesktop(page);
  await page.evaluate(()=>{
   const w=window as any,project=w.__sparkMock.projects.a.project;
@@ -7046,7 +7046,10 @@ test('Firefight timing and facing controls preserve keyboard edits through Undo,
     ?Promise.resolve({sourceScenarioType:0,defaultConfig:project.firefight,enemies:[enemy],presets:[]})
     :invoke(command,args);
  });
- await openFixture(page);await chooseTool(page,'Firefight rules');
+ await openFixture(page);await chooseTool(page,'Creator Studio');
+ await page.getByRole('tab',{name:'Game modes',exact:true}).click();
+ const panel=page.getByRole('region',{name:'Game mode authoring',exact:true});
+ await expect(panel).toContainText('Team score for each cleared wave');
  const deadline=page.getByRole('spinbutton',{name:'Wave time limit (ms)',exact:true});
  for(const [name,value] of [['Preparation (ms)','2500'],['Spawn timeout (ms)','9000'],['Wave time limit (ms)','120000']]){
   const field=page.getByRole('spinbutton',{name,exact:true});await revealPagedControl(field);
@@ -7059,9 +7062,17 @@ test('Firefight timing and facing controls preserve keyboard edits through Undo,
  await facing.fill('-135');await facing.press('Tab');await expect(facing).toHaveValue('-135');
  await page.keyboard.press('Control+z');await expect(facing).toHaveValue('0');
  await page.keyboard.press('Control+y');await expect(facing).toHaveValue('-135');
- await page.keyboard.press('Control+s');
+ const score=panel.getByRole('spinbutton',{name:'Wave 1 score multiplier (%)',exact:true});
+ await revealPagedControl(score);await score.fill('175');await score.press('Tab');
+ await page.keyboard.press('Control+z');await expect(score).toHaveValue('100');
+ await page.keyboard.press('Control+y');await expect(score).toHaveValue('175');
+ await panel.getByRole('button',{name:'Save mode',exact:true}).click();
  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.firefight))
-  .toMatchObject({preparationMs:2500,spawnTimeoutMs:9000,stuckTimeoutMs:120000,spawnZones:[{id:'lane',facingDegrees:-135}]});
+  .toMatchObject({preparationMs:2500,spawnTimeoutMs:9000,stuckTimeoutMs:120000,spawnZones:[{id:'lane',facingDegrees:-135}],waves:[{scoreMultiplierMilli:1750}]});
+ await panel.getByRole('tab',{name:'Logic / Events',exact:true}).click();
+ await expect(panel.getByText('Use the recovered scenario controls to edit native triggers and devices.',{exact:true})).toBeVisible();
+ await panel.getByRole('button',{name:'Edit objectives',exact:true}).click();
+ await expect(page.getByRole('tab',{name:'Mission director',exact:true})).toHaveAttribute('aria-selected','true');
 });
 
 test('unchanged CE cache uses native validation then the existing export controls',async({page})=>{

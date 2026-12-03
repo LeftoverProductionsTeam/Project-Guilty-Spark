@@ -8,9 +8,10 @@ import type {NativeTagContext} from '../nativeOperations';
 import {NATIVE_VOLUME_VIEW,nativeVolumeMatches,volumeDraft} from '../nativeTriggerVolume';
 import type {NativeVolumeView} from '../nativeTriggerVolume';
 import CampaignEncounters from './CampaignEncounters';
+import GameModeAuthoring from './GameModeAuthoring';
 import MissionSourceReview from './MissionSourceReview';
 import { Camera, ClipboardCheck, Download, Film, Flag, Plus, Server, ShieldCheck, Trash2 } from 'lucide-react';
-import type { MapInspection, Project, Vec3 } from '../types';
+import type { LibraryEntry, MapInspection, Project, Vec3 } from '../types';
 import {
   emptyCreatorStudio, exportStudioEvidence, validateCreatorStudio, extractionTerminalReview, addBlackEchoDraft, connectBlackEchoObjectives, defaultBlackEchoOptions, missionSoundImport, missionBranchGroups, missionCollectionSources, missionCinematicShots, missionCameraUsers,
 } from '../creatorStudio';
@@ -42,7 +43,7 @@ const bindingLabels = {
   presentInNativeSource:'In native source', absentInNativeSource:'Missing / ambiguous native reference',
   notInspectable:'Review required',
 };
-type Pane = 'mission' | 'cinematic' | 'powerups' | 'server' | 'playtest';
+type Pane = 'modes' | 'mission' | 'cinematic' | 'powerups' | 'server' | 'playtest';
 function freshId(): string { return crypto.randomUUID(); }
 function safeDownload(filename: string, contents: string, mime = 'text/plain;charset=utf-8'): void {
   const url = URL.createObjectURL(new Blob([contents], { type: mime }));
@@ -66,15 +67,19 @@ function VectorEditor({ title, value, onChange }: {
 }
 
 /** Project-backed design tools; none of these controls execute commands in a game. */
-export default function CreatorStudio({ project, inspection, edit, notify, onOpenRuntimes, onBuild, onLevelEditor, onMachinima }: {
+export default function CreatorStudio({ project, inspection, edit, notify, onOpenRuntimes, onBuild, onLevelEditor, onMachinima, entries, onSave, readOnly, onScenario }: {
   project: Project;
   inspection: MapInspection | null;
+  entries: LibraryEntry[];
+  onSave?: () => Promise<void>;
+  readOnly: boolean;
   edit: (next: Project, description: string) => void;
   notify: (message: string, tone?: string) => void;
   onOpenRuntimes: () => void;
   onBuild: () => void;
   onLevelEditor?:()=>void;
   onMachinima?:()=>void;
+  onScenario:()=>void;
 }) {
   const [pane, setPane] = useMapState<Pane>(project.id,'creator-studio-pane','mission');
   const [openBeats,setOpenBeats]=useMapState<Record<string,boolean>>(project.id,'creator-mission-expanded',{});
@@ -310,7 +315,7 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
   }
   return <div className="analysis-page creator-studio">
     <PageTitle eyebrow="PROJECT GUILTY SPARK / CREATOR STUDIO" title="Creator Studio"
-      description="Write mission objectives, set up cutscenes, or record what happened in a playtest."
+      description="Design game modes, objectives and cutscenes, then build and playtest your map."
       actions={<div className="analysis-actions"><button type="button" onClick={report}><Download size={15}/> Export evidence JSON</button><button className="primary" type="button" onClick={exportSourcePack}><Download size={15}/> Export CE script pack</button></div>} />
     <details className="studio-guide" aria-label="Creator Studio quick start"><summary>How to get started</summary>
       <div><strong>Start with one objective</strong><ol><li>Add a mission beat or camera shot.</li><li>Bind existing encounters and areas, or author them below. Prepared intros create their camera points.</li><li>Prepare editable campaign source, Save, then Build & playtest. Use script-pack export for a separate external scenario.</li></ol></div>
@@ -348,6 +353,7 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
     <p className="studio-hint">Exports are Halo CE .hsc source. Matching scenario assets, native compilation and an in-game test are required.</p>
     <div className="studio-tabs" role="tablist" aria-label="Creator Studio sections">
       {([
+        ['modes', 'Game modes', ShieldCheck],
         ['mission', 'Mission director', Flag],
         ['cinematic', 'Cinematic timeline', Film],
         ['powerups', 'Custom power-ups', Plus],
@@ -357,6 +363,8 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
         <button key={id} role="tab" aria-selected={pane === id} className={pane === id ? 'active' : ''} type="button" onClick={() => setPane(id)}><Icon size={16}/>{label}</button>)}
     </div>
     {error && <Notice>{error}</Notice>}
+    {pane==='modes'&&<GameModeAuthoring project={project} inspection={inspection} entries={entries} edit={edit} onSave={onSave} readOnly={readOnly}
+      onBuild={onBuild} onLevelEditor={onLevelEditor} onObjectives={()=>setPane('mission')} onScenario={onScenario}/>}
     {pane==='powerups'&&<PowerupStudio project={project} inspection={inspection} edit={edit} onBuild={onBuild}/>}
     {pane === 'mission' && <section className="analysis-card">
       <div className="studio-heading"><div><h2><Flag size={18}/> Mission director</h2><p>Ordered objectives and scenario triggers with a Halo CE .hsc source generator. Every trigger must exist in your editable scenario.</p></div>

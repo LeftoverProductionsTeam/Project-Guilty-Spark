@@ -1071,6 +1071,13 @@ export default function World({
   const bspCount=inspection?.mesh.parts?.length??0;
   const canAuthorLoot=native&&!!library&&!cinematic&&!project.quickForge&&!!inspection&&sourceSha===project.source?.sha256&&
     inspection.header.scenarioType===1&&[609,13].includes(inspection.header.version)&&bspCount>0;
+  const [modeViewport,setModeViewport]=useMapState<'firefight'|'extraction'|'encounters'|null>(project.id,'creator.modeViewport',null);
+  useEffect(()=>{
+    if(!activity.active||cinematic||!modeViewport)return;
+    if(modeViewport==='extraction'&&canAuthorLoot){setLootPanel(true);revealPanel('extraction-loot');}
+    if(modeViewport==='encounters'&&showAiPanel)revealPanel('ai-encounters');
+    setModeViewport(null);
+  },[activity.active,cinematic,modeViewport,canAuthorLoot,showAiPanel,revealPanel,setModeViewport]);
   const lootLayout=project.megaworldLayout;
   const visibleLootRegionId=sourceSha+':'+bsp;
   const lootRegion=lootLayout?.regions.find(region=>region.regionId===(lootRegionId||visibleLootRegionId));

@@ -29,6 +29,7 @@ export default function LogicEvents({
   node,
   source,
   missionGatedExtraction=false,
+  initiallyOpen=false,
   commit,
   onSelect,
 }: {
@@ -36,12 +37,13 @@ export default function LogicEvents({
   node: ForgeNode | null;
   source?: NativeLogicSource;
   missionGatedExtraction?:boolean;
+  initiallyOpen?:boolean;
   commit: (doc: QuickForgeDocument, description: string) => void;
   onSelect: (id: string) => void;
 }) {
   const [crewEncounter,setCrewEncounter]=useState(''),[crewSeat,setCrewSeat]=useState('');
   useEffect(()=>{setCrewEncounter('');setCrewSeat('');},[node?.value.id]);
-  const [open, setOpen] = useState(false),
+  const [open, setOpen] = useState(initiallyOpen),
     [error, setError] = useState('');
   const [triggerId, setTriggerId] = useState(''),
     [targetId, setTargetId] = useState('');
