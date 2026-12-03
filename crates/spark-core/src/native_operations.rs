@@ -43,7 +43,7 @@ pub use factions::{megaworld_hub_starts, MegaWorldHubStarts};
 pub fn native_faction_snapshots(fields:&str)->Result<Vec<NativeFactionSnapshot>>{factions::snapshots(fields)}
 pub fn verify_native_faction_control_values(trigger:&str,initially_off:&str)->Result<()>{factions::verify_control_values(trigger,initially_off)}
 pub fn verify_native_faction_kits(expected:&[NativeFactionSnapshot],cache:&Path,map:&crate::maps::MapInspection)->Result<()>{factions::verify_cache(expected,cache,map)}
-pub use transport::verify_vehicle_bsp_preservation;
+pub use transport::{preserve_ai_edit_vehicle_bsp_masks, verify_vehicle_bsp_preservation};
 pub(crate) use transport::verify_compiled_vehicle_bsp_masks;
 pub use transport::{TransportAppend,TransportSnapshot,VehicleFlightTuning,NativeMovementRoute,NativeTransportPilotBinding};
 pub use transport::{flight_recordings as scenario_flight_recordings, NativeFlightRecording, NativeMovementRoute as TransportFlightRoute};

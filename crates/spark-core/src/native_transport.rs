@@ -57,7 +57,45 @@ fn native_compiler_must_keep_explicit_vehicle_owners() {
 
 // Older native writers omit this field from their listing and clear it when
 // serializing a scenario. Read only the HEK prefix needed to verify it.
+/// Some reviewed Invader writers clear this unlisted field when serializing an
+/// AI-only edit. Restore erased masks only when every owning vehicle row is
+/// byte-identical outside the mask. Any other vehicle change remains an error.
+pub fn preserve_ai_edit_vehicle_bsp_masks(before: &[u8], after: &mut [u8]) -> Result<bool> {
+    const STRIDE: usize = 120;
+    const MASK: std::ops::Range<usize> = 32..34;
+    let original = &before[loose_scenario_vehicle_rows(before)?];
+    let edited_range = loose_scenario_vehicle_rows(after)?;
+    let edited = &mut after[edited_range];
+    if original.chunks_exact(STRIDE).all(|row| row[MASK] == [0, 0]) {
+        return Ok(false);
+    }
+    if original.len() != edited.len() {
+        return invalid("AI edits must preserve vehicle placement count");
+    }
+    let mut restored = false;
+    for (old, new) in original.chunks_exact(STRIDE).zip(edited.chunks_exact_mut(STRIDE)) {
+        if old[..32] != new[..32] || old[34..] != new[34..] {
+            return invalid("AI edits must preserve every original vehicle placement");
+        }
+        if old[MASK] != new[MASK] {
+            if new[MASK] != [0, 0] {
+                return invalid("AI edit writer assigned an unexpected vehicle BSP");
+            }
+            new[MASK].copy_from_slice(&old[MASK]);
+            restored = true;
+        }
+    }
+    Ok(restored)
+}
+
 fn loose_scenario_vehicle_masks(bytes: &[u8]) -> Result<Vec<u16>> {
+    Ok(bytes[loose_scenario_vehicle_rows(bytes)?]
+        .chunks_exact(120)
+        .map(|row| u16::from_be_bytes(row[32..34].try_into().unwrap()))
+        .collect())
+}
+
+fn loose_scenario_vehicle_rows(bytes: &[u8]) -> Result<std::ops::Range<usize>> {
     use crate::binary::Reader;
     const HEADER: usize = 64;
     const VEHICLE: usize = 120;
@@ -109,9 +147,7 @@ fn loose_scenario_vehicle_masks(bytes: &[u8]) -> Result<Vec<u16>> {
         return invalid("Vehicle ownership verification exceeds the native placement bound");
     }
     let vehicles = skip(count * VEHICLE)?;
-    (0..count).map(|index| {
-        Ok(u16::from_be_bytes(reader.bytes(vehicles + index * VEHICLE + 32, 2)?.try_into().unwrap()))
-    }).collect()
+    Ok(vehicles..cursor)
 }
 
 #[cfg(test)]
@@ -135,6 +171,11 @@ fn loose_scenario_edit_detects_cleared_vehicle_ownership() {
     edited[rows + 152..rows + 154].fill(0);
     assert!(verify_vehicle_bsp_preservation(&source, &edited).is_err());
     assert!(verify_vehicle_bsp_preservation(&source, &edited[..rows]).is_err());
+    assert!(preserve_ai_edit_vehicle_bsp_masks(&source, &mut edited).is_err());
+    edited[rows + 8] = source[rows + 8];
+    assert!(preserve_ai_edit_vehicle_bsp_masks(&source, &mut edited).unwrap());
+    assert_eq!(edited, source);
+    assert!(!preserve_ai_edit_vehicle_bsp_masks(&source, &mut edited).unwrap());
 }
 
 #[derive(Clone, Debug, Serialize)]

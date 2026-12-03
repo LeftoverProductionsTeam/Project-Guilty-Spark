@@ -1270,8 +1270,15 @@ pub(super) async fn native_operation_preview(
     if maps::hash_file(&exe).map_err(error)?!=executable_sha256{return Err("Native writer changed during the preview; no source was selected".into());}
     let after_fields=fields(&state,&source.project,&candidate,&source.tag)?;let mut field_changes=recipes::reviewed_difference(&before_fields,&after_fields,&operation).map_err(error)?;
     field_changes.extend(copy_differences);
-    let after=bounded_read(&candidate.join(&relative),MAX_TAG)?;
-    if source.class == "scnr" { recipes::verify_vehicle_bsp_preservation(&before, &after).map_err(error)?; }
+    let mut after=bounded_read(&candidate.join(&relative),MAX_TAG)?;
+    if source.class == "scnr" {
+        if (operation.is_encounter_append() || operation.is_scenario_ai_edit())
+            && recipes::preserve_ai_edit_vehicle_bsp_masks(&before, &mut after).map_err(error)?
+        {
+            project::atomic_write(&candidate.join(&relative), &after, false).map_err(error)?;
+        }
+        recipes::verify_vehicle_bsp_preservation(&before, &after).map_err(error)?;
+    }
     let after_sha256=hash_bytes(&after);verify_bytes(&candidate,&source.tag,&after_sha256)?;
     if maps::hash_file(&source.tags.join(&relative)).map_err(error)?!=before_sha256{return Err("Working source changed during preview. The candidate is retained; refresh before making another preview.".into());}
     let mut expected_candidate=imported_dependencies.clone();expected_candidate.extend(generated_dependencies.clone());expected_candidate.insert(source.tag.replace('\\',"/"),after_sha256.clone());
