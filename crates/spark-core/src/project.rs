@@ -431,7 +431,16 @@ impl Project {
         for binding in &self.animation_assignments{uuid::Uuid::parse_str(&binding.id).map_err(|_|crate::SparkError::Invalid("Invalid animation assignment".into()))?;if !animation_ids.contains(&binding.asset_id)||!matches!(binding.mode.as_str(),"custom"|"replace-graph")||binding.source_sha256.len()!=64||binding.target_tag_path.len()>256||crate::safe_relative(&binding.target_tag_path).is_err(){return invalid("Invalid animation assignment or missing source asset");}}
         if self.conversion_profile.as_deref().is_some_and(|p|!matches!(p,"faithful"|"zombie-recovery"|"mcc-multiplayer-ui")){return invalid("Unknown map conversion profile");}
         if let Some(environment)=&self.world_environment {environment.validate()?;}
-        if let Some(lighting)=&self.native_lighting {lighting.validate()?;if self.quick_forge.is_some()||self.bsp_assembly.is_none(){return invalid("Imported-map lighting currently requires an editable BSP assembly and its native rebuild");}}
+        if let Some(lighting) = &self.native_lighting {
+            lighting.validate()?;
+            let source = self.source.as_ref().ok_or_else(|| crate::SparkError::Invalid("Native lighting requires a preserved map source".into()))?;
+            if self.quick_forge.is_some() || (self.bsp_assembly.is_none() && !matches!(source.cache_version, 13 | 609)) {
+                return invalid("Native lighting requires an editable BSP assembly or a standard MCC or Custom Edition source map");
+            }
+            if self.bsp_assembly.is_none() && self.bsp_surface_draft.as_ref().is_some_and(|draft| !draft.is_empty()) {
+                return invalid("Build the BSP geometry edits before relighting the stock map");
+            }
+        }
         if self.megaworld_runtime_registration_id.as_deref().is_some_and(|id| !crate::runtime::version_token(id)) {
             return invalid("Invalid MegaWorld Forerunner profile ID");
         }
@@ -1482,6 +1491,21 @@ mod native_lighting_revision_tests {
         assert_ne!(p.fingerprint().unwrap(),draft);
         p.native_lighting=None;p.validate().unwrap();
         assert_eq!(p.fingerprint().unwrap(),original);
+
+        p.bsp_assembly = None;
+        p.native_lighting = reloaded_lighting();
+        p.validate().unwrap();
+        let saved: Project = serde_json::from_value(serde_json::to_value(&p).unwrap()).unwrap();
+        saved.validate().unwrap();
+        assert!(saved.native_lighting.is_some());
+
+        fn reloaded_lighting() -> Option<crate::native_lighting::NativeLighting> {
+            Some(crate::native_lighting::NativeLighting {
+                sky_path: "sky/example".into(),
+                environment: crate::quickforge::EditorEnvironment::default(),
+                quality: "draft".into(),
+            })
+        }
     }
 }
 

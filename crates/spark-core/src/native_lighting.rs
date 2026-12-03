@@ -116,7 +116,13 @@ pub(crate) fn verify_cache(project:&Project,path:&Path,inspection:&maps::MapInsp
     let Some(request)=request(project)else{return Ok(())};
     let actual=crate::appearance::inspect(path,&inspection.sha256,inspection)?;
     if actual.sky_path.as_ref().map(|p|p.replace('\\',"/"))!=Some(sky_path(project)?){return invalid("Compiled scenario did not retain its authored lighting sky");}
-    verify_bsp_lightmaps(path, inspection, 0)?;
+    if project.native_lighting.is_some() && project.bsp_assembly.is_none() {
+        for (index, _) in maps::scenario_bsp_tag_paths(path, inspection)?.iter().enumerate() {
+            verify_bsp_lightmaps(path, inspection, index)?;
+        }
+    } else {
+        verify_bsp_lightmaps(path, inspection, 0)?;
+    }
     let e=actual.environment.ok_or_else(||SparkError::Invalid("Compiled native sky could not be independently read".into()))?;let wanted=&request.environment;
     for (a,b) in [(e.ambient_color,wanted.ambient_color),(e.sun_color,wanted.sun_color),(e.fog_color,wanted.fog_color)] {floats(&a.iter().map(f32::to_string).collect::<Vec<_>>().join(","),&b)?;}
     floats(&format!("{},{},{},{}",e.ambient_intensity,e.sun_intensity,e.sun_azimuth,e.sun_elevation),&[wanted.ambient_intensity,wanted.sun_intensity,wanted.sun_azimuth,wanted.sun_elevation])?;
