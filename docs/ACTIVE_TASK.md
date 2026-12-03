@@ -1,11 +1,11 @@
 # Active engineering checkpoint
 
 Task: Visual game-mode creation in Creator Studio.
-Status: active
+Status: verified on desktop and in solo Forerunner; awaiting Latest startup validation.
 Starting revision: afaa4c95316fe055def9ae72c0e54b20c23d0484, canonical master.
 Latest verified revision: Spark 430b808b / e3d6cfcd (Machinima).
 Zombie Survival: 05a4268a logged 102 failed carrier exits. Forerunner deaca69b loaded earlier plow 901cacc5 through Host Zombie Apocalypse. Spark normal Build proved project a3a62b39 / paint bbd1dfd9 / MCC13 61f8d17b, native CRC, dependencies and road-plow collision. Exact 61f8d17b appeared in Forerunner’s Zombies chooser. Windows blocked Host before map load. Latest guides users to Play Solo and keeps Stop available after edits.
-Next action: Verify Relay Sweep via Creator Studio Save/reopen, native export and Forerunner gameplay. Hold Latest until the mode passes. Compact MegaWorld and transport continuity are recorded below and in their existing evidence.
+Relay Sweep passed Windows Save/reopen, independent MCC13 export readback and both terminal outcomes in solo Forerunner. The solo script keeps its usual pause-menu replay. Authored LAN match completion remains open. Compact MegaWorld and transport continuity are recorded below and in their existing evidence.
 
 ## Compact desktop layout
 
