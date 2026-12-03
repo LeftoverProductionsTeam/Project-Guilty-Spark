@@ -2467,6 +2467,48 @@ test('shared source stays synchronized across tools with one game connection dra
   const calls=await page.evaluate(()=>(window as any).__sparkMock.calls.filter((call:any)=>call.command==='forge_session_leave'));expect(calls).toHaveLength(1);expect(calls[0].args).toEqual({projectId:'a',sessionId:'11111111-1111-4111-8111-111111111111'});
 });
 
+
+test('SparkLink shows three logic revisions and keeps the rejected draft when resuming',async({page})=>{
+  await page.addInitScript(()=>localStorage.setItem('spark-test-forge',JSON.stringify({schemaVersion:1,name:'Logic fixture',template:'emptyArena',runtimeId:'mccSteam',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[],materials:[],placements:[],spawns:[],objectives:[]})));
+  await mockDesktop(page);await openFixture(page);await chooseTool(page,'Level editor');await openDrawer(page,'Asset library');
+  const library=page.getByRole('region',{name:'Asset library panel',exact:true});
+  await library.getByRole('combobox',{name:'Asset library type',exact:true}).selectOption('doors');
+  await library.getByRole('button',{name:'Trigger volume',exact:true}).click();
+  await page.evaluate(()=>{
+    const w=window as any, invoke=w.__TAURI_INTERNALS__.invoke;
+    w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
+      if(command==='forge_studio_save_pending'){w.__retainedLogic=structuredClone(args.pending);return;}
+      if(command==='forge_session_update'){
+        const view=w.__sparkMock.session.view;
+        view.revision=1;
+        view.document.logic.triggers[0].dimensions[0]=7;
+        throw Error('Concurrent Logic / Events conflict');
+      }
+      return invoke(command,args);
+    };
+  });
+  await openDrawer(page,'SparkLink');
+  const session=page.getByRole('region',{name:'SparkLink panel',exact:true});
+  const sharing=session.locator('details.forge-live-panel');
+  if(!await sharing.getAttribute('open')) await sharing.locator(':scope > summary').click();
+  await (await pagedControl(page,'button','Host editing session')).click();
+  await expect((await pagedControl(page,'button','Leave session'))).toBeVisible();
+  await openDrawer(page,'Inspector');
+  const width=page.getByRole('spinbutton',{name:'Trigger width',exact:true,includeHidden:true});
+  await revealPagedControl(width);await width.fill('5');await width.press('Tab');
+  await openDrawer(page,'SparkLink');
+  const conflict=session.locator('.studio-differences > div').filter({hasText:'/dimensions'});
+  await expect(conflict).toContainText('Both edited this field');
+  await expect(conflict).toContainText('Base r0: [3,');
+  await expect(conflict).toContainText('Shared r1: [7,');
+  await expect(conflict).toContainText('Mine: [5,');
+  await (await pagedControl(page,'button','Use shared version and resume')).click();
+  await expect(session).toContainText('Using the authoritative source');
+  expect(await page.evaluate(()=>(window as any).__retainedLogic.document.logic.triggers[0].dimensions[0])).toBe(5);
+  await openDrawer(page,'Inspector');
+  await revealPagedControl(width);await expect(width).toHaveValue('7');
+});
+
 test('SparkLink exports an acknowledged peer move for its exact Forge base', async ({page}) => {
   await page.addInitScript(() => localStorage.setItem('spark-test-forge', JSON.stringify({
     schemaVersion:1,name:'Shared placements',template:'emptyArena',runtimeId:'mccSteam',gameMode:'slayer',

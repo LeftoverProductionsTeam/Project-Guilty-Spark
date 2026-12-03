@@ -190,6 +190,7 @@ export default function ForgeCollaboration({
             if (info.view) announceStudio(projectId, info.view, info.role === 'host', differs);
             blocked.current = differs;
             setPaused(differs);
+            if (differs && info.view) setRemoteConflict(info.view);
             if (differs)
               setError(
                 info.detail ??
@@ -377,7 +378,7 @@ export default function ForgeCollaboration({
         setError(`${String(e)} Your local draft is retained.`);
         void call<Info | null>('forge_session_status', { projectId }).then(
           (info) => {
-            if (active.current && info?.view) setRemoteConflict(info.view);
+            if (active.current && info?.view?.sessionId === id && sessionRef.current?.sessionId === id) setRemoteConflict(info.view);
           },
           () => {},
         );
@@ -568,8 +569,12 @@ export default function ForgeCollaboration({
       setRemoteConflict(null);
     }
   }
-  const people = view?.participants ?? [],
-    differences = remoteConflict ? studioDifferences(latest.current.doc, remoteConflict.document) : [];
+  const people = view?.participants ?? [];
+  const acknowledged = shared.current;
+  const reviewBase = retained && acknowledged?.sessionId === retained.sessionId
+    && acknowledged.revision === retained.revision ? acknowledged : null;
+  const differences = remoteConflict
+    ? studioDifferences(latest.current.doc, remoteConflict.document, reviewBase?.document) : [];
   if (hidden) return null;
   const sharedPlacements = view?.document.placements ?? [];
   const sharedPhysics = sharedPlacements.some(placement => placement.hmvPhysics === 'fixed' || placement.hmvPhysics === 'phased');
@@ -1107,7 +1112,9 @@ export default function ForgeCollaboration({
                   {differences.map((row) => (
                     <div key={row.target}>
                       <code>{row.target}</code>
-                      <span>Shared: {row.shared}</span>
+                      {row.overlapping && <strong>Both edited this field</strong>}
+                      {row.base !== undefined && <span>Base r{reviewBase?.revision}: {row.base}</span>}
+                      <span>Shared r{remoteConflict?.revision}: {row.shared}</span>
                       <span>Mine: {row.mine}</span>
                     </div>
                   ))}

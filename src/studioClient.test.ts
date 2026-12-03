@@ -102,3 +102,21 @@ it('shows exact native bake differences rather than truncating matching recipe p
   ]);
   expect(studioDifferences(base,mine)).toEqual([{target:'nativeLighting',mine:'Absent',shared:'Present'}]);
 });
+
+it('shows base, local and shared logic values and prioritizes overlapping edits', () => {
+  const ancestor = structuredClone(base);
+  ancestor.logic = {schemaVersion:1,triggers:[],devices:[],rules:[
+    {id:'timer',name:'Evacuate',enabled:true,once:false,event:{kind:'timer',seconds:5},actions:[]},
+  ],handwrittenSources:[{filename:'arrival.hsc',content:'(script startup arrival (sleep 30))'}]};
+  const mine = structuredClone(ancestor), remote = structuredClone(ancestor);
+  mine.logic!.rules[0].event = {kind:'timer',seconds:8};
+  remote.logic!.rules[0].event = {kind:'timer',seconds:10};
+  remote.logic!.rules[0].once = true;
+  mine.logic!.handwrittenSources![0].content = '(script startup arrival (sleep 60))';
+  const rows = studioDifferences(mine,remote,ancestor);
+  expect(rows[0]).toEqual({target:'Logic rules/timer/event',base:'{"kind":"timer","seconds":5}',
+    mine:'{"kind":"timer","seconds":8}',shared:'{"kind":"timer","seconds":10}',overlapping:true});
+  expect(rows.find(row=>row.target.endsWith('/once'))).toMatchObject({base:'false',mine:'false',shared:'true',overlapping:false});
+  expect(rows.find(row=>row.target==='Logic source files/arrival.hsc/content')).toMatchObject({overlapping:false});
+  expect(studioDifferences(mine,remote)[0]).not.toHaveProperty('base');
+});

@@ -1,4 +1,5 @@
 import type { QuickForgeDocument } from './forge';
+import { sameJson } from './semanticJson';
 export interface StudioPerson {
   id: string;
   name: string;
@@ -68,16 +69,66 @@ export interface StudioRecord {
   previousSessionId?:string;
   previousRevision?:number;
 }
+interface StudioDifference {
+  target: string;
+  mine: string;
+  shared: string;
+  base?: string;
+  overlapping?: boolean;
+}
+function brief(value: unknown): string {
+  const text = JSON.stringify(value) ?? '(absent)';
+  return text.length > 120 ? text.slice(0, 117) + '…' : text;
+}
+
+function logicDifferences(local: QuickForgeDocument, shared: QuickForgeDocument, base?: QuickForgeDocument): StudioDifference[] {
+  const overlapping: StudioDifference[] = [];
+  const other: StudioDifference[] = [];
+  function compare(target: string, mine: unknown, theirs: unknown, original: unknown, display = brief) {
+    if (sameJson(mine, theirs)) return;
+    const bothChanged = !!base && !sameJson(mine, original) && !sameJson(theirs, original);
+    const rows = bothChanged ? overlapping : other;
+    if (rows.length >= 12) return;
+    rows.push({target, mine: display(mine), shared: display(theirs),
+      ...(base ? {base: display(original), overlapping: bothChanged} : {})});
+  }
+  function compareEntries<T extends object>(label: string, identity: (value: T) => string,
+    mine: T[] = [], theirs: T[] = [], original: T[] = []) {
+    const entries = (items: T[]) => new Map(items.map(item => [identity(item), item]));
+    const left = entries(mine), right = entries(theirs), ancestor = entries(original);
+    for (const id of new Set([...left.keys(), ...right.keys()])) {
+      const a = left.get(id), b = right.get(id), c = ancestor.get(id);
+      if (!a || !b) {
+        compare(label + '/' + id, a, b, c, value => value ? 'Present' : 'Absent');
+        continue;
+      }
+      for (const field of new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof T>) {
+        if (field === 'id') continue;
+        compare(label + '/' + id + '/' + String(field), a[field], b[field], c?.[field]);
+      }
+    }
+    const ordering = (items: T[]) => items.map(identity);
+    if (left.size === right.size && [...left.keys()].every(id => right.has(id))) {
+      compare(label + '/order', ordering(mine), ordering(theirs), ordering(original));
+    }
+  }
+  const mine = local.logic, theirs = shared.logic, original = base?.logic;
+  compareEntries('Logic triggers', row=>row.id, mine?.triggers, theirs?.triggers, original?.triggers);
+  compareEntries('Logic devices', row=>row.placementId, mine?.devices, theirs?.devices, original?.devices);
+  compareEntries('Logic rules', row=>row.id, mine?.rules, theirs?.rules, original?.rules);
+  compareEntries('Logic source files', row=>row.filename, mine?.handwrittenSources, theirs?.handwrittenSources, original?.handwrittenSources);
+  compare('Logic manual source', mine?.manualSource ?? undefined, theirs?.manualSource ?? undefined, original?.manualSource ?? undefined);
+  return [...overlapping, ...other].slice(0, 12);
+}
+
 /** A bounded semantic conflict review; the full retained source stays separate. */
 export function studioDifferences(
   local: QuickForgeDocument,
   shared: QuickForgeDocument,
-): { target: string; mine: string; shared: string }[] {
-  const rows: { target: string; mine: string; shared: string }[] = [];
-  const brief = (v: unknown) => {
-    const s = JSON.stringify(v) ?? '(absent)';
-    return s.length > 120 ? s.slice(0, 117) + '…' : s;
-  };
+  base?: QuickForgeDocument,
+): StudioDifference[] {
+  const rows = logicDifferences(local, shared, base);
+  if (rows.length >= 12) return rows;
   for (const key of ['geometry', 'materials', 'placements', 'spawns', 'objectives'] as const) {
     for (const id of new Set([...local[key], ...shared[key]].map((value) => value.id))) {
       const item = local[key].find((value) => value.id === id);
