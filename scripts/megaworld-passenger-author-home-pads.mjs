@@ -38,7 +38,7 @@ function base({ vehicle, encounter, volume, hold, pad, pilot, yaw, corner, dimen
 
 // The Pelican now parks on the lower trail south of its existing field pickup.
 base({ vehicle: 227, encounter: 0, volume: 30, hold: 5, pad: [-23, 35, -15.02],
-  pilot: [-22.3, 34.1, -15.02], yaw: 180, corner: [-27, 31.4, -16.12], dimensions: [8, 8, 4] });
+  pilot: [-22.3, 34.1, -15.02], yaw: Math.PI, corner: [-27, 31.4, -16.12], dimensions: [8, 8, 4] });
 for (const list of [2, 3]) {
   routePoint(list, 0, [-29, 34.6, -8.7]);
   routePoint(list, 1, [-39, 43.5, -6.0]);
@@ -51,7 +51,7 @@ for (const list of [2, 3]) {
 // The Spirit's return now stays east of the old boulder/pine contact and
 // lines up over the exterior snow apron before descending west to the pad.
 base({ vehicle: 228, encounter: 1, volume: 31, hold: 9, pad: [1324, 578, -15.47],
-  pilot: [1324.7, 577.2, -15.47], yaw: 180, corner: [1320, 574, -16.1], dimensions: [8, 8, 5.1] });
+  pilot: [1324.7, 577.2, -15.47], yaw: Math.PI, corner: [1320, 574, -16.1], dimensions: [8, 8, 5.1] });
 for (const list of [6, 7]) {
   routePoint(list, 0, [1318, 578, -7.1]);
   routePoint(list, 1, [1325, 565, -4.8]);

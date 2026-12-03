@@ -1,0 +1,152 @@
+{
+  "status": "native readback passed; gameplay pending",
+  "mapSha256": "a5103888696ffd0c60a03c2090e49a471ce805949d6eb87b3212b9fa70231299",
+  "modeReceiptSha256": "379f9229daf213680bf209ae268a7943d21d888700ae8e8f5cc58e8a0a4366d7",
+  "parentSha256": "9cdb6c77dd104ff5427ee94ed0baf1ec0358ac635f83ec1621843ae92c87a695",
+  "preserved": [
+    "ordered native tag inventory",
+    "original terrain and scenery",
+    "both supply routes",
+    "field triggers and controls",
+    "aircraft home masks",
+    "existing script and globals"
+  ],
+  "nativeFields": {
+    "vehicles[227].position": {
+      "before": "-46.000000,55.200001,-8.632854",
+      "after": "-23.000000,35.000000,-15.020000"
+    },
+    "vehicles[227].rotation": {
+      "before": "-149.999997,0.000000,0.000000",
+      "after": "180.000005,0.000000,0.000000"
+    },
+    "encounters[0].squads[0].starting_locations[0].position": {
+      "before": "-48.500000,54.200001,-8.700000",
+      "after": "-22.299999,34.099998,-15.020000"
+    },
+    "encounters[0].squads[0].starting_locations[0].facing": {
+      "before": "-149.999997",
+      "after": "180.000005"
+    },
+    "trigger_volumes[30].starting_corner": {
+      "before": "-50.000000,51.200001,-9.450000",
+      "after": "-27.000000,31.400000,-16.120001"
+    },
+    "trigger_volumes[30].ending_corner_offset": {
+      "before": "8.000000,8.000000,3.600000",
+      "after": "8.000000,8.000000,4.000000"
+    },
+    "command_lists[5].points[0].position": {
+      "before": "-46.000000,55.200001,-8.632854",
+      "after": "-23.000000,35.000000,-15.020000"
+    },
+    "command_lists[2].points[0].position": {
+      "before": "-54.400002,50.349998,-3.100000",
+      "after": "-29.000000,34.599998,-8.700000"
+    },
+    "command_lists[2].points[1].position": {
+      "before": "-39.200001,46.799999,-6.100000",
+      "after": "-39.000000,43.500000,-6.000000"
+    },
+    "command_lists[3].points[0].position": {
+      "before": "-54.400002,50.349998,-3.100000",
+      "after": "-29.000000,34.599998,-8.700000"
+    },
+    "command_lists[3].points[1].position": {
+      "before": "-40.000000,47.400002,-6.000000",
+      "after": "-39.000000,43.500000,-6.000000"
+    },
+    "command_lists[4].points[0].position": {
+      "before": "-19.400000,47.000000,-10.500000",
+      "after": "-19.400000,47.000000,-10.500000"
+    },
+    "command_lists[4].points[1].position": {
+      "before": "-38.205769,59.700001,-1.400000",
+      "after": "-12.000000,35.000000,-4.800000"
+    },
+    "command_lists[4].points[2].position": {
+      "before": "-42.535900,57.200001,-5.432854",
+      "after": "-18.799999,35.000000,-9.500000"
+    },
+    "command_lists[4].points[3].position": {
+      "before": "-46.000000,55.200001,-7.370000",
+      "after": "-23.000000,35.000000,-13.820000"
+    },
+    "command_lists[4].points[4].position": {
+      "before": "-52.062180,51.700001,-7.370000",
+      "after": "-30.000000,35.000000,-13.820000"
+    },
+    "vehicles[228].position": {
+      "before": "1316.000000,563.000000,-15.490000",
+      "after": "1324.000000,578.000000,-15.470000"
+    },
+    "vehicles[228].rotation": {
+      "before": "32.005382,0.000000,0.000000",
+      "after": "180.000005,0.000000,0.000000"
+    },
+    "encounters[1].squads[0].starting_locations[0].position": {
+      "before": "1314.750000,563.799988,-15.480000",
+      "after": "1324.699951,577.200012,-15.470000"
+    },
+    "encounters[1].squads[0].starting_locations[0].facing": {
+      "before": "32.005382",
+      "after": "180.000005"
+    },
+    "trigger_volumes[31].starting_corner": {
+      "before": "1310.000000,559.000000,-15.940000",
+      "after": "1320.000000,574.000000,-16.100000"
+    },
+    "trigger_volumes[31].ending_corner_offset": {
+      "before": "11.500000,9.700000,4.600000",
+      "after": "8.000000,8.000000,5.100000"
+    },
+    "command_lists[9].points[0].position": {
+      "before": "1316.000000,563.000000,-15.490000",
+      "after": "1324.000000,578.000000,-15.470000"
+    },
+    "command_lists[6].points[0].position": {
+      "before": "1324.000000,568.000000,-10.100000",
+      "after": "1318.000000,578.000000,-7.100000"
+    },
+    "command_lists[6].points[1].position": {
+      "before": "1326.000000,559.500000,-5.500000",
+      "after": "1325.000000,565.000000,-4.800000"
+    },
+    "command_lists[7].points[0].position": {
+      "before": "1324.000000,568.000000,-10.100000",
+      "after": "1318.000000,578.000000,-7.100000"
+    },
+    "command_lists[7].points[1].position": {
+      "before": "1326.000000,559.099976,-5.500000",
+      "after": "1325.000000,565.000000,-4.800000"
+    },
+    "command_lists[8].points[0].position": {
+      "before": "1337.290039,546.030029,-6.250000",
+      "after": "1337.290039,546.030029,-6.250000"
+    },
+    "command_lists[8].points[1].position": {
+      "before": "1326.300049,558.900024,-5.400000",
+      "after": "1337.500000,566.000000,0.600000"
+    },
+    "command_lists[8].points[2].position": {
+      "before": "1318.099976,561.099976,0.900000",
+      "after": "1335.000000,578.000000,-1.200000"
+    },
+    "command_lists[8].points[3].position": {
+      "before": "1317.300049,564.500000,-12.800000",
+      "after": "1324.000000,578.000000,-12.760000"
+    },
+    "command_lists[8].points[4].position": {
+      "before": "1323.000000,567.375000,-12.880000",
+      "after": "1316.000000,578.000000,-12.760000"
+    },
+    "command_lists[8].points[5].position": {
+      "before": "1319.199951,561.400024,-8.750000",
+      "after": "1328.000000,578.000000,-7.800000"
+    },
+    "command_lists[8].commands[6].parameter1": {
+      "before": "3.200000",
+      "after": "2.100000"
+    }
+  }
+}
