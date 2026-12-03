@@ -825,6 +825,23 @@ fn source_solid(
     materials: &mut Vec<AssemblyMaterial>,
     fallbacks: &mut usize,
 ) -> Result<Manifold> {
+    let mut source_mesh = source_solid_mesh(i, mesh, faces, index, source, translation, yaw, terrain_shader, materials, fallbacks)?;
+    source_mesh.merge();
+    checked(Manifold::from_mesh_gl64_robust(&source_mesh), "Source BSP import")
+}
+
+fn source_solid_mesh(
+    i: &MapInspection,
+    mesh: &MeshData,
+    faces: &[CollisionFace],
+    index: usize,
+    source: usize,
+    translation: V,
+    yaw: f64,
+    terrain_shader: Option<&str>,
+    materials: &mut Vec<AssemblyMaterial>,
+    fallbacks: &mut usize,
+) -> Result<MeshGL64> {
     let part = mesh
         .parts
         .get(index)
@@ -3177,10 +3194,9 @@ pub(crate) fn stock_surface_source(
     }
     let mut materials = Vec::new();
     let mut fallbacks = 0;
-    let stock = source_solid(inspection, &shell, &faces, slot, 0, [0.; 3], 0., None, &mut materials, &mut fallbacks)?;
-    let (mut collision, mut slots) = collision_layer_with_topology(
-        &stock.get_mesh_gl64(-1), &mut materials, CollisionTopology::PreserveRoadCreases,
-    )?;
+    // Apply the edit before the topology pass can retriangulate the selected stock face.
+    let stock = source_solid_mesh(inspection, &shell, &faces, slot, 0, [0.; 3], 0., None, &mut materials, &mut fallbacks)?;
+    let (mut collision, mut slots) = collision_output(&stock, &mut materials)?;
     let mut render = MeshData::default();
     let mut render_slots = Vec::new();
     let mut permutations = BTreeMap::new();
@@ -5792,7 +5808,12 @@ fn collision_layer_with_topology(
     if output.num_prop != 3 || output.face_id.len() != output.num_tri() {
         return invalid("Collision layer lost its material identity");
     }
-    let output = collision_precision_cleanup(output)?;
+    collision_output(&collision_precision_cleanup(output)?, materials)
+}
+
+fn collision_output(output: &MeshGL64, materials: &mut Vec<AssemblyMaterial>) -> Result<(MeshData, Vec<usize>)> {
+    let coordinates = output.num_prop as usize;
+    let source = materials.clone();
     let mut mesh = MeshData {
         label: "Connected collision and render source".into(),
         source: "spark-bsp-assembly".into(),
@@ -5819,7 +5840,7 @@ fn collision_layer_with_topology(
         };
         let order = [ids[0], ids[2], ids[1]];
         let points: [V; 3] = std::array::from_fn(|n| {
-            std::array::from_fn(|k| output.vert_properties[order[n] as usize * 3 + k])
+            std::array::from_fn(|k| output.vert_properties[order[n] as usize * coordinates + k])
         });
         let n = normal(points[0], points[1], points[2]);
         let first = mesh.positions.len() / 3;
