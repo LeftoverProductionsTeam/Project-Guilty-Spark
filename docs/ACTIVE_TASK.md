@@ -23,6 +23,10 @@ Spark Latest b098a957 / 17e52b0f ships WAV replacement permutations and editable
 
 Spark 178395e3 / c83d94e0 and Forerunner 164aadc01 implement the private Local Forge HMV position adapter for one fixed scenery copy. TypeScript, Spark Win64 build, 25 existing HMV and live-session tests, and Forerunner Win64 source syntax passed. Actual Spark desktop selected an owned Blood Gulch boulder, created the HMV and correctly rejected installed Forerunner ce00ddd8 through runtime capability discovery. Forerunner’s managed Win64 reservation is held by the independent active two-process B30 co-op test. Next: after that reservation is released, build the exact native revision, review its advertised capability, then verify Local Forge move, Undo/Redo, Save/reopen and game HMV readback before replacing Spark Latest.
 
+## Master prompt audit
+
+All 25 archive files match. Per-prompt gaps are reconciled in MASTER_FEATURE_LEDGER.md at 37f3d313. Prompt 06 now routes Tag Editor looping previews through the existing multi-track mixer at 4b3dd624. TypeScript and focused audio tests passed. Windows playback and edited track verification are pending. The earlier Live Link runtime gate is still independent.
+
 ## Acceptance
 
 - Compact the existing 19-region world while preserving stock terrain, materials, lighting, placements, teleporters, and region ownership.
