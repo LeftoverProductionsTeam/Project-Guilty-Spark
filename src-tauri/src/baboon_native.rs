@@ -703,7 +703,7 @@ pub(super) async fn baboon_launch(
             let mut command = Command::new(executable);
             command.current_dir(&directory)
                 .args(["-t", "HCEEK/tags", "-P"])
-                .arg(Path::new("HCEEK/tags").join(&selected));
+                .arg(format!("HCEEK/tags/{}", session.selected_tag));
             command
         } else {
             let editor = baboon::inspect(&directory.join("editor"), "HCEEK").map_err(error)?;
