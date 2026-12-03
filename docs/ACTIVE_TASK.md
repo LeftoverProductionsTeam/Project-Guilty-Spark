@@ -7,6 +7,10 @@ Latest verified revision: Spark ec2d19e2 / b8704506 ships viewport BSP placement
 Zombie Survival: 05a4268a logged 102 failed carrier exits. Forerunner deaca69b loaded earlier plow 901cacc5 through Host Zombie Apocalypse. Spark normal Build proved project a3a62b39 / paint bbd1dfd9 / MCC13 61f8d17b, native CRC, dependencies and road-plow collision. Exact 61f8d17b appeared in Forerunner’s Zombies chooser. Windows blocked Host before map load. Latest guides users to Play Solo and keeps Stop available after edits.
 Next action: Forerunner to verify occupied Spirit evacuation and gear settlement on private 73baf6b0 / 6f6ca02d in the existing MegaWorld Passenger Validation c6db5e73 folder. Native Extraction admission, normal Covenant Deploy and on-foot apron access passed on Win64 ce00ddd8. The existing native return command list reached an upright landed stop at the named pad. See MEGAWORLD_PASSENGER_AUTHORING.md and the paired Invader readback. The original altitude clamp and later ridge contact are separate findings.
 
+## Compact desktop layout
+
+Continuous scrolling replaces the shared pager and local Guide, Feature, Atlas, Compare and Storage pages. Shared control spacing is 5 px. TypeScript passed; focused browser and Windows desktop checks are in progress. Next: verify menus, drawers and catalog reachability at small and standard window sizes before any Latest change.
+
 ## MegaWorld regional repair
 
 Private export 420ecde6 / 379b5a6f in D:/Spark Private Playtests/MegaWorld Passenger Validation c6db5e73. Disabled only unnamed Timberland pine row 48 at the Infinity connector. All 14 structure tags matched the preserved 73baf6b0 passenger base. Existing passenger and supply scripts, routes and placement ownership passed readback. The 19 regional pools passed Forerunner’s v2 parser, with native Human guard rows 2 and 3 grounded in Timberland (BSP 0) and Infinity (BSP 13). Invader reported zero CRC mismatches and zero stubs. Next: verify ordinary Warthog clearance and encounter persistence across 0→12→13 and return in Forerunner. Keep the sealed controls and Latest.

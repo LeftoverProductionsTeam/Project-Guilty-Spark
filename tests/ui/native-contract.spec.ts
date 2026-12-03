@@ -816,7 +816,7 @@ test('one Learning center retains guides, glossary and Academy while returning t
   await page.getByRole('searchbox',{name:'Find a demo or workflow',exact:true}).fill('Classic maps to MCC');
   await page.getByRole('button',{name:'Classic maps to MCC',exact:true}).click();
   await page.getByRole('button',{name:'Open Build & playtest',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'From archive to in-game.',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Build & playtest',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Back to previous workspace',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Classic maps to MCC',exact:true})).toBeVisible();
   await page.getByRole('tab',{name:'Glossary',exact:true}).click();
@@ -2204,7 +2204,7 @@ test('custom power-ups retain their tool tab, use map undo and require a rebuild
   await revealPagedControl(page.getByRole('combobox',{name:'Power-up effect',exact:true,includeHidden:true}));await page.getByRole('combobox',{name:'Power-up effect',exact:true,includeHidden:true}).selectOption('overshield');await chooseTool(page,"Tag editor");await chooseTool(page,"Creator Studio");
   await expect(page.getByRole('tab',{name:'Custom power-ups',exact:true,includeHidden:true})).toHaveAttribute('aria-selected','true');await expect(duration).toHaveValue('120');await expect(page.getByRole('combobox',{name:'Power-up effect',exact:true,includeHidden:true})).toHaveValue('overshield');
   await revealPagedControl(page.getByRole('button',{name:'Remove power-up',exact:true,includeHidden:true}));await page.getByRole('button',{name:'Remove power-up',exact:true}).click();await expect(page.getByRole('combobox',{name:'Custom power-up',exact:true,includeHidden:true})).toHaveCount(0);await page.keyboard.press('Control+z');await revealPagedControl(page.getByRole('combobox',{name:'Custom power-up',exact:true,includeHidden:true}));await expect(page.getByRole('combobox',{name:'Custom power-up',exact:true,includeHidden:true})).toBeVisible();
-  await revealPagedControl(page.getByRole('button',{name:'Build map with power-ups',exact:true,includeHidden:true}));await page.getByRole('button',{name:'Build map with power-ups',exact:true}).click();await expect(page.getByRole('heading',{name:'From archive to in-game.',exact:true})).toBeVisible();
+  await revealPagedControl(page.getByRole('button',{name:'Build map with power-ups',exact:true,includeHidden:true}));await page.getByRole('button',{name:'Build map with power-ups',exact:true}).click();await expect(page.getByRole('heading',{name:'Build & playtest',exact:true})).toBeVisible();
 });
 
 test('Portability Lab compares explicit native targets and preserves the existing build workflow',async({page})=>{
@@ -2263,7 +2263,7 @@ test('leaving Portability Lab ignores a delayed source report and retains map ed
 test('downloaded maps can open directly in the MCC conversion flow',async({page})=>{
   await mockDesktop(page);await openFixture(page);
   await page.evaluate(()=>{const w=window as any,original=w.__TAURI_INTERNALS__.invoke;w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>command==='import_dialog'?[await original('open_project',{id:'b'})]:original(command,args);});
-  await chooseTool(page,"Community maps");await page.getByRole('button',{name:'Import & convert to MCC',exact:true}).click();await expect(page.getByRole('heading',{name:'From archive to in-game.',exact:true})).toBeVisible();
+  await chooseTool(page,"Community maps");await page.getByRole('button',{name:'Import & convert to MCC',exact:true}).click();await expect(page.getByRole('heading',{name:'Build & playtest',exact:true})).toBeVisible();
   await expect(page.locator('.build-conversion>summary')).toHaveText('Build inputs & conversion Source resources and MCC toolchain');await expect(page.getByRole('button',{name:'Convert map to MCC',exact:true})).toBeVisible();
   const calls=await page.evaluate(()=>(window as any).__sparkMock.calls);expect(calls.some((c:any)=>c.command==='compatibility'&&c.args.id==='b')).toBe(true);expect(calls.some((c:any)=>c.command==='start_build')).toBe(false);
 });
@@ -4208,7 +4208,9 @@ test('Construction picks the two draft landings without moving an authored bend'
 test('three-route Construction controls use one reachable scrolling drawer',async({page})=>{
  await mockDesktop(page);await openFixture(page);await chooseTool(page,'Level editor');await openDrawer(page,'Construction');
  const panel=page.getByRole('region',{name:'Construction panel',exact:true});const summary=panel.locator('.bsp-assembly>summary');await revealPagedControl(summary);await summary.click();
- for(const name of ['Plan connected tunnel','Make three-route seam']){const button=panel.getByRole('button',{name,exact:true,includeHidden:true});await revealPagedControl(button);await button.click();}
+ await panel.getByRole('button',{name:'Plan connected tunnel',exact:true}).click();
+ await panel.getByText('More route options',{exact:true}).click();
+ await panel.getByRole('button',{name:'Make three-route seam',exact:true}).click();
  const route=panel.getByRole('combobox',{name:'Connection route',exact:true,includeHidden:true});await revealPagedControl(route);await route.selectOption('highGround');
  for(const [width,height] of [[800,600],[1500,950]]){await page.setViewportSize({width,height});await auditPagedSurface(panel.locator('.gs-paged-surface').first());}
  const view=panel.locator('.gs-page-viewport').first();await view.focus();await page.keyboard.press('End');
@@ -4672,27 +4674,30 @@ test('a held Save in one map does not stall another map’s saved acknowledgemen
  await expect(velocity).toHaveValue('45');
 });
 
-test('Tools reachability audit follows a later measured page when mounted commands grow',async({page})=>{
+test('Tools reachability audit scrolls only after mounted commands outgrow the menu',async({page})=>{
  await page.setViewportSize({width:1280,height:600});await mockDesktop(page);
  await page.evaluate(async()=>{const fixture='/tests/ui/fixtures/lateToolsSurface.tsx';(await import(fixture)).mountLateTools();});
- const surface=page.locator('[data-surface="late-tools-regression"]');await expect(surface).toHaveAttribute('data-pages','1');
+ const surface=page.locator('[data-surface="late-tools-regression"]'), view=surface.locator('.gs-page-viewport');
+ await expect.poll(()=>view.evaluate(node=>node.scrollHeight-node.clientHeight)).toBe(0);
  const result=await auditPagedSurface(surface,{afterInitialLayout:async()=>{
   await page.evaluate(async()=>{const fixture='/tests/ui/fixtures/lateToolsSurface.tsx';(await import(fixture)).growLateTools();await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));});
-  await expect(surface).toHaveAttribute('data-pages','2');
+  await expect.poll(()=>view.evaluate(node=>node.scrollHeight-node.clientHeight)).toBeGreaterThan(0);
  }});
- expect(result.controls).toBe(13);expect(result.pages).toHaveLength(2);
+ expect(result.controls).toBe(13);expect(result.scrollPositions.length).toBeGreaterThan(1);
+ expect(await view.evaluate(node=>{const [first,second]=node.querySelectorAll('button');return second.getBoundingClientRect().top-first.getBoundingClientRect().bottom;})).toBe(5);
  await surface.getByRole('button',{name:'Fixture command 13',exact:true}).click();
  await expect.poll(()=>page.evaluate(()=>(window as any).__pagingClicks)).toEqual([12]);
 });
 
 
-test('Tools reachability still rejects a genuinely clipped command after page growth',async({page})=>{
+test('Tools reachability still rejects a genuinely clipped command after content growth',async({page})=>{
  await page.setViewportSize({width:1280,height:600});await mockDesktop(page);
  await page.evaluate(async()=>{const fixture='/tests/ui/fixtures/lateToolsSurface.tsx';(await import(fixture)).mountLateTools();});
- const surface=page.locator('[data-surface="late-tools-regression"]');await expect(surface).toHaveAttribute('data-pages','1');
+ const surface=page.locator('[data-surface="late-tools-regression"]'), view=surface.locator('.gs-page-viewport');
+ await expect.poll(()=>view.evaluate(node=>node.scrollHeight-node.clientHeight)).toBe(0);
  await expect(auditPagedSurface(surface,{afterInitialLayout:async()=>{
   await page.evaluate(async()=>{const fixture='/tests/ui/fixtures/lateToolsSurface.tsx';(await import(fixture)).overflowLateTools();});
- }})).rejects.toThrow('Every visible control must be fully reachable');
+ }})).rejects.toThrow('Workspace controls must not require horizontal scrolling');
 });
 
 // Source dependency truth, independent of the selected hosting engine.
@@ -4751,25 +4756,24 @@ test('background asset source opens its own tag editor and preserves destination
 });
 
 
-test('End retains its requested menu command across the first paging measurement',async({page})=>{
+test('End retains its requested menu command across the first layout measurement',async({page})=>{
  await mockDesktop(page);await page.evaluate(async()=>{const w=window as any;w.__openingRaf=window.requestAnimationFrame;w.__openingFrames=[];window.requestAnimationFrame=callback=>{w.__openingFrames.push(callback);return w.__openingFrames.length;};const fixture='/tests/ui/fixtures/lateToolsSurface.tsx';(await import(fixture)).mountOpeningView();});
  const menu=page.getByLabel('Opening View menu',{exact:true});
  try{
   await menu.focus();await menu.press('ArrowDown');await expect(page.getByRole('button',{name:'Fullscreen fixture',exact:true})).toBeFocused();
   await menu.press('End');
  }finally{await page.evaluate(()=>{const w=window as any,frames=w.__openingFrames;window.requestAnimationFrame=w.__openingRaf;delete w.__openingFrames;delete w.__openingRaf;for(const callback of frames)callback(performance.now());});}
- const surface=page.locator('[data-surface="opening-view-regression"]');await expect(surface).toHaveAttribute('data-pages','2');
- console.log('OPENING_MENU_MEASURED',JSON.stringify(await surface.evaluate(root=>({page:root.getAttribute('data-page'),active:document.activeElement?.tagName+':'+document.activeElement?.textContent?.slice(0,45),scrollTop:root.querySelector('.gs-page-viewport')?.scrollTop,reset:[...root.querySelectorAll('button')].filter(n=>n.textContent==='Reset fixture layout').map(n=>({inert:n.inert,off:n.hasAttribute('data-gs-offpage')}))}))));
- const reset=page.getByRole('button',{name:'Reset fixture layout',exact:true});await expect(reset).toBeFocused();await expect(reset).toBeVisible();await expect(surface).not.toHaveAttribute('data-page','1');await expect.poll(()=>surface.locator('.gs-page-viewport').evaluate(node=>node.scrollTop)).toBe(0);
+ const surface=page.locator('[data-surface="opening-view-regression"]');
+ const reset=page.getByRole('button',{name:'Reset fixture layout',exact:true});await expect(reset).toBeFocused();await expect(reset).toBeVisible();await expect.poll(()=>surface.locator('.gs-page-viewport').evaluate(node=>node.scrollTop)).toBeGreaterThan(0);
 });
 
 
-test('a later submenu input cancels a deferred menu focus request',async({page})=>{
+test('a later submenu input keeps focus after navigating a long menu',async({page})=>{
  await mockDesktop(page);await page.evaluate(async()=>{const w=window as any;w.__openingRaf=window.requestAnimationFrame;w.__openingFrames=[];window.requestAnimationFrame=callback=>{w.__openingFrames.push(callback);return w.__openingFrames.length;};const fixture='/tests/ui/fixtures/lateToolsSurface.tsx';(await import(fixture)).mountOpeningView();});
  const menu=page.getByLabel('Opening View menu',{exact:true}),input=page.getByRole('textbox',{name:'Later submenu input',exact:true});
  try{await menu.focus();await menu.press('ArrowDown');await menu.press('End');await input.focus();await input.press('x');}
  finally{await page.evaluate(()=>{const w=window as any,frames=w.__openingFrames;window.requestAnimationFrame=w.__openingRaf;delete w.__openingFrames;delete w.__openingRaf;for(const callback of frames)callback(performance.now());});}
- await expect(page.locator('[data-surface="opening-view-regression"]')).toHaveAttribute('data-pages','2');await expect(input).toBeFocused();await expect(input).toHaveValue('x');
+ await expect(input).toBeFocused();await expect(input).toHaveValue('x');
 });
 
 async function openWorkshopControlFixture(page:Page){
@@ -4821,7 +4825,7 @@ test('workspace compaction scrolls one continuous page and restores its place af
  await page.setViewportSize({width:800,height:600});await mockDesktop(page);await chooseTool(page,'Settings & tools');
  await page.getByRole('tab',{name:'Interface Studio',exact:true}).click();
  const surface=page.locator('[data-surface="settings-interface"]'),view=surface.locator(':scope > .gs-page-viewport');
- await expect(surface).toHaveAttribute('data-navigation','scroll');await expect(surface).toHaveAttribute('data-pages','1');
+ await expect(surface).toHaveAttribute('data-navigation','scroll');
  await expect(surface.locator('.gs-surface-pages')).toHaveCount(0);
  await expect.poll(()=>view.evaluate(node=>node.scrollHeight-node.clientHeight)).toBeGreaterThan(100);
  await view.focus();await page.keyboard.press('PageDown');await expect.poll(()=>view.evaluate(node=>node.scrollTop)).toBeGreaterThan(30);
@@ -4841,7 +4845,7 @@ test('workspace compaction scrolls one continuous page and restores its place af
  const action=surface.getByRole('button',{name:'Reset glow colors',exact:true});await expect(action).toBeInViewport();
  await action.click();
  await page.getByLabel('File menu',{exact:true}).click();const menu=page.locator('[data-surface="file-menu"]');
- await expect(menu).toHaveAttribute('data-navigation','pages');await auditPagedSurface(menu);
+ await expect(menu).toHaveAttribute('data-navigation','scroll');await auditPagedSurface(menu);
 });
 
 

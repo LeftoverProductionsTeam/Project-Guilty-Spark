@@ -223,7 +223,7 @@ export default function GamesTools({
         <button role="tab" id={dashboard+'-packs'} aria-controls={dashboard+'-pane-packs'} aria-selected={section==='packs'} tabIndex={section==='packs'?0:-1} onClick={()=>chooseSection('packs')}>Packs</button>
         <button role="tab" id={dashboard+'-preferences'} aria-controls={dashboard+'-pane-preferences'} aria-selected={section==='preferences'} tabIndex={section==='preferences'?0:-1} onClick={()=>chooseSection('preferences')}>Preferences</button>
       </div>
-      <div className="games-tools-pane" role="tabpanel" id={dashboard+'-pane-tools'} aria-labelledby={dashboard+'-tools'} hidden={section!=='tools'}>{visited.has('tools')&&<PagedSurface name="runtime-tools" label="Tools" scope={project?.id??'global'} fill>
+      <div className="games-tools-pane" role="tabpanel" id={dashboard+'-pane-tools'} aria-labelledby={dashboard+'-tools'} hidden={section!=='tools'}>{visited.has('tools')&&<PagedSurface name="runtime-tools" label="Tools" fill>
       <div className="games-tools-save-flow">
         <span>
           <strong>Edit → save in the tool → review in Spark.</strong> Working map saves are checked every 2
@@ -253,13 +253,13 @@ export default function GamesTools({
         onOpenWorkspace={onOpenWorkspace}
       />
       </PagedSurface>}</div>
-      <div className="games-tools-pane" role="tabpanel" id={dashboard+'-pane-setup'} aria-labelledby={dashboard+'-setup'} hidden={section!=='setup'}>{visited.has('setup')&&<PagedSurface name="runtime-setup" label="Runtime setup" scope={project?.id??'global'} fill>
+      <div className="games-tools-pane" role="tabpanel" id={dashboard+'-pane-setup'} aria-labelledby={dashboard+'-setup'} hidden={section!=='setup'}>{visited.has('setup')&&<PagedSurface name="runtime-setup" label="Runtime setup" fill>
       {foldersFor===runtime&&runtime!=='mccSteam'&&selectedReport&&<RuntimeRegistration key={`registration:${runtime}`} report={selectedReport} initialOpen onRegistered={()=>void refresh()}/>}
       <ManagedRuntimes onUseFolders={openFolders} onInstalled={id=>{setRuntime(id);void refresh();}}/>
       </PagedSurface>}</div>
-      <div className="games-tools-pane" role="tabpanel" id={dashboard+'-pane-packs'} aria-labelledby={dashboard+'-packs'} hidden={section!=='packs'}>{visited.has('packs')&&<PagedSurface name="runtime-packs" label="Packs" scope={project?.id??'global'} fill>
+      <div className="games-tools-pane" role="tabpanel" id={dashboard+'-pane-packs'} aria-labelledby={dashboard+'-packs'} hidden={section!=='packs'}>{visited.has('packs')&&<PagedSurface name="runtime-packs" label="Packs" fill>
       <RuntimeModPacks key={`packs:${installation?.registrationId??runtime}`} registrationId={installation?.registrationId} runtime={runtime}/>      </PagedSurface>}</div>
-      <div className="games-tools-pane" role="tabpanel" id={dashboard+'-pane-preferences'} aria-labelledby={dashboard+'-preferences'} hidden={section!=='preferences'}>{visited.has('preferences')&&<PagedSurface name="runtime-preferences" label="Preferences" scope={project?.id??'global'} fill>
+      <div className="games-tools-pane" role="tabpanel" id={dashboard+'-pane-preferences'} aria-labelledby={dashboard+'-preferences'} hidden={section!=='preferences'}>{visited.has('preferences')&&<PagedSurface name="runtime-preferences" label="Preferences" fill>
       <details
         className="games-tools-advanced"
         open={advanced}

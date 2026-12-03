@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeftRight, ChevronRight, RefreshCw, Search } from 'lucide-react';
 import { call } from '../api';
 import { compareProjects, type ComparedField } from '../compare';
@@ -47,9 +47,6 @@ export default function Compare({
   const [category, setCategory] = useMapState(scope, 'compare.category', 'all');
   const [status, setStatus] = useMapState<string>(scope, 'compare.status', 'auto');
   const [query, setQuery] = useMapState(scope, 'compare.query', '');
-  const [page, setPage] = useMapState(scope, 'compare.page', 0);
-  const [pageSize, setPageSize] = useState(12);
-  const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!maps.some((entry) => entry.id === leftId)) setLeftId(maps[0]?.id ?? '');
     if (!maps.some((entry) => entry.id === rightId))
@@ -100,21 +97,6 @@ export default function Compare({
       ) ?? [],
     [comparison, category, selectedStatus, query],
   );
-  const hasComparison = comparison !== null;
-  useEffect(() => {
-    const element = list.current;
-    if (!element) return;
-    // Fill the available workspace with rows. Only an expanded value needs
-    // scrolling; smaller windows get a shorter page, not clipped controls.
-    const measure = () => setPageSize(Math.max(3, Math.min(100, Math.floor(element.clientHeight / 32))));
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [hasComparison]);
-  const lastPage = Math.max(0, Math.ceil(rows.length / pageSize) - 1);
-  const visiblePage = Math.max(0, Math.min(Math.floor(page), lastPage));
-  const firstRow = visiblePage * pageSize;
   async function refresh() {
     try {
       if (dirty) await onSave();
@@ -138,7 +120,7 @@ export default function Compare({
                 value={leftId}
                 onChange={(e) => {
                   setLeftId(e.target.value);
-                  setPage(0);
+
                 }}
               >
                 {maps.map((entry) => (
@@ -154,7 +136,7 @@ export default function Compare({
               onClick={() => {
                 setLeftId(rightId);
                 setRightId(leftId);
-                setPage(0);
+
               }}
             >
               <ArrowLeftRight size={15} />
@@ -166,7 +148,7 @@ export default function Compare({
                 value={rightId}
                 onChange={(e) => {
                   setRightId(e.target.value);
-                  setPage(0);
+
                 }}
               >
                 {maps.map((entry) => (
@@ -276,7 +258,7 @@ export default function Compare({
                       aria-pressed={selectedStatus === value}
                       onClick={() => {
                         setStatus(value);
-                        setPage(0);
+
                       }}
                     >
                       {value === 'all' ? 'All differences' : value[0].toUpperCase() + value.slice(1)}
@@ -293,7 +275,7 @@ export default function Compare({
                       value={query}
                       onChange={(e) => {
                         setQuery(e.target.value);
-                        setPage(0);
+
                       }}
                     />
                   </div>
@@ -302,7 +284,7 @@ export default function Compare({
                     value={category}
                     onChange={(e) => {
                       setCategory(e.target.value);
-                      setPage(0);
+
                     }}
                   >
                     <option value="all">All categories</option>
@@ -320,8 +302,8 @@ export default function Compare({
                 <span>Before</span>
                 <span>After</span>
               </div>
-              <div className="difference-list" ref={list} aria-label="Comparison results">
-                {rows.slice(firstRow, firstRow + pageSize).map((row) => (
+              <div className="difference-list" aria-label="Comparison results">
+                {rows.map((row) => (
                   <details className={`difference-row diff-${row.status}`} key={row.id}>
                     <summary>
                       <ChevronRight className="difference-expander" size={13} />
@@ -365,19 +347,6 @@ export default function Compare({
                   {comparison.rows.length ? 'No differences match these filters.' : 'No differences were found in the decoded content.'}
                 </Notice>
               )}
-              <nav className="compact-pagination" aria-label="Difference pages">
-                <span aria-live="polite">
-                  {rows.length
-                    ? `${firstRow + 1}–${Math.min(rows.length, firstRow + pageSize)} of ${rows.length}`
-                    : '0 results'}
-                </span>
-                <button disabled={!visiblePage} onClick={() => setPage(visiblePage - 1)}>
-                  Previous
-                </button>
-                <button disabled={visiblePage >= lastPage} onClick={() => setPage(visiblePage + 1)}>
-                  Next
-                </button>
-              </nav>
             </>
           )}
         </>

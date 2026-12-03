@@ -3,7 +3,7 @@
 .application .gs-nav-heading>button{font-size:9px;padding:1px 5px;min-height:17px;border:0;background:transparent;color:var(--accent);}
 .gs-open-work>button{display:flex;align-items:center;gap:4px;max-width:142px;}
 .gs-open-work>button>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.gs-open-work-popup{position:absolute;z-index:210;top:calc(100% + 8px);right:0;width:min(390px,calc(100vw - 20px));box-sizing:border-box;max-height:calc(100dvh - 52px);border:1px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:0 12px 36px #0006;padding:8px;display:flex;flex-direction:column;gap:6px;}
+.gs-open-work-popup{position:absolute;z-index:210;top:calc(100% + 8px);right:0;width:min(390px,calc(100vw - 20px));box-sizing:border-box;max-height:calc(100dvh - 52px);border:1px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:0 12px 36px #0006;padding:8px;display:flex;flex-direction:column;gap:var(--gs-ui-gap);}
 .gs-open-work-popup>header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 3px;}
 .gs-open-work-popup>header>button{border:0;}
 .gs-open-work-search{display:flex;align-items:center;gap:6px;}

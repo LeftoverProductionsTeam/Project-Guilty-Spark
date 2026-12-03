@@ -152,19 +152,12 @@ export default function HowTo({
   const [selected, setSelected] = useMapState('global', 'learning.guide', 'library');
   const [guideQuery, setGuideQuery] = useMapState('global', 'learning.guideSearch', '');
   const [category, setCategory] = useMapState('global', 'learning.guideCategory', 'All');
-  const [storedPage, setPage] = useMapState('global', 'learning.guidePage', 0);
-  const found = searchFeatures(guideQuery, category),
-    page = Math.max(0, Math.min(Math.floor(storedPage) || 0, Math.ceil(found.length / 8) - 1));
+  const found = searchFeatures(guideQuery, category);
   const guide = found.find((item) => item.id === (savedGuideAliases[selected] ?? selected)) ?? found[0];
   const target = guide ? featureWorkflowTarget(guide, project) : null;
   const matches = terms
     .filter(([name, text]) => `${name} ${text}`.toLowerCase().includes(query.trim().toLowerCase()))
     .sort((a, b) => a[0].localeCompare(b[0]));
-  const changePage = (next: number) => {
-    setPage(next);
-    const first = found[next * 8];
-    if (first) setSelected(first.id);
-  };
   return (
     <div className="gs-how-to">
       {section === 'guides' ? (
@@ -177,7 +170,6 @@ export default function HowTo({
               value={guideQuery}
               onChange={(event) => {
                 setGuideQuery(event.target.value);
-                setPage(0);
               }}
             />
             <select
@@ -185,7 +177,6 @@ export default function HowTo({
               value={category}
               onChange={(event) => {
                 setCategory(event.target.value);
-                setPage(0);
               }}
             >
               <option>All</option>
@@ -198,10 +189,10 @@ export default function HowTo({
           <div className="learning-guides">
             <div className="learning-guide-picker">
               <nav aria-label="Task guides">
-                {found.slice(page * 8, page * 8 + 8).map((item) => (
+                {found.map((item) => (
                   <button
                     key={item.id}
-                    aria-current={guide === item ? 'page' : undefined}
+                    aria-current={guide === item ? 'true' : undefined}
                     onClick={() => setSelected(item.id)}
                     title={item.summary}
                   >
@@ -209,19 +200,6 @@ export default function HowTo({
                   </button>
                 ))}
               </nav>
-              {found.length > 8 && (
-                <div className="learning-guide-paging">
-                  <button disabled={page === 0} onClick={() => changePage(page - 1)}>
-                    Previous
-                  </button>
-                  <small>
-                    {page + 1} / {Math.ceil(found.length / 8)}
-                  </small>
-                  <button disabled={(page + 1) * 8 >= found.length} onClick={() => changePage(page + 1)}>
-                    Next
-                  </button>
-                </div>
-              )}
             </div>
             {guide ? (
               <article

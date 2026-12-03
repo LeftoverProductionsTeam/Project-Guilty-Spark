@@ -100,7 +100,6 @@ export default function MapTabs({
         if(event.currentTarget.open){for(const other of document.querySelectorAll<HTMLDetailsElement>('.gs-file-menu[open],.gs-panel-overflow[open],.gs-layout-menu[open],.gs-studio-menu[open]'))other.open=false;requestAnimationFrame(()=>menu.current?.querySelector('input')?.focus());}
       }} onKeyDown={event=>{
         if(event.key==='Escape'&&event.currentTarget.open){event.preventDefault();event.stopPropagation();event.currentTarget.open=false;event.currentTarget.querySelector<HTMLElement>('summary')?.focus();return;}
-        if((event.target as HTMLElement).closest('.gs-surface-pages'))return;
         const buttons=[...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]:not(:disabled)')];
         if(!buttons.length)return;
         const input=event.target instanceof HTMLInputElement;

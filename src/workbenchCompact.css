@@ -1,22 +1,23 @@
 /* Shared workbench density. Keep controls legible and give content the width
    of its workspace; only lists and genuinely overflowing content scroll. */
+:root{--gs-ui-gap:5px;}
 .gs-retained-level-slot:not([hidden]),.gs-retained-level-content{display:flex;flex:1;flex-direction:column;min-width:0;min-height:0;width:100%;height:100%;}
 .gs-retained-level-slot[hidden]{display:none;}
-.application :is(.analysis-page,.library-page,.build-page,.settings-page,.preservation-page,.scenario-page) {padding:12px 14px;max-width:none;}
-.application .page-title {gap:10px;margin-bottom:9px;align-items:center;}
+.application :is(.analysis-page,.library-page,.build-page,.settings-page,.preservation-page,.scenario-page) {padding:var(--gs-ui-gap);max-width:none;}
+.application .page-title {gap:var(--gs-ui-gap);margin-bottom:var(--gs-ui-gap);align-items:center;}
 .application .page-title h1 {font-size:20px;line-height:1.2;margin:0;}
 .application .page-title p {margin:5px 0 0;line-height:1.4;max-width:90ch;}
 .application .page-title .eyebrow {margin-bottom:5px;letter-spacing:1.2px;}
-.application :is(.analysis-card,.analysis-coverage) {padding:10px;margin:8px 0;}
-.application .analysis-card h2 {font-size:15px;margin-bottom:8px;}
+.application :is(.analysis-card,.analysis-coverage) {padding:var(--gs-ui-gap);margin:var(--gs-ui-gap) 0;}
+.application .analysis-card h2 {font-size:15px;margin-bottom:var(--gs-ui-gap);}
 .application :is(.analysis-card,.analysis-coverage) p {line-height:1.45;margin:6px 0;}
-.application :is(.analysis-actions,.analysis-summary) {gap:7px;margin:8px 0;}
+.application :is(.analysis-actions,.analysis-summary) {gap:var(--gs-ui-gap);margin:var(--gs-ui-gap) 0;}
 .application :is(.analysis-card label,.compare-selectors label,.runtime-picker) {gap:4px;margin:7px 0;}
 .application :is(.tabs,.studio-tabs,.gs-settings-tabs,.gs-panel-buttons,.level-editor-tabs,.learning-navigation) > button {padding:5px 9px;min-height:28px;}
 .application .gs-workspace-tools {gap:3px;padding-inline:6px;}
 .application .gs-panel-buttons {gap:1px;}
 .application .gs-panel-buttons > button {font-size:11px;padding:4px 7px;}
-.application .gs-panel-content {padding:8px;}
+.application .gs-panel-content {padding:var(--gs-ui-gap);}
 .application .gs-panel-content :is(h2,h3,h4) {margin:7px 0;font-size:12px;}
 .application .gs-panel-content p {margin:6px 0;line-height:1.4;}
 .application .gs-panel-content .forge-live-panel {max-height:none;overflow:visible;margin:0;padding:0;border:0;border-radius:0;background:transparent;}
@@ -151,8 +152,8 @@
 .application .gs-settings-workspace :is(.settings-page,.interface-studio,.games-tools-page) {padding:8px 10px;}
 .application .gs-settings-workspace .dependency-panel {grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));gap:6px;padding:6px 0;}
 .application .gs-settings-workspace .dependency-item {padding:6px 8px;}
-.application .gs-panel-content :is(fieldset,.card,.inspector-section) {min-width:0;margin-block:4px;}
-.application .gs-panel-content :is(.button-row,.toolbar,.analysis-actions,.inspector-actions) {flex-wrap:wrap;gap:4px;}
+.application .gs-panel-content :is(fieldset,.card,.inspector-section) {min-width:0;margin-block:var(--gs-ui-gap);}
+.application .gs-panel-content :is(.button-row,.toolbar,.analysis-actions,.inspector-actions) {flex-wrap:wrap;gap:var(--gs-ui-gap);}
 .application .gs-panel-content :is(select,input:not([type=checkbox],[type=radio]),textarea) {min-width:0;max-width:100%;}
 .application .interface-studio {display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:10px;align-content:start;}
 .application .interface-studio > .page-title {grid-column:1/-1;}
@@ -350,8 +351,8 @@ html[data-gs-fullscreen=true] #gs-header-workspace-tools .gs-panel-buttons butto
 .compare-page{--difference-columns:14px 60px minmax(140px,1.5fr) minmax(85px,.6fr) minmax(80px,1fr) minmax(80px,1fr);}
 .difference-columns,.application .compare-page .difference-row>summary{display:grid;grid-template-columns:var(--difference-columns);align-items:center;gap:7px;}
 .difference-columns{padding:3px 7px;font-size:10px;color:var(--muted);flex:none;border-bottom:1px solid var(--line);}
-.application .compare-page .difference-list{min-height:0;overflow:auto;flex:1;display:flex;flex-direction:column;gap:0;scrollbar-gutter:stable;}
-.application .compare-page .difference-row{padding:0 7px;margin:0;flex:none;min-width:0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;}
+.application .compare-page .difference-list{min-height:0;overflow:auto;flex:1;display:flex;flex-direction:column;gap:var(--gs-ui-gap);}
+.application .compare-page .difference-row{padding:0 7px;margin:0;flex:none;min-width:0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;content-visibility:auto;contain-intrinsic-size:auto 32px;}
 .application .compare-page .difference-row:nth-child(even){background:color-mix(in srgb,var(--surface) 35%,transparent);}
 .application .compare-page .difference-row>summary{cursor:pointer;height:31px;min-height:31px;list-style:none;}
 .application .compare-page .difference-row>summary::-webkit-details-marker{display:none;}
@@ -383,8 +384,6 @@ html[data-gs-fullscreen=true] #gs-header-workspace-tools .gs-panel-buttons butto
 @media(max-width:1400px){.compare-controls{grid-template-columns:minmax(0,1fr);gap:4px;}}
 @media(max-width:1100px){.compare-toolbar{grid-template-columns:1fr auto;gap:5px;}.compare-toolbar .compare-selectors{grid-column:1/-1;grid-row:2;}}
 @media(max-width:850px){.compare-page{--difference-columns:12px 54px minmax(125px,1.3fr) minmax(70px,.6fr) minmax(65px,1fr) minmax(65px,1fr);}.application .compare-controls .analysis-filters select{max-width:140px;}.application .compare-page .difference-row>summary,.difference-columns{gap:5px;}}
-.compact-pagination{display:flex;justify-content:flex-end;align-items:center;gap:8px;padding:3px 0;font-size:11px;}
-.compact-pagination button{min-height:25px;padding:3px 8px;}
 .director-heading{padding:5px 8px;gap:6px;}
 .director-heading>div:first-child{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
 .director-heading h2{font-size:15px;margin:0;}
@@ -395,9 +394,9 @@ html[data-gs-fullscreen=true] #gs-header-workspace-tools .gs-panel-buttons butto
 .gs-panel-content .engine-machinima-controls{padding:0;margin:0;border:0;}
 .gs-panel-content .director-shots .notice{font-size:10px;}
 .gs-panel-content :is(.inspector,.environment-controls){padding:7px;}
-.gs-panel-content :is(h2,h3,h4){font-size:12px;margin:6px 0;}
+.gs-panel-content :is(h2,h3,h4){font-size:12px;margin:var(--gs-ui-gap) 0;}
 .gs-panel-content :is(input:not([type=checkbox],[type=range],[type=color]),select){min-height:26px;padding:3px 6px;}
-.gs-panel-content .field-label{margin:4px 0;gap:3px;}
+.gs-panel-content .field-label{margin:var(--gs-ui-gap) 0;gap:var(--gs-ui-gap);}
 .gs-panel-content .inspector-section{padding:6px 0;margin:0;}
 .sound-audition{display:flex;flex-direction:column;gap:3px;padding:3px;min-width:0;}
 .sound-audition button{min-height:26px;display:flex;align-items:center;justify-content:center;gap:5px;padding:3px 7px;}
@@ -572,7 +571,6 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
   background: color-mix(in srgb, var(--panel) 90%, #6986af 10%);
 }
 .build-next-step > p { flex: 1 1 22rem; margin: 0; }
-.feature-pagination { display: flex; align-items: center; gap: .6rem; justify-content: end; margin-top: .55rem; }
 .features-overview > summary,.library-creator-tools > summary,.studio-guide > summary,.runtime-advanced-paths > summary {
   cursor: pointer; font-weight: 650; padding: .35rem .45rem;
 }
@@ -598,3 +596,15 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
 @media(max-width:650px){.asset-part-editor{grid-template-columns:1fr;}}
 
 .asset-part-editor[hidden] { display: none; }
+
+/* Match control spacing across workspaces and drawers without reducing text size. */
+.application :is(.gs-panel-content,.gs-workspace-content) :is(.field-grid,.form-row,.toolbar,.button-row,.inspector-actions,.studio-actions) { gap:var(--gs-ui-gap); }
+.application .gs-panel-content :is(h2,h3,h4,p) { margin-block:var(--gs-ui-gap); }
+.application :is(.gs-file-menu,.gs-tools-menu) .gs-page-body>section { display:grid;gap:var(--gs-ui-gap);padding-block:var(--gs-ui-gap); }
+.application .gs-nav-groups :is(.gs-nav-group,.gs-nav-items) { gap:var(--gs-ui-gap); }
+.application .gs-map-switcher-list,.application .gs-map-choice-row { gap:var(--gs-ui-gap); }
+.application .gs-features :is(.feature-journey,.feature-filters,.feature-catalog,.feature-card) { gap:var(--gs-ui-gap); }
+.application .gs-features :is(.feature-journey,.feature-filters,.feature-map-context) { margin-block:var(--gs-ui-gap); }
+.application .gs-features :is(.feature-journey button,.feature-map-context,.feature-card summary) { min-height:28px;padding:var(--gs-ui-gap); }
+.application .gs-features .feature-card { margin:0; }
+.application .gs-features .feature-card .section-heading { margin:0; }

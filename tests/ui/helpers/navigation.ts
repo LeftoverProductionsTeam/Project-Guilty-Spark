@@ -40,28 +40,10 @@ export async function createMultiplayerMap(page:Page,title:string,runtime='mccSt
  await dialog.waitFor({state:'hidden',timeout:180000});
 }
 
-/** Use the same visible page controls as a creator; no forced clicks or DOM edits. */
+/** Reach controls through the same scroll containers as the desktop. */
 export async function revealPagedControl(target:Locator){
- await target.waitFor({state:'attached',timeout:10000});
- await target.page().evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
- if(await target.isVisible())return;
- const surface=target.locator('xpath=ancestor::*[@data-surface][1]');
- if(!await surface.count())throw Error('Hidden control has no paged ancestor: '+target);
- const pages=Number(await surface.getAttribute('data-pages'));
- const input=surface.locator(':scope > .gs-surface-pages input[type=number]');
- if(!await input.isVisible())throw Error('Paged ancestor has no visible page input: '+JSON.stringify({surface:await surface.getAttribute('data-surface'),pages,inputCount:await input.count(),target:await target.evaluate(node=>({label:node.getAttribute('aria-label'),offpage:node.hasAttribute('data-gs-offpage'),inert:(node as HTMLElement).inert,details:[...function*(node:Element|null):Generator<Element>{while(node){if(node instanceof HTMLDetailsElement)yield node;node=node.parentElement;}}(node)].map(node=>({class:node.className,open:(node as HTMLDetailsElement).open}))}))}));
- const search=surface.locator(':scope > .gs-surface-pages > input[type=search]');
- if(await search.isVisible()){
-  const label=await target.evaluate(node=>(node.getAttribute('aria-label')||node.closest('label')?.textContent||node.textContent||node.getAttribute('title')||'').trim().slice(0,160));
-  if(label){await search.fill(label);await surface.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));if(await target.isVisible()){await search.fill('');return;}}
-  await search.fill('');
- }
- for(let page=1;page<=Math.min(pages,4096);page++){
-  await input.fill(String(page));
-  await surface.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
-  if(await target.isVisible())return;
- }
- throw Error('Control remained hidden after actual page navigation: '+JSON.stringify({surface:await surface.getAttribute('data-surface'),pages,page:await surface.getAttribute('data-page')}));
+ await target.waitFor({state:'visible',timeout:10000});
+ await target.scrollIntoViewIfNeeded();
 }
 
 /** Existing full mission workflows explicitly expand the rows they are about to edit. */

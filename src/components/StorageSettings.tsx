@@ -209,8 +209,7 @@ export default function StorageSettings({ project = null, settings = {}, onEditP
     [error, setError] = useState(''),
     [selected, setSelected] = useState<string[]>([]),
     [review, setReview] = useState(false),
-    [approved, setApproved] = useState(false),
-    [page, setPage] = useState(0);
+    [approved, setApproved] = useState(false);
   const refresh = useCallback(async () => {
     if (!native) return;
     setBusy(true);
@@ -227,7 +226,6 @@ export default function StorageSettings({ project = null, settings = {}, onEditP
       setSelected([]);
       setReview(false);
       setApproved(false);
-      setPage(0);
     } catch (e) {
       setError(String(e));
     } finally {
@@ -314,7 +312,6 @@ export default function StorageSettings({ project = null, settings = {}, onEditP
   const retention = project ? automaticBackupLimit(project, settings) : 0;
   const unsavedBackupLimit = backup !== null && backup.automaticRetention !== retention;
   const eligible = report?.cleanup.eligible ?? [];
-  const pages = Math.max(1, Math.ceil(eligible.length / 8));
   const folderRow = (folder: Report['folders'][number]) => (
     <details
       key={folder.id}
@@ -628,7 +625,7 @@ export default function StorageSettings({ project = null, settings = {}, onEditP
             </p>
           ) : (
             <>
-              {eligible.slice(page * 8, page * 8 + 8).map((entry) => (
+              {eligible.map((entry) => (
                 <label className="gs-storage-entry" key={entry.id}>
                   <input
                     type="checkbox"
@@ -650,15 +647,6 @@ export default function StorageSettings({ project = null, settings = {}, onEditP
                 </label>
               ))}
               <div className="gs-storage-actions">
-                <button disabled={!page} onClick={() => setPage(page - 1)}>
-                  Previous
-                </button>
-                <span>
-                  {page + 1} / {pages}
-                </span>
-                <button disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>
-                  Next
-                </button>
                 <button disabled={!selected.length || busy} onClick={() => setReview(true)}>
                   <Trash2 size={14} />
                   Review selected files

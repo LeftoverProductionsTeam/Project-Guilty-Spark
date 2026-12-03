@@ -31,20 +31,16 @@ test('every feature has a searchable compact guide with preserved scope and work
   await expect(page.getByRole('navigation', { name: 'Task guides' }).getByRole('button')).toHaveCount(1);
   await expect(guide).toHaveAttribute('data-workflow', 'native-external-roundtrip');
   await search.fill('');
-  await expect(page.getByRole('navigation', { name: 'Task guides' }).getByRole('button')).toHaveCount(8);
-  const visited: string[] = [];
-  do {
-    visited.push(
-      ...(await page.getByRole('navigation', { name: 'Task guides' }).getByRole('button').allTextContents()),
-    );
-    const next = page.locator('.learning-guide-paging').getByRole('button', { name: 'Next', exact: true });
-    if (!(await next.isEnabled())) break;
-    await next.click();
-  } while (visited.length < 200);
+  const list = page.getByRole('navigation', { name: 'Task guides' });
   const count = await page.evaluate(
     async () => (await import('/src/featureCatalog.ts')).SPARK_FEATURES.length,
   );
-  expect(visited).toHaveLength(count);
-  expect(new Set(visited).size).toBe(count);
+  await expect(list.getByRole('button')).toHaveCount(count);
+  const titles = await list.getByRole('button').allTextContents();
+  expect(new Set(titles).size).toBe(count);
+  const last = list.getByRole('button').last();
+  await last.click();
+  await expect(guide.getByRole('heading', { name: titles.at(-1), exact: true })).toBeVisible();
+  expect(await list.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });

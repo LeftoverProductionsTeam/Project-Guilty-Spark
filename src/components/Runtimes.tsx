@@ -221,13 +221,11 @@ function RuntimeDetails({
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  const [limit, setLimit] = useState(100);
   const installation = report.installation;
   const launch = report.capabilities.find((item) => item.key === 'launchRuntime');
   const canLaunch = installation?.validation === 'pass' && launch?.status === 'supported';
   useEffect(() => {
     setInventory(null);
-    setLimit(100);
   }, [installation?.root, installation?.dataRoot, installation?.executableSha256]);
   async function scan() {
     setBusy(true);
@@ -378,7 +376,7 @@ function RuntimeDetails({
                 </tr>
               </thead>
               <tbody>
-                {inventory.maps.slice(0, limit).map((map) => (
+                {inventory.maps.map((map) => (
                   <tr key={map.relativePath}>
                     <td>
                       {map.relativePath}
@@ -396,9 +394,6 @@ function RuntimeDetails({
               </tbody>
             </table>
           </div>
-          {inventory.maps.length > limit && (
-            <button onClick={() => setLimit((v) => v + 100)}>Show more maps</button>
-          )}
           {!inventory.maps.length && <p>No maps were found in this inventory.</p>}
           <h3>Resources</h3>
           {inventory.resources.map((resource) => (

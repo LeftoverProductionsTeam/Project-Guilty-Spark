@@ -1636,7 +1636,7 @@ export default function App() {
     return [...visitedWorkspaces.current].map(([key,view])=>{
       const map=view.projectId?documents.documents.find(d=>d.id===view.projectId):activeMap;
       return <RetainedLevelView key={key} id={`workspace:${key}`} active={!inLevelEditor&&otherKey===key} graphicsResident={warm.has(key)}>
-        <Suspense fallback={<div className="loading">Opening workspace…</div>}><WorkspaceSession id={view.projectId??'global'} workspace={view.workspace}>{['machinima','assets','tags','settings','interface','compare'].includes(view.workspace)?workspaceContent(view.workspace,map):<PagedSurface name={view.workspace} label={view.workspace+' workspace'} scope={view.projectId??'global'} fill>{workspaceContent(view.workspace,map)}</PagedSurface>}</WorkspaceSession></Suspense>
+        <Suspense fallback={<div className="loading">Opening workspace…</div>}><WorkspaceSession id={view.projectId??'global'} workspace={view.workspace}>{['machinima','assets','tags','settings','interface','compare'].includes(view.workspace)?workspaceContent(view.workspace,map):<PagedSurface name={view.workspace} label={view.workspace+' workspace'} fill>{workspaceContent(view.workspace,map)}</PagedSurface>}</WorkspaceSession></Suspense>
       </RetainedLevelView>;
     });
   }

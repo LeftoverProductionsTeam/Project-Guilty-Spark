@@ -48,7 +48,7 @@ export function closeOtherHeaderMenus(current:HTMLDetailsElement){
 export function headerMenuKeyDown(event:ReactKeyboardEvent<HTMLDetailsElement>){
   if(event.defaultPrevented || event.target instanceof Element&&event.target.closest('input,select,textarea,[role="menu"]')||!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
   event.preventDefault();event.stopPropagation();const menu=event.currentTarget;menu.open=true;
-  const buttons=[...menu.querySelectorAll<HTMLElement>('[role="menuitem"],button:not(:disabled)')].filter(item=>!item.matches(':disabled')&&item.getClientRects().length>0&&!item.closest('[hidden],.gs-surface-pages')&&(!item.closest('[inert]')||!!item.closest('[data-gs-offpage]'))),at=buttons.indexOf(document.activeElement as HTMLElement);
+  const buttons=[...menu.querySelectorAll<HTMLElement>('[role="menuitem"],button:not(:disabled)')].filter(item=>!item.matches(':disabled')&&item.getClientRects().length>0&&!item.closest('[hidden],[inert]')),at=buttons.indexOf(document.activeElement as HTMLElement);
   const next=event.key==='Home'?0:event.key==='End'?buttons.length-1:at<0?(event.key==='ArrowUp'?buttons.length-1:0):(at+(event.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length;
   if(buttons[next])focusCompositeItem(buttons[next]);
 }
@@ -244,7 +244,7 @@ export default function WorkspacePanels({
         <HeaderTools target="gs-header-file-tools"><nav className="gs-workspace-menus" aria-label="File and tools">
           <details className="gs-file-menu" onToggle={event=>{if(event.currentTarget.open)closeOtherHeaderMenus(event.currentTarget);}} onKeyDown={headerMenuKeyDown}>
             <summary aria-label="File menu">File <span aria-hidden="true">▾</span></summary>
-            <div role="menu" aria-label="File commands" onKeyDown={navigateComposite}><PagedSurface name="file-menu" label="File menu" scope={windowLayoutId} maxHeight={400}>
+            <div role="menu" aria-label="File commands" onKeyDown={navigateComposite}><PagedSurface name="file-menu" label="File menu" maxHeight={400}>
               {[fileActions,...Object.values(fileGroups).map(group=>group.actions)].filter(group=>group.length).map((group,index)=><section key={index} role="group" aria-label={index===0?'Project files':'Workspace files'}>
                 {group.some(command=>command.group==='new')&&<details className="gs-file-new" onKeyDown={event=>{
                   const details=event.currentTarget,summary=details.querySelector('summary')!;
@@ -260,7 +260,7 @@ export default function WorkspacePanels({
           </details>
           {!detached&&descriptors.length>0&&<details className="gs-panel-overflow gs-tools-menu" onToggle={event=>{if(event.currentTarget.open){closeOtherHeaderMenus(event.currentTarget);const popup=event.currentTarget.querySelector<HTMLElement>('[role="menu"]');if(popup){popup.style.setProperty('--gs-tools-nudge','0px');requestAnimationFrame(()=>{const rect=popup.getBoundingClientRect();popup.style.setProperty('--gs-tools-nudge',`${Math.max(0,8-rect.left)-Math.max(0,rect.right-innerWidth+8)}px`);});}}}} onKeyDown={headerMenuKeyDown}>
             <summary aria-label="More workspace drawers" title="Workspace tools and panels">Tools <span aria-hidden="true">▾</span>{Object.values(counts).some(count=>count>0)&&<span className="gs-panel-count" aria-label="Tools need review">•</span>}</summary>
-            <div role="menu" aria-label="Workspace drawers" onKeyDown={navigateComposite}><PagedSurface name="tools-menu" label="Tools menu" scope={windowLayoutId} maxHeight={480} reserveBottom={24}>{onNewWindow&&<section className="gs-tools-window-command" role="group" aria-label="Windows"><button role="menuitem" onClick={event=>{event.currentTarget.closest('details')!.open=false;onNewWindow();}}><SquareArrowOutUpRight size={13}/><span>New workspace window</span></button></section>}{toolGroups.map(([group,panels])=><section key={group} role="group" aria-label={group}><strong data-gs-menu-heading>{group}</strong>{panels.map(panel=><button key={panel.id} data-panel-shortcut={panel.id} role="menuitemcheckbox" aria-label={panel.label} aria-checked={!!layout.panels[panel.id]?.open} onClick={event=>{context.reveal(panel.id);event.currentTarget.closest('details')?.removeAttribute('open');}}>{panel.label}{counts[panel.id]>0&&<span className="gs-panel-count" aria-hidden="true">{counts[panel.id]}</span>}</button>)}</section>)}</PagedSurface></div>
+            <div role="menu" aria-label="Workspace drawers" onKeyDown={navigateComposite}><PagedSurface name="tools-menu" label="Tools menu" maxHeight={480} reserveBottom={24}>{onNewWindow&&<section className="gs-tools-window-command" role="group" aria-label="Windows"><button role="menuitem" onClick={event=>{event.currentTarget.closest('details')!.open=false;onNewWindow();}}><SquareArrowOutUpRight size={13}/><span>New workspace window</span></button></section>}{toolGroups.map(([group,panels])=><section key={group} role="group" aria-label={group}><strong data-gs-menu-heading>{group}</strong>{panels.map(panel=><button key={panel.id} data-panel-shortcut={panel.id} role="menuitemcheckbox" aria-label={panel.label} aria-checked={!!layout.panels[panel.id]?.open} onClick={event=>{context.reveal(panel.id);event.currentTarget.closest('details')?.removeAttribute('open');}}>{panel.label}{counts[panel.id]>0&&<span className="gs-panel-count" aria-hidden="true">{counts[panel.id]}</span>}</button>)}</section>)}</PagedSurface></div>
           </details>}
         </nav></HeaderTools>
         <HeaderTools><nav className="gs-workspace-tools" aria-label="Workspace panels">
@@ -280,7 +280,7 @@ export default function WorkspacePanels({
             {actions}
             <details className="gs-layout-menu gs-view-menu" onToggle={event=>{if(event.currentTarget.open){if(!detached)onListLayouts?.();closeOtherHeaderMenus(event.currentTarget);}}} onKeyDown={headerMenuKeyDown}>
               <summary aria-label="View and window options">View <span aria-hidden="true">▾</span></summary>
-              <div><PagedSurface name="view-menu" label="View menu" scope={windowLayoutId} maxHeight={420}>
+              <div><PagedSurface name="view-menu" label="View menu" maxHeight={420}>
                 <section className="gs-view-commands" aria-label="Window view">
                   <button aria-label={fullscreen?'Exit fullscreen editing':'Fullscreen editing'} aria-pressed={fullscreen} onClick={event=>{event.currentTarget.closest('details')!.open=false;void changeFullscreen();}}>{fullscreen?<Shrink size={15}/>:<Expand size={15}/>}<span>{fullscreen?'Exit fullscreen':'Fullscreen'}</span><kbd>F11</kbd></button>
                   {onPopout&&!detached&&<button aria-label="Pop out workspace" title="Open this workspace in a resizable window for another monitor. Map editors move their current draft and Undo history to that window." onClick={event=>{event.currentTarget.closest('details')!.open=false;onPopout();}}><SquareArrowOutUpRight size={15}/><span>Move workspace to a new window</span></button>}
@@ -525,7 +525,7 @@ export function WorkspacePanel({
           <X size={15} />
         </button>}
       </header>
-      <div className="gs-panel-content"><WorkspaceSession id={context.scope} workspace={'drawer-'+id}><PagedSurface name={id} label={label+' drawer'} scope={context.scope} fill>{detachError&&<p role="alert">{detachError}</p>}{children}<div ref={appendHost} className="gs-panel-addons"/></PagedSurface></WorkspaceSession></div>
+      <div className="gs-panel-content"><WorkspaceSession id={context.scope} workspace={'drawer-'+id}><PagedSurface name={id} label={label+' drawer'} fill>{detachError&&<p role="alert">{detachError}</p>}{children}<div ref={appendHost} className="gs-panel-addons"/></PagedSurface></WorkspaceSession></div>
       <div className="gs-panel-resize" role="separator" tabIndex={0} aria-label={`Resize ${label} drawer`}
         aria-orientation={placement.dock==='top'||placement.dock==='bottom'?'horizontal':'vertical'}
         onPointerDown={event=>{if(event.button!==0)return;event.preventDefault();event.currentTarget.setPointerCapture(event.pointerId);resize.current={pointer:event.pointerId,x:event.clientX,y:event.clientY,width:placement.width,height:placement.height};}}
