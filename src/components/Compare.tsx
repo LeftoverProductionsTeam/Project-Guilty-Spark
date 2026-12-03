@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeftRight, ChevronRight, RefreshCw, Search } from 'lucide-react';
 import { call } from '../api';
 import { compareProjects, type ComparedField } from '../compare';
@@ -47,6 +47,10 @@ export default function Compare({
   const [category, setCategory] = useMapState(scope, 'compare.category', 'all');
   const [status, setStatus] = useMapState<string>(scope, 'compare.status', 'auto');
   const [query, setQuery] = useMapState(scope, 'compare.query', '');
+  const results = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (results.current) results.current.scrollTop = 0;
+  }, [leftId, rightId, category, status, query]);
   useEffect(() => {
     if (!maps.some((entry) => entry.id === leftId)) setLeftId(maps[0]?.id ?? '');
     if (!maps.some((entry) => entry.id === rightId))
@@ -120,7 +124,6 @@ export default function Compare({
                 value={leftId}
                 onChange={(e) => {
                   setLeftId(e.target.value);
-
                 }}
               >
                 {maps.map((entry) => (
@@ -136,7 +139,6 @@ export default function Compare({
               onClick={() => {
                 setLeftId(rightId);
                 setRightId(leftId);
-
               }}
             >
               <ArrowLeftRight size={15} />
@@ -148,7 +150,6 @@ export default function Compare({
                 value={rightId}
                 onChange={(e) => {
                   setRightId(e.target.value);
-
                 }}
               >
                 {maps.map((entry) => (
@@ -258,7 +259,6 @@ export default function Compare({
                       aria-pressed={selectedStatus === value}
                       onClick={() => {
                         setStatus(value);
-
                       }}
                     >
                       {value === 'all' ? 'All differences' : value[0].toUpperCase() + value.slice(1)}
@@ -275,7 +275,6 @@ export default function Compare({
                       value={query}
                       onChange={(e) => {
                         setQuery(e.target.value);
-
                       }}
                     />
                   </div>
@@ -284,7 +283,6 @@ export default function Compare({
                     value={category}
                     onChange={(e) => {
                       setCategory(e.target.value);
-
                     }}
                   >
                     <option value="all">All categories</option>
@@ -302,7 +300,7 @@ export default function Compare({
                 <span>Before</span>
                 <span>After</span>
               </div>
-              <div className="difference-list" aria-label="Comparison results">
+              <div className="difference-list" ref={results} aria-label="Comparison results">
                 {rows.map((row) => (
                   <details className={`difference-row diff-${row.status}`} key={row.id}>
                     <summary>

@@ -13,7 +13,7 @@
 .learning-guides {display:grid;grid-template-columns:minmax(190px,240px) minmax(0,1fr);gap:var(--gs-ui-gap);align-items:start;}
 .learning-guide-picker>nav {display:grid;gap:var(--gs-ui-gap);max-height:min(52dvh,540px);overflow:auto;overscroll-behavior:contain;}
 .learning-guide-picker>nav>button {padding:7px 9px;text-align:left;background:transparent;border:1px solid transparent;border-radius:6px;line-height:1.3;font-size:12px;}
-.learning-guide-picker>nav>[aria-current=page] {background:color-mix(in srgb,var(--accent) 10%,var(--panel));border-color:var(--line);}
+.learning-guide-picker>nav>[aria-current=true] {background:color-mix(in srgb,var(--accent) 10%,var(--panel));border-color:var(--line);}
 .learning-guide-search select {width:auto;max-width:210px;}
 .learning-guide-heading {display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
 .learning-guide-heading h2 {flex:1;}

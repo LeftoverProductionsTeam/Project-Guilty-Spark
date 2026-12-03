@@ -68,7 +68,7 @@ export default function Features({
             type="search"
             aria-label="Find a Spark feature"
             value={query}
-            onChange={(e) => {setQuery(e.target.value);}}
+            onChange={(e) => setQuery(e.target.value)}
             placeholder="animations, multiple maps, textures, undo…"
           />
         </label>
@@ -77,7 +77,7 @@ export default function Features({
           <select
             aria-label="Feature category"
             value={category}
-            onChange={(e) => {setCategory(e.target.value);}}
+            onChange={(e) => setCategory(e.target.value)}
           >
             <option>All</option>
             {[...new Set(SPARK_FEATURES.map((f) => f.category))].map((c) => (
