@@ -3318,6 +3318,10 @@ async fn start_forge_live(
         let registration = registrations.into_iter().find(|item| item.id == registration_id)
             .ok_or("Choose a reviewed Forerunner runtime.")?;
         let plan = runtime::prepare_launch(&registration).map_err(error)?;
+        let canonical_data = fs::canonicalize(&state.root).map_err(error)?;
+        if plan.executable.starts_with(canonical_data.join("archives")) || plan.executable.starts_with(canonical_data.join("Inbox")) {
+            return Err("Archived or Inbox executables cannot be launched. Use a separately installed runtime.".into());
+        }
         let review = registration.reviewed_companion.as_ref().ok_or("Review the Forerunner runtime first.")?;
         review.capabilities.require_native_features(&[FORGE_LIVE_FEATURE.into()]).map_err(error)?;
         let root = plan.environment.get("HALO_DATA_ROOT").map(PathBuf::from).unwrap_or(registration.root.clone());
