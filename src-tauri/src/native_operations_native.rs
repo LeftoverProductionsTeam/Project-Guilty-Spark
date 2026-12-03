@@ -553,6 +553,42 @@ fn regional_faction_source(source: &Source) -> Reply<bool> {
     Ok(recipes::megaworld_hub_starts(output, &map).map_err(error)?.is_some())
 }
 
+fn bind_regional_encounters(source: &Source, operation: recipes::Operation) -> Reply<recipes::Operation> {
+    if !operation.is_encounter_append() {
+        return Ok(operation);
+    }
+    let mut encounters = operation.encounter_appends().map_err(error)?;
+    if encounters.iter().any(|entry| entry.regional_bsp.is_some()) {
+        return Err("The regional BSP is determined from the saved source and spawn positions.".into());
+    }
+    if !regional_faction_source(source)? {
+        return Ok(operation);
+    }
+    if matches!(operation, recipes::Operation::AppendEncounters { source_rules: Some(_), .. }) {
+        return Err("Use a script-activated encounter for a regional multiplayer source.".into());
+    }
+    let output = source.build.output.as_ref().ok_or("Validated MegaWorld output is missing")?;
+    let map = maps::inspect_map(output, None).map_err(error)?;
+    if source.build.sha256.as_deref() != Some(map.sha256.as_str()) {
+        return Err("The regional encounter source changed since validation.".into());
+    }
+    for entry in &mut encounters {
+        if entry.start_active {
+            return Err("Turn off initial creation and bind a trigger to this regional encounter.".into());
+        }
+        let points = entry.positions().map_err(error)?;
+        let locations = maps::bsp_point_locations(output, &map, &points, Some(1.)).map_err(error)?;
+        let Some(&slot) = locations.first().and_then(|row| row.bsps.first()) else {
+            return Err("Place the encounter above an existing regional floor.".into());
+        };
+        if slot >= 16 || locations.iter().any(|row| row.bsps != [slot] || !row.ground.iter().any(|hit| hit.bsp == slot)) {
+            return Err("Place every start on supported ground inside the same MegaWorld BSP.".into());
+        }
+        entry.regional_bsp = Some(slot);
+    }
+    Ok(recipes::Operation::AppendEncounters { encounters, source_rules: None })
+}
+
 fn operation_dependencies(state:&AppState,source:&Source,operation:&recipes::Operation,edit:&Path,actor_import:Option<(&core::native_asset_imports::Binding,&Path)>)->Reply<BTreeMap<String,String>> {
     if matches!(operation,recipes::Operation::HudDuplicate{..}) {
         studio_native_source::require_unshared(state,&source.project.id)?;
@@ -584,9 +620,9 @@ fn operation_dependencies(state:&AppState,source:&Source,operation:&recipes::Ope
         return Ok(BTreeMap::from([(tag,before)]));
     }
     if !operation.is_encounter_append()&&!operation.is_transport_append()&&!operation.is_faction_edit(){return Ok(BTreeMap::new());}
-    let regional = matches!(operation,
+    let regional = (operation.is_encounter_append() || matches!(operation,
         recipes::Operation::FactionBody { .. } | recipes::Operation::FactionKits { .. }
-        | recipes::Operation::FactionService { .. } | recipes::Operation::SquadTerminals { .. })
+        | recipes::Operation::FactionService { .. } | recipes::Operation::SquadTerminals { .. }))
         && regional_faction_source(source)?;
     let mut reviewed_arms = BTreeMap::new();
     let roots=if let recipes::Operation::AppendTransport{transport,regional_mcc,..}=operation{
@@ -970,7 +1006,7 @@ pub(super) async fn native_tag_context(
                 }
             }
         }
-        let can_append_encounter=can_append_encounter&&edit_issue.is_none()&&studio_native_source::require_unshared(&state,&source.project.id).is_ok();
+        let can_append_encounter=(can_append_encounter||regional_faction_source)&&edit_issue.is_none()&&studio_native_source::require_unshared(&state,&source.project.id).is_ok();
         let regional_hub_edits = regional_faction_source && edit_issue.is_none()
             && studio_native_source::require_unshared(&state, &source.project.id).is_ok();
         let can_append_squad_terminals = (can_append_encounter && source.build.target == "gbx-custom")
@@ -979,7 +1015,7 @@ pub(super) async fn native_tag_context(
         let (faction_kits,faction_body_issue)=if source.class=="scnr"&&(source.build.target=="gbx-custom" || regional_faction_source) {
             match recipes::native_faction_snapshots(&values){Ok(kits)=>(kits,None),Err(issue)=>(vec![],Some(error(issue)))}
         }else{(vec![],regional_issue)};
-        let (firefight_plan,firefight_plan_issue)=if can_append_encounter {
+        let (firefight_plan,firefight_plan_issue)=if can_append_encounter && !regional_faction_source {
             match recipes::saved_firefight_encounters(&source.project,source.build.sha256.as_deref().unwrap_or(""),&values){Ok(plan)=>(Some(plan),None),Err(issue)=>(None,Some(error(issue)))}
         }else{(None,None)};
         let player_start_limit=recipes::native_player_start_limit(player_start_cache_version(&source.build)?);
@@ -1124,7 +1160,9 @@ pub(super) async fn native_operation_preview(
     tauri::async_runtime::spawn_blocking(move||{
     let _gate=lock(gate())?;let state=app.state::<AppState>();check_document_owner(&state,&project_id,&owner)?;
     if matches!(operation,recipes::Operation::Dependencies){return Err("Use the read-only dependency check for this operation".into());}
-    let source=source(&state,&project_id,tag_id)?;if matches!(operation,recipes::Operation::ControlSettings{..}|recipes::Operation::MachineSettings{..})||operation.is_player_start_edit()||operation.is_faction_edit()||operation.is_transport_append()||operation.is_command_edit()||operation.is_device_edit()||operation.is_camera_edit()||operation.is_trigger_edit(){studio_native_source::require_unshared(&state,&source.project.id)?;}operation.validate(&source.class,&source.tag).map_err(error)?;
+    let source=source(&state,&project_id,tag_id)?;
+    let operation=bind_regional_encounters(&source,operation)?;
+    if matches!(operation,recipes::Operation::ControlSettings{..}|recipes::Operation::MachineSettings{..})||operation.is_player_start_edit()||operation.is_faction_edit()||operation.is_transport_append()||operation.is_command_edit()||operation.is_device_edit()||operation.is_camera_edit()||operation.is_trigger_edit(){studio_native_source::require_unshared(&state,&source.project.id)?;}operation.validate(&source.class,&source.tag).map_err(error)?;
     if operation.is_player_start_edit(){
         if source.project.quick_forge.is_some(){return Err("Use the BSP Workshop for recipe-owned player spawns".into());}
         operation.check_player_start_capacity(player_start_cache_version(&source.build)?).map_err(error)?;

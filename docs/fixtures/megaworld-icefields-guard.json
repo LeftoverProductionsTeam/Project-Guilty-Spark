@@ -1,0 +1,31 @@
+{
+  "parentSha256": "b7c867c3ee0d5500874f84a1c08f6f0442e52e3e73b8d1dde9ae6d9e77228b2d",
+  "scenario": "levels/test/timberland/timberland",
+  "encounter": {
+    "name": "gs_icefields_guard",
+    "actorPath": "characters/marine_armored/marine_armored assault rifle",
+    "position": [
+      1326,
+      572.75,
+      -15.65
+    ],
+    "startActive": false,
+    "count": 2,
+    "spacing": 1,
+    "regionalBsp": 11,
+    "majorUpgrade": "none"
+  },
+  "trigger": {
+    "name": "gs_icefields_guard_entry",
+    "corner": [
+      1322.25,
+      570.75,
+      -16.1
+    ],
+    "dimensions": [
+      3,
+      2.25,
+      3
+    ]
+  }
+}
