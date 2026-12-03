@@ -6,6 +6,7 @@ import {useMapState, writeMapSession} from '../mapSession';
 import Firefight from './Firefight';
 import LogicEvents from './LogicEvents';
 import AtlasExtraction, {ExtractionSupply} from './AtlasExtraction';
+import type { NativeScenarioTool } from './NativeTagOperations';
 
 export default function GameModeAuthoring({
   project, inspection, entries, edit, onSave, readOnly, onBuild, onLevelEditor, onObjectives, onScenario,
@@ -26,7 +27,7 @@ export default function GameModeAuthoring({
   const viewActive=useRef(false);
   useEffect(()=>{viewActive.current=true;return()=>{viewActive.current=false;};},[]);
   const doc=project.quickForge;
-  const [section,setSection]=useMapState<'rules'|'events'|'extraction'>(project.id,'creator.modeSection','rules');
+  const [section,setSection]=useMapState<'rules'|'events'|'extraction'|'regional'>(project.id,'creator.modeSection','rules');
   const [regionId,setRegionId]=useState('');
   const [logicId,setLogicId]=useState('');
   const layout=project.megaworldLayout;
@@ -44,7 +45,11 @@ export default function GameModeAuthoring({
     if(editableEncounters&&onLevelEditor)inViewport('encounters');
     else onScenario();
   }
-  function inViewport(view:'firefight'|'extraction'|'encounters') {
+  function openNativeTool(tool:NativeScenarioTool) {
+    writeMapSession(project.id,'scenario.tool',tool);
+    onScenario();
+  }
+  function inViewport(view:'firefight'|'extraction'|'encounters'|'construction') {
     if(!onLevelEditor)return;
     writeMapSession(project.id,'level.target','source');
     writeMapSession(project.id,'level.creating',false);
@@ -55,6 +60,7 @@ export default function GameModeAuthoring({
     onLevelEditor();
   }
 
+  const activeSection=section==='regional'&&!compiledLoot?'rules':section;
   return <section className="analysis-card" aria-label="Game mode authoring">
     <div className="studio-heading">
       <div><h2>Game modes</h2><p>{project.title}</p></div>
@@ -68,11 +74,12 @@ export default function GameModeAuthoring({
       {Object.entries(forgeModes).map(([value,label])=><option key={value} value={value}>{label}</option>)}
     </select></label>}
     <div className="studio-tabs" role="tablist" aria-label="Game mode tools">
-      <button type="button" role="tab" aria-selected={section==='rules'} onClick={()=>setSection('rules')}>Rules</button>
+      <button type="button" role="tab" aria-selected={activeSection==='rules'} onClick={()=>setSection('rules')}>Rules</button>
       <button type="button" role="tab" aria-selected={section==='events'} onClick={()=>setSection('events')}>Logic / Events</button>
       <button type="button" role="tab" aria-selected={section==='extraction'} onClick={()=>setSection('extraction')}>Extraction</button>
+      {compiledLoot&&<button type="button" role="tab" aria-selected={section==='regional'} onClick={()=>setSection('regional')}>Regional warfare</button>}
     </div>
-    {section==='rules'&&<>
+    {activeSection==='rules'&&<>
       <div className="analysis-actions">
         <button type="button" onClick={onObjectives}>Objectives{objectives? ` · ${objectives}`:''}</button>
         <button type="button" onClick={()=>doc?.gameMode==='firefight'&&onLevelEditor?inViewport('firefight'):openEncounters()}>
@@ -113,6 +120,17 @@ export default function GameModeAuthoring({
           commit={(next,description)=>edit({...project,quickForge:next},description)} onSelect={setLogicId}/>
       </div>:<p>{readOnly?'Use the editing window to edit connections.':'Use the recovered scenario controls to edit native triggers and devices.'}</p>}
     </>}
+    {activeSection==='regional'&&<div className="analysis-actions" aria-label="Regional authoring tools">
+      {onLevelEditor&&<button type="button" onClick={()=>inViewport('construction')}>Terrain &amp; connections</button>}
+      <button type="button" onClick={()=>openNativeTool('areas')}>Territory trigger areas</button>
+      <button type="button" onClick={()=>openNativeTool('factions')}>Faction bases &amp; kits</button>
+      <button type="button" onClick={()=>openNativeTool('encounters')}>AI defenses</button>
+      <button type="button" onClick={()=>openNativeTool('reinforcements')}>Reinforcement starts</button>
+      <button type="button" onClick={()=>openNativeTool('flights')}>Aircraft waypoints</button>
+      {onLevelEditor&&<button type="button" onClick={()=>inViewport('extraction')}>Place regional loot</button>}
+      <button type="button" onClick={()=>setSection('extraction')}>Vehicle pools &amp; supply orders</button>
+      <p className="subtle">Set up the native map here. Scoring, capture ownership and contested areas require a compatible game mode.</p>
+    </div>}
     {section==='extraction'&&<>
       <div className="analysis-actions">
         <button type="button" onClick={onObjectives}>Extraction objectives</button>

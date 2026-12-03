@@ -7075,6 +7075,32 @@ test('Creator Studio Firefight controls preserve keyboard edits through Undo, Re
  await expect(page.getByRole('tab',{name:'Mission director',exact:true})).toHaveAttribute('aria-selected','true');
 });
 
+test('Regional warfare opens the matching native authoring controls', async ({page})=>{
+ await mockDesktop(page);
+ await page.evaluate(()=>{
+  const w=window as any,entry=w.__sparkMock.projects.a;
+  entry.project.source.cacheVersion=609;
+  Object.assign(entry.inspection.header,{version:609,scenarioType:1});
+  entry.project.builds=[{id:'regional-source',status:'validated',target:'gbx-custom',timestamp:new Date().toISOString()}];
+  const invoke=w.__TAURI_INTERNALS__.invoke;
+  w.__TAURI_INTERNALS__.invoke=(command:string,args:any)=>command==='native_tag_context'
+    ?Promise.resolve({projectId:args.projectId,buildId:'regional-source',tag:'levels/test.scenario',class:'scnr',
+      sourceTarget:'gbx-custom',tagsDirectory:'owned/tags',tagSha256:'a'.repeat(64),history:[],scenarioVolumes:[]})
+    :invoke(command,args);
+ });
+ await openFixture(page);await chooseTool(page,'Creator Studio');
+ await page.getByRole('tab',{name:'Game modes',exact:true}).click();
+ await page.getByRole('tab',{name:'Regional warfare',exact:true}).click();
+ await page.getByRole('button',{name:'Territory trigger areas',exact:true}).click();
+ const authoring=page.getByRole('region',{name:'Native source authoring',exact:true});
+ await expect(authoring.locator('.native-trigger-volumes')).toHaveAttribute('open','');
+ await expect(authoring.locator('.native-trigger-volumes > summary')).toBeFocused();
+ await chooseTool(page,'Creator Studio');
+ await page.getByRole('button',{name:'Aircraft waypoints',exact:true}).click();
+ await expect(authoring.locator('.native-command-lists')).toHaveAttribute('open','');
+ await expect(authoring.locator('.native-command-lists > summary')).toBeFocused();
+});
+
 test('unchanged CE cache uses native validation then the existing export controls',async({page})=>{
  await mockDesktop(page);
  await page.evaluate(()=>{

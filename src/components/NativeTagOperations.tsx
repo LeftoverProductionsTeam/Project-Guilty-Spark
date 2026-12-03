@@ -109,6 +109,15 @@ function NativeMachineBehavior({ context, busy, dirty, onPreview, onDraftChange 
 
 /** Lazy, map-bound native operations. Reading a compiled tag does not grant
  * editing access to its native source; the desktop checks that separately. */
+const scenarioTools = {
+  areas: '.native-trigger-volumes',
+  factions: '.native-faction-kits',
+  encounters: '.native-encounter-authoring',
+  reinforcements: '.native-player-starts',
+  flights: '.native-command-lists',
+} as const;
+export type NativeScenarioTool = keyof typeof scenarioTools;
+
 export default function NativeTagOperations({
   project,
   tagId,
@@ -197,9 +206,24 @@ export default function NativeTagOperations({
   const generation = useRef(0),proposalGeneration=useRef(0);
   function invalidateProposal(){proposalGeneration.current++;if(!accepted)setPreview(null);}
   const projectId = project.id;
-  const ceSource=context?.sourceTarget==='gbx-custom'||project.buildTargets?.some(target=>target.id===project.activeBuildTarget&&['haloCustomEdition','chupathingyCe'].includes(target.runtimeId));
   const [nativeTag, setNativeTag] = useState<number | null>(null),
     [choices, setChoices] = useState<{ id: number; class: string; path: string }[]>([]);
+  const scenarioDetails = useRef<HTMLDetailsElement>(null);
+  const [scenarioTool,setScenarioTool]=useMapState<NativeScenarioTool|null>(projectId,'scenario.tool',null);
+  useEffect(()=>{
+    if(workspace&&scenarioTool){setNativeTag(null);setExpanded(true);}
+  },[workspace,scenarioTool]);
+  useEffect(()=>{
+    if(!workspace||!scenarioTool||context?.class!=='scnr'||context.projectId!==projectId||!expanded)return;
+    const selector=Object.hasOwn(scenarioTools,scenarioTool)?scenarioTools[scenarioTool]:undefined;
+    const details=selector?scenarioDetails.current?.querySelector<HTMLDetailsElement>(selector):null;
+    if(details){
+      details.open=true;
+      details.querySelector('summary')?.focus();
+    }
+    setScenarioTool(null);
+  },[workspace,scenarioTool,context,expanded,projectId,setScenarioTool]);
+  const ceSource=context?.sourceTarget==='gbx-custom'||project.buildTargets?.some(target=>target.id===project.activeBuildTarget&&['haloCustomEdition','chupathingyCe'].includes(target.runtimeId));
   const selectedTagId = tagId ?? nativeTag;
   const [commandView]=useMapState<NativeCommandDraft|null>(project.id,NATIVE_COMMAND_VIEW,()=>null);
   const [deviceView]=useMapState<NativeDeviceView|null>(project.id,NATIVE_DEVICE_VIEW,()=>null);
@@ -320,7 +344,7 @@ export default function NativeTagOperations({
     });
   }
   return (
-    <details className={'native-tag-operations'+(workspace?' native-source-workspace':'')+(viewportAi?' native-ai-viewport':'')} open={expanded} onToggle={(e) => setExpanded(e.currentTarget.open)}>
+    <details ref={scenarioDetails} className={'native-tag-operations'+(workspace?' native-source-workspace':'')+(viewportAi?' native-ai-viewport':'')} open={expanded} onToggle={(e) => setExpanded(e.currentTarget.open)}>
       <summary>
         {label??(workspace?'Edit native scenario & assets':'Invader · native checks & reviewed edits')} <Pill>Working source</Pill>
       </summary>
