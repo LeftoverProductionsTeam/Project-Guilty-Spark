@@ -9,7 +9,7 @@ export async function nativeLogicRoundTrip({page,root,kit,tags,invader,cache,cal
  const hash=async p=>crypto.createHash('sha256').update(await fs.readFile(p)).digest('hex');
  const visualSequence = process.env.SPARK_LOGIC_SEQUENCE === '1';
  const boot=await call('bootstrap');await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false,preferredHalo:'mccSteam',hekDirectory:kit,hekTagsDirectory:tags,invaderDirectory:invader,hekFlavor:'h1aEk'}});
- let [source]=resume?[null]:await call('import_paths',{paths:[cache]});
+ let [source]=resume||visualSequence?[null]:await call('import_paths',{paths:[cache]});
  const created=resume?await call('open_project',{id:receipt.projectId}):await call('create_quickforge_project',{title:'C63 native Logic benchmark',template:'customBlank',target:'mccSteam'});receipt.projectId=created.project.id;
  const closeDrawers=async()=>{for(const label of ['Inspector','Build tools','Asset library']){const panel=page.getByRole('region',{name:`${label} panel`,exact:true});if(await panel.isVisible())await panel.getByRole('button',{name:`Close ${label}`,exact:true}).click();}};
  const open=async()=>{await page.reload();await page.locator('.map-card').filter({has:page.locator('h3',{hasText:created.project.title})}).click();await closeDrawers();};
@@ -32,13 +32,62 @@ export async function nativeLogicRoundTrip({page,root,kit,tags,invader,cache,cal
    const projected=new Vector3(...point).project(camera),drop={x:rect.x+(projected.x+1)*rect.width/2,y:rect.y+(1-projected.y)*rect.height/2};
    const from=await button.boundingBox();await page.mouse.move(from.x+from.width/2,from.y+from.height/2);await page.mouse.down();await page.mouse.move(drop.x,drop.y,{steps:12});await page.mouse.up();return{from,drop,pose};
  };
- if(!resume){
+ if(visualSequence){
+   const fixture=JSON.parse(await fs.readFile(new URL('../docs/fixtures/source-only-native-door.json',import.meta.url),'utf8')).quickForge;
+   fixture.name=created.project.title;
+   for(const placement of fixture.placements){
+     delete placement.tagId;delete placement.sourceProjectId;delete placement.sourceSha256;
+   }
+   fixture.logic.devices=[];fixture.logic.rules=[];
+   await call('save_project',{project:{...created.project,quickForge:fixture}});
+   const openTrigger=async()=>{
+     await open();
+     const objects=page.getByRole('button',{name:'Objects & gameplay',exact:true});
+     if(!(await objects.getAttribute('class'))?.includes('selected'))await objects.click();
+     await openDrawer(page,'Build tools');
+     await page.locator('.forge-tree-select').filter({hasText:'Trigger 1'}).click();
+     await openDrawer(page,'Inspector');
+     await page.getByRole('button',{name:'Properties',exact:true}).click();
+   };
+   await openTrigger();
+   await page.getByRole('button',{name:'Add sequence',exact:true}).click();
+   const sequence=page.getByRole('region',{name:'Logic connection New sequence',exact:true});
+   await sequence.getByLabel('Sequence step 1',{exact:true}).selectOption('devicePosition:1');
+   await sequence.getByRole('button',{name:'Add step',exact:true}).click();
+   const seconds=sequence.getByRole('spinbutton',{name:'Logic delay seconds',exact:true});
+   await seconds.fill('4');await seconds.press('Tab');
+   await sequence.getByRole('button',{name:'Add step',exact:true}).click();
+   await sequence.getByLabel('Sequence step 3',{exact:true}).selectOption('devicePosition:0');
+   await sequence.getByRole('button',{name:'Move step 3 up',exact:true}).click();
+   await sequence.getByRole('button',{name:'Move step 2 down',exact:true}).click();
+   await save();
+   const [rule]=(await state()).logic.rules;
+   expect(rule.actions.map(step=>[step.kind,step.value??step.seconds])).toEqual([['devicePosition',1],['delay',4],['devicePosition',0]]);
+   expect(rule.event.triggerId).toBe(fixture.logic.triggers[0].id);
+   receipt.sequence=rule;
+   const sourceDetails=page.locator('.forge-logic-content details').filter({has:page.locator('summary',{hasText:'Native HaloScript'})});
+   await sourceDetails.locator(':scope > summary').click();
+   const hsc=page.getByRole('textbox',{name:'Native logic HaloScript',exact:true});
+   await expect(hsc).toHaveValue(/\(sleep 120\)/);
+   receipt.generatedHsc=await hsc.inputValue();
+   const edit=sourceDetails.getByRole('checkbox',{name:'Edit real HaloScript',exact:true});
+   await edit.check();await hsc.fill(receipt.generatedHsc+'; reviewed by creator\n');
+   await expect(hsc).toHaveValue(/reviewed by creator/);
+   await edit.uncheck();await expect(hsc).toHaveValue(receipt.generatedHsc);
+   receipt.manualSourceAndRegenerate=true;
+   await page.screenshot({path:path.join(root,'logic-inspector.png')});
+   await save();
+   await openTrigger();
+   expect((await state()).logic.rules).toEqual([rule]);
+   await expect(sequence.getByLabel('Sequence step 3',{exact:true})).toHaveValue('devicePosition:0');
+   receipt.saveReopenPreservesLogic=true;
+ }else if(!resume){
  expect(source.inspection.header.version).toBe(13);
  expect(source.inspection.tags.some(t=>t.class==='mach'&&t.path.replaceAll('\\','/').endsWith('door small/door small'))).toBe(true);
  await open();await page.getByRole('button',{name:'BSP Workshop',exact:true}).click();await page.getByRole('button',{name:'Two rooms + corridor + ramp',exact:true}).click();
 
  await page.locator('.bsp-source-list button').filter({hasText:'Corridor'}).click();await field('Scale Y',0.3375);await field('Scale Z',0.35);
- const details=page.locator('.bsp-source-fields details').filter({has:page.locator('summary',{hasText:'Halo material paths & player starts'})});await details.locator('summary').click();
+ const details=page.locator('.bsp-source-fields details').filter({has:page.locator('summary',{hasText:'Halo material paths & player starts'})});await details.locator(':scope > summary').click();
  const shader=page.getByRole('textbox',{name:'Shader path surface',exact:true});await shader.fill('levels/test/tutorial/shaders/example_tutorial_metal_floor');await shader.press('Tab');
  const sky=details.getByRole('textbox').last();await sky.fill('levels/test/bloodgulch/bloodgulch');await sky.press('Tab');
  await page.getByRole('combobox',{name:'Workshop texture source',exact:true}).selectOption(source.project.id);
@@ -123,32 +172,8 @@ export async function nativeLogicRoundTrip({page,root,kit,tags,invader,cache,cal
  const volumeId=d.logic.triggers[0].id;expect(d.logic.triggers[0].position).toEqual([14,0,1.5]);expect(d.logic.triggers[0].dimensions).toEqual([6,3,3]);expect(d.logic.rules[0].once).toBe(false);
  await page.keyboard.press('Control+z');await save();expect((await state()).logic.rules).toHaveLength(0);
  await page.keyboard.press('Control+y');await save();expect((await state()).logic.rules).toHaveLength(1);receipt.oneActionConnectionUndoRedo=true;
- if (visualSequence) {
-   const sequence=page.getByRole('region',{name:'Logic connection Enter → open door',exact:true});
-   await sequence.getByRole('button',{name:'Add step',exact:true}).click();
-   const seconds=sequence.getByRole('spinbutton',{name:'Logic delay seconds',exact:true});
-   await seconds.fill('4');await seconds.press('Tab');
-   await sequence.getByRole('button',{name:'Add step',exact:true}).click();
-   await sequence.getByLabel('Sequence step 3',{exact:true}).selectOption('devicePosition:0');
-   await sequence.getByRole('button',{name:'Move step 3 up',exact:true}).click();
-   await sequence.getByRole('button',{name:'Move step 2 down',exact:true}).click();
-   await save();
-   const [rule]=(await state()).logic.rules;
-   expect(rule.actions.map(step=>[step.kind,step.value??step.seconds])).toEqual([['devicePosition',1],['delay',4],['devicePosition',0]]);
-   receipt.sequence=rule;
- }
- const sourceDetails=page.locator('.forge-logic-content details').filter({has:page.locator('summary',{hasText:'Native HaloScript'})});await sourceDetails.locator('summary').click();
+ const sourceDetails=page.locator('.forge-logic-content details').filter({has:page.locator('summary',{hasText:'Native HaloScript'})});await sourceDetails.locator(':scope > summary').click();
  const hsc=page.getByRole('textbox',{name:'Native logic HaloScript',exact:true});await expect(hsc).toHaveValue(/volume_test_objects/);receipt.generatedHsc=await hsc.inputValue();
- if (visualSequence) {
-   const edit=sourceDetails.getByRole('checkbox',{name:'Edit real HaloScript',exact:true});
-   await edit.check();
-   await hsc.fill(receipt.generatedHsc+'; reviewed by creator\n');
-   await expect(hsc).toHaveValue(/reviewed by creator/);
-   await edit.uncheck();
-   await expect(hsc).toHaveValue(receipt.generatedHsc);
-   receipt.manualSourceAndRegenerate=true;
- }
-
  await page.screenshot({path:path.join(root,'logic-inspector.png')});await save();const saved=d=await state();
  await open();const objects=page.getByRole('button',{name:'Objects & gameplay',exact:true});if(!(await objects.getAttribute('class'))?.includes('selected'))await objects.click();await openDrawer(page,'Build tools');await page.locator('.forge-tree-select').filter({hasText:'Trigger 1'}).click();await openDrawer(page,'Inspector');await page.getByRole('button',{name:'Properties',exact:true}).click();
  expect((await state()).logic).toEqual(saved.logic);receipt.saveReopenPreservesLogic=true;
