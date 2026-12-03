@@ -31,7 +31,7 @@ Next action: Verify normal Covenant Deploy, Spirit boarding and occupied home re
 
 - The stock Sidewinder metal shader uses the authored bumped cube response. Matched native Spark desktop captures verified the angular correction on the same wall and camera. Forerunner reached the same eye and heading at a narrower aspect ratio. Color and highlight differences remain visible.
 
-- Installed Invader Qt saved a private pistol field from 0.1 to 0.375. Independent Invader readback found one changed field. Spark Latest 2e946f79 accepted the saved value through Review and Apply and verified project Undo and Redo. The original tag hash remained 10060ad3. CE source handoff and broader field coverage remain open.
+- Spark Latest 1cb56b06 / 1ab7180c verified the Windows Custom Edition tag workflow on stock Blood Gulch. Invader Qt saved Bounding radius on the private pistol tag selected from its tree. Spark reviewed and applied 0.375, passed Undo/Redo, edited Ready time directly to 0.625, saved and reopened. Invader independently extracted both values from CE609 cache 179fd4c3. Restoring both inputs rebuilt baseline b4eebe29 byte for byte. The working tag monitor used all 2,455 final compiled hashes and reported zero changes. Stock source and tags retained their hashes. The selected tag did not open automatically in this Windows Qt launch. Broader field coverage remains open.
 
 - Open Work and compact Construction are live in Latest after native Windows workflow checks. The prior Extraction loot, Forerunner setup, waterfall and BSP drag acceptance remains under fc5bed25 / ba707a11.
 
