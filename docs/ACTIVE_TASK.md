@@ -15,6 +15,10 @@ Private export 420ecde6 / 379b5a6f in D:/Spark Private Playtests/MegaWorld Passe
 
 Spark Latest 3eadd73e / e65f2979 adds editable native surface material and independent plow collision thickness. Windows desktop verified shape edits, texture replacement, paint, Undo/Redo, Save, full reopen and native Build. Invader verified the sheet-metal shader, bitmap binding and rebuilt collision on MCC13 cd4291f7. Forerunner ce00ddd8 loaded that exact map through Zombies Play Solo. The staged Warthog boarded with the ordinary Action key and drove under throttle in seat 0 from (106.093, -143.531, 1.068) to (98.734, -142.241, 0.810). Evidence: spark-asset-surface-gameplay-accepted.json in the Windows temporary folder. Latest updated; no push.
 
+## Audio Studio verification
+
+The Sound tab now binds imported samples to existing native sound tags. Desktop Save, reopen, map export and audible Forerunner acceptance are in progress.
+
 ## Acceptance
 
 - Compact the existing 19-region world while preserving stock terrain, materials, lighting, placements, teleporters, and region ownership.

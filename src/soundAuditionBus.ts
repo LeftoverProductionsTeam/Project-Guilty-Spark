@@ -1,7 +1,11 @@
 import { call } from './api';
 import type { AudioPreview, SoundInspection } from './types';
+import { loadMapSoundClip } from './soundClipLoader';
+import { createEmitter } from './spatialAudio';
+import { soundPlayback } from './soundPlayback';
 
-export interface AuditionTrack { projectId: string; tagId: number; sourceHash: string; pitchRange?: number; permutation?: number }
+interface NativeTrack { projectId: string; tagId: number; sourceHash: string; pitchRange?: number; permutation?: number }
+export type AuditionTrack = NativeTrack | { projectId: string; customSound: {assetId:string;sha256:string} };
 export interface AuditionState { owner: string | null; phase: 'idle' | 'loading' | 'playing'; name: string; duration: number; error: string }
 const idle: AuditionState = { owner: null, phase: 'idle', name: '', duration: 0, error: '' };
 
@@ -36,9 +40,17 @@ export function createSoundAuditionBus(dependencies: {
       if (!current()) return;
       if (context.state !== 'running') throw Error('Audio device is paused. Focus Spark and click Play again.');
       const choices = await tracks();
-      let chosen: { track: AuditionTrack; pitch: number; permutation: number } | undefined;
+      let buffer: AudioBuffer | undefined;
+      let name = 'Imported clip';
+      let chosen: { track: NativeTrack; pitch: number; permutation: number } | undefined;
       for (const track of choices.slice(0, 8)) {
         if (!current()) return;
+        if ('customSound' in track) {
+          const emitter = createEmitter(0, name, [0, 0, 0]);
+          emitter.customSound = track.customSound;
+          buffer = soundPlayback(await loadMapSoundClip(context, emitter, track.projectId, '', () => !current())).buffer;
+          break;
+        }
         const report = await dependencies.invoke<SoundInspection>('inspect_sound', { projectId: track.projectId, tagId: track.tagId });
         if (!current()) return;
         if (!/^[a-f0-9]{64}$/i.test(track.sourceHash) || report.sourceSha256 !== track.sourceHash) throw Error('Sound source changed. Refresh the asset library.');
@@ -49,17 +61,19 @@ export function createSoundAuditionBus(dependencies: {
         if (explicit || choices.length === 1) throw Error(sample?.reason ?? report.permutations.find(p => p.reason)?.reason ?? report.warnings[0] ?? 'No playable sample. Connect this map’s original sound resources.');
       }
       if (!current()) return;
-      if (!chosen) throw Error('No playable sample in the connected sound resources.');
-      const preview = await dependencies.invoke<AudioPreview>('preview_sound', { projectId: chosen.track.projectId, tagId: chosen.track.tagId, pitchRange: chosen.pitch, permutation: chosen.permutation });
+      if (chosen) {
+        const preview = await dependencies.invoke<AudioPreview>('preview_sound', { projectId: chosen.track.projectId, tagId: chosen.track.tagId, pitchRange: chosen.pitch, permutation: chosen.permutation });
+        if (!current()) return;
+        if (preview.sourceSha256 !== chosen.track.sourceHash || !['audio/ogg', 'audio/wav'].includes(preview.mime) || !preview.bytes.length || preview.bytes.length > 16 * 1024 * 1024) throw Error('Native sound identity or format failed verification.');
+        const bytes = new Uint8Array(preview.bytes);
+        if (await dependencies.digest(bytes) !== preview.sha256) throw Error('Sound checksum differs from the native sample.');
+        if (!current()) return;
+        try { buffer = await context.decodeAudioData(bytes.buffer); }
+        catch { throw Error('This audio device cannot decode the verified sample codec.'); }
+        name = preview.name;
+      }
       if (!current()) return;
-      if (preview.sourceSha256 !== chosen.track.sourceHash || !['audio/ogg', 'audio/wav'].includes(preview.mime) || !preview.bytes.length || preview.bytes.length > 16 * 1024 * 1024) throw Error('Native sound identity or format failed verification.');
-      const bytes = new Uint8Array(preview.bytes);
-      if (await dependencies.digest(bytes) !== preview.sha256) throw Error('Sound checksum differs from the native sample.');
-      if (!current()) return;
-      let buffer: AudioBuffer;
-      try { buffer = await context.decodeAudioData(bytes.buffer); }
-      catch { throw Error('This audio device cannot decode the verified sample codec.'); }
-      if (!current()) return;
+      if (!buffer) throw Error('No playable sample in the connected sound resources.');
       if (!Number.isFinite(buffer.duration) || buffer.duration <= 0) throw Error('Decoded sound has no playable frames.');
       source = context.createBufferSource(); source.buffer = buffer; source.loop = settings.repeat;
       gain = context.createGain(); gain.gain.value = Number.isFinite(settings.volume)?Math.max(0, Math.min(1, settings.volume)):.65;
@@ -67,7 +81,7 @@ export function createSoundAuditionBus(dependencies: {
       source.onended = () => {
         if (current()) { source?.disconnect(); source = undefined; gain?.disconnect(); gain = undefined; publish({ ...state, phase: 'idle' }); }
       };
-      source.start(); publish({ owner, phase: 'playing', name: preview.name, duration: buffer.duration, error: '' });
+      source.start(); publish({ owner, phase: 'playing', name, duration: buffer.duration, error: '' });
     } catch (error) {
       if (current()) { disconnect(); publish({ ...idle, owner, error: String(error) }); }
     }

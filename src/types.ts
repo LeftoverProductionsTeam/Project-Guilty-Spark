@@ -254,6 +254,7 @@ export interface Project {
   /** Spark metadata only: 0 disables automatic backups; absent inherits the saved legacy preference. */
   automaticBackupRetention?: number | null;
   nativeAssetImports?: NativeAssetImport[];
+  soundReplacements?: {tagId: number; assetIds: string[]}[];
   tagDuplicates?: import('./tagDuplicates').TagDuplicate[];
   tagRenames?: import('./tagRenames').TagRename[];
   audioPreview?: import('./spatialAudio').SoundScene | null;

@@ -19,6 +19,7 @@ import {
 } from '../editor';
 import { Empty, Notice, Pill } from './ui';
 import Sound from './Sound';
+import SoundAudition from './SoundAudition';
 import TagLineageInspector from './TagLineageInspector';
 import TagMigrationReviewPanel from './TagMigrationReviewPanel';
 import TagDuplicatePanel from './TagDuplicatePanel';
@@ -49,6 +50,7 @@ export default function Tags({
   focusTagId,
   onFocusHandled,
   onAssignSound,
+  onImportSound,
   onResources,
   onNativeEditor,
   onLevelEditor,
@@ -64,6 +66,7 @@ export default function Tags({
   notify: (m: string) => void;
   focusTagId?: number | null;
   onFocusHandled?: () => void;
+  onImportSound?: () => Promise<void>;
   onAssignSound?: (cue: CueName, ref: LocalCueReference) => void;
   onResources?: () => void;
   onNativeEditor?: () => void;
@@ -327,8 +330,27 @@ export default function Tags({
       </div>
       <div className="tag-context-panel" role="tabpanel" id="tag-panel-Sound" aria-labelledby="tag-context-Sound" hidden={context!=='Sound'}>
         {pick('sound',related.sounds,sound)}
-        {sound&&openedContext('Sound')&&<Sound key={`${sound.id}:${JSON.stringify(project.source?.audioResources??project.source?.resourceSha256)}`} projectId={project.id} tagId={sound.id} sourceHash={project.source?.sha256??''} active={context==='Sound'} onAssign={onAssignSound} onResources={onResources}/>}
-        {!sound&&<p className="subtle">No playable sound tag is indexed for this asset. Follow Dependencies to its sound or looping-sound references.</p>}
+        {sound?.class==='snd!'&&openedContext('Sound')&&<Sound key={`${sound.id}:${JSON.stringify(project.source?.audioResources??project.source?.resourceSha256)}`} projectId={project.id} tagId={sound.id} sourceHash={project.source?.sha256??''} active={context==='Sound'} onAssign={onAssignSound} onResources={onResources}
+          assets={project.assets.filter(asset=>asset.kind==='custom-sound')}
+          replacement={project.soundReplacements?.find(item=>item.tagId===sound.id)?.assetIds}
+          onImport={project.source && !sound.external ? onImportSound : undefined}
+          onReplace={assetIds=>{
+            const remaining=(project.soundReplacements??[]).filter(item=>item.tagId!==sound.id);
+            const replacements=assetIds.length?[...remaining,{tagId:sound.id,assetIds}]:remaining;
+            edit({...project,soundReplacements:replacements},assetIds.length?'Replace sound permutations':'Restore original sound');
+          }}/>}
+        {sound&&openedContext('Sound')&&<>
+          {sound.class==='lsnd'&&<SoundAudition enabled={context==='Sound'} label="Play loop" repeat tracks={async()=>{
+            const loop=sound.fields.find(field=>/^Track [0-9]+ · Loop$/.test(field.label));
+            if(!loop||typeof loop.value!=='number'||!project.source) return [];
+            const tagId=project.tagEdits.find(item=>item.tagId===sound.id&&item.fieldKey===loop.key)?.value??loop.value;
+            return [{projectId:project.id,tagId,sourceHash:project.source.sha256}];
+          }}/>}
+          <TagFields project={project} tag={sound} tags={tags} advanced={advanced}
+            change={(field,value)=>change(sound,field,value)}
+            onNavigate={id=>setRelatedSelection(previous=>({...previous,[contextKey+':sound']:id}))}/>
+        </>}
+        {!sound&&<p className="subtle">This asset has no indexed sound or looping sound.</p>}
       </div>
       <div className="tag-context-panel" role="tabpanel" id="tag-panel-Logic" aria-labelledby="tag-context-Logic" hidden={context!=='Logic'}>
         <h3>Logic / Events</h3>

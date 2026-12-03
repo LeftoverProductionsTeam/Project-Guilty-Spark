@@ -1471,6 +1471,24 @@ export default function App() {
     }
   }
 
+  async function importTagSound(projectId: string) {
+    setBusy(true);
+    try {
+      await save(false, projectId);
+      const result = await call<{project: Project; asset: import('./types').Asset} | null>(
+        'import_custom_sound', {projectId},
+      );
+      if (result) {
+        dispatchDocument({type:'history', id: projectId, action:{type:'assets', project: result.project}});
+        await refresh();
+      }
+    } catch (reason) {
+      notice(String(reason), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function importSound(position?:Vec3,path?:string){
     const target=historyRef.current.current;if(!target)return false;setBusy(true);
     try{await save(false,target.id);const result=await call<{project:Project;asset:import('./types').Asset}|null>('import_custom_sound',{projectId:target.id,...(path?{path}:{})});if(!result)return false;
@@ -1720,6 +1738,7 @@ export default function App() {
         return (
           <Tags key={current.id} project={current} inspection={inspection} entries={data.entries} hasUnsavedChanges={history.dirty} onSave={()=>save(false,current.id)}
             onBuild={()=>setWorkspace('build')}
+            onImportSound={()=>importTagSound(current.id)}
             onLevelEditor={()=>setWorkspace('quickforge')}
             onNativeEditor={()=>window.dispatchEvent(new CustomEvent('guilty-spark-runtime-tool',{detail:{projectId:current.id,actionId:'editTags'}}))}
             onSelectMap={(id) => { void openProject(id, 'tags'); }} edit={edit} notify={notice}

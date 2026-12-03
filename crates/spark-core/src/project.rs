@@ -206,6 +206,8 @@ pub struct Project {
     pub automatic_backup_retention: Option<usize>,
     #[serde(default,skip_serializing_if="Vec::is_empty")]
     pub native_asset_imports:Vec<crate::native_asset_imports::Binding>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sound_replacements: Vec<crate::native_audio::SoundReplacement>,
     #[serde(default,skip_serializing_if="Vec::is_empty")]
     pub tag_duplicates:Vec<crate::tag_duplicates::TagDuplicate>,
     #[serde(default,skip_serializing_if="Vec::is_empty")]
@@ -324,6 +326,7 @@ impl Project {
         Self {
             automatic_backup_retention:Some(DEFAULT_AUTOMATIC_BACKUP_RETENTION),
             native_asset_imports:vec![],
+            sound_replacements: vec![],
             tag_duplicates:vec![],
             tag_renames:vec![],
             audio_preview:None,
@@ -403,6 +406,7 @@ impl Project {
             return invalid("Automatic backup retention must be None (0) or 1–100");
         }
         crate::native_asset_imports::validate(&self.native_asset_imports)?;
+        crate::native_audio::validate_replacements(self)?;
         crate::tag_duplicates::validate(&self.tag_duplicates)?;
         crate::tag_renames::validate(&self.tag_renames)?;
         if !self.tag_renames.is_empty()&&(self.source.is_none()||self.quick_forge.is_some()){
@@ -624,9 +628,13 @@ impl Project {
         let profile=self.conversion_profile.as_deref().filter(|p|*p!="faithful");
         let native_audio=crate::native_audio::fingerprint_inputs(self);
         let attachment=self.shape_draft.as_ref().filter(|draft| draft.vehicle_mount.is_some());
-        if camera.is_none()&&profile.is_none()&&self.animation_assignments.is_empty()&&self.bsp_assembly.is_none()&&self.powerups.is_empty()&&self.tag_duplicates.is_empty()&&self.tag_renames.is_empty()&&self.native_asset_imports.is_empty()&&native_audio.is_empty()&&self.native_lighting.is_none()&&attachment.is_none(){return Ok(base);}
+        if camera.is_none()&&profile.is_none()&&self.animation_assignments.is_empty()&&self.bsp_assembly.is_none()&&self.powerups.is_empty()&&self.tag_duplicates.is_empty()&&self.tag_renames.is_empty()&&self.native_asset_imports.is_empty()&&native_audio.is_empty()&&self.sound_replacements.is_empty()&&self.native_lighting.is_none()&&attachment.is_none(){return Ok(base);}
         let used:Vec<_>=self.animations.iter().filter(|asset|self.animation_assignments.iter().any(|a|a.asset_id==asset.id)).collect();
         let mut hash=Sha256::new();hash.update(b"spark-native-inputs-v1\0");hash.update(base.as_bytes());hash.update(fingerprint_json(serde_json::to_vec(&(camera,profile,&self.animation_assignments,used))?));if let Some(assembly)=&self.bsp_assembly{hash.update(b"bsp-assembly-v1\0");hash.update(fingerprint_json(serde_json::to_vec(assembly)?));}if !self.powerups.is_empty(){hash.update(b"custom-powerups-v1\0");hash.update(fingerprint_json(serde_json::to_vec(&self.powerups)?));}if !self.tag_duplicates.is_empty(){hash.update(b"tag-duplicates-v1\0");hash.update(fingerprint_json(serde_json::to_vec(&self.tag_duplicates)?));}if !self.tag_renames.is_empty(){hash.update(b"tag-renames-v1\0");hash.update(fingerprint_json(serde_json::to_vec(&self.tag_renames)?));}if !self.native_asset_imports.is_empty(){hash.update(b"native-asset-imports-v1\0");hash.update(fingerprint_json(serde_json::to_vec(&self.native_asset_imports)?));}if !native_audio.is_empty(){hash.update(b"native-audio-v1\0");hash.update(fingerprint_json(serde_json::to_vec(&native_audio)?));}if let Some(lighting)=&self.native_lighting{hash.update(b"native-lighting-v1\0");hash.update(fingerprint_json(serde_json::to_vec(lighting)?));}
+        if !self.sound_replacements.is_empty() {
+            hash.update(b"native-sound-replacements-v1\0");
+            hash.update(fingerprint_json(serde_json::to_vec(&self.sound_replacements)?));
+        }
         if let Some(draft)=attachment { hash.update(b"vehicle-attachment-v1\0");hash.update(fingerprint_json(serde_json::to_vec(draft)?)); }
         Ok(crate::hex_bytes(hash.finalize()))
     }

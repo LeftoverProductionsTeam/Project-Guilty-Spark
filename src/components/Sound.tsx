@@ -1,17 +1,25 @@
 import { useEffect, useRef, useState } from 'react';
 import { Volume2 } from 'lucide-react';
 import { call } from '../api';
-import type { SoundInspection } from '../types';
+import type { Asset, SoundInspection } from '../types';
 import type { CueName, LocalCueReference } from '../interfacePreferences';
 import { Notice } from './ui';
 import SoundAudition from './SoundAudition';
 import '../soundInspector.css';
 
-export default function Sound({ projectId, tagId, sourceHash = '', onAssign,onResources, active = true }: { projectId: string; tagId: number; sourceHash?: string; onAssign?: (cue: CueName, ref: LocalCueReference) => void;onResources?:()=>void;active?:boolean }) {
+export default function Sound({ projectId, tagId, sourceHash = '', onAssign, onResources, active = true,
+  assets = [], replacement, onImport, onReplace,
+}: {
+  projectId: string; tagId: number; sourceHash?: string;
+  onAssign?: (cue: CueName, ref: LocalCueReference) => void; onResources?: () => void; active?: boolean;
+  assets?: Asset[]; replacement?: string[]; onImport?: () => Promise<void>; onReplace?: (assetIds: string[]) => void;
+}) {
   const [inspection, setInspection] = useState<SoundInspection | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [selected,setSelected]=useState(''),[repeat,setRepeat]=useState(false),[volume,setVolume]=useState(.65);
+  const [choice, setChoice] = useState('');
+  const [importing, setImporting] = useState(false);
   const request = useRef(0);
   useEffect(() => {
     const token = ++request.current;
@@ -63,6 +71,39 @@ export default function Sound({ projectId, tagId, sourceHash = '', onAssign,onRe
               })}>{label}</button>
             ))}
           </div>}
+      {onImport&&onReplace&&<section aria-label="Native sound replacement">
+        <h3>Custom permutations</h3>
+        <div className="sound-preview-strip">
+          <select aria-label="Imported audio clip" value={choice} onChange={event=>setChoice(event.target.value)}>
+            <option value="">Choose a clip</option>
+            {assets.filter(asset=>!replacement?.includes(asset.id)).map(asset=><option key={asset.id} value={asset.id}>{asset.name}</option>)}
+          </select>
+          <button type="button" disabled={!choice || (replacement?.length??0)>=8} onClick={()=>{
+            onReplace([...(replacement??[]),choice]);
+            setChoice('');
+          }}>{replacement?.length?'Add permutation':'Replace sound'}</button>
+          <button type="button" disabled={importing} onClick={async()=>{
+            setImporting(true);
+            try { await onImport(); } finally { setImporting(false); }
+          }}>Import WAV or OGG…</button>
+        </div>
+        {choice&&assets.some(asset=>asset.id===choice)&&<SoundAudition label="Preview imported clip" volume={volume} repeat={repeat}
+          enabled={active} tracks={async()=>[{projectId,customSound:{assetId:choice,sha256:assets.find(asset=>asset.id===choice)!.sha256}}]}/>}
+        {!!replacement?.length&&<ol aria-label="Replacement permutations">
+          {replacement.map(id=>{
+            const asset=assets.find(asset=>asset.id===id);
+            return <li key={id} className="sound-preview-strip">
+              <span>{asset?.name??'Missing clip'}</span>
+              {asset&&<SoundAudition label={'Preview '+asset.name} volume={volume} repeat={repeat} enabled={active}
+                tracks={async()=>[{projectId,customSound:{assetId:id,sha256:asset.sha256}}]}/>}
+              <button type="button" aria-label={'Remove '+(asset?.name??'clip')}
+                onClick={()=>onReplace(replacement.filter(value=>value!==id))}>Remove</button>
+            </li>;
+          })}
+          <li><button type="button" onClick={()=>onReplace([])}>Restore original sound</button></li>
+        </ol>}
+        <small>Custom clips replace the original permutations in the next native map export. Every object using this sound tag receives the change.</small>
+      </section>}
       <details className="sound-preview-details">
         <summary>Sample details &amp; options</summary>
         {sample&&<small>{sample.format} · {sample.channels} channel(s) · {sample.sampleRate} Hz · {sample.byteLength.toLocaleString()} bytes · {sample.embedded?'Embedded sample':'Verified shared resource'}</small>}

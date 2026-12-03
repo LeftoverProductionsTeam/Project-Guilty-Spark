@@ -83,6 +83,7 @@ export function editRevisionKey(p: Project) {
     p.activeBuildTarget,
     p.buildTargets?.find((t) => t.id === p.activeBuildTarget) ?? null,
     p.nativeAssetImports ?? [],
+    p.soundReplacements ?? [],
     p.audioPreview?.emitters.filter(e=>e.nativePlacement).map(e=>[e.id,e.sourceProjectId,e.sourceSha256,e.loopingSource?.tagId,e.position]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))) ?? [],
   ]);
 }

@@ -4,7 +4,7 @@ import type { MapInspection, Project, Tag } from './types';
 
 export const TAG_CONTEXTS = ['Properties', 'Materials', 'Animation', 'Collision', 'Sound', 'Logic', 'Dependencies', 'Native Output'] as const;
 export type TagContext = typeof TAG_CONTEXTS[number];
-export const defaultTagContext = (tag: Tag): TagContext => tag.class === 'snd!' ? 'Sound' : tag.class === 'bitm' ? 'Materials' : 'Properties';
+export const defaultTagContext = (tag: Tag): TagContext => ['snd!', 'lsnd'].includes(tag.class) ? 'Sound' : tag.class === 'bitm' ? 'Materials' : 'Properties';
 export const isTagContext = (value: unknown): value is TagContext => TAG_CONTEXTS.includes(value as TagContext);
 const collisionObjects = new Set(['weap','eqip','scen','vehi','bipd','garb','mach','ctrl','lifi','ssce','itmc']);
 
@@ -28,7 +28,7 @@ export function inspectTagContexts(project: Project, inspection: MapInspection, 
       materials: related.filter(value => !!value.shaderPreview),
       bitmaps: related.filter(value => value.class === 'bitm'),
       animations: related.filter(value => value.class === 'antr'),
-      sounds: related.filter(value => value.class === 'snd!'),
+      sounds: related.filter(value => ['snd!', 'lsnd'].includes(value.class)),
       collision: collisionObjects.has(tag.class) && !tag.external,
       warning: report.truncations.length ? `The indexed dependency view is bounded: ${report.truncations.join(', ')}.` : '',
       error: '',

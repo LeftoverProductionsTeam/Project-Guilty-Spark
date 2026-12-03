@@ -208,6 +208,7 @@ pub fn analyze(project: &Project, map: &MapInspection) -> Result<Analysis> {
     for (present, category) in [
         (!project.tag_duplicates.is_empty(), "tag duplication"),
         (!project.tag_renames.is_empty(), "native tag renaming"),
+        (!project.sound_replacements.is_empty(), "custom sound replacement"),
         (project.bsp_assembly.is_some(), "BSP assembly"),
         (project.require_compilable_bsp().is_err(), "BSP surface draft"),
         (

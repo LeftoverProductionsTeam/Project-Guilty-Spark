@@ -391,6 +391,7 @@ fn embedded_extraction_loot_build(project: &Project, inspection: &MapInspection)
         && !inspection.tags.iter().any(|tag| tag.external)
         && project.tag_renames.is_empty() && project.tag_duplicates.is_empty() && project.powerups.is_empty()
         && project.conversion_profile.is_none() && project.native_lighting.is_none()
+        && project.sound_replacements.is_empty()
         && project.scene.iter().filter_map(|object| object.source_model.as_ref())
             .all(|model| matches!(model.class.as_str(), "weap" | "eqip"))
 }
@@ -455,6 +456,9 @@ pub fn compatibility(
         }
         for name in ["invader-dependency","invader-refactor"]{if tool_path(tools,name).is_none(){blockers.push(format!("{name} is required to namespace imported BSP materials"));}}
         warnings.push("BSP assembly rebuilds a derived world and regenerates lightmaps. Review imported geometry, per-cluster atmosphere/audio and campaign-only content, then perform a player walkthrough.".into());
+    }
+    if !project.sound_replacements.is_empty() && tool_path(tools, "invader-sound").is_none() {
+        blockers.push("Install Invader Sound to compile imported audio.".into());
     }
     if project.native_lighting.is_some() && !native {
         blockers.push("Stock lighting requires the installed H1A Map Builder and matching native tags".into());
@@ -891,7 +895,7 @@ pub fn validate_existing_cache(
     }
     if !project.tag_duplicates.is_empty() || !project.tag_renames.is_empty() || !project.tag_edits.is_empty() || project.scene != inspection.objects
         || project.quick_forge.is_some() || project.firefight.is_some() || !project.assets.is_empty()
-        || !project.native_asset_imports.is_empty() || project.native_lighting.is_some()
+        || !project.native_asset_imports.is_empty() || project.native_lighting.is_some() || !project.sound_replacements.is_empty()
         || !crate::native_audio::fingerprint_inputs(project).is_empty()
         || project.bsp_assembly.is_some() || !project.animation_assignments.is_empty() || !project.powerups.is_empty()
         || project.studio.as_ref().and_then(|s|s.engine_machinima.as_ref()).is_some_and(|take|take.enabled)
@@ -1060,7 +1064,7 @@ pub const NATIVE_PROJECT_NUMBER_FIELDS: [(&str, &str); 4] = [
 struct CeNumberEdit<'a> {
     tag: &'a maps::Tag,
     key: &'a str,
-    native_key: &'static str,
+    native_key: String,
     original: f32,
     value: f32,
 }
@@ -1072,7 +1076,25 @@ fn ce_number_edits<'a>(project: &'a Project, inspection: &'a MapInspection) -> R
         let field = tag.fields.iter().find(|field| field.key == edit.field_key && field.kind == "f32")
             .ok_or_else(|| SparkError::Invalid(format!("{} has no supported CE scalar {}", tag.path, edit.field_key)))?;
         let native_key = NATIVE_PROJECT_NUMBER_FIELDS.iter().find(|(key, _)| *key == edit.field_key)
-            .map(|(_, native)| *native).ok_or_else(|| SparkError::Invalid(format!(
+            .map(|(_, native)| (*native).to_owned())
+            .or_else(|| match (tag.class.as_str(), edit.field_key.as_str()) {
+                ("snd!", "sound-min-distance") => Some("minimum_distance".into()),
+                ("snd!", "sound-max-distance") => Some("maximum_distance".into()),
+                ("snd!", "sound-outer-gain") => Some("outer_cone_gain".into()),
+                ("snd!", "sound-random-gain") => Some("random_gain_modifier".into()),
+                ("lsnd", key) => {
+                    let (index, name) = key.strip_prefix("loop-")?.split_once('-')?;
+                    let index = index.parse::<usize>().ok()?;
+                    let name = match name {
+                        "gain" => "gain",
+                        "fade-in" => "fade_in_duration",
+                        "fade-out" => "fade_out_duration",
+                        _ => return None,
+                    };
+                    Some(format!("tracks[{index}].{name}"))
+                }
+                _ => None,
+            }).ok_or_else(|| SparkError::Invalid(format!(
                 "{} cannot be applied to editable CE source. Edit that field in the native working tag.", field.label)))?;
         let original = field.value.as_f64().filter(|value| value.is_finite())
             .ok_or_else(|| SparkError::Invalid(format!("{} has no finite source value", field.label)))?;
@@ -1101,6 +1123,7 @@ fn ce_source_preflight(project:&Project,inspection:&MapInspection,tools:&Toolcha
     for relative in [format!("{}.scenario",inspection.scenario_path),"globals/globals.globals".into()] {
         let file=root.join(safe_relative(&relative)?);crate::reject_links(&file)?;if !file.is_file(){return invalid(format!("Matching native CE source is missing: {relative}"));}
     }
+    if !project.sound_replacements.is_empty() && tool_path(tools, "invader-sound").is_none(){return invalid("Install Invader Sound to compile imported audio.");}
     for name in ["invader-build","invader-info","invader-edit","invader-recover","invader-dependency"] {if tool_path(tools,name).is_none(){return invalid(format!("{name} is required for CE source build and independent source/readback"));}}
     Ok(())
 }
@@ -1132,7 +1155,7 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
         let tag_root = tags.to_string_lossy().into_owned();
         for edit in &edits {
             let relative = format!("{}.{}", edit.tag.path.replace('\\', "/"), crate::tag_exchange::extension(&edit.tag.class)?);
-            let mut read_args = vec!["-t".into(), tag_root.clone(), "-G".into(), edit.native_key.into(), relative.clone()];
+            let mut read_args = vec!["-t".into(), tag_root.clone(), "-G".into(), edit.native_key.clone(), relative.clone()];
             let tool = &executables["invader-edit"].0;
             let read = runner.run(tool, &read_args, &dir, "stage-ce-edits", 21)?;
             let baseline = read.trim().parse::<f32>().map_err(|_| SparkError::Invalid(format!("Cannot read {} in {relative}", edit.key)))?;
@@ -1164,6 +1187,7 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
         }
         crate::bsp_compile::prepare_stock_surface_edit(project, inspection, tools, &runner, &dir, &tags)?;
         crate::bsp_compile::prepare_stock_relight(project, inspection, tools, &runner, &dir, &tags)?;
+        crate::native_audio::prepare_replacements(project, inspection, tools, &runner, &dir, &tags)?;
         let output_dir=dir.join("output");fs::create_dir(&output_dir)?;let output_dir=fs::canonicalize(output_dir)?;recheck()?;
         runner.run(&executables["invader-build"].0,&["-g".into(),"gbx-custom".into(),"-t".into(),tags.to_string_lossy().into(),"-m".into(),output_dir.to_string_lossy().into(),"--resource-usage".into(),"none".into(),inspection.scenario_path.clone()],&dir,"compile-ce",55)?;
         let stem=inspection.scenario_path.rsplit(['\\','/']).next().ok_or_else(||SparkError::Invalid("Missing native CE scenario name".into()))?;
@@ -1179,6 +1203,7 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
         }
         crate::bsp_compile::verify_stock_surface_edit(project, inspection, &output, &compiled)?;
         crate::native_lighting::verify_cache(project,&output,&compiled)?;
+        crate::native_audio::verify_replacements(project, inspection, &compiled, &output, &dir)?;
         for script in &inspection.scripts {if !compiled.scripts.iter().any(|s|s.name==script.name&&s.script_type==script.script_type&&s.return_type==script.return_type){return invalid("CE source rebuild lost an original script signature; reconcile the source instead of dropping it");}}
         for check in ["crc32_mismatched","is_protected","stub_count"] {
             let value=runner.run(&executables["invader-info"].0,&["-T".into(),check.into(),output.to_string_lossy().into()],&dir,"verify",90)?;
@@ -1404,6 +1429,7 @@ fn run_build_with_retention(
             let edit = tool_path(tools,"invader-edit").ok_or_else(|| SparkError::Invalid("Invader Edit is required to add Extraction loot".into()))?;
             crate::native_asset_imports::append_scenario(project, inspection, &tag_dir, &edit, &dir, &runner)?;
         }
+        crate::native_audio::prepare_replacements(project, inspection, tools, &runner, &dir, &tag_dir)?;
         if native.is_some(){crate::conversion::compile_native(project,inspection,tools,&runner,&dir,&tag_dir,&output_dir)?;}else{runner.run(
             build.as_ref().ok_or_else(||SparkError::Invalid("Invader builder missing".into()))?,
             &[
@@ -1441,6 +1467,7 @@ fn run_build_with_retention(
             }
             crate::megaworld::verify_authored_pickups(project, &output, &validated)?;
         }
+        crate::native_audio::verify_replacements(project, inspection, &validated, &output, &dir)?;
         let sound_classes=crate::audio_rules::verify(&output,&validated)?;
         project::atomic_write(&dir.join("native-sound-classes.json"),&serde_json::to_vec_pretty(&sound_classes)?,false)?;
         crate::native_asset_imports::verify_compiled(project,&validated)?;

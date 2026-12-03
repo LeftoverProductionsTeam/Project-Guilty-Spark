@@ -5,8 +5,118 @@ use crate::{
     project::{self, Project},
     safe_relative, Result, SparkError,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{collections::HashSet, fs, path::Path};
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SoundReplacement {
+    pub tag_id: u32,
+    pub asset_ids: Vec<String>,
+}
+
+pub(crate) fn validate_replacements(project: &Project) -> Result<()> {
+    if project.sound_replacements.is_empty() {
+        return Ok(());
+    }
+    if project.source.is_none() || project.quick_forge.is_some() || project.sound_replacements.len() > 32 {
+        return invalid("Use up to 32 custom sound replacements on a source map.");
+    }
+    let mut tags = HashSet::new();
+    for replacement in &project.sound_replacements {
+        let assets: HashSet<_> = replacement.asset_ids.iter().collect();
+        if !tags.insert(replacement.tag_id) || assets.is_empty() || assets.len() > 8
+            || assets.len() != replacement.asset_ids.len()
+            || assets.iter().any(|id| !project.assets.iter().any(|asset| &asset.id == *id && asset.kind == "custom-sound"))
+        {
+            return invalid("Each sound replacement needs one to eight different imported clips.");
+        }
+    }
+    Ok(())
+}
+
+fn replacement_tag(inspection: &maps::MapInspection, id: u32) -> Result<&maps::Tag> {
+    inspection.tags.iter().find(|tag| tag.id == id && tag.class == "snd!")
+        .ok_or_else(|| SparkError::Invalid("The sound being replaced is missing from the source map.".into()))
+}
+
+pub(crate) fn prepare_replacements(
+    project: &Project, inspection: &maps::MapInspection, tools: &crate::build::Toolchain,
+    runner: &Runner, workspace: &Path, tags: &Path,
+) -> Result<()> {
+    if project.sound_replacements.is_empty() {
+        return Ok(());
+    }
+    validate_replacements(project)?;
+    let encoder = crate::build::tool_path(tools, "invader-sound")
+        .ok_or_else(|| SparkError::Invalid("Sound replacement requires Invader Sound.".into()))?;
+    crate::reject_links(&encoder)?;
+    let encoder_hash = maps::hash_file(&encoder)?;
+    let data = workspace.join("sound-import");
+    fs::create_dir(&data)?;
+    for (index, replacement) in project.sound_replacements.iter().enumerate() {
+        let tag = replacement_tag(inspection, replacement.tag_id)?;
+        let path = tag.path.replace('\\', "/");
+        let target = tags.join(safe_relative(&format!("{path}.sound"))?);
+        crate::reject_links(&target)?;
+        if !target.is_file() {
+            return invalid(format!("Matching native sound is missing: {path}"));
+        }
+        // Separate data roots keep a sound named foo from consuming clips for foo/bar.
+        let samples = data.join(index.to_string());
+        let folder = samples.join(safe_relative(&path)?);
+        fs::create_dir_all(&folder)?;
+        for (index, id) in replacement.asset_ids.iter().enumerate() {
+            let asset = project.assets.iter().find(|asset| &asset.id == id)
+                .ok_or_else(|| SparkError::Invalid("Imported sound clip is missing.".into()))?;
+            let bytes = crate::custom_sounds::read(&asset.path)?;
+            if crate::hex_bytes(<sha2::Sha256 as sha2::Digest>::digest(&bytes)) != asset.sha256 {
+                return invalid(format!("Imported sound changed: {}", asset.name));
+            }
+            let extension = asset.path.extension().and_then(|ext| ext.to_str()).unwrap_or("").to_ascii_lowercase();
+            crate::custom_sounds::inspect(&bytes, &extension)?;
+            fs::write(folder.join(format!("spark_{:02}.{extension}", index + 1)), bytes)?;
+        }
+        runner.run(&encoder, &[
+            "-d".into(), samples.to_string_lossy().into_owned(),
+            "-t".into(), tags.to_string_lossy().into_owned(),
+            "-F".into(), "ogg_vorbis".into(), "-s".into(), path,
+        ], workspace, "encode-sound", 48)?;
+    }
+    if maps::hash_file(&encoder)? != encoder_hash {
+        return invalid("Invader Sound changed during encoding.");
+    }
+    Ok(())
+}
+
+pub(crate) fn verify_replacements(
+    project: &Project, source: &maps::MapInspection, compiled: &maps::MapInspection,
+    output: &Path, workspace: &Path,
+) -> Result<()> {
+    if project.sound_replacements.is_empty() {
+        return Ok(());
+    }
+    let mut ids = Vec::new();
+    for replacement in &project.sound_replacements {
+        let tag = replacement_tag(source, replacement.tag_id)?;
+        let path = project.tag_renames.iter().find(|rename| rename.source_tag_id == tag.id)
+            .map_or(tag.path.as_str(), |rename| rename.path.as_str()).replace('\\', "/");
+        let target = compiled.tags.iter().find(|tag| tag.class == "snd!" && tag.path.replace('\\', "/").eq_ignore_ascii_case(&path))
+            .ok_or_else(|| SparkError::Invalid(format!("Compiled map lost the replacement sound: {path}")))?;
+        ids.push(target.id);
+    }
+    let reports = crate::audio::inspect_sound_batch(output, &compiled.sha256, &ids, None)?;
+    for (replacement, report) in project.sound_replacements.iter().zip(&reports) {
+        let starts: Vec<_> = report.permutations.iter().filter(|sample| sample.chain_start).collect();
+        if starts.len() != replacement.asset_ids.len() || report.permutations.iter().any(|sample| !sample.available)
+            || (1..=starts.len()).any(|index| !starts.iter().any(|sample| sample.name == format!("spark_{index:02}")))
+        {
+            return invalid(format!("Compiled audio differs from the imported permutations: {}", report.tag_path));
+        }
+    }
+    project::atomic_write(&workspace.join("native-sound-replacements.json"), &serde_json::to_vec_pretty(&reports)?, false)?;
+    Ok(())
+}
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
