@@ -1349,11 +1349,13 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   useEffect(()=>{
     if(!activity.active||!modeViewport)return;
     if(modeViewport==='firefight'||modeViewport==='encounters'){
+      setBspMode(false);
+      setCameraMode('orbit');
       setTab(modeViewport);
       revealPanel('forge-inspector');
     }
     setModeViewport(null);
-  },[activity.active,modeViewport,revealPanel,setModeViewport,setTab]);
+  },[activity.active,modeViewport,revealPanel,setModeViewport,setBspMode,setCameraMode,setTab]);
   useWorkspaceFileActions('geometry:'+project.id,[{id:'export-jms',label:'Export native JMS sources…',hint:'Validated source export; the native compiler still creates the playable cache.',disabled:exporting||!!props.activeJob||!preflight.ready||scenarioRiskErrors||netgameBlocked,run:()=>void exportSources()}]);
   async function exportSources() {
     if (!preflight.ready) {

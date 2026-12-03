@@ -1,4 +1,4 @@
-import {useMemo, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import type {LibraryEntry, MapInspection, Project} from '../types';
 import {forgeModes, forgeNodes, type ForgeMode} from '../forge';
 import {isLogicTarget} from '../nativeLogic';
@@ -13,7 +13,7 @@ export default function GameModeAuthoring({
   project: Project;
   inspection: MapInspection | null;
   entries: LibraryEntry[];
-  edit: (project:Project, description:string)=>void;
+  edit: (project:Project, description:string)=>boolean|void;
   onSave?:()=>Promise<void>;
   readOnly:boolean;
   onBuild:()=>void;
@@ -21,6 +21,10 @@ export default function GameModeAuthoring({
   onObjectives:()=>void;
   onScenario:()=>void;
 }) {
+  const latestProject=useRef(project);
+  latestProject.current=project;
+  const viewActive=useRef(false);
+  useEffect(()=>{viewActive.current=true;return()=>{viewActive.current=false;};},[]);
   const doc=project.quickForge;
   const [section,setSection]=useMapState<'rules'|'events'|'extraction'>(project.id,'creator.modeSection','rules');
   const [regionId,setRegionId]=useState('');
@@ -117,7 +121,11 @@ export default function GameModeAuthoring({
       </div>
       {compatibleSupply&&<ExtractionSupply key={project.id+inspection.sha256} projectId={project.id} inspection={inspection}
         stores={project.extractionSupply??[]} readOnly={readOnly}
-        onChange={stores=>{if(readOnly)return false;edit({...project,extractionSupply:stores},'Configure Extraction supply store');return true;}}/>}
+        onChange={stores=>{
+          const current=latestProject.current;
+          if(readOnly||!viewActive.current||current.id!==project.id||current.source?.sha256!==inspection.sha256||current.extractionSupply!==project.extractionSupply) return false;
+          return edit({...current,extractionSupply:stores},'Configure Extraction supply store')!==false;
+        }}/>}
       {layout&&region&&<>
         <label>Region <select aria-label="Game mode region" value={region.regionId}
           onChange={event=>setRegionId(event.target.value)}>

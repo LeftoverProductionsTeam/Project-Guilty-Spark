@@ -73,7 +73,7 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
   entries: LibraryEntry[];
   onSave?: () => Promise<void>;
   readOnly: boolean;
-  edit: (next: Project, description: string) => void;
+  edit: (next: Project, description: string) => boolean|void;
   notify: (message: string, tone?: string) => void;
   onOpenRuntimes: () => void;
   onBuild: () => void;
