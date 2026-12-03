@@ -9,7 +9,7 @@ Next action: Forerunner to verify occupied Spirit evacuation and gear settlement
 
 ## Compact desktop layout
 
-Continuous scrolling replaces the shared pager and local Guide, Feature, Atlas, Compare and Storage pages. Shared control spacing is 5 px. TypeScript passed; focused browser and Windows desktop checks are in progress. Next: verify menus, drawers and catalog reachability at small and standard window sizes before any Latest change.
+Spark master 16ec63b6 / Windows executable cf2ae9e9 replaced layout pagination with continuous scrolling and a shared 5 px gap. Packaged startup and live desktop checks passed at requested 800 x 600 and 1500 x 950 for workspace and View menus, Construction, Guides and Features. Fifteen focused UI checks passed, including Atlas, comparison, keyboard reachability and scroll restoration. Source committed locally. Latest is still b098a957 / 17e52b0f.
 
 ## MegaWorld regional repair
 

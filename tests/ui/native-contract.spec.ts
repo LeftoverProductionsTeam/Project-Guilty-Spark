@@ -2946,7 +2946,7 @@ test('comparison renders semantic values and warns about undecoded payloads', as
     page.getByText('Unchanged tag names are not proof of identical asset data.', { exact: false }),
   ).toBeVisible();
   await page.getByRole('button', {name:'Close Comparison info', exact:true}).click();
-  await page.getByRole('combobox', { name: 'Difference status' }).selectOption('unknown');
+  await page.getByRole('group', { name: 'Difference status', exact: true }).getByRole('button', { name: /^Unknown/ }).click();
   await expect(page.locator('.difference-row')).toHaveCount(1);
   await expect(page.locator('.difference-row')).toContainText('BSP mesh');
 });
