@@ -9,8 +9,10 @@ This is an unfinished authoring checkpoint. The mode receipts and native readbac
 
 ## Walk-up pad candidate
 
-The latest private handoff is a5103888 with receipt 379f9229 in the existing D:/Spark Private Playtests/MegaWorld Passenger Validation 9cdb6c77/verification folder. Use the exact pair in Forerunner’s normal Extraction workflow. The native readback is beside the cache and in docs/fixtures.
+The first walk-up handoff is a5103888 with receipt 379f9229 in the existing D:/Spark Private Playtests/MegaWorld Passenger Validation 9cdb6c77/verification folder. Use the exact pair in Forerunner’s normal Extraction workflow. The native readback is beside the cache and in docs/fixtures.
 
 The Pelican home pad is now on the lower Timberland trail at (-23, 35, -15.02), south of its unchanged field pickup. The Spirit home pad is on the east Ice Fields apron at (1324, 578, -15.47), with an east-to-west final approach above the old scenery contact. The vehicles, pilot spawn, hold point, home volumes and existing command lists move together. Both original terrain and scenery are byte-identical in the cache. The field call controls, supply paths, aircraft home masks, and HaloScript stay in place.
 
 The flat fixture files record the native scenario, matching mode receipt, readback and exact 87-word cache delta. Re-export the same cache with the authoring source in scripts/megaworld-passenger-export-walk-up-pads.mjs by passing the pinned 9cdb6c77 map, a new map path and a new receipt path. Invader seals the checksum and the script verifies both expected hashes. Forerunner normal on-foot approach, boarding, Spirit return touchdown and banking are the remaining acceptance checks.
+
+The follow-up 4306bd91 / 2a85f08e is retained in the existing 9cdb6c77/authoring folder. It lowers the Covenant shared terminal and Deploy binding onto the reachable lower floor and extends only the bottom of the existing hub volume. The exact two-faction aircraft routes are the same as a5103888. Reproduce this follow-up with the same export command and add --lower-hub.
