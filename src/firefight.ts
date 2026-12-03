@@ -1,4 +1,8 @@
 import type { Vec3 } from './types';
+export function isSoloSurvivalMode(mode: string | undefined): boolean {
+  return mode === 'firefight' || mode === 'zombie';
+}
+
 export interface EnemyType {
   id: string;
   name: string;

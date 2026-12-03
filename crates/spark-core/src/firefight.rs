@@ -1211,7 +1211,7 @@ pub fn preview(config: &FirefightConfig, completed_waves: u16) -> Result<Simulat
 // Invader 696830ff80af227e84e7237c2ef26eb2301ed110 scenario.json.
 pub const NATIVE_ROUND_BINDING: &str = "; Spark native Firefight configuration: ";
 pub fn has_native_round_source(doc: &crate::quickforge::QuickForgeDocument) -> bool {
-    doc.game_mode == "firefight" && doc.logic.as_ref().is_some_and(|logic|
+    matches!(doc.game_mode.as_str(), "firefight" | "zombie") && doc.logic.as_ref().is_some_and(|logic|
         logic.handwritten_sources.iter().any(|source| source.filename == "gs_firefight.hsc" && source.content.starts_with(NATIVE_ROUND_BINDING)))
 }
 #[derive(Clone, Debug)]
@@ -1484,6 +1484,13 @@ pub fn native_round_plan(project: &crate::project::Project) -> Result<Option<Nat
     let bound: FirefightConfig = serde_json::from_str(binding).map_err(|_|SparkError::Invalid("Invalid native Firefight configuration binding; prepare the round again without discarding handwritten source".into()))?;
     if &bound != config { return invalid("Firefight rules changed after preparing the native controller. Prepare native solo round again before building; the previous-good map remains unchanged"); }
     validate_native_round_rules(config)?;
+    for rule in doc.logic.iter().flat_map(|logic| &logic.rules).filter(|rule| rule.enabled) {
+        if let crate::native_logic::Event::WaveCleared { wave } = rule.event {
+            if usize::from(wave) > config.waves.len() {
+                return invalid(format!("Logic sequence '{}' refers to wave {wave}, but this round has only {} waves", rule.name, config.waves.len()));
+            }
+        }
+    }
     let count:usize = config.waves.iter().map(|wave|wave.groups.len()).sum();
     if count > 128 { return invalid("Native Firefight exceeds the standard scenario's 128 encounter limit"); }
     let scenario = crate::quickforge::scenario_path(doc)?;

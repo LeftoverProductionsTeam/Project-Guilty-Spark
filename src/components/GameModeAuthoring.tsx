@@ -4,6 +4,7 @@ import {forgeModes, forgeNodes, type ForgeMode} from '../forge';
 import {isLogicTarget} from '../nativeLogic';
 import {useMapState, writeMapSession} from '../mapSession';
 import Firefight from './Firefight';
+import { isSoloSurvivalMode } from '../firefight';
 import LogicEvents from './LogicEvents';
 import AtlasExtraction, {ExtractionSupply} from './AtlasExtraction';
 import type { NativeScenarioTool } from './NativeTagOperations';
@@ -39,6 +40,7 @@ export default function GameModeAuthoring({
   const compiledLoot=recovery&&!doc&&!!inspection&&inspection.sha256===project.source?.sha256&&inspection.header.scenarioType===1&&[609,13].includes(inspection.header.version);
   const editableEncounters=!!doc||project.builds.some(build=>build.status==='validated'&&['mcc-cea','gbx-custom'].includes(build.target));
   const compatibleSupply=compiledLoot&&inspection.header.version===13;
+  const survival=isSoloSurvivalMode(doc?.gameMode);
   const waves=project.firefight?.waves.length??0;
   const objectives=project.studio?.missions.length??0;
   function openEncounters() {
@@ -82,26 +84,26 @@ export default function GameModeAuthoring({
     {activeSection==='rules'&&<>
       <div className="analysis-actions">
         <button type="button" onClick={onObjectives}>Objectives{objectives? ` · ${objectives}`:''}</button>
-        <button type="button" onClick={()=>doc?.gameMode==='firefight'&&onLevelEditor?inViewport('firefight'):openEncounters()}>
-          {doc?.gameMode==='firefight'?'Place AI spawn zones':'Open AI encounters'}
+        <button type="button" onClick={()=>survival&&onLevelEditor?inViewport('firefight'):openEncounters()}>
+          {survival?'Place AI spawn zones':'Open AI encounters'}
         </button>
       </div>
-      {(doc?.gameMode==='firefight'||project.firefight)&&<div>
+      {(survival||project.firefight)&&<div>
         {waves>0&&<dl className="studio-fields">
           <div><dt>Native victory</dt><dd>Clear every wave and survive</dd></div>
           <div><dt>Native defeat</dt><dd>Lose the player or let a wave time out</dd></div>
           <div><dt>Reward</dt><dd>Team score for each cleared wave</dd></div>
         </dl>}
         {readOnly?<p>Use the editing window to change rules.</p>:<Firefight key={project.id} project={project}
-          entries={entries} edit={edit} onSave={onSave} compact onSelectZone={fresh&&doc.gameMode==='firefight'&&onLevelEditor?id=>{
+          entries={entries} edit={edit} onSave={onSave} compact onSelectZone={fresh&&survival&&onLevelEditor?id=>{
             writeMapSession(project.id,'forge.zone',id);
             writeMapSession(project.id,'forge.selection',[]);
             inViewport('firefight');
           }:undefined}/>}
       </div>}
-      {!project.firefight&&doc?.gameMode!=='firefight'&&<p>
-        {fresh?'Choose Firefight to design waves, spawn zones, starting gear and score. Campaign objectives use the mission director.':
-          'Open an editable Firefight level to author a standalone round. Use the mission director for objectives or Extraction for regional pools.'}
+      {!project.firefight&&!survival&&<p>
+        {fresh?'Choose Firefight or Zombie Apocalypse to design waves, spawn zones, starting gear and score. Campaign objectives use the mission director.':
+          'Open an editable Firefight or Zombie Apocalypse level to author a standalone round. Use the mission director for objectives or Extraction for regional pools.'}
       </p>}
     </>}
     {section==='events'&&<>

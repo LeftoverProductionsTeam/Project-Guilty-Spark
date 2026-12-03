@@ -15,9 +15,11 @@ export interface LogicTrigger {
 export type LogicEvent =
   | { kind: 'enter' | 'exit'; triggerId: string }
   | { kind: 'timer'; seconds: number }
+  | { kind: 'waveCleared'; wave: number }
   | { kind: 'vehicleOccupied' | 'vehicleEmpty'; targetId: string };
 export type LogicAction =
   | { kind: 'devicePosition' | 'devicePower'; targetId: string; value: number }
+  | { kind: 'releaseSupplies'; targetId: string }
   | { kind: 'aiVehicleLoad'; targetId: string; encounterName: string; seat: string }
   | { kind: 'delay'; seconds: number }
   | { kind: 'aiPlace' | 'waitForEncounterClear'; encounterName: string }
@@ -56,7 +58,7 @@ export function addLogicSequence(doc: QuickForgeDocument, event: LogicEvent, act
   logic.rules.push({
     id: crypto.randomUUID(), name: 'New sequence', enabled: true, once: true, event, actions: [action],
   });
-  if ('targetId' in action && action.kind !== 'aiVehicleLoad') bindLogicDevice(logic, action.targetId);
+  if (action.kind === 'devicePosition' || action.kind === 'devicePower') bindLogicDevice(logic, action.targetId);
   return { ...doc, logic };
 }
 

@@ -1,3 +1,4 @@
+import { isSoloSurvivalMode } from './firefight';
 import {useEffect, useRef} from 'react';
 import { call, native } from './api';
 import type { ForgeAsset } from './forge';
@@ -65,9 +66,9 @@ export async function prepareFirefightImports(
 ): Promise<NativeAssetImport[]> {
   const config = project.firefight;
   const doc = project.quickForge;
-  if (!native || !doc || doc.native || doc.gameMode !== 'firefight' ||
+  if (!native || !doc || doc.native || !isSoloSurvivalMode(doc.gameMode) ||
       !['mccSteam','haloCustomEdition','chupathingyCe'].includes(doc.runtimeId))
-    throw Error('Source actor imports currently need an editable native solo Firefight level. Recovered-scenario authoring remains separate.');
+    throw Error('Source actor imports need an editable Firefight or Zombie Survival level.');
   if (!config?.sourceSha256 || !sourceProjectId)
     throw Error('Choose and apply the actor source before including native assets.');
   const current = () => {

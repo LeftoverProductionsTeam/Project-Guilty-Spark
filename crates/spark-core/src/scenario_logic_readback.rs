@@ -899,6 +899,16 @@ fn parse_names(r:&Reader,space:&Space,sc:usize)->Result<Vec<ScenarioLogicName>>{
     let(at,count)=space.block(r,sc+0x204,36,512)?;let mut names=vec![];
     for index in 0..count{let p=at+index*36;names.push(ScenarioLogicName{name:r.string(p,32)?,object_type:r.u16(p+32)? as i16,object_index:r.u16(p+34)? as i16});}Ok(names)
 }
+pub(crate) fn scenario_pickup_flags(path:&Path,map:&MapInspection)->Result<std::collections::BTreeMap<(&'static str,u16),u16>> {
+    with_scenario(path,map,|reader,space,scenario|{
+        let mut flags=std::collections::BTreeMap::new();
+        for &(_,_,class,_,_,offset,_,stride,_) in NAMED_OBJECT_BLOCKS.iter().filter(|block| matches!(block.2,"weap"|"eqip")) {
+            let (rows,count)=space.block(reader,scenario+offset,stride,4096)?;
+            for index in 0..count { flags.insert((class,index as u16),reader.u16(rows+index*stride+4)?); }
+        }
+        Ok(flags)
+    })
+}
 /// Named native weapons share the same bounded placement/name decoders.
 pub fn scenario_weapon_readback(path:&Path,map:&MapInspection)->Result<(Vec<ScenarioLogicName>,Vec<ScenarioLogicWeapon>)>{
     with_scenario(path,map,|r,space,sc|{

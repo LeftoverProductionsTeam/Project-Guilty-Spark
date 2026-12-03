@@ -75,6 +75,7 @@ pub enum Event {
     Enter { trigger_id: String },
     Exit { trigger_id: String },
     Timer { seconds: f32 },
+    WaveCleared { wave: u8 },
     VehicleOccupied { target_id: String },
     VehicleEmpty { target_id: String },
 }
@@ -89,6 +90,7 @@ pub enum Action {
     DevicePosition { target_id: String, value: f32 },
     DevicePower { target_id: String, value: f32 },
     AiVehicleLoad { target_id: String, encounter_name: String, seat: String },
+    ReleaseSupplies { target_id: String },
     Delay { seconds: f32 },
     AiPlace { encounter_name: String },
     WaitForEncounterClear { encounter_name: String },
@@ -142,6 +144,13 @@ fn authored_name(value: &Option<String>) -> bool {
 pub(crate) fn trigger_name(trigger: &Trigger) -> String {
     trigger.native_name.clone().unwrap_or_else(|| native_name("tv", &trigger.id))
 }
+fn supply_ids(logic: &Document) -> impl Iterator<Item = &str> {
+    logic.rules.iter().filter(|rule| rule.enabled).flat_map(|rule| &rule.actions).filter_map(|action| match action {
+        Action::ReleaseSupplies { target_id } => Some(target_id.as_str()),
+        _ => None,
+    })
+}
+
 fn device_name(logic: &Document, id: &str) -> String {
     logic.devices.iter().find(|d| d.placement_id == id).and_then(|d| d.native_name.clone())
         .unwrap_or_else(|| native_name("obj", id))
@@ -228,7 +237,7 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<()> {
         !matches!(p.native_name.as_deref(),Some("extraction_pelican"|"extraction_spirit"))||logic.manual_source.is_some())) {
         return invalid("Transport signals need a uniquely named Pelican or Spirit in generated editable solo source; handwritten modules are preserved");
     }
-    if logic.devices.len()+doc.placements.iter().filter(|p|p.native_name.is_some()).count()>512 {
+    if logic.devices.len()+doc.placements.iter().filter(|p|p.native_name.is_some()).count()+supply_ids(logic).count()>512 {
         return invalid("Native scenario object name limit512 reached; no bindings were dropped");
     }
     if logic.schema_version != 1
@@ -311,6 +320,7 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<()> {
     }
     let campaign_sequence = doc.native.is_none() && doc.game_mode == "campaign";
     let mut crew_owners=BTreeSet::new();
+    let mut supply_owners=BTreeSet::new();
     for rule in &logic.rules {
         if !text(&rule.id, 72)
             || !ids.insert(&rule.id)
@@ -325,6 +335,10 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<()> {
             Event::VehicleOccupied { target_id } | Event::VehicleEmpty { target_id }
                 if !campaign_sequence || !doc.placements.iter().any(|p| p.id == *target_id && p.tag_class == "vehi" && p.native_name.is_some()) =>
                     return invalid("Vehicle occupancy events require a named vehicle in editable Campaign source"),
+            Event::WaveCleared { wave } if doc.native.is_some()
+                || !matches!(doc.game_mode.as_str(), "firefight" | "zombie")
+                || !rule.once || !(1..=32).contains(wave) =>
+                return invalid("A wave-clear connection needs editable Firefight or Zombie Survival source, a wave from 1 to 32, and Once enabled"),
             Event::Timer{seconds:s} if !seconds(*s)||(!rule.once&&*s<1./30.)=>return invalid("A repeating timer must yield for at least one native tick; maximum delay is one hour"),
             _=>(),
         }
@@ -360,6 +374,15 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<()> {
                 Action::WakeScript { script_name } if !crate::creative::script_ident(script_name)
                     || script_name.to_ascii_lowercase().starts_with("gs_") =>
                     return invalid("Start script requires a valid, non-reserved dormant script name"),
+                Action::ReleaseSupplies {target_id} if rule.enabled => {
+                    if !matches!(rule.event,Event::WaveCleared{..}) || !doc.placements.iter().any(|p|
+                        p.id==*target_id && matches!(p.tag_class.as_str(),"weap"|"eqip")) {
+                        return invalid("Release supplies needs an existing placed weapon or equipment and a survival wave-clear event");
+                    }
+                    if logic.manual_source.is_some() || !supply_owners.insert(target_id) {
+                        return invalid("Use generated logic and one release action per supply placement");
+                    }
+                }
                 Action::Delay { seconds: s } if !seconds(*s) => {
                     return invalid("Logic delays must be finite within one hour")
                 }
@@ -491,6 +514,9 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
                 format!("  (sleep_until (not {}) 1)", volume(logic, trigger_id)),
             ]),
             Event::Timer { seconds } => lines.extend(sleep_lines(*seconds)),
+            Event::WaveCleared { wave } => lines.push(format!(
+                "  (sleep_until (and (= gs_ff_round 1) (= gs_ff_wave {wave}) (= gs_ff_state 3)) 1)"
+            )),
             Event::VehicleOccupied { target_id } =>
                 lines.push(format!("  (sleep_until {} 1)", vehicle_occupied(doc, target_id))),
             Event::VehicleEmpty { target_id } => {
@@ -532,6 +558,7 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
                     format!("  (sleep_until (= (ai_living_count {encounter_name}) 0) 1)"),
                 Action::Objective { .. } => format!("  (hud_set_objective_text {})", objective_name(rule, step)),
                 Action::WakeScript { script_name } => format!("  (wake {script_name})"),
+                Action::ReleaseSupplies { target_id } => format!("  (object_create {})", native_name("supply",target_id)),
                 Action::Delay { .. } | Action::AiVehicleLoad { .. } => unreachable!("handled above"),
             });
         }
@@ -588,7 +615,7 @@ fn trigger_geometry(trigger:&Trigger)->Result<TriggerGeometry>{
 pub fn verify_marker_readback(doc:&QuickForgeDocument,read:&crate::maps::ScenarioLogicReadback)->Result<()> {
     validate(doc)?;
     let Some(logic)=effective_logic(doc) else{return Ok(());};
-    if read.names.len()!=logic.devices.len()+doc.placements.iter().filter(|p|p.native_name.is_some()).count()||read.volumes.len()!=logic.triggers.len(){return invalid("Compiled Logic marker inventory differs from authored source");}
+    if read.names.len()!=logic.devices.len()+doc.placements.iter().filter(|p|p.native_name.is_some()).count()+supply_ids(&logic).count()||read.volumes.len()!=logic.triggers.len(){return invalid("Compiled Logic marker inventory differs from authored source");}
     let signals = transport_signal_groups(doc);
     let controls = position_group_controls(&logic);
     let groups = signals.iter().map(|name| (name.clone(), 0.))
@@ -852,6 +879,19 @@ pub fn scenario_commands(doc: &QuickForgeDocument, scenario: &str) -> Result<Vec
         let mut args=vec!["-n".into(),"-I".into(),"object_names".into(),"1".into(),"end".into()];
         set(&mut args,format!("object_names[{index}].name"),placement.native_name.clone().unwrap());
         set(&mut args,format!("vehicles[{vehicle_index}].name"),index.to_string());args.push(tag.clone());
+        let mut names=command(args);names.phase="logic-names".into();commands.push(names);
+    }
+    let supply_start=logic.devices.len()+doc.placements.iter().filter(|p|p.native_name.is_some()).count();
+    for (offset,id) in supply_ids(logic).enumerate() {
+        let index=supply_start+offset;
+        let pickup=doc.placements.iter().find(|p|p.id==id).unwrap();
+        let array=if pickup.tag_class=="weap" {"weapons"} else {"equipment"};
+        let row=doc.placements.iter().filter(|p|p.tag_class==pickup.tag_class).position(|p|p.id==id).unwrap();
+        let mut args=vec!["-n".into(),"-I".into(),"object_names".into(),"1".into(),"end".into()];
+        set(&mut args,format!("object_names[{index}].name"),native_name("supply",id));
+        set(&mut args,format!("{array}[{row}].name"),index.to_string());
+        set(&mut args,format!("{array}[{row}].not_placed.automatically"),"1");
+        args.push(tag.clone());
         let mut names=command(args);names.phase="logic-names".into();commands.push(names);
     }
     for (i, trigger) in logic.triggers.iter().enumerate() {
@@ -1222,10 +1262,26 @@ pub fn verify_compiled(doc: &QuickForgeDocument, map: &crate::maps::MapInspectio
     let Some(source) = generate(doc)? else {
         return Ok(None);
     };
-    let read=if effective_logic(doc).is_some_and(|logic|!logic.devices.is_empty()||!logic.triggers.is_empty()||doc.placements.iter().any(|p|p.native_name.is_some()||p.transport_signals.is_some())) {
+    let read=if effective_logic(doc).is_some_and(|logic|!logic.devices.is_empty()||!logic.triggers.is_empty()||doc.placements.iter().any(|p|p.native_name.is_some()||p.transport_signals.is_some())||supply_ids(&logic).next().is_some()) {
         let read=crate::maps::scenario_logic_readback(output,map)?;
         verify_marker_readback(doc,&read)?;Some(read)
     }else{None};
+    if let Some(logic)=doc.logic.as_ref().filter(|logic| supply_ids(logic).next().is_some()) {
+        let placements=crate::maps::scenario_named_object_readback(output,map)?;
+        let flags=crate::maps::scenario_pickup_flags(output,map)?;
+        for id in supply_ids(logic) {
+            let pickup=doc.placements.iter().find(|p|p.id==id).unwrap();
+            let name=native_name("supply",id);
+            let compiled=placements.iter().find(|object|object.name==name&&object.class==pickup.tag_class)
+                .ok_or_else(||crate::SparkError::Invalid(format!("Compiled supply placement '{}' is missing",pickup.name)))?;
+            let expected_tag=pickup.tag_path.replace('\\',"/");
+            let dormant=flags.get(&(compiled.class.as_str(),compiled.index)).is_some_and(|value|value&1!=0);
+            if !dormant || !compiled.tag_path.replace('\\',"/").eq_ignore_ascii_case(&expected_tag)
+                || !crate::native_operations::positions_close(pickup.position,compiled.position) {
+                return invalid(format!("Compiled supply placement '{}' differs in tag, position or automatic spawn flag",pickup.name));
+            }
+        }
+    }
     for name in std::iter::once("gs_logic_init")
         .chain(source.regions.iter().map(|r| r.native_name.as_str()))
     {

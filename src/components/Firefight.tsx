@@ -2,7 +2,7 @@ import {useWorkspaceFileActions} from './WorkspacePanels';
 import { useEffect, useRef, useState } from 'react';
 import NativePlayerProfileEditor from './NativePlayerProfileEditor';
 import { Plus, ShieldCheck, Trash2, Play, Flag, Download } from 'lucide-react';
-import { defaultNativePlayerProfile, nativeFirefightHudSource, reconcileFirefightSource, type NativePlayerProfile } from '../firefight';
+import { isSoloSurvivalMode, defaultNativePlayerProfile, nativeFirefightHudSource, reconcileFirefightSource, type NativePlayerProfile } from '../firefight';
 import { beginProjectMutation } from '../projectMutation';
 import { attachAssetImport, prepareFirefightImports } from '../nativeAssetImport';
 import { exportHaloCeFirefightRound, matchGeneratedFirefightGroups, scriptManifest, attachNativeFirefightRound, nativeSoloFirefightRules } from '../haloScript';
@@ -69,13 +69,13 @@ export default function Firefight({
   const activeProject=useRef<string|null>(project.id);
   useEffect(()=>{activeProject.current=project.id;return()=>{activeProject.current=null;};},[project.id]);
   const [sourceExport,setSourceExport]=useState<{receipt:QuickForgeBuildReceipt;input:Project}|null>(null);
-  const prepared=!!project.quickForge&&!project.quickForge.native&&project.quickForge.gameMode==='firefight'&&
+  const prepared=!!project.quickForge&&!project.quickForge.native&&isSoloSurvivalMode(project.quickForge.gameMode)&&
     !!project.quickForge.logic?.handwrittenSources?.some(source=>source.filename==='gs_firefight.hsc');
   const canExportSources=native&&!!onSave&&prepared&&!busy;
-  const editableNativeRound=!!project.quickForge&&!project.quickForge.native&&project.quickForge.gameMode==='firefight'&&
+  const editableNativeRound=!!project.quickForge&&!project.quickForge.native&&isSoloSurvivalMode(project.quickForge.gameMode)&&
     ['mccSteam','haloCustomEdition','chupathingyCe'].includes(project.quickForge.runtimeId);
   const canIncludeAssets=native&&!!onSave&&editableNativeRound&&!!config&&sourceMatches&&!busy;
-  const includeAssetsHint=!native?'Recursive source imports require the desktop app.':!onSave?'Use the owning editable window and wait for the current build.':!editableNativeRound?'Open an editable native solo Firefight level. Recovered-scenario authoring is separate.':!sourceMatches?'Choose and apply the rules source first.':'Extracts referenced actors, starting weapons and their dependencies from this exact map through installed Invader tools. Originals stay unchanged; native compilation and gameplay remain separate.';
+  const includeAssetsHint=!native?'Recursive source imports require the desktop app.':!onSave?'Use the owning editable window and wait for the current build.':!editableNativeRound?'Open an editable Firefight or Zombie Survival level.':!sourceMatches?'Choose and apply the rules source first.':'Extracts referenced actors, starting weapons and their dependencies from this exact map through installed Invader tools. Originals stay unchanged; native compilation and gameplay remain separate.';
   const retainedRulesImports=(project.nativeAssetImports??[]).filter(binding=>binding.sourceSha256===config?.sourceSha256&&['actv','weap'].includes(binding.tagClass));
   const sourceExportHint=!native?'Native source export is available in the desktop app.':!onSave?'Use the owning editable window and wait for the active build to finish.':!prepared?'Use solo native rules, review the loadout, then Prepare native solo round in this editable level.':'Saves this map and exports geometry, scenario commands, dependencies and HaloScript. Source export does not compile or launch Halo.';
   const staleExport=!!sourceExport&&(sourceExport.receipt.current===false||sourceExport.input.quickForge!==project.quickForge||sourceExport.input.firefight!==config||sourceExport.input.nativeAssetImports!==project.nativeAssetImports);
@@ -202,7 +202,7 @@ export default function Firefight({
     if(!config||!canIncludeAssets)return;
     const stillCurrent=()=>activeProject.current===project.id&&latestProject.current.id===project.id&&
       latestProject.current.firefight===config&&latestProject.current.quickForge?.runtimeId===project.quickForge?.runtimeId&&
-      latestProject.current.quickForge?.gameMode==='firefight'&&!latestProject.current.quickForge?.native;
+      isSoloSurvivalMode(latestProject.current.quickForge?.gameMode)&&!latestProject.current.quickForge?.native;
     const release=beginProjectMutation(project.id);
     setBusy(true);setError('');
     try {

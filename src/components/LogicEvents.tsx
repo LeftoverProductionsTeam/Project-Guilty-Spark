@@ -19,6 +19,7 @@ import {
   addExtractionZone,
 } from '../nativeLogic';
 import type { LogicAction, LogicEvent, LogicRule, NativeLogicSource } from '../nativeLogic';
+import { isSoloSurvivalMode } from '../firefight';
 import { haloSourceDeclarations } from '../haloScript';
 import { downloadLocalText } from '../exportHelpers';
 import { NumberField } from './ui';
@@ -415,8 +416,8 @@ export default function LogicEvents({
           )}
           </>}
           <RuleSequences rules={rules} logic={logic} trigger={trigger} selectedVehicle={vehicleSelected ? node.value.id : ''}
-            doors={doors} selectedDoor={target} vehicles={namedVehicles} groups={groups} inactiveGroups={inactiveGroups}
-            dormantScripts={dormantScripts} campaign={campaign} onSelect={onSelect} changeRule={changeRule}
+            doors={doors} pickups={doc.placements.filter(p=>p.tagClass==='weap'||p.tagClass==='eqip')} selectedDoor={target} vehicles={namedVehicles} groups={groups} inactiveGroups={inactiveGroups}
+            dormantScripts={dormantScripts} campaign={campaign} survival={!doc.native && isSoloSurvivalMode(doc.gameMode)} onSelect={onSelect} changeRule={changeRule}
             addSequence={event=>{
               try {
                 commit(addLogicSequence(latestDocument.current, event, {kind:'delay', seconds:1}), 'Add Logic / Events sequence');
@@ -629,23 +630,26 @@ type SequenceProps = {
   trigger: string;
   selectedVehicle: string;
   doors: QuickForgeDocument['placements'];
+  pickups: QuickForgeDocument['placements'];
   selectedDoor: string;
   vehicles: QuickForgeDocument['placements'];
   groups: NonNullable<QuickForgeDocument['campaignEncounters']>;
   inactiveGroups: NonNullable<QuickForgeDocument['campaignEncounters']>;
   dormantScripts: string[];
   campaign: boolean;
+  survival: boolean;
   onSelect: (id:string)=>void;
   changeRule: (id:string, update:(rule:LogicRule)=>LogicRule)=>void;
   addSequence: (event:LogicEvent)=>void;
   removeRule: (id:string)=>void;
 };
 
-function RuleSequences({rules,logic,trigger,selectedVehicle,doors,selectedDoor,vehicles,groups,inactiveGroups,dormantScripts,
-  campaign,onSelect,changeRule,addSequence,removeRule}:SequenceProps) {
+function RuleSequences({rules,logic,trigger,selectedVehicle,doors,pickups,selectedDoor,vehicles,groups,inactiveGroups,dormantScripts,
+  campaign,survival,onSelect,changeRule,addSequence,removeRule}:SequenceProps) {
   const firstVehicle = vehicles.find(vehicle=>vehicle.id===selectedVehicle) ?? vehicles[0];
   const eventFor = (kind:LogicEvent['kind']):LogicEvent => {
     if (kind==='timer') return {kind, seconds:1};
+    if (kind==='waveCleared') return {kind, wave:1};
     if (kind==='enter' || kind==='exit') return {kind, triggerId:trigger};
     return {kind, targetId:firstVehicle!.id};
   };
@@ -682,10 +686,14 @@ function RuleSequences({rules,logic,trigger,selectedVehicle,doors,selectedDoor,v
         </div>
         <div className="forge-logic-pair">
           <label>When<select aria-label="Logic event" value={rule.event.kind}
-            onChange={e=>changeRule(rule.id,r=>({...r,event:eventFor(e.target.value as LogicEvent['kind'])}))}>
+            onChange={e=>changeRule(rule.id,r=>{
+              const event=eventFor(e.target.value as LogicEvent['kind']);
+              return {...r,event,once:event.kind==='waveCleared'||r.once};
+            })}>
             <option value="enter" disabled={!trigger}>Player enters volume</option>
             <option value="exit" disabled={!trigger}>Player leaves volume</option>
             <option value="timer">Timer</option>
+            {(survival||rule.event.kind==='waveCleared')&&<option value="waveCleared" disabled={!survival}>Survival wave cleared</option>}
             {(firstVehicle || 'targetId' in rule.event) && <>
               <option value="vehicleOccupied" disabled={!firstVehicle}>Vehicle becomes occupied</option>
               <option value="vehicleEmpty" disabled={!firstVehicle}>Vehicle empties after use</option>
@@ -694,6 +702,10 @@ function RuleSequences({rules,logic,trigger,selectedVehicle,doors,selectedDoor,v
           {rule.event.kind==='timer' ? <label>Seconds<NumberField label="Logic timer seconds"
             value={rule.event.seconds} min={0.034} max={3600}
             onCommit={seconds=>changeRule(rule.id,r=>({...r,event:{kind:'timer',seconds}}))}/></label>
+            : rule.event.kind==='waveCleared' ? <label title="Runs once when this wave is cleared in the first round. Connect a placed door to open a barricade, stocked supply room or new area.">
+              Wave<NumberField label="Cleared wave number" value={rule.event.wave} min={1} max={32}
+                onCommit={wave=>changeRule(rule.id,r=>({...r,event:{kind:'waveCleared',wave:Math.round(wave)}}))}/>
+            </label>
             : <label>{'triggerId' in rule.event ? 'Volume' : 'Vehicle'}
               <select aria-label={'triggerId' in rule.event ? 'Connection trigger' : 'Connection vehicle'}
                 value={'triggerId' in rule.event ? rule.event.triggerId : rule.event.targetId}
@@ -706,18 +718,21 @@ function RuleSequences({rules,logic,trigger,selectedVehicle,doors,selectedDoor,v
         </div>
         <ol className="forge-sequence">
           {rule.actions.map((action,index)=>{
+            const availableActions=rule.event.kind==='waveCleared'&&pickups[0]
+              ? [...actions,{label:'Release weapon or supplies',action:{kind:'releaseSupplies',targetId:pickups[0].id} as const}]
+              : actions;
             const key=actionKey(action);
             const choices=action.kind==='aiPlace'?inactiveGroups:groups;
             return <li key={index} className="forge-sequence-step">
               <div className="forge-sequence-controls">
                 <select aria-label={'Sequence step '+(index+1)} value={key} onChange={e=>{
-                  const selected=actions.find(item=>actionKey(item.action)===e.target.value)?.action;
+                  const selected=availableActions.find(item=>actionKey(item.action)===e.target.value)?.action;
                   if (selected) updateAction(index,'value' in selected && 'value' in action
                     ? {...selected,targetId:action.targetId} : selected);
                 }}>
-                  {!actions.some(item=>actionKey(item.action)===key) &&
-                    <option value={key}>{action.kind==='aiVehicleLoad'?'Seat AI crew':'Existing step'}</option>}
-                  {actions.map(item=><option key={actionKey(item.action)} value={actionKey(item.action)}>{item.label}</option>)}
+                  {!availableActions.some(item=>actionKey(item.action)===key) &&
+                    <option value={key}>{action.kind==='aiVehicleLoad'?'Seat AI crew':action.kind==='releaseSupplies'?'Release supplies · needs a wave clear':'Existing step'}</option>}
+                  {availableActions.map(item=><option key={actionKey(item.action)} value={actionKey(item.action)}>{item.label}</option>)}
                 </select>
                 <button title="Move step up" aria-label={'Move step '+(index+1)+' up'} disabled={!index} onClick={()=>moveAction(index,-1)}>↑</button>
                 <button title="Move step down" aria-label={'Move step '+(index+1)+' down'} disabled={index===rule.actions.length-1} onClick={()=>moveAction(index,1)}>↓</button>
@@ -732,6 +747,14 @@ function RuleSequences({rules,logic,trigger,selectedVehicle,doors,selectedDoor,v
                   {doors.map(door=><option key={door.id} value={door.id}>{door.name}</option>)}
                 </select></label>
                 <button title="Select door in viewport" onClick={()=>onSelect(action.targetId)}>Select</button>
+              </div>}
+              {action.kind==='releaseSupplies' && <div className="forge-sequence-target">
+                <label title="This placed weapon or equipment appears at its viewport position after the wave.">Pickup<select
+                  aria-label="Supply pickup" value={action.targetId} onChange={e=>updateAction(index,{...action,targetId:e.target.value})}>
+                  {!pickups.some(p=>p.id===action.targetId)&&<option value={action.targetId}>Missing placement</option>}
+                  {pickups.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+                </select></label>
+                <button title="Select pickup in viewport" onClick={()=>onSelect(action.targetId)}>Select</button>
               </div>}
               {'encounterName' in action && <label>Encounter<select aria-label={action.kind==='aiVehicleLoad'?'Connection AI crew':'Sequence encounter'}
                 value={action.encounterName} onChange={e=>updateAction(index,{...action,encounterName:e.target.value})}>
@@ -760,7 +783,7 @@ function RuleSequences({rules,logic,trigger,selectedVehicle,doors,selectedDoor,v
             ...r,actions:[...r.actions,{kind:'delay',seconds:1}],
           }))}>Add step</button>
           <label><input type="checkbox" checked={rule.enabled} onChange={e=>changeRule(rule.id,r=>({...r,enabled:e.target.checked}))}/>Enabled</label>
-          <label><input type="checkbox" checked={rule.once} onChange={e=>changeRule(rule.id,r=>({...r,once:e.target.checked}))}/>Once</label>
+          <label><input type="checkbox" checked={rule.once} disabled={rule.event.kind==='waveCleared'} onChange={e=>changeRule(rule.id,r=>({...r,once:e.target.checked}))}/>Once</label>
         </div>
         {(selectedDoor || rule.condition) && <label title="Evaluate this door's position when the event starts">
           <input type="checkbox" checked={!!rule.condition} disabled={!selectedDoor && !rule.condition}

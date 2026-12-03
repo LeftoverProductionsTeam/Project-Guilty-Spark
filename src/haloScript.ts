@@ -9,7 +9,7 @@ import { emptyCreatorStudio, missionBranchGroups, validateCreatorStudio, mission
 import {extractionLayout, missionExtractionFields} from './nativeLogic.ts';
 import { inspectScenarioBindings } from './scenarioBindings.ts';
 import { sameJson } from './semanticJson.ts';
-import { defaultNativePlayerProfile, nativeFirefightHudMessages, type NativeFirefightHudMessage, type FirefightConfig, type NativeEncounterCandidate, type FirefightCatalog } from './firefight.ts';
+import { isSoloSurvivalMode, defaultNativePlayerProfile, nativeFirefightHudMessages, type NativeFirefightHudMessage, type FirefightConfig, type NativeEncounterCandidate, type FirefightCatalog } from './firefight.ts';
 import type { Project } from './types';
 import type { NativeOperation } from './nativeOperations';
 export interface ScriptExport { filename: string; content: string; dependencies: string[]; warnings: string[]; activation?: string; scenarioType?: 'singleplayer'; generatedOnly: true; hudMessages?:NativeFirefightHudMessage[]; sourceBinding?:{schemaVersion:1;rules:FirefightConfig;sourceSha256:string;encounters:string[][];groups:{name:string;actorVariantPath:string;count:number}[];activation:'manual'|'startup';loadout:'scenario'|'authored-profile';playerProfileName?:string} }
@@ -1021,9 +1021,9 @@ function nativeRoundModule(config: FirefightConfig): string {
 }
 export function attachNativeFirefightRound(project: Project): Project {
   const doc = project.quickForge, config = project.firefight;
-  if (!doc || !config || doc.gameMode !== 'firefight' ||
+  if (!doc || !config || !isSoloSurvivalMode(doc.gameMode) ||
       !['mccSteam','haloCustomEdition','chupathingyCe'].includes(doc.runtimeId) || doc.native)
-    throw Error('Open an editable solo Firefight level with a supported native build target first. Original Zombie restoration and shared-source scenarios use separate acceptance paths.');
+    throw Error('Open an editable Firefight or Zombie Survival level with a supported native build target.');
   if (!config.nativePlayerProfile) throw Error('Use solo native rules and review Player loadout before preparing a native round.');
   if (config.maxSpawnAttempts !== 1) throw Error('Native solo rounds require one spawn attempt; retries remain an authoring rule.');
   if (config.waves.reduce((n,wave)=>n+wave.groups.length,0)>128) throw Error('Native scenario supports at most 128 encounters.');
