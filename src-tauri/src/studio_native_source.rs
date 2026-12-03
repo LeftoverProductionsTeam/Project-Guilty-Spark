@@ -84,7 +84,7 @@ pub(super) async fn studio_external_prepare(app:tauri::AppHandle,window:tauri::W
     let owner=window.label().to_string();
     tauri::async_runtime::spawn_blocking(move||{
         let state=app.state::<AppState>();check_document_owner(&state,&project_id,&owner)?;
-        let view=shared_editing::poll(&state,&owner,&project_id,None,false)?;
+        let view=shared_editing::poll(&state,&owner,&project_id,None,false,None)?;
         if view.role=="viewer"{return Err("Viewers cannot prepare editable native sources".into());}
         matches(&state,&project_id,&view.document)?;
         let a=admitted(&state,&project_id)?;let inventory=check_inventory(&a)?;
@@ -121,7 +121,7 @@ pub(super) async fn studio_external_review(app:tauri::AppHandle,window:tauri::We
     let owner=window.label().to_string();
     tauri::async_runtime::spawn_blocking(move||{
         let state=app.state::<AppState>();check_document_owner(&state,&project_id,&owner)?;
-        let view=shared_editing::poll(&state,&owner,&project_id,None,false)?;
+        let view=shared_editing::poll(&state,&owner,&project_id,None,false,None)?;
         if view.role=="viewer"{return Err("Viewers cannot propose external native edits".into());}
         let(receipt,root)=external_source(&state,&project_id,&id)?;
         let _=check_inventory(&admitted(&state,&project_id)?)?;
@@ -282,7 +282,7 @@ pub(super) async fn studio_native_admit(app:tauri::AppHandle,window:tauri::Webvi
 pub(super) async fn studio_native_import(app:tauri::AppHandle,window:tauri::WebviewWindow,project_id:String,path:PathBuf,name:String)->Reply<content::Asset> {
     let owner=window.label().to_string();tauri::async_runtime::spawn_blocking(move||{
         let state=app.state::<AppState>();check_document_owner(&state,&project_id,&owner)?;
-        let view=shared_editing::poll(&state,&owner,&project_id,None,false)?;
+        let view=shared_editing::poll(&state,&owner,&project_id,None,false,None)?;
         if view.role=="viewer" {return Err("Viewers cannot import or publish shared native assets".into());}
         matches(&state,&project_id,&view.document)?;
         let a=admitted(&state,&project_id)?;let before=check_inventory(&a)?;

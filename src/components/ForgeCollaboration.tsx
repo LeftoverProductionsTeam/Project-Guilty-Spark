@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { call, native } from '../api';
 import { useMapState, readMapSession } from '../mapSession';
 import type { QuickForgeDocument } from '../forge';
+import type { WorkshopSelection } from '../bspWorkshop';
 import type { LibraryEntry } from '../types';
 import { exportForgePlacementSnapshot, type ForgeLayoutBase } from '../forgeSidecar';
 import { downloadMedia } from '../machinimaCapture';
@@ -34,6 +35,12 @@ type NetworkInterface = {
   prefixLength: number;
   networkScope: 'private' | 'radminVpn';
 };
+function creatorColor(id: string) {
+  let hue = 180;
+  for (const character of id) hue = (hue * 31 + character.charCodeAt(0)) % 360;
+  return 'hsl(' + hue + ' 74% 65%)';
+}
+
 export default function ForgeCollaboration({
   projectId,
   document: doc,
@@ -99,8 +106,8 @@ export default function ForgeCollaboration({
       window.removeEventListener('guilty-spark-workshop-drag', changed);
     };
   }, [projectId]);
-  const latest = useRef({ doc, entries, onShared });
-  latest.current = { doc, entries, onShared };
+  const latest = useRef({ doc, entries, onShared, hidden });
+  latest.current = { doc, entries, onShared, hidden };
   const shared = useRef<View | null>(null),
     pending = useRef<Pending | null>(null),
     pendingLoaded = useRef(!native),
@@ -333,7 +340,17 @@ export default function ForgeCollaboration({
           brush: packet.brush,
         });
         sentPreviewSequence.current = packet.sequence;
-      } else next = await call<View>('forge_session_poll', { projectId, sessionId: id });
+      } else {
+        const selection = before.selectionPresence ? (() => {
+          if (latest.current.hidden) return [];
+          if (readMapSession(projectId, 'forge.bspWorkshop', !!before.document.workshop)) {
+            const selected = readMapSession<WorkshopSelection | null>(projectId, 'bsp.selection', null);
+            return selected ? [selected.brushId] : [];
+          }
+          return readMapSession<string[]>(projectId, 'forge.selection', []).slice(0, 8);
+        })() : undefined;
+        next = await call<View>('forge_session_poll', { projectId, sessionId: id, selection });
+      }
       if (!active.current || next.sessionId !== id) return;
       setRoundTrip(Math.round(performance.now() - began));
       const newer = portableForge(latest.current.doc);
@@ -569,6 +586,12 @@ export default function ForgeCollaboration({
     }
   }
   const people = view?.participants ?? [];
+  const sharedSource = view?.document;
+  const objectNames = new Map([
+    ...(sharedSource?.geometry ?? []), ...(sharedSource?.placements ?? []), ...(sharedSource?.spawns ?? []),
+    ...(sharedSource?.objectives ?? []), ...(sharedSource?.logic?.triggers ?? []), ...(sharedSource?.workshop?.brushes ?? []),
+    ...(sharedSource?.workshop?.portals ?? []).map((portal, index) => ({id: portal.id, name: 'Portal ' + (index + 1)})),
+  ].map(object => [object.id, object.name]));
   const conflictView = remoteConflict?.sessionId === session?.sessionId ? remoteConflict : null;
   const proposal = retained?.sessionId === conflictView?.sessionId ? retained : null;
   const acknowledged = shared.current;
@@ -898,11 +921,13 @@ export default function ForgeCollaboration({
               </Notice>
             )}
             <div className="studio-people">
-              {people.map((person) => (
-                <div key={person.id}>
+              {people.map((person) => {
+                const names = (person.selectedObjects ?? []).flatMap(id => objectNames.get(id) ?? []);
+                return <div key={person.id} style={{'--studio-author-color': creatorColor(person.id)} as CSSProperties}>
                   <span className={person.online ? 'studio-online' : 'subtle'}>
-                    {person.name} · {person.role}
+                    {person.name}{person.id === view?.authorId ? ' (you)' : ''} · {person.role}
                     {person.online ? '' : ' · offline'}
+                    {person.online && names.length > 0 && <small className="studio-person-selection">Selected {names.join(', ')}</small>}
                   </span>
                   {session.role === 'host' && person.id !== 'host' && (
                     <>
@@ -951,8 +976,8 @@ export default function ForgeCollaboration({
                       </button>
                     </>
                   )}
-                </div>
-              ))}
+                </div>;
+              })}
             </div>
             {session.role === 'host' && (
               <div className="studio-invitation">

@@ -95,6 +95,8 @@ pub struct Presence {
     pub name: String,
     pub role: String,
     pub online: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub selected_objects: Vec<String>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -134,6 +136,8 @@ pub struct View {
     pub role: String,
     pub encrypted: bool,
     pub participants: Vec<Presence>,
+    #[serde(default)]
+    pub selection_presence: bool,
     pub history: Vec<Activity>,
     pub can_undo: bool,
     pub can_redo: bool,
@@ -169,6 +173,8 @@ enum Command {
     },
     Poll {
         revision: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        selection: Option<Vec<String>>,
     },
     Propose {
         operation_id: String,
@@ -214,8 +220,41 @@ struct Room {
     encrypted: bool,
     leases: BTreeMap<String, (String, Instant)>,
     previews: BTreeMap<String, (crate::studio_workshop::BrushTransform, Instant)>,
+    selections: BTreeMap<String, (Vec<String>, Instant)>,
+}
+const MAX_SELECTED_OBJECTS: usize = 8;
+fn selectable_object(document: &QuickForgeDocument, id: &str) -> bool {
+    document.geometry.iter().any(|row| row.id == id)
+        || document.placements.iter().any(|row| row.id == id)
+        || document.spawns.iter().any(|row| row.id == id)
+        || document.objectives.iter().any(|row| row.id == id)
+        || document.logic.as_ref().is_some_and(|logic| logic.triggers.iter().any(|row| row.id == id))
+        || document.workshop.as_ref().is_some_and(|source| {
+            source.brushes.iter().any(|row| row.id == id) || source.portals.iter().any(|row| row.id == id)
+        })
 }
 impl Room {
+    fn set_selection(&mut self, author: &str, selection: Option<Vec<String>>) {
+        let Some(selection) = selection else { return; };
+        let now = Instant::now();
+        self.selections.retain(|_, (_, until)| *until > now);
+        let mut valid = Vec::new();
+        for id in selection.into_iter().take(MAX_SELECTED_OBJECTS) {
+            if id.len() <= 128 && !valid.contains(&id) && selectable_object(&self.journal.document, &id) {
+                valid.push(id);
+            }
+        }
+        if valid.is_empty() {
+            self.selections.remove(author);
+        } else {
+            self.selections.insert(author.into(), (valid, now + Duration::from_secs(3)));
+        }
+    }
+    fn selected_objects(&self, author: &str) -> Vec<String> {
+        self.selections.get(author).filter(|(_, until)| *until > Instant::now())
+            .map(|(ids, _)| ids.iter().filter(|id| selectable_object(&self.journal.document, id)).cloned().collect())
+            .unwrap_or_default()
+    }
     fn publish(&mut self, next: Journal) -> Result<()> {
         if self.sealed { return invalid("This session rolled over. Retain any pending draft and join the host's new private invitation."); }
         if let Some(storage) = &mut self.storage {
@@ -295,6 +334,7 @@ impl Room {
             name: self.host_name.clone(),
             role: "owner".into(),
             online: true,
+            selected_objects: self.selected_objects("host"),
         }];
         participants.extend(
             self.journal
@@ -311,6 +351,7 @@ impl Room {
                     }
                     .into(),
                     online: self.online(&m.id),
+                    selected_objects: if self.online(&m.id) { self.selected_objects(&m.id) } else { vec![] },
                 }),
         );
         let role = if author == "host" {
@@ -344,7 +385,7 @@ impl Room {
                 remaining_ms: until.saturating_duration_since(Instant::now()).as_millis(),
             })
             .collect();
-        View{session_id:self.journal.session_id.clone(),revision:self.journal.revision,document:self.journal.document.clone(),peers:participants.iter().filter(|p|p.online).count(),last_author:self.journal.transactions.back().map_or("host",|t|t.author.as_str()).into(),detail:"Shared source, including bounded Workshop brush edits. Native/game-side replication has separate acceptance gates.".into(),game:self.game.clone(),author_id:author.into(),role:role.into(),encrypted:self.encrypted,durable:self.storage.is_some(),leases:self.leases.iter().filter(|(_,(_,until))|*until>Instant::now()).map(|(target,(author,until))|LeaseView{target:target.clone(),author:author.clone(),remaining_ms:until.saturating_duration_since(Instant::now()).as_millis()}).collect(),workshop_previews,acknowledged_operations:self.journal.acknowledged_operations(),operation_limit:self.journal.operation_limit(),participants,history:self.journal.transactions.iter().rev().take(12).map(|t|Activity{id:t.id.clone(),author:t.author.clone(),kind:format!("{:?}",t.kind).to_ascii_lowercase(),revision:t.revision,accepted_at:t.accepted_at.clone()}).collect(),can_undo:role!="viewer"&&self.journal.can_undo(author),can_redo:role!="viewer"&&self.journal.can_redo(author),acknowledged_operation_id:ack}
+        View{session_id:self.journal.session_id.clone(),revision:self.journal.revision,document:self.journal.document.clone(),peers:participants.iter().filter(|p|p.online).count(),last_author:self.journal.transactions.back().map_or("host",|t|t.author.as_str()).into(),detail:"Shared source, including bounded Workshop brush edits. Native/game-side replication has separate acceptance gates.".into(),game:self.game.clone(),author_id:author.into(),role:role.into(),encrypted:self.encrypted,durable:self.storage.is_some(),leases:self.leases.iter().filter(|(_,(_,until))|*until>Instant::now()).map(|(target,(author,until))|LeaseView{target:target.clone(),author:author.clone(),remaining_ms:until.saturating_duration_since(Instant::now()).as_millis()}).collect(),workshop_previews,acknowledged_operations:self.journal.acknowledged_operations(),operation_limit:self.journal.operation_limit(),participants,selection_presence:true,history:self.journal.transactions.iter().rev().take(12).map(|t|Activity{id:t.id.clone(),author:t.author.clone(),kind:format!("{:?}",t.kind).to_ascii_lowercase(),revision:t.revision,accepted_at:t.accepted_at.clone()}).collect(),can_undo:role!="viewer"&&self.journal.can_undo(author),can_redo:role!="viewer"&&self.journal.can_redo(author),acknowledged_operation_id:ack}
     }
     fn heartbeat(view: View) -> Heartbeat {
         Heartbeat {
@@ -460,8 +501,12 @@ impl Room {
                 self.online.remove(&r.client);
                 self.rates.remove(&r.client);
                 self.previews.remove(&r.client);
+                self.selections.remove(&r.client);
             }
-            Command::Poll { revision } => unchanged = revision == Some(self.journal.revision),
+            Command::Poll { revision, selection } => {
+                self.set_selection(&r.client, selection);
+                unchanged = revision == Some(self.journal.revision);
+            }
             Command::Preview { revision, brush } => {
                 self.preview(&r.client, revision, brush)?;
                 unchanged = revision == self.journal.revision;
@@ -653,6 +698,7 @@ impl Host {
                 encrypted: false,
                 leases: BTreeMap::new(),
                 previews: BTreeMap::new(),
+                selections: BTreeMap::new(),
             }),
         });
         locked(&host.room)?.encrypted = host.tls.is_some();
@@ -948,6 +994,12 @@ impl Guest {
         {
             return invalid("Host returned invalid bounded Workshop/session metadata");
         }
+        for person in &view.participants {
+            if person.selected_objects.len() > MAX_SELECTED_OBJECTS || person.selected_objects.iter()
+                .any(|id| id.len() > 128 || !person.online || !selectable_object(&view.document, id)) {
+                return invalid("Host returned an invalid SparkLink object selection");
+            }
+        }
         for preview in &view.workshop_previews {
             if preview.remaining_ms > 1800
                 || !view
@@ -1005,14 +1057,22 @@ impl Peer {
         }
     }
     pub fn poll(&self) -> Result<View> {
+        self.poll_with_selection(None)
+    }
+    pub fn poll_with_selection(&self, selection: Option<Vec<String>>) -> Result<View> {
         match self {
             Self::Host(h) => {
                 h.open()?;
-                Ok(locked(&h.room)?.view("host", None))
+                let mut room = locked(&h.room)?;
+                room.set_selection("host", selection);
+                Ok(room.view("host", None))
             }
             Self::Guest(g) => {
-                let revision = locked(&g.cached)?.as_ref().map(|v| v.revision);
-                g.request(Command::Poll { revision })
+                let (revision, supported) = {
+                    let cached = locked(&g.cached)?;
+                    (cached.as_ref().map(|v| v.revision), cached.as_ref().is_some_and(|v| v.selection_presence))
+                };
+                g.request(Command::Poll { revision, selection: if supported { selection } else { None } })
             }
         }
     }
@@ -1129,6 +1189,39 @@ mod studio_tests {
         assert!(!view.can_undo);assert!(new_dir.join("head.json").exists());
         Peer::Guest(joined_new).leave();next.close();host.close();
     }
+    #[test]
+    fn object_selections_use_heartbeats_without_writing_shared_source() {
+        let directory = tempfile::tempdir().unwrap();
+        let document = crate::bsp_workshop::example().unwrap();
+        let brush = document.workshop.as_ref().unwrap().brushes[0].id.clone();
+        let journal = directory.path().join("session");
+        let host = Host::persistent(document, Ipv4Addr::LOCALHOST, None, &journal, "Owner", true).unwrap();
+        let (guest, joined) = Guest::join_studio(&host.endpoint.to_string(), &host.key(),
+            host.certificate.as_deref(), "Editor", None, Duration::from_secs(3)).unwrap();
+        let guest = Peer::Guest(guest);
+        let owner = Peer::Host(host.clone());
+        let head = std::fs::read(journal.join("head.json")).unwrap();
+
+        guest.poll_with_selection(Some(vec![brush.clone(), brush.clone(), "missing".into()])).unwrap();
+        let shared = owner.poll().unwrap();
+        assert_eq!(shared.revision, joined.revision);
+        assert_eq!(shared.acknowledged_operations, joined.acknowledged_operations);
+        assert_eq!(shared.participants.iter().find(|p| p.id == joined.author_id).unwrap().selected_objects, vec![brush.clone()]);
+
+        owner.poll_with_selection(Some(vec![brush.clone()])).unwrap();
+        let observed = guest.poll().unwrap();
+        assert_eq!(observed.participants.iter().find(|p| p.id == "host").unwrap().selected_objects, vec![brush]);
+        assert_eq!(std::fs::read(journal.join("head.json")).unwrap(), head);
+
+        guest.poll_with_selection(Some(vec![])).unwrap();
+        assert!(owner.poll().unwrap().participants.iter().find(|p| p.id == joined.author_id).unwrap().selected_objects.is_empty());
+        host.room.lock().unwrap().selections.get_mut("host").unwrap().1 = Instant::now();
+        assert!(guest.poll().unwrap().participants.iter().find(|p| p.id == "host").unwrap().selected_objects.is_empty());
+        assert_eq!(std::fs::read(journal.join("head.json")).unwrap(), head);
+        guest.leave();
+        host.close();
+    }
+
     #[test]
     fn workshop_drag_previews_are_ephemeral_bounded_and_viewers_cannot_publish_them() {
         let temp = tempfile::tempdir().unwrap();

@@ -53,9 +53,14 @@
 }
 .studio-online::before {
   content: '●';
-  color: var(--accent, #76e6db);
+  color: var(--studio-author-color, var(--accent, #76e6db));
   font-size: 0.65em;
   margin-inline-end: 0.4rem;
+}
+.studio-person-selection {
+  display: block;
+  margin-block-start: 5px;
+  overflow-wrap: anywhere;
 }
 .studio-history-row {
   display: flex;

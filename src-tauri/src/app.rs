@@ -3996,9 +3996,9 @@ async fn forge_session_join(app:tauri::AppHandle,window:tauri::WebviewWindow,pro
     let owner=window.label().to_string();tauri::async_runtime::spawn_blocking(move||shared_editing::join(&app.state::<AppState>(),&owner,project_id,endpoint,key,transport.unwrap_or(core::session_invite::Transport::Lan),invite,display_name.unwrap_or_else(||"Editor".into()))).await.map_err(error)?
 }
 #[tauri::command]
-async fn forge_session_poll(app:tauri::AppHandle,window:tauri::WebviewWindow,project_id:String,session_id:Option<String>)->Reply<core::forge_session::View>{let owner=window.label().to_string();tauri::async_runtime::spawn_blocking(move||shared_editing::poll(&app.state::<AppState>(),&owner,&project_id,session_id.as_deref(),false)).await.map_err(error)?}
+async fn forge_session_poll(app:tauri::AppHandle,window:tauri::WebviewWindow,project_id:String,session_id:Option<String>,selection:Option<Vec<String>>)->Reply<core::forge_session::View>{let owner=window.label().to_string();tauri::async_runtime::spawn_blocking(move||shared_editing::poll(&app.state::<AppState>(),&owner,&project_id,session_id.as_deref(),false,selection)).await.map_err(error)?}
 #[tauri::command]
-async fn forge_session_resume(app:tauri::AppHandle,window:tauri::WebviewWindow,project_id:String,session_id:String)->Reply<core::forge_session::View>{let owner=window.label().to_string();tauri::async_runtime::spawn_blocking(move||shared_editing::poll(&app.state::<AppState>(),&owner,&project_id,Some(&session_id),true)).await.map_err(error)?}
+async fn forge_session_resume(app:tauri::AppHandle,window:tauri::WebviewWindow,project_id:String,session_id:String)->Reply<core::forge_session::View>{let owner=window.label().to_string();tauri::async_runtime::spawn_blocking(move||shared_editing::poll(&app.state::<AppState>(),&owner,&project_id,Some(&session_id),true,None)).await.map_err(error)?}
 #[tauri::command]
 async fn forge_session_update(app:tauri::AppHandle,window:tauri::WebviewWindow,project_id:String,session_id:String,revision:u64,document:quickforge::QuickForgeDocument,operation_id:Option<String>)->Reply<core::forge_session::View>{let owner=window.label().to_string();tauri::async_runtime::spawn_blocking(move||shared_editing::update(&app.state::<AppState>(),&owner,&project_id,&session_id,revision,document,operation_id)).await.map_err(error)?}
 #[tauri::command]

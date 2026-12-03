@@ -5,6 +5,7 @@ export interface StudioPerson {
   name: string;
   role: 'owner' | 'editor' | 'viewer';
   online: boolean;
+  selectedObjects?: string[];
 }
 export interface StudioView {
   sessionId: string;
@@ -19,6 +20,7 @@ export interface StudioView {
   encrypted?: boolean;
   durable?: boolean;
   participants?: StudioPerson[];
+  selectionPresence?: boolean;
   history?: { id: string; author: string; kind: string; revision: number; acceptedAt?: string }[];
   canUndo?: boolean;
   canRedo?: boolean;
