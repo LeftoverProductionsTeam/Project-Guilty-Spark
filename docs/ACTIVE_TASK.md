@@ -21,7 +21,7 @@ Spark Latest b098a957 / 17e52b0f ships WAV replacement permutations and editable
 
 ## Universal Live Link
 
-Private Local Forge HMV position adapter in progress. It uses the existing reviewed Forerunner launch, native fixed-scenery validation, HMV readback and Spark document history. The installed runtime does not advertise this new capability. Preserve Latest until the Windows move / Undo / Redo / Save / readback gate passes on a compatible native build.
+Spark 178395e3 / c83d94e0 and Forerunner 164aadc01 implement the private Local Forge HMV position adapter for one fixed scenery copy. TypeScript, Spark Win64 build, 25 existing HMV and live-session tests, and Forerunner Win64 source syntax passed. Actual Spark desktop selected an owned Blood Gulch boulder, created the HMV and correctly rejected installed Forerunner ce00ddd8 through runtime capability discovery. Forerunner’s managed Win64 reservation is held by the independent active two-process B30 co-op test. Next: after that reservation is released, build the exact native revision, review its advertised capability, then verify Local Forge move, Undo/Redo, Save/reopen and game HMV readback before replacing Spark Latest.
 
 ## Acceptance
 
