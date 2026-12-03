@@ -32,7 +32,7 @@ import {
   takeDuration,
 } from '../machinima';
 import type { MachinimaSettings } from '../machinima';
-import { captureFrame, recordViewport } from '../machinimaCapture';
+import { captureFrame, recordViewport, VIEWPORT_RECORDING_LIMIT_MS } from '../machinimaCapture';
 import {HREC_INPUT_LIMIT,hrecCameraShots,readHrecTake,trimHrecCameraTrack,type HrecTakeSource} from '../hrecTake';
 import { downloadLocalText } from '../exportHelpers';
 import { Notice, NumberField } from './ui';
@@ -185,6 +185,8 @@ export default function MachinimaWorkspace({
     [message, setMessage] = useState(''),
     [recording, setRecording] = useState(false),
     [captureReady, setCaptureReady] = useState(false);
+  const [takeCapture, setTakeCapture] = useState<{ shots: CameraShot[]; settings: MachinimaSettings } | null>(null);
+  const waitingForTakeFrame = useRef(false);
   const bridge = useRef<DirectorBridge>({ pose: null, canvas: null }),
     stopRecording = useRef<(() => void) | null>(null),
     takeInput = useRef<HTMLInputElement>(null),
@@ -204,7 +206,7 @@ export default function MachinimaWorkspace({
   const [markerId, setMarkerId] = useState('');
   const takes = studio.cameraTakes ?? [];
   const take = takes.find(row => row.id === takeId);
-  const playShots = take ? cameraTakeShots(shots, take) : shots;
+  const playShots = takeCapture?.shots ?? (take ? cameraTakeShots(shots, take) : shots);
   const notes = new Map(Object.entries(studio.cameraNotes ?? {}));
   const duration = takeDuration(playShots);
   const fullDuration = takeDuration(shots);
@@ -227,10 +229,14 @@ export default function MachinimaWorkspace({
   const rememberedTime=useRef(time);rememberedTime.current=time;useEffect(()=>()=>writeMapSession(project.id,'director.time',rememberedTime.current),[project.id]);
   useEffect(() => {
     mounted.current = true;
-    return()=>{mounted.current=false;stopRecording.current?.();};
+    return()=>{mounted.current=false;waitingForTakeFrame.current=false;stopRecording.current?.();};
   },[]);
   useEffect(() => {
-    if(!active)return;
+    if (!active) {
+      waitingForTakeFrame.current = false;
+      setTakeCapture(null);
+      return;
+    }
     const timer = setInterval(() => setCaptureReady(!!bridge.current.canvas), 300);
     return () => {
       clearInterval(timer);
@@ -312,6 +318,7 @@ export default function MachinimaWorkspace({
     }
   }
   function chooseTake(id: string) {
+    if (takeCapture) return;
     setTakeId(id);
     const start = takes.find(row => row.id === id)?.firstShotId;
     if (start) setSelected(start);
@@ -359,14 +366,52 @@ export default function MachinimaWorkspace({
     [next[i], next[j]] = [next[j], next[i]];
     save(next, 'Reorder camera keyframes');
   }
+  const takeTooLong = duration / settings.speed > VIEWPORT_RECORDING_LIMIT_MS;
+  function startViewportRecording(canvas: HTMLCanvasElement, captureSettings: MachinimaSettings, playTake: boolean) {
+    stopRecording.current = recordViewport(canvas, captureSettings, (active, detail) => {
+      if (!mounted.current) return;
+      setRecording(active);
+      setMessage(active && playTake ? 'Recording camera take · silent WebM' : detail);
+      if (!active) {
+        stopRecording.current = null;
+        if (playTake) {
+          setTakeCapture(null);
+          setTransport(old => old.playing ? { ...old, time: rememberedTime.current, playing: false } : old);
+        }
+      }
+    });
+  }
+
+  function recordCameraTake() {
+    if (!captureReady || !playShots.length || takeTooLong || recording || takeCapture) return;
+    waitingForTakeFrame.current = true;
+    setTakeCapture({ shots: playShots, settings: { ...settings, loopPlayback: false } });
+    setTime(0);
+    setTransport(old => ({ ...old, time: 0, playing: false, preview: true, seek: old.seek + 1 }));
+  }
+
+  function startAfterFirstFrame(canvas: HTMLCanvasElement, frameTime: number) {
+    if (!takeCapture || !waitingForTakeFrame.current || frameTime !== 0) return;
+    waitingForTakeFrame.current = false;
+    try {
+      startViewportRecording(canvas, takeCapture.settings, true);
+      setTransport(old => ({ ...old, time: 0, playing: true, preview: true, seek: old.seek + 1 }));
+    } catch (problem) {
+      setTakeCapture(null);
+      notify(String(problem));
+    }
+  }
+
   const rig = (
     <MachinimaRig
       renderProfile={project.renderFeatures}
       shots={playShots}
-      settings={settings}
+      settings={takeCapture?.settings ?? settings}
+      onFrameRendered={takeCapture ? startAfterFirstFrame : undefined}
       transport={transport}
       bridge={bridge}
       onTick={(t, ended) => {
+        rememberedTime.current = t;
         setTime(t);
         if (ended) {
           setTransport((old) => ({ ...old, time: t, playing: false }));
@@ -768,7 +813,7 @@ export default function MachinimaWorkspace({
           </div>
           <div className="director-transport">
             <button
-              disabled={!playShots.length}
+              disabled={!playShots.length || !!takeCapture}
               aria-label={playing ? 'Pause camera take' : 'Play camera take'}
               onClick={() => {
                 if (playing) {
@@ -792,6 +837,10 @@ export default function MachinimaWorkspace({
               onClick={() => {
                 setTransport((t) => ({ ...t, time: 0, playing: false, seek: t.seek + 1 }));
                 setTime(0);
+                if (waitingForTakeFrame.current) {
+                  waitingForTakeFrame.current = false;
+                  setTakeCapture(null);
+                }
                 stopRecording.current?.();
               }}
             >
@@ -799,6 +848,7 @@ export default function MachinimaWorkspace({
             </button>
             <button
               aria-pressed={!transport.preview}
+              disabled={!!takeCapture}
               onClick={() => setTransport((t) => ({ ...t, time, preview: false, playing: false }))}
             >
               Free camera
@@ -810,7 +860,7 @@ export default function MachinimaWorkspace({
               max={Math.max(1, duration)}
               step={1000 / settings.fps}
               value={Math.min(time, duration)}
-              disabled={!playShots.length || recording}
+              disabled={!playShots.length || recording || !!takeCapture}
               onChange={(e) => seek(Number(e.target.value))}
             />
             <output>
@@ -934,7 +984,14 @@ export default function MachinimaWorkspace({
             <Camera size={15} /> Capture PNG frame
           </button>
           <button
-            disabled={!captureReady}
+            disabled={!captureReady || !playShots.length || takeTooLong || recording || !!takeCapture}
+            title={takeTooLong ? 'The take exceeds 120 seconds at the selected playback speed.' : 'Record the selected camera take from the start.'}
+            onClick={recordCameraTake}
+          >
+            <Video size={15} /> Record camera take
+          </button>
+          <button
+            disabled={!captureReady || (!!takeCapture && !recording)}
             onClick={() => {
               if (recording) {
                 stopRecording.current?.();
@@ -942,12 +999,7 @@ export default function MachinimaWorkspace({
               }
               try {
                 if (!bridge.current.canvas) throw new Error('Wait for the camera.');
-                stopRecording.current = recordViewport(bridge.current.canvas, settings, (active, detail) => {
-                  if (mounted.current) {
-                    setRecording(active);
-                    setMessage(detail);
-                  }
-                });
+                startViewportRecording(bridge.current.canvas, settings, false);
               } catch (e) {
                 notify(String(e));
               }

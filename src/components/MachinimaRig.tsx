@@ -52,6 +52,7 @@ export default function MachinimaRig({
   transport,
   bridge,
   onTick,
+  onFrameRendered,
   renderProfile,
 }: {
   shots: CameraShot[];
@@ -59,6 +60,7 @@ export default function MachinimaRig({
   transport: DirectorTransport;
   bridge: MutableRefObject<DirectorBridge>;
   onTick: (time: number, ended: boolean) => void;
+  onFrameRendered?: (canvas: HTMLCanvasElement, time: number) => void;
   renderProfile?:RenderFeatures|null;
 }) {
   const { camera, scene, gl, size, viewport } = useThree();
@@ -96,7 +98,7 @@ export default function MachinimaRig({
     const now = performance.now(),
       duration = takeDuration(shots),
       elapsed = clock.current.time + (transport.playing ? (now - clock.current.stamp) * settings.speed : 0);
-    const time = settings.loopPlayback && duration > 0 ? elapsed % duration : Math.min(elapsed, duration),
+    const time = transport.playing && settings.loopPlayback && duration > 0 ? elapsed % duration : Math.min(elapsed, duration),
       ended = transport.playing && !settings.loopPlayback && elapsed >= duration;
     const sampled = sampleCamera(shots, time);
     if (transport.preview && sampled && camera instanceof PerspectiveCamera) applyCameraPose(camera, sampled.pose);
@@ -108,10 +110,6 @@ export default function MachinimaRig({
       fov: camera instanceof PerspectiveCamera ? camera.fov : 60,
       roll: transport.preview && sampled ? ((sampled.pose.roll + 540) % 360) - 180 : 0,
     };
-    if (now - clock.current.lastUi > 80 || ended) {
-      clock.current.lastUi = now;
-      onTick(time, ended);
-    }
     gl.domElement.dataset.gsDirector = JSON.stringify({
       time,
       playing: transport.playing,
@@ -125,6 +123,11 @@ export default function MachinimaRig({
     scene.userData.gsRenderFeatures=features;scene.userData.gsLinearOutput=!!lens;
     gl.domElement.dataset.gsRenderFeatures=JSON.stringify(features);
     if(lens){lens.update(features,settings.depthOfField?{focus:settings.focusDistance,blur:settings.blur}:undefined);lens.composer.render();}else gl.render(scene,camera);
+    if (now - clock.current.lastUi > 80 || ended) {
+      clock.current.lastUi = now;
+      onTick(time, ended);
+    }
+    if (transport.preview && !transport.playing && sampled) onFrameRendered?.(gl.domElement, time);
   }, 1);
   return (
     <>

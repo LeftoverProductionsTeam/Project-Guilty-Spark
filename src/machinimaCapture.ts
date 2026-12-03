@@ -1,5 +1,6 @@
 import { aspectRatio } from './machinima';
 import type { MachinimaSettings } from './machinima';
+export const VIEWPORT_RECORDING_LIMIT_MS = 120_000;
 export function cropFrame(width: number, height: number, ratio: number) {
   const w = Math.min(width, height * ratio),
     h = w / ratio;
@@ -87,6 +88,8 @@ export function recordViewport(
     }
   };
   recorder.onerror = () => {
+    if (done) return;
+    done = true;
     failed = true;
     stop();
     cleanup();
@@ -110,7 +113,7 @@ export function recordViewport(
       stop();
       return;
     }
-    if (performance.now() - started >= 120000) {
+    if (performance.now() - started >= VIEWPORT_RECORDING_LIMIT_MS) {
       stop();
       return;
     }

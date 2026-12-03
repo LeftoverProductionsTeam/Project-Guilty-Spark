@@ -8680,3 +8680,34 @@ test('Machinima markers jump between camera keys and survive Save, Undo and reop
   await chooseTool(page,'Map library');await openFixture(page);await chooseTool(page,'Machinima');
   await expect(marker).toHaveAttribute('title','Door cue · 1.250 s');
 });
+
+test('Machinima records the selected take once from its first key',async({page})=>{
+  await mockDesktop(page);
+  await page.evaluate(()=>{
+    const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;
+    w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
+      if(command!=='open_project')return invoke(command,args);
+      const opened=await invoke(command,args);
+      const shot={id:'first',name:'First',durationMs:1000,cameraPosition:[0,-3,1],lookAt:[0,1,1],fov:60,subtitle:''};
+      opened.project.studio??={schemaVersion:1,missions:[],shots:[shot,{...shot,id:'last',name:'Last',durationMs:500,cameraPosition:[1,-3,1]}],playtests:[],server:{name:'Test',runtime:'mcc',maxPlayers:1,publicListing:false,rotation:[],gameTypes:[]}};
+      return opened;
+    };
+    w.__takeDownload=null;
+    const click=HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click=function(){
+      if(!this.download.endsWith('.webm'))return click.call(this);
+      w.__takeDownload=this.download;
+    };
+  });
+  await openFixture(page);await chooseTool(page,'Machinima');
+  await page.locator('.director-timeline').getByRole('button',{name:'Last',exact:true}).click();
+  await openDrawer(page,'Lens & composition');
+  const loop=page.getByRole('checkbox',{name:'Loop playback',exact:true});
+  await revealPagedControl(loop);await loop.check();
+  await (await pagedControl(page,'button','Record camera take')).click();
+  await expect(page.getByRole('button',{name:'Stop & save video',exact:true})).toBeVisible();
+  await expect(page.locator('.director-status')).toHaveText('Silent viewport clip exported.');
+  await expect(page.locator('.director-transport output')).toHaveText('1.50 / 1.50 s');
+  await expect(loop).toBeChecked();
+  expect(await page.evaluate(()=>(window as any).__takeDownload)).toMatch(/^spark-viewport-.*\.webm$/);
+});
