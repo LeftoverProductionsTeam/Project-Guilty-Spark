@@ -1,10 +1,11 @@
 # Active engineering checkpoint
 
-Task: Visual game-mode creation in Creator Studio.
-Status: verified on desktop and in solo Forerunner; awaiting Latest startup validation.
-Starting revision: afaa4c95316fe055def9ae72c0e54b20c23d0484, canonical master.
-Latest verified revision: Spark 430b808b / e3d6cfcd (Machinima).
+Task: Master Prompt 19 Island Warfare.
+Status: implementation incomplete
+Starting revision: 2c1d9de3, canonical master.
+Latest verified revision: Spark 2c1d9de3 / f5715d42 (Creator Studio).
 Zombie Survival: 05a4268a logged 102 failed carrier exits. Forerunner deaca69b loaded earlier plow 901cacc5 through Host Zombie Apocalypse. Spark normal Build proved project a3a62b39 / paint bbd1dfd9 / MCC13 61f8d17b, native CRC, dependencies and road-plow collision. Exact 61f8d17b appeared in Forerunner’s Zombies chooser. Windows blocked Host before map load. Latest guides users to Play Solo and keeps Stop available after edits.
+Next action: Fit the original shorelines with a reviewed ocean-envelope trim. Hold Latest until a connected map and mode pass gameplay.
 Relay Sweep passed Windows Save/reopen, independent MCC13 export readback and both terminal outcomes in solo Forerunner. The solo script keeps its usual pause-menu replay. Authored LAN match completion remains open. Compact MegaWorld and transport continuity are recorded below and in their existing evidence.
 
 ## Compact desktop layout
@@ -126,6 +127,8 @@ All paths below are under the physical `D:/Project Forerunner/build/regional-pre
 Folder prefix is `megaworld-compact-native-`. Keep f5a4ca22 / 4a095213 as the rejected-render, corrected-floor control. The retained `carousel-vehicle-ramp-source/opacity-winding-control/entrance.jms` SHA is 69ec91435cb8c6b92b40f254a86df310a24f42b432772f237c18e497771cdd27. Its existing `native-bake-proof.json` identifies exact baked BSP/bitmap output. b517 replaces only physical BSP 3 in e55. Scenario and all other BSP bytes match e55. Clearance and camera readbacks are beside the map. Forerunner owns native acceptance.
 
 ## Failures and blockers
+
+- Island Warfare 53fee2a4 reproduced and loaded in Forerunner as cartographer_shore@ce. Eight approaches hit the native transform guard. See Master Feature Ledger.
 
 - The previously missing Ice Fields wall passed the exact matched native view on b5178c77 / 4a7f6920 and Win64 2beae96a at tick 4350. Forerunner retained `compact-native-diagnostics/screens/window16560.bmp` at BSP 11, yaw −92°, OpenGL 800×600. Wider visual and Warthog checks remain open. Use the existing f5 camera at (928.6,183.1,-15.1), BSP 11, yaw -92°, Win64 OpenGL 800×600. Rejected frame `compact-corrected-route/screens/window21286.bmp` shows white terrain and missing opaque walls. Keep snow/prop comparisons and ambience restoration open.
 - Sidewinder–Timberland exposed seam remains open (owner screenshot add9a910; 74db6049). On exact fd7a49fa, Forerunner tied the new terrain intrusion to the Timberland end of Infinity (BSP12, switch 22, eye 36.3/34.2/-20.5) and the dark cutout to the Chiron entrance (BSP0, eye 350/-38.1/-18.6). The tree screenshot remains unrouted.
