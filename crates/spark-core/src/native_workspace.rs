@@ -31,7 +31,8 @@ pub(crate) fn prepare_command(
     // API. Its reported missing dependency can be a combined path over
     // MAX_PATH even when Invader already verified the file.
     let prefers_short_root = tool == "invader-refactor.exe"
-        || matches!(phase, "bsp-structure" | "bsp-lightmaps" | "bsp-isolated-lightmaps");
+        || matches!(phase, "bsp-structure" | "bsp-lightmaps" | "bsp-isolated-lightmaps")
+        || tool == "tool.exe" && matches!(phase, "structure" | "lightmaps" | "compile");
     let working_directory = prefers_short_root.then(|| short_physical_directory(workspace)).flatten();
     Ok((normalized, working_directory))
 }

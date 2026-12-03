@@ -73,8 +73,9 @@ pub fn h1a_scene_roots(scenario_type:u16)->Result<Vec<&'static str>> {
         "ui/shell/bitmaps/background.bitmap","ui/shell/strings/loading.unicode_string_list",
         "ui/shell/bitmaps/trouble_brewing.bitmap","sound/sfx/ui/cursor.sound",
         "sound/sfx/ui/forward.sound","sound/sfx/ui/back.sound"];
-    if scenario_type==1 {roots.extend(["ui/shell/main_menu/mp_map_list.unicode_string_list",
-        "ui/shell/bitmaps/team_icon_slayer.bitmap","ui/shell/bitmaps/team_background.bitmap"]);}
+    // H1A opens this through the shared shell even while compiling a solo map.
+    if scenario_type<=1 {roots.push("ui/shell/main_menu/mp_map_list.unicode_string_list");}
+    if scenario_type==1 {roots.extend(["ui/shell/bitmaps/team_icon_slayer.bitmap","ui/shell/bitmaps/team_background.bitmap"]);}
     Ok(roots)
 }
 /// Classic PC/CE cache builders load these roots outside the scenario closure.
@@ -871,7 +872,9 @@ mod tool_generation_tests {
         assert!(!reuse_has_scene_sources(&tools,&receipt,&document),"a previously cache-only receipt must not suppress newly available scene dependencies");
         let missing=tags.join("ui/shell/bitmaps/team_background.bitmap");fs::write(&missing,b"truncated").unwrap();
         assert!(h1a_scene_preflight(&tags,1).is_err());assert_eq!(fs::read(missing).unwrap(),b"truncated");
-        assert!(h1a_scene_roots(0).unwrap().contains(&"ui/ui_tags_loaded_solo_scenario_type.tag_collection"));
+        let solo=h1a_scene_roots(0).unwrap();
+        assert!(solo.contains(&"ui/ui_tags_loaded_solo_scenario_type.tag_collection"));
+        assert!(solo.contains(&"ui/shell/main_menu/mp_map_list.unicode_string_list"));
         assert!(h1a_scene_roots(2).unwrap().contains(&"ui/ui_tags_loaded_mainmenu_scenario_type.tag_collection"));
         assert!(h1a_scene_roots(7).is_err());
     }
