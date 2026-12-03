@@ -23,6 +23,17 @@ export function matchesLiveMap(
     return !!tag && normalize(tag.path) === normalize(o.tagPath);
   });
 }
+export function sameLiveSession(a: LiveStatus, b: LiveStatus): boolean {
+  const previous = a.snapshot.identity, current = b.snapshot.identity;
+  return a.sessionToken === b.sessionToken && a.pid === b.pid &&
+    previous.scenario === current.scenario && previous.checksum === current.checksum &&
+    previous.scenarioDatum === current.scenarioDatum && previous.tagCount === current.tagCount;
+}
+
+export function sameLivePosition(a: Vec3, b: Vec3): boolean {
+  return a.every((value, axis) => Math.abs(value - b[axis]) < 0.001);
+}
+
 export function runtimeScene(status: LiveStatus): SceneObject[] {
   return status.snapshot.objects
     .filter((o) => o.parentDatum === 4294967295)

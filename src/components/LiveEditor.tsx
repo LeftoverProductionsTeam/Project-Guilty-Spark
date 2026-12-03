@@ -6,7 +6,7 @@ import type { Project, MapInspection, MeshData, Vec3, SceneObject } from '../typ
 import LiveObjectInspector from './LiveObjectInspector';
 import RuntimeLiveRebuild from './RuntimeLiveRebuild';
 import type { LiveViewportControls, LiveStatus } from './LiveObjectInspector';
-import { matchesLiveMap, runtimeScene } from '../liveScene';
+import { matchesLiveMap, runtimeScene, sameLiveSession } from '../liveScene';
 import { Notice } from './ui';
 import {assemblySignature} from '../bspAssembly';
 import {useMapState} from '../mapSession';
@@ -98,17 +98,15 @@ function LiveViewport({
   onBeforeResources,
   mode='live',sourceViewport,onLiveState,onSourceEdit,
 }: Props & { controls: LiveViewportControls }) {
-  const [display, setDisplay] = useState<LiveStatus | null>(controls.status),
+  const [dragSnapshot, setDragSnapshot] = useState<LiveStatus | null>(null),
     [importing, setImporting] = useState(false);
-  const dragging = useRef(false),
-    drop = useRef<DropPoint | null>(null);
+  const drop = useRef<DropPoint | null>(null);
+  const display = dragSnapshot && controls.status && sameLiveSession(dragSnapshot, controls.status)
+    ? dragSnapshot : controls.status;
   useEffect(() => {
-    if (!dragging.current) setDisplay(controls.status);
-  }, [controls.status]);
-  useEffect(() => {
-    dragging.current = false;
-    setDisplay(controls.status);
-  }, [controls.status?.snapshot.identity.scenario, controls.status?.snapshot.identity.checksum]);
+    setDragSnapshot(null);
+  }, [controls.status?.sessionToken, controls.status?.snapshot.identity.scenario,
+    controls.status?.snapshot.identity.checksum, controls.status?.snapshot.identity.scenarioDatum]);
   const matching=!!controls.status&&matchesLiveMap(project,inspection,controls.status);
   const liveActive=mode!=='source'&&matching;
   useEffect(()=>onLiveState?.(liveActive),[liveActive,onLiveState]);
@@ -159,7 +157,8 @@ function LiveViewport({
         {sourceControls}
       </div>
     );
-  const scene = runtimeScene(display),
+  const shown = display;
+  const scene = runtimeScene(shown),
     draft = { ...project!, scene };
   function transform(next: Project,description:string) {
     const changed = next.scene.filter((o) => {
@@ -186,7 +185,7 @@ function LiveViewport({
       .sort((a, b) => b.difference - a.difference);
     if (scaleChanges[0].difference > 0.0001) void controls.scale(datum, scaleChanges[0].value);
     else if (after.position.some((v, i) => v !== before.position[i]))
-      void controls.move(datum, after.position);
+      void controls.move(datum, after.position, shown);
     else notify('This source property is not a live runtime operation. No game operation was sent.');
   }
   return (
@@ -208,7 +207,7 @@ function LiveViewport({
           return;
         }
         controls.select(datum);
-        void controls.move(datum, position);
+        void controls.move(datum, position, shown);
       }}
     >
       <div className="live-map-state">
@@ -226,12 +225,8 @@ function LiveViewport({
           onBeforeResources={onBeforeResources}
           selectedId={controls.selected === null ? null : 'live:' + controls.selected}
           onSelectObject={(id) => controls.select(id?.startsWith('live:') ? Number(id.slice(5)) : null)}
-          onSceneDragStart={() => {
-            dragging.current = true;
-          }}
-          onSceneDragEnd={() => {
-            dragging.current = false;
-          }}
+          onSceneDragStart={() => setDragSnapshot(controls.status)}
+          onSceneDragEnd={() => setDragSnapshot(null)}
           viewportChildren={
             <>
               <DropSurface point={drop} />

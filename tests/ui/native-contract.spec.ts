@@ -2646,12 +2646,12 @@ test('live Ctrl+Z waits for an in-flight game receipt and then supports redo',as
   await page.evaluate(()=>{
     const w=window as any,original=w.__TAURI_INTERNALS__.invoke;
     const object={datum:12,tagDatum:7,kind:0,scale:1,tagPath:'synthetic/biped',position:[1,2,3],velocity:[0,0,0],forward:[1,0,0],up:[0,0,1],parentDatum:4294967295,player:true};
-    let connected=false;w.__liveReceipt={pending:false,sampleUnavailable:false,pauseAfterReceipt:false,object,calls:0,token:'first-synthetic-connection'};
+    let connected=false;w.__liveReceipt={pending:false,sampleUnavailable:false,pauseAfterReceipt:false,correctAfterWrite:false,object,calls:0,token:'first-synthetic-connection'};
     const status=()=>structuredClone({pid:3,sessionToken:w.__liveReceipt.token,activeVehiclePhysics:false,activeSharedScales:false,scaleKeeperError:null,snapshot:{profile:'synthetic',identity:{scenario:'test/map',checksum:123,tagCount:1,scenarioDatum:7},objects:[object]},detail:'Synthetic receipt timing test'});
     w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
       if(command==='live_mcc_connect'){connected=true;return status();}
       if(command==='live_mcc_sample'){if(!connected)throw new Error('No test session');if(w.__liveReceipt.sampleUnavailable)throw Error('Game is changing scenes');return status();}
-      if(command==='live_mcc_move_object'){w.__liveReceipt.pending=true;w.__liveReceipt.calls++;object.position=[...args.operation.position];await new Promise(resolve=>setTimeout(resolve,250));w.__liveReceipt.pending=false;if(w.__liveReceipt.pauseAfterReceipt)w.__liveReceipt.sampleUnavailable=true;return [{datum:12,applied:true,observedPosition:[...object.position],message:'Synthetic acknowledged move'}];}
+      if(command==='live_mcc_move_object'){w.__liveReceipt.pending=true;w.__liveReceipt.calls++;object.position=[...args.operation.position];await new Promise(resolve=>setTimeout(resolve,250));w.__liveReceipt.pending=false;if(w.__liveReceipt.pauseAfterReceipt)w.__liveReceipt.sampleUnavailable=true;const observedPosition=[...object.position];if(w.__liveReceipt.correctAfterWrite)object.position=[9,2,3];return [{datum:12,applied:true,observedPosition,message:'Synthetic acknowledged move'}];}
       return original(command,args);
     };
   });
@@ -2668,6 +2668,20 @@ test('live Ctrl+Z waits for an in-flight game receipt and then supports redo',as
   await page.keyboard.press('Control+z');
   await expect.poll(()=>page.evaluate(()=>(window as any).__liveReceipt.object.position[0])).toBe(1);
   await expect(page.getByRole('button',{name:'Redo live edit (Ctrl+Y)',exact:true})).toBeEnabled();
+  await page.evaluate(()=>{(window as any).__liveReceipt.object.position=[2,2,3];});
+  await expect(page.getByText(/Observed XYZ: 2.000/)).toBeVisible();
+  await x.fill('6');await x.press('Tab');
+  await page.getByRole('button',{name:'Apply live object position',exact:true}).click();
+  await expect(page.getByText(/The game moved this object/)).toBeVisible();
+  expect(await page.evaluate(()=>(window as any).__liveReceipt.calls)).toBe(4);
+  await page.getByRole('button',{name:'Use observed position',exact:true}).click();
+  await x.fill('6');await x.press('Tab');
+  await page.evaluate(()=>{(window as any).__liveReceipt.correctAfterWrite=true;});
+  await page.getByRole('button',{name:'Apply live object position',exact:true}).click();
+  await expect(page.getByText(/The game changed the object after the write/)).toBeVisible();
+  await expect(page.getByText(/Observed XYZ: 9.000/)).toBeVisible();
+  await expect(x).toHaveValue('9');
+  await expect(page.getByRole('button',{name:'Undo live edit (Ctrl+Z)',exact:true})).toBeDisabled();
   await page.evaluate(()=>{(window as any).__liveReceipt.token='reconnected-same-pid-and-map';});
   await expect(page.getByRole('button',{name:'Undo live edit (Ctrl+Z)',exact:true})).toBeDisabled();
   await expect(page.getByRole('button',{name:'Redo live edit (Ctrl+Y)',exact:true})).toBeDisabled();
