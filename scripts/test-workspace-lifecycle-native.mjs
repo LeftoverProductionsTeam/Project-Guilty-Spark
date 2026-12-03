@@ -967,6 +967,31 @@ try{
     await expect(undo).toBeEnabled();
     await undo.click();
     await expect(undo).toBeDisabled();
+    if (process.env.SPARK_WARTHOG_TEXTURE_REPLACEMENT === '1') {
+      const texture = await main.evaluate(() => {
+        const image = document.createElement('canvas');
+        image.width = 32;
+        image.height = 32;
+        const context = image.getContext('2d');
+        context.fillStyle = '#526f92';
+        context.fillRect(0, 0, 32, 32);
+        return image.toDataURL('image/png').split(',')[1];
+      });
+      const input = editor.getByLabel('Replace base texture', { exact: true });
+      const replacement = { name: 'base.png', mimeType: 'image/png', buffer: Buffer.from(texture, 'base64') };
+      await input.setInputFiles(replacement);
+      await expect(editor.getByRole('status')).toHaveText('Texture applied to the preview.');
+      await expect(undo).toBeEnabled();
+      await undo.click();
+      await expect(undo).toBeDisabled();
+      await input.setInputFiles(replacement);
+      await expect(undo).toBeEnabled();
+      const collision = editor.getByRole('button', { name: 'Collision preview', exact: true });
+      await collision.click();
+      await expect(collision).toHaveAttribute('aria-pressed', 'true');
+      await editor.getByRole('button', { name: 'Paint mesh', exact: true }).click();
+      await expect(collision).toHaveAttribute('aria-pressed', 'false');
+    }
     await paintBlade();
     if(vehicle){
       await editor.getByText('Review Warthog mount',{exact:true}).click();

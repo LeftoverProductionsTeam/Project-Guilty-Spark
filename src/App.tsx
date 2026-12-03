@@ -1465,7 +1465,7 @@ export default function App() {
           throw Error('The editing window changed before the placements could be updated.');
         }
       }
-      return count;
+      return { count, assetId: result.asset.id };
     } finally {
       setBusy(false);
     }

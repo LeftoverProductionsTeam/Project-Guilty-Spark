@@ -7,7 +7,7 @@ interface Prepared{handoff:{id:string;assetId:string;baselineSha256:string};work
 interface Review extends Prepared{sha256:string;changed:boolean;vertices:number;triangles:number;completeUvs:boolean;materials:string[];warnings:string[]}
 /** External saves remain a private fork until the ordinary, hash-bound import.
  * Neither a matching timestamp nor a launched process proves writer identity. */
-export default function GeometryToolHandoff({projectId,assetId,onImport}:{projectId:string;assetId:string;onImport:(handoffId:string,sha:string)=>Promise<number>}){
+export default function GeometryToolHandoff({projectId,assetId,onImport}:{projectId:string;assetId:string;onImport:(handoffId:string,sha:string)=>Promise<{count:number}>}){
   const [accepted,setAccepted]=useState('');
   const [id,setId]=useMapState(projectId,`geometry.handoff.${assetId}`,'');
   const [review,setReview]=useState<Review|null>(null),[error,setError]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
@@ -41,7 +41,7 @@ export default function GeometryToolHandoff({projectId,assetId,onImport}:{projec
       <div className="button-row"><button disabled={busy} onClick={()=>void run(async()=>setMessage(await call<string>('launch_geometry_tool',{projectId,id})))}>Open Blender</button><button disabled={busy} onClick={()=>void run(async()=>{const value=await call<Review>('review_geometry_handoff',{projectId,id});setReview(value);setMessage(value.changed?'Validated external geometry; native compilation is still required.':'No geometry save differs from the preserved baseline.');})}>Review geometry save</button></div>
       {review&&<><label>Blender OBJ working file<input aria-label="Blender OBJ working file" readOnly value={review.workingPath} onFocus={event=>event.currentTarget.select()}/></label><small>{review.vertices} vertices · {review.triangles} triangles · {review.completeUvs?'Complete UVs':'UVs incomplete — native build blocked'} · {review.materials.join(', ')}</small>
         <button disabled={busy||!review.changed||accepted===review.sha256} onClick={()=>void run(async()=>{
-          const count=await onImport(review.handoff.id,review.sha256);
+          const {count}=await onImport(review.handoff.id,review.sha256);
           setAccepted(review.sha256);
           setMessage(count
             ? 'Updated '+count+' existing '+(count===1?'placement':'placements')+'. Undo restores the original geometry.'

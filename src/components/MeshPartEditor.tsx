@@ -10,6 +10,7 @@ import { downloadLocalBlob, downloadLocalText } from '../exportHelpers';
 import type { MapInspection, MeshData, Vec3 } from '../types';
 import { nativePreviewResource } from '../nativePreviewResources';
 import { renderIndices } from '../haloGeometry';
+import { loadOwnedCollision } from '../useEndToFloor';
 import { NumberField } from './ui';
 import { useWorkspaceActivity } from './WorkspaceActivity';
 
@@ -54,14 +55,16 @@ function shapeMesh(shape: Exclude<Shape, 'plow'>, dimensions: Vec3): MeshData {
   return mesh;
 }
 
-function PaintablePart({ mesh, texture, painting, onPaint }: {
+function PaintablePart({ mesh, texture, painting, revision, onPaint }: {
   mesh: MeshData;
   texture: THREE.CanvasTexture;
   painting: boolean;
+  revision: number;
   onPaint: (uv: THREE.Vector2, start: boolean) => void;
 }) {
   const invalidate = useThree(state => state.invalidate);
   const stroke = useRef<number | null>(null);
+  useEffect(() => invalidate(), [invalidate, revision, texture]);
   useEffect(() => {
     const release = () => { stroke.current = null; };
     window.addEventListener('pointerup', release);
@@ -73,7 +76,11 @@ function PaintablePart({ mesh, texture, painting, onPaint }: {
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(mesh.positions, 3));
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(mesh.uvs!, 2));
     geometry.setIndex(mesh.indices);
-    geometry.computeVertexNormals();
+    if (mesh.normals?.length === mesh.positions.length) {
+      geometry.setAttribute('normal', new THREE.Float32BufferAttribute(mesh.normals, 3));
+    } else {
+      geometry.computeVertexNormals();
+    }
     return geometry;
   }, [mesh]);
   useEffect(() => () => geometry.dispose(), [geometry]);
@@ -90,7 +97,7 @@ function PaintablePart({ mesh, texture, painting, onPaint }: {
   </mesh>;
 }
 
-function VehicleReference({mesh}: {mesh: MeshData}) {
+function VehicleReference({mesh, outline}: {mesh: MeshData; outline?: string}) {
   const geometry=useMemo(()=>{
     const geometry=new THREE.BufferGeometry();
     geometry.setAttribute('position',new THREE.Float32BufferAttribute(mesh.positions,3));
@@ -99,7 +106,9 @@ function VehicleReference({mesh}: {mesh: MeshData}) {
     return geometry;
   },[mesh]);
   useEffect(()=>()=>geometry.dispose(),[geometry]);
-  return <mesh geometry={geometry}><meshStandardMaterial color="#586b66" roughness={.88} /></mesh>;
+  return <mesh geometry={geometry}>
+    {outline ? <meshBasicMaterial color={outline} wireframe /> : <meshStandardMaterial color="#586b66" roughness={.88} />}
+  </mesh>;
 }
 
 export default function MeshPartEditor({ selectedMesh, visible, draft, projectId, inspection, onApplyDraft }: {
@@ -120,6 +129,9 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
   const [color, setColor] = useState('#701b17');
   const [radius, setRadius] = useState(18);
   const [revision, setRevision] = useState(0);
+  const [textureRevision, setTextureRevision] = useState(0);
+  const [showCollision, setShowCollision] = useState(false);
+  const [collision, setCollision] = useState<{mesh?: MeshData; error?: string} | null>(null);
   const [message, setMessage] = useState('');
   const [vehicleChoice, setVehicleChoice] = useState(draft?.vehicleMount?.vehicleTagId.toString() ?? '');
   const [mountPosition, setMountPosition] = useState<Vec3>(draft?.vehicleMount?.position ?? [1.098,0,.127]);
@@ -140,6 +152,15 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
     }).catch(error=>{if(current)setVehiclePreview({tagId:vehicle.id,sha256:sourceSha,error:String(error)});});
     return ()=>{current=false;};
   },[projectId,vehicle,sourceSha,stockModel,visible]);
+  useEffect(() => {
+    if (!showCollision || !vehicle || !sourceSha || !visible || !reference?.mesh) return;
+    let active = true;
+    setCollision(null);
+    void loadOwnedCollision({ projectId, sourceSha256: sourceSha, tagId: vehicle.id }).then(mesh => {
+      if (active) setCollision(mesh ? { mesh } : { error: 'This vehicle has no readable collision geometry.' });
+    }).catch(error => { if (active) setCollision({ error: String(error) }); });
+    return () => { active = false; };
+  }, [showCollision, vehicle, sourceSha, projectId, visible, reference?.mesh]);
   const selectedHasUv = !!selectedMesh?.uvs && selectedMesh.uvs.length * 3 === selectedMesh.positions.length * 2 &&
     selectedMesh.uvs.every(value => Number.isFinite(value) && value >= 0 && value <= 1);
   const form = shape === 'selected' && !selectedHasUv ? 'plow' : shape;
@@ -147,6 +168,8 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
     if (form === 'selected') return selectedMesh!;
     return form === 'plow' ? plowMesh(size, scoop, wrap, profile) : shapeMesh(form, size);
   }, [form, selectedMesh, size, scoop, wrap, profile]);
+  const collisionPart = useMemo(() => showCollision && form === 'plow'
+    ? plowMesh(size, scoop, wrap, profile, 'collision') : null, [showCollision, form, size, scoop, wrap, profile]);
   const canvas = useMemo(() => {
     const canvas = document.createElement('canvas');
     canvas.width = atlasSize;
@@ -164,6 +187,8 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
   }, [canvas]);
   useEffect(() => () => texture.dispose(), [texture]);
   const history = useRef<ImageData[]>([]);
+  const textureRequest = useRef(0);
+  useEffect(() => () => { textureRequest.current += 1; }, [canvas, visible]);
   const lastStamp = useRef<{ x: number; y: number; chart: number } | null>(null);
   useEffect(() => { history.current = []; lastStamp.current = null; setRevision(0); }, [canvas]);
   const retainedPaint = draft?.shape === form ? draft.paintPng : null;
@@ -177,6 +202,7 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
       ctx.drawImage(image, 0, 0);
       texture.needsUpdate = true;
       setPaintLoad({ canvas, loaded: true });
+      setTextureRevision(value => value + 1);
     };
     image.onerror = () => setPaintLoad({ canvas, loaded: false });
     image.src = retainedPaint;
@@ -198,12 +224,40 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
     onApplyDraft({ id: crypto.randomUUID(), ...next });
   }
 
-  function stamp(uv: THREE.Vector2, start: boolean) {
-    if (start) {
-      history.current.push(ctx.getImageData(0, 0, atlasSize, atlasSize));
-      if (history.current.length > paintHistoryLimit) history.current.shift();
-      setRevision(value => value + 1);
+  function rememberPaint() {
+    history.current.push(ctx.getImageData(0, 0, atlasSize, atlasSize));
+    if (history.current.length > paintHistoryLimit) history.current.shift();
+    setRevision(value => value + 1);
+    lastStamp.current = null;
+  }
+
+  async function replaceTexture(file: File) {
+    const request = ++textureRequest.current;
+    const url = URL.createObjectURL(file);
+    try {
+      if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 8 * 1024 * 1024) {
+        throw Error('Choose a PNG, JPEG, or WebP texture up to 8 MiB.');
+      }
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      if (image.naturalWidth > 4096 || image.naturalHeight > 4096) throw Error('Texture dimensions must be at most 4096 × 4096.');
+      if (textureRequest.current !== request) return;
+      rememberPaint();
+      ctx.clearRect(0, 0, atlasSize, atlasSize);
+      ctx.drawImage(image, 0, 0, atlasSize, atlasSize);
+      texture.needsUpdate = true;
+      setTextureRevision(value => value + 1);
+      setMessage('Texture applied to the preview.');
+    } catch (error) {
+      if (textureRequest.current === request) setMessage(String(error));
+    } finally {
+      URL.revokeObjectURL(url);
     }
+  }
+
+  function stamp(uv: THREE.Vector2, start: boolean) {
+    if (start) rememberPaint();
     const x = uv.x * atlasSize;
     const y = (1 - uv.y) * atlasSize;
     // Procedural shapes have six known UV islands. Never draw a connecting
@@ -251,12 +305,16 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
         <ambientLight intensity={1.35} />
         <directionalLight position={[4, -2, 6]} intensity={2} />
         <Bounds key={form==='plow'&&reference?.mesh ? reference.tagId : 'part'} fit clip observe margin={1.35}>
-          {form==='plow'&&reference?.mesh&&<VehicleReference mesh={reference.mesh} />}
+          {form === 'plow' && reference?.mesh && (showCollision
+            ? collision?.mesh && <VehicleReference mesh={collision.mesh} outline="#79d6d1" />
+            : <VehicleReference mesh={reference.mesh} />)}
           <group position={form==='plow'&&reference?.mesh ? mountPosition : [0,0,0]}>
-            <PaintablePart mesh={mesh} texture={texture} painting={painting} onPaint={stamp}/>
+            {collisionPart
+              ? <VehicleReference mesh={collisionPart} outline="#ffce84" />
+              : <PaintablePart mesh={mesh} texture={texture} painting={painting} revision={textureRevision} onPaint={stamp}/>}
           </group>
         </Bounds>
-        <OrbitControls makeDefault enabled={!painting} />
+        <OrbitControls makeDefault enabled={!painting || !!collisionPart} />
       </Canvas>}
     </div>
     <div className="asset-part-controls">
@@ -290,12 +348,32 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
       </div>}
       <div className="button-row">
         <button type="button" aria-pressed={!painting} onClick={() => setPainting(false)}>Orbit</button>
-        <button type="button" aria-pressed={painting} onClick={() => setPainting(true)}>Paint mesh</button>
+        <button type="button" aria-pressed={painting && !collisionPart} onClick={() => { setShowCollision(false); setPainting(true); }}>Paint mesh</button>
+        {form === 'plow' && <button type="button" aria-pressed={showCollision} onClick={() => {
+          setPainting(false);
+          setShowCollision(value => !value);
+        }}>Collision preview</button>}
         <button type="button" disabled={revision === 0 || !history.current.length} onClick={() => {
           const previous = history.current.pop();
-          if (previous) { ctx.putImageData(previous, 0, 0); texture.needsUpdate = true; setRevision(value => value - 1); }
+          if (previous) {
+            ctx.putImageData(previous, 0, 0);
+            texture.needsUpdate = true;
+            lastStamp.current = null;
+            setRevision(value => value - 1);
+            setTextureRevision(value => value + 1);
+          }
         }}>Undo paint</button>
       </div>
+      <label title="Use a local image as the base for this UV layout. Spark saves the result in the 512 × 512 paint texture.">Base texture
+        <input type="file" aria-label="Replace base texture" accept="image/png,image/jpeg,image/webp"
+          disabled={restoringPaint || paintLoadFailed} onChange={event => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = '';
+            if (file) void replaceTexture(file);
+          }} />
+      </label>
+      {collisionPart && <small>Blade collision source{reference?.mesh && ' and original vehicle collision'}{reference?.mesh && !collision && ' · loading'}. Build to verify the merged hull.</small>}
+      {collisionPart && collision?.error && <small role="alert">{collision.error}</small>}
       {painting && <div className="button-row">
         <label>Color <input aria-label="Paint color" type="color" value={color} onChange={event => setColor(event.target.value)} /></label>
         <label>Brush size <input aria-label="Brush size" type="range" min="3" max="60" value={radius} onChange={event => setRadius(Number(event.target.value))} /></label>

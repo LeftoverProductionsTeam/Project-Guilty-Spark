@@ -81,7 +81,7 @@ export function Assets({
   inspection?: MapInspection | null;
   meshes: Record<string, MeshData>;
   onImport: () => void;
-  onImportRevised:(handoffId:string,sha256:string)=>Promise<number>;
+  onImportRevised:(handoffId:string,sha256:string)=>Promise<{count:number;assetId:string}>;
   onApplyShapeDraft: (draft: ShapeDraft) => boolean;
   onWorld: () => void;
 }) {
@@ -200,7 +200,13 @@ export function Assets({
               <Pill key={m}>{m}</Pill>
             ))}
             <div className="section-label">Geometry exchange</div>
-            {asset&&<GeometryToolHandoff key={asset.id} projectId={project.id} assetId={asset.id} onImport={onImportRevised}/>}
+            {asset&&<GeometryToolHandoff key={asset.id} projectId={project.id} assetId={asset.id} onImport={async (handoffId, sha256) => {
+              const revised = await onImportRevised(handoffId, sha256);
+              setChosen(revised.assetId);
+              setAssembly(null);
+              setAssemblyError('');
+              return revised;
+            }}/>}
             <button type="button" className="small-button" disabled={!mesh || !asset} title="Save the selected imported mesh as source OBJ for use in another compatible project. Shader bitmaps and collision are not copied." onClick={() => {
               try {
                 if (!asset || !mesh) throw new Error('Select an imported source asset');
