@@ -700,8 +700,10 @@ pub(super) async fn baboon_launch(
             if &executable != expected || hash != session.executable_sha256 {
                 return Err("Invader Qt changed since the working copy was prepared. Prepare it again.".into());
             }
-            let mut command = Command::new(executable);
-            command.current_dir(&directory)
+            // Invader Qt resolves a filesystem tag against its working tree.
+            // Its Windows launcher needs the ordinary spelling of both checked paths.
+            let mut command = Command::new(core::runtime::process_path(&executable).map_err(error)?);
+            command.current_dir(core::runtime::process_path(&directory).map_err(error)?)
                 .args(["-t", "HCEEK/tags", "-P"])
                 .arg(format!("HCEEK/tags/{}", session.selected_tag));
             command
