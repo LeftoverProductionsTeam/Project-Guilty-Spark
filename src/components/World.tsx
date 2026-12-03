@@ -1696,6 +1696,8 @@ export default function World({
       ? name : undefined;
   }
   const selectedAuthoredName = chosen ? authoredName(chosen) : undefined;
+  const canOpenCampaignLink = !!selectedAuthoredName && chosen?.kind === 'Scenery'
+    && !project.quickForge && inspection?.header.version === 5 && inspection.header.scenarioType === 0;
   const hmvSelected = !!chosen && isHmvPlacement(project, chosen);
   async function reviewObjectPlacement(object:SceneObject){
     if(!native||openingPlacement||!onReviewDevice)return;
@@ -2368,6 +2370,7 @@ export default function World({
                 </button>
               )}
               <button onClick={() => revealPanel('inspector')}>Transform</button>
+              {canOpenCampaignLink && <button type="button" onClick={()=>revealPanel('objects')}>Campaign Live Link</button>}
               <button onClick={() => setSelected(null)}>Deselect object</button>
             </div>
           )}

@@ -7522,7 +7522,7 @@ test('campaign Live Link binds one authored scenery and waits for host readback'
   await chooseTool(page,'Level editor');
   await openDrawer(page,'Objects');
   await page.getByRole('button',{name:'shaft_box_7',exact:true}).click();
-  await openDrawer(page,'Objects');
+  await page.getByRole('button',{name:'Campaign Live Link',exact:true}).click();
   const panel=page.getByRole('region',{name:'Campaign Live Link',exact:true});
   await panel.getByRole('button',{name:'Start private campaign Live Link',exact:true}).click();
   await expect(panel).toContainText('Game position 4.000, 2.000, 3.000');
@@ -7532,9 +7532,9 @@ test('campaign Live Link binds one authored scenery and waits for host readback'
   await x.fill('6');await x.press('Tab');
   await panel.getByRole('button',{name:'Apply campaign position',exact:true}).click();
   await expect(panel).toContainText('Game position 6.000, 2.000, 3.000');
-  await panel.getByRole('button',{name:'Undo campaign move',exact:true}).click();
+  await x.focus();await page.keyboard.press('Control+z');
   await expect(panel).toContainText('Game position 4.000, 2.000, 3.000');
-  await panel.getByRole('button',{name:'Redo campaign move',exact:true}).click();
+  await page.keyboard.press('Control+Shift+z');
   await expect(panel).toContainText('Game position 6.000, 2.000, 3.000');
   expect(await page.evaluate(()=>(window as any).__sparkMock.campaignWrites)).toEqual([6,4,6]);
   expect(await page.evaluate(()=>(window as any).__sparkMock.projects.a.project.scene[0].position)).toEqual([4,2,3]);

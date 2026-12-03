@@ -5,6 +5,9 @@ import { addHmvObjective, addHmvPlacement, addHmvTeleporterPair, canPlaceHmvSpaw
 import { readHmv, HMV_LIMIT, HMV_NAME, HMV_OBJECTIVES, HMV_SPAWN_MODES, HMV_TELEPORTER_CHANNELS, hmvObjectiveDefinition, isHmvDeviceGroup, supportsChupathingyForge, supportsHmvMap, type ForgeLayoutTarget, type HmvObjectiveType, type HmvPlacementProperties, type HmvSpawnProperties } from '../forgeHmv';
 import type { MapInspection, Project, SceneObject, Vec3 } from '../types';
 import { useMapState } from '../mapSession';
+import { isEditingText } from '../editorFlight';
+import { readHistoryLimit } from '../historyPreferences';
+import { useWorkspaceActivity } from './WorkspaceActivity';
 import { verifyForerunnerCampaignScenery, verifyForerunnerHostPhysics, verifyForerunnerLivePlacement, verifyForerunnerLocalForge } from '../runtimeWorkbench';
 import ForerunnerGuestForge from './ForerunnerGuestForge';
 import { Notice, NumberField } from './ui';
@@ -28,6 +31,7 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
   openRequest: number;
   onCampaignPreview: (preview: CampaignLivePreview | null) => void;
 }) {
+  const {active:workspaceActive} = useWorkspaceActivity();
   const current = useRef({project,map,selected});
   current.current = {project,map,selected};
   const ticket = useRef(0);
@@ -132,7 +136,7 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
                 ? {past:history.past.slice(0,-1),future:[move,...history.future]}
                 : wait.action === 'redo'
                   ? {past:[...history.past,move],future:history.future.slice(1)}
-                  : {past:[...history.past,move].slice(-100),future:[]});
+                  : {past:[...history.past,move].slice(-readHistoryLimit()),future:[]});
             }
             setLiveStatus(isPose(snapshot.objectRecords[0].position, wait.desired)
               ? 'Position accepted in Forerunner.' : 'The game moved the placement. Read its position before editing again.');
@@ -225,6 +229,32 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
     onCampaignPreview({objectId:live.id,position:nativeCopy.position,rotation:nativeCopy.rotation,move:sendCampaignPosition});
   }, [live, campaign, observed, onCampaignPreview]);
 
+  function campaignHistoryAction(action: 'undo' | 'redo') {
+    const entry = action === 'undo' ? campaignHistory.past.at(-1) : campaignHistory.future[0];
+    if (entry) sendCampaignPosition(action === 'undo' ? entry.before : entry.after, action, entry);
+  }
+
+  useEffect(() => {
+    if (!workspaceActive || !campaign || selected?.id !== live?.id) return;
+    function key(event: KeyboardEvent) {
+      const direction = event.key.toLowerCase();
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || (direction !== 'z' && direction !== 'y')) return;
+      const target = event.target;
+      const numeric = target instanceof HTMLInputElement && target.type === 'number'
+        && !!target.closest('.campaign-live-controls');
+      if (!numeric && isEditingText(target)) return;
+      if (target instanceof Element &&
+        target.closest('.gs-render-features,.gs-world-environment-panel,[role="menu"]')) return;
+      // With a live placement selected, even an empty or pending history owns
+      // the shortcut. Falling through would undo an unrelated source edit.
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!event.repeat) campaignHistoryAction(direction === 'y' || event.shiftKey ? 'redo' : 'undo');
+    }
+    document.addEventListener('keydown',key,true);
+    return () => document.removeEventListener('keydown',key,true);
+  }, [workspaceActive, campaign, live?.id, selected?.id, observed, campaignHistory, map, project.id]);
+
   async function startCampaign() {
     if (!selected || !campaignName) return;
     setLiveBusy(true);
@@ -311,12 +341,12 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
 
   if (campaignName || campaign) {
     const undo = campaignHistory.past.at(-1), redo = campaignHistory.future[0];
-    return <section aria-label="Campaign Live Link" className="forge-sidecar-panel">
+    return <section aria-label="Campaign Live Link" className="forge-sidecar-panel campaign-live-controls">
       <strong>Campaign Live Link</strong>
       {campaign ? <>
         <button type="button" onClick={()=>void stopLive()}>Stop Live Link</button>
-        <button type="button" disabled={!!pending.current||!undo} onClick={()=>undo&&sendCampaignPosition(undo.before,'undo',undo)}>Undo campaign move</button>
-        <button type="button" disabled={!!pending.current||!redo} onClick={()=>redo&&sendCampaignPosition(redo.after,'redo',redo)}>Redo campaign move</button>
+        <button type="button" disabled={!!pending.current||!undo} aria-keyshortcuts="Control+Z Meta+Z" onClick={()=>campaignHistoryAction('undo')}>Undo campaign move</button>
+        <button type="button" disabled={!!pending.current||!redo} aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z" onClick={()=>campaignHistoryAction('redo')}>Redo campaign move</button>
         {nativeCopy && <small>Game position {nativeCopy.position.map(value=>value.toFixed(3)).join(', ')}</small>}
         {nativeCopy && campaignDraft && selected?.id === live.id && <>
           <div className="vector-fields">{(['X','Y','Z'] as const).map((axis,index)=>
