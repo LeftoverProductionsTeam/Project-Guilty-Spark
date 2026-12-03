@@ -21,6 +21,8 @@ const nativeRoundHud=creatorModeReview||process.env.SPARK_NATIVE_FIREFIGHT_HUD==
 const nativeRoundFacing=process.env.SPARK_NATIVE_FIREFIGHT_FACING==='1'?-135:null;
 const ceMissionReview=process.env.SPARK_NATIVE_CE_MISSION_REVIEW==='1';
 const ceMissionHudReview=process.env.SPARK_NATIVE_CE_MISSION_HUD_REVIEW==='1';
+const ceCampaignTimelineReview=process.env.SPARK_NATIVE_CE_CAMPAIGN_TIMELINE_REVIEW==='1';
+if(ceCampaignTimelineReview&&!ceMissionReview)throw Error('Campaign timeline review requires the owned CE campaign source workflow');
 const cePatrolReview=process.env.SPARK_NATIVE_CE_MISSION_PATROL_REVIEW==='1';
 const ceVolumeReview=process.env.SPARK_NATIVE_CE_MISSION_VOLUME_REVIEW==='1';
 const ceDeviceReview=process.env.SPARK_NATIVE_CE_MISSION_DEVICE_REVIEW==='1';
@@ -228,9 +230,64 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     fork.buildTargets=[{id:target,name:'Reviewed Black Echo CE source',runtimeId:'chupathingyCe',builder:'invader-ce',hekDirectory:null,hekFlavor:null,tagsDirectory:tags,invaderDirectory:invader,ceCompatibleTagset:true,openSauce:false}];
     await call('save_project',{project:fork});await page.reload();await chooseTool(page,'Map library');await open(fork.title);
     record=report.ceMission={projectId:fork.id,originalSha,scenarioPath:scenario,stage:'select CE source target',gameplayVerified:false};
-    await chooseTool(page,'Build & playtest');const targets=page.locator('.build-conversion .gs-build-targets');await targets.locator('> summary').click();await targets.getByRole('button',{name:'Use this target',exact:true}).click();await save(fork.id);
+    await chooseTool(page,'Build & playtest');const inputs=page.locator('.build-conversion');if(await inputs.getAttribute('open')===null)await inputs.locator(':scope > summary').click();const targets=inputs.locator('.gs-build-targets');if(await targets.getAttribute('open')===null)await targets.locator(':scope > summary').click();await targets.getByRole('button',{name:'Use this target',exact:true}).click();await save(fork.id);
     expect((await state(fork.id)).project.activeBuildTarget).toBe(target);
     await page.getByRole('button',{name:'Build for Chupathingy',exact:true}).click();parent=await waitBuild([]);expect(parent.target).toBe('gbx-custom');record.parent=parent;
+    if(ceCampaignTimelineReview){
+     record.stage='author campaign timeline';
+     await chooseTool(page,'Creator Studio');await openMissionBeats(page);
+     const rows=page.locator('.studio-mission-record');
+     for(const [index,title] of ['Regroup at the Black Echo hub','Depart for the next chapter'].entries()){
+      const add=page.getByRole('button',{name:'Add beat',exact:true});await revealPagedControl(add);await add.click();
+      const row=rows.nth(index);await row.getByRole('textbox',{name:'Title',exact:true}).fill(title);
+      await row.getByRole('combobox',{name:'Mission trigger '+(index+1),exact:true}).selectOption('timer');
+      await row.getByText('Native objective & completion',{exact:true}).click();
+      if(index===0)await row.getByRole('checkbox',{name:'Request a safe checkpoint after this beat',exact:true}).check();
+      else {
+       await row.getByRole('checkbox',{name:'Request native level completion after this beat',exact:true}).check();
+       await row.getByRole('combobox',{name:'Campaign destination 2',exact:true}).selectOption('named');
+       const destination=row.getByRole('textbox',{name:'Next map 2',exact:true});await destination.fill('be_campaign_next');await destination.press('Tab');
+      }
+     }
+     await save(fork.id);await close();await start();await chooseTool(page,'Map library');await open(fork.title);
+     let reopened=(await state(fork.id)).project;
+     expect(reopened.studio.missions[0].timerSeconds).toBe(5);expect(reopened.studio.missions[0].checkpoint).toBe(true);expect(reopened.studio.missions[1].nextLevel).toBe('be_campaign_next');
+     record.stage='review original controller ownership';
+     await chooseTool(page,'Creator Studio');await openMissionBeats(page);
+     const buildReview=page.locator('details.studio-handoff').filter({has:page.locator('summary').filter({hasText:/^Native mission build$/})});
+     await revealPagedControl(buildReview.locator(':scope > summary'));if(await buildReview.getAttribute('open')===null)await buildReview.locator(':scope > summary').click();
+     await buildReview.getByRole('combobox',{name:'Native mission activation',exact:true}).selectOption('startup');
+     await buildReview.getByRole('button',{name:'Prepare recovered mission source…',exact:true}).click();
+     const form=page.locator('.native-recovered-mission-source');
+     const read=form.getByRole('button',{name:'Read native mission source',exact:true});await revealPagedControl(read);await read.click();
+     const destination=form.getByRole('combobox',{name:'Mission source destination',exact:true});await expect(destination.locator('option[value="extracted.hsc"]')).toHaveCount(1);await destination.selectOption('extracted.hsc');
+     await form.getByRole('button',{name:'Read original mission module',exact:true}).click();
+     const ownership=form.getByRole('checkbox',{name:'Replace the existing mission controller and its startup with this mission timeline.',exact:true});await expect(ownership).toBeEnabled();await ownership.check();
+     await form.getByRole('checkbox',{name:'Retire startup body · be_operation',exact:true}).check();
+     await form.getByRole('checkbox',{name:'Confirm original mission ownership',exact:true}).check();
+     await form.getByRole('button',{name:'Prepare recovered mission draft',exact:true}).click();
+     const editor=page.locator('.native-script-attachment').filter({has:form}), text=editor.getByRole('textbox',{name:'Edit source',exact:true});
+     await expect(text).toContainText('(map_name "be_campaign_next")');
+     await expect(text).toContainText('(game_save)');
+     await expect(text).toContainText('(script continuous gs_spirit_trip');
+     await expect(text).toContainText('(script continuous gs_pelican_trip');
+     await editor.getByRole('button',{name:'Save project draft',exact:true}).click();
+     await editor.getByRole('checkbox',{name:'I reviewed this source and its native scenario references.',exact:true}).check();
+     record.stage='compile recovered campaign timeline';
+     const previous=(await call('project_build_history',{id:fork.id})).builds.map(row=>row.id);
+     await editor.getByRole('button',{name:'Build reviewed script revision',exact:true}).click();
+     const built=await waitBuild(previous);
+     const outputTags=path.join(output,'campaign-timeline-readback');await fs.mkdir(outputTags);
+     const scenarioPath=(await run(path.join(invader,'invader-info.exe'),['-T','scenario_path',built.output])).stdout.trim();
+     await run(path.join(invader,'invader-extract.exe'),['-t',outputTags,'-s',scenarioPath+'.scenario',built.output]);
+     const names=(await run(path.join(invader,'invader-edit.exe'),['-t',outputTags,'-G','scripts[*].name',scenarioPath+'.scenario'])).stdout.trim().split(/\r?\n/);
+     for(const name of ['gs_mission','gs_mission_bootstrap','gs_spirit_trip','gs_pelican_trip'])expect(names.filter(row=>row===name)).toHaveLength(1);
+     expect(await hash(source)).toBe(originalSha);
+     await save(fork.id);await close();await start();await chooseTool(page,'Map library');await open(fork.title);
+     reopened=(await state(fork.id)).project;expect(reopened.studio.missions[1].nextLevel).toBe('be_campaign_next');
+     expect((await call('project_build_history',{id:fork.id})).builds.find(row=>row.id===built.id)).toEqual(built);
+     Object.assign(record,{stage:'passed',complete:true,realUi:true,saveRestart:true,outputSha256:await hash(built.output),nativeScripts:names});await close();return;
+    }
     const before=await context();expect(before.startEditIssue).toBeNull();
     flood=before.scenarioStartSquads.find(row=>row.encounterName==='be_flood');expect(flood?.starts?.[0]).toBeTruthy();
     // Current admitted candidates may already have the old Covenant position.

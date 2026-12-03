@@ -1,11 +1,11 @@
 # Active engineering checkpoint
 
 Task: Master Prompt 10 Black Echo campaign authoring.
-Status: active
+Status: automated acceptance incomplete
 Starting revision: c67717af, canonical master.
 Latest verified revision: Spark 2c1d9de3 / f5715d42 (Creator Studio).
 Zombie Survival: 05a4268a logged 102 failed carrier exits. Forerunner deaca69b loaded earlier plow 901cacc5 through Host Zombie Apocalypse. Spark normal Build proved project a3a62b39 / paint bbd1dfd9 / MCC13 61f8d17b, native CRC, dependencies and road-plow collision. Exact 61f8d17b appeared in Forerunner’s Zombies chooser. Windows blocked Host before map load. Latest guides users to Play Solo and keeps Stop available after edits.
-Next action: Verify visual checkpoint retry and named sequel generation against owned Black Echo source, then test the native campaign. Hold Latest until verified.
+Next action: Resolve Black Echo escort checkpoint restore and complete a dialogue, vehicle insertion and branching campaign playthrough. Private CE609 dc822e94 loaded caaecf33 after the opening take in Forerunner eb0f19f8. Hold Latest until verified.
 Relay Sweep passed Windows Save/reopen, independent MCC13 export readback and both terminal outcomes in solo Forerunner. The solo script keeps its usual pause-menu replay. Authored LAN match completion remains open. Compact MegaWorld and transport continuity are recorded below and in their existing evidence.
 
 ## Compact desktop layout
