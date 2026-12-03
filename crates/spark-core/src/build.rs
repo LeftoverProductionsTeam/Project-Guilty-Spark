@@ -1113,7 +1113,7 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
     let dependency=tool_path(tools,"invader-dependency").unwrap();let dependency_sha256=maps::hash_file(&dependency)?;
     let mut roots=std::collections::BTreeSet::from([format!("{}.scenario",inspection.scenario_path).replace('\\',"/"),"globals/globals.globals".into()]);
     roots.extend(crate::forge_build::ce_cache_roots(inspection.header.scenario_type)?.into_iter().map(str::to_owned));
-    let (selected,_)=crate::native_staging::collect_dependency_files(base,roots,false,all.files.len().max(1),20000,|tag|runner.run(&dependency,&["-r".into(),"-t".into(),base.to_string_lossy().into(),tag.into()],jobs.parent().ok_or_else(||SparkError::Invalid("Native jobs have no owned library".into()))?,"dependencies",8))?;
+    let (selected,_)=crate::native_staging::collect_dependency_files(base,roots,false,all.files.len().max(1),20000,|tag|runner.run(&dependency,&["-r".into(),"-t".into(),base.to_string_lossy().into(),tag.into()],jobs.parent().ok_or_else(||SparkError::Invalid("Native jobs have no owned library".into()))?,"ce-dependencies",8))?;
     if maps::hash_file(&dependency)?!=dependency_sha256{return invalid("CE dependency tool changed while planning; no source was staged");}
     let inventory=crate::native_staging::selected_inventory(&all,&selected)?;
     let dir=jobs.join(id);let lease=crate::storage::Store::for_output(&dir)?.reserve(&dir,Some(base),crate::storage::estimate_copy(inventory.files.len(),inventory.bytes).saturating_add(inspection.header.declared_size as u64*2).saturating_add(512*1024*1024),crate::storage::Category::Staging,"Native CE source build; isolated matching tags, recovered modules and compiled output")?;

@@ -8,7 +8,12 @@ pub(crate) fn prepare_command(
     phase: &str,
 ) -> crate::Result<(Option<Vec<String>>, Option<std::path::PathBuf>)> {
     let tool = executable.file_name().unwrap_or_default().to_string_lossy().to_ascii_lowercase();
-    let extended = tool == "invader-extract.exe";
+    // CE source recovery can produce legitimately long UI dependency paths.
+    // Keep its canonical tags root instead of rebasing it below the current
+    // library, where Invader may report existing dependencies as broken.
+    let extended = tool == "invader-extract.exe"
+        || tool == "invader-dependency.exe" && phase == "ce-dependencies"
+        || tool == "invader-build.exe" && phase == "compile-ce";
     let relative = match tool.as_str() {
         "invader-build.exe" => phase == "compile-ce",
         "invader-refactor.exe" => matches!(phase, "asset-references" | "tag-renaming" | "xbox-model-references"),
