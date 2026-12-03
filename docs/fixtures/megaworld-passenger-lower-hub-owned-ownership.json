@@ -1,0 +1,12 @@
+{
+  "parentSha256": "4306bd91b069acb5e9ee11e87b86095799f37fac6d6cc86041ebb9275bdd501b",
+  "mapSha256": "b7c867c3ee0d5500874f84a1c08f6f0442e52e3e73b8d1dde9ae6d9e77228b2d",
+  "modeReceiptSha256": "099d1cca652bd8f75aa24da6cc4ca8270851d95b9c2ade2fe5da7e632b1dd18a",
+  "changedFields": [
+    "controls[1].on_bsp_flags",
+    "controls[3].on_bsp_flags"
+  ],
+  "compiledMask": "0x0800",
+  "homeBsp": 11,
+  "status": "CRC validated; native admission A/B pending"
+}
