@@ -948,8 +948,7 @@ fn source_solid_mesh(
         }
         gl.face_id.push(slot as u64);
     }
-    gl.merge();
-    checked(Manifold::from_mesh_gl64_robust(&gl), "Source BSP import")
+    Ok(gl)
 }
 pub(crate) fn tunnel_sides(points: &[V], width: f64) -> Result<Vec<V>> {
     let sides=points.windows(2).map(|pair| {let d=sub(pair[1],pair[0]);let length=d[0].hypot(d[1]);[-d[1]/length,d[0]/length,0.]}).collect::<Vec<_>>();
