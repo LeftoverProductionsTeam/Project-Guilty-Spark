@@ -63,7 +63,7 @@ fn supply_tag_path(path: &str) -> String { path.replace('\\', "/").to_ascii_lowe
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExtractionSupplyRoute {
-    faction: String,
+    pub(crate) faction: String,
     bsp: u16,
     route: u16,
     zone: usize,
@@ -154,9 +154,16 @@ pub struct CompiledExtractionSupplyOffer {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CompiledExtractionSupplyStore {
+    pub(crate) route: ExtractionSupplyRoute,
+    pub(crate) offers: Vec<CompiledExtractionSupplyOffer>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ExtractionSupplyReceiptOffer<'a> {
+    pub faction: &'a str,
     #[serde(flatten)]
-    route: ExtractionSupplyRoute,
-    offers: Vec<CompiledExtractionSupplyOffer>,
+    pub offer: &'a CompiledExtractionSupplyOffer,
 }
 
 /// Resolve only the existing faction delivery contracts in the exact output.

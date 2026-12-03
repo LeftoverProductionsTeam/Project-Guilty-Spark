@@ -84,7 +84,7 @@ pub fn export_map_copy_with_authoring(
         layout.extraction.get(&region.region_id).map(|pool| (region, pool)))).collect();
     let directory = if !selected.is_empty() || !supply.is_empty() {
         let inputs = if supply.is_empty() { serde_json::to_vec(&selected)? }
-            else { serde_json::to_vec(&(selected, supply))? };
+            else { serde_json::to_vec(&("extraction-supply-v1", selected, supply))? };
         let digest = crate::hex_bytes(Sha256::digest(inputs));
         base.join(format!("{name_prefix}-{}", &digest[..16]))
     } else {
@@ -274,9 +274,13 @@ fn write_map_mode(
         receipt["extractionPools"] = serde_json::to_value(pools)?;
     }
     if !supplies.is_empty() {
-        // Authoring handoff. The current Forerunner terminal can still load
-        // the map, but does not offer purchases from this catalog.
-        receipt["extractionSupply"] = serde_json::json!({"schemaVersion": 1, "stores": supplies});
+        // Flat tables keep the authoring handoff within Forerunner's
+        // existing bounded mode-receipt parser.
+        receipt["extractionSupplySchemaVersion"] = serde_json::json!(1);
+        receipt["extractionSupply"] = serde_json::to_value(supplies.iter().map(|store| &store.route).collect::<Vec<_>>())?;
+        let offers: Vec<_> = supplies.iter().flat_map(|store| store.offers.iter().map(|offer|
+            crate::native_operations::ExtractionSupplyReceiptOffer { faction: &store.route.faction, offer })).collect();
+        receipt["extractionSupplyOffers"] = serde_json::to_value(offers)?;
     }
     if maps::hash_file(output)? != export.sha256 {
         return invalid("Exported map changed while reviewing its mode");
