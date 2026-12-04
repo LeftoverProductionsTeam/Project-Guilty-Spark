@@ -1,9 +1,14 @@
 //! Read-only content acceptance metadata for an owned historical cache.
 //! Uses the existing bounded readers; emits no game pixels or sound bytes.
-use spark_core::{audio, maps};
+use spark_core::{audio, library::Library, maps, project::TagEdit, smart_edit};
 use std::{collections::BTreeMap, path::Path};
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if let [mode, source, root, invader] = args.as_slice() {
+        if mode == "--verify-actor-edits" {
+            return verify_actor_edits(Path::new(source), Path::new(root), Path::new(invader));
+        }
+    }
     let path = Path::new(
         args.first()
             .ok_or("qa_zombie_content <map> [original-resources]")?,
@@ -44,5 +49,53 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     println!("{}", serde_json::to_string_pretty(&result)?);
+    Ok(())
+}
+
+fn verify_actor_edits(source: &Path, root: &Path, invader: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    use std::{fs, process::Command};
+    let root = root.canonicalize()?;
+    let library = Library::open(&root.join("actor-edit-library"))?;
+    let (mut project, inspection) = library.import_map(source, None)?;
+    let variant = inspection.tags.iter()
+        .find(|tag| tag.class == "actv" && tag.path.ends_with("zombies\\zombie"))
+        .ok_or("The original Standard Zombie variant is missing")?;
+    let unit_id = variant.references.iter().find(|reference| reference.label == "Actor unit")
+        .ok_or("The Standard Zombie unit link is missing")?.target_id;
+    let unit = inspection.tags.iter().find(|tag| tag.id == unit_id).ok_or("Unit tag is missing")?;
+    let team = unit.fields.iter().find(|field| field.key == "unit-default-team").ok_or("Native unit team is missing")?;
+    let distance = variant.fields.iter().find(|field| field.key == "actor-variant-firing-distance")
+        .ok_or("Native actor firing distance is missing")?;
+    project.tag_edits = vec![
+        TagEdit { tag_id: unit_id, field_key: team.key.clone(), value: serde_json::json!(if team.value == 4 { 2 } else { 4 }) },
+        TagEdit { tag_id: variant.id, field_key: distance.key.clone(), value: serde_json::json!(if distance.value == 24 { 25 } else { 24 }) },
+    ];
+    library.save_explicit(&project, Some(&inspection))?;
+    let reopened = Library::open(&root.join("actor-edit-library"))?.saved_project(&project.id)?;
+    assert_eq!(reopened.tag_edits, project.tag_edits);
+    let analysis = smart_edit::analyze(&reopened, &inspection)?;
+    assert!(analysis.direct_blockers.is_empty(), "{:?}", analysis.direct_blockers);
+    assert_eq!(analysis.cells.len(), 2);
+    let bytes = smart_edit::read_direct_source(&reopened)?;
+    let candidate = root.join("zombie_actor_edit.map");
+    use std::io::Write;
+    fs::OpenOptions::new().write(true).create_new(true).open(&candidate)?
+        .write_all(&smart_edit::apply(&bytes, &analysis.cells)?)?;
+
+    let tool = |name: &str| invader.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+    assert!(Command::new(tool("invader-crc")).arg("--fix-header").arg(&candidate).status()?.success());
+    let crc = Command::new(tool("invader-info")).args(["-T", "crc32_mismatched"]).arg(&candidate).output()?;
+    assert!(crc.status.success() && matches!(String::from_utf8(crc.stdout)?.trim(), "0" | "false"));
+    smart_edit::verify_footprint(&bytes, &fs::read(&candidate)?, &analysis.cells)?;
+    let built = maps::inspect_map(&candidate, None)?;
+    for edit in &reopened.tag_edits {
+        let written = built.tags.iter().find(|tag| tag.id == edit.tag_id)
+            .and_then(|tag| tag.fields.iter().find(|field| field.key == edit.field_key))
+            .ok_or("Edited native field did not reopen")?;
+        assert_eq!(written.value.as_f64(), edit.value.as_f64());
+    }
+    assert_eq!(inspection.sha256, maps::hash_file(source)?);
+    println!("{}", serde_json::json!({"cache":candidate,"sha256":built.sha256,"variant":variant.path,
+        "unit":unit.path,"originalTeam":team.value,"originalFiringDistance":distance.value,"edits":reopened.tag_edits}));
     Ok(())
 }

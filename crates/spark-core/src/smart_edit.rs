@@ -180,6 +180,9 @@ fn scalar_layout(class: &str, key: &str) -> Option<usize> {
         }
         "ready-time" if class == "weap" => Some(0x338),
         "autoaim-range" if class == "weap" => Some(0x3e8),
+        "actor-variant-crouch-chance" if class == "actv" => Some(80),
+        "actor-variant-firing-distance" if class == "actv" => Some(116),
+        "actor-variant-fire-rate" if class == "actv" => Some(120),
         _ => None,
     }
 }
@@ -255,6 +258,20 @@ pub fn analyze(project: &Project, map: &MapInspection) -> Result<Analysis> {
             .find(|f| f.key == edit.field_key)
             .ok_or_else(|| crate::SparkError::Invalid("Field identity changed".into()))?;
         if edit.value.as_f64() == field.value.as_f64() {
+            continue;
+        }
+        if map.header.version == 13 && !tag.external && matches!(tag.class.as_str(), "bipd" | "vehi")
+            && field.key == "unit-default-team" && field.kind == "u16"
+            && tag.data_offset.and_then(|base| base.checked_add(0x180)) == Some(field.offset) {
+            let before = field.value.as_u64().filter(|team| *team <= 9)
+                .ok_or_else(|| crate::SparkError::Invalid("Unknown native unit team".into()))? as u16;
+            let after = edit.value.as_u64().filter(|team| *team <= 9)
+                .ok_or_else(|| crate::SparkError::Invalid("Choose a native unit team".into()))? as u16;
+            a.intents.push(Intent::SetTagNumber {
+                tag_id: tag.id, tag_path: tag.path.clone(), class: tag.class.clone(),
+                field_key: field.key.clone(), before: f64::from(before), after: f64::from(after),
+            });
+            a.cells.push(Cell { offset: field.offset, before: before.to_le_bytes().to_vec(), after: after.to_le_bytes().to_vec() });
             continue;
         }
         let supported = (map.header.version != 609 || tag.class == "scen" && field.key == "bounding-radius")
@@ -380,19 +397,20 @@ pub fn apply(bytes: &[u8], cells: &[Cell]) -> Result<Vec<u8>> {
     validate_cells(bytes, cells)?;
     let mut output = bytes.to_vec();
     for cell in cells {
-        output[cell.offset..cell.offset + 4].copy_from_slice(&cell.after);
+        output[cell.offset..cell.offset + cell.after.len()].copy_from_slice(&cell.after);
     }
     Ok(output)
 }
 fn validate_cells(bytes: &[u8], cells: &[Cell]) -> Result<()> {
     let mut end_of_previous = 2048;
     for cell in cells {
-        if cell.before.len() != 4 || cell.after.len() != 4 || cell.offset < end_of_previous {
-            return invalid("Only ordered, disjoint four-byte tag/scenario cells may be patched");
+        let width = cell.before.len();
+        if !matches!(width, 2 | 4) || cell.after.len() != width || cell.offset < end_of_previous {
+            return invalid("Only ordered, disjoint native two- or four-byte cells may be patched");
         }
         let end = cell
             .offset
-            .checked_add(4)
+            .checked_add(width)
             .ok_or_else(|| crate::SparkError::Invalid("Cache cell overflow".into()))?;
         if bytes.get(cell.offset..end) != Some(cell.before.as_slice()) {
             return invalid("Cache cell no longer matches its planned original bytes");
@@ -413,7 +431,7 @@ pub fn verify_footprint(before: &[u8], after: &[u8], cells: &[Cell]) -> Result<u
         if (0x64..0x68).contains(&i) {
             continue;
         }
-        while cell_index < cells.len() && i >= cells[cell_index].offset + 4 {
+        while cell_index < cells.len() && i >= cells[cell_index].offset + cells[cell_index].after.len() {
             cell_index += 1;
         }
         let expected = if cell_index < cells.len() && i >= cells[cell_index].offset {
@@ -458,12 +476,17 @@ mod tests {
     fn changed_expected_bytes_and_opaque_writes_are_rejected() {
         let mut bytes = vec![0; 4096];
         bytes[2052..2056].copy_from_slice(&1f32.to_le_bytes());
-        let cells = vec![Cell {
-            offset: 2052,
-            before: 1f32.to_le_bytes().to_vec(),
-            after: 2f32.to_le_bytes().to_vec(),
-        }];
+        bytes[2062..2064].copy_from_slice(&[2, 1]);
+        let cells = vec![
+            Cell {
+                offset: 2052,
+                before: 1f32.to_le_bytes().to_vec(),
+                after: 2f32.to_le_bytes().to_vec(),
+            },
+            Cell { offset: 2060, before: vec![0, 0], after: vec![4, 0] },
+        ];
         let mut output = apply(&bytes, &cells).unwrap();
+        assert_eq!(&output[2060..2064], &[4, 0, 2, 1]);
         output[0x64] = 123;
         assert!(verify_footprint(&bytes, &output, &cells).is_ok());
         output[3000] = 1;

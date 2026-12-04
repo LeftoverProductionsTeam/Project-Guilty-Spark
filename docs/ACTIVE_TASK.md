@@ -1,14 +1,13 @@
 # Active engineering checkpoint
 
-Task: MegaWorld and BSP Mastery.
+Task: Master Prompt 12 — Original Zombie Apocalypse.
 Status: implementation incomplete
-Starting revision: 211e6342, canonical master.
+Starting revision: 11d6b72c, canonical master.
 Latest verified revision: Spark 2c1d9de3 / f5715d42.
-Next action: Repair the shared BSP 0 road on the authored 420ecde6 baseline. Preserve the teleporter pads and existing gameplay bindings. Verify Infinity Warthog clearance and both occupied passenger routes.
-Verified slice: Construction filters per-direction native records by vehicle evidence and frames the last rejection. Forerunner EB0F19F8 loaded 420ecde6 from LAN menus. The UNSC trail run recorded zero transfers. See the seam report for the separate compact geometry and authored candidates.
-Prior Zombie: Save/reopen and native 869474ed / fc8a766a passed. Original carrier behavior and ordinary combat remain open.
-Prior campaign: Visual authoring, Save/reopen, CE609 export 1f86b876 and Forerunner camera/sequel passed. Escort checkpoint restore and the contiguous Black Echo campaign remain open.
-Prior Zombie status: 05a4268a logged 102 failed carrier exits. See the Master Feature Ledger and checkpoint history for the plow acceptance.
+Next action: Compare ordinary survival and target selection against the pinned Demo before changing authored teams. Complete unmodified solo/peer combat, HUD/audio, round outcomes and separate MCC packaging.
+Verified slice: Matching Demo and MCC teams/actor settings verified independently. Spark saved, reopened and exported the two-field actor-edit probe; normal Forerunner Zombies admitted it. See the Zombie evidence for the exact pair and gameplay bounds.
+Prior MegaWorld: Shared BSP 0 road, Infinity Warthog clearance and occupied passenger routes remain open. See the seam report.
+Prior campaign: Black Echo checkpoint restoration and contiguous campaign remain open.
 
 ## Compact desktop layout
 

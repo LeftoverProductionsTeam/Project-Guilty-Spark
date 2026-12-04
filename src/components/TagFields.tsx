@@ -7,6 +7,7 @@ import { NumberField } from './ui';
 import { renamedTagPath } from '../tagRenames';
 
 const isVehicleRule = (field: TagField) => field.key.startsWith('vehicle-spawn-flags-');
+const unitTeams = ['None', 'Player', 'Human', 'Covenant', 'Flood', 'Sentinel', 'Unused 6', 'Unused 7', 'Unused 8', 'Unused 9'];
 const vehicleModes = ['Slayer', 'Capture the Flag', 'King of the Hill', 'Oddball'];
 
 function VehicleRules({ project, tag, rules, compact, change }: {
@@ -67,7 +68,7 @@ export default function TagFields({
     return target ? renamedTagPath(project,target) : 'Unresolved reference · '+id;
   };
   const vehicleRules = tag.fields.filter(isVehicleRule);
-  const usesCarrierReference = tag.fields.some(field => field.targetClass === 'actv' || field.targetClass === 'vehi');
+  const usesCarrierReference = ['vehi', 'weap'].includes(tag.class) && tag.fields.some(field => field.targetClass === 'actv' || field.targetClass === 'vehi');
   const physics = tag.class === 'vehi' && usesCarrierReference ? tag.references
     .filter(ref => ref.class === 'phys')
     .map(ref => tags.find(target => target.id === effectiveReferenceId(project,tag,ref) && target.class === 'phys'))
@@ -83,9 +84,10 @@ export default function TagFields({
       {fields.map((field) => {
         const value = fieldValue(project, tag, field),
           changed = value !== field.value;
+        const unitTeam = field.key === 'unit-default-team';
         const detailedReference = field.kind === 'reference' && ['proj', 'actv', 'vehi'].includes(field.targetClass ?? '');
         const references=field.kind==='reference' ? tags.filter(candidate=>candidate.class===field.targetClass) : [];
-        const linked = (compact || detailedReference) && references.some(candidate=>candidate.id===value);
+        const linked = (compact || detailedReference || tag.class === 'actv') && references.some(candidate=>candidate.id===value);
         if (compact && field.targetClass === 'bitm') references.sort((a,b)=>a.path.localeCompare(b.path));
         if(detailedReference)references.sort((a,b)=>shortPath(renamedTagPath(project,a)).localeCompare(shortPath(renamedTagPath(project,b)))||renamedTagPath(project,a).localeCompare(renamedTagPath(project,b)));
         const picker = field.kind === 'reference' && (
@@ -132,6 +134,12 @@ export default function TagFields({
                     <ChevronDown size={13} aria-hidden="true" />
                   </div>
                 ) : picker
+              ) : unitTeam ? (
+                <select id={prefix+'-'+field.key} aria-label={field.label} value={value}
+                  title="Scenario encounters and scripts can assign a different team."
+                  onChange={event => change(field, Number(event.target.value))}>
+                  {unitTeams.map((team, index) => <option key={team} value={index}>{team}</option>)}
+                </select>
               ) : (
                 <NumberField
                   label={field.label}

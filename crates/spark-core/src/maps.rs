@@ -1821,8 +1821,6 @@ fn read_fields(
         numeric(r, tag, at + 0x08, "maximum-body-vitality", "Body health", 1_000_000.0, "hit points")?;
         numeric(r, tag, at + 0xcc, "maximum-shield-vitality", "Shield health", 1_000_000.0, "hit points")?;
     }
-    // Read-only dependency metadata from Invader's HEK definitions. Actor variants
-    // and item collections can drive AI even when the scenario has no encounters.
     if tag.class == "jpt!" && matches!(version, 5 | 6 | 7 | 13 | 609) {
         // Damage-effect header and damage definition, before material modifiers.
         space.pointer(space.address + (at - space.begin) as u32, 0x1dc)?;
@@ -1839,14 +1837,27 @@ fn read_fields(
     }
     if tag.class == "actv" {
         space.pointer(space.address + (at - space.begin) as u32, 568)?;
-        for (offset, label) in [
-            (4, "Actor definition"),
-            (20, "Actor unit"),
-            (36, "Major actor variant"),
-            (100, "Actor weapon"),
-            (448, "Actor equipment"),
+        // Multiplayer spawners can reach these tags through carrier seats
+        // even when the native scenario has no encounters.
+        let editable = matches!(version, 6 | 7 | 13 | 609);
+        let unit_class = r.fourcc(at + 20)?;
+        for (offset, label, class) in [
+            (4, "Actor definition", Some("actr")),
+            (20, "Actor unit", matches!(unit_class.as_str(), "bipd" | "vehi").then_some(unit_class.as_str())),
+            (36, "Major actor variant", None),
+            (100, "Actor weapon", Some("weap")),
+            (448, "Actor equipment", Some("eqip")),
         ] {
-            reference(r, tag, at + offset, label, None, ids)?;
+            reference(r, tag, at + offset, label, if editable { class } else { None }, ids)?;
+        }
+        if editable {
+            for (offset, key, label, max, unit) in [
+                (80, "actor-variant-crouch-chance", "Initial crouch chance", 1.0, "fraction"),
+                (116, "actor-variant-firing-distance", "Maximum firing distance", 100_000.0, "world units"),
+                (120, "actor-variant-fire-rate", "Actor firing rate", 100_000.0, ""),
+            ] {
+                numeric(r, tag, at + offset, key, label, max, unit)?;
+            }
         }
     }
     if tag.class == "itmc" {
@@ -1889,7 +1900,21 @@ fn read_fields(
     }
     if ["bipd", "vehi"].contains(&tag.class.as_str()) {
         space.pointer(space.address + (at - space.begin) as u32, 752)?;
-        reference(r, tag, at + 588, "Spawned actor", None, ids)?;
+        let editable = matches!(version, 6 | 7 | 13 | 609);
+        reference(r, tag, at + 588, "Spawned actor", editable.then_some("actv"), ids)?;
+        if editable {
+            // Unit inherits the 0x17c-byte Object header, followed by flags and
+            // the native UnitDefaultTeam short.
+            let team_at = at + 0x180;
+            let team = r.u16(team_at)?;
+            if team <= 9 {
+                tag.fields.push(TagField {
+                    key: "unit-default-team".into(), label: "Default AI team".into(),
+                    offset: team_at, kind: "u16".into(), value: serde_json::json!(team),
+                    min: 0.0, max: 9.0, unit: "Unit team".into(), target_class: None,
+                });
+            }
+        }
         let (seats, count) = space.block(r, at + 740, 284, 16)?;
         let editable_seat_actor = (tag.class == "vehi" && matches!(version, 5 | 6 | 7 | 13 | 609)).then_some("actv");
         for i in 0..count {
