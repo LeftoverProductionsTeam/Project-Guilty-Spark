@@ -156,10 +156,10 @@ function planWorldMaterialPreviews(inspection:MapInspection,models:readonly Mesh
   }
   const ids=new Set([...(inspection.renderMesh?.materialRanges??[]),...models.flatMap(m=>m.materialRanges??[]),...(sky?.materialRanges??[])].map(r=>r.shaderTagId));
   const detailTasks:ExtraTask[]=[];
+  const {normalMaps}=renderFeatures(features);
   for(const tag of inspection.tags.filter(t=>ids.has(t.id)&&t.shaderPreview)){
     const roles:Record<string,string>={'Primary detail map':'primaryDetail','Detail map':'primaryDetail','Secondary detail map':'secondaryDetail','Micro detail map':'microDetail'};
-    const enhanced=renderFeatures(features);
-    if(['senv','sgla'].includes(tag.class)&&(tag.shaderPreview?.alphaTest||tag.shaderPreview?.bumpIsSpecular||nativeBumpedReflection(tag.shaderPreview)||(enhanced.enabled&&enhanced.normalMaps)))roles['Bump map']='normalMap';
+    if(['senv','sgla'].includes(tag.class)&&(tag.shaderPreview?.alphaTest||tag.shaderPreview?.bumpIsSpecular||nativeBumpedReflection(tag.shaderPreview)||normalMaps))roles['Bump map']='normalMap';
     if(tag.class==='soso')roles['Multipurpose map']='multipurpose';
     for(const ref of tag.references){const role=roles[ref.label]??(/^(?:Chicago|Transparent) layer [1-3]$/.test(ref.label)?`layer${ref.label.at(-1)}`:null);if(!role)continue;
       const key=extraTextureKey(tag.id,role),bitmap=inspection.tags.find(t=>t.id===ref.targetId);
@@ -2057,6 +2057,7 @@ export default function World({
       data-source-shader-ids={Object.keys(shaderTextures).join(',')}
       data-source-lightmaps={Object.keys(lightmapTextures).length}
       data-source-details={Object.keys(extraTextures).length}
+      data-source-bump-maps={Object.keys(extraTextures).filter(key=>key.endsWith(':normalMap')).length}
       data-source-reflections={Object.keys(reflectionPreview.textures).length}
       data-reflection-issues={reflectionPreview.issues.join(' | ')}
       data-sky-triangles={(sourceAppearance?.skyMesh?.indices.length ?? 0) / 3}

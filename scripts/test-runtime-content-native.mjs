@@ -13,6 +13,8 @@ import {beginQaStorage,assertQaOutputPath,waitForQaExit,stopQaProcess} from './n
 import {chooseTool,openStudioMenu,revealPagedControl} from '../tests/ui/helpers/navigation.ts';
 const [executable,output,runtimes]=process.argv.slice(2);
 const vrEditor=process.env.SPARK_QA_VR_EDITOR==='1';
+const bumpMaps=process.env.SPARK_QA_BUMP_MAPS==='1';
+const bumpSource='Halo Custom Edition/maps/ratrace.map';
 const firstRunCe=process.env.SPARK_QA_FIRST_RUN_CE==='1';
 const stockCe='Halo Custom Edition/maps/bloodgulch.map';
 const dedicatedLifecycleOnly=process.env.SPARK_QA_DEDICATED_EMPTY_STATE==='1';
@@ -21,9 +23,9 @@ const forerunnerRoot=process.env.SPARK_QA_SHARED_MAP_FORERUNNER;
 if(!executable||!output||!runtimes)throw Error('Choose the exact QA application, fresh output and owned Runtimes folder');
 const root=await assertQaOutputPath(path.resolve(output));
 const hash=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
-const report={schemaVersion:1,scope:vrEditor?'Windows native WebXR and SteamVR readiness':firstRunCe?'Windows desktop first-run and unchanged native CE cache acceptance':'Actual desktop shared content; opt-in headless native engine startup is distinct from gameplay or joining',cases:[],errors:[],complete:false,gameplayAccepted:false,originalsUnchanged:false};
+const report={schemaVersion:1,scope:bumpMaps?'Windows native stock BSP bump textures':vrEditor?'Windows native WebXR and SteamVR readiness':firstRunCe?'Windows desktop first-run and unchanged native CE cache acceptance':'Actual desktop shared content; opt-in headless native engine startup is distinct from gameplay or joining',cases:[],errors:[],complete:false,gameplayAccepted:false,originalsUnchanged:false};
 const source=path.resolve(runtimes),shared=path.join(root,'shared-content');
-const originals=firstRunCe||vrEditor?[stockCe]:sharedMapFixture?['OpenCE/maps/ui.map'] : ['OpenCE/halo.exe','OpenCEFaber/halo.exe','Chupathingy/halo.exe','Chupathingy/chupathingy.exe','Halo Custom Edition/haloce.exe','Halo Custom Edition/maps/ui.map','Halo Custom Edition/maps/bitmaps.map','Halo Custom Edition/maps/sounds.map','Halo Custom Edition/maps/loc.map','OpenCE/maps/ui.map','OpenH1-Windows/halo.exe','OpenH1-Windows/openh1.assets','OpenH1-Linux-VR/bin/openh1'];
+const originals=bumpMaps?[bumpSource,'Halo Custom Edition/maps/bitmaps.map']:firstRunCe||vrEditor?[stockCe]:sharedMapFixture?['OpenCE/maps/ui.map'] : ['OpenCE/halo.exe','OpenCEFaber/halo.exe','Chupathingy/halo.exe','Chupathingy/chupathingy.exe','Halo Custom Edition/haloce.exe','Halo Custom Edition/maps/ui.map','Halo Custom Edition/maps/bitmaps.map','Halo Custom Edition/maps/sounds.map','Halo Custom Edition/maps/loc.map','OpenCE/maps/ui.map','OpenH1-Windows/halo.exe','OpenH1-Windows/openh1.assets','OpenH1-Linux-VR/bin/openh1'];
 const before=Object.fromEntries(await Promise.all(originals.map(async p=>[p,await hash(path.join(source,p))])));
 report.verifiedInputs=before;
 report.appSha256=await hash(path.resolve(executable));
@@ -37,7 +39,7 @@ const call=(command,args={})=>page.evaluate(({command,args})=>window.__TAURI_INT
 try{
 for(const name of ['application','library','webview','shared-content'])await finish.createScratch(name);
 await fs.copyFile(path.resolve(executable),app,fs.constants.COPYFILE_EXCL);expect(await hash(app)).toBe(report.appSha256);
-if(!firstRunCe&&!vrEditor){
+if(!firstRunCe&&!vrEditor&&!bumpMaps){
  await fs.mkdir(path.join(shared,'maps'));
  await fs.copyFile(path.join(source,'OpenCE/maps/ui.map'),path.join(shared,'maps/ui.map'),fs.constants.COPYFILE_EXCL);
 }
@@ -47,6 +49,8 @@ if(!firstRunCe&&!vrEditor){
  }
  if(firstRunCe){
   await firstRunWithoutTools();
+ }else if(bumpMaps){
+  await verifyBumpMaps();
  }else if(vrEditor){
   await verifyVrEditor();
  }else if(sharedMapFixture){
@@ -133,6 +137,22 @@ finally{
  await fs.writeFile(path.join(root,'acceptance.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report));
 }
 
+async function verifyBumpMaps(){
+ const [opened]=await call('import_paths',{paths:[path.join(source,bumpSource)]});
+ await page.reload();
+ await chooseTool(page,'Map library');
+ await page.locator('.map-card[data-project-id="'+opened.project.id+'"]').click();
+ await chooseTool(page,'Level editor');
+ const viewport=page.getByTestId('viewport');
+ await expect(viewport.locator('canvas')).toBeVisible();
+ const materials=page.locator('.world-layout[data-source-bump-maps]');
+ await expect.poll(async()=>Number(await materials.getAttribute('data-source-bump-maps')),{timeout:60000}).toBeGreaterThan(0);
+ report.sourceBumpTextures=Number(await materials.getAttribute('data-source-bump-maps'));
+ const project=(await call('open_project',{id:opened.project.id})).project;
+ expect(project.renderFeatures?.enabled??false).toBe(false);
+ expect(project.tagEdits).toEqual([]);
+ report.cases.push({name:'Stock Rat Race automatically loads verified bump textures in the desktop viewport with enhancements off',passed:true});
+}
 async function verifyVrEditor(){
  const [opened]=await call('import_paths',{paths:[path.join(source,stockCe)]});
  await page.reload();

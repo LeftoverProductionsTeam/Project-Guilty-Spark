@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createHaloMaterial,createHaloMaterialPasses,updateHaloMaterial } from '../../../src/haloMaterial';
+import { DEFAULT_ENVIRONMENT } from '../../../src/environment';
 import { renderIndices } from '../../../src/haloGeometry';
 import type { ShaderPreview, ShaderStage } from '../../../src/types';
 
@@ -160,7 +161,19 @@ export function renderMaterialChecks() {
   const nativeBumped=[0,1,undefined].map(mode=>sample(environmentReflection(mode),geometry,true));
   camera.rotation.z=Math.PI/2;const nativeBumpedRolled=sample(environmentReflection(0),geometry,true);camera.rotation.z=0;
   const nativeNoReflection=sample(createHaloMaterial(green,null,{...metadata,kind:'environment',reflection:{...reflection,nativeType:0,perpendicularBrightness:0,parallelBrightness:0}},{normalMap:nativeBump,reflectionCube:directionalCube}),geometry,true);
-  nativeBump.dispose();delete scene.userData.gsRenderFeatures;
+  const environment={value:{...DEFAULT_ENVIRONMENT,sunAzimuth:0,sunElevation:45},overrideLighting:false};
+  scene.userData.gsEnvironment=environment;
+  const matte=()=>sample(createHaloMaterial(half,half,{...metadata,kind:'environment'},{normalMap:nativeBump}),geometry,true);
+  const flatMatte=matte();
+  delete scene.userData.gsRenderFeatures;
+  const bumpedMatte=matte();
+  camera.rotation.z=Math.PI/2;
+  const rolledMatte=matte();
+  camera.rotation.z=0;
+  environment.value.sunAzimuth=180;
+  const reversedMatte=matte();
+  const flatReflectionWithBumpEnabled=sample(environmentReflection(1),geometry,true);
+  nativeBump.dispose();delete scene.userData.gsEnvironment;
   panel.dispose();directionalCube.dispose();
   angularCube.dispose();
   for(const t of[pcMasks,xboxMasks])t.dispose();
@@ -184,7 +197,7 @@ export function renderMaterialChecks() {
   for (const t of [black, green, red, half,emissiveMask,noEmissionMask,grey]) t.dispose();
   target.dispose();
   const reflectionGlError=renderer.getContext().getError();renderer.dispose();
-  return { nativeBumped,nativeBumpedRolled,nativeNoReflection,meters,meterCases, neutral, added, alphaAdded, combined, model, decal, cutout, back,nativeGlow,advancedGlow,unmasked,blackGlow, detailOrder,noReflectionDetail,maskedDetailOrder,glassAlpha,glassTintSamples,glassNoDiffuse,glassNativeAngular,glassNativeBack,vertexTint,vertexTintExpected,vertexBack,vertexSaturated,vertexSaturatedExpected,vertexDirection,reflectionGlError, errors };
+  return { flatMatte,bumpedMatte,rolledMatte,reversedMatte,flatReflectionWithBumpEnabled,nativeBumped,nativeBumpedRolled,nativeNoReflection,meters,meterCases, neutral, added, alphaAdded, combined, model, decal, cutout, back,nativeGlow,advancedGlow,unmasked,blackGlow, detailOrder,noReflectionDetail,maskedDetailOrder,glassAlpha,glassTintSamples,glassNoDiffuse,glassNativeAngular,glassNativeBack,vertexTint,vertexTintExpected,vertexBack,vertexSaturated,vertexSaturatedExpected,vertexDirection,reflectionGlError, errors };
 }
 
 /** Real shared React/Three components, not a second shader implementation. */

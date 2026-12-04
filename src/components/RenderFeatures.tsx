@@ -9,8 +9,8 @@ export default function RenderFeatures({project,edit}:{project:Project;edit:(p:P
   return <details className="gs-render-features"><summary>Advanced rendering · surface detail, HDR &amp; bloom</summary><RendererQuality projectId={project.id}/>
     <label><input type="checkbox" checked={p.enabled} onChange={e=>update('enabled',e.target.checked)}/>Enable renderer enhancements</label>
     <p className="gs-render-scope">Editor appearance only; game shaders and baked lighting require a native build.</p>
+    <div className="gs-render-feature-group"><label><input type="checkbox" checked={p.normalMaps} onChange={e=>update('normalMaps',e.target.checked)}/>Bump maps</label>{p.normalMaps&&range('normalStrength','Bump strength',0,2,.05)}</div>
     {p.enabled&&<div className="gs-render-feature-controls">
-      <div className="gs-render-feature-group"><label><input type="checkbox" checked={p.normalMaps} onChange={e=>update('normalMaps',e.target.checked)}/>Source normal maps</label>{range('normalStrength','Normal strength',0,2,.05)}</div>
       <div className="gs-render-feature-group"><label title="Directional highlight approximation, using the source mask where supported."><input type="checkbox" checked={p.specular} onChange={e=>update('specular',e.target.checked)}/>Masked specular preview</label>{range('specularStrength','Specular strength',0,2,.05)}</div>
       <div className="gs-render-feature-group"><label><input type="checkbox" checked={p.selfIllumination} onChange={e=>update('selfIllumination',e.target.checked)}/>Source self-illumination</label>{range('selfIllumStrength','Self-illumination strength',0,4,.05)}</div>
       <div className="gs-render-feature-group"><label><input type="checkbox" checked={p.bloom} onChange={e=>update('bloom',e.target.checked)}/>Bloom</label>{range('bloomStrength','Bloom strength',0,2,.05)}</div>

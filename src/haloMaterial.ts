@@ -97,7 +97,7 @@ float reflectionFacing(vec3 normal){
   return clamp(dot(normalize(-haloView),normal),0.0,1.0);
 }
 // Reuse the existing UV derivative basis for source reflection relief and
-// optional diffuse enhancement, with independent strengths and lighting scope.
+// diffuse lighting, with independent strengths and lighting scope.
 vec3 bumpNormal(vec3 n,float strength){
   vec3 dp1=dFdx(haloView),dp2=dFdy(haloView);vec2 duv1=dFdx(haloUv),duv2=dFdy(haloUv);
   vec3 a=cross(dp2,n),b=cross(n,dp1),t=a*duv1.x+b*duv2.x,bt=a*duv1.y+b*duv2.y;
@@ -158,9 +158,15 @@ void main(){
     base.rgb*=bakedLight;
     vec3 n=normalize(haloNormal)*(gl_FrontFacing?1.0:-1.0);
     vec3 nativeReflectionNormal=hasReflection&&hasNormal&&nativeBumpedReflection?bumpNormal(n,1.0):n;
-    if(hasNormal&&enhancedNormal){vec3 perturbed=bumpNormal(n,normalStrength);
-      float baseDiffuse=max(.25,dot(n,lightUnit(lightDirection))*.5+.5),relief=max(.25,dot(perturbed,lightUnit(lightDirection))*.5+.5);
-      base.rgb*=clamp(relief/baseDiffuse,.25,2.0);n=perturbed;}
+    if(hasNormal&&enhancedNormal){
+      vec3 perturbed=bumpNormal(n,normalStrength);
+      if(!overrideLighting&&!localObjectLighting){
+        vec3 light=lightUnit(lightDirection);
+        float baseDiffuse=max(.25,dot(n,light)*.5+.5),relief=max(.25,dot(perturbed,light)*.5+.5);
+        base.rgb*=clamp(relief/baseDiffuse,.25,2.0);
+      }
+      n=perturbed;
+    }
     if(kind==1&&hasMultipurpose){vec4 masks=texture2D(multipurpose,haloUv*baseScale);
       if(enhancedSpecular){float mask=multipurposeXbox?masks.r:masks.b;vec3 halfVector=normalize(lightUnit(lightDirection)+normalize(-haloView));base.rgb+=sunFill*mask*pow(max(0.0,dot(n,halfVector)),32.0)*specularStrength;}}
     if(overrideLighting||localObjectLighting){vec3 illumination=ambientFill+sunFill*max(0.0,dot(n,lightUnit(lightDirection)))+
@@ -183,7 +189,7 @@ void main(){
     // as an opaque additive mask. Tint is a separate source-controlled pass.
     float glassOpacity=kind==4?clamp(base.a,0.0,1.0):0.0;
     if(kind==4)base.rgb*=glassOpacity;
-    if(hasReflection){bool nativeModel=kind==1&&!(hasNormal&&enhancedNormal);vec3 reflectionNormal=nativeBumpedReflection&&hasNormal?nativeReflectionNormal:n;vec3 reflected=viewToWorld*(nativeModel?haloReflectionDirection:reflect(normalize(haloView),reflectionNormal));float facing=reflectionFacing(reflectionNormal);
+    if(hasReflection){bool nativeModel=kind==1&&!(hasNormal&&enhancedNormal);vec3 reflectionNormal=(kind==0||nativeBumpedReflection)?nativeReflectionNormal:n;vec3 reflected=viewToWorld*(nativeModel?haloReflectionDirection:reflect(normalize(haloView),reflectionNormal));float facing=reflectionFacing(reflectionNormal);
       // Native glass uses the camera axis and squared facing. Its authored
       // reflection colour blends glossy and broad cube response; it is not
       // the multiplicative tint used by opaque model shaders. Environment
@@ -422,7 +428,7 @@ export function updateHaloMaterial(material: THREE.Material, scene: THREE.Scene,
   const environment=scene.userData.gsEnvironment;
   const features=scene.userData.gsRenderFeatures;
   m.uniforms.linearOutput.value=!!scene.userData.gsLinearOutput;
-  m.uniforms.enhancedNormal.value=!!features?.enabled&&!!features.normalMaps;
+  m.uniforms.enhancedNormal.value=(features?.normalMaps??true)&&!material.userData.sky;
   m.uniforms.enhancedSpecular.value=!!features?.enabled&&!!features.specular;
   m.uniforms.enhancedSelfIllum.value=!!features?.enabled&&!!features.selfIllumination;
   m.uniforms.normalStrength.value=features?.normalStrength??1;
