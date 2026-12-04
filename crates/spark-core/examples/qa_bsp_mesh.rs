@@ -3,15 +3,24 @@ use spark_core::{maps,Result};
 use std::{collections::BTreeMap,path::Path};
 fn main()->Result<()>{
  let args:Vec<_>=std::env::args().skip(1).collect();
- if args.first().is_some_and(|arg| arg == "--translate-bsp-extraction-input") {
+ if args.first().is_some_and(|arg| arg == "--translate-bsp-extraction-input" || arg == "--translate-retained-bsp-extraction-input") {
   use std::io::Write;
-  if args.len() != 6 { return spark_core::invalid("Usage: --translate-bsp-extraction-input <source.map> <fresh output.map> <x> <y> <z>"); }
+  let retained = args[0] == "--translate-retained-bsp-extraction-input";
+  if args.len() != 6 + usize::from(retained) {
+   return spark_core::invalid("Usage: --translate-bsp-extraction-input <source.map> <fresh output.map> <x> <y> <z>, or --translate-retained-bsp-extraction-input <source.map> <fresh output.map> <slot> <x> <y> <z>");
+  }
   let source = Path::new(&args[1]);
   let output = Path::new(&args[2]);
-  let number = |index: usize| args[index].parse::<f64>()
+  let number = |index: usize| args[index + usize::from(retained)].parse::<f64>()
    .map_err(|_| spark_core::SparkError::Invalid("BSP translation requires three numbers".into()));
+  let translation = [number(3)?, number(4)?, number(5)?];
   let map = maps::inspect_map(source, source.parent())?;
-  let (bytes, receipt) = maps::translate_bsp_extraction_input(source, &map, [number(3)?, number(4)?, number(5)?])?;
+  let (bytes, receipt) = if retained {
+   let slot = args[3].parse::<usize>().map_err(|_| spark_core::SparkError::Invalid("Expected a native BSP slot".into()))?;
+   maps::translate_retained_bsp_extraction_input(source, &map, slot, translation)?
+  } else {
+   maps::translate_bsp_extraction_input(source, &map, translation)?
+  };
   spark_core::reject_links(output)?;
   std::fs::OpenOptions::new().create_new(true).write(true).open(output)?.write_all(&bytes)?;
   println!("{}", serde_json::to_string(&receipt)?);

@@ -2,9 +2,9 @@
 
 Task: Finish the 19 original multiplayer maps in MegaWorld.
 Status: implementation incomplete
-Starting revision: 1db40468, canonical master.
+Starting revision: 123465b0, canonical master.
 Latest verified revision: Spark 2c1d9de3 / f5715d42.
-Next action: Use the 19-map layered Atlas and compact native parent. Establish a clear Infinity entrance and bake the ground bridges, caves and tunnels. Boarding Action and Carousel need native sky placement and flight access.
+Next action: Native Raised Carousel and Boarding Action tags in Spark Private Playtests moved +512 Z from compact 5e1d99a9. Relocate owned placements and rebuild sky access. Infinity still needs a clear entrance. Promote after native traversal.
 Prior sharing: 201e400a and 86334f07 passed two-library package/import/Forerunner launch on Windows and copied Chupathingy link validation. Two-player join and remote publishing remain open.
 Prior Gauntlet: Relay Foundry is a regression map. Forerunner reported both LAN players crossed the unchanged 7bd16e1c door on Win64 1a20f20d. Spark independently found zero encounters, zero vehicles and only door logic in both retained builds.
 Prior Adaptive Export: Demo b38f3550 → CE609 9bc106b0 played with original banks. Retail PC, Xbox and CE-to-MCC fidelity remain open.

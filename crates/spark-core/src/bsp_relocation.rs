@@ -1,4 +1,4 @@
-//! Rigid translation of a standard CE609 BSP for extraction into owned native tags.
+//! Rigid translation of stock CE609 and retained MCC13 BSPs for native tag extraction.
 //! Topology, directions, lightmap coordinates and non-spatial data stay intact.
 use super::{cache_tag_space, read_cache_snapshot_shared, vec3, MapHeader, MapInspection, Space};
 use crate::{binary::Reader, invalid, Result, SparkError};
@@ -25,6 +25,7 @@ struct Write {
 struct Relocator<'a> {
     reader: Reader<'a>,
     region: Space,
+    render_pool: Option<std::ops::Range<usize>>,
     delta: [f64; 3],
     writes: Vec<Write>,
 }
@@ -36,7 +37,11 @@ impl Relocator<'_> {
     }
 
     fn push(&mut self, write: Write) -> Result<()> {
-        if write.at < self.region.begin || write.at + write.size > self.region.end {
+        let end = write.at.checked_add(write.size)
+            .ok_or_else(|| SparkError::Invalid("Translated BSP write overflows its file range".into()))?;
+        let in_metadata = write.at >= self.region.begin && end <= self.region.end;
+        let in_pool = self.render_pool.as_ref().is_some_and(|pool| write.at >= pool.start && end <= pool.end);
+        if !in_metadata && !in_pool {
             return invalid("A BSP translation would leave the selected structure");
         }
         if self.writes.len() >= 2_000_000 {
@@ -167,17 +172,23 @@ impl Relocator<'_> {
                 if count == 0 {
                     continue;
                 }
-                let length = self.reader.u32(material + 216)? as usize;
-                if count > 100_000
-                    || self.reader.u16(material + 176)? != 0
-                    || self.reader.u32(material + 236)? != 0
-                    || length < count * 56
-                {
-                    return invalid("Relocation requires a checked uncompressed CE render stream");
+                if count > 100_000 || self.reader.u16(material + 176)? != 0 {
+                    return invalid("Relocation requires a checked uncompressed BSP render stream");
                 }
-                let start = self
-                    .region
-                    .pointer(self.reader.u32(material + 228)?, length)?;
+                let required = count * 56;
+                let start = if let Some(pool) = &self.render_pool {
+                    let offset = self.reader.u32(material + 184)? as usize;
+                    if offset.checked_add(required).is_none_or(|end| end > pool.len()) {
+                        return invalid("Relocated MCC vertices escape the selected BSP pool");
+                    }
+                    pool.start + offset
+                } else {
+                    let length = self.reader.u32(material + 216)? as usize;
+                    if self.reader.u32(material + 236)? != 0 || length < required {
+                        return invalid("Relocation requires a checked uncompressed CE render stream");
+                    }
+                    self.region.pointer(self.reader.u32(material + 228)?, length)?
+                };
                 for index in 0..count {
                     self.point(start + index * 56)?;
                 }
@@ -272,23 +283,23 @@ fn projection_axes(normal: [f32; 3], designator: u32) -> (usize, usize) {
 
 pub(crate) fn preflight_bsp_relocation(path: &Path, inspection: &MapInspection, delta: [f64; 3]) -> Result<()> {
     let (header, bytes, hash) = read_cache_snapshot_shared(path)?;
-    checked_relocation_root(&Reader(&bytes), &header, &hash, inspection, delta)?;
+    checked_relocation_root(&Reader(&bytes), &header, &hash, inspection, delta, None)?;
     Ok(())
 }
 
 fn checked_relocation_root(
     reader: &Reader<'_>, header: &MapHeader, source_sha256: &str,
-    inspection: &MapInspection, delta: [f64; 3],
-) -> Result<(Space, usize)> {
+    inspection: &MapInspection, delta: [f64; 3], retained_slot: Option<usize>,
+) -> Result<(Space, usize, Option<std::ops::Range<usize>>)> {
     if delta.iter().any(|v| !v.is_finite() || v.abs() > 1500.) || delta == [0.; 3] {
         return invalid("Choose a finite nonzero BSP translation within 1500 world units");
     }
-    if header.version != 609
-        || header.extended
-        || inspection.header.extended
+    let expected_version = if retained_slot.is_some() { 13 } else { 609 };
+    if header.version != expected_version || header.extended || inspection.header.extended
         || inspection.sha256 != source_sha256
+        || retained_slot.is_some() && header.scenario_type != 1
     {
-        return invalid("BSP relocation requires the exact inspected stock CE609 source");
+        return invalid("Select the exact inspected standard CE609 donor or MCC13 multiplayer world for BSP relocation");
     }
     let tags = cache_tag_space(reader, header)?;
     let scenario = inspection
@@ -298,18 +309,21 @@ fn checked_relocation_root(
         .and_then(|tag| tag.data_offset)
         .ok_or_else(|| SparkError::Invalid("Stock scenario tag is unavailable".into()))?
         as usize;
-    let (reference, count) = tags.block(reader, scenario + 0x5a4, 32, 16)?;
-    if count != 1 {
+    let (table, count) = tags.block(reader, scenario + 0x5a4, 32, 16)?;
+    if retained_slot.is_none() && count != 1 {
         return invalid("This relocation requires a single donor BSP");
     }
-    let begin = reader.u32(reference)? as usize;
-    let size = reader.u32(reference + 4)? as usize;
-    reader.bytes(begin, size)?;
-    let region = Space {
-        begin,
-        end: begin + size,
-        address: reader.u32(reference + 8)?,
+    let slot = retained_slot.unwrap_or(0);
+    if slot >= count { return invalid("The selected native BSP is missing"); }
+    let (region, pool) = if retained_slot.is_some() {
+        retained_regions(reader, tags, table, count)?.swap_remove(slot)
+    } else {
+        let begin = reader.u32(table)? as usize;
+        let size = reader.u32(table + 4)? as usize;
+        reader.bytes(begin, size)?;
+        (Space { begin, end: begin + size, address: reader.u32(table + 8)? }, None)
     };
+    let begin = region.begin;
     let root = region.pointer(reader.u32(begin)?, 648)?;
     if reader.u32(root + 0x270)? != 0 || reader.u32(root + 0x27c)? != 0 {
         return invalid(
@@ -323,7 +337,47 @@ fn checked_relocation_root(
             return invalid("Relocated structure bounds exceed the reviewed 1500-world-unit limit");
         }
     }
-    Ok((region, root))
+    Ok((region, root, pool))
+}
+
+type FileRange = std::ops::Range<usize>;
+
+fn retained_regions(
+    reader: &Reader<'_>, tags: Space, table: usize, count: usize,
+) -> Result<Vec<(Space, Option<FileRange>)>> {
+    let mut occupied = vec![0..2048, tags.begin..tags.end];
+    let mut regions = Vec::with_capacity(count);
+    for index in 0..count {
+        let row = table + index * 32;
+        let begin = reader.u32(row)? as usize;
+        let size = reader.u32(row + 4)? as usize;
+        if size < 24 { return invalid("MCC structure BSP metadata is incomplete"); }
+        reader.bytes(begin, size)?;
+        let metadata = begin..begin + size;
+        let pool_size = reader.u32(begin + 4)? as usize;
+        let pool_begin = reader.u32(begin + 8)? as usize;
+        let pool = if pool_size == 0 {
+            // MCC can use an empty render pool for an unrendered partition.
+            Some(begin..begin)
+        } else {
+            if pool_size > 128 * 1024 * 1024 || pool_begin < 2048
+                || pool_begin.checked_add(pool_size).is_none_or(|end| end > begin)
+            {
+                return invalid("MCC raw BSP vertex pool is outside its structure region");
+            }
+            reader.bytes(pool_begin, pool_size)?;
+            let range = pool_begin..pool_begin + pool_size;
+            occupied.push(range.clone());
+            Some(range)
+        };
+        occupied.push(metadata.clone());
+        regions.push((Space { begin, end: metadata.end, address: reader.u32(row + 8)? }, pool));
+    }
+    occupied.sort_unstable_by_key(|range| range.start);
+    if occupied.windows(2).any(|pair| pair[0].end > pair[1].start) {
+        return invalid("Native map shares file ranges between BSPs or tag data");
+    }
+    Ok(regions)
 }
 
 /// Returns a derived extractor input. Its scenario placements and cache
@@ -333,9 +387,26 @@ pub fn translate_bsp_extraction_input(
     inspection: &MapInspection,
     delta: [f64; 3],
 ) -> Result<(Vec<u8>, BspRelocation)> {
+    translate_input(path, inspection, delta, None)
+}
+
+/// Derive a file for extracting one moved MCC multiplayer structure. The
+/// selected BSP and its raw vertices move together. The compiler must rebuild
+/// the scenario placements and transitions before any game uses the result.
+pub fn translate_retained_bsp_extraction_input(
+    path: &Path, inspection: &MapInspection, slot: usize, delta: [f64; 3],
+) -> Result<(Vec<u8>, BspRelocation)> {
+    translate_input(path, inspection, delta, Some(slot))
+}
+
+fn translate_input(
+    path: &Path, inspection: &MapInspection, delta: [f64; 3], slot: Option<usize>,
+) -> Result<(Vec<u8>, BspRelocation)> {
     let (header, bytes, source_sha256) = read_cache_snapshot_shared(path)?;
     let reader = Reader(&bytes);
-    let (region, root) = checked_relocation_root(&reader, &header, &source_sha256, inspection, delta)?;
+    let (region, root, render_pool) = checked_relocation_root(
+        &reader, &header, &source_sha256, inspection, delta, slot,
+    )?;
     let (collision, count) = region.block(&reader, root + 0xb0, 96, 1)?;
     if count != 1 {
         return invalid("Donor does not have one checked native collision BSP");
@@ -343,6 +414,7 @@ pub fn translate_bsp_extraction_input(
     let mut relocate = Relocator {
         reader,
         region,
+        render_pool,
         delta,
         writes: vec![],
     };
