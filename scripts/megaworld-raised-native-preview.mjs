@@ -6,7 +6,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {promisify} from 'node:util';
 import {runDevelopmentCommand, withDevelopmentWorkspace} from './native-qa-storage.mjs';
-import {readBoardingRecipe, stageBoardingMaterials} from './megaworld-boarding-structure.mjs';
+import {boardingShipOrigin, readBoardingRecipe, stageBoardingMaterials} from './megaworld-boarding-structure.mjs';
 
 const exec = promisify(execFile);
 const args = process.argv.slice(2);
@@ -128,7 +128,7 @@ await withDevelopmentWorkspace('megaworld-raised-native-preview', async context 
   const rust = {...context,env:{...context.env,CARGO_HOME:cargoHome,RUSTUP_HOME:path.resolve('.toolchain/rustup'),
     PATH:bin+path.delimiter+process.env.PATH,CARGO_PROFILE_DEV_DEBUG:'0',CARGO_INCREMENTAL:'0'}};
   const [compile, extraction] = await Promise.allSettled([
-    runDevelopmentCommand(path.join(bin,'cargo.exe'),['build','--offline','--locked','-p','spark-core','--example','qa_bsp_assembly'],rust),
+    runDevelopmentCommand(path.join(bin,'cargo.exe'),['build','--offline','--locked','-p','spark-core','--example','qa_bsp_assembly',...(boarding && !collisionReview ? ['--example','qa_bsp_mesh'] : [])],rust),
     runDevelopmentCommand(win('extract'),['-t',tags,parent],context,{stdio:['ignore','ignore','inherit']}),
   ]);
   if (compile.status === 'rejected') throw compile.reason;
@@ -165,7 +165,8 @@ await withDevelopmentWorkspace('megaworld-raised-native-preview', async context 
   });
   assert.ok(moves.some(r => r.elevatedOwner === 128) && (boarding || moves.some(r => r.elevatedOwner === 8)));
   if (boarding) assert.ok([...boardingLandingFields].every(field => moves.some(move => move.field === field)));
-  if (boarding) await stageBoardingMaterials(boarding, [...structures.values()].map(row => row.shape),tags,directory);
+  const staged = boarding ? await stageBoardingMaterials(boarding,
+    [...structures.values()].map(row => row.shape),tags,directory,!collisionReview) : null;
   const paths = (await query(tags,'structure_bsps[*].structure_bsp')).map(p => p.replaceAll('\\','/').toLowerCase());
   assert.equal(paths.length,14);
   const edits = moves.map(({field,xyz}) => ['-S',field,xyz.join(',')]);
@@ -228,17 +229,84 @@ await withDevelopmentWorkspace('megaworld-raised-native-preview', async context 
     }
     await edit(tags,[...trim,'-O',bakeName+'.scenario']);
     for (const structure of structures.values()) {
+      const nativePath = path.join(tags,structure.path);
+      if (structure.shape !== 'connector') {
+        const source = path.join(directory,'data/levels/spark/skyline/models',structure.name+'.jms');
+        await fs.mkdir(path.dirname(source),{recursive:true});
+        await fs.writeFile(source,staged.get(structure.shape),{flag:'wx'});
+        assert.equal(digest(await fs.readFile(nativePath)),structure.sha);
+        await fs.unlink(nativePath);
+        await runDevelopmentCommand(haloTool,['structure','levels\\spark\\skyline',structure.name,'true'],
+          context,{cwd:directory,stdio:['ignore','ignore','inherit']});
+        const surfaces = await capture(win('edit'),['-t',tags,'-C','surfaces',structure.path]);
+        const expected = structure.shape === 'entrance' ? 9270 : 7165;
+        assert.equal(Number(surfaces),expected,'Unexpected native face inventory for '+structure.path);
+      }
+      if (structure.shape === 'donor-entrance') {
+        const spaceSky = (await query(tags,'skies[4].sky'))[0].replaceAll('\\','/');
+        assert.equal(spaceSky,'gsbsp_74e945e1_1/levels/test/boardingaction/boardingaction space.sky');
+        // The JMS compiler chooses sky zero for the new cluster. Keep the
+        // retained ship's native space sky in the reviewed scenario.
+        const clusters = await capture(win('edit'),['-t',tags,'-C','clusters',structure.path]);
+        assert.equal(Number(clusters),1);
+        await capture(win('edit'),['-t',tags,'-S','clusters[0].sky','4',structure.path]);
+      }
+      const beforeBake = digest(await fs.readFile(nativePath));
       const slots = await capture(win('edit'),['-t',tags,'-G','clusters[*].sky',structure.path]);
       assert.ok(slots && slots.split(/\r?\n/).map(Number).every(slot => slot === -1 || slot === 65535 || slot >= 0 && slot < 8));
-      await runDevelopmentCommand(haloTool,['lightmaps',bakeName.replaceAll('/','\\'),structure.name,'0','0.1'],context,{cwd:directory});
-      const baked = await fs.readFile(path.join(tags,structure.path));
-      if (digest(baked) === structure.sha) {
+      const alias = 'levels/spark/skyline/shaders/gsconnectorf289487fx.shader_environment';
+      const aliasFile = path.join(tags,alias);
+      const originalShader = structure.shape === 'connector' ? await fs.readFile(aliasFile) : null;
+      try {
+        if (originalShader) {
+          const power = Number(await capture(win('edit'),['-t',tags,'-G','power',alias]));
+          assert.ok(Number.isFinite(power) && power >= 0);
+          if (!power) await capture(win('edit'),['-t',tags,'-S','power','1','-S','color_of_emitted_light','1,1,1',alias]);
+        }
+        await runDevelopmentCommand(haloTool,['lightmaps',bakeName.replaceAll('/','\\'),structure.name,'0','0.1'],
+          context,{cwd:directory});
+      } finally {
+        if (originalShader) await fs.writeFile(aliasFile,originalShader);
+      }
+      const baked = await fs.readFile(nativePath);
+      if (digest(baked) === beforeBake) {
         const witness = path.join(directory,'skyline_bake_'+structure.name+'_lightmaps_errors.wrl');
         const info = await fs.stat(witness).catch(() => null);
         if (info?.isFile() && info.size < 256*1024)
           console.error((await fs.readFile(witness,'utf8')).slice(0,3000));
         throw Error('Lighting did not update '+structure.path);
       }
+      const bitmap = (await capture(win('edit'),['-t',tags,'-G','lightmaps_bitmap',structure.path])).replaceAll('\\','/');
+      assert.match(bitmap,/^levels\/spark\/skyline\/boarding_skyline_[a-z_]+\.bitmap$/);
+      assert.ok((await fs.stat(path.join(tags,bitmap))).size > 64,'Native lightmap bitmap is missing');
+      if (structure.shape !== 'donor-entrance') continue;
+
+      // Let Invader pack the baked ship alone, then use the existing native
+      // relocator to move its planes, vertices and bounds together.
+      const isolated = 'levels/spark/skyline/skyline_lightframe';
+      const isolatedArgs = ['-N','-S','type','multiplayer','-I','structure_bsps','1','end',
+        '-S','structure_bsps[0].structure_bsp',structure.path];
+      const usedSkies = slots.split(/\r?\n/).map(Number).filter(slot => slot >= 0 && slot < 8);
+      if (usedSkies.length) {
+        const skies = await query(tags,'skies[*].sky');
+        const count = Math.max(...usedSkies) + 1;
+        isolatedArgs.push('-I','skies',String(count),'end');
+        for (let i=0;i<count;i++) isolatedArgs.push('-S','skies['+i+'].sky',skies[i].replaceAll('\\','/'));
+      }
+      await capture('wsl.exe',['--exec',nativeRoot+'/invader-edit','-t',linux(tags),...isolatedArgs,isolated+'.scenario']);
+      await run('invader-build',['-g','mcc-cea','-S','data','-d',linux(source),'-t',linux(tags),
+        '-m',linux(directory),'--resource-usage','none',isolated],{stdio:['ignore','ignore','inherit']});
+      const packed = path.join(directory,'skyline_lightframe.map');
+      const relocated = path.join(directory,'skyline_relocated.map');
+      await runDevelopmentCommand(path.join(context.env.CARGO_TARGET_DIR,'debug/examples/qa_bsp_mesh.exe'),
+        ['--translate-retained-bsp-extraction-input',packed,relocated,'0',...boardingShipOrigin.map(String)],context);
+      const shipReadback = path.join(directory,'ship-readback');
+      await fs.mkdir(shipReadback);
+      await run('invader-extract',['-t',linux(shipReadback),'-s',structure.path,linux(relocated)]);
+      const worldTag = path.join(shipReadback,structure.path);
+      const ref = (await capture(win('edit'),['-t',shipReadback,'-G','lightmaps_bitmap',structure.path])).replaceAll('\\','/');
+      assert.equal(ref,bitmap,'Relocation changed the native lightmap binding');
+      await fs.copyFile(worldTag,nativePath);
     }
     assert.equal(digest(await fs.readFile(scenarioPath)),originalScenario);
   }

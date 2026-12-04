@@ -39,7 +39,55 @@ export async function readBoardingRecipe(manifest, cacheSha256) {
   return {...recipe, filePrefix:manifest.slice(0, -'connector-scenario.json'.length)};
 }
 
-export async function stageBoardingMaterials(recipe, shapes, tags, directory) {
+export const boardingShipOrigin = [1320,260,70];
+
+// Bake the ship in its own frame so the lightmapper's coplanarity test can
+// resolve the original faces. Reapply the offset to the compiled BSP and
+// keep its lightmap coordinates and bitmap chart indices.
+function centerShipForBake(lines, materialCount) {
+  const vertexCountAt = 9 + 2 * materialCount + 3;
+  const count = Number(lines[vertexCountAt]);
+  assert.ok(Number.isSafeInteger(count) && count > 0);
+  for (let i = 0; i < count; i++) {
+    const at = vertexCountAt + 2 + i * 8;
+    const position = lines[at].split(/\s+/).map(Number);
+    assert.ok(position.length === 3 && position.every(Number.isFinite));
+    lines[at] = position.map((value,axis) => (value - boardingShipOrigin[axis] * 100).toFixed(6)).join('\t');
+  }
+}
+
+// H1A snaps these paper-thin generated risers to the level threshold and
+// leaves zero-area faces for radiosity. Keep the collision shell, the two
+// adjoining floor charts and every stock face intact in the reviewed source.
+function repairGroundLightmap(lines, materials, sourceSha) {
+  assert.equal(sourceSha,'bffc93c4f3cdcf57b2e0c8862da21cb34b32f97a43ce48190a311650796dd00e');
+  const vertexCountAt = 9 + 2 * materials.length + 3;
+  const vertexAt = vertexCountAt + 1;
+  const faceCountAt = vertexAt + 8 * Number(lines[vertexCountAt]);
+  const count = Number(lines[faceCountAt]);
+  assert.equal(count,18155);
+  const position = id => lines[vertexAt + id * 8 + 1].split(/\s+/).map(Number);
+  const subtract = (a,b) => a.map((x,i) => x - b[i]);
+  const faces = [];
+  for (let i = 0; i < count; i++) {
+    const record = lines.slice(faceCountAt + 1 + i * 3,faceCountAt + 4 + i * 3);
+    const material = materials[Number(record[1])];
+    if (!material.collisionOnly && material.name.startsWith('gsmouth')) {
+      const [a,b,c] = record[2].split(/\s+/).map(Number).map(position);
+      const ab = subtract(b,a), ac = subtract(c,a), bc = subtract(c,b);
+      const span = Math.max(...[ab,ac,bc].map(edge => Math.hypot(edge[0],edge[1])));
+      const horizontalArea = Math.abs(ab[0] * ac[1] - ab[1] * ac[0]);
+      const z = [a[2],b[2],c[2]];
+      if (z.every(height => Math.abs(height + 1819.484) < .16)
+          && Math.max(...z) - Math.min(...z) < .11 && horizontalArea < span * .012) continue;
+    }
+    faces.push(...record);
+  }
+  assert.equal(faces.length / 3,count - 31,'The reviewed ground-lip geometry changed');
+  return [...lines.slice(0,faceCountAt),String(faces.length / 3),...faces,''];
+}
+
+export async function stageBoardingMaterials(recipe, shapes, tags, directory, prepareLighting = false) {
   const readChecked = async name => {
     const bytes = await fs.readFile(recipe.filePrefix + name);
     assert.equal(digest(bytes), recipe.sources[name], name);
@@ -80,7 +128,9 @@ export async function stageBoardingMaterials(recipe, shapes, tags, directory) {
         aliases.set(alias, shader);
       }
     }
-    staged.set(shape, lines.join('\n'));
+    if (prepareLighting && shape === 'donor-entrance') centerShipForBake(lines,materials.length);
+    const repaired = prepareLighting && shape === 'entrance' ? repairGroundLightmap(lines,materials,recipe.sources['entrance.jms']) : lines;
+    staged.set(shape, repaired.join('\n'));
   }
   return staged;
 }
