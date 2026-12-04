@@ -1,12 +1,12 @@
 # Active engineering checkpoint
 
-Task: Prompt 09 legacy cave conversion and enclosed collision.
+Task: MegaWorld Extraction and Zombie Apocalypse flagship acceptance.
 Status: implementation incomplete
-Starting revision: f388048c, canonical master.
+Starting revision: 4efdc933, canonical master.
 Latest verified revision: Spark 2c1d9de3 / f5715d42.
-Next action: Windows converted a legacy hollow cave through Workshop, saved, reopened and built MCC13 9e22c1b9. Invader CRC and clear bore/solid rim collision passed. Verify gameplay and continue imported BSP trimming and full-world vehicle clearance. Pistol first-person gameplay remains open.
+Next action: Verify two-way Infinity Warthog clearance and cross-region persistence on MegaWorld Extraction 420ecde6 / 379b5a6f. Zombie Apocalypse remains the second flagship for native authoring and multiplayer acceptance. Workshop cave conversion passed Save/reopen and compiled collision on 9e22c1b9.
 Prior sharing: 201e400a and 86334f07 passed two-library package/import/Forerunner launch on Windows and copied Chupathingy link validation. Two-player join and remote publishing remain open.
-Prior Gauntlet: Relay Foundry passed desktop Save/reopen and native compile. Forerunner opened the door but collision blocks passage. AI, objectives, LiveLink, co-op and portable native imports remain open.
+Prior Gauntlet: Relay Foundry is a regression map. Forerunner reported both LAN players crossed the unchanged 7bd16e1c door on Win64 1a20f20d. Spark independently found zero encounters, zero vehicles and only door logic in both retained builds.
 Prior Adaptive Export: Demo b38f3550 → CE609 9bc106b0 played with original banks. Retail PC, Xbox and CE-to-MCC fidelity remain open.
 Prior Zombie and MegaWorld: Carrier combat, MCC packaging, Infinity clearance and passenger routes remain open.
 
