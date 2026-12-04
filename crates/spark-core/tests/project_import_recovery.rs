@@ -6,6 +6,48 @@ use spark_core::{
     project::{self, Asset, Project, Source},
 };
 use std::path::PathBuf;
+#[test]
+fn project_descriptor_reopens_painted_world_and_first_person_mounts() {
+    let root = tempfile::tempdir().unwrap();
+    let native_map = root.path().join("pistol.map");
+    std::fs::write(&native_map, common::fixture(13)).unwrap();
+    let library = Library::open(&root.path().join("library")).unwrap();
+    let (mut original, inspection) = library.import_map(&native_map, None).unwrap();
+    let weapon = inspection.tags.iter().find(|tag| tag.class == "weap").unwrap();
+    let draft = project::ShapeDraft {
+        id: uuid::Uuid::new_v4(),
+        shape: "box".into(),
+        dimensions: [0.1, 0.2, 0.3],
+        profile: "moldboard".into(),
+        curl: 0.,
+        sweep: 0.,
+        paint_png: concat!(
+            "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAgAAAAIAAQAAAADcA+lX",
+            "AAAANklEQVR4nO3BAQEAAACCIP+vbkhAAQAAAAAAAAAAAAAAAAAAAAAA",
+            "AAAAAAAAAAAAAAAAAAB8G4IAAAHSeInwAAAAAElFTkSuQmCC"
+        ).into(),
+        material: Some("metal_thin".into()),
+        collision_thickness: None,
+        vehicle_mount: Some(project::VehicleMount {
+            source_sha256: inspection.sha256.clone(),
+            vehicle_tag_id: weapon.id,
+            vehicle_path: weapon.path.clone(),
+            tag_class: Some("weap".into()),
+            position: [0.1, 0., 0.2],
+            first_person_position: Some([0.3, 0., 0.4]),
+        }),
+    };
+    let expected = serde_json::to_value(&draft).unwrap();
+    original.shape_draft = Some(draft);
+    let descriptor = root.path().join("pistol.gsproject");
+    project::save_project(&descriptor, &original).unwrap();
+    let reopened = library.import_project(&descriptor).unwrap();
+    assert_ne!(reopened.id, original.id);
+    assert_eq!(serde_json::to_value(&reopened.shape_draft).unwrap(), expected);
+    assert_eq!(serde_json::to_value(library.get(&reopened.id).unwrap().shape_draft).unwrap(), expected);
+    assert_eq!(maps::hash_file(&native_map).unwrap(), inspection.sha256);
+}
+
 fn asset(path: PathBuf) -> Asset {
     Asset {
         id: "asset".into(),

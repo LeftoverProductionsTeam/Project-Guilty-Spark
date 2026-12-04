@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Bounds, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
@@ -12,6 +12,8 @@ import { renderIndices } from '../haloGeometry';
 import { loadOwnedCollision } from '../useEndToFloor';
 import { NumberField } from './ui';
 import { useWorkspaceActivity } from './WorkspaceActivity';
+import TransformControls from './HaloTransformControls';
+import ViewportTelemetry from './ViewportTelemetry';
 
 const atlasSize = 512;
 const paintHistoryLimit = 8;
@@ -92,7 +94,9 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
   const [profile, setProfile] = useState<PlowProfile>(draft?.profile ?? 'moldboard');
   const [material, setMaterial] = useState<PartMaterial>(draft?.material ?? 'metal_thick');
   const [collisionThickness, setCollisionThickness] = useState(draft?.collisionThickness);
-  const [painting, setPainting] = useState(false);
+  const [editingTool, setEditingTool] = useState<'orbit' | 'paint' | 'mount'>('orbit');
+  const painting = editingTool === 'paint';
+  const mountGroup = useRef<THREE.Group>(null);
   const [color, setColor] = useState('#701b17');
   const [radius, setRadius] = useState(18);
   const [brush, setBrush] = useState<'circle' | 'block'>('circle');
@@ -208,6 +212,11 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
   const mountUnavailable = !!vehicleChoice && (!reference?.mesh || (firstPersonPosition!==undefined&&!firstPerson?.mesh));
   const displayedReference = showFirstPerson ? firstPerson : reference;
   const displayedPosition = showFirstPerson ? firstPersonPosition : mountPosition;
+  const canMoveMount = form !== 'selected' && !!displayedReference?.mesh;
+  function updateMountPosition(position: Vec3) {
+    if (showFirstPerson) setFirstPersonPosition(position);
+    else setMountPosition(position);
+  }
 
   function applyDraft() {
     if (form === 'selected' || restoringPaint || paintLoadFailed || mountUnavailable) return;
@@ -326,13 +335,28 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
           {form !== 'selected' && displayedReference?.mesh && (showCollision && vehicle?.class==='vehi'
             ? collision?.mesh && <VehicleReference mesh={collision.mesh} outline="#79d6d1" />
             : <VehicleReference mesh={displayedReference.mesh} />)}
-          <group position={form!=='selected'&&displayedReference?.mesh ? displayedPosition : [0,0,0]}>
+          <group ref={mountGroup} position={canMoveMount ? displayedPosition : [0,0,0]}>
             {collisionPart
               ? <VehicleReference mesh={collisionPart} outline="#ffce84" />
               : <PaintablePart mesh={mesh} texture={texture} material={material} painting={painting} revision={textureRevision} onPaint={stamp}/>}
           </group>
         </Bounds>
         <OrbitControls makeDefault enabled={!painting || !!collisionPart} />
+        {canMoveMount && editingTool === 'mount' && <ViewportTelemetry />}
+        {canMoveMount && editingTool === 'mount' && <TransformControls
+          object={mountGroup as RefObject<THREE.Group>} mode="translate" space="world"
+          onMouseUp={() => {
+            const part = mountGroup.current;
+            if (!part) return;
+            const next = part.position.toArray().map(axis => Math.min(4, Math.max(-4, axis))) as Vec3;
+            if (!next.every(Number.isFinite)) {
+              part.position.fromArray(displayedPosition);
+              return;
+            }
+            part.position.fromArray(next);
+            updateMountPosition(next);
+          }}
+        />}
       </Canvas>}
     </div>
     <div className="asset-part-controls">
@@ -365,10 +389,14 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
         </label>
       </div>}
       <div className="button-row">
-        <button type="button" aria-pressed={!painting} onClick={() => setPainting(false)}>Orbit</button>
-        <button type="button" aria-pressed={painting && !collisionPart} onClick={() => { setShowCollision(false); setPainting(true); }}>Paint mesh</button>
+        <button type="button" aria-pressed={editingTool === 'orbit' || (editingTool === 'mount' && !canMoveMount)}
+          onClick={() => setEditingTool('orbit')}>Orbit</button>
+        {canMoveMount && <button type="button" aria-pressed={editingTool === 'mount'}
+          title="Drag an XYZ handle on the part. The vehicle or weapon stays in place."
+          onClick={() => setEditingTool('mount')}>Move mount</button>}
+        <button type="button" aria-pressed={painting && !collisionPart} onClick={() => { setShowCollision(false); setEditingTool('paint'); }}>Paint mesh</button>
         {form === 'plow' && vehicle?.class !== 'weap' && <button type="button" aria-pressed={showCollision} onClick={() => {
-          setPainting(false);
+          if (painting) setEditingTool('orbit');
           setShowCollision(value => !value);
         }}>Collision preview</button>}
         <button type="button" disabled={revision === 0 || !history.current.length} onClick={() => {
@@ -453,8 +481,7 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
               <NumberField label={'Mount '+axis} value={displayedPosition[index]} min={-4} max={4} step={.01}
                 onCommit={value=>{
                   const position=displayedPosition.map((old,i)=>i===index?value:old) as Vec3;
-                  if(showFirstPerson)setFirstPersonPosition(position);
-                  else setMountPosition(position);
+                  updateMountPosition(position);
                 }} />
             </label>)}
           </div>

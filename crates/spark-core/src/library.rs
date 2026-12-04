@@ -790,6 +790,7 @@ impl Library {
         p.history = incoming.history;
         p.audio_preview = incoming.audio_preview;
         p.studio=incoming.studio;
+        p.shape_draft=incoming.shape_draft;
         p.world_environment=incoming.world_environment;
         p.render_features=incoming.render_features;
         p.powerups=incoming.powerups;

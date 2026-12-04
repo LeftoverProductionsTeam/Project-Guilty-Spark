@@ -8672,6 +8672,58 @@ test('creator intact BSP preview preserves both sources and reports only connect
   await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.bspAssembly?.translation)).toEqual([80,0,-20]);
 });
 
+test('Asset Workshop drags only the mounted part and saves its new position', async ({page}) => {
+  await mockDesktop(page);
+  await page.evaluate(() => {
+    const w=window as any, {inspection}=w.__sparkMock.projects.a, template=inspection.tags[0];
+    inspection.header.version=13;
+    inspection.header.scenarioType=1;
+    inspection.tags.push(
+      {...template,id:700,class:'mod2',path:'vehicles\\warthog\\warthog',references:[],fields:[]},
+      {...template,id:701,class:'vehi',path:'vehicles\\warthog\\mp_warthog',references:[{label:'Model',targetId:700}],fields:[]},
+    );
+    const original=w.__TAURI_INTERNALS__.invoke;
+    w.__TAURI_INTERNALS__.invoke=(command:string,args:any)=>command==='preview_owned_object_model'
+      ? Promise.resolve({sourceSha256:args.sourceSha256,objectTagId:args.tagId,modelTagId:700,
+        mesh:{positions:[-.7,-.3,0,.7,-.3,0,0,.3,0],indices:[0,1,2],rig:{nodes:[{name:'frame hull'}]}}})
+      : original(command,args);
+  });
+  await openFixture(page);
+  await chooseTool(page,'Asset workshop');
+  const toggle=page.getByRole('button',{name:'Shape & paint',exact:true,includeHidden:true});
+  await revealPagedControl(toggle);
+  await toggle.click();
+  const editor=page.getByRole('region',{name:'Shape and paint'});
+  await editor.getByText('Mount part',{exact:true}).click();
+  await editor.getByRole('combobox',{name:'Mount to',exact:true}).selectOption('701');
+  await editor.getByRole('button',{name:'Move mount',exact:true}).click();
+  const canvas=editor.locator('canvas');
+  await canvas.scrollIntoViewIfNeeded();
+  await expect(canvas).toHaveAttribute('data-gs-gizmo',/"mode":"translate"/);
+  const {rect,origin,handle}=await canvas.evaluate(element=>{
+    const r=element.getBoundingClientRect();
+    const g=JSON.parse((element as HTMLElement).dataset.gsGizmo!);
+    return {rect:{x:r.x,y:r.y,w:r.width,h:r.height},origin:g.origin,handle:g.handles.Z};
+  });
+  const x=rect.x+(handle[0]+1)*rect.w/2,y=rect.y+(1-handle[1])*rect.h/2;
+  const dx=(handle[0]-origin[0])*rect.w/2,dy=(origin[1]-handle[1])*rect.h/2,length=Math.hypot(dx,dy);
+  expect(length).toBeGreaterThan(1);
+  await page.mouse.move(x,y);
+  await expect(canvas).toHaveAttribute('data-gs-gizmo',/"axis":"Z"/);
+  await page.mouse.down();
+  await page.mouse.move(x+dx/length*32,y+dy/length*32,{steps:12});
+  await page.mouse.up();
+  const coordinates=async()=>Promise.all(['X','Y','Z'].map(axis=>
+    editor.getByRole('spinbutton',{name:'Mount '+axis,exact:true}).inputValue().then(Number)));
+  await expect.poll(async()=>Math.abs((await coordinates())[2]-.127)).toBeGreaterThan(.01);
+  const moved=await coordinates();
+  expect(moved.slice(0,2)).toEqual([1.098,0]);
+  await editor.getByRole('button',{name:'Apply shape & paint',exact:true}).click();
+  await page.keyboard.press('Control+s');
+  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.shapeDraft?.vehicleMount?.position))
+    .toEqual([moved[0],moved[1],expect.closeTo(moved[2],6)]);
+});
+
 test('Asset Workshop shapes a curved plow, paints it, and exports the source and texture', async ({page}) => {
   await mockDesktop(page);
   await openFixture(page);
