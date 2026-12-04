@@ -8,6 +8,19 @@ import { describe, expect, it } from 'vitest';
 import { extractionTerminalReview, connectBlackEchoObjectives, addBlackEchoDraft, blackEchoMission, defaultBlackEchoOptions, emptyCreatorStudio, exportHaloCeServerInit, exportStudioEvidence, validateCreatorStudio, missionSoundProblems, missionCinematicShots, missionCameraUsers } from './creatorStudio';
 
 describe('Project-integrated Creator Studio', () => {
+  it('reviews both factions on regional maps with aircraft or ground evacuation', () => {
+    const review = (names: string[]) => extractionTerminalReview(names.map((name,index)=>({
+      class:'ctrl', name, nameIndex:index, index, tagPath:'devices/holo control',
+      position:[0,0,0], rotationRadians:[0,0,0],
+    })));
+    const deploy = ['extraction_unsc_deploy','extraction_covenant_deploy'];
+    const aircraft = ['extraction_pelican_activate','extraction_spirit_activate'];
+    const ground = ['extraction_unsc_ground_call','extraction_cov_ground_call'];
+    expect(review([...deploy,...aircraft])).toMatchObject({regional:true,missing:[]});
+    expect(review([...deploy,...ground,...aircraft]).missing).toEqual([]);
+    expect(review([...deploy,aircraft[0]]).missing).toEqual([aircraft[1]]);
+    expect(review([...deploy,...aircraft,ground[0]]).missing).toEqual([ground[1]]);
+  });
   it('surfaces runtime terminal actions, duplicate bindings and unassigned monitor controls', () => {
     const base = {nameIndex:0,tagPath:'devices/holo control',position:[0,0,0] as [number,number,number],
       rotationRadians:[0,0,0] as [number,number,number]};

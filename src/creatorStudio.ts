@@ -52,12 +52,20 @@ export function extractionTerminalReview(devices: NonNullable<NativeTagContext['
       canLocate: tagClass === 'ctrl' && !!name && !duplicate,
     }];
   });
+  const regionalDeploy = ['extraction_unsc_deploy','extraction_covenant_deploy'];
   const regionalGround = ['extraction_unsc_ground_call','extraction_cov_ground_call'];
-  const deploy = regionalGround.some(name=>seen.has(name)) ? ['extraction_unsc_deploy','extraction_covenant_deploy'] : ['extraction_deploy'];
+  const regionalAircraft = ['extraction_pelican_activate','extraction_spirit_activate'];
+  const hasGroundRoute = regionalGround.some(name=>seen.has(name));
+  const regional = hasGroundRoute || regionalDeploy.some(name=>seen.has(name));
+  const deploy = regional ? regionalDeploy : ['extraction_deploy'];
   const missing = deploy.filter(name=>!seen.has(name));
-  if(regionalGround.some(name=>seen.has(name)))missing.push(...regionalGround.filter(name=>!seen.has(name)));
-  else if(!missionExtractionFields.some(field=>seen.has(field.control)))missing.push('evacuation control');
-  return {terminals, missing};
+  if (regional) {
+    // Regional ground evacuation is admitted as a pair. Aircraft-only layouts
+    // instead need an aircraft call for each faction.
+    const calls = hasGroundRoute ? regionalGround : regionalAircraft;
+    missing.push(...calls.filter(name=>!seen.has(name)));
+  } else if (!missionExtractionFields.some(field=>seen.has(field.control))) missing.push('evacuation control');
+  return {terminals, missing, regional};
 }
 
 /** Native radio cue: imported snd! closure, not a separate audio engine. */

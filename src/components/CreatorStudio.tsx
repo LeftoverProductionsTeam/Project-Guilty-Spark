@@ -126,7 +126,9 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
   const encounterChoices=useId(), volumeChoices=useId();
   const sourceInspection=inspection?.sha256&&inspection.sha256===project.source?.sha256?inspection:null;
   const extractionReview=useMemo(()=>nativeAreas?.scenarioDevices ? extractionTerminalReview(nativeAreas.scenarioDevices) : null,[nativeAreas]);
-  const sourceIsExtractionFormat=sourceInspection?.header.version===609&&sourceInspection.header.scenarioType===0&&!sourceInspection.header.extended;
+  const sourceIsRegionalExtractionFormat=sourceInspection?.header.version===13&&sourceInspection.header.scenarioType===1&&!sourceInspection.header.extended;
+  const sourceIsExtractionFormat=(sourceInspection?.header.version===609&&sourceInspection.header.scenarioType===0&&!sourceInspection.header.extended)
+    || (sourceIsRegionalExtractionFormat&&extractionReview?.regional);
   useWorkspaceFileActions('creator:'+project.id,[
     {id:'prepare-native-mission',label:'Prepare campaign mission source…',run:()=>prepareNativeMission()},
     {id:'script-pack',label:'Export CE script sources…',run:()=>exportSourcePack()},
@@ -429,7 +431,7 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
         <p className="studio-hint">Read the latest verified native scenario, then use its names in area objectives, optional conditions and terminal objectives. Select objective area in Level Editor opens the real native box. Review trigger source returns to its existing Preview/Accept/Restore workflow; Save and rebuild after accepting. Script-only mission exports do not change native scripts automatically.</p>
         {!project.builds.some(build=>build.status==='validated')&&<p className="studio-hint">Connect matching native source and complete its validated build first. The original map stays unchanged.</p>}
         {nativeAreas&&<p className="studio-hint">{nativeAreas.scenarioVolumes?.length??0} native areas · {nativeAreas.scenarioDevices?.length??0} controls/machines/vehicles · source {nativeAreas.tagSha256?.slice(0,12)}. Native compilation and gameplay remain separate checks.</p>}
-        {sourceInspection&&!sourceIsExtractionFormat&&(forerunnerMission||studio.missions.some(beat=>beat.trigger==='forerunnerExtractionSettled')||(sourceInspection.mesh.parts?.length??0)>1)&&<Notice tone="info">The reviewed Forerunner Extraction workflow runs a CE609 campaign. A multiplayer or MCC13 MegaWorld build needs runtime support for Extraction in that world before it can be played as this mode.</Notice>}
+        {sourceInspection&&!sourceIsExtractionFormat&&(forerunnerMission||studio.missions.some(beat=>beat.trigger==='forerunnerExtractionSettled')||(sourceInspection.mesh.parts?.length??0)>1)&&<Notice tone="info">{sourceIsRegionalExtractionFormat?'MegaWorld Extraction uses a compatible Forerunner build and a matching mode receipt. Review each faction’s deploy and evacuation controls below.':'Campaign Extraction requires a standard Custom Edition campaign map.'}</Notice>}
         {extractionReview&&(reviewTerminals||forerunnerMission||extractionReview.terminals.length>0)&&<details open={reviewTerminals} onToggle={event=>{if(event.target===event.currentTarget)setReviewTerminals(event.currentTarget.open);}}>
           <summary>Extraction terminals · {extractionReview.terminals.length}</summary>
           {extractionReview.missing.length>0&&<p className="studio-hint">Required controls missing: {extractionReview.missing.join(', ')}.</p>}
