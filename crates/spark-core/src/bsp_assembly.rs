@@ -2734,7 +2734,7 @@ pub fn retained_road_shader(project: &Project, base: &MapInspection, plan: &BspA
 pub fn generate_preserved_connector(
     project: &Project, base: &MapInspection, cancel: &AtomicBool,
 ) -> Result<PreservedConnector> {
-    generate_preserved_connector_for_slots(project, base, None, [false; 2], &[Default::default(), Default::default()], cancel)
+    generate_preserved_connector_for_slots(project, base, None, false, [false; 2], &[Default::default(), Default::default()], cancel)
 }
 
 /// Rebuild a leaf connector in its existing physical slots. The caller still
@@ -2796,7 +2796,7 @@ pub fn generate_editor_connector(project: &Project, base: &MapInspection, cancel
 pub fn rebuild_preserved_connector(
     project: &Project, base: &MapInspection, connector_slot: usize, donor_slot: usize, cancel: &AtomicBool,
 ) -> Result<PreservedConnector> {
-    generate_preserved_connector_for_slots(project, base, Some([connector_slot, donor_slot]), [false; 2], &[Default::default(), Default::default()], cancel)
+    generate_preserved_connector_for_slots(project, base, Some([connector_slot, donor_slot]), false, [false; 2], &[Default::default(), Default::default()], cancel)
 }
 
 /// Rebuild a leaf in its original slots and open the explicitly selected ends.
@@ -2812,11 +2812,22 @@ pub fn rebuild_preserved_connector_with_repairs(
     project: &Project, base: &MapInspection, connector_slot: usize, donor_slot: usize,
     open_entrances: [bool; 2], repairs: &[ReviewedEntranceRepair; 2], cancel: &AtomicBool,
 ) -> Result<PreservedConnector> {
-    generate_preserved_connector_for_slots(project, base, Some([connector_slot, donor_slot]), open_entrances, repairs, cancel)
+    generate_preserved_connector_for_slots(project, base, Some([connector_slot, donor_slot]), false, open_entrances, repairs, cancel)
+}
+
+/// Author one spoke without dropping the junction's other native routes. The
+/// whole authored junction must still be compiled and reviewed together.
+pub fn rebuild_preserved_junction_spoke(
+    project: &Project, base: &MapInspection, connector: usize, junction: usize,
+    entrance_repair: Option<&ReviewedEntranceRepair>, cancel: &AtomicBool,
+) -> Result<PreservedConnector> {
+    let repairs = [entrance_repair.cloned().unwrap_or_default(), Default::default()];
+    generate_preserved_connector_for_slots(project, base, Some([connector, junction]),
+        true, [entrance_repair.is_some(), false], &repairs, cancel)
 }
 
 fn generate_preserved_connector_for_slots(
-    project: &Project, base: &MapInspection, replacement: Option<[usize; 2]>,
+    project: &Project, base: &MapInspection, replacement: Option<[usize; 2]>, junction_spoke: bool,
     open_entrances: [bool; 2], repairs: &[ReviewedEntranceRepair; 2], cancel: &AtomicBool,
 ) -> Result<PreservedConnector> {
     let plan = project.bsp_assembly.as_ref().ok_or_else(|| SparkError::Invalid("Author a BSP connection first".into()))?;
@@ -2866,11 +2877,25 @@ fn generate_preserved_connector_for_slots(
         let recorded_donor = plan.rebuild_native_connector && project.inherited_bsp_connections.iter().enumerate()
             .find(|(_, prior)| plan.matches_inherited_connector(prior))
             .and_then(|(index, _)| atlas_native_slot(&project.inherited_bsp_connections, count, Some(index)).ok()) == Some(island);
-        if (!same_donor && !recorded_donor) || !review_leaf_switches(plan.base_bsp_index, slots, count, &retained_switches) {
-            return invalid("Replacement slots must be the existing four-switch leaf and its original donor BSP");
+        if junction_spoke {
+            let original_junction = project.inherited_bsp_connections.iter().enumerate().any(|(index, prior)|
+                prior.preserve_donor_bsp && prior.donor_source.sha256 == plan.donor_source.sha256
+                && prior.donor_bsp_index == plan.donor_bsp_index
+                && atlas_native_slot(&project.inherited_bsp_connections, count, Some(index)).ok() == Some(island));
+            if !plan.rebuild_native_connector || !(same_donor || original_junction)
+                || !review_junction_spoke(plan.base_bsp_index, slots, count, &retained_switches)
+            {
+                return invalid("Select the original junction and a continuous two-ended connector attached to it");
+            }
+            // Keep the other spokes' switch volumes in the spacing review.
+            retained_switches.retain(|switch| switch.source_bsp != corridor && switch.destination_bsp != corridor);
+        } else {
+            if (!same_donor && !recorded_donor) || !review_leaf_switches(plan.base_bsp_index, slots, count, &retained_switches) {
+                return invalid("Replacement slots must be the existing four-switch leaf and its original donor BSP");
+            }
+            retained_switches.retain(|switch| !slots.contains(&switch.source_bsp)
+                && !slots.contains(&switch.destination_bsp));
         }
-        retained_switches.retain(|switch| !slots.contains(&switch.source_bsp)
-            && !slots.contains(&switch.destination_bsp));
     }
     let retained_slots = || (0..count).filter(|slot| replacement.is_none_or(|slots| !slots.contains(slot)));
     let retained_donor_cut = repairs[1].use_retained_geometry;
@@ -3077,7 +3102,13 @@ fn generate_preserved_connector_for_slots(
     verify_connector_vehicle_placements(stock_shift, &base_vehicles, &donor_vehicles, contains)?;
     for (index, pickup) in maps::scenario_netgame_pickups(&plan.donor_source.preserved_path, &donor)?.into_iter().enumerate() {
         let position = add(pickup.position.map(f64::from), plan.translation);
-        if contains(position) {
+        // An intact junction already shares its level landing with this
+        // spoke. Keep the original pickup on that verified floor. This
+        // allowance stops at the landing and never applies on the new ramp.
+        let in_existing_landing = junction_spoke && use_compiled_donor
+            && dot(sub(position, end), donor_forward).abs() <= landings[1].1
+            && (position[2] - end[2]).abs() <= 0.1;
+        if contains(position) && !in_existing_landing {
             return invalid(format!("Donor pickup {index} at {position:?} lies inside the new connector; move the passage clear of the original pickup"));
         }
     }
@@ -3930,6 +3961,33 @@ fn review_leaf_switches(
         switch.source_bsp != connector && switch.source_bsp != donor
             && switch.destination_bsp != connector && switch.destination_bsp != donor
             && retained_indices.contains(&switch.trigger_index))
+}
+
+fn review_junction_spoke(
+    parent: usize, [connector, junction]: [usize; 2], count: usize, switches: &[maps::NativeBspTransition],
+) -> bool {
+    if [parent, connector, junction].into_iter().any(|slot| slot >= count)
+        || parent == connector || parent == junction || connector == junction
+    {
+        return false;
+    }
+    let touching = |slot: usize, row: &maps::NativeBspTransition| row.source_bsp == slot || row.destination_bsp == slot;
+    let mut indices = BTreeSet::new();
+    let mut routes = BTreeSet::new();
+    for row in switches {
+        if !indices.insert(row.trigger_index) { return false; }
+        if !touching(connector, row) && !touching(junction, row) { continue; }
+        if row.source_bsp >= count || row.destination_bsp >= count || row.source_bsp == row.destination_bsp
+            || row.arrival_marker.is_some() || !row.geometry.as_ref().is_some_and(|shape| shape.valid())
+            || !routes.insert((row.source_bsp, row.destination_bsp))
+        {
+            return false;
+        }
+    }
+    let spoke = BTreeSet::from([(parent,connector), (connector,parent), (connector,junction), (junction,connector)]);
+    let junction_routes = routes.iter().filter(|&&(from,to)| from == junction || to == junction).count();
+    junction_routes > 2 && routes.iter().all(|&(from,to)| routes.contains(&(to,from)))
+        && routes.into_iter().filter(|&(from,to)| from == connector || to == connector).collect::<BTreeSet<_>>() == spoke
 }
 
 fn intact_common_separation(
@@ -4870,6 +4928,25 @@ pub fn verify_rebuilt_connector_collision(
     }
     if !ramp_readback.is_empty() { result["vehicleRamps"] = ramp_readback.into(); }
     Ok(result)
+}
+
+/// Verify a rebuilt junction spoke against both compiled landings while
+/// requiring every native junction edge to remain reciprocal.
+pub fn verify_rebuilt_junction_spoke_collision(
+    cache: &Path, compiled: &MapInspection, plan: &BspAssembly,
+    overlaps: [[V; 2]; 2], slots: [usize; 2], rebuilt_parent: bool,
+) -> Result<serde_json::Value> {
+    plan.validate()?;
+    let scenario = maps::scenario_bsp_transitions(cache, compiled)?;
+    if !review_junction_spoke(plan.base_bsp_index, slots, compiled.mesh.parts.len(), &scenario.transitions) {
+        return invalid("Compiled replacement does not preserve its native junction spoke");
+    }
+    let (collision, _) = maps::collision_source(cache, compiled)?;
+    let closures = verify_compiled_entrance_closures(plan, overlaps, slots, [rebuilt_parent, false], &scenario.transitions)?;
+    let mut report = verify_bound_intact_connector(cache, &collision, compiled, plan, overlaps, slots, closures)?;
+    report["switchFloorReadback"] =
+        verify_rebuilt_switch_floors(&collision, plan, slots, [true; 2], &scenario.transitions)?;
+    Ok(report)
 }
 
 fn verify_compiled_entrance_closures(
@@ -6204,6 +6281,26 @@ mod tests {
         rows[2].arrival_marker = None;
         rows[2].trigger_index = rows[0].trigger_index;
         assert!(!review_leaf_switches(0, [3, 1], 5, &rows));
+    }
+
+    #[test]
+    fn junction_spoke_must_preserve_the_reciprocal_native_routes() {
+        let mut rows = [(0, 2), (2, 0), (2, 3), (3, 2), (3, 4), (4, 3), (3, 5), (5, 3)]
+            .into_iter().enumerate().map(|(index, (from, to))| {
+                let switch = partition_switch(from, to, [0.; 3], [1., 0., 0.], 2., 2.);
+                maps::NativeBspTransition { trigger_index: index, trigger_name: switch.name,
+                    source_bsp: from, destination_bsp: to, arrival_marker: None, geometry: Some(switch.geometry) }
+            }).collect::<Vec<_>>();
+        assert!(review_junction_spoke(0, [2, 3], 6, &rows));
+        assert!(!review_leaf_switches(0, [2, 3], 6, &rows));
+        let other_spoke = rows.pop().unwrap();
+        assert!(!review_junction_spoke(0, [2, 3], 6, &rows));
+        rows.push(other_spoke);
+        rows[7].arrival_marker = Some(0);
+        assert!(!review_junction_spoke(0, [2, 3], 6, &rows));
+        rows[7].arrival_marker = None;
+        rows[7].trigger_index = rows[0].trigger_index;
+        assert!(!review_junction_spoke(0, [2, 3], 6, &rows));
     }
 
     #[test]

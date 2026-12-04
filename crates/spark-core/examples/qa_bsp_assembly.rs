@@ -191,7 +191,7 @@ fn main() -> Result<()> {
             "objects":objects,"overlapping":overlapping,"supplemental":supplemental}));
         return Ok(());
     }
-    if matches!(a.len(), 7 | 8) && a[1] == "--verify-rebuilt-connector" {
+    if matches!(a.len(), 7 | 8) && matches!(a[1].as_str(), "--verify-rebuilt-connector" | "--verify-junction-spoke") {
         let cache = Path::new(&a[2]);
         let overlaps = Path::new(&a[4]);
         spark_core::reject_links(overlaps)?;
@@ -213,9 +213,16 @@ fn main() -> Result<()> {
             let repairs: [bsp_assembly::ReviewedEntranceRepair; 2] = serde_json::from_slice(&fs::read(file)?)?;
             repairs.map(|repair| repair.vehicle_ramp)
         } else { [None; 2] };
-        let proof = bsp_assembly::verify_rebuilt_connector_collision(cache, &compiled, &plan,
-            serde_json::from_value(json["overlaps"].clone())?, [connector?, donor?],
-            [json["entrance"].is_object(), json["donorEntrance"].is_object()], ramps)?;
+        let landing = serde_json::from_value(json["overlaps"].clone())?;
+        let slots = [connector?, donor?];
+        let proof = if a[1] == "--verify-junction-spoke" {
+            if a.len() != 7 { return spark_core::invalid("A junction spoke review uses its recorded landing profiles"); }
+            bsp_assembly::verify_rebuilt_junction_spoke_collision(cache, &compiled, &plan, landing, slots,
+                json["entrance"].is_object())?
+        } else {
+            bsp_assembly::verify_rebuilt_connector_collision(cache, &compiled, &plan, landing, slots,
+                [json["entrance"].is_object(), json["donorEntrance"].is_object()], ramps)?
+        };
         println!("{}", serde_json::to_string(&proof)?);
         return Ok(());
     }
@@ -405,11 +412,15 @@ fn main() -> Result<()> {
             } else { [Default::default(), Default::default()] };
             match a.get(6).map(String::as_str) {
                 None => bsp_assembly::rebuild_preserved_connector(&p, &base, connector, donor, &cancel)?,
+                Some("--junction-spoke") if a.len() == 7 => bsp_assembly::rebuild_preserved_junction_spoke(
+                    &p, &base, connector, donor, None, &cancel)?,
+                Some("--junction-open-entrance") if a.len() == 8 => bsp_assembly::rebuild_preserved_junction_spoke(
+                    &p, &base, connector, donor, Some(&repairs[0]), &cancel)?,
                 Some("--open-entrance") => bsp_assembly::rebuild_preserved_connector_with_repairs(
                     &p, &base, connector, donor, [true, false], &repairs, &cancel)?,
                 Some("--open-entrances") => bsp_assembly::rebuild_preserved_connector_with_repairs(
                     &p, &base, connector, donor, [true, true], &repairs, &cancel)?,
-                Some(_) => return spark_core::invalid("Expected --open-entrance or --open-entrances"),
+                Some(_) => return spark_core::invalid("Expected --junction-spoke, --junction-open-entrance, --open-entrance or --open-entrances"),
             }
         } else {
             bsp_assembly::generate_preserved_connector(&p, &base, &cancel)?
