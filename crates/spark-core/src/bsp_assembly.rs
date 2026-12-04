@@ -142,6 +142,12 @@ pub struct ReviewedEntranceRepair {
     /// Cut the already positioned, retained donor instead of reimporting its original source.
     #[serde(default, skip_serializing_if = "is_false")]
     pub use_retained_geometry: bool,
+    /// A second level mouth in the same retained donor, in exported world coordinates.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secondary_apron: Option<[V; 2]>,
+    /// Re-emit the stock cluster boundaries when compiling a retained entrance.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub retain_stock_portals: bool,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -2819,11 +2825,12 @@ pub fn rebuild_preserved_connector_with_repairs(
 /// whole authored junction must still be compiled and reviewed together.
 pub fn rebuild_preserved_junction_spoke(
     project: &Project, base: &MapInspection, connector: usize, junction: usize,
-    entrance_repair: Option<&ReviewedEntranceRepair>, cancel: &AtomicBool,
+    entrance_repairs: [Option<&ReviewedEntranceRepair>; 2], cancel: &AtomicBool,
 ) -> Result<PreservedConnector> {
-    let repairs = [entrance_repair.cloned().unwrap_or_default(), Default::default()];
+    let open_entrances = entrance_repairs.map(|repair| repair.is_some());
+    let repairs = entrance_repairs.map(|repair| repair.cloned().unwrap_or_default());
     generate_preserved_connector_for_slots(project, base, Some([connector, junction]),
-        true, [entrance_repair.is_some(), false], &repairs, cancel)
+        true, open_entrances, &repairs, cancel)
 }
 
 fn generate_preserved_connector_for_slots(
@@ -2899,7 +2906,8 @@ fn generate_preserved_connector_for_slots(
     }
     let retained_slots = || (0..count).filter(|slot| replacement.is_none_or(|slots| !slots.contains(slot)));
     let retained_donor_cut = repairs[1].use_retained_geometry;
-    if repairs[0].use_retained_geometry
+    if repairs[0].use_retained_geometry || repairs[0].secondary_apron.is_some()
+        || repairs[1].secondary_apron.is_some() && !retained_donor_cut
         || retained_donor_cut && (!open_entrances[1] || replacement.is_none() || !plan.rebuild_native_connector)
     {
         return invalid("A retained donor cut needs the original native slots and a reviewed donor entrance");
@@ -2954,12 +2962,14 @@ fn generate_preserved_connector_for_slots(
     let entrance = open_entrances[0].then(|| {
         rebuild_entrance_source(&source.preserved_path, base, plan,
             EntranceCut { source: 0, slot: plan.base_bsp_index, translation: [0.; 3], apron: [start, route[1]],
+                max_run: if junction_spoke { JUNCTION_ENTRANCE_RUN } else { STANDARD_ENTRANCE_RUN },
                 repair: &repairs[0] }, cancel)
     }).transpose()?;
     let donor_entrance = open_entrances[1].then(|| {
         let donor_path = if use_compiled_donor { &source.preserved_path } else { &plan.donor_source.preserved_path };
         rebuild_entrance_source(donor_path, donor_layout, plan,
             EntranceCut { source: 1, slot: donor_index, translation: stock_shift, apron: [end, route[route.len() - 2]],
+                max_run: STANDARD_ENTRANCE_RUN,
                 repair: &repairs[1] }, cancel)
     }).transpose()?;
     let base_checker = match &entrance {
@@ -3457,12 +3467,49 @@ struct EntranceSource {
     render: MeshData,
 }
 
+const STANDARD_ENTRANCE_RUN: f64 = 12.;
+const JUNCTION_ENTRANCE_RUN: f64 = 20.;
+
 struct EntranceCut<'a> {
     source: usize,
     slot: usize,
     translation: V,
     apron: [V; 2],
+    max_run: f64,
     repair: &'a ReviewedEntranceRepair,
+}
+
+fn condition_stock_portal(points: Vec<V>) -> Result<Vec<V>> {
+    // Some native portal tables contain repeated vertices and near-collinear
+    // corners. Keep the stored outline unless the exact exporter rejects it.
+    const MAX_EDGE_DRIFT: f64 = 0.025;
+    let perimeter_distance = |point: V, a: V, b: V| {
+        let edge = sub(b, a);
+        let length_squared = dot(edge, edge);
+        let t = if length_squared == 0. { 0. } else {
+            (dot(sub(point, a), edge) / length_squared).clamp(0., 1.)
+        };
+        let delta = sub(point, add(a, mul(edge, t)));
+        dot(delta, delta).sqrt()
+    };
+    let mut outline = points.clone();
+    while let Err(error) = crate::bsp_visibility::exact_outline_triangles(&outline) {
+        let n = outline.len();
+        if n <= 3 { return Err(error); }
+        let candidate = (0..n).map(|i| (i,
+            perimeter_distance(outline[i], outline[(i + n - 1) % n], outline[(i + 1) % n])))
+            .min_by(|a, b| a.1.total_cmp(&b.1));
+        let Some((i, _)) = candidate.filter(|&(_, distance)| distance <= MAX_EDGE_DRIFT) else {
+            return Err(error);
+        };
+        outline.remove(i);
+    }
+    if points.iter().any(|&point| outline.iter().copied().zip(outline.iter().copied().cycle().skip(1))
+        .all(|(a, b)| perimeter_distance(point, a, b) > MAX_EDGE_DRIFT))
+    {
+        return invalid("Stock portal conditioning would move a visibility edge");
+    }
+    Ok(outline)
 }
 
 fn rebuild_entrance_source(
@@ -3471,8 +3518,8 @@ fn rebuild_entrance_source(
     let index = cut.slot;
     let [mut center, apron_end] = cut.apron;
     let run = horizontal_run(center, apron_end);
-    if !(3.1..=12.).contains(&run) || (center[2] - apron_end[2]).abs() > 0.001 {
-        return invalid("Author a level approach 3.1 to 12 world units long at the selected doorway");
+    if !(3.1..=cut.max_run).contains(&run) || (center[2] - apron_end[2]).abs() > 0.001 {
+        return invalid(format!("Author a level approach 3.1 to {} world units long at the selected doorway", cut.max_run));
     }
     let forward = horizontal_direction(&cut.apron);
     let (support, _) = maps::collision_source(path, base)?;
@@ -3516,6 +3563,27 @@ fn rebuild_entrance_source(
         source: 0, shader_path: Some(plan.tunnel_shader_path.clone()), shader_class: Some("senv".into()),
         flags: 0, collision_only: false,
     });
+    let secondary = cut.repair.secondary_apron.map(|[mut inner, outer]| {
+        let run = horizontal_run(inner, outer);
+        if !(3.1..=STANDARD_ENTRANCE_RUN).contains(&run) || (inner[2] - outer[2]).abs() > 0.001 {
+            return invalid("The second doorway needs a level approach within the standard cut length");
+        }
+        let floor = stock.verify_start(sub(inner, cut.translation))? + cut.translation[2];
+        if (floor - inner[2]).abs() > 0.001 {
+            return invalid("Align the second doorway with the original standing surface");
+        }
+        inner[2] = floor;
+        let direction = horizontal_direction(&[inner, outer]);
+        let cap = EntranceClosure::for_apron([inner, outer], plan);
+        let path = [sub(inner, mul(direction, 2.55)), cap.center];
+        if horizontal_run(center, inner) <= horizontal_run(points[0], points[1])
+            + horizontal_run(path[0], path[1]) + width
+        {
+            return invalid("The retained doorway cuts are too close for separate approaches");
+        }
+        let side = mul([-direction[1], direction[0], 0.], width / 2.);
+        Ok((cap, path, side))
+    }).transpose()?;
     let mut brush_path = points.to_vec();
     let ramp = cut.repair.vehicle_ramp.map(|repair| repair.floor_sections(center, forward)).transpose()?;
     let brush = if let Some([lower, upper]) = ramp {
@@ -3545,6 +3613,11 @@ fn rebuild_entrance_source(
         source.boolean_with_engine_and_token(&brush, OpType::Add, BooleanEngine::Auto, None),
         "Local native BSP entrance join",
     )?;
+    let repaired = if let Some((_, path, side)) = &secondary {
+        let brush = passage_solid(path[0], path[1], *side, *side, height, lining, None)?;
+        checked(repaired.boolean_with_engine_and_token(&brush, OpType::Add, BooleanEngine::Auto, None),
+            "Second entrance in the retained donor BSP")?
+    } else { repaired };
     let fill = cut.repair.level_floor_fill;
     let fill_width = width + 0.008;
     let fill_height = fill + 0.05;
@@ -3624,6 +3697,9 @@ fn rebuild_entrance_source(
     seam_sections::append_native_seals_for_source(&cut.repair.seals, cut.source, &mut collision, &mut materials, &mut slots)
         .map_err(|error| SparkError::Invalid(format!("{} entrance: {error}", if cut.source == 0 { "Parent" } else { "Donor" })))?;
     let mut planes = enclosed_passage_planes(&brush_path, width, height)?;
+    if let Some((_, path, _)) = &secondary {
+        planes.extend(enclosed_passage_planes(path, width, height)?);
+    }
     if let Some(path) = fill_path {
         planes.extend(enclosed_passage_planes(&path, fill_width, fill_height)?);
     }
@@ -3634,10 +3710,14 @@ fn rebuild_entrance_source(
     let label = shell.parts[index].name.clone();
     let part = |count| maps::MeshPart { name: label.clone(), index_start: 0, index_count: count };
     collision.parts.push(part(collision.indices.len()));
-    let is_cap = |point: V| closure.contains(point, 0.0002);
+    let is_cap = |points: [V; 3]| {
+        points.iter().all(|&point| closure.contains(point, 0.0002))
+            || secondary.as_ref().is_some_and(|(cap, _, _)|
+                points.iter().all(|&point| cap.contains(point, 0.0002)))
+    };
     let mut open_collision = collision.clone();
     open_collision.indices = collision.indices.chunks_exact(3)
-        .filter(|triangle| !triangle.iter().all(|&id| is_cap(vertex(&collision, id))))
+        .filter(|triangle| !is_cap(std::array::from_fn(|corner| vertex(&collision, triangle[corner]))))
         .flatten().copied().collect();
     open_collision.parts[0].index_count = open_collision.indices.len();
 
@@ -3646,10 +3726,10 @@ fn rebuild_entrance_source(
     let tris = std::mem::take(&mut gl.tri_verts);
     let ids = std::mem::take(&mut gl.face_id);
     for (triangle, material) in tris.chunks_exact(3).zip(ids) {
-        if material != lining as u64 || triangle.iter().all(|&id| {
-            let at = id as usize * 5;
-            is_cap(std::array::from_fn(|axis| gl.vert_properties[at + axis]))
-        }) {
+        if material != lining as u64 || is_cap(std::array::from_fn(|corner| {
+            let at = triangle[corner] as usize * 5;
+            std::array::from_fn(|axis| gl.vert_properties[at + axis])
+        })) {
             continue;
         }
         gl.tri_verts.extend_from_slice(triangle);
@@ -3698,16 +3778,30 @@ fn rebuild_entrance_source(
         let route = [lower, upper, center];
         ramp_clearance.push(repaired.verify_wide_passage(&review, &route, "Vehicle ramp")?);
     }
+    let exact_portals = if cut.repair.retain_stock_portals {
+        maps::compiled_portals(path, base, index)?.into_iter().enumerate().map(|(ordinal, portal)| {
+            // Keep same-cluster outlines too. The native compiler owns the
+            // resulting adjacency and the rebuilt BSP is checked separately.
+            if portal.flags != 0 || portal.front_cluster < 0 || portal.back_cluster < 0 {
+                return invalid(format!("Stock portal {ordinal} in BSP {index} requires a native visibility review"));
+            }
+            condition_stock_portal(portal.ring.into_iter().map(|point| add(point, cut.translation)).collect())
+                .map_err(|error| SparkError::Invalid(format!("Stock portal {ordinal} in BSP {index}: {error}")))
+        }).collect::<Result<Vec<_>>>()?
+    } else { Vec::new() };
+    let portal_count = append_exact_portals(&exact_portals, &mut mesh, &mut materials, &mut slots)
+        .map_err(|error| SparkError::Invalid(format!("Stock visibility boundaries in BSP {index}: {error}")))?;
+    mesh.parts[0].index_count = mesh.indices.len();
     let mut warnings = vec!["The edited BSP needs native structure and lighting verification.".into()];
     if omitted > 0 { warnings.push(format!("{omitted} generated lining fragments collapsed at native precision.")); }
     let geometry = AssemblyGeometry {
         report: AssemblyReport {
             input_triangles: shell.parts[index].index_count / 3, output_triangles: slots.len(),
             connector_triangles: lining_triangles, generated_uv_faces: lining_triangles,
-            walk_samples: ramp_clearance.iter().map(|lane|lane.walk_samples).sum(), portal_count: 0,
+            walk_samples: ramp_clearance.iter().map(|lane|lane.walk_samples).sum(), portal_count,
             route_clearance: ramp_clearance, donor_scenery: 0, warnings,
         },
-        mesh, materials, triangle_materials: slots, exact_sky_portals: vec![],
+        mesh, materials, triangle_materials: slots, exact_sky_portals: Vec::new(),
     };
     geometry.source_preflight()?.require_buildable()?;
     Ok(EntranceSource { geometry, collision, open_collision, render })
@@ -4907,7 +5001,8 @@ pub fn verify_rebuilt_connector_collision(
     if !review_leaf_switches(plan.base_bsp_index, slots, compiled.mesh.parts.len(), &scenario.transitions) {
         return invalid("Compiled replacement does not preserve the four-switch leaf");
     }
-    let closures = verify_compiled_entrance_closures(plan, overlaps, slots, rebuilt_entrances, &scenario.transitions)?;
+    let closures = verify_compiled_entrance_closures(plan, overlaps, slots, rebuilt_entrances,
+        [STANDARD_ENTRANCE_RUN; 2], &scenario.transitions)?;
     let (collision, _) = maps::collision_source(cache, compiled)?;
     let mut result = verify_bound_intact_connector(cache, &collision, compiled, plan, overlaps, slots, closures)?;
     if rebuilt_entrances.contains(&true) {
@@ -4934,7 +5029,7 @@ pub fn verify_rebuilt_connector_collision(
 /// requiring every native junction edge to remain reciprocal.
 pub fn verify_rebuilt_junction_spoke_collision(
     cache: &Path, compiled: &MapInspection, plan: &BspAssembly,
-    overlaps: [[V; 2]; 2], slots: [usize; 2], rebuilt_parent: bool,
+    overlaps: [[V; 2]; 2], slots: [usize; 2], rebuilt_entrances: [bool; 2],
 ) -> Result<serde_json::Value> {
     plan.validate()?;
     let scenario = maps::scenario_bsp_transitions(cache, compiled)?;
@@ -4942,7 +5037,8 @@ pub fn verify_rebuilt_junction_spoke_collision(
         return invalid("Compiled replacement does not preserve its native junction spoke");
     }
     let (collision, _) = maps::collision_source(cache, compiled)?;
-    let closures = verify_compiled_entrance_closures(plan, overlaps, slots, [rebuilt_parent, false], &scenario.transitions)?;
+    let closures = verify_compiled_entrance_closures(plan, overlaps, slots, rebuilt_entrances,
+        [JUNCTION_ENTRANCE_RUN, STANDARD_ENTRANCE_RUN], &scenario.transitions)?;
     let mut report = verify_bound_intact_connector(cache, &collision, compiled, plan, overlaps, slots, closures)?;
     report["switchFloorReadback"] =
         verify_rebuilt_switch_floors(&collision, plan, slots, [true; 2], &scenario.transitions)?;
@@ -4951,7 +5047,7 @@ pub fn verify_rebuilt_junction_spoke_collision(
 
 fn verify_compiled_entrance_closures(
     plan: &BspAssembly, overlaps: [[V; 2]; 2], [connector, donor]: [usize; 2], rebuilt: [bool; 2],
-    transitions: &[maps::NativeBspTransition],
+    max_runs: [f64; 2], transitions: &[maps::NativeBspTransition],
 ) -> Result<[Option<EntranceClosure>; 2]> {
     if rebuilt == [false; 2] { return Ok([None; 2]); }
     let path = &plan.tunnel_points;
@@ -4962,7 +5058,7 @@ fn verify_compiled_entrance_closures(
         if !rebuilt[i] { continue; }
         let [center, end] = aprons[i];
         let run = horizontal_run(center, end);
-        if !(3.1..=12.).contains(&run) || (center[2] - end[2]).abs() > 0.001 {
+        if !(3.1..=max_runs[i]).contains(&run) || (center[2] - end[2]).abs() > 0.001 {
             return invalid("Compiled entrance review requires the authored level approach");
         }
         let cap = EntranceClosure::for_apron(aprons[i], plan);

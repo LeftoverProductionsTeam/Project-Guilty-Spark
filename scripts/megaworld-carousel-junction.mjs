@@ -4,18 +4,35 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { withDevelopmentWorkspace, runDevelopmentCommand } from './native-qa-storage.mjs';
+import { stageBoardingMaterials } from './megaworld-boarding-structure.mjs';
 const [privateDir, replay, ...options] = process.argv.slice(2);
 if (!privateDir || !replay)
   throw Error(
     'Pass the existing private playtest and native replay directories, optionally followed by connector slots 2, 8 or 10',
   );
+const reuseGround = options[0] === '--reuse-ground';
+if (reuseGround) options.shift();
+const retainPortals = options[0] === '--retain-portals';
+if (retainPortals) options.shift();
+const combine = options[0] === '--combine-junction';
+if (combine) options.shift();
 const bake = options[0] === '--bake-connectors';
-if (bake) options.shift();
-const haloTool = bake ? options.shift() : null;
-if (bake && !haloTool) throw Error('Pass the installed H1A Tool after --bake-connectors');
-const slots = options.length ? new Set(options.map(Number)) : new Set([2, 8, 10]);
-if ([...slots].some((slot) => ![2, 8, 10].includes(slot)))
-  throw Error('Select existing Carousel connector slots 2, 8 or 10');
+const nativeReview = options[0] === '--review-entrances';
+const nativeMode = bake || nativeReview ? options.shift() : null;
+const haloTool = nativeMode ? options.shift() : null;
+if (nativeMode && !haloTool) throw Error('Pass the installed H1A Tool after ' + nativeMode);
+if (combine && options.length) throw Error('A combined junction uses both reviewed room approaches');
+const slots = combine
+  ? new Set([2])
+  : options.length
+    ? new Set(options.map(Number))
+    : new Set(nativeReview ? [2, 8] : [2, 8, 10]);
+if ([...slots].some((slot) => !(nativeReview ? [2, 8] : [2, 8, 10]).includes(slot)))
+  throw Error(
+    nativeReview
+      ? 'Slots 2 and 8 have rebuilt entrances'
+      : 'Select existing Carousel connector slots 2, 8 or 10',
+  );
 const world = path.join(privateDir, 'megaworld_19_boarding_skyline.map');
 const read = async (file) => JSON.parse(await fs.readFile(file, 'utf8'));
 const sha = (data) => createHash('sha256').update(data).digest('hex');
@@ -23,7 +40,13 @@ const worldSha = sha(await fs.readFile(world));
 if (worldSha !== 'd2fee480bb283fb9d7afa0f87b1e344954e723f0cffee663548270e05f6732a0')
   throw Error('The lit Boarding Action parent changed');
 
-const prefixFor = (slot) => path.join(privateDir, 'MegaWorld - Raised Carousel link ' + slot + ' ');
+const spokePrefix = (slot) => path.join(privateDir, 'MegaWorld - Raised Carousel link ' + slot + ' ');
+const prefixFor = (slot) => {
+  const prefix = combine
+    ? path.join(privateDir, 'MegaWorld - Raised Carousel paired-room ')
+    : spokePrefix(slot);
+  return reuseGround ? prefix + 'unmodified-ground ' : retainPortals ? prefix + 'stock-portals ' : prefix;
+};
 for (const slot of [...slots]) {
   const prefix = prefixFor(slot);
   const receiptName = bake ? 'connector-native.json' : 'connector-scenario.json';
@@ -31,7 +54,10 @@ for (const slot of [...slots]) {
     if (error.code !== 'ENOENT') throw error;
     return null;
   });
-  if (!receipt) continue;
+  if (!receipt) {
+    if (nativeReview) throw Error('Missing reviewed source for Carousel approach ' + slot);
+    continue;
+  }
   assert.equal(receipt.sourceCacheSha256, worldSha);
   if (bake) {
     assert.equal(receipt.slot, slot);
@@ -43,15 +69,17 @@ for (const slot of [...slots]) {
     assert.deepEqual(receipt.translation, [0, 0, 55]);
     const names = ['connector.jms', 'connector-materials.json'];
     if (receipt.entrance) names.push('entrance.jms', 'entrance-materials.json');
+    if (receipt.donorEntrance) names.push('donor-entrance.jms', 'donor-entrance-materials.json');
     for (const name of names) assert.equal(sha(await fs.readFile(prefix + name)), receipt.sources[name]);
   }
   console.log(
     JSON.stringify({ slot, status: bake ? 'existing native bake verified' : 'existing source verified' }),
   );
-  slots.delete(slot);
+  if (!nativeReview) slots.delete(slot);
 }
 if (slots.size) {
-  if (bake) await bakeConnectors();
+  if (nativeReview) await reviewEntrances();
+  else if (bake) await bakeConnectors();
   else await authorConnectors();
 }
 
@@ -64,6 +92,14 @@ async function authorConnectors() {
   ).bspAssembly;
   const stock = path.resolve('Runtimes/Halo Custom Edition/maps/carousel.map');
   const rise = 55;
+  const secondary = combine ? await read(spokePrefix(8) + 'connector-scenario.json') : null;
+  if (secondary) {
+    assert.equal(secondary.sourceCacheSha256, worldSha);
+    assert.equal(secondary.connector, 8);
+    assert.equal(secondary.junction, 3);
+    assert.equal(secondary.assembly.tunnelWidth, carousel.tunnelWidth);
+    assert.equal(secondary.assembly.tunnelHeight, 1.55);
+  }
   const point = (origin, toward, distance) => {
     const dx = toward[0] - origin[0],
       dy = toward[1] - origin[1],
@@ -146,13 +182,23 @@ async function authorConnectors() {
       };
       const [westStart, westEnd] = carousel.tunnelPoints;
       const westFar = point(westStart, westEnd, 11.8);
+      const westEndRaised = elevated(westEnd);
       const westNear = elevated(point(westEnd, westStart, 7));
       const [southEnd, southStart] = south.tunnelPoints;
       const gephA = southStart;
       // Keep the outer wall on the west side of the approach after the doorway.
       const gephNorth = [gephA[0] - 0.5, gephA[1] + Math.sqrt(0.75), gephA[2]];
-      const carouselA = raised(elevated(southEnd), 0.009),
-        carouselB = elevated(point(southEnd, southStart, 7));
+      const carouselApproach = (offset) => {
+        const outer = point(southEnd, southStart, 7);
+        const dx = (outer[0] - southEnd[0]) / 7;
+        const dy = (outer[1] - southEnd[1]) / 7;
+        return [outer, southEnd].map(([x, y, z]) => elevated([x - dy * offset, y + dx * offset, z]));
+      };
+      const oldApproach = (inner, outer, station) => {
+        const level = point(inner, outer, station);
+        const span = Math.hypot(outer[0] - inner[0], outer[1] - inner[1]);
+        return raised(level, ((outer[2] - inner[2]) * station) / span);
+      };
       const [iceEnd, iceNear, iceFar, iceStart] = ice.tunnelPoints;
       const spokes = [
         {
@@ -160,38 +206,41 @@ async function authorConnectors() {
           slot: 8,
           recipe: { ...south, tunnelHeight: 1.55 },
           openEntrance: true,
+          openJunction: true,
           candidates: [
             [
-              11.8,
+              18.5,
               [
-                [1394, -621],
-                [1401, -604],
-                [1354, -558],
+                [1376, -596],
+                [1365, -570],
+                [1318, -525],
               ],
             ],
             [
-              10.7,
+              19.5,
               [
-                [1395, -623],
-                [1402, -606],
-                [1354, -558],
+                [1372, -593],
+                [1348, -568],
+                [1318, -525],
               ],
             ],
             [
-              11.8,
+              18.5,
               [
-                [1385, -618],
-                [1387, -604],
-                [1354, -558],
+                [1382, -593],
+                [1388, -571],
+                [1325, -517],
               ],
             ],
-          ].map(([apron, bends]) => [
-            gephA,
-            point(gephA, gephNorth, apron),
-            ...bends.map(([x, y], i) => [x, y, gephA[2] + i * 0.15]),
-            carouselB,
-            carouselA,
-          ]),
+          ].flatMap(([apron, bends]) =>
+            [2.2, -2.2, 3.3, -3.3].map((offset) => [
+              gephA,
+              point(gephA, gephNorth, apron),
+              point(gephA, gephNorth, apron + 4.5),
+              ...bends.map(([x, y], i) => [x, y, gephA[2] + i * 0.15]),
+              ...carouselApproach(offset),
+            ]),
+          ),
         },
         {
           parent: 11,
@@ -208,11 +257,13 @@ async function authorConnectors() {
           slot: 2,
           recipe: { ...carousel, tunnelHeight: 1.55 },
           openEntrance: true,
+          openJunction: true,
           candidates: [
             [
               westStart,
               westFar,
-              ...graded(westFar, westNear, [
+              point(westStart, westEnd, 16.3),
+              ...graded(point(westStart, westEnd, 16.3), westNear, [
                 [678, -28],
                 [694, -131],
                 [742, -130],
@@ -221,14 +272,30 @@ async function authorConnectors() {
                 [742, -13],
               ]),
               westNear,
-              elevated(westEnd),
+              westEndRaised,
             ],
           ],
         },
       ];
       const results = [];
       for (const spoke of spokes.filter((spoke) => slots.has(spoke.slot))) {
-        for (const [i, points] of spoke.candidates.entries()) {
+        const candidates =
+          reuseGround && spoke.openJunction
+            ? spoke.candidates.slice(0, 1).map((route) => {
+                const [inner, outer] = spoke.slot === 2 ? [westStart, westEnd] : [southStart, southEnd];
+                const landingRun = spoke.slot === 2 ? 3.4 : 0;
+                const approachPoint = (station) => {
+                  const at = point(inner, outer, station);
+                  at[2] = oldApproach(inner, outer, station - landingRun)[2];
+                  return at;
+                };
+                const near = approachPoint(11);
+                const far = approachPoint(22);
+                const [landing, end] = route.slice(-2);
+                return [inner, near, far, ...graded(far, landing, route.slice(3, -2)), landing, end];
+              })
+            : spoke.candidates;
+        for (const [i, points] of candidates.entries()) {
           const plan = {
             ...portableCarousel,
             baseBspIndex: spoke.parent,
@@ -246,8 +313,25 @@ async function authorConnectors() {
             const args = ['--export-intact-connector', project, output, String(spoke.slot), '3'];
             if (spoke.openEntrance) {
               const repair = path.join(context.directory, 'spoke-entrance-repair.json');
-              await fs.writeFile(repair, JSON.stringify([{}, {}]));
-              args.push('--junction-open-entrance', repair);
+              await fs.writeFile(
+                repair,
+                JSON.stringify([
+                  { retainStockPortals: retainPortals },
+                  spoke.openJunction
+                    ? {
+                        useRetainedGeometry: true,
+                        retainStockPortals: retainPortals,
+                        secondaryApron: secondary?.assembly.tunnelPoints.slice(-2).reverse(),
+                      }
+                    : {},
+                ]),
+              );
+              const mode = !spoke.openJunction
+                ? '--junction-open-entrance'
+                : reuseGround
+                  ? '--junction-open-donor'
+                  : '--junction-open-mouths';
+              args.push(mode, repair);
             } else {
               args.push('--junction-spoke');
             }
@@ -269,13 +353,9 @@ async function authorConnectors() {
             );
             break;
           } catch (error) {
-            console.log(
-              JSON.stringify({
-                slot: spoke.slot,
-                trial: i,
-                error: error.stderr?.trim().slice(0, 700) || error.message,
-              }),
-            );
+            const message = error.stderr?.trim().slice(0, 700) || error.message;
+            console.log(JSON.stringify({ slot: spoke.slot, trial: i, error: message }));
+            if (message.includes('Stock portal ') || message.includes('Stock visibility boundaries')) break;
           }
         }
       }
@@ -286,6 +366,7 @@ async function authorConnectors() {
           'connector.jms',
           'connector-materials.json',
           ...(reviewed.entrance ? ['entrance.jms', 'entrance-materials.json'] : []),
+          ...(reviewed.donorEntrance ? ['donor-entrance.jms', 'donor-entrance-materials.json'] : []),
         ];
         const sources = Object.fromEntries(
           await Promise.all(
@@ -302,6 +383,7 @@ async function authorConnectors() {
               translation: [0, 0, rise],
               connector: result.slot,
               junction: 3,
+              ...(secondary ? { secondaryConnector: 8 } : {}),
               assembly: plan,
               sources,
             },
@@ -313,6 +395,82 @@ async function authorConnectors() {
       }
       if (results.length !== slots.size)
         throw Error('Remaining Carousel approaches need source clearance changes');
+    },
+    { reservationBytes: 4 * 1024 ** 3 },
+  );
+}
+
+async function reviewEntrances() {
+  await withDevelopmentWorkspace(
+    'megaworld-carousel-entrance-native-review',
+    async (context) => {
+      const { directory } = context;
+      const tags = path.join(directory, 'tags');
+      const invader = (name) => path.resolve('tools/invader/invader-' + name + '.exe');
+      await fs.mkdir(tags);
+      await runDevelopmentCommand(invader('extract'), ['-t', tags, world], context, {
+        stdio: ['ignore', 'ignore', 'inherit'],
+      });
+      const query = (mode, field, tag) =>
+        execFileSync(invader('edit'), ['-t', tags, mode, field, tag], {
+          encoding: 'utf8',
+          windowsHide: true,
+        }).trim();
+      const paths = query(
+        '-G',
+        'structure_bsps[*].structure_bsp',
+        'levels/test/timberland/timberland.scenario',
+      ).split(/\r?\n/);
+      const visibility = (tag) => ({
+        clusters: Number(query('-C', 'clusters', tag)),
+        portals: Number(query('-C', 'cluster_portals', tag)),
+      });
+      const failed = [];
+      for (const slot of slots) {
+        const filePrefix = prefixFor(slot);
+        const recipe = { ...(await read(filePrefix + 'connector-scenario.json')), filePrefix };
+        const shape = combine ? 'donor-entrance' : 'entrance';
+        const stock = paths[combine ? 3 : slot === 2 ? 0 : 9];
+        const destination = 'levels/spark/carousel_native_review_' + slot;
+        const liningFallback =
+          recipe.assembly.tunnelShaderPath.replaceAll('\\', '/').toLowerCase() + '.shader_environment';
+        try {
+          const shapes = await stageBoardingMaterials(recipe, [shape], tags, directory, false, {
+            connector: paths[slot],
+            destination,
+            liningFallback,
+          });
+          const source = path.join(directory, 'data', destination, 'models', shape + '.jms');
+          await fs.mkdir(path.dirname(source), { recursive: true });
+          await fs.writeFile(source, shapes.get(shape), { flag: 'wx' });
+          const logPath = path.join(directory, destination.split('/').at(-1) + '.log');
+          const log = await fs.open(logPath, 'wx');
+          try {
+            await runDevelopmentCommand(
+              haloTool,
+              ['structure', destination.replaceAll('/', '\\'), shape, 'true'],
+              context,
+              { cwd: directory, stdio: ['ignore', log.fd, log.fd] },
+            );
+          } finally {
+            await log.close();
+          }
+          const output = await fs.readFile(logPath, 'utf8');
+          const nativeErrors = output.split(/\r?\n/).filter((line) => line.startsWith('### ERROR:'));
+          const before = visibility(stock);
+          const after = visibility(destination + '/' + shape + '.scenario_structure_bsp');
+          assert.deepEqual(
+            { ...after, errors: nativeErrors },
+            { ...before, errors: [] },
+            'Native compiler changed the stock visibility or reported structure errors',
+          );
+          console.log(JSON.stringify({ slot, shape, visibility: after }));
+        } catch (error) {
+          console.error(JSON.stringify({ slot, shape, error: error.message }));
+          failed.push(slot);
+        }
+      }
+      assert.deepEqual(failed, [], 'Carousel entrances failed native visibility review');
     },
     { reservationBytes: 4 * 1024 ** 3 },
   );

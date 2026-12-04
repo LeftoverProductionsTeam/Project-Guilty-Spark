@@ -218,7 +218,7 @@ fn main() -> Result<()> {
         let proof = if a[1] == "--verify-junction-spoke" {
             if a.len() != 7 { return spark_core::invalid("A junction spoke review uses its recorded landing profiles"); }
             bsp_assembly::verify_rebuilt_junction_spoke_collision(cache, &compiled, &plan, landing, slots,
-                json["entrance"].is_object())?
+                [json["entrance"].is_object(), json["donorEntrance"].is_object()])?
         } else {
             bsp_assembly::verify_rebuilt_connector_collision(cache, &compiled, &plan, landing, slots,
                 [json["entrance"].is_object(), json["donorEntrance"].is_object()], ramps)?
@@ -413,14 +413,20 @@ fn main() -> Result<()> {
             match a.get(6).map(String::as_str) {
                 None => bsp_assembly::rebuild_preserved_connector(&p, &base, connector, donor, &cancel)?,
                 Some("--junction-spoke") if a.len() == 7 => bsp_assembly::rebuild_preserved_junction_spoke(
-                    &p, &base, connector, donor, None, &cancel)?,
+                    &p, &base, connector, donor, [None, None], &cancel)?,
                 Some("--junction-open-entrance") if a.len() == 8 => bsp_assembly::rebuild_preserved_junction_spoke(
-                    &p, &base, connector, donor, Some(&repairs[0]), &cancel)?,
+                    &p, &base, connector, donor, [Some(&repairs[0]), None], &cancel)?,
+                Some("--junction-open-donor") if a.len() == 8 && repairs[1].use_retained_geometry =>
+                    bsp_assembly::rebuild_preserved_junction_spoke(
+                        &p, &base, connector, donor, [None, Some(&repairs[1])], &cancel)?,
+                Some("--junction-open-mouths") if a.len() == 8 && repairs[1].use_retained_geometry =>
+                    bsp_assembly::rebuild_preserved_junction_spoke(
+                        &p, &base, connector, donor, [Some(&repairs[0]), Some(&repairs[1])], &cancel)?,
                 Some("--open-entrance") => bsp_assembly::rebuild_preserved_connector_with_repairs(
                     &p, &base, connector, donor, [true, false], &repairs, &cancel)?,
                 Some("--open-entrances") => bsp_assembly::rebuild_preserved_connector_with_repairs(
                     &p, &base, connector, donor, [true, true], &repairs, &cancel)?,
-                Some(_) => return spark_core::invalid("Expected --junction-spoke, --junction-open-entrance, --open-entrance or --open-entrances"),
+                Some(_) => return spark_core::invalid("Expected --junction-spoke, --junction-open-entrance, --junction-open-mouths, --open-entrance or --open-entrances"),
             }
         } else {
             bsp_assembly::generate_preserved_connector(&p, &base, &cancel)?

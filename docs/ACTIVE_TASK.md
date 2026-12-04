@@ -4,7 +4,7 @@ Task: Finish the 19 original multiplayer maps in MegaWorld.
 Status: implementation incomplete
 Starting revision: 5355578e, canonical master.
 Latest verified revision: Spark 2c1d9de3 / f5715d42.
-Next action: Keep private 19-map d2fee480 as the connected parent. Raised Carousel +55 keeps all three spokes in the authoring review. The six-unit Ice Fields connector passed 946 source samples and native structure/lightmap bake (793045fb). West stock geometry still clips the ramp at (672.75,-1.97,-67.99) and Gephyrophobia at (1381.16,-621.74,-17.90). Resolve both before moving Carousel in the shared cache, then verify full traversal before Latest.
+Next action: Keep private 19-map d2fee480. All three raised Carousel ramps cleared source checks and native lighting (b61fbaba, 4befa054, 793045fb); paired room compiles. Native ground BSP rebuild changes stock portals (west 49 to 53; south 218 to 259 and open-portal error). Resolve ground visibility, bind all spokes and verify native traversal before Latest.
 Prior sharing: 201e400a and 86334f07 passed two-library package/import/Forerunner launch on Windows and copied Chupathingy link validation. Two-player join and remote publishing remain open.
 Prior Gauntlet: Relay Foundry is a regression map. Forerunner reported both LAN players crossed the unchanged 7bd16e1c door on Win64 1a20f20d. Spark independently found zero encounters, zero vehicles and only door logic in both retained builds.
 Prior Adaptive Export: Demo b38f3550 → CE609 9bc106b0 played with original banks. Retail PC, Xbox and CE-to-MCC fidelity remain open.

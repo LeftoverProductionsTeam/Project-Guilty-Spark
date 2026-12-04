@@ -87,7 +87,8 @@ function repairGroundLightmap(lines, materials, sourceSha) {
   return [...lines.slice(0,faceCountAt),String(faces.length / 3),...faces,''];
 }
 
-export async function stageBoardingMaterials(recipe, shapes, tags, directory, prepareLighting = false) {
+export async function stageBoardingMaterials(recipe, shapes, tags, directory, prepareLighting = false, staging = {}) {
+  const { connector = stockConnector, destination = parent, liningFallback = missingPublishedShader } = staging;
   const readChecked = async name => {
     const bytes = await fs.readFile(recipe.filePrefix + name);
     assert.equal(digest(bytes), recipe.sources[name], name);
@@ -96,8 +97,8 @@ export async function stageBoardingMaterials(recipe, shapes, tags, directory, pr
   const query = async (tag, field) => (await exec(tool('edit'), ['-t', tags, '-G', field, tag],
     {cwd:directory, windowsHide:true, maxBuffer:4*1024**2})).stdout.trim();
   const originalShaders = {
-    collision: safeTag(await query(stockConnector, 'collision_materials[*].shader')),
-    render: safeTag(await query(stockConnector, 'lightmaps[*].materials[*].shader')),
+    collision: safeTag(await query(connector, 'collision_materials[*].shader')),
+    render: safeTag(await query(connector, 'lightmaps[*].materials[*].shader')),
   };
   const aliases = new Map();
   const staged = new Map();
@@ -110,7 +111,7 @@ export async function stageBoardingMaterials(recipe, shapes, tags, directory, pr
       const shaderClass = classes[material.shaderClass];
       assert.ok(shaderClass, 'Unknown native shader class: ' + material.shaderClass);
       const authored = safeTag(material.shaderPath + '.' + shaderClass);
-      const shader = authored === missingPublishedShader
+      const shader = authored === liningFallback
         ? originalShaders[material.collisionOnly ? 'collision' : 'render'] : authored;
       assert.ok(/^[a-z0-9_]+$/.test(material.name));
       // Tool resolves the shader basename globally. The two entrances
@@ -119,7 +120,7 @@ export async function stageBoardingMaterials(recipe, shapes, tags, directory, pr
       const line = 9 + index * 2;
       assert.ok(lines[line].startsWith(material.name));
       lines[line] = aliasName + lines[line].slice(material.name.length);
-      const alias = path.join(tags, parent, 'shaders', aliasName + '.' + shaderClass);
+      const alias = path.join(tags, destination, 'shaders', aliasName + '.' + shaderClass);
       if (aliases.has(alias)) {
         assert.equal(aliases.get(alias), shader, 'Conflicting source shader for ' + material.name);
       } else {
