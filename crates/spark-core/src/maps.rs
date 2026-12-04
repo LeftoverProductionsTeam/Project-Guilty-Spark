@@ -2355,6 +2355,29 @@ fn collision_leaf_index(r:&Reader,space:&Space,root:usize,point:[f32;3],budget:&
 
 type VolumePoint = [f64; 3];
 
+fn retain_volume_hull(points: &mut Vec<VolumePoint>) {
+    use manifold_rust::{linalg::Vec3, manifold::Manifold};
+
+    let vertices: Vec<_> = points.iter().map(|&[x, y, z]| Vec3::new(x, y, z)).collect();
+    let hull = Manifold::hull(&vertices);
+    // Degenerate hulls can represent a tangential contact. Keep their
+    // original witnesses so precision never turns a contact into empty air.
+    if hull.is_empty() {
+        return;
+    }
+    let mesh = hull.get_mesh_gl64(-1);
+    let stride = mesh.num_prop as usize;
+    if stride < 3 {
+        return;
+    }
+    let boundary: Vec<VolumePoint> = mesh.vert_properties.chunks_exact(stride)
+        .map(|vertex| [vertex[0], vertex[1], vertex[2]])
+        .collect();
+    if !boundary.is_empty() && boundary.len() < points.len() {
+        *points = boundary;
+    }
+}
+
 fn occupied_collision_volume(
     corners: [VolumePoint; 8], nodes: usize, leaves: usize,
     mut branch: impl FnMut(usize) -> Result<([f32; 3], f32, [u32; 2])>,
@@ -2406,9 +2429,17 @@ fn occupied_collision_volume(
                         let point = std::array::from_fn(|axis| points[i][axis] + fraction * (points[j][axis] - points[i][axis]));
                         if !clipped.contains(&point) { clipped.push(point); }
                         if clipped.len() > POINT_LIMIT {
-                            return invalid("Native BSP volume review exceeds its clipped point budget");
+                            retain_volume_hull(&mut clipped);
+                            if clipped.len() > POINT_LIMIT {
+                                return invalid("Native BSP volume review exceeds its clipped point budget");
+                            }
                         }
                     }
+                }
+                // Later cuts only need the clipped hull. Carrying every
+                // interior chord intersection grows quadratically at each cut.
+                if clipped.len() > 32 {
+                    retain_volume_hull(&mut clipped);
                 }
                 pending.push((target, clipped, depth + 1));
             }
@@ -2475,6 +2506,36 @@ fn partition_volume_finds_a_thin_leaf_between_clear_corners() {
     assert!((0.099..=0.151).contains(&point[0]));
     assert!(occupied_collision_volume(corners(-3., -2.), 2, 1, branch).unwrap().is_none());
     assert!(occupied_collision_volume(corners(2., 3.), 2, 1, branch).unwrap().is_none());
+}
+
+#[cfg(test)]
+#[test]
+fn partition_volume_keeps_clearance_across_many_oblique_cuts() {
+    const OUTSIDE: u32 = u32::MAX;
+    const LEAF: u32 = 0x8000_0000;
+    let corners = std::array::from_fn(|i| std::array::from_fn(|axis| {
+        if i & (1 << axis) == 0 { -1. } else { 1. }
+    }));
+    let normals = [
+        [1., 0.31, 0.2], [0.1, 1., -0.2], [0.2, -0.3, 1.],
+        [-0.8, 1., 0.2], [0.1, -1., 0.8], [-0.2, 0.3, -1.],
+        [-1., -0.31, 0.2], [0.25, -0.4, 1.],
+    ];
+    let branch = |index: usize, end: f32| {
+        if let Some(&normal) = normals.get(index) {
+            Ok((normal, -0.4, [OUTSIDE, (index + 1) as u32]))
+        } else {
+            Ok(([1., 0., 0.], end, [OUTSIDE, LEAF]))
+        }
+    };
+    assert!(occupied_collision_volume(corners, normals.len() + 1, 1, |i| branch(i, 2.))
+        .unwrap().is_none());
+    let witness = occupied_collision_volume(corners, normals.len() + 1, 1, |i| branch(i, 0.05))
+        .unwrap().unwrap();
+    assert!(witness[0] >= 0.049);
+    for n in normals {
+        assert!(n.into_iter().zip(witness).map(|(a, b)| f64::from(a) * b).sum::<f64>() >= -0.402);
+    }
 }
 
 #[derive(Debug, Serialize)]
