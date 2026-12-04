@@ -5,7 +5,7 @@ import {constants} from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {withDevelopmentWorkspace} from './native-qa-storage.mjs';
-import {repairPassengerHoldLoops} from './megaworld-boarding-structure.mjs';
+import {compiledScenario, repairPassengerHoldLoops} from './megaworld-boarding-structure.mjs';
 
 // Replay the reviewed repairs on the exact compact cache. These are compiled
 // cache offsets, so each repair is tied to its reviewed input.
@@ -22,14 +22,17 @@ const recipes = {
     fileName: 'megaworld_19_extraction_sidewinder.map' },
   '--passenger-hold': { parentSha256: 'a84abc6ed472048c893913fead34ec0a5ca4ac356a66ec83d75a3d380b363c0b',
     modeSha256: '76d150c63bf3f9dffb14bb72245745c3dd807b58f4fe1ff3c7ef7c9bb318a963',
-    fileName: 'megaworld_19_extraction_passenger_hold.map' },
+    fileName: 'megaworld_19_extraction_passenger_hold.map', passengerHold: true },
+  '--extraction-connected': { parentSha256: '8403b6bbb91d4f1bc5d57304153ad07246c609021fc79f442304cfd64786b3a9',
+    modeSha256: 'ba1bdf493971c4b7769c6796f8d368b0c31de366dddcad9b402060e9f46ade3e',
+    fileName: 'megaworld_19_extraction_connected.map', passengerHold: true },
   '--patrol-passenger-hold': { parentSha256: 'da29fc89a9926bcf1fa9fbbc7ecea3ba4fc2bf0ec463a07c66151348d96f5a4c',
     modeSha256: 'c69e452aff9f8588b4a164696efdb7c899f51eac04478bdc4ba830c9b3df00b7',
-    fileName: 'megaworld_19_patrol_passenger_hold.map' },
+    fileName: 'megaworld_19_patrol_passenger_hold.map', passengerHold: true },
 };
 assert.ok(Object.hasOwn(recipes,option) && args.length === 2,
   'Pass a supported repair option, its reviewed input map and an existing private handoff folder.');
-const {parentSha256, modeSha256, fileName} = recipes[option];
+const {parentSha256, modeSha256, fileName, passengerHold} = recipes[option];
 const [parentPath, destination] = args.map(value => path.resolve(value));
 assert.ok((await fs.stat(destination)).isDirectory());
 const ladderControlSha256 = 'dd1c47f7dee5cad8ec07c45339135fc85ef508ab498b2767d55dab0b575b5921';
@@ -40,6 +43,34 @@ const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const invader = (tool, args) => execFileSync(path.resolve('tools/invader', tool + '.exe'), args, {
   windowsHide: true, encoding: 'utf8'
 }).trim();
+
+// Inspect compiled same-coordinate switches rather than source-name or pad proximity.
+function connectedNativeSlots(bytes, pools) {
+  const read = compiledScenario(bytes);
+  const slotCount = read(0x5a4, 32).length;
+  const volumes = read(0x360, 96);
+  const routes = Array.from({length: slotCount}, () => new Set());
+  for (const row of read(0x39c, 8)) {
+    const [volume, from, to, marker] = [0, 2, 4, 6].map(offset => row.readUInt16LE(offset));
+    assert.ok(from < slotCount && to < slotCount && from !== to && volume < volumes.length);
+    const name = volumes[volume].toString('ascii', 4, 36).split('\0', 1)[0];
+    assert.equal(name, 'bsp' + from + ',' + to);
+    assert.equal(marker, 65535, 'Physical connections must retain native coordinates');
+    routes[from].add(to);
+  }
+  const visited = new Set([0]);
+  for (const from of visited) {
+    for (const destination of routes[from]) {
+      assert.ok(routes[destination].has(from), 'The native route needs a return switch');
+      visited.add(destination);
+    }
+  }
+  assert.equal(slotCount, 14);
+  assert.equal(visited.size, slotCount);
+  assert.equal(new Set(pools.map(pool => pool.regionId)).size, 19);
+  assert.ok(pools.every(pool => visited.has(pool.bspIndex)));
+  return {nativeSlots: slotCount, bidirectional: routes.reduce((sum, links) => sum + links.size, 0) / 2};
+}
 
 await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
   const parent = await fs.readFile(parentPath);
@@ -53,11 +84,12 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
   const repaired = Buffer.from(parent);
   const allowed = new Set([100, 101, 102, 103]);
   let repairs;
-  if (option === '--passenger-hold' || option === '--patrol-passenger-hold') {
+  if (passengerHold) {
     assert.equal(mode.extractionPools.length, 19);
     const holds = repairPassengerHoldLoops(repaired);
     for (const {offset} of holds) { allowed.add(offset); allowed.add(offset + 1); }
     repairs = {passengerHold: holds};
+    if (option === '--extraction-connected') repairs.physicalRoutes = connectedNativeSlots(repaired, mode.extractionPools);
   } else if (option === '--sidewinder-beacons') {
     assert.equal(mode.extractionPools.length, 19);
     const beacons = [
