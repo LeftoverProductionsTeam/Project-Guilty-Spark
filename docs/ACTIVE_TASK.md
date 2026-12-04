@@ -4,9 +4,9 @@ Task: Master Prompt 26. Creator’s Gauntlet and asset thumbnail placement.
 Status: implementation incomplete
 Starting revision: 39ba117f, canonical master.
 Latest verified revision: Spark 2c1d9de3 / f5715d42.
-Next action: Verify the exact Relay Foundry cache in normal gameplay. Carry AI, objectives, LiveLink and cooperative editing through the same project. Make the native imported tags portable with the editor project.
-Verified slice: Relay Foundry used desktop New map, BSP Workshop, a real B40 texture, four starts, the edited door with three original sounds and a visual trigger. Windows build 3d668c2c placed the door picture at [6, 2, 0] and showed an unready source on its card. Undo/Redo, Save, restart, lightmaps and compiler readback passed. Private cache 7bd16e1c and evidence are in D:/Spark Private Playtests.
-Latest remains gated on the full map. Base project import drops managed native asset bindings. Same-library reopen passed.
+Next action: Fix the corridor door collision. Carry AI, objectives, LiveLink, co-op editing and portable asset bindings through the same map.
+Verified slice: Relay Foundry used desktop New map, BSP Workshop, a B40 texture, four starts, the edited door and a visual trigger. Windows 3d668c2c placed the picture at [6, 2, 0] and reported an unavailable source on the card. Undo/Redo, Save, restart, lightmaps and compiler readback of three sound dependencies passed.
+Forerunner eb0f19f8 loaded exact 7bd16e1c in ordinary LAN Slayer. The trigger animated the door but the player stopped at X=13.680 before its X=14 placement. Map, source snapshot and multiplayer log are in D:/Spark Private Playtests. Same-library reopen passed. Descriptor import does not carry native imports.
 Prior Adaptive Export: Demo b38f3550 → CE609 9bc106b0 validated and played with three original CE banks. Retail PC, Xbox and full CE-to-MCC fidelity remain open.
 Prior Zombie: Full Demo-equivalent carrier behavior, combat and MCC packaging remain open.
 Prior MegaWorld: Shared BSP 0 road, Infinity Warthog clearance and occupied passenger routes remain open.
