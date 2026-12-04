@@ -4908,10 +4908,10 @@ fn verify_bound_intact_connector(
         [from, to] => atlas_road_sections([*from, *to], f64::from(plan.tunnel_width))?.0,
         _ => intact_route_points(overlaps, plan, landing.as_ref())?,
     };
-    if path.len() > 2 {
+    if path.len() > 2 || plan.arch_segments.is_some() {
         let width = f64::from(plan.tunnel_width);
-        let sides = tunnel_sides(&points, width)?;
-        verify_preserved_tunnel_intrusions(&points, Some(&sides), width, f64::from(plan.tunnel_height), [
+        let sides = (path.len() > 2).then(|| tunnel_sides(&points, width)).transpose()?;
+        verify_preserved_tunnel_intrusions(&points, sides.as_deref(), width, passage_envelope_height(plan), [
             ("Compiled retained", Some(collision), plan.base_bsp_index, [0.; 3]),
             ("Compiled donor", Some(collision), donor_slot, [0.; 3]),
             ("Compiled retained render", compiled.render_mesh.as_ref(), plan.base_bsp_index, [0.; 3]),
@@ -6330,6 +6330,26 @@ mod tests {
         assert!(checker.mitered_connector_intrusion(&floor, 4., [0.; 3]).is_some());
         assert!(checker.mitered_connector_intrusion_ignoring(&floor, 4., [0.; 3], ignores_seal).is_none());
         assert!(checker.mitered_connector_intrusion_ignoring(&floor, 4., [0.002, 0., 0.], ignores_seal).is_some());
+    }
+
+    #[test]
+    fn straight_cave_detects_stock_geometry_above_its_rectangular_clearance() {
+        let mut plan = dual_route_plan();
+        plan.tunnel_width = 4.;
+        plan.tunnel_height = 3.;
+        plan.arch_segments = Some(6);
+        let points = [[-2., 0., 0.], [0., 0., 0.], [10., 0., 0.], [12., 0., 0.]];
+        let rock = MeshData {
+            positions: vec![5., -0.5, 3.6, 5., 0.5, 3.6, 5., 0., 4.2],
+            indices: vec![0, 1, 2],
+            parts: vec![maps::MeshPart { name: "Stock".into(), index_start: 0, index_count: 3 }],
+            ..Default::default()
+        };
+        let sources = [("Stock", Some(&rock), 0, [0.; 3]); 4];
+        assert!(verify_preserved_tunnel_intrusions(&points, None, 4., 3., sources, [None; 2]).is_ok());
+        assert!(verify_preserved_tunnel_intrusions(
+            &points, None, 4., passage_envelope_height(&plan), sources, [None; 2],
+        ).is_err());
     }
 
     #[test]
