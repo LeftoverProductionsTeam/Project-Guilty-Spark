@@ -1,13 +1,13 @@
 # Active engineering checkpoint
 
-Task: Master Prompt 12 — Original Zombie Apocalypse.
+Task: Universal Adaptive Export and legacy map conversion.
 Status: implementation incomplete
-Starting revision: 11d6b72c, canonical master.
+Starting revision: acc98695, canonical master.
 Latest verified revision: Spark 2c1d9de3 / f5715d42.
-Next action: Compare ordinary survival and target selection against the pinned Demo before changing authored teams. Complete unmodified solo/peer combat, HUD/audio, round outcomes and separate MCC packaging.
-Verified slice: Matching Demo and MCC teams/actor settings verified independently. Spark saved, reopened and exported the two-field actor-edit probe; normal Forerunner Zombies admitted it. See the Zombie evidence for the exact pair and gameplay bounds.
-Prior MegaWorld: Shared BSP 0 road, Infinity Warthog clearance and occupied passenger routes remain open. See the seam report.
-Prior campaign: Black Echo checkpoint restoration and contiguous campaign remain open.
+Next action: Verify PC retail and Xbox as separate targets, then compare one complete CE-to-MCC gameplay route and asset fidelity. Preserve the original Demo and reviewed CE inputs.
+Verified slice: Demo b38f3550 built as CE609 9bc106b0 with user-provided reviewed CE tags. The native cache passed CRC, scenario and source checks and played via Forerunner with all three CE resource banks. Portability reports geometry, content, script signatures and relocated references.
+Prior Zombie: Full Demo-equivalent carrier behavior, combat and MCC packaging remain open.
+Prior MegaWorld: Shared BSP 0 road, Infinity Warthog clearance and occupied passenger routes remain open.
 
 ## Compact desktop layout
 

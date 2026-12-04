@@ -400,7 +400,7 @@ pub fn compatibility(
     inspection: &MapInspection,
     tools: &Toolchain,
 ) -> CompatibilityReport {
-    if selected_ce_source(project){let blockers=ce_source_preflight(project,inspection,tools).err().map(|e|vec![e.to_string()]).unwrap_or_default();return CompatibilityReport{target:"Custom Edition / Chupathingy · CE609".into(),pipeline:"Reviewed matching CE tags → isolated source/module staging → Invader CE build → independent cache/CRC/signature readback".into(),ready:blockers.is_empty(),blockers,warnings:vec!["Native source must match this scenario. The selected tags are compiled without overwriting them. Supported numeric project edits are checked in the compiled cache. Gameplay is a separate step. Stripped HaloScript cannot be reconstructed.".into()],bitmap_dependencies:None};}
+    if selected_ce_source(project){let blockers=ce_source_preflight(project,inspection,tools).err().map(|e|vec![e.to_string()]).unwrap_or_default();return CompatibilityReport{target:"Custom Edition / Chupathingy · CE609".into(),pipeline:"Reviewed matching CE tags → isolated source/module staging → Invader CE build → independent cache/CRC/signature readback".into(),ready:blockers.is_empty(),blockers,warnings:vec!["Select reviewed CE tags for this scenario. Demo and retail sources need an adapted target tagset. Spark compiles a copy and checks script signatures and authored values. Stripped scripts need recovered source.".into()],bitmap_dependencies:None};}
 
     let mut blockers = vec![];
     let mut warnings = vec![];
@@ -1046,13 +1046,19 @@ pub fn verify_native_source_provenance(receipt:&serde_json::Value,target:&str,so
     }
     Ok(())
 }
-/// An imported map can be rebuilt from explicitly reviewed native CE source.
-/// This is the same build entrypoint and job/provenance model, not conversion.
+/// Build CE output from matching reviewed tags, with the imported cache as the reference.
 pub fn selected_ce_source(project:&Project)->bool {
     project.source.is_some()&&project.quick_forge.is_none()&&project.bsp_assembly.is_none()&&
     project.active_build_target.as_ref().and_then(|id|project.build_targets.iter().find(|t|&t.id==id))
         .is_some_and(|t|matches!(t.runtime_id,crate::runtime::RuntimeId::HaloCustomEdition|crate::runtime::RuntimeId::ChupathingyCe))
 }
+pub(crate) fn ce_source_reference_supported(inspection: &MapInspection) -> bool {
+    matches!(inspection.header.version, 6 | 7 | 609)
+        && inspection.header.scenario_type <= 1
+        && !inspection.header.extended
+        && !inspection.header.compressed
+}
+
 /// Cache field keys with a verified counterpart in an editable native tag.
 pub const NATIVE_PROJECT_NUMBER_FIELDS: [(&str, &str); 4] = [
     ("bounding-radius", "bounding_radius"),
@@ -1111,13 +1117,13 @@ fn ce_source_preflight(project:&Project,inspection:&MapInspection,tools:&Toolcha
     let target=project.build_targets.iter().find(|t|Some(&t.id)==project.active_build_target.as_ref()).unwrap();
     if target.builder!="invader-ce"||!target.ce_compatible_tagset||target.open_sauce{return invalid("Native CE source needs the reviewed standard CE tagset and Invader CE builder; extended caches are separate");}
     let source=project.source.as_ref().unwrap();
-    if source.sha256!=inspection.sha256||source.scenario_path.replace('\\',"/")!=inspection.scenario_path.replace('\\',"/")||source.cache_version!=609||inspection.header.version!=609||inspection.header.extended||inspection.header.scenario_type>1{return invalid("This source rebuild requires the exact standard CE609 campaign or multiplayer map. Other formats need their reviewed conversion workflow");}
+    if source.sha256!=inspection.sha256||source.scenario_path.replace('\\',"/")!=inspection.scenario_path.replace('\\',"/")||!ce_source_reference_supported(inspection){return invalid("Select a standard Demo/Trial, retail PC/Mac or CE campaign or multiplayer reference and matching editable CE tags");}
     if project.scene!=inspection.objects||!project.tag_renames.is_empty()||!project.tag_duplicates.is_empty()||!project.native_asset_imports.is_empty()||!project.powerups.is_empty()||!project.animation_assignments.is_empty()||!crate::native_audio::fingerprint_inputs(project).is_empty()||project.firefight.is_some()||project.conversion_profile.as_ref().is_some_and(|p|p!="faithful")||project.studio.as_ref().and_then(|s|s.engine_machinima.as_ref()).is_some_and(|m|m.enabled){return invalid("This build compiles the selected editable CE tags. Pending cache edits, imports, Firefight rules, recording or conversion changes cannot be silently omitted. Apply them through their supported native source workflow first");}
     ce_number_edits(project, inspection)?;
     let root=tools.base_tags_directory.as_ref().filter(|p|p.is_dir()).ok_or_else(||SparkError::Invalid("Select this map's complete matching editable CE tags in Engine build targets; a map cache or stock SDK is not a replacement scenario".into()))?;
     crate::reject_links(root)?;
     if target.tags_directory.as_ref().map(fs::canonicalize).transpose()?!=Some(fs::canonicalize(root)?){return invalid("The selected CE source root differs from its reviewed target");}
-    for relative in [format!("{}.scenario",inspection.scenario_path),"globals/globals.globals".into()] {
+    for relative in [format!("{}.scenario",inspection.scenario_path.to_ascii_lowercase()),"globals/globals.globals".into()] {
         let file=root.join(safe_relative(&relative)?);crate::reject_links(&file)?;if !file.is_file(){return invalid(format!("Matching native CE source is missing: {relative}"));}
     }
     if !project.sound_replacements.is_empty() && tool_path(tools, "invader-sound").is_none(){return invalid("Install Invader Sound to compile imported audio.");}
@@ -1134,7 +1140,8 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
     let base=&canonical_base;let all=crate::native_staging::inventory(base,&cancel)?;
     let runner=Runner{id,project:&project.id,cancel:&cancel,event:&event};
     let dependency=tool_path(tools,"invader-dependency").unwrap();let dependency_sha256=maps::hash_file(&dependency)?;
-    let mut roots=std::collections::BTreeSet::from([format!("{}.scenario",inspection.scenario_path).replace('\\',"/"),"globals/globals.globals".into()]);
+    let scenario_path = inspection.scenario_path.to_ascii_lowercase();
+    let mut roots=std::collections::BTreeSet::from([format!("{}.scenario",scenario_path).replace('\\',"/"),"globals/globals.globals".into()]);
     roots.extend(crate::forge_build::ce_cache_roots(inspection.header.scenario_type)?.into_iter().map(str::to_owned));
     let (selected,_)=crate::native_staging::collect_dependency_files(base,roots,false,all.files.len().max(1),20000,|tag|runner.run(&dependency,&["-r".into(),"-t".into(),base.to_string_lossy().into(),tag.into()],jobs.parent().ok_or_else(||SparkError::Invalid("Native jobs have no owned library".into()))?,"ce-dependencies",8))?;
     if maps::hash_file(&dependency)?!=dependency_sha256{return invalid("CE dependency tool changed while planning; no source was staged");}
@@ -1167,7 +1174,7 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
             }
         }
         let data=dir.join("data");fs::create_dir(&data)?;let data=fs::canonicalize(data)?;
-        let scenario=format!("{}.scenario",inspection.scenario_path);
+        let scenario=format!("{}.scenario",scenario_path);
         recheck()?;
         let kind=runner.run(&executables["invader-edit"].0,&["-t".into(),tags.to_string_lossy().into(),"-G".into(),"type".into(),scenario.clone()],&dir,"recovery-readback",22)?;
         let expected=if inspection.header.scenario_type==0{"singleplayer"}else{"multiplayer"};
@@ -1186,10 +1193,10 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
         crate::bsp_compile::prepare_stock_relight(project, inspection, tools, &runner, &dir, &tags)?;
         crate::native_audio::prepare_replacements(project, inspection, tools, &runner, &dir, &tags)?;
         let output_dir=dir.join("output");fs::create_dir(&output_dir)?;let output_dir=fs::canonicalize(output_dir)?;recheck()?;
-        runner.run(&executables["invader-build"].0,&["-g".into(),"gbx-custom".into(),"-t".into(),tags.to_string_lossy().into(),"-m".into(),output_dir.to_string_lossy().into(),"--resource-usage".into(),"none".into(),inspection.scenario_path.clone()],&dir,"compile-ce",55)?;
-        let stem=inspection.scenario_path.rsplit(['\\','/']).next().ok_or_else(||SparkError::Invalid("Missing native CE scenario name".into()))?;
+        runner.run(&executables["invader-build"].0,&["-g".into(),"gbx-custom".into(),"-t".into(),tags.to_string_lossy().into(),"-m".into(),output_dir.to_string_lossy().into(),"--resource-usage".into(),"none".into(),scenario_path.clone()],&dir,"compile-ce",55)?;
+        let stem=scenario_path.rsplit(['\\','/']).next().ok_or_else(||SparkError::Invalid("Missing native CE scenario name".into()))?;
         let output=output_dir.join(format!("{stem}.map"));let compiled=maps::inspect_map(&output,None)?;
-        if compiled.header.version!=609||compiled.header.extended||compiled.header.scenario_type!=inspection.header.scenario_type||compiled.scenario_path.replace('\\',"/").to_lowercase()!=inspection.scenario_path.replace('\\',"/").to_lowercase()||(!inspection.mesh.indices.is_empty()&&compiled.mesh.indices.is_empty()){return invalid("CE source build has the wrong format/scenario/type or lost native collision");}
+        if compiled.header.version!=609||compiled.header.extended||compiled.header.scenario_type!=inspection.header.scenario_type||compiled.scenario_path.replace('\\',"/").to_lowercase()!=scenario_path.replace('\\',"/").to_lowercase()||(!inspection.mesh.indices.is_empty()&&compiled.mesh.indices.is_empty()){return invalid("CE source build has the wrong format/scenario/type or lost native collision");}
         for edit in &edits {
             let value = compiled.tags.iter().find(|tag| tag.class == edit.tag.class && tag.path.eq_ignore_ascii_case(&edit.tag.path))
                 .and_then(|tag| tag.fields.iter().find(|field| field.key == edit.key && field.kind == "f32"))
@@ -1212,7 +1219,7 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
         if maps::hash_file(&source.preserved_path)?!=source.sha256||maps::hash_file(&output)?!=compiled.sha256{return invalid("Original CE cache or compiled output changed during readback");}
         let compiled_hashes = crate::working_tags::tree_hashes(&tags, &cancel)?;
         let compiled_tags = crate::working_tags::save_hash_manifest(&dir, "compiled-tag-hashes.json", &compiled_hashes)?;
-        project::atomic_write(&dir.join("conversion-manifest.json"),&serde_json::to_vec_pretty(&serde_json::json!({"compiledTagHashes":compiled_tags,"schemaVersion":1,"nativeTarget":"gbx-custom","sourceSha256":source.sha256,"sourcePreserved":true,"compilerSha256":executables["invader-build"].1,"cacheVersion":609,"selectedEditableSource":true,"inputTagsSha256":maps::hash_file(&dir.join("input-tags.json"))?,"recoveredScriptModules":modules,"selectedTagFiles":inventory.files.len(),"selectedTagBytes":inventory.bytes,"availableTagFiles":all.files.len(),"dependencyToolSha256":dependency_sha256,"gameplayVerified":false}))?,false)?;
+        project::atomic_write(&dir.join("conversion-manifest.json"),&serde_json::to_vec_pretty(&serde_json::json!({"compiledTagHashes":compiled_tags,"schemaVersion":1,"nativeTarget":"gbx-custom","sourceSha256":source.sha256,"sourcePreserved":true,"compilerSha256":executables["invader-build"].1,"cacheVersion":609,"sourceCacheVersion":inspection.header.version,"selectedEditableSource":true,"inputTagsSha256":maps::hash_file(&dir.join("input-tags.json"))?,"recoveredScriptModules":modules,"selectedTagFiles":inventory.files.len(),"selectedTagBytes":inventory.bytes,"availableTagFiles":all.files.len(),"dependencyToolSha256":dependency_sha256,"gameplayVerified":false}))?,false)?;
         let semantic=crate::portability::compare(inspection,&compiled)?;project::atomic_write(&dir.join("semantic-changes.json"),&serde_json::to_vec_pretty(&semantic)?,false)?;
         Ok((output,compiled.sha256))
     })();
@@ -1682,21 +1689,21 @@ mod tests {
         receipt["sourcePreserved"]=false.into();assert!(verify_native_source_provenance(&receipt,"gbx-custom",&"a".repeat(64),&"b".repeat(64)).is_err());
     }
     #[test]
-    #[ignore="Requires explicitly selected owned CE map, matching tags, tools and disposable jobs output"]
+    #[ignore="Requires an owned CE or legacy reference map, matching CE tags, tools and disposable jobs output"]
     fn installed_ce_source_build_retains_modules_provenance_and_originals() {
-        let source=PathBuf::from(std::env::var_os("SPARK_NATIVE_CE_SOURCE_CACHE").expect("Owned CE cache required"));
+        let source=PathBuf::from(std::env::var_os("SPARK_NATIVE_CE_SOURCE_CACHE").expect("Owned CE or legacy cache required"));
         let tags=PathBuf::from(std::env::var_os("SPARK_NATIVE_CE_SOURCE_TAGS").expect("Matching CE tags required"));
         let invader=PathBuf::from(std::env::var_os("SPARK_NATIVE_CE_SOURCE_INVADER").expect("Installed Invader required"));
         let jobs=PathBuf::from(std::env::var_os("SPARK_NATIVE_CE_SOURCE_JOBS").expect("Owned disposable jobs required"));
-        let before=maps::hash_file(&source).unwrap();let inspection=maps::inspect_map(&source,None).unwrap();assert_eq!(inspection.header.version,609);
+        let before=maps::hash_file(&source).unwrap();let inspection=maps::inspect_map(&source,None).unwrap();assert!(ce_source_reference_supported(&inspection));
         let mut project=Project::new("Native CE source handoff");project.scene=inspection.objects.clone();
-        project.source=Some(crate::project::Source{original_path:source.clone(),preserved_path:source.clone(),sha256:before.clone(),cache_version:609,engine:inspection.header.engine.clone(),scenario_path:inspection.scenario_path.clone(),archive:None,resource_directory:None,resource_sha256:Default::default(),audio_resources:None});
+        project.source=Some(crate::project::Source{original_path:source.clone(),preserved_path:source.clone(),sha256:before.clone(),cache_version:inspection.header.version,engine:inspection.header.engine.clone(),scenario_path:inspection.scenario_path.clone(),archive:None,resource_directory:None,resource_sha256:Default::default(),audio_resources:None});
         let target=uuid::Uuid::new_v4().to_string();project.active_build_target=Some(target.clone());
         project.build_targets.push(crate::project::EngineBuildTarget{id:target,name:"Reviewed native CE".into(),runtime_id:crate::runtime::RuntimeId::ChupathingyCe,builder:"invader-ce".into(),hek_directory:None,hek_flavor:Some("legacyHek".into()),tags_directory:Some(tags.clone()),invader_directory:Some(invader.clone()),ce_compatible_tagset:true,open_sauce:false});
         let tools=Toolchain{base_tags_directory:Some(tags),invader_directory:Some(invader.clone()),..Default::default()};
         let report=compatibility(&project,&inspection,&tools);assert!(report.ready,"{:?}",report.blockers);assert!(report.target.contains("609"));
         let mut pending=project.clone();pending.scene.pop();assert!(!compatibility(&pending,&inspection,&tools).ready,"Native pending edits must not disappear");
-        let id=uuid::Uuid::new_v4().to_string();let build=run_build(&project,&inspection,&tools,&jobs,&id,Arc::new(AtomicBool::new(false)),|e|println!("{}: {}",e.phase,e.message)).unwrap();
+        let id=uuid::Uuid::new_v4().to_string();let build=run_build(&project,&inspection,&tools,&jobs,&id,Arc::new(AtomicBool::new(false)),|e|{if e.phase!="ce-dependencies"{println!("{}: {}",e.phase,e.message);}}).unwrap();
         assert_eq!(build.status,"validated","{}",build.message);assert_eq!(build.target,"gbx-custom");
         let output=build.output.as_ref().unwrap();let readback=maps::inspect_map(output,None).unwrap();assert_eq!(readback.header.version,609);assert_eq!(readback.header.scenario_type,inspection.header.scenario_type);
         let receipt:serde_json::Value=serde_json::from_slice(&fs::read(jobs.join(&id).join("conversion-manifest.json")).unwrap()).unwrap();
@@ -1706,6 +1713,11 @@ mod tests {
         assert_eq!(modules.len() as u64,receipt["recoveredScriptModules"].as_u64().unwrap());
         assert_eq!(before,maps::hash_file(&source).unwrap());project.builds.push(build.clone());project::save_project(&jobs.join("ce-handoff.gsproject"),&project).unwrap();
         let reopened=project::load_project(&jobs.join("ce-handoff.gsproject")).unwrap();assert_eq!(reopened.fingerprint().unwrap(),project.fingerprint().unwrap());
+        if inspection.header.version != 609 {
+            assert_eq!(receipt["sourceCacheVersion"].as_u64(), Some(u64::from(inspection.header.version)));
+            println!("Adaptive export cache: {} / {}", output.display(), readback.sha256);
+            return;
+        }
         let input=crate::working_tags::WorkingTagsInput{mission_hud:None,hud_readback_targets:vec![],scenario_squad_readback:None,encounter_append:None,script_attachment:None,expected_encounter:None,compile_scripts:true,expected_tag_identity:Some(crate::working_tags::source_identity(&jobs.join(&id).join("tags"),&AtomicBool::new(false)).unwrap()),bsp_audio:None,parent_build:build.clone(),tags_directory:jobs.join(&id).join("tags"),scenario_path:inspection.scenario_path.clone(),scenario_type:inspection.header.scenario_type,tool:tool_path(&tools,"invader-build").unwrap(),invader_info:tool_path(&tools,"invader-info").unwrap()};
         let hud_review=std::env::var("SPARK_NATIVE_CE_MISSION_HUD_REVIEW").as_deref()==Ok("1");
         let mut reopened=reopened;let mut input=input;

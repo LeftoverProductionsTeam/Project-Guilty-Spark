@@ -77,6 +77,7 @@ export default function PortabilityLab({
   function current(request: number) {
     return mounted.current && request === generation.current;
   }
+  const activeTarget = project.buildTargets?.find(target => target.id === project.activeBuildTarget);
   const builds = project.builds.filter((build) => build.status === 'validated' && build.output);
   return (
     <section className="portability-lab" aria-label="Portability Lab">
@@ -160,7 +161,7 @@ export default function PortabilityLab({
           Save JSON & readable report
         </button>
         <button onClick={onSettings}>Dependencies & tools</button>
-        <button onClick={onBuild}>MCC build workflow</button>
+        <button onClick={onBuild}>{activeTarget?.builder === 'invader-ce' ? 'Custom Edition build workflow' : 'MCC build workflow'}</button>
       </div>
       {error && <Notice tone="error">{error}</Notice>}
       {exported && (
@@ -207,6 +208,9 @@ export default function PortabilityLab({
                     : 'Build preparation has unresolved dependencies or edits.'}
                 </p>
               )}
+              {target.buildPreflight?.warnings.map((warning, index) => (
+                <p key={index} className="subtle">{warning}</p>
+              ))}
               {target.buildPreflight?.blockers.map((blocker, index) => (
                 <Notice key={index}>{blocker}</Notice>
               ))}
@@ -296,6 +300,21 @@ export default function PortabilityLab({
               · {comparison.missingTagCount} missing tags · {comparison.addedTagCount} added tags
             </p>
             <p className="subtle">{comparison.scope}</p>
+            {!!comparison.contentCounts?.length && <details>
+              <summary>Geometry, assets and gameplay data</summary>
+              <table>
+                <thead><tr><th scope="col">Inspected content</th><th scope="col">Source</th><th scope="col">Target</th></tr></thead>
+                <tbody>{comparison.contentCounts.map(row => <tr key={row.label}>
+                  <th scope="row">{row.label}</th>
+                  <td>{row.source?.toLocaleString() ?? 'Unavailable'}</td>
+                  <td>{row.target?.toLocaleString() ?? 'Unavailable'}</td>
+                </tr>)}</tbody>
+              </table>
+            </details>}
+            {!!comparison.missingScriptSignatureCount && <details open>
+              <summary>{comparison.missingScriptSignatureCount} source script signatures missing</summary>
+              <ul>{comparison.missingScriptSignatures?.map((signature, index) => <li key={index}>{signature}</li>)}</ul>
+            </details>}
             {comparison.fieldChanges.map((change, index) => (
               <details key={index}>
                 <summary>

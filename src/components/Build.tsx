@@ -344,7 +344,7 @@ export default function Build({
                       </small>
                       <p>{b.message}</p>
                       {b.output && <code>{b.output}</code>}
-                      {b.status==='validated'&&b.output&&<MapExport projectId={project.id} buildId={b.id} runtimeId={b.target.startsWith('mcc')?'mccSteam':project.quickForge?.runtimeId??'haloCustomEdition'} onSave={onSave}/>}
+                      {b.status==='validated'&&b.output&&<MapExport projectId={project.id} buildId={b.id} runtimeId={b.target.startsWith('mcc')?'mccSteam':project.quickForge?.runtimeId??'haloCustomEdition'} onSave={onSave} onReview={()=>{writeMapSession(project.id,'portability.compare-build',b.id);setView('portability');}}/>}
                     </div>
                     <Pill tone={b.status === 'validated' ? 'green' : 'amber'}>{b.status}</Pill>
                   </div>

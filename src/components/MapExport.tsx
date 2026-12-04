@@ -6,7 +6,7 @@ import {Notice} from './ui';
 interface Exported {output:string;sha256:string;bytes:number;cacheVersion:number;runtimeId:RuntimeId;reused:boolean;credits?:string;modeMetadata?:string;gameplayMode?:string}
 interface Options {cacheVersion:number;runtimes:RuntimeId[]}
 /** Explicit export uses the configured folder. It never installs or converts. */
-export default function MapExport({projectId,buildId,runtimeId='mccSteam',onSave}:{projectId:string;buildId:string;runtimeId?:RuntimeId;onSave?:()=>Promise<void>}){
+export default function MapExport({projectId,buildId,runtimeId='mccSteam',onSave,onReview}:{projectId:string;buildId:string;runtimeId?:RuntimeId;onSave?:()=>Promise<void>;onReview?:()=>void}){
   const [runtime,setRuntime]=useState<RuntimeId|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[result,setResult]=useState<Exported|null>(null);
   const [open,setOpen]=useState(false),[options,setOptions]=useState<Options|null>(null),[optionsError,setOptionsError]=useState('');
   const generation=useRef(0);
@@ -38,6 +38,8 @@ export default function MapExport({projectId,buildId,runtimeId='mccSteam',onSave
     {options&&(options.runtimes.length
       ?<small>Native cache {options.cacheVersion} · destinations match the cache format. Check runtime features before play.</small>
       :<Notice tone="info">Native cache {options.cacheVersion} has no compatible mod-folder destination. Build a compatible conversion to export.</Notice>)}
+    {options?.cacheVersion===609&&<small>Custom Edition play requires the matching bitmaps.map, sounds.map, and loc.map banks.</small>}
+    {onReview&&<button type="button" className="small-button" onClick={onReview}>Review conversion changes</button>}
     {optionsError&&<Notice tone="error">{optionsError}</Notice>}
     <small>Uses Settings → Storage. Keeps the native filename and original files. Credits travel with the export. Record creator and permission details in Preservation record before sharing.</small>
     {result&&<div role="status"><small>{result.reused?'Existing identical export verified.':'Native map exported and hash-verified.'}</small><code>{result.output}</code>{result.modeMetadata && <><small>Game mode · {({zombieSurvival:'Zombie survival',extraction:'Extraction',firefight:'Firefight',campaign:'Campaign',multiplayer:'Multiplayer'} as Record<string,string>)[result.gameplayMode??'']??'Unclassified'}</small><code>{result.modeMetadata}</code></>}{result.credits && <><small>Map attribution and permissions</small><code>{result.credits}</code></>}</div>}

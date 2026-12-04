@@ -33,7 +33,7 @@ pub(super) async fn inspect_portability(
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let (p, i) = context(&state, &project_id, &owner)?;
-        portability::assess(&p, &i, &targets, &project_tools(&state, &p)?).map_err(error)
+        portability::assess(&p, &i, &targets, &editing_tools(&state, &p)?).map_err(error)
     })
     .await
     .map_err(error)?
@@ -90,7 +90,7 @@ pub(super) async fn save_portability_report(
         let state = app.state::<AppState>();
         let (p, i) = context(&state, &project_id, &owner)?;
         let report =
-            portability::assess(&p, &i, &targets, &project_tools(&state, &p)?).map_err(error)?;
+            portability::assess(&p, &i, &targets, &editing_tools(&state, &p)?).map_err(error)?;
         let fingerprint = p.fingerprint().map_err(error)?;
         let library = lock(&state.library)?;
         check_document_owner(&state, &project_id, &owner)?;

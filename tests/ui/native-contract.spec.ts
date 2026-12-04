@@ -2235,7 +2235,7 @@ test('Portability Lab compares explicit native targets and preserves the existin
       if(command==='inspect_portability')return {schemaVersion:1,projectId:args.projectId,sourceSha256:'a'.repeat(64),sourceEdition:'Synthetic CE fixture',sourceCacheVersion:609,sourceTags:4,auditedFields:2,limitations:['Synthetic contract; no gameplay proof.'],targets:args.targets.map((id:string)=>({profile:profiles.find(p=>p.profileId===id),cacheFamilyMatches:id==='halo1-custom-edition',compiler:'Synthetic compiler',conversionAvailable:id==='halo1-mcc-steam',buildPreflight:null,findings:id==='halo1-custom-edition'?[{code:'GENERIC_SHADER',severity:'blocker',title:'Requires a different shader for this target',detail:'Native generic shader is unsupported here.',nextAction:'Review a derived Chicago shader.',source:'https://c20.reclaimers.net/h1/tags/',tagIds:[2],affectedTags:1}]:[]}))};
       if(command==='verify_native_preservation')return {sourceSha256:'a'.repeat(64),derivedSha256:'a'.repeat(64),bytes:100,changedBytes:0,permittedRanges:[],untouchedBytesPreserved:true,byteIdentical:true,scope:'Derived extraction input only.'};
       if(command==='save_portability_report')return {json:'Synthetic/portability.json',markdown:'Synthetic/portability.md'};
-      if(command==='compare_portability')return {sourceCacheVersion:609,targetCacheVersion:13,unchangedAuditedFields:2,fieldChangeCount:0,unpairedAuditedFields:0,missingTagCount:0,addedTagCount:0,missingTags:[],addedTags:[],fieldChanges:[],scope:'Inspected fields only; gameplay unverified.'};
+      if(command==='compare_portability')return {sourceCacheVersion:609,targetCacheVersion:13,unchangedAuditedFields:2,fieldChangeCount:0,unpairedAuditedFields:0,missingTagCount:0,addedTagCount:0,missingTags:[],addedTags:[],fieldChanges:[],contentCounts:[{label:'Collision triangles',source:16,target:16},{label:'Render triangles read',source:null,target:24}],missingScriptSignatureCount:1,missingScriptSignatures:['patrol (0 / 2)'],scope:'Inspected fields only; gameplay unverified.'};
       return original(command,args);
     };
   });
@@ -2253,6 +2253,9 @@ test('Portability Lab compares explicit native targets and preserves the existin
   await revealPagedControl(page.getByRole('combobox',{name:'Portability comparison build',exact:true,includeHidden:true}));await page.getByRole('combobox',{name:'Portability comparison build',exact:true}).selectOption('test-build');
   await revealPagedControl(page.getByRole('button',{name:'Compare semantic changes',exact:true,includeHidden:true}));await page.getByRole('button',{name:'Compare semantic changes',exact:true}).click();
   await expect(page.getByText('Inspected fields only; gameplay unverified.',{exact:true})).toBeVisible();
+  await expect(page.getByText('1 source script signatures missing',{exact:true})).toBeVisible();
+  await page.getByText('Geometry, assets and gameplay data',{exact:true}).click();
+  await expect(page.getByRole('row',{name:/Render triangles read Unavailable 24/})).toBeVisible();
   await revealPagedControl(page.getByRole('button',{name:'MCC build workflow',exact:true,includeHidden:true}));await page.getByRole('button',{name:'MCC build workflow',exact:true}).click();
   await expect(page.locator('.build-conversion>summary')).toHaveText('Build inputs & conversion Source resources and MCC toolchain');await expect(page.getByRole('button',{name:'Convert map to MCC',exact:true})).toBeVisible();
   const calls=await page.evaluate(()=>(window as any).__sparkMock.calls);

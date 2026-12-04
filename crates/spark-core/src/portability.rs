@@ -9,7 +9,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 
 const TAGS: &str = "https://c20.reclaimers.net/h1/tags/";
 const PORTING: &str = "https://c20.reclaimers.net/h1/guides/porting-maps/";
@@ -187,20 +187,37 @@ pub fn assess(
             .clone();
         let mcc =
             profile.profile_id == runtime_adapters::profile_id(crate::runtime::RuntimeId::MccSteam);
+        let ce = [crate::runtime::RuntimeId::HaloCustomEdition, crate::runtime::RuntimeId::ChupathingyCe]
+            .into_iter().any(|runtime| profile.profile_id == runtime_adapters::profile_id(runtime));
+        let selected = project.active_build_target.as_ref()
+            .and_then(|id| project.build_targets.iter().find(|target| &target.id == id));
+        let selected_for_profile = selected
+            .is_some_and(|target| profile.profile_id == runtime_adapters::profile_id(target.runtime_id));
+        let mut findings = target_findings(inspection, &profile);
+        if ce {
+            findings.push(finding("CE_REVIEWED_TAGSET", "review", "CE needs a reviewed target tagset",
+                "Select editable CE-compatible tags for this scenario. Review legacy scripts, animations, physics and shaders before building.",
+                "In Engine build targets, choose Custom Edition or Chupathingy and select the matching CE source and Invader folder.",
+                PORTING, vec![]));
+        }
         reports.push(TargetReport {
             cache_family_matches: profile.cache_versions.contains(&inspection.header.version),
             compiler: if mcc {
                 "Installed H1A Tool with compatible editable tags (current conversion pipeline)"
                     .into()
+            } else if ce {
+                "Invader gbx-custom with matching reviewed CE tags".into()
             } else {
                 format!(
                     "{}; imported-cache conversion is not implemented for this exact profile",
                     profile.toolchain_generation
                 )
             },
-            conversion_available: mcc && crate::source_identity::mcc_conversion_source(inspection),
-            findings: target_findings(inspection, &profile),
-            build_preflight: mcc.then(|| build::compatibility(project, inspection, tools)),
+            conversion_available: (mcc && crate::source_identity::mcc_conversion_source(inspection))
+                || (ce && build::ce_source_reference_supported(inspection)),
+            findings,
+            build_preflight: (selected_for_profile && (mcc || ce) || mcc && selected.is_none())
+                .then(|| build::compatibility(project, inspection, tools)),
             profile,
         });
     }
@@ -238,8 +255,18 @@ pub struct SemanticDiff {
     pub unpaired_audited_fields: usize,
     pub source_objects: usize,
     pub target_objects: usize,
+    pub content_counts: Vec<ContentCount>,
+    pub missing_script_signatures: Vec<String>,
+    pub missing_script_signature_count: usize,
     pub scope: String,
 }
+#[derive(Clone, Debug, Serialize)]
+pub struct ContentCount {
+    pub label: &'static str,
+    pub source: Option<usize>,
+    pub target: Option<usize>,
+}
+
 fn tag_key(tag: &maps::Tag) -> String {
     format!(
         "{}:{}",
@@ -256,6 +283,12 @@ fn indexed(map: &MapInspection) -> Result<BTreeMap<String, &maps::Tag>> {
     }
     Ok(tags)
 }
+fn semantic_field_identity(field: &maps::TagField) -> (&str, &str) {
+    let relocatable_reference = field.kind == "reference"
+        && field.key.strip_prefix("ref-").is_some_and(|offset| offset.parse::<usize>().is_ok());
+    (&field.kind, if relocatable_reference { &field.label } else { &field.key })
+}
+
 pub fn compare(source: &MapInspection, target: &MapInspection) -> Result<SemanticDiff> {
     let a = indexed(source)?;
     let b = indexed(target)?;
@@ -269,13 +302,19 @@ pub fn compare(source: &MapInspection, target: &MapInspection) -> Result<Semanti
         .filter(|key| !a.contains_key(*key))
         .cloned()
         .collect::<Vec<_>>();
-    let value = |map: &MapInspection, field: &maps::TagField| {
+    let tag_ids = |map: &MapInspection| -> HashMap<u32, String> {
+        map.tags.iter().map(|tag| (tag.id, tag_key(tag))).collect()
+    };
+    let source_ids = tag_ids(source);
+    let target_ids = tag_ids(target);
+    let value = |ids: &HashMap<u32, String>, field: &maps::TagField| {
         if field.kind == "reference" {
             field
                 .value
                 .as_u64()
-                .and_then(|id| map.tags.iter().find(|tag| tag.id as u64 == id))
-                .map(|tag| serde_json::json!({"nativeTag":tag_key(tag)}))
+                .and_then(|id| u32::try_from(id).ok())
+                .and_then(|id| ids.get(&id))
+                .map(|key| serde_json::json!({"nativeTag":key}))
                 .unwrap_or_else(|| serde_json::json!({"unresolvedDatum":field.value}))
         } else {
             field.value.clone()
@@ -284,17 +323,19 @@ pub fn compare(source: &MapInspection, target: &MapInspection) -> Result<Semanti
     let mut changes = vec![];
     let (mut count, mut unchanged, mut unpaired) = (0, 0, 0);
     for (key, tag) in &a {
+        let mut target_fields = HashMap::<_, VecDeque<_>>::new();
+        if let Some(other) = b.get(key) {
+            for field in &other.fields {
+                target_fields.entry(semantic_field_identity(field)).or_default().push_back(field);
+            }
+        }
         for field in &tag.fields {
-            let Some(other) = b.get(key).and_then(|tag| {
-                tag.fields
-                    .iter()
-                    .find(|f| f.key == field.key && f.kind == field.kind)
-            }) else {
+            let Some(other) = target_fields.get_mut(&semantic_field_identity(field)).and_then(VecDeque::pop_front) else {
                 unpaired += 1;
                 continue;
             };
-            let before = value(source, field);
-            let after = value(target, other);
+            let before = value(&source_ids, field);
+            let after = value(&target_ids, other);
             if before == after {
                 unchanged += 1;
             } else {
@@ -303,7 +344,7 @@ pub fn compare(source: &MapInspection, target: &MapInspection) -> Result<Semanti
                     changes.push(FieldChange {
                         tag_path: tag.path.clone(),
                         class: tag.class.clone(),
-                        field: field.key.clone(),
+                        field: if field.kind == "reference" { field.label.clone() } else { field.key.clone() },
                         before,
                         after,
                     });
@@ -311,7 +352,26 @@ pub fn compare(source: &MapInspection, target: &MapInspection) -> Result<Semanti
             }
         }
     }
-    Ok(SemanticDiff{source_sha256:source.sha256.clone(),target_sha256:target.sha256.clone(),source_cache_version:source.header.version,target_cache_version:target.header.version,source_tags:a.len(),target_tags:b.len(),missing_tag_count:missing.len(),added_tag_count:added.len(),missing_tags:missing.into_iter().take(256).collect(),added_tags:added.into_iter().take(256).collect(),field_changes:changes,field_change_count:count,unchanged_audited_fields:unchanged,unpaired_audited_fields:unpaired,source_objects:source.objects.len(),target_objects:target.objects.len(),scope:"Native class/path identities and Spark-audited fields only. Reference datums resolve to native class/path; offsets and cache IDs may legitimately change. Lists cap at 256 tags/512 changes; totals are complete. Unknown fields, shader appearance, scripts, object behavior and gameplay are not semantic-equivalence claims.".into()})
+    let content_row = |label, measure: fn(&MapInspection) -> Option<usize>| ContentCount {
+        label, source: measure(source), target: measure(target),
+    };
+    let content_counts = vec![
+        content_row("Collision triangles", |map| Some(map.mesh.indices.len() / 3)),
+        content_row("Render triangles read", |map| map.render_mesh.as_ref().map(|mesh| mesh.indices.len() / 3)),
+        content_row("Object placements", |map| Some(map.objects.len())),
+        content_row("AI encounters", |map| Some(map.encounters.len())),
+        content_row("AI squads", |map| Some(map.encounters.iter().map(|row| row.squads.len()).sum())),
+        content_row("Scripts", |map| Some(map.scripts.len())),
+        content_row("Bitmap tags", |map| Some(map.tags.iter().filter(|tag| tag.class == "bitm").count())),
+        content_row("Sound and looping sound tags", |map| Some(map.tags.iter().filter(|tag| matches!(tag.class.as_str(), "snd!" | "lsnd")).count())),
+        content_row("Animation graphs", |map| Some(map.tags.iter().filter(|tag| tag.class == "antr").count())),
+    ];
+    let target_scripts: BTreeSet<_> = target.scripts.iter()
+        .map(|row| (row.name.as_str(), row.script_type, row.return_type)).collect();
+    let missing_scripts: Vec<_> = source.scripts.iter()
+        .filter(|row| !target_scripts.contains(&(row.name.as_str(), row.script_type, row.return_type)))
+        .map(|row| format!("{} ({} / {})", row.name, row.script_type, row.return_type)).collect();
+    Ok(SemanticDiff{source_sha256:source.sha256.clone(),target_sha256:target.sha256.clone(),source_cache_version:source.header.version,target_cache_version:target.header.version,source_tags:a.len(),target_tags:b.len(),missing_tag_count:missing.len(),added_tag_count:added.len(),missing_tags:missing.into_iter().take(256).collect(),added_tags:added.into_iter().take(256).collect(),field_changes:changes,field_change_count:count,unchanged_audited_fields:unchanged,unpaired_audited_fields:unpaired,source_objects:source.objects.len(),target_objects:target.objects.len(),content_counts,missing_script_signature_count:missing_scripts.len(),missing_script_signatures:missing_scripts.into_iter().take(256).collect(),scope:"Native counts, script signatures, class/path identities and Spark-audited fields only. Reference datums resolve to native class/path; offsets and cache IDs may legitimately change. Lists cap at 256 tags/512 changes; totals are complete. Unknown fields, shader appearance, scripts, object behavior and gameplay are not semantic-equivalence claims.".into()})
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -451,6 +511,17 @@ pub fn markdown(report: &Report) -> String {
 
 pub fn diff_markdown(diff: &SemanticDiff) -> String {
     let mut text=format!("# Native Halo semantic change report\n\nSource cache {}: `{}`\n\nTarget cache {}: `{}`\n\n{} unchanged inspected fields; {} changed; {} not paired. {} missing and {} added native tag identities.\n\n{}\n\n",diff.source_cache_version,diff.source_sha256,diff.target_cache_version,diff.target_sha256,diff.unchanged_audited_fields,diff.field_change_count,diff.unpaired_audited_fields,diff.missing_tag_count,diff.added_tag_count,diff.scope);
+    let number = |value: Option<usize>| value.map(|n| n.to_string()).unwrap_or_else(|| "Unavailable".into());
+    for row in &diff.content_counts {
+        text += &format!("- {}: {} → {}\n", row.label, number(row.source), number(row.target));
+    }
+    if diff.missing_script_signature_count > 0 {
+        text += &format!("\nMissing source script signatures: {}\n", diff.missing_script_signature_count);
+        for signature in &diff.missing_script_signatures {
+            text += &format!("- {signature}\n");
+        }
+    }
+    text.push('\n');
     for change in &diff.field_changes {
         text += &format!(
             "- `{}` ({}) / `{}`: `{}` → `{}`\n",

@@ -67,5 +67,8 @@ export interface PortabilityDiff {
   unpairedAuditedFields: number;
   sourceObjects: number;
   targetObjects: number;
+  contentCounts?: { label: string; source: number | null; target: number | null }[];
+  missingScriptSignatures?: string[];
+  missingScriptSignatureCount?: number;
   scope: string;
 }
