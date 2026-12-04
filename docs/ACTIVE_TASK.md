@@ -5,7 +5,7 @@ Status: implementation incomplete
 Starting revision: 39ba117f, canonical master.
 Latest verified revision: Spark 2c1d9de3 / f5715d42.
 Next action: Verify the exact Relay Foundry cache in normal gameplay. Carry AI, objectives, LiveLink and cooperative editing through the same project. Make the native imported tags portable with the editor project.
-Verified slice: Relay Foundry starts from the desktop New map dialog. BSP Workshop created two rooms, a corridor and a ramp. The authoring run edited four starts and applied a real B40 shader. It placed the edited door from its picture at [6, 2, 0], recovered all three original door sounds and connected a trigger visually. Undo/Redo, Save, full desktop restart and native lightmap/compile/readback passed. Exact private desktop cache 91d41fb1 and receipt in D:/Spark Private Playtests.
+Verified slice: Relay Foundry used desktop New map, BSP Workshop, a real B40 texture, four starts, the edited door with three original sounds and a visual trigger. Windows build 3d668c2c placed the door picture at [6, 2, 0] and showed an unready source on its card. Undo/Redo, Save, restart, lightmaps and compiler readback passed. Private cache 7bd16e1c and evidence are in D:/Spark Private Playtests.
 Latest remains gated on the full map. Base project import drops managed native asset bindings. Same-library reopen passed.
 Prior Adaptive Export: Demo b38f3550 → CE609 9bc106b0 validated and played with three original CE banks. Retail PC, Xbox and full CE-to-MCC fidelity remain open.
 Prior Zombie: Full Demo-equivalent carrier behavior, combat and MCC packaging remain open.
