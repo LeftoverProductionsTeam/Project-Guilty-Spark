@@ -94,7 +94,10 @@ pub fn parse(value: &str) -> Result<Invitation> {
         return invalid("Paste one supported invitation (at most 2048 ASCII characters)");
     }
     let value = value.to_ascii_lowercase();
-    let (kind, secret) = if let Some(code) = value.strip_prefix("halo://join/") {
+    let (kind, secret) = if let Some(code) = value
+        .strip_prefix("halo://join/")
+        .or_else(|| value.strip_prefix("https://chupathingy.org/join/"))
+    {
         // Chupathingy fa0f2df4 p2p_internal.h / p2p_crypto.c: p + 36 hex-encoded
         // bytes (host hash, door and check). Keep them opaque; the game owns the password.
         let kind = if code.strip_prefix('p').is_some_and(|body| hex(body, 72)) {
@@ -144,7 +147,7 @@ pub fn parse(value: &str) -> Result<Invitation> {
             }
         }
     } else {
-        return invalid("Supported invitations: halo://join/, MCC steam://joinlobby/976730/, or the official OpenCE web client's ?join= / ?room= links. Other web forks need their own adapter.");
+        return invalid("Paste a Chupathingy, MCC Steam lobby, or official OpenCE invitation.");
     };
     let id = format!("invite-{}", crate::hex_bytes(Sha256::digest(format!("{kind:?}:{secret}").as_bytes())));
     Ok(Invitation { id, kind, secret })
@@ -213,6 +216,21 @@ mod tests {
         assert_eq!(plain.kind,InvitationKind::CommunityGame);
         assert!(plain.argument(InvitationClient::OpenCe).is_ok());
         assert_ne!(invitation.id,plain.id);
+    }
+    #[test]
+    fn copied_chupathingy_links_use_the_existing_native_invitation() {
+        for code in ["ab".repeat(32), format!("p{}", "ab".repeat(36))] {
+            let native = format!("halo://join/{code}");
+            let copied = format!("https://chupathingy.org/join/{code}");
+            let invitation = parse(&copied).unwrap();
+            assert_eq!(invitation.id, parse(&native).unwrap().id);
+            assert_eq!(
+                invitation.argument(InvitationClient::ChupathingyCe).unwrap(),
+                native
+            );
+            assert!(parse(&format!("{copied}?password=secret")).is_err());
+            assert!(parse(&copied.replace("chupathingy.org", "chupathingy.org.invalid")).is_err());
+        }
     }
     #[test]
     fn protected_invite_boundaries_reject_truncation_extension_and_injection() {

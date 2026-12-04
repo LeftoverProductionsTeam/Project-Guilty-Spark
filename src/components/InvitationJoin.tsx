@@ -110,7 +110,7 @@ export default function InvitationJoin({
     <section className="analysis-card invitation-join" aria-label="Join by invitation">
       <Pill>Private · kept in memory</Pill>
       <p>
-        Paste a community game link, an MCC Steam lobby invitation, or an official OpenCE web room/game link.
+        Paste the link copied by Chupathingy, an MCC Steam lobby invitation, or an official OpenCE room or game link.
         Spark checks the requested client and shows whether it can hand off the invitation or needs a protocol
         bridge.
         {' '}Protected Chupathingy links use the game's own password prompt; enter the password there.

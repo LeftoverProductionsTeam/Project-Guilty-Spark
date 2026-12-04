@@ -260,7 +260,7 @@ export default function PlayAndServers({
         {shareStatus && <Notice tone="info">{shareStatus}</Notice>}
         {shareError && <Notice>{shareError}</Notice>}
       </details>
-      <details className="compact-invitation"><summary>Join by invitation or address</summary><InvitationJoin
+      <details className="compact-invitation"><summary>Join by invitation</summary><InvitationJoin
         mapId={project?.id ?? 'global'}
         runtime={runtime}
         onRuntime={onRuntime}

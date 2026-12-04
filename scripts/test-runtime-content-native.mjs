@@ -183,7 +183,7 @@ async function sharedMapRoundTrip(){
  expect(await fs.stat(installed).then(()=>true,()=>false)).toBe(false);
  await openInLibrary(received.project.id);
  await chooseTool(page,'Online');
- await page.getByText('Join by invitation or address',{exact:true}).click();
+ await page.getByText('Join by invitation',{exact:true}).click();
  await expect(page.getByRole('heading',{name:'Join by invitation',exact:true})).toHaveCount(0);
  await page.locator('details.compact-invitation').getByText('Shared map',{exact:true}).click();
  await page.getByRole('button',{name:'Use open map',exact:true}).click();
