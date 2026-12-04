@@ -1,4 +1,4 @@
-use spark_core::{maps, native_operations::{self, EncounterAppend, Operation}};
+use spark_core::{maps, megaworld::{self, LayoutRegion}, native_operations::{self, EncounterAppend, Operation}};
 use std::{env, fs, path::Path, process::Command};
 
 fn invoke(tool: &str, args: &[String]) -> String {
@@ -13,6 +13,41 @@ fn invoke(tool: &str, args: &[String]) -> String {
 
 fn main() {
     let mut argv: Vec<_> = env::args().skip(1).collect();
+    if let [mode, map_path, recipe] = argv.as_slice() {
+        if mode == "--verify-compiled" {
+            let source = Path::new(map_path);
+            let map = maps::inspect_map(source, None).unwrap();
+            let operation = Operation::AppendEncounters { encounters: read_encounters(recipe).1, source_rules: None };
+            operation.verify_compiled_encounter(&map).unwrap();
+            println!("Compiled patrols match the reviewed native source: {}", map.sha256);
+            return;
+        }
+    }
+    if let [mode, map_path, slots @ ..] = argv.as_slice() {
+        if mode == "--pool-candidates" {
+            let source = Path::new(map_path);
+            let map = maps::inspect_map(source, None).unwrap();
+            let candidates = slots.iter().map(|slot| {
+                let bsp_index = slot.parse().expect("Use a compiled BSP index");
+                let region = LayoutRegion {
+                    region_id: format!("{}:{bsp_index}", map.sha256),
+                    cache_sha256: map.sha256.clone(),
+                    cache_version: map.header.version,
+                    bsp_index,
+                    map_name: map.scenario_path.clone(),
+                    bsp_name: String::new(),
+                    minimum: [0.; 3], maximum: [0.; 3],
+                    translation: [0.; 3], yaw_degrees: 0.,
+                    hex_slot: None, underground: false, sky: false, campaign: false, surface_access: None,
+                };
+                let points = megaworld::review_extraction_points(&region, source, &map).unwrap();
+                let points = serde_json::to_value(points).unwrap();
+                serde_json::json!({"bsp":bsp_index,"equipment":points["equipment"],"encounters":points["encounters"]})
+            }).collect::<Vec<_>>();
+            println!("{}", serde_json::json!({"cacheSha256":map.sha256,"regions":candidates}));
+            return;
+        }
+    }
     let survey = argv.last().is_some_and(|arg| arg == "--survey");
     if survey { argv.pop(); }
     let [tool, tag_root, map_path, recipe] = argv.as_slice() else {
@@ -20,20 +55,32 @@ fn main() {
     };
     let tags = Path::new(tag_root);
     let source = Path::new(map_path);
-    let recipe: serde_json::Value = serde_json::from_slice(&fs::read(recipe).unwrap()).unwrap();
-    let entries: Vec<EncounterAppend> = recipe["encounters"].as_array().unwrap().iter().map(|entry| serde_json::from_value(entry["native"].clone()).unwrap()).collect();
+    let (parent_hash, entries) = read_encounters(recipe);
     let map = maps::inspect_map(source, None).unwrap();
-    assert_eq!(map.sha256, recipe["parentSha256"].as_str().unwrap());
+    assert_eq!(map.sha256, parent_hash);
     let tag = format!("{}.scenario", map.scenario_path.replace('\\', "/"));
     for encounter in &entries {
         let bsp = encounter.regional_bsp.unwrap();
         let starts = encounter.positions().unwrap();
-        let floor = maps::bsp_point_locations(source, &map, &starts, Some(1.)).unwrap();
+        let mut points = starts.clone();
+        if let Some(patrol) = &encounter.patrol {
+            for pair in patrol.points.windows(2) {
+                let [from, to] = [pair[0].position, pair[1].position];
+                let length = (0..3).map(|axis| (to[axis] - from[axis]).powi(2)).sum::<f32>().sqrt();
+                let steps = (length / 0.25).ceil().max(1.) as usize;
+                for step in 0..steps {
+                    let t = step as f32 / steps as f32;
+                    points.push(std::array::from_fn(|axis| from[axis] + (to[axis] - from[axis]) * t));
+                }
+            }
+            if let Some(last) = patrol.points.last() { points.push(last.position); }
+        }
+        let floor = maps::bsp_point_locations(source, &map, &points, Some(1.)).unwrap();
         if survey { println!("{floor:?}"); continue; }
         assert!(floor.iter().all(|row| row.bsps == [bsp] && row.ground.iter().any(|g| g.bsp == bsp)),
             "{}: {floor:?}", encounter.name);
         assert!(tags.join(format!("{}.actor_variant", encounter.actor_path)).is_file());
-        println!("{}: BSP {bsp}, {} grounded starts", encounter.name, starts.len());
+        println!("{}: BSP {bsp}, {} grounded starts and {} patrol samples", encounter.name, starts.len(), points.len() - starts.len());
     }
 
     if survey { return; }
@@ -51,4 +98,11 @@ fn main() {
             .map(|args| invoke(tool, args)).collect();
         operation.verify_readback(tags, "scnr", &tag, &before, &readback).unwrap();
     }
+}
+
+fn read_encounters(file: &str) -> (String, Vec<EncounterAppend>) {
+    let recipe: serde_json::Value = serde_json::from_slice(&fs::read(file).unwrap()).unwrap();
+    let entries = recipe["encounters"].as_array().unwrap().iter()
+        .map(|entry| serde_json::from_value(entry["native"].clone()).unwrap()).collect();
+    (recipe["parentSha256"].as_str().unwrap().to_owned(), entries)
 }

@@ -2,6 +2,28 @@
   "parentSha256": "73baf6b007433b64247938e06d4575dce8a44ca5b2c3326e021ae3d2d29087c7",
   "poolControlSha256": "fd7a49faf877d9565b8472d82beceaf726af74ea6142b9f07e550576f09646ca",
   "guardSourceSha256": "6ef83fda21f6b14902d2f772da0c36bbabe3ec1ff2980fdeb5acebc34c2fdb58",
+  "expandedPools": {
+    "parentSha256": "420ecde69a3dac139463fddede682db5ecd9be29ad65bd591127da230d9d71e2",
+    "receiptSha256": "379b5a6f004f840fbd72158672728c3253aea85e3ae701f4e40e614afbfaa109",
+    "actorSourceSha256": "c029a4d3b14c97e04dd1e1b0b929c8150d6d4435e16a13db61b7fa3b0411edea",
+    "editingKitSha256": "6c9c156237c78ab1b983080495fdcff698a3f15fe0baaadb1c663654d27f7bd4",
+    "alternatives": [
+      {
+        "replacesInDraw": "gs_timberland_guard",
+        "name": "gs_timberland_patrol",
+        "actorPath": "characters/elite/elite minor/elite minor plasma rifle",
+        "team": "covenant",
+        "equipmentChoices": [[8, 12, 13, 19, 32, 33], [26]]
+      },
+      {
+        "replacesInDraw": "gs_infinity_guard",
+        "name": "gs_infinity_patrol",
+        "actorPath": "characters/elite/elite minor/elite minor needler",
+        "team": "covenant",
+        "equipmentChoices": [[897, 898, 913, 914, 928, 935, 951], [973, 957]]
+      }
+    ]
+  },
   "scenery": {
     "row": 48,
     "palette": 9,

@@ -1,13 +1,22 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {execFileSync} from 'node:child_process';
+import {execFileSync,spawnSync} from 'node:child_process';
+import {createReadStream} from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-const [workspace, runner, parent, control, guard, destination] = process.argv.slice(2);
-assert.ok(destination, 'Pass an owned extraction workspace, the Spark encounter runner, three pinned input maps and an existing handoff folder.');
+const args = process.argv.slice(2);
+const expanding = args[0] === '--expand-pools';
+if (expanding) args.shift();
+const [workspace, runner, parent, fourth, guard, finalFolder] = args;
+const control = expanding ? parent : fourth;
+const destination = finalFolder;
+assert.ok(destination && args.length === 6, expanding
+  ? 'Pass --expand-pools, an owned workspace, the Spark encounter runner, the reviewed combined map, the pinned stock actor map, the installed HCEEK.7z and the handoff folder.'
+  : 'Pass an owned extraction workspace, the Spark encounter runner, three pinned input maps and an existing handoff folder.');
 const recipeFile = path.resolve('docs/fixtures/megaworld-infinity-regional-repair.json');
-const recipe = JSON.parse(await fs.readFile(recipeFile, 'utf8'));
+const baselineRecipe = JSON.parse(await fs.readFile(recipeFile, 'utf8'));
+const recipe = expanding ? baselineRecipe.expandedPools : baselineRecipe;
 const native = '/mnt/d/Project Guilty Spark/tools/invader-mcc-placement';
 const tags = path.join(workspace, 'tags'), controlTags = path.join(workspace, 'control');
 const scenario = 'levels/test/timberland/timberland';
@@ -15,22 +24,57 @@ const file = name => name.replace(/\.map$/, '.spark-mode.json');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const linux = file => '/mnt/' + file[0].toLowerCase() + file.slice(2).replaceAll('\\', '/');
 const run = (tool, args) => execFileSync('wsl.exe', ['--exec', native + '/' + tool, ...args], {
-  cwd: workspace, encoding: 'utf8', windowsHide: true, maxBuffer: 32 * 1024 * 1024
+  cwd: workspace, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', windowsHide: true, maxBuffer: 32 * 1024 * 1024
 }).trim();
 const win = (tool, args) => execFileSync(path.resolve('tools/invader', tool + '.exe'), args, {
-  cwd: workspace, encoding: 'utf8', windowsHide: true, maxBuffer: 32 * 1024 * 1024
+  cwd: workspace, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', windowsHide: true, maxBuffer: 32 * 1024 * 1024
 }).trim();
 const edit = (root, args) => run('invader-edit', ['-t', linux(root), ...args, scenario + '.scenario']);
 const query = (root, key) => edit(root, ['-G', key]).split(/\r?\n/);
 const canon = value => value.replaceAll('\\', '/').toLowerCase();
-const original = await fs.readFile(parent), poolMap = await fs.readFile(control);
+const original = await fs.readFile(parent);
+const poolMap = expanding ? original : await fs.readFile(control);
 assert.equal(hash(original), recipe.parentSha256);
-assert.equal(hash(poolMap), recipe.poolControlSha256);
-assert.equal(hash(await fs.readFile(guard)), recipe.guardSourceSha256);
-const [mode, poolMode] = await Promise.all([parent, control].map(async f => JSON.parse(await fs.readFile(file(f), 'utf8'))));
+if (expanding) {
+  assert.equal(hash(await fs.readFile(fourth)), recipe.actorSourceSha256);
+  const kit = createHash('sha256');
+  for await (const bytes of createReadStream(guard)) kit.update(bytes);
+  assert.equal(kit.digest('hex'),recipe.editingKitSha256);
+} else {
+  assert.equal(hash(poolMap), recipe.poolControlSha256);
+  assert.equal(hash(await fs.readFile(guard)), recipe.guardSourceSha256);
+}
+const modeBytes = await fs.readFile(file(parent));
+if (expanding) assert.equal(hash(modeBytes), recipe.receiptSha256);
+const mode = JSON.parse(modeBytes);
+const poolMode = expanding ? mode : JSON.parse(await fs.readFile(file(control), 'utf8'));
 assert.equal(mode.cacheSha256, recipe.parentSha256);
-assert.equal(poolMode.cacheSha256, recipe.poolControlSha256);
+assert.equal(poolMode.cacheSha256, expanding ? recipe.parentSha256 : recipe.poolControlSha256);
 assert.equal(poolMode.extractionPools.length, 19);
+
+const existingEncounters = query(tags,'encounters[*].name');
+const encounters = expanding ? recipe.alternatives.map(alternative => {
+  const reviewed = baselineRecipe.encounters.find(entry => entry.native.name === alternative.replacesInDraw);
+  assert.ok(reviewed && existingEncounters.includes(reviewed.native.name));
+  const native = {
+    ...reviewed.native,
+    name: alternative.name,
+    actorPath: alternative.actorPath,
+  };
+  native.behavior = {initialState:'moving_loop_back_and_forth',returnState:'moving_loop_back_and_forth'};
+  native.patrol = {points:native.starts.map(start => ({...start,waitSeconds:[0.5,1.5],weight:1}))};
+  return {regionId:reviewed.regionId, native, team:alternative.team, prior:reviewed.native.name,
+    equipmentChoices:alternative.equipmentChoices};
+}) : recipe.encounters.map(entry => ({...entry,team:'human'}));
+const selectionFile = path.join(workspace,'regional-encounters-to-append.json');
+await fs.writeFile(selectionFile,JSON.stringify({parentSha256:recipe.parentSha256,encounters}),{flag:'wx'});
+const candidates = (map, slots, expectedHash) => {
+  const result = JSON.parse(execFileSync(runner,['--pool-candidates',map,...slots.map(String)],{
+    encoding:'utf8',windowsHide:true,maxBuffer:16*1024*1024
+  }));
+  assert.equal(result.cacheSha256,expectedHash);
+  return result;
+};
 
 // Native structs contain placement data and masks. Name and tag indices are
 // checked independently before preserving fields discarded by loose extraction.
@@ -62,46 +106,91 @@ const blocks = [[0x210,72],[0x228,120],[0x240,120],[0x258,40],[0x270,92],
   [0x294,64],[0x2ac,64],[0x2c4,88],[0x2dc,40]];
 const parentRows = inspect(original), poolRows = inspect(poolMap);
 const parentVehicles = parentRows(0x240,120), poolVehicles = poolRows(0x240,120);
-assert.equal(parentVehicles.length, 229);
+const scenery = baselineRecipe.scenery;
+assert.equal(parentVehicles.length, expanding ? 240 : 229);
 assert.equal(poolVehicles.length, 240);
-const pine = parentRows(0x210,72)[recipe.scenery.row];
-assert.deepEqual(pine, poolRows(0x210,72)[recipe.scenery.row]);
-assert.equal(pine.readUInt16LE(0), recipe.scenery.palette);
+const pine = parentRows(0x210,72)[scenery.row];
+assert.deepEqual(pine, poolRows(0x210,72)[scenery.row]);
+assert.equal(pine.readUInt16LE(0), expanding ? 65535 : scenery.palette);
 assert.equal(pine.readUInt16LE(2), 65535);
-assert.equal(pine.readUInt16LE(32), recipe.scenery.mask);
-assert.deepEqual(query(tags, 'scenery[48].position')[0].split(',').map(Number), recipe.scenery.position);
-assert.equal(canon(query(tags, 'scenery_palette[9].name')[0]), recipe.scenery.path);
+assert.equal(pine.readUInt16LE(32), scenery.mask);
+assert.deepEqual(query(tags, 'scenery[48].position')[0].split(',').map(Number), scenery.position);
+assert.equal(canon(query(tags, 'scenery_palette[9].name')[0]), scenery.path);
 
-const pools = poolMode.extractionPools.map(pool => ({...pool, encounters:[], equipment:[],
+const pools = expanding ? structuredClone(poolMode.extractionPools) : poolMode.extractionPools.map(pool => ({...pool, encounters:[], equipment:[],
   quantities:{weapons:3,equipment:0,vehicles:1,encounters:0}}));
-const carried = [...new Set(pools.flatMap(pool => pool.vehicles).filter(row => row >= 227))].sort((a,b) => a-b);
+const carried = expanding ? [] : [...new Set(pools.flatMap(pool => pool.vehicles).filter(row => row >= 227))].sort((a,b) => a-b);
 const remap = new Map(carried.map((row, index) => [row, parentVehicles.length + index]));
-const vehiclePalette = query(tags, 'vehicle_palette[*].name').map(canon);
-const poolPalette = query(controlTags, 'vehicle_palette[*].name').map(canon);
-for (const pool of pools) {
-  pool.vehicles = pool.vehicles.map(index => {
-    const stock = poolVehicles[index];
-    assert.ok(stock && stock.readUInt16LE(2) === 65535);
-    const palette = stock.readUInt16LE(0);
-    assert.equal(vehiclePalette[palette], poolPalette[palette], 'Pool vehicle palette differs');
-    if (index < 227) {
-      assert.deepEqual(parentVehicles[index].subarray(0,32), stock.subarray(0,32), 'Original vehicle row differs');
-      return index;
-    }
-    return remap.get(index);
+if (!expanding) {
+  const vehiclePalette = query(tags, 'vehicle_palette[*].name').map(canon);
+  const poolPalette = query(controlTags, 'vehicle_palette[*].name').map(canon);
+  for (const pool of pools) {
+    pool.vehicles = pool.vehicles.map(index => {
+      const stock = poolVehicles[index];
+      assert.ok(stock && stock.readUInt16LE(2) === 65535);
+      const palette = stock.readUInt16LE(0);
+      assert.equal(vehiclePalette[palette], poolPalette[palette], 'Pool vehicle palette differs');
+      if (index < 227) {
+        assert.deepEqual(parentVehicles[index].subarray(0,32), stock.subarray(0,32), 'Original vehicle row differs');
+        return index;
+      }
+      return remap.get(index);
+    });
+  }
+  for (const field of ['structure_bsps[*].structure_bsp','player_starting_locations[*].position',
+    'netgame_equipment[*].position','netgame_equipment[*].item_collection']) {
+    assert.deepEqual(query(tags, field), query(controlTags, field), 'Pool source differs: ' + field);
+  }
+}
+const affectedSlots = encounters.map(entry => entry.native.regionalBsp);
+const eligible = expanding ? candidates(parent, affectedSlots, recipe.parentSha256) : null;
+if (expanding) {
+  const actorTags = [...new Set(encounters.map(entry => entry.native.actorPath + '.actor_variant'))];
+  const diagnostics = spawnSync('wsl.exe',['--exec',native+'/invader-extract',
+    '-t',linux(tags),'-r',...actorTags.flatMap(actor => ['-s',actor]),linux(fourth)],{
+    cwd:workspace,encoding:'utf8',windowsHide:true,maxBuffer:32*1024*1024
   });
+  assert.equal(diagnostics.status,0,diagnostics.stderr?.slice(0,1200));
+  const errors = diagnostics.stderr?.split(/(?=^ERROR:)/m) ?? [];
+  const missing = new Set();
+  for (const message of errors.filter(line => line.startsWith('ERROR:'))) {
+    const requested = message.match(/^ERROR: Failed to extract\s+(.+?):\s+no\s+resource\s+map\s+was\s+supplied/ms)?.[1]
+      ?.replace(/\r?\n/g,'').trim();
+    assert.ok(requested && /^[a-z0-9_ ./-]+\.(sound|bitmap)$/i.test(requested)
+      && requested.split('/').every(part=>part && part!=='.' && part!=='..'),message.slice(0,1200));
+    missing.add(requested);
+  }
+  if (missing.size) {
+    const fromKit = [];
+    for (const tag of missing) {
+      const present = await fs.stat(path.join(tags,tag)).catch(error => {
+        if (error.code !== 'ENOENT') throw error;
+        return null;
+      });
+      if (!present) fromKit.push('tags/'+tag);
+    }
+    if (fromKit.length) {
+      const list = path.join(workspace,'kit-audio-inputs.txt');
+      await fs.writeFile(list,fromKit.join('\n')+'\n',{flag:'wx'});
+      execFileSync('tar.exe',['-xkf',guard,'-C',workspace,'-T',list],{
+        cwd:workspace,windowsHide:true,encoding:'utf8',maxBuffer:8*1024*1024
+      });
+      for (const entry of fromKit) {
+        const file = await fs.lstat(path.join(workspace,entry));
+        assert.ok(file.isFile() && !file.isSymbolicLink() && file.size > 0,'Missing editing-kit asset '+entry);
+      }
+      console.log('Recovered '+fromKit.length+' exact stock assets from the installed Halo Editing Kit');
+    }
+  }
+} else {
+  assert.deepEqual(existingEncounters,['pt_pelican_pilot','pt_spirit_pilot']);
+  const actor = encounters[0].native.actorPath + '.actor_variant';
+  run('invader-extract', ['-t', linux(tags), '-r', '-s', actor, linux(guard)]);
 }
-for (const field of ['structure_bsps[*].structure_bsp','player_starting_locations[*].position',
-  'netgame_equipment[*].position','netgame_equipment[*].item_collection']) {
-  assert.deepEqual(query(tags, field), query(controlTags, field), 'Pool source differs: ' + field);
-}
-
-const actor = recipe.encounters[0].native.actorPath + '.actor_variant';
-run('invader-extract', ['-t', linux(tags), '-r', '-s', actor, linux(guard)]);
-execFileSync(runner, [native + '/invader-edit', tags, parent, recipeFile], {stdio:'inherit', windowsHide:true});
+execFileSync(runner, [native + '/invader-edit', tags, parent, selectionFile], {stdio:'inherit', windowsHide:true});
 const authored = query(tags, 'encounters[*].name');
-assert.deepEqual(authored, ['pt_pelican_pilot','pt_spirit_pilot', ...recipe.encounters.map(entry => entry.native.name)]);
-const placements = ['-I', 'vehicles', String(carried.length), 'end'];
+assert.deepEqual(authored, [...existingEncounters, ...encounters.map(entry => entry.native.name)]);
+const placements = carried.length ? ['-I', 'vehicles', String(carried.length), 'end'] : [];
 for (const row of carried) {
   const source = poolVehicles[row], placed = 'vehicles[' + remap.get(row) + ']';
   const pos = [8,12,16].map(offset => source.readFloatLE(offset)).join(',');
@@ -110,14 +199,31 @@ for (const row of carried) {
     position:pos, rotation:angle, body_vitality:'1', multiplayer_team_index:'-1',
     bsp_indices:String(source.readUInt16LE(32))})) placements.push('-S', placed + '.' + field, value);
 }
-for (const entry of recipe.encounters) {
+for (const entry of encounters) {
   const index = authored.indexOf(entry.native.name);
-  placements.push('-S', 'encounters[' + index + '].team_index', 'human');
+  placements.push('-S', 'encounters[' + index + '].team_index', entry.team);
   const pool = pools.find(pool => pool.regionId === entry.regionId);
   assert.equal(pool.bspIndex, entry.native.regionalBsp);
-  pool.encounters = [index];
-  pool.equipment = [];
-  pool.quantities = {weapons:3, equipment:0, vehicles:1, encounters:1};
+  if (expanding) {
+    assert.deepEqual(pool.encounters,[existingEncounters.indexOf(entry.prior)]);
+    pool.encounters.push(index);
+    const region = eligible.regions.find(row => row.bsp === pool.bspIndex);
+    const taken = new Set(pools.flatMap(row => [...row.weapons,...row.equipment]));
+    const choices = (region.equipment ?? []).filter(row => !taken.has(row.row));
+    // Two different native equipment collections can produce different loot,
+    // even when the source map has several copies of either pickup.
+    const matched = entry.equipmentChoices.map(group =>
+      group.map(id => choices.find(row => row.row === id)).find(Boolean));
+    assert.ok(matched.every(Boolean) && new Set(matched.map(row => row.label)).size === matched.length,
+      'The reviewed equipment choices must be distinct and grounded in BSP '+pool.bspIndex);
+    pool.equipment = matched.map(row => row.row);
+    pool.quantities.equipment = 1;
+    assert.equal(pool.quantities.encounters,1);
+  } else {
+    pool.encounters = [index];
+    pool.equipment = [];
+    pool.quantities = {weapons:3, equipment:0, vehicles:1, encounters:1};
+  }
 }
 edit(tags, placements);
 const output = path.join(workspace, 'timberland.map');
@@ -129,7 +235,9 @@ const recover = async (root, output) => {
 await recover(tags, scriptSource);
 const sourceFile = path.join(scriptSource, scenario.split('/').slice(0,-1).join('/'), 'scripts', 'extracted.hsc');
 const recoveredScript = await fs.readFile(sourceFile, 'utf8');
-const normalizeScript = hsc => hsc.replace(/\r\n/g, '\n').replaceAll('(ai_set_team pt_pelican_pilot/source_squad none)', '(ai_set_team pt_pelican_pilot/source_squad default)').trim();
+const normalizeScript = hsc => hsc.replace(/\r\n/g, '\n')
+  .replace(/^[ \t]*generated by Invader [0-9][0-9a-z.]*\n/m,'')
+  .replaceAll('(ai_set_team pt_pelican_pilot/source_squad none)', '(ai_set_team pt_pelican_pilot/source_squad default)').trim();
 assert.equal(recoveredScript.split('(ai_set_team pt_pelican_pilot/source_squad none)').length, 2,
   'Expected one verified Invader disassembly alias for native team value zero');
 await fs.writeFile(sourceFile, normalizeScript(recoveredScript) + '\n');
@@ -153,9 +261,14 @@ for (const row of carried) {
   assert.deepEqual(target.subarray(0,32), source.subarray(0,32));
   source.copy(target);
 }
-const removed = newRows(0x210,72)[recipe.scenery.row];
-removed.writeUInt16LE(65535,0);
-removed.writeUInt16LE(removed.readUInt16LE(4) | 1,4);
+const removed = newRows(0x210,72)[scenery.row];
+if (expanding) {
+  assert.equal(removed.readUInt16LE(0),65535);
+  assert.equal(removed.readUInt16LE(4) & 1,1);
+} else {
+  removed.writeUInt16LE(65535,0);
+  removed.writeUInt16LE(removed.readUInt16LE(4) | 1,4);
+}
 await fs.writeFile(output, rebuilt);
 win('invader-crc', ['-f', output]);
 const final = await fs.readFile(output), mapSha256 = hash(final);
@@ -174,9 +287,17 @@ for (const field of ['command_lists[*].name','command_lists[*].manual_bsp_index'
 const rebuiltScripts = path.join(workspace,'rebuilt-scripts');
 await recover(readback, rebuiltScripts);
 const exportedScript = await fs.readFile(path.join(rebuiltScripts,path.relative(scriptSource,sourceFile)), 'utf8');
-assert.equal(normalizeScript(exportedScript), normalizeScript(recoveredScript), 'Passenger or supply script disassembly changed');
+const baselineScript = normalizeScript(recoveredScript);
+const rebuiltScript = normalizeScript(exportedScript);
+if (rebuiltScript !== baselineScript) {
+  const actual = rebuiltScript.split('\n'), expected = baselineScript.split('\n');
+  const line = expected.findIndex((value,index) => value !== actual[index]);
+  throw Error('Passenger or supply script disassembly changed at line '+(line + 1)+': '+JSON.stringify({
+    expected:expected[line],actual:actual[line]
+  }));
+}
 const rows = [];
-for (const entry of recipe.encounters) {
+for (const entry of encounters) {
   const name = entry.native.name;
   const index = authored.indexOf(name);
   const prefix = 'encounters[' + index + '].';
@@ -184,23 +305,38 @@ for (const entry of recipe.encounters) {
   assert.equal(query(readback, prefix + 'manual_bsp_index')[0], String(entry.native.regionalBsp));
   assert.equal(query(readback, prefix + 'flags.manual_bsp_index_specified')[0], '1');
   assert.equal(query(readback, prefix + 'flags.not_initially_created')[0], '1');
-  assert.equal(query(readback, prefix + 'team_index')[0], 'human');
+  assert.equal(query(readback, prefix + 'team_index')[0], entry.team);
   const starts = query(readback, prefix + 'squads[0].starting_locations[*].position');
   assert.equal(starts.length, entry.native.count);
-  rows.push({name,index,bspIndex:entry.native.regionalBsp,team:'human',starts});
+  rows.push({name,index,bspIndex:entry.native.regionalBsp,team:entry.team,starts});
 }
 const audit = Object.fromEntries(['crc32_mismatched','is_protected','stub_count'].map(k => [k,run('invader-info',['-T',k,linux(output)])]));
 assert.ok(Object.values(audit).every(v => v === '0' || v === 'false'), JSON.stringify(audit));
-const outputName = 'megaworld_19_infinity_encounters.map';
+if (expanding) {
+  execFileSync(runner,['--verify-compiled',output,selectionFile],{stdio:'inherit',windowsHide:true});
+  const checked = candidates(output, affectedSlots, mapSha256);
+  for (const pool of pools.filter(row => affectedSlots.includes(row.bspIndex) && row.encounters.length > 1)) {
+    const region = checked.regions.find(row => row.bsp === pool.bspIndex);
+    assert.ok(pool.equipment.every(id => region.equipment?.some(row => row.row === id)));
+    assert.ok(pool.encounters.every(id => region.encounters?.some(row => row.row === id)));
+  }
+}
+const outputName = expanding ? 'megaworld_19_extraction_patrols.map' : 'megaworld_19_infinity_encounters.map';
 mode.fileName = outputName;
 mode.cacheSha256 = mapSha256;
 mode.extractionPools = pools;
 mode.requiredNativeFeatures = [...new Set([...mode.requiredNativeFeatures,'extraction.regional_pools.v2'])];
 const receipt = JSON.stringify(mode,null,2) + '\n';
 const evidence = {mapSha256,receiptSha256:hash(receipt),parentSha256:recipe.parentSha256,controlSha256:recipe.poolControlSha256,
-  disabledScenery:recipe.scenery,structureTags,encounters:rows,regionCount:pools.length,
+  disabledScenery:scenery,structureTags,encounters:rows,regionCount:pools.length,
   restoredVehicleRows:Object.fromEntries(remap),audit};
-await fs.writeFile(path.join(destination,outputName), final, {flag:'wx'});
-await fs.writeFile(path.join(destination,file(outputName)), receipt, {flag:'wx'});
-await fs.writeFile(path.join(destination,'megaworld_19_infinity_encounters-readback.json'), JSON.stringify(evidence,null,2) + '\n', {flag:'wx'});
+const receiptPath = path.join(destination,file(outputName));
+await fs.writeFile(receiptPath,receipt,{flag:'wx'});
+try {
+  await fs.writeFile(path.join(destination,outputName),final,{flag:'wx'});
+} catch (error) {
+  await fs.unlink(receiptPath);
+  throw error;
+}
+await fs.writeFile(path.join(destination,outputName.replace(/\.map$/, '-readback.json')), JSON.stringify(evidence,null,2) + '\n', {flag:'wx'});
 console.log(JSON.stringify(evidence,null,2));

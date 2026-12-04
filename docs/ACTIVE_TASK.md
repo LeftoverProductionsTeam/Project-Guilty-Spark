@@ -1,10 +1,10 @@
 # Active engineering checkpoint
 
-Task: Finish the 19 original multiplayer maps in MegaWorld.
-Status: implementation incomplete
+Task: Add playable AI variety to 19-region MegaWorld Extraction.
+Status: automated acceptance incomplete
 Starting revision: 5355578e, canonical master.
 Latest verified revision: Spark 2c1d9de3 / f5715d42.
-Next action: Keep the private 19-map d2fee480 parent. Raised Carousel room c758b1c6 is baked, packed and relocated with native sky 2 and matching floor readback at both new doors. Three baked spokes exist. Unmodified ground routes hit stock walls; Gephyrophobia still has a native open-portal compiler error even in its local frame. Finish the ground junctions, run the three-spoke binder and drive the exported routes before Latest.
+Next action: Private Extraction a6e48426 / fb97305d preserves all 19 pools and 14 BSPs. Timberland and Infinity draws each offer a Marine guard or Covenant patrol and health or overshield. Native source/cache readback passed. Verify ordinary co-op deploy, loot and combat before Latest. Raised Carousel c758b1c6 remains separate pending ground portals.
 Prior sharing: 201e400a and 86334f07 passed two-library package/import/Forerunner launch on Windows and copied Chupathingy link validation. Two-player join and remote publishing remain open.
 Prior Gauntlet: Relay Foundry is a regression map. Forerunner reported both LAN players crossed the unchanged 7bd16e1c door on Win64 1a20f20d. Spark independently found zero encounters, zero vehicles and only door logic in both retained builds.
 Prior Adaptive Export: Demo b38f3550 → CE609 9bc106b0 played with original banks. Retail PC, Xbox and CE-to-MCC fidelity remain open.
