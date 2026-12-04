@@ -75,12 +75,16 @@ fn main() {
             }
             if let Some(last) = patrol.points.last() { points.push(last.position); }
         }
+        let patrol_samples = points.len() - starts.len();
+        if let Some(combat) = &encounter.combat {
+            points.extend(combat.points.iter().map(|point| point.position));
+        }
         let floor = maps::bsp_point_locations(source, &map, &points, Some(1.)).unwrap();
         if survey { println!("{floor:?}"); continue; }
         assert!(floor.iter().all(|row| row.bsps == [bsp] && row.ground.iter().any(|g| g.bsp == bsp)),
             "{}: {floor:?}", encounter.name);
         assert!(tags.join(format!("{}.actor_variant", encounter.actor_path)).is_file());
-        println!("{}: BSP {bsp}, {} grounded starts and {} patrol samples", encounter.name, starts.len(), points.len() - starts.len());
+        println!("{}: BSP {bsp}, {} grounded starts, {patrol_samples} patrol samples and {} firing points", encounter.name, starts.len(), points.len() - starts.len() - patrol_samples);
     }
 
     if survey { return; }

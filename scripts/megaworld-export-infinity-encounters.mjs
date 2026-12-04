@@ -62,7 +62,27 @@ const encounters = expanding ? recipe.alternatives.map(alternative => {
     actorPath: alternative.actorPath,
   };
   native.behavior = {initialState:'moving_loop_back_and_forth',returnState:'moving_loop_back_and_forth'};
-  native.patrol = {points:native.starts.map(start => ({...start,waitSeconds:[0.5,1.5],weight:1}))};
+  const route = alternative.groundRoute;
+  if (route) {
+    assert.equal(route.length, 3, 'Use both patrol endpoints and the reviewed bend');
+    // These points lie on the lower foot route from the UNSC hub to its
+    // ground evacuation control. The original Marine guards stay upstairs.
+    const facingRadians = Math.atan2(route[0][1] - route[2][1], route[0][0] - route[2][0]);
+    native.starts = [route[0], route[2]].map((position, index) => ({
+      id: 'ground-start-' + (index + 1), position, facingRadians,
+    }));
+    native.position = native.starts[0].position;
+    native.patrol = {points: route.map((position, index) => ({
+      id: 'ground-route-' + (index + 1), position, facingRadians, waitSeconds: [0.5, 1.5], weight: 1,
+    }))};
+    native.combat = {
+      points: route.map((position, index) => ({id: 'ground-firing-' + (index + 1), position, group: 'a'})),
+      groups: {attacking: ['a'], attackingSearch: ['a'], attackingGuard: ['a'],
+        defending: ['a'], defendingSearch: ['a'], defendingGuard: ['a']},
+    };
+  } else {
+    native.patrol = {points:native.starts.map(start => ({...start,waitSeconds:[0.5,1.5],weight:1}))};
+  }
   return {regionId:reviewed.regionId, native, team:alternative.team, prior:reviewed.native.name,
     equipmentChoices:alternative.equipmentChoices};
 }) : recipe.encounters.map(entry => ({...entry,team:'human'}));
@@ -321,7 +341,7 @@ if (expanding) {
     assert.ok(pool.encounters.every(id => region.encounters?.some(row => row.row === id)));
   }
 }
-const outputName = expanding ? 'megaworld_19_extraction_patrols.map' : 'megaworld_19_infinity_encounters.map';
+const outputName = expanding ? 'megaworld_19_ground_patrols.map' : 'megaworld_19_infinity_encounters.map';
 mode.fileName = outputName;
 mode.cacheSha256 = mapSha256;
 mode.extractionPools = pools;
