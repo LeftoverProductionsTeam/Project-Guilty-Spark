@@ -7,14 +7,19 @@ import path from 'node:path';
 import {withDevelopmentWorkspace} from './native-qa-storage.mjs';
 
 // Replay the reviewed repairs on the exact compact cache. These are compiled
-// cache offsets, so neither repair is allowed on a different input.
-const [parentPath, destination] = process.argv.slice(2).map(value => path.resolve(value));
-assert.ok(parentPath && destination, 'Pass the 867b8ec7 map and an existing private handoff folder.');
+// cache offsets, so each repair is tied to its reviewed input.
+const args = process.argv.slice(2);
+const skyline = args[0] === '--extraction-skyline';
+if (skyline) args.shift();
+assert.equal(args.length, 2, 'Pass the reviewed input map and an existing private handoff folder.');
+const [parentPath, destination] = args.map(value => path.resolve(value));
 assert.ok((await fs.stat(destination)).isDirectory());
-const parentSha256 = '867b8ec7acdc23a07752a59cec4594e3d824377e76fdd01ac684eef2001b2fa2';
+const parentSha256 = skyline
+  ? '3696f24d651f8222d1f92a023bd6221944198e28ed7dda13f1cb40bfd3ef72c2'
+  : '867b8ec7acdc23a07752a59cec4594e3d824377e76fdd01ac684eef2001b2fa2';
 const ladderControlSha256 = 'dd1c47f7dee5cad8ec07c45339135fc85ef508ab498b2767d55dab0b575b5921';
 const infinityControlSha256 = '420ecde69a3dac139463fddede682db5ecd9be29ad65bd591127da230d9d71e2';
-const fileName = 'megaworld_19_compact_clearance.map';
+const fileName = skyline ? 'megaworld_19_extraction_clearance.map' : 'megaworld_19_compact_clearance.map';
 const modeName = fileName.replace(/\.map$/, '.spark-mode.json');
 const evidenceName = fileName.replace(/\.map$/, '-readback.json');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -25,28 +30,57 @@ const invader = (tool, args) => execFileSync(path.resolve('tools/invader', tool 
 await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
   const parent = await fs.readFile(parentPath);
   assert.equal(hash(parent), parentSha256);
-  const mode = JSON.parse(await fs.readFile(parentPath.replace(/\.map$/i, '.spark-mode.json'), 'utf8'));
+  const modeBytes = await fs.readFile(parentPath.replace(/\.map$/i, '.spark-mode.json'));
+  if (skyline) assert.equal(hash(modeBytes), '9bb31c0566f1102bf8d0f593dce000fe9ced8da2c7bdf7104d0cf65c5bc54065');
+  const mode = JSON.parse(modeBytes);
   assert.equal(mode.cacheSha256, parentSha256);
   assert.equal(mode.fileName, path.basename(parentPath));
 
   const repaired = Buffer.from(parent);
-  const ladderSurfaces = [{surface: 5587, offset: 33133108}, {surface: 5588, offset: 33133120}];
-  for (const {offset} of ladderSurfaces) {
-    assert.equal(repaired[offset], 0);
-    repaired[offset] = 4;
+  const allowed = new Set([100, 101, 102, 103]);
+  let repairs;
+  if (skyline) {
+    assert.equal(mode.extractionPools.length, 19);
+    const boulderControlSha256 = '9c6c1ddf8326a2fdb0dfc8944ccdb4a73d8e77dee04032a7df3c6516e5411b6a';
+    const offset = 215018872;
+    const row = repaired.subarray(offset, offset + 72);
+    const original = [1330.8948974609375, 526.3509521484375, -15.534565925598145];
+    const oldGround = -15.545624732971191, newGround = -15.569647789001465;
+    // Transfer the reviewed two-unit lateral move and keep the skyline floor-relative height.
+    const position = [1329.480712890625, 527.7651977539062, Math.fround(newGround + original[2] - oldGround)];
+    assert.equal(row.readUInt16LE(0), 117);
+    assert.equal(row.readUInt16LE(32), 1 << 11);
+    for (const [axis, value] of position.entries()) {
+      const at = 8 + axis * 4;
+      assert.equal(row.readFloatLE(at), original[axis]);
+      row.writeFloatLE(value, at);
+      for (let byte = 0; byte < 4; byte++) allowed.add(offset + at + byte);
+    }
+    repairs = {boulderControlSha256, iceFields: {bsp: 11, sceneryRow: 761, original, position, oldGround, newGround}};
+  } else {
+    const ladderSurfaces = [{surface: 5587, offset: 33133108}, {surface: 5588, offset: 33133120}];
+    for (const {offset} of ladderSurfaces) {
+      assert.equal(repaired[offset], 0);
+      repaired[offset] = 4;
+    }
+    const pineOffset = 186791772;
+    const pine = repaired.subarray(pineOffset, pineOffset + 72);
+    const expectedPine = '0900ffff00000000933d5fc1d3b28e41b1c3a7c100000000000000000000000001100000000000000000000000000000000000000000000000000000000000000000000000000000';
+    assert.equal(pine.toString('hex'), expectedPine);
+    pine.writeUInt16LE(65535, 0);
+    pine.writeUInt16LE(1, 4);
+    for (const {offset} of ladderSurfaces) allowed.add(offset);
+    for (const offset of [pineOffset, pineOffset + 1, pineOffset + 4]) allowed.add(offset);
+    repairs = {
+      ladderControlSha256, infinityControlSha256, iceFields: {bsp: 11, ladderSurfaces, flags: 4},
+      infinity: {sceneryRow: 48, position: [-13.952533, 17.837317, -20.970552], mask: 4097, disabled: true}
+    };
   }
-  const pineOffset = 186791772;
-  const pine = repaired.subarray(pineOffset, pineOffset + 72);
-  const expectedPine = '0900ffff00000000933d5fc1d3b28e41b1c3a7c100000000000000000000000001100000000000000000000000000000000000000000000000000000000000000000000000000000';
-  assert.equal(pine.toString('hex'), expectedPine);
-  pine.writeUInt16LE(65535, 0);
-  pine.writeUInt16LE(1, 4);
 
   const staged = path.join(context.directory, fileName);
   await fs.writeFile(staged, repaired);
   invader('invader-crc', ['-f', staged]);
   const sealed = await fs.readFile(staged);
-  const allowed = new Set([100,101,102,103, ...ladderSurfaces.map(row => row.offset), pineOffset,pineOffset+1,pineOffset+4]);
   assert.equal(sealed.length, parent.length);
   const differences = [];
   for (let offset = 0; offset < sealed.length; offset++) {
@@ -61,9 +95,7 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
   const mapSha256 = hash(sealed);
   const receipt = JSON.stringify({...mode,fileName,cacheSha256:mapSha256},null,2) + '\n';
   const readback = {
-    mapSha256, receiptSha256:hash(receipt), parentSha256, ladderControlSha256, infinityControlSha256,
-    iceFields: {bsp:11,ladderSurfaces,flags:4},
-    infinity: {sceneryRow:48,position:[-13.952533,17.837317,-20.970552],mask:4097,disabled:true},
+    mapSha256, receiptSha256:hash(receipt), parentSha256, ...repairs,
     changedByteOffsets:differences, native
   };
   for (const name of [fileName,modeName,evidenceName]) {
