@@ -4,7 +4,7 @@ Task: Add playable AI variety to 19-region MegaWorld Extraction.
 Status: automated acceptance incomplete
 Starting revision: 5355578e, canonical master.
 Latest verified revision: Spark 2c1d9de3 / f5715d42.
-Next action: Private Extraction a6e48426 / fb97305d preserves all 19 pools and 14 BSPs. Timberland and Infinity draws each offer a Marine guard or Covenant patrol and health or overshield. Native source/cache readback passed. Verify ordinary co-op deploy, loot and combat before Latest. Raised Carousel c758b1c6 remains separate pending ground portals.
+Next action: Private Extraction a6e48426 / fb97305d passed two-client LAN admission and ordinary faction deployment on Forerunner 85d7818a. The host rolled all 19 pools, issued equipment in Timberland and Infinity, and spawned two living Timberland Elites. Verify Infinity encounter activation, combat after arrival, and raid extraction before promoting Latest. Raised Carousel c758b1c6 remains separate pending ground portals.
 Prior sharing: 201e400a and 86334f07 passed two-library package/import/Forerunner launch on Windows and copied Chupathingy link validation. Two-player join and remote publishing remain open.
 Prior Gauntlet: Relay Foundry is a regression map. Forerunner reported both LAN players crossed the unchanged 7bd16e1c door on Win64 1a20f20d. Spark independently found zero encounters, zero vehicles and only door logic in both retained builds.
 Prior Adaptive Export: Demo b38f3550 → CE609 9bc106b0 played with original banks. Retail PC, Xbox and CE-to-MCC fidelity remain open.
