@@ -248,6 +248,9 @@ export default function StartupSetup({
           >
             {busy?'Saving Halo choice…':'Continue to tools'}
           </button>
+          <button onClick={onImport} disabled={importing || busy}>
+            <FolderOpen size={14} /> Open a map…
+          </button>
         </section>
       ) : (
         <>

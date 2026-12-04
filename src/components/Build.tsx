@@ -255,8 +255,9 @@ export default function Build({
             <details className="surface build-existing-cache">
               <summary>Check an unchanged {project.source?.cacheVersion===609?'CE':'MCC'} cache <Pill>Cache {project.source?.cacheVersion}</Pill></summary>
               <p className="subtle">
-                An unchanged source can be checked and exported directly. This verifies its structure,
-                protection flags and CRC; it does not compile edits, convert formats or certify in-game playability.
+                {project.source?.cacheVersion === 609
+                  ? 'Spark checks the original CE cache and creates an exact export copy.'
+                  : 'Invader checks the original MCC cache before Spark creates an exact export copy.'}
               </p>
               <button
                 disabled={dirty || !!activeJob || project.tagEdits.length > 0}

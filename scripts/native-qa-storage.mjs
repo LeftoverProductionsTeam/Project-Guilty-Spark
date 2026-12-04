@@ -1782,8 +1782,8 @@ export async function exportDevelopmentBuild(release, destination) {
     for (const item of await fs.readdir(directory, { withFileTypes: true })) {
       const source = path.join(directory, item.name);
       if (item.isSymbolicLink()) throw Error('Linked build package refused');
-      if (item.isDirectory()) await packages(source);
-      else if (item.isFile() && /\.(exe|msi|deb|AppImage)$/i.test(item.name))
+      if (item.isDirectory() && !item.name.endsWith('.app')) await packages(source);
+      else if (item.isFile() && /\.(exe|msi|deb|AppImage|dmg)$/i.test(item.name))
         files.push({ source, relative: path.relative(release, source) });
     }
   }

@@ -981,7 +981,7 @@ fn registration_roots(registration: &RuntimeRegistration) -> Result<(PathBuf, Pa
     )?;
     Ok((root, executable, data_root))
 }
-fn executable_format(path: &Path) -> Result<&'static str> {
+pub fn executable_format(path: &Path) -> Result<&'static str> {
     let meta = fs::metadata(path)?;
     if !(4..=MAX_EXECUTABLE_BYTES).contains(&meta.len()) {
         return invalid("Executable size is outside inspection limits");

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "targets": [
+      "app",
+      "dmg"
+    ]
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Project Guilty Spark — Halo Modern Evolved",
+        "width": 1500,
+        "height": 950,
+        "minWidth": 800,
+        "minHeight": 600,
+        "dragDropEnabled": true,
+        "theme": "Dark"
+      }
+    ]
+  }
+}

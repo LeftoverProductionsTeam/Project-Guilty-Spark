@@ -1019,6 +1019,89 @@ pub fn read_unicode_string_source_tag(path: &Path) -> Result<Vec<String>> {
     Ok(strings)
 }
 
+/// Verify standard CE cache bytes with the same bounded tag and BSP readers
+/// used by the editor. This check does not include external resource banks.
+pub(crate) fn verify_ce_cache(path: &Path, inspection: &MapInspection) -> Result<()> {
+    let (header, bytes, sha256) = read_cache_snapshot_shared(path)?;
+    if sha256 != inspection.sha256 {
+        return invalid("CE cache changed after inspection");
+    }
+    verify_ce_cache_snapshot(&header, &bytes, inspection)
+}
+
+fn verify_ce_cache_snapshot(header: &MapHeader, bytes: &[u8], inspection: &MapInspection) -> Result<()> {
+    if header.version != 609 || header.compressed || header.extended
+        || header.legacy_tag_size_repair || header.declared_size as usize != bytes.len()
+    {
+        return invalid("Native validation requires a complete standard CE609 cache");
+    }
+    let reader = Reader(bytes);
+    let space = cache_tag_space(&reader, header)?;
+    let table = space.pointer(reader.u32(space.begin)?, inspection.tags.len() * 32)?;
+    let mut identities = std::collections::HashSet::new();
+    for tag in &inspection.tags {
+        let name = tag.path.replace('\\', "/").to_ascii_lowercase();
+        if !identities.insert((&tag.class, name)) || crate::tag_exchange::extension(&tag.class).is_err() {
+            return invalid(format!("Unsupported or ambiguous CE tag identity: {} ({})", tag.path, tag.class));
+        }
+        if reader.u32(table + tag.index * 32 + 20)? == u32::MAX {
+            return invalid(format!("CE cache contains an unresolved tag stub: {}", tag.path));
+        }
+    }
+    let scenario = inspection.tags.iter()
+        .find(|tag| tag.class == "scnr" && tag.path == inspection.scenario_path)
+        .and_then(|tag| tag.data_offset)
+        .ok_or_else(|| crate::SparkError::Invalid("Compiled CE scenario is missing".into()))? as usize;
+    if scenario.checked_add(0x5b0).is_none_or(|end| end > space.end) {
+        return invalid("Compiled CE scenario runs outside its tag region");
+    }
+    let (references, count) = space.block(&reader, scenario + 0x5a4, 32, 16)?;
+    if count == 0 {
+        return invalid("Compiled CE scenario has no structure BSP");
+    }
+    // The CE checksum covers scenario-order BSP spans, the model span, then the
+    // tag region. Use the existing CRC primitive without hashing padding gaps.
+    let mut crc = flate2::Crc::new();
+    for slot in 0..count {
+        let row = references + slot * 32;
+        let offset = reader.u32(row)? as usize;
+        let size = reader.u32(row + 4)? as usize;
+        if offset < 2048 || size < 24 || offset.checked_add(size).is_none_or(|end| end > space.begin) {
+            return invalid("CE structure BSP span falls outside the compiled data region");
+        }
+        crc.update(reader.bytes(offset, size)?);
+    }
+    let model_offset = reader.u32(space.begin + 20)? as usize;
+    let model_size = reader.u32(space.begin + 32)? as usize;
+    if model_size > 0 {
+        if model_offset < 2048 || model_offset.checked_add(model_size).is_none_or(|end| end > space.begin) {
+            return invalid("CE model span falls outside the compiled data region");
+        }
+        crc.update(reader.bytes(model_offset, model_size)?);
+    }
+    crc.update(reader.bytes(space.begin, space.end - space.begin)?);
+    if !crc.sum() != header.crc32 {
+        return invalid("CE cache checksum mismatch");
+    }
+    Ok(())
+}
+
+#[test]
+fn native_ce_validation_checks_a_real_cache_without_invader() {
+    let Some(path) = std::env::var_os("SPARK_QA_NATIVE_CE_CACHE").map(std::path::PathBuf::from) else {
+        return;
+    };
+    let (header, bytes, sha256) = read_cache_snapshot_shared(&path).unwrap();
+    let original = inspect_snapshot(&path, None, header.clone(), &bytes, sha256, false).unwrap();
+    verify_ce_cache(&path, &original).unwrap();
+
+    let mut damaged = bytes.to_vec();
+    let position = header.tag_offset as usize + header.tag_size as usize - 1;
+    damaged[position] ^= 0x80;
+    let error = verify_ce_cache_snapshot(&header, &damaged, &original).unwrap_err();
+    assert!(error.to_string().contains("checksum mismatch"), "{error}");
+}
+
 pub fn inspect_map(path: &Path, resource_directory: Option<&Path>) -> Result<MapInspection> {
     let (header, bytes, sha256) = read_cache_snapshot_shared(path)?;
     inspect_snapshot(path,resource_directory,header,&bytes,sha256,true)

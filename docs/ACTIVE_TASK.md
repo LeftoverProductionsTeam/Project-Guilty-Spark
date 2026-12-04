@@ -1,11 +1,11 @@
 # Active engineering checkpoint
 
-Task: Community and multiplayer integration.
-Status: implementation incomplete
-Starting revision: 2d300f8a, canonical master.
+Task: Native independence and cross-platform setup.
+Status: automated acceptance incomplete
+Starting revision: 86334f07, canonical master.
 Latest verified revision: Spark 2c1d9de3 / f5715d42.
-Next action: Finish invitation-driven two-player acceptance and publisher-specific installation with the exact native packages.
-Verified slice: Windows ae7dfc43 packaged Relay Foundry 7bd16e1c via Share, imported ZIP 107798ca into a separate guest library, and installed it through Play for Forerunner eb0f19f8. The guest also opened Forerunner from Play. Reuse and original bytes verified. The LAN attempt met existing use of ports 5150/5151. No invitation join or remote publishing accepted.
+Next action: Verify tool-free CE validation from first launch with a stock cache and run the existing platform build gates where hosts are available.
+Prior sharing: 201e400a and 86334f07 passed two-library package/import/Forerunner launch on Windows and copied Chupathingy link validation. Two-player join and remote publishing remain open.
 Prior Gauntlet: Relay Foundry passed desktop Save/reopen and native compile. Forerunner opened the door but collision blocks passage. AI, objectives, LiveLink, co-op and portable native imports remain open.
 Prior Adaptive Export: Demo b38f3550 → CE609 9bc106b0 played with original banks. Retail PC, Xbox and CE-to-MCC fidelity remain open.
 Prior Zombie and MegaWorld: Carrier combat, MCC packaging, Infinity clearance and passenger routes remain open.

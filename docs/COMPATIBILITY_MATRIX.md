@@ -2,6 +2,18 @@
 
 8 November private dedicated milestone: [Windows Chupathingy v0.9.0c](CHUPATHINGY_DEDICATED_20261108.md) now installs through the existing downloader, stages verified CE banks/native content and runs an isolated private server. R184 proves two separate game clients spawning, guarded native map restart, changed-cache rejection, original-input preservation, eight scaled native window sizes and full Spark restart persistence. Ordinary multiplayer is separate from AI Apocalypse/persistent Extraction or human gameplay acceptance.
 
+## Desktop and native tool requirements
+
+| Status | Workflow | Requirement |
+| --- | --- | --- |
+| Spark native | Open and inspect supported caches, project save and recovery, supported tag/asset previews, unchanged CE609 validation and export | Own the source map and any edition-matched resource banks needed for appearance/audio. CE validation checks embedded cache bytes. |
+| Redistributable | Embedded frontend, native core and bundled SQLite | Supplied inside Spark. Windows requires Microsoft WebView2. Linux requires the configured WebKitGTK/display dependencies. macOS uses the system WebKit. |
+| Optional specialist integration | Native Invader source extraction and builds, H1A Tool workflows, public tool downloads, external Blender/Baboon/Invader Qt editing, and game launch | Connect a compatible tool or game for the routes that use it. The editing kit, game and community executables are separate installations. |
+| Still tool-dependent | MCC13 unchanged cache validation, edited CE/MCC direct cache copies, portable semantic rebuilding, and native compile, light-bake and full collision workflows | The reviewed Invader and matching compiler checks stay in place. Standalone rebuild parity is open. |
+| Still unverified | Windows clean-machine/upgrade/repair, Linux package startup and desktop authoring, macOS Apple Silicon DMG, and complete original Mac Halo recovery/edit/export | An isolated Windows profile does not qualify as a clean machine. PC/Mac/HaloMD cache inspection does not identify original platform provenance or prove native Mac conversion and gameplay. |
+
+Tool behavior was checked against the local Invader source at `696830ff80af227e84e7237c2ef26eb2301ed110`. Spark uses its existing Rust cache reader and CRC library for CE609. Invader remains an external GPL-3.0-only tool.
+
 ## Current MegaWorld and regional playtest scope
 
 | Workflow | Verified status | Remaining gate |

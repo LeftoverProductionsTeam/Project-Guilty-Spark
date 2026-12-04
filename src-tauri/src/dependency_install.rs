@@ -211,30 +211,54 @@ fn kit_probe(settings: &Settings, installation: &Installation) -> deps::Dependen
 }
 fn invader_probe(settings: &Settings) -> deps::DependencyProbe {
     let Some(root) = settings.invader_directory.as_ref() else {
-        return probe(deps::DependencyState::SetupRequired,"Choose a separately installed Invader folder. The official release page is offered; Spark does not download or execute an unverified release.",None);
+        return probe(deps::DependencyState::SetupRequired,
+            "Connect Invader when you need extraction or source builds. You can open maps and validate standard CE caches without it.", None);
     };
-    let mut missing = vec![];
+    let mut missing = Vec::new();
     let mut info = None;
-    for name in [
-        "invader-info.exe",
-        "invader-edit.exe",
-        "invader-extract.exe",
-    ] {
-        match pe_identity(&root.join(name)) {
-            Ok(value) => {
-                if name == "invader-info.exe" {
-                    info = Some(value)
-                }
-            }
+    let suffix = if cfg!(windows) { ".exe" } else { "" };
+    for tool in ["invader-info", "invader-edit", "invader-extract", "invader-build"] {
+        let name = format!("{tool}{suffix}");
+        let path = root.join(&name);
+        match invader_tool_identity(&path) {
+            Ok(identity) => if tool == "invader-info" { info = Some(identity); },
             Err(_) => missing.push(name),
         }
     }
     if !missing.is_empty() {
-        return probe(deps::DependencyState::SetupRequired,format!("Required Invader files are missing/invalid: {}. Choose an installed matching toolset; do not substitute renamed files.",missing.join(", ")),Some(root));
+        return probe(deps::DependencyState::SetupRequired,
+            format!("Missing or incompatible Invader tools: {}. Select the matching native folder.", missing.join(", ")), Some(root));
     }
-    let (path, hash, arch) = info.unwrap();
-    deps::DependencyProbe{state:deps::DependencyState::Unverified,detail:"Required files have valid PE headers and a recorded identity; version/source approval and operation-specific preflight remain. Nothing was executed.".into(),path:Some(path.to_string_lossy().into_owned()),sha256:Some(hash),architecture:Some(arch)}
+    let (path, hash, architecture) = info.expect("Invader info identity was checked");
+    deps::DependencyProbe {
+        state: deps::DependencyState::Unverified,
+        detail: "Native executable formats checked. Version approval and operation-specific checks still apply.".into(),
+        path: Some(path.to_string_lossy().into_owned()),
+        sha256: Some(hash),
+        architecture,
+    }
 }
+
+#[cfg(windows)]
+fn invader_tool_identity(path: &Path) -> Reply<(PathBuf, String, Option<String>)> {
+    let (path, hash, architecture) = pe_identity(path)?;
+    Ok((path, hash, Some(architecture)))
+}
+
+#[cfg(unix)]
+fn invader_tool_identity(path: &Path) -> Reply<(PathBuf, String, Option<String>)> {
+    use std::os::unix::fs::PermissionsExt;
+    core::reject_links(path).map_err(error)?;
+    let metadata = fs::metadata(path).map_err(error)?;
+    if !metadata.is_file() || metadata.permissions().mode() & 0o111 == 0
+        || runtime::executable_format(path).map_err(error)? != runtime::platform()
+    {
+        return Err("Invader requires a native executable for this platform".into());
+    }
+    let file = fs::canonicalize(path).map_err(error)?;
+    Ok((file.clone(), maps::hash_file(&file).map_err(error)?, None))
+}
+
 fn tags_probe(settings: &Settings) -> deps::DependencyProbe {
     let root = settings
         .hek_tags_directory

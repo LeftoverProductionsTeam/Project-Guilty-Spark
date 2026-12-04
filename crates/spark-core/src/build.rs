@@ -912,7 +912,15 @@ pub fn validate_existing_cache(
     if maps::hash_file(&source.preserved_path)? != source.sha256 {
         return invalid("Preserved source checksum changed");
     }
-    let info=tool_path(tools,"invader-info").ok_or_else(||SparkError::Invalid("Configure invader-info in Settings to verify the source cache CRC and protection status".into()))?;
+    let ce = inspection.header.version == 609;
+    let info = if ce {
+        maps::verify_ce_cache(&source.preserved_path, inspection)?;
+        None
+    } else {
+        Some(tool_path(tools, "invader-info").ok_or_else(|| {
+            SparkError::Invalid("Configure invader-info to validate an existing MCC cache".into())
+        })?)
+    };
     let dir = jobs_root.join(job_id);
     crate::reject_links(&dir)?;
     let lease=crate::storage::Store::for_output(&dir)?.reserve(&dir,Some(&source.preserved_path),crate::storage::estimate_copy(1,fs::metadata(&source.preserved_path)?.len()).saturating_add(65536),crate::storage::Category::Staging,"Unchanged native cache validation; original source is read-only")?;
@@ -927,25 +935,30 @@ pub fn validate_existing_cache(
         cancel: &cancel,
         event: &on_event,
     };
-    for (check, expected) in [
-        ("is_protected", "0"),
-        ("crc32_mismatched", "0"),
-        ("stub_count", "0"),
-    ] {
-        let result = runner.run(
-            &info,
-            &[
-                "-T".into(),
-                check.into(),
-                source.preserved_path.to_string_lossy().into_owned(),
-            ],
-            &dir,
-            "verify",
-            60,
-        )?;
-        if result.trim() != expected && result.trim() != "false" {
-            return invalid(format!("Existing cache failed {check}: {result}"));
+    if let Some(info) = info {
+        for (check, expected) in [
+            ("is_protected", "0"),
+            ("crc32_mismatched", "0"),
+            ("stub_count", "0"),
+        ] {
+            let result = runner.run(
+                &info,
+                &[
+                    "-T".into(),
+                    check.into(),
+                    source.preserved_path.to_string_lossy().into_owned(),
+                ],
+                &dir,
+                "verify",
+                60,
+            )?;
+            if result.trim() != expected && result.trim() != "false" {
+                return invalid(format!("Existing cache failed {check}: {result}"));
+            }
         }
+    }
+    if cancel.load(Ordering::Acquire) {
+        return invalid("Cache validation cancelled");
     }
     let filename = safe_relative(&crate::mcc::package_map_name(&inspection.scenario_path)?)?;
     if filename.components().count() != 1 {
@@ -961,8 +974,7 @@ pub fn validate_existing_cache(
     if readback.header.scenario_type!=inspection.header.scenario_type || serde_json::to_value(&readback.tags)?!=serde_json::to_value(&inspection.tags)? {
         return invalid("Validated cache readback differs from the preserved native source");
     }
-    let ce=inspection.header.version==609;
-    let record=BuildRecord{id:job_id.into(),timestamp:chrono::Utc::now().to_rfc3339(),status:"validated".into(),target:if ce{"ce-existing"}else{"mcc-existing"}.into(),output:Some(output),sha256:Some(source.sha256.clone()),message:format!("Existing {} cache copied unchanged; independent tag/index, protection, stub and CRC checks passed. No conversion or compilation was performed. Target-game load remains pending.",if ce{"CE609"}else{"MCC13"}),project_fingerprint:project.fingerprint()?};
+    let record=BuildRecord{id:job_id.into(),timestamp:chrono::Utc::now().to_rfc3339(),status:"validated".into(),target:if ce{"ce-existing"}else{"mcc-existing"}.into(),output:Some(output),sha256:Some(source.sha256.clone()),message:format!("Existing {} cache copied unchanged. {} verified the tag index, stub entries and checksum. No conversion or compilation was performed.",if ce{"CE609"}else{"MCC13"},if ce{"Spark"}else{"Invader"}),project_fingerprint:project.fingerprint()?};
     project::atomic_write(
         &dir.join("receipt.json"),
         &serde_json::to_vec_pretty(&record)?,

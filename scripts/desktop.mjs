@@ -13,7 +13,7 @@ import {
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const local = path.join(root, '.toolchain');
 const bin = path.join(local, 'cargo/bin');
-const env = existsSync(bin)
+const env = existsSync(path.join(bin, process.platform === 'win32' ? 'cargo.exe' : 'cargo'))
   ? {
       ...process.env,
       CARGO_HOME: path.join(local, 'cargo'),

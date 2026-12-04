@@ -12,15 +12,17 @@ import {chromium,expect} from '@playwright/test';
 import {beginQaStorage,assertQaOutputPath,waitForQaExit,stopQaProcess} from './native-qa-storage.mjs';
 import {chooseTool,openStudioMenu,revealPagedControl} from '../tests/ui/helpers/navigation.ts';
 const [executable,output,runtimes]=process.argv.slice(2);
+const firstRunCe=process.env.SPARK_QA_FIRST_RUN_CE==='1';
+const stockCe='Halo Custom Edition/maps/bloodgulch.map';
 const dedicatedLifecycleOnly=process.env.SPARK_QA_DEDICATED_EMPTY_STATE==='1';
 const sharedMapFixture=process.env.SPARK_QA_SHARED_MAP;
 const forerunnerRoot=process.env.SPARK_QA_SHARED_MAP_FORERUNNER;
 if(!executable||!output||!runtimes)throw Error('Choose the exact QA application, fresh output and owned Runtimes folder');
 const root=await assertQaOutputPath(path.resolve(output));
 const hash=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
-const report={schemaVersion:1,scope:'Actual desktop shared content; opt-in headless native engine startup is distinct from gameplay or joining',cases:[],errors:[],complete:false,gameplayAccepted:false,originalsUnchanged:false};
+const report={schemaVersion:1,scope:firstRunCe?'Windows desktop first-run and unchanged native CE cache acceptance':'Actual desktop shared content; opt-in headless native engine startup is distinct from gameplay or joining',cases:[],errors:[],complete:false,gameplayAccepted:false,originalsUnchanged:false};
 const source=path.resolve(runtimes),shared=path.join(root,'shared-content');
-const originals=sharedMapFixture?['OpenCE/maps/ui.map'] : ['OpenCE/halo.exe','OpenCEFaber/halo.exe','Chupathingy/halo.exe','Chupathingy/chupathingy.exe','Halo Custom Edition/haloce.exe','Halo Custom Edition/maps/ui.map','Halo Custom Edition/maps/bitmaps.map','Halo Custom Edition/maps/sounds.map','Halo Custom Edition/maps/loc.map','OpenCE/maps/ui.map','OpenH1-Windows/halo.exe','OpenH1-Windows/openh1.assets','OpenH1-Linux-VR/bin/openh1'];
+const originals=firstRunCe?[stockCe]:sharedMapFixture?['OpenCE/maps/ui.map'] : ['OpenCE/halo.exe','OpenCEFaber/halo.exe','Chupathingy/halo.exe','Chupathingy/chupathingy.exe','Halo Custom Edition/haloce.exe','Halo Custom Edition/maps/ui.map','Halo Custom Edition/maps/bitmaps.map','Halo Custom Edition/maps/sounds.map','Halo Custom Edition/maps/loc.map','OpenCE/maps/ui.map','OpenH1-Windows/halo.exe','OpenH1-Windows/openh1.assets','OpenH1-Linux-VR/bin/openh1'];
 const before=Object.fromEntries(await Promise.all(originals.map(async p=>[p,await hash(path.join(source,p))])));
 report.verifiedInputs=before;
 report.appSha256=await hash(path.resolve(executable));
@@ -34,11 +36,17 @@ const call=(command,args={})=>page.evaluate(({command,args})=>window.__TAURI_INT
 try{
 for(const name of ['application','library','webview','shared-content'])await finish.createScratch(name);
 await fs.copyFile(path.resolve(executable),app,fs.constants.COPYFILE_EXCL);expect(await hash(app)).toBe(report.appSha256);
-await fs.mkdir(path.join(shared,'maps'));
-await fs.copyFile(path.join(source,'OpenCE/maps/ui.map'),path.join(shared,'maps/ui.map'),fs.constants.COPYFILE_EXCL);
+if(!firstRunCe){
+ await fs.mkdir(path.join(shared,'maps'));
+ await fs.copyFile(path.join(source,'OpenCE/maps/ui.map'),path.join(shared,'maps/ui.map'),fs.constants.COPYFILE_EXCL);
+}
  await startSpark();
- const bootstrap=await call('bootstrap');await call('save_settings',{settings:{...bootstrap.settings,onboardingCompleted:true}});await page.reload();
- if(sharedMapFixture){
+ if(!firstRunCe){
+  const bootstrap=await call('bootstrap');await call('save_settings',{settings:{...bootstrap.settings,onboardingCompleted:true}});await page.reload();
+ }
+ if(firstRunCe){
+  await firstRunWithoutTools();
+ }else if(sharedMapFixture){
   if(!forerunnerRoot)throw Error('Select the installed Forerunner folder for shared-map acceptance');
   await sharedMapRoundTrip();
  }else if(dedicatedLifecycleOnly){
@@ -120,6 +128,38 @@ finally{
  await waitForOwnedEngines();
  await fs.writeFile(path.join(root,'acceptance.json'),JSON.stringify(report,null,2));const cleanup=await finish(report.complete?'passed':'failed');report.storage={status:cleanup.status,disposedBytes:cleanup.disposedBytes,postCleanup:cleanup.postCleanup,evidenceOverBudget:cleanup.evidenceOverBudget};
  await fs.writeFile(path.join(root,'acceptance.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report));
+}
+
+async function firstRunWithoutTools(){
+ const original=path.join(source,stockCe), expected=before[stockCe];
+ const originalSettings=(await call('bootstrap')).settings;
+ expect(originalSettings.onboardingCompleted).toBe(false);
+ expect(originalSettings.invaderDirectory??null).toBeNull();
+ expect(originalSettings.hekDirectory??null).toBeNull();
+ const setup=page.getByRole('region',{name:'First launch Halo setup'});
+ await expect(setup.getByRole('button',{name:'Open a map…',exact:true})).toBeVisible();
+ await setup.getByRole('button',{name:/^Halo Custom Edition/}).click();
+ await setup.getByRole('button',{name:'Continue to tools',exact:true}).click();
+ await setup.getByRole('button',{name:'Configure tools later',exact:true}).click();
+ await expect.poll(async()=>(await call('bootstrap')).settings.onboardingCompleted).toBe(true);
+ const [opened]=await call('import_paths',{paths:[original]});
+ expect(opened.inspection.sha256).toBe(expected);
+ await page.reload();
+ await chooseTool(page,'Map library');
+ await page.locator('.map-card[data-project-id="'+opened.project.id+'"]').click();
+ await chooseTool(page,'Build & playtest');
+ const existing=page.locator('.build-existing-cache');
+ await existing.locator('summary').click();
+ await existing.getByRole('button',{name:'Validate existing CE cache',exact:true}).click();
+ const readProject=async()=>(await call('open_project',{id:opened.project.id})).project;
+ await expect.poll(async()=>(await readProject()).builds.at(-1)?.status,{timeout:45000}).toBe('validated');
+ const build=(await readProject()).builds.at(-1);
+ expect(build.target).toBe('ce-existing');
+ expect(build.sha256).toBe(expected);
+ expect(await hash(build.output)).toBe(expected);
+ expect(await hash(original)).toBe(expected);
+ expect((await call('bootstrap')).settings.invaderDirectory??null).toBeNull();
+ report.cases.push({name:'First-run CE setup without specialist tools, stock cache import and native validated export copy',passed:true,sourceSha256:expected});
 }
 
 async function sharedMapRoundTrip(){
