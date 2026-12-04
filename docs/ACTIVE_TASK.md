@@ -1,10 +1,10 @@
 # Active engineering checkpoint
 
-Task: Spark Flow compact tools and workspace access.
-Status: accepted
-Starting revision: 16d13e1a, canonical master.
+Task: Prompt 09 BSP Workshop portal openings.
+Status: implementation incomplete
+Starting revision: 78044b70, canonical master.
 Latest verified revision: Spark 2c1d9de3 / f5715d42.
-Next action: Continue remaining Prompt 04 physical monitor and Prompt 05 external round trips. Windows dc576b4e verified Halo launcher, Live Lab switcher, control search, and three drawers at 800×600 and 1500×950. Prior cavern MCC13 890a1d92 gameplay remains open.
+Next action: Verify ordinary Forerunner traversal on a Workshop doorway/tunnel/cavern export and continue bounded donor BSP trimming. Portal clipping regressions passed and Windows Save/reopen/native Build produced MCC13 95dff678 (Invader CRC, 12 seam rays, 99 floor samples). Full-world vehicle acceptance remains open.
 Prior sharing: 201e400a and 86334f07 passed two-library package/import/Forerunner launch on Windows and copied Chupathingy link validation. Two-player join and remote publishing remain open.
 Prior Gauntlet: Relay Foundry passed desktop Save/reopen and native compile. Forerunner opened the door but collision blocks passage. AI, objectives, LiveLink, co-op and portable native imports remain open.
 Prior Adaptive Export: Demo b38f3550 → CE609 9bc106b0 played with original banks. Retail PC, Xbox and CE-to-MCC fidelity remain open.

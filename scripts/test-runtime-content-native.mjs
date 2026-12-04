@@ -158,7 +158,7 @@ async function verifyWorkshopPassage(){
  await workshop.locator('.bsp-shape-toolbar summary').click();
  await workshop.getByRole('button',{name:'Place BSP arched tunnel',exact:true}).click();
  const createdPassage=workshop.locator('.bsp-source-list').getByRole('button').filter({hasText:'Arched tunnel'});
- await expect(createdPassage).toBeVisible();
+ await expect(createdPassage).toBeVisible({timeout:25000});
  await createdPassage.click();
  const position=workshop.getByRole('group',{name:'Position',exact:true});
  const y=position.getByRole('spinbutton',{name:'Y',exact:true});
@@ -184,7 +184,21 @@ async function verifyWorkshopPassage(){
  }
  await page.keyboard.press('Control+s');
  await expect.poll(async()=>(await saved()).workshop.brushes.at(-1)?.position,{timeout:25000}).toEqual([36,0,0]);
+ const portalTools=workshop.locator('.bsp-source-fields details').filter({
+  has: page.locator('summary',{hasText:'Doorway portal'}),
+ });
+ await portalTools.locator('summary').click();
+ await portalTools.getByRole('button',{name:'Add exact doorway portal',exact:true}).click();
+ try{
+  await expect(workshop.locator('footer')).toContainText('1 authored portals',{timeout:25000});
+ }catch(error){
+  throw Error('The doorway portal did not apply. '+(await workshop.getByRole('alert').allTextContents()).join(' '),{cause:error});
+ }
+ await portalTools.locator('summary').click();
+ await page.keyboard.press('Control+s');
+ await expect.poll(async()=>(await saved()).workshop.portals.length).toBe(1);
  const document=await saved();
+ expect(document.workshop.portals).toHaveLength(1);
  expect(document.workshop.brushes.slice(0,-2)).toEqual(original);
  expect(document.workshop.brushes.slice(-2).map(brush=>brush.role)).toEqual(['space','space']);
  const validation=await call('quickforge_validate',{document});
@@ -199,7 +213,7 @@ async function verifyWorkshopPassage(){
  if(exported.status!=='exported')throw Error('Workshop export: '+JSON.stringify(exported.blockers));
  expect((await fs.stat(exported.sources.jmsPath)).isFile()).toBe(true);
  report.archivedSourceSha256=await hash(exported.sources.jmsPath);
- report.cases.push({name:'Joined an arched passage and flat-floor cavern to existing rooms, then saved, reopened and exported with original brushes intact',passed:true});
+ report.cases.push({name:'Added a doorway portal, arched passage and flat-floor cavern, then saved, reopened and exported with original brushes intact',passed:true});
  if(process.env.SPARK_QA_BSP_TAGS){
   const {settings}=await call('bootstrap');
   await call('save_settings',{settings:{...settings,hekDirectory:process.env.SPARK_QA_BSP_KIT,
@@ -239,7 +253,7 @@ async function verifyWorkshopPassage(){
    for(const [a,b,c] of triangles)if(ray.intersectTriangle(a,b,c,false,hit))nearest=Math.min(nearest,origin.distanceTo(hit));
    return nearest;
   };
-  const routes=[[[0,4],[0,10.25]],[[34,0],[37.9,0]]];
+  const routes=[[[7,0],[9,0]],[[0,4],[0,10.25]],[[34,0],[37.9,0]]];
   for(const [start,end] of routes){
    for(const height of [.25,1.25])for(const [from,to] of [[start,end],[end,start]]){
     const origin=new Vector3(...from,height),delta=new Vector3(...to,height).sub(origin);
@@ -250,7 +264,7 @@ async function verifyWorkshopPassage(){
     expect(closest(new Vector3(x,y,.25),new Vector3(0,0,-1))).toBeCloseTo(.25,3);
    }
   }
-  report.compiledCollision={seamRays:8,floorSamples:66};
+  report.compiledCollision={seamRays:routes.length*4,floorSamples:routes.length*33};
   const info=path.join(process.env.SPARK_QA_BSP_INVADER,'invader-info.exe');
   const check=await promisify(execFile)(info,['-T','crc32_mismatched',build.build.output],{windowsHide:true,timeout:15000});
   expect(check.stdout.trim()).toBe('0');

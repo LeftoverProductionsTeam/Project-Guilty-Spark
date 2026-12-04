@@ -137,7 +137,24 @@ fn authored_portal_seals_actual_corridor_and_invalid_plane_never_exports() {
     ));
     let error = q::export_jms(&clipped).unwrap_err();
     assert!(error.to_string().contains("unsealed edge"), "{error}");
-    assert!(q::export_jms(&d).is_ok());
+    let original_jms = q::export_jms(&d).unwrap();
+    for (start, end) in [(7.8, 8.2), (8., 8.2)] {
+        let mut blocked = d.clone();
+        blocked.workshop.as_mut().unwrap().brushes.push(w::box_brush(
+            "interior-obstruction", "solid", [start, -0.3, 0.9], [end, 0.3, 1.6], "surface",
+        ));
+        let preview_error = q::preview_mesh(&blocked).unwrap_err();
+        let export_error = q::export_jms(&blocked).unwrap_err();
+        for error in [preview_error, export_error] {
+            assert!(error.to_string().contains("inside its opening"), "{error}");
+        }
+    }
+    let mut nearby = d.clone();
+    nearby.workshop.as_mut().unwrap().brushes.push(w::box_brush(
+        "nearby-structure", "solid", [8.1, -0.3, 0.9], [8.3, 0.3, 1.6], "surface",
+    ));
+    assert!(q::preview_mesh(&nearby).is_ok());
+    assert_eq!(q::export_jms(&d).unwrap(), original_jms);
     d.workshop.as_mut().unwrap().portals[0].points[0][1] = -1.9;
     assert!(q::export_jms(&d).is_err());
 }

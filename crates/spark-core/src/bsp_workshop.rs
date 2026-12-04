@@ -387,6 +387,66 @@ fn portal_edge_sealed(start: V, end: V, structure: &[[V; 3]]) -> bool {
     }
     false
 }
+fn portal_interior_blocked(points: &[V], normal: V, structure: &[[V; 3]]) -> bool {
+    // Leave the sealed rim out of the test and allow for f32 mesh precision.
+    const RIM: f64 = 0.002;
+    const PLANE: f64 = 0.0001;
+    let sides: [(V, V); 4] = std::array::from_fn(|i| {
+        let base = points[i];
+        let inward = cross(normal, sub(points[(i + 1) % 4], base));
+        let length = dot(inward, inward).sqrt();
+        (base, inward.map(|value| value / length))
+    });
+    let planes = [
+        (points[0], normal, -PLANE),
+        (points[0], normal.map(|value| -value), -PLANE),
+        (sides[0].0, sides[0].1, RIM),
+        (sides[1].0, sides[1].1, RIM),
+        (sides[2].0, sides[2].1, RIM),
+        (sides[3].0, sides[3].1, RIM),
+    ];
+    let mut polygon = Vec::with_capacity(9);
+    let mut clipped = Vec::with_capacity(9);
+    for triangle in structure {
+        let depths = triangle.map(|point| dot(sub(point, points[0]), normal));
+        if depths.iter().all(|&depth| depth > PLANE)
+            || depths.iter().all(|&depth| depth < -PLANE)
+        {
+            continue;
+        }
+        polygon.clear();
+        polygon.extend_from_slice(triangle);
+        // A wall can cover the opening with all its triangle vertices outside it.
+        for (base, direction, inset) in planes {
+            let Some(&last) = polygon.last() else {
+                break;
+            };
+            let distance = |point| dot(sub(point, base), direction) - inset;
+            let mut previous = last;
+            let mut previous_distance = distance(last);
+            clipped.clear();
+            for &point in &polygon {
+                let current_distance = distance(point);
+                if (previous_distance >= 0.) != (current_distance >= 0.) {
+                    let t = previous_distance / (previous_distance - current_distance);
+                    clipped.push(std::array::from_fn(|i| {
+                        previous[i] + (point[i] - previous[i]) * t
+                    }));
+                }
+                if current_distance >= 0. {
+                    clipped.push(point);
+                }
+                previous = point;
+                previous_distance = current_distance;
+            }
+            std::mem::swap(&mut polygon, &mut clipped);
+        }
+        if !polygon.is_empty() {
+            return true;
+        }
+    }
+    false
+}
 /// Only deterministic derived geometry is cached. Source validation, scenario
 /// checks, project fingerprints, native input hashes and compiler checks always run.
 /// Two recently used meshes share a bounded 16 MiB cache across preview/validation.
@@ -514,8 +574,14 @@ fn mesh_uncached(doc: &QuickForgeDocument) -> Result<ForgeMesh> {
                 return invalid(format!("Portal {} has an unsealed edge; fit its full boundary to the evaluated opening", p.id));
             }
         }
-        let start = mesh.indices.len();
         let n = normal(p.points[0], p.points[1], p.points[2]);
+        if portal_interior_blocked(&p.points, n, &structure) {
+            return invalid(format!(
+                "Portal {} intersects solid structure inside its opening; clear the passage or move the portal",
+                p.id
+            ));
+        }
+        let start = mesh.indices.len();
         for t in [[0, 1, 2], [0, 2, 3]] {
             for i in t {
                 mesh.indices.push(mesh.positions.len() as u32 / 3);
