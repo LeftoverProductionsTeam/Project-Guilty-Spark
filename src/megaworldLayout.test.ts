@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import stockAtlas from '../docs/fixtures/c43-original-bsp-atlas.json';
-import {alignAtlasDonor,arrangeAtlasLayers,atlasLayer,applyCompactStockLayout,applyAtlasSurfaceAccess,atlasAdjacentRegions,atlasCoveringRegions,originalMultiplayerMaps,originalRegions,addLayoutRegions,regionFootprint,overlappingRegions,spreadLayout,selectedExtractionPoints,previewExtractionRoll,stockExtractionDraft} from './megaworldLayout';
+import {addStockCampaignLayout,alignAtlasDonor,arrangeAtlasLayers,atlasLayer,applyCompactStockLayout,applyAtlasSurfaceAccess,atlasAdjacentRegions,atlasCoveringRegions,originalMultiplayerMaps,originalRegions,addLayoutRegions,regionFootprint,overlappingRegions,spreadLayout,selectedExtractionPoints,previewExtractionRoll,stockExtractionDraft} from './megaworldLayout';
 import type {AtlasRegion,ExtractionPoint,ExtractionPoints} from './megaworldLayout';
 const region=(name:string,index=0):AtlasRegion=>({id:index.toString(16).padStart(64,'0')+':0',cacheSha256:index.toString(16).padStart(64,'0'),cacheVersion:609,bspIndex:0,mapName:name,bspName:name,scenarioType:1,minimum:[-10,-5,-2],maximum:[10,5,4],translation:[0,0,0],yawDegrees:0,coordinates:'Halo Z up',collisionTriangles:2,renderTriangles:2,boundaryEdges:0,nonmanifoldEdges:0,degenerateTriangles:0,shaders:[],runtimes:['CE']});
 describe('source-bound Megaworld layout',()=>{
@@ -23,7 +23,7 @@ describe('source-bound Megaworld layout',()=>{
   const plan=addLayoutRegions(null,originalMultiplayerMaps.map((name,i)=>region(name,i)));plan.regions[3].yawDegrees=37;
   const before=JSON.stringify(plan),spread=spreadLayout(plan);expect(overlappingRegions(spread.regions)).toEqual([]);expect(JSON.stringify(plan)).toBe(before);
   expect(spread.regions.map(r=>[r.cacheSha256,r.minimum,r.maximum,r.translation[2],r.yawDegrees])).toEqual(plan.regions.map(r=>[r.cacheSha256,r.minimum,r.maximum,r.translation[2],r.yawDegrees]));
-  expect(()=>addLayoutRegions(null,Array.from({length:65},(_,i)=>region('variant',i)))).toThrow('64');
+  expect(()=>addLayoutRegions(null,Array.from({length:129},(_,i)=>region('variant',i)))).toThrow('128');
  });
 });
 
@@ -105,6 +105,25 @@ it('keeps reviewed burial depth and an explicit access edge outside the hex neig
   expect(()=>applyAtlasSurfaceAccess(layout,room.regionId,room.regionId,2,-19,0)).toThrow('surface');
   const shifted=spreadLayout(linked,outside.regionId).regions;
   expect(shifted[1].translation.map((axis,i)=>axis-shifted[0].translation[i])).toEqual([1,2,-19]);
+});
+
+it('places all ten campaigns as complete frames beside the existing multiplayer world',()=>{
+  const sources = stockAtlas.regions.map(row=>({...row, minimum:row.minimum as [number,number,number],
+    maximum:row.maximum as [number,number,number],translation:[0,0,0] as [number,number,number],yawDegrees:0}));
+  const stock = applyCompactStockLayout(null,sources);
+  const base=arrangeAtlasLayers(stock,[stock.regions.find(row=>row.mapName==='timberland')!]);
+  const full=addStockCampaignLayout(base,sources);
+  const campaign=full.regions.filter(region=>region.campaign);
+  expect(campaign).toHaveLength(68);
+  expect(new Set(campaign.map(region=>region.mapName)).size).toBe(10);
+  expect(campaign.filter(region=>region.sky).map(region=>region.mapName)).toEqual([...Array(9).fill('a10'),...Array(5).fill('d20')]);
+  expect(campaign.filter(region=>region.underground).map(region=>region.mapName)).toEqual(Array(4).fill('c20'));
+  expect(full.regions.filter(region=>!region.campaign)).toEqual(base.regions);
+  expect(overlappingRegions(full.regions).filter(pair=>pair.some(id=>campaign.some(r=>r.regionId===id)))).toEqual([]);
+  expect(arrangeAtlasLayers(full,base.regions).regions.filter(region=>region.campaign)).toEqual(campaign);
+  expect(addStockCampaignLayout(full,sources)).toEqual(full);
+  expect(()=>addStockCampaignLayout(base,sources.filter(row=>row.mapName!=='b40'||row.bspIndex!==1)))
+    .toThrow('Assault on the Control Room');
 });
 
 it('loads the stock compact layout and preserves built surface frames', () => {

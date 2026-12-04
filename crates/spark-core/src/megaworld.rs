@@ -34,6 +34,8 @@ pub struct LayoutRegion {
     pub underground: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub sky: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub campaign: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub surface_access: Option<SurfaceAccess>,
 }
@@ -733,6 +735,9 @@ impl Layout {
         let find = |id| self.regions.iter().find(|region| region.region_id == id)
             .ok_or_else(|| crate::SparkError::Invalid("Save both Atlas regions before preparing a connection".into()));
         let (a, b) = (find(base)?, find(donor)?);
+        if a.campaign || b.campaign {
+            return invalid("A complete campaign requires a native world connection before it can join this layout");
+        }
         if a.sky != b.sky {
             return invalid("Sky regions at a different elevation need a separately authored aircraft route");
         }
@@ -750,10 +755,22 @@ impl Layout {
     }
 
     pub fn validate(&self)->Result<()> {
-        if self.schema_version!=1||self.regions.len()>64{return invalid("Atlas layout supports schema 1 and at most 64 region plans");}
+        const MAX_ATLAS_REGIONS: usize = 128;
+        if self.schema_version != 1 || self.regions.len() > MAX_ATLAS_REGIONS {
+            return invalid("Atlas layout supports schema 1 and up to 128 region plans");
+        }
         let mut seen=BTreeSet::new();
         let mut slots=BTreeSet::new();
+        let mut campaign_frames = BTreeMap::new();
         for r in &self.regions {
+            if r.campaign {
+                let frame = (r.map_name.as_str(), r.translation, r.yaw_degrees, r.sky, r.underground);
+                if r.cache_version != 13 || r.hex_slot.is_some() || r.surface_access.is_some()
+                    || campaign_frames.insert(&r.cache_sha256, frame).is_some_and(|old| old != frame)
+                {
+                    return invalid("Keep all BSPs of the original campaign in the same map frame");
+                }
+            }
             if r.sky && r.underground {
                 return invalid("A region can be in the sky or underground, never both");
             }
@@ -778,6 +795,7 @@ impl Layout {
         for (id, pool) in &self.extraction {
             let region = self.regions.iter().find(|row| &row.region_id == id)
                 .ok_or_else(|| crate::SparkError::Invalid("Extraction pool refers to a removed Atlas region".into()))?;
+            if region.campaign { return invalid("Atlas campaign plans cannot contain Extraction pools"); }
             pool.validate(region.cache_version)?;
             if pool.authored_vehicle_ids.iter().chain(&pool.authored_weapon_ids).chain(&pool.authored_equipment_ids)
                 .any(|id| !authored_vehicle_ids.insert(id)) {
@@ -1028,7 +1046,7 @@ pub fn inventory(inputs:&[(PathBuf,String)],previous:Option<&Atlas>)->Result<Atl
             cache_version: 609, bsp_index: 0, map_name: "fixture".into(),
             bsp_name: "fixture".into(), minimum: [0.; 3], maximum: [4.; 3],
             translation: [2., 1., 0.], yaw_degrees: 0.,
-            hex_slot: None, underground: false, sky: false, surface_access: None,
+            hex_slot: None, underground: false, sky: false, campaign: false, surface_access: None,
         };
         let start = |row, team_index, position| ExtractionPoint {
             row, team_index: Some(team_index), position, label: String::new(),
@@ -1053,7 +1071,7 @@ pub fn inventory(inputs:&[(PathBuf,String)],previous:Option<&Atlas>)->Result<Atl
             region_id: format!("{}:0", source.sha256), cache_sha256: source.sha256.clone(),
             cache_version: 609, bsp_index: 0, map_name: "timberland".into(),
             bsp_name: source.mesh.parts[0].name.clone(), minimum: [0.; 3], maximum: [0.; 3],
-            translation: [0.; 3], yaw_degrees: 0., hex_slot: None, underground: false, sky: false, surface_access: None,
+            translation: [0.; 3], yaw_degrees: 0., hex_slot: None, underground: false, sky: false, campaign: false, surface_access: None,
         };
         let bindings = review_compiled_extraction_bindings(&region, (&stock, &source), (&output, &compiled), 0).unwrap();
         let expected = bindings.vehicles[0].compiled_row;
@@ -1108,7 +1126,7 @@ pub fn inventory(inputs:&[(PathBuf,String)],previous:Option<&Atlas>)->Result<Atl
             region_id: format!("{}:0", map.sha256), cache_sha256: map.sha256.clone(),
             cache_version: 609, bsp_index: 0, map_name: "timberland".into(), bsp_name: "timberland".into(),
             minimum: [0.; 3], maximum: [0.; 3], translation: [0.; 3], yaw_degrees: 0.,
-            hex_slot: None, underground: false, sky: false, surface_access: None,
+            hex_slot: None, underground: false, sky: false, campaign: false, surface_access: None,
         };
         let points = review_extraction_points(&region, path, &map).unwrap();
         assert!(points.player_starts.len() >= 2);
@@ -1127,7 +1145,7 @@ pub fn inventory(inputs:&[(PathBuf,String)],previous:Option<&Atlas>)->Result<Atl
         let region = |id: &str, bounds, translation, yaw, underground| LayoutRegion {
             region_id: id.into(), cache_sha256: "a".repeat(64), cache_version: 609, bsp_index: 0,
             map_name: id.into(), bsp_name: id.into(), minimum: bounds, maximum: [4., 4., 1.],
-            translation, yaw_degrees: yaw, hex_slot: None, underground, sky: false, surface_access: None,
+            translation, yaw_degrees: yaw, hex_slot: None, underground, sky: false, campaign: false, surface_access: None,
         };
         let surface = region("surface", [0.; 3], [20., 10., 0.], 90., false);
         let mut interior = region("interior", [0.; 3], [18., 11., 1.], 0., true);

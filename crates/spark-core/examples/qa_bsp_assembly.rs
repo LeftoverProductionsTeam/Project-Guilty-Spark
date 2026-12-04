@@ -276,7 +276,7 @@ fn main() -> Result<()> {
                 cache_version: source.header.version, bsp_index: 0, map_name: source.header.name.clone(),
                 bsp_name: source.mesh.parts[0].name.clone(), minimum: [0.; 3], maximum: [0.; 3],
                 translation: row.translation, yaw_degrees: row.yaw_degrees, hex_slot: None,
-                underground: false, sky: false, surface_access: None,
+                underground: false, sky: false, campaign: false, surface_access: None,
             };
             results.push(spark_core::megaworld::review_extraction_layout_region(&region, &row.path, &source, cache, &compiled)?);
         }
@@ -297,7 +297,7 @@ fn main() -> Result<()> {
             bsp_name: source.mesh.parts.first().ok_or_else(|| spark_core::SparkError::Invalid("Source BSP missing".into()))?.name.clone(),
             minimum: [0.; 3], maximum: [0.; 3],
             translation: [number(&a[5])?, number(&a[6])?, number(&a[7])?], yaw_degrees: number(&a[8])?,
-            hex_slot: None, underground: false, sky: false, surface_access: None,
+            hex_slot: None, underground: false, sky: false, campaign: false, surface_access: None,
         };
         let bindings = spark_core::megaworld::review_compiled_extraction_bindings(
             &region, (stock, &source), (cache, &compiled), slot)?;

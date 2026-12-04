@@ -1,10 +1,10 @@
 # Active engineering checkpoint
 
-Task: Layer and connect the 19-region MegaWorld Extraction world.
+Task: Connect the original 29 Halo maps in MegaWorld.
 Status: implementation incomplete
-Starting revision: 6e5e9ab9, canonical master.
+Starting revision: f80ec799, canonical master.
 Latest verified revision: Spark 2c1d9de3 / f5715d42.
-Next action: Native caves keep separate BSPs. Refit the blocked Atlas landings and clear the retained Infinity floor intersection near (-27.17, 10.12, -21.05). Preserve compiled switches. Build and drive both ways before adding sky access or promoting Latest.
+Next action: The private All 29 Original Maps project reopened with 87 BSP plans. Infinity needs a new entrance. Establish campaign consolidation or seamless cross-cache travel before building all joins. Latest requires gameplay.
 Prior sharing: 201e400a and 86334f07 passed two-library package/import/Forerunner launch on Windows and copied Chupathingy link validation. Two-player join and remote publishing remain open.
 Prior Gauntlet: Relay Foundry is a regression map. Forerunner reported both LAN players crossed the unchanged 7bd16e1c door on Win64 1a20f20d. Spark independently found zero encounters, zero vehicles and only door logic in both retained builds.
 Prior Adaptive Export: Demo b38f3550 → CE609 9bc106b0 played with original banks. Retail PC, Xbox and CE-to-MCC fidelity remain open.

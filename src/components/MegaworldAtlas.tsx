@@ -6,7 +6,7 @@ import {assemblyRoutes} from '../bspAssembly';
 import type {OpenProject,Project} from '../types';
 import {NumberField} from './ui';
 import AtlasExtraction from './AtlasExtraction';
-import {addLayoutRegions,arrangeAtlasLayers,atlasLayer,setAtlasLayer,applyCompactStockLayout,applyAtlasSurfaceAccess,atlasAdjacentRegions,atlasCoveringRegions,originalRegions,originalMultiplayerMaps,regionFootprint,overlappingRegions,spreadLayout} from '../megaworldLayout';
+import {addLayoutRegions,addStockCampaignLayout,originalCampaignNames,arrangeAtlasLayers,atlasLayer,setAtlasLayer,applyCompactStockLayout,applyAtlasSurfaceAccess,atlasAdjacentRegions,atlasCoveringRegions,originalRegions,originalMultiplayerMaps,regionFootprint,overlappingRegions,spreadLayout} from '../megaworldLayout';
 import type {AtlasRegion as Region,LayoutRegion,MegaworldLayout} from '../megaworldLayout';
 type Atlas={regions:Region[];caches:{path:string;error:string|null}[];elapsedMs:number;limitations:string[]};
 import type {AtlasLayer} from '../megaworldLayout';
@@ -48,7 +48,16 @@ export default function MegaworldAtlas({projectId,project,assembly,sourceSha,bas
         try {onLayout(applyCompactStockLayout(layout, atlas.regions, compiledRegions), 'Load compact stock layout');setError('');}
         catch (e) {setError(String(e));}
       }}>Load compact stock layout</button>
-
+      <button disabled={busy||readOnly} onClick={()=>{
+        try {
+          const hasMultiplayer=layout&&originalMultiplayerMaps.every(name=>
+            layout.regions.some(region=>region.bspIndex===0&&region.mapName===name));
+          const stock=hasMultiplayer ? layout :
+            arrangeAtlasLayers(applyCompactStockLayout(layout, atlas.regions, compiledRegions),compiledRegions);
+          onLayout(addStockCampaignLayout(stock,atlas.regions),'Place all original campaigns in MegaWorld');
+          setError('');
+        } catch(e) { setError(String(e)); }
+      }}>Place original campaigns</button>
     </div>}
     {assembly&&<details className="atlas-region"><summary>Current connection · {assembly.donorTitle}</summary><div><p>Donor position {assembly.translation.map(n=>n.toFixed(2)).join(', ')} · yaw {assembly.yawDegrees}° · {assembly.tunnelPoints.length} route points</p>{polygons.length>0&&<svg width="100%" height="110" role="img" aria-label="Authored region bounds and physical connection in top view" viewBox={`${low[0]-8} ${low[1]-8} ${Math.max(1,high[0]-low[0])+16} ${Math.max(1,high[1]-low[1])+16}`}><polygon points={polygons[0].map(p=>p.join(',')).join(' ')} fill="#58b9b324" stroke="#58b9b3" vectorEffect="non-scaling-stroke"/><polygon points={polygons[1].map(p=>p.join(',')).join(' ')} fill="#d19a6024" stroke="#d19a60" vectorEffect="non-scaling-stroke"/>{routes.map((r,i)=><polyline key={r.id} aria-label={r.label+' draft'} points={r.points.map(p=>[p[0],-p[1]].join(',')).join(' ')} stroke={['#fff','#80cbbf','#e4be77'][i]} fill="none" strokeWidth="2" vectorEffect="non-scaling-stroke"><title>{r.label} · draft, not gameplay verified</title></polyline>)}</svg>}</div></details>}
     {error&&<p role="alert">{error}</p>}
@@ -73,7 +82,10 @@ function LayoutEditor({project,layout,atlas,onLayout,sourceRegion,compiledRegion
   if(!regions.length)return <p className="atlas-note">Start with Map sources. Add a region or load the compact stock layout.</p>;
   const visible=regions.filter(region=>view==='all'||view==='elevation'||atlasLayer(region)===view);
   const fixed=compiledRegions.length ? compiledRegions : sourceRegion?[sourceRegion]:[];
-  const locked=compiledRegions.some(region=>region.regionId===selected?.regionId);
+  const selectedGroup=regions.filter(region=>region.regionId===selected?.regionId||
+    (selected?.campaign&&region.campaign&&region.cacheSha256===selected.cacheSha256));
+  const groupIds=new Set(selectedGroup.map(region=>region.regionId));
+  const locked=compiledRegions.some(region=>groupIds.has(region.regionId));
   const footprints=visible.map(region=>{
     const corners=regionFootprint(region);
     if(view!=='elevation')return corners;
@@ -91,7 +103,7 @@ function LayoutEditor({project,layout,atlas,onLayout,sourceRegion,compiledRegion
   const low=points.length?[Math.min(...points.map(p=>p[0])),Math.min(...points.map(p=>p[1]))]:[0,0];
   const high=points.length?[Math.max(...points.map(p=>p[0])),Math.max(...points.map(p=>p[1]))]:[0,0];
   const cover=selected?.underground?atlasCoveringRegions(regions,selected):[];
-  const surfaces=regions.filter(region=>atlasLayer(region)==='surface');
+  const surfaces=regions.filter(region=>!region.campaign&&atlasLayer(region)==='surface');
   const linked=surfaces.find(region=>region.regionId===selected?.surfaceAccess?.surfaceRegionId);
   const chosen=coverSelection?.roomId===selected?.regionId
     ? surfaces.find(region=>region.regionId===coverSelection?.surfaceId) : undefined;
@@ -125,10 +137,10 @@ function LayoutEditor({project,layout,atlas,onLayout,sourceRegion,compiledRegion
   function removeRegion() {
     if(!selected||readOnly||locked)return;
     const extraction={...layout?.extraction};
-    delete extraction[selected.regionId];
-    onLayout({...layout,schemaVersion:1,extraction,regions:regions.filter(region=>region!==selected).map(region=>
-      region.surfaceAccess?.surfaceRegionId===selected.regionId?{...region,surfaceAccess:undefined}:region)},
-    'Remove Atlas region');
+    for(const id of groupIds) delete extraction[id];
+    onLayout({...layout,schemaVersion:1,extraction,regions:regions.filter(region=>!groupIds.has(region.regionId)).map(region=>
+      region.surfaceAccess&&groupIds.has(region.surfaceAccess.surfaceRegionId)?{...region,surfaceAccess:undefined}:region)},
+    selected.campaign?'Remove Atlas campaign':'Remove Atlas region');
   }
   function changeLayer(layer:AtlasLayer) {
     if(!selected||!layout||readOnly||locked)return;
@@ -143,7 +155,12 @@ function LayoutEditor({project,layout,atlas,onLayout,sourceRegion,compiledRegion
     } catch(e) { setError(String(e)); }
   }
   const overlaps=overlappingRegions(regions),missing=atlas?regions.filter(r=>!atlas.regions.some(a=>a.id===r.regionId)):[];
-  function transform(axis:number,value:number){if(!selected||readOnly||locked)return;onLayout({...layout,schemaVersion:1,regions:regions.map(r=>r.regionId!==selected.regionId?r:axis===3?{...r,yawDegrees:value}:{...r,translation:r.translation.map((n,i)=>i===axis?value:n) as [number,number,number]})},'Move Atlas region');}
+  function transform(axis:number,value:number){
+    if(!selected||readOnly||locked)return;
+    const moved=regions.map(r=>!groupIds.has(r.regionId)?r:
+      axis===3?{...r,yawDegrees:value}:{...r,translation:r.translation.map((n,i)=>i===axis?value:n) as [number,number,number]});
+    onLayout({...layout,schemaVersion:1,regions:moved},selected.campaign?'Move Atlas campaign':'Move Atlas region');
+  }
   const adjacent=base?atlasAdjacentRegions(regions,base)
     .filter(region=>!compiledRegions.some(built=>built.regionId===region.regionId)):[];
   const selectedNeighbor=adjacent.find(region=>region.regionId===selected?.regionId);
@@ -153,9 +170,11 @@ function LayoutEditor({project,layout,atlas,onLayout,sourceRegion,compiledRegion
     try{await onPrepareConnection(base,selectedNeighbor,terrain,passage);}catch(e){setError(String(e));}finally{setPreparing(false);}
   }
   const originalNames=new Set(regions.filter(r=>r.bspIndex===0).map(r=>r.mapName.toLowerCase()));
+  const originalCampaignCount=new Set(regions.filter(r=>r.campaign).map(r=>r.mapName)).size;
   return <section className="atlas-layout" aria-label="Saved region layout">
-    <div className="atlas-controls"><button title="Arrange a draft around the selected map before compiling" disabled={readOnly||compiledRegions.length>0} onClick={()=>{try{onLayout(spreadLayout(layout!,selected?.regionId),'Arrange Atlas hex cluster');setError('');}catch(e){setError(String(e));}}}>Hex cluster draft</button><button disabled={readOnly} onClick={layerLayout}
+    <div className="atlas-controls"><button title="Arrange a draft around the selected map before compiling" disabled={readOnly||compiledRegions.length>0||originalCampaignCount>0} onClick={()=>{try{onLayout(spreadLayout(layout!,selected?.regionId),'Arrange Atlas hex cluster');setError('');}catch(e){setError(String(e));}}}>Hex cluster draft</button><button disabled={readOnly} onClick={layerLayout}
       title="Pack unplaced stock maps side by side. Separate sky and underground plans in elevation.">Arrange layers</button></div>{error&&<p role="alert">{error}</p>}
+    {originalCampaignCount>0&&<p className="atlas-note" title="Campaign placement keeps every stock BSP in its mission frame. Native campaign connections still require authoring.">{originalMultiplayerCount(originalNames)}/19 multiplayer · {originalCampaignCount}/10 campaign plans</p>}
     <label>Layout view <select aria-label="Atlas layout view" value={view} onChange={event=>setView(event.target.value as typeof view)}>
       <option value="all">Overhead · all regions</option>
       <option value="surface">Overhead · surface</option>
@@ -177,15 +196,15 @@ function LayoutEditor({project,layout,atlas,onLayout,sourceRegion,compiledRegion
         strokeDasharray={r.underground?'3 2':undefined} vectorEffect="non-scaling-stroke"
         onClick={()=>setSelection(r.regionId)}><title>{r.mapName} / {r.bspName}</title></polygon></g>)}
     </svg>:<p className="atlas-note">No {view} regions in this layout.</p>}
-    <label>Region <select title={selected ? "BSP "+(selected.bspIndex+1)+" · Cache v"+selected.cacheVersion+" · "+selected.cacheSha256 : undefined} aria-label="Planned Atlas region" value={selected?.regionId} onChange={e=>setSelection(e.target.value)}>{regions.map(r=><option value={r.regionId} key={r.regionId}>{r.mapName} · BSP {r.bspIndex+1}</option>)}</select></label>
-    {selected&&<><div className="atlas-transform">{['X','Y','Z','Yaw'].map((axis,i)=><label key={axis}>{axis}<NumberField disabled={readOnly||locked} label={'Atlas region '+axis} value={i===3?selected.yawDegrees:selected.translation[i]} onCommit={value=>transform(i,value)} min={i===3?-360000:-1000000} max={i===3?360000:1000000}/></label>)}</div><div className="atlas-controls"><button title="Remove this region from the layout" disabled={readOnly||locked} onClick={removeRegion}>Remove region</button></div></>}
+    <label>Region <select title={selected ? "BSP "+(selected.bspIndex+1)+" · Cache v"+selected.cacheVersion+" · "+selected.cacheSha256 : undefined} aria-label="Planned Atlas region" value={selected?.regionId} onChange={e=>setSelection(e.target.value)}>{regions.map(r=><option value={r.regionId} key={r.regionId}>{r.campaign?originalCampaignNames.get(r.mapName)??r.mapName:r.mapName} · BSP {r.bspIndex+1}</option>)}</select></label>
+    {selected&&<><div className="atlas-transform">{['X','Y','Z','Yaw'].map((axis,i)=><label key={axis}>{axis}<NumberField disabled={readOnly||locked} label={'Atlas region '+axis} value={i===3?selected.yawDegrees:selected.translation[i]} onCommit={value=>transform(i,value)} min={i===3?-360000:-1000000} max={i===3?360000:1000000}/></label>)}</div><div className="atlas-controls"><button disabled={readOnly||locked} onClick={removeRegion}>{selected.campaign?'Remove campaign':'Remove region'}</button></div></>}
     {selected&&<label>Elevation layer <select aria-label="Atlas elevation layer" value={atlasLayer(selected)}
       disabled={readOnly||locked} onChange={event=>changeLayer(event.target.value as AtlasLayer)}>
       <option value="surface">Surface</option><option value="sky">Sky</option><option value="underground">Underground</option>
     </select></label>}
-    {layout&&selected&&[13,609].includes(selected.cacheVersion)&&
+    {layout&&selected&&!selected.campaign&&[13,609].includes(selected.cacheVersion)&&
       <AtlasExtraction key={selected.regionId} region={selected} layout={layout} project={project} readOnly={readOnly} onLayout={onLayout}/>}
-    {selected?.underground&&<details className="atlas-region"><summary>Review terrain cover</summary>
+    {selected?.underground&&!selected.campaign&&<details className="atlas-region"><summary>Review terrain cover</summary>
       <div className="atlas-controls">
         <label>Surface region <select aria-label="Atlas cover surface" value={surface?.regionId??''}
           onChange={event=>setCoverSelection({roomId:selected.regionId,surfaceId:event.target.value})}>

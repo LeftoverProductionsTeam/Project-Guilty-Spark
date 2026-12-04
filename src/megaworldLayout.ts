@@ -2,7 +2,7 @@ import type {MapInspection,Vec3} from './types';
 import stockCompactAtlas from './stockCompactAtlas.json';
 export const originalMultiplayerMaps=['beavercreek','bloodgulch','boardingaction','carousel','chillout','damnation','dangercanyon','deathisland','gephyrophobia','hangemhigh','icefields','infinity','longest','prisoner','putput','ratrace','sidewinder','timberland','wizard'] as const;
 export interface AtlasRegion {id:string;mapName:string;bspName:string;bspIndex:number;cacheSha256:string;cacheVersion:number;scenarioType:number;coordinates:string;minimum:Vec3;maximum:Vec3;collisionTriangles:number;renderTriangles:number;boundaryEdges:number;nonmanifoldEdges:number;degenerateTriangles:number;shaders:string[];runtimes:string[];translation:Vec3;yawDegrees:number}
-export interface LayoutRegion {regionId:string;cacheSha256:string;cacheVersion:number;bspIndex:number;mapName:string;bspName:string;minimum:Vec3;maximum:Vec3;translation:Vec3;yawDegrees:number;hexSlot?:[number,number];underground?:boolean;sky?:boolean;surfaceAccess?:{surfaceRegionId:string;roofClearance:number;headingDegrees:number}}
+export interface LayoutRegion {campaign?:boolean;regionId:string;cacheSha256:string;cacheVersion:number;bspIndex:number;mapName:string;bspName:string;minimum:Vec3;maximum:Vec3;translation:Vec3;yawDegrees:number;hexSlot?:[number,number];underground?:boolean;sky?:boolean;surfaceAccess?:{surfaceRegionId:string;roofClearance:number;headingDegrees:number}}
 export const extractionCategories = ['weapons','equipment','vehicles','encounters'] as const;
 export type ExtractionCategory = typeof extractionCategories[number];
 export type ExtractionQuantities = Record<ExtractionCategory,number>;
@@ -93,7 +93,7 @@ export function planRegion(region:AtlasRegion):LayoutRegion {
 export function addLayoutRegions(layout:MegaworldLayout|undefined|null,regions:AtlasRegion[]):MegaworldLayout {
   const next=layout?.regions.slice()??[],seen=new Set(next.map(r=>r.regionId));
   for(const region of regions)if(!seen.has(region.id)){next.push(planRegion(region));seen.add(region.id);}
-  if(next.length>64)throw Error('The Atlas layout holds at most 64 region plans.');
+  if(next.length>atlasRegionLimit)throw Error('The Atlas holds up to '+atlasRegionLimit+' region plans.');
   return {...layout,schemaVersion:1,regions:next};
 }
 /** Add already opened or user-imported maps without an installation scan. */
@@ -115,7 +115,7 @@ export function addOpenedAtlasBsp(layout:MegaworldLayout|null|undefined,map:MapI
     bspIndex,mapName:map.header.name,bspName:part.name,minimum,maximum,translation:[0,0,0],yawDegrees:0};
   const regions=layout?.regions??[];
   if(regions.some(old=>old.regionId===row.regionId))return layout!;
-  if(regions.length>=64)throw Error('The Atlas layout holds at most 64 region plans.');
+  if(regions.length>=atlasRegionLimit)throw Error('The Atlas holds up to '+atlasRegionLimit+' region plans.');
   return {...layout,schemaVersion:1,regions:[...regions,row]};
 }
 
@@ -126,6 +126,89 @@ export function originalRegions(regions:AtlasRegion[]):{regions:AtlasRegion[];mi
     if(matches.length>1)throw Error('Choose one runtime or add individual source variants for '+name+'.');
     if(matches[0])result.push(matches[0]);else missing.push(name);
   }return {regions:result,missing};
+}
+
+const atlasRegionLimit = 128;
+const stockCampaigns = [
+  {name:'a30', title:'Halo', parts:2, anchor:'beavercreek', layer:'surface'},
+  {name:'b30', title:'The Silent Cartographer', parts:2, anchor:'deathisland', layer:'surface'},
+  {name:'c10', title:'343 Guilty Spark', parts:6, anchor:'b30', layer:'surface'},
+  {name:'b40', title:'Assault on the Control Room', parts:13, anchor:'icefields', layer:'surface'},
+  {name:'c40', title:'Two Betrayals', parts:13, anchor:'b40', layer:'surface'},
+  {name:'d40', title:'The Maw', parts:10, anchor:'bloodgulch', layer:'surface'},
+  {name:'a50', title:'Truth and Reconciliation', parts:4, anchor:'a30', layer:'surface'},
+  {name:'c20', title:'The Library', parts:4, anchor:'c10', layer:'underground'},
+  {name:'a10', title:'The Pillar of Autumn', parts:9, anchor:'boardingaction', layer:'sky'},
+  {name:'d20', title:'Keyes', parts:5, anchor:'a50', layer:'sky'},
+] as const;
+export const originalCampaignNames = new Map<string, string>(stockCampaigns.map(row=>[row.name,row.title]));
+
+function layoutBounds(regions: readonly LayoutRegion[]): [Vec3, Vec3] {
+  const points = regions.flatMap(region => {
+    const floor = region.minimum[2] + region.translation[2];
+    const roof = region.maximum[2] + region.translation[2];
+    return regionFootprint(region).flatMap(([x,y])=>[[x,y,floor],[x,y,roof]]);
+  });
+  const bounds = (extreme: (...values:number[])=>number): Vec3 =>
+    [extreme(...points.map(point=>point[0])),extreme(...points.map(point=>point[1])),extreme(...points.map(point=>point[2]))];
+  return [bounds(Math.min),bounds(Math.max)];
+}
+
+/** Place whole campaign caches near matching multiplayer terrain. The Atlas
+ * stores their original local frames, including any stock in-mission overlap. */
+export function addStockCampaignLayout(layout: MegaworldLayout, inventory: AtlasRegion[]): MegaworldLayout {
+  const regions = [...layout.regions];
+  if (!originalMultiplayerMaps.every(name=>regions.some(region=>region.bspIndex===0&&region.mapName===name))) {
+    throw Error('Load the compact multiplayer layout before placing the campaigns.');
+  }
+  const candidates = inventory.filter(region=>region.scenarioType===0&&region.cacheVersion===13);
+  const surface = regions.filter(region=>!region.campaign&&atlasLayer(region)==='surface');
+  if(!surface.length) throw Error('Keep a surface region for the original campaigns.');
+  const [groundMin,groundMax] = layoutBounds(surface);
+  for (const mission of stockCampaigns) {
+    const source = candidates.filter(region=>region.mapName.toLowerCase()===mission.name);
+    const hashes = new Set(source.map(region=>region.cacheSha256));
+    if(hashes.size!==1||source.length!==mission.parts||
+        !Array.from({length:mission.parts},(_,index)=>index).every(index=>source.some(region=>region.bspIndex===index))) {
+      throw Error('Scan one complete original MCC Halo 1 copy of '+mission.title+'.');
+    }
+    const hash = source[0].cacheSha256;
+    const existing = regions.filter(region=>region.cacheSha256===hash);
+    if (existing.length===source.length&&existing.every(region=>region.campaign)) continue;
+    if (regions.some(region=>region.mapName.toLowerCase()===mission.name)) throw Error('Remove the separately placed BSPs of '+mission.title+' before placing the whole mission.');
+    const anchor = regions.filter(region=>region.mapName===mission.anchor);
+    const [nearMin,nearMax] = layoutBounds(anchor);
+    const authored = source.slice().sort((a,b)=>a.bspIndex-b.bspIndex).map(planRegion);
+    const [low,high] = layoutBounds(authored);
+    const size = high.map((value,axis)=>value-low[axis]);
+    const z = mission.layer==='sky' ? groundMax[2]+24-low[2] :
+      mission.layer==='underground' ? groundMin[2]-24-high[2] :
+      nearMin[2]-low[2];
+    const center = [(nearMin[0]+nearMax[0]-size[0])/2,(nearMin[1]+nearMax[1]-size[1])/2];
+    const occupied = regions.map(region=>layoutBounds([region]));
+    let translation: Vec3 | undefined;
+    // Try the four faces of the matching terrain before increasing the gap.
+    for(const gap of [24,48,96,192,384,768,1536,3072,6144]) {
+      const positions = [
+        [nearMax[0]+gap,center[1]], [center[0],nearMax[1]+gap],
+        [nearMin[0]-size[0]-gap,center[1]], [center[0],nearMin[1]-size[1]-gap],
+      ];
+      const spot = positions.find(([x,y])=>occupied.every(([min,max])=>
+        x+size[0]+8<=min[0]||x>=max[0]+8||y+size[1]+8<=min[1]||y>=max[1]+8||
+        z+high[2]+8<=min[2]||z+low[2]>=max[2]+8,
+      ));
+      if (spot) {
+        translation = [spot[0]-low[0],spot[1]-low[1],z];
+        break;
+      }
+    }
+    if(!translation) throw Error('Find an open placement near '+mission.title+' in the Atlas.');
+    const position = translation;
+    regions.push(...authored.map(region=>({...region,campaign:true,translation:[...position] as Vec3,
+      sky:mission.layer==='sky'||undefined,underground:mission.layer==='underground'||undefined})));
+  }
+  if(regions.length>atlasRegionLimit) throw Error('The Atlas holds up to '+atlasRegionLimit+' region plans.');
+  return {...layout,regions};
 }
 
 interface StockCompactRegion {
@@ -190,7 +273,7 @@ export function applyCompactStockLayout(layout: MegaworldLayout | null | undefin
     }
   }
   const extra = (layout?.regions ?? []).filter(region => !specs.has(region.regionId));
-  if (stockRegions.length + extra.length > 64) throw Error('The Atlas layout holds at most 64 region plans.');
+  if (stockRegions.length + extra.length > atlasRegionLimit) throw Error('The Atlas holds up to '+atlasRegionLimit+' region plans.');
   if (extra.some(region => region.hexSlot && stockRegions.some(stockRegion =>
     stockRegion.hexSlot![0] === region.hexSlot![0] && stockRegion.hexSlot![1] === region.hexSlot![1]))) {
     throw Error('A custom region occupies a stock hex slot. Move it before loading the compact stock layout.');
@@ -204,8 +287,9 @@ export function atlasLayer(region: LayoutRegion): AtlasLayer {
 }
 
 export function setAtlasLayer(layout: MegaworldLayout, regionId: string, layer: AtlasLayer): MegaworldLayout {
+  const selected=layout.regions.find(row=>row.regionId===regionId);
   return {...layout,regions:layout.regions.map(region=>{
-    if(region.regionId===regionId)return {
+    if(region.regionId===regionId||(selected?.campaign&&region.campaign&&region.cacheSha256===selected.cacheSha256))return {
       ...region,sky:layer==='sky'||undefined,underground:layer==='underground'||undefined,
       surfaceAccess:layer==='underground'?region.surfaceAccess:undefined,
     };
@@ -218,7 +302,7 @@ export function setAtlasLayer(layout: MegaworldLayout, regionId: string, layer: 
  * separating their world Z bands. This changes Atlas plans, never a map cache. */
 export function arrangeAtlasLayers(layout: MegaworldLayout, fixed: readonly LayoutRegion[]): MegaworldLayout {
   const pinned = new Map(fixed.map(region=>[region.regionId,region]));
-  const unplaced = layout.regions.some(region=>!region.hexSlot&&!region.surfaceAccess);
+  const unplaced = layout.regions.some(region=>!region.campaign&&!region.hexSlot&&!region.surfaceAccess);
   const classified = layout.regions.map(region=>{
     if(pinned.has(region.regionId))return region;
     const name=region.mapName.toLowerCase();
@@ -235,7 +319,7 @@ export function arrangeAtlasLayers(layout: MegaworldLayout, fixed: readonly Layo
       if(!unplaced&&!movedToSky)continue;
       // Reviewed access pairs retain their relative footprint. Move the room
       // with its surface below, using exactly the previous native Z clearance.
-      const group=classified.filter(region=>atlasLayer(region)===layer&&!region.surfaceAccess);
+      const group=classified.filter(region=>!region.campaign&&atlasLayer(region)===layer&&!region.surfaceAccess);
       if(!group.length)continue;
       const anchor=group.find(region=>pinned.has(region.regionId))??group[0];
       const placed=spreadLayout({schemaVersion:1,regions:group},anchor.regionId).regions;
@@ -271,7 +355,7 @@ export function arrangeAtlasLayers(layout: MegaworldLayout, fixed: readonly Layo
   const bottom = Math.min(...surface.map(region=>region.minimum[2]+region.translation[2]));
   const clearance=16;
   const regions=placed.map((region):LayoutRegion=>{
-    if(pinned.has(region.regionId)||region.surfaceAccess||atlasLayer(region)==='surface')return region;
+    if(pinned.has(region.regionId)||region.campaign||region.surfaceAccess||atlasLayer(region)==='surface')return region;
     const [x,y,z]=region.translation;
     const height = region.sky ? Math.max(z,top+clearance-region.minimum[2]) :
       Math.min(z,bottom-clearance-region.maximum[2]);
@@ -292,7 +376,7 @@ function linkedSurface(a: LayoutRegion, b: LayoutRegion): boolean {
 export function atlasAdjacentRegions(regions: readonly LayoutRegion[], base: LayoutRegion): LayoutRegion[] {
   const slot=base.hexSlot;
   return regions.filter(region=>{
-    if(Boolean(base.sky)!==Boolean(region.sky))return false;
+    if(base.campaign||region.campaign||Boolean(base.sky)!==Boolean(region.sky))return false;
     if(linkedSurface(base,region)||linkedSurface(region,base))return true;
     if(!slot||!region.hexSlot)return false;
     const q=region.hexSlot[0]-slot[0],r=region.hexSlot[1]-slot[1];
@@ -351,6 +435,7 @@ export function overlappingRegions(regions:LayoutRegion[]):[string,string][] {
   const polygons=regions.map(regionFootprint),result:[string,string][]=[];
   for(let a=0;a<regions.length;a++)for(let b=a+1;b<regions.length;b++){
     const ra=regions[a],rb=regions[b];
+    if(ra.campaign&&rb.campaign&&ra.cacheSha256===rb.cacheSha256)continue;
     if(ra.minimum[2]+ra.translation[2]>=rb.maximum[2]+rb.translation[2]||rb.minimum[2]+rb.translation[2]>=ra.maximum[2]+ra.translation[2])continue;
     const p=polygons[a],q=polygons[b];let separate=false;
     for(const poly of [p,q])for(let i=0;i<4;i++){const u=poly[i],v=poly[(i+1)%4],normal=[u[1]-v[1],v[0]-u[0]];
