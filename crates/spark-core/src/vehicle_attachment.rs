@@ -169,7 +169,8 @@ pub fn run(
         if cache["sha256"].as_str() != Some(output_sha256.as_str())
             || cache["crcMismatch"].as_u64() != Some(0)
             || cache["vehicleReferencesVerified"].as_bool() != Some(true)
-            || !receipt["collision"]["warnings"].as_array().is_some_and(Vec::is_empty)
+            || (draft.vehicle_mount.as_ref().and_then(|mount| mount.tag_class.as_deref()) != Some("weap")
+                && !receipt["collision"]["warnings"].as_array().is_some_and(Vec::is_empty))
         {
             return invalid("The rebuilt attachment did not pass native cache, collision or dependency readback");
         }
@@ -196,7 +197,7 @@ pub fn run(
         let record = BuildRecord {
             id: id.into(), timestamp: chrono::Utc::now().to_rfc3339(), status: "validated".into(),
             target: "mcc-cea".into(), output: Some(output), sha256: Some(output_sha256),
-            message: "Validated vehicle attachment. Launch the rebuilt map to check driving and blade contact.".into(),
+            message: "Validated the native attachment. Launch the rebuilt map to playtest it.".into(),
             project_fingerprint: project.fingerprint()?,
         };
         project::atomic_write(&out.join("vehicle-attachment.json"), &serde_json::to_vec_pretty(receipt)?, false)?;

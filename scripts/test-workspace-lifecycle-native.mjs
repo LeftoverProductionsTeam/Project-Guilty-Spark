@@ -958,6 +958,8 @@ try{
       }
       await expect(undo).toBeEnabled({timeout:3000});
     }
+    const brush=editor.getByRole('combobox',{name:'Brush',exact:true});
+    await expect(brush).toHaveValue('circle');
     await paintBlade();
     await main.screenshot({ path: path.join(root, 'native-painted-plow.png') });
     await main.getByRole('button', { name: 'Close shape & paint', exact: true }).click();
@@ -1003,10 +1005,13 @@ try{
       await thickness.press('Tab');
       await editor.getByRole('button',{name:'Paint mesh',exact:true}).click();
     }
+    await brush.selectOption('block');
+    await paintBlade();
+    await brush.selectOption('circle');
     await paintBlade();
     if(vehicle){
-      await editor.getByText('Review Warthog mount',{exact:true}).click();
-      await editor.getByRole('combobox',{name:'Mount vehicle',exact:true}).selectOption(String(vehicle.id));
+      await editor.getByText('Mount part',{exact:true}).click();
+      await editor.getByRole('combobox',{name:'Mount to',exact:true}).selectOption(String(vehicle.id));
       await editor.getByRole('button',{name:'Fit to Warthog',exact:true}).click();
       await expect(profile).toHaveValue(expectedProfile);
       await expect(editor.getByRole('spinbutton',{name:'Mount X',exact:true})).toHaveValue('1.098');
@@ -1056,7 +1061,7 @@ try{
     await reopened.getByRole('button',{name:'Apply shape & paint',exact:true}).click();
     await expect(reopened.getByRole('status')).toHaveText('This shape and paint are already in the project.');
     expect((await invoke(main,'open_project',{id:entry.id})).project.shapeDraft).toEqual(saved);
-    report.shapePaint = { shape: 'plow', profile: expectedProfile, curl: Number(expectedCurl), width: Number(expectedWidth), pointerPaint: true, retainedOnCollapse: true, undo: true, projectUndoRedo:true, savedPaint:true, fullProcessRestart:true };
+    report.shapePaint = { shape: 'plow', profile: expectedProfile, curl: Number(expectedCurl), width: Number(expectedWidth), pointerPaint: true, brushes:['circle','block'], retainedOnCollapse: true, undo: true, projectUndoRedo:true, savedPaint:true, fullProcessRestart:true };
     step('Shaped and painted the plow, undid and redid the project draft, then restored the same paint after a native app restart', report.shapePaint);
     if(nativeKit){
       let editedVehicleRule;
@@ -1190,7 +1195,74 @@ try{
       report.shapePaint.native={projectSha256,paintSha256,cacheSha256:receipt.privateMap.sha256,hull:receipt.collision.hullSurfaces};
       step('Compiled the actual saved Workshop dimensions and paint into a private MCC Warthog cache',report.shapePaint.native);
       console.log(JSON.stringify(report.shapePaint.native));
+
     }
+  }
+  if(process.env.SPARK_WEAPON_APP_BUILD==='1') {
+    const nativeKit=process.env.SPARK_WARTHOG_NATIVE_KIT;
+    if(!launchOnly||!nativeKit||!nativeMap||!invaderDirectory)throw Error('The native pistol check needs an isolated owned MCC map and its tools');
+    const [opened]=await invoke(main,'import_paths',{paths:[path.resolve(nativeMap)]});
+    const id=opened.project.id;
+    const pistol=opened.inspection.tags.find(tag=>tag.class==='weap'&&tag.path.toLowerCase().endsWith('\\pistol'));
+    expect(pistol).toBeTruthy();
+    await main.reload();
+    await chooseTool(main,'Map library');
+    await main.locator('.map-card[data-project-id="'+id+'"]').click();
+    await chooseTool(main,'Asset workshop');
+    const toggle=main.getByRole('button',{name:'Shape & paint',exact:true,includeHidden:true});
+    await revealPagedControl(toggle);
+    await toggle.click();
+    const editor=main.getByRole('region',{name:'Shape and paint'});
+    await editor.getByRole('combobox',{name:'Mesh',exact:true}).selectOption('box');
+    for(const [axis,value] of [['Depth','.08'],['Width','.08'],['Height','.06']]) {
+      const input=editor.getByRole('spinbutton',{name:axis,exact:true});
+      await input.fill(value);
+      await input.press('Tab');
+    }
+    await editor.getByRole('button',{name:'Paint mesh',exact:true}).click();
+    await editor.getByRole('combobox',{name:'Brush',exact:true}).selectOption('block');
+    const canvas=editor.locator('canvas');
+    await canvas.scrollIntoViewIfNeeded();
+    await canvas.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    const box=await canvas.boundingBox();
+    const undo=editor.getByRole('button',{name:'Undo paint',exact:true});
+    await expect.poll(async()=>{
+      await canvas.click({position:{x:box.width/2,y:box.height/2}});
+      return undo.isEnabled();
+    },{timeout:15000,intervals:[250,500,1000]}).toBe(true);
+    await editor.getByText('Mount part',{exact:true}).click();
+    await editor.getByRole('combobox',{name:'Mount to',exact:true}).selectOption(String(pistol.id));
+    for(const [axis,value] of [['Mount X','.16'],['Mount Z','.11']]) {
+      const input=editor.getByRole('spinbutton',{name:axis,exact:true});
+      await input.fill(value);
+      await input.press('Tab');
+    }
+    await editor.getByRole('button',{name:'Apply shape & paint',exact:true}).click();
+    await main.keyboard.press('Control+s');
+    await expect.poll(async()=> (await invoke(main,'open_project',{id})).project.shapeDraft?.vehicleMount?.tagClass).toBe('weap');
+    const saved=(await invoke(main,'open_project',{id})).project;
+    await main.reload();
+    await chooseTool(main,'Map library');
+    await main.locator('.map-card[data-project-id="'+id+'"]').click();
+    expect((await invoke(main,'open_project',{id})).project.shapeDraft).toEqual(saved.shapeDraft);
+    const {settings}=await invoke(main,'bootstrap');
+    await invoke(main,'save_settings',{settings:{...settings,hekDirectory:path.dirname(nativeKit),hekFlavor:'h1aEk',invaderDirectory}});
+    await chooseTool(main,'Build & playtest');
+    expect((await invoke(main,'compatibility',{id})).blockers).toEqual([]);
+    await main.getByRole('button',{name:'Build weapon attachment',exact:true}).click();
+    await expect.poll(async()=>{
+      const boot=await invoke(main,'bootstrap');
+      const failed=boot.logs.filter(log=>log.projectId===id&&log.phase==='failed').at(-1);
+      if(failed)throw Error(failed.message);
+      return (await invoke(main,'open_project',{id})).project.builds.some(build=>build.status==='validated');
+    },{timeout:120000}).toBe(true);
+    const weapon=(await invoke(main,'open_project',{id})).project.builds.find(build=>build.status==='validated');
+    const receipt=JSON.parse(await fs.readFile(path.join(path.dirname(path.dirname(weapon.output)),'vehicle-attachment.json'),'utf8'));
+    expect(receipt.shapeDraft.vehicleMount).toEqual(saved.shapeDraft.vehicleMount);
+    expect(receipt.privateMap.sha256).toBe(weapon.sha256);
+    expect(receipt.privateMap.crcMismatch).toBe(0);
+    expect((await invoke(main,'open_built_map',{projectId:id,buildId:weapon.id})).inspection.sha256).toBe(weapon.sha256);
+    step('Painted a box on the pistol, saved and reopened its mount, and reopened the verified native cache',{sha256:weapon.sha256});
   }
   if(process.env.SPARK_LIFECYCLE_SETUP_FLAVORS==='1'){
     if(!launchOnly)throw Error('Setup flavor acceptance uses the existing launch-only fixture');

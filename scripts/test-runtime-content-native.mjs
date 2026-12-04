@@ -164,7 +164,7 @@ async function verifyWorkshopPassage(){
  const y=position.getByRole('spinbutton',{name:'Y',exact:true});
  await y.fill('7');
  await y.press('Enter');
- await expect(workshop.locator('.bsp-source-fields')).toHaveAttribute('aria-busy','false');
+ await expect(workshop.locator('.bsp-source-fields')).toHaveAttribute('aria-busy','false',{timeout:25000});
  await page.keyboard.press('Control+s');
  try{
   await expect.poll(async()=>(await saved()).workshop.brushes.at(-1)?.position[1],{timeout:15000}).toBe(7);

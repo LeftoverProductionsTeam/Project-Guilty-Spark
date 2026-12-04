@@ -2,10 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Bounds, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
-import { boxBrush, rampBrush, worldVertex } from '../bspWorkshop';
 import { exportMeshObj } from '../haloObj';
 import { exportMeshJms } from '../haloJms';
-import { plowMesh, partMaterials, type PartMaterial, type PlowProfile, type ShapeDraft } from '../plowMesh';
+import { plowMesh, solidPartMesh, partMaterials, type PartMaterial, type PlowProfile, type ShapeDraft } from '../plowMesh';
 import { downloadLocalBlob, downloadLocalText } from '../exportHelpers';
 import type { MapInspection, MeshData, Vec3 } from '../types';
 import { nativePreviewResource } from '../nativePreviewResources';
@@ -17,43 +16,8 @@ import { useWorkspaceActivity } from './WorkspaceActivity';
 const atlasSize = 512;
 const paintHistoryLimit = 8;
 const shapeLabels = { plow: 'Plow blade', box: 'Box', wedge: 'Wedge' } as const;
+const defaultSweep: Record<PlowProfile, number> = { moldboard: 0, 'box-plow': 60, rounded: 35, v: 35 };
 type Shape = keyof typeof shapeLabels;
-
-function shapeMesh(shape: Exclude<Shape, 'plow'>, dimensions: Vec3): MeshData {
-  const [depth, width, height] = dimensions;
-  const low: Vec3 = [-depth / 2, -width / 2, 0];
-  const high: Vec3 = [depth / 2, width / 2, height];
-  const material = 'painted_part';
-  const brush = shape === 'wedge' ? rampBrush('part', low, high, material) : boxBrush('part', 'solid', low, high, material);
-
-  const mesh: MeshData = { positions: [], indices: [], uvs: [], source: 'Spark shape', label: shapeLabels[shape] };
-  const padding = 0.025;
-  brush.faces.forEach((face, index) => {
-    const points = face.vertices.map(id => new THREE.Vector3(...worldVertex(brush, brush.vertices[id])));
-    const origin = points[0];
-    const tangent = points[1].clone().sub(origin).normalize();
-    const normal = new THREE.Vector3().crossVectors(tangent, points[2].clone().sub(origin)).normalize();
-    const bitangent = normal.clone().cross(tangent);
-    const planar = points.map(point => {
-      const relative = point.clone().sub(origin);
-      return new THREE.Vector2(relative.dot(tangent), relative.dot(bitangent));
-    });
-    const bounds = new THREE.Box2().setFromPoints(planar);
-    const extent = bounds.getSize(new THREE.Vector2());
-    const base = mesh.positions.length / 3;
-    points.forEach((point, vertex) => {
-      mesh.positions.push(...point.toArray());
-      const x = (planar[vertex].x - bounds.min.x) / extent.x;
-      const y = (planar[vertex].y - bounds.min.y) / extent.y;
-      mesh.uvs!.push((index % 3 + padding + x * (1 - 2 * padding)) / 3,
-        (Math.floor(index / 3) + padding + y * (1 - 2 * padding)) / 2);
-    });
-    // The brush constructors return convex faces with outward winding.
-    for (let next = 1; next + 1 < points.length; next++) mesh.indices.push(base, base + next, base + next + 1);
-  });
-  mesh.parts = [{ name: material, indexStart: 0, indexCount: mesh.indices.length }];
-  return mesh;
-}
 
 function PaintablePart({ mesh, texture, material, painting, revision, onPaint }: {
   mesh: MeshData;
@@ -131,6 +95,7 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
   const [painting, setPainting] = useState(false);
   const [color, setColor] = useState('#701b17');
   const [radius, setRadius] = useState(18);
+  const [brush, setBrush] = useState<'circle' | 'block'>('circle');
   const [revision, setRevision] = useState(0);
   const [textureRevision, setTextureRevision] = useState(0);
   const [showCollision, setShowCollision] = useState(false);
@@ -139,24 +104,32 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
   const [vehicleChoice, setVehicleChoice] = useState(draft?.vehicleMount?.vehicleTagId.toString() ?? '');
   const [mountPosition, setMountPosition] = useState<Vec3>(draft?.vehicleMount?.position ?? [1.098,0,.127]);
   const [vehiclePreview, setVehiclePreview] = useState<{tagId:number;sha256:string;mesh?:MeshData;error?:string} | null>(null);
-  const vehicles=useMemo(()=>inspection?.header.version===13 ? inspection.tags.filter(tag=>tag.class==='vehi'&&!tag.external) : [],[inspection]);
-  const vehicle=vehicles.find(tag=>String(tag.id)===vehicleChoice);
-  const sourceSha=inspection?.sha256;
   const stockModel=useMemo(()=>inspection?.tags.find(tag=>tag.class==='mod2' && tag.path.toLowerCase()==='vehicles\\warthog\\warthog'),[inspection]);
+  const targets=useMemo(()=>{
+    if(inspection?.header.version!==13||inspection.header.scenarioType!==1)return [];
+    const nativeModels=new Set(inspection.tags.filter(tag=>tag.class==='mod2'&&!tag.external).map(tag=>tag.id));
+    return inspection.tags.filter(tag=>{
+      if(tag.external||(tag.class!=='weap'&&tag.class!=='vehi'))return false;
+      const model=tag.references.find(link=>link.label==='Model')?.targetId;
+      return model!==undefined && (tag.class==='weap'?nativeModels.has(model):model===stockModel?.id);
+    });
+  },[inspection,stockModel]);
+  const vehicle=targets.find(tag=>String(tag.id)===vehicleChoice);
+  const sourceSha=inspection?.sha256;
   const reference=vehiclePreview?.tagId===vehicle?.id&&vehiclePreview?.sha256===sourceSha ? vehiclePreview : null;
   useEffect(()=>{
-    if(!vehicle||!sourceSha||!stockModel||!visible)return;
+    if(!vehicle||!sourceSha||!visible)return;
     let current=true;
     void nativePreviewResource<{objectTagId:number;modelTagId:number;mesh:MeshData}>('preview_owned_object_model',
       {projectId,tagId:vehicle.id,sourceSha256:sourceSha},sourceSha).then(result=>{
-      if(result.modelTagId!==stockModel.id)throw Error('Choose a vehicle that uses the classic Warthog model.');
-      if(!result.mesh.rig?.nodes.some(node=>node.name.toLowerCase()==='frame hull'))throw Error('The vehicle’s hull mount is unavailable.');
+      if(vehicle.class==='vehi'&&result.modelTagId!==stockModel?.id)throw Error('Choose a vehicle that uses the classic Warthog model.');
+      if(!result.mesh.rig?.nodes.length || (vehicle.class==='vehi'&&!result.mesh.rig.nodes.some(node=>node.name.toLowerCase()==='frame hull')))throw Error('This model has no supported mount.');
       if(current)setVehiclePreview({tagId:vehicle.id,sha256:sourceSha,mesh:result.mesh});
     }).catch(error=>{if(current)setVehiclePreview({tagId:vehicle.id,sha256:sourceSha,error:String(error)});});
     return ()=>{current=false;};
   },[projectId,vehicle,sourceSha,stockModel,visible]);
   useEffect(() => {
-    if (!showCollision || !vehicle || !sourceSha || !visible || !reference?.mesh) return;
+    if (!showCollision || vehicle?.class!=='vehi' || !sourceSha || !visible || !reference?.mesh) return;
     let active = true;
     setCollision(null);
     void loadOwnedCollision({ projectId, sourceSha256: sourceSha, tagId: vehicle.id }).then(mesh => {
@@ -169,11 +142,11 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
   const form = shape === 'selected' && !selectedHasUv ? 'plow' : shape;
   const mesh = useMemo(() => {
     if (form === 'selected') return selectedMesh!;
-    return form === 'plow' ? plowMesh(size, scoop, wrap, profile) : shapeMesh(form, size);
+    return form === 'plow' ? plowMesh(size, scoop, wrap, profile) : solidPartMesh(form, size);
   }, [form, selectedMesh, size, scoop, wrap, profile]);
-  const collisionPart = useMemo(() => showCollision && form === 'plow'
+  const collisionPart = useMemo(() => showCollision && vehicle?.class !== 'weap' && form === 'plow'
     ? plowMesh([collisionThickness ?? size[0], size[1], size[2]], scoop, wrap, profile, 'collision') : null,
-    [showCollision, form, size, scoop, wrap, profile, collisionThickness]);
+    [showCollision, vehicle?.class, form, size, scoop, wrap, profile, collisionThickness]);
   const canvas = useMemo(() => {
     const canvas = document.createElement('canvas');
     canvas.width = atlasSize;
@@ -214,10 +187,10 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
   }, [canvas, ctx, retainedPaint, texture]);
 
   function applyDraft() {
-    if (form === 'selected' || restoringPaint || paintLoadFailed || (form==='plow'&&vehicleChoice&&!reference?.mesh)) return;
+    if (form === 'selected' || restoringPaint || paintLoadFailed || (vehicleChoice&&!reference?.mesh)) return;
     const paintPng = canvas.toDataURL('image/png');
-    const vehicleMount=form==='plow'&&vehicle&&sourceSha&&reference?.mesh
-      ? {sourceSha256:sourceSha,vehicleTagId:vehicle.id,vehiclePath:vehicle.path,position:mountPosition} : undefined;
+    const vehicleMount=vehicle&&sourceSha&&reference?.mesh
+      ? {sourceSha256:sourceSha,vehicleTagId:vehicle.id,vehiclePath:vehicle.path,...(vehicle.class==='weap' ? {tagClass:'weap' as const} : {}),position:mountPosition} : undefined;
     const next = { shape: form, dimensions: size, profile, curl: scoop, sweep: wrap, paintPng, vehicleMount, material: material==='metal_thick' ? undefined : material,
       collisionThickness: form==='plow' ? collisionThickness : undefined };
     if (draft && draft.shape === form && draft.profile === profile && draft.curl === scoop && draft.sweep === wrap
@@ -268,7 +241,17 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
     const y = (1 - uv.y) * atlasSize;
     // Procedural shapes have six known UV islands. Never draw a connecting
     // line across those islands or across an unknown seam on an imported OBJ.
-    const chart = form === 'selected' ? -1 : Math.floor(uv.x * 3) + 3 * Math.floor(uv.y * 2);
+    const column = Math.min(2, Math.max(0, Math.floor(uv.x * 3)));
+    const row = Math.min(1, Math.max(0, Math.floor(uv.y * 2)));
+    const chart = form === 'selected' ? -1 : column + 3 * row;
+    ctx.save();
+    if (chart >= 0) {
+      ctx.beginPath();
+      const left = Math.round(column * atlasSize / 3);
+      const right = Math.round((column + 1) * atlasSize / 3);
+      ctx.rect(left, (1 - row) * atlasSize / 2, right - left, atlasSize / 2);
+      ctx.clip();
+    }
     const previous = start ? null : lastStamp.current;
     const interpolate = previous && chart >= 0 && previous.chart === chart;
     const length = interpolate ? Math.hypot(x - previous.x, y - previous.y) : 0;
@@ -276,6 +259,11 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
     for (let step = 1; step <= steps; step++) {
       const cx = interpolate ? previous.x + (x - previous.x) * step / steps : x;
       const cy = interpolate ? previous.y + (y - previous.y) * step / steps : y;
+      if (brush === 'block') {
+        ctx.fillStyle = color;
+        ctx.fillRect(Math.round(cx) - radius, Math.round(cy) - radius, radius * 2, radius * 2);
+        continue;
+      }
       const gradient = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
       gradient.addColorStop(0, color + 'd9');
       gradient.addColorStop(0.5, color + '8c');
@@ -283,6 +271,7 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
       ctx.fillStyle = gradient;
       ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
     }
+    ctx.restore();
     lastStamp.current = { x, y, chart };
     texture.needsUpdate = true;
   }
@@ -310,11 +299,11 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
         <color attach="background" args={['#101c2a']} />
         <ambientLight intensity={1.35} />
         <directionalLight position={[4, -2, 6]} intensity={2} />
-        <Bounds key={form==='plow'&&reference?.mesh ? reference.tagId : 'part'} fit clip observe margin={1.35}>
-          {form === 'plow' && reference?.mesh && (showCollision
+        <Bounds key={form!=='selected'&&reference?.mesh ? reference.tagId : form==='selected' ? 'imported' : form+':'+size.join(',')} fit clip observe margin={1.35}>
+          {form !== 'selected' && reference?.mesh && (showCollision && vehicle?.class==='vehi'
             ? collision?.mesh && <VehicleReference mesh={collision.mesh} outline="#79d6d1" />
             : <VehicleReference mesh={reference.mesh} />)}
-          <group position={form==='plow'&&reference?.mesh ? mountPosition : [0,0,0]}>
+          <group position={form!=='selected'&&reference?.mesh ? mountPosition : [0,0,0]}>
             {collisionPart
               ? <VehicleReference mesh={collisionPart} outline="#ffce84" />
               : <PaintablePart mesh={mesh} texture={texture} material={material} painting={painting} revision={textureRevision} onPaint={stamp}/>}
@@ -337,7 +326,7 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
       {form === 'plow' && <div className="asset-part-dimensions">
         <label>Blade profile <select value={profile} onChange={event => {
           const next = event.target.value as PlowProfile;
-          if (next === 'box-plow' && wrap === 0) setWrap(60);
+          if (wrap === defaultSweep[profile] || wrap === 0) setWrap(defaultSweep[next]);
           setProfile(next);
         }}>
           <option value="moldboard">Road plow</option>
@@ -355,7 +344,7 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
       <div className="button-row">
         <button type="button" aria-pressed={!painting} onClick={() => setPainting(false)}>Orbit</button>
         <button type="button" aria-pressed={painting && !collisionPart} onClick={() => { setShowCollision(false); setPainting(true); }}>Paint mesh</button>
-        {form === 'plow' && <button type="button" aria-pressed={showCollision} onClick={() => {
+        {form === 'plow' && vehicle?.class !== 'weap' && <button type="button" aria-pressed={showCollision} onClick={() => {
           setPainting(false);
           setShowCollision(value => !value);
         }}>Collision preview</button>}
@@ -390,6 +379,10 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
       {collisionPart && collision?.error && <small role="alert">{collision.error}</small>}
       {painting && <div className="button-row">
         <label>Color <input aria-label="Paint color" type="color" value={color} onChange={event => setColor(event.target.value)} /></label>
+        <label>Brush <select value={brush} onChange={event => setBrush(event.target.value === 'block' ? 'block' : 'circle')}>
+          <option value="block">Block</option>
+          <option value="circle">Circle gradient</option>
+        </select></label>
         <label>Brush size <input aria-label="Brush size" type="range" min="3" max="60" value={radius} onChange={event => setRadius(Number(event.target.value))} /></label>
       </div>}
       <div className="button-row">
@@ -397,13 +390,23 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
         <button type="button" onClick={() => exportPart('jms')}>Export JMS</button>
         <button type="button" onClick={() => exportPart('png')}>Export paint PNG</button>
       </div>
-      {form==='plow'&&stockModel&&vehicles.length>0&&<details open={vehicleChoice?true:undefined}>
-        <summary>Review Warthog mount</summary>
-        <label>Mount vehicle <select value={vehicleChoice} onChange={event=>setVehicleChoice(event.target.value)}>
-          <option value="">No vehicle</option>
-          {vehicles.map(tag=><option value={tag.id} key={tag.id}>{tag.path.replace(/^.*[\\/]/,'')}</option>)}
+      {form!=='selected'&&targets.length>0&&<details open={vehicleChoice?true:undefined}>
+        <summary>Mount part</summary>
+        <label>Mount to <select value={vehicleChoice} onChange={event=>{
+          const next = targets.find(tag=>String(tag.id)===event.target.value);
+          setVehicleChoice(event.target.value);
+          setShowCollision(false);
+          setMountPosition(next?.class==='weap' ? [.2,0,0] : [1.098,0,.127]);
+        }}>
+          <option value="">No attachment</option>
+          {(['vehi','weap'] as const).map(group=>{
+            const choices=targets.filter(tag=>tag.class===group);
+            return choices.length>0&&<optgroup key={group} label={group==='vehi'?'Vehicles':'Weapons'}>
+              {choices.map(tag=><option value={tag.id} key={tag.id} title={tag.path}>{tag.path.split('\\').at(-1)}</option>)}
+            </optgroup>;
+          })}
         </select></label>
-        {vehicleChoice&&!reference&&<small role="status">Loading vehicle model…</small>}
+        {vehicleChoice&&!reference&&<small role="status">Loading model…</small>}
         {reference?.error&&<small role="alert">{reference.error}</small>}
         {reference?.mesh&&<>
           <div className="asset-part-dimensions">
@@ -412,12 +415,12 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
                 onCommit={value=>setMountPosition(previous=>previous.map((old,i)=>i===index?value:old) as Vec3)} />
             </label>)}
           </div>
-          <button type="button" onClick={()=>{setSize([.22,1.03,.65]);setMountPosition([1.098,0,.127]);}}>Fit to Warthog</button>
-          <small>Apply and save this position. A native build is required for vehicle collision.</small>
+          {form==='plow'&&vehicle?.class==='vehi'&&<button type="button" onClick={()=>{setSize([.22,1.03,.65]);setMountPosition([1.098,0,.127]);}}>Fit to Warthog</button>}
+          <small>{vehicle?.class==='weap'?'Native build updates the world model.':'Native build merges the part with the Warthog collision hull.'}</small>
         </>}
       </details>}
       {form !== 'selected' && <div className="button-row">
-        <button type="button" className="primary" disabled={restoringPaint || paintLoadFailed || (form==='plow'&&!!vehicleChoice&&!reference?.mesh)} onClick={applyDraft}>Apply shape &amp; paint</button>
+        <button type="button" className="primary" disabled={restoringPaint || paintLoadFailed || (!!vehicleChoice&&!reference?.mesh)} onClick={applyDraft}>Apply shape &amp; paint</button>
         {draft && <small>Save the project to keep the applied draft.</small>}
       </div>}
       {restoringPaint && <small role="status">Loading the saved paint…</small>}

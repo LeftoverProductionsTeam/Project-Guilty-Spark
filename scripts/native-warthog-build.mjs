@@ -1,7 +1,7 @@
 // Compile and independently read back a rigid Workshop plow on the classic Warthog rig.
 import {buildNativeRigidPartCollision} from './native-rigid-part-collision.mjs';
 import {compileNativePartPaint} from './native-rigid-part-material.mjs';
-import {plowMesh,plowProfiles} from '../src/plowMesh.ts';
+import {plowMesh,plowProfiles,solidPartMesh} from '../src/plowMesh.ts';
 import {appendRecoveredJmsMaterial,attachRigidPartToRecoveredJms,normalizeRecoveredJmsChecksum,readRecoveredJms} from '../src/haloRiggedJms.ts';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -20,11 +20,11 @@ async function readShapeProject(file, originalMapHash){
   if(project.source?.sha256&&project.source.sha256!==originalMapHash)
     throw Error('Saved draft uses a different source cache from this vehicle');
   const percent=value=>Number.isFinite(value)&&value>=0&&value<=100;
-  if(!draft||draft.shape!=='plow'||!plowProfiles.includes(draft.profile)||
+  if(!draft||!['plow','box','wedge'].includes(draft.shape)||!plowProfiles.includes(draft.profile)||
      !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(draft.id)||
      !Array.isArray(draft.dimensions)||draft.dimensions.length!==3||
      !draft.dimensions.every(value=>Number.isFinite(value)&&value>=.05&&value<=32)||
-     !percent(draft.curl)||!percent(draft.sweep))throw Error('Apply and save an editable plow draft in Spark first');
+     !percent(draft.curl)||!percent(draft.sweep))throw Error('Apply and save an editable part draft in Spark first');
   if (draft.material !== undefined && !['metal_thick','metal_thin'].includes(draft.material))
     throw Error('Unsupported Workshop surface material');
   if (draft.collisionThickness !== undefined && (!Number.isFinite(draft.collisionThickness) || draft.collisionThickness < .05 || draft.collisionThickness > 1))
@@ -33,7 +33,7 @@ async function readShapeProject(file, originalMapHash){
   if(mount&&(
     mount.sourceSha256!==originalMapHash||project.source?.sha256!==originalMapHash||project.source?.cacheVersion!==13||
     !Number.isSafeInteger(mount.vehicleTagId)||mount.vehicleTagId<0||mount.vehicleTagId>0xffffffff||
-    typeof mount.vehiclePath!=='string'||mount.vehiclePath.length>240||!Array.isArray(mount.position)||
+    (mount.tagClass!==undefined&&mount.tagClass!=='weap')||typeof mount.vehiclePath!=='string'||mount.vehiclePath.length>240||!Array.isArray(mount.position)||
     mount.position.length!==3||mount.position.some(value=>!Number.isFinite(value)||Math.abs(value)>4)
   ))throw Error('The saved vehicle mount differs from the selected MCC source');
   const prefix='data:image/png;base64,';
@@ -72,7 +72,6 @@ if(buildPrivate&&(!blender||(!paintSource&&!supplied)))throw Error('Private cach
 if(blender&&!(await fs.stat(blender)).isFile())throw Error('Expected the installed Blender executable');
 
   const tags=path.join(context.directory,'tags'),data=path.join(context.directory,'data');
-  const stem='vehicles\\warthog\\warthog',model=stem+'.gbxmodel';
   await fs.mkdir(tags);await fs.mkdir(data);
   const launch=async (command,args,options={})=>{
     const pending=promisify(execFile)(command,args,{cwd:context.directory,windowsHide:true,encoding:'utf8',maxBuffer:16*1024*1024,env:context.env,timeout:35000,...options});
@@ -80,8 +79,28 @@ if(blender&&!(await fs.stat(blender)).isFile())throw Error('Expected the install
     return (await pending).stdout;
   };
   const run=(tool,args)=>launch(path.join(invader,'invader-'+tool+'.exe'),args);
-  await run('extract',['-G','-r','-t',tags,'-s',model,map]);await run('recover',['-t',tags,'-d',data,model]);
-  const base=path.join(data,'vehicles/warthog/models'),target=path.join(data,'vehicles/warthog/warthog/models');
+  const reviewedMount=supplied?.draft.vehicleMount;
+  const weapon=reviewedMount?.tagClass==='weap';
+  const objectExtension=weapon?'weapon':'vehicle';
+  const reviewedObject=reviewedMount?reviewedMount.vehiclePath+'.'+objectExtension:null;
+  if(reviewedObject&&vehicleArg&&vehicleArg.toLowerCase()!==reviewedObject.toLowerCase())
+    throw Error('Override differs from the reviewed attachment target');
+  const vehicle=reviewedObject??vehicleArg??'mgm\\rerout\\tags\\vehicles\\the undead demolisher.vehicle';
+  const tagPath=/^[a-z0-9_ -]+(?:\\[a-z0-9_ -]+)+$/i;
+  if(!vehicle.endsWith('.'+objectExtension)||!tagPath.test(vehicle.slice(0,-objectExtension.length-1)))
+    throw Error('Expected a cache-relative attachment target');
+  const variant='spark_workshop\\mounted_part.'+objectExtension;
+  await run('extract',['-G','-t',tags,'-s',vehicle,map]);
+  const readVehicle=async tag=>(await run('edit',['-t',tags,'-L',tag])).trim();
+  const originalVehicle=await readVehicle(vehicle);
+  const model=(await run('edit',['-t',tags,'-G','model',vehicle])).trim();
+  const stem=model.slice(0,-'.gbxmodel'.length);
+  if(!model.endsWith('.gbxmodel')||!tagPath.test(stem)||(!weapon&&stem!=='vehicles\\warthog\\warthog'))
+    throw Error('This object does not have a supported native render model');
+  await run('extract',['-G','-r','-t',tags,'-s',model,map]);
+  await run('recover',['-t',tags,'-d',data,model]);
+  const modelDirectory=weapon?'spark_workshop\\mounted_part':stem;
+  const base=path.join(data,path.win32.dirname(stem),'models'),target=path.join(data,modelDirectory,'models');
   await fs.mkdir(target,{recursive:true});
   const numbers=row=>row.split(/\s+/).map(Number);
   const point=(source,index)=>numbers(source.rows[source.vertexStart+2+index*6]);
@@ -99,15 +118,16 @@ if(blender&&!(await fs.stat(blender)).isFile())throw Error('Expected the install
     return faces;
   };
   const stock=readRecoveredJms(await fs.readFile(path.join(base,'__base superhigh.jms'),'utf8'));
-  const hullPoints=triangles(stock).filter(face=>face.region==='hull').flatMap(face=>face.points);
+  const region=weapon?stock.regions[0]:'hull';
+  const hullPoints=triangles(stock).filter(face=>face.region===region).flatMap(face=>face.points);
   const points=hullPoints;
   const front=Math.max(...points.map(p=>p[0])),width=Math.max(...points.map(p=>p[1]))-Math.min(...points.map(p=>p[1])),bottom=Math.min(...points.map(p=>p[2]));
   const dimensions=supplied?.draft.dimensions??[.22,Math.min(width*1.1/100,2.5),.65];
   const bladeWidth=dimensions[1];
-  const mesh=plowMesh(dimensions,curl,sweep,bladeProfile);
+  const shape=supplied?.draft.shape??'plow';
+  const mesh=shape==='plow'?plowMesh(dimensions,curl,sweep,bladeProfile):solidPartMesh(shape,dimensions);
   // Seat the road blade farther into the hood so the rear face crosses the
   // hull decisively instead of leaving a barely intersecting strip.
-  const reviewedMount=supplied?.draft.vehicleMount;
   const origin=reviewedMount?.position.map(value=>value*100)??[front+(bladeProfile==='moldboard'?13:15),0,bottom+5];
   const proof=[];
   let paintPath=paintSource?path.resolve(paintSource):null;
@@ -116,7 +136,7 @@ if(blender&&!(await fs.stat(blender)).isFile())throw Error('Expected the install
     await fs.writeFile(paintPath,supplied.png,{flag:'wx'});
   }
   const paint=paintPath?await compileNativePartPaint({source:paintPath,tags,data,run,materialType:supplied?.draft.material}):null;
-  const mount={node:'frame hull',region:'hull',material:paint?.name??'warthog hull',position:origin.map(x=>x/100)};
+  const mount={node:weapon?stock.nodes[0]:'frame hull',region,material:paint?.name??'warthog hull',position:origin.map(x=>x/100)};
   for(const name of await fs.readdir(base)){
     const original=await fs.readFile(path.join(base,name),'utf8');
     let text;
@@ -127,8 +147,8 @@ if(blender&&!(await fs.stat(blender)).isFile())throw Error('Expected the install
     }else text=normalizeRecoveredJmsChecksum(original);
     await fs.writeFile(path.join(target,name),text,{flag:'wx'});
   }
-  const raw=await launch(kit,['model','vehicles\\warthog\\warthog']);
-  const back=path.join(context.directory,'readback');await fs.mkdir(back);const candidate='vehicles\\warthog\\warthog\\warthog.gbxmodel';await run('recover',['-t',tags,'-d',back,candidate]);
+  const raw=await launch(kit,['model',modelDirectory]);
+  const back=path.join(context.directory,'readback');await fs.mkdir(back);const candidate=modelDirectory+'\\'+path.win32.basename(modelDirectory)+'.gbxmodel';await run('recover',['-t',tags,'-d',back,candidate]);
   if(paint){
     const shaderCount=Number(await run('edit',['-t',tags,'-C','shaders',candidate]));
     const fields=Array.from({length:shaderCount},(_,index)=>['-G','shaders['+index+'].shader']).flat();
@@ -146,6 +166,18 @@ if(blender&&!(await fs.stat(blender)).isFile())throw Error('Expected the install
     }
     return remaining.length===0;
   }
+  function rigMatches(before,after) {
+    return before.length===after.length && before.every((row,index)=>{
+      const field=index%5;
+      if(field<3)return row===after[index];
+      const values=numbers(row), compiled=numbers(after[index]);
+      if(values.length!==compiled.length)return false;
+      // Tool normalizes quaternion representation and can round centimeters.
+      const tolerance=field===3?.0001:.005;
+      const compare=sign=>values.every((value,axis)=>Math.abs(value-sign*compiled[axis])<=tolerance);
+      return compare(1)||(field===3&&compare(-1));
+    });
+  }
   const matchesTriangle=(expected,actual)=>expected.region===actual.region&&expected.material===actual.material&&
     [0,1,2].some(offset=>expected.points.every((vertex,i)=>vertex.every((value,axis)=>
       Math.abs(value-actual.points[(i+offset)%3][axis])<.005))&&
@@ -158,9 +190,16 @@ if(blender&&!(await fs.stat(blender)).isFile())throw Error('Expected the install
     const uv=mesh.indices.slice(at,at+3).map(index=>mesh.uvs.slice(index*2,index*2+2));
     bladeFaces.push({region:mount.region,material:mount.material,points,uv});
   }
+  const recovered=path.join(back,path.win32.dirname(candidate),'models');
+  const compiledLods=await fs.readdir(recovered);
   for(const detail of proof){
     const original=readRecoveredJms(await fs.readFile(path.join(base,detail.name),'utf8'));
-    const compiled=readRecoveredJms(await fs.readFile(path.join(back,path.dirname(candidate),'models',detail.name),'utf8'));
+    // Invader may recover shared low/medium geometry under the other LOD name.
+    // Still compare every original and added triangle when that happens.
+    const alternate=detail.name.replace(/ (low|medium)\.jms$/,(_,lod)=>lod==='low'?' medium.jms':' low.jms');
+    const recoveredName=compiledLods.includes(detail.name)?detail.name:alternate;
+    if(!compiledLods.includes(recoveredName))throw Error('Compiled model omitted '+detail.name+'; recovered '+compiledLods.join(', '));
+    const compiled=readRecoveredJms(await fs.readFile(path.join(recovered,recoveredName),'utf8'));
     const compiledFaces=triangles(compiled);
     const consume=faces=>{
       let matched=0;
@@ -176,7 +215,7 @@ if(blender&&!(await fs.stat(blender)).isFile())throw Error('Expected the install
     const matchedBlade=consume(bladeFaces);
     Object.assign(detail,{
       after:compiled.triangles,matchedStock,matchedBlade,checksum:compiled.checksum,
-      rigIdentical:compiled.rig.join('\n')===original.rig.join('\n'),
+      rigIdentical:rigMatches(original.rig,compiled.rig),
       markersIdentical:markersEqual(original.markers,compiled.markers),
     });
   }
@@ -187,19 +226,8 @@ if(blender&&!(await fs.stat(blender)).isFile())throw Error('Expected the install
   const tune=originalCutoffs.split(/\r?\n/);
   await run('edit',['-t',tags,...fields.flatMap((field,i)=>['-S',field,tune[i]]),candidate]);
   if(await get(candidate)!==originalCutoffs)throw Error('Native cutoff restore failed');
-  const reviewedVehicle=reviewedMount?reviewedMount.vehiclePath+'.vehicle':null;
-  if(reviewedVehicle&&vehicleArg&&vehicleArg.toLowerCase()!==reviewedVehicle.toLowerCase())
-    throw Error('Override differs from the reviewed vehicle');
-  const vehicle=reviewedVehicle??vehicleArg??'mgm\\rerout\\tags\\vehicles\\the undead demolisher.vehicle';
-  if(!/^[a-z0-9_ -]+(?:\\[a-z0-9_ -]+)+\.vehicle$/i.test(vehicle))throw Error('Expected a cache-relative vehicle tag');
-  const variant='spark_workshop\\warthog_plow_probe.vehicle';
-  await run('extract',['-G','-t',tags,'-s',vehicle,map]);
-  const readVehicle=async tag=>(await run('edit',['-t',tags,'-L',tag])).trim();
-  const originalVehicle=await readVehicle(vehicle);
-  const originalModel=(await run('edit',['-t',tags,'-G','model',vehicle])).trim();
-  if(originalModel!==model)throw Error('This vehicle does not use the expected Warthog render model');
   let collision=null;
-  if(blender){
+  if(blender&&!weapon){
     const sourceCollision=(await run('edit',['-t',tags,'-G','collision_model',vehicle])).trim();
     if(!/^[a-z0-9_ -]+(?:\\[a-z0-9_ -]+)+\.model_collision_geometry$/i.test(sourceCollision))
       throw Error('The selected vehicle has no supported collision tag');
@@ -207,7 +235,7 @@ if(blender&&!(await fs.stat(blender)).isFile())throw Error('Expected the install
     const contactWidth=bladeWidth*.42;
     collision=await buildNativeRigidPartCollision({
       context,tags,data,run,launch,compiler:kit,blender,originalTag:sourceCollision,source:stock,
-      blade:plowMesh([supplied?.draft.collisionThickness ?? dimensions[0], dimensions[1], dimensions[2]],curl,sweep,bladeProfile,'collision'),mount:{...mount,material:'metal'},
+      blade:shape==='plow'?plowMesh([supplied?.draft.collisionThickness ?? dimensions[0], dimensions[1], dimensions[2]],curl,sweep,bladeProfile,'collision'):mesh,mount:{...mount,material:'metal'},
       contactSamples:[[0,0],[contactWidth,0],[-contactWidth,0]],
       mergeNearlyPlanar:bladeProfile==='box-plow',
     });
@@ -281,9 +309,9 @@ if(blender&&!(await fs.stat(blender)).isFile())throw Error('Expected the install
     throw Error('Saved project changed during the native proof. Save your changes and try again.');
   const receipt={mapSha256:originalMapHash,cutoffs:tune.map(Number),vehicle,renderReferenceVerified:true,collision,paint,privateMap,proof,bladeTriangles:mesh.indices.length/3,bladeProfile,curl,sweep,bladeDimensions:dimensions,collisionThickness:supplied?.draft.collisionThickness ?? dimensions[0],mountCentimeters:origin,
     shapeDraft:supplied?{id:supplied.draft.id,savedProjectSha256:supplied.sourceSha256,...(reviewedMount?{vehicleMount:reviewedMount}:{})}:null,
-    compilerOutput:raw.slice(-250),scope:'Compiled vehicle tag readback; gameplay requires separate validation.'};
-  if(!proof.every(p=>p.after===p.expected&&p.matchedBlade===mesh.indices.length/3&&p.matchedStock===p.original&&p.checksum===stock.checksum&&p.rigIdentical&&p.markersIdentical))throw Error('H1A stock rig or blade failed exact readback');
-  if(runtimePath){
+    compilerOutput:raw.slice(-250),scope:weapon?'Compiled weapon world model and paint readback.':'Compiled vehicle tag readback. Gameplay requires separate validation.'};
+  if(!proof.every(p=>p.after===p.expected&&p.matchedBlade===mesh.indices.length/3&&p.matchedStock===p.original&&p.checksum===stock.checksum&&p.rigIdentical&&p.markersIdentical))throw Error('H1A stock rig or part failed readback: '+JSON.stringify({checksum:stock.checksum,expectedPart:mesh.indices.length/3,proof}));
+  if(runtimePath&&!weapon){
     const runtime=path.resolve(runtimePath);
     const ui=path.join(runtime,'maps','ui.map');
     const executable=path.join(runtime,'halo.exe');

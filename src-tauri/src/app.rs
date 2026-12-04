@@ -2074,7 +2074,7 @@ async fn compatibility(app:tauri::AppHandle, id: String) -> Reply<build::Compati
         let tools=project_tools(&state,&p)?;
         if core::vehicle_attachment::selected(&p) {
             let issue=vehicle_attachment_tools(&state,&p,&i,&tools).err().or(origin_issue);
-            return Ok(build::CompatibilityReport{target:"mcc-cea".into(),pipeline:"Build and verify the reviewed Warthog attachment".into(),ready:issue.is_none(),blockers:issue.into_iter().collect(),warnings:vec![],bitmap_dependencies:None});
+            return Ok(build::CompatibilityReport{target:"mcc-cea".into(),pipeline:"Build and verify the reviewed mesh attachment".into(),ready:issue.is_none(),blockers:issue.into_iter().collect(),warnings:vec![],bitmap_dependencies:None});
         }
         let resolved=native_resources_native::for_project(&state,&p,&i).unwrap_or_else(|_|p.clone());
         let mut report=build::compatibility(&resolved, &i, &tools);

@@ -7,6 +7,7 @@ export interface VehicleMount {
   sourceSha256: string;
   vehicleTagId: number;
   vehiclePath: string;
+  tagClass?: 'weap';
   position: Vec3;
 }
 
@@ -85,5 +86,40 @@ export function plowMesh([depth, width, height]: Vec3, scoop: number, wrap: numb
   surface(4, 1, rows, false, (u, v) => position(2 * u - 1, 0, v));
   surface(5, 1, rows, true, (u, v) => position(2 * u - 1, 1, v));
   mesh.parts = [{ name: 'plow_steel', indexStart: 0, indexCount: mesh.indices.length }];
+  return mesh;
+}
+
+export function solidPartMesh(shape: 'box' | 'wedge', [depth, width, height]: Vec3): MeshData {
+  const x = depth / 2;
+  const y = width / 2;
+  const points: Vec3[] = [
+    [-x, -y, 0], [x, -y, 0], [x, y, 0], [-x, y, 0],
+    [-x, -y, height], [x, -y, height], [x, y, height], [-x, y, height],
+  ];
+  const faces = shape === 'wedge'
+    ? [[0, 3, 2, 1], [3, 7, 6, 2], [0, 1, 6, 7], [0, 7, 3], [1, 2, 6]]
+    : [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
+  const mesh: MeshData = { positions: [], indices: [], uvs: [], source: 'Spark shape', label: shape === 'box' ? 'Box' : 'Wedge' };
+  function sub(a: Vec3, b: Vec3): Vec3 { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+  function cross(a: Vec3, b: Vec3): Vec3 { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+  function dot(a: Vec3, b: Vec3) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+  faces.forEach((face, tile) => {
+    const origin = points[face[0]];
+    const tangent = sub(points[face[1]], origin);
+    const bitangent = cross(cross(tangent, sub(points[face[2]], origin)), tangent);
+    const relative = face.map(index => sub(points[index], origin));
+    const u = relative.map(point => dot(point, tangent));
+    const v = relative.map(point => dot(point, bitangent));
+    const minU = Math.min(...u), minV = Math.min(...v);
+    const extentU = Math.max(...u) - minU, extentV = Math.max(...v) - minV;
+    const start = mesh.positions.length / 3;
+    face.forEach((index, vertex) => {
+      mesh.positions.push(...points[index]);
+      mesh.uvs!.push((tile % 3 + 0.025 + 0.95 * (u[vertex] - minU) / extentU) / 3,
+        (Math.floor(tile / 3) + 0.025 + 0.95 * (v[vertex] - minV) / extentV) / 2);
+    });
+    for (let vertex = 1; vertex + 1 < face.length; vertex++) mesh.indices.push(start, start + vertex, start + vertex + 1);
+  });
+  mesh.parts = [{ name: 'painted_part', indexStart: 0, indexCount: mesh.indices.length }];
   return mesh;
 }

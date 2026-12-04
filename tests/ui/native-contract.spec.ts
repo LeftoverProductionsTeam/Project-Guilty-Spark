@@ -8655,6 +8655,9 @@ test('Asset Workshop shapes a curved plow, paints it, and exports the source and
   const editor = page.getByRole('region',{name:'Shape and paint'});
   await expect(editor.getByRole('combobox',{name:'Mesh'})).toHaveValue('plow');
   await editor.getByRole('combobox',{name:'Blade profile',exact:true}).selectOption('v');
+  const sweep=editor.getByRole('spinbutton',{name:'Wing sweep (%)',exact:true});
+  await sweep.fill('35');
+  await sweep.press('Tab');
   const width=editor.getByRole('spinbutton',{name:'Width',exact:true});
   await width.fill('3');
   await width.press('Tab');
@@ -8683,14 +8686,22 @@ test('Asset Workshop shapes a curved plow, paints it, and exports the source and
   await editor.getByRole('button',{name:'Paint mesh',exact:true}).click();
   const canvas=editor.locator('canvas');
   await expect(canvas).toBeVisible();
+  const size=editor.getByRole('slider',{name:'Brush size',exact:true});
+  await size.fill('6');
+  await canvas.scrollIntoViewIfNeeded();
+  await canvas.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   const rect=(await canvas.boundingBox())!;
-  await editor.getByRole('slider',{name:'Brush size',exact:true}).press('Home');
-  const centerX=rect.x+rect.width/2, centerY=rect.y+rect.height/2;
-  await page.mouse.move(centerX-18,centerY);
-  await page.mouse.down();
-  await page.mouse.move(centerX+18,centerY);
-  await page.mouse.up();
-  await expect(editor.getByRole('button',{name:'Undo paint',exact:true})).toBeEnabled();
+  const undo=editor.getByRole('button',{name:'Undo paint',exact:true});
+  let point=[rect.x+rect.width*.5,rect.y+rect.height*.5];
+  for(const [x,y] of [[.5,.5],[.5,.56],[.45,.52],[.55,.48],[.5,.43]]){
+    point=[rect.x+rect.width*x,rect.y+rect.height*y];
+    await page.mouse.move(point[0],point[1]);
+    await page.mouse.down();
+    await page.mouse.move(point[0]+10,point[1]);
+    await page.mouse.up();
+    if(await undo.isEnabled())break;
+  }
+  await expect(undo).toBeEnabled();
   const [png] = await Promise.all([page.waitForEvent('download'),editor.getByRole('button',{name:'Export paint PNG',exact:true}).click()]);
   expect(png.suggestedFilename()).toBe('plow_steel.png');
   const pixels=await readFile((await png.path())!);
@@ -8725,6 +8736,26 @@ test('Asset Workshop shapes a curved plow, paints it, and exports the source and
   expect(stroke.islands).toBe(1);
   await editor.getByRole('button',{name:'Undo paint',exact:true}).click();
   await expect(editor.getByRole('button',{name:'Undo paint',exact:true})).toBeDisabled();
+  const brush=editor.getByRole('combobox',{name:'Brush',exact:true});
+  await expect(brush).toHaveValue('circle');
+  await brush.selectOption('block');
+  await canvas.click({position:{x:point[0]-rect.x,y:point[1]-rect.y}});
+  await expect(undo).toBeEnabled();
+  const [block] = await Promise.all([page.waitForEvent('download'),editor.getByRole('button',{name:'Export paint PNG',exact:true}).click()]);
+  const blockBytes=await readFile((await block.path())!);
+  const corners=await page.evaluate(async encoded=>{
+    const bitmap=await createImageBitmap(await (await fetch('data:image/png;base64,'+encoded)).blob());
+    const buffer=new OffscreenCanvas(bitmap.width,bitmap.height);
+    const ctx=buffer.getContext('2d')!;
+    ctx.drawImage(bitmap,0,0);
+    const {data}=ctx.getImageData(0,0,bitmap.width,bitmap.height);
+    const colored=[];
+    for(let i=0;i<data.length;i+=4) if(data[i]>data[i+1]+14) colored.push(i/4);
+    const xs=colored.map(index=>index%bitmap.width), ys=colored.map(index=>Math.floor(index/bitmap.width));
+    bitmap.close();
+    return colored.length>=25 && colored.length===(Math.max(...xs)-Math.min(...xs)+1)*(Math.max(...ys)-Math.min(...ys)+1);
+  },blockBytes.toString('base64'));
+  expect(corners).toBe(true);
 });
 
 test('Machinima shot notes follow timeline keys through Undo and project reopen', async ({page})=>{

@@ -145,7 +145,7 @@ export default function Build({
             </button>
             {view==='build'&&<button className="primary" onClick={onStart} disabled={checking || !report?.ready || !!activeJob}>
               <Hammer size={15} />
-              {project.shapeDraft?.vehicleMount ? (dirty ? 'Save & build vehicle attachment' : 'Build vehicle attachment') : separateBsps ? (dirty ? 'Save & build native BSPs' : 'Build native BSPs') : ceTarget?(dirty?`Save & build for ${targetName}`:`Build for ${targetName}`):(dirty ? 'Save & convert to MCC' : 'Convert map to MCC')}
+              {project.shapeDraft?.vehicleMount ? (project.shapeDraft.vehicleMount.tagClass==='weap' ? (dirty ? 'Save & build weapon attachment' : 'Build weapon attachment') : (dirty ? 'Save & build vehicle attachment' : 'Build vehicle attachment')) : separateBsps ? (dirty ? 'Save & build native BSPs' : 'Build native BSPs') : ceTarget?(dirty?`Save & build for ${targetName}`:`Build for ${targetName}`):(dirty ? 'Save & convert to MCC' : 'Convert map to MCC')}
             </button>}
           </>
         }
@@ -154,7 +154,7 @@ export default function Build({
       <div className="build-workflow-tabs" role="tablist" aria-label="Build workflows"><button role="tab" aria-selected={view==='build'} onClick={()=>setView('build')}>Build</button><button role="tab" aria-selected={view==='portability'} onClick={()=>setView('portability')}>Portability Lab</button></div>
       {view==='portability'&&<Suspense fallback={<p role="status">Loading Portability Lab…</p>}><PortabilityLab project={project} dirty={dirty} onSave={onSave} onBuild={()=>setView('build')} onSettings={onSettings}/></Suspense>}
       <RuntimeLiveRebuild project={project} runtimeId="openCe"
-        vehicleBuildId={view==='build'&&validated?.target==='mcc-cea'&&project.shapeDraft?.vehicleMount ? validated.id : null}
+        vehicleBuildId={view==='build'&&validated?.target==='mcc-cea'&&project.shapeDraft?.vehicleMount && !project.shapeDraft.vehicleMount.tagClass ? validated.id : null}
         onSave={()=>onSave(true)}/>
       {view==='build'&&checking&&<p role="status">Checking saved map dependencies…</p>}
       {view==='build'&&canReviewGeometry&&<section className="build-next-step" aria-label="Native geometry failure">
