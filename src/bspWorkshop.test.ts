@@ -237,6 +237,21 @@ it('sphere cave extends playable space through a room wall with closed convex so
   expect(sphere.brushes[0]).toEqual(doc.workshop!.brushes[0]);
 });
 
+it('adds a flat-floor cavern without changing the neighboring room source',()=>{
+  const room=boxBrush('room','space',[-6,-6,0],[6,6,5],'metal');
+  const doc={workshop:{schemaVersion:1,brushes:[room],portals:[]},
+    materials:[{id:'metal'}],geometry:[]} as unknown as QuickForgeDocument;
+  const result=placeWorkshopPrimitive(doc,'cavern',[6.5,0,0],'metal').document.workshop!;
+  const cave=result.brushes[1];
+  expect(cave.name).toBe('Cavern 1');
+  expect(manifold(cave)).toBe(true);
+  expect(volume(cave)).toBeGreaterThan(0);
+  expect(cave.faces[0].vertices.every(index=>cave.vertices[index][2]===0)).toBe(true);
+  expect(pointInsideWorkshop(result,[7,0,0.1])).toBe(true);
+  expect(pointInsideWorkshop(result,[7,0,-0.05])).toBe(false);
+  expect(result.brushes[0]).toEqual(room);
+});
+
 it('arched tunnel adds flat-floored playable space while keeping the authored room intact',()=>{
   const room=boxBrush('room','space',[-6,-6,0],[6,6,4],'metal');
   const doc={workshop:{schemaVersion:1,brushes:[room],portals:[]},

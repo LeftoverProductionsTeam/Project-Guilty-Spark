@@ -337,12 +337,55 @@ fn solid(b: &Brush, slots: &mut Vec<(String, String, String)>) -> Result<Manifol
     gl.merge();
     checked(Manifold::from_mesh_gl64(&gl))
 }
-fn point_triangle(p: V, t: [V; 3]) -> bool {
-    let n = normal(t[0], t[1], t[2]);
-    if dot(sub(p, t[0]), n).abs() > 0.001 {
-        return false;
+/// Clip a portal edge to the portion supported by one evaluated triangle.
+fn portal_support(start: V, end: V, triangle: [V; 3]) -> Option<(f64, f64)> {
+    let n = normal(triangle[0], triangle[1], triangle[2]);
+    if !n.iter().all(|value| value.is_finite()) {
+        return None;
     }
-    (0..3).all(|i| dot(cross(sub(t[(i + 1) % 3], t[i]), sub(p, t[i])), n) >= -0.0001)
+    let mut interval = (0.0_f64, 1.0_f64);
+    let plane = |point| dot(sub(point, triangle[0]), n);
+    let mut clip = |a: f64, b: f64| {
+        if a < 0. && b < 0. {
+            return false;
+        }
+        if a < 0. {
+            interval.0 = interval.0.max(a / (a - b));
+        } else if b < 0. {
+            interval.1 = interval.1.min(a / (a - b));
+        }
+        interval.0 <= interval.1
+    };
+    let (a, b) = (plane(start), plane(end));
+    if !clip(0.001 + a, 0.001 + b) || !clip(0.001 - a, 0.001 - b) {
+        return None;
+    }
+    for i in 0..3 {
+        let base = triangle[i];
+        let edge = sub(triangle[(i + 1) % 3], base);
+        let side = |point| dot(cross(edge, sub(point, base)), n);
+        let tolerance = dot(edge, edge).sqrt() * 0.00001;
+        if !clip(tolerance + side(start), tolerance + side(end)) {
+            return None;
+        }
+    }
+    Some(interval)
+}
+
+fn portal_edge_sealed(start: V, end: V, structure: &[[V; 3]]) -> bool {
+    let mut spans: Vec<_> = structure.iter().filter_map(|tri| portal_support(start, end, *tri)).collect();
+    spans.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+    let mut covered = 0.0_f64;
+    for (start, end) in spans {
+        if start > covered {
+            return false;
+        }
+        covered = covered.max(end);
+        if covered >= 1. {
+            return true;
+        }
+    }
+    false
 }
 /// Only deterministic derived geometry is cached. Source validation, scenario
 /// checks, project fingerprints, native input hashes and compiler checks always run.
@@ -467,13 +510,8 @@ fn mesh_uncached(doc: &QuickForgeDocument) -> Result<ForgeMesh> {
         // Exact portals must seal against the actual evaluated wall/floor boundary,
         // not just an overlapping authored brush's conservative bounding box.
         for i in 0..4 {
-            for t in [0., 0.25, 0.5, 0.75, 1.] {
-                let q = std::array::from_fn(|k| {
-                    p.points[i][k] * (1. - t) + p.points[(i + 1) % 4][k] * t
-                });
-                if !structure.iter().any(|tri| point_triangle(q, *tri)) {
-                    return invalid(format!("Portal {} has an unearthed edge; fit every boundary to the evaluated opening",p.id));
-                }
+            if !portal_edge_sealed(p.points[i], p.points[(i + 1) % 4], &structure) {
+                return invalid(format!("Portal {} has an unsealed edge; fit its full boundary to the evaluated opening", p.id));
             }
         }
         let start = mesh.indices.len();

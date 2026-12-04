@@ -1,10 +1,10 @@
 # Active engineering checkpoint
 
-Task: Workshop mesh attachment and Master Prompt 09 connection geometry.
-Status: automated acceptance incomplete
-Starting revision: becfde82, canonical master.
+Task: Master Prompt 09 Workshop cavern and portal seals.
+Status: awaiting human verification
+Starting revision: 26324feb, canonical master.
 Latest verified revision: Spark 2c1d9de3 / f5715d42.
-Next action: Playtest the new attachments and arched passage in Forerunner. Windows verified the arched passage through placement, move, Save, reopen and JMS export 453c7746. Windows Build and native readback passed for Warthog 1653780b and pistol world model 4359e2de. Exact V-plow 22146841 verified collision, paint and render geometry. VR c07d066e passed private launch. Fresh native VR compile and headset gameplay remain open.
+Next action: Test ordinary gameplay through the Workshop cavern and tunnel. Windows 817b7c98 passed placement, Save/reopen, JMS 1c58eb85 and native MCC13 890a1d92. Invader CRC, eight seam rays and 66 floor samples passed. Source brushes and the SDK archive were preserved.
 Prior sharing: 201e400a and 86334f07 passed two-library package/import/Forerunner launch on Windows and copied Chupathingy link validation. Two-player join and remote publishing remain open.
 Prior Gauntlet: Relay Foundry passed desktop Save/reopen and native compile. Forerunner opened the door but collision blocks passage. AI, objectives, LiveLink, co-op and portable native imports remain open.
 Prior Adaptive Export: Demo b38f3550 → CE609 9bc106b0 played with original banks. Retail PC, Xbox and CE-to-MCC fidelity remain open.

@@ -476,32 +476,35 @@ function primitiveWorkshopBrushes(b: ForgeBrush): BspBrush[] {
       );
     return [{ ...mesh, name: b.name, position: [...b.position] as Vec3, rotation: [...b.rotation] as Vec3 }];
 }
-export type WorkshopPrimitive = 'room' | 'box' | 'wall' | 'ramp' | 'stairs' | 'sphere' | 'sphereCut' | 'boxCut' | 'archedTunnel';
+export type WorkshopPrimitive = 'room' | 'box' | 'wall' | 'ramp' | 'stairs' | 'sphere' | 'sphereCut' | 'boxCut' | 'archedTunnel' | 'cavern';
 
 const sphereRadius = 3;
-function sphereBrush(id: string, position: Vec3, material: string, role: 'space' | 'cut'): BspBrush {
+function sphereBrush(id: string, position: Vec3, material: string, role: 'space' | 'cut', flatFloor = false): BspBrush {
   const sides = 12;
-  const vertices: Vec3[] = [[0, 0, -sphereRadius]];
+  const floor = flatFloor ? sphereRadius * Math.SQRT1_2 : 0;
+  const vertices: Vec3[] = flatFloor ? [] : [[0, 0, -sphereRadius]];
   for (const latitude of [-Math.PI/4, 0, Math.PI/4]) {
     const ring = sphereRadius*Math.cos(latitude);
     for (let i=0; i<sides; i++) {
       const angle=2*Math.PI*i/sides;
-      vertices.push([ring*Math.cos(angle),ring*Math.sin(angle),sphereRadius*Math.sin(latitude)]);
+      vertices.push([ring*Math.cos(angle),ring*Math.sin(angle),flatFloor && latitude < 0 ? 0 : sphereRadius*Math.sin(latitude)+floor]);
     }
   }
   const top=vertices.length;
-  vertices.push([0,0,sphereRadius]);
+  vertices.push([0,0,sphereRadius+floor]);
   const faces: BspFace[] = [];
   const addFace=(indices:number[])=>faces.push(face('face-'+faces.length,indices,material));
+  const firstRing = flatFloor ? 0 : 1;
+  if (flatFloor) addFace(Array.from({ length: sides }, (_, i) => sides - i - 1));
   for (let i=0;i<sides;i++) {
     const next=(i+1)%sides;
-    addFace([0,1+next,1+i]);
-    for (const ring of [1,1+sides]) {
+    if (!flatFloor) addFace([0,1+next,1+i]);
+    for (const ring of [firstRing,firstRing+sides]) {
       addFace([ring+i,ring+next,ring+sides+next,ring+sides+i]);
     }
-    addFace([top,1+2*sides+i,1+2*sides+next]);
+    addFace([top,firstRing+2*sides+i,firstRing+2*sides+next]);
   }
-  return {id,name:role==='cut'?'Sphere cut':'Sphere cave',role,position:[...position],rotation:[0,0,0],scale:[1,1,1],
+  return {id,name:flatFloor?'Cavern':role==='cut'?'Sphere cut':'Sphere cave',role,position:[...position],rotation:[0,0,0],scale:[1,1,1],
     worldUv:true,vertices,faces};
 }
 function archedTunnelBrush(id:string, position:Vec3, material:string):BspBrush {
@@ -529,15 +532,15 @@ function archedTunnelBrush(id:string, position:Vec3, material:string):BspBrush {
 
 export function placeWorkshopPrimitive(doc:QuickForgeDocument,kind:WorkshopPrimitive,point:Vec3,materialId:string) {
   if(!doc.workshop||doc.native)throw Error('Open editable Workshop source before placing geometry.');
-  if(!['room','box','wall','ramp','stairs','sphere','sphereCut','boxCut','archedTunnel'].includes(kind)||!point.every(Number.isFinite))throw Error('Unsupported Workshop shape or position');
+  if(!['room','box','wall','ramp','stairs','sphere','sphereCut','boxCut','archedTunnel','cavern'].includes(kind)||!point.every(Number.isFinite))throw Error('Unsupported Workshop shape or position');
   if(!doc.materials.some(material=>material.id===materialId))throw Error('Select a source material first');
   let brushes: BspBrush[];
   if (kind==='archedTunnel') {
     const tunnel = archedTunnelBrush(crypto.randomUUID(), point, materialId);
     tunnel.name = nextWorkshopName(doc.workshop.brushes, tunnel.name);
     brushes = [tunnel];
-  } else if (kind==='sphere' || kind==='sphereCut') {
-    const cave=sphereBrush(crypto.randomUUID(),point,materialId,kind==='sphereCut'?'cut':'space');
+  } else if (kind==='sphere' || kind==='sphereCut' || kind==='cavern') {
+    const cave=sphereBrush(crypto.randomUUID(),point,materialId,kind==='sphereCut'?'cut':'space',kind==='cavern');
     cave.name=nextWorkshopName(doc.workshop.brushes,cave.name);
     brushes=[cave];
   } else if (kind==='boxCut') {

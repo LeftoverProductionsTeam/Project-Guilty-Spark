@@ -131,9 +131,27 @@ fn authored_portal_seals_actual_corridor_and_invalid_plane_never_exports() {
     });
     assert!(q::validate(&d).unwrap().valid);
     assert!(q::export_jms(&d).unwrap().contains("+exactportal"));
+    let mut clipped = d.clone();
+    clipped.workshop.as_mut().unwrap().brushes.push(w::box_brush(
+        "short-obstruction", "solid", [7.8, 0.3, -0.1], [8.2, 0.55, 0.5], "surface",
+    ));
+    let error = q::export_jms(&clipped).unwrap_err();
+    assert!(error.to_string().contains("unsealed edge"), "{error}");
+    assert!(q::export_jms(&d).is_ok());
     d.workshop.as_mut().unwrap().portals[0].points[0][1] = -1.9;
     assert!(q::export_jms(&d).is_err());
 }
+#[test]
+fn fractional_workshop_coordinates_survive_exact_source_export() {
+    let mut doc = w::example().unwrap();
+    doc.workshop.as_mut().unwrap().brushes[0].scale[0] = 1.8371173070873839;
+    let temp = tempfile::tempdir().unwrap();
+    let export = q::export_sources(&doc, &temp.path().join("fractional")).unwrap();
+    let saved = std::fs::read(&export.document_path).unwrap();
+    assert_eq!(serde_json::from_slice::<q::QuickForgeDocument>(&saved).unwrap(), doc);
+    assert_eq!(std::fs::read_to_string(export.jms_path).unwrap(), q::export_jms(&doc).unwrap());
+}
+
 #[test]
 fn edits_change_identity_failed_export_preserves_previous_good_and_legacy_shape() {
     let temp = tempfile::tempdir().unwrap();

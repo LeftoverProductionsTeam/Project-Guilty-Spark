@@ -63,6 +63,7 @@ const WORKSHOP_SHAPES: readonly [WorkshopPrimitive, string, string, string?][] =
   ['ramp','Ramp','Place BSP ramp'],
   ['stairs','Stairs','Place BSP stairs'],
   ['archedTunnel','Arched tunnel','Place BSP arched tunnel','Place a flat-floored passage. Move or rotate it to overlap an editable room and open the shared wall.'],
+  ['cavern','Cavern','Place BSP cavern','Add a rounded cavern with a flat floor. Overlap it with a room or passage to open the shared wall.'],
   ['sphere','Sphere cave','Place BSP sphere','Add a 3-unit-radius spherical room. Move it into an editable room wall to open it. Use Scale to change the size.'],
   ['sphereCut','Sphere cut','Place BSP sphere cut','Carve a round opening through solid brushes inside an editable room. Scale adjusts the radius.'],
   ['boxCut','Box cut','Place BSP box cut','Carve a rectangular opening through solid brushes inside an editable room. Scale adjusts width, depth and height.'],

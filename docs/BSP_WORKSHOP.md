@@ -32,7 +32,7 @@ Implementation files: `crates/spark-core/src/bsp_workshop.rs` owns source valida
 
 The doorway portal control authors exact quads for the example's openings at X=8 and X=20. Both compile into real portals; the editor does not invent PVS from zone boxes. General portal drawing, arbitrary material symbols and richer surface metadata remain work to do.
 
-Use **Shapes → Arched tunnel** to add a passage with a flat floor. Drag it into the viewport, then overlap an editable room at floor height to open the shared wall. The passage uses ordinary Workshop faces, edges, vertices and materials.
+Use **Shapes → Arched tunnel** for a passage or **Shapes → Cavern** for a rounded chamber. Both have flat floors. Drag the shape into the viewport and overlap it with the adjoining editable room or passage at floor height. The build opens the shared wall while retaining each source brush for later edits.
 
 Construction checks the source geometry before applying a connection. A combined merge rejects intersecting playable regions unless the plan uses the explicit terrain seam workflow. Tunnel bends that fold inward must be widened along the route or reduced in width. Native export also stops if the overlap check cannot finish within its geometry budget.
 
@@ -42,7 +42,7 @@ The optional `quickForge.workshop` version-1 section lives inside the existing p
 
 Each convex brush retains stable brush/face IDs, vertex topology, role, position, rotation, scale, face materials and UV tiling/offset/rotation. Source volumes are unioned; solid volumes are subtracted using the existing Manifold dependency. The generated boundary faces point into the playable region. Native JMS 8200 export retains exact source-face/material associations and interpolated UVs through booleans. The existing exporter performs the 100× Halo source-unit conversion.
 
-Source bounds, positive scale, finite values, convexity, face planarity/winding, manifold edges, material identity, UV bounds, degenerate/short edges, duplicate portals and portal seals are checked. Output receives the existing independent mesh audit. Limits are 64 source brushes, 128 vertices/faces per brush, 32 portals, 64 materials and 32,000 output triangles. Disconnected volumes block export. Geometric diagnostics select the relevant source brush; Tool WRL overlays remain tied to their source revision. Proximity suggestions do not become exact compiler-face attribution.
+Source bounds, positive scale, finite values, convexity, face planarity/winding, manifold edges, material identity, UV bounds, degenerate/short edges, duplicate portals and full-length portal edge seals are checked. Output receives the existing independent mesh audit. Limits are 64 source brushes, 128 vertices/faces per brush, 32 portals, 64 materials and 32,000 output triangles. Disconnected volumes block export. Geometric diagnostics select the relevant source brush; Tool WRL overlays remain tied to their source revision. Proximity suggestions do not become exact compiler-face attribution.
 
 The renderer batches generated triangles by material and retains triangle-to-source-face picking. Gizmos use the brush centre and matching Z-up transforms. Perspective camera state, orthographic pan/zoom, splits, tool/selection and maximization persist locally per project. The existing anti-aliasing and resolution-scale controls apply. Only exact source-map shaders and verified bounded bitmap batches supply texture previews; missing images remain material colours.
 

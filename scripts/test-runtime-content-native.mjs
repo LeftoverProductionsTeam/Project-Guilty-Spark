@@ -25,7 +25,7 @@ const forerunnerRoot=process.env.SPARK_QA_SHARED_MAP_FORERUNNER;
 if(!executable||!output||!runtimes)throw Error('Choose the exact QA application, fresh output and owned Runtimes folder');
 const root=await assertQaOutputPath(path.resolve(output));
 const hash=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
-const report={schemaVersion:1,scope:bspPassage?'Windows Workshop arched passage authoring':bumpMaps?'Windows native stock BSP bump textures':vrEditor?'Windows native WebXR and SteamVR readiness':firstRunCe?'Windows desktop first-run and unchanged native CE cache acceptance':'Actual desktop shared content; opt-in headless native engine startup is distinct from gameplay or joining',cases:[],errors:[],complete:false,gameplayAccepted:false,originalsUnchanged:false};
+const report={schemaVersion:1,scope:bspPassage?'Windows Workshop tunnel and cavern authoring':bumpMaps?'Windows native stock BSP bump textures':vrEditor?'Windows native WebXR and SteamVR readiness':firstRunCe?'Windows desktop first-run and unchanged native CE cache acceptance':'Actual desktop shared content; opt-in headless native engine startup is distinct from gameplay or joining',cases:[],errors:[],complete:false,gameplayAccepted:false,originalsUnchanged:false};
 const source=path.resolve(runtimes),shared=path.join(root,'shared-content');
 const originals=bspPassage?[]:bumpMaps?[bumpSource,'Halo Custom Edition/maps/bitmaps.map']:firstRunCe||vrEditor?[stockCe]:sharedMapFixture?['OpenCE/maps/ui.map'] : ['OpenCE/halo.exe','OpenCEFaber/halo.exe','Chupathingy/halo.exe','Chupathingy/chupathingy.exe','Halo Custom Edition/haloce.exe','Halo Custom Edition/maps/ui.map','Halo Custom Edition/maps/bitmaps.map','Halo Custom Edition/maps/sounds.map','Halo Custom Edition/maps/loc.map','OpenCE/maps/ui.map','OpenH1-Windows/halo.exe','OpenH1-Windows/openh1.assets','OpenH1-Linux-VR/bin/openh1'];
 const before=Object.fromEntries(await Promise.all(originals.map(async p=>[p,await hash(path.join(source,p))])));
@@ -171,21 +171,92 @@ async function verifyWorkshopPassage(){
  }catch(error){
   throw Error('The passage move was not saved. '+(await workshop.getByRole('alert').allTextContents()).join(' '),{cause:error});
  }
+ await workshop.locator('.bsp-shape-toolbar summary').click();
+ await workshop.getByRole('button',{name:'Place BSP cavern',exact:true}).click();
+ const cavern=workshop.locator('.bsp-source-list').getByRole('button').filter({hasText:'Cavern'});
+ await expect(cavern).toBeVisible({timeout:25000});
+ await cavern.click();
+ for(const [axis,value] of [['X','36'],['Y','0'],['Z','0']]){
+  const field=position.getByRole('spinbutton',{name:axis,exact:true});
+  await field.fill(value);
+  await field.press('Enter');
+  await expect(workshop.locator('.bsp-source-fields')).toHaveAttribute('aria-busy','false',{timeout:25000});
+ }
+ await page.keyboard.press('Control+s');
+ await expect.poll(async()=>(await saved()).workshop.brushes.at(-1)?.position,{timeout:25000}).toEqual([36,0,0]);
  const document=await saved();
- expect(document.workshop.brushes.slice(0,-1)).toEqual(original);
- expect(document.workshop.brushes.at(-1).role).toBe('space');
+ expect(document.workshop.brushes.slice(0,-2)).toEqual(original);
+ expect(document.workshop.brushes.slice(-2).map(brush=>brush.role)).toEqual(['space','space']);
  const validation=await call('quickforge_validate',{document});
  expect(validation.issues.filter(issue=>issue.severity==='error')).toEqual([]);
  await page.reload();
  await chooseTool(page,'Map library');
  await map.click();
  await expect(workshop.locator('.bsp-source-list')).toContainText('Arched tunnel');
+ await expect(workshop.locator('.bsp-source-list')).toContainText('Cavern');
  expect((await saved()).workshop).toEqual(document.workshop);
  const exported=await call('quickforge_export',{projectId:created.project.id});
- expect(exported.status).toBe('exported');
+ if(exported.status!=='exported')throw Error('Workshop export: '+JSON.stringify(exported.blockers));
  expect((await fs.stat(exported.sources.jmsPath)).isFile()).toBe(true);
  report.archivedSourceSha256=await hash(exported.sources.jmsPath);
- report.cases.push({name:'Placed and moved an arched passage through a room wall, validated and exported its source, and reopened with original brushes intact',passed:true});
+ report.cases.push({name:'Joined an arched passage and flat-floor cavern to existing rooms, then saved, reopened and exported with original brushes intact',passed:true});
+ if(process.env.SPARK_QA_BSP_TAGS){
+  const {settings}=await call('bootstrap');
+  await call('save_settings',{settings:{...settings,hekDirectory:process.env.SPARK_QA_BSP_KIT,
+   hekTagsDirectory:process.env.SPARK_QA_BSP_TAGS,hekFlavor:'h1aEk',invaderDirectory:process.env.SPARK_QA_BSP_INVADER}});
+  const materials=workshop.locator('.bsp-source-fields details').filter({has:page.locator('summary',{hasText:'Halo material paths & player starts'})});
+  await materials.locator(':scope > summary').click();
+  const shader=materials.getByRole('textbox',{name:'Shader path surface',exact:true});
+  await shader.fill('levels/test/tutorial/shaders/example_tutorial_metal_floor');
+  await shader.press('Tab');
+  await expect(workshop.locator('.bsp-source-fields')).toHaveAttribute('aria-busy','false',{timeout:25000});
+  const sky=materials.getByRole('textbox',{name:'Halo sky tag',exact:true});
+  await sky.fill('levels/test/bloodgulch/bloodgulch');
+  await sky.press('Tab');
+  await expect(workshop.locator('.bsp-source-fields')).toHaveAttribute('aria-busy','false',{timeout:25000});
+  await materials.locator(':scope > summary').click();
+  await page.keyboard.press('Control+s');
+  await expect.poll(async()=>(await saved()).materials.find(m=>m.id==='surface')?.shaderPath).toContain('example_tutorial_metal_floor');
+  await page.getByRole('button',{name:'Build & check playtest',exact:true}).click();
+  await expect.poll(async()=>{
+   const build=await call('quickforge_build_report',{projectId:created.project.id});
+   if(build?.status==='failed')throw Error(JSON.stringify(build.blockers));
+   return build?.status;
+  },{timeout:180000,intervals:[1000]}).toBe('validated');
+  const build=await call('quickforge_build_report',{projectId:created.project.id});
+  const [rebuilt]=await call('import_paths',{paths:[build.build.output]});
+  expect(rebuilt.inspection.sha256).toBe(build.build.sha256);
+  expect(rebuilt.inspection.header.version).toBe(13);
+  const {Ray,Vector3}=await import('three');
+  const {positions,indices}=rebuilt.inspection.mesh;
+  expect(indices.length).toBeGreaterThan(0);
+  const triangles=Array.from({length:indices.length/3},(_,triangle)=>[0,1,2].map(corner=>
+   new Vector3().fromArray(positions,indices[3*triangle+corner]*3)));
+  const hit=new Vector3();
+  const closest=(origin,direction)=>{
+   const ray=new Ray(origin,direction);
+   let nearest=Infinity;
+   for(const [a,b,c] of triangles)if(ray.intersectTriangle(a,b,c,false,hit))nearest=Math.min(nearest,origin.distanceTo(hit));
+   return nearest;
+  };
+  const routes=[[[0,4],[0,10.25]],[[34,0],[37.9,0]]];
+  for(const [start,end] of routes){
+   for(const height of [.25,1.25])for(const [from,to] of [[start,end],[end,start]]){
+    const origin=new Vector3(...from,height),delta=new Vector3(...to,height).sub(origin);
+    expect(closest(origin,delta.clone().normalize())).toBeGreaterThan(delta.length());
+   }
+   for(let i=0;i<=32;i++){
+    const [x,y]=start.map((value,axis)=>value+(end[axis]-value)*i/32);
+    expect(closest(new Vector3(x,y,.25),new Vector3(0,0,-1))).toBeCloseTo(.25,3);
+   }
+  }
+  report.compiledCollision={seamRays:8,floorSamples:66};
+  const info=path.join(process.env.SPARK_QA_BSP_INVADER,'invader-info.exe');
+  const check=await promisify(execFile)(info,['-T','crc32_mismatched',build.build.output],{windowsHide:true,timeout:15000});
+  expect(check.stdout.trim()).toBe('0');
+  report.compiledCavernSha256=build.build.sha256;
+  report.cases.push({name:'Windows Build, independent Invader cache CRC and reopened MCC cavern cache',passed:true});
+ }
 }
 async function verifyBumpMaps(){
  const [opened]=await call('import_paths',{paths:[path.join(source,bumpSource)]});
