@@ -4116,6 +4116,14 @@ fn separated_bounds<const N: usize>(left: [[f64; 2]; N], right: [[f64; 2]; N], c
 
 const NEIGHBOR_CLEARANCE: f64 = 0.05;
 
+fn expanded_bounds_box([[min_x, max_x], [min_y, max_y], [min_z, max_z]]: [[f64; 2]; 3], clearance: f64) -> [V; 8] {
+    let mid_y = (min_y + max_y) * 0.5;
+    let low_z = min_z - clearance;
+    let side = [0., (max_y - min_y) * 0.5 + clearance, 0.];
+    passage_corners([min_x - clearance, mid_y, low_z], [max_x + clearance, mid_y, low_z],
+        side, side, max_z + clearance - low_z)
+}
+
 // Each plane contains every section corner, including a non-planar miter.
 // A retained triangle can cross this envelope even when none of its vertices
 // lies inside, so clip its edges against the planes before reporting a hit.
@@ -4192,6 +4200,7 @@ fn verify_intact_neighborhood(
         Ok(bounds)
     };
     let donor_bounds = box_for(donor, donor_index, translation)?;
+    let donor_xyz = [donor_bounds[3], donor_bounds[4], donor_bounds[2]];
     let corridor = points.windows(2).zip(sides.windows(2)).map(|(path, side)| {
         let corners = passage_corners(path[0], path[1], side[0], side[1], height);
         let bounds = axes.map(|axis| corners.iter().map(|point| dot(*point, axis))
@@ -4201,16 +4210,30 @@ fn verify_intact_neighborhood(
     let mut occupancy = Vec::new();
     let mut segments = Vec::new();
     for slot in slots {
+        let render = base_render.filter(|mesh| mesh.parts.get(slot).is_some_and(|part| part.index_count != 0));
         let retained = box_for((&base.mesh, collision), slot, [0.; 3])?;
         // A conforming Atlas road may span an ordinary compact seam gap.
         // Unrelated native regions still need the full placement buffer.
         let separation = if slot == plan.base_bsp_index && uses_atlas_road_landing(plan) { 1.6 } else { 8. };
         if !separated_bounds(donor_bounds, retained, separation) {
-            return invalid(format!("The intact donor needs {separation} units of separation from BSP {slot}"));
+            // A long bent corridor can enclose empty space in its outer bounds.
+            // For enclosed routes, prove the original clearance with both
+            // surface meshes and the native partition before allowing a fit.
+            let Some(render) = render.filter(|_| !plan.open_road) else {
+                return invalid(format!("The intact donor needs {separation} units of separation from BSP {slot}"));
+            };
+            let envelope = expanded_bounds_box(donor_xyz, separation);
+            for (kind, mesh) in [("collision", collision), ("render", render)] {
+                if let Some([x, y, z]) = retained_surface_overlap(mesh, slot, &envelope)? {
+                    return invalid(format!("The intact donor needs {separation} units of separation from {kind} in BSP {slot} near ({x:.3}, {y:.3}, {z:.3})"));
+                }
+            }
+            occupancy.push((slot, envelope));
+            segments.push(None);
         }
         if slot == plan.base_bsp_index { continue; }
         let mut passage_bounds = retained;
-        if let Some(render) = base_render.filter(|mesh| mesh.parts.get(slot).is_some_and(|part| part.index_count != 0)) {
+        if let Some(render) = render {
             for (bounds, axis) in passage_bounds.iter_mut().zip(axes) {
                 let rendered = projected_bounds(render, slot, [0.; 3], 0., axis)?;
                 *bounds = [bounds[0].min(rendered[0]), bounds[1].max(rendered[1])];
@@ -4218,7 +4241,6 @@ fn verify_intact_neighborhood(
         }
         for (segment, (corners, bounds)) in corridor.iter().enumerate() {
             if separated_bounds(passage_bounds, *bounds, NEIGHBOR_CLEARANCE) { continue; }
-            let render = base_render.filter(|mesh| mesh.parts.get(slot).is_some_and(|part| part.index_count != 0));
             for (kind, mesh) in [("collision", Some(collision)), ("render", render)] {
                 if let Some(mesh) = mesh {
                     if let Some([x, y, z]) = retained_surface_overlap(mesh, slot, corners)? {
@@ -4230,12 +4252,13 @@ fn verify_intact_neighborhood(
                 return invalid(format!("Passage segment {} overlaps the bounds of unrelated BSP {slot}. This overlap requires a complete enclosed route and render mesh for volume review.", segment + 1));
             }
             occupancy.push((slot, *corners));
-            segments.push(segment + 1);
+            segments.push(Some(segment + 1));
         }
     }
     if let Some((query, [x, y, z])) = maps::occupied_bsp_volume(cache, base, &occupancy)? {
         let (slot, _) = occupancy[query];
-        return invalid(format!("Passage segment {} overlaps native region BSP {slot} near ({x:.3}, {y:.3}, {z:.3})", segments[query]));
+        let subject = segments[query].map_or_else(|| "The intact donor clearance volume".into(), |n| format!("Passage segment {n}"));
+        return invalid(format!("{subject} overlaps native region BSP {slot} near ({x:.3}, {y:.3}, {z:.3})"));
     }
     Ok(())
 }
@@ -6835,6 +6858,18 @@ mod tests {
         assert!(separated_bounds(donor, [[-20., 20.], [-20., 20.], [18., 30.]], 8.));
         assert!(!separated_bounds(donor, [[17.9, 30.], [-20., 20.], [-20., 20.]], 8.));
         assert!(!separated_bounds(donor, [[0., 20.], [0., 20.], [0., 20.]], 0.05));
+    }
+
+    #[test]
+    fn expanded_donor_clearance_ignores_empty_space_inside_a_neighbor_bounds() {
+        let bounds = [[-1., 1.], [-1., 1.], [-1., 1.]];
+        let corners = expanded_bounds_box(bounds, 8.);
+        assert!(!separated_bounds(bounds, [[-20., 20.], [-20., 20.], [-3., 3.]], 8.));
+
+        let outside = [[-20., -20., 0.], [-10., -20., 0.], [-20., 20., 0.]];
+        let intruding = [[-20., -10., 0.], [-10., -20., 0.], [0., 0., 0.]];
+        assert!(passage_triangle_overlap(&corners, outside).is_none());
+        assert!(passage_triangle_overlap(&corners, intruding).is_some());
     }
 
     #[test]
