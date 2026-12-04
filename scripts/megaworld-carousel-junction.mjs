@@ -62,11 +62,11 @@ const iceFieldsSeal = [
   [1375.08459473, 511.71240234, -1.08694053],
   [1375.46093750, 511.11404419, -1.79980826],
 ];
-const prefixFor = (slot, paired = combine) => {
-  const prefix = paired
+const prefixFor = (slot) => {
+  const prefix = combine
     ? path.join(privateDir, junctionName + ' paired-room ')
     : spokePrefix(slot);
-  if (sealIceFields && slot === 10 && !paired) return prefix + (exactShell ? 'exact-shell raised-seal ' : 'raised-seal ');
+  if (sealIceFields && slot === 10 && !combine) return prefix + (exactShell ? 'exact-shell raised-seal ' : 'raised-seal ');
   return reuseGround
     ? prefix + 'unmodified-ground '
     : exactShell
@@ -122,9 +122,10 @@ async function authorConnectors() {
   const extractionIce = extractionWorld ? (await read(path.join(replay, 'stage-16/compiled.gsproject'))).bspAssembly : null;
   const stock = path.resolve('Runtimes/Halo Custom Edition/maps/carousel.map');
   const rise = 55;
-  const secondary = combine
-    ? await read((extractionWorld ? prefixFor(8, false) : spokePrefix(8)) + 'connector-scenario.json') : null;
-  const wideApproach = combine && extractionWorld ? await read(prefixFor(10, false) + 'connector-scenario.json') : null;
+  const approachRecipe = slot => read(spokePrefix(slot) + (retainPortals ? 'stock-portals ' : '') + 'connector-scenario.json');
+  const secondary = !combine ? null : extractionWorld ? await approachRecipe(8)
+    : await read(spokePrefix(8) + 'connector-scenario.json');
+  const wideApproach = combine && extractionWorld ? await approachRecipe(10) : null;
   if (wideApproach) {
     assert.equal(wideApproach.sourceCacheSha256, worldSha);
     assert.equal(wideApproach.connector, 10);
@@ -400,6 +401,7 @@ async function authorConnectors() {
                     ? {
                         useRetainedGeometry: true,
                         retainStockPortals: retainPortals,
+                        preserveStockShellPrecision: extractionWorld && exactShell,
                         secondaryApron: secondary?.assembly.tunnelPoints.slice(-2).reverse(),
                         additionalAprons: wideApproach ? [{
                           points: wideApproach.assembly.tunnelPoints.slice(-2).reverse(),

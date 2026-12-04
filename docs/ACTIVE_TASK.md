@@ -1,10 +1,10 @@
 # Active engineering checkpoint
 
 Task: Finish physical connections in the existing 19-map MegaWorld Extraction.
-Status: automated acceptance incomplete
+Status: implementation incomplete
 Starting revision: 5355578e, canonical master.
 Latest verified revision: Spark 2c1d9de3 / f5715d42.
-Next action: 3696f24d / 9bb31c05 is the sealed 19-map Extraction control. All three raised Carousel approaches passed source clearance and have baked connector BSPs. The combined room passed its source cut. Timberland compiles. Resolve the Gephyrophobia open portal and overlapping collision in the Ice Fields ground cut before binding the world or updating Latest.
+Next action: 3696f24d / 9bb31c05 is the sealed 19-map Extraction control. The three raised Carousel connectors are baked and Timberland ground compiles. Native export still needs the Gephyrophobia portal and Ice Fields collision repairs, plus removal of the degenerate collision face in the three-way Carousel room. Exact-shell room conditioning also refused a threshold sliver. Keep the existing caches and Latest intact until a whole-world export passes traversal.
 Prior sharing: 201e400a and 86334f07 passed two-library package/import/Forerunner launch on Windows and copied Chupathingy link validation. Two-player join and remote publishing remain open.
 Prior Gauntlet: Relay Foundry is a regression map. Forerunner reported both LAN players crossed the unchanged 7bd16e1c door on Win64 1a20f20d. Spark independently found zero encounters, zero vehicles and only door logic in both retained builds.
 Prior Adaptive Export: Demo b38f3550 → CE609 9bc106b0 played with original banks. Retail PC, Xbox and CE-to-MCC fidelity remain open.
