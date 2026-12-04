@@ -139,6 +139,9 @@ pub struct ReviewedEntranceRepair {
     pub vehicle_ramp: Option<ReviewedEntranceRamp>,
     #[serde(default)]
     pub weld_edges: Vec<[V; 2]>,
+    /// Cut the already positioned, retained donor instead of reimporting its original source.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub use_retained_geometry: bool,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -445,6 +448,14 @@ pub struct AssemblyGeometry {
 // has zero intersection area, even when the faces have opposite winding.
 const PREFLIGHT_PLANE_EPSILON: f64 = 2.0e-8;
 const PREFLIGHT_OVERLAP_BUDGET: usize = 4_000_000;
+const PREFLIGHT_BROAD_PHASE_BUDGET: usize = 32_000_000;
+
+fn preflight_face_bounds(face: [V; 3]) -> (V, V) {
+    (
+        std::array::from_fn(|k| face[0][k].min(face[1][k]).min(face[2][k])),
+        std::array::from_fn(|k| face[0][k].max(face[1][k]).max(face[2][k])),
+    )
+}
 
 fn coplanar_overlap(face: [V; 3], normal: V, other: [V; 3], other_normal: V,
     polygon: &mut Vec<V>, clipped: &mut Vec<V>) -> bool {
@@ -617,25 +628,46 @@ impl AssemblyGeometry {
         // Compare solid faces with solid faces, and new terrain with new terrain.
         if overlap_faces.len() > 1 {
             let bounds = TriangleBounds::build(&overlap_faces, (0..overlap_faces.len()).collect());
+            let face_bounds: Vec<_> = overlap_faces.iter().copied().map(preflight_face_bounds).collect();
             let mut budget = PREFLIGHT_OVERLAP_BUDGET;
+            let mut broad_budget = PREFLIGHT_BROAD_PHASE_BUDGET;
             let (mut nearby, mut polygon, mut clipped) =
                 (Vec::new(), Vec::with_capacity(6), Vec::with_capacity(6));
-            for (index, &face) in overlap_faces.iter().enumerate().skip(1) {
+            'faces: for (index, &face) in overlap_faces.iter().enumerate().skip(1) {
                 let (triangle, solid, normal) = overlap_sources[index];
                 nearby.clear();
-                let low = std::array::from_fn(|k| face[0][k].min(face[1][k]).min(face[2][k]) - PREFLIGHT_PLANE_EPSILON);
-                let high = std::array::from_fn(|k| face[0][k].max(face[1][k]).max(face[2][k]) + PREFLIGHT_PLANE_EPSILON);
+                let (low, high) = face_bounds[index];
+                let low = low.map(|value| value - PREFLIGHT_PLANE_EPSILON);
+                let high = high.map(|value| value + PREFLIGHT_PLANE_EPSILON);
                 bounds.query(low, high, &mut nearby);
-                let Some(remaining) = budget.checked_sub(nearby.len()) else {
+                let Some(remaining) = broad_budget.checked_sub(nearby.len()) else {
                     report.overlap_check_incomplete = true;
                     break;
                 };
-                budget = remaining;
-                if let Some(&other) = nearby.iter().find(|&&other| {
-                    other < index && overlap_sources[other].1 == solid &&
-                        coplanar_overlap(face, normal, overlap_faces[other], overlap_sources[other].2,
-                            &mut polygon, &mut clipped)
-                }) {
+                broad_budget = remaining;
+                let mut overlapping = None;
+                for &other in &nearby {
+                    let (_, other_solid, other_normal) = overlap_sources[other];
+                    let (other_low, other_high) = face_bounds[other];
+                    // A leaf query returns all its triangles. Charge precise
+                    // checks only for distinct pairs that can be coplanar.
+                    if other >= index || other_solid != solid
+                        || (0..3).any(|k| other_high[k] < low[k] || other_low[k] > high[k])
+                        || dot(normal, other_normal).abs() < 1. - 1e-12
+                    {
+                        continue;
+                    }
+                    let Some(remaining) = budget.checked_sub(1) else {
+                        report.overlap_check_incomplete = true;
+                        break 'faces;
+                    };
+                    budget = remaining;
+                    if coplanar_overlap(face, normal, overlap_faces[other], other_normal, &mut polygon, &mut clipped) {
+                        overlapping = Some(other);
+                        break;
+                    }
+                }
+                if let Some(other) = overlapping {
                     report.blocked_faces += 1;
                     if report.examples.len() < 8 {
                         let [a, b, c] = face;
@@ -2841,7 +2873,14 @@ fn generate_preserved_connector_for_slots(
             && !slots.contains(&switch.destination_bsp));
     }
     let retained_slots = || (0..count).filter(|slot| replacement.is_none_or(|slots| !slots.contains(slot)));
-    let use_compiled_donor = replacement.is_some() && plan.rebuild_native_connector && !open_entrances[1];
+    let retained_donor_cut = repairs[1].use_retained_geometry;
+    if repairs[0].use_retained_geometry
+        || retained_donor_cut && (!open_entrances[1] || replacement.is_none() || !plan.rebuild_native_connector)
+    {
+        return invalid("A retained donor cut needs the original native slots and a reviewed donor entrance");
+    }
+    let use_compiled_donor = replacement.is_some() && plan.rebuild_native_connector
+        && (!open_entrances[1] || retained_donor_cut);
     let (donor_layout, donor_index, stock_shift) = if use_compiled_donor {
         (base, island, [0.; 3])
     } else {
@@ -2893,12 +2932,14 @@ fn generate_preserved_connector_for_slots(
                 repair: &repairs[0] }, cancel)
     }).transpose()?;
     let donor_entrance = open_entrances[1].then(|| {
-        rebuild_entrance_source(&plan.donor_source.preserved_path, &donor, plan,
-            EntranceCut { source: 1, slot: 0, translation: plan.translation, apron: [end, route[route.len() - 2]],
+        let donor_path = if use_compiled_donor { &source.preserved_path } else { &plan.donor_source.preserved_path };
+        rebuild_entrance_source(donor_path, donor_layout, plan,
+            EntranceCut { source: 1, slot: donor_index, translation: stock_shift, apron: [end, route[route.len() - 2]],
                 repair: &repairs[1] }, cancel)
     }).transpose()?;
     let base_checker = match &entrance {
-        Some(cut) => crate::bsp_clearance::RouteChecker::new(&cut.collision)?,
+        Some(cut) => crate::bsp_clearance::RouteChecker::new(&cut.collision)
+            .map_err(|error| SparkError::Invalid(format!("Rebuilt ground landing: {error}")))?,
         None => crate::bsp_clearance::RouteChecker::for_part(&base_collision, plan.base_bsp_index)?,
     };
     let base_road = uses_atlas_road_landing(plan).then(||
@@ -2912,7 +2953,8 @@ fn generate_preserved_connector_for_slots(
     let donor_span = intact_span_before_vehicles(end, donor_forward, plan.tunnel_width, plan.tunnel_height,
         donor_vehicles.iter().map(|row| add(row.position.map(f64::from), stock_shift)));
     let (checker, donor_clearance_shift) = match &donor_entrance {
-        Some(cut) => (crate::bsp_clearance::RouteChecker::new(&cut.collision)?, [0.; 3]),
+        Some(cut) => (crate::bsp_clearance::RouteChecker::new(&cut.collision)
+            .map_err(|error| SparkError::Invalid(format!("Rebuilt donor landing: {error}")))?, [0.; 3]),
         None => (crate::bsp_clearance::RouteChecker::for_part(donor_collision, donor_index)?, stock_shift),
     };
     let donor_road = uses_atlas_road_landing(plan).then(||
@@ -2985,7 +3027,17 @@ fn generate_preserved_connector_for_slots(
     let width = f64::from(plan.tunnel_width);
     let envelope_height = passage_envelope_height(plan);
     let sides = if road_sides.is_some() { road_sides } else { bent.then(|| tunnel_sides(&points, width)).transpose()? };
-    let shape = sides.as_ref().map(|sides| mitered_connector_floor(&points, sides)).transpose()?;
+    // Use the same section boundaries for collision and visible charts on a
+    // long mitered tunnel. Refining an already stitched, long diagonal can
+    // turn one narrow chart into hundreds of equally narrow triangles.
+    let panels = sides.as_deref()
+        .filter(|sides| road.is_none() && !plan.open_road && plan.arch_segments.is_none()
+            && passage_sections_ordered(&points, sides))
+        .and_then(|sides| connector_panel_sections(&points, sides));
+    let (points, sides) = panels.as_ref().map_or_else(
+        || (points.as_slice(), sides.as_deref()), |(points, sides)| (points.as_slice(), Some(sides.as_slice())),
+    );
+    let shape = sides.map(|sides| mitered_connector_floor(points, sides)).transpose()?;
     if !plan.open_road {
         let (parent_mesh, parent_render, parent_index) = entrance.as_ref().map_or(
             (&base_collision, base.render_mesh.as_ref(), plan.base_bsp_index),
@@ -3127,7 +3179,9 @@ fn generate_preserved_connector_for_slots(
     let directional_drop = landing.as_ref().map(|ramp| verify_directional_landing(&checker, ramp)).transpose()?;
     let level_span = [points[0], *points.last().unwrap()];
     let chart_points = if points.iter().all(|point| point[2] == points[0][2]) { &level_span[..] } else { &points[..] };
-    let mut render = if sides.is_some() || plan.arch_segments.is_some() {
+    let mut render = if panels.is_some() {
+        stitched_passage_shell(points, sides.expect("panel sides"), height, sky, cancel)?
+    } else if sides.is_some() || plan.arch_segments.is_some() {
         collision_source
     } else {
         connector_charts(chart_points, side, height, sky)
@@ -3746,8 +3800,15 @@ fn scenery_passage_hit(
         placed.positions.extend(add([cy * x - sy * y, sy * x + cy * y, z], center)
             .map(|value| value as f32));
     }
-    Ok(crate::bsp_clearance::RouteChecker::new(&placed)?
-        .mitered_connector_intrusion(floor, height, [0.; 3]))
+    if floor.is_empty() { return Ok(None); }
+    let (low, high) = floor.iter().map(|face| face.bounds(height))
+        .fold(([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]), |(low, high), (a, b)| {
+            (std::array::from_fn(|k| low[k].min(a[k])), std::array::from_fn(|k| high[k].max(b[k])))
+        });
+    let local = crate::bsp_clearance::RouteChecker::for_clipped_indices(
+        &placed, &placed.indices, sub(low, [0.005; 3]), add(high, [0.005; 3]),
+    ).map_err(|error| SparkError::Invalid(format!("Scenery {} clearance: {error}", object.name)))?;
+    Ok(local.and_then(|checker| checker.mitered_connector_intrusion(floor, height, [0.; 3])))
 }
 
 fn verify_passage_scenery(
@@ -3805,11 +3866,19 @@ fn verify_preserved_tunnel_intrusions(
     let inner = 1..points.len() - 1;
     let passage = &points[inner.clone()];
     let bent_floor = sides.map(|sides| mitered_connector_floor(passage, &sides[inner])).transpose()?;
+    let extent = sides.into_iter().flatten()
+        .map(|side| side[0].hypot(side[1])).fold(width / 2., f64::max);
+    let low = std::array::from_fn(|axis| passage.iter().map(|p| p[axis]).fold(f64::INFINITY, f64::min));
+    let high = std::array::from_fn(|axis| passage.iter().map(|p| p[axis]).fold(f64::NEG_INFINITY, f64::max));
+    let low = sub(low, [extent + 0.005, extent + 0.005, 0.005]);
+    let high = add(high, [extent + 0.005, extent + 0.005, height + 0.005]);
     for (side, (name, mesh, slot, translation)) in sources.into_iter().enumerate() {
         let Some(mesh) = mesh.filter(|mesh| mesh.parts.get(slot).is_some_and(|part| part.index_count > 0)) else {
             continue;
         };
-        let source = crate::bsp_clearance::RouteChecker::for_part(mesh, slot)?;
+        let Some(source) = crate::bsp_clearance::RouteChecker::for_clipped_part(
+            mesh, slot, sub(low, translation), sub(high, translation),
+        )? else { continue; };
         let obstruction = if let Some(floor) = &bent_floor {
             let closure = closures.get(side).copied().flatten();
             if let Some(cap) = closure {
@@ -4188,10 +4257,7 @@ fn intact_connector_solid(points: &[V], side: V, height: f64, sky: Option<usize>
     joined_passage_solid(points, &vec![side; points.len()], height, sky, cancel)
 }
 
-fn joined_passage_solid(points: &[V], sides: &[V], height: f64, sky: Option<usize>, cancel: &AtomicBool) -> Result<Manifold> {
-    // With strictly ordered cross-sections, panels can only touch at their shared
-    // boundary. Retain the existing union for routes that double back or overlap
-    // on this axis. It still operates solely on the generated passage.
+fn passage_sections_ordered(points: &[V], sides: &[V]) -> bool {
     let forward = horizontal_direction(&[points[0], *points.last().unwrap()]);
     let projected = points.iter().zip(sides).map(|(&point, &side)| {
         let center = dot(point, forward);
@@ -4206,17 +4272,48 @@ fn joined_passage_solid(points: &[V], sides: &[V], height: f64, sky: Option<usiz
         dot(advance, a) > dot(sides[1], a).abs() + 0.002
             && dot(advance, b) > dot(sides[0], b).abs() + 0.002
     });
-    if ordered && matched_caps {
-        let corners = points.windows(2).zip(sides.windows(2)).map(|(pair, side)| {
-            passage_corners(pair[0], pair[1], side[0], side[1], height)
-        }).collect::<Vec<_>>();
-        let split = corners.iter().any(|points| passage_floor_needs_center(points));
-        let mut shell = MeshGL64 { num_prop: 5, ..Default::default() };
-        for (index, panel) in corners.iter().enumerate() {
-            if cancel.load(Ordering::Relaxed) { return invalid("BSP connector generation cancelled"); }
-            append_passage_shell(&mut shell, *panel, [points[index], points[index + 1]], height,
-                [index == 0, index + 1 == corners.len()], split, 0, sky);
+    ordered && matched_caps
+}
+
+fn connector_panel_sections(points: &[V], sides: &[V]) -> Option<(Vec<V>, Vec<V>)> {
+    let mut centers = vec![points[0]];
+    let mut borders = vec![sides[0]];
+    for (pair, widths) in points.windows(2).zip(sides.windows(2)) {
+        let delta = sub(pair[1], pair[0]);
+        let side_delta = sub(widths[1], widths[0]);
+        let panels = (dot(delta, delta).sqrt() / 40.).ceil() as usize;
+        for panel in 1..panels {
+            let t = panel as f64 / panels as f64;
+            centers.push(add(pair[0], mul(delta, t)));
+            borders.push(add(widths[0], mul(side_delta, t)));
         }
+        centers.push(pair[1]);
+        borders.push(widths[1]);
+    }
+    (centers.len() > points.len() && passage_sections_ordered(&centers, &borders)).then_some((centers, borders))
+}
+
+fn stitched_passage_shell(
+    points: &[V], sides: &[V], height: f64, sky: Option<usize>, cancel: &AtomicBool,
+) -> Result<MeshGL64> {
+    let corners = points.windows(2).zip(sides.windows(2)).map(|(pair, side)| {
+        passage_corners(pair[0], pair[1], side[0], side[1], height)
+    }).collect::<Vec<_>>();
+    let split = corners.iter().any(|points| passage_floor_needs_center(points));
+    let mut shell = MeshGL64 { num_prop: 5, ..Default::default() };
+    for (index, panel) in corners.iter().enumerate() {
+        if cancel.load(Ordering::Relaxed) { return invalid("BSP connector generation cancelled"); }
+        append_passage_shell(&mut shell, *panel, [points[index], points[index + 1]], height,
+            [index == 0, index + 1 == corners.len()], split, 0, sky);
+    }
+    Ok(shell)
+}
+
+fn joined_passage_solid(points: &[V], sides: &[V], height: f64, sky: Option<usize>, cancel: &AtomicBool) -> Result<Manifold> {
+    // Ordered panels touch only at their shared section. Keep the Boolean
+    // union for doubling routes and those with intersecting section planes.
+    if passage_sections_ordered(points, sides) {
+        let mut shell = stitched_passage_shell(points, sides, height, sky, cancel)?;
         shell.merge();
         return checked(Manifold::from_mesh_gl64(&shell), "Stitched BSP connector");
     }
@@ -6125,6 +6222,16 @@ mod tests {
         assert!((5. ..=6.001).contains(&hit[0]) && (hit[1] - 3.).abs() < 0.001 && hit[2] > 0., "{hit:?}");
         tree.rotation[0] = std::f32::consts::PI;
         assert!(scenery_passage_hit(&branch, &tree, [0.; 3], &floor, 2.).unwrap().is_none());
+
+        let horizon = MeshData {
+            positions: vec![-40000., -40000., -3., 40000., -40000., -3., 0., 40000., -3.],
+            indices: vec![0, 1, 2],
+            ..Default::default()
+        };
+        assert!(scenery_passage_hit(&horizon, &tree, [0.; 3], &floor, 2.).unwrap().is_none());
+        let mut crossing = horizon;
+        for vertex in crossing.positions.chunks_exact_mut(3) { vertex[2] = 1.; }
+        assert!(scenery_passage_hit(&crossing, &tree, [0.; 3], &floor, 2.).unwrap().is_some());
     }
 
     #[test]
@@ -6197,6 +6304,23 @@ mod tests {
         assert_eq!(report.examples[0].triangle, 2);
         assert_eq!(report.examples[0].overlaps_triangle, Some(0));
         assert!(report.require_buildable().unwrap_err().to_string().contains("with triangle 0"));
+
+        // A dense fan has overlapping bounding boxes, but adjacent faces
+        // meet at an edge on distinct planes. BVH leaf hits are not overlaps.
+        geometry.mesh = MeshData {
+            positions: vec![0., 0., 0., 1., 0., 0.],
+            ..Default::default()
+        };
+        const FACES: usize = 2_200;
+        for index in 0..FACES {
+            let angle = 0.25 + 0.00017 * index as f32;
+            geometry.mesh.positions.extend([0.5, angle.cos(), angle.sin()]);
+            geometry.mesh.indices.extend([0, 1, (index + 2) as u32]);
+        }
+        geometry.mesh.normals = vec![0.; geometry.mesh.positions.len()];
+        geometry.mesh.uvs = vec![0.; 2 * (FACES + 2)];
+        geometry.triangle_materials = vec![0; FACES];
+        geometry.source_preflight().unwrap().require_buildable().unwrap();
     }
 
     #[test]
@@ -6388,6 +6512,23 @@ mod tests {
         assert_eq!(render.num_tri(), 156);
         assert_eq!(crate::bsp_triangulate::refine_connector_charts(&mut render, MAX_OUTPUT_TRIANGLES).unwrap(), 0);
 
+    }
+
+    #[test]
+    fn a_long_mitered_connector_shares_closed_shell_panels_with_its_render_mesh() {
+        let points = [
+            [727., 54.2, -18.2], [737., 52.8, -18.2], [782., 52.8, -18.2],
+            [1260., 260.3, 69.3], [1318., 260.3, 69.3], [1328., 260.3, 69.3],
+        ];
+        let sides = tunnel_sides(&points, 1.6).unwrap();
+        let (points, sides) = connector_panel_sections(&points, &sides).unwrap();
+        assert!(points.len() > 18);
+        let cancel = AtomicBool::new(false);
+        let collision = joined_passage_solid(&points, &sides, 1.6, None, &cancel).unwrap();
+        assert!(!collision.is_empty());
+        let mut render = stitched_passage_shell(&points, &sides, 1.6, None, &cancel).unwrap();
+        open_connector_render_ends(&mut render, &points, Some(&sides), sides[0]);
+        assert_eq!(crate::bsp_triangulate::refine_connector_charts(&mut render, MAX_OUTPUT_TRIANGLES).unwrap(), 0);
     }
 
     #[test]

@@ -81,32 +81,46 @@ struct Index {
     planes: Vec<(V, f64)>,
     root: TriangleBounds,
 }
+fn route_triangles<'a>(mesh: &'a MeshData, indices: &'a [u32]) -> Result<impl Iterator<Item = Tri> + 'a> {
+    if mesh.positions.len() % 3 != 0
+        || indices.len() % 3 != 0
+        || indices.len() > 1_800_000
+        || indices.iter().any(|id| *id as usize >= mesh.positions.len() / 3)
+    {
+        return invalid("Compiled route geometry is malformed or exceeds its clearance budget");
+    }
+    if indices.is_empty() {
+        return invalid("No collision triangles are available for this connection");
+    }
+    Ok(indices.chunks_exact(3).map(|triangle| {
+        std::array::from_fn(|corner| {
+            let start = triangle[corner] as usize * 3;
+            std::array::from_fn(|axis| f64::from(mesh.positions[start + axis]))
+        })
+    }))
+}
+
 impl Index {
     fn new(mesh: &MeshData, indices: &[u32]) -> Result<Self> {
-        if mesh.positions.len() % 3 != 0
-            || indices.len() % 3 != 0
-            || indices.len() > 1_800_000
-            || mesh
-                .positions
-                .iter()
-                .any(|v| !v.is_finite() || v.abs() > 4096.)
-            || indices.iter().any(|id| *id as usize >= mesh.positions.len() / 3)
-        {
-            return invalid("Compiled route geometry is malformed or exceeds its clearance budget");
-        }
-        if indices.is_empty() {
-            return invalid("No collision triangles are available for this connection");
-        }
-        let triangles: Vec<Tri> = indices.chunks_exact(3)
-            .map(|t| {
-                std::array::from_fn(|v| {
-                    std::array::from_fn(|k| mesh.positions[t[v] as usize * 3 + k] as f64)
-                })
+        // Only faces in the selected native part participate in route queries.
+        let triangles = route_triangles(mesh, indices)?
+            .enumerate()
+            .map(|(triangle, points)| {
+                if let Some(point) = points.iter().find(|point| {
+                    point.iter().any(|v| !v.is_finite() || v.abs() > 4096.)
+                }) {
+                    return invalid(format!("Route triangle {triangle} has a vertex outside supported geometry bounds: {point:?}"));
+                }
+                Ok(points)
             })
-            .collect();
+            .collect::<Result<Vec<_>>>()?;
+        Ok(Self::from_triangles(triangles))
+    }
+
+    fn from_triangles(triangles: Vec<Tri>) -> Self {
         let root = TriangleBounds::build(&triangles, (0..triangles.len()).collect());
         let planes = triangles.iter().map(|p| { let n = cross(sub(p[1],p[0]),sub(p[2],p[0])); (n,dot(n,n)) }).collect();
-        Ok(Self { triangles, planes, root })
+        Self { triangles, planes, root }
     }
     fn floor(&self, at: V, scratch: &mut Vec<usize>) -> Option<f64> {
         self.floor_in_range(at,scratch,2.,0.12)
@@ -319,12 +333,15 @@ impl ConnectorFloor {
         dot(sub(point, self.vertices[0]), self.normal) / self.normal[2]
     }
 
+    pub(crate) fn bounds(&self, height: f64) -> (V, V) {
+        let low = std::array::from_fn(|axis| self.vertices.iter().map(|v| v[axis]).fold(f64::INFINITY, f64::min));
+        let high = std::array::from_fn(|axis| self.vertices.iter().map(|v| v[axis]).fold(f64::NEG_INFINITY, f64::max));
+        (low, add(high, [0., 0., height]))
+    }
+
     pub(crate) fn overlaps_box(&self, low: V, high: V, height: f64) -> bool {
-        (0..3).all(|axis| {
-            let bottom = self.vertices.iter().map(|v| v[axis]).fold(f64::INFINITY, f64::min);
-            let top = self.vertices.iter().map(|v| v[axis]).fold(f64::NEG_INFINITY, f64::max);
-            high[axis] >= bottom && low[axis] <= top + if axis == 2 { height } else { 0. }
-        })
+        let (bottom, top) = self.bounds(height);
+        (0..3).all(|axis| high[axis] >= bottom[axis] && low[axis] <= top[axis])
     }
 
     pub(crate) fn contains(&self, point: V, height: f64) -> bool {
@@ -411,12 +428,55 @@ impl RouteChecker {
         self.index.floor_in_range(raised, &mut Vec::new(), 0., 0.65)
     }
 
-    pub(crate) fn for_part(mesh: &MeshData, index: usize) -> Result<Self> {
+    fn part_indices(mesh: &MeshData, index: usize) -> Result<&[u32]> {
         let part = mesh.parts.get(index).ok_or_else(|| SparkError::Invalid("Missing compiled partition collision".into()))?;
-        let indices = part.index_start.checked_add(part.index_count)
+        part.index_start.checked_add(part.index_count)
             .and_then(|end| mesh.indices.get(part.index_start..end))
-            .ok_or_else(|| SparkError::Invalid("Compiled partition exceeds its collision index bounds".into()))?;
-        Ok(Self { index: Index::new(mesh, indices)? })
+            .ok_or_else(|| SparkError::Invalid("Compiled partition exceeds its collision index bounds".into()))
+    }
+
+    pub(crate) fn for_part(mesh: &MeshData, index: usize) -> Result<Self> {
+        Ok(Self { index: Index::new(mesh, Self::part_indices(mesh, index)?)? })
+    }
+
+    /// Keep only the portion that can meet the passage. Some native render
+    /// planes extend far beyond the playable area, including across the horizon.
+    pub(crate) fn for_clipped_part(mesh: &MeshData, index: usize, low: V, high: V) -> Result<Option<Self>> {
+        Self::for_clipped_indices(mesh, Self::part_indices(mesh, index)?, low, high)
+    }
+
+    pub(crate) fn for_clipped_indices(mesh: &MeshData, indices: &[u32], low: V, high: V) -> Result<Option<Self>> {
+        if (0..3).any(|axis| !low[axis].is_finite() || !high[axis].is_finite()
+            || low[axis] < -4096. || high[axis] > 4096. || low[axis] > high[axis])
+        {
+            return invalid("Passage volume exceeds the supported route geometry bounds");
+        }
+        let mut triangles = Vec::new();
+        let mut polygon = Vec::with_capacity(9);
+        let mut scratch = Vec::with_capacity(9);
+        for triangle in route_triangles(mesh, indices)? {
+            if triangle.iter().flatten().any(|value| !value.is_finite()) {
+                return invalid("Passage source has a nonfinite face");
+            }
+            if (0..3).any(|axis| triangle.iter().all(|p| p[axis] < low[axis])
+                || triangle.iter().all(|p| p[axis] > high[axis]))
+            {
+                continue;
+            }
+            polygon.clear();
+            polygon.extend(triangle);
+            for axis in 0..3 {
+                clip_connector_face(&mut polygon, &mut scratch, |p| p[axis] - low[axis]);
+                clip_connector_face(&mut polygon, &mut scratch, |p| high[axis] - p[axis]);
+            }
+            if let Some((&first, rest)) = polygon.split_first() {
+                if triangles.len() + rest.len().saturating_sub(1) > 600_000 {
+                    return invalid("Clipped passage faces exceed the clearance budget");
+                }
+                triangles.extend(rest.windows(2).map(|edge| [first, edge[0], edge[1]]));
+            }
+        }
+        Ok((!triangles.is_empty()).then(|| Self { index: Index::from_triangles(triangles) }))
     }
     /// Check the passage interior between the shared landing spans. A grade
     /// keeps floor and ceiling parallel in the connector's local frame.
@@ -798,6 +858,35 @@ pub(crate) fn verify_route(mesh: &MeshData, assembly: &BspAssembly) -> Result<us
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn long_render_faces_keep_only_their_intersection_with_the_passage_bounds() {
+        let mesh = MeshData {
+            positions: vec![-40000., -40000., -5., 40000., -40000., -5., 0., 40000., -5.,
+                -40000., -40000., 0.75, 40000., -40000., 0.75, 0., 40000., 0.75],
+            indices: vec![0, 1, 2, 3, 4, 5],
+            parts: vec![crate::maps::MeshPart { name: "Render".into(), index_start: 0, index_count: 6 }],
+            ..Default::default()
+        };
+        let local = RouteChecker::for_clipped_part(&mesh, 0, [-1., -1., 0.], [1., 1., 2.])
+            .unwrap().unwrap();
+        assert!(local.index.triangles.iter().flatten().all(|point| {
+            point[0].abs() <= 1.000001 && point[1].abs() <= 1.000001 && point[2] == 0.75
+        }));
+        let floor = ConnectorFloor::new([[0., -1., 0.], [1., -1., 0.], [1., 1., 0.]]).unwrap();
+        assert!(local.mitered_connector_intrusion(&[floor], 2., [0.; 3]).is_some());
+    }
+
+    #[test]
+    fn route_geometry_checks_only_referenced_vertices() {
+        let mesh = MeshData {
+            positions: vec![0., 0., 0., 1., 0., 0., 0., 1., 0., 5000., 1., 0.],
+            ..Default::default()
+        };
+        assert!(Index::new(&mesh, &[0, 1, 2]).is_ok());
+        assert!(Index::new(&mesh, &[0, 1, 3]).err().unwrap().to_string()
+            .contains("outside supported geometry bounds"));
+    }
 
     #[test]
     fn wide_enclosed_passage_checks_the_connector_and_local_landings_off_center() {
