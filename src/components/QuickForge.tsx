@@ -510,8 +510,10 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     setTagRevision((value) => value + 1);
     revealPanel('object-tags');
   }
+  const [blockedAsset, setBlockedAsset] = useState<{ key: string; reason: string } | null>(null);
   async function dropLibraryAsset(key: string, point: Vec3, replaceId?: string | null) {
     if (!activity.active || !library || assetBusy || library.busy) return;
+    if (blockedAsset?.key === key) return;
     const item = catalog.find((value) => value.key === key) ?? draggedAsset(key);
     if (!item) {
       notify('Reopen the source map before placing this asset.', 'error');
@@ -554,7 +556,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
         revealPanel('map-sounds');
       }
     } catch (reason) {
-      if (valid()) notify(String(reason), 'error');
+      if (valid()) setBlockedAsset({ key, reason: String(reason) });
     } finally {
       if (valid()) setAssetBusy(false);
     }
@@ -2029,6 +2031,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   {props.onReviewAiStart&&<button onClick={props.onReviewAiStart}>{nativeAiStart.kind==='firing'?'Review AI firing source':nativeAiStart.kind==='patrol'?'Review AI patrol source':'Review AI start source'}</button>}
                   <button onClick={()=>setNativeAiStart({...nativeAiStart,active:false})}>Hide handles</button>
                 </div>}
+                {assetDrag.target && <span className="viewport-asset-drop-target" aria-hidden="true"
+                  style={{left: assetDrag.target.x, top: assetDrag.target.y}} />}
                 {assetDrag.dragging && (
                   <div className="viewport-asset-drop-hint">
                     Drop a model or sound onto the map · Esc cancels
@@ -2161,8 +2165,10 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                       if (added) revealPanel('map-sounds');
                     })
                   }
+                  blockedAsset={blockedAsset}
+                  retryAsset={() => setBlockedAsset(null)}
                   importing={assetBusy}
-            busy={library.busy || assetBusy}
+                  busy={library.busy || assetBusy}
                 />
               </WorkspacePanel>
             )}

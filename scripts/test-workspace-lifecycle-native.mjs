@@ -34,6 +34,8 @@ const profileSettle=Number(process.env.SPARK_LIFECYCLE_PROFILE_SETTLE??'0');
 if(![0,30].includes(profileSettle)||profileSettle&&!profilePreview)throw Error('Optional non-forced-GC preview settling sample requires profiling and exactly30 seconds');
 const geometryOnly=process.env.SPARK_LIFECYCLE_GEOMETRY==='1';
 const logicOnly=process.env.SPARK_LIFECYCLE_LOGIC==='1';
+const goldenTitle=process.env.SPARK_GOLDEN_MAP_TITLE;
+if(goldenTitle&&!logicOnly)throw Error('Use the existing native logic lifecycle for the Golden Map');
 const rebuildOnly=process.env.SPARK_LIFECYCLE_LIVE_REBUILD==='1';
 if(rebuildOnly&&!logicOnly)throw Error('Live Rebuild acceptance uses the existing native logic lifecycle');
 // MegaWorld-only acceptance uses the source-creation path, not the door benchmark.
@@ -1330,10 +1332,10 @@ try{
   if(logicOnly&&!crossRuntime&&!rebuildOnly){
     const {nativeLogicRoundTrip}=await import('./native-logic-roundtrip.mjs');
     report.logicRoundTrip={appSha256:report.appSha256,sourceCacheSha256:crypto.createHash('sha256').update(await fs.readFile(path.resolve(nativeMap))).digest('hex'),mockedIpc:false,gameplayVerified:false,externalGuiEdited:false};
-    await nativeLogicRoundTrip({page:main,root,kit:path.resolve(process.env.SPARK_LOGIC_KIT??''),tags:path.resolve(process.env.SPARK_LOGIC_TAGS??''),invader:path.resolve(invaderDirectory),cache:path.resolve(nativeMap),call:(command,args)=>invoke(main,command,args),receipt:report.logicRoundTrip,expect,run:runOwned,verifyEditedAsset:process.env.SPARK_LOGIC_SEQUENCE!=='1',reviewControl:process.env.SPARK_LOGIC_GAME_REVIEW==='1'?id=>reviewNativeScene(id,'control'):undefined});
+    await nativeLogicRoundTrip({page:main,root,kit:path.resolve(process.env.SPARK_LOGIC_KIT??''),tags:path.resolve(process.env.SPARK_LOGIC_TAGS??''),invader:path.resolve(invaderDirectory),cache:path.resolve(nativeMap),call:(command,args)=>invoke(main,command,args),receipt:report.logicRoundTrip,expect,run:runOwned,verifyEditedAsset:process.env.SPARK_LOGIC_SEQUENCE!=='1',goldenTitle,reviewControl:process.env.SPARK_LOGIC_GAME_REVIEW==='1'?id=>reviewNativeScene(id,'control'):undefined});
     const visualSequence=process.env.SPARK_LOGIC_SEQUENCE==='1';
     step(visualSequence?'Visual sequence, manual source review, Save/reopen and native build':'Actual edited native asset import, door/trigger authoring, Undo/Save/reopen and native build',report.logicRoundTrip);
-    if(!visualSequence){
+    if(!visualSequence&&!goldenTitle){
       const {nativeWorldMachineRoundTrip}=await import('./native-logic-roundtrip.mjs');report.worldMachineRoundTrip={};
       const nativeDonor=(await invoke(main,'open_project',{id:report.logicRoundTrip.projectId})).project.nativeAssetImports.find(binding=>binding.tagClass==='mach');
       expect(nativeDonor,'Use the validated edited-copy donor, not the source with pending tag edits').toBeTruthy();
@@ -1355,6 +1357,11 @@ try{
     const canvas=main.locator('.forge-viewport canvas');await expect(canvas).toBeVisible();
     report.logicRoundTrip.processReopen={stoppedPid:pid,restartedPid:child.pid,sourceAndImportsPreserved:true,undoHeadPreserved:true,nativeWindowReopened:true};
     step('Authored native asset and logic survive a normal process close/restart with the same Undo head',report.logicRoundTrip.processReopen);
+
+    if(goldenTitle) {
+      const cache=report.logicRoundTrip.nativeBuild.build.output;
+      await finishStorage.retain(cache,'Golden Map compiled through the real editor');
+    }
     if(process.env.SPARK_LOGIC_GAME_REVIEW==='1')report.logicRoundTrip.standaloneProcessTrial=await reviewNativeScene(id,'authored',true);
   }
 

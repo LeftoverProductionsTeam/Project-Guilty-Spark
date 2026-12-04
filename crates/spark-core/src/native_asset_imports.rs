@@ -369,79 +369,114 @@ pub fn prepare(
         reject_links(path)?;
         identities.insert(name.into(), maps::hash_file(path)?);
     }
-    // Top-level directory moves rewrite all dependent references with Invader's parser.
-    // One bounded argument per source directory avoids Windows command-line length limits.
-    let roots = checked
-        .files
-        .iter()
-        .map(|file| file.path.split('/').next().unwrap().to_string())
-        .collect::<BTreeSet<_>>();
-    if roots.len() > 128 {
-        return invalid("Recursive import has too many independent source roots");
-    }
-    for file in &checked.files {
-        let destination = tags.join(safe_relative(&format!("{prefix}/{}", file.path))?);
-        reject_links(&destination)?;
-        fs::create_dir_all(destination.parent().unwrap())?;
-    }
-    for top in roots {
-        let destination = format!("{prefix}/{top}");
-        let args = if tags.join(&top).is_dir() {
-            vec![
-                "-M".into(),
-                "move".into(),
-                "-t".into(),
-                tags.to_string_lossy().into_owned(),
-                "-r".into(),
-                top,
-                destination,
-            ]
-        } else {
-            vec![
-                "-M".into(),
-                "move".into(),
-                "-t".into(),
-                tags.to_string_lossy().into_owned(),
-                "-T".into(),
-                top,
-                destination,
-            ]
-        };
-        let output = runner.run(&refactor, &args, &directory, "asset-references", 74)?;
-        if output
-            .lines()
-            .any(|line| line.trim().to_ascii_lowercase().starts_with("error:"))
-        {
-            return invalid("Native refactoring reported a per-tag error despite its exit status; no placement was committed");
-        }
-    }
-    let original_native = format!(
-        "{prefix}/{}",
-        tag.path.replace('\\', "/").to_ascii_lowercase()
-    );
+    let original_native = format!("{prefix}/{}", tag.path.replace('\\', "/").to_ascii_lowercase());
     let native_path = native_path(id, &tag.path, &tag.class);
-    if native_path != original_native {
-        let ext = tag_exchange::extension(&tag.class)?;
-        let output = runner.run(
-            &refactor,
-            &[
-                "-M".into(),
-                "move".into(),
-                "-t".into(),
-                tags.to_string_lossy().into_owned(),
-                "-T".into(),
-                format!("{original_native}.{ext}"),
-                format!("{native_path}.{ext}"),
-            ],
-            &directory,
-            "asset-references",
-            78,
-        )?;
-        if output
-            .lines()
-            .any(|line| line.trim().to_ascii_lowercase().starts_with("error:"))
-        {
-            return invalid("Native shader rename reported a per-tag error");
+    let ext = tag_exchange::extension(&tag.class)?;
+    let original_tag_file = format!("{original_native}.{ext}");
+    let renamed_tag_file = format!("{native_path}.{ext}");
+    let destinations = checked.files.iter().map(|file| {
+        let prefixed = format!("{prefix}/{}", file.path);
+        if prefixed == original_tag_file { renamed_tag_file.clone() } else { prefixed }
+    }).collect::<Vec<_>>();
+    let long_destinations = cfg!(windows) && destinations.iter().any(|file| {
+        tags.join(file).to_string_lossy().encode_utf16().count() >= 248
+    });
+    if long_destinations {
+        // Let Invader rewrite references while the names are short. Rust moves
+        // the reviewed files only after the parser has finished with them.
+        let base = vec!["-M".into(), "no-move".into(), "-U".into(), "-t".into(), tags.to_string_lossy().into_owned()];
+        let mut args = base.clone();
+        let mut chars = 0;
+        for (file, destination) in checked.files.iter().zip(&destinations) {
+            let size = file.path.len() + destination.len() + 12;
+            if chars + size > 12_000 {
+                runner.run(&refactor, &args, &directory, "asset-references", 74)?;
+                args = base.clone();
+                chars = 0;
+            }
+            args.extend(["-T".into(), file.path.clone(), destination.clone()]);
+            chars += size;
+        }
+        if chars != 0 { runner.run(&refactor, &args, &directory, "asset-references", 74)?; }
+        for (file, destination) in checked.files.iter().zip(&destinations) {
+            let original = tags.join(safe_relative(&file.path)?);
+            let destination = tags.join(safe_relative(destination)?);
+            reject_links(&original)?;
+            reject_links(&destination)?;
+            if destination.exists() { return invalid("Native asset staging destination already exists"); }
+            fs::create_dir_all(destination.parent().unwrap())?;
+            fs::rename(original, destination)?;
+        }
+    } else {
+        // Top-level directory moves rewrite all dependent references with Invader's parser.
+        // One bounded argument per source directory avoids Windows command-line length limits.
+        let roots = checked
+            .files
+            .iter()
+            .map(|file| file.path.split('/').next().unwrap().to_string())
+            .collect::<BTreeSet<_>>();
+        if roots.len() > 128 {
+            return invalid("Recursive import has too many independent source roots");
+        }
+        for file in &checked.files {
+            let destination = tags.join(safe_relative(&format!("{prefix}/{}", file.path))?);
+            reject_links(&destination)?;
+            fs::create_dir_all(destination.parent().unwrap())?;
+        }
+        for top in roots {
+            let destination = format!("{prefix}/{top}");
+            let args = if tags.join(&top).is_dir() {
+                vec![
+                    "-M".into(),
+                    "move".into(),
+                    "-t".into(),
+                    tags.to_string_lossy().into_owned(),
+                    "-r".into(),
+                    top,
+                    destination,
+                ]
+            } else {
+                vec![
+                    "-M".into(),
+                    "move".into(),
+                    "-t".into(),
+                    tags.to_string_lossy().into_owned(),
+                    "-T".into(),
+                    top,
+                    destination,
+                ]
+            };
+            let output = runner.run(&refactor, &args, &directory, "asset-references", 74)?;
+            if output
+                .lines()
+                .any(|line| line.trim().to_ascii_lowercase().starts_with("error:"))
+            {
+                return invalid("Native refactoring reported a per-tag error despite its exit status; no placement was committed");
+            }
+        }
+        if native_path != original_native {
+            let ext = tag_exchange::extension(&tag.class)?;
+            let output = runner.run(
+                &refactor,
+                &[
+                    "-M".into(),
+                    "move".into(),
+                    "-t".into(),
+                    tags.to_string_lossy().into_owned(),
+                    "-T".into(),
+                    format!("{original_native}.{ext}"),
+                    format!("{native_path}.{ext}"),
+                ],
+                &directory,
+                "asset-references",
+                78,
+            )?;
+            if output
+                .lines()
+                .any(|line| line.trim().to_ascii_lowercase().starts_with("error:"))
+            {
+                return invalid("Native shader rename reported a per-tag error");
+            }
         }
     }
     let relative = format!("{native_path}.{}", tag_exchange::extension(&tag.class)?);
@@ -460,7 +495,7 @@ pub fn prepare(
     if fields.trim().is_empty() {
         return invalid("The native reader returned no tag fields");
     }
-    runner.run(
+    let listed = runner.run(
         &dependency,
         &[
             "-t".into(),
@@ -472,6 +507,10 @@ pub fn prepare(
         "asset-dependencies",
         83,
     )?;
+    let closure = crate::native_operations::dependency_lines(&listed)?;
+    if closure.iter().any(|row| row.reported_broken || !destinations.contains(&row.path)) {
+        return invalid("Native import still has unresolved or unreviewed dependencies");
+    }
     let (files, _) = tag_exchange::inventory(&tags)?;
     if files.len() != checked.files.len()
         || files

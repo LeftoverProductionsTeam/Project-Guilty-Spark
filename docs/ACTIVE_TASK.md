@@ -1,11 +1,13 @@
 # Active engineering checkpoint
 
-Task: Universal Adaptive Export and legacy map conversion.
+Task: Master Prompt 26. Creator’s Gauntlet and asset thumbnail placement.
 Status: implementation incomplete
-Starting revision: acc98695, canonical master.
+Starting revision: 39ba117f, canonical master.
 Latest verified revision: Spark 2c1d9de3 / f5715d42.
-Next action: Verify PC retail and Xbox as separate targets, then compare one complete CE-to-MCC gameplay route and asset fidelity. Preserve the original Demo and reviewed CE inputs.
-Verified slice: Demo b38f3550 built as CE609 9bc106b0 with user-provided reviewed CE tags. The native cache passed CRC, scenario and source checks and played via Forerunner with all three CE resource banks. Portability reports geometry, content, script signatures and relocated references.
+Next action: Verify the exact Relay Foundry cache in normal gameplay. Carry AI, objectives, LiveLink and cooperative editing through the same project. Make the native imported tags portable with the editor project.
+Verified slice: Relay Foundry starts from the desktop New map dialog. BSP Workshop created two rooms, a corridor and a ramp. The authoring run edited four starts and applied a real B40 shader. It placed the edited door from its picture at [6, 2, 0], recovered all three original door sounds and connected a trigger visually. Undo/Redo, Save, full desktop restart and native lightmap/compile/readback passed. Exact private desktop cache 91d41fb1 and receipt in D:/Spark Private Playtests.
+Latest remains gated on the full map. Base project import drops managed native asset bindings. Same-library reopen passed.
+Prior Adaptive Export: Demo b38f3550 → CE609 9bc106b0 validated and played with three original CE banks. Retail PC, Xbox and full CE-to-MCC fidelity remain open.
 Prior Zombie: Full Demo-equivalent carrier behavior, combat and MCC packaging remain open.
 Prior MegaWorld: Shared BSP 0 road, Infinity Warthog clearance and occupied passenger routes remain open.
 

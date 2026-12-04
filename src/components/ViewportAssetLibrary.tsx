@@ -32,6 +32,8 @@ export default function ViewportAssetLibrary({
   busy = false,
   importing = false,
   scenarioTools,
+  blockedAsset,
+  retryAsset,
 }: {
   projectId: string;
   assets: ViewportAsset[];
@@ -44,6 +46,8 @@ export default function ViewportAssetLibrary({
   busy?: boolean;
   importing?: boolean;
   scenarioTools?: ReactNode;
+  blockedAsset?: { key: string; reason: string } | null;
+  retryAsset?: () => void;
 }) {
   const [inventory, setInventory] = useState<AssetSourceInventory | null>(null), [sourceBusy, setSourceBusy] = useState(false), [sourceError, setSourceError] = useState('');
   const loading = useRef(false);
@@ -149,56 +153,65 @@ export default function ViewportAssetLibrary({
       {scenarioTools}
       {kind==='doors'&&<p className="subtle">Drag a door preview onto the map, then drop a Trigger volume nearby. Select either to connect an action in the Inspector.</p>}
       <div className="viewport-asset-list">
-        {shown.slice(0, 150).map((item) => (
-          <article key={item.key}>
-            <div
-              className="asset-preview-drag"
-              onDragStart={event => event.preventDefault()}
-              onPointerDownCapture={event => {
-                if (!unavailable && !(event.target as HTMLElement).closest('button,input,select,textarea,a')) {
-                  event.preventDefault();
-                  begin(item, event);
-                }
-              }}
-            >
-              <LibraryAssetPreview item={item} />
-            </div>
-            <button
-              className="viewport-asset-source"
-              disabled={unavailable}
-              onPointerDown={(event) => begin(item, event)}
-              onClick={(event) => activate(item, event)}
-              title={`${item.path}\n${item.sourceTitle}`}
-              aria-label={`Add ${item.name} at view`}
-            >
-              <strong>{item.name}</strong>
-              <small>
-                {item.kind === 'sound'
-                  ? item.looping
-                    ? 'Looping sound'
-                    : 'Sound'
-                  : item.kind === 'customSound'
-                    ? 'Custom sound'
-                    : item.kind === 'mesh'
-                      ? 'Custom OBJ'
-                      : item.kind === 'model'
-                        ? item.asset.class
-                        : 'Asset'}{' '}
-                · {item.sourceTitle}{item.sourceEdition ? ' · '+item.sourceEdition : ''}
-              </small>
-              <code>{item.path}</code>
-            </button>
-            {(item.kind === 'model' || item.kind === 'mesh') && (
-              <button
-                disabled={unavailable || !canReplace}
-                onClick={() => replace(item)}
-                aria-label={`Replace selected with ${item.name}`}
+        {shown.slice(0, 150).map((item) => {
+          const block = blockedAsset?.key === item.key ? blockedAsset : null;
+          const disabled = unavailable || !!block;
+          return (
+            <article key={item.key}>
+              <div
+                className="asset-preview-drag"
+                aria-disabled={disabled}
+                onDragStart={event => event.preventDefault()}
+                onPointerDownCapture={event => {
+                  if (!disabled && !(event.target as HTMLElement).closest('button,input,select,textarea,a')) {
+                    event.preventDefault();
+                    begin(item, event);
+                  }
+                }}
               >
-                Replace selected
+                <LibraryAssetPreview item={item} />
+              </div>
+              <button
+                className="viewport-asset-source"
+                disabled={disabled}
+                onPointerDown={(event) => begin(item, event)}
+                onClick={(event) => activate(item, event)}
+                title={`${item.path}\n${item.sourceTitle}`}
+                aria-label={`Add ${item.name} at view`}
+              >
+                <strong>{item.name}</strong>
+                <small>
+                  {item.kind === 'sound'
+                    ? item.looping
+                      ? 'Looping sound'
+                      : 'Sound'
+                    : item.kind === 'customSound'
+                      ? 'Custom sound'
+                      : item.kind === 'mesh'
+                        ? 'Custom OBJ'
+                        : item.kind === 'model'
+                          ? item.asset.class
+                          : 'Asset'}{' '}
+                  · {item.sourceTitle}{item.sourceEdition ? ' · '+item.sourceEdition : ''}
+                </small>
+                <code>{item.path}</code>
               </button>
-            )}
-          </article>
-        ))}
+              {(item.kind === 'model' || item.kind === 'mesh') && (
+                <button
+                  disabled={disabled || !canReplace}
+                  onClick={() => replace(item)}
+                  aria-label={`Replace selected with ${item.name}`}
+                >
+                  Replace selected
+                </button>
+              )}
+              {block && <div className="asset-placement-unavailable" role="status" title={block.reason}>
+                <small>Unavailable to place</small>
+                <button type="button" disabled={unavailable} onClick={retryAsset} aria-label={`Retry placing ${item.name}`}>Retry</button>
+              </div>}
+            </article>
+          );
+        })}
       </div>
       {!shown.length && <p>{kind==='doors'?'No doors in the loaded sources. Use Installed maps & downloads to load assets from a campaign map such as a10.':'No matching assets. Open another map or import a custom model or sound.'}</p>}
       {shown.length > 150 && (

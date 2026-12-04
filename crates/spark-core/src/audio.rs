@@ -375,11 +375,18 @@ pub(crate) struct ExtractionSamples {
 pub(crate) fn mcc_extraction_input(source:&crate::project::Source, inspection:&maps::MapInspection, root:u32)
     -> Result<Option<(Vec<u8>,ExtractionSamples)>> {
     let root_tag=inspection.tags.iter().find(|t|t.id==root).ok_or_else(||SparkError::Invalid("Missing audio extraction root".into()))?;
-    if source.cache_version!=13 || !matches!(root_tag.class.as_str(),"lsnd"|"snd!") { return Ok(None); }
+    if !matches!(root_tag.class.as_str(), "lsnd" | "snd!") { return Ok(None); }
+    mcc_extraction_input_for_roots(source, inspection, &[root])
+}
+
+pub(crate) fn mcc_extraction_input_for_roots(
+    source: &crate::project::Source, inspection: &maps::MapInspection, roots: &[u32],
+) -> Result<Option<(Vec<u8>, ExtractionSamples)>> {
+    if source.cache_version != 13 || roots.is_empty() { return Ok(None); }
     let Some(bank)=source.audio_resources.as_ref().filter(|b|b.kind=="mccClassicAdpcm") else {return Ok(None)};
     bank.validate(13)?;
     if std::fs::metadata(&source.preserved_path)?.len()>128*1024*1024 {return invalid("Native bank materialization currently supports source caches up to 128 MiB");}
-    let mut todo=vec![root];let mut seen=std::collections::BTreeSet::new();let mut sounds=vec![];
+    let mut todo=roots.to_vec();let mut seen=std::collections::BTreeSet::new();let mut sounds=vec![];
     while let Some(id)=todo.pop() {
         if !seen.insert(id){continue;}
         if seen.len()>64{return invalid("A native sound extraction is limited to 64 sound/loop dependencies");}

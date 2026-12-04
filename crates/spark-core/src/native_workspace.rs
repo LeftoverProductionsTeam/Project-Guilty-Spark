@@ -12,7 +12,8 @@ pub(crate) fn prepare_command(
     // Keep its canonical tags root instead of rebasing it below the current
     // library, where Invader may report existing dependencies as broken.
     let extended = tool == "invader-extract.exe"
-        || tool == "invader-dependency.exe" && phase == "ce-dependencies"
+        || tool == "invader-dependency.exe" && matches!(phase, "ce-dependencies" | "asset-dependencies")
+        || tool == "invader-edit.exe" && phase == "asset-native-readback"
         || tool == "invader-build.exe" && phase == "compile-ce";
     let relative = match tool.as_str() {
         "invader-build.exe" => phase == "compile-ce",

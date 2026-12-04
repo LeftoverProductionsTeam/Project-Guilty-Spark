@@ -11,6 +11,7 @@ export function useViewportAssetDrop(
   files?: (paths: string[], point: Vec3) => void,
 ) {
   const [dragging, setDragging] = useState(false),
+    [target, setTarget] = useState<{ x: number; y: number } | null>(null),
     callback = useRef(drop);
   callback.current = drop;
   const fileCallback = useRef(files);
@@ -23,40 +24,39 @@ export function useViewportAssetDrop(
     const clear = () => {
       pending.current = null;
       setDragging(false);
+      setTarget(null);
     };
     const cancel = () => {
       if (pending.current) suppressClick.current = true;
       clear();
     };
+    const hitViewport = (event: PointerEvent) => {
+      const element = viewport.current;
+      const rect = element?.getBoundingClientRect();
+      if (!rect || !element?.contains(document.elementFromPoint(event.clientX, event.clientY))) return null;
+      return rect;
+    };
+    const moved = (current: { x: number; y: number }, event: PointerEvent) =>
+      Math.hypot(event.clientX - current.x, event.clientY - current.y) > 6;
     const move = (event: PointerEvent) => {
       const current = pending.current;
       if (!current || current.id !== event.pointerId) return;
-      if (Math.hypot(event.clientX - current.x, event.clientY - current.y) > 6) {
-        current.moved = true;
-        setDragging(true);
-        event.preventDefault();
-      }
+      current.moved ||= moved(current, event);
+      if (!current.moved) return;
+      setDragging(true);
+      const rect = hitViewport(event);
+      setTarget(rect ? { x: event.clientX - rect.left, y: event.clientY - rect.top } : null);
+      event.preventDefault();
     };
     const up = (event: PointerEvent) => {
       const current = pending.current;
       if (!current || current.id !== event.pointerId) return;
-      if (current.moved) {
+      if (current.moved || moved(current, event)) {
+        // Recompute the surface at the release point, even if the last pointer
+        // move happened before WebView rendered the current camera position.
         suppressClick.current = true;
-        const rect = viewport.current?.getBoundingClientRect();
-        if (
-          rect &&
-          rect.width > 0 &&
-          viewport.current?.contains(document.elementFromPoint(event.clientX, event.clientY)) &&
-          event.clientX >= rect.left &&
-          event.clientX <= rect.right &&
-          event.clientY >= rect.top &&
-          event.clientY <= rect.bottom
-        ) {
-          const hit = point.current?.(event.clientX, event.clientY);
-          if (hit) callback.current(current.key, hit);
-        }
-        // WebView2 may deliver the release click in a later task. Consume it
-        // instead of racing a timer; a new pointer gesture resets the marker.
+        const hit = hitViewport(event) && point.current?.(event.clientX, event.clientY);
+        if (hit) callback.current(current.key, hit);
       }
       clear();
     };
@@ -107,6 +107,7 @@ export function useViewportAssetDrop(
   }, [projectId, viewport, point]);
   return {
     dragging,
+    target,
     begin: (item: {key: string}, event: ReactPointerEvent) => {
       if (event.button === 0) {
         suppressClick.current = false;

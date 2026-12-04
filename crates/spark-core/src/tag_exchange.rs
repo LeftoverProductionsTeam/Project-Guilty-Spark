@@ -12,7 +12,7 @@ const MAX_TAG_BYTES: u64 = 64*1024*1024;
 const MAX_TOTAL: u64 = 512*1024*1024;
 #[derive(Serialize,Deserialize)]
 #[serde(rename_all="camelCase")]
-struct ExtractInputs{schema_version:u32,#[serde(default)]legacy_input_sha256:Option<String>,tools:std::collections::BTreeMap<String,String>,resources:std::collections::BTreeMap<String,String>,resource_directory:PathBuf}
+struct ExtractInputs{schema_version:u32,#[serde(default)]legacy_input_sha256:Option<String>,tools:std::collections::BTreeMap<String,String>,resources:std::collections::BTreeMap<String,String>,resource_directory:PathBuf,#[serde(default,skip_serializing_if="Option::is_none")]audio_bank:Option<crate::mcc_audio::Binding>}
 fn reusable_extraction(root:&Path,source:&project::Source,project_id:&str,query:&str,inputs:&ExtractInputs)->Result<Option<TagExtractReceipt>>{
     let out=root.join("tag-exchanges");if !out.is_dir(){return Ok(None);}let mut checked=0;
     for entry in fs::read_dir(out)?{
@@ -24,7 +24,8 @@ fn reusable_extraction(root:&Path,source:&project::Source,project_id:&str,query:
             if receipt.input_compatibility.as_ref().map(|report|report.input_sha256.as_str())!=inputs.legacy_input_sha256.as_deref(){return invalid("Extraction input normalization changed");}
             let contract=p.join("extraction-inputs.json");reject_links(&contract)?;if fs::metadata(&contract)?.len()>65536{return invalid("Extraction contract too large");}
             let old:ExtractInputs=serde_json::from_slice(&fs::read(contract)?)?;
-            if old.schema_version!=inputs.schema_version||old.legacy_input_sha256!=inputs.legacy_input_sha256||old.tools!=inputs.tools||old.resources!=inputs.resources||fs::canonicalize(old.resource_directory)?!=fs::canonicalize(&inputs.resource_directory)?{return invalid("Extraction dependencies changed");}
+            if old.schema_version!=inputs.schema_version||old.legacy_input_sha256!=inputs.legacy_input_sha256||old.tools!=inputs.tools||old.resources!=inputs.resources||old.audio_bank!=inputs.audio_bank||fs::canonicalize(old.resource_directory)?!=fs::canonicalize(&inputs.resource_directory)?{return invalid("Extraction dependencies changed");}
+            if let Some(bank)=&inputs.audio_bank { crate::mcc_audio::Bank::open(bank)?.verify()?; }
             let (files,total)=receipt.inventory(&receipt.tag_root)?;if files!=receipt.files||total!=receipt.total_bytes{return invalid("Extracted tags changed");}Ok(receipt)
         })();
         if let Ok(mut receipt)=attempt{receipt.notice.push_str(" Reused exact source/tool/resource identities after fresh extracted-file hash checks; no duplicate extraction was created.");return Ok(Some(receipt));}
@@ -225,11 +226,15 @@ pub fn extract_selected_tag(
     // normalization uses schema 3 and its exact derived-input hash.
     let whole_cache=tag.class=="scnr";
     let direct_asset=matches!(tag.class.as_str(),"actv"|"vehi");
-    let dependency_reader=if direct_asset {Some(build::tool_path(tools,"invader-dependency").ok_or_else(||SparkError::Invalid("invader-dependency is required to recover the complete native asset closure".into()))?)}else{None};
+    // An MCC map can refer to audio outside the selected material/machine.
+    // Admit these scopes only after Invader checks the actual dependency graph.
+    let scoped_mcc = source.cache_version == 13 && matches!(tag.class.as_str(), "mach" | "ctrl" | "senv")
+        && !resources.join("sounds.map").is_file();
+    let dependency_reader=if direct_asset || scoped_mcc {Some(build::tool_path(tools,"invader-dependency").ok_or_else(||SparkError::Invalid("invader-dependency is required to recover the complete native asset closure".into()))?)}else{None};
     if let Some(reader)=&dependency_reader{reject_links(reader)?;}
     if cancel.load(std::sync::atomic::Ordering::Relaxed){return invalid("Native extraction cancelled before input preparation");}
     let prepared_legacy=crate::legacy::normalized_extraction_input(source,inspection)?;
-    let mut inputs=ExtractInputs{legacy_input_sha256:prepared_legacy.as_ref().map(|(_,report)|report.input_sha256.clone()),schema_version:if tag.class=="vehi"{5}else if direct_asset{4}else if prepared_legacy.is_some(){3}else if whole_cache{2}else{1},tools:std::collections::BTreeMap::from([("invader-extract".into(),maps::hash_file(&executable)?),("invader-info".into(),maps::hash_file(&info)?)]),resources:project::resource_hashes(resources)?,resource_directory:resources.to_owned()};
+    let mut inputs=ExtractInputs{legacy_input_sha256:prepared_legacy.as_ref().map(|(_,report)|report.input_sha256.clone()),schema_version:if scoped_mcc{6}else if tag.class=="vehi"{5}else if direct_asset{4}else if prepared_legacy.is_some(){3}else if whole_cache{2}else{1},tools:std::collections::BTreeMap::from([("invader-extract".into(),maps::hash_file(&executable)?),("invader-info".into(),maps::hash_file(&info)?)]),resources:project::resource_hashes(resources)?,resource_directory:resources.to_owned(),audio_bank:if scoped_mcc { source.audio_resources.clone() } else { None }};
     if let Some(reader)=&dependency_reader{inputs.tools.insert("invader-dependency".into(),maps::hash_file(reader)?);}
     if let Some(receipt)=reusable_extraction(managed_root,source,&project.id,&query,&inputs)?{return Ok(receipt);}
     let out_root=managed_root.join("tag-exchanges");
@@ -247,7 +252,7 @@ pub fn extract_selected_tag(
         let prepared_audio=crate::audio::mcc_extraction_input(source,inspection,tag_id)?;
         for resource in &inspection.resources {
             if resource.required && !resources.join(&resource.name).is_file() &&
-                !(resource.name == "sounds.map" && prepared_audio.is_some())
+                !(resource.name == "sounds.map" && (prepared_audio.is_some() || scoped_mcc))
             {
                 return invalid(format!("Extraction requires the source runtime resource {}",resource.name));
             }
@@ -274,8 +279,49 @@ pub fn extract_selected_tag(
         if whole_cache||direct_asset {arguments.push("--non-mp-globals".into());}
         else {arguments.extend(["--recursive".into(),"--search".into(),query.clone()]);}
         arguments.push(extraction_input.to_string_lossy().into_owned());
-        runner.run(&executable,&arguments,&staging,"extract",70)?;
-        if let Some(reader)=&dependency_reader {
+        // The probe may leave missing sounds in scratch. Admission requires
+        // the final strict extraction and independent dependency readback below.
+        let extraction_phase = if scoped_mcc { "asset-extract-probe" } else { "extract" };
+        runner.run(&executable,&arguments,&staging,extraction_phase,70)?;
+        if let Some(reader) = dependency_reader.as_ref().filter(|_| scoped_mcc) {
+            let dependency_args = ["-t".into(), tags.to_string_lossy().into_owned(), "-r".into(), query.clone()];
+            let first = runner.run(reader, &dependency_args, &staging, "asset-dependencies", 72)?;
+            let mut sounds = Vec::new();
+            for missing in crate::native_operations::dependency_lines(&first)?.into_iter().filter(|row| row.reported_broken) {
+                let Some(sound_path) = missing.path.strip_suffix(".sound") else {
+                    return invalid(format!("Missing native asset dependency: {}", missing.path));
+                };
+                let mut candidates = inspection.tags.iter().filter(|candidate| candidate.class == "snd!"
+                    && candidate.path.replace('\\', "/").eq_ignore_ascii_case(sound_path));
+                let sound = candidates.next().filter(|_| candidates.next().is_none())
+                    .ok_or_else(|| SparkError::Invalid(format!("No unique source sound for {}", missing.path)))?;
+                sounds.push(sound.id);
+            }
+            if !sounds.is_empty() {
+                let Some((bytes, report)) = crate::audio::mcc_extraction_input_for_roots(source, inspection, &sounds)?
+                    else { return invalid("This asset needs its original MCC classic ADPCM bank. Connect the installed audio resources and try again"); };
+                let input = staging.join("mcc-asset-audio-input.map");
+                project::atomic_write(&input, &bytes, false)?;
+                project::atomic_write(&staging.join("mcc-audio-extraction.json"), &serde_json::to_vec_pretty(&report)?, false)?;
+                let mut recover_args = arguments[..arguments.len() - 1].to_vec();
+                recover_args.push("--overwrite".into());
+                recover_args.push(input.to_string_lossy().into_owned());
+                runner.run(&executable, &recover_args, &staging, "extract", 74)?;
+                if maps::hash_file(&input)? != report.input_sha256 {
+                    return invalid("Verified native asset audio changed during extraction");
+                }
+                fs::remove_file(input)?;
+                let bank = inputs.audio_bank.as_ref().ok_or_else(|| SparkError::Invalid("Native asset audio bank is unpinned".into()))?;
+                crate::mcc_audio::Bank::open(bank)?.verify()?;
+            }
+            let checked = runner.run(reader, &dependency_args, &staging, "asset-dependencies", 76)?;
+            if maps::hash_file(reader)? != inputs.tools["invader-dependency"] {
+                return invalid("Native asset dependency reader changed during extraction");
+            }
+            let (files, _) = inventory_with_limit(&tags, MAX_FILES)?;
+            direct_asset_closure(&query, &checked, &files)?;
+        }
+        if let Some(reader)=dependency_reader.as_ref().filter(|_| direct_asset) {
             let staging_limit=if source.cache_version==13{MAX_MCC_SCENARIO_FILES}else{MAX_FILES};
             let (all,_)=inventory_with_limit(&tags,staging_limit)?;
             let output=runner.run(reader,&["-t".into(),tags.to_string_lossy().into_owned(),"-r".into(),query.clone()],&staging,"asset-dependencies",72)?;

@@ -963,8 +963,10 @@ export default function World({
   },[assembly,joinedDonorMesh]);
   const {models:ownedModels,failures:modelIssues}=useOwnedForgeModels(linked,resourceScopes,assemblySurfaces);
   const assemblyTerrainKey=assembly?forgeModelKey({sourceProjectId:assembly.open.project.id,sourceSha256:assembly.open.inspection!.sha256,tagId:assembly.surfaces[0].tagId}):'';
+  const [blockedAsset, setBlockedAsset] = useState<{ key: string; reason: string } | null>(null);
   async function dropAsset(key: string, position: Vec3, replaceId?: string | null):Promise<boolean> {
     if(!activity.active||!library||library.busy||assetBusy)return false;
+    if (blockedAsset?.key === key) return false;
     const item=catalog.find(candidate=>candidate.key===key)??draggedAsset(key);
     if(!item){notify('The source map is no longer open. Reopen it before placing this asset.');return false;}
     const valid=beginAssetImport();
@@ -996,7 +998,7 @@ export default function World({
       }
       return valid();
     } catch (reason) {
-      if(valid())notify(String(reason));
+      if (valid()) setBlockedAsset({ key, reason: String(reason) });
       return false;
     } finally {
       if(valid())setAssetBusy(false);
@@ -2436,6 +2438,8 @@ export default function World({
             <button onClick={()=>{writeMapSession(project.id,'bsp.open',true);revealPanel('construction');}}>Connect / tunnel</button>
             <button onClick={()=>setSurfaceSelection(null)}>{surfacePicks.length > 1 ? 'Deselect all' : 'Deselect surface'}</button>
           </div>}
+          {assetDrag.target && <span className="viewport-asset-drop-target" aria-hidden="true"
+            style={{left: assetDrag.target.x, top: assetDrag.target.y}} />}
           {assetDrag.dragging && (
             <div className="viewport-asset-drop-hint">Drop to place at the surface · Esc cancels</div>
           )}
@@ -2565,6 +2569,8 @@ export default function World({
                 if (added) revealPanel('map-sounds');
               })
             }
+            blockedAsset={blockedAsset}
+            retryAsset={() => setBlockedAsset(null)}
             importing={assetBusy}
             busy={library.busy || assetBusy || !dropReady}
           />

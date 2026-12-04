@@ -5,12 +5,22 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {PerspectiveCamera,Vector3} from 'three';
 import {openDrawer,chooseTool,createMultiplayerMap,revealPagedControl} from '../tests/ui/helpers/navigation.ts';
-export async function nativeLogicRoundTrip({page,root,kit,tags,invader,cache,call,receipt,expect,resume=false,run,verifyEditedAsset=false,reviewControl}){
+export async function nativeLogicRoundTrip({page,root,kit,tags,invader,cache,call,receipt,expect,resume=false,run,verifyEditedAsset=false,reviewControl,goldenTitle}){
  const hash=async p=>crypto.createHash('sha256').update(await fs.readFile(p)).digest('hex');
  const visualSequence = process.env.SPARK_LOGIC_SEQUENCE === '1';
  const boot=await call('bootstrap');await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false,preferredHalo:'mccSteam',hekDirectory:kit,hekTagsDirectory:tags,invaderDirectory:invader,hekFlavor:'h1aEk'}});
  let [source]=resume||visualSequence?[null]:await call('import_paths',{paths:[cache]});
- const created=resume?await call('open_project',{id:receipt.projectId}):await call('create_quickforge_project',{title:'C63 native Logic benchmark',template:'customBlank',target:'mccSteam'});receipt.projectId=created.project.id;
+ let created;
+ if(goldenTitle){
+   if(resume||visualSequence)throw Error('Golden Map must start from the new-map dialog');
+   const before=new Set((await call('bootstrap')).entries.map(entry=>entry.id));
+   await createMultiplayerMap(page,goldenTitle,'mccSteam');
+   const entry=(await call('bootstrap')).entries.find(row=>!before.has(row.id)&&row.title===goldenTitle);
+   expect(entry,'The created Golden Map must have its own project identity').toBeTruthy();
+   created=await call('open_project',{id:entry.id});
+   expect(created.project.quickForge.native??null).toBeNull();
+   receipt.createdThroughNewMapDialog=true;
+ }else created=resume?await call('open_project',{id:receipt.projectId}):await call('create_quickforge_project',{title:'C63 native Logic benchmark',template:'customBlank',target:'mccSteam'});receipt.projectId=created.project.id;
  const closeDrawers=async()=>{for(const label of ['Inspector','Build tools','Asset library']){const panel=page.getByRole('region',{name:`${label} panel`,exact:true});if(await panel.isVisible())await panel.getByRole('button',{name:`Close ${label}`,exact:true}).click();}};
  const open=async()=>{await page.reload();await page.locator('.map-card').filter({has:page.locator('h3',{hasText:created.project.title})}).click();await closeDrawers();};
  const state=async()=>(await call('open_project',{id:created.project.id})).project.quickForge;
@@ -24,13 +34,15 @@ export async function nativeLogicRoundTrip({page,root,kit,tags,invader,cache,cal
    await expect.poll(async()=>(await call('read_workspace_history',{projectId:created.project.id})).history?.head.dirty).toBe(false);
  };
  const field=async(label,value)=>{const scale=label.startsWith('Scale ');const input=scale?page.getByRole('group',{name:'Scale',exact:true}).getByRole('spinbutton',{name:label.slice(6),exact:true}):page.getByRole('spinbutton',{name:label,exact:true});await input.fill(String(value));await input.press('Tab');if(scale)await expect(page.locator('.bsp-source-fields[aria-busy="false"]')).toBeVisible();};
- const dragTo=async(button,point)=>{
+ const dragTo=async(button,point,marker=false)=>{
    await button.scrollIntoViewIfNeeded();await expect(button).toBeInViewport();
    const canvas=page.locator('.forge-viewport canvas');await expect(canvas).toHaveAttribute('data-gs-camera-pose',/position/);
    const rect=await canvas.boundingBox(),pose=JSON.parse(await canvas.getAttribute('data-gs-camera-pose'));
    const camera=new PerspectiveCamera(55,rect.width/rect.height,0.03,20000);camera.position.fromArray(pose.position);camera.quaternion.fromArray(pose.quaternion);camera.zoom=pose.zoom;camera.updateMatrixWorld(true);camera.updateProjectionMatrix();
    const projected=new Vector3(...point).project(camera),drop={x:rect.x+(projected.x+1)*rect.width/2,y:rect.y+(1-projected.y)*rect.height/2};
-   const from=await button.boundingBox();await page.mouse.move(from.x+from.width/2,from.y+from.height/2);await page.mouse.down();await page.mouse.move(drop.x,drop.y,{steps:12});await page.mouse.up();return{from,drop,pose};
+   const from=await button.boundingBox();await page.mouse.move(from.x+from.width/2,from.y+from.height/2);await page.mouse.down();await page.mouse.move(drop.x,drop.y,{steps:12});
+   if(marker)await expect(page.locator('.forge-viewport .viewport-asset-drop-target')).toBeVisible();
+   await page.mouse.up();return{from,drop,pose};
  };
  if(visualSequence){
    const fixture=JSON.parse(await fs.readFile(new URL('../docs/fixtures/source-only-native-door.json',import.meta.url),'utf8')).quickForge;
@@ -88,7 +100,11 @@ export async function nativeLogicRoundTrip({page,root,kit,tags,invader,cache,cal
 
  await page.locator('.bsp-source-list button').filter({hasText:'Corridor'}).click();await field('Scale Y',0.3375);await field('Scale Z',0.35);
  const details=page.locator('.bsp-source-fields details').filter({has:page.locator('summary',{hasText:'Halo material paths & player starts'})});await details.locator(':scope > summary').click();
- const shader=page.getByRole('textbox',{name:'Shader path surface',exact:true});await shader.fill('levels/test/tutorial/shaders/example_tutorial_metal_floor');await shader.press('Tab');
+ const shader=page.getByRole('textbox',{name:'Shader path surface',exact:true});const shaderPath=goldenTitle
+   ? source.inspection.tags.find(tag=>tag.class==='senv'&&tag.path.replaceAll('\\','/').endsWith('/b40_metal plate floor ext'))?.path.replaceAll('\\','/')
+   : 'levels/test/tutorial/shaders/example_tutorial_metal_floor';
+ expect(shaderPath,'Use a shader from the selected Golden Map texture source').toBeTruthy();
+ await shader.fill(shaderPath);await shader.press('Tab');
  const sky=details.getByRole('textbox').last();await sky.fill('levels/test/bloodgulch/bloodgulch');await sky.press('Tab');
  await page.getByRole('combobox',{name:'Workshop texture source',exact:true}).selectOption(source.project.id);
  await expect.poll(async()=>Number(await page.getByLabel('Native BSP Workshop').getAttribute('data-textures')),{timeout:60000}).toBeGreaterThan(0);
@@ -127,10 +143,24 @@ export async function nativeLogicRoundTrip({page,root,kit,tags,invader,cache,cal
  // observed clear floor point instead of treating a refused origin click as a placement.
  receipt.nativeAssetPointerDrop=await dragTo(paletteDoor,[6,2,0.05]);
  if(verifyEditedAsset){
-   await expect(page.getByText(/This source has tag changes that are not in its native map yet/)).toBeVisible();
+   const unchangedDraft=page.getByText(/This source has tag changes that are not in its native map yet/);
+   const blocked=assets.getByRole('status').filter({hasText:'Unavailable to place'});
+   const inlineSupported=goldenTitle&&await page.evaluate(()=>Array.from(document.styleSheets).some(sheet=>{
+     try{return Array.from(sheet.cssRules).some(rule=>rule.cssText.startsWith('.viewport-asset-drop-target'));}
+     catch{return false;}
+   }));
+   if(inlineSupported){
+     await expect(blocked).toHaveAttribute('title',/This source has tag changes that are not in its native map yet/);
+     await expect(paletteDoor).toBeDisabled();
+     await expect(unchangedDraft).toHaveCount(0);
+     receipt.blockedAssetShownOnCard=true;
+   }else await expect(unchangedDraft).toBeVisible();
    expect((await state()).placements).toHaveLength(0);
-   expect(((await call('open_project',{id:created.project.id})).project.nativeAssetImports??[])).toHaveLength(0);
-   const imports=await fs.readdir(path.join(root,'library/asset-imports')).catch(error=>{if(error.code==='ENOENT')return[];throw error;});expect(imports).toEqual([]);
+   const bindings=(await call('open_project',{id:created.project.id})).project.nativeAssetImports??[];
+   expect(bindings.filter(binding=>binding.tagClass==='mach')).toEqual([]);
+   if(!goldenTitle){
+     const imports=await fs.readdir(path.join(root,'library/asset-imports')).catch(error=>{if(error.code==='ENOENT')return[];throw error;});expect(imports).toEqual([]);
+   }
    receipt.draftImportRefusedWithoutPlacement=true;
    await chooseTool(page,'Map library');await page.locator(`.map-card[data-project-id="${source.project.id}"]`).click();await chooseTool(page,'Tag editor');
    await page.getByRole('tab',{name:'Properties',exact:true}).click();
@@ -147,9 +177,20 @@ export async function nativeLogicRoundTrip({page,root,kit,tags,invader,cache,cal
    await chooseTool(page,'Map library');await page.locator(`.map-card[data-project-id="${source.project.id}"]`).click();await chooseTool(page,'Level editor');
    await chooseTool(page,'Map library');await page.locator(`.map-card[data-project-id="${created.project.id}"]`).click();await chooseTool(page,'Level editor');
    await openDrawer(page,'Asset library');await assets.getByRole('combobox',{name:'Asset library map',exact:true}).selectOption(source.project.id);await assets.getByRole('combobox',{name:'Asset library type',exact:true}).selectOption('doors');
-   receipt.validatedNativeAssetPointerDrop=await dragTo(paletteDoor,[6,2,0.05]);
+   const doorPreview=assets.getByRole('img',{name:'Actual textured Halo model: door small',exact:true});
+   await paletteDoor.scrollIntoViewIfNeeded();
+   receipt.validatedNativeAssetPointerDrop=await dragTo(goldenTitle?doorPreview:paletteDoor,[6,2,0.05],receipt.blockedAssetShownOnCard);
  }
- await expect.poll(async()=>(await state()).placements.length,{timeout:180000}).toBe(1);await save();await expect(page.getByRole('textbox',{name:'Selected object name',exact:true})).toHaveValue('door small');
+ await expect.poll(async()=>{
+   if(goldenTitle){const failure=(await call('bootstrap')).logs.findLast(log=>log.projectId===created.project.id&&log.phase==='asset-import-failed');if(failure)throw Error(failure.message);}
+   return (await state()).placements.length;
+ },{timeout:180000}).toBe(1);await save();await expect(page.getByRole('textbox',{name:'Selected object name',exact:true})).toHaveValue('door small');
+ if(goldenTitle){
+   const position=(await state()).placements[0].position;
+   expect(position.slice(0,2),'The picture drop should place on the pointed floor, not at the viewport centre').toEqual([6,2]);
+   expect(position[2]).toBeCloseTo(0,1);
+   receipt.thumbnailDropPosition=position;
+ }
  if(verifyEditedAsset){
    const current=(await call('open_project',{id:created.project.id})).project,binding=current.nativeAssetImports.find(b=>b.sourceProjectId===source.project.id&&b.tagClass==='mach');
    expect(binding).toBeTruthy();const nativeTags=path.join(root,'library/asset-imports',created.project.id,binding.id,'tags');
@@ -157,6 +198,14 @@ export async function nativeLogicRoundTrip({page,root,kit,tags,invader,cache,cal
    const value=Number((await run(path.join(invader,'invader-edit.exe'),['-t',readableTags,'-G','bounding_radius',binding.nativePath+'.device_machine'],{windowsHide:true,timeout:30000})).stdout.trim());
    receipt.importedPropertyReadback={value,expected:.75,sourceSha256:source.project.source.sha256,receiptSha256:binding.receiptSha256};
    expect(value,'Dragging the edited asset must not silently use the original property').toBeCloseTo(.75,6);
+   if(goldenTitle){
+     const sounds=['open','close','done'].map(action=>`b30_door_${action}.sound`);
+     const read=await run(path.join(invader,'invader-dependency.exe'),['-t',readableTags,'-r',binding.nativePath+'.device_machine'],{windowsHide:true,timeout:30000});
+     const dependencies=read.stdout.split(/\r?\n/).filter(Boolean);
+     expect(dependencies.some(line=>line.endsWith(' [BROKEN]'))).toBe(false);
+     expect(dependencies.filter(line=>sounds.some(sound=>line.endsWith(sound)))).toHaveLength(sounds.length);
+     receipt.nativeDoorSoundDependencies=sounds;
+   }
  }
  await page.getByRole('button',{name:'Properties',exact:true}).click();
  for(const [axis,value] of [['X',14],['Y',0],['Z',0]])await field(`Position ${axis}`,value);
@@ -206,6 +255,12 @@ export async function nativeLogicRoundTrip({page,root,kit,tags,invader,cache,cal
    receipt.independentNativeReadback={boundingRadius:radius,triggerDimensions,scriptNames:names,deviceManualControl:true,crcMismatch:0,standardMachineTag:true,standardScenarioTag:true};
  }
  receipt.originalCacheUnchanged=(await hash(cache))===receipt.sourceCacheSha256;expect(receipt.originalCacheUnchanged).toBe(true);
+ if(goldenTitle){
+   const project=(await call('open_project',{id:created.project.id})).project;
+   const snapshot=path.join(root,'golden-map-project.json');
+   await fs.writeFile(snapshot,JSON.stringify(project,null,2),{flag:'wx'});
+   receipt.goldenMap={name:goldenTitle,projectSha256:await hash(snapshot),cacheSha256:receipt.nativeOutputSha256};
+ }
 }
 
 // Genuine imported-cache World authoring, separate from QuickForge's source

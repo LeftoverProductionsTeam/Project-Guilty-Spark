@@ -206,3 +206,24 @@
 /* A selected native source model owns one toolbar, with wrapping at narrow sizes. */
 .native-device-actions,.native-command-actions {flex-wrap:wrap;row-gap:4px;}
 .native-device-actions>span,.native-command-actions>span {flex:1 1 230px;min-width:0;}
+
+.viewport-asset-drop-target {
+  position: absolute;
+  z-index: 6;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #0c1520;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.asset-preview-drag[aria-disabled='true'] { cursor: default; }
+.asset-placement-unavailable {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  padding: 5px;
+}
