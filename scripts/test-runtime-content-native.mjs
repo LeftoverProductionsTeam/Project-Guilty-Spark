@@ -146,7 +146,7 @@ async function verifyVrEditor(){
  await expect(status).not.toHaveText('Checking for a headset…');
  const observed=await status.innerText();
  report.vr={observed,available:await editor.isEnabled(),entered:false,controllerAuthoringVerified:false};
- if(report.vr.available){
+ if(report.vr.available&&process.env.SPARK_QA_VR_READINESS_ONLY!=='1'){
   await editor.click();
   const exit=page.getByRole('button',{name:'Exit VR editing',exact:true});
   try{

@@ -8,10 +8,11 @@ import type {Object3D,XRTargetRaySpace} from 'three';
 import type {SceneObject,Vec3} from '../types';
 
 export type ImmersiveControl = {toggle:()=>Promise<void>; stop:()=>Promise<void>};
-type Tool = 'select'|'move'|'place'|'properties';
+type Tool = 'select'|'move'|'place'|'properties'|'bsp'|'encounter';
+export type ImmersiveBspMode = 'face'|'edge'|'vertex';
 type Item = {key:string; name:string};
 type Command = 'select'|'move'|'place'|'prev'|'next'|'turn-left'|'turn-right'|'undo'|'redo'|'save'|'exit'
-  |'properties'|'less'|'more'|'duplicate'|'remove'|'build';
+  |'properties'|'less'|'more'|'duplicate'|'remove'|'build'|'bsp'|'bsp-face'|'bsp-edge'|'bsp-vertex'|'bsp-move'|'bsp-extrude'|'encounter';
 export type ImmersiveField = {key:string; label:string; value:number; unit:string};
 type Props = {
   connect:(control:ImmersiveControl|null)=>void;
@@ -21,6 +22,16 @@ type Props = {
   objects:SceneObject[];
   assets:Item[];
   fields:ImmersiveField[];
+  bsp?: {
+    mode:ImmersiveBspMode;
+    anchor:Vec3|null;
+    canExtrude:boolean;
+    choose:(mode:ImmersiveBspMode)=>void;
+    pick:(triangle:number,point:Vec3)=>boolean;
+    move:(position:Vec3)=>boolean;
+    extrude:()=>boolean;
+  };
+  onEncounterPoint?:(point:Vec3)=>boolean;
   onSelect:(id:string|null)=>void;
   onTransform:(object:SceneObject)=>boolean;
   onPlace:(key:string,position:Vec3)=>Promise<boolean>;
@@ -36,10 +47,15 @@ const commands:ReadonlyArray<Key> = [
   ['select','Select'], ['move','Move'], ['turn-left','Turn −15°'], ['turn-right','Turn +15°'], ['properties','Properties'],
   ['prev','Previous asset'], ['next','Next asset'], ['place','Place asset'], ['duplicate','Duplicate'], ['remove','Remove'],
   ['undo','Undo'], ['redo','Redo'], ['save','Save'], ['build','Build workspace'], ['exit','Exit VR'],
+  ['bsp','BSP tools'], ['encounter','AI spawn point'],
 ];
 const propertyCommands:ReadonlyArray<Key> = [
   ['prev','Previous field'], ['next','Next field'], ['less','Decrease'], ['more','Increase'], ['select','Back to tools'],
-  ...commands.slice(10),
+  ...commands.slice(10,15),
+];
+const bspCommands:ReadonlyArray<Key> = [
+  ['bsp-face','Face'], ['bsp-edge','Edge'], ['bsp-vertex','Vertex'], ['bsp-move','Move to point'], ['bsp-extrude','Extrude face'],
+  ...commands.slice(10,15), ['select','Back to tools'],
 ];
 
 function panelLabel(width:number,height:number){
@@ -89,7 +105,11 @@ export default function ImmersiveMapEditor(props:Props){
   current.current=props;
   const motion=useRef<Group|null>(null);
   const refreshPanel=useRef<()=>void>(()=>{});
-  useEffect(()=>refreshPanel.current(),[props.assets,props.fields,props.selected,props.objects]);
+  const bspAvailable=!!props.bsp;
+  const bspSelected=!!props.bsp?.anchor;
+  const encounterAvailable=!!props.onEncounterPoint;
+  useEffect(()=>refreshPanel.current(),[props.assets,props.fields,props.selected,props.objects,
+    bspAvailable,bspSelected,props.bsp?.mode,props.bsp?.canExtrude,encounterAvailable]);
   useEffect(()=>{
     const xr=navigator.xr;
     if(!xr)return;
@@ -146,6 +166,7 @@ export default function ImmersiveMapEditor(props:Props){
         let tool:Tool='select';
         let assetIndex=0;
         let fieldIndex=0;
+        let bspMoving=false;
         let waiting=false;
         const ray=new Raycaster();
         const refresh=()=>{
@@ -155,17 +176,24 @@ export default function ImmersiveMapEditor(props:Props){
           fieldIndex=Math.min(fieldIndex,Math.max(0,latest.fields.length-1));
           const asset=latest.assets[assetIndex];
           const field=latest.fields[fieldIndex];
-          info.draw(tool==='properties'
+          if(tool==='encounter'&&!latest.onEncounterPoint)tool='select';
+          info.draw(tool==='encounter'?'Point at the encounter spawn center and press the trigger':tool==='bsp'
+            ? bspMoving ? 'Point to the destination and press the trigger' : latest.bsp?.anchor ? 'BSP '+latest.bsp.mode+' selected' : 'Point at the BSP and press the trigger'
+            : tool==='properties'
             ? field ? field.label+' · '+Number(field.value.toPrecision(6))+' '+field.unit : 'Select an object with editable numeric fields'
             : tool==='place' ? asset ? 'Place '+asset.name : 'Choose an asset in the desktop Asset Library'
             : tool==='move' ? 'Point at a surface and press the trigger to move'
             : chosen ? chosen.name : 'Point at an object and press the trigger');
-          const keys=tool==='properties'?propertyCommands:commands;
+          const keys=tool==='bsp'?bspCommands:tool==='properties'?propertyCommands:commands;
           buttons.forEach((button,index)=>{
             const key=keys[index];
+            const enabled=key?.[0]==='encounter'?!!latest.onEncounterPoint
+              : key?.[0]==='bsp'?!!latest.bsp
+              : key?.[0]==='bsp-move'?!!latest.bsp?.anchor
+              : key?.[0]==='bsp-extrude'?!!latest.bsp?.canExtrude:true;
             button.visible=!!key;
-            button.userData.command=key?.[0];
-            if(key)keycaps[index](key[1],key[0]===tool);
+            button.userData.command=enabled?key?.[0]:undefined;
+            if(key)keycaps[index](key[1],enabled&&(key[0]===tool||key[0]==='bsp-'+latest.bsp?.mode));
           });
         };
         refreshPanel.current=refresh;
@@ -174,13 +202,15 @@ export default function ImmersiveMapEditor(props:Props){
         const hitRoot=(object:Object3D)=>{
           let row:Object3D|null=object;
           let surface=false;
+          let bsp=false;
           while(row){
             if(!row.visible)return null;
-            if(row.userData.sceneObjectId)return {id:String(row.userData.sceneObjectId),surface:true};
+            if(row.userData.sceneObjectId)return {id:String(row.userData.sceneObjectId),bsp:false};
             if(row.userData.assetSurface)surface=true;
+            if(row.userData.immersiveBspSurface)bsp=true;
             row=row.parent;
           }
-          return surface?{id:null,surface}:null;
+          return surface?{id:null,bsp}:null;
         };
         const act=async(controller:XRTargetRaySpace)=>{
           if(waiting||!xrSessionLive())return;
@@ -191,9 +221,20 @@ export default function ImmersiveMapEditor(props:Props){
           if(panelHit){
             const command=panelHit.object.userData.command as Command|undefined;
             if(command==='exit'){await stop();return;}
-            if(command==='select'||command==='move'||command==='place'||command==='properties'){
+            if(command==='select'||command==='move'||command==='place'||command==='properties'||command==='bsp'||command==='encounter'){
               tool=command;
               if(command==='properties')fieldIndex=0;
+              bspMoving=false;
+            }
+            if(command==='bsp-face'||command==='bsp-edge'||command==='bsp-vertex'){
+              latest.bsp?.choose(command==='bsp-face'?'face':command==='bsp-edge'?'edge':'vertex');
+              bspMoving=false;
+            }
+            if(command==='bsp-move')bspMoving=!bspMoving;
+            if(command==='bsp-extrude'){
+              if(latest.bsp?.extrude())bspMoving=false;
+              else info.draw('The face could not be extruded. Check Spark for details.');
+              return;
             }
             if(command==='prev'||command==='next'){
               const step=command==='prev'?-1:1;
@@ -244,8 +285,20 @@ export default function ImmersiveMapEditor(props:Props){
           }
           if(tool==='properties')return;
           const found=ray.intersectObjects(scene.children,true).map(hit=>({hit,target:hitRoot(hit.object)}))
-            .find(({target})=>target&&(tool!=='move'||target.id!==latest.selected));
+            .find(({target})=>target&&(tool==='bsp'||tool==='encounter'?target.bsp:tool!=='move'||target.id!==latest.selected));
           if(!found?.target)return;
+          if(tool==='encounter'){
+            if(latest.onEncounterPoint?.(found.hit.point.toArray() as Vec3)){tool='select';info.draw('Encounter center set');}
+            else info.draw('Choose a point within the native encounter area');
+            return;
+          }
+          if(tool==='bsp'){
+            const point=found.hit.point.toArray() as Vec3;
+            const changed=bspMoving?latest.bsp?.move(point):found.hit.faceIndex!=null&&latest.bsp?.pick(found.hit.faceIndex,point);
+            if(!changed)info.draw('BSP edit unavailable here. Check Spark for details.');
+            else bspMoving=false;
+            return;
+          }
           if(tool==='select'){latest.onSelect(found.target.id);info.draw(found.target.id ? pose(found.target.id)?.name??'Object selected' : 'Surface selected');return;}
           const position=found.hit.point.toArray() as Vec3;
           if(tool==='move'){

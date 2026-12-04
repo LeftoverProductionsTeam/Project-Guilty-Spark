@@ -578,7 +578,7 @@ function Scene({
         />
       )}
       {(!joinedPreview || joinedPreview.retainsBase)&&previewMesh?.positions.length ? (
-        <group userData={{assetSurface:true,lootSurface:true}}>
+        <group userData={{assetSurface:true,lootSurface:true,immersiveBspSurface:true}}>
         <Mesh
           data={previewMesh}
           greenScreen={greenScreen}
@@ -1814,13 +1814,15 @@ export default function World({
   const surfacePicks = nativeSurfacePicks(surfaceSelection).filter(pick => pickTarget ||
     (pick.sourceHash === inspection?.sha256 && (bsp < 0 || pick.bspIndex === bsp)));
   const surfacePick = surfacePicks.at(-1);
-  const canMoveBspSurface = !cinematic && !pickTarget && !assemblyDonor.preview && viewMode !== 'collision' &&
-    !!sourceMesh && !!inspection?.renderMesh && project.source?.sha256 === inspection.sha256 && surfacePicks.length > 0 && surfacePicks.every(pick => pick.vertexIds?.every(id => id < sourceMesh.positions.length / 3));
+  const editableBsp = !cinematic && !pickTarget && !assemblyDonor.preview && viewMode !== 'collision' &&
+    !!sourceMesh && !!inspection?.renderMesh && project.source?.sha256 === inspection.sha256;
+  const canMoveBspSurface = editableBsp && surfacePicks.length > 0 &&
+    surfacePicks.every(pick => pick.vertexIds?.every(id => id < sourceMesh.positions.length / 3));
   const groups = canMoveBspSurface && sourceMesh ? groupBspSelection(surfacePicks,surfaceMode,sourceMesh) : [];
   const bspMovePoints = previewMesh ? groups.flatMap(group => group.ids.map(id=>bspVertexPoint(previewMesh,id))) : [];
   const surfaceMoveKey = JSON.stringify([surfaceMode,groups]);
-  function moveSurface(delta: Vec3) {
-    if (!canMoveBspSurface || !inspection?.renderMesh) return;
+  function moveSurface(delta: Vec3):boolean {
+    if (!canMoveBspSurface || !inspection?.renderMesh) return false;
     const mesh = inspection.renderMesh;
     try {
       const vertices=groups.reduce((edits, group) => moveBspVertices(edits,mesh,group.bspIndex,group.ids,delta),bspDraft?.vertices ?? []);
@@ -1828,12 +1830,13 @@ export default function World({
       if (bspDraft?.extrusions?.some(face => face.original.some(point => moved.has(point.join(','))))) throw Error('These points anchor a face extrusion. Undo that extrusion before moving its edges.');
       applyBspVertexEdits(mesh,vertices);
       const extrusions = bspDraft?.extrusions;
-      edit({...project,bspSurfaceDraft:vertices.length || extrusions?.length ? {sourceSha256:inspection.sha256,vertices,extrusions} : null},
-        surfacePicks.length === 1 ? 'Move BSP '+surfaceMode : 'Move BSP selection');
-    } catch (reason) { notify(String(reason)); }
+      return edit({...project,bspSurfaceDraft:vertices.length || extrusions?.length ? {sourceSha256:inspection.sha256,vertices,extrusions} : null},
+        surfacePicks.length === 1 ? 'Move BSP '+surfaceMode : 'Move BSP selection')!==false;
+    } catch (reason) { notify(String(reason));return false; }
   }
-  function extrudeSelectedFace() {
-    if (!canMoveBspSurface || surfaceMode !== 'face' || surfacePicks.length !== 1 || !surfacePick?.vertexIds || !inspection?.renderMesh) return;
+  const canExtrudeSurface = canMoveBspSurface && surfaceMode==='face' && surfacePicks.length===1 && !!surfacePick?.vertexIds;
+  function extrudeSelectedFace():boolean {
+    if (!canExtrudeSurface || !surfacePick?.vertexIds || !inspection?.renderMesh) return false;
     try {
       const original = surfacePick.vertexIds.map(id => bspVertexPoint(inspection.renderMesh!, id)) as [Vec3, Vec3, Vec3];
       const [a,b,c] = original;
@@ -1846,9 +1849,31 @@ export default function World({
       const face = { bspIndex: surfacePick.bspIndex, original, delta };
       if ((bspDraft?.extrusions?.length ?? 0) >= 16) throw Error('This draft already has 16 extrusions.');
       if (!previewMesh || extrudeBspFace(previewMesh, face) === previewMesh) throw Error('Choose an unchanged stock face for extrusion.');
-      edit({...project,bspSurfaceDraft:{sourceSha256:inspection.sha256,vertices:bspDraft?.vertices ?? [],extrusions:[...(bspDraft?.extrusions ?? []),face]}}, 'Extrude stock BSP face');
+      if(edit({...project,bspSurfaceDraft:{sourceSha256:inspection.sha256,vertices:bspDraft?.vertices ?? [],extrusions:[...(bspDraft?.extrusions ?? []),face]}}, 'Extrude stock BSP face')===false)return false;
       setSurfaceSelection(null);
-    } catch (reason) { notify(String(reason)); }
+      return true;
+    } catch (reason) { notify(String(reason));return false; }
+  }
+  const vrBspAnchor=bspMovePoints.length>0
+    ? [0,1,2].map(axis=>bspMovePoints.reduce((sum,point)=>sum+point[axis],0)/bspMovePoints.length) as Vec3
+    : null;
+  function placeEncounterPoint(point:Vec3):boolean {
+    if(!encounterPick)return false;
+    if(point.some(value=>!Number.isFinite(value)||Math.abs(value)>2048)){
+      notify('Choose a spawn center within the native encounter coordinate range.');
+      return false;
+    }
+    encounterPick(point);
+    setEncounterPick(null);
+    return true;
+  }
+  function pickVrBspSurface(triangle:number,point:Vec3):boolean {
+    if(!editableBsp||!vrMayEdit()||!previewMesh||!inspection)return false;
+    const pick=nativeEdgePick(previewMesh,inspection.sha256,triangle,point);
+    if(!pick)return false;
+    setSelected(null);
+    setSurfaceSelection([pick]);
+    return true;
   }
   const materials = useMemo(() => shaderLegend(previewMesh), [previewMesh]);
   const availableLightmapPages = useMemo(() => inspectLightmapPages(previewMesh), [previewMesh]);
@@ -2353,6 +2378,14 @@ export default function World({
                   onStatus={notify} selected={selected} objects={project.scene} assets={xrAssets} fields={vrFields}
                   onSelect={setSelected} onTransform={object=>vrMayEdit()&&update(object)===true}
                   onPlace={(key,position)=>vrMayEdit()?dropAsset(key,position):Promise.reject(Error('This window can no longer edit the map.'))}
+                  bsp={editableBsp?{
+                    mode:surfaceMode,anchor:vrBspAnchor,canExtrude:canExtrudeSurface,
+                    choose:mode=>{if(vrMayEdit()){setSurfaceMode(mode);setSurfaceSelection(null);}},
+                    pick:pickVrBspSurface,
+                    move:point=>vrMayEdit()&&!!vrBspAnchor&&moveSurface(point.map((value,axis)=>value-vrBspAnchor[axis]) as Vec3),
+                    extrude:()=>vrMayEdit()&&extrudeSelectedFace(),
+                  }:undefined}
+                  onEncounterPoint={encounterPick?(point=>vrMayEdit()&&placeEncounterPoint(point)):undefined}
                   onAdjust={adjustVrField} onDuplicate={()=>vrMayEdit()&&duplicate()===true}
                   onRemove={()=>vrMayEdit()&&removeSelected()} onBuild={onImmersiveBuild}
                   onHistory={kind=>{if(vrMayEdit())onImmersiveHistory(kind);}} onSave={()=>library.onSaveMap(project.id)}/>}
@@ -2393,12 +2426,7 @@ export default function World({
                   onTransform={update}
                   onOpenTag={placingLoot?undefined:cinematic?onOpenTag:openObjectTag}
                   onPickSurface={(pick,additive)=>{
-                    if(encounterPick){
-                      if(pick.point.some(value=>!Number.isFinite(value)||Math.abs(value)>2048)){
-                        notify('Choose a spawn center within the native encounter coordinate range.');return;
-                      }
-                      encounterPick(pick.point);setEncounterPick(null);return;
-                    }
+                    if(encounterPick){placeEncounterPoint(pick.point);return;}
                     if(placingLoot)return;
                     const next=selectBspSurface(surfacePicks,pick,surfaceMode,additive&&!pickTarget,sourceMesh);
                     setSelected(null);
