@@ -1,10 +1,10 @@
 # Active engineering checkpoint
 
-Task: Add playable AI variety to 19-region MegaWorld Extraction.
+Task: Finish physical connections in the existing 19-map MegaWorld Extraction.
 Status: automated acceptance incomplete
 Starting revision: 5355578e, canonical master.
 Latest verified revision: Spark 2c1d9de3 / f5715d42.
-Next action: Passenger transport: Private da29fc89 / c69e452a in the existing MegaWorld Passenger Validation c6db5e73 folder protects both scripted pilots. Native compile and readback preserved all BSPs, routes, patrols and 19 pools. Handed to Forerunner for occupied recall/banking and empty-return rearm. The aee12c8d control remains sealed. Ground clear and banking in one raid and Infinity activation remain open. Raised Carousel c758b1c6 stays separate.
+Next action: Private 3696f24d / 9bb31c05 in D:/Spark Private Playtests integrates a 144-unit south shift of raised Boarding Action with da29fc89. Native checks passed four switch floors and both directions through slots 1/6/7, preserving the other BSPs, all 19 pools, both pilot protections and Extraction scripts. Forerunner has the exact pair for in-game traversal. Wider vehicle clearance, raised Carousel approaches and the independent Pelican home-pad landing remain open. Latest stays on the verified build.
 Prior sharing: 201e400a and 86334f07 passed two-library package/import/Forerunner launch on Windows and copied Chupathingy link validation. Two-player join and remote publishing remain open.
 Prior Gauntlet: Relay Foundry is a regression map. Forerunner reported both LAN players crossed the unchanged 7bd16e1c door on Win64 1a20f20d. Spark independently found zero encounters, zero vehicles and only door logic in both retained builds.
 Prior Adaptive Export: Demo b38f3550 → CE609 9bc106b0 played with original banks. Retail PC, Xbox and CE-to-MCC fidelity remain open.
