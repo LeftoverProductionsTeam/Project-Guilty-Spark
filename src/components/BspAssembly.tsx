@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { call, native } from '../api';
 import { useMapState } from '../mapSession';
+import { beginProjectMutation } from '../projectMutation';
 import {donorPoint, selectedSeamEdge} from '../seamEdges';
 import {nativeSurfacePicks,type NativeSurfaceSelection} from '../nativeSurfacePick';
 import type { LibraryEntry, MapInspection, OpenProject, Project, RuntimeRegistration, Vec3 } from '../types';
@@ -341,6 +342,9 @@ export default function BspAssembly({
     : [];
 
   const draftNow=useRef(draft);draftNow.current=draft;
+  const projectNow = useRef(project);
+  projectNow.current = project;
+  const reviewedOwner = useRef<Project|null>(null);
   const operation = useRef(0),
     mounted = useRef(false);
   const latest = useRef({ projectId: project.id, signature: assemblySignature(draft), donor, index, baseIndex });
@@ -545,23 +549,48 @@ export default function BspAssembly({
     const edge=hash?selectedSeamEdge(pickedSurface,hash,bsp):null;if(!edge)return;
     setEdgePicks(previous=>({...previous,[edgeTarget]:edge}));setEdgeTarget(edgeTarget==='base'?'donor':null);setPickedSurface(null);
   },[pickedSurface,edgeTarget,pickingLanding,project.source?.sha256,draft?.donorSource.sha256,draft?.donorBspIndex,draft?.baseBspIndex]);
-  async function previewDraft(value:Plan|null=draftNow.current, intactConnector = false){
+  async function previewDraft(value:Plan|null=draftNow.current, intactConnector = false, apply = false){
     if(!value||!selectionMatches||busy)return;
-    await perform(async current=>{
-      const signature=assemblySignature(value);
-      setRouteIssue(null);
-      const checked=await call<AssemblyReport>('preview_bsp_assembly',{projectId:project.id,includeGeometry:true,draft:value,nativeBspIndex:value.separateNativeBsps ? nativeBspIndex : undefined,...(intactConnector || value.preserveDonorBsp ? { intactConnector: true } : {})}).catch(cause=>{
-        const point = assemblyRouteIssuePoint(String(cause));
-        if (point && current() && latest.current.signature === signature) setRouteIssue({signature,point});
-        throw cause;
+    const release = apply ? beginProjectMutation(project.id) : undefined;
+    let committed = false;
+    try {
+      await perform(async current=>{
+        const signature=assemblySignature(value);
+        const revision=projectNow.current;
+        setRouteIssue(null);
+        const checked=await call<AssemblyReport>('preview_bsp_assembly',{projectId:project.id,includeGeometry:true,draft:value,nativeBspIndex:value.separateNativeBsps ? nativeBspIndex : undefined,...(intactConnector || value.preserveDonorBsp ? { intactConnector: true } : {})}).catch(cause=>{
+          const point = assemblyRouteIssuePoint(String(cause));
+          if (point && current() && latest.current.signature === signature) setRouteIssue({signature,point});
+          throw cause;
+        });
+        if (!current() || latest.current.signature !== signature || latest.current.donor !== value.donorProjectId
+          || latest.current.index !== value.donorBspIndex || latest.current.baseIndex !== (value.baseBspIndex ?? 0)) return;
+        if (projectNow.current !== revision) throw Error('The map changed during clearance review. Check the connection again.');
+        setReport(checked);
+        setCheckedDraft(signature);
+        reviewedOwner.current = revision;
+        if (checked.viewport) window.dispatchEvent(new CustomEvent('gs:bsp-source-preview',{detail:checked.viewport}));
+        if (apply) {
+          if (checked.otherNativeBspIssue) throw Error(checked.otherNativeBspIssue);
+          if (checked.sourcePreflight?.blockedFaces || checked.sourcePreflight?.overlapCheckIncomplete)
+            throw Error('Adjust the highlighted BSP geometry before applying the connection.');
+          applyCheckedConnection(value);
+          committed = true;
+        }
       });
-      if(current()&&latest.current.signature===signature&&latest.current.donor===value.donorProjectId&&latest.current.index===value.donorBspIndex&&latest.current.baseIndex===(value.baseBspIndex??0)){setReport(checked);setCheckedDraft(signature);if(checked.viewport)window.dispatchEvent(new CustomEvent('gs:bsp-source-preview',{detail:checked.viewport}));}
-    });
+    } finally {
+      release?.(committed ? undefined : Error('Connection was not applied. Resolve its clearance review before saving.'));
+    }
   }
   const [previewRequest, setPreviewRequest] = useMapState<string|null>(project.id, 'bsp.view.previewRequest', null);
   const [needsDragReview,setNeedsDragReview]=useMapState(project.id,'bsp.view.needsDragReview',false);
-  const dragReviewReady = checkedDraft === draftSignature && !!report
-    && !report.sourcePreflight?.blockedFaces && !report.sourcePreflight?.overlapCheckIncomplete;
+  const dragReviewReady = checkedDraft === draftSignature && reviewedOwner.current === project && !!report
+    && !report.otherNativeBspIssue && !report.sourcePreflight?.blockedFaces && !report.sourcePreflight?.overlapCheckIncomplete;
+  function applyCheckedConnection(value:Plan){
+    setNeedsDragReview(false);
+    onEdit({ ...projectNow.current, bspAssembly: value }, value.rebuildNativeConnector ? 'Edit inherited native connector'
+      : value.terrainSeam ? 'Join adjacent native terrain' : value.openRoad ? 'Connect imported BSP with a land bridge' : 'Connect imported BSP with a tunnel');
+  }
   function updatePlacement(next: Plan) {
     const signature = assemblySignature(next);
     if (signature === draftSignature) return;
@@ -982,8 +1011,8 @@ export default function BspAssembly({
                   disabled={busy || applied || !selectionMatches || needsDragReview&&!dragReviewReady}
                   title={needsDragReview&&!dragReviewReady?"Preview the moved BSP and resolve any clearance failures before applying.":undefined}
                   onClick={() => {
-                    setNeedsDragReview(false);
-                    onEdit({ ...project, bspAssembly: draft }, editingRetained ? 'Edit inherited native connector' : draft.terrainSeam?'Join adjacent native terrain':draft.openRoad?'Connect imported BSP with a land bridge':'Connect imported BSP with a tunnel');
+                    if (dragReviewReady) applyCheckedConnection(draft);
+                    else void previewDraft(draft, false, true);
                   }}
                 >
                   Apply connection
@@ -1361,6 +1390,7 @@ export default function BspAssembly({
                   )}
                   {report.warnings.map(w=><p key={w}>{w}</p>)}
                   </details>
+                  {report.otherNativeBspIssue && <p role="alert">{report.otherNativeBspIssue}</p>}
                   {!!report.terrainStartIssues?.length && <div role="alert">
                     <p>The landing covers {report.terrainStartIssues.length === 1 ? "one spawn" : report.terrainStartIssues.length + " spawns"}. Adjust the landing or a destination spawn before building.</p>
                     <ul>{report.terrainStartIssues.map(issue => <li key={String(issue.imported) + issue.index}>

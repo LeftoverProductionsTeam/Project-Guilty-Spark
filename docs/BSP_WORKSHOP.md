@@ -32,6 +32,10 @@ Implementation files: `crates/spark-core/src/bsp_workshop.rs` owns source valida
 
 The doorway portal control authors exact quads for the example's openings at X=8 and X=20. Both compile into real portals; the editor does not invent PVS from zone boxes. General portal drawing, arbitrary material symbols and richer surface metadata remain work to do.
 
+Use **Shapes → Arched tunnel** to add a passage with a flat floor. Drag it into the viewport, then overlap an editable room at floor height to open the shared wall. The passage uses ordinary Workshop faces, edges, vertices and materials.
+
+Construction checks the source geometry before applying a connection. A combined merge rejects intersecting playable regions unless the plan uses the explicit terrain seam workflow. Tunnel bends that fold inward must be widened along the route or reduced in width. Native export also stops if the overlap check cannot finish within its geometry budget.
+
 ## Source and geometry
 
 The optional `quickForge.workshop` version-1 section lives inside the existing project document. Existing documents omit the field and retain their serialized shape. Derived meshes are regenerated; they are not substituted for editable source or sold as a new Halo format.

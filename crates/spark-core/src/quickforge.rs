@@ -995,14 +995,16 @@ fn terrain_tris(b:&ForgeBrush, out:&mut Vec<Tri>, joined:[bool;4]) {
         if !joined[1] {quad_pts(out,bottom(n,j),bottom(n,j+1),top(n,j+1),top(n,j));}
     }
 }
-fn cave_tunnel_tris(b:&ForgeBrush,out:&mut Vec<Tri>,joined:[bool;2]) {
+fn cave_ring_vertex(b:&ForgeBrush,i:usize,far:bool,inner:bool)->[f32;3] {
     let n=b.steps as usize;
     let [x,y,z]=b.dimensions.map(|v|v*0.5);
-    let ring=|i:usize,far:bool,inner:bool| -> [f32;3] {
-        let a=(i%n) as f32*std::f32::consts::TAU/n as f32;
-        let ratio=if inner {0.75}else{1.};
-        [x*ratio*a.cos(),if far {y} else {-y},z*ratio*a.sin()]
-    };
+    let a=(i%n) as f32*std::f32::consts::TAU/n as f32;
+    let ratio=if inner {0.75}else{1.};
+    [x*ratio*a.cos(),if far {y} else {-y},z*ratio*a.sin()]
+}
+fn cave_tunnel_tris(b:&ForgeBrush,out:&mut Vec<Tri>,joined:[bool;2]) {
+    let n=b.steps as usize;
+    let ring=|i,far,inner|cave_ring_vertex(b,i,far,inner);
     for i in 0..n {
         let j=(i+1)%n;
         quad_pts(out,ring(i,false,false),ring(i,true,false),ring(j,true,false),ring(j,false,false));
@@ -1143,8 +1145,8 @@ struct TunnelEnd {
     end:usize, // 0=near, 1=far
     center:[f32;3],
     outward:[f32;3],
-    outer:Vec<(i64,i64,i64)>,
-    inner:Vec<(i64,i64,i64)>,
+    outer:Vec<[f32;3]>,
+    inner:Vec<[f32;3]>,
 }
 fn tunnel_end(b:&ForgeBrush,brush:usize,end:usize)->TunnelEnd {
     let far=end==1;
@@ -1152,21 +1154,26 @@ fn tunnel_end(b:&ForgeBrush,brush:usize,end:usize)->TunnelEnd {
     let center=transform([0.,sign*b.dimensions[1]*0.5,0.],b);
     let world_direction=transform([0.,sign,0.],b);
     let outward=sub(world_direction,b.position);
-    let quant=|p:[f32;3]| -> (i64,i64,i64) {
-        ((p[0] as f64*1e6).round() as i64,(p[1] as f64*1e6).round() as i64,(p[2] as f64*1e6).round() as i64)
-    };
-    let n=b.steps as usize;
-    let mut outer=vec![];
-    let mut inner=vec![];
-    for i in 0..n {
-        let a=(i as f32)*std::f32::consts::TAU/n as f32;
-        for (is_inner,points) in [(false,&mut outer),(true,&mut inner)] {
-            let scale=if is_inner {0.75} else {1.};
-            points.push(quant(transform([b.dimensions[0]*0.5*scale*a.cos(),sign*b.dimensions[1]*0.5,b.dimensions[2]*0.5*scale*a.sin()],b)));
-        }
-    }
-    outer.sort_unstable();inner.sort_unstable();
-    TunnelEnd{brush,end,center,outward,outer,inner}
+    let world_ring=|inner|(0..b.steps as usize)
+        .map(|i|transform(cave_ring_vertex(b,i,far,inner),b)).collect();
+    TunnelEnd{brush,end,center,outward,outer:world_ring(false),inner:world_ring(true)}
+}
+
+// Equal rotated rims can round to neighboring floating-point buckets. Match
+// unique actual vertices, within source precision, before removing any cap.
+fn match_cave_ring(left:&[[f32;3]],right:&[[f32;3]])->Option<Vec<usize>> {
+    if left.len()!=right.len(){return None;}
+    let mut used=vec![false;right.len()];
+    left.iter().map(|&point|{
+        let mut matches=right.iter().enumerate().filter(|(_,candidate)|{
+            let delta=sub(point,**candidate);
+            dot(delta,delta)<=4e-12
+        });
+        let (index,_)=matches.next()?;
+        if matches.next().is_some() || used[index]{return None;}
+        used[index]=true;
+        Some(index)
+    }).collect()
 }
 fn tunnel_weld_pairs(doc:&QuickForgeDocument)->Vec<(usize,usize,usize,usize)> {
     let mut ports=vec![];
@@ -1179,10 +1186,11 @@ fn tunnel_weld_pairs(doc:&QuickForgeDocument)->Vec<(usize,usize,usize,usize)> {
     for i in 0..ports.len() {
         for j in i+1..ports.len() {
             let a=&ports[i];let b=&ports[j];
-            if a.brush==b.brush || a.outer!=b.outer || a.inner!=b.inner {continue;}
+            if a.brush==b.brush {continue;}
             let delta=sub(a.center,b.center);
             if dot(delta,delta)>0.000001 {continue;}
             if dot(a.outward,b.outward)>-0.9999 {continue;}
+            if match_cave_ring(&a.outer,&b.outer).is_none() || match_cave_ring(&a.inner,&b.inner).is_none(){continue;}
             possible[i].push(j);possible[j].push(i);
         }
     }
@@ -1249,14 +1257,31 @@ pub fn preview_mesh(doc: &QuickForgeDocument) -> Result<ForgeMesh> {
     };
     let pairs=tunnel_weld_pairs(doc);
     let mut masks=vec![[false,false];doc.geometry.len()];
-    for (a,ea,b,eb) in pairs {masks[a][ea]=true;masks[b][eb]=true;}
+    let mut welded_vertices:BTreeMap<usize,BTreeMap<[u32;3],[f32;3]>>=BTreeMap::new();
+    for (a,ea,b,eb) in pairs {
+        let (left,right)=(tunnel_end(&doc.geometry[a],a,ea),tunnel_end(&doc.geometry[b],b,eb));
+        for (from,to) in [(&left.outer,&right.outer),(&left.inner,&right.inner)] {
+            let matched=match_cave_ring(from,to).ok_or_else(||SparkError::Invalid("Mismatched cave rim".into()))?;
+            for (&point,index) in from.iter().zip(matched) {
+                welded_vertices.entry(b).or_default().insert(to[index].map(f32::to_bits),point);
+            }
+        }
+        masks[a][ea]=true;
+        masks[b][eb]=true;
+    }
     let mut terrain_masks=vec![[false;4];doc.geometry.len()];
     for (a,ea,b,eb) in terrain_weld_pairs(doc) {
         terrain_masks[a][ea]=true;terrain_masks[b][eb]=true;
     }
     for (brush_index,b) in doc.geometry.iter().enumerate() {
         let start = mesh.indices.len();
-        for tri in brush_triangles_with_joins(b,masks[brush_index],terrain_masks[brush_index])? {
+        let welds=welded_vertices.get(&brush_index);
+        for mut tri in brush_triangles_with_joins(b,masks[brush_index],terrain_masks[brush_index])? {
+            if let Some(welds)=welds {
+                for point in &mut tri {
+                    if let Some(position)=welds.get(&point.map(f32::to_bits)){*point=*position;}
+                }
+            }
             if mesh.indices.len() / 3 >= MAX_TRIANGLES {
                 return invalid("QuickForge mesh exceeds 32,000-triangle compilation budget");
             }
@@ -1692,7 +1717,10 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<GeometryReport> {
                     (doc.geometry[a].id==solids[i].id && doc.geometry[b].id==solids[j].id)
                      || (doc.geometry[b].id==solids[i].id && doc.geometry[a].id==solids[j].id)
                 });
-                if !(joined_tunnel || joined_terrain_pair) || !only_meet {
+                // Matching cave rims prove a common plane, with the straight
+                // extrusions on opposite sides. An angled seam can have
+                // overlapping world-axis boxes even with zero shared volume.
+                if !joined_tunnel && !(joined_terrain_pair && only_meet) {
                     issues.push(issue("BRUSH_OVERLAP","Solid brush bounds overlap or touch without a proven source seam. Separate unsupported brushes before BSP export",vec![solids[i].id.clone(),solids[j].id.clone()]));
                 }
             }

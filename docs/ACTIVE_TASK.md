@@ -1,10 +1,10 @@
 # Active engineering checkpoint
 
-Task: VR map creation and Forerunner handoff.
-Status: awaiting human verification
-Starting revision: 97648218, canonical master.
+Task: Master Prompt 09 connection and cave geometry.
+Status: automated acceptance incomplete
+Starting revision: becfde82, canonical master.
 Latest verified revision: Spark 2c1d9de3 / f5715d42.
-Next action: Test tracked editing and a fresh CE compile in VR Campaign on Spark c07d066e / 7fffada3. Windows verified the template, profile guards and exact be_native BCE7A0A3 launch on Forerunner 8e4f343d. Physical stereo remains open.
+Next action: Verify merge clearance, tunnel bend rejection and arched Workshop source in Windows. VR c07d066e passed private launch; fresh native VR compile and headset gameplay remain open.
 Prior sharing: 201e400a and 86334f07 passed two-library package/import/Forerunner launch on Windows and copied Chupathingy link validation. Two-player join and remote publishing remain open.
 Prior Gauntlet: Relay Foundry passed desktop Save/reopen and native compile. Forerunner opened the door but collision blocks passage. AI, objectives, LiveLink, co-op and portable native imports remain open.
 Prior Adaptive Export: Demo b38f3550 → CE609 9bc106b0 played with original banks. Retail PC, Xbox and CE-to-MCC fidelity remain open.

@@ -476,7 +476,7 @@ function primitiveWorkshopBrushes(b: ForgeBrush): BspBrush[] {
       );
     return [{ ...mesh, name: b.name, position: [...b.position] as Vec3, rotation: [...b.rotation] as Vec3 }];
 }
-export type WorkshopPrimitive = 'room' | 'box' | 'wall' | 'ramp' | 'stairs' | 'sphere' | 'sphereCut' | 'boxCut';
+export type WorkshopPrimitive = 'room' | 'box' | 'wall' | 'ramp' | 'stairs' | 'sphere' | 'sphereCut' | 'boxCut' | 'archedTunnel';
 
 const sphereRadius = 3;
 function sphereBrush(id: string, position: Vec3, material: string, role: 'space' | 'cut'): BspBrush {
@@ -504,12 +504,39 @@ function sphereBrush(id: string, position: Vec3, material: string, role: 'space'
   return {id,name:role==='cut'?'Sphere cut':'Sphere cave',role,position:[...position],rotation:[0,0,0],scale:[1,1,1],
     worldUv:true,vertices,faces};
 }
+function archedTunnelBrush(id:string, position:Vec3, material:string):BspBrush {
+  const radius = 2, springHeight = 1.5, halfLength = 4, segments = 8;
+  const profile = [[-radius, 0], [radius, 0]];
+  for (let i = 0; i <= segments; i++) {
+    const angle = Math.PI * i / segments;
+    profile.push([radius * Math.cos(angle), springHeight + radius * Math.sin(angle)]);
+  }
+  const count = profile.length;
+  const vertices:Vec3[] = [-halfLength, halfLength].flatMap(y =>
+    profile.map(([x, z]):Vec3 => [x, y, z]));
+  const rim = profile.map((_, index) => index);
+  const faces = [
+    face('entrance', rim, material),
+    face('exit', rim.map(index => count + index).reverse(), material),
+    ...rim.map(index => {
+      const next = (index + 1) % count;
+      return face('wall-' + index, [next, index, count + index, count + next], material);
+    }),
+  ];
+  return {id,name:'Arched tunnel',role:'space',position:[...position],rotation:[0,0,0],scale:[1,1,1],
+    worldUv:true,vertices,faces};
+}
+
 export function placeWorkshopPrimitive(doc:QuickForgeDocument,kind:WorkshopPrimitive,point:Vec3,materialId:string) {
   if(!doc.workshop||doc.native)throw Error('Open editable Workshop source before placing geometry.');
-  if(!['room','box','wall','ramp','stairs','sphere','sphereCut','boxCut'].includes(kind)||!point.every(Number.isFinite))throw Error('Unsupported Workshop shape or position');
+  if(!['room','box','wall','ramp','stairs','sphere','sphereCut','boxCut','archedTunnel'].includes(kind)||!point.every(Number.isFinite))throw Error('Unsupported Workshop shape or position');
   if(!doc.materials.some(material=>material.id===materialId))throw Error('Select a source material first');
   let brushes: BspBrush[];
-  if (kind==='sphere' || kind==='sphereCut') {
+  if (kind==='archedTunnel') {
+    const tunnel = archedTunnelBrush(crypto.randomUUID(), point, materialId);
+    tunnel.name = nextWorkshopName(doc.workshop.brushes, tunnel.name);
+    brushes = [tunnel];
+  } else if (kind==='sphere' || kind==='sphereCut') {
     const cave=sphereBrush(crypto.randomUUID(),point,materialId,kind==='sphereCut'?'cut':'space');
     cave.name=nextWorkshopName(doc.workshop.brushes,cave.name);
     brushes=[cave];

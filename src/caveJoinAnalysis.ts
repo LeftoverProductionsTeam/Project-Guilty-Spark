@@ -32,21 +32,27 @@ export function cavePorts(brush:ForgeBrush):CavePort[] {
       crossSection:[brush.dimensions[0]*.75,brush.dimensions[2]*.75] as [number,number],steps:brush.steps};
   });
 }
-function rimVertices(brush:ForgeBrush,end:'near'|'far',scale:number):string[] {
+function rimVertices(brush:ForgeBrush,end:'near'|'far',scale:number):Vec3[] {
   const y=(end==='near'?-1:1)*brush.dimensions[1]/2;
   return Array.from({length:brush.steps},(_,i)=>{
     const angle=i*Math.PI*2/brush.steps;
     const point:Vec3=[brush.dimensions[0]*.5*scale*Math.cos(angle),y,brush.dimensions[2]*.5*scale*Math.sin(angle)];
     const rotated=rotate(point,brush.rotation);
-    return rotated.map((n,k)=>Math.round((n+brush.position[k])*1e6)).join(',');
-  }).sort();
+    return rotated.map((n,k)=>n+brush.position[k]) as Vec3;
+  });
 }
 /** Match the actual polygon rings rather than only comparing centers/radii. */
 function identicalRims(a:ForgeBrush,ae:'near'|'far',b:ForgeBrush,be:'near'|'far'):boolean {
   if (a.steps!==b.steps) return false;
   return [1,.75].every(scale=>{
     const left=rimVertices(a,ae,scale),right=rimVertices(b,be,scale);
-    return left.every((value,i)=>value===right[i]);
+    const used = new Set<number>();
+    return left.every(point=>{
+      const matches = right.flatMap((other,index)=>distance(point,other)<=2e-6?[index]:[]);
+      if(matches.length!==1 || used.has(matches[0]))return false;
+      used.add(matches[0]);
+      return true;
+    });
   });
 }
 export function analyzeCaveJoins(doc:Pick<QuickForgeDocument,'geometry'>):CavePortReport {

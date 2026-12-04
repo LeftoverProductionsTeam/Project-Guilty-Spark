@@ -14,6 +14,7 @@ import {chooseTool,openStudioMenu,revealPagedControl} from '../tests/ui/helpers/
 const [executable,output,runtimes]=process.argv.slice(2);
 const vrEditor=process.env.SPARK_QA_VR_EDITOR==='1';
 const vrForerunner=process.env.SPARK_QA_FORERUNNER_VR_ROOT;
+const bspPassage=process.env.SPARK_QA_BSP_PASSAGE==='1';
 const bumpMaps=process.env.SPARK_QA_BUMP_MAPS==='1';
 const bumpSource='Halo Custom Edition/maps/ratrace.map';
 const firstRunCe=process.env.SPARK_QA_FIRST_RUN_CE==='1';
@@ -24,9 +25,9 @@ const forerunnerRoot=process.env.SPARK_QA_SHARED_MAP_FORERUNNER;
 if(!executable||!output||!runtimes)throw Error('Choose the exact QA application, fresh output and owned Runtimes folder');
 const root=await assertQaOutputPath(path.resolve(output));
 const hash=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
-const report={schemaVersion:1,scope:bumpMaps?'Windows native stock BSP bump textures':vrEditor?'Windows native WebXR and SteamVR readiness':firstRunCe?'Windows desktop first-run and unchanged native CE cache acceptance':'Actual desktop shared content; opt-in headless native engine startup is distinct from gameplay or joining',cases:[],errors:[],complete:false,gameplayAccepted:false,originalsUnchanged:false};
+const report={schemaVersion:1,scope:bspPassage?'Windows Workshop arched passage authoring':bumpMaps?'Windows native stock BSP bump textures':vrEditor?'Windows native WebXR and SteamVR readiness':firstRunCe?'Windows desktop first-run and unchanged native CE cache acceptance':'Actual desktop shared content; opt-in headless native engine startup is distinct from gameplay or joining',cases:[],errors:[],complete:false,gameplayAccepted:false,originalsUnchanged:false};
 const source=path.resolve(runtimes),shared=path.join(root,'shared-content');
-const originals=bumpMaps?[bumpSource,'Halo Custom Edition/maps/bitmaps.map']:firstRunCe||vrEditor?[stockCe]:sharedMapFixture?['OpenCE/maps/ui.map'] : ['OpenCE/halo.exe','OpenCEFaber/halo.exe','Chupathingy/halo.exe','Chupathingy/chupathingy.exe','Halo Custom Edition/haloce.exe','Halo Custom Edition/maps/ui.map','Halo Custom Edition/maps/bitmaps.map','Halo Custom Edition/maps/sounds.map','Halo Custom Edition/maps/loc.map','OpenCE/maps/ui.map','OpenH1-Windows/halo.exe','OpenH1-Windows/openh1.assets','OpenH1-Linux-VR/bin/openh1'];
+const originals=bspPassage?[]:bumpMaps?[bumpSource,'Halo Custom Edition/maps/bitmaps.map']:firstRunCe||vrEditor?[stockCe]:sharedMapFixture?['OpenCE/maps/ui.map'] : ['OpenCE/halo.exe','OpenCEFaber/halo.exe','Chupathingy/halo.exe','Chupathingy/chupathingy.exe','Halo Custom Edition/haloce.exe','Halo Custom Edition/maps/ui.map','Halo Custom Edition/maps/bitmaps.map','Halo Custom Edition/maps/sounds.map','Halo Custom Edition/maps/loc.map','OpenCE/maps/ui.map','OpenH1-Windows/halo.exe','OpenH1-Windows/openh1.assets','OpenH1-Linux-VR/bin/openh1'];
 const before=Object.fromEntries(await Promise.all(originals.map(async p=>[p,await hash(path.join(source,p))])));
 report.verifiedInputs=before;
 report.appSha256=await hash(path.resolve(executable));
@@ -40,7 +41,7 @@ const call=(command,args={})=>page.evaluate(({command,args})=>window.__TAURI_INT
 try{
 for(const name of ['application','library','webview','shared-content'])await finish.createScratch(name);
 await fs.copyFile(path.resolve(executable),app,fs.constants.COPYFILE_EXCL);expect(await hash(app)).toBe(report.appSha256);
-if(!firstRunCe&&!vrEditor&&!bumpMaps){
+if(!firstRunCe&&!vrEditor&&!bumpMaps&&!bspPassage){
  await fs.mkdir(path.join(shared,'maps'));
  await fs.copyFile(path.join(source,'OpenCE/maps/ui.map'),path.join(shared,'maps/ui.map'),fs.constants.COPYFILE_EXCL);
 }
@@ -50,6 +51,8 @@ if(!firstRunCe&&!vrEditor&&!bumpMaps){
  }
  if(firstRunCe){
   await firstRunWithoutTools();
+ }else if(bspPassage){
+  await verifyWorkshopPassage();
  }else if(bumpMaps){
   await verifyBumpMaps();
  }else if(vrEditor){
@@ -139,6 +142,51 @@ finally{
  await fs.writeFile(path.join(root,'acceptance.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report));
 }
 
+async function verifyWorkshopPassage(){
+ const created=await call('create_quickforge_project',{title:'Workshop Arched Passage',template:'customBlank',target:'mccSteam'});
+ const map=page.locator('.map-card[data-project-id="'+created.project.id+'"]');
+ await page.reload();
+ await chooseTool(page,'Map library');
+ await map.click();
+ await page.getByRole('button',{name:'BSP Workshop',exact:true}).click();
+ await page.getByRole('button',{name:'Two rooms + corridor + ramp',exact:true}).click();
+ const workshop=page.getByRole('region',{name:'Native BSP Workshop',exact:true});
+ const saved=async()=>(await call('open_project',{id:created.project.id})).project.quickForge;
+ await page.keyboard.press('Control+s');
+ await expect.poll(async()=>(await saved()).workshop?.brushes.length).toBeGreaterThan(1);
+ const original=(await saved()).workshop.brushes;
+ await workshop.locator('.bsp-shape-toolbar summary').click();
+ await workshop.getByRole('button',{name:'Place BSP arched tunnel',exact:true}).click();
+ const createdPassage=workshop.locator('.bsp-source-list').getByRole('button').filter({hasText:'Arched tunnel'});
+ await expect(createdPassage).toBeVisible();
+ await createdPassage.click();
+ const position=workshop.getByRole('group',{name:'Position',exact:true});
+ const y=position.getByRole('spinbutton',{name:'Y',exact:true});
+ await y.fill('7');
+ await y.press('Enter');
+ await expect(workshop.locator('.bsp-source-fields')).toHaveAttribute('aria-busy','false');
+ await page.keyboard.press('Control+s');
+ try{
+  await expect.poll(async()=>(await saved()).workshop.brushes.at(-1)?.position[1],{timeout:15000}).toBe(7);
+ }catch(error){
+  throw Error('The passage move was not saved. '+(await workshop.getByRole('alert').allTextContents()).join(' '),{cause:error});
+ }
+ const document=await saved();
+ expect(document.workshop.brushes.slice(0,-1)).toEqual(original);
+ expect(document.workshop.brushes.at(-1).role).toBe('space');
+ const validation=await call('quickforge_validate',{document});
+ expect(validation.issues.filter(issue=>issue.severity==='error')).toEqual([]);
+ await page.reload();
+ await chooseTool(page,'Map library');
+ await map.click();
+ await expect(workshop.locator('.bsp-source-list')).toContainText('Arched tunnel');
+ expect((await saved()).workshop).toEqual(document.workshop);
+ const exported=await call('quickforge_export',{projectId:created.project.id});
+ expect(exported.status).toBe('exported');
+ expect((await fs.stat(exported.sources.jmsPath)).isFile()).toBe(true);
+ report.archivedSourceSha256=await hash(exported.sources.jmsPath);
+ report.cases.push({name:'Placed and moved an arched passage through a room wall, validated and exported its source, and reopened with original brushes intact',passed:true});
+}
 async function verifyBumpMaps(){
  const [opened]=await call('import_paths',{paths:[path.join(source,bumpSource)]});
  await page.reload();

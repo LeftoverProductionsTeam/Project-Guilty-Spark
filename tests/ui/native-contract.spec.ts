@@ -4235,7 +4235,7 @@ test('three-route seam is one source edit with retained route controls and per-r
  await mockDesktop(page);await openFixture(page);await chooseTool(page,'Level editor');await openDrawer(page,'Construction');
  const panel=page.getByRole('region',{name:'Construction panel',exact:true});
  const click=async(name:string)=>{const button=panel.getByRole('button',{name,exact:true,includeHidden:true});await revealPagedControl(button);await button.click();};
- const summary=panel.locator('.bsp-assembly>summary');await revealPagedControl(summary);await summary.click();await click('Plan connected tunnel');await click('Make three-route seam');
+ const summary=panel.locator('.bsp-assembly>summary');await revealPagedControl(summary);await summary.click();await click('Plan connected tunnel');await panel.locator('.bsp-route-options>summary').click();await click('Make three-route seam');
  await expect(panel.getByLabel('Seam route requirements')).toContainText('Player cave: drafted');await expect(panel.getByLabel('Seam route requirements')).toContainText('Canyon tops: drafted');
  const route=panel.getByRole('combobox',{name:'Connection route',exact:true,includeHidden:true});await revealPagedControl(route);await route.selectOption('highGround');
  await click('Pick ridge start on this BSP');
@@ -4256,12 +4256,30 @@ test('three-route seam is one source edit with retained route controls and per-r
    const result=await invoke(command,args);if(command!=='preview_bsp_assembly')return result;
    return {...result,sourcePreflight:{blockedFaces:1,lightingRisks:0,lightingExamples:[],examples:[{triangle:19,overlapsTriangle:12,material:'collision',center:[2,3,4],reason:'coplanar collision faces overlap'}]},routeClearance:[{label:'Primary connection',width:6,clearHeight:4,walkSamples:14},{label:'Infantry tunnel',width:2,clearHeight:1.6,walkSamples:14},{label:'High-ground route',width:4.5,clearHeight:8,walkSamples:14}]};
  };});
- await click('Preview joined seam & clearance');await expect(panel).toContainText('High-ground route: 14 biped samples');
+ await click('Preview joined seam & clearance');await expect(panel).toContainText('High-ground route: 14 center samples');
  await expect(panel.getByRole('alert').filter({hasText:'Native build blocked'})).toContainText('coplanar collision faces overlap with triangle 12');
  expect((await page.evaluate(()=>(window as any).__sparkMock.saved)).source).toEqual(saved.source);
- await click('Build & playtest connection');await expect(page.getByRole('tab',{name:'Build & playtest',exact:true})).toBeVisible();
+ await click('Build & playtest connection');await expect(page.getByRole('heading',{name:'Build & playtest',exact:true})).toBeVisible();
 });
 
+
+test('Construction refuses to apply a draft with a failed native clearance check', async ({page})=>{
+ await mockDesktop(page);await openFixture(page);
+ await page.evaluate(()=>{
+  const w=window as any, invoke=w.__TAURI_INTERNALS__.invoke;
+  w.__TAURI_INTERNALS__.invoke=(command:string,args:any)=>command==='preview_bsp_assembly'&&args.draft
+   ? Promise.reject(Error('Base and donor BSP volumes intersect. Move the donor clear.'))
+   : invoke(command,args);
+ });
+ await chooseTool(page,'Level editor');await openDrawer(page,'Construction');
+ const panel=page.getByRole('region',{name:'Construction panel',exact:true});
+ const summary=panel.locator('.bsp-assembly>summary');await revealPagedControl(summary);await summary.click();
+ await (await constructionControl(page,'button','Plan connected tunnel')).click();
+ await (await constructionControl(page,'button','Apply connection')).click();
+ await expect(panel).toContainText('Base and donor BSP volumes intersect');
+ expect(await page.evaluate(()=>(window as any).__sparkMock.staged?.bspAssembly??null)).toBeNull();
+ await expect(panel.getByRole('button',{name:'Remove connection',exact:true})).toBeDisabled();
+});
 
 test('Construction applies and saves a flat land bridge with a separate cave', async ({page}) => {
  await mockDesktop(page);await openFixture(page);

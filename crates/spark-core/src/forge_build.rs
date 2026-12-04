@@ -456,7 +456,8 @@ pub fn run_prepared_job(
         }else{None}
     }else{None};
     let estimate=native_inputs.as_ref().map_or(16*1024*1024,|inputs|inputs.peak.reserved_bytes);
-    let storage_lease=admit_native_job(&crate::storage::Store::for_output(&directory)?,&directory,selected_tags.as_deref(),estimate)?;
+    let staging_source=if export_only {None} else {selected_tags.as_deref()};
+    let storage_lease=admit_native_job(&crate::storage::Store::for_output(&directory)?,&directory,staging_source,estimate)?;
     crate::reject_links(&jobs_root)?;fs::create_dir_all(&jobs_root)?;
     crate::reject_links(&directory)?;fs::create_dir(&directory)?;
     storage_lease.mark_owned()?;

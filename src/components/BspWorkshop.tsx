@@ -62,6 +62,7 @@ const WORKSHOP_SHAPES: readonly [WorkshopPrimitive, string, string, string?][] =
   ['wall','Wall','Place BSP wall'],
   ['ramp','Ramp','Place BSP ramp'],
   ['stairs','Stairs','Place BSP stairs'],
+  ['archedTunnel','Arched tunnel','Place BSP arched tunnel','Place a flat-floored passage. Move or rotate it to overlap an editable room and open the shared wall.'],
   ['sphere','Sphere cave','Place BSP sphere','Add a 3-unit-radius spherical room. Move it into an editable room wall to open it. Use Scale to change the size.'],
   ['sphereCut','Sphere cut','Place BSP sphere cut','Carve a round opening through solid brushes inside an editable room. Scale adjusts the radius.'],
   ['boxCut','Box cut','Place BSP box cut','Carve a rectangular opening through solid brushes inside an editable room. Scale adjusts width, depth and height.'],
@@ -602,7 +603,15 @@ export default function BspWorkshop(props: Props) {
   const shapeViewport=useRef<HTMLDivElement|null>(null),perspectiveDrop=useRef<((x:number,y:number)=>Vec3|null)|null>(null),shapePoint=useRef<((x:number,y:number)=>Vec3|null)|null>(null),shapeMenu=useRef<HTMLDetailsElement|null>(null);
   const shapeDrop=useViewportAssetDrop(projectId+'-shapes',shapeViewport,shapePoint,(key,point)=>{
     if(!activity.active||props.readOnly||operation.current)return;
-    try{const placed=placeWorkshopPrimitive(latest.current,key as WorkshopPrimitive,point,materialId);if(shapeMenu.current)shapeMenu.current.open=false;void apply(placed.document,'Place Workshop '+key);setSelection({brushId:placed.brushId});setTool('move');}
+    try{
+      const placed=placeWorkshopPrimitive(latest.current,key as WorkshopPrimitive,point,materialId);
+      if(shapeMenu.current)shapeMenu.current.open=false;
+      void apply(placed.document,'Place Workshop '+key).then(committed=>{
+        if(!committed||!alive.current)return;
+        setSelection({brushId:placed.brushId});
+        setTool('move');
+      });
+    }
     catch(error){setError(String(error));}
   });
   shapePoint.current=(x,y)=>{
@@ -706,7 +715,7 @@ export default function BspWorkshop(props: Props) {
         if (blockers.length) throw Error(blockers.map((i) => i.message).join('\n'));
         props.onCommit(candidate, label);
         setRetainedDraft(null);
-        return;
+        return true;
       }
       throw Error('Source kept changing during validation. The unapplied BSP source is retained for export');
     } catch (e) {

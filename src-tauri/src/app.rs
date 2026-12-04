@@ -745,6 +745,7 @@ async fn preview_bsp_assembly(app:tauri::AppHandle,project_id:String,include_geo
         let preserve_donor = intact_connector.unwrap_or(false) || p.bsp_assembly.as_ref().is_some_and(|plan| plan.preserve_donor_bsp);
         let mut intact_switches = None;
         let mut replacement_slot = None;
+        let mut other_native_bsp_issue = None;
         let (geometry, partition_report) = if preserve_donor {
             let connector = core::bsp_assembly::generate_editor_connector(&p, &i, &cancel).map_err(error)?;
             replacement_slot = connector.replacement_slots.map(|slots| slots[0]);
@@ -757,6 +758,15 @@ async fn preview_bsp_assembly(app:tauri::AppHandle,project_id:String,include_geo
             let retaining = parts.base.is_none();
             let selected_slot = if retaining { i.mesh.parts.len() } else { selected };
             let report = serde_json::json!({"selected": selected_slot, "overlapSamples": parts.overlap_samples, "maxFloorDelta": parts.max_floor_delta});
+            let other = if retaining { None } else if selected == 1 { parts.base.as_ref() } else { Some(&parts.donor) };
+            if let Some(other) = other {
+                let check = other.source_preflight().map_err(error)?;
+                if check.blocked_faces != 0 || check.overlap_check_incomplete {
+                    other_native_bsp_issue = Some(format!(
+                        "Native BSP {} has blocked faces or an incomplete overlap check. Switch the preview to that BSP to review it.", 1 - selected
+                    ));
+                }
+            }
             let geometry = if retaining || selected == 1 { parts.donor } else { parts.base.ok_or("The retained BSP is already visible in the source map")? };
             (geometry, Some(report))
         } else {
@@ -764,6 +774,9 @@ async fn preview_bsp_assembly(app:tauri::AppHandle,project_id:String,include_geo
         };
         let mut result=serde_json::to_value(&geometry.report).map_err(error)?;
         result["sourcePreflight"] = serde_json::to_value(geometry.source_preflight().map_err(error)?).map_err(error)?;
+        if let Some(issue) = other_native_bsp_issue {
+            result["otherNativeBspIssue"] = issue.into();
+        }
         if let Some(report) = partition_report { result["nativePartitions"] = report; }
         if let Some(switches) = intact_switches { result["intactSwitches"] = serde_json::json!(switches); }
         if include_geometry==Some(true){let plan=p.bsp_assembly.as_ref().ok_or("No BSP connection to preview")?;

@@ -237,6 +237,18 @@ it('sphere cave extends playable space through a room wall with closed convex so
   expect(sphere.brushes[0]).toEqual(doc.workshop!.brushes[0]);
 });
 
+it('arched tunnel adds flat-floored playable space while keeping the authored room intact',()=>{
+  const room=boxBrush('room','space',[-6,-6,0],[6,6,4],'metal');
+  const doc={workshop:{schemaVersion:1,brushes:[room],portals:[]},
+    materials:[{id:'metal'}],geometry:[]} as unknown as QuickForgeDocument;
+  const source=placeWorkshopPrimitive(doc,'archedTunnel',[0,7,0],'metal').document.workshop!;
+  expect(volume(source.brushes[1])).toBeGreaterThan(0);
+  expect(pointInsideWorkshop(source,[0,10,.2])).toBe(true);
+  expect(pointInsideWorkshop(source,[1.95,10,3])).toBe(false);
+  expect(pointInsideWorkshop(source,[0,10,-.1])).toBe(false);
+  expect(source.brushes[0]).toEqual(room);
+});
+
 it('Workshop shape placement respects the native64-volume limit without changing prior source',()=>{
   const doc={workshop:{schemaVersion:1,brushes:Array.from({length:56},(_,i)=>boxBrush('room-'+i,'space',[-12,-12,0],[12,12,8],'metal')),portals:[]},materials:[{id:'metal'}],geometry:[]} as unknown as QuickForgeDocument;
   expect(placeWorkshopPrimitive(doc,'stairs',[0,0,0],'metal').document.workshop!.brushes).toHaveLength(64);

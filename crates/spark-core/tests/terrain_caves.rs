@@ -77,6 +77,32 @@ fn room_contained_join_is_reported_without_gameplay_proof() {
 }
 
 #[test]
+fn matching_diagonal_cave_rims_do_not_report_a_false_overlap() {
+    let mut doc = quickforge::create_arena("Diagonal cave", "emptyArena").unwrap();
+    doc.geometry[0].dimensions = [80., 80., 20.];
+    doc.geometry[0].position = [0., 0., 0.];
+    let angle = std::f32::consts::FRAC_PI_4;
+    let (sin, cos) = angle.sin_cos();
+    for (id, distance) in [("first", -2.), ("second", 2.)] {
+        let mut brush = primitive(BrushKind::CaveTunnel, 12);
+        brush.id = id.into();
+        brush.dimensions = [2., 4., 2.];
+        brush.position = [-sin * distance, cos * distance, 0.];
+        brush.rotation = [0., 0., angle];
+        doc.geometry.push(brush);
+    }
+    let report = quickforge::validate(&doc).unwrap();
+    assert!(report.issues.iter().any(|issue| issue.code == "TUNNEL_SOURCE_SEAM"));
+    assert!(!report.issues.iter().any(|issue| issue.code == "BRUSH_OVERLAP"));
+    let mesh=quickforge::preview_mesh(&doc).unwrap();
+    assert!(quickforge::validate_mesh(&mesh).is_empty(),"the diagonal seam must weld every shared edge");
+    doc.geometry[2].position[0] += sin * 0.25;
+    doc.geometry[2].position[1] -= cos * 0.25;
+    let clipped = quickforge::validate(&doc).unwrap();
+    assert!(clipped.issues.iter().any(|issue| issue.code == "BRUSH_OVERLAP"));
+}
+
+#[test]
 fn unverified_cave_to_room_csg_is_a_game_build_blocker() {
     let mut doc=quickforge::create_arena("Source-only caves", "emptyArena").unwrap();
     doc.geometry[0].dimensions=[40.,80.,20.];doc.geometry[0].position=[0.,0.,0.];

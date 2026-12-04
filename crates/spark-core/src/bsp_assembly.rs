@@ -426,6 +426,9 @@ impl AssemblySourcePreflight {
                 issue.center[0], issue.center[1], issue.center[2], issue.reason, other
             ));
         }
+        if self.overlap_check_incomplete {
+            return invalid("Join BSP source overlap review reached its search limit. Split the connection into smaller joins before building.");
+        }
         Ok(())
     }
 }
@@ -743,6 +746,23 @@ struct RenderTri {
     uv: [[f64; 2]; 3],
     n: V,
 }
+fn verify_region_merge_overlap(base: &Manifold, donor: &Manifold, token: &CancelToken) -> Result<()> {
+    if !base.bounding_box().does_overlap_box(&donor.bounding_box()) {
+        return Ok(());
+    }
+    let shared = base.boolean_with_engine_and_token(donor, OpType::Intersect, BooleanEngine::Auto, Some(token));
+    if shared.status() != Error::NoError || shared.num_tri() > MAX_OUTPUT_TRIANGLES {
+        return invalid("Could not verify the donor and base overlap. Separate the regions before joining.");
+    }
+    // Adjacent regions can touch. A positive intersection removes stock
+    // boundary faces during union, even when the resulting mesh is manifold.
+    let volume = shared.volume();
+    if !volume.is_finite() || volume.abs() > 1e-6 {
+        return invalid(format!("Base and donor BSP volumes intersect ({volume:.5} cubic world units). Move the donor clear and connect the regions with a passage."));
+    }
+    Ok(())
+}
+
 fn render_triangles(i: &MapInspection, index: usize) -> BTreeMap<u32, Vec<RenderTri>> {
     let mut out = BTreeMap::<u32, Vec<RenderTri>>::new();
     let Some(mesh) = &i.render_mesh else {
@@ -951,14 +971,34 @@ fn source_solid_mesh(
     Ok(gl)
 }
 pub(crate) fn tunnel_sides(points: &[V], width: f64) -> Result<Vec<V>> {
-    let sides=points.windows(2).map(|pair| {let d=sub(pair[1],pair[0]);let length=d[0].hypot(d[1]);[-d[1]/length,d[0]/length,0.]}).collect::<Vec<_>>();
+    if points.len() < 2 || !width.is_finite() || width <= 0. {
+        return invalid("Passage needs at least two floor points and a positive width");
+    }
+    let mut sides = Vec::with_capacity(points.len() - 1);
+    for pair in points.windows(2) {
+        let d = sub(pair[1], pair[0]);
+        let length = d[0].hypot(d[1]);
+        if !length.is_finite() || length < 1e-6 {
+            return invalid("Passage floor points must have distinct horizontal positions");
+        }
+        sides.push([-d[1] / length, d[0] / length, 0.]);
+    }
     let mut result=vec![mul(sides[0],width/2.)];
     for pair in sides.windows(2) {
         let direction=add(pair[0],pair[1]);let denominator=dot(direction,pair[0]);
         if denominator<0.125 {return invalid("Tunnel bend is too sharp; spread the turn over additional floor points");}
         result.push(mul(direction,width/2./denominator));
     }
-    result.push(mul(*sides.last().unwrap(),width/2.));Ok(result)
+    result.push(mul(*sides.last().unwrap(), width / 2.));
+    for (index, (pair, miter)) in points.windows(2).zip(result.windows(2)).enumerate() {
+        let run = sub(pair[1], pair[0]);
+        let direction = horizontal_direction(pair);
+        let rail_shift = dot(sub(miter[1], miter[0]), direction).abs();
+        if dot(run, direction) - rail_shift <= 0.002 {
+            return invalid(format!("Passage segment {} folds inside its bend. Move the floor points farther apart or reduce the width.", index + 1));
+        }
+    }
+    Ok(result)
 }
 #[cfg(test)]
 fn tunnel_solid(a: V, b: V, side_a: V, side_b: V, height: f64, material: usize) -> Result<Manifold> {
@@ -1283,6 +1323,11 @@ fn generate_end(
                 let right = right.ok_or_else(|| SparkError::Invalid("The terrain seam needs two regions".into()))?;
                 Some(terrain::trim_donor(right, &donor, &donor_mesh, &donor_faces, assembly, sky_material.unwrap(), &token)?)
             } else { right };
+            if assembly.terrain_seam.is_none() {
+                if let Some(donor) = &right {
+                    verify_region_merge_overlap(&combined, donor, &token)?;
+                }
+            }
             let mut road_support=None;
             if let (Some(ribbon),Some(slots))=(&terrain_ribbon,terrain_materials){
                 let generated = ribbon.solid(assembly, slots, sky_material.unwrap())?;
@@ -6684,6 +6729,27 @@ mod tests {
         assert_eq!(stitched.decompose().len(), 1);
         assert!((stitched.volume() - separate).abs() < 1e-5);
         assert!(tunnel_sides(&[[0.,0.,0.],[5.,0.,0.],[0.,0.01,0.]],2.).is_err());
+    }
+
+    #[test]
+    fn passage_rejects_a_folded_inner_rail_before_constructing_the_shell() {
+        let points = [[0., 0., 0.], [2., 0., 0.], [2., 8., 0.]];
+        assert!(tunnel_sides(&points, 6.).unwrap_err().to_string().contains("segment 1 folds"));
+        assert!(tunnel_sides(&points, 2.).is_ok());
+        assert!(tunnel_sides(&[[0., 0., 0.], [0., 0., 1.]], 2.).is_err());
+    }
+
+    #[test]
+    fn region_merge_refuses_volume_overlap_but_allows_boundary_contact() {
+        use manifold_rust::linalg::Vec3;
+        let base = Manifold::cube(Vec3::new(4., 4., 4.), false);
+        let donor = Manifold::cube(Vec3::new(2., 2., 2.), false);
+        let token = CancelToken::new();
+        assert!(verify_region_merge_overlap(&base, &donor.translate(Vec3::new(4., 0., 0.)), &token).is_ok());
+        assert!(verify_region_merge_overlap(&base, &donor.translate(Vec3::new(5., 0., 0.)), &token).is_ok());
+        let contained = donor.translate(Vec3::new(1., 1., 1.));
+        assert!(verify_region_merge_overlap(&base, &contained, &token).unwrap_err().to_string().contains("BSP volumes intersect"));
+        assert!(verify_region_merge_overlap(&base, &donor.translate(Vec3::new(3.75, 0., 0.)), &token).is_err());
     }
 
     #[test]

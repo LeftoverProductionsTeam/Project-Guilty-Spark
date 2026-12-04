@@ -117,6 +117,7 @@ export interface AssemblyReport {
   };
   nativeGameplayBudgetError?: string;
   intactSwitches?: string[];
+  otherNativeBspIssue?: string;
   nativePartitions?: { selected: number; overlapSamples: number; maxFloorDelta: number };
   routeClearance?: {label:string;width:number;clearHeight:number;walkSamples:number;lateralSamples?:number}[];
   warnings: string[];
