@@ -148,6 +148,9 @@ pub struct ReviewedEntranceRepair {
     /// Re-emit the stock cluster boundaries when compiling a retained entrance.
     #[serde(default, skip_serializing_if = "is_false")]
     pub retain_stock_portals: bool,
+    /// Avoid a whole-shell tolerance pass when original visibility cuts are being replayed.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub preserve_stock_shell_precision: bool,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -3660,7 +3663,16 @@ fn rebuild_entrance_source(
         checked(repaired.boolean_with_engine_and_token(&slab, OpType::Subtract, BooleanEngine::Auto, None),
             "Local vehicle ramp floor")?
     } else { repaired };
-    let repaired = checked(repaired.set_tolerance(0.0005).simplify(0.0005), "Doorway join precision")?;
+    let repaired = if cut.repair.preserve_stock_shell_precision {
+        if !cut.repair.retain_stock_portals {
+            return invalid("Exact stock shell precision is only available with retained visibility cuts");
+        }
+        // A global simplification can move or remove the stock boundary under
+        // a far-away exact portal. The lining still receives its local weld.
+        repaired
+    } else {
+        checked(repaired.set_tolerance(0.0005).simplify(0.0005), "Doorway join precision")?
+    };
     let mut gl = repaired.get_mesh_gl64(-1);
     if gl.num_prop != 5 || gl.face_id.len() != gl.num_tri() || !gl.face_id.contains(&(lining as u64)) {
         return invalid("The doorway cut did not generate a local passage");

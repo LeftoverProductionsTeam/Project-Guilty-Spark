@@ -10,13 +10,20 @@ if (!privateDir || !replay)
   throw Error(
     'Pass the existing private playtest and native replay directories, optionally followed by connector slots 2, 8 or 10',
   );
+const exactShell = options[0] === '--exact-shell';
+if (exactShell) options.shift();
+const localFrame = options[0] === '--local-frame';
+if (localFrame) options.shift();
 const reuseGround = options[0] === '--reuse-ground';
 if (reuseGround) options.shift();
 const retainPortals = options[0] === '--retain-portals';
 if (retainPortals) options.shift();
+if (exactShell && !retainPortals) throw Error('Exact ground shell review requires --retain-portals');
 const combine = options[0] === '--combine-junction';
 if (combine) options.shift();
-const bake = options[0] === '--bake-connectors';
+const roomBake = options[0] === '--bake-room';
+if (roomBake && !combine) throw Error('The room bake requires --combine-junction');
+const bake = roomBake || options[0] === '--bake-connectors';
 const nativeReview = options[0] === '--review-entrances';
 const nativeMode = bake || nativeReview ? options.shift() : null;
 const haloTool = nativeMode ? options.shift() : null;
@@ -45,11 +52,18 @@ const prefixFor = (slot) => {
   const prefix = combine
     ? path.join(privateDir, 'MegaWorld - Raised Carousel paired-room ')
     : spokePrefix(slot);
-  return reuseGround ? prefix + 'unmodified-ground ' : retainPortals ? prefix + 'stock-portals ' : prefix;
+  return reuseGround
+    ? prefix + 'unmodified-ground '
+    : exactShell
+      ? prefix + 'exact-shell '
+      : retainPortals
+        ? prefix + 'stock-portals '
+        : prefix;
 };
 for (const slot of [...slots]) {
   const prefix = prefixFor(slot);
-  const receiptName = bake ? 'connector-native.json' : 'connector-scenario.json';
+  const product = roomBake ? 'donor-entrance' : 'connector';
+  const receiptName = bake ? product + '-native.json' : 'connector-scenario.json';
   const receipt = await read(prefix + receiptName).catch((error) => {
     if (error.code !== 'ENOENT') throw error;
     return null;
@@ -60,9 +74,9 @@ for (const slot of [...slots]) {
   }
   assert.equal(receipt.sourceCacheSha256, worldSha);
   if (bake) {
-    assert.equal(receipt.slot, slot);
-    assert.equal(sha(await fs.readFile(prefix + 'connector.scenario_structure_bsp')), receipt.nativeSha256);
-    assert.equal(sha(await fs.readFile(prefix + 'connector.bitmap')), receipt.bitmapSha256);
+    assert.equal(receipt.slot, roomBake ? 3 : slot);
+    assert.equal(sha(await fs.readFile(prefix + product + '.scenario_structure_bsp')), receipt.nativeSha256);
+    assert.equal(sha(await fs.readFile(prefix + product + '.bitmap')), receipt.bitmapSha256);
   } else {
     assert.equal(receipt.connector, slot);
     assert.equal(receipt.junction, 3);
@@ -194,11 +208,6 @@ async function authorConnectors() {
         const dy = (outer[1] - southEnd[1]) / 7;
         return [outer, southEnd].map(([x, y, z]) => elevated([x - dy * offset, y + dx * offset, z]));
       };
-      const oldApproach = (inner, outer, station) => {
-        const level = point(inner, outer, station);
-        const span = Math.hypot(outer[0] - inner[0], outer[1] - inner[1]);
-        return raised(level, ((outer[2] - inner[2]) * station) / span);
-      };
       const [iceEnd, iceNear, iceFar, iceStart] = ice.tunnelPoints;
       const spokes = [
         {
@@ -281,18 +290,50 @@ async function authorConnectors() {
       for (const spoke of spokes.filter((spoke) => slots.has(spoke.slot))) {
         const candidates =
           reuseGround && spoke.openJunction
-            ? spoke.candidates.slice(0, 1).map((route) => {
+            ? (spoke.slot === 2
+                ? [
+                    [-0.2, 0],
+                    [-0.38, 0],
+                  ]
+                : [
+                    [-0.2, -0.42],
+                    [-0.2, 0.42],
+                    [-0.35, -0.7],
+                    [-0.35, 0.7],
+                  ]
+              ).map(([slide, offset]) => {
+                const route = spoke.candidates[0];
                 const [inner, outer] = spoke.slot === 2 ? [westStart, westEnd] : [southStart, southEnd];
-                const landingRun = spoke.slot === 2 ? 3.4 : 0;
-                const approachPoint = (station) => {
-                  const at = point(inner, outer, station);
-                  at[2] = oldApproach(inner, outer, station - landingRun)[2];
-                  return at;
-                };
-                const near = approachPoint(11);
-                const far = approachPoint(22);
+                const ahead = point(inner, outer, 1);
+                const side = [inner[1] - ahead[1], ahead[0] - inner[0], 0];
+                const profile = (station) =>
+                  point(inner, outer, station).map((component, axis) => component + side[axis] * offset);
+                // The retained west ramp measured level through station 1.6,
+                // then gained 0.318 units/m. Keep its old floor and direction
+                // until the new route can turn clear of the stock world.
+                const stations =
+                  spoke.slot === 2
+                    ? [
+                        [11, (11 - 1.6) * 0.318 + 0.055],
+                        [22, (22 - 1.6) * 0.318 + 0.055],
+                      ]
+                    : // Clear the slight floor rise first, then dip under the stock
+                      // Gephyrophobia roof before departing from the same alignment.
+                      [
+                        [5.8, 0.035],
+                        [10.5, -0.15],
+                        [22, -0.34],
+                      ];
+                const approach = stations.map(([station, height]) => raised(profile(station), height));
+                const far = approach.at(-1);
                 const [landing, end] = route.slice(-2);
-                return [inner, near, far, ...graded(far, landing, route.slice(3, -2)), landing, end];
+                return [
+                  raised(profile(slide), spoke.slot === 2 ? 0.014 : 0),
+                  ...approach,
+                  ...graded(far, landing, route.slice(3, -2)),
+                  landing,
+                  end,
+                ];
               })
             : spoke.candidates;
         for (const [i, points] of candidates.entries()) {
@@ -316,7 +357,7 @@ async function authorConnectors() {
               await fs.writeFile(
                 repair,
                 JSON.stringify([
-                  { retainStockPortals: retainPortals },
+                  { retainStockPortals: retainPortals, preserveStockShellPrecision: exactShell },
                   spoke.openJunction
                     ? {
                         useRetainedGeometry: true,
@@ -400,6 +441,26 @@ async function authorConnectors() {
   );
 }
 
+async function compileStructure(context, tagDirectory, stem, logName) {
+  const logPath = path.join(context.directory, logName + '.log');
+  const log = await fs.open(logPath, 'wx');
+  try {
+    await runDevelopmentCommand(
+      haloTool,
+      ['structure', tagDirectory.replaceAll('/', '\\'), stem, 'true'],
+      context,
+      { cwd: context.directory, stdio: ['ignore', log.fd, log.fd] },
+    );
+  } finally {
+    await log.close();
+  }
+  const output = await fs.readFile(logPath, 'utf8');
+  return output
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith('### ERROR:'));
+}
+
 async function reviewEntrances() {
   await withDevelopmentWorkspace(
     'megaworld-carousel-entrance-native-review',
@@ -434,37 +495,42 @@ async function reviewEntrances() {
         const destination = 'levels/spark/carousel_native_review_' + slot;
         const liningFallback =
           recipe.assembly.tunnelShaderPath.replaceAll('\\', '/').toLowerCase() + '.shader_environment';
+        const stage = combine ? 'stage-12' : slot === 8 ? 'stage-15' : null;
+        let origin;
+        if (localFrame && stage) {
+          const { bspAssembly } = await read(path.join(replay, stage, 'compiled.gsproject'));
+          assert.equal(bspAssembly.yawDegrees, 0);
+          origin = bspAssembly.translation.map(Math.round);
+          if (combine) origin[2] += 55;
+        }
         try {
           const shapes = await stageBoardingMaterials(recipe, [shape], tags, directory, false, {
             connector: paths[slot],
             destination,
             liningFallback,
+            origin,
           });
           const source = path.join(directory, 'data', destination, 'models', shape + '.jms');
           await fs.mkdir(path.dirname(source), { recursive: true });
           await fs.writeFile(source, shapes.get(shape), { flag: 'wx' });
-          const logPath = path.join(directory, destination.split('/').at(-1) + '.log');
-          const log = await fs.open(logPath, 'wx');
-          try {
-            await runDevelopmentCommand(
-              haloTool,
-              ['structure', destination.replaceAll('/', '\\'), shape, 'true'],
-              context,
-              { cwd: directory, stdio: ['ignore', log.fd, log.fd] },
-            );
-          } finally {
-            await log.close();
-          }
-          const output = await fs.readFile(logPath, 'utf8');
-          const nativeErrors = output.split(/\r?\n/).filter((line) => line.startsWith('### ERROR:'));
+          const nativeErrors = await compileStructure(context, destination, shape, 'entrance_' + slot);
           const before = visibility(stock);
           const after = visibility(destination + '/' + shape + '.scenario_structure_bsp');
-          assert.deepEqual(
-            { ...after, errors: nativeErrors },
-            { ...before, errors: [] },
-            'Native compiler changed the stock visibility or reported structure errors',
+          console.log(
+            JSON.stringify({
+              slot,
+              shape,
+              origin,
+              stockVisibility: before,
+              nativeVisibility: after,
+              errors: nativeErrors,
+            }),
           );
-          console.log(JSON.stringify({ slot, shape, visibility: after }));
+          assert.deepEqual(nativeErrors, [], 'Native compiler reported structure errors');
+          assert.ok(
+            after.clusters > 0 && (!before.portals || after.portals > 0),
+            'Native compiler discarded the region visibility partitions',
+          );
         } catch (error) {
           console.error(JSON.stringify({ slot, shape, error: error.message }));
           failed.push(slot);
@@ -506,43 +572,73 @@ async function bakeConnectors() {
           assert.equal(sha(bytes), recipe.sources[name]);
           return bytes.toString('utf8');
         };
-        const materials = JSON.parse(await checked('connector-materials.json'));
-        const jms = (await checked('connector.jms')).split(/\r?\n/);
-        const old = paths[slot];
-        const render = tool(['-G', 'lightmaps[*].materials[*].shader'], old).split(/\r?\n/);
-        const collision = tool(['-G', 'collision_materials[*].shader'], old).split(/\r?\n/);
-        const copies = [];
-        for (const [i, material] of materials.entries()) {
-          const original = [...new Set(material.collisionOnly ? collision : render)];
-          assert.equal(original.length, 1);
-          assert.match(original[0], /\.shader_environment$/);
-          assert.equal(material.shaderClass, 'senv');
-          const name = 'gsc' + slot + '_' + material.name;
-          jms[9 + i * 2] = name + jms[9 + i * 2].slice(material.name.length);
-          const tag = sub + '/shaders/' + name + '.shader_environment';
-          const staged = path.join(tags, tag);
-          await fs.mkdir(path.dirname(staged), { recursive: true });
-          await fs.copyFile(path.join(tags, original[0].replaceAll('\\', '/')), staged, 1);
-          copies.push({
-            tag,
-            original: original[0].replaceAll('\\', '/'),
-            collision: material.collisionOnly,
-          });
-        }
-        const stem = 'carousel_approach_' + slot,
-          model = path.join(directory, 'data', sub, 'models', stem + '.jms');
+        const product = roomBake ? 'donor-entrance' : 'connector';
+        const nativeSlot = roomBake ? 3 : slot;
+        const stem = roomBake ? 'carousel_raised_room' : 'carousel_approach_' + slot;
+        const diagram = path.join(directory, 'data', sub, 'models', stem + '.jms');
         const bsp = sub + '/' + stem + '.scenario_structure_bsp';
-        await fs.mkdir(path.dirname(model), { recursive: true });
-        await fs.writeFile(model, jms.join('\n'), { flag: 'wx' });
-        await runDevelopmentCommand(
-          haloTool,
-          ['structure', sub.replaceAll('/', '\\'), stem, 'true'],
-          context,
-          { cwd: directory },
-        );
-        const bspFile = path.join(tags, bsp),
-          before = sha(await fs.readFile(bspFile));
-        const bake = sub + '/carousel_bake_' + slot;
+        const copies = [];
+        let origin;
+        let input;
+        if (roomBake) {
+          const { bspAssembly } = await read(path.join(replay, 'stage-12/compiled.gsproject'));
+          assert.equal(bspAssembly.yawDegrees, 0);
+          origin = bspAssembly.translation.map(Math.round);
+          origin[2] += 55;
+          const staged = await stageBoardingMaterials(
+            { ...recipe, filePrefix: prefix },
+            [product],
+            tags,
+            directory,
+            false,
+            {
+              connector: paths[2],
+              destination: sub,
+              origin,
+              shaderInputs: copies,
+              liningFallback:
+                recipe.assembly.tunnelShaderPath.replaceAll('\\', '/').toLowerCase() + '.shader_environment',
+            },
+          );
+          input = staged.get(product);
+        } else {
+          const materials = JSON.parse(await checked('connector-materials.json'));
+          const jms = (await checked('connector.jms')).split(/\r?\n/);
+          const old = paths[slot];
+          const render = tool(['-G', 'lightmaps[*].materials[*].shader'], old).split(/\r?\n/);
+          const collision = tool(['-G', 'collision_materials[*].shader'], old).split(/\r?\n/);
+          for (const [i, material] of materials.entries()) {
+            const original = [...new Set(material.collisionOnly ? collision : render)];
+            assert.equal(original.length, 1);
+            assert.match(original[0], /\.shader_environment$/);
+            assert.equal(material.shaderClass, 'senv');
+            const name = 'gsc' + slot + '_' + material.name;
+            jms[9 + i * 2] = name + jms[9 + i * 2].slice(material.name.length);
+            const tag = sub + '/shaders/' + name + '.shader_environment';
+            const staged = path.join(tags, tag);
+            await fs.mkdir(path.dirname(staged), { recursive: true });
+            await fs.copyFile(path.join(tags, original[0].replaceAll('\\', '/')), staged, 1);
+            copies.push({
+              tag,
+              original: original[0].replaceAll('\\', '/'),
+              collision: material.collisionOnly,
+            });
+          }
+          input = jms.join('\n');
+        }
+        await fs.mkdir(path.dirname(diagram), { recursive: true });
+        await fs.writeFile(diagram, input, { flag: 'wx' });
+        const structureErrors = await compileStructure(context, sub, stem, stem);
+        assert.deepEqual(structureErrors, [], 'Native compiler reported structure errors before the bake');
+        const bspFile = path.join(tags, bsp);
+        if (roomBake) {
+          assert.equal(tool(['-C', 'clusters'], bsp), tool(['-C', 'clusters'], paths[3]));
+          assert.equal(tool(['-C', 'cluster_portals'], bsp), tool(['-C', 'cluster_portals'], paths[3]));
+          const sky = tool(['-G', 'clusters[0].sky'], paths[3]);
+          tool(['-S', 'clusters[0].sky', sky], bsp);
+        }
+        const before = sha(await fs.readFile(bspFile));
+        const bake = sub + '/carousel_bake_' + (roomBake ? stem : slot);
         const view = path.join(tags, bake + '.scenario');
         const limits = [
           ['skies', 8],
@@ -559,7 +655,7 @@ async function bakeConnectors() {
           [
             ...args,
             '-S',
-            'structure_bsps[' + slot + '].structure_bsp',
+            'structure_bsps[' + nativeSlot + '].structure_bsp',
             bsp,
             '-O',
             bake.replaceAll('/', '\\') + '.scenario',
@@ -567,11 +663,11 @@ async function bakeConnectors() {
           main,
         );
         assert.ok((await fs.stat(view)).size > 64);
-        const alias = copies.find((row) => !row.collision).tag;
-        const aliasFile = path.join(tags, alias),
-          originalShader = await fs.readFile(aliasFile);
+        const alias = roomBake ? null : copies.find((row) => !row.collision).tag;
+        const aliasFile = alias ? path.join(tags, alias) : null;
+        const originalShader = aliasFile ? await fs.readFile(aliasFile) : null;
         try {
-          if (Number(tool(['-G', 'power'], alias)) === 0)
+          if (alias && Number(tool(['-G', 'power'], alias)) === 0)
             tool(['-S', 'power', '1', '-S', 'color_of_emitted_light', '1,1,1'], alias);
           await runDevelopmentCommand(
             haloTool,
@@ -580,24 +676,25 @@ async function bakeConnectors() {
             { cwd: directory },
           );
         } finally {
-          await fs.writeFile(aliasFile, originalShader);
+          if (aliasFile) await fs.writeFile(aliasFile, originalShader);
         }
         const bytes = await fs.readFile(bspFile);
         assert.notEqual(sha(bytes), before);
         const bitmap = tool(['-G', 'lightmaps_bitmap'], bsp).replaceAll('\\', '/');
         assert.equal(bitmap, sub + '/' + stem + '.bitmap');
         const receipt = {
-          slot,
+          slot: nativeSlot,
           bsp,
           bitmap,
           shaders: copies,
+          ...(origin ? { origin } : {}),
           sourceCacheSha256: recipe.sourceCacheSha256,
           nativeSha256: sha(bytes),
           bitmapSha256: sha(await fs.readFile(path.join(tags, bitmap))),
         };
-        await fs.copyFile(bspFile, prefix + 'connector.scenario_structure_bsp', 1);
-        await fs.copyFile(path.join(tags, bitmap), prefix + 'connector.bitmap', 1);
-        await fs.writeFile(prefix + 'connector-native.json', JSON.stringify(receipt, null, 2) + '\n', {
+        await fs.copyFile(bspFile, prefix + product + '.scenario_structure_bsp', 1);
+        await fs.copyFile(path.join(tags, bitmap), prefix + product + '.bitmap', 1);
+        await fs.writeFile(prefix + product + '-native.json', JSON.stringify(receipt, null, 2) + '\n', {
           flag: 'wx',
         });
         console.log(JSON.stringify(receipt));

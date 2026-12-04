@@ -44,7 +44,7 @@ export const boardingShipOrigin = [1320,260,70];
 // Bake the ship in its own frame so the lightmapper's coplanarity test can
 // resolve the original faces. Reapply the offset to the compiled BSP and
 // keep its lightmap coordinates and bitmap chart indices.
-function centerShipForBake(lines, materialCount) {
+function centerStructure(lines, materialCount, origin) {
   const vertexCountAt = 9 + 2 * materialCount + 3;
   const count = Number(lines[vertexCountAt]);
   assert.ok(Number.isSafeInteger(count) && count > 0);
@@ -52,7 +52,7 @@ function centerShipForBake(lines, materialCount) {
     const at = vertexCountAt + 2 + i * 8;
     const position = lines[at].split(/\s+/).map(Number);
     assert.ok(position.length === 3 && position.every(Number.isFinite));
-    lines[at] = position.map((value,axis) => (value - boardingShipOrigin[axis] * 100).toFixed(6)).join('\t');
+    lines[at] = position.map((value,axis) => (value - origin[axis] * 100).toFixed(6)).join('\t');
   }
 }
 
@@ -88,7 +88,7 @@ function repairGroundLightmap(lines, materials, sourceSha) {
 }
 
 export async function stageBoardingMaterials(recipe, shapes, tags, directory, prepareLighting = false, staging = {}) {
-  const { connector = stockConnector, destination = parent, liningFallback = missingPublishedShader } = staging;
+  const { connector = stockConnector, destination = parent, liningFallback = missingPublishedShader, origin, shaderInputs } = staging;
   const readChecked = async name => {
     const bytes = await fs.readFile(recipe.filePrefix + name);
     assert.equal(digest(bytes), recipe.sources[name], name);
@@ -127,9 +127,11 @@ export async function stageBoardingMaterials(recipe, shapes, tags, directory, pr
         await fs.mkdir(path.dirname(alias), {recursive:true});
         await fs.copyFile(path.join(tags, shader), alias, constants.COPYFILE_EXCL);
         aliases.set(alias, shader);
+        shaderInputs?.push({ tag: path.relative(tags, alias).replaceAll('\\', '/'), original: shader });
       }
     }
-    if (prepareLighting && shape === 'donor-entrance') centerShipForBake(lines,materials.length);
+    const localOrigin = origin ?? (prepareLighting && shape === 'donor-entrance' ? boardingShipOrigin : null);
+    if (localOrigin) centerStructure(lines, materials.length, localOrigin);
     const repaired = prepareLighting && shape === 'entrance' ? repairGroundLightmap(lines,materials,recipe.sources['entrance.jms']) : lines;
     staged.set(shape, repaired.join('\n'));
   }

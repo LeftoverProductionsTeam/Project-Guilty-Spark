@@ -12,16 +12,68 @@ const exec = promisify(execFile);
 const args = process.argv.slice(2);
 const collisionReview = args[0] === '--boarding-collision-review';
 const connected = collisionReview || args[0] === '--boarding-tunnel';
-if (connected) args.shift();
-const [parent, second, third, destination, haloTool] = args.map(file => path.resolve(file));
-assert.ok(destination && (!connected || collisionReview || haloTool), 'Pass the compact map, the raised tags (or --boarding-tunnel and both reviewed manifests), private destination, and H1A Tool for the tunnel.');
+const carousel = args[0] === '--carousel-junction';
+if (connected || carousel) args.shift();
+const [parent, second, third, fourth, haloTool] = args.map(file => path.resolve(file));
+const destination = carousel ? third : fourth;
+assert.ok(destination && (!connected || collisionReview || haloTool), carousel
+  ? 'Pass --carousel-junction, the preserved map, the reviewed bundle directory and a private destination.'
+  : 'Pass the compact map, the raised tags (or --boarding-tunnel and both reviewed manifests), private destination, and H1A Tool for the tunnel.');
 const digest = data => createHash('sha256').update(data).digest('hex');
 const scenario = 'levels/test/timberland/timberland';
 const original = await fs.readFile(parent);
 const parentSha = digest(original);
 const boarding = connected ? await readBoardingRecipe(second, parentSha) : null;
 const retained = boarding ? await readBoardingRecipe(third, boarding.sourceCacheSha256) : null;
-const structures = new Map(boarding ? [
+const carouselSpokes = [];
+const carouselStructures = [];
+if (carousel) {
+  const loadShape = async (filePrefix, shape, expectedSlot) => {
+    const receipt = JSON.parse(await fs.readFile(filePrefix + shape + '-native.json','utf8'));
+    assert.equal(receipt.sourceCacheSha256,parentSha);
+    assert.equal(receipt.slot,expectedSlot);
+    const scopedTag = (tag, suffix) => {
+      assert.match(tag,/^levels\/spark\/carousel_skyline\/[a-z0-9_/]+\.(bitmap|scenario_structure_bsp|shader_environment|shader_model|shader_transparent_[a-z_]+)$/);
+      assert.ok(tag.endsWith(suffix));
+    };
+    scopedTag(receipt.bsp,'.scenario_structure_bsp');
+    scopedTag(receipt.bitmap,'.bitmap');
+    const bitmapBytes = await fs.readFile(filePrefix + shape + '.bitmap');
+    assert.equal(digest(bitmapBytes), receipt.bitmapSha256);
+    for (const {tag,original: sourceTag} of receipt.shaders) {
+      scopedTag(tag,'.' + tag.split('.').at(-1));
+      assert.ok(/^[a-z0-9/ _.\-]+$/i.test(sourceTag) && sourceTag.split('/').every(part => part && part !== '..' && part !== '.'));
+    }
+    return [expectedSlot,{...receipt, input:filePrefix + shape + '.scenario_structure_bsp', shape,
+      path: receipt.bsp, sha:receipt.nativeSha256, bitmapBytes}];
+  };
+  for (const [slot, ground] of [[2,0],[8,9],[10,11]]) {
+    const filePrefix = path.join(second, 'MegaWorld - Raised Carousel link ' + slot + (slot === 10 ? ' ' : ' unmodified-ground '));
+    const manifest = filePrefix + 'connector-scenario.json';
+    const recipe = JSON.parse(await fs.readFile(manifest,'utf8').catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+      throw Error(`Missing a reviewed Carousel approach for ground BSP ${ground} and connector ${slot}`, {cause:error});
+    }));
+    assert.equal(recipe.sourceCacheSha256,parentSha);
+    assert.deepEqual(recipe.translation,[0,0,55]);
+    assert.equal(recipe.connector,slot);
+    assert.equal(recipe.junction,3);
+    assert.equal(recipe.entrance,null,'Carousel skyline preserves the original ground BSP');
+    assert.deepEqual(recipe.switches.map(row => row.name),[`bsp${ground},${slot}`,`bsp${slot},${ground}`,`bsp${slot},3`,`bsp3,${slot}`]);
+    carouselSpokes.push({slot, manifest, recipe});
+    carouselStructures.push(await loadShape(filePrefix,'connector',slot));
+  }
+  const pairedRoom = path.join(second,'MegaWorld - Raised Carousel paired-room ');
+  const room = JSON.parse(await fs.readFile(pairedRoom + 'connector-scenario.json','utf8'));
+  assert.equal(room.sourceCacheSha256,parentSha);
+  assert.equal(room.secondaryConnector,8);
+  assert.deepEqual(room.assembly.tunnelPoints.slice(-2),carouselSpokes[0].recipe.assembly.tunnelPoints.slice(-2));
+  const southMouth = JSON.parse(await fs.readFile(path.join(second,'MegaWorld - Raised Carousel link 8 connector-scenario.json'),'utf8'));
+  assert.equal(southMouth.sourceCacheSha256,parentSha);
+  assert.deepEqual(southMouth.assembly.tunnelPoints.slice(-2),carouselSpokes[1].recipe.assembly.tunnelPoints.slice(-2));
+  carouselStructures.push(await loadShape(pairedRoom,'donor-entrance',3));
+}
+const structures = new Map(carousel ? carouselStructures : boarding ? [
   [1, {input: boarding.filePrefix + 'entrance.scenario_structure_bsp', shape:'entrance', sha:'65c25d262bea130a1690d79972934a1b0b0d2dbf128db1c6d9a8cad88c41c1bb'}],
   [6, {input: retained.filePrefix + 'connector.scenario_structure_bsp', shape:'connector', sha:'8fe11a099fbc2cb89a8c979af6e8896c1f4dcb83eb33e1d638ebfda02792de1d'}],
   [7, {input: retained.filePrefix + 'donor-entrance.scenario_structure_bsp', shape:'donor-entrance', sha:'9594670e9eba32f71171cec1d8aa0af1945e54e1ab08a6be1e1ad0a829233ff1'}],
@@ -29,8 +81,8 @@ const structures = new Map(boarding ? [
   [3, {input: second, path: 'levels/spark/retained/entrance.scenario_structure_bsp', sha: '22c9f40dbde27d94378a8d198a941cf327f2a69e0d3e2163415264f68bfc2653'}],
   [7, {input: third, path: 'gsbsp_74e945e1_1/levels/test/boardingaction/boardingaction.scenario_structure_bsp', sha: '47960bc35d35927fe3fba31482bab733d0fd7a3dcb3437f7d80cd2364044ca83'}],
 ]);
-const delta = boarding ? boarding.translation : [0,0,512];
-const elevated = boarding ? 1 << 7 : (1 << 3) | (1 << 7);
+const delta = carousel ? [0,0,55] : boarding ? boarding.translation : [0,0,512];
+const elevated = carousel ? 1 << 3 : boarding ? 1 << 7 : (1 << 3) | (1 << 7);
 if (boarding) {
   assert.deepEqual(delta, [0,208,90]);
   assert.deepEqual(boarding.switches, retained.switches);
@@ -72,7 +124,9 @@ function compiledScenario(buffer) {
   };
 }
 
-assert.equal(parentSha,'5e1d99a9c5b967f6f3e4053c2afada3892150d4374036f3cbac7d9b314343735');
+assert.equal(parentSha,carousel ? 'd2fee480bb283fb9d7afa0f87b1e344954e723f0cffee663548270e05f6732a0'
+  : '5e1d99a9c5b967f6f3e4053c2afada3892150d4374036f3cbac7d9b314343735');
+const retainsRoutes = Boolean(boarding || carousel);
 const mode = JSON.parse(await fs.readFile(parent.replace(/\.map$/, '.spark-mode.json'), 'utf8'));
 assert.equal(mode.cacheSha256, parentSha);
 for (const structure of structures.values()) {
@@ -128,7 +182,7 @@ await withDevelopmentWorkspace('megaworld-raised-native-preview', async context 
   const rust = {...context,env:{...context.env,CARGO_HOME:cargoHome,RUSTUP_HOME:path.resolve('.toolchain/rustup'),
     PATH:bin+path.delimiter+process.env.PATH,CARGO_PROFILE_DEV_DEBUG:'0',CARGO_INCREMENTAL:'0'}};
   const [compile, extraction] = await Promise.allSettled([
-    runDevelopmentCommand(path.join(bin,'cargo.exe'),['build','--offline','--locked','-p','spark-core','--example','qa_bsp_assembly',...(boarding && !collisionReview ? ['--example','qa_bsp_mesh'] : [])],rust),
+    runDevelopmentCommand(path.join(bin,'cargo.exe'),['build','--offline','--locked','-p','spark-core','--example','qa_bsp_assembly',...(carousel || (boarding && !collisionReview) ? ['--example','qa_bsp_mesh'] : [])],rust),
     runDevelopmentCommand(win('extract'),['-t',tags,parent],context,{stdio:['ignore','ignore','inherit']}),
   ]);
   if (compile.status === 'rejected') throw compile.reason;
@@ -163,7 +217,8 @@ await withDevelopmentWorkspace('megaworld-raised-native-preview', async context 
     if ((mask & ~elevated) && !(owner & elevated)) return [];
     return [{...placement, elevatedOwner:mask & elevated, xyz:placement.xyz.map((value,i) => value+delta[i])}];
   });
-  assert.ok(moves.some(r => r.elevatedOwner === 128) && (boarding || moves.some(r => r.elevatedOwner === 8)));
+  if (carousel) assert.ok(moves.some(row => row.elevatedOwner === 8));
+  else assert.ok(moves.some(r => r.elevatedOwner === 128) && (boarding || moves.some(r => r.elevatedOwner === 8)));
   if (boarding) assert.ok([...boardingLandingFields].every(field => moves.some(move => move.field === field)));
   const staged = boarding ? await stageBoardingMaterials(boarding,
     [...structures.values()].map(row => row.shape),tags,directory,!collisionReview) : null;
@@ -171,7 +226,17 @@ await withDevelopmentWorkspace('megaworld-raised-native-preview', async context 
   assert.equal(paths.length,14);
   const edits = moves.map(({field,xyz}) => ['-S',field,xyz.join(',')]);
   for (const [slot, structure] of structures) {
-    if (boarding) {
+    if (carousel) {
+      for (const shader of structure.shaders) {
+        const staged = path.join(tags,shader.tag);
+        await fs.mkdir(path.dirname(staged),{recursive:true});
+        await fs.copyFile(path.join(tags,shader.original),staged,1);
+      }
+      await fs.mkdir(path.dirname(path.join(tags,structure.bitmap)),{recursive:true});
+      await fs.writeFile(path.join(tags,structure.bitmap),structure.bitmapBytes,{flag:'wx'});
+      paths[slot] = structure.path;
+      edits.push(['-S','structure_bsps['+slot+'].structure_bsp',structure.path]);
+    } else if (boarding) {
       structure.name = 'boarding_skyline_' + structure.shape.replaceAll('-','_');
       structure.path = 'levels/spark/skyline/' + structure.name + '.scenario_structure_bsp';
       paths[slot] = structure.path;
@@ -184,7 +249,8 @@ await withDevelopmentWorkspace('megaworld-raised-native-preview', async context 
   }
   const triggers = await query(tags,'trigger_volumes[*].name');
   const corners = await query(tags,'trigger_volumes[*].starting_corner');
-  const switches = boarding ? boarding.switches.map(row => {
+  const editedRoutes = carousel ? carouselSpokes.flatMap(({recipe}) => recipe.switches) : boarding?.switches;
+  const switches = editedRoutes ? editedRoutes.map(row => {
     const index = triggers.indexOf(row.name);
     assert.ok(index >= 0 && index === triggers.lastIndexOf(row.name),row.name);
     return {...row,index};
@@ -198,7 +264,7 @@ await withDevelopmentWorkspace('megaworld-raised-native-preview', async context 
     if (raisedSource) xyz[2] += delta[2];
     return [{name,index,xyz,raisedSource}];
   });
-  assert.equal(switches.length,boarding ? 4 : 8);
+  assert.equal(switches.length,carousel ? 12 : boarding ? 4 : 8);
   const switchFields = {corner:'starting_corner',forward:'rotation_vector_forward',up:'rotation_vector_up',dimensions:'ending_corner_offset'};
   for (const {name,index,xyz,raisedSource,geometry} of switches) {
     if (geometry) {
@@ -215,6 +281,11 @@ await withDevelopmentWorkspace('megaworld-raised-native-preview', async context 
   }
   for (let i=0;i<edits.length;i+=75)
     await edit(tags,edits.slice(i,i+75).flat());
+  if (carousel) {
+    const structure = structures.get(3);
+    const skyValues = await capture(win('edit'),['-t',tags,'-G','clusters[*].sky',structure.path]);
+    await relocateBakedBsp(structure.path,structure.bitmap,structure.origin,skyValues);
+  }
   if (boarding && !collisionReview) {
     await fs.mkdir(path.join(directory,'data'));
     const bakeName = 'levels/test/timberland/skyline_bake';
@@ -281,11 +352,17 @@ await withDevelopmentWorkspace('megaworld-raised-native-preview', async context 
       assert.ok((await fs.stat(path.join(tags,bitmap))).size > 64,'Native lightmap bitmap is missing');
       if (structure.shape !== 'donor-entrance') continue;
 
-      // Let Invader pack the baked ship alone, then use the existing native
-      // relocator to move its planes, vertices and bounds together.
+      await relocateBakedBsp(structure.path,bitmap,boardingShipOrigin,slots);
+    }
+    assert.equal(digest(await fs.readFile(scenarioPath)),originalScenario);
+  }
+  // Pack the local bake by itself so the native relocator can move its planes,
+  // vertices and bounds together without changing its bitmap chart indices.
+  async function relocateBakedBsp(tag,bitmap,origin,slots) {
+      assert.ok(Array.isArray(origin) && origin.length === 3 && origin.every(Number.isFinite));
       const isolated = 'levels/spark/skyline/skyline_lightframe';
       const isolatedArgs = ['-N','-S','type','multiplayer','-I','structure_bsps','1','end',
-        '-S','structure_bsps[0].structure_bsp',structure.path];
+        '-S','structure_bsps[0].structure_bsp',tag];
       const usedSkies = slots.split(/\r?\n/).map(Number).filter(slot => slot >= 0 && slot < 8);
       if (usedSkies.length) {
         const skies = await query(tags,'skies[*].sky');
@@ -299,16 +376,14 @@ await withDevelopmentWorkspace('megaworld-raised-native-preview', async context 
       const packed = path.join(directory,'skyline_lightframe.map');
       const relocated = path.join(directory,'skyline_relocated.map');
       await runDevelopmentCommand(path.join(context.env.CARGO_TARGET_DIR,'debug/examples/qa_bsp_mesh.exe'),
-        ['--translate-retained-bsp-extraction-input',packed,relocated,'0',...boardingShipOrigin.map(String)],context);
+        ['--translate-retained-bsp-extraction-input',packed,relocated,'0',...origin.map(String)],context);
       const shipReadback = path.join(directory,'ship-readback');
       await fs.mkdir(shipReadback);
-      await run('invader-extract',['-t',linux(shipReadback),'-s',structure.path,linux(relocated)]);
-      const worldTag = path.join(shipReadback,structure.path);
-      const ref = (await capture(win('edit'),['-t',shipReadback,'-G','lightmaps_bitmap',structure.path])).replaceAll('\\','/');
+      await run('invader-extract',['-t',linux(shipReadback),'-s',tag,linux(relocated)]);
+      const worldTag = path.join(shipReadback,tag);
+      const ref = (await capture(win('edit'),['-t',shipReadback,'-G','lightmaps_bitmap',tag])).replaceAll('\\','/');
       assert.equal(ref,bitmap,'Relocation changed the native lightmap binding');
-      await fs.copyFile(worldTag,nativePath);
-    }
-    assert.equal(digest(await fs.readFile(scenarioPath)),originalScenario);
+      await fs.copyFile(worldTag,path.join(tags,tag));
   }
   await runDevelopmentCommand(win('recover'),['-O','-t',tags,'-d',source,scenario+'.scenario'],context);
   await run('invader-build',['-g','mcc-cea','-S','data','-d',linux(source),'-t',linux(tags),'-m',linux(directory),'--resource-usage','none',scenario]);
@@ -325,7 +400,7 @@ await withDevelopmentWorkspace('megaworld-raised-native-preview', async context 
       const move = movedByField.get(block+'['+index+'].position');
       if (move) move.xyz.forEach((value,axis) => expected.writeFloatLE(value,8+axis*4));
       assert.deepEqual(entry.subarray(0,32),expected,block+' placement '+index);
-      entry.writeUInt16LE(move ? move.elevatedOwner : boarding ? prior.readUInt16LE(32) : prior.readUInt16LE(32) & ~elevated,32);
+      entry.writeUInt16LE(move ? move.elevatedOwner : retainsRoutes ? prior.readUInt16LE(32) : prior.readUInt16LE(32) & ~elevated,32);
     }
   }
   for (const [block, offset, stride, positionOffset] of positionsByBlock) {
@@ -341,7 +416,7 @@ await withDevelopmentWorkspace('megaworld-raised-native-preview', async context 
     }
   }
   const switchRows = read => read(0x39c, 8).map(row => [0,2,4,6].map(at => row.readUInt16LE(at)));
-  assert.deepEqual(switchRows(compiledRows), boarding ? switchRows(rows) : switchRows(rows).filter(([,from,to]) => !structures.has(from) && !structures.has(to)),
+  assert.deepEqual(switchRows(compiledRows), retainsRoutes ? switchRows(rows) : switchRows(rows).filter(([,from,to]) => !structures.has(from) && !structures.has(to)),
     'Rebuild changed a retained physical BSP transition');
   // Retained structures must round-trip byte for byte. H1A and Invader
   // serialize compiled structures differently, so also compare their native fields.
@@ -350,7 +425,7 @@ await withDevelopmentWorkspace('megaworld-raised-native-preview', async context 
   const readback = path.join(directory,'readback');
   await fs.mkdir(readback);
   await run('invader-extract',['-t',linux(readback),'-s','*.scenario','-s','*.scenario_structure_bsp',linux(compiled)]);
-  const rebuilt = new Set(boarding ? [...structures.values()].map(row => row.path) : []);
+  const rebuilt = new Set(retainsRoutes ? [...structures.values()].map(row => row.path) : []);
   const structureFields = [
     'world_bounds_x','world_bounds_y','world_bounds_z','vehicle_floor','vehicle_ceiling',
     'collision_materials[*].shader',
@@ -381,8 +456,8 @@ await withDevelopmentWorkspace('megaworld-raised-native-preview', async context 
     }
   }
   const actualNames = await query(readback,'trigger_volumes[*].name');
-  assert.deepEqual(actualNames,boarding ? triggers : triggers.map((name,index) => switches.some(row => row.index === index) ? 'draft_'+name : name));
-  if (boarding) {
+  assert.deepEqual(actualNames,retainsRoutes ? triggers : triggers.map((name,index) => switches.some(row => row.index === index) ? 'draft_'+name : name));
+  if (retainsRoutes) {
     const actualPaths = (await query(readback,'structure_bsps[*].structure_bsp')).map(p => p.replaceAll('\\','/').toLowerCase());
     assert.deepEqual(actualPaths,paths);
     for (const {index,geometry} of switches) {
@@ -399,8 +474,19 @@ await withDevelopmentWorkspace('megaworld-raised-native-preview', async context 
     await runDevelopmentCommand(path.join(context.env.CARGO_TARGET_DIR,'debug/examples/qa_bsp_assembly.exe'),
       ['--verify-rebuilt-connector',compiled,'--review-manifest',second,'6','7'],context);
   }
+  if (carousel) {
+    const movedInput = path.join(directory,'carousel-placement-readback.json');
+    await fs.writeFile(movedInput,JSON.stringify(moves.map(row => row.xyz)),{flag:'wx'});
+    const accepted = await readOwners(compiled,movedInput);
+    assert.equal(accepted.owners.length,moves.length);
+    for (const [index,mask] of accepted.owners.entries())
+      assert.ok(mask & elevated, 'Moved placement is outside raised Carousel: ' + moves[index].field);
+  }
+  for (const {slot,manifest} of carouselSpokes)
+    await runDevelopmentCommand(path.join(context.env.CARGO_TARGET_DIR,'debug/examples/qa_bsp_assembly.exe'),
+      ['--verify-junction-spoke',compiled,'--review-manifest',manifest,String(slot),'3'],context);
   const saved = await fs.readFile(compiled);
-  const name = collisionReview ? 'megaworld_19_boarding_collision_review'
+  const name = carousel ? 'megaworld_19_carousel_skyline' : collisionReview ? 'megaworld_19_boarding_collision_review'
     : boarding ? 'megaworld_19_boarding_skyline' : 'megaworld_19_raised_regions_preview';
   const receipt = JSON.stringify({...mode, cacheSha256:digest(saved), fileName:name+'.map'},null,2) + '\n';
   const mapPath = path.join(destination,name+'.map');
@@ -414,7 +500,7 @@ await withDevelopmentWorkspace('megaworld-raised-native-preview', async context 
   }
   console.log(JSON.stringify({
     sha256:digest(saved),movedPlacements:moves.length,sharedLandings,collisionReview,
-    physicalConnections:boarding ? switches.map(row => row.name) : [],
-    pendingConnections:boarding ? [] : switches.map(row => row.name),
+    physicalConnections:retainsRoutes ? switches.map(row => row.name) : [],
+    pendingConnections:retainsRoutes ? [] : switches.map(row => row.name),
   }));
 },{reservationBytes:6*1024**3});
