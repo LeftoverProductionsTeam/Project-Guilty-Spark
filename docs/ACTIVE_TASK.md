@@ -2,9 +2,9 @@
 
 Task: Finish the 19 original multiplayer maps in MegaWorld.
 Status: implementation incomplete
-Starting revision: 123465b0, canonical master.
+Starting revision: 5355578e, canonical master.
 Latest verified revision: Spark 2c1d9de3 / f5715d42.
-Next action: Native Raised Carousel and Boarding Action tags in Spark Private Playtests moved +512 Z from compact 5e1d99a9. Relocate owned placements and rebuild sky access. Infinity still needs a clear entrance. Promote after native traversal.
+Next action: Private native raised preview df765d9b / fc3d9dc0 moves Carousel and Boarding Action +512 with 444 placements and retains 18 directed ground switches. Four sky approaches remain disconnected. Rebuild and drive the routes before promotion. Boarding Action: survey at +90 passes the 8-unit BSP 8 bounds gate on paper and keeps the incline under Death Island at x1254. Infinity entrance remains open.
 Prior sharing: 201e400a and 86334f07 passed two-library package/import/Forerunner launch on Windows and copied Chupathingy link validation. Two-player join and remote publishing remain open.
 Prior Gauntlet: Relay Foundry is a regression map. Forerunner reported both LAN players crossed the unchanged 7bd16e1c door on Win64 1a20f20d. Spark independently found zero encounters, zero vehicles and only door logic in both retained builds.
 Prior Adaptive Export: Demo b38f3550 → CE609 9bc106b0 played with original banks. Retail PC, Xbox and CE-to-MCC fidelity remain open.

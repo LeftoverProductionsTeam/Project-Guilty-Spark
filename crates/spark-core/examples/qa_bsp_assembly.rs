@@ -12,6 +12,35 @@ fn main() -> Result<()> {
             return Ok(());
         }
     }
+    if let [_, mode, cache, input] = a.as_slice() {
+        if mode == "--review-bsp-point-owners" {
+            let cache = Path::new(cache);
+            let input = Path::new(input);
+            spark_core::reject_links(input)?;
+            if fs::metadata(input)?.len() > 1024 * 1024 {
+                return spark_core::invalid("Native placement review input exceeds one MiB");
+            }
+            let points: Vec<[f32; 3]> = serde_json::from_slice(&fs::read(input)?)?;
+            if points.is_empty() || points.len() > 16_384 {
+                return spark_core::invalid("Review between 1 and 16384 native placement points");
+            }
+            let map = maps::inspect_map(cache, cache.parent())?;
+            let mut owners = Vec::with_capacity(points.len());
+            for batch in points.chunks(1024) {
+                // Native placements can rest exactly on a partition plane.
+                let lifted = batch.iter().map(|point| [point[0], point[1], point[2] + 0.05]).collect::<Vec<_>>();
+                let original = maps::bsp_point_locations(cache, &map, batch, None)?;
+                let raised = maps::bsp_point_locations(cache, &map, &lifted, None)?;
+                for (origin, above) in original.into_iter().zip(raised) {
+                    let mask = origin.bsps.into_iter().chain(above.bsps)
+                        .fold(0u16, |mask, slot| mask | (1u16 << slot));
+                    owners.push(mask);
+                }
+            }
+            println!("{}", serde_json::json!({"cacheSha256":map.sha256,"owners":owners}));
+            return Ok(());
+        }
+    }
     let plan_only = a.get(1).is_some_and(|arg| arg == "--plan-only");
     if plan_only { a.remove(1); }
     let direction = if a.get(1).is_some_and(|arg| arg == "--direction") {
