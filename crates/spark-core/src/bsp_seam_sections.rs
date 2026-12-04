@@ -81,9 +81,10 @@ pub(super) fn weld_reviewed_collision_edge(
     let native = |point: V| point.map(|axis| f64::from(axis as f32));
     let [from, to] = [native(from), native(to)];
     let delta = sub(from, to);
+    let extended = dot(delta, delta) > 0.004_f64.powi(2);
     if from.iter().chain(&to).any(|axis| !axis.is_finite()) || from == to
-        || dot(delta, delta) > 0.004_f64.powi(2)
-        || stock_points.iter().any(|&point| native(point) == from)
+        || dot(delta, delta) > 0.02_f64.powi(2)
+        || stock_points.iter().any(|&point| native(point) == from || extended && native(point) == to)
     {
         return Err(fail());
     }
@@ -91,12 +92,17 @@ pub(super) fn weld_reviewed_collision_edge(
     let mut kept = Vec::with_capacity(mesh.indices.len());
     let mut kept_slots = Vec::with_capacity(slots.len());
     let mut removed = [false; 2];
+    let mut touches_native_sliver = false;
     for (ids, &slot) in mesh.indices.chunks_exact(3).zip(slots.iter()) {
         let old = [ids[0], ids[1], ids[2]].map(|id| vertex(mesh, id));
         if let Some(corner) = old.iter().position(|&point| point == from) {
             let material = &materials[slot];
             if !material.collision_only || material.flags & 1 != 0 { return Err(fail()); }
             if old.contains(&to) {
+                let [a, b, c] = old;
+                let [ab, ac, bc] = [sub(b, a), sub(c, a), sub(c, b)];
+                let area = cross(ab, ac);
+                touches_native_sliver |= dot(area, area) <= dot(ab, ab).max(dot(ac, ac)).max(dot(bc, bc)) * 0.002_f64.powi(2);
                 let orientation = usize::from(old[(corner + 1) % 3] == to);
                 if std::mem::replace(&mut removed[orientation], true) { return Err(fail()); }
                 continue;
@@ -111,7 +117,7 @@ pub(super) fn weld_reviewed_collision_edge(
         kept.extend_from_slice(ids);
         kept_slots.push(slot);
     }
-    if removed != [true, true] || moved.is_empty() { return Err(fail()); }
+    if removed != [true, true] || moved.is_empty() || extended && !touches_native_sliver { return Err(fail()); }
 
     // The two removed triangles must leave a closed, oppositely wound fan.
     // Use position keys because native source material boundaries use aliases.

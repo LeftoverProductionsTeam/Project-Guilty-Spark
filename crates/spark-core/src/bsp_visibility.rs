@@ -305,29 +305,82 @@ fn portal_section(
     direction: Point,
     route_probe: Option<f64>,
 ) -> Result<SourcePortal> {
-    use manifold_rust::linalg::{Vec2,Vec3};
     let length=direction[0].hypot(direction[1]);
     if !length.is_finite()||length<0.5||center.iter().any(|v|!v.is_finite()) {return invalid("Invalid native visibility section");}
-    let normal=[direction[0]/length,direction[1]/length,0.];let side=[-normal[1],normal[0],0.];
-    let local=space.translate(Vec3::new(-center[0],-center[1],-center[2])).rotate(0.,0.,-direction[1].atan2(direction[0]).to_degrees()).rotate(0.,90.,0.);
+    let forward = [direction[0] / length, direction[1] / length, 0.];
+    let axes = [[0., 0., 1.], [-forward[1], forward[0], 0.], [-forward[0], -forward[1], 0.]];
+    portal_section_on_plane(space, center, axes, route_probe.map(|height| [height, 0.]).as_slice())
+}
+
+/// Reclip one reviewed stock portal to the current closed air volume. Its
+/// plane and interior witness come from the original native outline.
+pub(crate) fn reclip_stock_portal(
+    space: &manifold_rust::manifold::Manifold,
+    ring: &[Point],
+    adjacent: &[Vec<Point>],
+    plane_offset: f64,
+) -> Result<SourcePortal> {
+    if !(-0.05..=0.05).contains(&plane_offset) { return invalid("Stock portal offset exceeds the reviewed cut allowance"); }
+    let triangles = exact_outline_triangles(ring)?;
+    let mean: Point = std::array::from_fn(|axis| ring.iter().map(|p| p[axis]).sum::<f64>() / ring.len() as f64);
+    let delta = |a: usize, b: usize| std::array::from_fn(|axis| ring[a][axis] - ring[b][axis]);
+    let [a, b, c] = triangles[0];
+    let u = delta(b, a);
+    let v = delta(c, a);
+    let cross = |a: Point, b: Point| [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+    let norm = |p: Point| {
+        let magnitude = p.iter().map(|v| v*v).sum::<f64>().sqrt();
+        p.map(|v| v/magnitude)
+    };
+    let normal = norm(cross(u, v));
+    let u = norm(u);
+    let v = cross(normal, u);
+    let dot = |a: Point, b: Point| a.into_iter().zip(b).map(|(x,y)| x*y).sum::<f64>();
+    let relative = |point: Point| std::array::from_fn(|axis| point[axis] - mean[axis]);
+    let mut witnesses = vec![[0., 0.]];
+    for ring in adjacent {
+        if ring.iter().any(|&point| dot(relative(point), normal).abs() > 0.001) {
+            return invalid("Reviewed native cuts do not share a single plane");
+        }
+        let center = relative(std::array::from_fn(|axis| ring.iter().map(|p| p[axis]).sum::<f64>() / ring.len() as f64));
+        witnesses.push([dot(center, u), dot(center, v)]);
+    }
+    let slice = std::array::from_fn(|axis| mean[axis] + normal[axis] * plane_offset);
+    portal_section_on_plane(space, slice, [u, v, normal], &witnesses)
+}
+
+fn portal_section_on_plane(
+    space: &manifold_rust::manifold::Manifold,
+    center: Point,
+    [u, v, normal]: [Point; 3],
+    witnesses: &[[f64; 2]],
+) -> Result<SourcePortal> {
+    use manifold_rust::linalg::{Mat3x4, Vec2, Vec3};
+    let transform = Mat3x4::from_cols(
+        Vec3::new(u[0], v[0], normal[0]),
+        Vec3::new(u[1], v[1], normal[1]),
+        Vec3::new(u[2], v[2], normal[2]),
+        Vec3::new(0., 0., 0.),
+    );
+    let local = space.translate(Vec3::new(-center[0],-center[1],-center[2])).transform(&transform);
     let polygons=local.slice(0.).to_polygons();
     if polygons.len()>256||polygons.iter().map(Vec::len).sum::<usize>()>4096 {return invalid("Native visibility section exceeds its bounded source complexity");}
     let area=|p:&Vec<Vec2>|p.iter().zip(p.iter().cycle().skip(1)).map(|(a,b)|a.x*b.y-b.x*a.y).sum::<f64>()*0.5;
     let contains=|p:&Vec<Vec2>,point:Vec2|{let mut inside=false;for(a,b)in p.iter().zip(p.iter().cycle().skip(1)){if (a.y>point.y)!=(b.y>point.y)&&point.x<(b.x-a.x)*(point.y-a.y)/(b.y-a.y)+a.x{inside=!inside;}}inside};
-    let selected = if let Some(probe_height) = route_probe {
-    let probe=Vec2::new(probe_height,0.);
-    let outer=polygons.iter().filter(|p|area(p)>0.&&contains(p,probe)).min_by(|a,b|area(a).total_cmp(&area(b))).ok_or_else(||crate::SparkError::Invalid("Visibility cut has no closed air section at the route; move the handle away from walls or junctions".into()))?;
+    let selected = if !witnesses.is_empty() {
+    let probes = witnesses.iter().map(|&[x,y]| Vec2::new(x,y)).collect::<Vec<_>>();
+    let outer=polygons.iter().filter(|p|area(p)>0.&&probes.iter().all(|&probe|contains(p,probe))).min_by(|a,b|area(a).total_cmp(&area(b))).ok_or_else(||crate::SparkError::Invalid("Visibility cut has no common closed air section at the reviewed witnesses".into()))?;
     let mut selected=vec![outer.clone()];
-    for hole in polygons.iter().filter(|p|area(p)<0.&&p.first().is_some_and(|point|contains(outer,*point))){if contains(hole,probe){return invalid("Visibility cut lies inside a structural obstruction");}selected.push(hole.clone());}
+    for hole in polygons.iter().filter(|p|area(p)<0.&&p.first().is_some_and(|point|contains(outer,*point))){if probes.iter().any(|&probe|contains(hole,probe)){return invalid("Visibility cut lies inside a structural obstruction");}selected.push(hole.clone());}
     selected
     } else {
         if polygons.is_empty() { return invalid("Outdoor sky split crosses no closed air section"); }
         polygons
     };
-    let world_scale=selected.iter().flatten().flat_map(|p|[center[0]+side[0]*p.y,center[1]+side[1]*p.y,center[2]+p.x]).map(f64::abs).fold(1.,f64::max);
+    let world_point = |p: &Vec2| std::array::from_fn::<_,3,_>(|axis| center[axis]+u[axis]*p.x+v[axis]*p.y);
+    let world_scale=selected.iter().flatten().flat_map(world_point).map(f64::abs).fold(1.,f64::max);
     let selected=native_contours(selected,world_scale)?;
-    let flat:Vec<_>=selected.iter().flatten().copied().collect();
-    let points:Vec<Point>=flat.iter().map(|p|[center[0]+side[0]*p.y,center[1]+side[1]*p.y,center[2]+p.x]).collect();
+    let points:Vec<Point>=selected.iter().flatten().map(world_point).collect();
     if points.iter().flatten().any(|v|!v.is_finite()||v.abs()>2048.){return invalid("Native portal leaves the supported world bounds");}
     let triangles=manifold_rust::polygon::triangulate(&selected,1e-8,false).into_iter().map(|t|[t.x as usize,t.y as usize,t.z as usize]).collect::<Vec<_>>();
     if triangles.is_empty()||triangles.iter().flatten().any(|&i|i>=points.len()){return invalid("Closed native visibility section could not be triangulated");}
@@ -447,6 +500,22 @@ mod tests {
         assert!(quad.iter().any(|p| p[2] < 0.) && quad.iter().any(|p| p[2] > 2.));
         ring[2][2] = 1.;
         assert!(retained_tunnel_quad(&ring).is_err());
+    }
+
+    #[test]
+    fn adjacent_stock_portals_reclip_on_their_common_horizontal_plane() {
+        let room = Manifold::cube(Vec3::new(12., 8., 6.), false);
+        let portal = vec![[1.,1.,3.], [4.,1.,3.], [4.,4.,3.], [1.,4.,3.]];
+        let adjacent = vec![[4.,1.,3.], [7.,1.,3.], [7.,4.,3.], [4.,4.,3.]];
+        let cut = reclip_stock_portal(&room, &portal, &[adjacent.clone()], 0.025).unwrap();
+        assert!(cut.points.iter().all(|p| (p[2] - 3.025).abs() < 1e-8));
+        assert!(cut.points.iter().any(|p| (p[0] - 12.).abs() < 1e-8));
+        assert!(cut.points.iter().any(|p| (p[1] - 8.).abs() < 1e-8));
+
+        let disconnected = room.union(&Manifold::cube(Vec3::new(8., 8., 6.), false)
+            .translate(Vec3::new(20., 0., 0.)));
+        let other = adjacent.iter().map(|p| [p[0] + 20., p[1], p[2]]).collect::<Vec<_>>();
+        assert!(reclip_stock_portal(&disconnected, &portal, &[other], 0.).is_err());
     }
 
     #[test] fn shared_road_ridge_portal_reaches_the_complete_closed_boundary(){

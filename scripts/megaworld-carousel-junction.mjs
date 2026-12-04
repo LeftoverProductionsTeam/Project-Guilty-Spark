@@ -28,10 +28,38 @@ const sealIceFields = options[0] === '--icefields-seal';
 if (sealIceFields) options.shift();
 const restoreIceCollision = options[0] === '--restore-ice-stock-face';
 if (restoreIceCollision) options.shift();
+const widenIceMouth = options[0] === '--widen-ice-mouth';
+if (widenIceMouth) options.shift();
+const supportIceMouth = options[0] === '--support-ice-mouth';
+if (supportIceMouth) options.shift();
+const weldIceMouth = options[0] === '--weld-ice-mouth';
+if (weldIceMouth) options.shift();
+if (weldIceMouth && !(restoreIceCollision && !supportIceMouth && !widenIceMouth))
+  throw Error('The reviewed weld requires the original Ice Fields mouth and stock collision face');
+if (supportIceMouth && !restoreIceCollision) throw Error('Ice Fields floor support needs the stock collision face');
+if (widenIceMouth && !restoreIceCollision) throw Error('Widening keeps the restored stock collision face');
 const clearRoomSill = options[0] === '--room-sill-relief';
 if (clearRoomSill) options.shift();
 const repairRoomGlass = options[0] === '--repair-room-glass';
 if (repairRoomGlass) options.shift();
+const reclipRoomPortal = options[0] === '--reclip-room-portal';
+if (reclipRoomPortal) options.shift();
+const offsetRoomPortal = options[0] === '--offset-room-portal';
+if (offsetRoomPortal) options.shift();
+const mergeStockPortals = options[0] === '--merge-matching-portals';
+if (mergeStockPortals) options.shift();
+const keepEnvironmentPortals = options[0] === '--keep-environment-portals';
+if (keepEnvironmentPortals) options.shift();
+if (keepEnvironmentPortals && !mergeStockPortals) throw Error('Use the reviewed stock environment merge');
+if (offsetRoomPortal && !reclipRoomPortal) throw Error('Offset requires the reviewed Carousel portal pair');
+const reclipGephPortals = options[0] === '--reclip-gephyrophobia';
+if (reclipGephPortals) options.shift();
+if (mergeStockPortals && !(extractionWorld && localFrame && retainPortals && !exactShell
+    && !reclipRoomPortal && !reclipGephPortals && !widenIceMouth && !supportIceMouth))
+  throw Error('Portal merges require reviewed stock environments and the original entrance geometry');
+if (reclipGephPortals && !(extractionWorld && localFrame && retainPortals))
+  throw Error('Gephyrophobia needs the reviewed Extraction ground in its local frame');
+if (reclipRoomPortal && !repairRoomGlass) throw Error('Reclip the reviewed portal after repairing the room shell');
 if (restoreIceCollision && sealIceFields) throw Error('Choose stock restoration or a seal for Ice Fields');
 if ((restoreIceCollision || sealIceFields) && !(extractionWorld && localFrame && retainPortals))
   throw Error('The Ice Fields seal requires the reviewed Extraction world, local frame and stock portals');
@@ -66,6 +94,8 @@ if ([...slots].some((slot) => !(nativeReview && !extractionWorld ? [2, 8] : [2, 
       ? 'Choose a slot with a rebuilt ground entrance'
       : 'Select existing Carousel connector slots 2, 8 or 10',
   );
+if (mergeStockPortals && (slots.has(10) && !weldIceMouth || combine && !repairRoomGlass))
+  throw Error('Use the reviewed Ice Fields weld or Carousel glass repair with matching-portal merges');
 const world = path.join(privateDir, extractionWorld ? 'megaworld_19_extraction_skyline.map' : 'megaworld_19_boarding_skyline.map');
 const read = async (file) => JSON.parse(await fs.readFile(file, 'utf8'));
 const sha = (data) => createHash('sha256').update(data).digest('hex');
@@ -85,10 +115,12 @@ const prefixFor = (slot) => {
   const prefix = combine
     ? path.join(privateDir, junctionName + ' paired-room ')
     : spokePrefix(slot);
+  if (mergeStockPortals) return prefix + (keepEnvironmentPortals ? 'environment-portals ' : 'merged-matching-portals ');
+  if (reclipGephPortals && slot === 8 && !combine) return prefix + 'reclipped-portals ';
   if (retainMouths) return prefix + 'retained-mouths ';
-  if (repairRoomGlass) return prefix + 'glass-seam conditioned-portals ';
+  if (repairRoomGlass) return prefix + (reclipRoomPortal ? (offsetRoomPortal ? 'glass-seam offset-portal ' : 'glass-seam paired-portal ') : 'glass-seam conditioned-portals ');
   if (clearRoomSill) return prefix + (exactShell ? 'exact-shell sill-relief ' : 'sill-relief ');
-  if (restoreIceCollision && slot === 10 && !combine) return prefix + 'stock-collision-face ';
+  if (restoreIceCollision && slot === 10 && !combine) return prefix + (weldIceMouth ? 'stock-mouth welded-floor ' : supportIceMouth ? 'stock-mouth floor-support ' : widenIceMouth ? 'wider-stock-mouth ' : 'stock-collision-face ');
   if (sealIceFields && slot === 10 && !combine) return prefix + (exactShell ? 'exact-shell raised-seal ' : 'raised-seal ');
   return reuseGround
     ? prefix + 'unmodified-ground '
@@ -431,6 +463,16 @@ async function authorConnectors() {
                     preserveStockShellPrecision: exactShell,
                     // Each Tool edge borders a retained two-sided player clip. Seal only this loop.
                     seals: sealIceFields && spoke.slot === 10 ? [{ vertices: iceFieldsSeal, lift: 0.06 }] : undefined,
+                    keepEnvironmentPortals: keepEnvironmentPortals || undefined,
+                    mergeStockPortals: mergeStockPortals && !keepEnvironmentPortals ? (spoke.slot === 8 ? [7,18,19,20,27,28,30,47,49]
+                      : spoke.slot === 10 ? [13] : undefined) : undefined,
+                    reclipStockPortals: reclipGephPortals && spoke.slot === 8 ? [[7],[19],[20],[27],[49]] : undefined,
+                    weldEdges: weldIceMouth && spoke.slot === 10 ? [[
+                      [1338.01879883, 525.28100586, -15.70310116],
+                      [1338.03015137, 525.29241943, -15.70437336],
+                    ]] : undefined,
+                    levelFloorFill: supportIceMouth && spoke.slot === 10 ? 0.035 : undefined,
+                    mouthSideAllowance: widenIceMouth && spoke.slot === 10 ? 0.12 : undefined,
                     stockSeamFaces: restoreIceCollision && spoke.slot === 10 ? [iceFieldsSeal] : undefined,
                   },
                   spoke.openJunction
@@ -439,6 +481,10 @@ async function authorConnectors() {
                         retainStockPortals: retainPortals,
                         preserveStockShellPrecision: extractionWorld && exactShell,
                         rearFloorRelief: clearRoomSill ? 0.025 : undefined,
+                        keepEnvironmentPortals: keepEnvironmentPortals || undefined,
+                        mergeStockPortals: mergeStockPortals && !keepEnvironmentPortals ? [0,9,15,37] : undefined,
+                        reclipStockPortals: reclipRoomPortal ? [[0,37]] : undefined,
+                        reclipPlaneOffset: offsetRoomPortal ? 0.025 : undefined,
                         skyEdgeSplits: repairRoomGlass ? [[
                           [785.95941162, -27.54296684, 27.79568291],
                           [785.95971680, -23.59332848, 27.79568291],
@@ -557,6 +603,9 @@ async function compileStructure(context, tagDirectory, stem, logName) {
         const yellow = ([r, g, b]) => r > 0.85 && g > 0.85 && b < 0.15;
         const edges = diagnostics.segments.filter(({ color: [r, g, b] }) => r > 0.85 && g < 0.15 && b < 0.15);
         const portal = diagnostics.faces.filter(({ color }) => yellow(color));
+        const orange = diagnostics.faces.filter(({ color: [r, g, b] }) => r > .85 && g >= .15 && g < .85 && b < .15);
+        if (orange.length)
+          errors.push('Local overlapping faces: ' + JSON.stringify(orange.slice(0, 12).map(({ a,b,c }) => [a,b,c])));
         if (edges.length)
           errors.push('Local open edges: ' + JSON.stringify(edges.slice(0, 16).map(({ start, end }) => [start, end])));
         if (portal.length)

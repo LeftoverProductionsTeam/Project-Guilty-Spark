@@ -146,6 +146,9 @@ pub struct ReviewedEntranceRepair {
     /// Fill a reviewed dip in the shared landing without moving stock terrain outside the mouth.
     #[serde(default)]
     pub level_floor_fill: f64,
+    /// Keep a reviewed native mouth wall clear of a near-coincident collision edge.
+    #[serde(default, skip_serializing_if = "is_zero_clearance")]
+    pub mouth_side_allowance: f64,
     #[serde(default)]
     pub vehicle_ramp: Option<ReviewedEntranceRamp>,
     #[serde(default)]
@@ -165,6 +168,18 @@ pub struct ReviewedEntranceRepair {
     /// Re-emit the stock cluster boundaries when compiling a retained entrance.
     #[serde(default, skip_serializing_if = "is_false")]
     pub retain_stock_portals: bool,
+    /// Review an existing cut against the rebuilt room on its original native plane.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reclip_stock_portals: Vec<Vec<usize>>,
+    /// Offset a reviewed visibility plane off a coincident solid without moving the solid.
+    #[serde(default, skip_serializing_if = "is_zero_clearance")]
+    pub reclip_plane_offset: f64,
+    /// Merge partitions only across an unflagged cut whose stock environment matches.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub merge_stock_portals: Vec<usize>,
+    /// Keep visibility cuts at native environment boundaries only.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub keep_environment_portals: bool,
     /// Avoid a whole-shell tolerance pass when original visibility cuts are being replayed.
     #[serde(default, skip_serializing_if = "is_false")]
     pub preserve_stock_shell_precision: bool,
@@ -199,6 +214,7 @@ impl NativeSeal {
 }
 
 fn is_false(value: &bool) -> bool { !*value }
+fn is_zero_clearance(value: &f64) -> bool { *value == 0. }
 fn is_zero_index(value: &usize) -> bool { *value == 0 }
 impl BspAssembly {
     pub fn matches_inherited_connector(&self, prior: &Self) -> bool {
@@ -2968,12 +2984,17 @@ fn generate_preserved_connector_for_slots(
     for (&open, repair) in open_entrances.iter().zip(repairs) {
         if !(0. ..=0.05).contains(&repair.rear_floor_relief) || !(0. ..=0.3).contains(&repair.level_floor_fill)
             || repair.weld_edges.len() > 8 || repair.sky_edge_splits.len() > 8
-            || repair.stock_seam_faces.len() > 8 {
+            || repair.stock_seam_faces.len() > 8 || repair.reclip_stock_portals.iter().map(Vec::len).sum::<usize>() > 16
+            || !(0. ..=0.16).contains(&repair.mouth_side_allowance)
+            || repair.merge_stock_portals.len() > 16
+            || !(-0.05..=0.05).contains(&repair.reclip_plane_offset)
+            || repair.reclip_plane_offset != 0. && repair.reclip_stock_portals.is_empty() {
             return invalid("Entrance repair exceeds the reviewed floor relief, fill or weld budget");
         }
         if !open && (!repair.seals.is_empty() || !repair.stock_seam_faces.is_empty() || repair.rear_floor_relief != 0. || repair.level_floor_fill != 0.
             || repair.vehicle_ramp.is_some() || !repair.weld_edges.is_empty()
-            || !repair.sky_edge_splits.is_empty()) {
+            || !repair.sky_edge_splits.is_empty() || repair.mouth_side_allowance != 0.
+            || !repair.reclip_stock_portals.is_empty() || !repair.merge_stock_portals.is_empty() || repair.keep_environment_portals) {
             return invalid("A reviewed entrance repair requires a rebuilt entrance");
         }
         if repair.vehicle_ramp.is_some() && (repair.rear_floor_relief != 0. || repair.level_floor_fill != 0.) {
@@ -3566,12 +3587,13 @@ fn rebuild_entrance_source(
     }
     center[2] = floor;
     // The sealed end sits past the walkable overlap and ends before grading.
-    let closure = EntranceClosure::for_apron([center, apron_end], plan);
+    let mut closure = EntranceClosure::for_apron([center, apron_end], plan);
+    closure.width += cut.repair.mouth_side_allowance;
     let points = [add(center, mul(forward, -2.55)), closure.center];
     // Recess the lining just outside the connector envelope. Exact shared
     // wall or ceiling planes can overlap after independent BSP triangulation.
-    let width = f64::from(plan.tunnel_width) + 0.08;
-    let height = f64::from(plan.tunnel_height) + 0.08;
+    let width = closure.width;
+    let height = closure.height;
     let side = mul([-forward[1], forward[0], 0.], width / 2.);
     let (shell, faces, climbable_sheets) = maps::entrance_collision_source(path, base, index)?;
     let mut materials = Vec::new();
@@ -3839,19 +3861,97 @@ fn rebuild_entrance_source(
         let route = [lower, upper, center];
         ramp_clearance.push(repaired.verify_wide_passage(&review, &route, "Vehicle ramp")?);
     }
+    let mut reclipped = Vec::new();
+    if !cut.repair.retain_stock_portals && (!cut.repair.reclip_stock_portals.is_empty() || !cut.repair.merge_stock_portals.is_empty() || cut.repair.keep_environment_portals) {
+        return invalid("Reclipping a portal requires retaining that BSP’s stock partitions");
+    }
     let exact_portals = if cut.repair.retain_stock_portals {
-        maps::compiled_portals(path, base, index)?.into_iter().enumerate().map(|(ordinal, portal)| {
-            // Keep same-cluster outlines too. The native compiler owns the
-            // resulting adjacency and the rebuilt BSP is checked separately.
+        let stock_portals = maps::compiled_portals(path, base, index)?;
+        let outline = |ordinal: usize| {
+            let portal = stock_portals.get(ordinal)
+                .ok_or_else(|| SparkError::Invalid(format!("Missing stock portal {ordinal} in BSP {index}")))?;
             if portal.flags != 0 || portal.front_cluster < 0 || portal.back_cluster < 0 {
                 return invalid(format!("Stock portal {ordinal} in BSP {index} requires a native visibility review"));
             }
-            condition_stock_portal(portal.ring.into_iter().map(|point| add(point, cut.translation)).collect())
+            condition_stock_portal(portal.ring.iter().map(|&point| add(point, cut.translation)).collect())
                 .map_err(|error| SparkError::Invalid(format!("Stock portal {ordinal} in BSP {index}: {error}")))
-        }).collect::<Result<Vec<_>>>()?
+        };
+        let mut selected = BTreeSet::new();
+        if !cut.repair.merge_stock_portals.is_empty() || cut.repair.keep_environment_portals {
+            let ambience = crate::bsp_audio::inspect_ambience_for_bsp(path, &base.sha256, Some(index))?;
+            let clusters = &ambience.bsps.first().ok_or_else(|| SparkError::Invalid("Stock BSP has no native environment".into()))?.clusters;
+            let environment = |i: i16| usize::try_from(i).ok().and_then(|i| clusters.get(i)).map(|c| {
+                (c.background, c.environment, c.sky, c.fog, c.weather, c.transition_bsp)
+            });
+            if cut.repair.keep_environment_portals {
+                if !cut.repair.merge_stock_portals.is_empty() || !cut.repair.reclip_stock_portals.is_empty() {
+                    return invalid("Choose regional or selected visibility repair");
+                }
+                selected.extend(stock_portals.iter().enumerate().filter_map(|(ordinal, portal)| {
+                    let front = environment(portal.front_cluster);
+                    (portal.flags == 0 && front.is_some() && front == environment(portal.back_cluster)).then_some(ordinal)
+                }));
+            }
+            for &ordinal in &cut.repair.merge_stock_portals {
+                let portal = stock_portals.get(ordinal)
+                    .ok_or_else(|| SparkError::Invalid(format!("Missing stock portal {ordinal} in BSP {index}")))?;
+                let front = environment(portal.front_cluster);
+                if portal.flags != 0 || front.is_none() || front != environment(portal.back_cluster) {
+                    return invalid(format!("Stock portal {ordinal} separates different native environments"));
+                }
+                if !selected.insert(ordinal) {
+                    return invalid("Review each existing stock portal at most once");
+                }
+            }
+        }
+        for group in &cut.repair.reclip_stock_portals {
+            let Some((&first, remainder)) = group.split_first() else { return invalid("Choose an existing stock portal"); };
+            if group.iter().any(|&ordinal| !selected.insert(ordinal)) {
+                return invalid("Review each existing stock portal at most once");
+            }
+            let original = outline(first)?;
+            let portal = &stock_portals[first];
+            let same_pair = |other: &maps::CompiledPortal| [portal.front_cluster, portal.back_cluster] == [other.front_cluster, other.back_cluster]
+                || [portal.front_cluster, portal.back_cluster] == [other.back_cluster, other.front_cluster];
+            let mut adjacent = Vec::new();
+            for &ordinal in remainder {
+                let other = outline(ordinal)?;
+                if !same_pair(&stock_portals[ordinal]) {
+                    return invalid("Reclip adjacent native cuts together only when they connect the same clusters");
+                }
+                adjacent.push(other);
+            }
+            let section = crate::bsp_visibility::reclip_stock_portal(&repaired, &original, &adjacent, cut.repair.reclip_plane_offset)
+                .map_err(|error| SparkError::Invalid(format!("Reclip stock portal {first} in BSP {index}: {error}")))?;
+            reclipped.push(section);
+        }
+        (0..stock_portals.len()).filter(|ordinal| !selected.contains(ordinal)).map(outline).collect::<Result<Vec<_>>>()?
     } else { Vec::new() };
-    let portal_count = append_exact_portals(&exact_portals, &mut mesh, &mut materials, &mut slots)
+    let mut portal_count = append_exact_portals(&exact_portals, &mut mesh, &mut materials, &mut slots)
         .map_err(|error| SparkError::Invalid(format!("Stock visibility boundaries in BSP {index}: {error}")))?;
+    if !reclipped.is_empty() {
+        let portal_material = materials.len();
+        materials.push(AssemblyMaterial { name: "+portal".into(), source: cut.source,
+            shader_path: None, shader_class: None, flags: 0, collision_only: false });
+        for section in reclipped {
+            if mesh.indices.len()/3 + section.triangles.len() > MAX_OUTPUT_TRIANGLES {
+                return invalid("Reclipped stock portal exceeds the native source triangle budget");
+            }
+            let [a,b,c] = section.triangles[0].map(|i| section.points[i]);
+            let n = normal(a,b,c).map(|x| x as f32);
+            let first = (mesh.positions.len()/3) as u32;
+            for point in section.points {
+                mesh.positions.extend(point.map(|x| x as f32));
+                mesh.normals.extend(n);
+                mesh.uvs.extend([0.,0.]);
+            }
+            for t in section.triangles {
+                mesh.indices.extend(t.map(|i| first+i as u32));
+                slots.push(portal_material);
+            }
+            portal_count += 1;
+        }
+    }
     mesh.parts[0].index_count = mesh.indices.len();
     let mut warnings = vec!["The edited BSP needs native structure and lighting verification.".into()];
     if omitted > 0 { warnings.push(format!("{omitted} generated lining fragments collapsed at native precision.")); }
