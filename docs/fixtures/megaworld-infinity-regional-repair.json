@@ -29,6 +29,10 @@
       }
     ]
   },
+  "passengerPilotProtection": {
+    "parentSha256": "aee12c8d0ca27e04c8e79255dc7d3cbe3823eaeb477efdb9e287180a1abdabac",
+    "receiptSha256": "ed83fa0af0463943393bfbbc8615ce021c976e00d74abdd8017cb90467d404ac"
+  },
   "scenery": {
     "row": 48,
     "palette": 9,

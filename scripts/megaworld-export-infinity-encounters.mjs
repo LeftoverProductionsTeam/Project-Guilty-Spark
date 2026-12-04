@@ -7,16 +7,21 @@ import path from 'node:path';
 
 const args = process.argv.slice(2);
 const expanding = args[0] === '--expand-pools';
-if (expanding) args.shift();
-const [workspace, runner, parent, fourth, guard, finalFolder] = args;
-const control = expanding ? parent : fourth;
-const destination = finalFolder;
-assert.ok(destination && args.length === 6, expanding
-  ? 'Pass --expand-pools, an owned workspace, the Spark encounter runner, the reviewed combined map, the pinned stock actor map, the installed HCEEK.7z and the handoff folder.'
-  : 'Pass an owned extraction workspace, the Spark encounter runner, three pinned input maps and an existing handoff folder.');
+const protectingPilots = args[0] === '--protect-passenger-pilots';
+if (expanding || protectingPilots) args.shift();
+const [workspace, runner, encounterParent, fourth, guard, finalFolder] = args;
+const parent = protectingPilots ? args[1] : encounterParent;
+const preservePools = expanding || protectingPilots;
+const control = preservePools ? parent : fourth;
+const destination = protectingPilots ? args[2] : finalFolder;
+if (protectingPilots) {
+  assert.equal(args.length, 3, 'Pass --protect-passenger-pilots, an owned extracted workspace, the sealed ground-patrol map and the existing handoff folder.');
+} else {
+  assert.ok(destination && args.length === 6, 'Pass the owned extracted workspace, Spark encounter runner, the three reviewed inputs and the existing handoff folder.');
+}
 const recipeFile = path.resolve('docs/fixtures/megaworld-infinity-regional-repair.json');
 const baselineRecipe = JSON.parse(await fs.readFile(recipeFile, 'utf8'));
-const recipe = expanding ? baselineRecipe.expandedPools : baselineRecipe;
+const recipe = protectingPilots ? baselineRecipe.passengerPilotProtection : expanding ? baselineRecipe.expandedPools : baselineRecipe;
 const native = '/mnt/d/Project Guilty Spark/tools/invader-mcc-placement';
 const tags = path.join(workspace, 'tags'), controlTags = path.join(workspace, 'control');
 const scenario = 'levels/test/timberland/timberland';
@@ -33,27 +38,27 @@ const edit = (root, args) => run('invader-edit', ['-t', linux(root), ...args, sc
 const query = (root, key) => edit(root, ['-G', key]).split(/\r?\n/);
 const canon = value => value.replaceAll('\\', '/').toLowerCase();
 const original = await fs.readFile(parent);
-const poolMap = expanding ? original : await fs.readFile(control);
+const poolMap = preservePools ? original : await fs.readFile(control);
 assert.equal(hash(original), recipe.parentSha256);
 if (expanding) {
   assert.equal(hash(await fs.readFile(fourth)), recipe.actorSourceSha256);
   const kit = createHash('sha256');
   for await (const bytes of createReadStream(guard)) kit.update(bytes);
   assert.equal(kit.digest('hex'),recipe.editingKitSha256);
-} else {
+} else if (!protectingPilots) {
   assert.equal(hash(poolMap), recipe.poolControlSha256);
   assert.equal(hash(await fs.readFile(guard)), recipe.guardSourceSha256);
 }
 const modeBytes = await fs.readFile(file(parent));
-if (expanding) assert.equal(hash(modeBytes), recipe.receiptSha256);
+if (recipe.receiptSha256) assert.equal(hash(modeBytes), recipe.receiptSha256);
 const mode = JSON.parse(modeBytes);
-const poolMode = expanding ? mode : JSON.parse(await fs.readFile(file(control), 'utf8'));
+const poolMode = preservePools ? mode : JSON.parse(await fs.readFile(file(control), 'utf8'));
 assert.equal(mode.cacheSha256, recipe.parentSha256);
-assert.equal(poolMode.cacheSha256, expanding ? recipe.parentSha256 : recipe.poolControlSha256);
+assert.equal(poolMode.cacheSha256, preservePools ? recipe.parentSha256 : recipe.poolControlSha256);
 assert.equal(poolMode.extractionPools.length, 19);
 
 const existingEncounters = query(tags,'encounters[*].name');
-const encounters = expanding ? recipe.alternatives.map(alternative => {
+const encounters = protectingPilots ? [] : expanding ? recipe.alternatives.map(alternative => {
   const reviewed = baselineRecipe.encounters.find(entry => entry.native.name === alternative.replacesInDraw);
   assert.ok(reviewed && existingEncounters.includes(reviewed.native.name));
   const native = {
@@ -127,21 +132,21 @@ const blocks = [[0x210,72],[0x228,120],[0x240,120],[0x258,40],[0x270,92],
 const parentRows = inspect(original), poolRows = inspect(poolMap);
 const parentVehicles = parentRows(0x240,120), poolVehicles = poolRows(0x240,120);
 const scenery = baselineRecipe.scenery;
-assert.equal(parentVehicles.length, expanding ? 240 : 229);
+assert.equal(parentVehicles.length, preservePools ? 240 : 229);
 assert.equal(poolVehicles.length, 240);
 const pine = parentRows(0x210,72)[scenery.row];
 assert.deepEqual(pine, poolRows(0x210,72)[scenery.row]);
-assert.equal(pine.readUInt16LE(0), expanding ? 65535 : scenery.palette);
+assert.equal(pine.readUInt16LE(0), preservePools ? 65535 : scenery.palette);
 assert.equal(pine.readUInt16LE(2), 65535);
 assert.equal(pine.readUInt16LE(32), scenery.mask);
 assert.deepEqual(query(tags, 'scenery[48].position')[0].split(',').map(Number), scenery.position);
 assert.equal(canon(query(tags, 'scenery_palette[9].name')[0]), scenery.path);
 
-const pools = expanding ? structuredClone(poolMode.extractionPools) : poolMode.extractionPools.map(pool => ({...pool, encounters:[], equipment:[],
+const pools = preservePools ? structuredClone(poolMode.extractionPools) : poolMode.extractionPools.map(pool => ({...pool, encounters:[], equipment:[],
   quantities:{weapons:3,equipment:0,vehicles:1,encounters:0}}));
-const carried = expanding ? [] : [...new Set(pools.flatMap(pool => pool.vehicles).filter(row => row >= 227))].sort((a,b) => a-b);
+const carried = preservePools ? [] : [...new Set(pools.flatMap(pool => pool.vehicles).filter(row => row >= 227))].sort((a,b) => a-b);
 const remap = new Map(carried.map((row, index) => [row, parentVehicles.length + index]));
-if (!expanding) {
+if (!preservePools) {
   const vehiclePalette = query(tags, 'vehicle_palette[*].name').map(canon);
   const poolPalette = query(controlTags, 'vehicle_palette[*].name').map(canon);
   for (const pool of pools) {
@@ -202,12 +207,14 @@ if (expanding) {
       console.log('Recovered '+fromKit.length+' exact stock assets from the installed Halo Editing Kit');
     }
   }
-} else {
+} else if (!protectingPilots) {
   assert.deepEqual(existingEncounters,['pt_pelican_pilot','pt_spirit_pilot']);
   const actor = encounters[0].native.actorPath + '.actor_variant';
   run('invader-extract', ['-t', linux(tags), '-r', '-s', actor, linux(guard)]);
 }
-execFileSync(runner, [native + '/invader-edit', tags, parent, selectionFile], {stdio:'inherit', windowsHide:true});
+if (!protectingPilots) {
+  execFileSync(runner, [native + '/invader-edit', tags, parent, selectionFile], {stdio:'inherit', windowsHide:true});
+}
 const authored = query(tags, 'encounters[*].name');
 assert.deepEqual(authored, [...existingEncounters, ...encounters.map(entry => entry.native.name)]);
 const placements = carried.length ? ['-I', 'vehicles', String(carried.length), 'end'] : [];
@@ -245,7 +252,7 @@ for (const entry of encounters) {
     pool.quantities = {weapons:3, equipment:0, vehicles:1, encounters:1};
   }
 }
-edit(tags, placements);
+if (placements.length) edit(tags, placements);
 const output = path.join(workspace, 'timberland.map');
 const scriptSource = path.join(workspace, 'script-source');
 const recover = async (root, output) => {
@@ -260,7 +267,20 @@ const normalizeScript = hsc => hsc.replace(/\r\n/g, '\n')
   .replaceAll('(ai_set_team pt_pelican_pilot/source_squad none)', '(ai_set_team pt_pelican_pilot/source_squad default)').trim();
 assert.equal(recoveredScript.split('(ai_set_team pt_pelican_pilot/source_squad none)').length, 2,
   'Expected one verified Invader disassembly alias for native team value zero');
-await fs.writeFile(sourceFile, normalizeScript(recoveredScript) + '\n');
+let expectedScript = normalizeScript(recoveredScript);
+if (protectingPilots) {
+  for (const aircraft of ['pelican','spirit']) {
+    const pilot = 'pt_' + aircraft + '_pilot/source_squad';
+    const teams = {pelican:'default',spirit:'player'};
+    const assignTeam = '            (ai_set_team ' + pilot + ' ' + teams[aircraft] + ')';
+    // Protect only the scripted pilot instance before the initial boarding.
+    // The aircraft, passengers and patrols retain normal damage behavior.
+    assert.equal(expectedScript.split(assignTeam).length, 2);
+    expectedScript = expectedScript.replace(assignTeam,
+      assignTeam + '\n            (object_cannot_take_damage (ai_actors ' + pilot + '))');
+  }
+}
+await fs.writeFile(sourceFile, expectedScript + '\n');
 const compileLog = run('invader-build', ['-g','mcc-cea','-S','data','-d',linux(scriptSource),
   '-t',linux(tags),'-m',linux(workspace),'--resource-usage','none',scenario]);
 await fs.writeFile(path.join(workspace,'native-compile.log'), compileLog);
@@ -282,7 +302,7 @@ for (const row of carried) {
   source.copy(target);
 }
 const removed = newRows(0x210,72)[scenery.row];
-if (expanding) {
+if (preservePools) {
   assert.equal(removed.readUInt16LE(0),65535);
   assert.equal(removed.readUInt16LE(4) & 1,1);
 } else {
@@ -307,14 +327,24 @@ for (const field of ['command_lists[*].name','command_lists[*].manual_bsp_index'
 const rebuiltScripts = path.join(workspace,'rebuilt-scripts');
 await recover(readback, rebuiltScripts);
 const exportedScript = await fs.readFile(path.join(rebuiltScripts,path.relative(scriptSource,sourceFile)), 'utf8');
-const baselineScript = normalizeScript(recoveredScript);
 const rebuiltScript = normalizeScript(exportedScript);
-if (rebuiltScript !== baselineScript) {
-  const actual = rebuiltScript.split('\n'), expected = baselineScript.split('\n');
+if (rebuiltScript !== expectedScript) {
+  const actual = rebuiltScript.split('\n'), expected = expectedScript.split('\n');
   const line = expected.findIndex((value,index) => value !== actual[index]);
   throw Error('Passenger or supply script disassembly changed at line '+(line + 1)+': '+JSON.stringify({
     expected:expected[line],actual:actual[line]
   }));
+}
+if (protectingPilots) {
+  for (const field of [
+    'encounters[*].name','encounters[*].team_index','encounters[*].manual_bsp_index',
+    'encounters[*].squads[*].actor_type','encounters[*].squads[*].starting_locations[*].position',
+    'encounters[*].squads[*].move_positions[*].position','encounters[*].firing_positions[*].position',
+    'trigger_volumes[*].starting_corner','trigger_volumes[*].ending_corner_offset',
+    'netgame_equipment[*].position',
+  ]) {
+    assert.deepEqual(query(readback, field),query(tags, field), 'Pilot edit changed ' + field);
+  }
 }
 const rows = [];
 for (const entry of encounters) {
@@ -341,7 +371,8 @@ if (expanding) {
     assert.ok(pool.encounters.every(id => region.encounters?.some(row => row.row === id)));
   }
 }
-const outputName = expanding ? 'megaworld_19_ground_patrols.map' : 'megaworld_19_infinity_encounters.map';
+const outputName = protectingPilots ? 'megaworld_19_patrol_passenger_pilots.map' :
+  expanding ? 'megaworld_19_ground_patrols.map' : 'megaworld_19_infinity_encounters.map';
 mode.fileName = outputName;
 mode.cacheSha256 = mapSha256;
 mode.extractionPools = pools;
@@ -350,6 +381,10 @@ const receipt = JSON.stringify(mode,null,2) + '\n';
 const evidence = {mapSha256,receiptSha256:hash(receipt),parentSha256:recipe.parentSha256,controlSha256:recipe.poolControlSha256,
   disabledScenery:scenery,structureTags,encounters:rows,regionCount:pools.length,
   restoredVehicleRows:Object.fromEntries(remap),audit};
+if (protectingPilots) {
+  evidence.encounters = existingEncounters;
+  evidence.protectedPilots = ['pt_pelican_pilot/source_squad','pt_spirit_pilot/source_squad'];
+}
 const receiptPath = path.join(destination,file(outputName));
 await fs.writeFile(receiptPath,receipt,{flag:'wx'});
 try {

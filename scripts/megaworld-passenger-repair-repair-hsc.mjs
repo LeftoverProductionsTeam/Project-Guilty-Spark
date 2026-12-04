@@ -17,6 +17,7 @@ for (const [craft,seat] of [['pelican','p-driver'],['spirit','"c_dropship driver
         (begin
             (if (= (ai_living_count ${pilot}) 0) (ai_place ${pilot}))
             (ai_set_team ${pilot} ${team})
+            (object_cannot_take_damage (ai_actors ${pilot}))
             (if (not (vehicle_test_seat_list ${ship} ${seat} (ai_actors ${pilot})))
                 (vehicle_load_magic ${ship} ${seat} (ai_actors ${pilot})))
             (vehicle_test_seat_list ${ship} ${seat} (ai_actors ${pilot}))

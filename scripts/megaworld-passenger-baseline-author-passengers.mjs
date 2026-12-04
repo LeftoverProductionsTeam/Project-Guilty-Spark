@@ -167,6 +167,7 @@ function author(row){
   (unit_open ${ship})
   (ai_place ${pilot})
   (ai_set_team ${pilot} ${team})
+  (object_cannot_take_damage (ai_actors ${pilot}))
   (vehicle_load_magic ${ship} "${driver}" (ai_actors ${pilot}))
   (sleep_until (vehicle_test_seat_list ${ship} "${driver}" (ai_actors ${pilot})) 1)
   ${hold}
