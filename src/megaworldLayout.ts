@@ -2,7 +2,7 @@ import type {MapInspection,Vec3} from './types';
 import stockCompactAtlas from './stockCompactAtlas.json';
 export const originalMultiplayerMaps=['beavercreek','bloodgulch','boardingaction','carousel','chillout','damnation','dangercanyon','deathisland','gephyrophobia','hangemhigh','icefields','infinity','longest','prisoner','putput','ratrace','sidewinder','timberland','wizard'] as const;
 export interface AtlasRegion {id:string;mapName:string;bspName:string;bspIndex:number;cacheSha256:string;cacheVersion:number;scenarioType:number;coordinates:string;minimum:Vec3;maximum:Vec3;collisionTriangles:number;renderTriangles:number;boundaryEdges:number;nonmanifoldEdges:number;degenerateTriangles:number;shaders:string[];runtimes:string[];translation:Vec3;yawDegrees:number}
-export interface LayoutRegion {regionId:string;cacheSha256:string;cacheVersion:number;bspIndex:number;mapName:string;bspName:string;minimum:Vec3;maximum:Vec3;translation:Vec3;yawDegrees:number;hexSlot?:[number,number];underground?:boolean;surfaceAccess?:{surfaceRegionId:string;roofClearance:number;headingDegrees:number}}
+export interface LayoutRegion {regionId:string;cacheSha256:string;cacheVersion:number;bspIndex:number;mapName:string;bspName:string;minimum:Vec3;maximum:Vec3;translation:Vec3;yawDegrees:number;hexSlot?:[number,number];underground?:boolean;sky?:boolean;surfaceAccess?:{surfaceRegionId:string;roofClearance:number;headingDegrees:number}}
 export const extractionCategories = ['weapons','equipment','vehicles','encounters'] as const;
 export type ExtractionCategory = typeof extractionCategories[number];
 export type ExtractionQuantities = Record<ExtractionCategory,number>;
@@ -51,7 +51,10 @@ export function selectedExtractionPoints(pool:ExtractionPool, candidates:Extract
   if(new Set(authoredIds).size!==authoredIds.length) throw Error('Choose distinct placed loot and vehicles.');
   const placed=(field:typeof authoredExtractionFields[number])=>(pool[field]??[]).map(id=>{
     const point=authored.get(id);
-    if(!point) throw Error('A placement is unavailable. Review the selected points.');
+    if(!point) {
+      const kind = {authoredVehicleIds:'vehicle',authoredWeaponIds:'weapon',authoredEquipmentIds:'equipment'}[field];
+      throw Error('A '+kind+' placement is unavailable. Review the selected points.');
+    }
     return point;
   });
   weapons.push(...placed('authoredWeaponIds'));
@@ -171,6 +174,7 @@ export function applyCompactStockLayout(layout: MegaworldLayout | null | undefin
       ...source, translation: [origin[0] + x, origin[1] + y, origin[2] + z],
       yawDegrees: yaw + spec.yawDegrees, hexSlot: [spec.hexSlot[0], spec.hexSlot[1]],
       underground: spec.surface ? true : undefined,
+      sky: undefined,
       surfaceAccess: spec.surface ? {
         surfaceRegionId: names.get(spec.surface)!,
         roofClearance: spec.roofClearance!,
@@ -194,13 +198,101 @@ export function applyCompactStockLayout(layout: MegaworldLayout | null | undefin
   return {...layout,schemaVersion:1,regions:[...stockRegions,...extra]};
 }
 
+export type AtlasLayer = 'surface' | 'sky' | 'underground';
+export function atlasLayer(region: LayoutRegion): AtlasLayer {
+  return region.sky ? 'sky' : region.underground ? 'underground' : 'surface';
+}
+
+export function setAtlasLayer(layout: MegaworldLayout, regionId: string, layer: AtlasLayer): MegaworldLayout {
+  return {...layout,regions:layout.regions.map(region=>{
+    if(region.regionId===regionId)return {
+      ...region,sky:layer==='sky'||undefined,underground:layer==='underground'||undefined,
+      surfaceAccess:layer==='underground'?region.surfaceAccess:undefined,
+    };
+    return layer!=='surface'&&region.surfaceAccess?.surfaceRegionId===regionId
+      ? {...region,surfaceAccess:undefined} : region;
+  })};
+}
+
+/** Preserve surveyed frames and roof links. Pack new fleets horizontally before
+ * separating their world Z bands. This changes Atlas plans, never a map cache. */
+export function arrangeAtlasLayers(layout: MegaworldLayout, fixed: readonly LayoutRegion[]): MegaworldLayout {
+  const pinned = new Map(fixed.map(region=>[region.regionId,region]));
+  const unplaced = layout.regions.some(region=>!region.hexSlot&&!region.surfaceAccess);
+  const classified = layout.regions.map(region=>{
+    if(pinned.has(region.regionId))return region;
+    const name=region.mapName.toLowerCase();
+    const stock = stockCompactAtlas.find(row=>row.mapName===name&&row.cacheSha256===region.cacheSha256);
+    if(stock&&['boardingaction','carousel'].includes(name)&&!region.sky)
+      return {...region,sky:true,underground:undefined,surfaceAccess:undefined};
+    if(!region.hexSlot&&atlasLayer(region)==='surface'&&stock?.surface)return {...region,underground:true};
+    return region;
+  });
+  const byId = new Map(classified.map(region=>[region.regionId,region]));
+  const layers = ['surface','sky','underground'] as const;
+  for(const [layerIndex,layer] of layers.entries()){
+      const movedToSky = layer==='sky' && classified.some((region,index)=>region.sky&&!layout.regions[index].sky);
+      if(!unplaced&&!movedToSky)continue;
+      // Reviewed access pairs retain their relative footprint. Move the room
+      // with its surface below, using exactly the previous native Z clearance.
+      const group=classified.filter(region=>atlasLayer(region)===layer&&!region.surfaceAccess);
+      if(!group.length)continue;
+      const anchor=group.find(region=>pinned.has(region.regionId))??group[0];
+      const placed=spreadLayout({schemaVersion:1,regions:group},anchor.regionId).regions;
+      const origin=placed.find(region=>region.regionId===anchor.regionId)!;
+      for(const region of placed)byId.set(region.regionId,{
+        ...region,hexSlot:[region.hexSlot![0]+layerIndex*20,region.hexSlot![1]],
+        translation:[region.translation[0]+anchor.translation[0]-origin.translation[0],
+          region.translation[1]+anchor.translation[1]-origin.translation[1],region.translation[2]],
+      });
+  }
+  if(unplaced) {
+    for(const room of classified){
+      const access=room.surfaceAccess;
+      if(!access)continue;
+      const oldSurface=classified.find(region=>region.regionId===access.surfaceRegionId)!;
+      const surface=byId.get(access.surfaceRegionId)!;
+      const [x,y,z]=room.translation;
+      byId.set(room.regionId,{...room,hexSlot:undefined,translation:[
+        x+surface.translation[0]-oldSurface.translation[0],y+surface.translation[1]-oldSurface.translation[1],z,
+      ]});
+    }
+  }
+  const placed=[...byId.values()];
+  for(const region of placed){
+    const locked=pinned.get(region.regionId);
+    if(locked&&(region.translation.some((axis,i)=>Math.abs(axis-locked.translation[i])>1e-5)
+      ||region.yawDegrees!==locked.yawDegrees))
+      throw Error('Layering would move compiled '+region.mapName+'. Keep its current placement.');
+  }
+  const surface=placed.filter(region=>atlasLayer(region)==='surface');
+  if(!surface.length)throw Error('Keep at least one ground-level region.');
+  const top = Math.max(...surface.map(region=>region.maximum[2]+region.translation[2]));
+  const bottom = Math.min(...surface.map(region=>region.minimum[2]+region.translation[2]));
+  const clearance=16;
+  const regions=placed.map((region):LayoutRegion=>{
+    if(pinned.has(region.regionId)||region.surfaceAccess||atlasLayer(region)==='surface')return region;
+    const [x,y,z]=region.translation;
+    const height = region.sky ? Math.max(z,top+clearance-region.minimum[2]) :
+      Math.min(z,bottom-clearance-region.maximum[2]);
+    return {...region,translation:[x,y,height]};
+  });
+  if(regions.some(region=>region.translation.some(value=>!Number.isFinite(value)||Math.abs(value)>1_000_000)))
+    throw Error('These layers exceed the supported layout range.');
+  const oldClashes = new Set(overlappingRegions(layout.regions).map(pair=>pair.join('|')));
+  if(overlappingRegions(regions).some(pair=>!oldClashes.has(pair.join('|'))))
+    throw Error('This layering would overlap two regions. Separate the conflicting plans first.');
+  return {...layout,regions};
+}
+
 function linkedSurface(a: LayoutRegion, b: LayoutRegion): boolean {
-  return Boolean(a.underground && !b.underground && a.surfaceAccess?.surfaceRegionId === b.regionId);
+  return Boolean(a.underground && !b.underground && !b.sky && a.surfaceAccess?.surfaceRegionId === b.regionId);
 }
 
 export function atlasAdjacentRegions(regions: readonly LayoutRegion[], base: LayoutRegion): LayoutRegion[] {
   const slot=base.hexSlot;
   return regions.filter(region=>{
+    if(Boolean(base.sky)!==Boolean(region.sky))return false;
     if(linkedSurface(base,region)||linkedSurface(region,base))return true;
     if(!slot||!region.hexSlot)return false;
     const q=region.hexSlot[0]-slot[0],r=region.hexSlot[1]-slot[1];
@@ -224,7 +316,7 @@ export function applyAtlasSurfaceAccess(layout: MegaworldLayout, interiorId: str
   roofClearance: number, translationZ: number, headingDegrees: number): MegaworldLayout {
   const interior=layout.regions.find(region=>region.regionId===interiorId);
   const surface=layout.regions.find(region=>region.regionId===surfaceId);
-  if(!interior?.underground||!surface||surface.underground||!Number.isFinite(roofClearance)
+  if(!interior?.underground||!surface||surface.underground||surface.sky||!Number.isFinite(roofClearance)
       ||roofClearance<0.1||roofClearance>64||!Number.isFinite(translationZ)||Math.abs(translationZ)>1_000_000
       ||!Number.isFinite(headingDegrees)||Math.abs(headingDegrees)>180){
     throw Error('Choose a surface region, supported roof clearance and passage heading.');
@@ -244,7 +336,7 @@ export function atlasCoveringRegions(regions:LayoutRegion[],interior:LayoutRegio
   const footprint=regionFootprint(interior);
   const roof=interior.maximum[2]+interior.translation[2];
   return regions.filter(surface=>{
-    if(surface.underground||surface.regionId===interior.regionId||surface.maximum[2]+surface.translation[2]<=roof)return false;
+    if(surface.underground||surface.sky||surface.regionId===interior.regionId||surface.maximum[2]+surface.translation[2]<=roof)return false;
     const angle=-surface.yawDegrees*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
     return footprint.every(([worldX,worldY])=>{
       const x=worldX-surface.translation[0],y=worldY-surface.translation[1];

@@ -6,10 +6,12 @@ import {assemblyRoutes} from '../bspAssembly';
 import type {OpenProject,Project} from '../types';
 import {NumberField} from './ui';
 import AtlasExtraction from './AtlasExtraction';
-import {addLayoutRegions,applyCompactStockLayout,applyAtlasSurfaceAccess,atlasAdjacentRegions,atlasCoveringRegions,originalRegions,originalMultiplayerMaps,regionFootprint,overlappingRegions,spreadLayout} from '../megaworldLayout';
+import {addLayoutRegions,arrangeAtlasLayers,atlasLayer,setAtlasLayer,applyCompactStockLayout,applyAtlasSurfaceAccess,atlasAdjacentRegions,atlasCoveringRegions,originalRegions,originalMultiplayerMaps,regionFootprint,overlappingRegions,spreadLayout} from '../megaworldLayout';
 import type {AtlasRegion as Region,LayoutRegion,MegaworldLayout} from '../megaworldLayout';
 type Atlas={regions:Region[];caches:{path:string;error:string|null}[];elapsedMs:number;limitations:string[]};
-type PrepareConnection=(base:LayoutRegion,donor:LayoutRegion,terrain:boolean)=>Promise<void>;
+import type {AtlasLayer} from '../megaworldLayout';
+export type AtlasPassage = 'landBridge' | 'cave';
+type PrepareConnection=(base:LayoutRegion,donor:LayoutRegion,terrain:boolean,passage?:AtlasPassage)=>Promise<void>;
 type BurialReview={
   footprintArea:number;
   uncoveredArea:number;
@@ -65,11 +67,13 @@ function LayoutEditor({project,layout,atlas,onLayout,sourceRegion,compiledRegion
   const [headingEdit,setHeadingEdit]=useState<{roomId:string;degrees:number}|null>(null);
   const [checkingCover,setCheckingCover]=useState(false);
   const [coverResult,setCoverResult]=useState<{key:string;result:BurialReview}|{key:string;error:string}|null>(null);
-  const [view,setView]=useState<'all'|'surface'|'underground'|'elevation'>('all');
+  const [view,setView]=useState<'all'|AtlasLayer|'elevation'>('all');
   const base=compiledRegions.find(region=>region.regionId===connectionOrigin)??compiledRegions[0]??sourceRegion;
   const regions=layout?.regions??[],selected=regions.find(r=>r.regionId===selection)??regions[0];
   if(!regions.length)return <p className="atlas-note">Start with Map sources. Add a region or load the compact stock layout.</p>;
-  const visible=regions.filter(region=>view==='surface'?!region.underground:view==='underground'?region.underground:true);
+  const visible=regions.filter(region=>view==='all'||view==='elevation'||atlasLayer(region)===view);
+  const fixed=compiledRegions.length ? compiledRegions : sourceRegion?[sourceRegion]:[];
+  const locked=compiledRegions.some(region=>region.regionId===selected?.regionId);
   const footprints=visible.map(region=>{
     const corners=regionFootprint(region);
     if(view!=='elevation')return corners;
@@ -87,7 +91,7 @@ function LayoutEditor({project,layout,atlas,onLayout,sourceRegion,compiledRegion
   const low=points.length?[Math.min(...points.map(p=>p[0])),Math.min(...points.map(p=>p[1]))]:[0,0];
   const high=points.length?[Math.max(...points.map(p=>p[0])),Math.max(...points.map(p=>p[1]))]:[0,0];
   const cover=selected?.underground?atlasCoveringRegions(regions,selected):[];
-  const surfaces=regions.filter(region=>!region.underground);
+  const surfaces=regions.filter(region=>atlasLayer(region)==='surface');
   const linked=surfaces.find(region=>region.regionId===selected?.surfaceAccess?.surfaceRegionId);
   const chosen=coverSelection?.roomId===selected?.regionId
     ? surfaces.find(region=>region.regionId===coverSelection?.surfaceId) : undefined;
@@ -111,7 +115,7 @@ function LayoutEditor({project,layout,atlas,onLayout,sourceRegion,compiledRegion
     }catch(e){setCoverResult({key:coverKey,error:String(e)});}finally{setCheckingCover(false);}
   }
   function applyCover() {
-    if(!layout||!selected||!surface||reviewedCover?.coverZ==null||readOnly)return;
+    if(!layout||!selected||!surface||reviewedCover?.coverZ==null||readOnly||locked)return;
     try {
       onLayout(applyAtlasSurfaceAccess(layout,selected.regionId,surface.regionId,coverClearance,
         reviewedCover.suggestedTranslationZ??selected.translation[2],heading),'Set covered Atlas surface passage');
@@ -119,37 +123,43 @@ function LayoutEditor({project,layout,atlas,onLayout,sourceRegion,compiledRegion
     } catch(e) { setError(String(e)); }
   }
   function removeRegion() {
-    if(!selected||readOnly)return;
+    if(!selected||readOnly||locked)return;
     const extraction={...layout?.extraction};
     delete extraction[selected.regionId];
     onLayout({...layout,schemaVersion:1,extraction,regions:regions.filter(region=>region!==selected).map(region=>
       region.surfaceAccess?.surfaceRegionId===selected.regionId?{...region,surfaceAccess:undefined}:region)},
     'Remove Atlas region');
   }
-  function setUnderground(underground:boolean) {
-    if(!selected||readOnly)return;
-    onLayout({...layout,schemaVersion:1,regions:regions.map(region=>{
-      if(region===selected)return {...region,underground,surfaceAccess:undefined};
-      return underground&&region.surfaceAccess?.surfaceRegionId===selected.regionId
-        ? {...region,surfaceAccess:undefined} : region;
-    })},'Set Atlas elevation role');
+  function changeLayer(layer:AtlasLayer) {
+    if(!selected||!layout||readOnly||locked)return;
+    onLayout(setAtlasLayer(layout,selected.regionId,layer),'Set Atlas elevation layer');
+  }
+  function layerLayout(){
+    if(!layout||readOnly)return;
+    try{
+      onLayout(arrangeAtlasLayers(layout,fixed),'Arrange Atlas into ground, sky and underground');
+      setView('elevation');
+      setError('');
+    } catch(e) { setError(String(e)); }
   }
   const overlaps=overlappingRegions(regions),missing=atlas?regions.filter(r=>!atlas.regions.some(a=>a.id===r.regionId)):[];
-  function transform(axis:number,value:number){if(!selected||readOnly)return;onLayout({...layout,schemaVersion:1,regions:regions.map(r=>r.regionId!==selected.regionId?r:axis===3?{...r,yawDegrees:value}:{...r,translation:r.translation.map((n,i)=>i===axis?value:n) as [number,number,number]})},'Move Atlas region');}
+  function transform(axis:number,value:number){if(!selected||readOnly||locked)return;onLayout({...layout,schemaVersion:1,regions:regions.map(r=>r.regionId!==selected.regionId?r:axis===3?{...r,yawDegrees:value}:{...r,translation:r.translation.map((n,i)=>i===axis?value:n) as [number,number,number]})},'Move Atlas region');}
   const adjacent=base?atlasAdjacentRegions(regions,base)
     .filter(region=>!compiledRegions.some(built=>built.regionId===region.regionId)):[];
   const selectedNeighbor=adjacent.find(region=>region.regionId===selected?.regionId);
-  async function prepare(terrain:boolean){
+  async function prepare(terrain:boolean,passage?:AtlasPassage){
     if(!base||!selectedNeighbor||!onPrepareConnection)return;
     setPreparing(true);setError('');
-    try{await onPrepareConnection(base,selectedNeighbor,terrain);}catch(e){setError(String(e));}finally{setPreparing(false);}
+    try{await onPrepareConnection(base,selectedNeighbor,terrain,passage);}catch(e){setError(String(e));}finally{setPreparing(false);}
   }
   const originalNames=new Set(regions.filter(r=>r.bspIndex===0).map(r=>r.mapName.toLowerCase()));
   return <section className="atlas-layout" aria-label="Saved region layout">
-    <div className="atlas-controls"><button title="Arrange regions in a hexagonal cluster around the selected map" disabled={readOnly} onClick={()=>{try{onLayout(spreadLayout(layout!,selected?.regionId),'Arrange Atlas hex cluster');setError('');}catch(e){setError(String(e));}}}>Hex cluster draft</button></div>{error&&<p role="alert">{error}</p>}
+    <div className="atlas-controls"><button title="Arrange a draft around the selected map before compiling" disabled={readOnly||compiledRegions.length>0} onClick={()=>{try{onLayout(spreadLayout(layout!,selected?.regionId),'Arrange Atlas hex cluster');setError('');}catch(e){setError(String(e));}}}>Hex cluster draft</button><button disabled={readOnly} onClick={layerLayout}
+      title="Pack unplaced stock maps side by side. Separate sky and underground plans in elevation.">Arrange layers</button></div>{error&&<p role="alert">{error}</p>}
     <label>Layout view <select aria-label="Atlas layout view" value={view} onChange={event=>setView(event.target.value as typeof view)}>
       <option value="all">Overhead · all regions</option>
       <option value="surface">Overhead · surface</option>
+      <option value="sky">Overhead · sky</option>
       <option value="underground">Overhead · underground</option>
       <option value="elevation">Elevation · X/Z bounds</option>
     </select></label>
@@ -162,15 +172,17 @@ function LayoutEditor({project,layout,atlas,onLayout,sourceRegion,compiledRegion
           strokeDasharray={a.underground||b.underground?'4 3':undefined} vectorEffect="non-scaling-stroke"/>;
       })}
       {visible.map((r,i)=><g key={r.regionId}><polygon points={footprints[i].map(p=>p[0]+','+-p[1]).join(' ')}
-        fill={r.regionId===selected?.regionId?'#58b9b344':r.underground?'#ad92d733':'#8194ad18'}
-        stroke={overlaps.some(pair=>pair.includes(r.regionId))?'#e8b074':r.underground?'#ad92d7':'#58b9b3'}
+        fill={r.regionId===selected?.regionId?'#58b9b344':r.sky?'#67aaff38':r.underground?'#ad92d733':'#8194ad18'}
+        stroke={overlaps.some(pair=>pair.includes(r.regionId))?'#e8b074':r.sky?'#78b9ff':r.underground?'#ad92d7':'#58b9b3'}
         strokeDasharray={r.underground?'3 2':undefined} vectorEffect="non-scaling-stroke"
         onClick={()=>setSelection(r.regionId)}><title>{r.mapName} / {r.bspName}</title></polygon></g>)}
     </svg>:<p className="atlas-note">No {view} regions in this layout.</p>}
     <label>Region <select title={selected ? "BSP "+(selected.bspIndex+1)+" · Cache v"+selected.cacheVersion+" · "+selected.cacheSha256 : undefined} aria-label="Planned Atlas region" value={selected?.regionId} onChange={e=>setSelection(e.target.value)}>{regions.map(r=><option value={r.regionId} key={r.regionId}>{r.mapName} · BSP {r.bspIndex+1}</option>)}</select></label>
-    {selected&&<><div className="atlas-transform">{['X','Y','Z','Yaw'].map((axis,i)=><label key={axis}>{axis}<NumberField disabled={readOnly} label={'Atlas region '+axis} value={i===3?selected.yawDegrees:selected.translation[i]} onCommit={value=>transform(i,value)} min={i===3?-360000:-1000000} max={i===3?360000:1000000}/></label>)}</div><div className="atlas-controls"><button title="Remove this region from the layout" disabled={readOnly} onClick={removeRegion}>Remove region</button></div></>}
-    {selected&&<label><input type="checkbox" checked={selected.underground??false} disabled={readOnly}
-      onChange={event=>setUnderground(event.target.checked)}/> Underground region</label>}
+    {selected&&<><div className="atlas-transform">{['X','Y','Z','Yaw'].map((axis,i)=><label key={axis}>{axis}<NumberField disabled={readOnly||locked} label={'Atlas region '+axis} value={i===3?selected.yawDegrees:selected.translation[i]} onCommit={value=>transform(i,value)} min={i===3?-360000:-1000000} max={i===3?360000:1000000}/></label>)}</div><div className="atlas-controls"><button title="Remove this region from the layout" disabled={readOnly||locked} onClick={removeRegion}>Remove region</button></div></>}
+    {selected&&<label>Elevation layer <select aria-label="Atlas elevation layer" value={atlasLayer(selected)}
+      disabled={readOnly||locked} onChange={event=>changeLayer(event.target.value as AtlasLayer)}>
+      <option value="surface">Surface</option><option value="sky">Sky</option><option value="underground">Underground</option>
+    </select></label>}
     {layout&&selected&&[13,609].includes(selected.cacheVersion)&&
       <AtlasExtraction key={selected.regionId} region={selected} layout={layout} project={project} readOnly={readOnly} onLayout={onLayout}/>}
     {selected?.underground&&<details className="atlas-region"><summary>Review terrain cover</summary>
@@ -195,7 +207,7 @@ function LayoutEditor({project,layout,atlas,onLayout,sourceRegion,compiledRegion
           : reviewedCover.suggestedTranslationZ===null
             ? 'Upward-facing native collision covers the full footprint at this depth.'
             : `The current roof margin leaves ${(100*reviewedCover.uncoveredArea/reviewedCover.footprintArea).toFixed(1)}% of the footprint uncovered.`}</p>
-        {reviewedCover.coverZ!==null&&<button disabled={readOnly} onClick={applyCover}>
+        {reviewedCover.coverZ!==null&&<button disabled={readOnly||locked} onClick={applyCover}>
           {reviewedCover.suggestedTranslationZ===null?'Link surface passage':
             'Apply Z '+reviewedCover.suggestedTranslationZ.toFixed(2)+' and link surface passage'}
         </button>}
@@ -214,8 +226,13 @@ function LayoutEditor({project,layout,atlas,onLayout,sourceRegion,compiledRegion
       <label>Connection from {base.mapName} <select aria-label="Atlas connection neighbor" value={selectedNeighbor?.regionId??''} onChange={event=>setSelection(event.target.value)}>
         <option value="">Choose linked or adjacent region</option>{adjacent.map(region=><option key={region.regionId} value={region.regionId}>{region.mapName}</option>)}
       </select></label>
-      <button disabled={readOnly||preparing||!allowTerrainSeam||!selectedNeighbor||base.underground||selectedNeighbor.underground} title={allowTerrainSeam?undefined:"A merged terrain seam needs one BSP. Draft a native passage to keep the current BSPs intact."} onClick={()=>void prepare(true)}>Draft terrain seam</button>
-      <button disabled={readOnly||preparing||!selectedNeighbor} onClick={()=>void prepare(false)}>Draft passage</button>
+      <button disabled={readOnly||preparing||!allowTerrainSeam||!selectedNeighbor||atlasLayer(base)!=='surface'||atlasLayer(selectedNeighbor)!=='surface'} title={allowTerrainSeam?undefined:"A merged terrain seam needs one BSP. Draft a native passage to keep the current BSPs intact."} onClick={()=>void prepare(true)}>Draft terrain seam</button>
+      <button disabled={readOnly||preparing||!selectedNeighbor||base.underground||selectedNeighbor.underground}
+        onClick={()=>void prepare(false,'landBridge')}>Draft land bridge</button>
+      <button disabled={readOnly||preparing||!selectedNeighbor} onClick={()=>void prepare(false)}>Draft tunnel</button>
+      <button disabled={readOnly||preparing||!allowTerrainSeam||!selectedNeighbor}
+        title="Arched caves use a combined BSP. For separate native BSPs, draft a tunnel."
+        onClick={()=>void prepare(false,'cave')}>Draft cave</button>
     </div>}
     {!!overlaps.length&&<details><summary title={originalMultiplayerCount(originalNames)+'/19 original maps · '+regions.filter(region=>region.underground).length+' underground · '+overlaps.length+' pairs overlap'}>Overlaps ({overlaps.length})</summary>{overlaps.slice(0,12).map(pair=><p key={pair.join('|')}>{pair.map(id=>regions.find(r=>r.regionId===id)!.mapName).join(' / ')}</p>)}{overlaps.length>12&&<small>{overlaps.length-12} more pairs; move regions apart to review.</small>}</details>}
     {!!missing.length&&<p role="status">{missing.length} saved source identities are unavailable in this scan. Restore their originals or rescan; plans are preserved.</p>}

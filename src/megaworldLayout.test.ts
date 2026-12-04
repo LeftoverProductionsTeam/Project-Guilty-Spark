@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import stockAtlas from '../docs/fixtures/c43-original-bsp-atlas.json';
-import {alignAtlasDonor,applyCompactStockLayout,applyAtlasSurfaceAccess,atlasAdjacentRegions,atlasCoveringRegions,originalMultiplayerMaps,originalRegions,addLayoutRegions,regionFootprint,overlappingRegions,spreadLayout,selectedExtractionPoints,previewExtractionRoll,stockExtractionDraft} from './megaworldLayout';
+import {alignAtlasDonor,arrangeAtlasLayers,atlasLayer,applyCompactStockLayout,applyAtlasSurfaceAccess,atlasAdjacentRegions,atlasCoveringRegions,originalMultiplayerMaps,originalRegions,addLayoutRegions,regionFootprint,overlappingRegions,spreadLayout,selectedExtractionPoints,previewExtractionRoll,stockExtractionDraft} from './megaworldLayout';
 import type {AtlasRegion,ExtractionPoint,ExtractionPoints} from './megaworldLayout';
 const region=(name:string,index=0):AtlasRegion=>({id:index.toString(16).padStart(64,'0')+':0',cacheSha256:index.toString(16).padStart(64,'0'),cacheVersion:609,bspIndex:0,mapName:name,bspName:name,scenarioType:1,minimum:[-10,-5,-2],maximum:[10,5,4],translation:[0,0,0],yawDegrees:0,coordinates:'Halo Z up',collisionTriangles:2,renderTriangles:2,boundaryEdges:0,nonmanifoldEdges:0,degenerateTriangles:0,shaders:[],runtimes:['CE']});
 describe('source-bound Megaworld layout',()=>{
@@ -25,6 +25,30 @@ describe('source-bound Megaworld layout',()=>{
   expect(spread.regions.map(r=>[r.cacheSha256,r.minimum,r.maximum,r.translation[2],r.yawDegrees])).toEqual(plan.regions.map(r=>[r.cacheSha256,r.minimum,r.maximum,r.translation[2],r.yawDegrees]));
   expect(()=>addLayoutRegions(null,Array.from({length:65},(_,i)=>region('variant',i)))).toThrow('64');
  });
+});
+
+it('packs all 19 stock plans into separated ground, sky and underground layers',()=>{
+ const maps=stockAtlas.regions.filter(row=>row.cacheVersion===609&&row.bspIndex===0&&row.scenarioType===1)
+   .map(row=>({...row,minimum:row.minimum as [number,number,number],maximum:row.maximum as [number,number,number],
+     translation:[0,0,0] as [number,number,number],yawDegrees:0}));
+ const original=addLayoutRegions(null,originalRegions(maps).regions);
+ const surfaceAnchor=original.regions.find(row=>row.mapName==='timberland')!;
+ const arranged=arrangeAtlasLayers(original,[surfaceAnchor]);
+ const layer=(value:string)=>arranged.regions.filter(row=>atlasLayer(row)===value);
+ const ground=layer('surface'), sky=layer('sky'), below=layer('underground');
+ expect(sky.map(row=>row.mapName)).toEqual(['boardingaction','carousel']);
+ expect(ground.length+sky.length+below.length).toBe(19);
+ expect(below.length).toBeGreaterThan(0);
+ expect(arranged.regions.find(row=>row.regionId===surfaceAnchor.regionId)?.translation).toEqual(surfaceAnchor.translation);
+ expect(overlappingRegions(arranged.regions)).toEqual([]);
+ expect(atlasAdjacentRegions(arranged.regions,sky[0])).toEqual([sky[1]]);
+ const withMapIdentity=(plan:typeof original)=>plan.regions.map(row=>[row.cacheSha256,row.minimum,row.maximum,row.yawDegrees]);
+ expect(withMapIdentity(arranged)).toEqual(withMapIdentity(original));
+ expect(arrangeAtlasLayers(arranged,[surfaceAnchor])).toEqual(arranged);
+ const top=Math.max(...ground.map(row=>row.maximum[2]+row.translation[2]));
+ const bottom=Math.min(...ground.map(row=>row.minimum[2]+row.translation[2]));
+ expect(sky.every(row=>row.minimum[2]+row.translation[2]>=top+16-1e-6)).toBe(true);
+ expect(below.every(row=>row.maximum[2]+row.translation[2]<=bottom-16+1e-6)).toBe(true);
 });
 
 it('places the chosen center inside two complete six-sided rings for19 equal native footprints',()=>{
@@ -98,6 +122,12 @@ it('loads the stock compact layout and preserves built surface frames', () => {
   expect(region('chillout')).toMatchObject({translation: [-12, 30, -31], surfaceAccess: {surfaceRegionId: region('timberland').regionId, headingDegrees: -180}});
   expect(atlasAdjacentRegions(plan.regions, region('timberland')).map(row => row.mapName)).toContain('dangercanyon');
   expect(JSON.stringify(sources)).toBe(original);
+  const layered = arrangeAtlasLayers(plan,[region('timberland')]);
+  expect(layered.regions.filter(row=>row.sky).map(row=>row.mapName).sort())
+    .toEqual(['boardingaction','carousel']);
+  expect(layered.regions.find(row=>row.mapName==='chillout')).toEqual(region('chillout'));
+  expect(layered.regions.find(row=>row.mapName==='sidewinder')).toEqual(region('sidewinder'));
+  expect(layered.regions.find(row=>row.mapName==='carousel')?.surfaceAccess).toBeUndefined();
   const moved = { ...region('timberland'), translation: [40, 25, -4] as [number, number, number], yawDegrees: 90 };
   const rotated = applyCompactStockLayout(plan, sources, [moved]);
   expect(rotated.regions.find(row => row.mapName === 'chillout')).toMatchObject({translation: [10, 13.000000000000002, -35], surfaceAccess: {headingDegrees: -90}});

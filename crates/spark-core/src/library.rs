@@ -791,6 +791,7 @@ impl Library {
         p.audio_preview = incoming.audio_preview;
         p.studio=incoming.studio;
         p.shape_draft=incoming.shape_draft;
+        p.megaworld_layout=incoming.megaworld_layout;
         p.world_environment=incoming.world_environment;
         p.render_features=incoming.render_features;
         p.powerups=incoming.powerups;

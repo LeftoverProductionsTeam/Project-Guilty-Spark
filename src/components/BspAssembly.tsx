@@ -13,7 +13,7 @@ import type { BspAssembly as Plan, BspOption, AssemblyReport, SeamEdge, NativeBs
 import { NumberField } from './ui';
 import {mergeZoneOnlyUpdate} from '../visibilityZones';
 import '../bspAssembly.css';
-import MegaworldAtlas from './MegaworldAtlas';
+import MegaworldAtlas, {type AtlasPassage} from './MegaworldAtlas';
 import { addOpenedAtlasBsp, alignAtlasDonor, atlasAdjacentRegions, type LayoutRegion } from '../megaworldLayout';
 import MapSourceDrop from './MapSourceDrop';
 import {useRevealWorkspacePanel} from './WorkspacePanels';
@@ -449,14 +449,14 @@ export default function BspAssembly({
       if(layout!==original)onEdit({...projectRef.current,megaworldLayout:layout},atlasOrigin?'Add donor to Atlas':'Add opened BSPs to Atlas');
     });
   }
-  async function prepareAtlasConnection(from:LayoutRegion,to:LayoutRegion,terrainSeam:boolean) {
+  async function prepareAtlasConnection(from:LayoutRegion,to:LayoutRegion,terrainSeam:boolean,atlasPassage?:AtlasPassage) {
     if(busy)return;
     await perform(async current=>{
       const request={...latest.current};
       const identity=()=>JSON.stringify([from.regionId,to.regionId].map(id=>{
         const region=atlasRef.current?.regions.find(row=>row.regionId===id);
         return region?[region.cacheSha256,region.cacheVersion,region.bspIndex,region.translation,
-          region.yawDegrees,region.hexSlot,region.underground??false,region.surfaceAccess??null]:null;
+          region.yawDegrees,region.hexSlot,region.underground??false,region.sky??false,region.surfaceAccess??null]:null;
       }));
       const requestedLayout=identity();
       const matches=()=>current()&&identity()===requestedLayout
@@ -478,7 +478,7 @@ export default function BspAssembly({
         setImportedDonors(old=>[...old.filter(row=>row.id!==entry!.id),entry!]);
       }
       const plan=await call<Plan>('plan_bsp_assembly',{projectId:project.id,donorProjectId:entry.id,
-        donorBspIndex:to.bspIndex,atlasConnection:[from.regionId,to.regionId],terrainSeam});
+        donorBspIndex:to.bspIndex,atlasConnection:[from.regionId,to.regionId],terrainSeam,atlasPassage});
       if(!matches())return;
       setDonor(entry.id);setIndex(to.bspIndex);setBaseIndex(plan.baseBspIndex??0);
       setDraft(plan);setRouteView('primary');setMoveDonorHandle(false);setShowRouteHandles(true);setReport(null);

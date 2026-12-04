@@ -581,7 +581,7 @@ async fn bsp_assembly_options(app:tauri::AppHandle,project_id:String,assembly_pr
     }).await.map_err(error)?
 }
 #[tauri::command]
-async fn plan_bsp_assembly(app:tauri::AppHandle,project_id:String,donor_project_id:String,donor_bsp_index:usize,terrain_seam:Option<bool>,edges:Option<[core::bsp_assembly::SeamEdge;2]>,direction_degrees:Option<f64>,base_bsp_index:Option<usize>,regional_preset:Option<core::bsp_assembly::RegionalConnectionPreset>,atlas_connection:Option<[String;2]>)->Reply<core::bsp_assembly::BspAssembly>{
+async fn plan_bsp_assembly(app:tauri::AppHandle,project_id:String,donor_project_id:String,donor_bsp_index:usize,terrain_seam:Option<bool>,edges:Option<[core::bsp_assembly::SeamEdge;2]>,direction_degrees:Option<f64>,base_bsp_index:Option<usize>,regional_preset:Option<core::bsp_assembly::RegionalConnectionPreset>,atlas_connection:Option<[String;2]>,atlas_passage:Option<core::bsp_assembly::AtlasPassage>)->Reply<core::bsp_assembly::BspAssembly>{
     tauri::async_runtime::spawn_blocking(move||{let state=app.state::<AppState>();let base=lock(&state.library)?.get(&project_id).map_err(error)?;let donor=if let Some(donor)=core::bsp_assembly::referenced_donor(&base,&donor_project_id).map_err(error)?{donor}else{lock(&state.library)?.get(&donor_project_id).map_err(error)?};
         // Planning uses the original compiled geometry. Build preflight still
         // requires the matching editable dependencies for a native rebuild.
@@ -606,8 +606,13 @@ async fn plan_bsp_assembly(app:tauri::AppHandle,project_id:String,donor_project_
                     return Err("The saved surface link needs full native roof cover. Review terrain cover again or move the underground region.".into());
                 }
             }
-            return core::bsp_assembly::plan_from_atlas(&base,&i,&donor,&j,from,to,tags,terrain_seam.unwrap_or(false)).map_err(error);
+            let plan = core::bsp_assembly::plan_from_atlas(&base,&i,&donor,&j,from,to,tags,terrain_seam.unwrap_or(false)).map_err(error)?;
+            return match atlas_passage {
+                Some(shape) => core::bsp_assembly::apply_atlas_passage(plan, from, to, &i, &j, shape).map_err(error),
+                None => Ok(plan),
+            };
         }
+        if atlas_passage.is_some() { return Err("Select both source regions in Atlas before choosing a passage shape".into()); }
         if terrain_seam.unwrap_or(false) {
             if regional_preset.is_some() {return Err("Choose adjacent terrain or a separate native connector".into());}
             return core::bsp_assembly::plan_terrain(&base,&i,&donor,&j,donor_bsp_index,tags).map_err(error);

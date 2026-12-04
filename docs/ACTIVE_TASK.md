@@ -1,10 +1,10 @@
 # Active engineering checkpoint
 
-Task: MegaWorld Extraction and Zombie Apocalypse flagship authoring and multiplayer.
+Task: Layer and connect the 19-region MegaWorld Extraction world.
 Status: implementation incomplete
-Starting revision: fc4d6ce6, canonical master.
+Starting revision: 63655bd5, canonical master.
 Latest verified revision: Spark 2c1d9de3 / f5715d42.
-Next action: Prioritize existing authoring tools that unblock MegaWorld Extraction passenger and vehicle traversal and Zombie Apocalypse native AI and painted vehicle editing. Verify playable milestones in Forerunner multiplayer. Keep Relay Foundry and other test maps for regression coverage. All master directives remain in scope.
+Next action: The Atlas layers are implemented. Use Timberland as the fixed seed, compile the missing joins with native collision and lighting, and verify two-way traversal in Forerunner. Sky access requires passenger routes. No complete native export or Latest promotion.
 Prior sharing: 201e400a and 86334f07 passed two-library package/import/Forerunner launch on Windows and copied Chupathingy link validation. Two-player join and remote publishing remain open.
 Prior Gauntlet: Relay Foundry is a regression map. Forerunner reported both LAN players crossed the unchanged 7bd16e1c door on Win64 1a20f20d. Spark independently found zero encounters, zero vehicles and only door logic in both retained builds.
 Prior Adaptive Export: Demo b38f3550 → CE609 9bc106b0 played with original banks. Retail PC, Xbox and CE-to-MCC fidelity remain open.

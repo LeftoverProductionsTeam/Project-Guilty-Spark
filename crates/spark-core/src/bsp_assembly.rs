@@ -5309,7 +5309,8 @@ pub fn plan_from_atlas(
     if surface_heading.is_none() && approach[0].hypot(approach[1]) < 1. {
         return invalid("Move the neighboring Atlas region to leave a horizontal approach");
     }
-    if terrain_seam && (from.underground || to.underground || from.bsp_index != 0 || base.mesh.parts.len() != 1) {
+    if terrain_seam && (from.underground || to.underground || from.sky || to.sky
+        || from.bsp_index != 0 || base.mesh.parts.len() != 1) {
         return invalid("Choose two surface regions with one base BSP for a terrain seam");
     }
     let direction = surface_heading.unwrap_or_else(|| approach[1].atan2(approach[0]).to_degrees());
@@ -5331,6 +5332,47 @@ pub fn plan_from_atlas(
     if terrain_seam {
         let source=base_project.source.as_ref().ok_or_else(|| SparkError::Invalid("Destination source is missing".into()))?;
         return terrain::plan_placed(&source.preserved_path, base, donor, plan, direction);
+    }
+    plan.validate()?;
+    Ok(plan)
+}
+
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AtlasPassage { LandBridge, Cave }
+
+pub fn apply_atlas_passage(
+    mut plan: BspAssembly, from: &crate::megaworld::LayoutRegion, to: &crate::megaworld::LayoutRegion,
+    base: &MapInspection, donor: &MapInspection, shape: AtlasPassage,
+) -> Result<BspAssembly> {
+    if plan.terrain_seam.is_some() || from.sky != to.sky {
+        return invalid("Choose an Atlas passage within the same flight layer, separately from the terrain seam");
+    }
+    match shape {
+        AtlasPassage::LandBridge => {
+            if from.underground || to.underground || plan.fit_passage_floor {
+                return invalid("Use a tunnel to connect underground regions");
+            }
+            if plan.separate_native_bsps {
+                if !(2..=14).contains(&base.mesh.parts.len()) || plan.yaw_degrees != 0.
+                    || donor.header.extended || donor.header.version != 609 || donor.mesh.parts.len() != 1
+                {
+                    return invalid("An intact bridge needs two free BSP slots and an unrotated single-BSP Custom Edition donor");
+                }
+                plan.preserve_donor_bsp = true;
+            }
+            plan.open_road = true;
+            plan.tunnel_width = 6.;
+            plan.tunnel_height = 4.;
+        }
+        AtlasPassage::Cave => {
+            if plan.separate_native_bsps {
+                return invalid("Use a native tunnel when the base already retains separate BSPs");
+            }
+            plan.arch_segments = Some(6);
+            plan.tunnel_width = 4.;
+            plan.tunnel_height = 3.;
+        }
     }
     plan.validate()?;
     Ok(plan)

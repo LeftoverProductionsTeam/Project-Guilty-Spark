@@ -1,11 +1,37 @@
 use spark_core::{megaworld::{Layout,LayoutRegion},project::{self,Project}};
-fn layout()->Layout{Layout{schema_version:1,regions:vec![LayoutRegion{region_id:format!("{}:0","a".repeat(64)),cache_sha256:"a".repeat(64),cache_version:609,bsp_index:0,map_name:"timberland".into(),bsp_name:"levels/test/timberland".into(),minimum:[-10.,-5.,-2.],maximum:[10.,5.,4.],translation:[0.;3],yaw_degrees:0.,hex_slot:None,underground:false,surface_access:None}],extraction:Default::default()}}
+fn layout()->Layout{Layout{schema_version:1,regions:vec![LayoutRegion{region_id:format!("{}:0","a".repeat(64)),cache_sha256:"a".repeat(64),cache_version:609,bsp_index:0,map_name:"timberland".into(),bsp_name:"levels/test/timberland".into(),minimum:[-10.,-5.,-2.],maximum:[10.,5.,4.],translation:[0.;3],yaw_degrees:0.,hex_slot:None,underground: false, sky: false,surface_access:None}],extraction:Default::default()}}
 #[test]fn layout_save_reopen_preserves_hash_bound_plans_without_invalidating_native_build(){
  let temp=tempfile::tempdir().unwrap();let file=temp.path().join("world.gsproject");let mut p=Project::new("Atlas plan");let before=p.fingerprint().unwrap();
  let legacy=serde_json::to_value(&p).unwrap();assert!(legacy.get("megaworldLayout").is_none());assert!(serde_json::from_value::<Project>(legacy).unwrap().megaworld_layout.is_none());
  p.megaworld_layout=Some(layout());p.megaworld_layout.as_mut().unwrap().regions[0].yaw_degrees=35.;p.megaworld_layout.as_mut().unwrap().regions[0].translation=[120.,45.,0.];
  p.validate().unwrap();assert_eq!(before,p.fingerprint().unwrap());project::save_project(&file,&p).unwrap();let restored=project::load_project(&file).unwrap();assert_eq!(restored.megaworld_layout,p.megaworld_layout);assert_eq!(restored.fingerprint().unwrap(),before);
 }
+#[test]
+fn sky_plans_survive_descriptor_import_without_a_fake_ground_passage() {
+    let mut plan = layout();
+    plan.regions[0].hex_slot = Some([0, 0]);
+    let mut sky = plan.regions[0].clone();
+    sky.cache_sha256 = "b".repeat(64);
+    sky.region_id = format!("{}:0", sky.cache_sha256);
+    sky.map_name = "boardingaction".into();
+    sky.translation[2] = 48.;
+    sky.hex_slot = Some([1, 0]);
+    sky.sky = true;
+    plan.regions.push(sky);
+    let temp = tempfile::tempdir().unwrap();
+    let file = temp.path().join("atlas.gsproject");
+    let mut project = Project::new("Layered Atlas");
+    project.megaworld_layout = Some(plan.clone());
+    project::save_project(&file, &project).unwrap();
+    let lib = spark_core::library::Library::open(&temp.path().join("library")).unwrap();
+    let reopened = lib.import_project(&file).unwrap().megaworld_layout.unwrap();
+    assert_eq!(reopened, plan);
+    assert!(reopened.connection(&plan.regions[0].region_id, &plan.regions[1].region_id)
+        .unwrap_err().to_string().contains("aircraft route"));
+    plan.regions[1].underground = true;
+    assert!(plan.validate().is_err());
+}
+
 #[test]fn invalid_or_unbounded_plans_are_rejected_before_save(){
  let mut p=Project::new("Invalid Atlas");for bad in 0..7 {let mut l=layout();match bad{0=>l.schema_version=2,1=>l.regions[0].cache_sha256="wrong".into(),2=>l.regions.push(l.regions[0].clone()),3=>l.regions[0].translation[0]=f64::NAN,4=>l.regions[0].minimum[0]=20.,5=>l.regions[0].yaw_degrees=f64::INFINITY,_=>l.regions.resize(65,l.regions[0].clone())};p.megaworld_layout=Some(l);assert!(p.validate().is_err(),"case {bad}");}
  let unknown=serde_json::json!({"schemaVersion":1,"regions":[],"execute":"not an operation"});assert!(serde_json::from_value::<Layout>(unknown).is_err());
