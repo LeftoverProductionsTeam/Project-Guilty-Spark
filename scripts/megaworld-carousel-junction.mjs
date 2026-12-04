@@ -5,11 +5,14 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { withDevelopmentWorkspace, runDevelopmentCommand } from './native-qa-storage.mjs';
 import { stageBoardingMaterials } from './megaworld-boarding-structure.mjs';
+import { parseHaloWrl } from '../src/haloWrl.ts';
 const [privateDir, replay, ...options] = process.argv.slice(2);
 if (!privateDir || !replay)
   throw Error(
     'Pass the existing private playtest and native replay directories, optionally followed by connector slots 2, 8 or 10',
   );
+const extractionWorld = options[0] === '--extraction-world';
+if (extractionWorld) options.shift();
 const exactShell = options[0] === '--exact-shell';
 if (exactShell) options.shift();
 const localFrame = options[0] === '--local-frame';
@@ -18,6 +21,10 @@ const reuseGround = options[0] === '--reuse-ground';
 if (reuseGround) options.shift();
 const retainPortals = options[0] === '--retain-portals';
 if (retainPortals) options.shift();
+const sealIceFields = options[0] === '--icefields-seal';
+if (sealIceFields) options.shift();
+if (sealIceFields && !(extractionWorld && localFrame && retainPortals))
+  throw Error('The Ice Fields seal requires the reviewed Extraction world, local frame and stock portals');
 if (exactShell && !retainPortals) throw Error('Exact ground shell review requires --retain-portals');
 const combine = options[0] === '--combine-junction';
 if (combine) options.shift();
@@ -33,25 +40,33 @@ const slots = combine
   ? new Set([2])
   : options.length
     ? new Set(options.map(Number))
-    : new Set(nativeReview ? [2, 8] : [2, 8, 10]);
-if ([...slots].some((slot) => !(nativeReview ? [2, 8] : [2, 8, 10]).includes(slot)))
+    : new Set(nativeReview && !extractionWorld ? [2, 8] : [2, 8, 10]);
+if ([...slots].some((slot) => !(nativeReview && !extractionWorld ? [2, 8] : [2, 8, 10]).includes(slot)))
   throw Error(
     nativeReview
-      ? 'Slots 2 and 8 have rebuilt entrances'
+      ? 'Choose a slot with a rebuilt ground entrance'
       : 'Select existing Carousel connector slots 2, 8 or 10',
   );
-const world = path.join(privateDir, 'megaworld_19_boarding_skyline.map');
+const world = path.join(privateDir, extractionWorld ? 'megaworld_19_extraction_skyline.map' : 'megaworld_19_boarding_skyline.map');
 const read = async (file) => JSON.parse(await fs.readFile(file, 'utf8'));
 const sha = (data) => createHash('sha256').update(data).digest('hex');
 const worldSha = sha(await fs.readFile(world));
-if (worldSha !== 'd2fee480bb283fb9d7afa0f87b1e344954e723f0cffee663548270e05f6732a0')
-  throw Error('The lit Boarding Action parent changed');
+const expectedWorld = extractionWorld ? '3696f24d651f8222d1f92a023bd6221944198e28ed7dda13f1cb40bfd3ef72c2'
+  : 'd2fee480bb283fb9d7afa0f87b1e344954e723f0cffee663548270e05f6732a0';
+if (worldSha !== expectedWorld) throw Error('The reviewed MegaWorld parent changed');
 
-const spokePrefix = (slot) => path.join(privateDir, 'MegaWorld - Raised Carousel link ' + slot + ' ');
-const prefixFor = (slot) => {
-  const prefix = combine
-    ? path.join(privateDir, 'MegaWorld - Raised Carousel paired-room ')
+const junctionName = extractionWorld ? 'MegaWorld Extraction - Raised Carousel' : 'MegaWorld - Raised Carousel';
+const spokePrefix = (slot) => path.join(privateDir, junctionName + ' link ' + slot + ' ');
+const iceFieldsSeal = [
+  [1376.43103027, 509.09460449, -1.52395701],
+  [1375.08459473, 511.71240234, -1.08694053],
+  [1375.46093750, 511.11404419, -1.79980826],
+];
+const prefixFor = (slot, paired = combine) => {
+  const prefix = paired
+    ? path.join(privateDir, junctionName + ' paired-room ')
     : spokePrefix(slot);
+  if (sealIceFields && slot === 10 && !paired) return prefix + (exactShell ? 'exact-shell raised-seal ' : 'raised-seal ');
   return reuseGround
     ? prefix + 'unmodified-ground '
     : exactShell
@@ -104,9 +119,18 @@ async function authorConnectors() {
   const ice = (
     await read(path.join(replay, 'carousel-icefields-occupancy-reviewed-b43883d8/replay.gsproject'))
   ).bspAssembly;
+  const extractionIce = extractionWorld ? (await read(path.join(replay, 'stage-16/compiled.gsproject'))).bspAssembly : null;
   const stock = path.resolve('Runtimes/Halo Custom Edition/maps/carousel.map');
   const rise = 55;
-  const secondary = combine ? await read(spokePrefix(8) + 'connector-scenario.json') : null;
+  const secondary = combine
+    ? await read((extractionWorld ? prefixFor(8, false) : spokePrefix(8)) + 'connector-scenario.json') : null;
+  const wideApproach = combine && extractionWorld ? await read(prefixFor(10, false) + 'connector-scenario.json') : null;
+  if (wideApproach) {
+    assert.equal(wideApproach.sourceCacheSha256, worldSha);
+    assert.equal(wideApproach.connector, 10);
+    assert.equal(wideApproach.junction, 3);
+    assert.ok(wideApproach.assembly.tunnelPoints.length >= 2);
+  }
   if (secondary) {
     assert.equal(secondary.sourceCacheSha256, worldSha);
     assert.equal(secondary.connector, 8);
@@ -208,7 +232,14 @@ async function authorConnectors() {
         const dy = (outer[1] - southEnd[1]) / 7;
         return [outer, southEnd].map(([x, y, z]) => elevated([x - dy * offset, y + dx * offset, z]));
       };
-      const [iceEnd, iceNear, iceFar, iceStart] = ice.tunnelPoints;
+      const [iceEnd, iceNear, retainedIceFar, retainedIceStart] = ice.tunnelPoints;
+      const iceStart = extractionIce ? extractionIce.tunnelPoints.at(-1) : retainedIceStart;
+      // The live Ice Fields hub remains in its own coordinate frame. Carry
+      // the reviewed straight landing with it and keep the Carousel end fixed.
+      const iceFar = retainedIceFar.map((value, axis) => value + iceStart[axis] - retainedIceStart[axis]);
+      assert.ok(!extractionIce || extractionIce.baseBspIndex === 3 &&
+        iceStart[2] === retainedIceStart[2] &&
+        Math.abs((iceStart[0] - retainedIceStart[0]) - (iceStart[1] - retainedIceStart[1])) < 0.001);
       const spokes = [
         {
           parent: 9,
@@ -255,6 +286,8 @@ async function authorConnectors() {
           parent: 11,
           slot: 10,
           recipe: ice,
+          openEntrance: Boolean(extractionIce),
+          openJunction: Boolean(extractionIce),
           candidates: [
             [iceStart, iceFar, elevated(iceNear), elevated(iceEnd)],
             [raised(iceStart, 0.008), raised(iceFar, 0.008), elevated(iceNear), elevated(iceEnd)],
@@ -289,7 +322,7 @@ async function authorConnectors() {
       const results = [];
       for (const spoke of spokes.filter((spoke) => slots.has(spoke.slot))) {
         const candidates =
-          reuseGround && spoke.openJunction
+          reuseGround && spoke.openJunction && spoke.slot !== 10
             ? (spoke.slot === 2
                 ? [
                     [-0.2, 0],
@@ -357,19 +390,29 @@ async function authorConnectors() {
               await fs.writeFile(
                 repair,
                 JSON.stringify([
-                  { retainStockPortals: retainPortals, preserveStockShellPrecision: exactShell },
+                  {
+                    retainStockPortals: retainPortals,
+                    preserveStockShellPrecision: exactShell,
+                    // Each Tool edge borders a retained two-sided player clip. Seal only this loop.
+                    seals: sealIceFields && spoke.slot === 10 ? [{ vertices: iceFieldsSeal, lift: 0.06 }] : undefined,
+                  },
                   spoke.openJunction
                     ? {
                         useRetainedGeometry: true,
                         retainStockPortals: retainPortals,
                         secondaryApron: secondary?.assembly.tunnelPoints.slice(-2).reverse(),
+                        additionalAprons: wideApproach ? [{
+                          points: wideApproach.assembly.tunnelPoints.slice(-2).reverse(),
+                          width: wideApproach.assembly.tunnelWidth,
+                          height: wideApproach.assembly.tunnelHeight,
+                        }] : undefined,
                       }
                     : {},
                 ]),
               );
               const mode = !spoke.openJunction
                 ? '--junction-open-entrance'
-                : reuseGround
+                : reuseGround && spoke.slot !== 10
                   ? '--junction-open-donor'
                   : '--junction-open-mouths';
               args.push(mode, repair);
@@ -425,6 +468,7 @@ async function authorConnectors() {
               connector: result.slot,
               junction: 3,
               ...(secondary ? { secondaryConnector: 8 } : {}),
+              ...(wideApproach ? { additionalConnector: 10 } : {}),
               assembly: plan,
               sources,
             },
@@ -444,6 +488,7 @@ async function authorConnectors() {
 async function compileStructure(context, tagDirectory, stem, logName) {
   const logPath = path.join(context.directory, logName + '.log');
   const log = await fs.open(logPath, 'wx');
+  let failure;
   try {
     await runDevelopmentCommand(
       haloTool,
@@ -451,14 +496,34 @@ async function compileStructure(context, tagDirectory, stem, logName) {
       context,
       { cwd: context.directory, stdio: ['ignore', log.fd, log.fd] },
     );
+  } catch (error) {
+    failure = error;
   } finally {
     await log.close();
   }
   const output = await fs.readFile(logPath, 'utf8');
-  return output
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line.startsWith('### ERROR:'));
+  const lines = output.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const errors = lines.filter(line => line.startsWith('### ERROR:'));
+  if (failure || errors.length) {
+    const witnessPath = path.join(context.directory, 'data', tagDirectory, 'models', stem + '_errors.wrl');
+    const witness = await fs.stat(witnessPath).catch(() => null);
+    if (witness?.isFile() && witness.size <= 2 * 1024 ** 2) {
+      try {
+        const diagnostics = parseHaloWrl(await fs.readFile(witnessPath, 'utf8'));
+        const yellow = ([r, g, b]) => r > 0.85 && g > 0.85 && b < 0.15;
+        const edges = diagnostics.segments.filter(({ color: [r, g, b] }) => r > 0.85 && g < 0.15 && b < 0.15);
+        const portal = diagnostics.faces.filter(({ color }) => yellow(color));
+        if (edges.length)
+          errors.push('Local open edges: ' + JSON.stringify(edges.slice(0, 16).map(({ start, end }) => [start, end])));
+        if (portal.length)
+          errors.push('Local portal faces: ' + JSON.stringify(portal.slice(0, 8).map(({ a, b, c }) => [a, b, c])));
+      } catch (error) {
+        errors.push('Could not read the native error geometry: ' + error.message);
+      }
+    }
+    if (failure) throw Error([failure.message, ...lines.slice(-16), ...errors].join('\n'), { cause: failure });
+  }
+  return errors;
 }
 
 async function reviewEntrances() {
@@ -491,11 +556,11 @@ async function reviewEntrances() {
         const filePrefix = prefixFor(slot);
         const recipe = { ...(await read(filePrefix + 'connector-scenario.json')), filePrefix };
         const shape = combine ? 'donor-entrance' : 'entrance';
-        const stock = paths[combine ? 3 : slot === 2 ? 0 : 9];
+        const stock = paths[combine ? 3 : slot === 2 ? 0 : slot === 8 ? 9 : 11];
         const destination = 'levels/spark/carousel_native_review_' + slot;
         const liningFallback =
           recipe.assembly.tunnelShaderPath.replaceAll('\\', '/').toLowerCase() + '.shader_environment';
-        const stage = combine ? 'stage-12' : slot === 8 ? 'stage-15' : null;
+        const stage = combine ? 'stage-12' : slot === 8 ? 'stage-15' : slot === 10 ? 'stage-16' : null;
         let origin;
         if (localFrame && stage) {
           const { bspAssembly } = await read(path.join(replay, stage, 'compiled.gsproject'));

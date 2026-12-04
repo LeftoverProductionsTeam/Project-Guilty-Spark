@@ -25,7 +25,7 @@ const parent = 'levels/spark/skyline';
 const missingPublishedShader = 'gsbsp_2b234863_1/levels/b30/shaders/metal plate floor ext.shader_environment';
 const safeTag = name => {
   const value = name.replaceAll('\\', '/').toLowerCase();
-  assert.ok(/^[a-z0-9 _./-]+$/.test(value) && value.split('/').every(part => part && part !== '..' && part !== '.'));
+  assert.ok(/^[a-z0-9 _./-]+$/.test(value) && value.split('/').every(part => part && part !== '..' && part !== '.'), 'Invalid native shader path ' + JSON.stringify(name));
   return value;
 };
 
@@ -96,9 +96,14 @@ export async function stageBoardingMaterials(recipe, shapes, tags, directory, pr
   };
   const query = async (tag, field) => (await exec(tool('edit'), ['-t', tags, '-G', field, tag],
     {cwd:directory, windowsHide:true, maxBuffer:4*1024**2})).stdout.trim();
+  const lining = async field => {
+    const paths = new Set((await query(connector, field)).split(/\r?\n/).map(safeTag));
+    assert.equal(paths.size, 1, 'Ambiguous connector lining for ' + field + ' on ' + connector);
+    return paths.values().next().value;
+  };
   const originalShaders = {
-    collision: safeTag(await query(connector, 'collision_materials[*].shader')),
-    render: safeTag(await query(connector, 'lightmaps[*].materials[*].shader')),
+    collision: await lining('collision_materials[*].shader'),
+    render: await lining('lightmaps[*].materials[*].shader'),
   };
   const aliases = new Map();
   const staged = new Map();

@@ -123,6 +123,14 @@ pub enum NativeSeal {
     Raised { vertices: [V; 3], lift: f64 },
 }
 
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReviewedEntranceApron {
+    pub points: [V; 2],
+    pub width: f32,
+    pub height: f32,
+}
+
 /// Reviewed collision changes for one rebuilt entrance. Coordinates use the
 /// exported world frame so a diagnostic can be checked against its source.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -145,6 +153,9 @@ pub struct ReviewedEntranceRepair {
     /// A second level mouth in the same retained donor, in exported world coordinates.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub secondary_apron: Option<[V; 2]>,
+    /// Additional approaches may have their own authored clearance.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub additional_aprons: Vec<ReviewedEntranceApron>,
     /// Re-emit the stock cluster boundaries when compiling a retained entrance.
     #[serde(default, skip_serializing_if = "is_false")]
     pub retain_stock_portals: bool,
@@ -2909,8 +2920,10 @@ fn generate_preserved_connector_for_slots(
     }
     let retained_slots = || (0..count).filter(|slot| replacement.is_none_or(|slots| !slots.contains(slot)));
     let retained_donor_cut = repairs[1].use_retained_geometry;
-    if repairs[0].use_retained_geometry || repairs[0].secondary_apron.is_some()
-        || repairs[1].secondary_apron.is_some() && !retained_donor_cut
+    let has_extra_mouths = |repair: &ReviewedEntranceRepair|
+        repair.secondary_apron.is_some() || !repair.additional_aprons.is_empty();
+    if repairs[0].use_retained_geometry || has_extra_mouths(&repairs[0])
+        || has_extra_mouths(&repairs[1]) && !retained_donor_cut
         || retained_donor_cut && (!open_entrances[1] || replacement.is_none() || !plan.rebuild_native_connector)
     {
         return invalid("A retained donor cut needs the original native slots and a reviewed donor entrance");
@@ -3566,27 +3579,37 @@ fn rebuild_entrance_source(
         source: 0, shader_path: Some(plan.tunnel_shader_path.clone()), shader_class: Some("senv".into()),
         flags: 0, collision_only: false,
     });
-    let secondary = cut.repair.secondary_apron.map(|[mut inner, outer]| {
+    let legacy = cut.repair.secondary_apron.map(|points| ReviewedEntranceApron {
+        points, width: plan.tunnel_width, height: plan.tunnel_height,
+    });
+    if cut.repair.additional_aprons.len() + usize::from(legacy.is_some()) > 2 {
+        return invalid("A retained junction can have at most three reviewed mouths");
+    }
+    let mut mouths: Vec<(EntranceClosure, [V; 2], V)> = Vec::new();
+    for apron in legacy.into_iter().chain(cut.repair.additional_aprons.iter().copied()) {
+        let [mut inner, outer] = apron.points;
         let run = horizontal_run(inner, outer);
-        if !(3.1..=STANDARD_ENTRANCE_RUN).contains(&run) || (inner[2] - outer[2]).abs() > 0.001 {
-            return invalid("The second doorway needs a level approach within the standard cut length");
+        if !apron.points.iter().flatten().all(|value| value.is_finite() && value.abs() <= 2048.)
+            || !(3.1..=STANDARD_ENTRANCE_RUN).contains(&run) || (inner[2] - outer[2]).abs() > 0.001
+            || !(0.8..=16.).contains(&apron.width) || !(1.0..=16.).contains(&apron.height)
+        {
+            return invalid("Each additional doorway needs a finite level approach with supported clearance");
         }
         let floor = stock.verify_start(sub(inner, cut.translation))? + cut.translation[2];
         if (floor - inner[2]).abs() > 0.001 {
-            return invalid("Align the second doorway with the original standing surface");
+            return invalid("Align each extra doorway with the original standing surface");
         }
         inner[2] = floor;
-        let direction = horizontal_direction(&[inner, outer]);
-        let cap = EntranceClosure::for_apron([inner, outer], plan);
-        let path = [sub(inner, mul(direction, 2.55)), cap.center];
-        if horizontal_run(center, inner) <= horizontal_run(points[0], points[1])
-            + horizontal_run(path[0], path[1]) + width
+        let cap = EntranceClosure::for_apron_size([inner, outer], apron.width, apron.height);
+        let path = [sub(inner, mul(cap.forward, 2.55)), cap.center];
+        if !cap.is_clear_of(path, &closure, points)
+            || mouths.iter().any(|(other, other_path, _)| !cap.is_clear_of(path, other, *other_path))
         {
             return invalid("The retained doorway cuts are too close for separate approaches");
         }
-        let side = mul([-direction[1], direction[0], 0.], width / 2.);
-        Ok((cap, path, side))
-    }).transpose()?;
+        let side = mul([-cap.forward[1], cap.forward[0], 0.], cap.width / 2.);
+        mouths.push((cap, path, side));
+    }
     let mut brush_path = points.to_vec();
     let ramp = cut.repair.vehicle_ramp.map(|repair| repair.floor_sections(center, forward)).transpose()?;
     let brush = if let Some([lower, upper]) = ramp {
@@ -3616,11 +3639,12 @@ fn rebuild_entrance_source(
         source.boolean_with_engine_and_token(&brush, OpType::Add, BooleanEngine::Auto, None),
         "Local native BSP entrance join",
     )?;
-    let repaired = if let Some((_, path, side)) = &secondary {
-        let brush = passage_solid(path[0], path[1], *side, *side, height, lining, None)?;
-        checked(repaired.boolean_with_engine_and_token(&brush, OpType::Add, BooleanEngine::Auto, None),
-            "Second entrance in the retained donor BSP")?
-    } else { repaired };
+    let mut repaired = repaired;
+    for (cap, path, side) in &mouths {
+        let brush = passage_solid(path[0], path[1], *side, *side, cap.height, lining, None)?;
+        repaired = checked(repaired.boolean_with_engine_and_token(&brush, OpType::Add, BooleanEngine::Auto, None),
+            "Additional entrance in the retained donor BSP")?;
+    }
     let fill = cut.repair.level_floor_fill;
     let fill_width = width + 0.008;
     let fill_height = fill + 0.05;
@@ -3709,8 +3733,8 @@ fn rebuild_entrance_source(
     seam_sections::append_native_seals_for_source(&cut.repair.seals, cut.source, &mut collision, &mut materials, &mut slots)
         .map_err(|error| SparkError::Invalid(format!("{} entrance: {error}", if cut.source == 0 { "Parent" } else { "Donor" })))?;
     let mut planes = enclosed_passage_planes(&brush_path, width, height)?;
-    if let Some((_, path, _)) = &secondary {
-        planes.extend(enclosed_passage_planes(path, width, height)?);
+    for (cap, path, _) in &mouths {
+        planes.extend(enclosed_passage_planes(path, cap.width, cap.height)?);
     }
     if let Some(path) = fill_path {
         planes.extend(enclosed_passage_planes(&path, fill_width, fill_height)?);
@@ -3724,7 +3748,7 @@ fn rebuild_entrance_source(
     collision.parts.push(part(collision.indices.len()));
     let is_cap = |points: [V; 3]| {
         points.iter().all(|&point| closure.contains(point, 0.0002))
-            || secondary.as_ref().is_some_and(|(cap, _, _)|
+            || mouths.iter().any(|(cap, _, _)|
                 points.iter().all(|&point| cap.contains(point, 0.0002)))
     };
     let mut open_collision = collision.clone();
@@ -3884,13 +3908,35 @@ struct EntranceClosure {
 
 impl EntranceClosure {
     fn for_apron(apron: [V; 2], plan: &BspAssembly) -> Self {
+        Self::for_apron_size(apron, plan.tunnel_width, plan.tunnel_height)
+    }
+
+    fn for_apron_size(apron: [V; 2], width: f32, height: f32) -> Self {
         let forward = horizontal_direction(&apron);
         Self {
             center: sub(apron[1], mul(forward, 0.35)),
             forward,
-            width: f64::from(plan.tunnel_width) + 0.08,
-            height: f64::from(plan.tunnel_height) + 0.08,
+            width: f64::from(width) + 0.08,
+            height: f64::from(height) + 0.08,
         }
+    }
+
+    // Compare the actual level brushes so angled or stacked doorways are
+    // allowed only when they have clearance outside the native weld margin.
+    fn is_clear_of(&self, path: [V; 2], other: &Self, other_path: [V; 2]) -> bool {
+        let side = |cap: &Self| [-cap.forward[1], cap.forward[0], 0.];
+        let corners = |cap: &Self, path: [V; 2]| {
+            let half = mul(side(cap), cap.width / 2.);
+            passage_corners(path[0], path[1], half, half, cap.height)
+        };
+        let axes = [self.forward, other.forward, side(self), side(other), [0., 0., 1.]];
+        let bounds = |points: [V; 8]| axes.map(|axis| {
+            points.iter().map(|&point| dot(point, axis)).fold(
+                [f64::INFINITY, f64::NEG_INFINITY],
+                |[lo, hi], value| [lo.min(value), hi.max(value)],
+            )
+        });
+        separated_bounds(bounds(corners(self, path)), bounds(corners(other, other_path)), NEIGHBOR_CLEARANCE)
     }
 
     fn contains(&self, point: V, tolerance: f64) -> bool {
@@ -6841,6 +6887,21 @@ mod tests {
         verify_intact_switch_spacing(&[independent], &retained, &fields).unwrap();
         let clear = partition_switch(1, 7, [4., 4., 0.], [DIAG, -DIAG, 0.], 2., 1.6);
         verify_intact_switch_spacing(&[clear], &retained, &fields).unwrap();
+    }
+
+    #[test]
+    fn mixed_width_doorways_use_oriented_clearance() {
+        let narrow_path = [[0., 0., 0.], [8., 0., 0.]];
+        let narrow = EntranceClosure::for_apron_size(narrow_path, 2., 1.6);
+        let clear_path = [[10., -4., 0.], [10., 4., 0.]];
+        let wide = EntranceClosure::for_apron_size(clear_path, 3., 4.);
+        assert!(wide.is_clear_of(clear_path, &narrow, narrow_path));
+
+        let crossing_path = [[8., -4., 0.], [8., 4., 0.]];
+        assert!(!wide.is_clear_of(crossing_path, &narrow, narrow_path));
+
+        let elevated_path = crossing_path.map(|[x, y, _]| [x, y, 2.]);
+        assert!(wide.is_clear_of(elevated_path, &narrow, narrow_path));
     }
 
     #[test]
