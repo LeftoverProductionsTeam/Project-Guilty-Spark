@@ -6506,6 +6506,67 @@ fn collision_output(output: &MeshGL64, materials: &mut Vec<AssemblyMaterial>) ->
     }
     Ok((mesh, slots))
 }
+/// Emit a graded deck as a separate solid so a retained BSP and its baked
+/// lighting can still be used. Reuse the assembly shell and native winding.
+pub fn export_graded_deck(
+    cache: &Path, base: &MapInspection, slot: usize, origin: V, deck: &[V],
+    width: f64, thickness: f64, material: &str, cancel: &AtomicBool,
+) -> Result<String> {
+    if !(2..=16).contains(&deck.len()) || !(3.5..=8.).contains(&width)
+        || !(0.08..=0.6).contains(&thickness) || material.is_empty()
+        || !material.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    {
+        return invalid("A graded deck needs reviewed sections, width, depth and a native material name");
+    }
+    for point in deck { validate_native_bsp_point(*point)?; }
+    validate_native_bsp_point(origin)?;
+    let forward = horizontal_direction(&[deck[0], *deck.last().unwrap()]);
+    let lateral = [-forward[1], forward[0], 0.];
+    for pair in deck.windows(2) {
+        let run = horizontal_run(pair[0], pair[1]);
+        let advance = sub(pair[1], pair[0]);
+        if run < 0.5 || dot(advance, forward) < 0.5 || dot(advance, lateral).abs() > 0.0001
+            || advance[2].abs() > run * 0.25
+        {
+            return invalid("The deck needs straight, ordered sections and at most 25% grade");
+        }
+    }
+    let (stock, _) = maps::collision_source(cache, base)?;
+    let drive_side = mul(lateral, width / 2. - 0.35);
+    for ends in deck.windows(2) {
+        let [a, b] = [ends[0], ends[1]].map(|point| add(point, [0., 0., 0.08]));
+        if let Some(hit) = retained_surface_overlap(&stock, slot, &passage_corners(a, b, drive_side, drive_side, 1.65))? {
+            return invalid(format!("Stock geometry enters the deck driving lane at {hit:?}"));
+        }
+    }
+    let support = crate::bsp_clearance::RouteChecker::for_part(&stock, slot)?;
+    for end in [deck[0], *deck.last().unwrap()] {
+        for across in [-0.8, 0., 0.8] {
+            let sample = add(add(end, mul(drive_side, across)), [0., 0., 0.1]).map(|v| v as f32);
+            let supported = support.native_ground_z(sample, 0.6)
+                .is_some_and(|ground| (-0.08..=0.11).contains(&(end[2] - f64::from(ground))));
+            if !supported { return invalid(format!("The deck landing needs a continuous stock floor at {sample:?}")); }
+        }
+    }
+    let bottom = deck.iter().map(|&point| sub(sub(point, origin), [0., 0., thickness])).collect::<Vec<_>>();
+    let solid = intact_connector_solid(&bottom, mul(lateral, width / 2.), thickness, None, cancel)?;
+    let mut material = vec![AssemblyMaterial {
+        name: material.into(), source: 0, shader_path: None, shader_class: None, flags: 0, collision_only: false,
+    }];
+    let (mut mesh, triangle_materials) = collision_layer(&solid.get_mesh_gl64(-1), &mut material)?;
+    for ((position, direction), uv) in mesh.positions.chunks_exact(3).zip(mesh.normals.chunks_exact(3)).zip(mesh.uvs.chunks_exact_mut(2)) {
+        let point = std::array::from_fn(|axis| f64::from(position[axis]));
+        let normal = std::array::from_fn(|axis| f64::from(direction[axis]));
+        uv.copy_from_slice(&planar_uv(point, normal).map(|value| value as f32));
+    }
+    let report = AssemblyReport {
+        input_triangles: 0, output_triangles: triangle_materials.len(), connector_triangles: triangle_materials.len(),
+        generated_uv_faces: triangle_materials.len(), walk_samples: 0, portal_count: 0, route_clearance: Vec::new(),
+        donor_scenery: 0, warnings: Vec::new(),
+    };
+    export_jms(&AssemblyGeometry { mesh, triangle_materials, materials: material, exact_sky_portals: Vec::new(), report })
+}
+
 pub fn export_jms(geometry: &AssemblyGeometry) -> Result<String> {
     let mut out = String::from("8200\n0\n1\nframe\n-1\n-1\n0\t0\t0\t1\n0\t0\t0\n");
     writeln!(out, "{}", geometry.materials.len()).unwrap();

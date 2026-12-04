@@ -3,6 +3,28 @@ use spark_core::{bsp_assembly, library::Library, maps, Result};
 use std::{fs, path::Path, sync::atomic::AtomicBool};
 fn main() -> Result<()> {
     let mut a: Vec<_> = std::env::args().collect();
+    if let [_, mode, cache, recipe, output] = a.as_slice() {
+        if mode == "--export-graded-deck" {
+            #[derive(serde::Deserialize)]
+            #[serde(rename_all = "camelCase", deny_unknown_fields)]
+            struct Deck {
+                parent_sha256: String, bsp: usize, origin: [f64; 3],
+                points: Vec<[f64; 3]>, width: f64, thickness: f64, material: String,
+            }
+            let (cache, recipe, output) = (Path::new(cache), Path::new(recipe), Path::new(output));
+            spark_core::reject_links(recipe)?;
+            spark_core::reject_links(output)?;
+            if fs::metadata(recipe)?.len() > 16_384 { return spark_core::invalid("Deck recipe exceeds 16 KiB"); }
+            let deck: Deck = serde_json::from_slice(&fs::read(recipe)?)?;
+            let map = maps::inspect_map(cache, None)?;
+            if map.sha256 != deck.parent_sha256 { return spark_core::invalid("Deck recipe requires its reviewed parent map"); }
+            let jms = bsp_assembly::export_graded_deck(cache, &map, deck.bsp, deck.origin, &deck.points,
+                deck.width, deck.thickness, &deck.material, &AtomicBool::new(false))?;
+            use std::io::Write;
+            fs::OpenOptions::new().write(true).create_new(true).open(output)?.write_all(jms.as_bytes())?;
+            return Ok(());
+        }
+    }
     if let [_, mode, cache, log] = a.as_slice() {
         if mode == "--review-regional-log" {
             let (cache, log) = (Path::new(cache), Path::new(log));

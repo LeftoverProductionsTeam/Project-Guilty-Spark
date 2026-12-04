@@ -6,7 +6,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {promisify} from 'node:util';
 import {runDevelopmentCommand, withDevelopmentWorkspace} from './native-qa-storage.mjs';
-import {boardingShipOrigin, readBoardingRecipe, stageBoardingMaterials} from './megaworld-boarding-structure.mjs';
+import {boardingShipOrigin, compiledScenario, readBoardingRecipe, stageBoardingMaterials} from './megaworld-boarding-structure.mjs';
 
 const exec = promisify(execFile);
 const args = process.argv.slice(2);
@@ -108,31 +108,6 @@ const objectBlocks = [
   ['light_fixtures',0x2c4,88], ['sound_scenery',0x2dc,40],
 ];
 
-// The loose-tag extractor does not retain the compiled MCC scenario object mask.
-function compiledScenario(buffer) {
-  assert.equal(buffer.readUInt32LE(4), 13);
-  const base = buffer.readUInt32LE(16), end = base + buffer.readUInt32LE(20);
-  assert.ok(end <= buffer.length && buffer.readUInt32LE(base + 36) === 0x74616773);
-  const address = buffer.readUInt32LE(base) - 40;
-  const pointer = (at, size) => {
-    const offset = base + buffer.readUInt32LE(at) - address;
-    assert.ok(offset >= base && offset + size <= end, 'Invalid compiled tag pointer');
-    return offset;
-  };
-  const count = buffer.readUInt32LE(base + 12);
-  const datum = buffer.readUInt32LE(base + 4);
-  assert.ok((datum & 0xffff) < count);
-  const row = pointer(base, 32 * count) + 32 * (datum & 0xffff);
-  assert.equal(buffer.readUInt32LE(row + 12), datum);
-  assert.equal(buffer.toString('ascii', row, row + 4), 'rncs');
-  const tag = pointer(row + 20, 0x5b0);
-  return (offset, stride) => {
-    const count = buffer.readUInt32LE(tag + offset);
-    assert.ok(count <= 8192);
-    const start = count ? pointer(tag + offset + 4, count * stride) : 0;
-    return Array.from({length: count}, (_, index) => buffer.subarray(start + index * stride, start + (index + 1) * stride));
-  };
-}
 
 assert.equal(parentSha,mergeBoarding ? 'da29fc89a9926bcf1fa9fbbc7ecea3ba4fc2bf0ec463a07c66151348d96f5a4c'
   : carousel ? boardingWorldSha : boardingSourceSha);
