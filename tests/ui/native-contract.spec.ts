@@ -1163,7 +1163,7 @@ test('Ctrl+S commits a focused donor-tag draft into its own project without chan
  await expect(value).toBeFocused();
 });
 
-test('Find tools exposes downloads and explicit registered app launch while preserving the edited map',async({page})=>{
+test('Halo launcher exposes downloads and explicit registered app launch while preserving the edited map',async({page})=>{
  await mockDesktop(page);await openFixture(page);
  const value=page.getByRole('spinbutton',{name:'Velocity',exact:true});await value.fill('37');await value.press('Tab');
  await page.evaluate(()=>{
@@ -1180,10 +1180,11 @@ test('Find tools exposes downloads and explicit registered app launch while pres
      return original(command,args);
    };
  });
- await openStudioMenu(page);await page.getByRole('button',{name:/Find tools/}).click();
- const finder=page.getByRole('dialog');await expect(finder.getByRole('button',{name:'Launch Guerilla',exact:true})).toBeEnabled();
+ const tools=page.locator('.gs-tools-menu');await tools.locator('summary').click();
+ await tools.getByRole('menuitem',{name:'Launch Halo tools…',exact:true}).click();
+ const finder=page.getByRole('dialog',{name:'Launch Halo tools',exact:true});await expect(finder.getByRole('button',{name:'Launch Guerilla',exact:true})).toBeEnabled();
  await expect(finder.getByRole('link',{name:'Get Guerilla',exact:true})).toHaveAttribute('href','https://learn.microsoft.com/en-us/halo-master-chief-collection/');
- await finder.getByRole('textbox',{name:'Search workspaces'}).fill('Reclaimer');
+ await finder.getByRole('textbox',{name:'Search Halo tools'}).fill('Reclaimer');
  await expect(finder.getByRole('link',{name:'Get Reclaimer',exact:true})).toHaveAttribute('href','https://github.com/Gravemind2401/Reclaimer/releases');
  await finder.getByRole('button',{name:'Locate Reclaimer',exact:true}).click();
  await expect(finder.getByRole('button',{name:'Launch Reclaimer',exact:true})).toBeEnabled();
@@ -4975,6 +4976,32 @@ test('BSP End floor snap excludes the selected solid, preserves typed input, Und
  await page.keyboard.press('Control+z');await expect(z).toHaveValue('3');await page.keyboard.press('Control+y');await expect.poll(async()=>Number(await z.inputValue())).toBeCloseTo(.5,5);
 });
 
+
+test('Tools launches for the selected Halo while the monitor switches workspaces',async({page})=>{
+ await page.setViewportSize({width:800,height:600});await mockDesktop(page);
+ const studio=await openStudioMenu(page);
+ await studio.getByRole('combobox',{name:'Active Halo runtime',exact:true}).selectOption('haloCustomEdition');
+ const tools=page.locator('.gs-tools-menu');
+ await tools.locator('summary').click();
+ const menu=tools.getByRole('menu',{name:'Workspace drawers',exact:true});
+ expect((await menu.boundingBox())!.height).toBeLessThan(375);
+ await menu.getByRole('menuitem',{name:'Launch Halo tools…',exact:true}).click();
+ const launcher=page.getByRole('dialog',{name:'Launch Halo tools',exact:true});
+ const runtime=launcher.getByRole('combobox',{name:'Tool launcher runtime',exact:true});
+ await expect(runtime).toHaveValue('haloCustomEdition');
+ await runtime.selectOption('mccSteam');
+ await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.calls.filter((entry:any)=>entry.command==='tool_ecosystem_report').at(-1)?.args.runtimeId)).toBe('mccSteam');
+ await expect(launcher.locator('.gs-finder-workspaces')).toHaveCount(0);
+ await launcher.getByRole('button',{name:'Close workspace search',exact:true}).click();
+ await chooseTool(page,'Settings & tools');
+ await page.getByRole('tab',{name:'Storage & Cache',exact:true}).click();
+ const surface=page.locator('[data-surface="settings-storage"]');
+ const input=surface.getByRole('spinbutton',{name:'Reusable preview cache',exact:true,includeHidden:true});
+ await expect(input).toBeHidden();
+ const search=surface.getByRole('searchbox',{name:'Find in Settings storage',exact:true});
+ await search.fill('Reusable preview cache');await search.press('Enter');
+ await expect(input).toBeFocused();await expect(input).toBeInViewport();
+});
 
 test('workspace compaction scrolls one continuous page and restores its place after navigation and reload',async({page})=>{
  await page.setViewportSize({width:800,height:600});await mockDesktop(page);await chooseTool(page,'Settings & tools');

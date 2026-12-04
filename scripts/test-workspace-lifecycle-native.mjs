@@ -905,6 +905,11 @@ try{
     const {nativeProjectSwitching}=await import('./native-project-switching.mjs');
     await nativeProjectSwitching({page:main,root,invoke,report,step,openProject,inspector,x,setX,state,acknowledged,pages,nextPage,baseline:process.env.SPARK_PROJECT_SWITCH_BASELINE==='1',restart:async()=>{for(const page of pages().reverse())if(!page.isClosed())await close(page,'save');await waitForQaExit(child);await browser.close();await launchNative();return main;}});
   }
+  if(process.env.SPARK_LIFECYCLE_TOOL_ACCESS==='1'){
+    if(!launchOnly)throw Error('Tool acceptance uses the existing launch-only fixture');
+    const {nativeToolAccess}=await import('./native-responsive-layout.mjs');
+    await nativeToolAccess({page:main,root,invoke,report,step});
+  }
   if(process.env.SPARK_LIFECYCLE_RESPONSIVE==='1'){if(!launchOnly)throw Error('Responsive layout acceptance uses the existing launch-only fixture');const {nativeResponsiveLayout}=await import('./native-responsive-layout.mjs');await nativeResponsiveLayout({page:main,root,invoke,report,step,baseline:process.env.SPARK_LIFECYCLE_LAYOUT_BASELINE==='1'});}
   if (process.env.SPARK_LIFECYCLE_SHAPE_PAINT === '1') {
     if (!launchOnly) throw Error('Shape and paint acceptance uses the isolated launch-only fixture');

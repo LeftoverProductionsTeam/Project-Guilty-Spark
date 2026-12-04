@@ -78,10 +78,12 @@ export default function ToolEcosystem({
   onOpenWorkspace,
   search = '',
   compact = false,
+  launchFirst = false,
   heading = 'Tools for this map',
 }: {
   search?: string;
   compact?: boolean;
+  launchFirst?: boolean;
   heading?: string;
   project: Project | null;
   runtime: RuntimeId;
@@ -334,6 +336,21 @@ export default function ToolEcosystem({
       </article>
     );
   }
+  const query = search.trim().toLocaleLowerCase();
+  const matchingTools = (report?.tools ?? []).filter(({definition,assessment}) => {
+    if (!compact && definition.integration === 'upstreamOnly') return false;
+    if (assessment.state === 'requiresRuntime' && !(compact && definition.runtimes?.includes(runtime)
+      && definition.platforms?.includes(report?.context.host ?? 'windows'))) return false;
+    if (definition.integration === 'externalCompanion' && projectId
+      && (report?.context.cacheVersion !== 609 || report.context.sourceKind !== 'classicCache')) return false;
+    return !query || (definition.label + ' ' + definition.purpose + (assessment.executableFound ? ' installed' : ' install setup'))
+      .toLocaleLowerCase().includes(query);
+  });
+  const readyTools = launchFirst ? matchingTools.filter(({definition,assessment,userLauncher,externalCompanion}) =>
+    assessment.canUseWorkflow || !!externalCompanion?.available || (definition.mode !== 'integratedCli'
+      && (definition.id !== 'tagTest' || assessment.canUseWorkflow)
+      && (!!userLauncher?.available || (assessment.state !== 'requiresRuntime' && assessment.executableFound)))) : [];
+  const setupTools = launchFirst ? matchingTools.filter(tool => !readyTools.includes(tool)) : [];
   return (
     <section
       className={`analysis-card tool-ecosystem${compact ? ' tool-ecosystem-compact' : ''}`}
@@ -380,30 +397,13 @@ export default function ToolEcosystem({
       {report && (
         <>
           <div className="gs-tool-grid">
-            {report.tools
-              .filter(
-                (row) =>
-                  !search.trim() ||
-                  `${row.definition.label} ${row.definition.purpose} ${row.assessment.executableFound ? 'installed' : 'install setup'}`
-                    .toLowerCase()
-                    .includes(search.toLowerCase()),
-              )
-              .filter(
-                (row) =>
-                  (compact || row.definition.integration !== 'upstreamOnly') &&
-                  (row.assessment.state !== 'requiresRuntime' ||
-                    (compact &&
-                      row.definition.runtimes?.includes(runtime) &&
-                      row.definition.platforms?.includes(report.context.host ?? 'windows'))),
-              )
-              .filter(
-                (row) =>
-                  row.definition.integration !== 'externalCompanion' ||
-                  !projectId ||
-                  (report.context.cacheVersion === 609 && report.context.sourceKind === 'classicCache'),
-              )
-              .map(card)}
+            {(launchFirst?readyTools:matchingTools).map(card)}
+            {launchFirst&&!readyTools.length&&<p className="subtle">No launch-ready tools match this Halo version and search.</p>}
           </div>
+          {launchFirst&&setupTools.length>0&&<details className="gs-tool-launch-setup" open={search.trim()?true:undefined}>
+            <summary>More tools &amp; setup ({setupTools.length})</summary>
+            <div className="gs-tool-grid">{setupTools.map(card)}</div>
+          </details>}
           {report.tools.some((row) => row.definition.id === 'baboon' && row.assessment.canUseWorkflow) && (
             <BaboonTools project={project} />
           )}

@@ -598,7 +598,18 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
 .asset-part-editor[hidden] { display: none; }
 
 /* Match control spacing across workspaces and drawers without reducing text size. */
-.application :is(.gs-panel-content,.gs-workspace-content) :is(.field-grid,.form-row,.toolbar,.button-row,.inspector-actions,.studio-actions) { gap:var(--gs-ui-gap); }
+.application :is(.gs-panel-content,.gs-workspace-content) :is(.field-grid,.form-row,.field-label,.toolbar,.button-row,.inspector-actions,.studio-actions,.studio-fields,.asset-part-controls,.asset-part-dimensions,.asset-transfer-tools,.asset-transfer-list) { min-inline-size:0;gap:var(--gs-ui-gap); }
+.application .gs-workspace-panel:is([data-detached='true'],[data-panel-id]) > .gs-panel-content { padding:var(--gs-ui-gap); }
+.application .gs-panel-content .gs-page-body > :is(.panel,.card,.inspector,.environment-controls,.director-shots,.director-inspector) { padding:var(--gs-ui-gap); }
+.application .gs-workspace-content .asset-part-editor { gap:var(--gs-ui-gap);padding:var(--gs-ui-gap); }
+.application .gs-finder-dialog :is(.gs-finder-top,.gs-finder-field,.gs-finder-footer,.gs-finder-results,.gs-finder-item,.tool-ecosystem) { gap:var(--gs-ui-gap);padding:var(--gs-ui-gap); }
+.application .gs-finder-dialog .gs-finder-field input { min-height:28px;padding:3px var(--gs-ui-gap);font-size:13px; }
+.application .gs-finder-dialog .gs-finder-item { min-height:28px;line-height:1.25; }
+.application .gs-finder-workspaces,.application .gs-finder-installed { display:grid;gap:var(--gs-ui-gap);min-width:0; }
+.application .gs-finder-installed { margin-top:var(--gs-ui-gap); }
+.application .gs-finder-top { flex-wrap:wrap; }
+.application .gs-finder-title { margin-inline-end:auto; min-width:0; }
+.application .gs-finder-dialog .gs-tool-grid { gap:var(--gs-ui-gap);grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr)); }
 .application .gs-panel-content :is(h2,h3,h4,p) { margin-block:var(--gs-ui-gap); }
 .application :is(.gs-file-menu,.gs-tools-menu) .gs-page-body>section { display:grid;gap:var(--gs-ui-gap);padding-block:var(--gs-ui-gap); }
 .application.gs-drawers>.gs-navigation-drawer .gs-nav-groups,
@@ -612,3 +623,14 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
 .application .gs-features :is(.feature-journey button,.feature-map-context,.feature-card summary) { min-height:28px;padding:var(--gs-ui-gap); }
 .application .gs-features .feature-card { margin:0; }
 .application .gs-features .feature-card .section-heading { margin:0; }
+
+/* Short rows and shared gutters keep header menus within the available window. */
+.application :is(.gs-file-menu,.gs-tools-menu,.gs-view-menu,.gs-map-overflow) .gs-page-body :is(button,summary) { min-height:24px;padding:2px var(--gs-ui-gap);line-height:1.25; }
+.application :is(.gs-file-menu,.gs-tools-menu,.gs-view-menu) .gs-page-body > section { display:grid;gap:2px;padding:3px 0; }
+.application .gs-view-menu .gs-page-body > :is(section,label,button) { margin-block:2px; }
+.application .gs-view-menu .gs-page-body label { min-height:24px;line-height:1.3; }
+.application .gs-tools-menu .gs-tools-launch-command > button { background:color-mix(in srgb,var(--accent) 11%,var(--panel));border-color:var(--line); }
+.application .gs-finder-dialog :is(.gs-tool-card,.gs-tool-options > div,.gs-tool-launch-setup) { gap:var(--gs-ui-gap);padding:var(--gs-ui-gap); }
+
+.application .gs-finder-dialog[data-launch-only] .gs-tool-purpose { display:none; }
+.application .gs-finder-dialog[data-launch-only] .gs-tool-emblem-heading { gap:var(--gs-ui-gap); }

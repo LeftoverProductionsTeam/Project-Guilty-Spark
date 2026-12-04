@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { useWorkspaceActivity } from './WorkspaceActivity';
 import type { ReactNode, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Menu, PanelLeftClose, X, RotateCcw, SlidersHorizontal, SquareArrowOutUpRight, Expand, Shrink, CornerUpLeft } from 'lucide-react';
+import { Menu, Search, PanelLeftClose, X, RotateCcw, SlidersHorizontal, SquareArrowOutUpRight, Expand, Shrink, CornerUpLeft } from 'lucide-react';
 import { useMapState,readMapSession,writeMapSession } from '../mapSession';
 import {native} from '../api';
 import {getCurrentWindow} from '@tauri-apps/api/window';
@@ -67,6 +67,7 @@ export default function WorkspacePanels({
   navigationOpen,
   onPopout,
   onNewWindow,
+  onLaunchTools,
   fileActions = [],
   onDetachPanel,
   canDetachPanel,
@@ -86,6 +87,7 @@ export default function WorkspacePanels({
   navigationOpen: boolean;
   onPopout?:()=>void;
   onNewWindow?:()=>void;
+  onLaunchTools?:()=>void;
   fileActions?: WorkspaceFileAction[];
   onDetachPanel?:(id:string)=>Promise<boolean>;
   canDetachPanel?:(id:string)=>boolean;
@@ -258,9 +260,11 @@ export default function WorkspacePanels({
               </section>)}</PagedSurface>
             </div>
           </details>
-          {!detached&&descriptors.length>0&&<details className="gs-panel-overflow gs-tools-menu" onToggle={event=>{if(event.currentTarget.open){closeOtherHeaderMenus(event.currentTarget);const popup=event.currentTarget.querySelector<HTMLElement>('[role="menu"]');if(popup){popup.style.setProperty('--gs-tools-nudge','0px');requestAnimationFrame(()=>{const rect=popup.getBoundingClientRect();popup.style.setProperty('--gs-tools-nudge',`${Math.max(0,8-rect.left)-Math.max(0,rect.right-innerWidth+8)}px`);});}}}} onKeyDown={headerMenuKeyDown}>
-            <summary aria-label="More workspace drawers" title="Workspace tools and panels">Tools <span aria-hidden="true">▾</span>{Object.values(counts).some(count=>count>0)&&<span className="gs-panel-count" aria-label="Tools need review">•</span>}</summary>
-            <div role="menu" aria-label="Workspace drawers" onKeyDown={navigateComposite}><PagedSurface name="tools-menu" label="Tools menu" maxHeight={480} reserveBottom={24}>{onNewWindow&&<section className="gs-tools-window-command" role="group" aria-label="Windows"><button role="menuitem" onClick={event=>{event.currentTarget.closest('details')!.open=false;onNewWindow();}}><SquareArrowOutUpRight size={13}/><span>New workspace window</span></button></section>}{toolGroups.map(([group,panels])=><section key={group} role="group" aria-label={group}><strong data-gs-menu-heading>{group}</strong>{panels.map(panel=><button key={panel.id} data-panel-shortcut={panel.id} role="menuitemcheckbox" aria-label={panel.label} aria-checked={!!layout.panels[panel.id]?.open} onClick={event=>{context.reveal(panel.id);event.currentTarget.closest('details')?.removeAttribute('open');}}>{panel.label}{counts[panel.id]>0&&<span className="gs-panel-count" aria-hidden="true">{counts[panel.id]}</span>}</button>)}</section>)}</PagedSurface></div>
+          {!detached&&(descriptors.length>0||onNewWindow||onLaunchTools)&&<details className="gs-panel-overflow gs-tools-menu" onToggle={event=>{if(event.currentTarget.open){closeOtherHeaderMenus(event.currentTarget);const popup=event.currentTarget.querySelector<HTMLElement>('[role="menu"]');if(popup){popup.style.setProperty('--gs-tools-nudge','0px');requestAnimationFrame(()=>{const rect=popup.getBoundingClientRect();popup.style.setProperty('--gs-tools-nudge',`${Math.max(0,8-rect.left)-Math.max(0,rect.right-innerWidth+8)}px`);});}}}} onKeyDown={headerMenuKeyDown}>
+            <summary aria-label="More workspace drawers" title="Launch tools for the selected Halo and open workspace panels">Tools <span aria-hidden="true">▾</span>{Object.values(counts).some(count=>count>0)&&<span className="gs-panel-count" aria-label="Tools need review">•</span>}</summary>
+            <div role="menu" aria-label="Workspace drawers" onKeyDown={navigateComposite}><PagedSurface name="tools-menu" label="Tools menu" maxHeight={352} reserveBottom={24}>
+              {onLaunchTools&&<section className="gs-tools-launch-command" role="group" aria-label="Halo tool launcher"><button role="menuitem" onClick={event=>{const menu=event.currentTarget.closest("details");if(menu){menu.open=false;menu.querySelector<HTMLElement>("summary")?.focus();}onLaunchTools();}}><Search size={13}/><span>Launch Halo tools…</span></button></section>}
+              {onNewWindow&&<section className="gs-tools-window-command" role="group" aria-label="Windows"><button role="menuitem" onClick={event=>{event.currentTarget.closest('details')!.open=false;onNewWindow();}}><SquareArrowOutUpRight size={13}/><span>New workspace window</span></button></section>}{toolGroups.map(([group,panels])=><section key={group} role="group" aria-label={group}><strong data-gs-menu-heading>{group}</strong>{panels.map(panel=><button key={panel.id} data-panel-shortcut={panel.id} role="menuitemcheckbox" aria-label={panel.label} aria-checked={!!layout.panels[panel.id]?.open} onClick={event=>{context.reveal(panel.id);event.currentTarget.closest('details')?.removeAttribute('open');}}>{panel.label}{counts[panel.id]>0&&<span className="gs-panel-count" aria-hidden="true">{counts[panel.id]}</span>}</button>)}</section>)}</PagedSurface></div>
           </details>}
         </nav></HeaderTools>
         <HeaderTools><nav className="gs-workspace-tools" aria-label="Workspace panels">

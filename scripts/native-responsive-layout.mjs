@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {expect} from '@playwright/test';
-import {chooseTool,openDrawer,openViewMenu,openStudioMenu,revealPagedControl} from '../tests/ui/helpers/navigation.ts';
+import {createMultiplayerMap,chooseTool,openDrawer,openViewMenu,openStudioMenu,revealPagedControl} from '../tests/ui/helpers/navigation.ts';
 import {auditPagedSurface} from '../tests/ui/helpers/compactSurfaces.ts';
 // Called by the existing owned native-window harness. Window sizes are native
 // Tauri requests, never browser device-metric emulation. Physical hardware and
@@ -25,6 +25,78 @@ export async function nativeRecordingLayout({page,root,invoke,report}) {
  await invoke(page,'plugin:window|set_size',{label,value:{Logical:{width:1500,height:950}}});await fs.writeFile(path.join(root,'recording-layout.json'),JSON.stringify(report.recordingLayout,null,2));
 }
 
+export async function nativeToolAccess({page,root,invoke,report,step}){
+ const label=await page.evaluate(()=>window.__TAURI_INTERNALS__.metadata.currentWindow.label);
+ await invoke(page,'plugin:window|unmaximize',{label});
+ await chooseTool(page,'Settings & tools');
+ await page.getByRole('tab',{name:'Interface Studio',exact:true}).click();
+ const scale=page.getByRole('combobox',{name:'UI scale',exact:true,includeHidden:true});
+ await revealPagedControl(scale);await scale.selectOption('1');
+ await expect(page.locator('html')).toHaveAttribute('data-gs-ui-scale','1');
+ const find=async()=>{
+  const menu=page.locator('.gs-tools-menu');
+  await menu.locator('summary').click();
+  await menu.getByRole('menuitem',{name:'Launch Halo tools…',exact:true}).click();
+  return page.getByRole('dialog',{name:'Launch Halo tools',exact:true});
+ };
+ await invoke(page,'plugin:window|set_size',{label,value:{Logical:{width:800,height:600}}});
+ await expect.poll(()=>page.evaluate(()=>[innerWidth,innerHeight])).toEqual([800,600]);
+ const studio=await openStudioMenu(page);
+ await studio.getByRole('combobox',{name:'Active Halo runtime',exact:true}).selectOption('haloCustomEdition');
+ const launcher=await find();
+ const runtime=launcher.getByRole('combobox',{name:'Tool launcher runtime',exact:true});
+ await expect(runtime).toHaveValue('haloCustomEdition');
+ await runtime.selectOption('mccSteam');
+ await expect(launcher.getByRole('heading',{name:'Tools for selected Halo',exact:true})).toBeVisible();
+ await expect(launcher.locator('.gs-finder-workspaces')).toHaveCount(0);
+ await page.screenshot({path:path.join(root,'tool-launcher-800x600.png')});
+ await launcher.getByRole('button',{name:'Close workspace search',exact:true}).click();
+ await chooseTool(page,'Live Lab');
+ await page.getByRole('button',{name:'Toggle workspace navigation',exact:true}).click();
+ await expect(page.locator('.gs-navigation-drawer').getByRole('button',{name:'Live Lab',exact:true})).toHaveAttribute('aria-current','page');
+ await page.keyboard.press('Escape');
+ await (await openStudioMenu(page)).getByRole('button',{name:/Find tools/}).click();
+ const finder=page.getByRole('dialog',{name:'Find tools & workspaces',exact:true});
+ const list=finder.locator('.gs-finder-workspaces');
+ await expect(list.getByRole('button')).toHaveCount(21);
+ expect(await list.evaluate(node=>getComputedStyle(node).rowGap)).toBe('5px');
+ await finder.getByRole('button',{name:'External tools',exact:true}).click();
+ await expect(finder.getByRole('combobox',{name:'Tool launcher runtime',exact:true})).toBeInViewport();
+ await list.getByRole('button',{name:'Settings & tools',exact:true}).click();
+ await page.getByRole('tab',{name:'Storage & Cache',exact:true}).click();
+ const storage=page.locator('[data-surface="settings-storage"]');
+ const control=storage.getByRole('spinbutton',{name:'Reusable preview cache',exact:true,includeHidden:true});
+ await expect(control).toBeHidden();
+ const search=storage.getByRole('searchbox',{name:'Find in Settings storage',exact:true});
+ await search.fill('Reusable preview cache');await search.press('Enter');
+ await expect(control).toBeFocused();await expect(control).toBeInViewport();
+ await createMultiplayerMap(page,'Compact tools test');
+ await chooseTool(page,'Level editor');
+ const drawers=[];
+ for(const [width,height] of [[800,600],[1500,950]]){
+  await invoke(page,'plugin:window|set_size',{label,value:{Logical:{width,height}}});
+  for(const name of ['Inspector','Asset library','Map sounds']){
+   await openDrawer(page,name);
+   const panel=page.getByRole('region',{name:name+' panel',exact:true});
+   const metrics=await panel.locator('.gs-panel-content').evaluate(node=>{
+    const view=node.querySelector('[data-navigation="scroll"] > .gs-page-viewport');
+    return {
+     padding:getComputedStyle(node).padding,
+     overflow:Math.max(node.scrollWidth-node.clientWidth,view?view.scrollWidth-view.clientWidth:0),
+     continuous:!!view,
+    };
+   });
+   expect(metrics.padding).toBe('5px');
+   expect(metrics.overflow).toBeLessThanOrEqual(1);
+   expect(metrics.continuous).toBe(true);
+   drawers.push({width,height,name,...metrics});
+   if(name==='Asset library')await page.screenshot({path:path.join(root,'asset-drawer-'+width+'x'+height+'.png')});
+   await panel.getByRole('button',{name:'Close '+name,exact:true}).click();
+  }
+ }
+ report.toolAccess={workspaceButtons:21,closedControlRevealed:true,drawers};
+ step('Native Tools launches by Halo version, monitor navigation reaches Live Lab, and three drawers stay compact at two sizes',report.toolAccess);
+}
 export async function nativeResponsiveLayout({page,root,invoke,report,step,baseline=false}){
  const label=await page.evaluate(()=>window.__TAURI_INTERNALS__.metadata.currentWindow.label);
  const hardware=await invoke(page,'plugin:window|available_monitors');

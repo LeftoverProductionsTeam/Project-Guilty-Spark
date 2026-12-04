@@ -266,7 +266,7 @@ export default function App() {
   const [mapImportStatus, setMapImportStatus] = useState<string>();
   const mapImports = useRef<Promise<void>>(Promise.resolve());
   const [help, setHelp] = useState(false);
-  const [showFinder, setShowFinder] = useState(false);
+  const [showFinder, setShowFinder] = useState<false|'all'|'launch'>(false);
   useEffect(()=>{if(native)document.documentElement.dataset.gsNativeFrame='true';},[]);
   const [closing, setClosing] = useState(false);
   const closingRef = useRef(false);
@@ -898,7 +898,7 @@ export default function App() {
         if (e.key.toLowerCase() === 'k') {
           e.preventDefault();
           // Avoid placing another dialog over modal confirmation or help.
-          setShowFinder(open => !open && !createModal && !help);
+          setShowFinder(open => open || createModal || help ? false : 'all');
           return;
         }
         if (e.key.toLowerCase() === 's') {
@@ -1869,7 +1869,7 @@ export default function App() {
         );
     }
   }
-  const orbWorkspace = workspace === 'world' || workspace === 'live' ? 'quickforge' : workspace === 'interface' ? 'settings' : canonicalWorkspace(workspace);
+  const orbWorkspace = workspace === 'world' ? 'quickforge' : workspace === 'interface' ? 'settings' : canonicalWorkspace(workspace);
   const orbWorkspaceTitle = workspaceLabel(orbWorkspace);
   return (
     <>
@@ -1945,7 +1945,7 @@ export default function App() {
                 onClick={() => {
                   setHelp(false);
                   setCreateModal(false);
-                  setShowFinder(true);
+                  setShowFinder('all');
                 }}
               >
                 <Search size={15} />
@@ -2102,6 +2102,7 @@ export default function App() {
                 layoutName={layoutName} layoutNames={layoutNames} onLayoutName={native?setLayoutName:undefined} onListLayouts={listWorkspaceLayouts}
                 onPopout={() => void popoutWorkspace()}
                 onNewWindow={() => void openWorkspaceView(workspaceRef.current, true)}
+                onLaunchTools={() => setShowFinder('launch')}
                 fileActions={[
                   {id:'open-saved-project',label:'Open saved project…',hint:'Browse saved projects; other open maps keep their drafts and Undo history.',run:chooseSavedProject,disabled:busy},
                   {id:'open-map',label:'Open map or archive…',run:()=>void importFiles(),disabled:busy},
@@ -2318,6 +2319,9 @@ export default function App() {
           {showFinder && !help && !createModal && (
             <WorkspaceFinder
               items={finderItems}
+              launchOnly={showFinder==='launch'}
+              runtime={dependencyRuntime}
+              onRuntimeChange={setDependencyRuntime}
               project={current}
               settings={data.settings}
               onSettings={openDependencySetup}

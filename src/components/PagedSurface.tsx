@@ -18,27 +18,55 @@ export default function PagedSurface({
   if(!view||!content)return;
   const measure=()=>{
    if(!view.getClientRects().length)return;
-   if(fill)setOverflow(content.scrollHeight>(view.parentElement?.clientHeight??view.clientHeight)+1);
+   if(fill)setOverflow(content.scrollHeight>(view.parentElement?.clientHeight??view.clientHeight)+1||
+    [...content.querySelectorAll('details:not([open])')].some(details=>details.checkVisibility()));
    else setHeight(Math.max(40,Math.min(maxHeight,window.innerHeight-view.getBoundingClientRect().top-reserveBottom)));
   };
   const observer=new ResizeObserver(measure);
   observer.observe(view);
   observer.observe(content);
   window.addEventListener('resize',measure);
+  content.addEventListener('toggle',measure,true);
   measure();
-  return()=>{observer.disconnect();window.removeEventListener('resize',measure);};
+  return()=>{observer.disconnect();window.removeEventListener('resize',measure);content.removeEventListener('toggle',measure,true);};
  },[fill,maxHeight,reserveBottom]);
 
- function find(value:string){
+ function find(value:string,reveal=false){
   setQuery(value);
   const search=value.trim().toLocaleLowerCase();
-  if(!search||!body.current||!viewport.current)return;
-  const control=[...body.current.querySelectorAll<HTMLElement>('button,a[href],input,select,textarea,summary')].find(node=>
-   node.checkVisibility()&&!node.closest('[hidden],[inert],[aria-hidden="true"]')&&
-   (node.getAttribute('aria-label')||node.closest('label')?.textContent||node.textContent||node.title).toLocaleLowerCase().includes(search));
-  if(control)control.scrollIntoView({block:'nearest',inline:'nearest'});
+  const content=body.current;
+  if(!search||!content)return;
+  const matches=[...content.querySelectorAll<HTMLElement>('button,a[href],input,select,textarea,summary')].filter(node=>{
+   if(node.closest('[hidden],[inert],[aria-hidden="true"]'))return false;
+   const label=node.getAttribute('aria-label')||node.closest('label')?.textContent||node.textContent||node.title;
+   return label.toLocaleLowerCase().replace(/\s+/g,' ').includes(search);
+  });
+  const visible=matches.find(node=>node.checkVisibility({visibilityProperty:true}));
+  if(visible){
+   visible.scrollIntoView({block:'nearest',inline:'nearest'});
+   if(reveal)visible.focus({preventScroll:true});
+   return;
+  }
+  if(!reveal)return;
+  for(const match of matches){
+   const disclosures:HTMLDetailsElement[]=[];
+   for(let parent=match.parentElement;parent&&parent!==content;parent=parent.parentElement){
+    if(parent instanceof HTMLDetailsElement&&!parent.open)disclosures.push(parent);
+   }
+   if(!disclosures.length)continue;
+   for(const details of disclosures.reverse())details.open=true;
+   if(!match.checkVisibility({visibilityProperty:true})){
+    for(const details of disclosures)details.open=false;
+    continue;
+   }
+   requestAnimationFrame(()=>{
+    if(!match.isConnected)return;
+    match.scrollIntoView({block:'nearest',inline:'nearest'});
+    match.focus({preventScroll:true});
+   });
+   break;
+  }
  }
-
  return <div className={'gs-paged-surface '+className} data-fill={fill||undefined} data-navigation="scroll" data-surface={name}>
   <div ref={viewport} className="gs-page-viewport" data-scroll-id={'surface.'+name} role={fill?'region':undefined} aria-label={fill?label:undefined} tabIndex={fill||height<maxHeight?0:-1} style={fill?undefined:{maxHeight:height}} onKeyDown={event=>{
    if(event.target!==event.currentTarget||event.altKey||event.metaKey)return;
@@ -48,6 +76,6 @@ export default function PagedSurface({
     view.scrollTop=event.key==='Home'?0:view.scrollHeight;
    }
   }}><div ref={body} className="gs-page-body">{children}</div></div>
-  {fill&&overflow&&<div className="gs-surface-search"><input type="search" aria-label={'Find in '+label} placeholder="Find controls…" value={query} onChange={event=>find(event.target.value)}/></div>}
+  {fill&&(overflow||query)&&<div className="gs-surface-search"><input type="search" aria-label={'Find in '+label} placeholder="Find controls…" title="Press Enter to open a matching section and focus its control" value={query} onChange={event=>find(event.target.value)} onKeyDown={event=>{if(event.key==="Enter"){event.preventDefault();find(query,true);}}}/></div>}
  </div>;
 }
