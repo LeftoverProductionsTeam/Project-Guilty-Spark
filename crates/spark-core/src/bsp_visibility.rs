@@ -270,7 +270,9 @@ pub(crate) fn exact_outline_triangles(points: &[Point]) -> Result<Vec<[usize; 3]
 
 /// Turn one recovered portal fragment into a regular Tool cut, with a bounded
 /// overlap into its surrounding solid. The plane and all stock faces stay fixed.
-pub(crate) fn padded_stock_portal(ring: &[Point], padding: f64) -> Result<SourcePortal> {
+pub(crate) fn padded_stock_portal(
+    ring: &[Point], neighboring_edges: &[[Point; 2]], padding: f64,
+) -> Result<SourcePortal> {
     if !(0.001..=0.05).contains(&padding) {
         return invalid("Native portal overlap needs a finite, bounded outline");
     }
@@ -285,18 +287,60 @@ pub(crate) fn padded_stock_portal(ring: &[Point], padding: f64) -> Result<Source
         a[0] * b[1] - a[1] * b[0],
     ];
     let plane = unit(cross(sub(ring[b], ring[a]), sub(ring[c], ring[a])));
-    let edge_normals = ring.iter().zip(ring.iter().cycle().skip(1))
-        .map(|(&a, &b)| cross(unit(sub(b, a)), plane)).collect::<Vec<_>>();
+    let edges = ring.iter().copied().zip(ring.iter().copied().cycle().skip(1)).collect::<Vec<_>>();
+    let edge_normals = edges.iter().map(|&(a, b)| cross(unit(sub(b, a)), plane)).collect::<Vec<_>>();
+    let precision = ring.iter().flatten().copied().map(f64::abs).fold(1., f64::max)
+        * 8. * f64::from(f32::EPSILON);
+    let mut distances = edges.iter().map(|&(a, b)| {
+        let edge = sub(b, a);
+        let extent = dot(edge, edge).sqrt();
+        let direction = unit(edge);
+        // Recovered portals often share only part of a side. Leave the whole
+        // side on its stored line so the regular cut cannot straddle its neighbor.
+        let shared = neighboring_edges.iter().any(|&[c, d]| {
+            let relative = [sub(c, a), sub(d, a)];
+            if relative.iter().any(|&p| {
+                let radial = cross(p, direction);
+                dot(radial, radial) > precision.powi(2)
+            }) { return false; }
+            let [c, d] = relative.map(|p| dot(p, direction));
+            extent.min(c.max(d)) - 0_f64.max(c.min(d)) > precision
+        });
+        if shared { 0. } else { padding }
+    }).collect::<Vec<_>>();
+    // Treat adjoining collinear segments as a single support line.
+    let len = ring.len();
+    for i in 0..len {
+        if distances[i] != 0. { continue; }
+        for step in [1, len - 1] {
+            let mut next = (i + step) % len;
+            while next != i && dot(edge_normals[i], edge_normals[next]) > 1. - 1e-8 {
+                distances[next] = 0.;
+                next = (next + step) % len;
+            }
+        }
+    }
     let mut points = Vec::with_capacity(ring.len());
     for (i, &point) in ring.iter().enumerate() {
-        let previous = edge_normals[(i + ring.len() - 1) % ring.len()];
-        let next = edge_normals[i];
-        // Intersect the two shifted edge lines in the original portal plane.
-        let distance = 1. + dot(previous, next);
-        if distance <= 1e-8 {
+        let last = (i + len - 1) % len;
+        let [previous, next] = [edge_normals[last], edge_normals[i]];
+        let [before, after] = [distances[last], distances[i]];
+        // Intersect the shifted lines within the original portal plane.
+        let cosine = dot(previous, next).clamp(-1., 1.);
+        if cosine <= -1. + 1e-8 {
             return invalid("The stock portal has a collapsed corner");
         }
-        let offset = std::array::from_fn(|axis| padding * (previous[axis] + next[axis]) / distance);
+        let offset = if before == after {
+            std::array::from_fn(|axis| before * (previous[axis] + next[axis]) / (1. + cosine))
+        } else {
+            let determinant = 1. - cosine * cosine;
+            if determinant <= 1e-8 {
+                return invalid("The stock portal has unequal overlap along a straight boundary");
+            }
+            let x = (before - cosine * after) / determinant;
+            let y = (after - cosine * before) / determinant;
+            std::array::from_fn(|axis| x * previous[axis] + y * next[axis])
+        };
         if dot(offset, offset) > 0.25 * 0.25 {
             return invalid("The stock portal needs a more precise cut to avoid crossing its neighbors");
         }
@@ -428,9 +472,20 @@ fn portal_section_on_plane(
 #[cfg(test)]
 mod tests {
     #[test]
+    fn portal_padding_leaves_a_partially_shared_edge_on_its_original_line() {
+        let outline = [[3., 0., 0.], [3., 2., 0.], [3., 2., 2.], [3., 0., 2.]];
+        let neighbors = [[[3., 0.4, 0.], [3., 1.8, 0.]]];
+        let portal = super::padded_stock_portal(&outline, &neighbors, 0.012).unwrap();
+        assert_eq!(portal.points[0], [3., -0.012, 0.]);
+        assert_eq!(portal.points[1], [3., 2.012, 0.]);
+        assert_eq!(portal.points[2], [3., 2.012, 2.012]);
+        assert_eq!(portal.points[3], [3., -0.012, 2.012]);
+    }
+
+    #[test]
     fn portal_padding_moves_each_edge_without_stretching_a_long_cut() {
         let outline = [[3., 0., 0.], [3., 200., 0.], [3., 200., 0.5], [3., 0., 0.5]];
-        let portal = super::padded_stock_portal(&outline, 0.012).unwrap();
+        let portal = super::padded_stock_portal(&outline, &[], 0.012).unwrap();
         let expected = [[3., -0.012, -0.012], [3., 200.012, -0.012], [3., 200.012, 0.512], [3., -0.012, 0.512]];
         for (actual, expected) in portal.points.iter().zip(expected) {
             assert!(actual.iter().zip(expected).all(|(a, b)| (a - b).abs() < 1e-9));

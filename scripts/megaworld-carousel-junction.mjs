@@ -52,6 +52,9 @@ const keepEnvironmentPortals = options[0] === '--keep-environment-portals';
 if (keepEnvironmentPortals) options.shift();
 const padStockPortals = options[0] === '--pad-stock-portals';
 if (padStockPortals) options.shift();
+const protectPortalBoundaries = options[0] === '--protect-portal-boundaries';
+if (protectPortalBoundaries) options.shift();
+if (protectPortalBoundaries && !padStockPortals) throw Error('Choose reviewed portal padding to protect its shared boundaries');
 if (padStockPortals && !(extractionWorld && localFrame && retainPortals && !mergeStockPortals))
   throw Error('Pad the original cuts in the reviewed Extraction local frame');
 if (keepEnvironmentPortals && !mergeStockPortals) throw Error('Use the reviewed stock environment merge');
@@ -119,6 +122,7 @@ const prefixFor = (slot) => {
   const prefix = combine
     ? path.join(privateDir, junctionName + ' paired-room ')
     : spokePrefix(slot);
+  if (protectPortalBoundaries) return prefix + 'boundary-aware-portals ';
   if (padStockPortals) return prefix + (combine ? 'padded-source-portals ' : 'parallel-offset-portals ');
   if (mergeStockPortals) return prefix + (keepEnvironmentPortals ? 'environment-portals ' : 'merged-matching-portals ');
   if (reclipGephPortals && slot === 8 && !combine) return prefix + 'reclipped-portals ';
@@ -469,6 +473,7 @@ async function authorConnectors() {
                     // Each Tool edge borders a retained two-sided player clip. Seal only this loop.
                     seals: sealIceFields && spoke.slot === 10 ? [{ vertices: iceFieldsSeal, lift: 0.06 }] : undefined,
                     padStockPortals: padStockPortals ? (spoke.slot === 8 ? [7,18,19,20,27,28,30,47,49] : spoke.slot === 10 ? [13] : undefined) : undefined,
+                    preserveStockPortalBoundaries: protectPortalBoundaries && (spoke.slot === 8 || spoke.slot === 10) || undefined,
                     keepEnvironmentPortals: keepEnvironmentPortals || undefined,
                     mergeStockPortals: mergeStockPortals && !keepEnvironmentPortals ? (spoke.slot === 8 ? [7,18,19,20,27,28,30,47,49]
                       : spoke.slot === 10 ? [13] : undefined) : undefined,
@@ -488,6 +493,7 @@ async function authorConnectors() {
                         preserveStockShellPrecision: extractionWorld && exactShell,
                         rearFloorRelief: clearRoomSill ? 0.025 : undefined,
                         padStockPortals: padStockPortals ? [0,9,15,37] : undefined,
+                        preserveStockPortalBoundaries: protectPortalBoundaries || undefined,
                         keepEnvironmentPortals: keepEnvironmentPortals || undefined,
                         mergeStockPortals: mergeStockPortals && !keepEnvironmentPortals ? [0,9,15,37] : undefined,
                         reclipStockPortals: reclipRoomPortal ? [[0,37]] : undefined,

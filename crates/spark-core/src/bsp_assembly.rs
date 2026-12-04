@@ -183,6 +183,9 @@ pub struct ReviewedEntranceRepair {
     /// Emit bounded overlapping source cuts for specific stock portal fragments.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pad_stock_portals: Vec<usize>,
+    /// Limit reviewed portal padding to sides not shared with existing cuts.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub preserve_stock_portal_boundaries: bool,
     /// Avoid a whole-shell tolerance pass when original visibility cuts are being replayed.
     #[serde(default, skip_serializing_if = "is_false")]
     pub preserve_stock_shell_precision: bool,
@@ -2990,6 +2993,7 @@ fn generate_preserved_connector_for_slots(
             || repair.stock_seam_faces.len() > 8 || repair.reclip_stock_portals.iter().map(Vec::len).sum::<usize>() > 16
             || !(0. ..=0.16).contains(&repair.mouth_side_allowance)
             || repair.merge_stock_portals.len() > 16 || repair.pad_stock_portals.len() > 16
+            || repair.preserve_stock_portal_boundaries && repair.pad_stock_portals.is_empty()
             || !(-0.05..=0.05).contains(&repair.reclip_plane_offset)
             || repair.reclip_plane_offset != 0. && repair.reclip_stock_portals.is_empty() {
             return invalid("Entrance repair exceeds the reviewed floor relief, fill or weld budget");
@@ -3911,7 +3915,13 @@ fn rebuild_entrance_source(
         }
         for &ordinal in &cut.repair.pad_stock_portals {
             if !selected.insert(ordinal) { return invalid("Review each existing stock portal at most once"); }
-            let section = crate::bsp_visibility::padded_stock_portal(&outline(ordinal)?, 0.012)
+            let neighbors = if cut.repair.preserve_stock_portal_boundaries {
+                stock_portals.iter().enumerate().filter(|(other, _)| *other != ordinal)
+                    .flat_map(|(_, portal)| portal.ring.iter().zip(portal.ring.iter().cycle().skip(1)))
+                    .map(|(&a, &b)| [add(a, cut.translation), add(b, cut.translation)])
+                    .collect::<Vec<_>>()
+            } else { Vec::new() };
+            let section = crate::bsp_visibility::padded_stock_portal(&outline(ordinal)?, &neighbors, 0.012)
                 .map_err(|error| SparkError::Invalid(format!("Pad stock portal {ordinal} in BSP {index}: {error}")))?;
             reclipped.push(section);
         }

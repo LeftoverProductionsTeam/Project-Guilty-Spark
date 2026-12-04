@@ -10,16 +10,19 @@ import {withDevelopmentWorkspace} from './native-qa-storage.mjs';
 // cache offsets, so each repair is tied to its reviewed input.
 const args = process.argv.slice(2);
 const skyline = args[0] === '--extraction-skyline';
-if (skyline) args.shift();
+const sidewinder = args[0] === '--sidewinder-beacons';
+if (skyline || sidewinder) args.shift();
 assert.equal(args.length, 2, 'Pass the reviewed input map and an existing private handoff folder.');
 const [parentPath, destination] = args.map(value => path.resolve(value));
 assert.ok((await fs.stat(destination)).isDirectory());
-const parentSha256 = skyline
-  ? '3696f24d651f8222d1f92a023bd6221944198e28ed7dda13f1cb40bfd3ef72c2'
+const parentSha256 = sidewinder
+  ? '960b88fe1dd9157d72c9db2820edb2cb338fbd062f6e14df5fb6bfa59801d7d3'
+  : skyline ? '3696f24d651f8222d1f92a023bd6221944198e28ed7dda13f1cb40bfd3ef72c2'
   : '867b8ec7acdc23a07752a59cec4594e3d824377e76fdd01ac684eef2001b2fa2';
 const ladderControlSha256 = 'dd1c47f7dee5cad8ec07c45339135fc85ef508ab498b2767d55dab0b575b5921';
 const infinityControlSha256 = '420ecde69a3dac139463fddede682db5ecd9be29ad65bd591127da230d9d71e2';
-const fileName = skyline ? 'megaworld_19_extraction_clearance.map' : 'megaworld_19_compact_clearance.map';
+const fileName = sidewinder ? 'megaworld_19_extraction_sidewinder.map'
+  : skyline ? 'megaworld_19_extraction_clearance.map' : 'megaworld_19_compact_clearance.map';
 const modeName = fileName.replace(/\.map$/, '.spark-mode.json');
 const evidenceName = fileName.replace(/\.map$/, '-readback.json');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -31,6 +34,7 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
   const parent = await fs.readFile(parentPath);
   assert.equal(hash(parent), parentSha256);
   const modeBytes = await fs.readFile(parentPath.replace(/\.map$/i, '.spark-mode.json'));
+  if (sidewinder) assert.equal(hash(modeBytes), '39296289d3a03d2af7a7374baee9b8c8b2756499eb987493dc777bee1a78b470');
   if (skyline) assert.equal(hash(modeBytes), '9bb31c0566f1102bf8d0f593dce000fe9ced8da2c7bdf7104d0cf65c5bc54065');
   const mode = JSON.parse(modeBytes);
   assert.equal(mode.cacheSha256, parentSha256);
@@ -39,7 +43,28 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
   const repaired = Buffer.from(parent);
   const allowed = new Set([100, 101, 102, 103]);
   let repairs;
-  if (skyline) {
+  if (sidewinder) {
+    assert.equal(mode.extractionPools.length, 19);
+    const beacons = [
+      {sceneryRow: 204, offset: 214978768, x: 62.76325225830078, y: 36.95824432373047,
+        z: -17.06389808654785, ledgeZ: -16.994626998901367, stockHeight: 0.01124},
+      {sceneryRow: 205, offset: 214978840, x: 64.96373748779297, y: 35.96476364135742,
+        z: -17.06414222717285, ledgeZ: -17.127853393554688, stockHeight: 0.01100}
+    ];
+    const placements = beacons.map(({sceneryRow, offset, x, y, z, ledgeZ, stockHeight}) => {
+      const row = repaired.subarray(offset, offset + 72);
+      assert.equal(row.readUInt16LE(0), 26);
+      assert.equal(row.readUInt16LE(32), 1);
+      assert.deepEqual([8, 12, 16].map(at => row.readFloatLE(at)), [x, y, z]);
+      const position = [x, 44, Math.fround(ledgeZ + stockHeight)];
+      row.writeFloatLE(position[1], 12);
+      row.writeFloatLE(position[2], 16);
+      for (let byte = 12; byte < 20; byte++) allowed.add(offset + byte);
+      return {sceneryRow, bsp: 0, original: [x, y, z], position, ledgeZ};
+    });
+    repairs = {sidewinder: {beacons: placements, previousRoadControlSha256:
+      '50360513211fb192bb3bcd8c0c326e0e002a6ea3f45c2eb8b79f6e7d25431711'}};
+  } else if (skyline) {
     assert.equal(mode.extractionPools.length, 19);
     const boulderControlSha256 = '9c6c1ddf8326a2fdb0dfc8944ccdb4a73d8e77dee04032a7df3c6516e5411b6a';
     const offset = 215018872;
