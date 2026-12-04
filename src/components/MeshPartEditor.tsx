@@ -103,6 +103,9 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
   const [message, setMessage] = useState('');
   const [vehicleChoice, setVehicleChoice] = useState(draft?.vehicleMount?.vehicleTagId.toString() ?? '');
   const [mountPosition, setMountPosition] = useState<Vec3>(draft?.vehicleMount?.position ?? [1.098,0,.127]);
+  const [firstPersonPosition, setFirstPersonPosition] = useState<Vec3 | undefined>(draft?.vehicleMount?.firstPersonPosition);
+  const [mountView, setMountView] = useState<'world' | 'firstPerson'>('world');
+  const [firstPersonPreview, setFirstPersonPreview] = useState<{tagId:number;sha256:string;mesh?:MeshData;error?:string} | null>(null);
   const [vehiclePreview, setVehiclePreview] = useState<{tagId:number;sha256:string;mesh?:MeshData;error?:string} | null>(null);
   const stockModel=useMemo(()=>inspection?.tags.find(tag=>tag.class==='mod2' && tag.path.toLowerCase()==='vehicles\\warthog\\warthog'),[inspection]);
   const targets=useMemo(()=>{
@@ -116,6 +119,22 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
   },[inspection,stockModel]);
   const vehicle=targets.find(tag=>String(tag.id)===vehicleChoice);
   const sourceSha=inspection?.sha256;
+  const firstPersonTagId=vehicle?.class==='weap'
+    ? vehicle.references.find(link=>link.label==='First-person model')?.targetId : undefined;
+  const firstPerson=firstPersonPreview?.tagId===firstPersonTagId&&firstPersonPreview?.sha256===sourceSha
+    ? firstPersonPreview : null;
+  const showFirstPerson=mountView==='firstPerson'&&firstPersonPosition!==undefined;
+  const includeFirstPerson = firstPersonPosition !== undefined;
+  useEffect(()=>{
+    if(firstPersonTagId===undefined||!sourceSha||!visible||!includeFirstPerson)return;
+    let current=true;
+    void nativePreviewResource<{modelTagId:number;mesh:MeshData}>('preview_owned_object_model',
+      {projectId,tagId:firstPersonTagId,sourceSha256:sourceSha},sourceSha).then(result=>{
+      if(result.modelTagId!==firstPersonTagId||!result.mesh.rig?.nodes.length)throw Error('The first-person model has no readable mount.');
+      if(current)setFirstPersonPreview({tagId:firstPersonTagId,sha256:sourceSha,mesh:result.mesh});
+    }).catch(error=>{if(current)setFirstPersonPreview({tagId:firstPersonTagId,sha256:sourceSha,error:String(error)});});
+    return ()=>{current=false;};
+  },[projectId,firstPersonTagId,sourceSha,visible,includeFirstPerson]);
   const reference=vehiclePreview?.tagId===vehicle?.id&&vehiclePreview?.sha256===sourceSha ? vehiclePreview : null;
   useEffect(()=>{
     if(!vehicle||!sourceSha||!visible)return;
@@ -186,11 +205,15 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
     return () => { image.onload = null; image.onerror = null; };
   }, [canvas, ctx, retainedPaint, texture]);
 
+  const mountUnavailable = !!vehicleChoice && (!reference?.mesh || (firstPersonPosition!==undefined&&!firstPerson?.mesh));
+  const displayedReference = showFirstPerson ? firstPerson : reference;
+  const displayedPosition = showFirstPerson ? firstPersonPosition : mountPosition;
+
   function applyDraft() {
-    if (form === 'selected' || restoringPaint || paintLoadFailed || (vehicleChoice&&!reference?.mesh)) return;
+    if (form === 'selected' || restoringPaint || paintLoadFailed || mountUnavailable) return;
     const paintPng = canvas.toDataURL('image/png');
     const vehicleMount=vehicle&&sourceSha&&reference?.mesh
-      ? {sourceSha256:sourceSha,vehicleTagId:vehicle.id,vehiclePath:vehicle.path,...(vehicle.class==='weap' ? {tagClass:'weap' as const} : {}),position:mountPosition} : undefined;
+      ? {sourceSha256:sourceSha,vehicleTagId:vehicle.id,vehiclePath:vehicle.path,...(vehicle.class==='weap' ? {tagClass:'weap' as const} : {}),position:mountPosition,firstPersonPosition} : undefined;
     const next = { shape: form, dimensions: size, profile, curl: scoop, sweep: wrap, paintPng, vehicleMount, material: material==='metal_thick' ? undefined : material,
       collisionThickness: form==='plow' ? collisionThickness : undefined };
     if (draft && draft.shape === form && draft.profile === profile && draft.curl === scoop && draft.sweep === wrap
@@ -299,11 +322,11 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
         <color attach="background" args={['#101c2a']} />
         <ambientLight intensity={1.35} />
         <directionalLight position={[4, -2, 6]} intensity={2} />
-        <Bounds key={form!=='selected'&&reference?.mesh ? reference.tagId : form==='selected' ? 'imported' : form+':'+size.join(',')} fit clip observe margin={1.35}>
-          {form !== 'selected' && reference?.mesh && (showCollision && vehicle?.class==='vehi'
+        <Bounds key={form!=='selected'&&displayedReference?.mesh ? displayedReference.tagId+':'+mountView : form==='selected' ? 'imported' : form+':'+size.join(',')} fit clip observe margin={1.35}>
+          {form !== 'selected' && displayedReference?.mesh && (showCollision && vehicle?.class==='vehi'
             ? collision?.mesh && <VehicleReference mesh={collision.mesh} outline="#79d6d1" />
-            : <VehicleReference mesh={reference.mesh} />)}
-          <group position={form!=='selected'&&reference?.mesh ? mountPosition : [0,0,0]}>
+            : <VehicleReference mesh={displayedReference.mesh} />)}
+          <group position={form!=='selected'&&displayedReference?.mesh ? displayedPosition : [0,0,0]}>
             {collisionPart
               ? <VehicleReference mesh={collisionPart} outline="#ffce84" />
               : <PaintablePart mesh={mesh} texture={texture} material={material} painting={painting} revision={textureRevision} onPaint={stamp}/>}
@@ -396,6 +419,8 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
           const next = targets.find(tag=>String(tag.id)===event.target.value);
           setVehicleChoice(event.target.value);
           setShowCollision(false);
+          setFirstPersonPosition(undefined);
+          setMountView('world');
           setMountPosition(next?.class==='weap' ? [.2,0,0] : [1.098,0,.127]);
         }}>
           <option value="">No attachment</option>
@@ -409,18 +434,36 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
         {vehicleChoice&&!reference&&<small role="status">Loading model…</small>}
         {reference?.error&&<small role="alert">{reference.error}</small>}
         {reference?.mesh&&<>
+          {firstPersonTagId!==undefined&&<label>
+            <input type="checkbox" checked={firstPersonPosition!==undefined} onChange={event=>{
+              setFirstPersonPosition(event.target.checked ? mountPosition : undefined);
+              setMountView(event.target.checked ? 'firstPerson' : 'world');
+            }} /> Include first-person model
+          </label>}
+          {firstPersonPosition!==undefined&&<label>Weapon preview
+            <select value={mountView} onChange={event=>setMountView(event.target.value==='firstPerson'?'firstPerson':'world')}>
+              <option value="world">World model</option>
+              <option value="firstPerson">First-person model</option>
+            </select>
+          </label>}
+          {firstPersonPosition!==undefined&&!firstPerson&&<small role="status">Loading first-person model…</small>}
+          {firstPersonPosition!==undefined&&firstPerson?.error&&<small role="alert">{firstPerson.error}</small>}
           <div className="asset-part-dimensions">
             {['X','Y','Z'].map((axis,index)=><label key={axis}>Mount {axis}
-              <NumberField label={'Mount '+axis} value={mountPosition[index]} min={-4} max={4} step={.01}
-                onCommit={value=>setMountPosition(previous=>previous.map((old,i)=>i===index?value:old) as Vec3)} />
+              <NumberField label={'Mount '+axis} value={displayedPosition[index]} min={-4} max={4} step={.01}
+                onCommit={value=>{
+                  const position=displayedPosition.map((old,i)=>i===index?value:old) as Vec3;
+                  if(showFirstPerson)setFirstPersonPosition(position);
+                  else setMountPosition(position);
+                }} />
             </label>)}
           </div>
           {form==='plow'&&vehicle?.class==='vehi'&&<button type="button" onClick={()=>{setSize([.22,1.03,.65]);setMountPosition([1.098,0,.127]);}}>Fit to Warthog</button>}
-          <small>{vehicle?.class==='weap'?'Native build updates the world model.':'Native build merges the part with the Warthog collision hull.'}</small>
+          <small>{vehicle?.class==='weap'?(firstPersonPosition ? 'Native build updates both weapon models.' : 'Native build updates the world model.'):'Native build merges the part with the Warthog collision hull.'}</small>
         </>}
       </details>}
       {form !== 'selected' && <div className="button-row">
-        <button type="button" className="primary" disabled={restoringPaint || paintLoadFailed || (!!vehicleChoice&&!reference?.mesh)} onClick={applyDraft}>Apply shape &amp; paint</button>
+        <button type="button" className="primary" disabled={restoringPaint || paintLoadFailed || mountUnavailable} onClick={applyDraft}>Apply shape &amp; paint</button>
         {draft && <small>Save the project to keep the applied draft.</small>}
       </div>}
       {restoringPaint && <small role="status">Loading the saved paint…</small>}

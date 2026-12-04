@@ -9,6 +9,7 @@ export interface VehicleMount {
   vehiclePath: string;
   tagClass?: 'weap';
   position: Vec3;
+  firstPersonPosition?: Vec3;
 }
 
 export const partMaterials = {metal_thick:'Heavy steel',metal_thin:'Sheet metal'} as const;

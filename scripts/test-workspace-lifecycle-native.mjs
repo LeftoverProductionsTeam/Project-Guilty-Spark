@@ -1242,9 +1242,19 @@ try{
       await input.fill(value);
       await input.press('Tab');
     }
+    await editor.getByRole('checkbox',{name:'Include first-person model'}).check();
+    const weaponPreview=editor.getByRole('combobox',{name:'Weapon preview',exact:true});
+    await expect(weaponPreview).toHaveValue('firstPerson');
+    for(const [axis,value] of [['Mount X','.21'],['Mount Z','.08']]){
+      const input=editor.getByRole('spinbutton',{name:axis,exact:true});
+      await input.fill(value);
+      await input.press('Tab');
+    }
+    await weaponPreview.selectOption('world');
+    await expect(editor.getByRole('spinbutton',{name:'Mount X',exact:true})).toHaveValue('0.16');
     await editor.getByRole('button',{name:'Apply shape & paint',exact:true}).click();
     await main.keyboard.press('Control+s');
-    await expect.poll(async()=> (await invoke(main,'open_project',{id})).project.shapeDraft?.vehicleMount?.tagClass).toBe('weap');
+    await expect.poll(async()=> (await invoke(main,'open_project',{id})).project.shapeDraft?.vehicleMount?.firstPersonPosition).toEqual([.21,0,.08]);
     const saved=(await invoke(main,'open_project',{id})).project;
     await main.reload();
     await chooseTool(main,'Map library');
@@ -1264,10 +1274,12 @@ try{
     const weapon=(await invoke(main,'open_project',{id})).project.builds.find(build=>build.status==='validated');
     const receipt=JSON.parse(await fs.readFile(path.join(path.dirname(path.dirname(weapon.output)),'vehicle-attachment.json'),'utf8'));
     expect(receipt.shapeDraft.vehicleMount).toEqual(saved.shapeDraft.vehicleMount);
+    expect(receipt.firstPerson.proof.length).toBeGreaterThan(0);
+    expect(receipt.firstPerson.proof.every(lod=>lod.matchedBlade===12&&lod.rigIdentical&&lod.markersIdentical)).toBe(true);
     expect(receipt.privateMap.sha256).toBe(weapon.sha256);
     expect(receipt.privateMap.crcMismatch).toBe(0);
     expect((await invoke(main,'open_built_map',{projectId:id,buildId:weapon.id})).inspection.sha256).toBe(weapon.sha256);
-    step('Painted a box on the pistol, saved and reopened its mount, and reopened the verified native cache',{sha256:weapon.sha256});
+    step('Painted a box on the pistol, saved independent world and first-person positions, and reopened the verified native cache',{sha256:weapon.sha256});
   }
   if(process.env.SPARK_LIFECYCLE_SETUP_FLAVORS==='1'){
     if(!launchOnly)throw Error('Setup flavor acceptance uses the existing launch-only fixture');

@@ -2072,6 +2072,9 @@ fn read_fields(
             reference(r, tag, at + 0x394, "Melee damage", Some("jpt!"), ids)?;
             reference(r, tag, at + 0x3a4, "Melee response damage", Some("jpt!"), ids)?;
         }
+        if version == 13 {
+            reference(r, tag, at + 0x45c, "First-person model", Some("mod2"), ids)?;
+        }
         numeric(
             r,
             tag,

@@ -1,5 +1,9 @@
 # Native assets and the animated home showcase
 
+## Make and mount a painted part
+
+In **Asset Workshop → Shape & paint**, choose a box, wedge or curved plow. Set its shape, add a base texture if needed, then choose **Paint mesh** and use **Block** or **Circle gradient**. Open **Mount part** to preview a supported weapon or Warthog. For a Warthog plow, **Fit to Warthog** sets the blade size and starting position. For a weapon with a separate first-person model, **Include first-person model** lets you position the same painted part independently in each view. Use **Apply shape & paint**, Save, and **Build & playtest** on a supported MCC multiplayer project.
+
 This continues `e8b5761` and preserves C35–C39 history, native reconciliation/build safeguards, experimental research and the unfinished direct compiled-map editor.
 
 The later [C55 native asset pass](CONTINUATION_55_NATIVE_ASSETS.md) adds supported QuickForge Alt-drag/copy/paste and native build/readback, source-authored model emission, legal diffuse-free glass, source-aware preview lighting and the Xbox zero-range fog correction. It supersedes the older presentation-lighting description below. Complete local model lighting, engine shader parity and direct imported-terrain reshaping remain open; the historical reports below are retained.

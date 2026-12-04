@@ -169,6 +169,8 @@ pub fn run(
         if cache["sha256"].as_str() != Some(output_sha256.as_str())
             || cache["crcMismatch"].as_u64() != Some(0)
             || cache["vehicleReferencesVerified"].as_bool() != Some(true)
+            || (compiled_mount.as_ref().is_some_and(|mount| mount.first_person_position.is_some())
+                && !receipt["firstPerson"]["proof"].as_array().is_some_and(|proof| !proof.is_empty()))
             || (draft.vehicle_mount.as_ref().and_then(|mount| mount.tag_class.as_deref()) != Some("weap")
                 && !receipt["collision"]["warnings"].as_array().is_some_and(Vec::is_empty))
         {

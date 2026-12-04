@@ -24,6 +24,8 @@ pub struct VehicleMount {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tag_class: Option<String>,
     pub position: [f64; 3],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_person_position: Option<[f64; 3]>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -398,6 +400,10 @@ impl Project {
                     || mount.vehicle_path.len() > 240
                     || !mount.vehicle_path.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b' ' | b'\\'))
                     || mount.position.iter().any(|n| !(-4.0..=4.0).contains(n))
+                    || mount.first_person_position.is_some_and(|position| {
+                        mount.tag_class.as_deref() != Some("weap")
+                            || position.iter().any(|n| !(-4.0..=4.0).contains(n))
+                    })
                 {
                     return invalid("Review the part mount on an object from this project’s preserved MCC map");
                 }

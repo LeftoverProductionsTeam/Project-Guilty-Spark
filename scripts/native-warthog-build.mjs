@@ -30,11 +30,13 @@ async function readShapeProject(file, originalMapHash){
   if (draft.collisionThickness !== undefined && (!Number.isFinite(draft.collisionThickness) || draft.collisionThickness < .05 || draft.collisionThickness > 1))
     throw Error('Workshop collision thickness is outside its supported range');
   const mount=draft.vehicleMount;
+  const validPosition=value=>Array.isArray(value)&&value.length===3&&value.every(axis=>Number.isFinite(axis)&&Math.abs(axis)<=4);
   if(mount&&(
     mount.sourceSha256!==originalMapHash||project.source?.sha256!==originalMapHash||project.source?.cacheVersion!==13||
     !Number.isSafeInteger(mount.vehicleTagId)||mount.vehicleTagId<0||mount.vehicleTagId>0xffffffff||
     (mount.tagClass!==undefined&&mount.tagClass!=='weap')||typeof mount.vehiclePath!=='string'||mount.vehiclePath.length>240||!Array.isArray(mount.position)||
-    mount.position.length!==3||mount.position.some(value=>!Number.isFinite(value)||Math.abs(value)>4)
+    !validPosition(mount.position)||(mount.firstPersonPosition!==undefined&&
+      (mount.tagClass!=='weap'||!validPosition(mount.firstPersonPosition)))
   ))throw Error('The saved vehicle mount differs from the selected MCC source');
   const prefix='data:image/png;base64,';
   if(typeof draft.paintPng!=='string'||!draft.paintPng.startsWith(prefix)||draft.paintPng.length>prefix.length+1_500_000)
@@ -99,9 +101,8 @@ if(blender&&!(await fs.stat(blender)).isFile())throw Error('Expected the install
     throw Error('This object does not have a supported native render model');
   await run('extract',['-G','-r','-t',tags,'-s',model,map]);
   await run('recover',['-t',tags,'-d',data,model]);
-  const modelDirectory=weapon?'spark_workshop\\mounted_part':stem;
-  const base=path.join(data,path.win32.dirname(stem),'models'),target=path.join(data,modelDirectory,'models');
-  await fs.mkdir(target,{recursive:true});
+  const recoveredSource=tag=>path.join(data,path.win32.dirname(tag),'models');
+  const base=recoveredSource(model);
   const numbers=row=>row.split(/\s+/).map(Number);
   const point=(source,index)=>numbers(source.rows[source.vertexStart+2+index*6]);
   const triangles=source=>{
@@ -129,103 +130,128 @@ if(blender&&!(await fs.stat(blender)).isFile())throw Error('Expected the install
   // Seat the road blade farther into the hood so the rear face crosses the
   // hull decisively instead of leaving a barely intersecting strip.
   const origin=reviewedMount?.position.map(value=>value*100)??[front+(bladeProfile==='moldboard'?13:15),0,bottom+5];
-  const proof=[];
   let paintPath=paintSource?path.resolve(paintSource):null;
   if(supplied){
     paintPath=path.join(context.directory,'saved-shape-paint.png');
     await fs.writeFile(paintPath,supplied.png,{flag:'wx'});
   }
   const paint=paintPath?await compileNativePartPaint({source:paintPath,tags,data,run,materialType:supplied?.draft.material}):null;
-  const mount={node:weapon?stock.nodes[0]:'frame hull',region,material:paint?.name??'warthog hull',position:origin.map(x=>x/100)};
-  for(const name of await fs.readdir(base)){
-    const original=await fs.readFile(path.join(base,name),'utf8');
-    let text;
-    if(name.startsWith('__base')){
-      const part=attachRigidPartToRecoveredJms(paint?appendRecoveredJmsMaterial(original,paint.name):original,mesh,mount);
-      text=part.text;
-      proof.push({name,original:part.originalTriangles,expected:part.originalTriangles+part.addedTriangles});
-    }else text=normalizeRecoveredJmsChecksum(original);
-    await fs.writeFile(path.join(target,name),text,{flag:'wx'});
-  }
-  const raw=await launch(kit,['model',modelDirectory]);
-  const back=path.join(context.directory,'readback');await fs.mkdir(back);const candidate=modelDirectory+'\\'+path.win32.basename(modelDirectory)+'.gbxmodel';await run('recover',['-t',tags,'-d',back,candidate]);
-  if(paint){
-    const shaderCount=Number(await run('edit',['-t',tags,'-C','shaders',candidate]));
-    const fields=Array.from({length:shaderCount},(_,index)=>['-G','shaders['+index+'].shader']).flat();
-    const shaders=(await run('edit',['-t',tags,...fields,candidate])).trim().split(/\r?\n/);
-    if(shaders.filter(shader=>shader===paint.shader).length!==1)throw Error('Compiled model did not retain the dedicated blade shader');
-  }
-  function markersEqual(before,after) {
-    const decode=rows=>Array.from({length:Number(rows[0])},(_,index)=>rows.slice(1+index*6,7+index*6));
-    const remaining=decode(after);
-    for(const marker of decode(before)){
-      const index=remaining.findIndex(candidate=>marker.slice(0,3).every((v,i)=>v===candidate[i])&&
-        marker.slice(3).every((row,i)=>numbers(row).every((v,axis)=>Math.abs(v-numbers(candidate[3+i])[axis])<=.0001)));
-      if(index<0)return false;
-      remaining.splice(index,1);
+  async function compileModel(model,stock,modelDirectory,origin,firstPerson=false){
+    const source=recoveredSource(model);
+    const target=path.join(data,modelDirectory,'models');
+    await fs.mkdir(target,{recursive:true});
+    const proof=[];
+    const mount={node:weapon?stock.nodes[0]:'frame hull',region:weapon?stock.regions[0]:'hull',material:paint?.name??'warthog hull',position:origin.map(x=>x/100)};
+    const modelFiles=(await fs.readdir(source)).filter(name=>name.endsWith('.jms')).sort();
+    for(const name of modelFiles){
+      const original=await fs.readFile(path.join(source,name),'utf8');
+      let text;
+      if(firstPerson||name.startsWith('__base')){
+        const part=attachRigidPartToRecoveredJms(paint?appendRecoveredJmsMaterial(original,paint.name):original,mesh,mount);
+        text=part.text;
+        proof.push({name,original:part.originalTriangles,expected:part.originalTriangles+part.addedTriangles});
+      }else text=normalizeRecoveredJmsChecksum(original);
+      await fs.writeFile(path.join(target,name),text,{flag:'wx'});
     }
-    return remaining.length===0;
-  }
-  function rigMatches(before,after) {
-    return before.length===after.length && before.every((row,index)=>{
-      const field=index%5;
-      if(field<3)return row===after[index];
-      const values=numbers(row), compiled=numbers(after[index]);
-      if(values.length!==compiled.length)return false;
-      // Tool normalizes quaternion representation and can round centimeters.
-      const tolerance=field===3?.0001:.005;
-      const compare=sign=>values.every((value,axis)=>Math.abs(value-sign*compiled[axis])<=tolerance);
-      return compare(1)||(field===3&&compare(-1));
-    });
-  }
-  const matchesTriangle=(expected,actual)=>expected.region===actual.region&&expected.material===actual.material&&
-    [0,1,2].some(offset=>expected.points.every((vertex,i)=>vertex.every((value,axis)=>
-      Math.abs(value-actual.points[(i+offset)%3][axis])<.005))&&
-      (!expected.uv||expected.uv.every((corner,i)=>corner.every((value,axis)=>
-        Math.abs(value-actual.uv[(i+offset)%3][axis])<.00005))));
-  const bladeFaces=[];
-  for(let at=0;at<mesh.indices.length;at+=3){
-    const points=mesh.indices.slice(at,at+3).map(index=>
-      mesh.positions.slice(index*3,index*3+3).map((value,axis)=>value*100+origin[axis]));
-    const uv=mesh.indices.slice(at,at+3).map(index=>mesh.uvs.slice(index*2,index*2+2));
-    bladeFaces.push({region:mount.region,material:mount.material,points,uv});
-  }
-  const recovered=path.join(back,path.win32.dirname(candidate),'models');
-  const compiledLods=await fs.readdir(recovered);
-  for(const detail of proof){
-    const original=readRecoveredJms(await fs.readFile(path.join(base,detail.name),'utf8'));
-    // Invader may recover shared low/medium geometry under the other LOD name.
-    // Still compare every original and added triangle when that happens.
-    const alternate=detail.name.replace(/ (low|medium)\.jms$/,(_,lod)=>lod==='low'?' medium.jms':' low.jms');
-    const recoveredName=compiledLods.includes(detail.name)?detail.name:alternate;
-    if(!compiledLods.includes(recoveredName))throw Error('Compiled model omitted '+detail.name+'; recovered '+compiledLods.join(', '));
-    const compiled=readRecoveredJms(await fs.readFile(path.join(recovered,recoveredName),'utf8'));
-    const compiledFaces=triangles(compiled);
-    const consume=faces=>{
-      let matched=0;
-      for(const face of faces){
-        const index=compiledFaces.findIndex(candidate=>matchesTriangle(face,candidate));
-        if(index<0)continue;
-        compiledFaces.splice(index,1);
-        matched++;
+    const raw=await launch(kit,['model',modelDirectory]);
+    const back=path.join(context.directory,'readback',modelDirectory);await fs.mkdir(back,{recursive:true});const candidate=modelDirectory+'\\'+path.win32.basename(modelDirectory)+'.gbxmodel';await run('recover',['-t',tags,'-d',back,candidate]);
+    if(paint){
+      const shaderCount=Number(await run('edit',['-t',tags,'-C','shaders',candidate]));
+      const fields=Array.from({length:shaderCount},(_,index)=>['-G','shaders['+index+'].shader']).flat();
+      const shaders=(await run('edit',['-t',tags,...fields,candidate])).trim().split(/\r?\n/);
+      if(shaders.filter(shader=>shader===paint.shader).length!==1)throw Error('Compiled model did not retain the dedicated blade shader');
+    }
+    function markersEqual(before,after) {
+      const decode=rows=>Array.from({length:Number(rows[0])},(_,index)=>rows.slice(1+index*6,7+index*6));
+      const remaining=decode(after);
+      for(const marker of decode(before)){
+        const index=remaining.findIndex(candidate=>marker.slice(0,3).every((v,i)=>v===candidate[i])&&
+          marker.slice(3).every((row,i)=>numbers(row).every((v,axis)=>Math.abs(v-numbers(candidate[3+i])[axis])<=.0001)));
+        if(index<0)return false;
+        remaining.splice(index,1);
       }
-      return matched;
-    };
-    const matchedStock=consume(triangles(original));
-    const matchedBlade=consume(bladeFaces);
-    Object.assign(detail,{
-      after:compiled.triangles,matchedStock,matchedBlade,checksum:compiled.checksum,
-      rigIdentical:rigMatches(original.rig,compiled.rig),
-      markersIdentical:markersEqual(original.markers,compiled.markers),
-    });
+      return remaining.length===0;
+    }
+    function rigMatches(before,after) {
+      return before.length===after.length && before.every((row,index)=>{
+        const field=index%5;
+        if(field<3)return row===after[index];
+        const values=numbers(row), compiled=numbers(after[index]);
+        if(values.length!==compiled.length)return false;
+        // Tool normalizes quaternion representation and can round centimeters.
+        const tolerance=field===3?.0001:.005;
+        const compare=sign=>values.every((value,axis)=>Math.abs(value-sign*compiled[axis])<=tolerance);
+        return compare(1)||(field===3&&compare(-1));
+      });
+    }
+    const matchesTriangle=(expected,actual)=>expected.region===actual.region&&expected.material===actual.material&&
+      [0,1,2].some(offset=>expected.points.every((vertex,i)=>vertex.every((value,axis)=>
+        Math.abs(value-actual.points[(i+offset)%3][axis])<.005))&&
+        (!expected.uv||expected.uv.every((corner,i)=>corner.every((value,axis)=>
+          Math.abs(value-actual.uv[(i+offset)%3][axis])<.00005))));
+    const bladeFaces=[];
+    for(let at=0;at<mesh.indices.length;at+=3){
+      const points=mesh.indices.slice(at,at+3).map(index=>
+        mesh.positions.slice(index*3,index*3+3).map((value,axis)=>value*100+origin[axis]));
+      const uv=mesh.indices.slice(at,at+3).map(index=>mesh.uvs.slice(index*2,index*2+2));
+      bladeFaces.push({region:mount.region,material:mount.material,points,uv});
+    }
+    const recovered=path.join(back,path.win32.dirname(candidate),'models');
+    const compiledLods=await fs.readdir(recovered);
+    for(const detail of proof){
+      const original=readRecoveredJms(await fs.readFile(path.join(source,detail.name),'utf8'));
+      // Invader may recover shared low/medium geometry under the other LOD name.
+      // Still compare every original and added triangle when that happens.
+      const alternate=detail.name.replace(/ (low|medium)\.jms$/,(_,lod)=>lod==='low'?' medium.jms':' low.jms');
+      const recoveredName=compiledLods.includes(detail.name)?detail.name:alternate;
+      if(!compiledLods.includes(recoveredName))throw Error('Compiled model omitted '+detail.name+'; recovered '+compiledLods.join(', '));
+      const compiled=readRecoveredJms(await fs.readFile(path.join(recovered,recoveredName),'utf8'));
+      const compiledFaces=triangles(compiled);
+      const consume=faces=>{
+        let matched=0;
+        for(const face of faces){
+          const index=compiledFaces.findIndex(candidate=>matchesTriangle(face,candidate));
+          if(index<0)continue;
+          compiledFaces.splice(index,1);
+          matched++;
+        }
+        return matched;
+      };
+      const matchedStock=consume(triangles(original));
+      const matchedBlade=consume(bladeFaces);
+      Object.assign(detail,{
+        after:compiled.triangles,matchedStock,matchedBlade,checksum:compiled.checksum,
+        rigIdentical:rigMatches(original.rig,compiled.rig),
+        markersIdentical:markersEqual(original.markers,compiled.markers),
+      });
+    }
+    const fields=(await run('edit',['-t',tags,'-l',model])).split(/\r?\n/).filter(row=>/^\S.*cutoff/.test(row)).map(row=>row.trim().split(/\s+/)[0]);
+    const get=async tag=>(await run('edit',['-t',tags,...fields.flatMap(field=>['-G',field]),tag])).trim();
+    if(fields.length!==5)throw Error('Could not locate all five original model cutoffs');
+    const originalCutoffs=await get(model);
+    const tune=originalCutoffs.split(/\r?\n/);
+    await run('edit',['-t',tags,...fields.flatMap((field,i)=>['-S',field,tune[i]]),candidate]);
+    if(await get(candidate)!==originalCutoffs)throw Error('Native cutoff restore failed');
+    if(!proof.length||!proof.every(p=>p.after===p.expected&&p.matchedBlade===mesh.indices.length/3&&p.matchedStock===p.original&&p.checksum===stock.checksum&&p.rigIdentical&&p.markersIdentical))throw Error('H1A stock rig or part failed readback: '+JSON.stringify({model,checksum:stock.checksum,expectedPart:mesh.indices.length/3,proof}));
+    return {candidate, mount, proof, tune, raw};
   }
-  const fields=(await run('edit',['-t',tags,'-l',model])).split(/\r?\n/).filter(row=>/^\S.*cutoff/.test(row)).map(row=>row.trim().split(/\s+/)[0]);
-  const get=async tag=>(await run('edit',['-t',tags,...fields.flatMap(field=>['-G',field]),tag])).trim();
-  if(fields.length!==5)throw Error('Could not locate all five original model cutoffs');
-  const originalCutoffs=await get(model);
-  const tune=originalCutoffs.split(/\r?\n/);
-  await run('edit',['-t',tags,...fields.flatMap((field,i)=>['-S',field,tune[i]]),candidate]);
-  if(await get(candidate)!==originalCutoffs)throw Error('Native cutoff restore failed');
+  const {candidate,mount,proof,tune,raw}=await compileModel(model,stock,weapon?'spark_workshop\\mounted_part':stem,origin);
+  let firstPerson=null;
+  if(reviewedMount?.firstPersonPosition){
+    const tag=(await run('edit',['-t',tags,'-G','first_person_model',vehicle])).trim();
+    if(!tag.endsWith('.gbxmodel')||!tagPath.test(tag.slice(0,-'.gbxmodel'.length)))
+      throw Error('The selected weapon has no supported first-person model');
+    if(tag!==model){
+      await run('extract',['-G','-r','-t',tags,'-s',tag,map]);
+      await run('recover',['-t',tags,'-d',data,tag]);
+    }
+    const directory=recoveredSource(tag);
+    const lods=(await fs.readdir(directory)).filter(name=>name.endsWith('.jms')).sort();
+    const reference=lods.find(name=>name.endsWith(' superhigh.jms'))??lods[0];
+    if(!reference)throw Error('Invader found no recoverable first-person model geometry');
+    const fpStock=readRecoveredJms(await fs.readFile(path.join(directory,reference),'utf8'));
+    firstPerson=await compileModel(tag,fpStock,'spark_workshop\\mounted_part_fp',reviewedMount.firstPersonPosition.map(axis=>100*axis),true);
+  }
   let collision=null;
   if(blender&&!weapon){
     const sourceCollision=(await run('edit',['-t',tags,'-G','collision_model',vehicle])).trim();
@@ -243,6 +269,7 @@ if(blender&&!(await fs.stat(blender)).isFile())throw Error('Expected the install
   if((bladeProfile==='moldboard'||bladeProfile==='box-plow'||retainOutput)&&collision?.warnings.length)
     throw Error('Blade collision compiler warning: '+collision.warnings.join('; '));
   const references=[['model',candidate]];
+  if(firstPerson)references.push(['first_person_model',firstPerson.candidate]);
   if(collision)references.push(['collision_model',collision.tag]);
   await run('edit',['-t',tags,...references.flatMap(([field,tag])=>['-S',field,tag]),'-O',variant,vehicle]);
   let revisedVehicle=await readVehicle(variant);
@@ -307,10 +334,9 @@ if(blender&&!(await fs.stat(blender)).isFile())throw Error('Expected the install
   if(await hash(map)!==originalMapHash)throw Error('Original map changed during the native proof');
   if(supplied&&await hash(path.resolve(projectFile))!==supplied.sourceSha256)
     throw Error('Saved project changed during the native proof. Save your changes and try again.');
-  const receipt={mapSha256:originalMapHash,cutoffs:tune.map(Number),vehicle,renderReferenceVerified:true,collision,paint,privateMap,proof,bladeTriangles:mesh.indices.length/3,bladeProfile,curl,sweep,bladeDimensions:dimensions,collisionThickness:supplied?.draft.collisionThickness ?? dimensions[0],mountCentimeters:origin,
+  const receipt={mapSha256:originalMapHash,cutoffs:tune.map(Number),vehicle,renderReferenceVerified:true,collision,paint,privateMap,proof,...(firstPerson?{firstPerson:{model:firstPerson.candidate,proof:firstPerson.proof}}:{}),bladeTriangles:mesh.indices.length/3,bladeProfile,curl,sweep,bladeDimensions:dimensions,collisionThickness:supplied?.draft.collisionThickness ?? dimensions[0],mountCentimeters:origin,
     shapeDraft:supplied?{id:supplied.draft.id,savedProjectSha256:supplied.sourceSha256,...(reviewedMount?{vehicleMount:reviewedMount}:{})}:null,
-    compilerOutput:raw.slice(-250),scope:weapon?'Compiled weapon world model and paint readback.':'Compiled vehicle tag readback. Gameplay requires separate validation.'};
-  if(!proof.every(p=>p.after===p.expected&&p.matchedBlade===mesh.indices.length/3&&p.matchedStock===p.original&&p.checksum===stock.checksum&&p.rigIdentical&&p.markersIdentical))throw Error('H1A stock rig or part failed readback: '+JSON.stringify({checksum:stock.checksum,expectedPart:mesh.indices.length/3,proof}));
+    compilerOutput:raw.slice(-250),scope:firstPerson?'Compiled world and first-person weapon models with paint.':weapon?'Compiled weapon world model and paint readback.':'Compiled vehicle tag readback. Gameplay requires separate validation.'};
   if(runtimePath&&!weapon){
     const runtime=path.resolve(runtimePath);
     const ui=path.join(runtime,'maps','ui.map');
