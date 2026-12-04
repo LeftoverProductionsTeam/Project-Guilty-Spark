@@ -344,14 +344,50 @@ pub(super) fn arch_profile(width:f64,height:f64,segments:u8)->Result<Vec<[f64;2]
     p.push([-half,0.]);Ok(p)
 }
 pub(super) fn arch_solid(a:V,b:V,side_a:V,side_b:V,width:f64,height:f64,segments:u8,material:usize)->Result<Manifold>{
-    let profile=arch_profile(width,height,segments)?;let count=profile.len();
-    let mut p=Vec::with_capacity(2*count+2);
-    for (at,side) in [(a,side_a),(b,side_b)] {for [across,z] in &profile {p.push(add(add(at,mul(side,*across/(width/2.))),[0.,0.,*z]));}}
-    p.extend([add(a,[0.,0.,height/2.]),add(b,[0.,0.,height/2.])]);
-    let mut gl=MeshGL64{num_prop:5,..Default::default()};
-    let mut triangle=|ids:[usize;3]|{let v=ids.map(|i|p[i]);let n=normal(v[0],v[1],v[2]);let first=gl.num_vert() as u64;for point in v{gl.vert_properties.extend(point);gl.vert_properties.extend(planar_uv(point,n));}gl.tri_verts.extend([first,first+1,first+2]);gl.face_id.push(material as u64);};
-    for i in 0..count {let j=(i+1)%count;triangle([i,j,count+j]);triangle([i,count+j,count+i]);triangle([count*2,j,i]);triangle([count*2+1,count+i,count+j]);}
-    gl.merge();checked(Manifold::from_mesh_gl64(&gl),"Arched seam section")
+    arch_passage_solid(&[a, b], &[side_a, side_b], width, height, segments, material)
+}
+
+pub(super) fn arch_passage_solid(
+    points: &[V], sides: &[V], width: f64, height: f64, segments: u8, material: usize,
+) -> Result<Manifold> {
+    let profile = arch_profile(width, height, segments)?;
+    let count = profile.len();
+    let mut vertices = Vec::with_capacity(points.len() * count + 2);
+    for (&point, &side) in points.iter().zip(sides) {
+        vertices.extend(profile.iter().map(|&[across, z]| {
+            add(add(point, mul(side, across / (width / 2.))), [0., 0., z])
+        }));
+    }
+    let first_cap = vertices.len();
+    let last = points.len() - 1;
+    vertices.extend([add(points[0], [0., 0., height / 2.]), add(points[last], [0., 0., height / 2.])]);
+    let mut shell = MeshGL64 { num_prop: 5, ..Default::default() };
+    let mut triangle = |indices: [usize; 3]| {
+        let corners = indices.map(|i| vertices[i]);
+        let facing = normal(corners[0], corners[1], corners[2]);
+        let first = shell.num_vert() as u64;
+        for point in corners {
+            shell.vert_properties.extend(point);
+            shell.vert_properties.extend(planar_uv(point, facing));
+        }
+        shell.tri_verts.extend([first, first + 1, first + 2]);
+        shell.face_id.push(material as u64);
+    };
+    // Stitch each ring to the next and close only the two outer ends.
+    // Internal caps would become collision walls at changes in grade.
+    for ring in 0..last {
+        let a = ring * count;
+        let b = a + count;
+        for i in 0..count {
+            let j = (i + 1) % count;
+            triangle([a + i, a + j, b + j]);
+            triangle([a + i, b + j, b + i]);
+            if ring == 0 { triangle([first_cap, a + j, a + i]); }
+            if ring + 1 == last { triangle([first_cap + 1, b + i, b + j]); }
+        }
+    }
+    shell.merge();
+    checked(Manifold::from_mesh_gl64(&shell), "Arched seam section")
 }
 pub(super) fn arch_portal(center:V,direction:V,width:f64,height:f64,segments:u8)->Result<Vec<V>>{
     let length=direction[0].hypot(direction[1]);if length<0.5{return invalid("Arch portal direction is too short");}
@@ -368,6 +404,20 @@ mod tests {
             let portal=arch_portal([5.,0.,0.],[10.,0.,0.],4.,3.,segments).unwrap();assert!(portal.iter().all(|p|p[0]==5.));assert!(portal.iter().map(|p|p[2]).fold(0.,f64::max)>4.);}
         assert!(arch_profile(4.,3.,1).is_err());assert!(arch_profile(4.,3.,13).is_err());
     }
+    #[test]
+    fn graded_cave_keeps_open_route_at_intermediate_native_sections() {
+        let points = [[0., 0., 0.], [8., 0., 0.], [24., 4., 2.], [32., 4., 2.]];
+        let sides = tunnel_sides(&points, 4.).unwrap();
+        let solid = arch_passage_solid(&points, &sides, 4., 3., 6, 0).unwrap();
+        assert_eq!(solid.decompose().len(), 1);
+        let mut shell = solid.get_mesh_gl64(-1);
+        let panels = arch_profile(4., 3., 6).unwrap().len();
+        assert_eq!(shell.num_tri(), (2 * (points.len() - 1) + 2) * panels);
+        assert!(shell.vert_properties.chunks_exact(5).any(|point| point[2] == 7.));
+        open_connector_render_ends(&mut shell, &points, Some(&sides), sides[0]);
+        assert_eq!(shell.num_tri(), 2 * (points.len() - 1) * panels);
+    }
+
     #[test]
     fn edge_provenance_rejects_other_sources_off_edge_points_and_invented_vertices(){
         let hash="a".repeat(64);let pick=SeamEdge{source_sha256:hash.clone(),bsp_index:0,vertices:[[0.,0.,0.],[2.,0.,0.]],point:[1.,0.,0.]};pick.validate(&hash,0).unwrap();assert!(pick.validate(&"b".repeat(64),0).is_err());assert!(pick.validate(&hash,1).is_err());

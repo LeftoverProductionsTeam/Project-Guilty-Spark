@@ -230,8 +230,7 @@ function LayoutEditor({project,layout,atlas,onLayout,sourceRegion,compiledRegion
       <button disabled={readOnly||preparing||!selectedNeighbor||base.underground||selectedNeighbor.underground}
         onClick={()=>void prepare(false,'landBridge')}>Draft land bridge</button>
       <button disabled={readOnly||preparing||!selectedNeighbor} onClick={()=>void prepare(false)}>Draft tunnel</button>
-      <button disabled={readOnly||preparing||!allowTerrainSeam||!selectedNeighbor}
-        title="Arched caves use a combined BSP. For separate native BSPs, draft a tunnel."
+      <button disabled={readOnly||preparing||!selectedNeighbor}
         onClick={()=>void prepare(false,'cave')}>Draft cave</button>
     </div>}
     {!!overlaps.length&&<details><summary title={originalMultiplayerCount(originalNames)+'/19 original maps · '+regions.filter(region=>region.underground).length+' underground · '+overlaps.length+' pairs overlap'}>Overlaps ({overlaps.length})</summary>{overlaps.slice(0,12).map(pair=><p key={pair.join('|')}>{pair.map(id=>regions.find(r=>r.regionId===id)!.mapName).join(' / ')}</p>)}{overlaps.length>12&&<small>{overlaps.length-12} more pairs; move regions apart to review.</small>}</details>}

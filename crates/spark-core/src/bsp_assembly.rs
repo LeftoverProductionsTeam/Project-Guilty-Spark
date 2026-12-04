@@ -304,7 +304,8 @@ impl BspAssembly {
         let allows_bends = self.preserve_donor_bsp && !self.open_road;
         if self.donor_bsp_index != 0 || (!allows_bends && self.tunnel_points.len() != 2)
             || (self.open_road && !self.preserve_donor_bsp)
-            || self.terrain_seam.is_some() || self.arch_segments.is_some()
+            || self.terrain_seam.is_some()
+            || (self.arch_segments.is_some() && !self.preserve_donor_bsp)
             || self.infantry_tunnel.is_some() || self.high_ground.is_some()
             || !self.sections.is_empty() || !self.visibility_zones.is_empty()
         {
@@ -2883,8 +2884,8 @@ fn generate_preserved_connector_for_slots(
             return invalid("Use a single reviewed floor repair for each rebuilt entrance");
         }
     }
-    if plan.open_road && open_entrances.contains(&true) {
-        return invalid("Use a retained mouth cut for a sheltered entrance");
+    if open_entrances.contains(&true) && (plan.open_road || plan.arch_segments.is_some()) {
+        return invalid("Use a rectangular tunnel when rebuilding a stock entrance cut");
     }
     let entrance = open_entrances[0].then(|| {
         rebuild_entrance_source(&source.preserved_path, base, plan,
@@ -2982,6 +2983,7 @@ fn generate_preserved_connector_for_slots(
 
     let height = f64::from(plan.tunnel_height);
     let width = f64::from(plan.tunnel_width);
+    let envelope_height = passage_envelope_height(plan);
     let sides = if road_sides.is_some() { road_sides } else { bent.then(|| tunnel_sides(&points, width)).transpose()? };
     let shape = sides.as_ref().map(|sides| mitered_connector_floor(&points, sides)).transpose()?;
     if !plan.open_road {
@@ -2993,7 +2995,7 @@ fn generate_preserved_connector_for_slots(
             (donor_collision, donor_layout.render_mesh.as_ref(), donor_index),
             |cut| (&cut.open_collision, Some(&cut.render), 0),
         );
-        verify_preserved_tunnel_intrusions(&points, sides.as_deref(), width, height, [
+        verify_preserved_tunnel_intrusions(&points, sides.as_deref(), width, envelope_height, [
             ("Retained", Some(parent_mesh), parent_index, [0.; 3]),
             ("Donor", Some(donor_mesh), donor_mesh_index, donor_clearance_shift),
             ("Retained render", parent_render, parent_index, [0.; 3]),
@@ -3011,14 +3013,14 @@ fn generate_preserved_connector_for_slots(
         &straight_floor
     };
     verify_passage_scenery(&source.preserved_path, base, &project.scene, [0.; 3],
-        scenery_floor, height, cancel)?;
+        scenery_floor, envelope_height, cancel)?;
     if replacement.is_none() && plan.include_donor_scenery {
         verify_passage_scenery(&plan.donor_source.preserved_path, &donor, &[], plan.translation,
-            scenery_floor, height, cancel)?;
+            scenery_floor, envelope_height, cancel)?;
     }
     let contains = |position| shape.as_ref().map_or_else(
-        || intact_connector_contains_placement(&points, forward, width, height, position),
-        |shape| shape.iter().any(|face| face.contains(position, height)),
+        || intact_connector_contains_placement(&points, forward, width, envelope_height, position),
+        |shape| shape.iter().any(|face| face.contains(position, envelope_height)),
     );
     verify_connector_vehicle_placements(stock_shift, &base_vehicles, &donor_vehicles, contains)?;
     for (index, pickup) in maps::scenario_netgame_pickups(&plan.donor_source.preserved_path, &donor)?.into_iter().enumerate() {
@@ -3069,7 +3071,16 @@ fn generate_preserved_connector_for_slots(
             materials = slots;
             (body, mesh, faces)
         } else {
-            let body = if let Some(sides) = &sides {
+            let body = if let Some(facets) = plan.arch_segments {
+                let straight_sides;
+                let profile_sides = if let Some(sides) = sides.as_deref() {
+                    sides
+                } else {
+                    straight_sides = vec![side; points.len()];
+                    &straight_sides
+                };
+                seam_sections::arch_passage_solid(&points, profile_sides, width, height, facets, 0)?
+            } else if let Some(sides) = &sides {
                 joined_passage_solid(&points, sides, height, sky, cancel)?
             } else {
                 intact_connector_solid(&points, side, height, sky, cancel)?
@@ -3116,7 +3127,11 @@ fn generate_preserved_connector_for_slots(
     let directional_drop = landing.as_ref().map(|ramp| verify_directional_landing(&checker, ramp)).transpose()?;
     let level_span = [points[0], *points.last().unwrap()];
     let chart_points = if points.iter().all(|point| point[2] == points[0][2]) { &level_span[..] } else { &points[..] };
-    let mut render = if sides.is_some() { collision_source } else { connector_charts(chart_points, side, height, sky) };
+    let mut render = if sides.is_some() || plan.arch_segments.is_some() {
+        collision_source
+    } else {
+        connector_charts(chart_points, side, height, sky)
+    };
     // The structural caps close this BSP beyond the switch footprints. Adjacent
     // BSPs can draw at the same time, so a visible cap would wall off a mouth.
     open_connector_render_ends(&mut render, &points, sides.as_deref(), side);
@@ -3917,6 +3932,10 @@ fn retained_surface_overlap(mesh: &MeshData, slot: usize, corners: &[V; 8]) -> R
 /// A region in a gap between existing BSPs can be clear on a different axis
 /// from each neighbor. Protect both render and collision bounds, then check
 /// the entire passage envelope against every nonparticipating BSP.
+fn passage_envelope_height(plan: &BspAssembly) -> f64 {
+    f64::from(plan.tunnel_height) + if plan.arch_segments.is_some() { f64::from(plan.tunnel_width) / 2. } else { 0. }
+}
+
 fn verify_intact_neighborhood(
     retained_source: (&Path, &MapInspection, &MeshData), donor: (&MeshData, &MeshData), donor_index: usize,
     translation: V, slots: impl IntoIterator<Item = usize>, plan: &BspAssembly, points: &[V],
@@ -3929,7 +3948,7 @@ fn verify_intact_neighborhood(
     // world-aligned separating plane may be tighter than the route's axes.
     let axes = [forward, [-forward[1], forward[0], 0.], [0., 0., 1.], [1., 0., 0.], [0., 1., 0.]];
     let sides = tunnel_sides(points, f64::from(plan.tunnel_width))?;
-    let height = f64::from(plan.tunnel_height);
+    let height = passage_envelope_height(plan);
     let box_for = |meshes: (&MeshData, &MeshData), slot, shift| -> Result<[[f64; 2]; 5]> {
         let mut bounds = [[0.; 2]; 5];
         for (index, axis) in axes.into_iter().enumerate() {
@@ -5289,6 +5308,17 @@ pub fn plan_from_atlas(
     from: &crate::megaworld::LayoutRegion, to: &crate::megaworld::LayoutRegion, tags: PathBuf,
     terrain_seam: bool,
 ) -> Result<BspAssembly> {
+    plan_atlas_passage(base_project, base, donor_project, donor, from, to, tags, terrain_seam, None)
+}
+
+pub fn plan_atlas_passage(
+    base_project: &Project, base: &MapInspection, donor_project: &Project, donor: &MapInspection,
+    from: &crate::megaworld::LayoutRegion, to: &crate::megaworld::LayoutRegion, tags: PathBuf,
+    terrain_seam: bool, passage: Option<AtlasPassage>,
+) -> Result<BspAssembly> {
+    if terrain_seam && passage.is_some() {
+        return invalid("Choose a terrain seam or a passage");
+    }
     if to.cache_sha256 != donor.sha256 || to.cache_version != donor.header.version {
         return invalid("The donor must match its saved Atlas source identity");
     }
@@ -5320,6 +5350,9 @@ pub fn plan_from_atlas(
     plan.atlas_from_region_id = Some(from.region_id.clone());
     plan.include_donor_scenery = true;
     plan.fit_passage_floor = surface_heading.is_some() && !plan.separate_native_bsps;
+    if let Some(shape) = passage {
+        configure_atlas_passage(&mut plan, from, to, base, donor, shape)?;
+    }
     if to.underground && !from.underground {
         let roof = to.maximum[2] + translation[2];
         if plan.fit_passage_floor {
@@ -5345,6 +5378,15 @@ pub fn apply_atlas_passage(
     mut plan: BspAssembly, from: &crate::megaworld::LayoutRegion, to: &crate::megaworld::LayoutRegion,
     base: &MapInspection, donor: &MapInspection, shape: AtlasPassage,
 ) -> Result<BspAssembly> {
+    configure_atlas_passage(&mut plan, from, to, base, donor, shape)?;
+    plan.validate()?;
+    Ok(plan)
+}
+
+fn configure_atlas_passage(
+    plan: &mut BspAssembly, from: &crate::megaworld::LayoutRegion, to: &crate::megaworld::LayoutRegion,
+    base: &MapInspection, donor: &MapInspection, shape: AtlasPassage,
+) -> Result<()> {
     if plan.terrain_seam.is_some() || from.sky != to.sky {
         return invalid("Choose an Atlas passage within the same flight layer, separately from the terrain seam");
     }
@@ -5367,15 +5409,20 @@ pub fn apply_atlas_passage(
         }
         AtlasPassage::Cave => {
             if plan.separate_native_bsps {
-                return invalid("Use a native tunnel when the base already retains separate BSPs");
+                if base.mesh.parts.len() > 14 || plan.yaw_degrees != 0.
+                    || donor.header.extended || donor.header.version != 609 || donor.mesh.parts.len() != 1
+                {
+                    return invalid("An intact cave needs two free BSP slots and an unrotated single-BSP Custom Edition donor");
+                }
+                plan.preserve_donor_bsp = true;
+                plan.tunnel_bake_fill = true;
             }
             plan.arch_segments = Some(6);
             plan.tunnel_width = 4.;
             plan.tunnel_height = 3.;
         }
     }
-    plan.validate()?;
-    Ok(plan)
+    Ok(())
 }
 
 /// Select the actual surface landing behind the buried entry along the Atlas

@@ -606,11 +606,9 @@ async fn plan_bsp_assembly(app:tauri::AppHandle,project_id:String,donor_project_
                     return Err("The saved surface link needs full native roof cover. Review terrain cover again or move the underground region.".into());
                 }
             }
-            let plan = core::bsp_assembly::plan_from_atlas(&base,&i,&donor,&j,from,to,tags,terrain_seam.unwrap_or(false)).map_err(error)?;
-            return match atlas_passage {
-                Some(shape) => core::bsp_assembly::apply_atlas_passage(plan, from, to, &i, &j, shape).map_err(error),
-                None => Ok(plan),
-            };
+            return core::bsp_assembly::plan_atlas_passage(
+                &base, &i, &donor, &j, from, to, tags, terrain_seam.unwrap_or(false), atlas_passage,
+            ).map_err(error);
         }
         if atlas_passage.is_some() { return Err("Select both source regions in Atlas before choosing a passage shape".into()); }
         if terrain_seam.unwrap_or(false) {

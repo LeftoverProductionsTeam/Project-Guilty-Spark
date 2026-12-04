@@ -500,7 +500,11 @@ export default function BspAssembly({
   function update(change: Partial<Plan>) {
     if (draft) {
       const next = { ...draft, ...change };
-      if (!next.preserveDonorBsp || next.openRoad) next.directionalDonorLanding = undefined;
+      if (!next.preserveDonorBsp || next.openRoad) {
+        next.directionalDonorLanding = undefined;
+        next.tunnelBakeFill = undefined;
+      }
+      if (next.separateNativeBsps && !next.preserveDonorBsp) next.archSegments = undefined;
       if (next.separateNativeBsps || next.openRoad) next.fitPassageFloor = undefined;
       latest.current = { ...latest.current, signature: assemblySignature(next) };
       draftNow.current=next;setDraft(next);
@@ -845,7 +849,7 @@ export default function BspAssembly({
             <>
               <div className="bsp-draft-heading">
                 <strong>Connection draft · {draft.donorTitle}</strong>
-                {draft.preserveDonorBsp&&<span>{draft.openRoad?'Surface land bridge':'Enclosed native tunnel'} · {draft.tunnelWidth.toFixed(1)} wide</span>}
+                {draft.preserveDonorBsp&&<span>{draft.openRoad?'Surface land bridge':draft.archSegments?'Arched cave':'Enclosed native tunnel'} · {draft.tunnelWidth.toFixed(1)} wide</span>}
                 <span>
                   {routeDraft!.tunnelPoints
                     .slice(1)
@@ -992,7 +996,7 @@ export default function BspAssembly({
                       } : {}) });
                   }}>
                   <option value="tunnel">Rectangular tunnel</option>
-                  {!nativePrimary && <option value="arch">Arch through both sides</option>}
+                  {(!nativePrimary || draft.preserveDonorBsp) && <option value="arch">Arched cave</option>}
                   <option value="road" disabled={nativePrimary && (!draft.preserveDonorBsp || draft.tunnelPoints.length > 2)}>Open canyon road</option>
                 </select></label>
               )}
