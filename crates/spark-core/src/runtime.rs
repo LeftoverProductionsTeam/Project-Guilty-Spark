@@ -255,6 +255,14 @@ pub struct CapabilityEvidence {
 #[cfg(test)] mod hosting_context_tests {
     use super::*;
     #[test]
+    fn openh1_linux_vr_content_interface_requires_the_exact_profile() {
+        assert_eq!(shared_content_interface(RuntimeId::OpenCe, OPENH1_LINUX_X64_VR_SHA256), Some("openCe"));
+        assert_eq!(shared_content_interface(RuntimeId::ChupathingyCe, OPENH1_LINUX_X64_VR_SHA256), None);
+        assert_eq!(shared_content_interface(RuntimeId::OpenCe, &"9".repeat(64)), None);
+        assert_eq!(forerunner_windows_machine(OPENH1_LINUX_X64_VR_SHA256), None);
+    }
+
+    #[test]
     fn forerunner_profiles_keep_exact_binary_and_dependency_architecture(){assert_eq!(forerunner_windows_machine(FORERUNNER_WINDOWS_X64_CURRENT_SHA256),Some(0x8664));assert_eq!(shared_content_interface(RuntimeId::OpenCe,FORERUNNER_WINDOWS_X64_CURRENT_SHA256),Some("forerunner"));assert_eq!(forerunner_windows_machine(FORERUNNER_WINDOWS_X86_SHA256),Some(0x014c));assert_eq!(forerunner_windows_machine(FORERUNNER_WINDOWS_X64_SHA256),Some(0x8664));assert_eq!(forerunner_windows_machine(FORERUNNER_WINDOWS_X64_PREVIOUS_SHA256),Some(0x8664));assert_eq!(forerunner_windows_machine(&"0".repeat(64)),None);assert_eq!(shared_content_interface(RuntimeId::OpenCe,FORERUNNER_WINDOWS_X64_SHA256),Some("forerunner"));assert_eq!(shared_content_interface(RuntimeId::ChupathingyCe,FORERUNNER_WINDOWS_X64_SHA256),None);}
     #[test]fn forerunner_startup_requests_are_exact_pinned_basenames_and_never_live_acknowledgements(){
         assert_eq!(forerunner_solo_startup_selector(FORERUNNER_WINDOWS_X64_CURRENT_SHA256,"be_native").unwrap().as_deref(),Some("be_native@ce"));
@@ -1293,11 +1301,17 @@ pub fn forerunner_solo_startup_selector(sha256:&str,map:&str)->Result<Option<Str
     Ok(matches!(sha256,FORERUNNER_WINDOWS_X64_CURRENT_SHA256|FORERUNNER_WINDOWS_X64_SQUAD_MESSAGES_SHA256|FORERUNNER_WINDOWS_X64_SQUAD_SECONDARY_SHA256|FORERUNNER_WINDOWS_X64_SQUAD_PREVIOUS_SHA256|FORERUNNER_WINDOWS_X64_STARTUP_SHA256).then(||format!("{map}@ce")))
 }
 
+/// Owner-connected OpenH1 Linux x64 VR package. Its bundled README documents
+/// the startup profile and both content roots. Headset gameplay is unverified.
+const OPENH1_LINUX_X64_VR_SHA256: &str =
+    "9e1e073a1f84b1aab18d406161c46dffad8b9e5353ff3833a5e5d5b899405c6e";
+
 /// Reviewed path interfaces only. A declared version or a similarly named executable is insufficient.
 /// Local Faber234/Chupathingy identities are owner-installed, not publisher attestations.
 pub fn shared_content_interface(id: RuntimeId, executable_sha256: &str) -> Option<&'static str> {
     match (id, executable_sha256) {
         (RuntimeId::OpenCe, sha) if forerunner_windows_machine(sha).is_some() => Some("forerunner"),
+        (RuntimeId::OpenCe, OPENH1_LINUX_X64_VR_SHA256) => Some("openCe"),
         (RuntimeId::OpenCe, "788fb4095664b9417f64f9d40a5668e6d0775823407e9d5a7b517587536766a0" |
             "cd249f7ffd94c21b7f8bec1efc3e734753c48cf45d56d16f21a4ef53bcf07dd9" |
             "5c7368529b3ab0856f3987b1a03c62aa34c18e63ab833d35e385c8b61e2597e3" |
@@ -1366,6 +1380,10 @@ pub fn prepare_launch(registration: &RuntimeRegistration) -> Result<LaunchPlan> 
         "For supported OpenCE shared layouts, maps_ce supplies CE content; older custom_maps content stays preserved in its original folder. Engine-generated pack caches may still use the data folder.".into()];
     if interface == Some("forerunner") {
         warnings.push("This exact Forerunner profile uses separate Spark-managed settings, saves, logs and caches. Inherited HALO overrides, automatic map downloads, old-map migration and update checks are disabled for this launch. Its menu remains the map-selection route; automatic authored-cache deployment, Live Rebuild and live editing are not enabled. Spark adapter launch acceptance is pending.".into());
+    }
+    if registration.runtime_id == RuntimeId::OpenCe && executable_sha256 == OPENH1_LINUX_X64_VR_SHA256 {
+        environment.insert("HALO_VR".into(), "1".into());
+        warnings.push("OpenH1 VR requested on this Linux build. Choose the exported map in OpenH1; the headset and game load must still be verified.".into());
     }
     Ok(LaunchPlan { runtime_id: registration.runtime_id, executable, executable_sha256, profile_interface: interface.map(str::to_owned), cwd, args: vec![], direct_map_launch: false, environment, warnings })
 }

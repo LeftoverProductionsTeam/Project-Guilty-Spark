@@ -155,8 +155,14 @@ async function verifyVrEditor(){
    await exit.click();
    await expect(editor).toBeVisible({timeout:12000});
   }catch(error){
-   report.vr.entryDiagnostic=await page.locator('.toast, [role="alert"]').allTextContents();
+   report.vr.entryDiagnostic=await status.innerText();
    if(report.vr.entered)throw error;
+   const cancel=page.getByRole('button',{name:'Cancel VR request',exact:true});
+   if(await cancel.isVisible()){
+    await cancel.click();
+    await expect(editor).toBeEnabled({timeout:5000});
+    report.vr.cancelledPendingRequest=true;
+   }
   }
  }
  await expect(page.getByTestId('viewport').locator('canvas')).toBeVisible();

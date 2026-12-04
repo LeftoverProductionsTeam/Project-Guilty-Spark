@@ -61,6 +61,28 @@ function panelLabel(width:number,height:number){
   return {texture,draw};
 }
 
+function requestHeadset(xr:XRSystem,signal:AbortSignal):Promise<XRSession> {
+  return new Promise((resolve,reject)=>{
+    let pending=true;
+    const finish=()=>{
+      if(!pending)return false;
+      pending=false;
+      clearTimeout(timer);
+      signal.removeEventListener('abort',abort);
+      return true;
+    };
+    const abort=()=>{if(finish())reject(new DOMException('Headset request cancelled','AbortError'));};
+    const timer=setTimeout(()=>{
+      if(finish())reject(Error('The headset did not start a session. Wake it and check for an approval prompt, then try again.'));
+    },25000);
+    signal.addEventListener('abort',abort,{once:true});
+    void xr.requestSession('immersive-vr').then(
+      session=>{if(finish())resolve(session);else void session.end().catch(()=>{});},
+      error=>{if(finish())reject(error);},
+    );
+  });
+}
+
 export default function ImmersiveMapEditor(props:Props){
   const {gl,scene,get}=useThree();
   const current=useRef(props);
@@ -72,12 +94,11 @@ export default function ImmersiveMapEditor(props:Props){
     const xr=navigator.xr;
     if(!xr)return;
     let mounted=true;
-    let opening=false;
+    let opening:AbortController|null=null;
     let session:XRSession|null=null;
     let detach:(()=>void)|undefined;
-    let requested=true;
     const stop=async()=>{
-      requested=false;
+      opening?.abort();
       if(session)await session.end();
     };
     const toggle=async()=>{
@@ -85,11 +106,11 @@ export default function ImmersiveMapEditor(props:Props){
       if(opening)return;
       const camera=get().camera;
       if(!(camera instanceof PerspectiveCamera))throw Error('Switch to Perspective before entering VR.');
-      opening=true;
-      requested=true;
+      const pending=new AbortController();
+      opening=pending;
       try{
-        const opened=await xr.requestSession('immersive-vr');
-        if(!mounted||!requested){await opened.end();return;}
+        const opened=await requestHeadset(xr,pending.signal);
+        if(!mounted||pending.signal.aborted){await opened.end();return;}
         session=opened;
         const previous={parent:camera.parent,position:camera.position.clone(),orientation:camera.quaternion.clone(),enabled:gl.xr.enabled};
         const rig=new Group(), facing=camera.getWorldDirection(new Vector3());
@@ -292,12 +313,12 @@ export default function ImmersiveMapEditor(props:Props){
       }catch(error){
         if(session){const active=session;try{await active.end();}catch{}detach?.();session=null;}
         throw error;
-      }finally{opening=false;}
+      }finally{if(opening===pending)opening=null;}
     };
     if(gl.xr.isPresenting){current.current.onStatus('An immersive session is already active.');return;}
     current.current.connect({toggle,stop});
     return ()=>{
-      mounted=false;requested=false;
+      mounted=false;opening?.abort();
       current.current.connect(null);
       if(session){void session.end().catch(()=>detach?.());detach?.();}
     };

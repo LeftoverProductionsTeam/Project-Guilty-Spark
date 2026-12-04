@@ -839,6 +839,7 @@ export default function World({
   const [xrAvailability,setXrAvailability]=useState<'checking'|'unsupported'|'disconnected'|'ready'|'error'>('checking');
   const [xrProbe,setXrProbe]=useState(0);
   const [xrOpening,setXrOpening]=useState(false);
+  const [xrError,setXrError]=useState('');
   const xrAvailable=xrAvailability==='ready';
   const [xrActive,setXrActive]=useState(false);
   const scopedXr=!!library&&!!onImmersiveHistory&&!cinematic&&!onSelectObject;
@@ -901,7 +902,7 @@ export default function World({
   const [xrLibrarySource]=useMapState(project.id,'viewport.library.source','all');
   const xrAssets=useMemo(()=>catalog.filter(item=>(item.kind==='model'||item.kind==='mesh')&&
     (xrLibrarySource==='all'||item.sourceId===xrLibrarySource)&&`${item.name} ${item.path}`.toLowerCase().includes(xrLibraryQuery.toLowerCase())),[catalog,xrLibraryQuery,xrLibrarySource]);
-  useEffect(()=>{if(xrActive&&(!activity.active||!immersiveWritable))void xrControl?.stop().catch(error=>notify(String(error)));},[xrActive,activity.active,immersiveWritable,xrControl,notify]);
+  useEffect(()=>{if((xrActive||xrOpening)&&(!activity.active||!immersiveWritable))void xrControl?.stop().catch(error=>notify(String(error)));},[xrActive,xrOpening,activity.active,immersiveWritable,xrControl,notify]);
   const viewportElement=useRef<HTMLDivElement|null>(null),dropPoint=useRef<((x:number,y:number,bspOnly?:boolean)=>Vec3|null)|null>(null),projectValue=useRef(project),alive=useRef(true);
   projectValue.current=project;
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[project.id]);
@@ -2178,18 +2179,23 @@ export default function World({
         <div className="viewport-toolbar">
           {scopedXr&&<div className="viewport-vr-controls">
             <button type="button" className="small-button" aria-pressed={xrActive}
-              disabled={xrOpening||(!xrActive&&(!xrAvailable||!xrControl||!vrMayEdit()))}
-              title={vrStatus} onClick={()=>{
+              disabled={!xrControl||(!xrActive&&!xrOpening&&(!xrAvailable||!vrMayEdit()))}
+              title={xrOpening?'Cancel the pending headset request':vrStatus} onClick={()=>{
                 if(!xrControl)return;
+                if(xrOpening){void xrControl.stop().catch(error=>notify(String(error)));return;}
+                setXrError('');
                 setXrOpening(true);
-                void xrControl.toggle().catch(error=>notify(String(error))).finally(()=>setXrOpening(false));
-              }}>{xrActive?'Exit VR editing':'Enter VR editing'}</button>
+                void xrControl.toggle().catch(error=>{
+                  if(error instanceof DOMException&&error.name==='AbortError')return;
+                  setXrError(String(error));notify(String(error));
+                }).finally(()=>setXrOpening(false));
+              }}>{xrOpening?'Cancel VR request':xrActive?'Exit VR editing':'Enter VR editing'}</button>
             <details className="viewport-vr-setup">
               <summary title="Headset status and controls">VR setup</summary>
               <div className="viewport-vr-help">
-                <p role="status">{vrStatus}</p>
+                <p role="status">{xrOpening?'Waiting for the headset. Check for an approval prompt.':xrError||vrStatus}</p>
                 <button type="button" className="small-button" disabled={xrActive||xrOpening||xrAvailability==='checking'}
-                  onClick={()=>setXrProbe(value=>value+1)}>Check headset</button>
+                  onClick={()=>{setXrError('');setXrProbe(value=>value+1);}}>Check headset</button>
               </div>
             </details>
           </div>}

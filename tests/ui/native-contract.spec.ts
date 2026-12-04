@@ -2796,7 +2796,21 @@ test('VR map editing checks headset availability and returns to the source viewp
   await page.evaluate(()=>{const xr=navigator.xr as unknown as EventTarget&{available:boolean};xr.available=true;xr.dispatchEvent(new Event('devicechange'));});
   await expect(enter).toBeEnabled();
   await enter.click();
-  await expect(page.getByText('Error: Synthetic headset session refused',{exact:true})).toBeVisible();
+  await expect(page.locator('.viewport-vr-help [role="status"]')).toHaveText('Error: Synthetic headset session refused');
+  await page.evaluate(()=>{
+    const probe={closeCount:0,grant:()=>{}};
+    (window as any).__vrProbe=probe;
+    navigator.xr!.requestSession=()=>new Promise(resolve=>{
+      probe.grant=()=>resolve({end:async()=>{probe.closeCount++;}} as XRSession);
+    });
+  });
+  await enter.click();
+  const cancel=page.getByRole('button',{name:'Cancel VR request',exact:true});
+  await expect(cancel).toBeEnabled();
+  await cancel.click();
+  await expect(enter).toBeEnabled();
+  await page.evaluate(()=>{(window as any).__vrProbe.grant();});
+  await expect.poll(()=>page.evaluate(()=>(window as any).__vrProbe.closeCount)).toBe(1);
   await expect(enter).toHaveAttribute('aria-pressed','false');
   await expect(page.getByTestId('viewport').locator('canvas')).toBeVisible();
 });
