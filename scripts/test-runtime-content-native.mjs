@@ -10,7 +10,7 @@ import {nativeDedicatedServer} from './native-dedicated-server.mjs';
 import {encodeHaloSourceTiff} from '../src/haloTiff.ts';
 import {chromium,expect} from '@playwright/test';
 import {beginQaStorage,assertQaOutputPath,waitForQaExit,stopQaProcess} from './native-qa-storage.mjs';
-import {chooseTool,openStudioMenu,revealPagedControl} from '../tests/ui/helpers/navigation.ts';
+import {chooseTool,openDrawer,openStudioMenu,revealPagedControl} from '../tests/ui/helpers/navigation.ts';
 const [executable,output,runtimes]=process.argv.slice(2);
 const vrEditor=process.env.SPARK_QA_VR_EDITOR==='1';
 const vrForerunner=process.env.SPARK_QA_FORERUNNER_VR_ROOT;
@@ -143,15 +143,37 @@ finally{
 }
 
 async function verifyWorkshopPassage(){
- const created=await call('create_quickforge_project',{title:'Workshop Arched Passage',template:'customBlank',target:'mccSteam'});
+ const legacy=process.env.SPARK_QA_BSP_LEGACY_CAVE==='1';
+ const created=await call('create_quickforge_project',{
+  title:legacy?'Converted Cave':'Workshop Arched Passage',
+  template:legacy?'emptyArena':'customBlank',target:'mccSteam',
+ });
  const map=page.locator('.map-card[data-project-id="'+created.project.id+'"]');
  await page.reload();
  await chooseTool(page,'Map library');
  await map.click();
- await page.getByRole('button',{name:'BSP Workshop',exact:true}).click();
- await page.getByRole('button',{name:'Two rooms + corridor + ramp',exact:true}).click();
  const workshop=page.getByRole('region',{name:'Native BSP Workshop',exact:true});
  const saved=async()=>(await call('open_project',{id:created.project.id})).project.quickForge;
+ if(legacy){
+  await openDrawer(page,'Inspector');
+  const inspector=page.getByRole('region',{name:'Inspector panel',exact:true});
+  await inspector.getByRole('button',{name:'Palette',exact:true}).click();
+  await inspector.getByRole('button',{name:'Hollow cave tunnel shell',exact:true}).click();
+  await page.keyboard.press('Control+s');
+  await expect.poll(async()=>(await saved()).geometry.map(brush=>brush.kind)).toEqual(['room','caveTunnel']);
+  const before=await saved();
+  await page.getByRole('button',{name:'BSP Workshop',exact:true}).click();
+  await page.getByRole('button',{name:'Use current QuickForge geometry',exact:true}).click();
+  await expect(workshop.locator('.bsp-source-list')).toContainText('rim 12');
+  await page.keyboard.press('Control+s');
+  await expect.poll(async()=>(await saved()).workshop?.brushes.length).toBe(13);
+  const migrated=await saved();
+  expect(migrated.spawns).toEqual(before.spawns);
+  expect(migrated.workshop.brushes[0].id).toBe(before.geometry[0].id);
+  expect(migrated.workshop.brushes.slice(1).every(brush=>brush.role==='solid')).toBe(true);
+ }else{
+ await page.getByRole('button',{name:'BSP Workshop',exact:true}).click();
+ await page.getByRole('button',{name:'Two rooms + corridor + ramp',exact:true}).click();
  await page.keyboard.press('Control+s');
  await expect.poll(async()=>(await saved()).workshop?.brushes.length).toBeGreaterThan(1);
  const original=(await saved()).workshop.brushes;
@@ -197,23 +219,28 @@ async function verifyWorkshopPassage(){
  await portalTools.locator('summary').click();
  await page.keyboard.press('Control+s');
  await expect.poll(async()=>(await saved()).workshop.portals.length).toBe(1);
+ const authored=await saved();
+ expect(authored.workshop.portals).toHaveLength(1);
+ expect(authored.workshop.brushes.slice(0,-2)).toEqual(original);
+ expect(authored.workshop.brushes.slice(-2).map(brush=>brush.role)).toEqual(['space','space']);
+ }
  const document=await saved();
- expect(document.workshop.portals).toHaveLength(1);
- expect(document.workshop.brushes.slice(0,-2)).toEqual(original);
- expect(document.workshop.brushes.slice(-2).map(brush=>brush.role)).toEqual(['space','space']);
  const validation=await call('quickforge_validate',{document});
  expect(validation.issues.filter(issue=>issue.severity==='error')).toEqual([]);
  await page.reload();
  await chooseTool(page,'Map library');
  await map.click();
- await expect(workshop.locator('.bsp-source-list')).toContainText('Arched tunnel');
- await expect(workshop.locator('.bsp-source-list')).toContainText('Cavern');
+ if(legacy) await expect(workshop.locator('.bsp-source-list')).toContainText('rim 12');
+ else{
+  await expect(workshop.locator('.bsp-source-list')).toContainText('Arched tunnel');
+  await expect(workshop.locator('.bsp-source-list')).toContainText('Cavern');
+ }
  expect((await saved()).workshop).toEqual(document.workshop);
  const exported=await call('quickforge_export',{projectId:created.project.id});
  if(exported.status!=='exported')throw Error('Workshop export: '+JSON.stringify(exported.blockers));
  expect((await fs.stat(exported.sources.jmsPath)).isFile()).toBe(true);
  report.archivedSourceSha256=await hash(exported.sources.jmsPath);
- report.cases.push({name:'Added a doorway portal, arched passage and flat-floor cavern, then saved, reopened and exported with original brushes intact',passed:true});
+ report.cases.push({name:legacy?'Converted a QuickForge cave through Workshop, kept the room and starts, saved, reopened and exported':'Added a doorway portal, arched passage and flat-floor cavern, then saved, reopened and exported with original brushes intact',passed:true});
  if(process.env.SPARK_QA_BSP_TAGS){
   const {settings}=await call('bootstrap');
   await call('save_settings',{settings:{...settings,hekDirectory:process.env.SPARK_QA_BSP_KIT,
@@ -253,7 +280,7 @@ async function verifyWorkshopPassage(){
    for(const [a,b,c] of triangles)if(ray.intersectTriangle(a,b,c,false,hit))nearest=Math.min(nearest,origin.distanceTo(hit));
    return nearest;
   };
-  const routes=[[[7,0],[9,0]],[[0,4],[0,10.25]],[[34,0],[37.9,0]]];
+  const routes=legacy?[]:[[[7,0],[9,0]],[[0,4],[0,10.25]],[[34,0],[37.9,0]]];
   for(const [start,end] of routes){
    for(const height of [.25,1.25])for(const [from,to] of [[start,end],[end,start]]){
     const origin=new Vector3(...from,height),delta=new Vector3(...to,height).sub(origin);
@@ -264,7 +291,21 @@ async function verifyWorkshopPassage(){
     expect(closest(new Vector3(x,y,.25),new Vector3(0,0,-1))).toBeCloseTo(.25,3);
    }
   }
-  report.compiledCollision={seamRays:routes.length*4,floorSamples:routes.length*33};
+  if(legacy){
+   const [cave]=document.workshop.brushes.slice(1);
+   const [x,y,z]=cave.position;
+   for(const side of [-1,1]){
+    const direction=new Vector3(0,side,0);
+    const from=new Vector3(x,y-side*7,z+.25);
+    expect(closest(from,direction)).toBeGreaterThan(14);
+    const rim=new Vector3(x+1.75,y-side*7,z+.05);
+    expect(closest(rim,direction)).toBeCloseTo(1,3);
+   }
+   const down=new Vector3(0,0,-1);
+   expect(closest(new Vector3(x,y,z),down)).toBeCloseTo(1.5,3);
+   expect(closest(new Vector3(x,y-8,.25),down)).toBeCloseTo(.25,3);
+   report.compiledCollision={clearBoreRays:2,solidRimRays:2,floorSamples:2};
+  }else report.compiledCollision={seamRays:routes.length*4,floorSamples:routes.length*33};
   const info=path.join(process.env.SPARK_QA_BSP_INVADER,'invader-info.exe');
   const check=await promisify(execFile)(info,['-T','crc32_mismatched',build.build.output],{windowsHide:true,timeout:15000});
   expect(check.stdout.trim()).toBe('0');

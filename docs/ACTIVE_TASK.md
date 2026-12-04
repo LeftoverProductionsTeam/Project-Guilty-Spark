@@ -1,10 +1,10 @@
 # Active engineering checkpoint
 
-Task: Workshop painted vehicle and weapon attachments.
-Status: awaiting human verification
-Starting revision: c92b3833, canonical master.
+Task: Prompt 09 legacy cave conversion and enclosed collision.
+Status: implementation incomplete
+Starting revision: f388048c, canonical master.
 Latest verified revision: Spark 2c1d9de3 / f5715d42.
-Next action: Verify first-person pistol appearance in gameplay. Windows 4f05ca5e passed painted pistol world/first-person Save, reopen and native cache 30726536. Both brushes, Undo/Redo, application restart, native Warthog plow cache 37518ede and the 78-surface collision hull passed. Keep prior gameplay and release gates distinct.
+Next action: Windows converted a legacy hollow cave through Workshop, saved, reopened and built MCC13 9e22c1b9. Invader CRC and clear bore/solid rim collision passed. Verify gameplay and continue imported BSP trimming and full-world vehicle clearance. Pistol first-person gameplay remains open.
 Prior sharing: 201e400a and 86334f07 passed two-library package/import/Forerunner launch on Windows and copied Chupathingy link validation. Two-player join and remote publishing remain open.
 Prior Gauntlet: Relay Foundry passed desktop Save/reopen and native compile. Forerunner opened the door but collision blocks passage. AI, objectives, LiveLink, co-op and portable native imports remain open.
 Prior Adaptive Export: Demo b38f3550 → CE609 9bc106b0 played with original banks. Retail PC, Xbox and CE-to-MCC fidelity remain open.

@@ -614,8 +614,10 @@ pub fn report(doc: &QuickForgeDocument) -> Result<GeometryReport> {
         })
         .collect();
     let mut issues = crate::quickforge::validate_mesh(&structure);
-    let components = components(&structure);
-    if components != 1 {
+    let volumes = component_volumes(&structure);
+    // Exported Halo faces point into playable air. An exterior room shell has
+    // negative volume, while a solid surrounded by playable air has positive volume.
+    if volumes.iter().filter(|&&volume| volume < 0.).count() != 1 {
         issues.push(GeometryIssue {
             severity: "error".into(),
             code: "WORKSHOP_DISCONNECTED".into(),
@@ -634,6 +636,9 @@ pub fn report(doc: &QuickForgeDocument) -> Result<GeometryReport> {
         });
     }
     for issue in &mut issues {
+        if issue.triangle_indices.is_empty() {
+            continue;
+        }
         issue.brush_ids = mesh
             .parts
             .iter()
@@ -685,18 +690,17 @@ pub fn report(doc: &QuickForgeDocument) -> Result<GeometryReport> {
         issues,
         vertices: mesh.positions.len() / 3,
         triangles: mesh.indices.len() / 3,
-        closed_components: components,
+        closed_components: volumes.len(),
         source_sha256: crate::hex_bytes(Sha256::digest(serde_json::to_vec(doc)?)),
     })
 }
-fn components(m: &ForgeMesh) -> usize {
+fn component_volumes(m: &ForgeMesh) -> Vec<f64> {
     let mut roots = (0..m.indices.len() / 3).collect::<Vec<_>>();
     let mut edges = BTreeMap::new();
-    let key = |i: u32| {
-        std::array::from_fn::<i64, 3, _>(|k| {
-            (m.positions[i as usize * 3 + k] as f64 * 1000000.).round() as i64
-        })
+    let point = |i: u32| -> V {
+        std::array::from_fn(|k| f64::from(m.positions[i as usize * 3 + k]))
     };
+    let key = |i| point(i).map(|coordinate| (coordinate * 1000000.).round() as i64);
     fn root(roots: &mut [usize], mut i: usize) -> usize {
         while roots[i] != i {
             roots[i] = roots[roots[i]];
@@ -716,10 +720,13 @@ fn components(m: &ForgeMesh) -> usize {
             }
         }
     }
-    (0..roots.len())
-        .map(|i| root(&mut roots, i))
-        .collect::<BTreeSet<_>>()
-        .len()
+    let mut volumes = BTreeMap::new();
+    for (i, triangle) in m.indices.chunks_exact(3).enumerate() {
+        let [a, b, c] = [point(triangle[0]), point(triangle[1]), point(triangle[2])];
+        let (origin, volume) = volumes.entry(root(&mut roots, i)).or_insert((a, 0.));
+        *volume += dot(sub(a, *origin), cross(sub(b, *origin), sub(c, *origin))) / 6.;
+    }
+    volumes.into_values().map(|(_, volume)| volume).collect()
 }
 fn inside(b: &Brush, p: V, margin: f64) -> bool {
     b.faces.iter().all(|f| {

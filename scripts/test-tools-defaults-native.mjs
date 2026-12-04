@@ -217,7 +217,7 @@ try {
   await page.getByRole('button', { name: 'Close Map sounds', exact: true }).click();
   await page.screenshot({ path: path.join(output, 'quickforge-default-textures.png') });
   await page.getByRole('button', { name: 'BSP Workshop', exact: true }).click();
-  await page.getByRole('button', { name: 'Use current room / box / ramp source', exact: true }).click();
+  await page.getByRole('button', { name: 'Use current QuickForge geometry', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Native BSP Workshop', exact: true })).toHaveAttribute('data-textures', '2');
   receipt.bspWorkshopUsesTheSameDefaultTextures = true;
   await page.screenshot({ path: path.join(output, 'bsp-default-textures.png') });

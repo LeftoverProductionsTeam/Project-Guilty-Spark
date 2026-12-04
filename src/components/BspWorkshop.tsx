@@ -870,7 +870,7 @@ export default function BspWorkshop(props: Props) {
               }
             }}
           >
-            Use current room / box / ramp source
+            Use current QuickForge geometry
           </button>
           <button
             disabled={disabled || !!doc.native}

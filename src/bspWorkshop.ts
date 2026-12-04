@@ -224,19 +224,22 @@ export function joinWorkshopFaces(
     throw Error('The connecting source would exceed Halo Workshop bounds.');
   return result;
 }
-export function worldVertex(b: BspBrush, v: Vec3): Vec3 {
-  const p = v.map((x, k) => x * b.scale[k]);
-  for (let axis = 0; axis < 3; axis++) {
+function rotateVertex(p: Vec3, rotation: Vec3, order: readonly number[]): Vec3 {
+  for (const axis of order) {
     const i = (axis + 1) % 3,
       j = (axis + 2) % 3,
-      s = Math.sin(b.rotation[axis]),
-      c = Math.cos(b.rotation[axis]),
+      s = Math.sin(rotation[axis]),
+      c = Math.cos(rotation[axis]),
       a = p[i],
       z = p[j];
     p[i] = a * c - z * s;
     p[j] = a * s + z * c;
   }
-  return p.map((x, k) => x + b.position[k]) as Vec3;
+  return p;
+}
+export function worldVertex(b: BspBrush, v: Vec3): Vec3 {
+  const scaled = v.map((x, axis) => x * b.scale[axis]) as Vec3;
+  return add(rotateVertex(scaled, b.rotation, [0, 1, 2]), b.position);
 }
 /** World-space selection center shared by perspective and orthographic handles. */
 export function workshopPivot(brush: BspBrush, vertices?: readonly number[]): Vec3 {
@@ -440,12 +443,41 @@ export function workshopExample(doc: QuickForgeDocument): QuickForgeDocument {
     }));
   return d;
 }
+/** Rebuild the original hollow shell as touching convex solid sectors. */
+function caveShellSectors(brush: ForgeBrush): BspBrush[] {
+  const {steps, dimensions:[width, length, height]} = brush;
+  if (!Number.isInteger(steps) || steps < 8 || steps > 64)
+    throw Error(brush.name + ': use between 8 and 64 rim sides before converting');
+  return Array.from({length:steps}, (_, index) => {
+    const ring = (i: number, ratio: number, y: number): Vec3 => {
+      const angle = (i % steps) * Math.PI * 2 / steps;
+      return [width * ratio * Math.cos(angle) / 2, y, height * ratio * Math.sin(angle) / 2];
+    };
+    const rim = (y: number) => [
+      ring(index, 1, y), ring(index + 1, 1, y),
+      ring(index + 1, .75, y), ring(index, .75, y),
+    ];
+    const sector = boxBrush(index === 0 ? brush.id : brush.id.slice(0, 88) + '-sector-' + (index + 1),
+      'solid', [0, 0, 0], [1, 1, 1], brush.materialId);
+    return {
+      ...sector,
+      faces: sector.faces.map(surface => ({...surface, vertices: [...surface.vertices].reverse()})),
+      name: brush.name.slice(0, 85) + ' · rim ' + (index + 1),
+      position: [...brush.position] as Vec3,
+      rotation: [...brush.rotation] as Vec3,
+      worldUv: true,
+      vertices: [...rim(-length / 2), ...rim(length / 2)],
+    };
+  });
+}
+
 /** The same primitive-to-convex source conversion used by QuickForge and Workshop. */
 function primitiveWorkshopBrushes(b: ForgeBrush): BspBrush[] {
     if (b.locked || !b.visible)
       throw Error(
         `${b.name}: show and unlock the source brush before converting, or retain this project and create a separate Workshop level`,
       );
+    if (b.kind === 'caveTunnel') return caveShellSectors(b);
     let mesh: BspBrush;
     if (['room', 'box', 'wall', 'floor', 'platform'].includes(b.kind))
       mesh = boxBrush(
@@ -561,10 +593,31 @@ export function placeWorkshopPrimitive(doc:QuickForgeDocument,kind:WorkshopPrimi
 
 export function workshopFromPrimitives(doc: QuickForgeDocument): QuickForgeDocument {
   if (doc.native) throw Error('Keep admitted shared native source separate; use a new Workshop project');
-  const brushes = doc.geometry.flatMap(primitiveWorkshopBrushes);
-  if(brushes.length>64)throw Error('Workshop supports at most64 source volumes.');
-  if (!brushes.some((b) => b.role === 'space'))
+  // QuickForge rotates Z, Y, X. Bake its order into local vertices so the
+  // Workshop X, Y, Z convention does not change compound-rotated source.
+  const converted = doc.geometry.map(source => primitiveWorkshopBrushes(source).map(brush => ({
+    ...brush,
+    vertices: brush.vertices.map(vertex => rotateVertex([...vertex], brush.rotation, [2, 1, 0])),
+    rotation: [0, 0, 0] as Vec3,
+    worldUv: true,
+  })));
+  const brushes = converted.flat();
+  if(brushes.length>64)throw Error('Workshop supports at most 64 source volumes. Reduce cave rim sides or split the level.');
+  const rooms = brushes.filter(brush => brush.role === 'space');
+  if (!rooms.length)
     throw Error('Create a room shell in QuickForge first, or use the two-room source example');
+  for (const [index, source] of doc.geometry.entries()) {
+    if (source.kind !== 'caveTunnel') continue;
+    const corners = converted[index].flatMap(sector => sector.vertices.map(vertex => worldVertex(sector, vertex)));
+    const enclosed = rooms.some(room => corners.every(corner => {
+      const local = localVertex(room, corner);
+      return room.faces.every(face =>
+        dot(sub(local, room.vertices[face.vertices[0]]), faceNormal(room, face)) <= 1e-6,
+      );
+    }));
+    if (!enclosed)
+      throw Error(source.name + ': put the whole cave shell inside one room before converting. This preserves both rims.');
+  }
   return { ...structuredClone(doc), geometry: [], workshop: { schemaVersion: 1, brushes, portals: [] } };
 }
 

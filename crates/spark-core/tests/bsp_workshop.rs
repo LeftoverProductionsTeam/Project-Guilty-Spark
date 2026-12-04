@@ -217,6 +217,27 @@ fn sky_seals_world_and_disconnected_drafts_never_export_as_valid_structure() {
     assert!(q::export_jms(&d).is_err());
 }
 #[test]
+fn enclosed_solids_keep_collision_without_counting_as_disconnected_rooms() {
+    let mut doc = w::example().unwrap();
+    let obstacle = w::box_brush("boulder", "solid", [25., 1., 1.], [27., 3., 3.], "surface");
+    doc.workshop.as_mut().unwrap().brushes.push(obstacle);
+    let report = q::validate(&doc).unwrap();
+    assert!(report.valid, "{:?}", report.issues);
+    assert_eq!(report.closed_components, 2);
+    let mesh = q::preview_mesh(&doc).unwrap();
+    assert_eq!(mesh.parts.iter().filter(|part| part.brush_id == "boulder").count(), 12);
+    assert!(q::export_jms(&doc).is_ok());
+
+    let pocket = w::box_brush("enclosed-air", "cut", [25.5, 1.5, 1.5], [26.5, 2.5, 2.5], "surface");
+    doc.workshop.as_mut().unwrap().brushes.push(pocket);
+    let report = q::validate(&doc).unwrap();
+    assert!(!report.valid);
+    assert_eq!(report.closed_components, 3);
+    assert!(report.issues.iter().any(|issue| issue.code == "WORKSHOP_DISCONNECTED"));
+    assert!(q::export_jms(&doc).is_err());
+}
+
+#[test]
 fn sphere_cut_opens_overlapping_solids_and_preserves_room_shell() {
     let mut doc = w::example().unwrap();
     doc.spawns[0].position = [4., 0., 0.5];

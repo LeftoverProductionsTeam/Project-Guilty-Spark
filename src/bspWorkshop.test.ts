@@ -162,6 +162,27 @@ describe('editable Workshop source', () => {
     expect(() => joinWorkshopFaces(a, 'face-3', {...b, scale: [1, 0.5, 1]}, 'face-5', 'bad', 'Bad')).toThrow(/matching width/);
     expect(() => joinWorkshopFaces(a, 'face-3', a, 'face-5', 'bad', 'Bad')).toThrow(/different/);
   });
+  it('converts a rotated legacy cave without filling its bore or clipping its rim', () => {
+    const room = {id:'room', name:'Room', kind:'room' as const, position:[0,0,4] as const,
+      rotation:[0,0,0] as const, dimensions:[24,32,8] as const, materialId:'m',
+      visible:true, locked:false, steps:4, heights:[]};
+    const cave = {...room, id:'cave', name:'Cave', kind:'caveTunnel' as const, steps:12,
+      dimensions:[4,12,4], rotation:[.1,.3,.2]};
+    const doc = {geometry:[room,cave],materials:[],placements:[]} as unknown as QuickForgeDocument;
+    const before = structuredClone(doc);
+    const converted = workshopFromPrimitives(doc);
+    const source = converted.workshop!;
+    expect(source.brushes).toHaveLength(13);
+    const sectors = source.brushes.slice(1);
+    expect(sectors.every(sector => sector.role === 'solid' && manifold(sector) && volume(sector) > 0)).toBe(true);
+    expect(sectors.reduce((sum, sector) => sum + volume(sector), 0)).toBeCloseTo(63);
+    expect(pointInsideWorkshop(source, [0,0,4])).toBe(true);
+    expect(pointInsideWorkshop(source, [1.65,.42,3.56])).toBe(false);
+    expect(doc).toEqual(before);
+    expect(() => workshopFromPrimitives({
+      ...doc, geometry:[doc.geometry[0],{...doc.geometry[1],position:[0,14,4]}],
+    })).toThrow(/whole cave shell/);
+  });
   it('retains pre-existing source rather than accepting unsupported primitive conversion', () => {
     const doc = {
       native: undefined,
