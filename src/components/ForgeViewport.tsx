@@ -210,7 +210,7 @@ function NodeVisual({
         material={matte??(nativeMaterial?.length===1?nativeMaterial[0]:nativeMaterial) ?? undefined}
         onBeforeRender={(_gl, scene, camera, _geo, material) => updateHaloMaterial(material, scene, camera, invalidate)}
         scale={ratio}
-        userData={{ dropSurface: true, brushId: node.value.id }}
+        userData={{ dropSurface: true, assetSurface: true, brushId: node.value.id }}
       >
         {!matte&&!nativeMaterial && (
           <meshStandardMaterial
@@ -555,6 +555,7 @@ function ForgeScene(props: ForgeViewportProps) {
     return (
       <group
         key={node.value.id}
+        userData={node.type==='brush'&&node.value.kind==='room'?undefined:{sceneObjectId:node.value.id}}
         position={pos}
         rotation={euler}
         onClick={(event) => {
@@ -585,7 +586,7 @@ function ForgeScene(props: ForgeViewportProps) {
     );
   }
   const transformable =
-    sourceActivity.active&&cameraMode === 'orbit' &&
+    sourceActivity.active&&!props.cameraLocked&&cameraMode === 'orbit' &&
     (mode==='translate'||!chosen.some(n=>n.type==='campaignFiring'))&&
     chosen.length > 0 &&
     (mode !== 'scale' || (chosen.length === 1 && (chosen[0].type === 'brush' || chosen[0].type === 'trigger')));

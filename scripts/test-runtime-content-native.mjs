@@ -13,6 +13,7 @@ import {beginQaStorage,assertQaOutputPath,waitForQaExit,stopQaProcess} from './n
 import {chooseTool,openStudioMenu,revealPagedControl} from '../tests/ui/helpers/navigation.ts';
 const [executable,output,runtimes]=process.argv.slice(2);
 const vrEditor=process.env.SPARK_QA_VR_EDITOR==='1';
+const vrForerunner=process.env.SPARK_QA_FORERUNNER_VR_ROOT;
 const bumpMaps=process.env.SPARK_QA_BUMP_MAPS==='1';
 const bumpSource='Halo Custom Edition/maps/ratrace.map';
 const firstRunCe=process.env.SPARK_QA_FIRST_RUN_CE==='1';
@@ -53,6 +54,7 @@ if(!firstRunCe&&!vrEditor&&!bumpMaps){
   await verifyBumpMaps();
  }else if(vrEditor){
   await verifyVrEditor();
+  if(vrForerunner)await verifyVrCampaignAndRuntime();
  }else if(sharedMapFixture){
   if(!forerunnerRoot)throw Error('Select the installed Forerunner folder for shared-map acceptance');
   await sharedMapRoundTrip();
@@ -189,6 +191,73 @@ async function verifyVrEditor(){
  const project=(await call('open_project',{id:opened.project.id})).project;
  expect(project.tagEdits).toEqual([]);
  report.cases.push({name:'Desktop VR setup reports live OpenXR readiness and preserves the source viewport',passed:true});
+}
+async function verifyVrCampaignAndRuntime(){
+ const forerunner=path.resolve(vrForerunner);
+ const configure=async folder=>{
+  const registration={id:'qa-forerunner-vr',runtimeId:'openCe',root:folder,executable:path.join(folder,'halo.exe'),
+    dataRoot:path.join(forerunner,'Latest'),version:null,networkVersion:null};
+  await call('register_runtime',{registration});
+  const identity=await call('inspect_runtime_registration',{registration});
+  expect(identity.validation).toBe('pass');
+  const executableSha256=identity.executableSha256;
+  const inspected=await call('inspect_companion_runtime',{registrationId:registration.id,expectedExecutableSha256:executableSha256});
+  const reviewed={...registration,reviewedCompanion:{executableSha256,dependencySha256:inspected.dependencySha256,capabilities:inspected.capabilities}};
+  await call('register_runtime',{registration:reviewed});
+  const profiles=await call('list_runtime_registrations');
+  return {expectedRegistration:profiles.find(profile=>profile.id===registration.id),expectedExecutableSha256:executableSha256};
+ };
+ const flat=await configure(path.join(forerunner,'Latest'));
+ await expect(call('runtime_rebuild_check_vr',flat)).rejects.toThrow(/cannot start a staged CE solo map in VR/);
+ const ready=await configure(path.join(forerunner,'build','windows64'));
+ await call('runtime_rebuild_check_vr',ready);
+ const created=await call('create_quickforge_project',{title:'VR Campaign Desktop Check',template:'vrCampaign',target:'haloCustomEdition'});
+ expect(created.project.quickForge.gameMode).toBe('campaign');
+ expect(created.project.quickForge.spawns.every(spawn=>spawn.team===0&&spawn.gameModes.includes('campaign'))).toBe(true);
+ await page.reload();
+ await chooseTool(page,'Map library');
+ await page.locator('.map-card[data-project-id="'+created.project.id+'"]').click();
+ await chooseTool(page,'Level editor');
+ await expect(page.getByRole('button',{name:'Enter VR editing',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Build & play in Forerunner VR',exact:true})).toBeVisible();
+ await expect(page.locator('.forge-workspace canvas')).toBeVisible();
+ report.vr.forerunnerExecutableSha256=ready.expectedExecutableSha256;
+ report.vr.authoredTemplate='vrCampaign';
+ report.vr.staleBuildRefused=true;
+ await expect(call('runtime_rebuild_check_vr',{...ready,projectId:created.project.id,vrBuildId:'missing-build'})).rejects.toBeTruthy();
+ report.cases.push({name:'Windows VR Campaign editor opens and accepts the reviewed OpenXR Forerunner while refusing its flat-screen build and missing map builds',passed:true});
+ if(process.env.SPARK_QA_VR_LAUNCH_COMPILED!=='1')return;
+ const sourceMap=path.join(forerunner,'Latest','maps_ce','be_native.map');
+ const sourceSha=await hash(sourceMap);
+ const ceRoot=path.join(source,'Halo Custom Edition');
+ await call('register_runtime',{registration:{id:'qa-vr-ce',runtimeId:'haloCustomEdition',root:ceRoot,executable:path.join(ceRoot,'haloce.exe'),dataRoot:null,version:null,networkVersion:null}});
+ const [opened]=await call('import_paths',{paths:[sourceMap]});
+ await page.reload();
+ await chooseTool(page,'Map library');
+ await page.locator('.map-card[data-project-id="'+opened.project.id+'"]').click();
+ await chooseTool(page,'Build & playtest');
+ const existing=page.locator('.build-existing-cache');
+ await existing.locator('summary').click();
+ await existing.getByRole('button',{name:'Validate existing CE cache',exact:true}).click();
+ const current=async()=>(await call('project_build_history',{id:opened.project.id})).builds.at(-1);
+ await expect.poll(async()=>(await current())?.status,{timeout:45000}).toBe('validated');
+ const build=await current();
+ const request={projectId:opened.project.id,vrBuildId:build.id,...ready};
+ await call('runtime_rebuild_check_vr',request);
+ const launched=await call('runtime_rebuild_start',{...request,runtimeId:'openCe',confirmedRestart:true});
+ try{
+  expect(launched.startupMap).toBe('be_native@ce');
+  expect(launched.compiledSha256).toBe(sourceSha);
+  expect(launched.engineSha256['engine/openxr_loader.dll']).toMatch(/^[a-f0-9]{64}$/);
+  expect(launched.processId).toBeGreaterThan(0);
+  report.vr.privateLaunch={map:launched.startupMap,sha256:sourceSha,engineSha256:launched.engineSha256};
+ }finally{
+  await call('runtime_rebuild_stop',{sessionId:launched.id});
+ }
+ await expect.poll(async()=>(await call('runtime_rebuild_status')).processId,{timeout:12000}).toBeNull();
+ expect(await hash(sourceMap)).toBe(sourceSha);
+ report.cases.push({name:'Starts the exact compiled CE solo cache through the private native Forerunner OpenXR launcher and stops its own process',passed:true});
+
 }
 async function firstRunWithoutTools(){
  const original=path.join(source,stockCe), expected=before[stockCe];

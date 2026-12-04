@@ -95,6 +95,8 @@ import type {
 } from '../forge';
 import { HelpTip, IconButton, Notice, NumberField, PageTitle, Pill } from './ui';
 import ForgeViewport from './ForgeViewport';
+import ImmersiveMapEditor from './ImmersiveMapEditor';
+import type {ImmersiveControl,ImmersivePlaytest} from './ImmersiveMapEditor';
 import CampaignEncounters from './CampaignEncounters';
 import BspWorkshop from './BspWorkshop';
 import LogicEvents from './LogicEvents';
@@ -140,6 +142,12 @@ import type { SculptMode } from '../terrain';
 import '../forge.css';
 
 const templates = [
+  {
+    id:'vrCampaign',
+    name:'VR Campaign',
+    detail:'Start with editable geometry and player starts for a private Forerunner VR playtest.',
+    glyph:'VR',
+  },
   {
     id: 'smallIndoorArena',
     name: 'Small Indoor Arena',
@@ -198,6 +206,9 @@ interface Props {
   onCreate: (title: string, template: string, target: RuntimeId) => Promise<void>;
   onSave: (persist?:boolean) => Promise<void>;
   onBuild: () => Promise<void>;
+  onImmersivePlaytest?:ImmersivePlaytest;
+  onImmersiveHistory?:(kind:'undo'|'redo')=>void;
+  immersiveWritable?:boolean;
   onRuntimes: () => void;
   onSettings: () => void;
   onSetupFlavor: (flavor: OpenCeFlavor) => void;
@@ -277,8 +288,8 @@ export function NewMapWizard({
           First runtime target
           <select
             aria-label="New map runtime"
-            disabled={busy}
-            value={target}
+            disabled={busy||template==='vrCampaign'}
+            value={template==='vrCampaign'?'haloCustomEdition':target}
             onChange={(e) => setTarget(e.target.value as RuntimeId)}
           >
             {Object.entries(forgeTargets).map(([id, name]) => (
@@ -322,7 +333,7 @@ export function NewMapWizard({
             setBusy(true);
             setError('');
             try {
-              await onCreate(title.trim(), template, target);
+              await onCreate(title.trim(), template, template==='vrCampaign'?'haloCustomEdition':target);
             } catch (e) {
               setError(String(e));
             } finally {
@@ -345,6 +356,26 @@ export function NewMapWizard({
 function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocument; onNew: () => void }) {
   const activity=useWorkspaceActivity();
   const { project, document: doc, data, edit, notify } = props;
+  const [xrControl,setXrControl]=useState<ImmersiveControl|null>(null);
+  const [xrActive,setXrActive]=useState(false);
+  const [xrOpening,setXrOpening]=useState(false);
+  const [xrMessage,setXrMessage]=useState('');
+  const [xrTesting,setXrTesting]=useState(false);
+  const [xrSupported,setXrSupported]=useState(false);
+  useEffect(()=>{
+    const xr=navigator.xr;
+    if(!xr)return;
+    let generation=0;
+    const probe=()=>{
+      const request=++generation;
+      void xr.isSessionSupported('immersive-vr').then(ready=>{
+        if(request===generation)setXrSupported(ready);
+      },()=>{if(request===generation)setXrSupported(false);});
+    };
+    probe();
+    xr.addEventListener('devicechange',probe);
+    return()=>{generation++;xr.removeEventListener('devicechange',probe);};
+  },[]);
   const activeBuildTarget = project.buildTargets?.find((target) => target.id === project.activeBuildTarget);
   const [playRuntime,setPlayRuntime]=useMapState<RuntimeId>(project.id,'hosting.runtime',props.document.runtimeId);
   const buildRuntime = activeBuildTarget?.runtimeId ?? props.document.runtimeId;
@@ -1272,7 +1303,23 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     setSelectedZone(null);
     setTab('properties');
     if(item.type==='trigger'||item.type==='asset')revealPanel('forge-inspector');
+    return true;
   }
+  const xrEditable=activity.active&&props.immersiveWritable!==false&&studioRole!=='viewer'&&!bspMode&&cameraMode==='orbit';
+  useEffect(()=>{
+    if(!xrEditable&&(xrActive||xrOpening))void xrControl?.stop().catch(error=>notify(String(error),'error'));
+  },[xrEditable,xrActive,xrOpening,xrControl,notify]);
+  const vrCanPlay=!!props.onImmersivePlaytest&&['campaign','firefight','zombie'].includes(doc.gameMode);
+  const vrPalette: {key:string; item:PaletteItem; name:string}[]=[
+    ...(!doc.workshop?(Object.entries(brushNames) as [BrushKind,string][]).filter(([kind])=>kind!=='room')
+      .map(([kind,name])=>({key:'brush:'+kind,item:{type:'brush',kind} as const,name})):[]),
+    {key:'start',item:{type:'spawn'},name:'Player start'},
+    {key:'trigger',item:{type:'trigger'},name:'Trigger volume'},
+    ...assets.map(asset=>({key:'asset:'+asset.key,item:{type:'asset',key:asset.key} as const,name:asset.name})),
+  ];
+  const vrNode=chosen.length===1&&!chosen[0].value.locked?chosen[0]:undefined;
+  const vrDims=vrNode&&(vrNode.type==='brush'||vrNode.type==='trigger')?vrNode.value.dimensions:undefined;
+
   function draggable(item: PaletteItem) {
     return {
       draggable: false,
@@ -1656,6 +1703,27 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
             </WorkspacePanel>
             <section className="forge-center">
               <div className="forge-toolbar">
+                {props.onImmersiveHistory&&<>
+                  <button type="button" className="small-button"
+                    disabled={!xrControl||(!xrOpening&&!xrActive&&(!xrSupported||!xrEditable))}
+                    title={xrMessage||(!xrSupported?'Connect a WebXR headset first.':'Use the tracked controller to edit this map.')}
+                    onClick={()=>{
+                      if(xrOpening){void xrControl?.stop();return;}
+                      setXrOpening(true);setXrMessage('');
+                      void xrControl?.toggle().catch(error=>{
+                        if(error instanceof DOMException&&error.name==='AbortError')return;
+                        setXrMessage(String(error));notify(String(error),'error');
+                      }).finally(()=>setXrOpening(false));
+                    }}>{xrOpening?'Cancel VR request':xrActive?'Exit VR editing':'Enter VR editing'}</button>
+                  {vrCanPlay&&!xrActive&&<button type="button" className="small-button"
+                    disabled={!xrEditable||xrOpening||xrTesting||!!props.activeJob}
+                    onClick={()=>{
+                      setXrTesting(true);
+                      void props.onImmersivePlaytest?.(async()=>{},setXrMessage,new AbortController().signal)
+                        .catch(error=>setXrMessage(String(error))).finally(()=>setXrTesting(false));
+                    }}>Build &amp; play in Forerunner VR</button>}
+                  {xrMessage&&<span role="status">{xrMessage}</span>}
+                </>}
                 <span
                   className="forge-source-summary"
                   title="Shared level source · geometry, Halo references, custom models and player starts"
@@ -1893,8 +1961,47 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   )}
                   renderFeatures={project.renderFeatures}
                   document={doc}
+                  cameraLocked={xrActive}
+                  externalCameraAuthority={xrActive}
                   viewportChildren={(textures) => (
                     <>
+                      {props.onImmersiveHistory&&<ImmersiveMapEditor connect={setXrControl} onActive={setXrActive}
+                        onStatus={status=>setXrMessage(status)} selected={vrNode?.value.id??null}
+                        objects={nodes.map(node=>({...node.value,rotation:[nodeRotation(node)[2],nodeRotation(node)[1],nodeRotation(node)[0]]}))}
+                        assets={vrPalette}
+                        fields={vrDims?vrDims.map((value,index)=>({key:String(index),label:['Width','Depth','Height'][index],value,unit:'units'})):[]}
+                        onSelect={id=>{if(xrEditable)select(id,false);}}
+                        onTransform={object=>{
+                          if(!xrEditable||!vrNode||vrNode.value.id!==object.id)return false;
+                          const [yaw,pitch,roll]=object.rotation;
+                          const point=snapPoint(object.position,gridSnap?snap:0);
+                          const position=vrNode.type==='brush'&&object.position.some((value,axis)=>value!==vrNode.value.position[axis])
+                            ?[point[0],point[1],point[2]+vrNode.value.dimensions[2]/2] as Vec3:point;
+                          const transformed=transformForgeNode(vrNode,position,[roll,pitch,yaw]);
+                          changeNode(node=>node.value.id===transformed.value.id?transformed:node,'Transform in VR');
+                          return true;
+                        }}
+                        onPlace={async(key,position)=>{
+                          const item=vrPalette.find(entry=>entry.key===key)?.item;
+                          if(!xrEditable||!item)return false;
+                          return add(item,position)===true;
+                        }}
+                        onAdjust={(key,direction)=>{
+                          if(!xrEditable||!vrNode||!vrDims)return false;
+                          const axis=Number(key);
+                          const scale:Vec3=[1,1,1];
+                          scale[axis]=(vrDims[axis]+direction*(gridSnap?snap:.1))/vrDims[axis];
+                          if(scale[axis]<=0)return false;
+                          const transformed=transformForgeNode(vrNode,vrNode.value.position,nodeRotation(vrNode),scale);
+                          changeNode(node=>node.value.id===transformed.value.id?transformed:node,'Resize in VR');
+                          return true;
+                        }}
+                        onDuplicate={()=>{if(!xrEditable||!vrNode)return false;duplicate();return true;}}
+                        onRemove={()=>{if(!xrEditable||!vrNode)return false;remove();return true;}}
+                        onHistory={kind=>{if(xrEditable)props.onImmersiveHistory?.(kind);}}
+                        onSave={()=>props.onSave(true)}
+                        onPlaytest={vrCanPlay?props.onImmersivePlaytest:undefined}
+                      />}
                       <NativeTriggerVolumeOverlay project={project} mode={mode} enabled={activity.active&&cameraMode==='orbit'&&!assetBusy&&studioRole==null} snap={gridSnap?snap:0} onSelectScene={()=>{setSelected([]);setSelectedZone(null);setWorkshopSelected(null);}} onStart={()=>{nativeAiSelectionGuard.current=Infinity;}} onEnd={()=>{nativeAiSelectionGuard.current=performance.now()+250;}} notify={message=>notify(message,'info')}/>
                       <NativeAiStartOverlay project={project} mode={mode} enabled={cameraMode==='orbit'&&!assetBusy&&studioRole==null} snap={gridSnap?snap:0}
                         onSelectScene={()=>{setSelected([]);setSelectedZone(null);setWorkshopSelected(null);}}

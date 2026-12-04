@@ -65,6 +65,7 @@ struct Stage {
     staged_sha256: std::collections::BTreeMap<String,String>,
     forerunner_extraction:bool,
     forerunner_startup:Option<String>,
+    forerunner_vr:bool,
 }
 impl Drop for Stage {
     fn drop(&mut self) {
@@ -202,7 +203,46 @@ fn forerunner_registration(state:&AppState,expected:Option<&runtime::RuntimeRegi
     }
     Ok(reg)
 }
-fn stage_forerunner(state:&AppState,reg:&runtime::RuntimeRegistration,build:BuildRecord)->Reply<Stage>{
+const REVIEWED_OPENXR_LOADER:&str="66946ea6e9cc2649e299ec412521c5eafe56c635d05055097fe4db81e11932df";
+fn require_forerunner_vr(reg:&runtime::RuntimeRegistration,sha:&str)->Reply<()> {
+    let review=reg.reviewed_companion.as_ref().ok_or(
+        "Review and save the OpenXR-enabled Forerunner Windows64 profile before starting a VR playtest",
+    )?;
+    let capabilities=&review.capabilities;
+    // Existing Windows64 OpenXR builds predate explicit VR discovery. Check
+    // their compiled setting and session backend in the reviewed binary only.
+    let vr_capable=if capabilities.process_entrypoints.iter().any(|entry|entry=="--vr") {true} else {
+        let bytes=bounded_read(&reg.executable,128*1024*1024)?;
+        core::hex_bytes(sha2::Sha256::digest(&bytes))==sha &&
+            [b"Windows64 OpenXR/Vulkan mode".as_slice(),b"OpenXR: Vulkan session and Touch/Index action sets created".as_slice()]
+                .iter().all(|marker|bytes.windows(marker.len()).any(|window|window==*marker))
+    };
+    if capabilities.profile_machine().map_err(error)?!=0x8664 || !vr_capable || capabilities.startup_map.is_none() {
+        return Err("This reviewed Forerunner build cannot start a staged CE solo map in VR. Select the OpenXR-enabled Windows64 build in Runtime folders".into());
+    }
+    let loader=reg.executable.parent().ok_or("Missing Forerunner folder")?.join("openxr_loader.dll");
+    core::reject_links(&loader).map_err(error)?;
+    if maps::hash_file(&loader).ok().as_deref()!=Some(REVIEWED_OPENXR_LOADER) {
+        return Err("Connect the reviewed OpenXR loader beside the Forerunner Windows64 executable".into());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub(crate) async fn runtime_rebuild_check_vr(app:tauri::AppHandle,expected_registration:runtime::RuntimeRegistration,expected_executable_sha256:String,project_id:Option<String>,vr_build_id:Option<String>)->Reply<()> {
+    tauri::async_runtime::spawn_blocking(move|| {
+        let state=app.state::<AppState>();
+        let reg=forerunner_registration(&state,Some(&expected_registration),Some(&expected_executable_sha256))?;
+        require_forerunner_vr(&reg,&expected_executable_sha256)?;
+        if let (Some(project_id),Some(build_id))=(project_id,vr_build_id){
+            let project=lock(&state.library)?.get(&project_id).map_err(error)?;
+            checked_build_for(&state,&project,Some(&build_id),0)?;
+        }
+        Ok(())
+    }).await.map_err(error)?
+}
+
+fn stage_forerunner(state:&AppState,reg:&runtime::RuntimeRegistration,build:BuildRecord,vr:bool)->Reply<Stage>{
     let installed=runtime::inspect_registration(reg).map_err(error)?;
     let executable_sha=installed.executable_sha256.as_deref().ok_or("Forerunner identity is missing")?;
     let machine=runtime::forerunner_registration_machine(reg,executable_sha).map_err(error)?.ok_or("Forerunner changed or has no reviewed Windows profile; inspect the build before staging")?;
@@ -231,10 +271,15 @@ fn stage_forerunner(state:&AppState,reg:&runtime::RuntimeRegistration,build:Buil
     fs::create_dir_all(&root).map_err(error)?;lease.mark_owned().map_err(error)?;
     let budget=store.tool_budget(&root).map_err(error)?.ok_or("Missing playtest storage owner")?;
     let name=executable.file_name().and_then(|n|n.to_str()).ok_or("Invalid Forerunner executable name")?.to_owned();
-    let mut result=Stage{forerunner_startup:startup,forerunner_extraction:false,root,lease:Some(lease),budget,build:build.clone(),map,ce_resource_sha256:Default::default(),executable_name:name.clone(),staged_sha256:Default::default()};
+    let mut result=Stage{forerunner_startup:startup,forerunner_vr:vr,forerunner_extraction:false,root,lease:Some(lease),budget,build:build.clone(),map,ce_resource_sha256:Default::default(),executable_name:name.clone(),staged_sha256:Default::default()};
     prepare_runtime_roots(&result.root)?;let mut total=0;
     for(source,relative,sha)in[(executable.to_path_buf(),format!("engine/{name}"),executable_sha.to_owned()),(library,"engine/SDL3.dll".into(),library_sha)]{
         copy_pin(&source,&result.root.join(&relative),&sha,&mut total)?;result.staged_sha256.insert(relative,sha);
+    }
+    if vr {
+        let name="engine/openxr_loader.dll";
+        copy_pin(&package.join("openxr_loader.dll"),&result.root.join(name),REVIEWED_OPENXR_LOADER,&mut total)?;
+        result.staged_sha256.insert(name.into(),REVIEWED_OPENXR_LOADER.into());
     }
     for name in ["ui.map","carousel.map"]{
         let ui=installed.data_root.join("maps").join(name);core::reject_links(&ui).map_err(error)?;
@@ -300,6 +345,9 @@ fn forerunner_command(state:&AppState,reg:&runtime::RuntimeRegistration,stage:&S
     };
     if startup!=stage.forerunner_startup{return Err("Forerunner startup contract changed after staging; no process was launched".into());}
     apply_forerunner_startup(&mut command,startup)?;
+    if stage.forerunner_vr {
+        command.arg("--vr").env("HALO_WORLD_TRACING","off").env("HALO_HDR","false");
+    }
     command.env("HALO_EXTRACTION",if stage.forerunner_extraction{"true"}else{"false"});
     if vehicle_test {
         command.env("HALO_MENUS", "chupathingy")
@@ -314,8 +362,8 @@ fn forerunner_command(state:&AppState,reg:&runtime::RuntimeRegistration,stage:&S
     if runtime::forerunner_registration_machine(reg,&original.executable_sha256).map_err(error)?==Some(0x014c){command.env("HALO_RENDERER","gl");}
     command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());Ok(command)
 }
-fn stage(state: &AppState, reg: &runtime::RuntimeRegistration, build: BuildRecord) -> Reply<Stage> {
-    if reg.runtime_id==runtime::RuntimeId::OpenCe{return stage_forerunner(state,reg,build);}
+fn stage(state: &AppState, reg: &runtime::RuntimeRegistration, build: BuildRecord, vr:bool) -> Reply<Stage> {
+    if reg.runtime_id==runtime::RuntimeId::OpenCe{return stage_forerunner(state,reg,build,vr);}
     let installed = runtime::inspect_registration(reg).map_err(error)?;
     let output = build.output.as_ref().ok_or("Build output is missing")?;
     let header = maps::inspect_header(output).map_err(error)?;
@@ -325,7 +373,7 @@ fn stage(state: &AppState, reg: &runtime::RuntimeRegistration, build: BuildRecor
     fs::create_dir_all(&root).map_err(error)?;
     lease.mark_owned().map_err(error)?;
     let budget = store.tool_budget(&root).map_err(error)?.ok_or("Missing playtest storage owner")?;
-    let mut result = Stage { forerunner_startup:None,forerunner_extraction:false, root, lease: Some(lease), budget, build: build.clone(), map: header.name.clone(), ce_resource_sha256: Default::default(), executable_name: String::new(), staged_sha256: Default::default() };
+    let mut result = Stage { forerunner_startup:None,forerunner_vr:false,forerunner_extraction:false, root, lease: Some(lease), budget, build: build.clone(), map: header.name.clone(), ce_resource_sha256: Default::default(), executable_name: String::new(), staged_sha256: Default::default() };
     prepare_runtime_roots(&result.root)?;
     let mut total = 0;
     let engine_source=installed.executable.as_deref().and_then(Path::parent).ok_or("Runtime executable has no package folder")?;
@@ -474,7 +522,11 @@ fn publish(session: &Session, run: &Running) -> Reply<()> {
         return Ok(());
     }
     if view.runtime_id==runtime::RuntimeId::OpenCe{
-        return publish_forerunner(&mut view,run.stage.forerunner_startup.clone(),&run.stage.map);
+        publish_forerunner(&mut view,run.stage.forerunner_startup.clone(),&run.stage.map)?;
+        if run.stage.forerunner_vr {
+            view.detail=format!("Forerunner VR was requested for {}. Headset output and map entry are awaiting confirmation.",run.stage.map);
+        }
+        return Ok(());
     }
     view.game_build_id=None; view.game_sha256=None; view.phase="loading".into();
     view.detail="Private native playtest started; waiting for an actual engine gameplay tick. Rebuild restarts this round and does not replace live geometry.".into();
@@ -489,7 +541,16 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
         if checked.elapsed()>Duration::from_secs(2) {
             run.stage.budget.check().map_err(error)?;checked=Instant::now();
             let output=diagnostic_tail(&run.stage.root,reg.runtime_id,&lock(&run.tail)?);
-            let fault=fatal_native_line(&output);lock(&session.view)?.console_tail=output;
+            let fault=fatal_native_line(&output);
+            let mut view=lock(&session.view)?;
+            if run.stage.forerunner_vr {
+                if output.contains("OpenXR: first stereo layer submitted") {
+                    view.detail="Forerunner submitted stereo frames. Confirm you entered the authored map and controls track correctly.".into();
+                } else if output.contains("flat-screen fallback") || output.contains("flat-screen Vulkan remains available") {
+                    view.detail="Forerunner fell back to the desktop. Check the active OpenXR runtime and headset before retrying.".into();
+                }
+            }
+            view.console_tail=output;
             if let Some(fault)=fault{return Err(format!("Native playtest reported: {fault}"));}
         }
         if reg.runtime_id==runtime::RuntimeId::ChupathingyCe && run.started.elapsed()>Duration::from_secs(180) && lock(&session.view)?.game_build_id.is_none() {
@@ -516,7 +577,7 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
                 let current=registration(&state)?;
                 if current.id!=reg.id || current.executable!=reg.executable || current.root!=reg.root || current.data_root!=reg.data_root { return Err("Runtime profile changed while building; the original playtest was kept".into()); }
                 let build=checked_build(&state,&project,Some(&pending.job_id))?;
-                let candidate=stage(&state,&reg,build)?;
+                let candidate=stage(&state,&reg,build,false)?;
                 let command=play_command(&state,&reg,&candidate)?; // Validate everything before closing the old child.
                 if session.stopping.load(Ordering::Relaxed) { return Err("Playtest stopped before restart".into()); }
                 run.close();run.drain_console();
@@ -550,7 +611,7 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
 }
 
 #[tauri::command]
-pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::WebviewWindow, project_id: String, confirmed_restart: bool, runtime_id:Option<runtime::RuntimeId>, expected_registration:Option<runtime::RuntimeRegistration>, expected_executable_sha256:Option<String>, vehicle_build_id: Option<String>) -> Reply<View> {
+pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::WebviewWindow, project_id: String, confirmed_restart: bool, runtime_id:Option<runtime::RuntimeId>, expected_registration:Option<runtime::RuntimeRegistration>, expected_executable_sha256:Option<String>, vehicle_build_id: Option<String>, vr_build_id:Option<String>) -> Reply<View> {
     let owner=window.label().to_owned();
     tauri::async_runtime::spawn_blocking(move||{
         if !confirmed_restart { return Err("Confirm the window-owned private playtest; stopping it disposes its temporary profile and scratch".into()); }
@@ -560,6 +621,12 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
         let project=lock(&state.library)?.get(&project_id).map_err(error)?;
         let mission_extraction=project.studio.as_ref().is_some_and(|studio|studio.missions.iter().any(|beat|beat.trigger=="forerunnerExtractionSettled"));
         if mission_extraction&&runtime_id!=runtime::RuntimeId::OpenCe{return Err("This saved mission requires Forerunner native settled extraction; another engine cannot complete its objective".into());}
+        if vr_build_id.is_some() {
+            if runtime_id!=runtime::RuntimeId::OpenCe || vehicle_build_id.is_some() {
+                return Err("Forerunner VR requires a private CE solo playtest".into());
+            }
+            require_forerunner_vr(&reg,expected_executable_sha256.as_deref().unwrap_or_default())?;
+        }
         let vehicle_test = vehicle_build_id.is_some();
         let (build, compiled_extraction, required_native_features) = if let Some(id) = vehicle_build_id {
             let sha = expected_executable_sha256.as_deref().ok_or("Inspect Forerunner before starting the vehicle playtest")?;
@@ -573,7 +640,7 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
             }
             (checked_vehicle_build(&state, &project, &id)?, false, vec![])
         } else if runtime_id == runtime::RuntimeId::OpenCe {
-            checked_build_for(&state, &project, None, 0)?
+            checked_build_for(&state, &project, vr_build_id.as_deref(), 0)?
         } else {
             (checked_build(&state, &project, None)?, false, vec![])
         };
@@ -588,7 +655,7 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
         let view=View{id:uuid::Uuid::new_v4().to_string(),runtime_id,staged_map:String::new(),startup_map:None,vehicle_test,required_native_features,engine_sha256:Default::default(),project_id,phase:"preparing".into(),source_fingerprint:project.fingerprint().map_err(error)?,compiled_build_id:build.id.clone(),compiled_sha256:build.sha256.clone().ok_or("Missing build hash")?,game_build_id:None,game_sha256:None,process_id:None,pending_job_id:None,detail:"Preparing an isolated native playtest".into(),error:None,console_tail:String::new(),ce_resource_sha256:Default::default()};
         let session=Arc::new(Session{view:Mutex::new(view),pending:Mutex::new(None),stopping:AtomicBool::new(false)});
         workbench.rebuilds.insert(owner.clone(),session.clone());drop(workbench);
-        let result=(||{let mut staged=stage(&state,&reg,build)?;staged.forerunner_extraction=compiled_extraction;
+        let result=(||{let mut staged=stage(&state,&reg,build,vr_build_id.is_some())?;staged.forerunner_extraction=compiled_extraction;
             if vehicle_test { seal_vehicle_mode(&mut staged, &project)?; }
             if app.get_webview_window(&owner).is_none()||session.stopping.load(Ordering::Relaxed){return Err("The requesting window closed".into());}check_document_owner(&state,&project.id,&owner)?;if lock(&state.library)?.get(&project.id).map_err(error)?.fingerprint().map_err(error)?!=project.fingerprint().map_err(error)?{return Err("Source changed while staging; prepare the saved revision again".into());}if runtime_id==runtime::RuntimeId::OpenCe{forerunner_registration(&state,expected_registration.as_ref(),expected_executable_sha256.as_deref())?;}let run=launch(&state,&reg,staged)?;publish(&session,&run)?;Ok::<_,String>(run)})();
         match result {
@@ -762,7 +829,7 @@ mod tests {
         build.output=Some(map);build.sha256=Some(hashes[3].clone());build.target="gbx-custom".into();
         let inspection=maps::inspect_map(build.output.as_ref().unwrap(),None).unwrap();assert_eq!((inspection.header.version,inspection.header.scenario_type,inspection.header.extended),(609,0,false));assert!(!inspection.resources.iter().any(|r|r.required)&&!inspection.tags.iter().any(|tag|tag.external),"Real candidate must meet the production self-contained-cache gate");let required=core::creative::compiled_extraction_requirements(build.output.as_ref().unwrap(),&inspection).unwrap().unwrap();
         runtime_connections::query_companion_capabilities(&executable,&original).unwrap().require_native_features(&required).unwrap();
-        let mut staged=stage_forerunner(&state,&registration,build).unwrap();let root=staged.root.clone();
+        let mut staged=stage_forerunner(&state,&registration,build,false).unwrap();let root=staged.root.clone();
         assert_eq!(staged.ce_resource_sha256.len(),3);for (name,sha) in &staged.ce_resource_sha256{assert_eq!(*sha,maps::hash_file(&staged.root.join("data/maps_ce").join(name)).unwrap());}
         staged.forerunner_extraction=true;let command=forerunner_command(&state,&registration,&staged).unwrap();
         let environment=command.get_envs().filter_map(|(key,value)|value.map(|value|(key.to_string_lossy().into_owned(),value.to_string_lossy().into_owned()))).collect::<std::collections::BTreeMap<_,_>>();

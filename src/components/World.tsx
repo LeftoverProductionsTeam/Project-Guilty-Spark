@@ -31,7 +31,7 @@ import { useAssetLibrarySources } from '../useAssetLibrarySources';
 import { prepareAssetImport, attachAssetImport, prepareSoundImport, useAssetImportGuard } from '../nativeAssetImport';
 import Mesh from './HaloMesh';
 import ImmersiveMapEditor from './ImmersiveMapEditor';
-import type {ImmersiveControl} from './ImmersiveMapEditor';
+import type {ImmersiveControl,ImmersivePlaytest} from './ImmersiveMapEditor';
 import {isChromaSubject} from '../chromaKey';
 import TransformControls from './HaloTransformControls';
 import { materialBitmapRole } from './MaterialBitmapSwap';
@@ -775,6 +775,7 @@ export default function World({
   immersiveWritable = false,
   onImmersiveHistory,
   onImmersiveBuild,
+  onImmersivePlaytest,
   library,
 }: {
   project: Project;
@@ -808,6 +809,7 @@ export default function World({
   immersiveWritable?: boolean;
   onImmersiveHistory?: (kind:'undo'|'redo')=>void;
   onImmersiveBuild?:()=>void;
+  onImmersivePlaytest?:ImmersivePlaytest;
   library?: ViewportLibraryControls;
 }) {
   const [localSelected,setLocalSelected]=useMapState<string|null>(project.id,'world.selection',null);
@@ -2377,7 +2379,7 @@ export default function World({
                 <ViewportActivity continuous={cinematic||xrActive} />
                 {scopedXr&&library&&onImmersiveHistory&&<ImmersiveMapEditor connect={setXrControl} onActive={setXrActive}
                   onStatus={notify} selected={selected} objects={project.scene} assets={xrAssets} fields={vrFields}
-                  onSelect={setSelected} onTransform={object=>vrMayEdit()&&update(object)===true}
+                  onSelect={setSelected} onTransform={object=>{const original=project.scene.find(item=>item.id===object.id);return !!original&&vrMayEdit()&&update({...original,...object})===true;}}
                   onPlace={(key,position)=>vrMayEdit()?dropAsset(key,position):Promise.reject(Error('This window can no longer edit the map.'))}
                   bsp={editableBsp?{
                     mode:surfaceMode,anchor:vrBspAnchor,canExtrude:canExtrudeSurface,
@@ -2388,7 +2390,7 @@ export default function World({
                   }:undefined}
                   onEncounterPoint={encounterPick?(point=>vrMayEdit()&&placeEncounterPoint(point)):undefined}
                   onAdjust={adjustVrField} onDuplicate={()=>vrMayEdit()&&duplicate()===true}
-                  onRemove={()=>vrMayEdit()&&removeSelected()} onBuild={onImmersiveBuild}
+                  onRemove={()=>vrMayEdit()&&removeSelected()} onBuild={onImmersiveBuild} onPlaytest={inspection?.header.scenarioType===0?onImmersivePlaytest:undefined}
                   onHistory={kind=>{if(vrMayEdit())onImmersiveHistory(kind);}} onSave={()=>library.onSaveMap(project.id)}/>}
 
                 <GpuLightmapRenderer onRenderer={setGpuDraftRenderer}/>

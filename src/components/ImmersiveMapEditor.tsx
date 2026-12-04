@@ -7,19 +7,21 @@ import {
 import type {Object3D,XRTargetRaySpace} from 'three';
 import type {SceneObject,Vec3} from '../types';
 
+export type ImmersivePlaytest=(releaseHeadset:()=>Promise<void>, update:(status:string)=>void, signal:AbortSignal)=>Promise<void>;
+export type ImmersiveObject=Pick<SceneObject,'id'|'name'|'position'|'rotation'|'visible'>;
 export type ImmersiveControl = {toggle:()=>Promise<void>; stop:()=>Promise<void>};
 type Tool = 'select'|'move'|'place'|'properties'|'bsp'|'encounter';
 export type ImmersiveBspMode = 'face'|'edge'|'vertex';
 type Item = {key:string; name:string};
 type Command = 'select'|'move'|'place'|'prev'|'next'|'turn-left'|'turn-right'|'undo'|'redo'|'save'|'exit'
-  |'properties'|'less'|'more'|'duplicate'|'remove'|'build'|'bsp'|'bsp-face'|'bsp-edge'|'bsp-vertex'|'bsp-move'|'bsp-extrude'|'encounter';
+  |'play-vr'|'properties'|'less'|'more'|'duplicate'|'remove'|'build'|'bsp'|'bsp-face'|'bsp-edge'|'bsp-vertex'|'bsp-move'|'bsp-extrude'|'encounter';
 export type ImmersiveField = {key:string; label:string; value:number; unit:string};
 type Props = {
   connect:(control:ImmersiveControl|null)=>void;
   onActive:(active:boolean)=>void;
   onStatus:(message:string)=>void;
   selected:string|null;
-  objects:SceneObject[];
+  objects:ImmersiveObject[];
   assets:Item[];
   fields:ImmersiveField[];
   bsp?: {
@@ -33,13 +35,14 @@ type Props = {
   };
   onEncounterPoint?:(point:Vec3)=>boolean;
   onSelect:(id:string|null)=>void;
-  onTransform:(object:SceneObject)=>boolean;
+  onTransform:(object:ImmersiveObject)=>boolean;
   onPlace:(key:string,position:Vec3)=>Promise<boolean>;
   onHistory:(kind:'undo'|'redo')=>void;
   onAdjust:(key:string,direction:1|-1)=>boolean;
   onDuplicate:()=>boolean;
   onRemove:()=>boolean;
   onBuild?:()=>void;
+  onPlaytest?:ImmersivePlaytest;
   onSave:()=>Promise<void>;
 };
 type Key = readonly [Command,string];
@@ -47,7 +50,7 @@ const commands:ReadonlyArray<Key> = [
   ['select','Select'], ['move','Move'], ['turn-left','Turn −15°'], ['turn-right','Turn +15°'], ['properties','Properties'],
   ['prev','Previous asset'], ['next','Next asset'], ['place','Place asset'], ['duplicate','Duplicate'], ['remove','Remove'],
   ['undo','Undo'], ['redo','Redo'], ['save','Save'], ['build','Build workspace'], ['exit','Exit VR'],
-  ['bsp','BSP tools'], ['encounter','AI spawn point'],
+  ['bsp','BSP tools'], ['encounter','AI spawn point'], ['play-vr','Play in Forerunner VR'],
 ];
 const propertyCommands:ReadonlyArray<Key> = [
   ['prev','Previous field'], ['next','Next field'], ['less','Decrease'], ['more','Increase'], ['select','Back to tools'],
@@ -168,6 +171,8 @@ export default function ImmersiveMapEditor(props:Props){
         let fieldIndex=0;
         let bspMoving=false;
         let waiting=false;
+        let playtest:AbortController|null=null;
+        let handingOff=false;
         const ray=new Raycaster();
         const refresh=()=>{
           const latest=current.current;
@@ -187,7 +192,7 @@ export default function ImmersiveMapEditor(props:Props){
           const keys=tool==='bsp'?bspCommands:tool==='properties'?propertyCommands:commands;
           buttons.forEach((button,index)=>{
             const key=keys[index];
-            const enabled=key?.[0]==='encounter'?!!latest.onEncounterPoint
+            const enabled=key?.[0]==='play-vr'?!!latest.onPlaytest : key?.[0]==='encounter'?!!latest.onEncounterPoint
               : key?.[0]==='bsp'?!!latest.bsp
               : key?.[0]==='bsp-move'?!!latest.bsp?.anchor
               : key?.[0]==='bsp-extrude'?!!latest.bsp?.canExtrude:true;
@@ -254,6 +259,18 @@ export default function ImmersiveMapEditor(props:Props){
             if(command==='duplicate'||command==='remove'){
               const changed=command==='duplicate'?latest.onDuplicate():latest.onRemove();
               if(!changed)info.draw('Select an editable object first');
+              return;
+            }
+            if(command==='play-vr'&&latest.onPlaytest){
+              waiting=true;
+              playtest=new AbortController();
+              try{
+                await latest.onPlaytest(async()=>{
+                  if(!xrSessionLive())throw Error('The editor VR session ended before handoff.');
+                  handingOff=true;
+                  try{await stop();}catch(error){handingOff=false;throw error;}
+                },status=>{if(xrSessionLive())info.draw(status);},playtest.signal);
+              }finally{playtest=null;waiting=false;}
               return;
             }
             if(command==='build'){
@@ -342,6 +359,7 @@ export default function ImmersiveMapEditor(props:Props){
         });
         const cleanup=()=>{
           if(session!==opened)return;
+          if(!handingOff)playtest?.abort();
           session=null;detach=undefined;motion.current=null;
           refreshPanel.current=()=>{};
           gl.xr.enabled=previous.enabled;

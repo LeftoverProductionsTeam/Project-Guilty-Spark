@@ -704,6 +704,7 @@ pub fn create_arena(name: &str, template: &str) -> Result<QuickForgeDocument> {
         "smallIndoorArena",
         "sealedArena", // Original Phase 3 API name; retain descriptor/client compatibility.
         "emptyArena",
+        "vrCampaign",
         "symmetricalCtfArena",
         "guiltySparkTestArena",
         "vehicleCombatArena",
@@ -902,6 +903,13 @@ pub fn create_arena(name: &str, template: &str) -> Result<QuickForgeDocument> {
         for s in &mut doc.spawns {
             s.game_modes = vec![doc.game_mode.clone()];
             s.team = 0;
+        }
+    }
+    if template == "vrCampaign" {
+        doc.game_mode = "campaign".into();
+        for spawn in &mut doc.spawns {
+            spawn.game_modes = vec!["campaign".into()];
+            spawn.team = 0;
         }
     }
     validate_document(&doc)?;

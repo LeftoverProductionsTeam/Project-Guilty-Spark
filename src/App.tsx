@@ -72,6 +72,7 @@ import type {
   ImportReport,
   Project,
   ProjectBuildHistory,
+  RuntimeRegistration,
   RuntimeId,
   Settings,
   Workspace,
@@ -1515,6 +1516,65 @@ export default function App() {
       edit({...latest,assets:latest.assets.some(value=>value.id===asset.id)?latest.assets:[...latest.assets,asset],scene:old?latest.scene.map(value=>value.id===old.id?object:value):[...latest.scene,object]},`${old?'Replace':'Place'} custom model ${asset.name}`);writeMapSession(target.id,'world.selection',object.id);writeMapSession(target.id,'forge.workshopSelection',object.id);
     }catch(reason){notice(String(reason),'error');}finally{setBusy(false);}
   }
+  const immersiveTestBusy=useRef(false);
+  async function immersivePlaytest(projectId:string,release:()=>Promise<void>,update:(status:string)=>void,signal:AbortSignal){
+    if(immersiveTestBusy.current)throw Error('A VR playtest is already preparing.');
+    immersiveTestBusy.current=true;
+    let unsubscribe:(()=>void)|undefined;
+    try{
+      const checkCurrent=()=>{
+        signal.throwIfAborted();
+        if(historyRef.current.current?.id!==projectId||windowWritersRef.current[projectId]!==true)
+          throw Error('Return to the editing window for this map before starting the VR playtest.');
+        return historyRef.current.current;
+      };
+      const project=checkCurrent();
+      update('Checking Forerunner VR…');
+      const profile=(await call<RuntimeRegistration[]>('list_runtime_registrations')).find(item=>item.runtimeId==='openCe');
+      if(!profile)throw Error('Connect and review the Forerunner Windows64 OpenXR build in Settings & tools.');
+      const plan=await call<{executableSha256:string}>('inspect_runtime_launch',{registration:profile});
+      const expected={expectedRegistration:profile,expectedExecutableSha256:plan.executableSha256};
+      await call('runtime_rebuild_check_vr',expected);
+      checkCurrent();
+      update('Saving and compiling this map…');
+      await save(true,projectId);
+      checkCurrent();
+      const terminal=new Map<string,JobEvent>();
+      unsubscribe=await listen<JobEvent>('spark:job',({payload})=>{
+        if(payload.projectId===projectId&&payload.progress===100)terminal.set(payload.jobId,payload);
+      });
+      const jobId=await call<string>(project.quickForge?'quickforge_build':'start_build',project.quickForge?{projectId}:{id:projectId});
+      setActiveJob(jobId);
+      const deadline=Date.now()+20*60_000;
+      for(;;){
+        checkCurrent();
+        const done=terminal.get(jobId);
+        if(done&&(done.severity==='error'||['failed','blocked','cancelled'].includes(done.phase)))throw Error(done.message);
+        const history=await call<ProjectBuildHistory>('project_build_history',{id:projectId});
+        const result=history.builds.find(build=>build.id===jobId);
+        if(result?.status==='validated')break;
+        if(result)throw Error(result.message||'Native map validation failed.');
+        if(Date.now()>deadline)throw Error('The build is still in progress. Review the native build before starting this playtest.');
+        await new Promise(resolve=>setTimeout(resolve,1000));
+      }
+      checkCurrent();
+      if(documentsRef.current.documents.find(map=>map.id===projectId)?.history.dirty)throw Error('Save and rebuild the newer edits before starting the playtest.');
+      await call('runtime_rebuild_check_vr',{projectId,vrBuildId:jobId,...expected});
+      checkCurrent();
+      update('Map verified. Switching to Forerunner…');
+      await release();
+      checkCurrent();
+      const session=await call<{detail:string}>('runtime_rebuild_start',{projectId,confirmedRestart:true,runtimeId:'openCe',vrBuildId:jobId,...expected});
+      update(session.detail);
+      notice(session.detail,'success');
+    }catch(error){
+      if(!signal.aborted)notice(String(error),'error');
+      throw error;
+    }finally{
+      unsubscribe?.();
+      immersiveTestBusy.current=false;
+    }
+  }
   async function startBuild() {
     if (!current) return;
     try {
@@ -1557,8 +1617,8 @@ export default function App() {
     if(!draft||draft.projectId!==projectId)return;
     writeMapSession(projectId,key,{...draft,reviewRequest:Date.now()});setWorkspace('scenario');
   }
-  function forgeView(project:Project|null,map?:MapDocument){return <QuickForge library={{documents:documents.documents,onImportModel:importAsset,onImportSound:importSound,onPlaceMesh:placeLibraryMesh,onSaveMap:id=>save(true,id),onOpenSourceTag:openSourceTag,busy}} key={project?.id??'new'} project={project} data={data} edit={edit} onDefaultMaterials={materials=>materialDefaults(project!.id,materials)} onSharedDocument={document=>dispatch({type:'forge-remote',projectId:project!.id,document})} onCreate={createQuickForge} onSave={persist=>save(persist===true,project?.id)} onBuild={buildQuickForge} onSetupFlavor={openCommunityFlavorSetup} onRuntimes={()=>setWorkspace('runtimes')} onLive={()=>setWorkspace('live')} onReviewAiStart={()=>project&&reviewAiStart(project.id)} onReviewTrigger={()=>project&&reviewAiStart(project.id,'world.trigger-volume')} onSettings={()=>setWorkspace('settings')} notify={notice} logs={logs} activeJob={activeJob} epoch={epoch+(map?.savedRevision??0)} dirty={map?.history.dirty??false}/>;}
-  function sourceView(map?:MapDocument){const project=map?.history.current;return project?.quickForge?forgeView(project,map):project?<Suspense fallback={<div className="loading">Loading map viewer…</div>}><World savedSourceModifiedAt={map?.history.saved?.modifiedAt} nativeSourceDirty={map?.history.dirty??false} nativeSourceEpoch={epoch+(map?.savedRevision??0)} onImmersiveHistory={type=>applyHistory(type,project.id)} onImmersiveBuild={()=>setWorkspace('build')} immersiveWritable={!native||windowWriters[project.id]===true} library={{documents:documents.documents,onImportModel:importAsset,onImportSound:importSound,onPlaceMesh:placeLibraryMesh,onSaveMap:id=>save(true,id),onOpenSourceTag:openSourceTag,busy}} key={project.id} project={project} inspection={map.inspection} assetMeshes={map.meshes} edit={edit} notify={notice} onSelectMap={id=>{void openProject(id,'quickforge');}} onReviewAiStart={()=>reviewAiStart(project.id)} onReviewCamera={()=>reviewAiStart(project.id,'world.cutscene-camera')} onReviewTrigger={()=>reviewAiStart(project.id,'world.trigger-volume')} onReviewDevice={()=>reviewAiStart(project.id,'world.device-placement')} onReviewCommand={()=>reviewAiStart(project.id,'world.command-list')} onBeforeResources={persist=>save(persist===true,project.id)} onBakeBuild={startBuild} onResourcesConnected={applyResourceMetadata} onDetachTags={detachTagPanel} onOpenTag={(tagId,sourceId)=>{void openSourceTag(sourceId??project.id,tagId);}}/></Suspense>:forgeView(null);}
+  function forgeView(project:Project|null,map?:MapDocument){return <QuickForge library={{documents:documents.documents,onImportModel:importAsset,onImportSound:importSound,onPlaceMesh:placeLibraryMesh,onSaveMap:id=>save(true,id),onOpenSourceTag:openSourceTag,busy}} key={project?.id??'new'} project={project} data={data} edit={edit} onDefaultMaterials={materials=>materialDefaults(project!.id,materials)} onSharedDocument={document=>dispatch({type:'forge-remote',projectId:project!.id,document})} onCreate={createQuickForge} onSave={persist=>save(persist===true,project?.id)} onBuild={buildQuickForge} immersiveWritable={!native||windowWriters[project?.id??'']===true} onImmersiveHistory={project?kind=>applyHistory(kind,project.id):undefined} onImmersivePlaytest={project?(...args)=>immersivePlaytest(project.id,...args):undefined} onSetupFlavor={openCommunityFlavorSetup} onRuntimes={()=>setWorkspace('runtimes')} onLive={()=>setWorkspace('live')} onReviewAiStart={()=>project&&reviewAiStart(project.id)} onReviewTrigger={()=>project&&reviewAiStart(project.id,'world.trigger-volume')} onSettings={()=>setWorkspace('settings')} notify={notice} logs={logs} activeJob={activeJob} epoch={epoch+(map?.savedRevision??0)} dirty={map?.history.dirty??false}/>;}
+  function sourceView(map?:MapDocument){const project=map?.history.current;return project?.quickForge?forgeView(project,map):project?<Suspense fallback={<div className="loading">Loading map viewer…</div>}><World savedSourceModifiedAt={map?.history.saved?.modifiedAt} nativeSourceDirty={map?.history.dirty??false} nativeSourceEpoch={epoch+(map?.savedRevision??0)} onImmersiveHistory={type=>applyHistory(type,project.id)} onImmersiveBuild={()=>setWorkspace('build')} onImmersivePlaytest={(...args)=>immersivePlaytest(project.id,...args)} immersiveWritable={!native||windowWriters[project.id]===true} library={{documents:documents.documents,onImportModel:importAsset,onImportSound:importSound,onPlaceMesh:placeLibraryMesh,onSaveMap:id=>save(true,id),onOpenSourceTag:openSourceTag,busy}} key={project.id} project={project} inspection={map.inspection} assetMeshes={map.meshes} edit={edit} notify={notice} onSelectMap={id=>{void openProject(id,'quickforge');}} onReviewAiStart={()=>reviewAiStart(project.id)} onReviewCamera={()=>reviewAiStart(project.id,'world.cutscene-camera')} onReviewTrigger={()=>reviewAiStart(project.id,'world.trigger-volume')} onReviewDevice={()=>reviewAiStart(project.id,'world.device-placement')} onReviewCommand={()=>reviewAiStart(project.id,'world.command-list')} onBeforeResources={persist=>save(persist===true,project.id)} onBakeBuild={startBuild} onResourcesConnected={applyResourceMetadata} onDetachTags={detachTagPanel} onOpenTag={(tagId,sourceId)=>{void openSourceTag(sourceId??project.id,tagId);}}/></Suspense>:forgeView(null);}
   async function openRecordingDirector(shots?: readonly import('./creatorStudio').CameraShot[]) {
     const project=historyRef.current.current;
     if(!project)return;
@@ -1769,7 +1829,7 @@ export default function App() {
         return <Preservation key={current.id} project={current} inspection={inspection} edit={edit} readOnly={windowWriters[current.id]===false}
           onBeforeSave={()=>save(false,current.id)} onRestore={(snapshotId,sha256)=>restoreSnapshot(current.id,snapshotId,sha256)} />;
       case 'build':
-        return current.quickForge ? <QuickForge key={current.id} project={current} data={data} edit={edit} onDefaultMaterials={materials=>materialDefaults(current!.id,materials)} onSharedDocument={document=>dispatch({type:'forge-remote',projectId:current!.id,document})} onCreate={createQuickForge} onSave={persist=>save(persist===true,current.id)} onBuild={buildQuickForge} onSetupFlavor={openCommunityFlavorSetup} onRuntimes={() => setWorkspace('runtimes')} onReviewAiStart={()=>reviewAiStart(current.id)} onReviewTrigger={()=>reviewAiStart(current.id,'world.trigger-volume')} onSettings={() => setWorkspace('settings')} notify={notice} logs={logs} activeJob={activeJob} epoch={epoch+(activeMap?.savedRevision??0)} dirty={history.dirty} /> : current.source ? (
+        return current.quickForge ? <QuickForge key={current.id} project={current} data={data} edit={edit} onDefaultMaterials={materials=>materialDefaults(current!.id,materials)} onSharedDocument={document=>dispatch({type:'forge-remote',projectId:current!.id,document})} onCreate={createQuickForge} onSave={persist=>save(persist===true,current.id)} onBuild={buildQuickForge} immersiveWritable={!native||windowWriters[current.id]===true} onImmersiveHistory={kind=>applyHistory(kind,current.id)} onImmersivePlaytest={(...args)=>immersivePlaytest(current.id,...args)} onSetupFlavor={openCommunityFlavorSetup} onRuntimes={() => setWorkspace('runtimes')} onReviewAiStart={()=>reviewAiStart(current.id)} onReviewTrigger={()=>reviewAiStart(current.id,'world.trigger-volume')} onSettings={() => setWorkspace('settings')} notify={notice} logs={logs} activeJob={activeJob} epoch={epoch+(activeMap?.savedRevision??0)} dirty={history.dirty} /> : current.source ? (
           <Build
             key={current.id}
             edit={edit}

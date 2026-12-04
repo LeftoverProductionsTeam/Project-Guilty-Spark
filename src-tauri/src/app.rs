@@ -4181,6 +4181,7 @@ pub fn run() {
             runtime_workbench::prepare_runtime_tool,
             runtime_workbench::launch_runtime_tool,
             runtime_workbench::rebuild::runtime_rebuild_start,
+            runtime_workbench::rebuild::runtime_rebuild_check_vr,
             runtime_workbench::rebuild::runtime_rebuild_begin,
             runtime_workbench::rebuild::runtime_rebuild_status,
             runtime_workbench::rebuild::runtime_rebuild_stop,

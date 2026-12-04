@@ -1,10 +1,10 @@
 # Active engineering checkpoint
 
-Task: VR Editing Setup and verified bump maps.
-Status: awaiting human verification
+Task: VR map creation and Forerunner handoff.
+Status: automated acceptance incomplete
 Starting revision: 97648218, canonical master.
 Latest verified revision: Spark 2c1d9de3 / f5715d42.
-Next action: When the headset is available, verify tracked BSP and object edits, Save and OpenH1 VR gameplay. Bump maps passed Windows Rat Race 03a483b5 on 65a6b7ce and eight GPU tests. VR 75a16d30 / 27c15d40 passed SteamVR readiness.
+Next action: Check the Windows VR Campaign and reviewed Forerunner handoff without a headset. Tracked editing and the stereo playtest wait for the owner. Bump maps passed Windows Rat Race on 65a6b7ce.
 Prior sharing: 201e400a and 86334f07 passed two-library package/import/Forerunner launch on Windows and copied Chupathingy link validation. Two-player join and remote publishing remain open.
 Prior Gauntlet: Relay Foundry passed desktop Save/reopen and native compile. Forerunner opened the door but collision blocks passage. AI, objectives, LiveLink, co-op and portable native imports remain open.
 Prior Adaptive Export: Demo b38f3550 → CE609 9bc106b0 played with original banks. Retail PC, Xbox and CE-to-MCC fidelity remain open.
