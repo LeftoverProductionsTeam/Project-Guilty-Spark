@@ -240,13 +240,13 @@ fn invader_probe(settings: &Settings) -> deps::DependencyProbe {
 }
 
 #[cfg(windows)]
-fn invader_tool_identity(path: &Path) -> Reply<(PathBuf, String, Option<String>)> {
+pub(super) fn invader_tool_identity(path: &Path) -> Reply<(PathBuf, String, Option<String>)> {
     let (path, hash, architecture) = pe_identity(path)?;
     Ok((path, hash, Some(architecture)))
 }
 
 #[cfg(unix)]
-fn invader_tool_identity(path: &Path) -> Reply<(PathBuf, String, Option<String>)> {
+pub(super) fn invader_tool_identity(path: &Path) -> Reply<(PathBuf, String, Option<String>)> {
     use std::os::unix::fs::PermissionsExt;
     core::reject_links(path).map_err(error)?;
     let metadata = fs::metadata(path).map_err(error)?;

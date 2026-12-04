@@ -345,8 +345,7 @@ fn find_local_invader(state:&AppState)->Option<PathBuf>{
             let names=if cfg!(windows){["invader-extract.exe","invader-info.exe","invader-build.exe"]}else{["invader-extract","invader-info","invader-build"]};
             let valid=names.iter().all(|name|{
                 let binary=candidate.join(name);
-                #[cfg(windows)]{dependency_install::pe_identity(&binary).is_ok()}
-                #[cfg(not(windows))]{binary.is_file()&&core::reject_links(&binary).is_ok()}
+                dependency_install::invader_tool_identity(&binary).is_ok()
             });
             if valid{return Some(candidate);}
         }
@@ -2221,7 +2220,11 @@ async fn validate_existing(app: tauri::AppHandle, id: String) -> Reply<String> {
         let state = app.state::<AppState>();
         let p = lock(&state.library)?.get(&id).map_err(error)?;
         let i = inspect(&state, &p)?;
-        let tools = project_tools(&state, &p)?;
+        let tools = if i.header.version == 609 {
+            Toolchain::default()
+        } else {
+            project_tools(&state, &p)?
+        };
         let job_id = uuid::Uuid::new_v4().to_string();
         let cancel = Arc::new(AtomicBool::new(false));
         let mut running = lock(&state.jobs)?;

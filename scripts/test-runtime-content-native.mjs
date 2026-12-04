@@ -433,7 +433,7 @@ async function nativeWalkthrough(){
 
 async function startSpark(library="library", webview="webview"){
  const server=net.createServer();await new Promise(r=>server.listen(0,'127.0.0.1',r));const port=server.address().port;await new Promise(r=>server.close(r));
- child=spawn(app,[],{windowsHide:true,stdio:['ignore','pipe','pipe'],env:{...process.env,...(process.env.SPARK_QA_RUNTIME_MODS==='1'?qaEngineEnvironment:{}),GUILTY_SPARK_DATA_DIR:path.join(root,library),WEBVIEW2_USER_DATA_FOLDER:path.join(root,webview),WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port='+port}});await finish.trackProcess(child);
+ child=spawn(app,[],{cwd:firstRunCe?path.dirname(app):undefined,windowsHide:true,stdio:['ignore','pipe','pipe'],env:{...process.env,...(process.env.SPARK_QA_RUNTIME_MODS==='1'?qaEngineEnvironment:{}),GUILTY_SPARK_DATA_DIR:path.join(root,library),WEBVIEW2_USER_DATA_FOLDER:path.join(root,webview),WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port='+port}});await finish.trackProcess(child);
  for(const stream of [child.stdout,child.stderr])stream.on('data',chunk=>{engineOutput=(engineOutput+chunk.toString()).slice(0,32768);engineTail=(engineTail+chunk.toString()).slice(-32768);});
  await expect.poll(()=>fetch('http://127.0.0.1:'+port+'/json/version').then(r=>r.ok,()=>false),{timeout:45000}).toBe(true);
  browser=await chromium.connectOverCDP('http://127.0.0.1:'+port);
