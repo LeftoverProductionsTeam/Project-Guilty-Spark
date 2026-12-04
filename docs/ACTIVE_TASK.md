@@ -1,10 +1,10 @@
 # Active engineering checkpoint
 
-Task: Native independence and cross-platform setup.
+Task: VR Editing Setup.
 Status: automated acceptance incomplete
-Starting revision: 86334f07, canonical master.
+Starting revision: 97648218, canonical master.
 Latest verified revision: Spark 2c1d9de3 / f5715d42.
-Next action: Verify clean Windows install and repair, Linux packages and Apple Silicon launch. See the compatibility matrix for tool-dependent routes and accepted checks.
+Next action: Verify the existing Spark WebXR editor on SteamVR. Physical controller authoring, native export and OpenH1 gameplay remain separate.
 Prior sharing: 201e400a and 86334f07 passed two-library package/import/Forerunner launch on Windows and copied Chupathingy link validation. Two-player join and remote publishing remain open.
 Prior Gauntlet: Relay Foundry passed desktop Save/reopen and native compile. Forerunner opened the door but collision blocks passage. AI, objectives, LiveLink, co-op and portable native imports remain open.
 Prior Adaptive Export: Demo b38f3550 → CE609 9bc106b0 played with original banks. Retail PC, Xbox and CE-to-MCC fidelity remain open.

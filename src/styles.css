@@ -1690,6 +1690,36 @@ small {
   background: #17222b;
   border-bottom: 1px solid #2a3c46;
 }
+.viewport-vr-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.viewport-vr-setup {
+  position: relative;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.viewport-vr-setup summary {
+  cursor: pointer;
+  padding: 5px;
+}
+.viewport-vr-help {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 5px);
+  left: 0;
+  width: min(270px, 65vw);
+  padding: 9px;
+  border: 1px solid #455b6b;
+  border-radius: 8px;
+  background: #17222b;
+  color: #eff5fa;
+  white-space: normal;
+}
+.viewport-vr-help p {
+  margin: 0 0 5px;
+}
 .viewport-toolbar select {
   font-size: 10px;
   padding: 5px 6px;

@@ -8,9 +8,11 @@ import type {Object3D,XRTargetRaySpace} from 'three';
 import type {SceneObject,Vec3} from '../types';
 
 export type ImmersiveControl = {toggle:()=>Promise<void>; stop:()=>Promise<void>};
-type Tool = 'select'|'move'|'place';
+type Tool = 'select'|'move'|'place'|'properties';
 type Item = {key:string; name:string};
-type Command = 'select'|'move'|'place'|'prev'|'next'|'turn'|'undo'|'redo'|'save'|'exit';
+type Command = 'select'|'move'|'place'|'prev'|'next'|'turn-left'|'turn-right'|'undo'|'redo'|'save'|'exit'
+  |'properties'|'less'|'more'|'duplicate'|'remove'|'build';
+export type ImmersiveField = {key:string; label:string; value:number; unit:string};
 type Props = {
   connect:(control:ImmersiveControl|null)=>void;
   onActive:(active:boolean)=>void;
@@ -18,15 +20,26 @@ type Props = {
   selected:string|null;
   objects:SceneObject[];
   assets:Item[];
+  fields:ImmersiveField[];
   onSelect:(id:string|null)=>void;
   onTransform:(object:SceneObject)=>boolean;
   onPlace:(key:string,position:Vec3)=>Promise<boolean>;
   onHistory:(kind:'undo'|'redo')=>void;
+  onAdjust:(key:string,direction:1|-1)=>boolean;
+  onDuplicate:()=>boolean;
+  onRemove:()=>boolean;
+  onBuild?:()=>void;
   onSave:()=>Promise<void>;
 };
-const commands:ReadonlyArray<readonly [Command,string]> = [
-  ['select','Select'], ['move','Move'], ['turn','Turn 15°'], ['undo','Undo'], ['redo','Redo'],
-  ['prev','Previous asset'], ['next','Next asset'], ['place','Place asset'], ['save','Save'], ['exit','Exit VR'],
+type Key = readonly [Command,string];
+const commands:ReadonlyArray<Key> = [
+  ['select','Select'], ['move','Move'], ['turn-left','Turn −15°'], ['turn-right','Turn +15°'], ['properties','Properties'],
+  ['prev','Previous asset'], ['next','Next asset'], ['place','Place asset'], ['duplicate','Duplicate'], ['remove','Remove'],
+  ['undo','Undo'], ['redo','Redo'], ['save','Save'], ['build','Build workspace'], ['exit','Exit VR'],
+];
+const propertyCommands:ReadonlyArray<Key> = [
+  ['prev','Previous field'], ['next','Next field'], ['less','Decrease'], ['more','Increase'], ['select','Back to tools'],
+  ...commands.slice(10),
 ];
 
 function panelLabel(width:number,height:number){
@@ -53,6 +66,8 @@ export default function ImmersiveMapEditor(props:Props){
   const current=useRef(props);
   current.current=props;
   const motion=useRef<Group|null>(null);
+  const refreshPanel=useRef<()=>void>(()=>{});
+  useEffect(()=>refreshPanel.current(),[props.assets,props.fields,props.selected,props.objects]);
   useEffect(()=>{
     const xr=navigator.xr;
     if(!xr)return;
@@ -60,18 +75,23 @@ export default function ImmersiveMapEditor(props:Props){
     let opening=false;
     let session:XRSession|null=null;
     let detach:(()=>void)|undefined;
-    const stop=async()=>{if(session)await session.end();};
+    let requested=true;
+    const stop=async()=>{
+      requested=false;
+      if(session)await session.end();
+    };
     const toggle=async()=>{
       if(session){await stop();return;}
       if(opening)return;
       const camera=get().camera;
       if(!(camera instanceof PerspectiveCamera))throw Error('Switch to Perspective before entering VR.');
       opening=true;
+      requested=true;
       try{
         const opened=await xr.requestSession('immersive-vr');
-        if(!mounted){await opened.end();return;}
+        if(!mounted||!requested){await opened.end();return;}
         session=opened;
-        const previous={parent:camera.parent,position:camera.position.clone(),orientation:camera.quaternion.clone()};
+        const previous={parent:camera.parent,position:camera.position.clone(),orientation:camera.quaternion.clone(),enabled:gl.xr.enabled};
         const rig=new Group(), facing=camera.getWorldDirection(new Vector3());
         rig.position.copy(camera.getWorldPosition(new Vector3()));
         rig.rotation.set(Math.PI/2,0,Math.atan2(-facing.x,facing.y),'ZYX');
@@ -89,10 +109,10 @@ export default function ImmersiveMapEditor(props:Props){
         title.position.set(0,0.14,0);
         palette.add(title);
         const buttons:Mesh[]=[];
-        const keycaps:Array<(active:boolean)=>void>=[];
+        const keycaps:Array<(label:string,active:boolean)=>void>=[];
         const geometry=new PlaneGeometry(0.165,0.064);
         resources.push(geometry);
-        commands.forEach(([id,label],index)=>{
+        commands.forEach(([id],index)=>{
           const keycap=panelLabel(200,60);
           const material=new MeshBasicMaterial({map:keycap.texture,toneMapped:false});
           resources.push(keycap.texture,material);
@@ -100,21 +120,34 @@ export default function ImmersiveMapEditor(props:Props){
           button.position.set((index%5-2)*0.174,0.058-Math.floor(index/5)*0.072,0);
           button.userData.command=id;
           palette.add(button);buttons.push(button);
-          keycaps.push(active=>keycap.draw(label,active));
+          keycaps.push((name:string,active:boolean)=>keycap.draw(name,active));
         });
         let tool:Tool='select';
-        let item=0;
+        let assetIndex=0;
+        let fieldIndex=0;
         let waiting=false;
         const ray=new Raycaster();
         const refresh=()=>{
           const latest=current.current;
           const chosen=latest.objects.find(object=>object.id===latest.selected);
-          const asset=latest.assets[item];
-          info.draw(tool==='place' ? asset ? 'Place '+asset.name : 'Open the Asset Library to choose assets' :
-            tool==='move' ? 'Point at a surface and press the trigger to move' :
-            chosen ? chosen.name : 'Point at an object and press the trigger');
-          keycaps.forEach((draw,index)=>draw(commands[index][0]===tool));
+          assetIndex=Math.min(assetIndex,Math.max(0,latest.assets.length-1));
+          fieldIndex=Math.min(fieldIndex,Math.max(0,latest.fields.length-1));
+          const asset=latest.assets[assetIndex];
+          const field=latest.fields[fieldIndex];
+          info.draw(tool==='properties'
+            ? field ? field.label+' · '+Number(field.value.toPrecision(6))+' '+field.unit : 'Select an object with editable numeric fields'
+            : tool==='place' ? asset ? 'Place '+asset.name : 'Choose an asset in the desktop Asset Library'
+            : tool==='move' ? 'Point at a surface and press the trigger to move'
+            : chosen ? chosen.name : 'Point at an object and press the trigger');
+          const keys=tool==='properties'?propertyCommands:commands;
+          buttons.forEach((button,index)=>{
+            const key=keys[index];
+            button.visible=!!key;
+            button.userData.command=key?.[0];
+            if(key)keycaps[index](key[1],key[0]===tool);
+          });
         };
+        refreshPanel.current=refresh;
         refresh();
         const pose=(id:string)=>current.current.objects.find(object=>object.id===id&&object.visible);
         const hitRoot=(object:Object3D)=>{
@@ -133,20 +166,48 @@ export default function ImmersiveMapEditor(props:Props){
           const latest=current.current;
           ray.setFromXRController(controller);
           ray.far=1000;
-          const panelHit=ray.intersectObjects([...buttons,title],false)[0];
+          const panelHit=ray.intersectObjects([...buttons.filter(button=>button.visible),title],false)[0];
           if(panelHit){
             const command=panelHit.object.userData.command as Command|undefined;
             if(command==='exit'){await stop();return;}
-            if(command==='select'||command==='move'||command==='place')tool=command;
-            if((command==='prev'||command==='next')&&latest.assets.length){
-              item=(item+(command==='prev'?-1:1)+latest.assets.length)%latest.assets.length;
-              tool='place';
+            if(command==='select'||command==='move'||command==='place'||command==='properties'){
+              tool=command;
+              if(command==='properties')fieldIndex=0;
             }
-            if(command==='turn'){
+            if(command==='prev'||command==='next'){
+              const step=command==='prev'?-1:1;
+              if(tool==='properties'&&latest.fields.length){
+                fieldIndex=(fieldIndex+step+latest.fields.length)%latest.fields.length;
+              }else if(tool!=='properties'&&latest.assets.length){
+                assetIndex=(assetIndex+step+latest.assets.length)%latest.assets.length;
+                tool='place';
+              }
+            }
+            if(command==='less'||command==='more'){
+              const field=latest.fields[fieldIndex];
+              if(field&&latest.onAdjust(field.key,command==='more'?1:-1))return;
+              info.draw(field?'Value unchanged':'No editable numeric field');
+              return;
+            }
+            if(command==='duplicate'||command==='remove'){
+              const changed=command==='duplicate'?latest.onDuplicate():latest.onRemove();
+              if(!changed)info.draw('Select an editable object first');
+              return;
+            }
+            if(command==='build'){
+              if(!latest.onBuild)return;
+              waiting=true;
+              try{
+                await latest.onSave();
+                if(xrSessionLive()){await stop();latest.onBuild();}
+              }finally{waiting=false;}
+              return;
+            }
+            if(command==='turn-left'||command==='turn-right'){
               const object=latest.selected?pose(latest.selected):undefined;
               if(!object){info.draw('Select an object first');return;}
               const [yaw,pitch,roll]=object.rotation;
-              const turned=latest.onTransform({...object,rotation:[yaw+Math.PI/12,pitch,roll]});
+              const turned=latest.onTransform({...object,rotation:[yaw+(command==='turn-right'?1:-1)*Math.PI/12,pitch,roll]});
               info.draw(turned?'Turned '+object.name:'Turn was rejected. Check Spark for details.');
               return;
             }
@@ -160,6 +221,7 @@ export default function ImmersiveMapEditor(props:Props){
             }
             refresh();return;
           }
+          if(tool==='properties')return;
           const found=ray.intersectObjects(scene.children,true).map(hit=>({hit,target:hitRoot(hit.object)}))
             .find(({target})=>target&&(tool!=='move'||target.id!==latest.selected));
           if(!found?.target)return;
@@ -174,7 +236,7 @@ export default function ImmersiveMapEditor(props:Props){
             }
             tool='select';refresh();info.draw('Moved '+chosen.name);return;
           }
-          const asset=latest.assets[item];
+          const asset=latest.assets[assetIndex];
           if(!asset){info.draw('Open the Asset Library to choose assets');return;}
           waiting=true;
           try{const placed=await latest.onPlace(asset.key,position);if(xrSessionLive())info.draw(placed?'Placed '+asset.name:'Placement paused. See Spark for details.');}
@@ -207,6 +269,8 @@ export default function ImmersiveMapEditor(props:Props){
         const cleanup=()=>{
           if(session!==opened)return;
           session=null;detach=undefined;motion.current=null;
+          refreshPanel.current=()=>{};
+          gl.xr.enabled=previous.enabled;
           controllers.forEach(disconnect=>disconnect());
           rig.remove(camera);previous.parent?.add(camera);
           camera.position.copy(previous.position);camera.quaternion.copy(previous.orientation);camera.updateMatrixWorld();
@@ -220,6 +284,7 @@ export default function ImmersiveMapEditor(props:Props){
         camera.position.set(0,0,0);camera.quaternion.identity();
         motion.current=rig;
         try{
+          gl.xr.enabled=true;
           gl.xr.setReferenceSpaceType('local');
           await gl.xr.setSession(opened);
           if(session===opened&&mounted)current.current.onActive(true);
@@ -232,7 +297,7 @@ export default function ImmersiveMapEditor(props:Props){
     if(gl.xr.isPresenting){current.current.onStatus('An immersive session is already active.');return;}
     current.current.connect({toggle,stop});
     return ()=>{
-      mounted=false;
+      mounted=false;requested=false;
       current.current.connect(null);
       if(session){void session.end().catch(()=>detach?.());detach?.();}
     };

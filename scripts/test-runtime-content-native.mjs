@@ -12,6 +12,7 @@ import {chromium,expect} from '@playwright/test';
 import {beginQaStorage,assertQaOutputPath,waitForQaExit,stopQaProcess} from './native-qa-storage.mjs';
 import {chooseTool,openStudioMenu,revealPagedControl} from '../tests/ui/helpers/navigation.ts';
 const [executable,output,runtimes]=process.argv.slice(2);
+const vrEditor=process.env.SPARK_QA_VR_EDITOR==='1';
 const firstRunCe=process.env.SPARK_QA_FIRST_RUN_CE==='1';
 const stockCe='Halo Custom Edition/maps/bloodgulch.map';
 const dedicatedLifecycleOnly=process.env.SPARK_QA_DEDICATED_EMPTY_STATE==='1';
@@ -20,9 +21,9 @@ const forerunnerRoot=process.env.SPARK_QA_SHARED_MAP_FORERUNNER;
 if(!executable||!output||!runtimes)throw Error('Choose the exact QA application, fresh output and owned Runtimes folder');
 const root=await assertQaOutputPath(path.resolve(output));
 const hash=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
-const report={schemaVersion:1,scope:firstRunCe?'Windows desktop first-run and unchanged native CE cache acceptance':'Actual desktop shared content; opt-in headless native engine startup is distinct from gameplay or joining',cases:[],errors:[],complete:false,gameplayAccepted:false,originalsUnchanged:false};
+const report={schemaVersion:1,scope:vrEditor?'Windows native WebXR and SteamVR readiness':firstRunCe?'Windows desktop first-run and unchanged native CE cache acceptance':'Actual desktop shared content; opt-in headless native engine startup is distinct from gameplay or joining',cases:[],errors:[],complete:false,gameplayAccepted:false,originalsUnchanged:false};
 const source=path.resolve(runtimes),shared=path.join(root,'shared-content');
-const originals=firstRunCe?[stockCe]:sharedMapFixture?['OpenCE/maps/ui.map'] : ['OpenCE/halo.exe','OpenCEFaber/halo.exe','Chupathingy/halo.exe','Chupathingy/chupathingy.exe','Halo Custom Edition/haloce.exe','Halo Custom Edition/maps/ui.map','Halo Custom Edition/maps/bitmaps.map','Halo Custom Edition/maps/sounds.map','Halo Custom Edition/maps/loc.map','OpenCE/maps/ui.map','OpenH1-Windows/halo.exe','OpenH1-Windows/openh1.assets','OpenH1-Linux-VR/bin/openh1'];
+const originals=firstRunCe||vrEditor?[stockCe]:sharedMapFixture?['OpenCE/maps/ui.map'] : ['OpenCE/halo.exe','OpenCEFaber/halo.exe','Chupathingy/halo.exe','Chupathingy/chupathingy.exe','Halo Custom Edition/haloce.exe','Halo Custom Edition/maps/ui.map','Halo Custom Edition/maps/bitmaps.map','Halo Custom Edition/maps/sounds.map','Halo Custom Edition/maps/loc.map','OpenCE/maps/ui.map','OpenH1-Windows/halo.exe','OpenH1-Windows/openh1.assets','OpenH1-Linux-VR/bin/openh1'];
 const before=Object.fromEntries(await Promise.all(originals.map(async p=>[p,await hash(path.join(source,p))])));
 report.verifiedInputs=before;
 report.appSha256=await hash(path.resolve(executable));
@@ -36,7 +37,7 @@ const call=(command,args={})=>page.evaluate(({command,args})=>window.__TAURI_INT
 try{
 for(const name of ['application','library','webview','shared-content'])await finish.createScratch(name);
 await fs.copyFile(path.resolve(executable),app,fs.constants.COPYFILE_EXCL);expect(await hash(app)).toBe(report.appSha256);
-if(!firstRunCe){
+if(!firstRunCe&&!vrEditor){
  await fs.mkdir(path.join(shared,'maps'));
  await fs.copyFile(path.join(source,'OpenCE/maps/ui.map'),path.join(shared,'maps/ui.map'),fs.constants.COPYFILE_EXCL);
 }
@@ -46,6 +47,8 @@ if(!firstRunCe){
  }
  if(firstRunCe){
   await firstRunWithoutTools();
+ }else if(vrEditor){
+  await verifyVrEditor();
  }else if(sharedMapFixture){
   if(!forerunnerRoot)throw Error('Select the installed Forerunner folder for shared-map acceptance');
   await sharedMapRoundTrip();
@@ -130,6 +133,37 @@ finally{
  await fs.writeFile(path.join(root,'acceptance.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report));
 }
 
+async function verifyVrEditor(){
+ const [opened]=await call('import_paths',{paths:[path.join(source,stockCe)]});
+ await page.reload();
+ await chooseTool(page,'Map library');
+ await page.locator('.map-card[data-project-id="'+opened.project.id+'"]').click();
+ await chooseTool(page,'Level editor');
+ const editor=page.getByRole('button',{name:'Enter VR editing',exact:true});
+ await expect(editor).toBeVisible();
+ await page.getByText('VR setup',{exact:true}).click();
+ const status=page.locator('.viewport-vr-help [role="status"]');
+ await expect(status).not.toHaveText('Checking for a headset…');
+ const observed=await status.innerText();
+ report.vr={observed,available:await editor.isEnabled(),entered:false,controllerAuthoringVerified:false};
+ if(report.vr.available){
+  await editor.click();
+  const exit=page.getByRole('button',{name:'Exit VR editing',exact:true});
+  try{
+   await expect(exit).toBeVisible({timeout:12000});
+   report.vr.entered=true;
+   await exit.click();
+   await expect(editor).toBeVisible({timeout:12000});
+  }catch(error){
+   report.vr.entryDiagnostic=await page.locator('.toast, [role="alert"]').allTextContents();
+   if(report.vr.entered)throw error;
+  }
+ }
+ await expect(page.getByTestId('viewport').locator('canvas')).toBeVisible();
+ const project=(await call('open_project',{id:opened.project.id})).project;
+ expect(project.tagEdits).toEqual([]);
+ report.cases.push({name:'Desktop VR setup reports live OpenXR readiness and preserves the source viewport',passed:true});
+}
 async function firstRunWithoutTools(){
  const original=path.join(source,stockCe), expected=before[stockCe];
  const originalSettings=(await call('bootstrap')).settings;

@@ -805,12 +805,8 @@ export function Preferences({
               </button>
             </div>
             <div className="capability-item">
-              <strong>Live editing · AI replication · VR</strong>
-              <Pill tone="amber">Not implemented</Pill>
-              <p>
-                The core contains a versioned command validation model. No game bridge, network transport, or
-                OpenXR integration is connected.
-              </p>
+              <strong>VR editing</strong>
+              <p>Open a map in Level Editor and choose VR setup to check the headset and controller controls.</p>
             </div>
           </section>
           <section className="surface">

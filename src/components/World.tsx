@@ -83,7 +83,7 @@ import ViewportPerformance from './ViewportPerformance';
 import {renderFeatures} from '../renderFeatures';
 import MapDecals from './MapDecals';
 import {decalTextureRequests} from '../mapDecals';
-import { formatNumber, replaceVector } from '../editor';
+import { fieldValue, formatNumber, replaceVector, setTagValue } from '../editor';
 import { hasRenderGeometry, resolveBspMesh, resolveObjectMesh, sceneModelMeshes, shaderLegend } from '../renderView';
 import { createPreviewEvidence } from '../qaEvidence';
 import { loadUserShaderTexture } from '../haloTexture';
@@ -774,6 +774,7 @@ export default function World({
   externalCameraAuthority = false,
   immersiveWritable = false,
   onImmersiveHistory,
+  onImmersiveBuild,
   library,
 }: {
   project: Project;
@@ -806,6 +807,7 @@ export default function World({
   externalCameraAuthority?: boolean;
   immersiveWritable?: boolean;
   onImmersiveHistory?: (kind:'undo'|'redo')=>void;
+  onImmersiveBuild?:()=>void;
   library?: ViewportLibraryControls;
 }) {
   const [localSelected,setLocalSelected]=useMapState<string|null>(project.id,'world.selection',null);
@@ -834,17 +836,28 @@ export default function World({
     setTagRequest(tagId);setTagRevision(value=>value+1);revealPanel('object-tags');
   };
   const [xrControl,setXrControl]=useState<ImmersiveControl|null>(null);
-  const [xrAvailable,setXrAvailable]=useState(false);
+  const [xrAvailability,setXrAvailability]=useState<'checking'|'unsupported'|'disconnected'|'ready'|'error'>('checking');
+  const [xrProbe,setXrProbe]=useState(0);
+  const [xrOpening,setXrOpening]=useState(false);
+  const xrAvailable=xrAvailability==='ready';
   const [xrActive,setXrActive]=useState(false);
   const scopedXr=!!library&&!!onImmersiveHistory&&!cinematic&&!onSelectObject;
   useEffect(()=>{
     const xr=navigator.xr;
-    if(!scopedXr||!xr)return;
-    let active=true;
-    const check=()=>void xr.isSessionSupported('immersive-vr').then(value=>{if(active)setXrAvailable(value);},()=>{if(active)setXrAvailable(false);});
+    if(!scopedXr)return;
+    if(!xr){setXrAvailability('unsupported');return;}
+    let revision=0;
+    const check=()=>{
+      const token=++revision;
+      setXrAvailability('checking');
+      void xr.isSessionSupported('immersive-vr').then(
+        ready=>{if(token===revision)setXrAvailability(ready?'ready':'disconnected');},
+        ()=>{if(token===revision)setXrAvailability('error');},
+      );
+    };
     check();xr.addEventListener('devicechange',check);
-    return()=>{active=false;xr.removeEventListener('devicechange',check);};
-  },[scopedXr]);
+    return()=>{revision++;xr.removeEventListener('devicechange',check);};
+  },[scopedXr,xrProbe]);
   const [,setZoneSelection]=useMapState<string|null>(project.id,'visibility.selected',null);
   const selected=selectedId!==undefined?selectedId:localSelected;
   const [inspectObjectLighting,setInspectObjectLighting]=useState(false);
@@ -1720,6 +1733,27 @@ export default function World({
   const currentTextureScopeRef=useRef(textureScope);
   currentTextureScopeRef.current=textureScope;
   const chosen = renderProject.scene.find((o) => o.id === selected);
+  const vrTag=useMemo(()=>{
+    const object=project.scene.find(entry=>entry.id===selected&&entry.visible);
+    if(!inspection||project.source?.sha256!==inspection.sha256||!object)return undefined;
+    const model=object.sourceModel;
+    if(model&&(model.projectId!==project.id||model.sourceSha256!==inspection.sha256))return undefined;
+    const tag=inspection.tags.find(entry=>entry.id===(model?.tagId??object.tagId));
+    return tag?.external?undefined:tag;
+  },[inspection,project.id,project.scene,project.source?.sha256,selected]);
+  const vrFields=useMemo(()=>vrTag?.fields
+    .filter(field=>field.kind!=='reference'&&!field.key.startsWith('vehicle-spawn-flags-')&&field.max>field.min)
+    .map(field=>({key:field.key,label:field.label,value:fieldValue(project,vrTag,field),unit:field.unit}))??[],[project,vrTag]);
+  const xrReview=!!(nativeSourceScope||nativeAiStart?.active||nativeVolume?.active||nativeCommand?.active||nativeCamera?.active||pickTarget);
+  const vrMayEdit=()=>activity.active&&immersiveWritable&&!xrReview&&!campaignPreview&&!ortho;
+  const vrStatus=!xrAvailable
+    ? ({checking:'Checking for a headset…',unsupported:'This editor window does not expose immersive WebXR.',
+      disconnected:'No immersive headset detected. Wake it and check your active OpenXR runtime.',
+      error:'The headset check failed. Check your OpenXR runtime and retry.'}[xrAvailability as Exclude<typeof xrAvailability,'ready'>])
+    : !immersiveWritable ? 'Choose Edit here to take ownership of this map.'
+    : ortho ? 'Switch the viewport to Perspective.'
+    : xrReview||campaignPreview ? 'Close the placement, BSP, or Live Link review before entering.'
+    : 'Headset detected. Use the left stick to fly, the right stick for height, grip to recall the palette and trigger to select.';
   const authoredNames = inspection?.sha256 === project.source?.sha256
     ? inspection?.authoredObjectNames : undefined;
   function authoredName(object: SceneObject) {
@@ -1893,14 +1927,15 @@ export default function World({
     if (!inspection) return;
     try {
       const result = addHmvPlacement(project, inspection, object, offsetX);
-      edit(result.project, `Duplicate ${object.name} in Forge layout`);
+      if(edit(result.project, `Duplicate ${object.name} in Forge layout`)===false)return false;
       setSelected(result.selectedId);
+      return true;
     } catch (error) { notify(String(error)); }
   }
   function duplicate() {
     if(!cinematic&&nativeDevice?.active){notify('Native placement proposals do not duplicate source rows. Hide source handles before ordinary asset authoring.');return;}
     if (!chosen) return;
-    if (inspection && isHmvPlacement(project, chosen)) { duplicateHmv(chosen, 1); return; }
+    if (inspection && isHmvPlacement(project, chosen)) return duplicateHmv(chosen, 1);
     const o = {
       ...structuredClone(chosen),
       id: crypto.randomUUID(),
@@ -1909,12 +1944,35 @@ export default function World({
       sourceOffset: null,
       rotationOffset: null,
     };
-    edit({ ...project, scene: [...project.scene, o] }, `Duplicate ${chosen.name} in editor`);
+    if(edit({ ...project, scene: [...project.scene, o] }, `Duplicate ${chosen.name} in editor`)===false)return false;
     setSelected(o.id);
     if (!chosen.assetId)
       notify(
         'Duplicated in the project. Build a validated map copy to use it in Halo; unsupported instance changes are reported by the build checks.',
       );
+    return true;
+  }
+  function removeSelected():boolean {
+    if(nativeSourceScope){notify('Native source row deletion is unavailable in pose preview.');return false;}
+    if(!chosen)return false;
+    try {
+      const layout=!!inspection&&isHmvPlacement(project,chosen);
+      const next=layout&&inspection?removeHmvPlacement(project,inspection,chosen)
+        : {...project,scene:project.scene.filter(object=>object.id!==chosen.id)};
+      if(edit(next,layout?`Remove ${chosen.name} from Forge layout`:`Remove ${chosen.name} from editor`)===false)return false;
+      setSelected(null);
+      return true;
+    }catch(error){notify(String(error));return false;}
+  }
+  function adjustVrField(key:string,direction:1|-1):boolean {
+    const field=vrTag?.fields.find(entry=>entry.key===key&&entry.kind!=='reference');
+    if(!vrMayEdit()||!vrTag||!field||!vrFields.some(entry=>entry.key===key))return false;
+    const current=fieldValue(project,vrTag,field);
+    const step=field.kind==='f32'?0.01:1;
+    const value=Math.max(field.min,Math.min(field.max,Number((current+direction*step).toFixed(6))));
+    if(value===current)return false;
+    try{return edit(setTagValue(project,vrTag,field,value),field.label+' · VR')!==false;}
+    catch(error){notify(String(error));return false;}
   }
   async function pasteSelection(){
     const copied=readSceneObject();if(!copied){notify('Copy a selected Spark asset first (Ctrl+C).');return;}
@@ -2118,10 +2176,23 @@ export default function World({
       </WorkspacePanel>
       <section className="viewport-shell">
         <div className="viewport-toolbar">
-          {scopedXr&&<button type="button" className="small-button" aria-pressed={xrActive}
-            disabled={!xrActive&&(!xrAvailable||!xrControl||ortho||!immersiveWritable)}
-            title={xrAvailable?'Use a headset and tracked controllers to edit this source map. Select Perspective and close native placement review before entering.':'This renderer has no immersive WebXR session available. You can keep working in the desktop viewport.'}
-            onClick={()=>{if(!xrActive&&(nativeSourceScope||nativeAiStart?.active||nativeVolume?.active||nativeCommand?.active||nativeCamera?.active||pickTarget)){notify('Close the native placement or BSP review before entering VR.');return;}void xrControl?.toggle().catch(error=>notify(String(error)));}}>{xrActive?'Exit VR editing':'Enter VR editing'}</button>}
+          {scopedXr&&<div className="viewport-vr-controls">
+            <button type="button" className="small-button" aria-pressed={xrActive}
+              disabled={xrOpening||(!xrActive&&(!xrAvailable||!xrControl||!vrMayEdit()))}
+              title={vrStatus} onClick={()=>{
+                if(!xrControl)return;
+                setXrOpening(true);
+                void xrControl.toggle().catch(error=>notify(String(error))).finally(()=>setXrOpening(false));
+              }}>{xrActive?'Exit VR editing':'Enter VR editing'}</button>
+            <details className="viewport-vr-setup">
+              <summary title="Headset status and controls">VR setup</summary>
+              <div className="viewport-vr-help">
+                <p role="status">{vrStatus}</p>
+                <button type="button" className="small-button" disabled={xrActive||xrOpening||xrAvailability==='checking'}
+                  onClick={()=>setXrProbe(value=>value+1)}>Check headset</button>
+              </div>
+            </details>
+          </div>}
           {!cinematic&&inspection&&project.source?.sha256===inspection.sha256&&(inspection.header.version===5&&inspection.header.scenarioType===1||inspection.header.version===609&&[0,1].includes(inspection.header.scenarioType))&&<button type="button" className="small-button" onClick={()=>{revealPanel("objects");setForgeLayoutRequest(value=>value+1);}}>Forge layouts</button>}
           {!cinematic&&immersiveWritable&&routeDraft&&!routeDraft.rebuildNativeConnector&&routeBaseline===assemblySignature(project.bspAssembly??null)&&
             <button className="small-button" aria-pressed={routeHandles&&moveDonorHandle} title="Drag the square or a single axis to move the neighboring BSP. Spark checks the connection when you release it."
@@ -2193,6 +2264,7 @@ export default function World({
           <select
             aria-label="Camera projection"
             value={ortho ? 'ortho' : 'perspective'}
+            disabled={xrActive||xrOpening}
             onChange={(e) => setOrtho(e.target.value === 'ortho')}
           >
             <option value="perspective">Perspective</option>
@@ -2271,11 +2343,13 @@ export default function World({
                 }}
               >
                 <ViewportActivity continuous={cinematic||xrActive} />
-                {scopedXr&&xrAvailable&&library&&onImmersiveHistory&&<ImmersiveMapEditor connect={setXrControl} onActive={setXrActive}
-                  onStatus={notify} selected={selected} objects={project.scene} assets={xrAssets}
-                  onSelect={setSelected} onTransform={object=>activity.active&&immersiveWritable&&update(object)===true}
-                  onPlace={(key,position)=>immersiveWritable?dropAsset(key,position):Promise.reject(Error('This window no longer owns the map.'))}
-                  onHistory={onImmersiveHistory} onSave={()=>library.onSaveMap(project.id)}/>}
+                {scopedXr&&library&&onImmersiveHistory&&<ImmersiveMapEditor connect={setXrControl} onActive={setXrActive}
+                  onStatus={notify} selected={selected} objects={project.scene} assets={xrAssets} fields={vrFields}
+                  onSelect={setSelected} onTransform={object=>vrMayEdit()&&update(object)===true}
+                  onPlace={(key,position)=>vrMayEdit()?dropAsset(key,position):Promise.reject(Error('This window can no longer edit the map.'))}
+                  onAdjust={adjustVrField} onDuplicate={()=>vrMayEdit()&&duplicate()===true}
+                  onRemove={()=>vrMayEdit()&&removeSelected()} onBuild={onImmersiveBuild}
+                  onHistory={kind=>{if(vrMayEdit())onImmersiveHistory(kind);}} onSave={()=>library.onSaveMap(project.id)}/>}
 
                 <GpuLightmapRenderer onRenderer={setGpuDraftRenderer}/>
                 <Scene
@@ -2753,21 +2827,7 @@ export default function World({
                   Duplicate
                 </button>
                 <button
-                  onClick={() => {
-                    if(nativeSourceScope){notify('Native source row deletion is unavailable in pose preview.');return;}
-                    if (inspection && isHmvPlacement(project, chosen)) {
-                      try {
-                        edit(removeHmvPlacement(project, inspection, chosen), `Remove ${chosen.name} from Forge layout`);
-                        setSelected(null);
-                      } catch (error) { notify(String(error)); }
-                      return;
-                    }
-                    edit(
-                      { ...project, scene: project.scene.filter((o) => o.id !== chosen.id) },
-                      `Remove ${chosen.name} from editor`,
-                    );
-                    setSelected(null);
-                  }}
+                  onClick={removeSelected}
                 >
                   <Trash2 size={14} />
                   Remove
