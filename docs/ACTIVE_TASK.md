@@ -1,10 +1,10 @@
 # Active engineering checkpoint
 
-Task: Flagship authoring and playable integration.
+Task: MegaWorld Extraction and Zombie Apocalypse flagship authoring and multiplayer.
 Status: implementation incomplete
 Starting revision: fc4d6ce6, canonical master.
 Latest verified revision: Spark 2c1d9de3 / f5715d42.
-Next action: Integrate the existing painted native asset and mission authoring in the playable projects. Mount drag and painted project import pass focused checks. Workshop compiled collision remains accepted; the latest private Forerunner traversal attempt did not reach a controllable spawn. Relay Foundry needs the new mission and compiled cooperative handoff.
+Next action: Prioritize existing authoring tools that unblock MegaWorld Extraction passenger and vehicle traversal and Zombie Apocalypse native AI and painted vehicle editing. Verify playable milestones in Forerunner multiplayer. Keep Relay Foundry and other test maps for regression coverage. All master directives remain in scope.
 Prior sharing: 201e400a and 86334f07 passed two-library package/import/Forerunner launch on Windows and copied Chupathingy link validation. Two-player join and remote publishing remain open.
 Prior Gauntlet: Relay Foundry is a regression map. Forerunner reported both LAN players crossed the unchanged 7bd16e1c door on Win64 1a20f20d. Spark independently found zero encounters, zero vehicles and only door logic in both retained builds.
 Prior Adaptive Export: Demo b38f3550 → CE609 9bc106b0 played with original banks. Retail PC, Xbox and CE-to-MCC fidelity remain open.
