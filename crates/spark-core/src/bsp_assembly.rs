@@ -4942,6 +4942,7 @@ fn verify_bound_intact_connector(
     let mut route = plan.clone();
     route.separate_native_bsps = false;
     route.preserve_donor_bsp = false;
+    route.rebuild_native_connector = false;
     route.tunnel_bake_fill = false;
     route.directional_donor_landing = false;
     route.base_bsp_index = 0;

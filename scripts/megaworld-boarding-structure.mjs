@@ -1,0 +1,131 @@
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {execFile} from 'node:child_process';
+import {constants} from 'node:fs';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {promisify} from 'node:util';
+import {runDevelopmentCommand, withDevelopmentWorkspace} from './native-qa-storage.mjs';
+
+const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+const parentHash = '5e1d99a9c5b967f6f3e4053c2afada3892150d4374036f3cbac7d9b314343735';
+const allShapes = ['connector', 'entrance', 'donor-entrance'];
+const classes = {
+  senv:'shader_environment', soso:'shader_model', schi:'shader_transparent_chicago',
+  scex:'shader_transparent_chicago_extended', spla:'shader_transparent_plasma',
+  swat:'shader_transparent_water', sgla:'shader_transparent_glass',
+  smet:'shader_transparent_meter', sotr:'shader_transparent_generic',
+};
+const exec = promisify(execFile);
+const tool = name => path.resolve('tools/invader/invader-' + name + '.exe');
+const extension = '.scenario_structure_bsp';
+const stockConnector = 'levels/spark/assembly_efcddfce/region_6' + extension;
+const parent = 'levels/spark/skyline';
+const missingPublishedShader = 'gsbsp_2b234863_1/levels/b30/shaders/metal plate floor ext.shader_environment';
+const safeTag = name => {
+  const value = name.replaceAll('\\', '/').toLowerCase();
+  assert.ok(/^[a-z0-9 _./-]+$/.test(value) && value.split('/').every(part => part && part !== '..' && part !== '.'));
+  return value;
+};
+
+export async function readBoardingRecipe(manifest, cacheSha256) {
+  assert.ok(manifest.endsWith('connector-scenario.json'));
+  const recipe = JSON.parse(await fs.readFile(manifest, 'utf8'));
+  assert.equal(recipe.sourceCacheSha256, parentHash);
+  assert.equal(cacheSha256, parentHash);
+  assert.deepEqual(recipe.switches.map(row => row.name), ['bsp1,6', 'bsp6,1', 'bsp6,7', 'bsp7,6']);
+  assert.ok(recipe.report.walkSamples > 0 && recipe.entrance && recipe.donorEntrance);
+  return {...recipe, filePrefix:manifest.slice(0, -'connector-scenario.json'.length)};
+}
+
+export async function stageBoardingMaterials(recipe, shapes, tags, directory) {
+  const readChecked = async name => {
+    const bytes = await fs.readFile(recipe.filePrefix + name);
+    assert.equal(digest(bytes), recipe.sources[name], name);
+    return bytes.toString('utf8');
+  };
+  const query = async (tag, field) => (await exec(tool('edit'), ['-t', tags, '-G', field, tag],
+    {cwd:directory, windowsHide:true, maxBuffer:4*1024**2})).stdout.trim();
+  const originalShaders = {
+    collision: safeTag(await query(stockConnector, 'collision_materials[*].shader')),
+    render: safeTag(await query(stockConnector, 'lightmaps[*].materials[*].shader')),
+  };
+  const aliases = new Map();
+  const staged = new Map();
+  for (const shape of shapes) {
+    const materials = JSON.parse(await readChecked(shape + '-materials.json'));
+    const lines = (await readChecked(shape + '.jms')).split(/\r?\n/);
+    assert.equal(Number(lines[8]), materials.length, 'Native JMS material table changed');
+    for (const [index, material] of materials.entries()) {
+      if (!material.shaderPath) continue;
+      const shaderClass = classes[material.shaderClass];
+      assert.ok(shaderClass, 'Unknown native shader class: ' + material.shaderClass);
+      const authored = safeTag(material.shaderPath + '.' + shaderClass);
+      const shader = authored === missingPublishedShader
+        ? originalShaders[material.collisionOnly ? 'collision' : 'render'] : authored;
+      assert.ok(/^[a-z0-9_]+$/.test(material.name));
+      // Tool resolves the shader basename globally. The two entrances
+      // reuse slot numbers but can reference different original shaders.
+      const aliasName = shape === 'connector' ? material.name : 'gs' + shape[0] + '_' + material.name;
+      const line = 9 + index * 2;
+      assert.ok(lines[line].startsWith(material.name));
+      lines[line] = aliasName + lines[line].slice(material.name.length);
+      const alias = path.join(tags, parent, 'shaders', aliasName + '.' + shaderClass);
+      if (aliases.has(alias)) {
+        assert.equal(aliases.get(alias), shader, 'Conflicting source shader for ' + material.name);
+      } else {
+        await fs.mkdir(path.dirname(alias), {recursive:true});
+        await fs.copyFile(path.join(tags, shader), alias, constants.COPYFILE_EXCL);
+        aliases.set(alias, shader);
+      }
+    }
+    staged.set(shape, lines.join('\n'));
+  }
+  return staged;
+}
+
+async function compileBoardingShapes() {
+  const [cache, manifest, haloTool] = process.argv.slice(2, 5).map(file => path.resolve(file));
+  assert.ok(haloTool, 'Pass the compact multiplayer map, reviewed connector-scenario.json, and H1A Tool.');
+  const recipe = await readBoardingRecipe(manifest, digest(await fs.readFile(cache)));
+  const requested = process.argv.slice(5);
+  assert.ok(requested.every(shape => allShapes.includes(shape)));
+  const shapes = requested.length ? [...new Set(requested)] : allShapes;
+  await withDevelopmentWorkspace('megaworld-boarding-native', async context => {
+    const {directory} = context;
+    const tags = path.join(directory, 'tags');
+    await fs.mkdir(tags);
+    await runDevelopmentCommand(tool('extract'), ['-t', tags, cache], context,
+      {stdio:['ignore', 'ignore', 'inherit']});
+    const staged = await stageBoardingMaterials(recipe, shapes, tags, directory);
+    const failed = [];
+    for (const [shape, jms] of staged) {
+      const source = path.join(directory, 'data', parent, 'models', shape + '.jms');
+      await fs.mkdir(path.dirname(source), {recursive:true});
+      await fs.writeFile(source, jms, {flag:'wx'});
+      try {
+        await runDevelopmentCommand(haloTool, ['structure', parent.replaceAll('/', '\\'), shape, 'true'], context,
+          {cwd:directory});
+        const tag = parent + '/' + shape + extension;
+        const result = await exec(tool('edit'), ['-t', tags, '-G', 'world_bounds_z', tag],
+          {cwd:directory, windowsHide:true});
+        const bounds = result.stdout.trim().split(',').map(Number);
+        assert.equal(bounds.length, 2);
+        assert.ok(bounds.every(Number.isFinite) && bounds[1] > bounds[0], 'Invalid native bounds: ' + tag);
+        const output = recipe.filePrefix + shape + extension;
+        await fs.copyFile(path.join(tags, tag), output, constants.COPYFILE_EXCL);
+        console.log(JSON.stringify({shape, bounds, sha256:digest(await fs.readFile(output))}));
+      } catch (error) {
+        const witnessFile = source.replace(/\.jms$/, '_errors.wrl');
+        const witness = await fs.stat(witnessFile).catch(() => null);
+        if (!witness?.isFile() || witness.size > 256*1024) throw error;
+        const report = await fs.readFile(witnessFile, 'utf8');
+        console.error(JSON.stringify({shape, compilerWitness:report}));
+        failed.push(shape);
+      }
+    }
+    assert.equal(failed.length, 0, 'Native geometry rejected: ' + failed.join(', '));
+  }, {reservationBytes:4*1024**3});
+}
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await compileBoardingShapes();

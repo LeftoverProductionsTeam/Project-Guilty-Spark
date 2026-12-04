@@ -4,7 +4,7 @@ Task: Finish the 19 original multiplayer maps in MegaWorld.
 Status: implementation incomplete
 Starting revision: 5355578e, canonical master.
 Latest verified revision: Spark 2c1d9de3 / f5715d42.
-Next action: Boarding Action [0,208,90] now has checked ground and lower ship doors and 2614 two-way clearance samples. Source bundle D:/Spark Private Playtests/MegaWorld - Boarding Action Skyline connector-scenario.json. Compile and bake slots 1/6/7, rebase placements and keep the 4 physical switches. Carousel and Infinity lanes remain open. Latest awaits native traversal.
+Next action: Private 37bfc945 raises Boarding Action and preserves all 26 native switches. The compiled tunnel passed 2614 collision samples each way and all four switch floors. Fix the ground-entrance light bake and walk the route in Forerunner before promoting. Carousel and full-world vehicle clearance remain open.
 Prior sharing: 201e400a and 86334f07 passed two-library package/import/Forerunner launch on Windows and copied Chupathingy link validation. Two-player join and remote publishing remain open.
 Prior Gauntlet: Relay Foundry is a regression map. Forerunner reported both LAN players crossed the unchanged 7bd16e1c door on Win64 1a20f20d. Spark independently found zero encounters, zero vehicles and only door logic in both retained builds.
 Prior Adaptive Export: Demo b38f3550 → CE609 9bc106b0 played with original banks. Retail PC, Xbox and CE-to-MCC fidelity remain open.

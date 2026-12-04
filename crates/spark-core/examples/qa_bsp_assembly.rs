@@ -193,12 +193,16 @@ fn main() -> Result<()> {
     }
     if matches!(a.len(), 7 | 8) && a[1] == "--verify-rebuilt-connector" {
         let cache = Path::new(&a[2]);
-        let project = spark_core::project::load_project(Path::new(&a[3]))?;
-        let plan = project.bsp_assembly.as_ref().ok_or_else(|| spark_core::SparkError::Invalid("Expected reviewed connector plan".into()))?;
         let overlaps = Path::new(&a[4]);
         spark_core::reject_links(overlaps)?;
         if fs::metadata(overlaps)?.len() > 16_384 { return spark_core::invalid("Connector readback exceeds 16 KiB"); }
         let json: serde_json::Value = serde_json::from_slice(&fs::read(overlaps)?)?;
+        let plan: bsp_assembly::BspAssembly = if a[3] == "--review-manifest" {
+            serde_json::from_value(json["assembly"].clone())?
+        } else {
+            let project = spark_core::project::load_project(Path::new(&a[3]))?;
+            project.bsp_assembly.ok_or_else(|| spark_core::SparkError::Invalid("Expected reviewed connector plan".into()))?
+        };
         let slots = [a[5].parse(), a[6].parse()].map(|slot| slot.map_err(|_| spark_core::SparkError::Invalid("Expected physical BSP slot".into())));
         let [connector, donor] = slots;
         let compiled = maps::inspect_map(cache, None)?;
@@ -209,7 +213,7 @@ fn main() -> Result<()> {
             let repairs: [bsp_assembly::ReviewedEntranceRepair; 2] = serde_json::from_slice(&fs::read(file)?)?;
             repairs.map(|repair| repair.vehicle_ramp)
         } else { [None; 2] };
-        let proof = bsp_assembly::verify_rebuilt_connector_collision(cache, &compiled, plan,
+        let proof = bsp_assembly::verify_rebuilt_connector_collision(cache, &compiled, &plan,
             serde_json::from_value(json["overlaps"].clone())?, [connector?, donor?],
             [json["entrance"].is_object(), json["donorEntrance"].is_object()], ramps)?;
         println!("{}", serde_json::to_string(&proof)?);
