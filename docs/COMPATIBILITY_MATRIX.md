@@ -10,9 +10,11 @@
 | Redistributable | Embedded frontend, native core and bundled SQLite | Supplied inside Spark. Windows requires Microsoft WebView2. Linux requires the configured WebKitGTK/display dependencies. macOS uses the system WebKit. |
 | Optional specialist integration | Native Invader source extraction and builds, H1A Tool workflows, public tool downloads, external Blender/Baboon/Invader Qt editing, and game launch | Connect a compatible tool or game for the routes that use it. The editing kit, game and community executables are separate installations. |
 | Still tool-dependent | MCC13 unchanged cache validation, edited CE/MCC direct cache copies, portable semantic rebuilding, and native compile, light-bake and full collision workflows | The reviewed Invader and matching compiler checks stay in place. Standalone rebuild parity is open. |
-| Still unverified | Windows clean-machine/upgrade/repair, Linux package startup and desktop authoring, macOS Apple Silicon DMG, and complete original Mac Halo recovery/edit/export | An isolated Windows profile does not qualify as a clean machine. PC/Mac/HaloMD cache inspection does not identify original platform provenance or prove native Mac conversion and gameplay. |
+| Still unverified | Windows clean-machine/upgrade/repair, Linux AppImage/DEB startup and broader desktop authoring, macOS Apple Silicon DMG, and complete original Mac Halo recovery/edit/export | An isolated Windows profile does not qualify as a clean machine. PC/Mac/HaloMD cache inspection does not identify original platform provenance or prove native Mac conversion and gameplay. |
 
 Tool behavior was checked against the local Invader source at `696830ff80af227e84e7237c2ef26eb2301ed110`. Spark uses its existing Rust cache reader and CRC library for CE609. Invader remains an external GPL-3.0-only tool.
+
+Spark 3eaa1e9a passed first-run setup without specialist tools in Windows desktop e9429c34. Linux desktop 7d8c6f61 opened the native WebKit window under Ubuntu WSL with software rendering. Both opened stock CE Blood Gulch 81764a45 and validated a byte-identical copy. The core also rejected a corrupted cache on both platforms. Four focused UI regressions and fourteen package-pipeline unit checks passed. These checks leave install, broad recovery and package acceptance open.
 
 ## Current MegaWorld and regional playtest scope
 
