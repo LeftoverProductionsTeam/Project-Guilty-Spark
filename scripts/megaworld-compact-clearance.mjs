@@ -5,24 +5,35 @@ import {constants} from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {withDevelopmentWorkspace} from './native-qa-storage.mjs';
+import {repairPassengerHoldLoops} from './megaworld-boarding-structure.mjs';
 
 // Replay the reviewed repairs on the exact compact cache. These are compiled
 // cache offsets, so each repair is tied to its reviewed input.
 const args = process.argv.slice(2);
-const skyline = args[0] === '--extraction-skyline';
-const sidewinder = args[0] === '--sidewinder-beacons';
-if (skyline || sidewinder) args.shift();
-assert.equal(args.length, 2, 'Pass the reviewed input map and an existing private handoff folder.');
+const option = args[0]?.startsWith('--') ? args.shift() : 'compact';
+const recipes = {
+  compact: { parentSha256: '867b8ec7acdc23a07752a59cec4594e3d824377e76fdd01ac684eef2001b2fa2',
+    fileName: 'megaworld_19_compact_clearance.map' },
+  '--extraction-skyline': { parentSha256: '3696f24d651f8222d1f92a023bd6221944198e28ed7dda13f1cb40bfd3ef72c2',
+    modeSha256: '9bb31c0566f1102bf8d0f593dce000fe9ced8da2c7bdf7104d0cf65c5bc54065',
+    fileName: 'megaworld_19_extraction_clearance.map' },
+  '--sidewinder-beacons': { parentSha256: '960b88fe1dd9157d72c9db2820edb2cb338fbd062f6e14df5fb6bfa59801d7d3',
+    modeSha256: '39296289d3a03d2af7a7374baee9b8c8b2756499eb987493dc777bee1a78b470',
+    fileName: 'megaworld_19_extraction_sidewinder.map' },
+  '--passenger-hold': { parentSha256: 'a84abc6ed472048c893913fead34ec0a5ca4ac356a66ec83d75a3d380b363c0b',
+    modeSha256: '76d150c63bf3f9dffb14bb72245745c3dd807b58f4fe1ff3c7ef7c9bb318a963',
+    fileName: 'megaworld_19_extraction_passenger_hold.map' },
+  '--patrol-passenger-hold': { parentSha256: 'da29fc89a9926bcf1fa9fbbc7ecea3ba4fc2bf0ec463a07c66151348d96f5a4c',
+    modeSha256: 'c69e452aff9f8588b4a164696efdb7c899f51eac04478bdc4ba830c9b3df00b7',
+    fileName: 'megaworld_19_patrol_passenger_hold.map' },
+};
+assert.ok(Object.hasOwn(recipes,option) && args.length === 2,
+  'Pass a supported repair option, its reviewed input map and an existing private handoff folder.');
+const {parentSha256, modeSha256, fileName} = recipes[option];
 const [parentPath, destination] = args.map(value => path.resolve(value));
 assert.ok((await fs.stat(destination)).isDirectory());
-const parentSha256 = sidewinder
-  ? '960b88fe1dd9157d72c9db2820edb2cb338fbd062f6e14df5fb6bfa59801d7d3'
-  : skyline ? '3696f24d651f8222d1f92a023bd6221944198e28ed7dda13f1cb40bfd3ef72c2'
-  : '867b8ec7acdc23a07752a59cec4594e3d824377e76fdd01ac684eef2001b2fa2';
 const ladderControlSha256 = 'dd1c47f7dee5cad8ec07c45339135fc85ef508ab498b2767d55dab0b575b5921';
 const infinityControlSha256 = '420ecde69a3dac139463fddede682db5ecd9be29ad65bd591127da230d9d71e2';
-const fileName = sidewinder ? 'megaworld_19_extraction_sidewinder.map'
-  : skyline ? 'megaworld_19_extraction_clearance.map' : 'megaworld_19_compact_clearance.map';
 const modeName = fileName.replace(/\.map$/, '.spark-mode.json');
 const evidenceName = fileName.replace(/\.map$/, '-readback.json');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -34,8 +45,7 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
   const parent = await fs.readFile(parentPath);
   assert.equal(hash(parent), parentSha256);
   const modeBytes = await fs.readFile(parentPath.replace(/\.map$/i, '.spark-mode.json'));
-  if (sidewinder) assert.equal(hash(modeBytes), '39296289d3a03d2af7a7374baee9b8c8b2756499eb987493dc777bee1a78b470');
-  if (skyline) assert.equal(hash(modeBytes), '9bb31c0566f1102bf8d0f593dce000fe9ced8da2c7bdf7104d0cf65c5bc54065');
+  if (modeSha256) assert.equal(hash(modeBytes),modeSha256);
   const mode = JSON.parse(modeBytes);
   assert.equal(mode.cacheSha256, parentSha256);
   assert.equal(mode.fileName, path.basename(parentPath));
@@ -43,7 +53,12 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
   const repaired = Buffer.from(parent);
   const allowed = new Set([100, 101, 102, 103]);
   let repairs;
-  if (sidewinder) {
+  if (option === '--passenger-hold' || option === '--patrol-passenger-hold') {
+    assert.equal(mode.extractionPools.length, 19);
+    const holds = repairPassengerHoldLoops(repaired);
+    for (const {offset} of holds) { allowed.add(offset); allowed.add(offset + 1); }
+    repairs = {passengerHold: holds};
+  } else if (option === '--sidewinder-beacons') {
     assert.equal(mode.extractionPools.length, 19);
     const beacons = [
       {sceneryRow: 204, offset: 214978768, x: 62.76325225830078, y: 36.95824432373047,
@@ -64,7 +79,7 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
     });
     repairs = {sidewinder: {beacons: placements, previousRoadControlSha256:
       '50360513211fb192bb3bcd8c0c326e0e002a6ea3f45c2eb8b79f6e7d25431711'}};
-  } else if (skyline) {
+  } else if (option === '--extraction-skyline') {
     assert.equal(mode.extractionPools.length, 19);
     const boulderControlSha256 = '9c6c1ddf8326a2fdb0dfc8944ccdb4a73d8e77dee04032a7df3c6516e5411b6a';
     const offset = 215018872;

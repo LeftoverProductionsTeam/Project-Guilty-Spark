@@ -187,3 +187,48 @@ async function compileBoardingShapes() {
   }, {reservationBytes:4*1024**3});
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await compileBoardingShapes();
+
+// The loose-tag extractor does not retain the compiled MCC scenario object mask.
+export function compiledScenario(buffer) {
+  assert.equal(buffer.readUInt32LE(4), 13);
+  const base = buffer.readUInt32LE(16), end = base + buffer.readUInt32LE(20);
+  assert.ok(end <= buffer.length && buffer.readUInt32LE(base + 36) === 0x74616773);
+  const address = buffer.readUInt32LE(base) - 40;
+  const pointer = (at, size) => {
+    const offset = base + buffer.readUInt32LE(at) - address;
+    assert.ok(offset >= base && offset + size <= end, 'Invalid compiled tag pointer');
+    return offset;
+  };
+  const count = buffer.readUInt32LE(base + 12);
+  const datum = buffer.readUInt32LE(base + 4);
+  assert.ok((datum & 0xffff) < count);
+  const row = pointer(base, 32 * count) + 32 * (datum & 0xffff);
+  assert.equal(buffer.readUInt32LE(row + 12), datum);
+  assert.equal(buffer.toString('ascii', row, row + 4), 'rncs');
+  const tag = pointer(row + 20, 0x5b0);
+  return (offset, stride, parent = tag) => {
+    const count = buffer.readUInt32LE(parent + offset);
+    assert.ok(count <= 8192);
+    const start = count ? pointer(parent + offset + 4, count * stride) : 0;
+    return Array.from({length: count}, (_, index) => buffer.subarray(start + index * stride, start + (index + 1) * stride));
+  };
+}
+
+// The standard scenario +0x438 command lists use 96-byte entries. Their
+// commands reflexive is at +48, and the loop target is Command +22.
+export function repairPassengerHoldLoops(bytes) {
+  const read = compiledScenario(bytes);
+  const lists = read(0x438,96);
+  return ['pt_pelican_hold','pt_spirit_hold'].map(name => {
+    const listIndex = lists.findIndex(list => list.toString('ascii',0,32).split('\0',1)[0] === name);
+    assert.ok(listIndex >= 0, name);
+    const list = lists[listIndex];
+    const rows = read(48,32,list.byteOffset - bytes.byteOffset);
+    assert.equal(rows.length,2,name);
+    assert.equal(rows[0].readUInt16LE(0),0,name + " pause");
+    assert.equal(rows[1].readUInt16LE(0),20,name + " loop");
+    assert.equal(rows[1].readUInt16LE(22),65535,name + " original loop target");
+    rows[1].writeUInt16LE(0,22);
+    return {name,listIndex,commandIndex:1,loopTarget:0,offset:rows[1].byteOffset - bytes.byteOffset + 22};
+  });
+}

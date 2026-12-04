@@ -73,7 +73,7 @@ const createRoute=(name,slot,points,commands)=>{
  bits(args,row+'.flags',{allow_initiative:0,allow_targeting:0,disable_looking:1,disable_communication:1,disable_falling_damage:1,manual_bsp_index:1});
  for (const [i,[atom,parameter,point1,point2]] of commands.entries()) {
   bits(args,row+'.commands['+i+']',{atom_type:atom,atom_modifier:0,parameter1:parameter??0,parameter2:0,
-    point_1:point1??-1,point_2:point2??-1,animation:-1,script:-1,recording:-1,command:-1,object_name:-1});
+    point_1:point1??-1,point_2:point2??-1,animation:-1,script:-1,recording:-1,command:atom==='loop'?parameter:-1,object_name:-1});
  }
  for(const [i,p] of points.entries())set(args,row+'.points['+i+'].position',p);
  edit(args);
