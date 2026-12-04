@@ -9,6 +9,7 @@ fn main() -> Result<()> {
             #[serde(rename_all = "camelCase", deny_unknown_fields)]
             struct Deck {
                 parent_sha256: String, bsp: usize, origin: [f64; 3],
+                bounds_lift: f64,
                 points: Vec<[f64; 3]>, width: f64, thickness: f64, material: String,
             }
             let (cache, recipe, output) = (Path::new(cache), Path::new(recipe), Path::new(output));
@@ -18,6 +19,16 @@ fn main() -> Result<()> {
             let deck: Deck = serde_json::from_slice(&fs::read(recipe)?)?;
             let map = maps::inspect_map(cache, None)?;
             if map.sha256 != deck.parent_sha256 { return spark_core::invalid("Deck recipe requires its reviewed parent map"); }
+            // Native collision indexes scenery by its world-space bounding center.
+            if !(0.0..=32.0).contains(&deck.bounds_lift) {
+                return spark_core::invalid("Deck bounding center lift must be within 32 world units");
+            }
+            let mut center = deck.origin.map(|value| value as f32);
+            center[2] += deck.bounds_lift as f32;
+            let locations = maps::bsp_point_locations(cache, &map, &[center], None)?;
+            if !locations[0].bsps.iter().any(|&slot| usize::from(slot) == deck.bsp) {
+                return spark_core::invalid("Deck bounding center must be inside the target BSP");
+            }
             let jms = bsp_assembly::export_graded_deck(cache, &map, deck.bsp, deck.origin, &deck.points,
                 deck.width, deck.thickness, &deck.material, &AtomicBool::new(false))?;
             use std::io::Write;

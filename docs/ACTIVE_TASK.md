@@ -4,7 +4,7 @@ Task: Finish physical connections in the existing 19-map MegaWorld Extraction.
 Status: implementation incomplete
 Starting revision: 5355578e, canonical master.
 Latest verified revision: Spark 2c1d9de3 / f5715d42.
-Next action: Private 6880358c / 8f647480 retains all 14 stock BSPs and lightmaps with a native Sidewinder deck. Finish Warthog traversal and the raised Ice Fields and Gephyrophobia joins blocked at visibility. Private 38674660 / 53bb4657 fixes both pickup hold loops. Verify boarding and fix the Spirit ridge approach. Keep Latest gated.
+Next action: Private 8403b6bb / ba1bdf49 retains all 14 stock BSPs and lightmaps. Its Sidewinder deck now supports a biped in Forerunner. Finish vehicle traversal and the raised joins blocked at visibility. Private 38674660 / 53bb4657 fixes both pickup hold loops. Verify boarding and fix the Spirit ridge approach. Keep Latest gated.
 Prior sharing: 201e400a and 86334f07 passed two-library package/import/Forerunner launch on Windows and copied Chupathingy link validation. Two-player join and remote publishing remain open.
 Prior Gauntlet: Relay Foundry is a regression map. Forerunner reported both LAN players crossed the unchanged 7bd16e1c door on Win64 1a20f20d. Spark independently found zero encounters, zero vehicles and only door logic in both retained builds.
 Prior Adaptive Export: Demo b38f3550 → CE609 9bc106b0 played with original banks. Retail PC, Xbox and CE-to-MCC fidelity remain open.

@@ -25,7 +25,7 @@ const scenario = 'levels/test/timberland/timberland';
 const region = 'levels/spark/sidewinder_road/sidewinder_deck';
 const object = region + '/sidewinder_deck';
 const material = 'gsbsp_eebefae5_1/levels/b40/shaders/b40_bridgeramp_mid.shader_environment';
-const outputName = 'megaworld_19_extraction_road.map';
+const outputName = 'megaworld_19_extraction_road_resident.map';
 const modeName = outputName.replace(/\.map$/, '.spark-mode.json');
 const win = name => path.resolve('tools/invader/invader-' + name + '.exe');
 const nativePath = tag => tag.trim().replaceAll('\\', '/').toLowerCase();
@@ -86,9 +86,9 @@ await withDevelopmentWorkspace('megaworld-sidewinder-native-deck', async ctx => 
   const nativeModel = object + '.gbxmodel', collision = object + '.model_collision_geometry', scenery = object + '.scenery';
   for (const tag of [nativeModel, collision]) assert.ok((await fs.stat(path.join(tags,tag))).size > 64);
   const radius = Math.ceil(Math.max(...deck.points.map(point => Math.hypot(
-    point[0] - deck.origin[0], deck.width / 2, point[2] - deck.origin[2] + deck.thickness))));
+    point[0] - deck.origin[0], deck.width / 2, Math.abs(point[2] - deck.origin[2] - deck.boundsLift) + deck.thickness))));
   capture('edit',['-t',tags,'-N','-S','model',nativeModel,'-S','collision_model',collision,
-    '-S','bounding_radius',String(radius),scenery]);
+    '-S','bounding_radius',String(radius),'-S','bounding_offset',[0,0,deck.boundsLift].join(','),scenery]);
   const palette = count(tags, scenario + '.scenario', 'scenery_palette');
   const row = originalRows(0x210,72).length;
   assert.equal(count(tags, scenario + '.scenario', 'scenery'), row);
@@ -141,6 +141,7 @@ await withDevelopmentWorkspace('megaworld-sidewinder-native-deck', async ctx => 
   for (const tag of exact) assert.equal(sha(await fs.readFile(path.join(check,tag))),sha(await fs.readFile(path.join(tags,tag))),tag);
   assert.equal(nativePath(query(check,'scenery_palette['+palette+'].name')),scenery);
   assert.equal(nativePath(get(check,scenery,'collision_model')),collision);
+  assert.deepEqual(get(check,scenery,'bounding_offset').split(',').map(Number),[0,0,deck.boundsLift]);
   assert.ok((await fs.stat(path.join(check,collision))).size > 64);
   for (const field of ['trigger_volumes[*].name','encounters[*].name','encounters[*].squads[*].starting_locations[*].position',
     'encounters[*].firing_positions[*].position','netgame_equipment[*].item_collection','command_lists[*].name','command_lists[*].points[*].position'])
