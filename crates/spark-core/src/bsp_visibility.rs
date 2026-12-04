@@ -247,15 +247,25 @@ pub(crate) fn exact_outline_triangles(points: &[Point]) -> Result<Vec<[usize; 3]
     }
     // A fan can preserve intermediate collinear edges if its pivot is off
     // their line. Refuse outlines that need general polygon subdivision.
+    let mut best_triangles = None;
+    let mut best_altitude = 0.0;
+    let delta = |a: usize, b: usize| std::array::from_fn(|i| points[a][i]-points[b][i]);
     for start in 0..points.len() {
         let triangles = (1..points.len()-1).map(|i| [start, (start+i)%points.len(), (start+i+1)%points.len()]).collect::<Vec<_>>();
-        if triangles.iter().all(|&[a,b,c]| {
-            dot(cross(std::array::from_fn(|i| points[b][i]-points[a][i]), std::array::from_fn(|i| points[c][i]-points[a][i])), plane) > 1e-8
-        }) {
-            return Ok(triangles);
+        let altitude = triangles.iter().map(|&[a,b,c]| {
+            let [ab, ac, bc] = [delta(b,a), delta(c,a), delta(c,b)];
+            let area = dot(cross(ab, ac), plane);
+            if area <= 1e-8 { return 0.0; }
+            area / dot(ab, ab).max(dot(ac, ac)).max(dot(bc, bc)).sqrt()
+        }).fold(f64::INFINITY, f64::min);
+        if altitude > best_altitude + 1e-10 {
+            best_altitude = altitude;
+            best_triangles = Some(triangles);
         }
     }
-    invalid("Exact portal outline needs additional subdivision to retain all its edges")
+    best_triangles.ok_or_else(|| crate::SparkError::Invalid(
+        "Exact portal outline needs additional subdivision to retain all its edges".into()
+    ))
 }
 
 /// A portal follows the actual closed air volume, not a rectangle guessed from

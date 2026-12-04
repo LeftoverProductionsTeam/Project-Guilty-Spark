@@ -17,23 +17,42 @@ const exactShell = options[0] === '--exact-shell';
 if (exactShell) options.shift();
 const localFrame = options[0] === '--local-frame';
 if (localFrame) options.shift();
+const retainMouths = options[0] === '--retain-mouths';
+if (retainMouths) options.shift();
+if (retainMouths && !extractionWorld) throw Error('Retained mouths require the sealed Extraction map');
 const reuseGround = options[0] === '--reuse-ground';
 if (reuseGround) options.shift();
 const retainPortals = options[0] === '--retain-portals';
 if (retainPortals) options.shift();
 const sealIceFields = options[0] === '--icefields-seal';
 if (sealIceFields) options.shift();
-if (sealIceFields && !(extractionWorld && localFrame && retainPortals))
+const restoreIceCollision = options[0] === '--restore-ice-stock-face';
+if (restoreIceCollision) options.shift();
+const clearRoomSill = options[0] === '--room-sill-relief';
+if (clearRoomSill) options.shift();
+const repairRoomGlass = options[0] === '--repair-room-glass';
+if (repairRoomGlass) options.shift();
+if (restoreIceCollision && sealIceFields) throw Error('Choose stock restoration or a seal for Ice Fields');
+if ((restoreIceCollision || sealIceFields) && !(extractionWorld && localFrame && retainPortals))
   throw Error('The Ice Fields seal requires the reviewed Extraction world, local frame and stock portals');
 if (exactShell && !retainPortals) throw Error('Exact ground shell review requires --retain-portals');
 const combine = options[0] === '--combine-junction';
 if (combine) options.shift();
+if (retainMouths && (combine || reuseGround || exactShell || retainPortals))
+  throw Error('A retained-mouth approach builds only the connector');
+if (clearRoomSill && !(combine && extractionWorld && retainPortals && localFrame))
+  throw Error('Room sill relief requires the reviewed Extraction junction in its local frame');
+if (repairRoomGlass && !(combine && extractionWorld && retainPortals && localFrame && !exactShell && !clearRoomSill))
+  throw Error('Glass collision repair requires the stock-portals Extraction room');
 const roomBake = options[0] === '--bake-room';
 if (roomBake && !combine) throw Error('The room bake requires --combine-junction');
 const bake = roomBake || options[0] === '--bake-connectors';
-const nativeReview = options[0] === '--review-entrances';
+const nativeReview = options[0] === '--review-entrances' || options[0] === '--review-gephyrophobia-portals';
 const nativeMode = bake || nativeReview ? options.shift() : null;
 const haloTool = nativeMode ? options.shift() : null;
+const gephyrophobiaPortals = nativeMode === '--review-gephyrophobia-portals';
+if (gephyrophobiaPortals && !(extractionWorld && localFrame && retainPortals && !combine && options.join() === '8'))
+  throw Error('Pass the reviewed Extraction Gephyrophobia approach in its local frame');
 if (nativeMode && !haloTool) throw Error('Pass the installed H1A Tool after ' + nativeMode);
 if (combine && options.length) throw Error('A combined junction uses both reviewed room approaches');
 const slots = combine
@@ -66,6 +85,10 @@ const prefixFor = (slot) => {
   const prefix = combine
     ? path.join(privateDir, junctionName + ' paired-room ')
     : spokePrefix(slot);
+  if (retainMouths) return prefix + 'retained-mouths ';
+  if (repairRoomGlass) return prefix + 'glass-seam conditioned-portals ';
+  if (clearRoomSill) return prefix + (exactShell ? 'exact-shell sill-relief ' : 'sill-relief ');
+  if (restoreIceCollision && slot === 10 && !combine) return prefix + 'stock-collision-face ';
   if (sealIceFields && slot === 10 && !combine) return prefix + (exactShell ? 'exact-shell raised-seal ' : 'raised-seal ');
   return reuseGround
     ? prefix + 'unmodified-ground '
@@ -320,8 +343,20 @@ async function authorConnectors() {
           ],
         },
       ];
+      const originalMouths = new Map([[2, carousel.tunnelPoints], [8, [...south.tunnelPoints].reverse()],
+        [10, [...extractionIce?.tunnelPoints ?? []].reverse()]]);
       const results = [];
       for (const spoke of spokes.filter((spoke) => slots.has(spoke.slot))) {
+        if (retainMouths) {
+          const [start, oldEnd] = originalMouths.get(spoke.slot);
+          const end = elevated(oldEnd);
+          const front = point(start, oldEnd, 12);
+          const rear = point(end, start, 12);
+          spoke.candidates = [[start, front, rear, end]];
+          spoke.recipe = {...spoke.recipe, tunnelWidth: 2, tunnelHeight: 1.6};
+          spoke.openEntrance = false;
+          spoke.openJunction = false;
+        }
         const candidates =
           reuseGround && spoke.openJunction && spoke.slot !== 10
             ? (spoke.slot === 2
@@ -396,12 +431,19 @@ async function authorConnectors() {
                     preserveStockShellPrecision: exactShell,
                     // Each Tool edge borders a retained two-sided player clip. Seal only this loop.
                     seals: sealIceFields && spoke.slot === 10 ? [{ vertices: iceFieldsSeal, lift: 0.06 }] : undefined,
+                    stockSeamFaces: restoreIceCollision && spoke.slot === 10 ? [iceFieldsSeal] : undefined,
                   },
                   spoke.openJunction
                     ? {
                         useRetainedGeometry: true,
                         retainStockPortals: retainPortals,
                         preserveStockShellPrecision: extractionWorld && exactShell,
+                        rearFloorRelief: clearRoomSill ? 0.025 : undefined,
+                        skyEdgeSplits: repairRoomGlass ? [[
+                          [785.95941162, -27.54296684, 27.79568291],
+                          [785.95971680, -23.59332848, 27.79568291],
+                          [785.96105957, -25.05231094, 27.79568291],
+                        ]] : undefined,
                         secondaryApron: secondary?.assembly.tunnelPoints.slice(-2).reverse(),
                         additionalAprons: wideApproach ? [{
                           points: wideApproach.assembly.tunnelPoints.slice(-2).reverse(),
@@ -579,7 +621,10 @@ async function reviewEntrances() {
           });
           const source = path.join(directory, 'data', destination, 'models', shape + '.jms');
           await fs.mkdir(path.dirname(source), { recursive: true });
-          await fs.writeFile(source, shapes.get(shape), { flag: 'wx' });
+          const jms = shapes.get(shape);
+          const input = gephyrophobiaPortals ? jms.replace(/^\+exactportal$/m, '+portal') : jms;
+          if (gephyrophobiaPortals) assert.notEqual(input, jms, 'Missing preserved native portal cut');
+          await fs.writeFile(source, input, { flag: 'wx' });
           const nativeErrors = await compileStructure(context, destination, shape, 'entrance_' + slot);
           const before = visibility(stock);
           const after = visibility(destination + '/' + shape + '.scenario_structure_bsp');

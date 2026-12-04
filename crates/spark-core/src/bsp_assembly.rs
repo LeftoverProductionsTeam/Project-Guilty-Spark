@@ -138,6 +138,9 @@ pub struct ReviewedEntranceApron {
 pub struct ReviewedEntranceRepair {
     #[serde(default)]
     pub seals: Vec<NativeSeal>,
+    /// Recover exact structural faces that disappeared at a two-sided stock edge.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stock_seam_faces: Vec<[V; 3]>,
     #[serde(default)]
     pub rear_floor_relief: f64,
     /// Fill a reviewed dip in the shared landing without moving stock terrain outside the mouth.
@@ -147,6 +150,9 @@ pub struct ReviewedEntranceRepair {
     pub vehicle_ramp: Option<ReviewedEntranceRamp>,
     #[serde(default)]
     pub weld_edges: Vec<[V; 2]>,
+    /// Split a reviewed sky seam at an existing stock vertex.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sky_edge_splits: Vec<[V; 3]>,
     /// Cut the already positioned, retained donor instead of reimporting its original source.
     #[serde(default, skip_serializing_if = "is_false")]
     pub use_retained_geometry: bool,
@@ -2961,11 +2967,13 @@ fn generate_preserved_connector_for_slots(
         base_vehicles.iter().filter(|row| row.tag.is_some()).map(|row| row.position.map(f64::from)));
     for (&open, repair) in open_entrances.iter().zip(repairs) {
         if !(0. ..=0.05).contains(&repair.rear_floor_relief) || !(0. ..=0.3).contains(&repair.level_floor_fill)
-            || repair.weld_edges.len() > 8 {
+            || repair.weld_edges.len() > 8 || repair.sky_edge_splits.len() > 8
+            || repair.stock_seam_faces.len() > 8 {
             return invalid("Entrance repair exceeds the reviewed floor relief, fill or weld budget");
         }
-        if !open && (!repair.seals.is_empty() || repair.rear_floor_relief != 0. || repair.level_floor_fill != 0.
-            || repair.vehicle_ramp.is_some() || !repair.weld_edges.is_empty()) {
+        if !open && (!repair.seals.is_empty() || !repair.stock_seam_faces.is_empty() || repair.rear_floor_relief != 0. || repair.level_floor_fill != 0.
+            || repair.vehicle_ramp.is_some() || !repair.weld_edges.is_empty()
+            || !repair.sky_edge_splits.is_empty()) {
             return invalid("A reviewed entrance repair requires a rebuilt entrance");
         }
         if repair.vehicle_ramp.is_some() && (repair.rear_floor_relief != 0. || repair.level_floor_fill != 0.) {
@@ -3508,8 +3516,20 @@ fn condition_stock_portal(points: Vec<V>) -> Result<Vec<V>> {
         let delta = sub(point, add(a, mul(edge, t)));
         dot(delta, delta).sqrt()
     };
+    let validate_outline = |outline: &[V]| {
+        let triangles = crate::bsp_visibility::exact_outline_triangles(outline)?;
+        for [a, b, c] in triangles {
+            let [a, b, c] = [outline[a], outline[b], outline[c]].map(native_export_point);
+            let [ab, ac, bc] = [sub(b, a), sub(c, a), sub(c, b)];
+            let area = cross(ab, ac);
+            if dot(area, area) < dot(ab, ab).max(dot(ac, ac)).max(dot(bc, bc)) * 0.001_f64.powi(2) {
+                return invalid("The stock portal has a triangle below native structure precision");
+            }
+        }
+        Ok(())
+    };
     let mut outline = points.clone();
-    while let Err(error) = crate::bsp_visibility::exact_outline_triangles(&outline) {
+    while let Err(error) = validate_outline(&outline) {
         let n = outline.len();
         if n <= 3 { return Err(error); }
         let candidate = (0..n).map(|i| (i,
@@ -3722,7 +3742,11 @@ fn rebuild_entrance_source(
     for &[from, to] in &cut.repair.weld_edges {
         seam_sections::weld_reviewed_collision_edge(&mut collision, &materials, &mut slots, from, to, &stock_points)?;
     }
-    if cut.repair.seals.iter().flat_map(NativeSeal::vertices).any(|point| {
+    for &edge in &cut.repair.sky_edge_splits {
+        seam_sections::split_reviewed_sky_edge(&mut collision, &materials, &mut slots, edge, &stock_points)?;
+    }
+    if cut.repair.seals.iter().flat_map(NativeSeal::vertices)
+        .chain(cut.repair.stock_seam_faces.iter().flatten()).any(|point| {
         let relative = sub(*point, center);
         dot(relative, forward).abs() <= run + 1.
             && dot(relative, side).abs() <= dot(side, side) + 1.
@@ -3730,7 +3754,8 @@ fn rebuild_entrance_source(
     }) {
         return invalid("A compiler seam closure is too close to the new doorway. Review the source floor and shell instead.");
     }
-    seam_sections::append_native_seals_for_source(&cut.repair.seals, cut.source, &mut collision, &mut materials, &mut slots)
+    seam_sections::restore_stock_entrance_faces(&cut, base, &shell, &faces, &mut collision, &mut materials, &mut slots)?;
+    seam_sections::append_native_seals_for_source(&cut.repair.seals, cut.source, None, &mut collision, &mut materials, &mut slots)
         .map_err(|error| SparkError::Invalid(format!("{} entrance: {error}", if cut.source == 0 { "Parent" } else { "Donor" })))?;
     let mut planes = enclosed_passage_planes(&brush_path, width, height)?;
     for (cap, path, _) in &mouths {
@@ -6887,6 +6912,37 @@ mod tests {
         verify_intact_switch_spacing(&[independent], &retained, &fields).unwrap();
         let clear = partition_switch(1, 7, [4., 4., 0.], [DIAG, -DIAG, 0.], 2., 1.6);
         verify_intact_switch_spacing(&[clear], &retained, &fields).unwrap();
+    }
+
+    #[test]
+    fn reviewed_sky_seam_preserves_stock_vertices_and_glass_render() {
+        let a = [0.0, 0.0, 0.0];
+        let b = [0.0, 4.0, 0.0];
+        let middle = [0.002, 2.0, 0.0];
+        let points = [a, b, middle, [-1.0, 2.0, 0.1], [1.0, 1.0, -0.1], [1.0, 3.0, -0.1]];
+        let mut mesh = MeshData {
+            positions: points.into_iter().flatten().map(|x| x as f32).collect(),
+            normals: vec![0.0; points.len() * 3],
+            uvs: vec![0.0; points.len() * 2],
+            indices: vec![0, 3, 1, 0, 1, 2, 0, 2, 4, 2, 1, 5, 0, 1, 2],
+            ..Default::default()
+        };
+        let materials = [
+            AssemblyMaterial { name: "+sky".into(), ..material() },
+            AssemblyMaterial { collision_only: true, flags: 1, ..material() },
+            AssemblyMaterial { collision_only: true, ..material() },
+            material(),
+        ];
+        let mut slots = vec![0, 1, 2, 2, 3];
+        let original_indices = mesh.indices.clone();
+        assert!(seam_sections::split_reviewed_sky_edge(
+            &mut mesh, &materials, &mut slots, [a, b, middle], &points[..2],
+        ).is_err());
+        assert_eq!(mesh.indices, original_indices);
+        seam_sections::split_reviewed_sky_edge(&mut mesh, &materials, &mut slots, [a, b, middle], &points).unwrap();
+        assert_eq!(slots, [2, 2, 3, 0, 0]);
+        assert_eq!(&mesh.indices[6..9], &[0, 1, 2]);
+        assert_eq!(&mesh.positions[..points.len() * 3], &points.into_iter().flatten().map(|x| x as f32).collect::<Vec<_>>());
     }
 
     #[test]

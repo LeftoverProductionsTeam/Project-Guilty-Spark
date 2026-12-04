@@ -1,6 +1,76 @@
 //! Optional edge-selected seam sections, all rebuilt by the existing native CSG pipeline.
 use super::*;
 
+/// Reconstruct a stock sky boundary around a thin two-sided collision
+/// fragment that Tool drops. Keep the three original outline vertices and
+/// leave the separate render faces and UVs untouched.
+pub(super) fn split_reviewed_sky_edge(
+    mesh: &mut MeshData, materials: &[AssemblyMaterial], slots: &mut Vec<usize>,
+    [a, b, middle]: [V; 3], stock_points: &[V],
+) -> Result<()> {
+    let fail = || SparkError::Invalid("Reviewed sky edge must match one stock seam beside a thin two-sided collision triangle".into());
+    let native = |point: V| point.map(|axis| f64::from(axis as f32));
+    let [a, b, middle] = [native(a), native(b), native(middle)];
+    let edge = sub(b, a);
+    let length_squared = dot(edge, edge);
+    let fraction = dot(sub(middle, a), edge) / length_squared;
+    let residual = sub(middle, add(a, mul(edge, fraction)));
+    if [a, b, middle].iter().flatten().any(|v| !v.is_finite())
+        || !(0.05..=0.95).contains(&fraction) || dot(residual, residual) > 0.004_f64.powi(2)
+        || [a, b, middle].iter().any(|&p| !stock_points.iter().any(|&stock| native(stock) == p))
+    {
+        return Err(fail());
+    }
+    let edge_matches = |from, to, u, v| [from, to] == [u, v] || [from, to] == [v, u];
+    let mut sky = None;
+    let mut shard = None;
+    let mut structural = [0; 2];
+    for (face, (ids, &slot)) in mesh.indices.chunks_exact(3).zip(slots.iter()).enumerate() {
+        let points = [ids[0], ids[1], ids[2]].map(|id| vertex(mesh, id));
+        let material = &materials[slot];
+        if material.name == "+sky" {
+            for i in 0..3 {
+                let [u, v, opposite] = [points[i], points[(i + 1) % 3], points[(i + 2) % 3]];
+                if edge_matches(a, b, u, v) && sky.replace((face, slot, [u, v, opposite])).is_some() {
+                    return Err(fail());
+                }
+            }
+        } else if material.collision_only && material.flags & 1 != 0 {
+            if [a, b, middle].iter().all(|p| points.contains(p)) && shard.replace(face).is_some() {
+                return Err(fail());
+            }
+        } else if material.collision_only {
+            for (i, [u, v]) in [[a, middle], [middle, b]].into_iter().enumerate() {
+                if (0..3).any(|k| edge_matches(u, v, points[k], points[(k + 1) % 3])) {
+                    structural[i] += 1;
+                }
+            }
+        }
+    }
+    let (Some((sky, slot, [u, v, opposite])), Some(shard)) = (sky, shard) else { return Err(fail()); };
+    if structural != [1, 1] {
+        return Err(fail());
+    }
+    let faces = [[u, middle, opposite], [middle, v, opposite]];
+    let prior = normal(u, v, opposite);
+    let normals = faces.map(|[a, b, c]| normal(a, b, c));
+    if normals.iter().any(|&n| dot(prior, n) < 0.999) {
+        return Err(fail());
+    }
+    discard_export_faces(mesh, slots, &BTreeSet::from([sky, shard]));
+    for (points, surface_normal) in faces.into_iter().zip(normals) {
+        let first = (mesh.positions.len() / 3) as u32;
+        for point in points {
+            mesh.positions.extend(point.map(|x| x as f32));
+            mesh.normals.extend(surface_normal.map(|x| x as f32));
+            mesh.uvs.extend([0., 0.]);
+        }
+        mesh.indices.extend([first, first + 1, first + 2]);
+        slots.push(slot);
+    }
+    Ok(())
+}
+
 /// Collapse exactly one reviewed, short collision edge. Render and material
 /// charts are separate and are emitted from the original lining mesh.
 pub(super) fn weld_reviewed_collision_edge(
@@ -69,18 +139,48 @@ pub(super) fn weld_reviewed_collision_edge(
 
 /// Fill reviewed Tool openings with Halo's native seam-sealer material.
 /// Use the mesh's own edge positions and preserve the two-sided donor faces.
+pub(super) fn restore_stock_entrance_faces(
+    cut: &EntranceCut<'_>, base: &MapInspection, shell: &MeshData, native_faces: &[CollisionFace],
+    mesh: &mut MeshData, materials: &mut Vec<AssemblyMaterial>, slots: &mut Vec<usize>,
+) -> Result<()> {
+    let part = &shell.parts[cut.slot];
+    for &boundary in &cut.repair.stock_seam_faces {
+        let missing = || SparkError::Invalid("Reviewed stock seam must match one original structural face and material".into());
+        let near = |a, b| {
+            let offset = sub(a, b);
+            dot(offset, offset) <= 0.00085_f64.powi(2)
+        };
+        let mut found = None;
+        for (offset, ids) in shell.indices[part.index_start..part.index_start + part.index_count].chunks_exact(3).enumerate() {
+            let face = &native_faces[part.index_start / 3 + offset];
+            if face.flags & 1 != 0 { continue; }
+            let points = [ids[0], ids[1], ids[2]].map(|id| add(vertex(shell, id), cut.translation));
+            if !boundary.iter().all(|&p| points.iter().any(|&q| near(p, q))) { continue; }
+            let shader = face.shader.and_then(|id| base.tags.iter().find(|tag| tag.id == id)).ok_or_else(missing)?;
+            let material = materials.iter().position(|m| m.collision_only && m.source == cut.source
+                && m.flags == face.flags && m.shader_path.as_ref() == Some(&shader.path)
+                && m.shader_class.as_ref() == Some(&shader.class)).ok_or_else(missing)?;
+            if found.replace((material, points)).is_some() { return Err(missing()); }
+        }
+        let (material, points) = found.ok_or_else(missing)?;
+        append_native_seals_for_source(&[NativeSeal::Flat(points.to_vec())], cut.source, Some(material), mesh, materials, slots)?;
+    }
+    Ok(())
+}
+
 pub(super) fn append_native_seals(
     seals: &[NativeSeal],
     mesh: &mut MeshData,
     materials: &mut Vec<AssemblyMaterial>,
     slots: &mut Vec<usize>,
 ) -> Result<()> {
-    append_native_seals_for_source(seals, 1, mesh, materials, slots)
+    append_native_seals_for_source(seals, 1, None, mesh, materials, slots)
 }
 
 pub(super) fn append_native_seals_for_source(
     seals: &[NativeSeal],
     source: usize,
+    stock_material: Option<usize>,
     mesh: &mut MeshData,
     materials: &mut Vec<AssemblyMaterial>,
     slots: &mut Vec<usize>,
@@ -95,14 +195,17 @@ pub(super) fn append_native_seals_for_source(
     if seals.is_empty() {
         return Ok(());
     }
-    let slot = materials.len();
-    materials.push(AssemblyMaterial {
-        name: "+seamsealer".into(),
-        source: 0,
-        shader_path: None,
-        shader_class: None,
-        flags: 0,
-        collision_only: true,
+    let slot = stock_material.unwrap_or_else(|| {
+        let slot = materials.len();
+        materials.push(AssemblyMaterial {
+            name: "+seamsealer".into(),
+            source: 0,
+            shader_path: None,
+            shader_class: None,
+            flags: 0,
+            collision_only: true,
+        });
+        slot
     });
     let close = |a: V, b: V| {
         let delta = sub(a, b);
@@ -123,8 +226,8 @@ pub(super) fn append_native_seals_for_source(
             }
             let mut structural = None;
             let mut two_sided = 0;
-            for (triangle, &material) in mesh.indices.chunks_exact(3).zip(slots.iter()) {
-                let material = &materials[material];
+            for (triangle, &material_slot) in mesh.indices.chunks_exact(3).zip(slots.iter()) {
+                let material = &materials[material_slot];
                 let points: [V; 3] = std::array::from_fn(|n| {
                     let start = triangle[n] as usize * 3;
                     std::array::from_fn(|i| f64::from(mesh.positions[start + i]))
@@ -139,6 +242,7 @@ pub(super) fn append_native_seals_for_source(
                             two_sided += 1;
                         }
                     } else {
+                        if stock_material.is_some_and(|slot| slot != material_slot) { return Err(missing()); }
                         let edge = if same { [a, b] } else { [b, a] };
                         if structural.replace((edge, same)).is_some() {
                             return Err(missing());
