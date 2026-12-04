@@ -377,6 +377,11 @@ fn main() -> Result<()> {
         println!("{}", serde_json::json!({"cacheSha256": compiled.sha256,"bindings": bindings}));
         return Ok(());
     }
+    if a.len() == 3 && a[1] == "--review-native-switch-floors" {
+        let report = bsp_assembly::review_compiled_switch_floors(Path::new(&a[2]))?;
+        println!("{}", serde_json::to_string(&report)?);
+        return Ok(());
+    }
     if a.len() == 3 && a[1] == "--read-native-transitions" {
         let file = Path::new(&a[2]);
         let map = maps::inspect_map(file, None)?;

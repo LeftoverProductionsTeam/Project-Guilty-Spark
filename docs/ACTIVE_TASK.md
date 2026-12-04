@@ -4,7 +4,7 @@ Task: Finish physical connections in the existing 19-map MegaWorld Extraction.
 Status: implementation incomplete
 Starting revision: 5355578e, canonical master.
 Latest verified revision: Spark 2c1d9de3 / f5715d42.
-Next action: Private dbb5930c / 13fd2d33 combines the resident Sidewinder deck and pickup holds. All 19 pools resolve through 13 bidirectional native connections. The landing survey found six directions with edge support or floor-rise issues. Move only supported switches, then verify traversal. Keep Latest gated.
+Next action: Private cc0ca28d / 0e1f9537 fixes five landing switches. Native floors pass 25 of 26 and controlled walks cross both Timberland–Infinity and Chiron–Death Island mouths both ways. Ice Fields return still needs a local connector profile. The attempted rebuilt corridor hits retained Carousel. Warthog traversal and Latest remain gated.
 Prior sharing: 201e400a and 86334f07 passed two-library package/import/Forerunner launch on Windows and copied Chupathingy link validation. Two-player join and remote publishing remain open.
 Prior Gauntlet: Relay Foundry is a regression map. Forerunner reported both LAN players crossed the unchanged 7bd16e1c door on Win64 1a20f20d. Spark independently found zero encounters, zero vehicles and only door logic in both retained builds.
 Prior Adaptive Export: Demo b38f3550 → CE609 9bc106b0 played with original banks. Retail PC, Xbox and CE-to-MCC fidelity remain open.

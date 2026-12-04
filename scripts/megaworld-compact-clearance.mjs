@@ -26,6 +26,9 @@ const recipes = {
   '--extraction-connected': { parentSha256: '8403b6bbb91d4f1bc5d57304153ad07246c609021fc79f442304cfd64786b3a9',
     modeSha256: 'ba1bdf493971c4b7769c6796f8d368b0c31de366dddcad9b402060e9f46ade3e',
     fileName: 'megaworld_19_extraction_connected.map', passengerHold: true },
+  '--extraction-landings': { parentSha256: 'dbb5930c51f3cefba54cc7435e1bef143ada917d41b5f46ea7694d2db28dbc17',
+    modeSha256: '13fd2d334ec0026ce5f7a638f39e65f8ad3be8106f94c41a432886b8ed7b771d',
+    fileName: 'megaworld_19_extraction_landings.map' },
   '--patrol-passenger-hold': { parentSha256: 'da29fc89a9926bcf1fa9fbbc7ecea3ba4fc2bf0ec463a07c66151348d96f5a4c',
     modeSha256: 'c69e452aff9f8588b4a164696efdb7c899f51eac04478bdc4ba830c9b3df00b7',
     fileName: 'megaworld_19_patrol_passenger_hold.map', passengerHold: true },
@@ -90,6 +93,23 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
     for (const {offset} of holds) { allowed.add(offset); allowed.add(offset + 1); }
     repairs = {passengerHold: holds};
     if (option === '--extraction-connected') repairs.physicalRoutes = connectedNativeSlots(repaired, mode.extractionPools);
+  } else if (option === '--extraction-landings') {
+    const landings = JSON.parse(await fs.readFile(new URL('../docs/fixtures/megaworld-extraction-switch-landings.json', import.meta.url)));
+    const rows = compiledScenario(repaired)(0x360, 96);
+    for (const {name, corner, width} of landings) {
+      const matching = rows.filter(row => row.toString('ascii', 4, 36).split('\0', 1)[0] === name);
+      assert.equal(matching.length, 1, name);
+      const [volume] = matching;
+      assert.equal(volume.readUInt16LE(0), 1, name);
+      assert.ok(Number.isFinite(width) && width >= 1.4 - 0.001 && width <= volume.readFloatLE(88), name);
+      assert.equal(corner.length, 2, name);
+      assert.ok(corner.every((value, axis) => Math.abs(value - volume.readFloatLE(72 + axis * 4)) <= 0.9), name);
+      for (const [offset, value] of [[72,corner[0]],[76,corner[1]],[88,width]]) {
+        volume.writeFloatLE(value, offset);
+        for (let byte = 0; byte < 4; byte++) allowed.add(volume.byteOffset - repaired.byteOffset + offset + byte);
+      }
+    }
+    repairs = {landings, physicalRoutes: connectedNativeSlots(repaired, mode.extractionPools)};
   } else if (option === '--sidewinder-beacons') {
     assert.equal(mode.extractionPools.length, 19);
     const beacons = [

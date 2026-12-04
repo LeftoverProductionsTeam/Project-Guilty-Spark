@@ -6252,6 +6252,33 @@ pub fn verify_compiled_walkthrough(path: &Path, route: &BspAssembly) -> Result<C
         player_traversal_verified: false })
 }
 
+/// Inspect same-coordinate landings across the retained native BSP slots.
+pub fn review_compiled_switch_floors(path: &Path) -> Result<serde_json::Value> {
+    let map = maps::inspect_map(path, path.parent())?;
+    let native = maps::scenario_bsp_transitions(path, &map)?;
+    let (collision, _) = maps::collision_source(path, &map)?;
+    let checkers = (0..native.bsp_count)
+        .map(|slot| crate::bsp_clearance::RouteChecker::for_part(&collision, slot))
+        .collect::<Result<Vec<_>>>()?;
+    let mut landings = Vec::new();
+    for transition in native.transitions {
+        if transition.arrival_marker.is_some() {
+            continue;
+        }
+        let name = &transition.trigger_name;
+        let result = transition.geometry.as_ref()
+            .ok_or_else(|| SparkError::Invalid(format!("Switch {name} has no valid geometry")))
+            .and_then(|shape| crate::bsp_clearance::review_native_switch_floor(
+                name, shape, &checkers[transition.source_bsp], &checkers[transition.destination_bsp],
+            ));
+        landings.push(match result {
+            Ok(sample) => serde_json::json!(sample),
+            Err(error) => serde_json::json!({"switch": name, "issue": error.to_string()}),
+        });
+    }
+    Ok(serde_json::json!({"cacheSha256": map.sha256, "landings": landings}))
+}
+
 pub const MAX_COMPILED_CONNECTIONS: usize = 64;
 
 /// Recheck earlier connections after extending a world. Routes must use the
