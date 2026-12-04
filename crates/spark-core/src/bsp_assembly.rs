@@ -180,6 +180,9 @@ pub struct ReviewedEntranceRepair {
     /// Keep visibility cuts at native environment boundaries only.
     #[serde(default, skip_serializing_if = "is_false")]
     pub keep_environment_portals: bool,
+    /// Emit bounded overlapping source cuts for specific stock portal fragments.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pad_stock_portals: Vec<usize>,
     /// Avoid a whole-shell tolerance pass when original visibility cuts are being replayed.
     #[serde(default, skip_serializing_if = "is_false")]
     pub preserve_stock_shell_precision: bool,
@@ -2986,7 +2989,7 @@ fn generate_preserved_connector_for_slots(
             || repair.weld_edges.len() > 8 || repair.sky_edge_splits.len() > 8
             || repair.stock_seam_faces.len() > 8 || repair.reclip_stock_portals.iter().map(Vec::len).sum::<usize>() > 16
             || !(0. ..=0.16).contains(&repair.mouth_side_allowance)
-            || repair.merge_stock_portals.len() > 16
+            || repair.merge_stock_portals.len() > 16 || repair.pad_stock_portals.len() > 16
             || !(-0.05..=0.05).contains(&repair.reclip_plane_offset)
             || repair.reclip_plane_offset != 0. && repair.reclip_stock_portals.is_empty() {
             return invalid("Entrance repair exceeds the reviewed floor relief, fill or weld budget");
@@ -2994,7 +2997,8 @@ fn generate_preserved_connector_for_slots(
         if !open && (!repair.seals.is_empty() || !repair.stock_seam_faces.is_empty() || repair.rear_floor_relief != 0. || repair.level_floor_fill != 0.
             || repair.vehicle_ramp.is_some() || !repair.weld_edges.is_empty()
             || !repair.sky_edge_splits.is_empty() || repair.mouth_side_allowance != 0.
-            || !repair.reclip_stock_portals.is_empty() || !repair.merge_stock_portals.is_empty() || repair.keep_environment_portals) {
+            || !repair.reclip_stock_portals.is_empty() || !repair.merge_stock_portals.is_empty() || repair.keep_environment_portals
+            || !repair.pad_stock_portals.is_empty()) {
             return invalid("A reviewed entrance repair requires a rebuilt entrance");
         }
         if repair.vehicle_ramp.is_some() && (repair.rear_floor_relief != 0. || repair.level_floor_fill != 0.) {
@@ -3862,7 +3866,8 @@ fn rebuild_entrance_source(
         ramp_clearance.push(repaired.verify_wide_passage(&review, &route, "Vehicle ramp")?);
     }
     let mut reclipped = Vec::new();
-    if !cut.repair.retain_stock_portals && (!cut.repair.reclip_stock_portals.is_empty() || !cut.repair.merge_stock_portals.is_empty() || cut.repair.keep_environment_portals) {
+    if !cut.repair.retain_stock_portals && (!cut.repair.reclip_stock_portals.is_empty() || !cut.repair.merge_stock_portals.is_empty() || cut.repair.keep_environment_portals
+        || !cut.repair.pad_stock_portals.is_empty()) {
         return invalid("Reclipping a portal requires retaining that BSP’s stock partitions");
     }
     let exact_portals = if cut.repair.retain_stock_portals {
@@ -3903,6 +3908,12 @@ fn rebuild_entrance_source(
                     return invalid("Review each existing stock portal at most once");
                 }
             }
+        }
+        for &ordinal in &cut.repair.pad_stock_portals {
+            if !selected.insert(ordinal) { return invalid("Review each existing stock portal at most once"); }
+            let section = crate::bsp_visibility::padded_stock_portal(&outline(ordinal)?, 0.012)
+                .map_err(|error| SparkError::Invalid(format!("Pad stock portal {ordinal} in BSP {index}: {error}")))?;
+            reclipped.push(section);
         }
         for group in &cut.repair.reclip_stock_portals {
             let Some((&first, remainder)) = group.split_first() else { return invalid("Choose an existing stock portal"); };

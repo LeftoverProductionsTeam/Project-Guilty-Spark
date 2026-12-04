@@ -50,6 +50,10 @@ const mergeStockPortals = options[0] === '--merge-matching-portals';
 if (mergeStockPortals) options.shift();
 const keepEnvironmentPortals = options[0] === '--keep-environment-portals';
 if (keepEnvironmentPortals) options.shift();
+const padStockPortals = options[0] === '--pad-stock-portals';
+if (padStockPortals) options.shift();
+if (padStockPortals && !(extractionWorld && localFrame && retainPortals && !mergeStockPortals))
+  throw Error('Pad the original cuts in the reviewed Extraction local frame');
 if (keepEnvironmentPortals && !mergeStockPortals) throw Error('Use the reviewed stock environment merge');
 if (offsetRoomPortal && !reclipRoomPortal) throw Error('Offset requires the reviewed Carousel portal pair');
 const reclipGephPortals = options[0] === '--reclip-gephyrophobia';
@@ -94,7 +98,7 @@ if ([...slots].some((slot) => !(nativeReview && !extractionWorld ? [2, 8] : [2, 
       ? 'Choose a slot with a rebuilt ground entrance'
       : 'Select existing Carousel connector slots 2, 8 or 10',
   );
-if (mergeStockPortals && (slots.has(10) && !weldIceMouth || combine && !repairRoomGlass))
+if ((mergeStockPortals || padStockPortals) && (slots.has(10) && !weldIceMouth || combine && !repairRoomGlass))
   throw Error('Use the reviewed Ice Fields weld or Carousel glass repair with matching-portal merges');
 const world = path.join(privateDir, extractionWorld ? 'megaworld_19_extraction_skyline.map' : 'megaworld_19_boarding_skyline.map');
 const read = async (file) => JSON.parse(await fs.readFile(file, 'utf8'));
@@ -115,6 +119,7 @@ const prefixFor = (slot) => {
   const prefix = combine
     ? path.join(privateDir, junctionName + ' paired-room ')
     : spokePrefix(slot);
+  if (padStockPortals) return prefix + (combine ? 'padded-source-portals ' : 'parallel-offset-portals ');
   if (mergeStockPortals) return prefix + (keepEnvironmentPortals ? 'environment-portals ' : 'merged-matching-portals ');
   if (reclipGephPortals && slot === 8 && !combine) return prefix + 'reclipped-portals ';
   if (retainMouths) return prefix + 'retained-mouths ';
@@ -463,6 +468,7 @@ async function authorConnectors() {
                     preserveStockShellPrecision: exactShell,
                     // Each Tool edge borders a retained two-sided player clip. Seal only this loop.
                     seals: sealIceFields && spoke.slot === 10 ? [{ vertices: iceFieldsSeal, lift: 0.06 }] : undefined,
+                    padStockPortals: padStockPortals ? (spoke.slot === 8 ? [7,18,19,20,27,28,30,47,49] : spoke.slot === 10 ? [13] : undefined) : undefined,
                     keepEnvironmentPortals: keepEnvironmentPortals || undefined,
                     mergeStockPortals: mergeStockPortals && !keepEnvironmentPortals ? (spoke.slot === 8 ? [7,18,19,20,27,28,30,47,49]
                       : spoke.slot === 10 ? [13] : undefined) : undefined,
@@ -481,6 +487,7 @@ async function authorConnectors() {
                         retainStockPortals: retainPortals,
                         preserveStockShellPrecision: extractionWorld && exactShell,
                         rearFloorRelief: clearRoomSill ? 0.025 : undefined,
+                        padStockPortals: padStockPortals ? [0,9,15,37] : undefined,
                         keepEnvironmentPortals: keepEnvironmentPortals || undefined,
                         mergeStockPortals: mergeStockPortals && !keepEnvironmentPortals ? [0,9,15,37] : undefined,
                         reclipStockPortals: reclipRoomPortal ? [[0,37]] : undefined,
@@ -529,7 +536,7 @@ async function authorConnectors() {
           } catch (error) {
             const message = error.stderr?.trim().slice(0, 700) || error.message;
             console.log(JSON.stringify({ slot: spoke.slot, trial: i, error: message }));
-            if (message.includes('Stock portal ') || message.includes('Stock visibility boundaries')) break;
+            if (message.includes('Stock portal ') || message.includes('Stock visibility boundaries') || message.includes('Pad stock portal ')) break;
           }
         }
       }

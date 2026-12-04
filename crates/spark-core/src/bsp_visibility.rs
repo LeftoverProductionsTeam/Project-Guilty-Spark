@@ -268,6 +268,44 @@ pub(crate) fn exact_outline_triangles(points: &[Point]) -> Result<Vec<[usize; 3]
     ))
 }
 
+/// Turn one recovered portal fragment into a regular Tool cut, with a bounded
+/// overlap into its surrounding solid. The plane and all stock faces stay fixed.
+pub(crate) fn padded_stock_portal(ring: &[Point], padding: f64) -> Result<SourcePortal> {
+    if !(0.001..=0.05).contains(&padding) {
+        return invalid("Native portal overlap needs a finite, bounded outline");
+    }
+    let triangles = exact_outline_triangles(ring)?;
+    let [a, b, c] = triangles[0];
+    let sub = |a: Point, b: Point| std::array::from_fn(|axis| a[axis] - b[axis]);
+    let dot = |a: Point, b: Point| a.iter().zip(b).map(|(a, b)| a * b).sum::<f64>();
+    let unit = |p: Point| p.map(|v| v / dot(p, p).sqrt());
+    let cross = |a: Point, b: Point| [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ];
+    let plane = unit(cross(sub(ring[b], ring[a]), sub(ring[c], ring[a])));
+    let edge_normals = ring.iter().zip(ring.iter().cycle().skip(1))
+        .map(|(&a, &b)| cross(unit(sub(b, a)), plane)).collect::<Vec<_>>();
+    let mut points = Vec::with_capacity(ring.len());
+    for (i, &point) in ring.iter().enumerate() {
+        let previous = edge_normals[(i + ring.len() - 1) % ring.len()];
+        let next = edge_normals[i];
+        // Intersect the two shifted edge lines in the original portal plane.
+        let distance = 1. + dot(previous, next);
+        if distance <= 1e-8 {
+            return invalid("The stock portal has a collapsed corner");
+        }
+        let offset = std::array::from_fn(|axis| padding * (previous[axis] + next[axis]) / distance);
+        if dot(offset, offset) > 0.25 * 0.25 {
+            return invalid("The stock portal needs a more precise cut to avoid crossing its neighbors");
+        }
+        points.push(std::array::from_fn(|axis| point[axis] + offset[axis]));
+    }
+    let triangles = exact_outline_triangles(&points)?;
+    Ok(SourcePortal { points, triangles })
+}
+
 /// A portal follows the actual closed air volume, not a rectangle guessed from
 /// world bounds. Parallel road/ridge spaces can overlap and need one full cut.
 #[derive(Debug)]
@@ -389,6 +427,16 @@ fn portal_section_on_plane(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn portal_padding_moves_each_edge_without_stretching_a_long_cut() {
+        let outline = [[3., 0., 0.], [3., 200., 0.], [3., 200., 0.5], [3., 0., 0.5]];
+        let portal = super::padded_stock_portal(&outline, 0.012).unwrap();
+        let expected = [[3., -0.012, -0.012], [3., 200.012, -0.012], [3., 200.012, 0.512], [3., -0.012, 0.512]];
+        for (actual, expected) in portal.points.iter().zip(expected) {
+            assert!(actual.iter().zip(expected).all(|(a, b)| (a - b).abs() < 1e-9));
+        }
+    }
+
     #[test]
     fn native_portal_fan_keeps_trapezoidal_edges_and_rejects_twists() {
         let gate = [[4.,0.,0.], [4.,0.2,1.], [4.,1.1,1.], [4.,1.3,0.]];
