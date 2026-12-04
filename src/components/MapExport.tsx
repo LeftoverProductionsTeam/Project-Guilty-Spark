@@ -3,7 +3,7 @@ import {call,native} from '../api';
 import type {RuntimeId} from '../types';
 import {runtimeNames} from '../runtimeWorkbench';
 import {Notice} from './ui';
-interface Exported {output:string;sha256:string;bytes:number;cacheVersion:number;runtimeId:RuntimeId;reused:boolean;credits?:string;modeMetadata?:string;gameplayMode?:string}
+interface Exported {output:string;sha256:string;bytes:number;cacheVersion:number;runtimeId:RuntimeId;reused:boolean;credits?:string;modeMetadata?:string;gameplayMode?:string;shareZip?:string}
 interface Options {cacheVersion:number;runtimes:RuntimeId[]}
 /** Explicit export uses the configured folder. It never installs or converts. */
 export default function MapExport({projectId,buildId,runtimeId='mccSteam',onSave,onReview}:{projectId:string;buildId:string;runtimeId?:RuntimeId;onSave?:()=>Promise<void>;onReview?:()=>void}){
@@ -23,18 +23,18 @@ export default function MapExport({projectId,buildId,runtimeId='mccSteam',onSave
     }).catch(reason=>{if(active){setOptions(null);setRuntime(null);setOptionsError(String(reason));}});
     return()=>{active=false;};
   },[open,projectId,buildId,runtimeId]);
-  async function exportMap(){
+  async function exportMap(share=false){
     if(!runtime||!options?.runtimes.includes(runtime)||busy)return;
     const current=generation.current;setBusy(true);setError('');setResult(null);
-    try{await onSave?.();if(current!==generation.current)return;const value=await call<Exported>('storage_export_map',{projectId,buildId,runtimeId:runtime});if(current===generation.current)setResult(value);}
+    try{await onSave?.();if(current!==generation.current)return;const value=await call<Exported>('storage_export_map',{projectId,buildId,runtimeId:runtime,...(share?{share:true}:{})});if(current===generation.current)setResult(value);}
     catch(reason){if(current===generation.current)setError(String(reason));}
     finally{if(current===generation.current)setBusy(false);}
   }
-  return <details className="map-export" onToggle={event=>setOpen(event.currentTarget.open)}><summary>Export map…</summary>
+  return <details className="map-export" onToggle={event=>setOpen(event.currentTarget.open)}><summary>Export map or share…</summary>
     <div className="button-row"><select aria-label="Map export runtime" disabled={busy||!runtime} value={runtime??''} onChange={e=>{setRuntime(e.target.value as RuntimeId);setResult(null);setError('');}}>
       {!runtime&&<option value="">{!native?'Desktop export only':options||optionsError?'No export destination':'Checking map format…'}</option>}
       {options?.runtimes.map(id=><option key={id} value={id}>{runtimeNames[id]}</option>)}
-    </select><button disabled={!native||busy||!runtime} onClick={()=>void exportMap()}>{busy?'Verifying export…':'Export to mods folder'}</button></div>
+    </select><button disabled={!native||busy||!runtime} onClick={()=>void exportMap()}>{busy?'Verifying export…':'Export to mods folder'}</button><button disabled={!native||busy||!runtime} onClick={()=>void exportMap(true)}>Create mod ZIP</button></div>
     {options&&(options.runtimes.length
       ?<small>Native cache {options.cacheVersion} · destinations match the cache format. Check runtime features before play.</small>
       :<Notice tone="info">Native cache {options.cacheVersion} has no compatible mod-folder destination. Build a compatible conversion to export.</Notice>)}
@@ -42,7 +42,7 @@ export default function MapExport({projectId,buildId,runtimeId='mccSteam',onSave
     {onReview&&<button type="button" className="small-button" onClick={onReview}>Review conversion changes</button>}
     {optionsError&&<Notice tone="error">{optionsError}</Notice>}
     <small>Uses Settings → Storage. Keeps the native filename and original files. Credits travel with the export. Record creator and permission details in Preservation record before sharing.</small>
-    {result&&<div role="status"><small>{result.reused?'Existing identical export verified.':'Native map exported and hash-verified.'}</small><code>{result.output}</code>{result.modeMetadata && <><small>Game mode · {({zombieSurvival:'Zombie survival',extraction:'Extraction',firefight:'Firefight',campaign:'Campaign',multiplayer:'Multiplayer'} as Record<string,string>)[result.gameplayMode??'']??'Unclassified'}</small><code>{result.modeMetadata}</code></>}{result.credits && <><small>Map attribution and permissions</small><code>{result.credits}</code></>}</div>}
+    {result&&<div role="status">{result.shareZip&&<><small>Share this ZIP. Your friend can open it in Play → Shared map.</small><code>{result.shareZip}</code></>}<small>{result.reused?'Existing identical export verified.':'Native map exported and hash-verified.'}</small><code>{result.output}</code>{result.modeMetadata && <><small>Game mode · {({zombieSurvival:'Zombie survival',extraction:'Extraction',firefight:'Firefight',campaign:'Campaign',multiplayer:'Multiplayer'} as Record<string,string>)[result.gameplayMode??'']??'Unclassified'}</small><code>{result.modeMetadata}</code></>}{result.credits && <><small>Map attribution and permissions</small><code>{result.credits}</code></>}</div>}
     {error&&<Notice tone="error">{error}</Notice>}
   </details>;
 }

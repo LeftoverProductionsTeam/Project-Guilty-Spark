@@ -91,6 +91,8 @@ pub(super) struct CreditedMapExport {
     credits: PathBuf,
     mode_metadata: PathBuf,
     gameplay_mode: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    share_zip: Option<PathBuf>,
 }
 
 fn append_provenance(lines: &mut Vec<String>, provenance: &core::project::Provenance) {
@@ -172,7 +174,7 @@ pub(super) async fn storage_map_export_options(
 
 #[tauri::command]
 pub(super) async fn storage_export_map(
-    app: tauri::AppHandle, project_id: String, build_id: String, runtime_id: runtime::RuntimeId,
+    app: tauri::AppHandle, project_id: String, build_id: String, runtime_id: runtime::RuntimeId, share: Option<bool>,
 ) -> Reply<CreditedMapExport> {
     let key = export_runtime_key(runtime_id)?;
     tauri::async_runtime::spawn_blocking(move || {
@@ -243,7 +245,10 @@ pub(super) async fn storage_export_map(
         }).map_err(|reason| {
             format!("Map exported to {}. Mode metadata could not be saved: {reason}", result.output.display())
         })?;
-        Ok(CreditedMapExport { map: result, credits, mode_metadata, gameplay_mode })
+        let share_zip = if share.unwrap_or(false) {
+            Some(core::archive::write_share_zip(&store(&state)?, &result, &credits, &mode_metadata).map_err(error)?)
+        } else { None };
+        Ok(CreditedMapExport { map: result, credits, mode_metadata, gameplay_mode, share_zip })
     }).await.map_err(error)?
 }
 #[tauri::command]

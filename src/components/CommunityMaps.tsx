@@ -32,8 +32,7 @@ export default function CommunityMaps({onImport, onImportConvert, currentMapTitl
   const matching = useMemo(() => filterCommunityMapSources(query, audience), [query, audience]);
   const extensionAdvice = filename.trim() ? describeCommunityDownload(filename) : null;
   return <div className="analysis-page gs-map-discovery">
-    <PageTitle eyebrow="HALO MODDING ARCHIVES / CREATE • PRESERVE • SHARE"
-      title="Community maps"
+    <PageTitle title="Community maps"
       description="Find publisher archives by Halo edition, or browse a small featured selection."
       actions={<><button className="small-button" onClick={onLibrary}><FolderOpen size={16}/> Your map library</button>
         <button className="primary" onClick={onImportConvert} disabled={!native || busy}><ArrowDownToLine size={16}/>{busy?'Importing…':'Import & convert to MCC'}</button></>}/>

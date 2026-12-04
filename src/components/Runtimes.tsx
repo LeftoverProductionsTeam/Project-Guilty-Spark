@@ -99,7 +99,7 @@ export default function Runtimes({
   settings: Settings;
   onSettings: () => void;
   onSetupFlavor?: (flavor: OpenCeFlavor) => void;
-  onOpenWorkspace: (target: 'tags' | 'build' | 'quickforge' | 'creator' | 'assets') => void;
+  onOpenWorkspace: (target: 'tags' | 'build' | 'quickforge' | 'creator' | 'assets' | 'map-finder') => void;
   onCollaborate:()=>void;
   edit:(project:Project,description:string)=>void;
 }) {
@@ -132,7 +132,6 @@ export default function Runtimes({
   return (
     <div className="analysis-page online-page">
       <PageTitle
-        eyebrow="PLAY / HOST / CONNECT"
         title="Multiplayer Hub"
         description="Browse live games or choose a Halo runtime to host your own."
         actions={
@@ -174,7 +173,7 @@ export default function Runtimes({
       )}
       </div>
       {tab==='gameplay'&&<GameplayControls key={project?.id??'global'} project={project} edit={edit} onEditor={()=>onOpenWorkspace('quickforge')}/>}
-      {(tab==='servers'||tab==='choose')&&<PlayAndServers project={project} runtime={selected} onRuntime={setSelected} onSetup={()=>setTab('runtime')} onSettings={onSettings} onHost={()=>setTab('hosting')} onFriends={()=>setTab('friends')}/>}
+      {(tab==='servers'||tab==='choose')&&<PlayAndServers project={project} runtime={selected} onRuntime={setSelected} onSetup={()=>setTab('runtime')} onSettings={onSettings} onHost={()=>setTab('hosting')} onFriends={()=>setTab('friends')} onBrowseMaps={()=>onOpenWorkspace('map-finder')} onShare={()=>onOpenWorkspace('build')}/>}
       {tab==='collaborate'&&<section className="analysis-card online-collaborate" aria-label="Collaborate on source">
         <h2>SparkLink · create together</h2>
         <p>Share editable source, native tags and BSP brushes using a private LAN/VPN invitation. Each creator keeps a separate project copy, camera and recoverable edits.</p>

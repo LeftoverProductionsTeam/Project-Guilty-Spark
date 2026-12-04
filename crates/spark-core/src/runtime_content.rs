@@ -196,6 +196,8 @@ pub fn install_map_with_resources(
     let folder = match version {
         5 => "maps",
         609 => "maps_ce",
+        // Callers must independently admit an MCC-capable native runtime.
+        13 => "mcc_maps",
         _ => return invalid("This map requires an independent conversion, not a file relocation"),
     };
     let root = directory(shared_root)?;

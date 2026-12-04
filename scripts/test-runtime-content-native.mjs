@@ -13,12 +13,14 @@ import {beginQaStorage,assertQaOutputPath,waitForQaExit,stopQaProcess} from './n
 import {chooseTool,openStudioMenu,revealPagedControl} from '../tests/ui/helpers/navigation.ts';
 const [executable,output,runtimes]=process.argv.slice(2);
 const dedicatedLifecycleOnly=process.env.SPARK_QA_DEDICATED_EMPTY_STATE==='1';
+const sharedMapFixture=process.env.SPARK_QA_SHARED_MAP;
+const forerunnerRoot=process.env.SPARK_QA_SHARED_MAP_FORERUNNER;
 if(!executable||!output||!runtimes)throw Error('Choose the exact QA application, fresh output and owned Runtimes folder');
 const root=await assertQaOutputPath(path.resolve(output));
 const hash=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
 const report={schemaVersion:1,scope:'Actual desktop shared content; opt-in headless native engine startup is distinct from gameplay or joining',cases:[],errors:[],complete:false,gameplayAccepted:false,originalsUnchanged:false};
 const source=path.resolve(runtimes),shared=path.join(root,'shared-content');
-const originals=['OpenCE/halo.exe','OpenCEFaber/halo.exe','Chupathingy/halo.exe','Chupathingy/chupathingy.exe','Halo Custom Edition/haloce.exe','Halo Custom Edition/maps/ui.map','Halo Custom Edition/maps/bitmaps.map','Halo Custom Edition/maps/sounds.map','Halo Custom Edition/maps/loc.map','OpenCE/maps/ui.map','OpenH1-Windows/halo.exe','OpenH1-Windows/openh1.assets','OpenH1-Linux-VR/bin/openh1'];
+const originals=sharedMapFixture?['OpenCE/maps/ui.map'] : ['OpenCE/halo.exe','OpenCEFaber/halo.exe','Chupathingy/halo.exe','Chupathingy/chupathingy.exe','Halo Custom Edition/haloce.exe','Halo Custom Edition/maps/ui.map','Halo Custom Edition/maps/bitmaps.map','Halo Custom Edition/maps/sounds.map','Halo Custom Edition/maps/loc.map','OpenCE/maps/ui.map','OpenH1-Windows/halo.exe','OpenH1-Windows/openh1.assets','OpenH1-Linux-VR/bin/openh1'];
 const before=Object.fromEntries(await Promise.all(originals.map(async p=>[p,await hash(path.join(source,p))])));
 report.verifiedInputs=before;
 report.appSha256=await hash(path.resolve(executable));
@@ -36,7 +38,10 @@ await fs.mkdir(path.join(shared,'maps'));
 await fs.copyFile(path.join(source,'OpenCE/maps/ui.map'),path.join(shared,'maps/ui.map'),fs.constants.COPYFILE_EXCL);
  await startSpark();
  const bootstrap=await call('bootstrap');await call('save_settings',{settings:{...bootstrap.settings,onboardingCompleted:true}});await page.reload();
- if(dedicatedLifecycleOnly){
+ if(sharedMapFixture){
+  if(!forerunnerRoot)throw Error('Select the installed Forerunner folder for shared-map acceptance');
+  await sharedMapRoundTrip();
+ }else if(dedicatedLifecycleOnly){
   const registration={id:'qa-chupa-lifecycle',runtimeId:'chupathingyCe',root:path.join(source,'Chupathingy'),executable:path.join(source,'Chupathingy/chupathingy.exe'),dataRoot:null,version:null,networkVersion:null};
   expect((await call('inspect_runtime_registration',{registration})).validation).toBe('pass');
   await call('register_runtime',{registration});
@@ -115,6 +120,114 @@ finally{
  await waitForOwnedEngines();
  await fs.writeFile(path.join(root,'acceptance.json'),JSON.stringify(report,null,2));const cleanup=await finish(report.complete?'passed':'failed');report.storage={status:cleanup.status,disposedBytes:cleanup.disposedBytes,postCleanup:cleanup.postCleanup,evidenceOverBudget:cleanup.evidenceOverBudget};
  await fs.writeFile(path.join(root,'acceptance.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report));
+}
+
+async function sharedMapRoundTrip(){
+ const map=path.resolve(sharedMapFixture), expected=await hash(map);
+ expect(await fs.stat(map).then(stat=>stat.size)).toBeLessThan(256*1024**2);
+ const host=await call('bootstrap');
+ await call('save_settings',{settings:{...host.settings,invaderDirectory:path.resolve('tools/invader'),preferredHalo:'mccSteam'}});
+ const [original]=await call('import_paths',{paths:[map]});
+ expect(original.inspection.header.version).toBe(13);
+ expect(original.inspection.header.scenarioType).toBe(1);
+ async function openInLibrary(id){
+   await page.reload();await chooseTool(page,'Map library');
+   await page.locator('.map-card[data-project-id="'+id+'"]').click();
+ }
+ await openInLibrary(original.project.id);
+ await chooseTool(page,'Build & playtest');
+ await expect(page.locator('.build-page').getByText('Build & playtest',{exact:true})).toHaveCount(1);
+ await expect(page.getByRole('tab',{name:'Build',exact:true})).toBeVisible();
+ const check=page.locator('.build-existing-cache');
+ await check.locator('summary').click();
+ await check.getByRole('button',{name:'Validate existing MCC cache',exact:true}).click();
+ await expect.poll(async()=>(await call('open_project',{id:original.project.id})).project.builds.at(-1)?.status,
+   {timeout:120000}).toBe('validated');
+ const history=page.locator('summary').filter({hasText:/^Build history/});
+ if(await history.evaluate(el=>!el.parentElement.open))await history.click();
+ const share=page.locator('.map-export').first();
+ await share.locator('summary').click();
+ await share.getByRole('button',{name:'Create mod ZIP',exact:true}).click();
+ const zip=share.locator('code').filter({hasText:/\.zip$/});
+ await expect(zip).toBeVisible({timeout:120000});
+ const file=await zip.innerText();
+ expect(await fs.stat(file).then(stat=>stat.isFile())).toBe(true);
+ expect(await hash(map)).toBe(expected);
+
+ await call('close_application',{decision:'discard'}).catch(reason=>{if(!/closed/.test(String(reason)))throw reason;});
+ await waitForQaExit(child);await browser.close();
+ await finish.createScratch('guest-library');await finish.createScratch('guest-webview');
+ await startSpark('guest-library','guest-webview');
+ const guest=await call('bootstrap');
+ await call('save_settings',{settings:{...guest.settings,onboardingCompleted:true,preferredHalo:'openCe'}});
+ const source=path.resolve(forerunnerRoot), engine=await finish.createScratch('shared-engine');
+ for(const name of ['halo.exe','SDL3.dll']){
+   await fs.copyFile(path.join(source,name),path.join(engine,name),fs.constants.COPYFILE_EXCL);
+   expect(await hash(path.join(engine,name))).toBe(await hash(path.join(source,name)));
+ }
+ const registration={id:'qa-shared-forerunner',runtimeId:'openCe',root:engine,
+   executable:path.join(engine,'halo.exe'),dataRoot:shared,version:null,networkVersion:null};
+ const identity=await call('inspect_runtime_registration',{registration});
+ expect(identity.validation).toBe('pass');
+ await call('register_runtime',{registration});
+ const review=await call('inspect_companion_runtime',{registrationId:registration.id,expectedExecutableSha256:identity.executableSha256});
+ expect(review.dependencySha256).toBeTruthy();
+ await call('register_runtime',{registration:{...registration,reviewedCompanion:{
+   executableSha256:review.executableSha256,dependencySha256:review.dependencySha256,capabilities:review.capabilities,
+ }}});
+ const [received]=await call('import_paths',{paths:[file]});
+ expect(received.project.id).not.toBe(original.project.id);
+ expect(received.inspection.sha256).toBe(expected);
+ const basename=received.inspection.header.name;
+ const installed=path.join(shared,'mcc_maps',basename+'.map');
+ expect(await fs.stat(installed).then(()=>true,()=>false)).toBe(false);
+ await openInLibrary(received.project.id);
+ await chooseTool(page,'Online');
+ await page.getByText('Join by invitation or address',{exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Join by invitation',exact:true})).toHaveCount(0);
+ await page.locator('details.compact-invitation').getByText('Shared map',{exact:true}).click();
+ await page.getByRole('button',{name:'Use open map',exact:true}).click();
+ const runtime=page.getByRole('combobox',{name:'Shared map runtime',exact:true});
+ await runtime.selectOption('openCe');
+ await page.getByRole('button',{name:'Set up for invitation',exact:true}).click();
+ await expect(page.getByText(basename+' is ready. Use your friend’s game invitation below.',{exact:true})).toBeVisible({timeout:60000});
+ expect(await hash(installed)).toBe(expected);
+ const duplicate=await call('install_shared_multiplayer_map',{runtimeId:'openCe',projectId:received.project.id,expectedSha256:expected,launch:false});
+ expect(duplicate.reused).toBe(true);
+ expect(await hash(map)).toBe(expected);
+ if(process.env.SPARK_QA_SHARED_MAP_LAUNCH==='1'){
+   const play=process.env.SPARK_QA_SHARED_MAP_MATCH==='1';
+   if(play){
+     const checked=await promisify(execFile)('pwsh.exe',['-NoProfile','-Command','if (Get-NetUDPEndpoint -LocalPort 5150,5151 -ErrorAction SilentlyContinue) { exit 2 }'],{windowsHide:true,timeout:10000}).catch(()=>null);
+     if(!checked)throw Error('The native LAN ports are already in use. Run the launch check without the optional match.');
+   }
+   const profile=path.join(root,'guest-library/runtime-state',registration.id);
+   const config=path.join(profile,'config.toml');
+   const log=path.join(profile,'logs','debug.txt');
+   const keys='wait wait wait wait wait wait click:140:214 wait click:160:173 wait click:88:290 wait wait click:207:206 wait click:444:424 wait wait click:444:424 wait wait click:313:425 wait wait wait wait hold:W shot';
+   await fs.writeFile(config,[
+     '[network]','online=false','public_lobby=false',
+     '[maps]','index_url=""',
+     '[display]','map_show_create_game="mcc"',
+     '[debug]','exit_after='+(play?'42.0':'10.0'),'network_test="log"',
+     ...(play?['test_input='+JSON.stringify('menu:'+keys)]:[]),'',
+   ].join('\n'));
+   await page.getByRole('button',{name:'Set up & open game',exact:true}).click();
+   await expect(page.getByText('Opened the game. Choose '+basename+' in Multiplayer.',{exact:true})).toBeVisible({timeout:30000});
+   const lines=async()=>fs.readFile(log,'utf8').catch(()=>'');
+   await expect.poll(async()=> (await lines()).includes('exiting after debug.exit_after'),{timeout:90000}).toBe(true);
+   const game=await lines();
+   expect(game).toMatch(/starting main menu music/);
+   report.privateLaunch={nativeMapSha256:expected,runtimeSha256:identity.executableSha256,gameLogSha256:await hash(log)};
+   if(play){
+     expect(game).toMatch(/mcc identity: .*SHA-256 matched/);
+     expect(game).toMatch(/mcc: loaded /);
+     expect(game).toMatch(/network test: tick [0-9]+ player 0/);
+     report.gameplayAccepted=true;
+   }
+ }
+ report.cases.push({name:'Desktop Share ZIP is imported into a separate guest library and prepared for the reviewed Forerunner client through Play',passed:true,
+   cacheSha256:expected,archiveSha256:await hash(file),runtimeSha256:identity.executableSha256,reuseVerified:true});
 }
 
 async function presentationPacks(){
@@ -278,12 +391,13 @@ async function nativeWalkthrough(){
  report.cases.push({name:'Actual Interface Studio walkthrough toggle opens Help, keyboard activates next workspace, mouse disables it and reload retains the opt-out',passed:true});
 }
 
-async function startSpark(){
+async function startSpark(library="library", webview="webview"){
  const server=net.createServer();await new Promise(r=>server.listen(0,'127.0.0.1',r));const port=server.address().port;await new Promise(r=>server.close(r));
- child=spawn(app,[],{windowsHide:true,stdio:['ignore','pipe','pipe'],env:{...process.env,...(process.env.SPARK_QA_RUNTIME_MODS==='1'?qaEngineEnvironment:{}),GUILTY_SPARK_DATA_DIR:path.join(root,'library'),WEBVIEW2_USER_DATA_FOLDER:path.join(root,'webview'),WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port='+port}});await finish.trackProcess(child);
+ child=spawn(app,[],{windowsHide:true,stdio:['ignore','pipe','pipe'],env:{...process.env,...(process.env.SPARK_QA_RUNTIME_MODS==='1'?qaEngineEnvironment:{}),GUILTY_SPARK_DATA_DIR:path.join(root,library),WEBVIEW2_USER_DATA_FOLDER:path.join(root,webview),WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port='+port}});await finish.trackProcess(child);
  for(const stream of [child.stdout,child.stderr])stream.on('data',chunk=>{engineOutput=(engineOutput+chunk.toString()).slice(0,32768);engineTail=(engineTail+chunk.toString()).slice(-32768);});
  await expect.poll(()=>fetch('http://127.0.0.1:'+port+'/json/version').then(r=>r.ok,()=>false),{timeout:45000}).toBe(true);
- browser=await chromium.connectOverCDP('http://127.0.0.1:'+port);page=browser.contexts().flatMap(c=>c.pages()).find(p=>p.url().includes('tauri.localhost'));
+ browser=await chromium.connectOverCDP('http://127.0.0.1:'+port);
+ await expect.poll(()=>{page=browser.contexts().flatMap(c=>c.pages()).find(p=>p.url().includes('tauri.localhost'));return !!page;}).toBe(true);
  if(!page)throw Error('Native application WebView unavailable');page.setDefaultTimeout(45000);
 }
 

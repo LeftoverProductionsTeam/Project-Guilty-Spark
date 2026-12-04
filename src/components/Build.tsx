@@ -134,7 +134,6 @@ export default function Build({
   return (
     <div className="build-page">
       <PageTitle
-        eyebrow="BUILD & PLAYTEST"
         title="Build & playtest"
         description={'Create a playable copy for ' + targetName + ' from ' + project.title + '.'}
         actions={
@@ -152,7 +151,7 @@ export default function Build({
         }
       />
       <SmartEditPanel project={project} onSave={onSave} notify={message=>{void onAction(async()=>{onRefresh();return message;},message);}}/>
-      <div className="build-workflow-tabs" role="tablist" aria-label="Build workflows"><button role="tab" aria-selected={view==='build'} onClick={()=>setView('build')}>Build & playtest</button><button role="tab" aria-selected={view==='portability'} onClick={()=>setView('portability')}>Portability Lab</button></div>
+      <div className="build-workflow-tabs" role="tablist" aria-label="Build workflows"><button role="tab" aria-selected={view==='build'} onClick={()=>setView('build')}>Build</button><button role="tab" aria-selected={view==='portability'} onClick={()=>setView('portability')}>Portability Lab</button></div>
       {view==='portability'&&<Suspense fallback={<p role="status">Loading Portability Lab…</p>}><PortabilityLab project={project} dirty={dirty} onSave={onSave} onBuild={()=>setView('build')} onSettings={onSettings}/></Suspense>}
       <RuntimeLiveRebuild project={project} runtimeId="openCe"
         vehicleBuildId={view==='build'&&validated?.target==='mcc-cea'&&project.shapeDraft?.vehicleMount ? validated.id : null}

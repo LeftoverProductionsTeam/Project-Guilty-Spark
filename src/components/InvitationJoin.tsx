@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link2, Play, ShieldCheck } from 'lucide-react';
+import { Play, ShieldCheck } from 'lucide-react';
 import { call, native } from '../api';
 import { useMapState } from '../mapSession';
 import type { RuntimeId } from '../types';
@@ -108,13 +108,7 @@ export default function InvitationJoin({
   }
   return (
     <section className="analysis-card invitation-join" aria-label="Join by invitation">
-      <div className="section-heading">
-        <h2>
-          <Link2 size={16} />
-          Join by invitation
-        </h2>
-        <Pill>Private · kept in memory</Pill>
-      </div>
+      <Pill>Private · kept in memory</Pill>
       <p>
         Paste a community game link, an MCC Steam lobby invitation, or an official OpenCE web room/game link.
         Spark checks the requested client and shows whether it can hand off the invitation or needs a protocol

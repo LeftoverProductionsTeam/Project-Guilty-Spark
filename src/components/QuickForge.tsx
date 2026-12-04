@@ -14,6 +14,7 @@ import { publishTextureResources, useTextureResourceScope } from '../textureReso
 import { prepareAssetImport, attachAssetImport, prepareSoundImport, useAssetImportGuard } from '../nativeAssetImport';
 import { draggedAsset } from '../assetDragRegistry';
 import {copyForgeSelection,readForgeSelection,prepareForgePaste,applyForgePaste} from '../forgeClipboard';
+import MapExport from './MapExport';
 import BuildTargets from './BuildTargets';
 import NativePlayerProfileEditor from './NativePlayerProfileEditor';
 import { defaultNativePlayerProfile } from '../firefight';
@@ -3000,6 +3001,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                 )}
               </div>
             </div>
+            {receipt?.status === 'validated' && receipt.build?.id && !staleReceipt &&
+              <MapExport projectId={project.id} buildId={receipt.build.id} runtimeId={buildRuntime} onSave={props.onSave} />}
             <details className="forge-build-details">
               <summary>Build details</summary>
               <div className="forge-hint" role="group" aria-label="Build tool paths">

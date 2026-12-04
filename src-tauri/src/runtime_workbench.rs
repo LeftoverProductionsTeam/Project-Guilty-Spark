@@ -1582,6 +1582,50 @@ pub(super) struct JoinHandoff {
 }
 
 #[tauri::command]
+pub(super) async fn install_shared_multiplayer_map(
+    app: tauri::AppHandle,
+    runtime_id: runtime::RuntimeId,
+    project_id: String,
+    expected_sha256: String,
+    launch: bool,
+) -> Reply<core::runtime_content::PreparedMap> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if !runtime_id.is_native() { return Err("Select a connected ChupathingyCE, OpenCE or Forerunner client".into()); }
+        let state = app.state::<AppState>();
+        let source = lock(&state.library)?.get(&project_id).map_err(error)?.source
+            .ok_or("Open the shared native multiplayer map first")?;
+        if source.sha256 != expected_sha256 { return Err("The imported map changed after review".into()); }
+        let header = maps::inspect_header(&source.preserved_path).map_err(error)?;
+        let registration = runtime_registration(&state, runtime_id)?;
+        let plan = runtime::prepare_launch(&registration).map_err(error)?;
+        let supports_cache = if header.version == 13 {
+            plan.profile_interface.as_deref() == Some("forerunner")
+        } else {
+            [5, 609].contains(&header.version) && runtime::supports_map_version(runtime_id, header.version)
+        };
+        if header.extended || !supports_cache || header.scenario_type != 1 {
+            return Err("This map needs a compatible native multiplayer client. MCC-format maps in this flow require a reviewed Forerunner client.".into());
+        }
+        let installed = runtime::inspect_registration(&registration).map_err(error)?;
+        let root = fs::canonicalize(&state.root).map_err(error)?;
+        if plan.executable.starts_with(root.join("archives")) || plan.executable.starts_with(root.join("Inbox")) {
+            return Err("Register a separately installed game. Archived executables are never launched.".into());
+        }
+        let mut command = registered_runtime_command(&state, &registration, &plan)?;
+        if plan.environment.is_empty() { community_data_environment(&mut command, runtime_id, &installed.data_root); }
+        let ce = if header.version == 609 { Some(runtime_connections::ce_resource_source(&state)?) } else { None };
+        let result = core::runtime_content::install_map_with_resources(
+            &installed.data_root, &source.preserved_path, &expected_sha256, &header.name, header.version, ce.as_deref(),
+        ).map_err(error)?;
+        let _ = app.emit("spark:runtime-connections-changed", ());
+        if launch {
+            command.spawn().map_err(|reason| format!("The verified map is ready, but the client could not open: {reason}"))?;
+        }
+        Ok(result)
+    }).await.map_err(error)?
+}
+
+#[tauri::command]
 pub(super) async fn install_downloaded_community_map(app:tauri::AppHandle,server_id:String,runtime_id:runtime::RuntimeId,project_id:String,expected_registration_id:String,expected_data_root:PathBuf,expected_executable_sha256:String)->Reply<core::runtime_content::PreparedMap>{
     tauri::async_runtime::spawn_blocking(move||{
         let state=app.state::<AppState>();let server=selected_server(&state,&server_id)?;

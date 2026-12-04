@@ -567,3 +567,94 @@ pub fn import_archive(path: &Path, library_root: &Path) -> Result<ImportedArchiv
         }
     }
 }
+
+/** Package one verified export for use by the existing ZIP importer. */
+pub fn write_share_zip(store: &crate::storage::Store, export: &crate::build::MapExport, credits: &Path, mode: &Path) -> Result<PathBuf> {
+    use sha2::{Digest, Sha256};
+    let directory = export.output.parent().ok_or_else(|| SparkError::Invalid("Map export has no folder".into()))?;
+    let name = export.output.file_stem().and_then(|name| name.to_str()).ok_or_else(||
+        SparkError::Invalid("Map export has no native filename".into()))?;
+    let mut inputs = Vec::new();
+    for path in [export.output.as_path(), credits, mode] {
+        crate::reject_links(path)?;
+        let filename = path.file_name().and_then(|value| value.to_str()).ok_or_else(||
+            SparkError::Invalid("Share member has no filename".into()))?;
+        crate::safe_relative(filename)?;
+        if path.parent() != Some(directory) || !fs::metadata(path)?.is_file() {
+            return invalid("Share members must be regular files from the same export");
+        }
+        let size = fs::metadata(path)?.len();
+        if size > MAX_MEMBER || (path != export.output && size > 2 * 1024 * 1024) {
+            return invalid("Share member exceeds its size limit");
+        }
+        inputs.push((filename, path, maps::hash_file(path)?));
+    }
+    if inputs[0].2 != export.sha256 || fs::metadata(&export.output)?.len() != export.bytes {
+        return invalid("The validated map changed before packaging");
+    }
+    let key = crate::hex_bytes(Sha256::digest(serde_json::to_vec(&inputs.iter().map(|(name, _, sha)| (*name, sha)).collect::<Vec<_>>())?));
+    let target = directory.join(format!("{name}-share-{}.zip", &key[..24]));
+    if target.try_exists()? {
+        verify_share_members(&target, &inputs)?;
+        return Ok(target);
+    }
+    let mut stage = StageGuard::new(directory, uuid::Uuid::new_v4().to_string())?;
+    let estimated = export.bytes.saturating_add(8 * 1024 * 1024);
+    let output = stage.path().join("payload.zip");
+    let lease = store.reserve(&target, Some(&export.output), estimated, crate::storage::Category::Staging,
+        "Share one validated map and its credits")?;
+    let mut file = OpenOptions::new().write(true).create_new(true).open(&output)?;
+    let identity = crate::storage::unique_file_identity(&output).ok_or_else(||
+        SparkError::Invalid("Share ZIP staging file ownership unavailable".into()))?;
+    let written = (|| -> Result<()> {
+        let mut zip = zip::ZipWriter::new(&mut file);
+        for (filename, path, hash) in &inputs {
+            zip.start_file(*filename, zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored)).map_err(zip_error)?;
+            let length = fs::metadata(path)?.len();
+            if std::io::copy(&mut File::open(path)?.take(length), &mut zip)? != length || maps::hash_file(path)? != *hash {
+                return invalid("A share member changed while packaging");
+            }
+        }
+        zip.finish().map_err(zip_error)?;
+        Ok(())
+    })();
+    file.sync_all()?;
+    drop(file);
+    if crate::storage::unique_file_identity(&output) != Some(identity) {
+        return invalid("Share ZIP staging file was replaced");
+    }
+    stage.files.insert(output.clone(), (identity, maps::hash_file(&output)?));
+    written?;
+    verify_share_members(&output, &inputs)?;
+    stage.owned_inventory()?;
+    if let Err(problem) = fs::hard_link(&output, &target) {
+        if problem.kind() != std::io::ErrorKind::AlreadyExists { return Err(problem.into()); }
+        verify_share_members(&target, &inputs)?;
+        return Ok(target);
+    }
+    fs::remove_file(&output)?;
+    stage.files.remove(&output);
+    lease.finish(true, Some(export.sha256.clone()))?;
+    Ok(target)
+}
+
+fn verify_share_members(output: &Path, inputs: &[(&str, &Path, String)]) -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let (mut zip, inventory) = open_checked(output)?;
+    if inventory.entries.len() != inputs.len() { return invalid("Share ZIP inventory differs from the reviewed export"); }
+    for (filename, _, expected) in inputs {
+        let mut entry = zip.by_name(*filename).map_err(zip_error)?;
+        let mut hash = Sha256::new();
+        let mut buf = [0u8; 65536];
+        loop {
+            let size = entry.read(&mut buf)?;
+            if size == 0 { break; }
+            hash.update(&buf[..size]);
+        }
+        if crate::hex_bytes(hash.finalize()) != *expected {
+            return invalid("Share ZIP member failed native readback");
+        }
+    }
+    drop(zip);
+    Ok(())
+}

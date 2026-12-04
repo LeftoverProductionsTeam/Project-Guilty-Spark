@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Globe2, RefreshCw, Play, Search, ShieldCheck } from 'lucide-react';
 import { call, native } from '../api';
-import type { Project, RuntimeId } from '../types';
+import type { ImportReport, OpenProject, Project, RuntimeId } from '../types';
 import type { CommunityJoinAssessment, CommunityListingView, CommunityServer } from '../runtimeWorkbench';
 import { canHandoff, listingExpired, runtimeNames } from '../runtimeWorkbench';
 import { useMapState } from '../mapSession';
@@ -21,6 +21,8 @@ export default function PlayAndServers({
   onSettings,
   onHost,
   onFriends,
+  onBrowseMaps,
+  onShare,
 }: {
   project: Project | null;
   runtime: RuntimeId;
@@ -29,7 +31,55 @@ export default function PlayAndServers({
   onSettings: () => void;
   onHost: () => void;
   onFriends: () => void;
+  onBrowseMaps: () => void;
+  onShare: () => void;
 }) {
+  const [sharedMap, setSharedMap] = useState<OpenProject | null>(null);
+  const [shareBusy, setShareBusy] = useState(false);
+  const [shareStatus, setShareStatus] = useState('');
+  const [shareError, setShareError] = useState('');
+  const nativeMultiplayer = runtime === 'openCe' || runtime === 'chupathingyCe';
+
+  async function openSharedMap(useOpen = false) {
+    setShareBusy(true);
+    setShareError('');
+    setShareStatus('');
+    try {
+      const report = useOpen && project
+        ? { projects: [await call<OpenProject>('open_project', { id: project.id })], failures: [] }
+        : await call<ImportReport>('import_dialog', { includeReport: true });
+      if (!report.projects.length && !report.failures.length) return;
+      const [item] = report.projects;
+      if (report.projects.length !== 1 || item?.inspection?.header.scenarioType !== 1) {
+        throw Error(report.failures[0]?.message ?? 'Choose a ZIP or map containing one playable multiplayer level.');
+      }
+      setSharedMap(item);
+    } catch (reason) {
+      setShareError(String(reason));
+    } finally {
+      setShareBusy(false);
+    }
+  }
+
+  async function prepareSharedMap(launch: boolean) {
+    if (!nativeMultiplayer || !sharedMap?.inspection) return;
+    const { project, inspection } = sharedMap;
+    setShareBusy(true);
+    setShareError('');
+    setShareStatus('');
+    try {
+      await call('install_shared_multiplayer_map', {
+        projectId: project.id, expectedSha256: inspection.sha256, runtimeId: runtime, launch,
+      });
+      setShareStatus(launch
+        ? `Opened the game. Choose ${inspection.header.name} in Multiplayer.`
+        : `${inspection.header.name} is ready. Use your friend’s game invitation below.`);
+    } catch (reason) {
+      setShareError(String(reason));
+    } finally {
+      setShareBusy(false);
+    }
+  }
   const [provider, setProvider] = useMapState<'community' | 'mcc' | 'private'>(
     project?.id ?? 'global',
     'servers.provider',
@@ -187,6 +237,29 @@ export default function PlayAndServers({
   </section>;
   return (
     <div className="play-servers-workspace">
+      <div className="button-row"><button onClick={onBrowseMaps}>Browse community maps</button>{project && <button onClick={onShare}>Share this project’s build</button>}</div>
+      <details className="compact-invitation">
+        <summary>Shared map</summary>
+        <p>Open the mod ZIP or map a friend sent you.</p>
+        <div className="button-row">
+          <button disabled={!native || shareBusy} onClick={() => void openSharedMap()}>Open shared mod</button>
+          {project?.source && <button disabled={!native || shareBusy} onClick={() => void openSharedMap(true)}>Use open map</button>}
+          <button onClick={onSetup}>Connect a runtime</button>
+        </div>
+        {sharedMap && <div className="button-row">
+          <strong>{sharedMap.project.title}</strong>
+          <label>Play with <select aria-label="Shared map runtime" value={runtime} disabled={shareBusy}
+            onChange={event => onRuntime(event.target.value as RuntimeId)}>
+            {!nativeMultiplayer && <option value={runtime}>Select a native client</option>}
+            <option value="openCe">OpenCE / Forerunner</option>
+            <option value="chupathingyCe">ChupathingyCE</option>
+          </select></label>
+          <button disabled={!nativeMultiplayer || shareBusy} onClick={() => void prepareSharedMap(false)}>Set up for invitation</button>
+          <button disabled={!nativeMultiplayer || shareBusy} onClick={() => void prepareSharedMap(true)}>Set up &amp; open game</button>
+        </div>}
+        {shareStatus && <Notice tone="info">{shareStatus}</Notice>}
+        {shareError && <Notice>{shareError}</Notice>}
+      </details>
       <details className="compact-invitation"><summary>Join by invitation or address</summary><InvitationJoin
         mapId={project?.id ?? 'global'}
         runtime={runtime}

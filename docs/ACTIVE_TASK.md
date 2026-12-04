@@ -1,15 +1,14 @@
 # Active engineering checkpoint
 
-Task: Master Prompt 26. Creator’s Gauntlet and asset thumbnail placement.
+Task: Community and multiplayer integration.
 Status: implementation incomplete
-Starting revision: 39ba117f, canonical master.
+Starting revision: 2d300f8a, canonical master.
 Latest verified revision: Spark 2c1d9de3 / f5715d42.
-Next action: Fix the corridor door collision. Carry AI, objectives, LiveLink, co-op editing and portable asset bindings through the same map.
-Verified slice: Relay Foundry used desktop New map, BSP Workshop, a B40 texture, four starts, the edited door and a visual trigger. Windows 3d668c2c placed the picture at [6, 2, 0] and reported an unavailable source on the card. Undo/Redo, Save, restart, lightmaps and compiler readback of three sound dependencies passed.
-Forerunner eb0f19f8 loaded exact 7bd16e1c in ordinary LAN Slayer. The trigger animated the door but the player stopped at X=13.680 before its X=14 placement. Map, source snapshot and multiplayer log are in D:/Spark Private Playtests. Same-library reopen passed. Descriptor import does not carry native imports.
-Prior Adaptive Export: Demo b38f3550 → CE609 9bc106b0 validated and played with three original CE banks. Retail PC, Xbox and full CE-to-MCC fidelity remain open.
-Prior Zombie: Full Demo-equivalent carrier behavior, combat and MCC packaging remain open.
-Prior MegaWorld: Shared BSP 0 road, Infinity Warthog clearance and occupied passenger routes remain open.
+Next action: Finish invitation-driven two-player acceptance and publisher-specific installation with the exact native packages.
+Verified slice: Windows ae7dfc43 packaged Relay Foundry 7bd16e1c via Share, imported ZIP 107798ca into a separate guest library, and installed it through Play for Forerunner eb0f19f8. The guest also opened Forerunner from Play. Reuse and original bytes verified. The LAN attempt met existing use of ports 5150/5151. No invitation join or remote publishing accepted.
+Prior Gauntlet: Relay Foundry passed desktop Save/reopen and native compile. Forerunner opened the door but collision blocks passage. AI, objectives, LiveLink, co-op and portable native imports remain open.
+Prior Adaptive Export: Demo b38f3550 → CE609 9bc106b0 played with original banks. Retail PC, Xbox and CE-to-MCC fidelity remain open.
+Prior Zombie and MegaWorld: Carrier combat, MCC packaging, Infinity clearance and passenger routes remain open.
 
 ## Compact desktop layout
 
