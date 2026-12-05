@@ -4,9 +4,9 @@ Task: Merge the road and landing repairs into MegaWorld Operation Timberline.
 Status: automated acceptance incomplete
 Starting revision: Spark d163200e; installed Timberline c9081b58.
 Latest verified revision: Spark Latest d163200e / d5f54157. Forerunner Latest 9e73b744 / 13f58b93.
-Next action: Confirm Forerunner startup and traversal on private 2c4e91df, then replace the single installed MegaWorld. Verify aircraft return after that.
+Next action: Drive the repaired connections in installed MegaWorld 2c4e91df and verify occupied airlift return.
 
-The existing exporter rebuilt Timberline from the exact cc0ca28d road and landing source. Native readback matched all 14 structure tags and 26 switches, including the five adjusted landing volumes, with all 19 pools unchanged. Both squad selectors, stores, aircraft and mission callbacks were verified. Invader passed CRC, protection and stub checks. The unsealed Ice Fields return-floor experiment remains excluded. Forerunner owns startup and the single-slot update.
+The existing exporter rebuilt Timberline from the exact cc0ca28d road and landing source. Native readback matched all 14 structure tags and 26 switches, including the five adjusted landing volumes, with all 19 pools unchanged. Both squad selectors, stores, aircraft and mission callbacks were verified. Invader passed CRC, protection and stub checks. The unsealed Ice Fields return-floor experiment remains excluded. 2c4e91df is installed in the single Forerunner Latest MegaWorld slot.
 
 Later gates: complete occupied banking, Covenant and store deliveries, expose compatible Sapien aircraft recordings, and run a real Create → Play → Modify with the installed runtime. Preserve originals and Previous.
 
