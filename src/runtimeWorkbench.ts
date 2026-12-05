@@ -195,10 +195,14 @@ export function nativeTransportRecordingIssue(
   options: NativeTransportOptions,
   recordings: WorkingScriptSources['transportRecordings'],
 ): string | null {
-  if (options.hoverFieldTransfer && (!options.recordings?.outbound || !options.returnAfterInsertion)) {
-    return 'Field hover requires a final field recording and Return empty after insertion.';
+  const legs = nativeTransportLegs(options);
+  if (options.hoverFieldTransfer) {
+    if (!options.recordings?.outbound || !options.returnAfterInsertion)
+      return 'Field hover requires an insertion recording and Return empty after insertion.';
+    if (legs.includes('recall') && !nativeTransportRecording(options, 'recall'))
+      return 'Choose a final hover recording for the dedicated recall, or reuse the recorded insertion.';
   }
-  for (const leg of nativeTransportLegs(options)) {
+  for (const leg of legs) {
     const recording = nativeTransportRecording(options, leg);
     if (!recording) continue;
     if (!options.holdParkedPilot) return 'Recorded flights need a dedicated deferred pilot with Hold parked pilot enabled.';

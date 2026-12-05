@@ -305,7 +305,7 @@ export function assemblyRouteHandles(plan: BspAssembly) {
     const segment = Math.floor((points.length - 2) / 2);
     const pivot = points[segment].map((value, axis) => (value + points[segment + 1][axis]) / 2) as Vec3;
     const point: Vec3 = [pivot[0], pivot[1], pivot[2] + size.height];
-    return [{key, label, point, pivot, points, size,
+    return [{key, label, point, pivot, points, size, transform: assemblyRouteTransform(points),
       canResize: !(plan.rebuildNativeConnector && key === 'primary') && !('road' in size && size.road)}];
   });
 }
@@ -373,6 +373,41 @@ export function translateAssemblyRoute(plan: BspAssembly, route: AssemblyRouteKe
   if (!points || !canTranslateAssemblyRoute(plan, route) || delta.every(axis => axis === 0)) return plan;
   return editAssemblyRoutePoints(plan, route,
     points.map(point => point.map((axis, index) => axis + delta[index]) as Vec3));
+}
+
+export function assemblyRouteTransform(points: Vec3[]) {
+  let length = 0;
+  let yaw = 0;
+  for (let i = 1; i < points.length; i++) {
+    const dx = points[i][0] - points[i - 1][0];
+    const dy = points[i][1] - points[i - 1][1];
+    const run = Math.hypot(dx, dy);
+    if (length === 0 && run > 0) yaw = Math.atan2(dy, dx) * 180 / Math.PI;
+    length += run;
+  }
+  return { length, yaw };
+}
+
+/** Rotate or scale a free route around the same pivot used by its move gizmo. */
+export function transformAssemblyRoute(
+  plan: BspAssembly, route: AssemblyRouteKey, axis: 'yaw' | 'length', value: number,
+): BspAssembly {
+  const points = assemblyRoutePoints(plan, route);
+  if (!points || points.length < 2 || !canTranslateAssemblyRoute(plan, route) || !Number.isFinite(value)) return plan;
+  const { length, yaw } = assemblyRouteTransform(points);
+  if (length <= 1e-6 || (axis === 'length' && value <= 0)) return plan;
+  const degrees = axis === 'yaw' ? (value - yaw) % 360 : 0;
+  const scale = axis === 'length' ? value / length : 1;
+  if (Math.abs(degrees) < 1e-8 && Math.abs(scale - 1) < 1e-8) return plan;
+  const segment = Math.floor((points.length - 2) / 2);
+  const [x, y, z] = points[segment].map((coordinate, i) => (coordinate + points[segment + 1][i]) / 2);
+  const angle = degrees * Math.PI / 180;
+  const cosine = Math.cos(angle), sine = Math.sin(angle);
+  return editAssemblyRoutePoints(plan, route, points.map(([px, py, pz]) => [
+    x + scale * ((px - x) * cosine - (py - y) * sine),
+    y + scale * ((px - x) * sine + (py - y) * cosine),
+    z + scale * (pz - z),
+  ]));
 }
 
 export function retainedConnectorAnchor(count: number, index: number): boolean {

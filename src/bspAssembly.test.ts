@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { addInfantryTunnel, addHighGroundRoute, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblyRoutes, assemblySignature, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, resizeAssemblyRoute, assemblyRouteHandles, assemblyTunnelContainsPoint, editAssemblyRoutePoints, isAppliedAssemblyRoute, translateAssemblyRoute } from './bspAssembly';
+import { addInfantryTunnel, addHighGroundRoute, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblyRoutes, assemblySignature, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, resizeAssemblyRoute, assemblyRouteHandles, assemblyTunnelContainsPoint, editAssemblyRoutePoints, isAppliedAssemblyRoute, translateAssemblyRoute, transformAssemblyRoute, assemblyRouteTransform } from './bspAssembly';
 import type { BspAssembly } from './bspAssembly';
 const plan: BspAssembly = {
   schemaVersion: 1,
@@ -54,6 +54,20 @@ describe('BSP assembly transforms', () => {
     const pinned = { ...original, rebuildNativeConnector: true };
     expect(translateAssemblyRoute(pinned, 'primary', [0, 2, 1])).toBe(pinned);
     expect(translateAssemblyRoute(original, 'primary', [3000, 0, 0])).toBe(original);
+  });
+  it('rotates and scales a free passage about its move pivot without moving the donor', () => {
+    const sloped = { ...plan, tunnelPoints: [[0, 0, 0], [10, 0, 2]] as typeof plan.tunnelPoints };
+    const rotated = transformAssemblyRoute(sloped, 'primary', 'yaw', 90);
+    const longer = transformAssemblyRoute(rotated, 'primary', 'length', 20);
+    expect(assemblyRouteTransform(longer.tunnelPoints)).toEqual({ length: 20, yaw: 90 });
+    expect(longer.tunnelPoints).toEqual([[5, -10, -1], [5, 10, 3]]);
+    expect(longer.translation).toBe(sloped.translation);
+    expect(longer.donorSource).toBe(sloped.donorSource);
+    expect(sloped.tunnelPoints).toEqual([[0, 0, 0], [10, 0, 2]]);
+    expect(transformAssemblyRoute(longer, 'primary', 'length', 5000)).toBe(longer);
+    expect(transformAssemblyRoute(longer, 'primary', 'yaw', NaN)).toBe(longer);
+    const retained = { ...sloped, rebuildNativeConnector: true };
+    expect(transformAssemblyRoute(retained, 'primary', 'yaw', 90)).toBe(retained);
   });
   it('closes the gap along the primary landing axis and moves all donor entrances', () => {
     const original=addInfantryTunnel(plan), moved=moveDonorToLandingDistance(original,18);

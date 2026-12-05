@@ -40,7 +40,20 @@ export function assemblyViewportSource(open:OpenProject,plan:BspAssembly,include
 export function assemblyBounds(mesh:MeshData,translation:Vec3,yawDegrees:number):{min:Vec3;max:Vec3}{
  if(![...translation,yawDegrees].every(Number.isFinite))throw Error('Invalid donor transform');
  const min:Vec3=[Infinity,Infinity,Infinity],max:Vec3=[-Infinity,-Infinity,-Infinity],angle=yawDegrees*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
- for(const index of mesh.indices){const i=index*3;if(!Number.isSafeInteger(index)||index<0||i+2>=mesh.positions.length)throw Error('Invalid donor geometry index');const [x,y,z]=mesh.positions.slice(i,i+3),point=[c*x-s*y+translation[0],s*x+c*y+translation[1],z+translation[2]];if(!point.every(Number.isFinite))throw Error('Invalid donor geometry');for(let axis=0;axis<3;axis++){min[axis]=Math.min(min[axis],point[axis]);max[axis]=Math.max(max[axis],point[axis]);}}
+ for (const index of mesh.indices) {
+  const offset = index * 3;
+  if (!Number.isSafeInteger(index) || index < 0 || offset + 2 >= mesh.positions.length)
+   throw Error('Invalid donor geometry index');
+  const x = mesh.positions[offset], y = mesh.positions[offset + 1];
+  const worldX = c * x - s * y + translation[0];
+  const worldY = s * x + c * y + translation[1];
+  const worldZ = mesh.positions[offset + 2] + translation[2];
+  if (!Number.isFinite(worldX) || !Number.isFinite(worldY) || !Number.isFinite(worldZ))
+   throw Error('Invalid donor geometry');
+  min[0] = Math.min(min[0], worldX); max[0] = Math.max(max[0], worldX);
+  min[1] = Math.min(min[1], worldY); max[1] = Math.max(max[1], worldY);
+  min[2] = Math.min(min[2], worldZ); max[2] = Math.max(max[2], worldZ);
+ }
  return {min,max};
 }
 

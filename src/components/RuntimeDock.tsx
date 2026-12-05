@@ -23,7 +23,7 @@ import {
   LoaderCircle,
 } from 'lucide-react';
 import { call, native } from '../api';
-import { exportPlannedFirefightRound,exportHaloCeTransport,readNativeTransportSource,nativeTransportPrefix,nativeTransportLegs,nativeTransportAiRoute,validNativeTransportSeats,recoveredCampaignMission,composeRecoveredCampaignMission,haloSourceDeclarations,readRecoveredMissionSource,recoveredMissionPrefix,reviewRecoveredCampaignMission,validateRegionalMission } from '../haloScript';
+import { exportPlannedFirefightRound,exportHaloCeTransport,readNativeTransportSource,nativeTransportPrefix,nativeTransportLegs,nativeTransportRecording,nativeTransportAiRoute,validNativeTransportSeats,recoveredCampaignMission,composeRecoveredCampaignMission,haloSourceDeclarations,readRecoveredMissionSource,recoveredMissionPrefix,reviewRecoveredCampaignMission,validateRegionalMission } from '../haloScript';
 import type {NativeTransportOptions,NativeTransportLeg,NativeMissionReview} from '../haloScript';
 import { downloadLocalText } from '../exportHelpers';
 import { useMapState, readMapSession, writeMapSession, compiledSourceSessionId, compiledSourceHint, COMPILED_SOURCE_KEY } from '../mapSession';
@@ -1296,6 +1296,12 @@ export default function RuntimeDock({
                   {(transport.returnAfterInsertion ? ['outbound', 'inbound', 'emptyInbound', 'recall'] as const : nativeTransportLegs(transport)).map(leg=>{
                     const label = {outbound:'Insertion',inbound:'Occupied return',emptyInbound:'Empty return',recall:'Recall'}[leg];
                     const selected = transport.recordings?.[leg];
+                    const inheritedLeg = leg === 'recall' && !transport.recall ? 'outbound' : leg;
+                    const automatic = {...transport, recordings: {...transport.recordings, [leg]: undefined}};
+                    const defaultRecording = nativeTransportRecording(automatic, inheritedLeg);
+                    const defaultRoute = nativeTransportAiRoute(automatic, inheritedLeg);
+                    const fallback = defaultRecording ? 'Reuse recording · ' + defaultRecording.landing
+                      : defaultRoute ? 'Use command list · ' + defaultRoute : 'Use AI command list';
                     const available = modules?.transportRecordings?.filter(row=>/^[A-Za-z_][A-Za-z0-9_]{0,30}$/.test(row.name)) ?? [];
                     const selectOptions = (value: string|undefined) => <>
                       {value&&!available.some(row=>row.name===value)&&<option value={value}>Missing · {value}</option>}
@@ -1303,7 +1309,7 @@ export default function RuntimeDock({
                     </>;
                     return <div key={leg}>
                       <label>{label} {(leg==='outbound'||leg==='recall')&&transport.hoverFieldTransfer?'final hover recording':'landing recording'}<select value={selected?.landing??''} onChange={event=>updateTransportRecording(leg,event.target.value,selected?.hover)}>
-                        <option value="">{leg==='emptyInbound'?'Use configured return':leg==='recall'&&!transport.recall?'Reuse insertion':'Use AI command list'}</option>
+                        <option value="">{fallback}</option>
                         {selectOptions(selected?.landing)}
                       </select></label>
                       {selected&&<label>{label} approach recording<select value={selected.hover??''} onChange={event=>updateTransportRecording(leg,selected.landing,event.target.value)}>

@@ -127,38 +127,56 @@ const tunnelPickFaces = new Uint16Array([
 ]);
 
 export function TunnelDimensions({
-  point, points, size, selected, label, canResize, onSelect, onPick, onSize, onFinish, onMove, moving,
+  point, points, size, transform, selected, label, canResize, onSelect, onPick, onSize, onMove, onTransform, moving,
 }: {
   point: Vec3;
   points: Vec3[];
   size: TunnelSize;
+  transform: { length: number; yaw: number };
   selected: boolean;
   label: string;
   canResize: boolean;
   onSelect: () => void;
   onPick: () => void;
   onSize: (axis: keyof TunnelSize, size: number) => void;
-  onFinish: () => void;
   onMove?: () => void;
+  onTransform?: (axis: 'length' | 'yaw', value: number) => void;
   moving?: boolean;
 }) {
+  // Pointer/keyboard samples change only this outline. One completed gesture
+  // updates the shared draft and queues the native preview.
+  const [dimension, setDimension] = useState<{ axis: keyof TunnelSize; value: number } | null>(null);
+  const pendingDimension = useRef<typeof dimension>(null);
+  const clearDimension = () => {
+    pendingDimension.current = null;
+    setDimension(null);
+  };
+  const finishDimension = () => {
+    const pending = pendingDimension.current;
+    if (!pending) return;
+    clearDimension();
+    onSize(pending.axis, pending.value);
+  };
+  const width = dimension?.axis === 'width' ? dimension.value : size.width;
+  const height = dimension?.axis === 'height' ? dimension.value : size.height;
   const segments = useMemo(() => points.slice(1).flatMap((end, index) => {
     const [x, y, z] = points[index];
     const dx = end[0] - x, dy = end[1] - y, dz = end[2] - z;
     const run = Math.hypot(dx, dy);
     if (run < 1e-6) return [];
+    const half = width / 2;
+    const edge = (side: number, height: number): Vec3[] => [
+      [-run / 2, side, height - dz / 2], [run / 2, side, height + dz / 2],
+    ];
+    const corners = [edge(-half, 0), edge(half, 0), edge(-half, height), edge(half, height)];
     return [{
       position: [x + dx / 2, y + dy / 2, z + dz / 2] as Vec3,
-      yaw: Math.atan2(dy, dx), rise: dz / 2, run,
+      yaw: Math.atan2(dy, dx), corners,
+      vertices: new Float32Array(corners.flat(2)),
     }];
-  }), [points]);
+  }), [points, width, height]);
   return <>
-    {!moving && segments.map(({position, yaw, rise, run}, index) => {
-      const half = size.width / 2;
-      const edge = (side: number, height: number): Vec3[] => [
-        [-run / 2, side, height - rise], [run / 2, side, height + rise],
-      ];
-      const corners = [edge(-half, 0), edge(half, 0), edge(-half, size.height), edge(half, size.height)];
+    {!moving && segments.map(({position, yaw, corners, vertices}, index) => {
       return <group key={index} position={position} rotation={[0, 0, yaw]} name="authored tunnel segment">
         <mesh onClick={event=>{
           if (event.button !== 0 || event.delta > 5 || event.altKey || event.ctrlKey || event.shiftKey) return;
@@ -166,7 +184,7 @@ export function TunnelDimensions({
           onPick();
         }}>
           <bufferGeometry>
-            <bufferAttribute attach="attributes-position" args={[new Float32Array(corners.flat(2)), 3]}/>
+            <bufferAttribute attach="attributes-position" args={[vertices, 3]}/>
             <bufferAttribute attach="index" args={[tunnelPickFaces, 1]}/>
           </bufferGeometry>
           <meshBasicMaterial transparent opacity={0} depthWrite={false} side={THREE.DoubleSide}/>
@@ -185,13 +203,44 @@ export function TunnelDimensions({
         {(['width', 'height'] as const).map(axis => <label key={axis}>
           <span>{axis === 'width' ? 'Width' : 'Height'}</span>
           <input type="range" aria-label={'Tunnel ' + axis} min={axis === 'width' ? 0.8 : 1} max={16} step={0.1}
-            value={size[axis]} onChange={event => onSize(axis, event.currentTarget.valueAsNumber)}
-            onPointerUp={onFinish} onPointerCancel={onFinish} onBlur={onFinish}
+            value={axis === 'width' ? width : height} onChange={event => {
+              const next = { axis, value: event.currentTarget.valueAsNumber };
+              pendingDimension.current = next;
+              setDimension(next);
+            }}
+            onPointerUp={finishDimension} onPointerCancel={clearDimension} onBlur={finishDimension}
+            onKeyDown={event => {
+              if (event.key === 'Escape') {
+                event.stopPropagation();
+                clearDimension();
+              }
+            }}
             onKeyUp={event => {
-              if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) onFinish();
+              if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) finishDimension();
             }}/>
-          <output>{size[axis].toFixed(1)}</output>
+          <output>{(axis === 'width' ? width : height).toFixed(1)}</output>
         </label>)}
+        {onTransform && (['length', 'yaw'] as const).map(axis => {
+          const value = Number(transform[axis].toFixed(3));
+          return <label key={axis}>
+            <span>{axis === 'length' ? 'Length' : 'Yaw'}</span>
+            <input key={value} type="number" aria-label={'Tunnel ' + axis}
+              min={axis === 'length' ? 0.001 : undefined} step="any" defaultValue={value}
+              onBlur={event => {
+                const raw = event.currentTarget.valueAsNumber;
+                event.currentTarget.value = String(value);
+                if (Number.isFinite(raw) && raw !== value) onTransform(axis, raw);
+              }}
+              onKeyDown={event => {
+                if (event.key === 'Escape') event.currentTarget.value = String(value);
+                if (event.key === 'Enter' || event.key === 'Escape') {
+                  event.stopPropagation();
+                  event.currentTarget.blur();
+                }
+              }}/>
+            <span>{axis === 'length' ? 'units' : '°'}</span>
+          </label>;
+        })}
       </div>}
     </div>
     </Html>

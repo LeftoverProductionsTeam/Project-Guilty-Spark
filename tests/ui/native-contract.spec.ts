@@ -4663,8 +4663,26 @@ test('viewport level yaw holds the entrance and commits one undoable connection 
   await expect.poll(async()=>(await saved())?.yawDegrees).toBe(0);
 });
 
-test('viewport tunnel width rebuilds and commits one undoable connection edit', async ({page}) => {
+test('viewport tunnel transforms rebuild and commit undoable connection edits', async ({page}) => {
   await mockDesktop(page); await openFixture(page);
+  await page.evaluate(() => {
+    const w = window as any, invoke = w.__TAURI_INTERNALS__.invoke;
+    const mesh = {positions:[0,0,-1,1,0,-1,0,1,-1],indices:[0,1,2],
+      label:'Synthetic native connection',source:'synthetic',parts:[{name:'synthetic/terrain',indexStart:0,indexCount:3}]};
+    w.__TAURI_INTERNALS__.invoke = async (command:string, args:any) => {
+      if (command === 'open_bsp_assembly_donor') {
+        const donor = await invoke('open_project',{id:args.donorProjectId});
+        return {...donor, inspection:{...donor.inspection,mesh,
+          tags:[{id:9,class:'sbsp',path:'synthetic/terrain'}]}};
+      }
+      const result = await invoke(command,args);
+      if (command !== 'preview_bsp_assembly' || !args.includeGeometry) return result;
+      const { project, inspection } = await invoke('open_project',{ id:args.projectId });
+      return {...result, viewport:{projectId:project.id, sourceSha256:inspection.sha256,
+        donorSha256:args.draft.donorSource.sha256, assembly:args.draft, retainsBase:true, retainsDonor:true,
+        surfaces:[{source:0,mesh}]}};
+    };
+  });
   await chooseTool(page,'Level editor');
   await page.getByRole('button',{name:'BSP Connections',exact:true}).click();
   await (await constructionControl(page,'button','Plan connected tunnel')).click();
@@ -4725,6 +4743,37 @@ test('viewport tunnel width rebuilds and commits one undoable connection edit', 
   await page.keyboard.press('Control+z');
   await page.keyboard.press('Control+s');
   await expect.poll(saved).toBe(original);
+  const yaw = page.getByRole('spinbutton',{name:'Tunnel yaw',exact:true});
+  await yaw.fill('30');
+  await yaw.press('Enter');
+  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.calls
+    .filter((row:any)=>row.command==='preview_bsp_assembly').at(-1)?.args.draft?.tunnelPoints)).not.toEqual(points);
+  await expect(yaw).toHaveValue('30');
+  await page.keyboard.press('Control+s');
+  await expect.poll(startingPoints).not.toEqual(points);
+  const rotated = await startingPoints();
+  const length = page.getByRole('spinbutton',{name:'Tunnel length',exact:true});
+  await length.fill('12');
+  await length.press('Enter');
+  await expect(length).toHaveValue('12');
+  await page.keyboard.press('Control+s');
+  await expect.poll(startingPoints).not.toEqual(rotated);
+  const stretched = await startingPoints();
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+s');
+  await expect.poll(startingPoints).toEqual(rotated);
+  await page.keyboard.press('Control+y');
+  await page.keyboard.press('Control+s');
+  await expect.poll(startingPoints).toEqual(stretched);
+  const beforeReopen = await previews();
+  await page.getByRole('button',{name:'Close map Synthetic baseline',exact:true}).click();
+  await chooseTool(page,'Map library');
+  await openFixture(page);
+  await chooseTool(page,'Level editor');
+  await expect.poll(previews).toBeGreaterThan(beforeReopen);
+  await expect(page.getByTestId('assembly-source-status')).not.toHaveAttribute('data-joined-triangles','0');
+  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.calls
+    .filter((row:any)=>row.command==='preview_bsp_assembly').at(-1)?.args.draft?.tunnelPoints)).toEqual(stretched);
 });
 
 test('an inherited connector can be applied and saved as an in-place native edit', async ({page}) => {

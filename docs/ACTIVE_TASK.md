@@ -1,12 +1,12 @@
 # Active engineering checkpoint
 
-Task: Merge the road and landing repairs into MegaWorld Operation Timberline.
+Task: Continue MegaWorld tunnel editing and native aircraft authoring.
 Status: automated acceptance incomplete
-Starting revision: Spark d163200e; installed Timberline c9081b58.
-Latest verified revision: Spark Latest d163200e / d5f54157. Forerunner Latest 9e73b744 / 13f58b93.
-Next action: Drive the repaired connections in installed MegaWorld 2c4e91df and verify occupied airlift return.
+Starting revision: Spark a6b0e904; installed Timberline 2c4e91df.
+Latest verified revision: Spark Latest 388916eb / 84415a41.
+Next action: Verify the Windows build and a native tunnel edit; then finish occupied airlift and crossing acceptance.
 
-The existing exporter rebuilt Timberline from the exact cc0ca28d road and landing source. Native readback matched all 14 structure tags and 26 switches, including the five adjusted landing volumes, with all 19 pools unchanged. Both squad selectors, stores, aircraft and mission callbacks were verified. Invader passed CRC, protection and stub checks. The unsealed Ice Fields return-floor experiment remains excluded. 2c4e91df is installed in the single Forerunner Latest MegaWorld slot.
+Installed Timberline 2c4e91df contains the reviewed 14 structure tags, 26 switches and 19 pools. The unsealed Ice Fields floor remains excluded. Spark adds source-backed tunnel yaw and length, Save fencing and automatic preview restoration across Undo/Redo and reopen. Focused browser/unit checks passed. Compiled switch anchors remain protected. Aircraft authoring shows effective native legs and checks hover recall. No installed maps changed.
 
 Later gates: complete occupied banking, Covenant and store deliveries, expose compatible Sapien aircraft recordings, and run a real Create → Play → Modify with the installed runtime. Preserve originals and Previous.
 

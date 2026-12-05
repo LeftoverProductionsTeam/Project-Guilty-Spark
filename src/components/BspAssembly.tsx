@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { call, native } from '../api';
 import { useMapState } from '../mapSession';
 import { beginProjectMutation } from '../projectMutation';
@@ -603,16 +603,19 @@ export default function BspAssembly({
     setNeedsDragReview(true);
     setPreviewRequest(signature);
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!previewRequest || !active || !native || !open || busy || !selectionMatches) return;
-    const timer = setTimeout(() => {
+    const apply = autoApplyRequest === previewRequest;
+    const run = () => {
       setPreviewRequest(null);
       if (latest.current.signature !== previewRequest) return;
-      const apply = autoApplyRequest === previewRequest;
       if (apply) setAutoApplyRequest(null);
       if (apply && dragReviewReady && draftNow.current) applyCheckedConnection(draftNow.current);
       else void previewDraft(draftNow.current, false, apply);
-    }, 200);
+    };
+    // An accepted gesture starts its Save fence before the next input.
+    if (apply) { run(); return; }
+    const timer = setTimeout(run, 200);
     return () => clearTimeout(timer);
   }, [previewRequest, autoApplyRequest, draftSignature, active, open, busy, selectionMatches, dragReviewReady]);
   async function checkNativeStructure() {

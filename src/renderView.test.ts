@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasRenderGeometry, resolveBspMesh, resolveObjectMesh, sceneModelMeshes } from './renderView';
+import { hasRenderGeometry, levelSelection, resolveBspMesh, resolveObjectMesh, sceneModelMeshes } from './renderView';
 import type { MapInspection, MeshData, SceneObject, Tag } from './types';
 
 const collision: MeshData = {
@@ -32,6 +32,18 @@ describe('Guilty Spark real-world viewport resolution', () => {
     expect(resolveBspMesh(inspection, 'render', 1)?.materialRanges).toEqual([
       { shaderTagId: 5678, bspIndex: 1, lightmapIndex: 1, indexStart: 0, indexCount: 3 },
     ]);
+  });
+  it('reuses region bounds across selections and uses masks ahead of spatial fallback', () => {
+    const source = { ...inspection, renderMesh: { ...render } };
+    const object: SceneObject = { id:'placed', name:'Placed', kind:'Scenery', tagId:123, visible:true,
+      assetId:null, sourceOffset:null, rotationOffset:null, position:[1,1,0], rotation:[0,0,0], scale:[1,1,1] };
+    const scene: SceneObject[] = [object, {...object, id:'native'}, {...object, id:'outside', position:[2.5,1,0]}];
+    const mask = (entry: SceneObject) => entry.id === 'native' ? 2 : undefined;
+    expect(levelSelection(source, scene, 0, mask).ids).toEqual([]);
+    const first = levelSelection(source, scene, 1, mask);
+    expect(first.ids).toEqual(['native', 'outside']);
+    expect(levelSelection(source, scene, 1, mask).bounds[0]).toBe(first.bounds[0]);
+    expect(levelSelection(source, scene, -1, mask).ids).toEqual(['placed','native','outside']);
   });
   it('safely falls back to real collision geometry if render decoding fails', () => {
     const partial = { ...inspection, renderMesh: null };

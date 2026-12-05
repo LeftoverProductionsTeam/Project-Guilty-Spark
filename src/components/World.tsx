@@ -6,7 +6,7 @@ import {NATIVE_COMMAND_VIEW} from '../nativeOperations';
 import type {NativeTagContext,NativeCommandDraft} from '../nativeOperations';
 import NativeTriggerVolumeOverlay from './NativeTriggerVolumeOverlay';
 import {NATIVE_VOLUME_VIEW,volumeCenter,volumeQuaternion} from '../nativeTriggerVolume';
-import {transformAssembly, rotateAssemblyAtEntrance, assemblyVehicleGrade, assemblyRoutePoints, assemblyRouteHandles, assemblyTunnelContainsPoint, isAppliedAssemblyRoute, canTranslateAssemblyRoute, translateAssemblyRoute, resizeAssemblyRoute, editAssemblyRoutePoints, assemblySignature, BSP_REVIEW_POINT, NATIVE_BSP_SWITCH_PREVIEW} from '../bspAssembly';
+import {transformAssembly, rotateAssemblyAtEntrance, assemblyVehicleGrade, assemblyRoutePoints, assemblyRouteHandles, assemblyTunnelContainsPoint, isAppliedAssemblyRoute, canTranslateAssemblyRoute, translateAssemblyRoute, resizeAssemblyRoute, transformAssemblyRoute, editAssemblyRoutePoints, assemblySignature, BSP_REVIEW_POINT, NATIVE_BSP_SWITCH_PREVIEW} from '../bspAssembly';
 import {BSP_STRUCTURE_WITNESS, type BspStructureWitness, type WrlDiagnostics} from '../haloWrl';
 import {WrlErrorOverlay} from './ForgeViewport';
 import type {AssemblyRouteKey, BspAssembly, BspReviewPoint, NativeBspSwitchPreview} from '../bspAssembly';
@@ -956,7 +956,6 @@ export default function World({
   const [levelGrab, setLevelGrab] = useState<Vec3 | null>(null);
   const [selectedRoute, setSelectedRoute] = useState<AssemblyRouteKey | null>(null);
   const [movingRoute, setMovingRoute] = useState<AssemblyRouteKey | null>(null);
-  const resizingTunnel = useRef<AssemblyRouteKey | null>(null);
   const [routeDraft, setRouteDraft] = useMapState<BspAssembly|null>(project.id, 'bsp.draft', () => project.bspAssembly ?? null);
   const [routeBaseline] = useMapState(project.id, 'bsp.applied', () => assemblySignature(project.bspAssembly ?? null));
   const [selectedDonor] = useMapState(project.id, 'bsp.donor', project.bspAssembly?.donorProjectId ?? '');
@@ -970,7 +969,7 @@ export default function World({
   const currentRouteDraft = routeHandles ? placementDraft : null;
   const donorHandlePoint = moveDonorHandle && currentRouteDraft
     ? (levelGrab ? donorPoint(levelGrab, currentRouteDraft) : currentRouteDraft.tunnelPoints.at(-1)) : undefined;
-  useEffect(() => { setLevelGrab(null); setSelectedRoute(null); setMovingRoute(null); resizingTunnel.current = null; }, [project.id, selectedDonor, selectedDonorBsp, selectedBaseBsp]);
+  useEffect(() => { setLevelGrab(null); setSelectedRoute(null); setMovingRoute(null); }, [project.id, selectedDonor, selectedDonorBsp, selectedBaseBsp]);
   const revealConnection = () => {
     writeMapSession(project.id, 'bsp.open', true);
     revealPanel('construction');
@@ -1029,25 +1028,17 @@ export default function World({
     const next = rotateAssemblyAtEntrance(latest, yaw);
     queueConnectionPreview(next, isAppliedAssemblyRoute(next, current.bspAssembly));
   };
-  const changeTunnelSize = (key: AssemblyRouteKey, axis: 'width' | 'height', size: number) => {
-    const latest = readMapSession<BspAssembly | null>(project.id, 'bsp.draft', null);
-    if (!latest || !placementDraft || latest.donorProjectId !== placementDraft.donorProjectId ||
-        assemblySignature(projectValue.current.bspAssembly ?? null) !== routeBaseline) return;
-    const next = resizeAssemblyRoute(latest, key, axis, size);
-    if (next === latest) return;
-    resizingTunnel.current = key;
-    setRouteDraft(next);
-    writeMapSession(project.id, 'bsp.view.needsDragReview', true);
-  };
-  const finishTunnelResize = (key: AssemblyRouteKey) => {
-    if (resizingTunnel.current !== key) return;
-    resizingTunnel.current = null;
+  const editTunnel = (key: AssemblyRouteKey, axis: 'width' | 'height' | 'length' | 'yaw', value: number) => {
     const current = projectValue.current;
     const latest = readMapSession<BspAssembly | null>(project.id, 'bsp.draft', null);
-    if (latest && routeBaseline === assemblySignature(current.bspAssembly ?? null) &&
-        assemblySignature(latest) !== routeBaseline) queueConnectionPreview(latest, isAppliedAssemblyRoute(latest, current.bspAssembly));
+    if (!placementDraft || latest !== placementDraft ||
+        assemblySignature(current.bspAssembly ?? null) !== routeBaseline) return;
+    const next = axis === 'width' || axis === 'height'
+      ? resizeAssemblyRoute(latest, key, axis, value)
+      : transformAssemblyRoute(latest, key, axis, value);
+    if (next !== latest) queueConnectionPreview(next, isAppliedAssemblyRoute(next, current.bspAssembly));
   };
-  const tunnelHandles = placementDraft ? assemblyRouteHandles(placementDraft) : [];
+  const tunnelHandles = useMemo(() => placementDraft ? assemblyRouteHandles(placementDraft) : [], [placementDraft]);
   const routePivot = currentRouteDraft && !moveDonorHandle && movingRoute === routeKey &&
     canTranslateAssemblyRoute(currentRouteDraft, routeKey) ? tunnelHandles.find(handle => handle.key === routeKey)?.pivot : undefined;
   const routePoints = donorHandlePoint ? [donorHandlePoint] : routePivot ? [routePivot]
@@ -1072,7 +1063,7 @@ export default function World({
     }
     if (assemblySignature(next) !== signature) queueConnectionPreview(next, isAppliedAssemblyRoute(next, project.bspAssembly));
   };
-  const assemblyDonor = useAssemblyDonor(project, placementDraft);
+  const assemblyDonor = useAssemblyDonor(project, placementDraft, activity.active && activity.graphicsResident);
   const { source: assembly, plan: assemblyPlan } = assemblyDonor;
   const donorBounds=useMemo(()=>assembly&&assemblyPlan?assemblyBounds(assembly.terrain,assemblyPlan.translation,assemblyPlan.yawDegrees):null,[assembly?.terrain,assemblyPlan?.translation,assemblyPlan?.yawDegrees]);
   const joinedBaseMesh=assemblyDonor.preview?.surfaces.find(surface=>surface.source===0)?.mesh;
@@ -2611,10 +2602,11 @@ export default function World({
                     externalCameraAuthority:externalCameraAuthority||xrActive,
                     moveDonor:!!donorHandlePoint,movePassage:!!routePivot,routePoints,routeMovingPath:routePivot&&currentRouteDraft?assemblyRoutePoints(currentRouteDraft,routeKey):undefined,routeFailure:visibleReviewPoint?.position ?? routeFailure,routeGradeLimit,routeFixedEnds:!!currentRouteDraft?.rebuildNativeConnector&&routeKey==='primary',routePointSelection,onSelectRoutePoint:setRoutePointSelection,onRoutePoint:changeRoutePoint,
                     onSelectDonor:immersiveWritable&&placementDraft&&!moveDonorHandle?selectLevel:undefined,
-                    tunnelDimensions:immersiveWritable&&!moveDonorHandle?tunnelHandles.map(({key,label,point,points,size,canResize})=>({
-                      route:key,label,point,points,size,canResize,selected:routeKey===key&&selectedRoute===key,
-                      onSelect:()=>selectRouteHandle(key),onPick:()=>selectRouteHandle(key,false),onSize:(axis,value)=>changeTunnelSize(key,axis,value),
-                      onFinish:()=>finishTunnelResize(key),
+                    tunnelDimensions:immersiveWritable&&!moveDonorHandle?tunnelHandles.map(({key,label,point,points,size,transform,canResize})=>({
+                      route:key,label,point,points,size,transform,canResize,selected:routeKey===key&&selectedRoute===key,
+                      onSelect:()=>selectRouteHandle(key),onPick:()=>selectRouteHandle(key,false),onSize:(axis,value)=>editTunnel(key,axis,value),
+                      onTransform:placementDraft&&canTranslateAssemblyRoute(placementDraft,key)
+                        ? (axis,value)=>editTunnel(key,axis,value) : undefined,
                       moving:!!routePivot&&movingRoute===key,
                       onMove:placementDraft&&canTranslateAssemblyRoute(placementDraft,key) ? ()=>setMovingRoute(movingRoute===key?null:key) : undefined,
                     })):undefined,

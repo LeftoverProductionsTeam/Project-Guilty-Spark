@@ -113,6 +113,12 @@ describe('native Extraction route review', () => {
     const volumes = ['extraction_return', 'extraction_zone'];
     expect(nativeTransportRecordingIssue(options, recordings)).toBeNull();
     expect(nativeTransportRecordingIssue(options, recordings.slice(0, 1))).toContain('approach');
+    const hover = {...options, hoverFieldTransfer:true, returnAfterInsertion:true};
+    expect(nativeTransportRecordingIssue(hover, recordings)).toBeNull();
+    expect(nativeTransportRecordingIssue({...hover, recall:'field_ai'}, recordings)).toContain('dedicated recall');
+    expect(nativeTransportRecordingIssue({...hover, recall:'field_ai', recordings:{
+      ...hover.recordings, recall:{landing:'land'},
+    }}, recordings)).toBeNull();
     expect(nativeTransportRecordingIssue(options, [...recordings, {...recordings[0], name: 'LAND'}])).toContain('unique');
     expect(nativeTransportRouteIssue(options, volumes, routes)).toBeNull();
     expect(nativeTransportRouteIssue({...options, field: 'other'}, volumes, routes)).toContain('extraction_zone');
