@@ -2680,7 +2680,7 @@ export default function World({
               <NumberField label="Extrusion depth" value={extrusionDepth} onCommit={setExtrusionDepth} min={-10} max={10} step={0.05} />
               <button type="button" onClick={extrudeSelectedFace}>Extrude face</button>
             </>}
-            {canCloseGap && <button type="button" title="Fill a triangular or quadrilateral opening using the selected rim and its material." onClick={closeSelectedGap}>Close edge gap</button>}
+            {canCloseGap && <button type="button" title="Fill a flat, convex opening of up to 16 edges using its rim and material." onClick={closeSelectedGap}>Close edge gap</button>}
             {hasBspEdits && onBakeBuild && <button type="button" title="Build the edited geometry, collision and lighting through the selected Custom Edition target." onClick={()=>void onBakeBuild()}>Rebuild edited BSP</button>}
             {hasBspEdits && <button type="button" title="Export the edited render geometry as OBJ" onClick={()=>exportInspectedMesh(previewMesh,`${inspection.header.name}_bsp_draft`)}>Export geometry</button>}
             <button onClick={()=>{writeMapSession(project.id,'bsp.open',true);revealPanel('construction');}}>Connect / tunnel</button>

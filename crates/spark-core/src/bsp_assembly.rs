@@ -3455,6 +3455,31 @@ fn stock_gap_fill_reuses_the_rim_and_requires_underlying_collision() {
     assert!(fill_stock_render_gap(&mut ring, &mut slots, &covered, &boundary).is_err());
 }
 
+#[cfg(test)]
+#[test]
+fn stock_gap_fill_retains_all_six_edges_with_existing_collision() {
+    let boundary = [[-1., -1., 0.], [1., -1., 0.], [2., 0., 0.], [1., 1., 0.], [-1., 1., 0.], [-2., 0., 0.]];
+    let mut ring = MeshData::default();
+    ring.positions = boundary.iter().flatten().map(|axis| (axis * 2.) as f32)
+        .chain(boundary.iter().flatten().map(|&axis| axis as f32)).collect();
+    for i in 0..6_u32 {
+        let next = (i + 1) % 6;
+        ring.indices.extend([i, next, next + 6, i, next + 6, i + 6]);
+    }
+    let mut collision = ring.clone();
+    collision.indices.extend([6, 7, 8, 6, 8, 9, 6, 9, 10, 6, 10, 11]);
+    let checker = crate::bsp_clearance::RouteChecker::new(&collision).unwrap();
+    let mut slots = vec![3; 12];
+    fill_stock_render_gap(&mut ring, &mut slots, &checker, &boundary).unwrap();
+    assert_eq!(ring.positions.len(), 36);
+    assert_eq!(ring.indices.len(), 48);
+    assert_eq!(slots, vec![3; 16]);
+    let mut rim = ring.indices[36..].to_vec();
+    rim.sort_unstable();
+    rim.dedup();
+    assert_eq!(rim, [6, 7, 8, 9, 10, 11]);
+}
+
 /// Reconstruct the stock render and collision layers through the same
 /// source builders used for native entrance edits. Only reviewed vertices
 /// in one BSP can change; all other scenario BSP references are retained.

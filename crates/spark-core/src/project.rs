@@ -392,7 +392,7 @@ impl Project {
         if let Some(draft) = &self.bsp_surface_draft {
             if self.source.as_ref().is_none_or(|source| source.sha256 != draft.source_sha256) ||
                 draft.gaps.len() > 16 || draft.gaps.iter().any(|gap| gap.bsp_index > 65535 ||
-                    !matches!(gap.boundary.len(), 3 | 4) ||
+                    !(3..=16).contains(&gap.boundary.len()) ||
                     gap.boundary.iter().flatten().any(|axis| !axis.is_finite() || axis.abs() > 2048.)) ||
                 draft.extrusions.len() > 16 || draft.extrusions.iter().any(|face| face.bsp_index > 65535 ||
                     face.original.iter().flatten().any(|axis| !axis.is_finite() || axis.abs() > 1e6) ||

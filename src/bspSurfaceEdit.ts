@@ -1,3 +1,4 @@
+import { Vector3 } from 'three';
 import type { MeshData, Vec3 } from './types';
 import type { NativeSurfacePick } from './nativeSurfacePick';
 import { nativeEdgePick } from './seamEdges';
@@ -19,6 +20,54 @@ export interface BspFaceExtrusion {
 export interface BspGapFill {
   bspIndex: number;
   boundary: Vec3[];
+}
+
+const MAX_GAP_EDGES = 16;
+
+// Match the native outline fan: keep every rim segment and prefer the
+// diagonal that gives the thinnest triangle the most clearance.
+function gapTriangles(boundary: Vec3[]): number[][] | null {
+  if (boundary.length < 3 || boundary.length > MAX_GAP_EDGES ||
+      boundary.some(point => point.some(axis => !Number.isFinite(axis)))) return null;
+  const points = boundary.map(point => new Vector3(...point));
+  const origin = points[0];
+  const plane = new Vector3();
+  for (let i = 1; i < points.length - 1; i++) {
+    plane.add(points[i].clone().sub(origin).cross(points[i + 1].clone().sub(origin)));
+  }
+  if (plane.length() < 1e-8) return null;
+  plane.normalize();
+  const tolerance = Math.max(1, ...boundary.flat().map(Math.abs)) * 8 * 2 ** -23;
+  if (points.some(point => Math.abs(point.clone().sub(origin).dot(plane)) > tolerance)) return null;
+  for (let i = 0; i < points.length; i++) {
+    const start = points[i];
+    const edge = points[(i + 1) % points.length].clone().sub(start);
+    const length = edge.length();
+    if (length <= 1e-8 || points.some(point =>
+      edge.clone().cross(point.clone().sub(start)).dot(plane) < -tolerance * length,
+    )) return null;
+  }
+  let best: number[][] | null = null;
+  let bestAltitude = 0;
+  for (let start = 0; start < points.length; start++) {
+    const triangles: number[][] = [];
+    let altitude = Infinity;
+    for (let i = 1; i < points.length - 1; i++) {
+      const b = (start + i) % points.length, c = (b + 1) % points.length;
+      const ab = points[b].clone().sub(points[start]), ac = points[c].clone().sub(points[start]);
+      const area = ab.clone().cross(ac).dot(plane);
+      if (area <= 1e-8) { altitude = 0; break; }
+      altitude = Math.min(altitude, area / Math.sqrt(Math.max(
+        ab.lengthSq(), ac.lengthSq(), points[b].distanceToSquared(points[c]),
+      )));
+      triangles.push([start, b, c]);
+    }
+    if (altitude > bestAltitude + 1e-10) {
+      bestAltitude = altitude;
+      best = triangles;
+    }
+  }
+  return best;
 }
 
 function gapEdge(a: Vec3, b: Vec3) {
@@ -47,52 +96,64 @@ export function selectedBspGap(mesh: MeshData, picks: readonly NativeSurfacePick
     const [a, b] = pick.edgeIds!;
     return gapEdge(bspVertexPoint(mesh, a), bspVertexPoint(mesh, b));
   });
-  const edges = [...rim.values()].filter(edge => edge.count === 1);
+  const incoming = new Map<string, Vec3 | null>(), outgoing = new Set<string>(), branches = new Set<string>();
+  for (const edge of rim.values()) {
+    if (edge.count !== 1) continue;
+    const to = edge.to.join(','), from = edge.from.join(',');
+    incoming.set(to, incoming.has(to) ? null : edge.from);
+    if (outgoing.has(from)) branches.add(from);
+    outgoing.add(from);
+  }
   const first = rim.get(selected[0]);
-  const failure = 'Select edges on one open triangle or quad. Shared or branching edges cannot close a gap.';
+  const failure = 'Select edges on one open rim of up to 16 edges. Shared or branching edges cannot close a gap.';
   if (!first || selected.some(key => rim.get(key)?.count !== 1)) throw Error(failure);
   const boundary = [first.to, first.from];
-  const matched = [selected[0]];
-  while (boundary.length <= 4) {
+  const matched = new Set([selected[0]]);
+  while (boundary.length <= MAX_GAP_EDGES) {
     const last = boundary.at(-1)!;
-    const outgoing = edges.filter(edge => edge.to.join(',') === last.join(','));
-    if (outgoing.length !== 1) throw Error(failure);
-    const edge = outgoing[0];
-    matched.push(gapEdge(edge.from, edge.to));
-    if (edge.from.join(',') === boundary[0].join(',')) {
-      if (boundary.length < 3 || selected.some(key => !matched.includes(key))) throw Error(failure);
+    const next = incoming.get(last.join(','));
+    if (!next || branches.has(last.join(','))) throw Error(failure);
+    matched.add(gapEdge(next, last));
+    if (next.join(',') === boundary[0].join(',')) {
+      if (branches.has(next.join(',')) || selected.some(key => !matched.has(key))) throw Error(failure);
+      if (!gapTriangles(boundary)) throw Error('The gap needs a flat, convex rim with usable edges.');
       return { bspIndex, boundary };
     }
-    if (boundary.some(point => point.join(',') === edge.from.join(','))) throw Error(failure);
-    boundary.push(edge.from);
+    if (boundary.some(point => point.join(',') === next.join(','))) throw Error(failure);
+    boundary.push(next);
   }
   throw Error(failure);
 }
 
 export function applyBspGapFill(mesh: MeshData, fill: BspGapFill): MeshData {
-  const equal = (id: number, point: Vec3) => bspVertexPoint(mesh, id).join(',') === point.join(',');
-  const [a, b, c, d] = fill.boundary;
-  const ranges = mesh.materialRanges?.filter(range => range.bspIndex === fill.bspIndex) ?? [];
-  const ids = new Map<string, number>();
-  for (const range of ranges) {
-    for (let i = range.indexStart; i < range.indexStart + range.indexCount; i++) {
-      const id = mesh.indices[i];
-      ids.set(bspVertexPoint(mesh, id).join(','), id);
-    }
-  }
-  const range = ranges.find(range => {
-    for (let i = range.indexStart; i + 2 < range.indexStart + range.indexCount; i += 3) {
+  const triangles = gapTriangles(fill.boundary)?.flat();
+  if (!triangles) return mesh;
+  const key = (from: Vec3, to: Vec3) => from.join(',') + ';' + to.join(',');
+  const directed = new Map(fill.boundary.map((point, index) =>
+    [key(fill.boundary[(index + 1) % fill.boundary.length], point), index],
+  ));
+  const ids: (number | undefined)[] = fill.boundary.map(() => undefined);
+  let material: NonNullable<MeshData['materialRanges']>[number] | undefined;
+  for (const range of mesh.materialRanges ?? []) {
+    if (range.bspIndex !== fill.bspIndex) continue;
+    for (let at = range.indexStart; at + 2 < range.indexStart + range.indexCount; at += 3) {
       for (let edge = 0; edge < 3; edge++) {
-        if (equal(mesh.indices[i + edge], b) && equal(mesh.indices[i + (edge + 1) % 3], a)) return true;
+        const from = bspVertexPoint(mesh, mesh.indices[at + edge]);
+        const toId = mesh.indices[at + (edge + 1) % 3];
+        const to = bspVertexPoint(mesh, toId);
+        if (directed.has(key(to, from))) return mesh;
+        const index = directed.get(key(from, to));
+        if (index === undefined) continue;
+        if (ids[index] !== undefined) return mesh;
+        ids[index] = toId;
+        if (index === 0) material = range;
       }
     }
-    return false;
-  });
-  if (!range || fill.boundary.some(point => !ids.has(point.join(',')))) return mesh;
-  const triangles = d ? [a, b, c, a, c, d] : [a, b, c];
-  return { ...mesh, indices: [...mesh.indices, ...triangles.map(point => ids.get(point.join(','))!)],
+  }
+  if (!material || ids.some(id => id === undefined)) return mesh;
+  return { ...mesh, indices: [...mesh.indices, ...triangles.map(index => ids[index]!)],
     materialRanges: [...(mesh.materialRanges ?? []), {
-      ...range, indexStart: mesh.indices.length, indexCount: triangles.length,
+      ...material, indexStart: mesh.indices.length, indexCount: triangles.length,
       lightmapPage: -1, hasLightmapUvs: false, hasIncidentRadiosity: false,
     }] };
 }

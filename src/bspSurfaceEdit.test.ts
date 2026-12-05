@@ -1,7 +1,7 @@
 import {expect,test} from 'vitest';
 import {nativeEdgePick} from './seamEdges';
 import {applyBspGapFill,selectedBspGap,applyBspVertexEdits,groupBspSelection,moveBspVertices,pickedBspVertices,selectBspSurface} from './bspSurfaceEdit';
-import type {MeshData} from './types';
+import type {MeshData,Vec3} from './types';
 
 const mesh: MeshData = {
   label:'Two native triangles',source:'halo-render',
@@ -26,6 +26,29 @@ test('two edges find the same small open rim and use its existing vertices and m
   expect(result.materialRanges?.at(-1)).toMatchObject({shaderTagId:7,indexCount:6});
   const shared=nativeEdgePick(ring,'a'.repeat(64),1,[-0.5,-1.5,0])!;
   expect(()=>selectedBspGap(ring,[bottom,shared])).toThrow(/Shared or branching/);
+});
+
+test('closing a six-edge opening preserves every rim edge, and rejects a warped opening',()=>{
+  const rim:Vec3[] = [[-1,-1,0],[1,-1,0],[2,0,0],[1,1,0],[-1,1,0],[-2,0,0]];
+  const indices = rim.flatMap((_, i) => {
+    const j=(i+1)%rim.length;
+    return [i,j,j+6,i,j+6,i+6];
+  });
+  const ring:MeshData = {...mesh,indices,
+    positions:[...rim.flatMap(point=>point.map(axis=>2*axis)),...rim.flat()],
+    materialRanges:[{shaderTagId:7,bspIndex:0,lightmapIndex:-1,indexStart:0,indexCount:indices.length}],
+  };
+  const bottom=nativeEdgePick(ring,'a'.repeat(64),1,[0,-1,0])!;
+  const top=nativeEdgePick(ring,'a'.repeat(64),7,[0,1,0])!;
+  const fill=selectedBspGap(ring,[bottom,top]);
+  const result=applyBspGapFill(ring,fill);
+  expect(result.positions).toBe(ring.positions);
+  const newIndices=result.indices.slice(indices.length);
+  expect(newIndices).toHaveLength(12);
+  expect([...new Set(newIndices)].sort((a,b)=>a-b)).toEqual([6,7,8,9,10,11]);
+  const warped=[...fill.boundary];
+  warped[2]=[warped[2][0],warped[2][1],.1];
+  expect(applyBspGapFill(ring,{...fill,boundary:warped})).toBe(ring);
 });
 
 test('face, edge and vertex selections resolve the displayed native vertices',()=>{
