@@ -59,6 +59,13 @@ for (const [id, executable, args] of commands) {
     started = performance.now();
   console.log('Running release gate:', id);
   const env = { ...process.env, SPARK_RELEASE_GATES: '1' };
+  // These suites exercise owning and retiring their own temporary namespaces.
+  // Inherit the existing compiler owner only for actual build and frontend gates.
+  if (id === 'source-interfaces' || id === 'storage-ownership') {
+    for (const key of ['CARGO_TARGET_DIR', 'SPARK_BUILD_WORKSPACE', 'SPARK_BUILD_NONCE',
+      'SPARK_GENERATED_ROOT', 'SPARK_QA_STORAGE_ROOT', 'SPARK_FRONTEND_DIST',
+      'SPARK_BROWSER_EVIDENCE_DIR', 'SPARK_VITE_CACHE']) delete env[key];
+  }
   if (id === 'browser') {
     const server = net.createServer();
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
