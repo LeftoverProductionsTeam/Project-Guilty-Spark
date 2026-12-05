@@ -5,11 +5,19 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { emptyCreatorStudio } from '../src/creatorStudio.ts';
 import { recoveredCampaignMission, validateRegionalMission } from '../src/haloScript.ts';
+import { compiledScenario } from './megaworld-boarding-structure.mjs';
 
-const [work, parent] = process.argv.slice(2);
+const [work, parent, timberline] = process.argv.slice(2);
 assert.ok(work && parent, 'Pass the owned extracted passenger workspace and its exact input map.');
 const recipe = JSON.parse(await fs.readFile('docs/fixtures/megaworld-infinity-regional-repair.json','utf8')).airliftMission;
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+const installed = timberline && await fs.readFile(timberline);
+if (installed) {
+  assert.equal(hash(installed), 'c9081b585afca192f9d7681548586c156bcd5c6df21446e52275ecfa45bdb822');
+  recipe.parentSha256 = 'cc0ca28d0c6218052618da8a1251fff30db24857442f4aa59c459277eb8bf416';
+  recipe.parentModeSha256 = '0e1f95372b8b24796b66b7056337274b5a61551913d31f560f9745f87eb2f8c3';
+}
+
 const parentBytes = await fs.readFile(parent);
 const receiptBytes = await fs.readFile(parent.replace(/\.map$/, '.spark-mode.json'));
 assert.equal(hash(receiptBytes), recipe.parentModeSha256);
@@ -17,6 +25,14 @@ const receipt = JSON.parse(receiptBytes.toString('utf8'));
 assert.equal(hash(parentBytes), recipe.parentSha256);
 assert.equal(receipt.cacheSha256, recipe.parentSha256);
 assert.equal(receipt.extractionPools.length, 19);
+if (installed) {
+  const prior = JSON.parse(await fs.readFile(timberline.replace(/\.map$/, '.spark-mode.json'), 'utf8'));
+  assert.equal(prior.cacheSha256, hash(installed));
+  for (const [key, value] of Object.entries(receipt)) {
+    if (key !== 'fileName' && key !== 'cacheSha256') assert.deepEqual(value, prior[key], key);
+  }
+}
+
 assert.equal(await fs.readFile(path.join(work,'prepared'),'utf8'), 'exact pair recovered');
 
 const scenario = 'levels/test/timberland/timberland';
@@ -109,8 +125,9 @@ try {
   edit(['-n',...args]);
 
   const alias = '(ai_set_team pt_pelican_pilot/source_squad none)';
-  assert.equal(hsc.split(alias).length,2);
-  await fs.writeFile(originalScript,hsc.replace(alias,'(ai_set_team pt_pelican_pilot/source_squad default)'));
+  const nativeDefault = '(ai_set_team pt_pelican_pilot/source_squad default)';
+  assert.equal(hsc.split(alias).length + hsc.split(nativeDefault).length, 3);
+  await fs.writeFile(originalScript,hsc.replace(alias,nativeDefault));
   validateRegionalMission(recipe.missions);
   const mission = recoveredCampaignMission({...emptyCreatorStudio(),missions:recipe.missions},'startup',true);
   await fs.writeFile(path.join(scriptDir,mission.filename),mission.content,{flag:'wx'});
@@ -123,27 +140,8 @@ try {
 
   // The loose-tag round trip discards compiled region masks. Match exact
   // placement records before carrying the original masks into the new cache.
-  function placements(bytes) {
-    const start=bytes.readUInt32LE(16),end=start+bytes.readUInt32LE(20),base=bytes.readUInt32LE(start)-40;
-    const point=(offset,size)=>{
-      const ptr=start+bytes.readUInt32LE(offset)-base;
-      assert.ok(ptr>=start&&ptr+size<=end);
-      return ptr;
-    };
-    const table=point(start,32*bytes.readUInt32LE(start+12)),id=bytes.readUInt32LE(start+4);
-    const scenarioRow=table+32*(id&65535);
-    assert.equal(bytes.readUInt32LE(scenarioRow+12),id);
-    assert.equal(bytes.toString('ascii',scenarioRow,scenarioRow+4),'rncs');
-    const sc=point(scenarioRow+20,0x5b0);
-    return (block,stride)=>{
-      const size=bytes.readUInt32LE(sc+block);
-      assert.ok(size<=8192);
-      if(!size)return [];
-      const ptr=point(sc+block+4,size*stride);
-      return Array.from({length:size},(_,i)=>bytes.subarray(ptr+i*stride,ptr+(i+1)*stride));
-    };
-  }
-  const compiled=await fs.readFile(built),before=placements(parentBytes),after=placements(compiled);
+  const compiled = await fs.readFile(built);
+  const before = compiledScenario(parentBytes), after = compiledScenario(compiled);
   for(const [block,stride] of [[0x210,72],[0x228,120],[0x240,120],[0x258,40],[0x270,92],[0x294,64],[0x2ac,64],[0x2c4,88],[0x2dc,40]]){
     const original=before(block,stride),result=after(block,stride);
     assert.equal(result.length,original.length+(block===0x2ac?newControlSources.length:0));
@@ -159,6 +157,21 @@ try {
     if(block===0x2ac)
       for (const [offset,source] of newControlSources.entries())
         result[original.length+offset].writeUInt16LE(original[source].readUInt16LE(32),32);
+  }
+  if (installed) {
+    const original = compiledScenario(installed);
+    const names = read => read(0x204,36).map(row => row.toString('ascii',0,32).split('\0',1)[0]);
+    for (const name of names(original).filter(name => /^(extraction_|gs_)/.test(name))) {
+      assert.ok(names(after).includes(name), 'Missing installed object: ' + name);
+    }
+    // Match the newer native switch graph and its exact volumes after compiling.
+    const volumes = read => read(0x360,96).map(row => ({
+      type:row.readUInt16LE(0),name:row.toString('ascii',4,36).split('\0',1)[0],
+      basis:[48,52,56,60,64,68,72,76,80,84,88,92].map(offset=>row.readFloatLE(offset)),
+    }));
+    assert.deepEqual(volumes(after),volumes(before));
+    assert.deepEqual(after(0x39c,8),before(0x39c,8));
+    assert.equal(after(0x5a4,32).length,14);
   }
   await fs.writeFile(built,compiled);
   execFileSync(path.resolve('tools/invader/invader-crc.exe'),['-f',built],{windowsHide:true});

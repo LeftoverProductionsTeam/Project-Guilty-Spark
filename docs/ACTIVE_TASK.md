@@ -1,14 +1,14 @@
 # Active engineering checkpoint
 
-Task: Create → Play → Modify release acceptance and MegaWorld Operation Timberline.
+Task: Merge the road and landing repairs into MegaWorld Operation Timberline.
 Status: automated acceptance incomplete
-Starting revision: Spark 106111cb for release workflow.
-Latest verified revision: Spark production Latest 1873117d / 27b562e2.
-Next action: Review a receipt-capable Forerunner through Spark. Build and launch an existing CE solo project, edit and rebuild it, then launch again and verify the second hash. Complete human gameplay and clean Windows installation before promoting Latest.
+Starting revision: Spark d163200e; installed Timberline c9081b58.
+Latest verified revision: Spark Latest d163200e / d5f54157. Forerunner Latest 9e73b744 / 13f58b93.
+Next action: Confirm Forerunner startup and traversal on private 2c4e91df, then replace the single installed MegaWorld. Verify aircraft return after that.
 
-Spark verifies a reviewed Forerunner solo startup receipt against the window-owned staged selector and cache SHA-256. Native and browser checks passed. A clean exit saves the selected native profile, while subsequent launches reuse it and start the new map fresh. Ten native playtest tests passed. Private Forerunner 13f58b93 advertises the receipt. Latest contains one installed map per flagship; Timberline remains private. QA scratch disposed.
+The existing exporter rebuilt Timberline from the exact cc0ca28d road and landing source. Native readback matched all 14 structure tags and 26 switches, including the five adjusted landing volumes, with all 19 pools unchanged. Both squad selectors, stores, aircraft and mission callbacks were verified. Invader passed CRC, protection and stub checks. The unsealed Ice Fields return-floor experiment remains excluded. Forerunner owns startup and the single-slot update.
 
-MegaWorld c9081b58 / 5a17b129 completed normal UNSC insertion, field egress and empty return to the home pad. Occupied return, banking, Covenant and store delivery remain open. Files are in D:/Spark Private Playtests/MegaWorld Passenger Validation c6db5e73. Viewport project work including yaw, tunnel cuts, rim fill and QuickForge seam-preserving sculpt is on master. No release rotation.
+Later gates: complete occupied banking, Covenant and store deliveries, expose compatible Sapien aircraft recordings, and run a real Create → Play → Modify with the installed runtime. Preserve originals and Previous.
 
 ## Compact desktop layout
 
