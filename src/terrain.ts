@@ -3,6 +3,7 @@
  *  No direct writes into compiled Halo BSPs.
  */
 import type { ForgeBrush } from './forge';
+import { exactTerrainJoins, terrainEdgeIndex } from './terrainJoinAnalysis';
 export type SculptMode = 'raise' | 'lower' | 'flatten' | 'smooth';
 export function sculptTerrain(brush: ForgeBrush, gx: number, gy: number, radius: number, strength: number, mode: SculptMode): ForgeBrush {
   if (brush.kind !== 'terrain' || brush.locked) throw new Error('Select an unlocked source terrain tile');
@@ -39,4 +40,54 @@ export function sculptTerrain(brush: ForgeBrush, gx: number, gy: number, radius:
 export function terrainVertexHeight(brush:ForgeBrush,x:number,y:number):number {
   if(brush.kind!=='terrain'||x<0||y<0||x>brush.steps||y>brush.steps) throw new Error('Invalid terrain grid address');
   return brush.heights?.[y*(brush.steps+1)+x] ?? 0;
+}
+
+/** Keep already welded borders aligned when a stroke changes a shared sample. */
+export function sculptJoinedTerrain(geometry: ForgeBrush[], id: string, gx: number, gy: number,
+  radius: number, strength: number, mode: SculptMode): ForgeBrush[] {
+  const brushes = new Map(geometry.map(brush => [brush.id, brush]));
+  const source = brushes.get(id);
+  if (!source) throw new Error('Select a source terrain tile');
+  const edited = sculptTerrain(source, gx, gy, radius, strength, mode);
+  const heights = edited.heights!;
+  const count = source.steps + 1;
+  const shared = new Map<string, {id: string; index: number}[]>();
+  const key = (id: string, index: number) => JSON.stringify([id, index]);
+  const link = (id: string, index: number, neighbor: {id: string; index: number}) => {
+    const address = key(id, index);
+    const neighbors = shared.get(address);
+    if (neighbors) neighbors.push(neighbor);
+    else shared.set(address, [neighbor]);
+  };
+  for (const join of exactTerrainJoins(geometry)) {
+    if (brushes.get(join.firstId)?.steps !== source.steps) continue;
+    for (let sample = 0; sample < count; sample++) {
+      const a = {id: join.firstId, index: terrainEdgeIndex(source.steps, join.firstSide, sample)};
+      const b = {id: join.secondId, index: terrainEdgeIndex(source.steps, join.secondSide, sample)};
+      link(a.id, a.index, b);
+      link(b.id, b.index, a);
+    }
+  }
+  const next = new Map<string, number[]>([[id, heights]]);
+  const changes = heights.flatMap((height, index) =>
+    height === (source.heights?.[index] ?? 0) ? [] : [{id, index, height}],
+  );
+  if (!changes.length) return geometry;
+  const seen = new Set(changes.map(change => key(change.id, change.index)));
+  for (let cursor = 0; cursor < changes.length; cursor++) {
+    const change = changes[cursor];
+    for (const neighbor of shared.get(key(change.id, change.index)) ?? []) {
+      const address = key(neighbor.id, neighbor.index);
+      if (seen.has(address)) continue;
+      seen.add(address);
+      changes.push({...neighbor, height: change.height});
+      const brush = brushes.get(neighbor.id)!;
+      if ((brush.heights?.[neighbor.index] ?? 0) === change.height) continue;
+      if (brush.locked) throw new Error('Unlock the neighboring terrain tile before sculpting this seam.');
+      const values = next.get(brush.id) ?? Array.from({length: count ** 2}, (_, index) => brush.heights?.[index] ?? 0);
+      values[neighbor.index] = change.height;
+      next.set(brush.id, values);
+    }
+  }
+  return geometry.map(brush => next.has(brush.id) ? {...brush, heights: next.get(brush.id)!} : brush);
 }

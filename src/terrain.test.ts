@@ -1,0 +1,31 @@
+import {expect, test} from 'vitest';
+import type {ForgeBrush} from './forge';
+import {sculptJoinedTerrain, terrainVertexHeight} from './terrain';
+import {exactTerrainJoins} from './terrainJoinAnalysis';
+
+const tile = (id: string, x: number, y: number, locked = false): ForgeBrush => ({
+  id, name: id, kind: 'terrain', dimensions: [8, 8, 2], position: [x, y, 0],
+  steps: 4, materialId: 'ground', rotation: [0, 0, 0], visible: true, locked,
+});
+
+test('sculpting the shared corner keeps four source tiles joined in one edit', () => {
+  const original = [tile('sw', 0, 0), tile('se', 8, 0), tile('nw', 0, 8), tile('ne', 8, 8)];
+  const joins = exactTerrainJoins(original);
+  expect(joins).toHaveLength(4);
+  const result = sculptJoinedTerrain(original, 'sw', 4, 4, 0, 0.75, 'raise');
+  expect(exactTerrainJoins(result)).toEqual(joins);
+  const corners = [[4,4], [0,4], [4,0], [0,0]];
+  expect(result.map((brush, i) => terrainVertexHeight(brush, corners[i][0], corners[i][1])))
+    .toEqual([0.75, 0.75, 0.75, 0.75]);
+  expect(terrainVertexHeight(result[1], 1, 4)).toBe(0);
+  expect(original.every(brush => brush.heights === undefined)).toBe(true);
+});
+
+test('an unrelated tile stays untouched and a locked common edge rejects the whole stroke', () => {
+  const tiles = [tile('west', 0, 0), tile('east', 8, 0, true), tile('far', 24, 0)];
+  const inside = sculptJoinedTerrain(tiles, 'west', 3, 2, 0, 1, 'raise');
+  expect(inside[1]).toBe(tiles[1]);
+  expect(inside[2]).toBe(tiles[2]);
+  expect(() => sculptJoinedTerrain(tiles, 'west', 4, 2, 0, 1, 'raise')).toThrow(/Unlock/);
+  expect(tiles.every(brush => brush.heights === undefined)).toBe(true);
+});

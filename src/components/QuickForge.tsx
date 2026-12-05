@@ -123,7 +123,7 @@ import { makeFiveModeTestPlan } from '../haloModeTestPlan';
 import { auditMultiplayerSpawns } from '../multiplayerSpawnAudit';
 import type { ForgeCamera, ForgeSnapshot } from './ForgeViewport';
 import Firefight from './Firefight';
-import { sculptTerrain } from '../terrain';
+import { sculptJoinedTerrain } from '../terrain';
 import { analyzeCaveJoins } from '../caveJoinAnalysis';
 import { auditCaveExtensions, applyCaveSeamSnap } from '../caveSeamRepair';
 import { exactTerrainJoins, describeTerrainJoins } from '../terrainJoinAnalysis';
@@ -3635,16 +3635,11 @@ function ForgeProperties({
   const [sculptError, setSculptError] = useState('');
   function applySculpt(mode: SculptMode) {
     try {
-      changeNode(
-        (current) =>
-          current.type === 'brush' && current.value.kind === 'terrain'
-            ? {
-                ...current,
-                value: sculptTerrain(current.value, terrainX, terrainY, terrainRadius, terrainStrength, mode),
-              }
-            : current,
-        `Terrain ${mode}`,
-      );
+      if (node?.type !== 'brush' || node.value.kind !== 'terrain') return;
+      const geometry = sculptJoinedTerrain(doc.geometry, node.value.id,
+        Math.min(terrainX, node.value.steps), Math.min(terrainY, node.value.steps),
+        terrainRadius, terrainStrength, mode);
+      if (geometry !== doc.geometry) commit({...doc, geometry}, `Terrain ${mode}`);
       setSculptError('');
     } catch (e) {
       setSculptError(String(e));
@@ -3783,8 +3778,7 @@ function ForgeProperties({
                 <div className="forge-sculpt-panel">
                   <h4>Terrain sculpt · source height grid</h4>
                   <p className="forge-hint">
-                    Edits a saved heightfield, then rebuilds the preview mesh and JMS source. This does not
-                    modify an imported Halo BSP, create portals, or merge overlapping solids.
+                    Sculpting a shared edge updates both joined tiles.
                   </p>
                   <div className="forge-vector">
                     <label>

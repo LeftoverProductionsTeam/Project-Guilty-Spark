@@ -109,10 +109,9 @@ export interface ForgeViewportProps {
   greenScreen?:boolean;
   externalCameraAuthority?: boolean;
 }
-function brushGeometry(snapshot: ForgeSnapshot, brush: ForgeBrush, cutaway: boolean): THREE.BufferGeometry {
-  const geometry = new THREE.BufferGeometry();
+function brushGeometry(snapshot: ForgeSnapshot, brush: ForgeBrush, cutaway: boolean): THREE.BufferGeometry | null {
   const part = snapshot.mesh.parts.find((p) => p.brushId === brush.id);
-  if (!part) return geometry;
+  if (!part?.indexCount) return null;
   const matrix = new THREE.Matrix4()
     .compose(
       new THREE.Vector3(...brush.position),
@@ -141,6 +140,8 @@ function brushGeometry(snapshot: ForgeSnapshot, brush: ForgeBrush, cutaway: bool
       uvs.push(snapshot.mesh.uvs[index * 2] ?? 0, snapshot.mesh.uvs[index * 2 + 1] ?? 0);
     });
   }
+  if (!coordinates.length) return null;
+  const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(coordinates, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geometry.setAttribute(

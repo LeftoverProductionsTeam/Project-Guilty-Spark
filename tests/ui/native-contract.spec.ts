@@ -3662,6 +3662,34 @@ test('File Tools Maps are compact, mutually exclusive and precede even one map t
  await file.focus();await page.keyboard.press('ArrowDown');await expect(page.getByRole('menuitem',{name:'New',exact:true})).toBeFocused();await tools.click();await expect(page.getByRole('menu',{name:'File commands',exact:true})).toBeHidden();await maps.click();await expect(page.getByRole('menu',{name:'Workspace drawers',exact:true})).toBeHidden();await page.keyboard.press('Escape');await expect(maps).toBeFocused();
 });
 
+test('terrain sculpt across a joined border saves both tiles and undoes them together', async ({page}) => {
+  await page.addInitScript(() => {
+    const tile = (id: string, x: number) => ({
+      id, name: id, kind: 'terrain', dimensions: [8,8,2], position: [x,0,0],
+      steps: 4, materialId: 'ground', rotation: [0,0,0], visible: true, locked: false,
+    });
+    localStorage.setItem('spark-test-forge', JSON.stringify({
+      schemaVersion:1, name:'Joined terrain', template:'emptyArena', runtimeId:'mccSteam',
+      gameMode:'slayer', skyPath:null, buildQuality:'draft', geometry:[tile('West',0),tile('East',8)],
+      materials:[{id:'ground',name:'Ground',color:[.4,.4,.4],shaderPath:'levels/test/ground'}],
+      placements:[], spawns:[], objectives:[],
+    }));
+  });
+  await mockDesktop(page); await openFixture(page); await chooseTool(page,'Level editor');
+  await openDrawer(page,'Build tools');
+  await page.locator('.forge-tree-select').filter({hasText:'West'}).click();
+  const radius=page.getByRole('spinbutton',{name:'Terrain brush radius',exact:true});
+  await revealPagedControl(radius);
+  await radius.fill('0'); await radius.press('Enter');
+  const raise=page.getByRole('button',{name:'raise',exact:true});
+  await revealPagedControl(raise); await raise.click();
+  await page.keyboard.press('Control+s');
+  const heights=()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge.geometry.map((tile:any)=>tile.heights));
+  await expect.poll(async()=>{const grids=await heights();return [grids?.[0]?.[24],grids?.[1]?.[20]];}).toEqual([0.75,0.75]);
+  await page.keyboard.press('Control+z'); await page.keyboard.press('Control+s');
+  await expect.poll(heights).toEqual([undefined,undefined]);
+});
+
 test('BSP flat square drops as editable textured source and saves in one step',async({page})=>{
   await page.addInitScript(()=>localStorage.setItem('spark-test-forge',JSON.stringify({
     schemaVersion:1,name:'Synthetic forge',template:'emptyArena',runtimeId:'mccSteam',gameMode:'slayer',skyPath:null,

@@ -15,15 +15,17 @@ const near=(a:number,b:number,eps=1e-5)=>Math.abs(a-b)<eps;
 function eligible(b:ForgeBrush): boolean {
   return b.kind==='terrain' && b.steps>=2 && b.steps<=32 &&
     [...b.position,...b.rotation,...b.dimensions].every(Number.isFinite) &&
-    b.rotation.every(v=>near(v,0)) && b.dimensions.every(v=>v>0) &&
-    (b.heights?.length===0 || b.heights?.length===(b.steps+1)**2) &&
+    b.rotation.every(v=>Math.abs(v)<=1e-6) && b.dimensions.every(v=>v>0) &&
+    ((b.heights?.length??0)===0 || b.heights?.length===(b.steps+1)**2) &&
     (b.heights??[]).every(Number.isFinite);
 }
-function sample(b:ForgeBrush,side:TerrainSide,k:number):number {
-  const n=b.steps;
+export function terrainEdgeIndex(n:number,side:TerrainSide,k:number):number {
   const i=side===0?0:side===1?n:k;
   const j=side===2?0:side===3?n:k;
-  return b.heights?.[j*(n+1)+i]??0;
+  return j*(n+1)+i;
+}
+function sample(b:ForgeBrush,side:TerrainSide,k:number):number {
+  return b.heights?.[terrainEdgeIndex(b.steps,side,k)]??0;
 }
 function sameSurface(a:ForgeBrush,sideA:TerrainSide,b:ForgeBrush,sideB:TerrainSide):boolean {
   if(a.steps!==b.steps || a.dimensions.some((v,i)=>!near(v,b.dimensions[i])) ||
