@@ -291,6 +291,29 @@ export function assemblyRoutePoints(plan: BspAssembly, route: AssemblyRouteKey):
   return plan.sections?.find(section => `section:${section.id}` === route)?.points;
 }
 
+export function assemblyRouteSize(plan: BspAssembly, route: AssemblyRouteKey) {
+  if (route === 'primary') return { width: plan.tunnelWidth, height: plan.tunnelHeight, road: !!plan.openRoad };
+  if (route === 'infantry') return plan.infantryTunnel;
+  if (route === 'highGround') return plan.highGround;
+  const section = plan.sections?.find(value => route === 'section:' + value.id);
+  return section && { width: section.width, height: section.height, road: !!section.openRoad };
+}
+
+/** Resize the authored route; never mutate an already-cut preview mesh. */
+export function resizeAssemblyRoute(plan: BspAssembly, route: AssemblyRouteKey, axis: 'width' | 'height', size: number): BspAssembly {
+  const current = assemblyRouteSize(plan, route);
+  if (!current || !Number.isFinite(size) || (route === 'primary' && plan.rebuildNativeConnector)) return plan;
+  const road = 'road' in current && current.road;
+  const nativeRoad = road && route === 'primary' && plan.separateNativeBsps;
+  const min = axis === 'width' ? (road ? (nativeRoad ? 6 : 3) : 0.8) : (road ? (nativeRoad ? 4 : 3) : 1);
+  const value = Math.max(min, Math.min(16, size));
+  if (current[axis] === value) return plan;
+  if (route === 'primary') return { ...plan, [axis === 'width' ? 'tunnelWidth' : 'tunnelHeight']: value };
+  if (route === 'infantry' && plan.infantryTunnel) return { ...plan, infantryTunnel: { ...plan.infantryTunnel, [axis]: value } };
+  if (route === 'highGround' && plan.highGround) return { ...plan, highGround: { ...plan.highGround, [axis]: value } };
+  return { ...plan, sections: plan.sections?.map(section => route === 'section:' + section.id ? { ...section, [axis]: value } : section) };
+}
+
 export function retainedConnectorAnchor(count: number, index: number): boolean {
   return index < 2 || index >= count - 2;
 }

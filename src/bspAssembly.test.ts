@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { addInfantryTunnel, addHighGroundRoute, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblyRoutes, assemblySignature, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly } from './bspAssembly';
+import { addInfantryTunnel, addHighGroundRoute, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblyRoutes, assemblySignature, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, resizeAssemblyRoute } from './bspAssembly';
 import type { BspAssembly } from './bspAssembly';
 const plan: BspAssembly = {
   schemaVersion: 1,
@@ -36,6 +36,14 @@ describe('BSP assembly transforms', () => {
   it('changes semantic identity for scenery and donor transforms', () => {
     expect(assemblySignature({ ...plan, includeDonorScenery: true })).not.toBe(assemblySignature(plan));
     expect(assemblySignature(transformAssembly(plan, [30, 0, 0], 0))).not.toBe(assemblySignature(plan));
+  });
+  it('resizes one tunnel without changing the donor or another route', () => {
+    const original = addInfantryTunnel(plan);
+    const resized = resizeAssemblyRoute(original, 'infantry', 'width', 3);
+    expect(resized.infantryTunnel).toMatchObject({ width: 3, points: original.infantryTunnel!.points });
+    expect(resized.tunnelWidth).toBe(original.tunnelWidth);
+    expect(resized.donorSource).toBe(original.donorSource);
+    expect(resizeAssemblyRoute(plan, 'primary', 'height', Number.NaN)).toBe(plan);
   });
   it('closes the gap along the primary landing axis and moves all donor entrances', () => {
     const original=addInfantryTunnel(plan), moved=moveDonorToLandingDistance(original,18);

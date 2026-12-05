@@ -119,6 +119,37 @@ export function BspPartGizmo({
   );
 }
 
+type TunnelSize = { width: number; height: number };
+
+export function TunnelDimensions({
+  point, size, selected, onSelect, onSize, onFinish,
+}: {
+  point: Vec3;
+  size: TunnelSize;
+  selected: boolean;
+  onSelect: () => void;
+  onSize: (axis: keyof TunnelSize, size: number) => void;
+  onFinish: () => void;
+}) {
+  return <Html position={point} center>
+    <div className="bsp-viewport-dimensions" onPointerDown={event => event.stopPropagation()}>
+      <button type="button" aria-expanded={selected} title="Select this tunnel and resize it" onClick={onSelect}>Tunnel</button>
+      {selected && <div className="bsp-viewport-dimension-fields">
+        {(['width', 'height'] as const).map(axis => <label key={axis}>
+          <span>{axis === 'width' ? 'Width' : 'Height'}</span>
+          <input type="range" aria-label={'Tunnel ' + axis} min={axis === 'width' ? 0.8 : 1} max={16} step={0.1}
+            value={size[axis]} onChange={event => onSize(axis, event.currentTarget.valueAsNumber)}
+            onPointerUp={onFinish} onBlur={onFinish}
+            onKeyUp={event => {
+              if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) onFinish();
+            }}/>
+          <output>{size[axis].toFixed(1)}</output>
+        </label>)}
+      </div>}
+    </div>
+  </Html>;
+}
+
 /** Manipulate draft route points in the same snapped world-space controls as brush edits. */
 export function BspRouteGizmo({ points, selected, onSelect, snap, enabled, gradeLimit, fixedEnds, donor=false, onChange, onDrag, onPointPreview }: {
   points: Vec3[]; selected: number; onSelect?: (index: number) => void;

@@ -161,3 +161,23 @@
 .bsp-assembly :is(.bsp-actions,.bsp-settings) > label { gap:3px; }
 .bsp-assembly .bsp-edge-controls { padding:4px 5px; margin-block:5px; }
 .bsp-assembly .bsp-draft-heading { margin-top:5px; }
+
+.bsp-viewport-dimensions {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 5px;
+  border: 1px solid var(--line, #48616e);
+  border-radius: 6px;
+  background: #101a26e8;
+  color: #edf5fa;
+  white-space: nowrap;
+}
+.bsp-viewport-dimension-fields { display: grid; gap: 5px; }
+.bsp-viewport-dimension-fields label {
+  display: grid;
+  grid-template-columns: 3em 7em 2.5em;
+  align-items: center;
+  gap: 5px;
+}
+.bsp-viewport-dimension-fields input { width: 100%; }

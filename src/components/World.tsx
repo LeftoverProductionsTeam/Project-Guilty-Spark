@@ -6,7 +6,7 @@ import {NATIVE_COMMAND_VIEW} from '../nativeOperations';
 import type {NativeTagContext,NativeCommandDraft} from '../nativeOperations';
 import NativeTriggerVolumeOverlay from './NativeTriggerVolumeOverlay';
 import {NATIVE_VOLUME_VIEW,volumeCenter,volumeQuaternion} from '../nativeTriggerVolume';
-import {transformAssembly, assemblyVehicleGrade, assemblyRoutePoints, editAssemblyRoutePoints, assemblySignature, BSP_REVIEW_POINT, NATIVE_BSP_SWITCH_PREVIEW} from '../bspAssembly';
+import {transformAssembly, assemblyVehicleGrade, assemblyRoutePoints, assemblyRouteSize, resizeAssemblyRoute, editAssemblyRoutePoints, assemblySignature, BSP_REVIEW_POINT, NATIVE_BSP_SWITCH_PREVIEW} from '../bspAssembly';
 import {BSP_STRUCTURE_WITNESS, type BspStructureWitness, type WrlDiagnostics} from '../haloWrl';
 import {WrlErrorOverlay} from './ForgeViewport';
 import type {AssemblyRouteKey, BspAssembly, BspReviewPoint, NativeBspSwitchPreview} from '../bspAssembly';
@@ -35,7 +35,7 @@ import type {ImmersiveControl,ImmersivePlaytest} from './ImmersiveMapEditor';
 import {isChromaSubject} from '../chromaKey';
 import TransformControls from './HaloTransformControls';
 import { materialBitmapRole } from './MaterialBitmapSwap';
-import {BspRouteGizmo} from './BspSourceHandles';
+import {BspRouteGizmo, TunnelDimensions} from './BspSourceHandles';
 import {applyBspVertexEdits,extrudeBspFace,bspVertexPoint,groupBspSelection,moveBspVertices,pickedBspVertices,selectBspSurface} from '../bspSurfaceEdit';
 import useEndToFloor from '../useEndToFloor';
 import type {DropBody} from '../useEndToFloor';
@@ -412,7 +412,7 @@ function Scene({
   cinematic=false,cameraLocked=false,externalCameraAuthority=false,greenScreen=false,
   ownedModels,assembly,assemblyPlan,joinedPreview:checkedJoinedPreview,additionalBounds,focusBounds,pickTarget,surfacePicks,surfaceMode,bspMovePoints,surfaceMoveKey,onMoveSurface,sourceScope,transformLocked=false,
   onObjectLighting,
-  routePoints,onRoutePoint,routeKey,routeGradeLimit,routeFixedEnds,routeFailure,routePointSelection=0,onSelectRoutePoint,moveDonor=false,
+  routePoints,onRoutePoint,routeKey,routeGradeLimit,routeFixedEnds,routeFailure,routePointSelection=0,onSelectRoutePoint,moveDonor=false,onSelectDonor,tunnelDimensions,
 }: {
   project: Project;
   inspection: MapInspection | null;
@@ -446,6 +446,8 @@ function Scene({
   assemblyPlan:Project['bspAssembly'];
   routePoints?:Vec3[];onRoutePoint?:(index:number,point:Vec3)=>void;routeKey?:string;
   routeGradeLimit?:number;routeFixedEnds?:boolean;routeFailure?:Vec3;moveDonor?:boolean;routePointSelection?:number;onSelectRoutePoint?:(index:number)=>void;
+  onSelectDonor?: (point: Vec3) => void;
+  tunnelDimensions?: React.ComponentProps<typeof TunnelDimensions>;
   joinedPreview?:import('../bspAssembly').AssemblyReport['viewport'];
   additionalBounds:{min:Vec3;max:Vec3}|null;
   focusBounds?:THREE.Box3|null;
@@ -603,12 +605,13 @@ function Scene({
         const anchor=routePoints?.[0];
         const position=anchor&&draggedDonor?plan.translation.map((axis,i)=>axis+draggedDonor[i]-anchor[i]) as Vec3:plan.translation;
         return <group name="gs-assembly-donor" userData={{assetSurface:true}} position={position} rotation={[0,0,plan.yawDegrees*Math.PI/180]}>
-          {(!joinedPreview||joinedPreview.retainsDonor)&&terrain&&<Mesh greenScreen={greenScreen} data={terrain} wireframe={viewMode==='wireframe'} flatShading={viewMode==='solid'} materialLens={viewMode==='materials'} shaderTextures={viewMode==='render'||viewMode==='materials'?view?.shaderTextures:EMPTY_SHADER_TEXTURES} lightmapTextures={viewMode==='render'||viewMode==='materials'?view?.lightmapTextures:EMPTY_LIGHTMAP_TEXTURES} shaderMetadata={view?.shaderMetadata} extraTextures={view?.extraTextures} onSurfaceClick={!cinematic&&onPickSurface&&pickTarget==='donor'?(triangle,point)=>{const pick=nativeEdgePick(terrain,source.inspection!.sha256,triangle,donorPoint(point,plan,true));if(pick)onPickSurface(pick,false);}:undefined}/>}
+          {(!joinedPreview||joinedPreview.retainsDonor)&&terrain&&<Mesh greenScreen={greenScreen} data={terrain} wireframe={viewMode==='wireframe'} flatShading={viewMode==='solid'} materialLens={viewMode==='materials'} shaderTextures={viewMode==='render'||viewMode==='materials'?view?.shaderTextures:EMPTY_SHADER_TEXTURES} lightmapTextures={viewMode==='render'||viewMode==='materials'?view?.lightmapTextures:EMPTY_LIGHTMAP_TEXTURES} shaderMetadata={view?.shaderMetadata} extraTextures={view?.extraTextures} onSurfaceClick={!cinematic&&onPickSurface&&pickTarget==='donor'?(triangle,point)=>{const pick=nativeEdgePick(terrain,source.inspection!.sha256,triangle,donorPoint(point,plan,true));if(pick)onPickSurface(pick,false);}:!cinematic&&!pickTarget&&onSelectDonor?(_triangle,point)=>onSelectDonor(point):undefined}/>}
           {(!joinedPreview||joinedPreview.retainsDonor)&&!greenScreen&&viewMode==='render'&&source.inspection?.decals?.length&&<MapDecals mesh={assembly.terrain} decals={source.inspection.decals} textures={view?.extraTextures??{}} lightmaps={view?.lightmapTextures??{}}/>}
           {assembly.scenery.map(object=>{const model=ownedModels[forgeModelKey({...identity,tagId:object.tagId!})];return <group key={object.id} position={object.position} rotation={[object.rotation[2],object.rotation[1],object.rotation[0],'ZYX']} scale={object.scale}><ObjectVisual greenScreen={greenScreen} object={object} asset={model?.mesh??source.inspection?.modelMeshes?.[object.tagId!]} selected={false} size={markerSize} wireframe={viewMode==='wireframe'} shaderTextures={viewMode==='render'?model?.shaderTextures:EMPTY_SHADER_TEXTURES} shaderMetadata={model?.shaderMetadata} extraTextures={model?.extraTextures}/></group>;})}
         </group>;
       })()}
-      {joinedPreview&&assembly&&joinedPreview.surfaces.map(surface=>{const donor=surface.source===1,view=ownedModels[forgeModelKey({sourceProjectId:assembly.open.project.id,sourceSha256:assembly.open.inspection!.sha256,tagId:assembly.surfaces[0].tagId})];return <group key={surface.source} name="gs-joined-source" userData={{assetSurface:true}}><Mesh data={surface.mesh} greenScreen={greenScreen} wireframe={viewMode==='wireframe'} flatShading={viewMode==='solid'} materialLens={viewMode==='materials'} shaderTextures={viewMode==='render'||viewMode==='materials'?(donor?view?.shaderTextures:shaderTextures):EMPTY_SHADER_TEXTURES} shaderMetadata={donor?view?.shaderMetadata:shaderMetadata} extraTextures={donor?view?.extraTextures:extraTextures}/></group>;})}
+      {joinedPreview&&assembly&&joinedPreview.surfaces.map(surface=>{const donor=surface.source===1,view=ownedModels[forgeModelKey({sourceProjectId:assembly.open.project.id,sourceSha256:assembly.open.inspection!.sha256,tagId:assembly.surfaces[0].tagId})];return <group key={surface.source} name="gs-joined-source" userData={{assetSurface:true}}><Mesh data={surface.mesh} greenScreen={greenScreen} wireframe={viewMode==='wireframe'} flatShading={viewMode==='solid'} materialLens={viewMode==='materials'} shaderTextures={viewMode==='render'||viewMode==='materials'?(donor?view?.shaderTextures:shaderTextures):EMPTY_SHADER_TEXTURES} shaderMetadata={donor?view?.shaderMetadata:shaderMetadata} extraTextures={donor?view?.extraTextures:extraTextures} onSurfaceClick={donor&&!cinematic&&!pickTarget&&onSelectDonor?(_triangle,point)=>onSelectDonor(point):undefined}/></group>;})}
+      {tunnelDimensions && !draggedDonor && !fly && !cinematic && !pickTarget && <TunnelDimensions {...tunnelDimensions}/>}
       {routePoints && onRoutePoint && onSelectRoutePoint && !cinematic && !pickTarget &&
         <BspRouteGizmo key={routeKey} points={routePoints} selected={routePointSelection} onSelect={onSelectRoutePoint} snap={snap} enabled={!fly && !cameraLocked} gradeLimit={routeGradeLimit} fixedEnds={routeFixedEnds}
           donor={moveDonor} onPointPreview={moveDonor?setDraggedDonor:undefined}
@@ -930,6 +933,9 @@ export default function World({
   const [moveDonorHandle,setMoveDonorHandle] = useMapState(project.id, 'bsp.view.moveDonor', false);
   const [routePointSelection, setRoutePointSelection] = useMapState(project.id, 'bsp.view.routePoint', 0);
   const [routeKey] = useMapState<AssemblyRouteKey>(project.id, 'bsp.route', 'primary');
+  const [levelGrab, setLevelGrab] = useState<Vec3 | null>(null);
+  const [sizingTunnel, setSizingTunnel] = useState(false);
+  const resizingTunnel = useRef(false);
   const [routeDraft, setRouteDraft] = useMapState<BspAssembly|null>(project.id, 'bsp.draft', () => project.bspAssembly ?? null);
   const [routeBaseline] = useMapState(project.id, 'bsp.applied', () => assemblySignature(project.bspAssembly ?? null));
   const [selectedDonor] = useMapState(project.id, 'bsp.donor', project.bspAssembly?.donorProjectId ?? '');
@@ -941,7 +947,54 @@ export default function World({
     && (routeDraft.baseBspIndex ?? 0) === selectedBaseBsp
     && routeBaseline === assemblySignature(project.bspAssembly ?? null) ? routeDraft : null;
   const currentRouteDraft = routeHandles ? placementDraft : null;
-  const donorHandlePoint = moveDonorHandle ? currentRouteDraft?.tunnelPoints.at(-1) : undefined;
+  const donorHandlePoint = moveDonorHandle && currentRouteDraft
+    ? (levelGrab ? donorPoint(levelGrab, currentRouteDraft) : currentRouteDraft.tunnelPoints.at(-1)) : undefined;
+  useEffect(() => { setLevelGrab(null); setSizingTunnel(false); resizingTunnel.current = false; }, [project.id, selectedDonor, selectedDonorBsp, selectedBaseBsp]);
+  useEffect(() => { setSizingTunnel(false); resizingTunnel.current = false; }, [routeKey]);
+  const revealConnection = () => {
+    writeMapSession(project.id, 'bsp.open', true);
+    revealPanel('construction');
+  };
+  const selectLevel = (point: Vec3) => {
+    if (!placementDraft || placementDraft.rebuildNativeConnector) return;
+    setLevelGrab(donorPoint(point, placementDraft, true));
+    setRouteHandles(true);
+    setMoveDonorHandle(true);
+    setRoutePointSelection(0);
+    setSizingTunnel(false);
+    revealConnection();
+  };
+  const queueConnectionPreview = (next: BspAssembly, apply = false) => {
+    const signature = assemblySignature(next);
+    setRouteDraft(next);
+    writeMapSession(project.id, 'bsp.view.needsDragReview', true);
+    writeMapSession(project.id, 'bsp.view.autoApplyRequest', apply ? signature : null);
+    writeMapSession(project.id, 'bsp.view.previewRequest', signature);
+  };
+  const changeTunnelSize = (axis: 'width' | 'height', size: number) => {
+    const latest = readMapSession<BspAssembly | null>(project.id, 'bsp.draft', null);
+    if (!latest || !placementDraft || latest.donorProjectId !== placementDraft.donorProjectId ||
+        assemblySignature(projectValue.current.bspAssembly ?? null) !== routeBaseline) return;
+    const next = resizeAssemblyRoute(latest, routeKey, axis, size);
+    if (next === latest) return;
+    resizingTunnel.current = true;
+    queueConnectionPreview(next);
+  };
+  const finishTunnelResize = () => {
+    if (!resizingTunnel.current) return;
+    resizingTunnel.current = false;
+    const current = projectValue.current;
+    const latest = readMapSession<BspAssembly | null>(project.id, 'bsp.draft', null);
+    if (latest && routeBaseline === assemblySignature(current.bspAssembly ?? null) &&
+        assemblySignature(latest) !== routeBaseline) queueConnectionPreview(latest, true);
+  };
+  const tunnelRoute = placementDraft ? assemblyRoutePoints(placementDraft, routeKey) : undefined;
+  const tunnelSize = placementDraft ? assemblyRouteSize(placementDraft, routeKey) : undefined;
+  const tunnelSegment = tunnelRoute && tunnelRoute.length >= 2 ? Math.floor((tunnelRoute.length - 2) / 2) : -1;
+  const showTunnelDimensions = !!placementDraft && !placementDraft.rebuildNativeConnector && !!tunnelSize &&
+    !('road' in tunnelSize && tunnelSize.road) && tunnelSegment >= 0;
+  const tunnelHandlePoint = showTunnelDimensions ? tunnelRoute![tunnelSegment].map((value, i) =>
+    (value + tunnelRoute![tunnelSegment + 1][i]) * 0.5 + (i === 2 ? tunnelSize!.height : 0)) as Vec3 : null;
   const routePoints = donorHandlePoint ? [donorHandlePoint]
     : currentRouteDraft ? assemblyRoutePoints(currentRouteDraft, routeKey) : undefined;
   const [routeIssue] = useMapState<{signature:string;point:Vec3}|null>(project.id, 'bsp.view.routeIssue', null);
@@ -960,9 +1013,7 @@ export default function World({
     } else {
       next = editAssemblyRoutePoints(latest, routeKey, routePoints.map((old, i) => i === index ? point : old));
     }
-    setRouteDraft(next);
-    writeMapSession(project.id, 'bsp.view.needsDragReview', true);
-    writeMapSession(project.id, 'bsp.view.previewRequest', assemblySignature(next));
+    queueConnectionPreview(next, !!donorHandlePoint && !!levelGrab && !!project.bspAssembly);
   };
   const assemblyDonor = useAssemblyDonor(project, placementDraft);
   const { source: assembly, plan: assemblyPlan } = assemblyDonor;
@@ -2229,12 +2280,13 @@ export default function World({
           </div>}
           {!cinematic&&inspection&&project.source?.sha256===inspection.sha256&&(inspection.header.version===5&&inspection.header.scenarioType===1||inspection.header.version===609&&[0,1].includes(inspection.header.scenarioType))&&<button type="button" className="small-button" onClick={()=>{revealPanel("objects");setForgeLayoutRequest(value=>value+1);}}>Forge layouts</button>}
           {!cinematic&&immersiveWritable&&routeDraft&&!routeDraft.rebuildNativeConnector&&routeBaseline===assemblySignature(project.bspAssembly??null)&&
-            <button className="small-button" aria-pressed={routeHandles&&moveDonorHandle} title="Drag the square or a single axis to move the neighboring BSP. Spark checks the connection when you release it."
+            <button className="small-button" aria-pressed={routeHandles&&moveDonorHandle} title="Move the imported level with the square or an axis. Its tunnel openings update when you release it."
               onClick={()=>{
                 const enable=!(routeHandles&&moveDonorHandle);
+                setLevelGrab(null);setSizingTunnel(false);
                 setRouteHandles(enable);setMoveDonorHandle(enable);setRoutePointSelection(0);
                 if(enable){setPickTarget(null);writeMapSession(project.id,"bsp.open",true);revealPanel("construction");}
-              }}>Move BSP</button>}
+              }}>Move level</button>}
           {!cinematic&&immersiveWritable&&placementDraft?.preserveDonorBsp&&!placementDraft.rebuildNativeConnector&&!placementDraft.openRoad&&placementDraft.tunnelPoints.length===2&&
             routeBaseline===assemblySignature(project.bspAssembly??null)&&<button className="small-button" title="Preview an open, drivable connection between these BSPs."
               onClick={()=>{
@@ -2422,7 +2474,11 @@ export default function World({
                     cinematic,greenScreen,
                     cameraLocked:cameraLocked||xrActive,
                     externalCameraAuthority:externalCameraAuthority||xrActive,
-                    moveDonor:!!donorHandlePoint,routePoints,routeFailure:visibleReviewPoint?.position ?? routeFailure,routeGradeLimit,routeFixedEnds:!!currentRouteDraft?.rebuildNativeConnector&&routeKey==='primary',routePointSelection,onSelectRoutePoint:setRoutePointSelection,onRoutePoint:changeRoutePoint,routeKey:project.id+':'+(moveDonorHandle?'donor':routeKey),ownedModels,assembly,assemblyPlan,joinedPreview:pickTarget||!assembly?undefined:assemblyDonor.preview,additionalBounds:donorBounds,focusBounds:diagnosticBounds ?? reviewBounds ?? switchPose?.bounds,pickTarget,surfacePicks,surfaceMode,bspMovePoints,surfaceMoveKey,onMoveSurface:canMoveBspSurface ? moveSurface : undefined,
+                    moveDonor:!!donorHandlePoint,routePoints,routeFailure:visibleReviewPoint?.position ?? routeFailure,routeGradeLimit,routeFixedEnds:!!currentRouteDraft?.rebuildNativeConnector&&routeKey==='primary',routePointSelection,onSelectRoutePoint:setRoutePointSelection,onRoutePoint:changeRoutePoint,
+                    onSelectDonor:immersiveWritable&&placementDraft&&!moveDonorHandle?selectLevel:undefined,
+                    tunnelDimensions:immersiveWritable&&tunnelHandlePoint&&tunnelSize?{point:tunnelHandlePoint,size:tunnelSize,selected:sizingTunnel,
+                      onSelect:()=>{setSizingTunnel(!sizingTunnel);setMoveDonorHandle(false);setLevelGrab(null);revealConnection();},onSize:changeTunnelSize,onFinish:finishTunnelResize}:undefined,
+                    routeKey:project.id+':'+(moveDonorHandle?'donor':routeKey),ownedModels,assembly,assemblyPlan,joinedPreview:pickTarget||!assembly?undefined:assemblyDonor.preview,additionalBounds:donorBounds,focusBounds:diagnosticBounds ?? reviewBounds ?? switchPose?.bounds,pickTarget,surfacePicks,surfaceMode,bspMovePoints,surfaceMoveKey,onMoveSurface:canMoveBspSurface ? moveSurface : undefined,
                   }}
                   inspection={inspection}
                   onSnapError={notify}

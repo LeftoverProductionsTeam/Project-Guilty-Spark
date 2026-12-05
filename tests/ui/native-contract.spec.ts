@@ -4507,6 +4507,28 @@ test('construction route handles drive the same draft, preview and undo transact
   await expect(panel.getByRole('button',{name:'Remove connection',exact:true,includeHidden:true})).toHaveCount(0);
 });
 
+test('viewport tunnel width rebuilds and commits one undoable connection edit', async ({page}) => {
+  await mockDesktop(page); await openFixture(page);
+  await chooseTool(page,'Level editor');
+  await page.getByRole('button',{name:'BSP Connections',exact:true}).click();
+  await (await constructionControl(page,'button','Plan connected tunnel')).click();
+  await (await constructionControl(page,'button','Apply connection')).click();
+  await page.keyboard.press('Control+s');
+  const saved=()=>page.evaluate(()=>(window as any).__sparkMock.saved?.bspAssembly?.tunnelWidth);
+  await expect.poll(saved).toBeGreaterThan(0);
+  const original=await saved();
+  await page.getByRole('button',{name:'Tunnel',exact:true}).click();
+  const width=page.getByRole('slider',{name:'Tunnel width',exact:true});
+  await width.press('ArrowRight');
+  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.calls.filter((row:any)=>row.command==='preview_bsp_assembly').at(-1)?.args.draft?.tunnelWidth)).toBeGreaterThan(original);
+  await expect(await constructionControl(page,'button','Remove connection')).toBeEnabled();
+  await page.keyboard.press('Control+s');
+  await expect.poll(saved).toBeGreaterThan(original);
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+s');
+  await expect.poll(saved).toBe(original);
+});
+
 test('an inherited connector can be applied and saved as an in-place native edit', async ({page}) => {
   await mockDesktop(page);
   await page.evaluate(async () => {

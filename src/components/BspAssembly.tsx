@@ -587,6 +587,7 @@ export default function BspAssembly({
     }
   }
   const [previewRequest, setPreviewRequest] = useMapState<string|null>(project.id, 'bsp.view.previewRequest', null);
+  const [autoApplyRequest,setAutoApplyRequest] = useMapState<string|null>(project.id, 'bsp.view.autoApplyRequest', null);
   const [needsDragReview,setNeedsDragReview]=useMapState(project.id,'bsp.view.needsDragReview',false);
   const dragReviewReady = checkedDraft === draftSignature && reviewedOwner.current === project && !!report
     && !report.otherNativeBspIssue && !report.sourcePreflight?.blockedFaces && !report.sourcePreflight?.overlapCheckIncomplete;
@@ -606,10 +607,14 @@ export default function BspAssembly({
     if (!previewRequest || !active || !native || !open || busy || !selectionMatches) return;
     const timer = setTimeout(() => {
       setPreviewRequest(null);
-      if (latest.current.signature === previewRequest) void previewDraft();
+      if (latest.current.signature !== previewRequest) return;
+      const apply = autoApplyRequest === previewRequest;
+      if (apply) setAutoApplyRequest(null);
+      if (apply && dragReviewReady && draftNow.current) applyCheckedConnection(draftNow.current);
+      else void previewDraft(draftNow.current, false, apply);
     }, 200);
     return () => clearTimeout(timer);
-  }, [previewRequest, draftSignature, active, open, busy, selectionMatches]);
+  }, [previewRequest, autoApplyRequest, draftSignature, active, open, busy, selectionMatches, dragReviewReady]);
   async function checkNativeStructure() {
     if (!draft || !applied || !selectionMatches || busy) return;
     const key = structureKey;
