@@ -6,7 +6,7 @@ Starting revision: Spark 106111cb for release workflow.
 Latest verified revision: Spark production Latest 1873117d / 27b562e2.
 Next action: Review a receipt-capable Forerunner through Spark. Build and launch an existing CE solo project, edit and rebuild it, then launch again and verify the second hash. Complete human gameplay and clean Windows installation before promoting Latest.
 
-Spark verifies a reviewed Forerunner solo startup receipt against the window-owned staged selector and cache SHA-256. Native status, prior runtime review compatibility, and browser checks passed. Private Forerunner 13f58b93 advertises the receipt. Latest contains one installed map per flagship; Timberline remains private. QA scratch disposed.
+Spark verifies a reviewed Forerunner solo startup receipt against the window-owned staged selector and cache SHA-256. Native and browser checks passed. A clean exit saves the selected native profile, while subsequent launches reuse it and start the new map fresh. Ten native playtest tests passed. Private Forerunner 13f58b93 advertises the receipt. Latest contains one installed map per flagship; Timberline remains private. QA scratch disposed.
 
 MegaWorld c9081b58 / 5a17b129 completed normal UNSC insertion, field egress and empty return to the home pad. Occupied return, banking, Covenant and store delivery remain open. Files are in D:/Spark Private Playtests/MegaWorld Passenger Validation c6db5e73. Viewport project work including yaw, tunnel cuts, rim fill and QuickForge seam-preserving sculpt is on master. No release rotation.
 

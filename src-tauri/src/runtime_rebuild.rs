@@ -21,6 +21,63 @@ fn prepare_runtime_roots(root: &Path) -> Reply<()> {
     Ok(())
 }
 
+// Keep only the active native player identity in the existing Spark settings DB.
+#[derive(Serialize, serde::Deserialize)]
+struct PlaytestProfile {
+    id: String,
+    player: Vec<u8>,
+    display_name: Vec<u8>,
+}
+
+impl PlaytestProfile {
+    fn valid(&self) -> bool {
+        Self::valid_id(&self.id) && self.player.len() == 512 &&
+            (2..=128).contains(&self.display_name.len()) && self.display_name.len() % 2 == 0
+    }
+    fn valid_id(id: &str) -> bool {
+        id.len() == 12 && id.bytes().all(|byte| byte.is_ascii_hexdigit())
+    }
+    fn read(saves: &Path) -> Reply<Option<Self>> {
+        let last = saves.join("z/lastprof.txt");
+        core::reject_links(&last).map_err(error)?;
+        if !last.exists() { return Ok(None); }
+        let pointer = bounded_read(&last, 256)?;
+        let directory = pointer.split(|&byte| byte == 0).next().unwrap_or_default();
+        let id = std::str::from_utf8(directory).ok()
+            .and_then(|value| value.strip_prefix(r"u:\UDATA\"))
+            .and_then(|value| value.strip_suffix('\\'))
+            .filter(|id| Self::valid_id(id))
+            .ok_or("Unrecognized native playtest profile path")?;
+        let path = saves.join("u/UDATA").join(id);
+        let profile = Self {
+            id: id.into(),
+            player: bounded_read(&path.join("blam.sav"), 512)?,
+            display_name: bounded_read(&path.join("SaveMeta.xbx"), 128)?,
+        };
+        if !profile.valid() { return Err("Unrecognized native playtest profile format".into()); }
+        Ok(Some(profile))
+    }
+    fn restore(&self, saves: &Path) -> Reply<()> {
+        if !self.valid() { return Err("Unrecognized saved playtest profile format".into()); }
+        let directory = saves.join("u/UDATA").join(&self.id);
+        let selector = saves.join("z/lastprof.txt");
+        core::reject_links(&directory).map_err(error)?;
+        core::reject_links(&selector).map_err(error)?;
+        fs::create_dir_all(&directory).map_err(error)?;
+        fs::create_dir_all(selector.parent().ok_or("Missing profile selector parent")?).map_err(error)?;
+        project::atomic_write(&directory.join("blam.sav"), &self.player, false).map_err(error)?;
+        project::atomic_write(&directory.join("SaveMeta.xbx"), &self.display_name, false).map_err(error)?;
+        let mut pointer = format!(r"u:\UDATA\{}\", self.id).into_bytes();
+        pointer.resize(256, 0);
+        project::atomic_write(&selector, &pointer, false).map_err(error)?;
+        Ok(())
+    }
+}
+
+fn playtest_profile_key(reg: &runtime::RuntimeRegistration) -> String {
+    format!("forerunnerPlaytestProfile.{}", reg.id)
+}
+
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct View {
@@ -89,8 +146,8 @@ impl Running {
         for reader in self.captures.drain(..){if reader.is_finished(){complete&=reader.join().is_ok();}else{complete=false;}}
         complete
     }
-    fn close(&mut self) {
-        if self.process.child.try_wait().ok().flatten().is_some() { return; }
+    fn close(&mut self) -> bool {
+        if let Ok(Some(status)) = self.process.child.try_wait() { return status.success(); }
         #[cfg(windows)]
         {
             // Only windows owned by this Child are sent the standard close event.
@@ -103,12 +160,13 @@ impl Running {
             }
             unsafe { EnumWindows(Some(close_window), self.process.child.id() as LPARAM); }
             for _ in 0..30 {
-                if self.process.child.try_wait().ok().flatten().is_some() { return; }
+                if let Ok(Some(status)) = self.process.child.try_wait() { return status.success(); }
                 std::thread::sleep(Duration::from_millis(100));
             }
         }
         let _ = self.process.child.kill();
         let _ = self.process.child.wait();
+        false
     }
 }
 impl Drop for Running { fn drop(&mut self) { self.close();self.drain_console(); } }
@@ -504,8 +562,8 @@ fn owned(state: &AppState, owner: &str, id: &str) -> Reply<Arc<Session>> {
 fn publish_forerunner(view:&mut View,startup:Option<String>,map:&str)->Reply<()>{
         view.game_build_id=None;view.game_sha256=None;
         view.startup_map=startup;
-        if let Some(selector)=view.startup_map.clone(){view.phase="awaitingMapStartup".into();view.detail=format!("Forerunner was asked to start the staged CE solo map {selector} fresh. Create a temporary player profile in its native menus if prompted. This request does not confirm a loaded map, revision or gameplay. Stop disposes this owned profile and scratch.");}
-        else{view.phase="awaitingMapSelection".into();view.detail=format!("Forerunner opened with an isolated CE solo cache: {}. This reviewed build uses its native custom campaign chooser; create a temporary player profile if prompted. Spark cannot confirm the loaded map or restart it automatically. Stop disposes this owned profile and scratch.",map);}
+        if let Some(selector)=view.startup_map.clone(){view.phase="awaitingMapStartup".into();view.detail=format!("Forerunner was asked to start the staged CE solo map {selector} fresh. Create a playtest player profile if prompted. Map confirmation depends on the reviewed runtime. A normal exit keeps the playtest profile and removes staged files.");}
+        else{view.phase="awaitingMapSelection".into();view.detail=format!("Forerunner opened with an isolated CE solo cache: {}. This reviewed build uses its native custom campaign chooser; create a playtest player profile if prompted. A normal exit keeps the playtest profile and removes staged files.",map);}
     Ok(())
 }
 fn publish(session: &Session, run: &Running) -> Reply<()> {
@@ -624,10 +682,24 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
         }
         std::thread::sleep(Duration::from_millis(200));
     }})();
-    run.close(); // Flush only this owned child before capturing its final log.
+    let clean_exit = run.close(); // Flush only this owned child before capturing its final log.
     let complete=run.drain_console();
     let mut output=diagnostic_tail(&run.stage.root,reg.runtime_id,&lock(&run.tail)?);
     if !complete{output.push_str("\n--- Console readers did not finish within 500 ms; this diagnostic tail may be incomplete. ---\n");}
+    if clean_exit && result.is_ok() && fatal_native_line(&output).is_none() &&
+        reg.runtime_id == runtime::RuntimeId::OpenCe && run.stage.build.target != "mcc-cea"
+    {
+        let retained = (|| {
+            if let Some(profile) = PlaytestProfile::read(&run.stage.root.join("profile/saves"))? {
+                lock(&app.state::<AppState>().library)?
+                    .set_setting(&playtest_profile_key(&reg), &profile).map_err(error)?;
+            }
+            Ok::<_, String>(())
+        })();
+        if let Err(problem) = retained {
+            output.push_str(&format!("\n--- Could not retain the private playtest profile: {problem} ---\n"));
+        }
+    }
     lock(&session.view)?.console_tail=output;
     result
 }
@@ -636,7 +708,7 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
 pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::WebviewWindow, project_id: String, confirmed_restart: bool, runtime_id:Option<runtime::RuntimeId>, expected_registration:Option<runtime::RuntimeRegistration>, expected_executable_sha256:Option<String>, vehicle_build_id: Option<String>, vr_build_id:Option<String>) -> Reply<View> {
     let owner=window.label().to_owned();
     tauri::async_runtime::spawn_blocking(move||{
-        if !confirmed_restart { return Err("Confirm the window-owned private playtest; stopping it disposes its temporary profile and scratch".into()); }
+        if !confirmed_restart { return Err("Confirm the window-owned private playtest before starting".into()); }
         let state=app.state::<AppState>();check_document_owner(&state,&project_id,&owner)?;
         let runtime_id=runtime_id.unwrap_or(runtime::RuntimeId::ChupathingyCe);
         let reg=match runtime_id{runtime::RuntimeId::ChupathingyCe=>registration(&state)?,runtime::RuntimeId::OpenCe=>forerunner_registration(&state,expected_registration.as_ref(),expected_executable_sha256.as_deref())?,_=>return Err("No owned playtest adapter is admitted for this runtime".into())};
@@ -679,6 +751,12 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
         workbench.rebuilds.insert(owner.clone(),session.clone());drop(workbench);
         let result=(||{let mut staged=stage(&state,&reg,build,vr_build_id.is_some())?;staged.forerunner_extraction=compiled_extraction;
             if vehicle_test { seal_vehicle_mode(&mut staged, &project)?; }
+            if runtime_id == runtime::RuntimeId::OpenCe && !vehicle_test {
+                let profile = lock(&state.library)?.setting::<Option<PlaytestProfile>>(&playtest_profile_key(&reg)).map_err(error)?;
+                if let Some(profile) = profile.filter(PlaytestProfile::valid) {
+                    profile.restore(&staged.root.join("profile/saves"))?;
+                }
+            }
             if app.get_webview_window(&owner).is_none()||session.stopping.load(Ordering::Relaxed){return Err("The requesting window closed".into());}check_document_owner(&state,&project.id,&owner)?;if lock(&state.library)?.get(&project.id).map_err(error)?.fingerprint().map_err(error)?!=project.fingerprint().map_err(error)?{return Err("Source changed while staging; prepare the saved revision again".into());}if runtime_id==runtime::RuntimeId::OpenCe{forerunner_registration(&state,expected_registration.as_ref(),expected_executable_sha256.as_deref())?;}let run=launch(&state,&reg,staged)?;publish(&session,&run)?;Ok::<_,String>(run)})();
         match result {
             Ok(run)=>{let answer=lock(&session.view)?.clone();std::thread::spawn(move||{let result=drive(app,owner,reg,session.clone(),run);finish_session(&session,result);});Ok(answer)}
@@ -779,6 +857,32 @@ mod tests {
         let protected=dir.path().join("protected");fs::write(&protected,b"private external bytes").unwrap();std::os::unix::fs::symlink(&protected,root.join("logs/debug.txt")).unwrap();
         let output=diagnostic_tail(&root,runtime::RuntimeId::ChupathingyCe,b"owned console");assert!(!output.contains("private external bytes"));assert!(output.contains("unavailable"));assert_eq!(fs::read(protected).unwrap(),b"private external bytes");
     }
+    #[test]
+    fn playtest_profile_reuses_selected_player_and_leaves_old_checkpoint_behind() {
+        let owned = tempfile::tempdir().unwrap();
+        let first = owned.path().join("first");
+        let next = owned.path().join("next");
+        let original = PlaytestProfile {
+            id: "0123456789AB".into(),
+            player: vec![7; 512],
+            display_name: vec![b'T', 0],
+        };
+        original.restore(&first).unwrap();
+        fs::write(first.join("z/savegame.bin"), b"compiled map checkpoint").unwrap();
+        let captured = PlaytestProfile::read(&first).unwrap().unwrap();
+        let persisted = serde_json::to_vec(&captured).unwrap();
+        let reloaded: PlaytestProfile = serde_json::from_slice(&persisted).unwrap();
+        reloaded.restore(&next).unwrap();
+        let restored = PlaytestProfile::read(&next).unwrap().unwrap();
+        assert_eq!(restored.id, original.id);
+        assert_eq!(restored.player, original.player);
+        assert_eq!(restored.display_name, original.display_name);
+        assert!(!next.join("z/savegame.bin").exists());
+        fs::write(first.join("z/lastprof.txt"), br"u:\UDATA\..\other\").unwrap();
+        assert!(PlaytestProfile::read(&first).is_err());
+        assert_eq!(PlaytestProfile::read(&next).unwrap().unwrap().player, original.player);
+    }
+
     #[test]
     fn forerunner_receipt_confirms_only_the_owned_selector_and_revision() {
         let session = session("owned", "native");
