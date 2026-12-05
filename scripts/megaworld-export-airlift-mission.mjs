@@ -11,7 +11,9 @@ assert.ok(work && parent, 'Pass the owned extracted passenger workspace and its 
 const recipe = JSON.parse(await fs.readFile('docs/fixtures/megaworld-infinity-regional-repair.json','utf8')).airliftMission;
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const parentBytes = await fs.readFile(parent);
-const receipt = JSON.parse(await fs.readFile(parent.replace(/\.map$/, '.spark-mode.json'),'utf8'));
+const receiptBytes = await fs.readFile(parent.replace(/\.map$/, '.spark-mode.json'));
+assert.equal(hash(receiptBytes), recipe.parentModeSha256);
+const receipt = JSON.parse(receiptBytes.toString('utf8'));
 assert.equal(hash(parentBytes), recipe.parentSha256);
 assert.equal(receipt.cacheSha256, recipe.parentSha256);
 assert.equal(receipt.extractionPools.length, 19);
@@ -40,21 +42,35 @@ try {
   const set = (key,value) => args.push('-S',key,String(value));
   const add = (key,rows) => args.push('-I',key,String(rows),'end');
   const names = get('object_names[*].name');
-  const deployName = names.indexOf('extraction_unsc_deploy');
   const controlNames = get('controls[*].name').map(Number);
-  const sample = controlNames.indexOf(deployName);
-  assert.ok(sample >= 0 && !names.includes(recipe.terminal.name));
-  assert.equal(get('controls['+sample+'].position')[0], '-17.100000,64.099998,-17.652880');
   const name = count('object_names'), group = count('device_groups'), control = count('controls');
-  add('object_names',1); add('device_groups',3);
-  args.push('-c','controls['+sample+']','end');
-  set('object_names['+name+'].name',recipe.terminal.name);
-  for (const [i,suffix] of ['power','position','ready'].entries()) {
-    set('device_groups['+(group+i)+'].name',recipe.terminal.name+'_'+suffix);
-    set('device_groups['+(group+i)+'].initial_value',i===0 ? 1 : 0);
+  const newControlSources = [];
+  const fields = ['power','position'];
+  add('object_names',recipe.terminals.length);
+  add('device_groups',recipe.terminals.reduce((total, terminal) => total + fields.length + Number(terminal.ready), 0));
+  let groupOffset = group;
+  for (const [offset,terminal] of recipe.terminals.entries()) {
+    const sample = controlNames.indexOf(names.indexOf(terminal.deploy));
+    assert.ok(sample >= 0 && !names.includes(terminal.name));
+    newControlSources.push(sample);
+    args.push('-c','controls['+sample+']','end');
+    set('object_names['+(name+offset)+'].name',terminal.name);
+    const groups = terminal.ready ? [...fields,'ready'] : fields;
+    for (const [i,suffix] of groups.entries()) {
+      set('device_groups['+(groupOffset+i)+'].name',terminal.name+'_'+suffix);
+      set('device_groups['+(groupOffset+i)+'].initial_value',i===0 ? 1 : 0);
+    }
+    const values = {name:name+offset, power_group:groupOffset, position_group:groupOffset+1, position:terminal.position,
+      'control_flags.usable_from_both_sides':1};
+    for (const [field,value] of Object.entries(values))
+      set('controls['+(control+offset)+'].'+field,value);
+    groupOffset += groups.length;
   }
-  for (const [field,value] of Object.entries({name, power_group:group, position_group:group+1, position:recipe.terminal.position}))
-    set('controls['+control+'].'+field,value);
+  for (const store of ['extraction_unsc_store','extraction_covenant_store']) {
+    const index = controlNames.indexOf(names.indexOf(store));
+    assert.ok(index >= 0, store);
+    set('controls['+index+'].control_flags.usable_from_both_sides',1);
+  }
 
   const encounters = get('encounters[*].name');
   const model = encounters.indexOf(recipe.encounter.seed);
@@ -116,7 +132,7 @@ try {
   const compiled=await fs.readFile(built),before=placements(parentBytes),after=placements(compiled);
   for(const [block,stride] of [[0x210,72],[0x228,120],[0x240,120],[0x258,40],[0x270,92],[0x294,64],[0x2ac,64],[0x2c4,88],[0x2dc,40]]){
     const original=before(block,stride),result=after(block,stride);
-    assert.equal(result.length,original.length+(block===0x2ac?1:0));
+    assert.equal(result.length,original.length+(block===0x2ac?newControlSources.length:0));
     for (const [i,row] of original.entries()) {
       if (block===0x210 && i===48) {
         assert.equal(row.readUInt16LE(0),65535);
@@ -126,7 +142,9 @@ try {
         result[i].writeUInt16LE(row.readUInt16LE(32),32);
       }
     }
-    if(block===0x2ac)result.at(-1).writeUInt16LE(1,32);
+    if(block===0x2ac)
+      for (const [offset,source] of newControlSources.entries())
+        result[original.length+offset].writeUInt16LE(original[source].readUInt16LE(32),32);
   }
   await fs.writeFile(built,compiled);
   execFileSync(path.resolve('tools/invader/invader-crc.exe'),['-f',built],{windowsHide:true});
@@ -138,7 +156,7 @@ try {
     assert.equal(hash(await fs.readFile(path.join(readback,relative))),hash(await fs.readFile(path.join(tags,relative))),bsp);
   }
   for(const key of ['command_lists[*].points[*].position','command_lists[*].commands[*].atom_type',
-      'command_lists[*].commands[*].command','encounters[*].name','device_groups[*].name','controls[*].position','netgame_equipment[*].item_collection'])
+      'command_lists[*].commands[*].command','encounters[*].name','device_groups[*].name','controls[*].position','controls[*].control_flags.usable_from_both_sides','netgame_equipment[*].item_collection'])
     assert.deepEqual(get(key,readback),get(key),key);
   assert.ok(get('scripts[*].name',readback).includes('forerunner_squad_01_complete'));
   assert.ok(get('scripts[*].name',readback).includes('forerunner_squad_01_begin'));

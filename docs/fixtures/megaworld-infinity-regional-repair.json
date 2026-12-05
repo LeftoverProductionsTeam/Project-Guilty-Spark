@@ -130,14 +130,29 @@
   ],
   "airliftMission": {
     "parentSha256": "386746608e1003e9901339b4fa7c76fcb6e6865cbdcaeb1b632dd35aa8d61d54",
-    "terminal": {
-      "name": "extraction_squad_01",
-      "position": [
-        -16.4,
-        64.4,
-        -17.65288
-      ]
-    },
+    "parentModeSha256": "53bb46573258ceac0426c97651b6c36918289cfd115212243cfccd3088e931bf",
+    "terminals": [
+      {
+        "name": "extraction_squad_01",
+        "deploy": "extraction_unsc_deploy",
+        "position": [
+          -16.4,
+          64.4,
+          -17.65288
+        ],
+        "ready": true
+      },
+      {
+        "name": "extraction_squad_02",
+        "deploy": "extraction_covenant_deploy",
+        "position": [
+          1318.0,
+          574.8,
+          -14.245
+        ],
+        "ready": false
+      }
+    ],
     "encounter": {
       "seed": "gs_timberland_patrol",
       "name": "gs_timberline_defenders"
