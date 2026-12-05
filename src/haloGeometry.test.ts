@@ -8,7 +8,7 @@ import {
   Raycaster,
   Vector3,
 } from 'three';
-import { renderIndices } from './haloGeometry';
+import { batchBspGeometry, renderIndices } from './haloGeometry';
 import type { MeshData } from './types';
 
 const source: MeshData = {
@@ -42,4 +42,27 @@ describe('Halo front faces', () => {
     expect(renderIndices({ ...source, normals: [] })).toBe(source.indices);
     expect(renderIndices({ ...source, positions: Array(9).fill(0) })).toEqual(source.indices);
   });
+});
+
+it('culls by BSP-local bounds, batches opaque draws and preserves source picks and blend order', () => {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute([
+    0, 0, 0, 1, 0, 0, 0, 1, 0, 100, 0, 0, 101, 0, 0, 100, 1, 0,
+  ], 3));
+  geometry.setIndex([0, 1, 2, 0, 1, 2, 0, 1, 2, 3, 4, 5]);
+  geometry.addGroup(0, 3, 0);
+  geometry.addGroup(3, 3, 1);
+  geometry.addGroup(6, 3, 0);
+  geometry.addGroup(6, 3, 2);
+  geometry.addGroup(9, 3, 0);
+  const parts = [{name:'first',indexStart:0,indexCount:9},{name:'second',indexStart:9,indexCount:3}];
+  const batches = batchBspGeometry(geometry, parts, [true, false, false])!;
+  expect(batches.map(batch => [...batch.sourceFaces])).toEqual([[0, 2], [3], [1, 2]]);
+  expect(batches.map(batch => batch.geometry.groups.map(group => group.materialIndex))).toEqual([[0], [0], [1, 2]]);
+  expect(batches[0].geometry.boundingBox!.max.x).toBe(1);
+  expect(batches[1].geometry.boundingBox!.min.x).toBe(100);
+  expect(batches[1].geometry.getAttribute('position')).toBe(geometry.getAttribute('position'));
+  expect(batchBspGeometry(geometry, parts.slice(1), [true])).toBeNull();
+  for (const batch of batches) batch.geometry.dispose();
+  geometry.dispose();
 });

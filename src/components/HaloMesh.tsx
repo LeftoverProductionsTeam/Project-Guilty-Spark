@@ -3,7 +3,7 @@ import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { MeshData, ShaderPreview } from '../types';
 import { shaderLegend, shaderForTriangle } from '../renderView';
-import { renderIndices } from '../haloGeometry';
+import { batchBspGeometry, renderIndices } from '../haloGeometry';
 import { materialLightmapKey } from '../haloLightmap';
 import type {SourceObjectLighting} from '../haloLightmap';
 import { createHaloMaterialPasses, updateHaloMaterial } from '../haloMaterial';
@@ -11,6 +11,8 @@ import {glassWithoutDiffuse,nativeMeterInputs} from '../nativeShaderTextures';
 import {createChromaMaterial} from '../chromaKey';
 const EMPTY_SHADER_TEXTURES: Record<number, THREE.Texture> = {};
 const EMPTY_LIGHTMAP_TEXTURES: Record<string, THREE.Texture> = {};
+const EMPTY_SHADER_METADATA: Record<number, ShaderPreview> = {};
+const EMPTY_EXTRA_TEXTURES: Record<string, THREE.Texture> = {};
 export default function HaloMesh({
   data,
   wireframe = false,
@@ -21,12 +23,13 @@ export default function HaloMesh({
   lightmapTextures = EMPTY_LIGHTMAP_TEXTURES,
   onShaderClick,
   onSurfaceClick,
-  shaderMetadata = {},
-  extraTextures = {},
+  shaderMetadata = EMPTY_SHADER_METADATA,
+  extraTextures = EMPTY_EXTRA_TEXTURES,
   sky = false,
   sourceObject = false,
   localLighting,
   greenScreen = false,
+  batchBsp = false,
 }: {
   data: MeshData;
   wireframe?: boolean;
@@ -43,6 +46,7 @@ export default function HaloMesh({
   sourceObject?: boolean;
   localLighting?:SourceObjectLighting|null;
   greenScreen?: boolean;
+  batchBsp?: boolean;
 }) {
   const {invalidate}=useThree();
   const matte=useMemo(()=>greenScreen?createChromaMaterial():null,[greenScreen]);
@@ -54,10 +58,10 @@ export default function HaloMesh({
   useEffect(() => () => fallback.dispose(), [fallback]);
   const needsMaterialLegend=materialLens||Object.keys(shaderTextures).length>0||Object.keys(lightmapTextures).length>0||Object.values(shaderMetadata).some(glassWithoutDiffuse);
   const legend=useMemo(()=>needsMaterialLegend?shaderLegend(data):[],[data,needsMaterialLegend]);
-  const hasSecondUvs =
+  const hasSecondUvs = useMemo(() =>
     !!data.lightmapUvs &&
     data.lightmapUvs.length === (data.positions.length / 3) * 2 &&
-    data.lightmapUvs.every((value) => Number.isFinite(value) && Math.abs(value) <= 32);
+    data.lightmapUvs.every((value) => Number.isFinite(value) && Math.abs(value) <= 32), [data.lightmapUvs, data.positions.length]);
   const materialKey = (range: NonNullable<MeshData['materialRanges']>[number]) => {
     const pageKey = materialLightmapKey(range, hasSecondUvs, lightmapTextures) ?? '';
     return `${range.shaderTagId}|${pageKey}`;
@@ -97,6 +101,7 @@ export default function HaloMesh({
   // Texture completion may replace a material without rebuilding its geometry.
   // Rebuild groups only if the ordered native pass layout actually changes.
   const materialLayout=materials?[...materials.slots].map(([key,slots])=>key+':'+slots.join(',')).join(';'):'';
+  const opaqueLayout = (materials?.values ?? [fallback]).map(material => material.transparent ? '0' : '1').join('');
   const geometry = useMemo(() => {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(data.positions, 3));
@@ -109,7 +114,7 @@ export default function HaloMesh({
     if (data.uvs?.length === (data.positions.length / 3) * 2) {
       g.setAttribute('uv', new THREE.Float32BufferAttribute(data.uvs, 2));
     }
-    if (hasSecondUvs && data.lightmapUvs?.every((v) => Number.isFinite(v) && Math.abs(v) <= 32)) {
+    if (hasSecondUvs && data.lightmapUvs) {
       // Modern Three uses channel=1/uv1 for lightMap; also set uv2 for
       // older renderer integrations. These are original cached UVs.
       g.setAttribute('uv1', new THREE.Float32BufferAttribute(data.lightmapUvs, 2));
@@ -133,12 +138,17 @@ export default function HaloMesh({
     }
     return g;
   }, [data, legend, materialLayout, hasSecondUvs]);
+  const batches = useMemo(() => batchBsp && !wireframe && !sky && !sourceObject && !greenScreen
+    ? batchBspGeometry(geometry, data.parts, Array.from(opaqueLayout, bit => bit === '1'))
+    : null, [geometry, data.parts, batchBsp, wireframe, sky, sourceObject, greenScreen, opaqueLayout]);
   useEffect(() => () => geometry.dispose(), [geometry]);
+  useEffect(() => () => batches?.forEach(batch => batch.geometry.dispose()), [batches]);
   useEffect(() => () => materials?.values.forEach((material) => material.dispose()), [materials]);
-  return (
-    <mesh
+  return <>
+    {(batches ?? [{geometry, sourceFaces: undefined}]).map(({geometry: drawGeometry, sourceFaces}, index) => <mesh
+      key={index}
       userData={{haloNativeShadow:sourceObject&&!greenScreen&&!wireframe?{data,localLighting}:null}}
-      geometry={geometry}
+      geometry={drawGeometry}
       material={matte ?? materials?.values ?? fallback}
       frustumCulled={!sky}
       onBeforeRender={(_renderer, scene, camera, _geometry, material) =>
@@ -146,20 +156,21 @@ export default function HaloMesh({
       }
       raycast={sky ? () => null : undefined}
       onClick={(event) => {
-        if(onSurfaceClick&&!materialLens&&event.faceIndex!=null&&event.button===0&&event.delta<=5){event.stopPropagation();onSurfaceClick(event.faceIndex,event.point.toArray(),event.ctrlKey);return;}
+        const triangle = event.faceIndex == null ? null : sourceFaces?.[event.faceIndex] ?? event.faceIndex;
+        if(onSurfaceClick&&!materialLens&&triangle!=null&&event.button===0&&event.delta<=5){event.stopPropagation();onSurfaceClick(triangle,event.point.toArray(),event.ctrlKey);return;}
         if (
           !onShaderClick ||
           (!materialLens && !sourceObject) ||
-          event.faceIndex == null ||
+          triangle == null ||
           event.button !== 0 ||
           event.delta > 5
         )
           return;
-        const tagId = shaderForTriangle(data, event.faceIndex);
+        const tagId = shaderForTriangle(data, triangle);
         if (tagId === null) return;
         event.stopPropagation();
         onShaderClick(tagId);
       }}
-    />
-  );
+    />)}
+  </>;
 }

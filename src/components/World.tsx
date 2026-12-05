@@ -248,7 +248,7 @@ function ViewportDropPoint({point,onReady}:{point:MutableRefObject<((x:number,y:
 }
 function SceneObjectVisual({object,inspection,assetMeshes,ownedModels,spawnModel,greenScreen=false,...props}:{object:SceneObject;inspection:MapInspection|null;assetMeshes:Record<string,MeshData>;ownedModels:Record<string,OwnedModelView>;spawnModel?:MeshData}&Omit<Parameters<typeof ObjectVisual>[0],'object'|'asset'>){
   const source=sourcePlacement(object),view=source?ownedModels[forgeModelKey(source)]:undefined;
-  const tag=inspection?.tags.find(tag=>tag.id===object.tagId),matte=greenScreen&&!isChromaSubject(source?.tagClass??tag?.class,object.kind,tag?.references);
+  const tag=greenScreen?inspection?.tags.find(tag=>tag.id===object.tagId):undefined,matte=greenScreen&&!isChromaSubject(source?.tagClass??tag?.class,object.kind,tag?.references);
   if(source)return <ObjectVisual {...props} greenScreen={matte} object={object} asset={view?.mesh} shaderTextures={view?.shaderTextures} shaderMetadata={view?.shaderMetadata} extraTextures={view?.extraTextures}/>;
   return <ObjectVisual {...props} greenScreen={matte} object={object} asset={object.kind==='Player spawn'?spawnModel:resolveObjectMesh(inspection,object.tagId,object.assetId,assetMeshes)}/>;
 }
@@ -592,6 +592,7 @@ function Scene({
         <group userData={{assetSurface:true,lootSurface:true,immersiveBspSurface:true}}>
         <Mesh
           data={previewMesh}
+          batchBsp
           greenScreen={greenScreen}
           shaderMetadata={shaderMetadata} extraTextures={extraTextures}
           wireframe={viewMode === 'wireframe'}

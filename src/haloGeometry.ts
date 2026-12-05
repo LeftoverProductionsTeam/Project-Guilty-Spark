@@ -1,3 +1,4 @@
+import { Box3, BufferGeometry, Sphere, Uint32BufferAttribute, Vector3 } from 'three';
 import type { MeshData } from './types';
 
 /** Convert cached Halo faces to the renderer's front-face convention. Keep the
@@ -25,4 +26,90 @@ export function renderIndices(mesh: MeshData): number[] {
     if (dot < -1e-12) [result[i + 1], result[i + 2]] = [result[i + 2], result[i + 1]];
   }
   return result;
+}
+
+type BspMeshPart = { geometry: BufferGeometry; sourceFaces: Uint32Array };
+type IndexRange = { start: number; count: number };
+type MaterialDraw = { slot: number; ranges: IndexRange[] };
+
+const validRange = (start: number, count: number, limit: number) =>
+  Number.isSafeInteger(start) && Number.isSafeInteger(count) && start >= 0 &&
+  count >= 0 && start % 3 === 0 && count % 3 === 0 && start + count <= limit;
+
+/**
+ * Draw opaque terrain in BSP-local material batches. Every mesh shares the
+ * original vertex streams. Preserve ordered translucent draws in one mesh,
+ * and retain the original triangle number for selection and shader picks.
+ */
+export function batchBspGeometry(
+  source: BufferGeometry,
+  parts: MeshData['parts'],
+  opaque: readonly boolean[],
+): BspMeshPart[] | null {
+  const indices = source.getIndex();
+  const positions = source.getAttribute('position');
+  if (!indices || !positions || !parts || parts.length === 0) return null;
+
+  let boundary = 0;
+  for (const part of parts) {
+    if (part.indexStart !== boundary || !validRange(part.indexStart, part.indexCount, indices.count)) return null;
+    boundary += part.indexCount;
+  }
+  if (boundary !== indices.count) return null;
+
+  const groups = source.groups.length ? source.groups : [{start: 0, count: indices.count, materialIndex: 0}];
+  if (groups.some(group => !validRange(group.start, group.count, indices.count))) return null;
+  const output: BspMeshPart[] = [];
+  const append = (draws: MaterialDraw[]) => {
+    const geometry = new BufferGeometry();
+    for (const [name, attribute] of Object.entries(source.attributes)) geometry.setAttribute(name, attribute);
+    const size = draws.reduce((total, {ranges}) =>
+      ranges.reduce((sum, range) => sum + range.count, total), 0);
+    const ordered = new Uint32Array(size);
+    const sourceFaces = new Uint32Array(size / 3);
+    const bounds = new Box3();
+    const point = new Vector3();
+    let next = 0;
+    for (const {slot, ranges} of draws) {
+      const start = next;
+      for (const range of ranges) {
+        for (let index = range.start; index < range.start + range.count; index += 3) {
+          sourceFaces[next / 3] = index / 3;
+          for (let lane = 0; lane < 3; lane++) {
+            const vertex = indices.getX(index + lane);
+            ordered[next++] = vertex;
+            bounds.expandByPoint(point.fromBufferAttribute(positions, vertex));
+          }
+        }
+      }
+      geometry.addGroup(start, next - start, slot);
+    }
+    geometry.setIndex(new Uint32BufferAttribute(ordered, 1));
+    geometry.boundingBox = bounds;
+    geometry.boundingSphere = bounds.getBoundingSphere(new Sphere());
+    output.push({geometry, sourceFaces});
+  };
+  for (const part of parts) {
+    const batches = new Map<number, IndexRange[]>();
+    for (const group of groups) {
+      const slot = group.materialIndex ?? 0;
+      if (!opaque[slot]) continue;
+      const start = Math.max(part.indexStart, group.start);
+      const end = Math.min(part.indexStart + part.indexCount, group.start + group.count);
+      if (end <= start) continue;
+      const ranges = batches.get(slot);
+      const range = {start, count: end - start};
+      if (ranges) ranges.push(range);
+      else batches.set(slot, [range]);
+    }
+    if (batches.size) append([...batches].map(([slot, ranges]) => ({slot, ranges})));
+  }
+  const translucent = groups.filter(group => group.count && !opaque[group.materialIndex ?? 0]);
+  if (translucent.length) {
+    append(translucent.map(group => ({slot: group.materialIndex ?? 0, ranges: [group]})));
+    // Keep the old sort position for blends across different regions.
+    if (!source.boundingSphere) source.computeBoundingSphere();
+    output.at(-1)!.geometry.boundingSphere = source.boundingSphere;
+  }
+  return output.length ? output : null;
 }

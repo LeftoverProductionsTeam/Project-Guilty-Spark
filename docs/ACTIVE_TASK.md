@@ -1,12 +1,12 @@
 # Active engineering checkpoint
 
-Task: Continue MegaWorld tunnel editing and native aircraft authoring.
+Task: Consolidate Timberline native repairs and reduce MegaWorld viewport draw work.
 Status: automated acceptance incomplete
-Starting revision: Spark a6b0e904; installed Timberline 2c4e91df.
-Latest verified revision: Spark Latest 388916eb / 84415a41.
-Next action: Verify the Windows build and a native tunnel edit; then finish occupied airlift and crossing acceptance.
+Starting revision: Spark 849e4776; installed Timberline 2c4e91df.
+Latest verified revision: Spark 849e4776 / c6d94da7. Timberline 2c4e91df.
+Next action: Seal the Ice Fields return and pilot pose together after native readback and runtime startup.
 
-Installed Timberline 2c4e91df contains the reviewed 14 structure tags, 26 switches and 19 pools. The unsealed Ice Fields floor remains excluded. Spark adds source-backed tunnel yaw and length, Save fencing and automatic preview restoration across Undo/Redo and reopen. Focused browser/unit checks passed. Compiled switch anchors remain protected. Aircraft authoring shows effective native legs and checks hover recall. No installed maps changed.
+Timberline has 14 native BSPs, 26 directed switches and 19 logical pools. The pinned candidate validates the existing Ice Fields return opening and reuses the stock Pelican pilot seated idle. Full aircraft gameplay remains pending. The preceding Spark release contains the verified source-backed tunnel transform and restored previews. Opaque terrain now batches per material and culls by native BSP while retaining source face selection.
 
 Later gates: complete occupied banking, Covenant and store deliveries, expose compatible Sapien aircraft recordings, and run a real Create → Play → Modify with the installed runtime. Preserve originals and Previous.
 
