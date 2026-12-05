@@ -3,12 +3,16 @@
 Task: Attribute viewport draws and repair the Timberline Ice Fields return.
 Status: implementation incomplete
 Starting revision: Spark 535339a3.
-Latest verified revision: Spark 54b0019c / 67431639. Timberline abd1bd3e / 58ee0980.
+Latest verified revision: Spark 54b0019c / 67431639. Timberline 0b07627d / 0e360646 on Forerunner d20c9e1b / b2df30d7.
 Next action: Repair the shared floor in the installed Ice Fields entrance without reopening the lower Carousel junction. Verify native lighting and 11→10 traversal before replacement.
 
 Budget 4.17 ms. Exact installed map and same camera, three native Spark samples per view. BSP 0: 1,991 draws, 10.6 ms median frame interval. All BSPs: 3,206 and 21.4 ms. Terrain 786/1,670, scenery 181/269, other objects 1,019/1,262, sky 5/5. All remaining categories zero on this view. UI and packaged startup passed.
 
 25 of 26 landings pass. bsp11,10 floor rises 0.02988 at (1334.444, 527.108, -15.704); no nearby shared 1.4-unit landing. The retained raised recipe misses the Carousel floor by 55 units. Lowered replay stops at native BSP 2 separation near (765.466, -16.486, -35.156). Both temporary previews disposed. The one installed map still contains 19 pools, both aircraft and pilots, eight command lists, two hold loops back to command 0, and zero embedded recordings. Occupied return and banking remain open.
+
+## Timberline squad takeover
+
+Squad 01 has two native Spartans on Timberland. Squad 02 has two Elites on Ice Fields. Both patrols moved in normal LAN. The UNSC host and Covenant Elite guest each claimed their own slot through its selector. Only that patrol disappeared, and vacant Squad 01 rearmed. Latest now carries the single tested map and receipt. All 14 BSP tags and 19 pools matched the parent.
 
 ## MegaWorld regional repair
 
