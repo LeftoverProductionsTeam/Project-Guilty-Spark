@@ -1,11 +1,11 @@
 # Active engineering checkpoint
 
-Task: Finish the two flagship maps and verify the compact Spark UI.
+Task: Close native authoring gaps and verify the two flagship maps.
 Status: automated acceptance incomplete
 Starting revision: 48d6b9d0, canonical master.
-Latest verified revision: Spark 2c1d9de3 / f5715d42.
-Next action: Verify MegaWorld load, Vulkan frames and HUD on the installed Timberland package against the reviewed Forerunner fix.
-Clip 464778a9 passed Windows Save/reopen/Undo/Redo. Compact UI 2654dda6 passed menu tests and awaits packaged verification. Sharing proof remains at 201e400a / 86334f07.
+Latest verified revision: Spark 62a5cd66 / add19fa5.
+Next action: Verify native cross-map dependency transfer through the existing drawer. MegaWorld Vulkan traversal and HUD remain open.
+Machinima clip creation passed Windows Save/reopen and Undo/Redo. Latest passed compact Camera keys, Take files and Tools checks. Trimmed clip playback in-game remains open. Sharing proof remains at 201e400a / 86334f07.
 Prior Gauntlet: Relay Foundry is a regression map. Forerunner reported both LAN players crossed the unchanged 7bd16e1c door on Win64 1a20f20d. Spark independently found zero encounters, zero vehicles and only door logic in both retained builds.
 Prior Adaptive Export: Demo b38f3550 → CE609 9bc106b0 played with original banks. Retail PC, Xbox and CE-to-MCC fidelity remain open.
 MegaWorld cc0ca28d / 0e1f9537: 25/26 native landing checks pass. Ice Fields bsp11,10 still steps up 0.029881 units (native limit 0.001). The bounded trigger-only recipe produced no release; refit the shared floor before applying a new trigger. Installed dde3710e has only supply routes. Passenger trips and per-squad bases stay open. Zombie carrier references were restored at c868f273; combat parity stays open.
