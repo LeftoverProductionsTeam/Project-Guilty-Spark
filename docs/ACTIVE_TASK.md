@@ -1,11 +1,11 @@
 # Active engineering checkpoint
 
 Task: Prepare Guilty Spark 1.0 under feature freeze.
-Status: automated acceptance incomplete
+Status: accepted
 Starting revision: 817aaefe, canonical master.
-Latest verified revision: f246d1e3 / 68f631ec.
-Next action: Seal the exact Windows x64 candidate only after release gates pass. Installer, portable startup and uninstall preservation passed on 14aa1c1b on the development PC. Clean-machine and other platform checks remain open.
-Release fixes: package resources, workspace startup, cross-map tag ownership visibility, portal framing, and existing authoring regressions. Keep original assets, existing Latest and all prior flagship evidence.
+Latest verified revision: 1873117d / 27b562e2.
+Next action: Hold feature freeze. Clean-machine and other platform checks remain open.
+Windows x64 release gates, portable and installed startup, and isolated uninstall preservation passed. Latest and both private Windows packages use the exact verified source. The installer and portable ZIP are in D:/Spark Private Playtests.
 
 ## Compact desktop layout
 
