@@ -6,7 +6,7 @@ import {NATIVE_COMMAND_VIEW} from '../nativeOperations';
 import type {NativeTagContext,NativeCommandDraft} from '../nativeOperations';
 import NativeTriggerVolumeOverlay from './NativeTriggerVolumeOverlay';
 import {NATIVE_VOLUME_VIEW,volumeCenter,volumeQuaternion} from '../nativeTriggerVolume';
-import {transformAssembly, assemblyVehicleGrade, assemblyRoutePoints, assemblyRouteHandles, isAppliedAssemblyRoute, canTranslateAssemblyRoute, translateAssemblyRoute, resizeAssemblyRoute, editAssemblyRoutePoints, assemblySignature, BSP_REVIEW_POINT, NATIVE_BSP_SWITCH_PREVIEW} from '../bspAssembly';
+import {transformAssembly, rotateAssemblyAtEntrance, assemblyVehicleGrade, assemblyRoutePoints, assemblyRouteHandles, isAppliedAssemblyRoute, canTranslateAssemblyRoute, translateAssemblyRoute, resizeAssemblyRoute, editAssemblyRoutePoints, assemblySignature, BSP_REVIEW_POINT, NATIVE_BSP_SWITCH_PREVIEW} from '../bspAssembly';
 import {BSP_STRUCTURE_WITNESS, type BspStructureWitness, type WrlDiagnostics} from '../haloWrl';
 import {WrlErrorOverlay} from './ForgeViewport';
 import type {AssemblyRouteKey, BspAssembly, BspReviewPoint, NativeBspSwitchPreview} from '../bspAssembly';
@@ -1002,6 +1002,15 @@ export default function World({
     writeMapSession(project.id, 'bsp.view.needsDragReview', true);
     writeMapSession(project.id, 'bsp.view.autoApplyRequest', apply ? signature : null);
     writeMapSession(project.id, 'bsp.view.previewRequest', signature);
+  };
+  const rotateDonor = (yaw: number) => {
+    const latest = readMapSession<BspAssembly | null>(project.id, 'bsp.draft', null);
+    const current = projectValue.current;
+    if (!currentRouteDraft || currentRouteDraft.rebuildNativeConnector || !latest ||
+        assemblySignature(latest) !== assemblySignature(currentRouteDraft) ||
+        assemblySignature(current.bspAssembly ?? null) !== routeBaseline || yaw === latest.yawDegrees) return;
+    const next = rotateAssemblyAtEntrance(latest, yaw);
+    queueConnectionPreview(next, isAppliedAssemblyRoute(next, current.bspAssembly));
   };
   const changeTunnelSize = (key: AssemblyRouteKey, axis: 'width' | 'height', size: number) => {
     const latest = readMapSession<BspAssembly | null>(project.id, 'bsp.draft', null);
@@ -2359,6 +2368,10 @@ export default function World({
                 setRouteHandles(enable);setMoveDonorHandle(enable);setRoutePointSelection(0);
                 if(enable){setPickTarget(null);writeMapSession(project.id,"bsp.open",true);revealPanel("construction");}
               }}>Move level</button>}
+          {!cinematic&&immersiveWritable&&moveDonorHandle&&currentRouteDraft&&!currentRouteDraft.rebuildNativeConnector&&
+            <div className="viewport-level-yaw" title="Turn the imported level around its tunnel entrance. Yaw is in degrees.">
+              <span aria-hidden="true">Yaw</span> <NumberField label="Level yaw" min={-360} max={360} step={1} value={currentRouteDraft.yawDegrees} onCommit={rotateDonor}/>
+            </div>}
           {!cinematic&&immersiveWritable&&placementDraft?.preserveDonorBsp&&!placementDraft.rebuildNativeConnector&&!placementDraft.openRoad&&placementDraft.tunnelPoints.length===2&&
             routeBaseline===assemblySignature(project.bspAssembly??null)&&<button className="small-button" title="Preview an open, drivable connection between these BSPs."
               onClick={()=>{

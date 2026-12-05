@@ -4578,6 +4578,27 @@ test('construction route handles drive the same draft, preview and undo transact
   await expect(panel.getByRole('button',{name:'Remove connection',exact:true,includeHidden:true})).toHaveCount(0);
 });
 
+test('viewport level yaw holds the entrance and commits one undoable connection edit', async ({page}) => {
+  await mockDesktop(page); await openFixture(page); await chooseTool(page,'Level editor');
+  await page.getByRole('button',{name:'BSP Connections',exact:true}).click();
+  await (await constructionControl(page,'button','Plan connected tunnel')).click();
+  await (await constructionControl(page,'button','Apply connection')).click();
+  await page.keyboard.press('Control+s');
+  const saved=()=>page.evaluate(()=>(window as any).__sparkMock.saved?.bspAssembly);
+  await expect.poll(async()=>(await saved())?.yawDegrees).toBe(0);
+  const original=await saved();
+  await page.getByRole('button',{name:'Move level',exact:true}).click();
+  const yaw=page.getByRole('spinbutton',{name:'Level yaw',exact:true});
+  await yaw.fill('30'); await yaw.press('Enter');
+  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.calls
+    .filter((row:any)=>row.command==='preview_bsp_assembly').at(-1)?.args.draft?.yawDegrees)).toBe(30);
+  await page.keyboard.press('Control+s');
+  await expect.poll(async()=>(await saved())?.yawDegrees).toBe(30);
+  expect((await saved()).tunnelPoints).toEqual(original.tunnelPoints);
+  await page.keyboard.press('Control+z'); await page.keyboard.press('Control+s');
+  await expect.poll(async()=>(await saved())?.yawDegrees).toBe(0);
+});
+
 test('viewport tunnel width rebuilds and commits one undoable connection edit', async ({page}) => {
   await mockDesktop(page); await openFixture(page);
   await chooseTool(page,'Level editor');

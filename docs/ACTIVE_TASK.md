@@ -6,7 +6,7 @@ Starting revision: Spark 811e5ebe.
 Latest verified revision: Spark Latest 1873117d / 27b562e2. Viewport source 2f6a2425 passed focused checks.
 Next action: Continue occupied landing and banking on private c9081b58 / 5a17b129 with Forerunner 6b7b6e5b. Verify both faction routes and the store bindings before a MegaWorld release.
 
-Viewport edits move staged donors with supported placements and rebuild unpinned passages with Undo. Alt-drag finishes outside the viewport. Standalone gap fill reuses existing rims of 3–16 flat convex edges with proven stock collision. Seven viewport and two native tests passed. Arbitrary compiled-region movement remains open. Squad terminals validate their selected faction volume on write and readback.
+Viewport moves staged donors and supported placements. Move level now sets yaw around the tunnel entrance. Preview, Save and Undo verified. Alt-drag finishes outside the viewport. Standalone gap fill reuses existing rims of 3–16 flat convex edges with proven stock collision. Seven viewport and two native tests passed. Arbitrary compiled-region movement remains open. Squad terminals validate their selected faction volume on write and readback.
 
 Operation Timberline keeps the existing private map, matching receipt and script in D:/Spark Private Playtests/MegaWorld Passenger Validation c6db5e73. Existing UNSC gameplay reached the authored encounter. Forerunner 6b7b6e5b passed focused landing and banking tests, and normal play on the reused profile is ongoing. Occupied return, banking and Covenant are open. The test workspaces disposed their generated files. No release rotation.
 

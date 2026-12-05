@@ -1690,6 +1690,16 @@ small {
   background: #17222b;
   border-bottom: 1px solid #2a3c46;
 }
+.viewport-level-yaw {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+}
+.viewport-level-yaw .number-field input {
+  width: 64px;
+  min-height: 27px;
+}
 .viewport-vr-controls {
   display: flex;
   align-items: center;
