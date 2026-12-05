@@ -191,7 +191,7 @@ export default function ToolEcosystem({
     const installed=assessment.executableFound||!!row.userLauncher?.available||!!row.externalCompanion?.available;
     const Icon=/blender|foundry|reclaimer/i.test(tool.id)?Box:/sapien|osoyoos/i.test(tool.id)?Layers3:/build|haloTool/i.test(tool.id)?Hammer:/tag|baboon|guerilla|mozzarilla|invaderEditor/i.test(tool.id)?Tags:/extract|assembly|refinery/i.test(tool.id)?FileCode2:Wrench;
     const hasOpenTagSource = !!project?.source && (tool.handler === 'editTags' || tool.id === 'invaderEditor');
-    const showStandaloneUnderSetup = compact && hasOpenTagSource && tool.id === 'invaderEditor';
+    const showStandaloneUnderSetup = compact && !launchFirst && hasOpenTagSource && tool.id === 'invaderEditor';
     const standaloneLaunch = (assessment.executableFound || row.userLauncher?.available) &&
           desktop &&
           tool.integration !== 'externalCompanion' && (
@@ -226,14 +226,14 @@ export default function ToolEcosystem({
       <article className="gs-tool-card" key={tool.id} data-tool-id={tool.id}>
         <header className="gs-tool-emblem-heading"><span className="gs-tool-emblem" aria-hidden="true"><Icon size={22}/></span><strong title={tool.label}>{tool.label}</strong><HelpTip label={`When to use ${tool.label}`} help={`${tool.workflow?.whenToUse??tool.purpose} ${tool.workflow?.sourceDirectory??tool.caveat}`}/></header>
         <Pill tone={assessment.canUseWorkflow ? 'green' : 'muted'}>
-          {compact&&installed?'Installed':stateNames[assessment.state] ?? assessment.state}
+          {compact && installed && assessment.canUseWorkflow ? 'Installed' : stateNames[assessment.state] ?? assessment.state}
         </Pill>
         <p className="gs-tool-purpose" title={tool.purpose}>
           {tool.purpose}
         </p>
         {!!tool.runtimes?.length&&<small className="gs-tool-editions" title={tool.runtimes.join(', ')}>{tool.runtimes.map(id=>({mccSteam:'MCC H1',haloCustomEdition:'CE',openCe:'OpenCE',chupathingyCe:'Chupa'}[id]??id)).join(' · ')}</small>}
         {hasOpenTagSource && <button className="gs-tool-use" onClick={()=>onOpenWorkspace('tags')}>Edit open map in Spark</button>}
-        {assessment.canUseWorkflow&&tool.id!=='baboon'&&tool.id!=='invaderEditor'&&tool.integration!=='externalCompanion'&&<button className="gs-tool-use" onClick={()=>open(tool)} disabled={busy}>Use with Current Project</button>}
+        {projectId&&assessment.canUseWorkflow&&tool.id!=='baboon'&&tool.id!=='invaderEditor'&&tool.integration!=='externalCompanion'&&<button className="gs-tool-use" onClick={()=>open(tool)} disabled={busy}>Use with Current Project</button>}
         {!showStandaloneUnderSetup && standaloneLaunch}
         {compact&&desktop&&!installed&&tool.integration!=='externalCompanion'&&<button disabled={busy} onClick={()=>locate(tool)}>Locate {tool.label}</button>}
         {compact&&tool.integration==='externalCompanion'&&<button disabled={busy} onClick={()=>void companion(installed?'launch':'select')}>{installed?'Launch Mantle':'Select installed application'}</button>}

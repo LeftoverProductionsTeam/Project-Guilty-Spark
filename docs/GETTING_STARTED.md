@@ -1,5 +1,13 @@
 # Connect your first Halo project
 
+## Guilty Spark 1.0 release candidate
+
+The Windows x64 installer and portable build require Microsoft Edge WebView2. Open Spark and use **Open a map** to import an owned Halo 1 map. Connect a matching Halo runtime when you are ready to play. Connect an editing kit or compiler only if the Build workspace asks for one.
+
+Use **Save** to keep your project edits and **Build** to generate a separate playable map. Spark retains the imported source. Keep a backup of your project library before changing machines and use **Changes** to inspect or recover a draft.
+
+The release candidate targets Windows x64. Linux packages remain experimental and macOS has no verified package. On MCC maps, the Tag Editor can preview first-person weapon clips. First-person clip editing and native rebuild remain open. Full MegaWorld vehicle and passenger acceptance, Zombie combat parity, and cross-runtime cooperative editing are still in verification. See the [compatibility matrix](COMPATIBILITY_MATRIX.md) for target limits.
+
 Choose your goal first: **inspect an existing cache**, **rebuild native loose tags**, or **author geometry**. Spark keeps these as distinct operations; a visible placement is not automatically a game-ready edit. [Current source vs the earlier C49 preview](CONTINUATION_60_RELEASE_MAINTENANCE.md).
 
 To create together, use **Online → Collaborate** or **Live Studio · Solo**. The drawer hosts/joins private encrypted source sessions. Current acceptance includes native transactions and a separate validated tag/asset workflow, plus three-process BSP edits, author Undo, conflict/reconnect recovery and native compilation. Every participant needs compatible owned dependencies. This is editor collaboration, not Halo game co-op. A second physical computer is still an acceptance gate. [Setup and recovery](SPARKLINK_SETUP.md).
