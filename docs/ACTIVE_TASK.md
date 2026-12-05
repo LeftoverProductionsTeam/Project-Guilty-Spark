@@ -3,8 +3,8 @@
 Task: Close native authoring gaps and verify the two flagship maps.
 Status: automated acceptance incomplete
 Starting revision: 48d6b9d0, canonical master.
-Latest verified revision: Spark ce37db98 / 2c7cb904.
-Next action: Verify the transferred MCC rifle through native map Build and gameplay. Latest preserves all 265 dependencies after Windows drawer placement, Save and reopen.
+Latest verified revision: Spark 818ca02e / 2ba11aa2.
+Next action: Test picking up and firing the transferred rifle during normal Forerunner play. Wizard MCC13 a52caaba validated the 90° pickup and loaded and rendered privately.
 Machinima clip creation passed Windows Save/reopen and Undo/Redo. Latest passed compact Camera keys, Take files and Tools checks. Trimmed clip playback in-game remains open. Sharing proof remains at 201e400a / 86334f07.
 Prior Gauntlet: Relay Foundry is a regression map. Forerunner reported both LAN players crossed the unchanged 7bd16e1c door on Win64 1a20f20d. Spark independently found zero encounters, zero vehicles and only door logic in both retained builds.
 Prior Adaptive Export: Demo b38f3550 → CE609 9bc106b0 played with original banks. Retail PC, Xbox and CE-to-MCC fidelity remain open.
