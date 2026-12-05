@@ -761,11 +761,14 @@ async function bakeConnectors() {
         let origin;
         let input;
         if (roomBake || iceEntranceBake) {
-          const stage = roomBake ? 'stage-12' : 'stage-16';
-          const { bspAssembly } = await read(path.join(replay, stage, 'compiled.gsproject'));
-          assert.equal(bspAssembly.yawDegrees, 0);
-          origin = bspAssembly.translation.map(Math.round);
-          if (roomBake) origin[2] += 55;
+          if (iceEntranceBake) {
+            origin = [1334, 527, -16];
+          } else {
+            const { bspAssembly } = await read(path.join(replay, 'stage-12', 'compiled.gsproject'));
+            assert.equal(bspAssembly.yawDegrees, 0);
+            origin = bspAssembly.translation.map(Math.round);
+            origin[2] += 55;
+          }
           const staged = await stageBoardingMaterials(
             { ...recipe, filePrefix: prefix },
             [product],
@@ -777,6 +780,7 @@ async function bakeConnectors() {
               destination: sub,
               origin,
               shaderInputs: copies,
+              repairIceGround: iceEntranceBake,
               liningFallback:
                 recipe.assembly.tunnelShaderPath.replaceAll('\\', '/').toLowerCase() + '.shader_environment',
             },

@@ -3,12 +3,12 @@
 Task: Completion directive, beginning with the Timberline Ice Fields return.
 Status: implementation incomplete
 Starting revision: Spark 535339a3.
-Latest verified revision: Spark 54b0019c / 67431639. Timberline 0b07627d / 0e360646. Installed Forerunner 487c9273.
-Next action: Review the saved Ice Fields entrance in isolation against installed BSP 10. Bake and test the local repair without rebuilding the lower Carousel junction. Preserve all 19 pools and both patrols.
+Latest verified revision: Spark 6713ca50 / 25bf5eb1. Timberline 0b07627d / 0e360646. Installed Forerunner 487c9273.
+Next action: Relocate the baked Ice Fields entrance to native BSP 11, merge only that slot into Timberline, then verify both switch floors and normal walking and Warthog traversal before promotion.
 
-Budget 4.17 ms. Exact installed map and same camera, three native Spark samples per view. BSP 0: 1,991 draws, 10.6 ms median frame interval. All BSPs: 3,206 and 21.4 ms. Terrain 786/1,670, scenery 181/269, other objects 1,019/1,262, sky 5/5. All remaining categories zero on this view. UI and packaged startup passed.
+BSP 0: 1,991→1,163 draws and 11.2→9.1 ms median. All BSPs: 3,206→2,163 and 17.7→17.3 ms. Same map, camera and triangle counts. Spark Latest updated. The 4.17 ms target remains open.
 
-25 of 26 landings pass. bsp11,10 floor rises 0.02988 at (1334.444, 527.108, -15.704); no nearby shared 1.4-unit landing. The retained raised recipe misses the Carousel floor by 55 units. Lowered replay stops at native BSP 2 separation near (765.466, -16.486, -35.156). Both temporary previews disposed. The one installed map still contains 19 pools, both aircraft and pilots, eight command lists, two hold loops back to command 0, and zero embedded recordings. Occupied return and banking remain open.
+25/26 installed landings pass. Ice Fields 11→10 has a 0.02988 rise where sloped face 355 meets flat connector face 5. The retained entrance matches all 153 floor samples within 0.00075. A five-face weld restricted to one ground render material passed H1A structure and an eight-page light bake (19372053 / 1a86593d). The checked-in recipe reproduces the exact tested source. Only BSP 11 needs integration. Timberline remains at 0b07627d until gameplay acceptance.
 
 ## Timberline squad takeover
 

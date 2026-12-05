@@ -87,8 +87,119 @@ function repairGroundLightmap(lines, materials, sourceSha) {
   return [...lines.slice(0,faceCountAt),String(faces.length / 3),...faces,''];
 }
 
+// Match the reviewed Ice Fields source and weld only its rejected ground render faces.
+// Original collision, portal and adjacent material vertices retain their positions.
+function repairIceFieldsGroundLightmap(lines, materials, sourceSha) {
+  assert.equal(
+    sourceSha,
+    '49cd95abf2255abaa90818c31521832f5bb52a2537f3aba2612f419d17d7c974',
+  );
+  const vertexCountAt = 9 + materials.length * 2 + 3;
+  const vertexCount = Number(lines[vertexCountAt]);
+  const vertexAt = vertexCountAt + 1;
+  const faceCountAt = vertexAt + 8 * vertexCount;
+  const faceCount = Number(lines[faceCountAt]);
+  assert.equal(faceCount, 24885);
+  const faces = Array.from({ length: faceCount }, (_, i) =>
+    lines.slice(faceCountAt + 1 + 3 * i, faceCountAt + 4 + 3 * i),
+  );
+  const row = (id) => vertexAt + 1 + id * 8;
+  const position = (id) => lines[row(id)].trim().split(/\s+/).map(Number);
+  const length = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
+  const name = (id) => materials[Number(faces[id][1])].name;
+  const permitted = [13155, 13165, 13276, 13282, 13294];
+  const groundMaterial = 'gsstock718d1395m31x';
+  assert.ok(permitted.every((face) => name(face) === groundMaterial));
+  const replacements = new Map();
+  for (const face of permitted) {
+    const corners = faces[face][2].trim().split(/\s+/).map(Number);
+    const walk = corners.map(position);
+    const pairs = [
+      [0, 1],
+      [0, 2],
+      [1, 2],
+    ].sort(
+      ([a, b], [c, d]) => length(walk[a], walk[b]) - length(walk[c], walk[d]),
+    );
+    const [a, b] = pairs[0]
+      .map((n) => corners[n])
+      .sort(
+        (x, y) =>
+          Math.abs(position(x)[2] + 1570.437336) -
+          Math.abs(position(y)[2] + 1570.437336),
+      );
+    assert.ok(length(position(a), position(b)) <= 1.25);
+    replacements.set(position(b).join(','), lines[row(a)]);
+  }
+  assert.equal(replacements.size, permitted.length);
+  const original = lines.slice();
+  const protectedVertices = new Set(
+    faces.flatMap((face) => {
+      const mat = materials[Number(face[1])];
+      return mat.name !== groundMaterial
+        ? face[2].trim().split(/\s+/).map(Number)
+        : [];
+    }),
+  );
+  const preserved = [];
+  const removed = [];
+  for (const [index, face] of faces.entries()) {
+    const ids = face[2].trim().split(/\s+/).map(Number),
+      mat = materials[Number(face[1])];
+    if (mat.name === groundMaterial) {
+      const originalPts = ids.map((id) =>
+        original[row(id)].trim().split(/\s+/).map(Number),
+      );
+      const next = originalPts.map(
+        (p) => replacements.get(p.join(',')) ?? p.join('\t'),
+      );
+      if (
+        new Set(next.map((p) => p.trim().split(/\s+/).map(Number).join(',')))
+          .size < 3
+      ) {
+        removed.push(index);
+        continue;
+      }
+      for (const [i, id] of ids.entries()) {
+        if (!replacements.has(originalPts[i].join(','))) continue;
+        assert.ok(!protectedVertices.has(id), 'Ground weld touched another source material');
+        lines[row(id)] = next[i];
+      }
+      const normal = (ps) => {
+        const [a, b, c] = ps,
+          u = b.map((n, i) => n - a[i]),
+          v = c.map((n, i) => n - a[i]);
+        return [
+          u[1] * v[2] - u[2] * v[1],
+          u[2] * v[0] - u[0] * v[2],
+          u[0] * v[1] - u[1] * v[0],
+        ];
+      };
+      const before = normal(originalPts),
+        after = normal(ids.map(position));
+      if (ids.some((id, i) => length(originalPts[i], position(id)) > 0))
+        assert.ok(
+          before.reduce((dot, n, k) => dot + n * after[k], 0) > 0,
+          'Render face orientation changed: ' + index,
+        );
+    }
+    preserved.push(...face);
+  }
+  assert.deepEqual(
+    removed,
+    permitted,
+    'Ground weld must retire exactly the rejected render faces',
+  );
+  return [
+    ...lines.slice(0, faceCountAt),
+    String(preserved.length / 3),
+    ...preserved,
+    '',
+  ];
+}
+
 export async function stageBoardingMaterials(recipe, shapes, tags, directory, prepareLighting = false, staging = {}) {
-  const { connector = stockConnector, destination = parent, liningFallback = missingPublishedShader, origin, shaderInputs } = staging;
+  const { connector = stockConnector, destination = parent, liningFallback = missingPublishedShader, origin, shaderInputs, repairIceGround } = staging;
   const readChecked = async name => {
     const bytes = await fs.readFile(recipe.filePrefix + name);
     assert.equal(digest(bytes), recipe.sources[name], name);
@@ -109,7 +220,9 @@ export async function stageBoardingMaterials(recipe, shapes, tags, directory, pr
   const staged = new Map();
   for (const shape of shapes) {
     const materials = JSON.parse(await readChecked(shape + '-materials.json'));
-    const lines = (await readChecked(shape + '.jms')).split(/\r?\n/);
+    let lines = (await readChecked(shape + '.jms')).split(/\r?\n/);
+    if (repairIceGround && shape === 'entrance')
+      lines = repairIceFieldsGroundLightmap(lines, materials, recipe.sources['entrance.jms']);
     assert.equal(Number(lines[8]), materials.length, 'Native JMS material table changed');
     for (const [index, material] of materials.entries()) {
       if (!material.shaderPath) continue;
