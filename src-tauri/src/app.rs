@@ -2429,6 +2429,19 @@ async fn import_animation_sources(app:tauri::AppHandle,window:tauri::WebviewWind
     }).await.map_err(error)?
 }
 #[tauri::command]
+async fn trim_animation_clip(
+    app: tauri::AppHandle, window: tauri::WebviewWindow, project_id: String,
+    asset: core::animations::AnimationAsset, name: String, first: usize, last: usize,
+) -> Reply<core::animations::AnimationAsset> {
+    let owner = window.label().to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        check_document_owner(&state, &project_id, &owner)?;
+        let root = lock(&state.library)?.project_dir(&project_id).map_err(error)?;
+        core::animations::trim_owned_clip(&root, &asset, &name, first, last).map_err(error)
+    }).await.map_err(error)?
+}
+#[tauri::command]
 async fn preview_animation_clip(app:tauri::AppHandle,project_id:String,asset:core::animations::AnimationAsset)->Reply<core::animations::AnimationClip>{
     tauri::async_runtime::spawn_blocking(move||{asset.validate().map_err(error)?;let state=app.state::<AppState>();let root=lock(&state.library)?.project_dir(&project_id).map_err(error)?;let folder=fs::canonicalize(root.join("animations").join(&asset.id)).map_err(error)?;let data=fs::canonicalize(&asset.data_path).map_err(error)?;
         if data.parent()!=Some(folder.as_path()){return Err("Animation preview must belong to this project's imported library".into());}core::animations::verified_clip(&asset).map_err(error)
@@ -4414,6 +4427,7 @@ pub fn run() {
             inspect_map_ambience,
             import_animation_sources,
             preview_animation_clip,
+            trim_animation_clip,
             copy_project_asset,
             asset_mesh,
             preview_imported_collision,

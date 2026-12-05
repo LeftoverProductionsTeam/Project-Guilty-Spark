@@ -97,6 +97,22 @@
   width: 100%;
   min-width: 0;
 }
+.animation-trim label {
+  margin: 5px 0;
+}
+.animation-trim input {
+  width: 100%;
+  min-width: 0;
+}
+.animation-trim-range {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 5px;
+}
+.animation-trim-range label {
+  margin: 0;
+}
 .animation-assignment {
   display: grid;
   gap: 7px;

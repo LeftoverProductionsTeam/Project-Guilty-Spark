@@ -731,11 +731,61 @@ pub(crate) fn import_source(
         original.clone()
     };
     let clip = parse_jma(&fs::read_to_string(&source)?, name)?;
+    store_clip(id, &dir, original, sha, clip)
+}
+
+/// Create a separate source clip while preserving the original animation type and rig.
+pub fn trim_owned_clip(
+    root: &Path,
+    asset: &AnimationAsset,
+    name: &str,
+    first: usize,
+    last: usize,
+) -> Result<AnimationAsset> {
+    asset.validate()?;
+    let folder = root.join("animations").join(&asset.id);
+    crate::reject_links(&folder)?;
+    let folder = fs::canonicalize(folder)?;
+    for file in [&asset.source_path, &asset.data_path] {
+        crate::reject_links(file)?;
+        if fs::canonicalize(file)?.parent() != Some(folder.as_path()) {
+            return invalid("Animation must belong to this project's library");
+        }
+    }
+    let mut clip = verified_clip(asset)?;
+    let name = name.trim();
+    if !valid_name(name) || first == 0 || first >= last || last > clip.frame_count {
+        return invalid("Enter a name and a frame range containing at least two frames");
+    }
+    let stride = clip.nodes.len() * 8;
+    clip.transforms = clip.transforms[(first - 1) * stride..last * stride].to_vec();
+    clip.frame_count = last - first + 1;
+    clip.name = name.into();
+    let jma = jma_source(&clip)?;
+    if jma.len() as u64 > MAX_SOURCE_BYTES {
+        return invalid("Edited animation exceeds 32 MiB");
+    }
+    let extension = asset.source_path.extension().and_then(|ext| ext.to_str())
+        .filter(|ext| ["jma", "jmm", "jmo", "jmr", "jmt", "jmz"].contains(ext))
+        .unwrap_or("jma");
+    let id = uuid::Uuid::new_v4().to_string();
+    let dir = root.join("animations").join(&id);
+    crate::reject_links(&dir)?;
+    fs::create_dir(&dir)?;
+    let original = dir.join(format!("source.{extension}"));
+    project::atomic_write(&original, jma.as_bytes(), false)?;
+    let sha = maps::hash_file(&original)?;
+    store_clip(id, &dir, original, sha, clip)
+}
+
+fn store_clip(
+    id: String, dir: &Path, original: PathBuf, sha: String, clip: AnimationClip,
+) -> Result<AnimationAsset> {
     let normalized = dir.join("clip.json");
     project::atomic_write(&normalized, &serde_json::to_vec(&clip)?, false)?;
     let asset = AnimationAsset {
         id,
-        name: name.into(),
+        name: clip.name.clone(),
         kind: "clip".into(),
         source_path: original,
         source_sha256: sha,
@@ -755,6 +805,31 @@ mod tests {
     use super::*;
     fn source() -> String {
         "16392\n2\n30\n1\nactor\n2\n123\nroot\n1\n-1\narm\n-1\n-1\n0 0 0\n0 0 0 1\n1\n100 0 0\n0 0 0 1\n1\n0 0 0\n0 0 0 1\n1\n200 0 0\n0 0 0 1\n1\n".into()
+    }
+    #[test]
+    fn trims_an_owned_clip_without_mutating_its_source_or_animation_type() {
+        let directory = tempfile::tempdir().unwrap();
+        let input = directory.path().join("wave.jmm");
+        let mut clip = parse_jma(&source(), "wave").unwrap();
+        clip.transforms.extend_from_within(16..32);
+        clip.frame_count = 3;
+        fs::write(&input, jma_source(&clip).unwrap()).unwrap();
+        let original = import_owned(directory.path(), &input, &Default::default(), "test", |_| {}).unwrap();
+        let original_clip = verified_clip(&original).unwrap();
+        let edited = trim_owned_clip(directory.path(), &original, "wave ending", 2, 3).unwrap();
+        let decoded = verified_clip(&edited).unwrap();
+        assert_ne!(edited.id, original.id);
+        assert_eq!(edited.source_path.extension().unwrap(), "jmm");
+        assert_eq!(decoded.checksum, original_clip.checksum);
+        assert_eq!(decoded.frame_count, 2);
+        assert_eq!(decoded.transforms, original_clip.transforms[16..]);
+        let source_clip = parse_jma(&fs::read_to_string(&edited.source_path).unwrap(), &edited.name).unwrap();
+        assert_eq!(source_clip.transforms, decoded.transforms);
+        assert_eq!(verified_clip(&original).unwrap().transforms, original_clip.transforms);
+        assert!(trim_owned_clip(directory.path(), &original, "bad range", 0, 2).is_err());
+        assert!(trim_owned_clip(directory.path(), &original, "bad range", 2, 4).is_err());
+        let another = tempfile::tempdir().unwrap();
+        assert!(trim_owned_clip(another.path(), &original, "outside project", 1, 2).is_err());
     }
     #[test]
     fn imports_local_hierarchy_and_converts_centimetres() {

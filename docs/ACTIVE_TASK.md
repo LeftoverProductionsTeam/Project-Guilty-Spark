@@ -1,10 +1,10 @@
 # Active engineering checkpoint
 
-Task: Finish MegaWorld physical routes before the core modding milestones.
+Task: Native animation clip creation and editing before feature freeze.
 Status: automated acceptance incomplete
-Starting revision: 11a5056a, canonical master.
+Starting revision: 48d6b9d0, canonical master.
 Latest verified revision: Spark 2c1d9de3 / f5715d42.
-Next action: Refit the native Ice Fields return landing on the existing 19-map source and verify a Warthog crosses both directions. The bounded trigger-only search found no compliant footprint.
+Next action: Verify creating a trimmed animation through the packaged Windows Machinima workspace and reopening it after Save. Retain the established native assignment and build flow.
 Prior sharing: 201e400a and 86334f07 passed two-library package/import/Forerunner launch on Windows and copied Chupathingy link validation. Two-player join and remote publishing remain open.
 Prior Gauntlet: Relay Foundry is a regression map. Forerunner reported both LAN players crossed the unchanged 7bd16e1c door on Win64 1a20f20d. Spark independently found zero encounters, zero vehicles and only door logic in both retained builds.
 Prior Adaptive Export: Demo b38f3550 → CE609 9bc106b0 played with original banks. Retail PC, Xbox and CE-to-MCC fidelity remain open.

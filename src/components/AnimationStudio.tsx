@@ -32,6 +32,9 @@ export default function AnimationStudio({
     [rootMotion, setRootMotion] = useMapState(project.id, 'animation.rootMotion', false),
     [time, setTime] = useMapState(project.id, `animation.time.${id || 'none'}`, 0),
     [shownTime, setShownTime] = useState(0),
+    [clipName, setClipName] = useState(''),
+    [firstFrame, setFirstFrame] = useState('1'),
+    [lastFrame, setLastFrame] = useState(''),
     [seek, setSeek] = useState(0);
   const latest = useRef(project);
   useEffect(() => {
@@ -70,6 +73,9 @@ export default function AnimationStudio({
     setClip(null);
     setPlaying(false);
     setSeek((s) => s + 1);
+    setClipName(asset ? `${asset.name} copy`.slice(0, 127) : '');
+    setFirstFrame('1');
+    setLastFrame(asset?.frameCount.toString() ?? '');
     if (asset?.kind === 'clip')
       void call<AnimationClip>('preview_animation_clip', { projectId: project.id, asset })
         .then((c) => {
@@ -106,6 +112,28 @@ export default function AnimationStudio({
           `Imported ${imported.length} animation source${imported.length === 1 ? '' : 's'}. Select a biped to preview or assign.`,
         );
       }
+    } catch (e) {
+      setMessage(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const first = Number(firstFrame);
+  const last = Number(lastFrame);
+  const canSaveClip = !!clip && !!asset && !!clipName.trim() && Number.isInteger(first)
+    && Number.isInteger(last) && first > 0 && last > first && last <= clip.frameCount && assets.length < 128;
+  async function saveClip() {
+    if (!asset || !canSaveClip || busy) return;
+    setBusy(true);
+    try {
+      const saved = await call<AnimationAsset>('trim_animation_clip', {
+        projectId: project.id, asset, name: clipName, first, last,
+      });
+      const p = latest.current;
+      if (p.id !== project.id) return;
+      edit({ ...p, animations: [...(p.animations ?? []), saved] }, 'Create animation clip');
+      setId(saved.id);
+      setMessage(`Saved ${saved.name} · ${saved.frameCount} frames`);
     } catch (e) {
       setMessage(String(e));
     } finally {
@@ -258,6 +286,18 @@ export default function AnimationStudio({
               }}
             />
           </label>
+          {clip.frameCount >= 2 && (
+            <details className="animation-trim">
+              <summary>Trim or copy clip</summary>
+              <label>Clip name <input maxLength={127} value={clipName} onChange={(e) => setClipName(e.target.value)} /></label>
+              <div className="animation-trim-range">
+                <label>First frame <input type="number" min={1} max={clip.frameCount - 1} value={firstFrame} onChange={(e) => setFirstFrame(e.target.value)} /></label>
+                <label>Last frame <input type="number" min={2} max={clip.frameCount} value={lastFrame} onChange={(e) => setLastFrame(e.target.value)} /></label>
+                <button disabled={!native || busy || !canSaveClip} onClick={() => void saveClip()}
+                  title="Create a separate clip from these frames">Create clip</button>
+              </div>
+            </details>
+          )}
           <label>
             Playback speed
             <select
