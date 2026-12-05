@@ -51,13 +51,18 @@ describe('Project-integrated Creator Studio', () => {
       {id:'departure',title:'Departure',objective:'Leave for the next chapter',trigger:'timer',timerSeconds:2,encounterName:'',completeMission:true,nextLevel:'black_echo_chapter_2'},
     ];
     const source=recoveredCampaignMission(studio,'startup',true);
-    expect(source.content).toMatch(/\(sleep 60\)\s*\(game_lost\)\s*\(sleep_until false 15\)/);
-    expect(source.content.indexOf('(game_save)')).toBeLessThan(source.content.indexOf('(ai_place be_marines)'));
+    expect(source.content).toMatch(/\(sleep 60\)\s*\(game_revert\)\s*\(sleep_until false 15\)/);
+    expect(source.content).toMatch(/\(game_save_no_timeout\)\s*\(sleep 1\)\s*\(sleep_until \(not \(game_saving\)\) 1\)[\s\S]*\(ai_place be_marines\)/);
     expect(source.content).toContain('(map_name "black_echo_chapter_2")');
     expect(source.content).not.toContain('(game_won)');
     expect((await readRecoveredMissionSource(source.content)).missions).toEqual(studio.missions);
     const missing=structuredClone(studio);missing.missions[0].checkpoint=false;
     expect(()=>exportHaloCeMission(missing)).toThrow(/earlier unconditional checkpoint/);
+    const twoCheckpoints=structuredClone(studio);
+    twoCheckpoints.missions.unshift({...studio.missions[0],id:'arrival',title:'Arrival'});
+    const twoCheckpointScript=exportHaloCeMission(twoCheckpoints).content;
+    expect(twoCheckpointScript).toMatch(/; 1: Arrival[^\n]*[\s\S]*?\(game_save\)\s*; 2: Insertion[^\n]*[\s\S]*?\(game_save_no_timeout\)/);
+    expect(twoCheckpointScript.match(/\(game_save_no_timeout\)/g)).toHaveLength(1);
     const blank=structuredClone(studio);blank.missions[2].nextLevel='';
     expect(validateCreatorStudio(blank)).toEqual([]);
     expect(()=>exportHaloCeMission(blank)).toThrow(/valid next map/);

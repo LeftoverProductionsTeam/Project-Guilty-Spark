@@ -243,7 +243,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
       const row=rows.nth(index);await row.getByRole('textbox',{name:'Title',exact:true}).fill(title);
       await row.getByRole('combobox',{name:'Mission trigger '+(index+1),exact:true}).selectOption('timer');
       await row.getByText('Native objective & completion',{exact:true}).click();
-      if(index===0)await row.getByRole('checkbox',{name:'Request a safe checkpoint after this beat',exact:true}).check();
+      if(index===0)await row.getByRole('checkbox',{name:'Save a checkpoint after this objective',exact:true}).check();
       else {
        await row.getByRole('checkbox',{name:'Request native level completion after this beat',exact:true}).check();
        await row.getByRole('combobox',{name:'Campaign destination 2',exact:true}).selectOption('named');

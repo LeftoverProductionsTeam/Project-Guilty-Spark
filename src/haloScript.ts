@@ -5,7 +5,7 @@
  *  and never evaluated as arbitrary HaloScript by this application.
  */
 import type { CameraShot, CreatorStudioDocument } from './creatorStudio';
-import { emptyCreatorStudio, missionBranchGroups, validateCreatorStudio, missionSoundProblems, missionCinematicShots,validMissionWeaponPath } from './creatorStudio.ts';
+import { emptyCreatorStudio, isCampaignRetryCheckpoint, missionBranchGroups, validateCreatorStudio, missionSoundProblems, missionCinematicShots,validMissionWeaponPath } from './creatorStudio.ts';
 import {extractionLayout, missionExtractionFields} from './nativeLogic.ts';
 import { inspectScenarioBindings } from './scenarioBindings.ts';
 import { sameJson } from './semanticJson.ts';
@@ -140,6 +140,14 @@ function exportMissionFlow(studio:CreatorStudioDocument,options:MissionExportOpt
   };
   studio.missions.forEach((beat,local)=>{const index=indices?.[local]??local;if(beat.escortFailure==='continue')globals.push('(global boolean gs_result_'+(index+1)+'_done false)','(global boolean gs_result_'+(index+1)+'_failed false)');});
   const scripted:string[]=['(script dormant gs_mission', options.waitForLogic?'  (sleep_until gs_logic_ready 1)':'  (sleep 1)'];
+  const retryCheckpoints = new Set<number>();
+  let lastCheckpoint: number | undefined;
+  for (const [index, beat] of studio.missions.entries()) {
+    if (beat.escortFailure === 'retryCheckpoint' && lastCheckpoint !== undefined) {
+      retryCheckpoints.add(lastCheckpoint);
+    }
+    if (isCampaignRetryCheckpoint(beat)) lastCheckpoint = index;
+  }
   let optionalStart=0;
   studio.missions.forEach((beat,local)=>{const i=indices?.[local]??local;
     if(early&&local===1)optionalStart=scripted.length;
@@ -271,7 +279,7 @@ function exportMissionFlow(studio:CreatorStudioDocument,options:MissionExportOpt
           '    (hud_set_objective_text gs_mission_fail_'+(i+1)+')','    (print "gs survivor objective failed")');
         if(beat.escortFailure==='continue')scripted.push('    (set gs_result_'+(i+1)+'_failed true)');
         else scripted.push(...(guided?['    (set gs_nav_stage 0)']:[]),
-          ...(beat.escortFailure==='retryCheckpoint'?['    (sleep 60)','    (game_lost)']:[]),'    (sleep_until false 15)');
+          ...(beat.escortFailure==='retryCheckpoint'?['    (sleep 60)','    (game_revert)']:[]),'    (sleep_until false 15)');
         scripted.push('  ))');
         if(startRoute)scripted.push('  (if (>= (ai_living_count '+ref+') '+minimum+') (ai_follow_target_players '+ref+'))');
         if(beat.escortFailure==='continue')scripted.push('  (set gs_result_'+(i+1)+'_done true)','  (if (not gs_result_'+(i+1)+'_failed) (begin');
@@ -291,7 +299,12 @@ function exportMissionFlow(studio:CreatorStudioDocument,options:MissionExportOpt
     if(scope)scripted.push('  (if '+running+' (begin');
     scripted.push(...cueLines(beat,i,'complete'),...sceneCall(beat,i,'complete'));
     scripted.push('  (print "gs objective complete")');
-    if(beat.checkpoint===true)scripted.push('  (game_save)');
+    if (retryCheckpoints.has(local)) {
+      // Keep following objectives from spawning enemies before the native safe save.
+      scripted.push('  (game_save_no_timeout)', '  (sleep 1)', '  (sleep_until (not (game_saving)) 1)');
+    } else if (beat.checkpoint === true) {
+      scripted.push('  (game_save)');
+    }
     if(beat.completeMission===true)scripted.push(beat.nextLevel==null?'  (game_won)':'  (map_name "'+beat.nextLevel+'")');
     if(scope)scripted.push('  ))');
     if(beat.escortFailure==='continue')scripted.push('  ))');

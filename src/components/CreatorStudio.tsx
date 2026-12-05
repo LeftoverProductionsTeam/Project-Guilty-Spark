@@ -532,7 +532,7 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
           <label className="checkbox-label"><input type="checkbox" checked={beat.escortRequiresPlayer===true}
             onChange={event=>updateBeat(beat.id,{escortRequiresPlayer:event.target.checked||undefined})}/>A player must reach the rescue area</label>
           <small>{beat.squadNumber?'Wait for a player from this squad to reach the destination with the survivors.':'Wait for a player to reach the destination with the survivors.'}</small>
-          <label title="Rescue-result branches require Continue. A checkpoint retry applies to the shared campaign.">On rescue failure<select aria-label={'On rescue failure '+(i+1)} value={beat.escortFailure??'stop'}
+          <label title="Retry restores the latest safe checkpoint for the whole party. Choose Continue to branch on the rescue result.">On rescue failure<select aria-label={'On rescue failure '+(i+1)} value={beat.escortFailure??'stop'}
             onChange={event=>updateBeat(beat.id,{escortFailure:event.target.value==='stop'?undefined:event.target.value as MissionBeat['escortFailure']})}>
             <option value="stop" disabled={studio.missions.some(row=>row.conditionResult?.beatId===beat.id)}>Stop this mission · world stays active</option><option value="continue">Continue to failure handling</option>
             <option value="retryCheckpoint" disabled={beat.escortFailure!=='retryCheckpoint'&&(beat.squadNumber!=null||studio.missions.some(row=>row.trigger==='forerunnerExtractionSettled'||row.conditionResult?.beatId===beat.id)||!studio.missions.slice(0,i).some(isCampaignRetryCheckpoint))}>Retry from last safe checkpoint</option>
@@ -649,9 +649,9 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
             value={beat.hudText??''} onChange={event=>updateBeat(beat.id,{hudText:event.target.value})}/></label>}</div>
           <details className="studio-native-notes"><summary>HUD setup &amp; native limitations</summary><p className="studio-hint">HUD text is separate from direction notes: 1–254 UTF-16 characters, no percent signs or control characters.
             {project.quickForge&&!project.quickForge.native?'The prepared native build creates a standard message tag; a script-only export does not include that tag.':'For recovered source, Save and use Runtime & Tools → Details → Edit or attach scenario HaloScript → Campaign objective HUD messages. Review HaloScript calls to these message names separately.'}</p><p className="studio-hint">The engine can refuse unsafe checkpoints. Completion follows the selected campaign configuration. Prepare again after changes; HUD display, checkpoint restoration and level progression need game verification.</p></details>
-          <div className="studio-native-completion"><label className="checkbox-label" title="The engine may refuse or time out a checkpoint when unsafe."><input type="checkbox" checked={beat.checkpoint===true}
+          <div className="studio-native-completion"><label className="checkbox-label" title="For a later rescue retry, the next objective waits here until the party is safe and the checkpoint is saved."><input type="checkbox" checked={beat.checkpoint===true}
             disabled={beat.completeMission===true&&beat.checkpoint!==true}
-            onChange={event=>updateBeat(beat.id,{checkpoint:event.target.checked?true:undefined})}/>Request a safe checkpoint after this beat</label>
+            onChange={event=>updateBeat(beat.id,{checkpoint:event.target.checked?true:undefined})}/>Save a checkpoint after this objective</label>
           <label className="checkbox-label" title="Only the final unconditional beat can request completion; disable its checkpoint and optional condition first.">
             <input type="checkbox" checked={beat.completeMission===true}
               disabled={beat.completeMission!==true&&(i+1!==studio.missions.length||beat.checkpoint===true||beat.conditionVolume!=null||beat.conditionResult!=null)}

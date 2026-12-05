@@ -1,14 +1,14 @@
 # Active engineering checkpoint
 
-Task: Finish physical connections in the existing 19-map MegaWorld Extraction.
-Status: implementation incomplete
-Starting revision: 5355578e, canonical master.
+Task: Complete endgame workflows, starting with Campaign Creator.
+Status: automated acceptance incomplete
+Starting revision: c868f273, canonical master.
 Latest verified revision: Spark 2c1d9de3 / f5715d42.
-Next action: Private cc0ca28d / 0e1f9537 fixes five landing switches. Native floors pass 25 of 26 and controlled walks cross both Timberland–Infinity and Chiron–Death Island mouths both ways. Ice Fields return still needs a local connector profile. The attempted rebuilt corridor hits retained Carousel. Warthog traversal and Latest remain gated.
+Next action: Compile and play the Campaign Creator checkpoint retry in Black Echo. The following objective waits for a native safe save before spawning new threats.
 Prior sharing: 201e400a and 86334f07 passed two-library package/import/Forerunner launch on Windows and copied Chupathingy link validation. Two-player join and remote publishing remain open.
 Prior Gauntlet: Relay Foundry is a regression map. Forerunner reported both LAN players crossed the unchanged 7bd16e1c door on Win64 1a20f20d. Spark independently found zero encounters, zero vehicles and only door logic in both retained builds.
 Prior Adaptive Export: Demo b38f3550 → CE609 9bc106b0 played with original banks. Retail PC, Xbox and CE-to-MCC fidelity remain open.
-Prior Zombie and MegaWorld: Carrier combat, MCC packaging, Infinity clearance and passenger routes remain open.
+Prior MegaWorld cc0ca28d / 0e1f9537: 25/26 landing floors; Ice Fields return and Warthog checks open. Zombie c868f273 restores carrier collision and finite inertia; combat parity remains open.
 
 ## Compact desktop layout
 
