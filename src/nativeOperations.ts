@@ -92,7 +92,7 @@ export interface NativeTransportAppend {name:'extraction_pelican'|'extraction_sp
 export interface NativeFactionService {faction:"unsc"|"covenant";service:"deploy"|"loadout"|"debrief"|"fieldPickup"|"groundCall";controlTagPath:string;position:[number,number,number];rotationRadians:[number,number,number]}
 export interface NativeFactionBody {faction:'unsc'|'covenant';bipedTagPath:string;permutation:number;includeFirstPersonArms?:boolean;usePlayerPhysics?:boolean}
 export interface NativeFactionKit {faction:'unsc'|'covenant';controlTagPath:string;position:[number,number,number];rotationRadians:[number,number,number];profile:import('./firefight').NativePlayerProfile}
-export interface NativeSquadTerminal {number:number;controlTagPath:string;position:[number,number,number];rotationRadians:[number,number,number];readiness:boolean}
+export interface NativeSquadTerminal {number:number;faction?:NativeFactionKit['faction'];controlTagPath:string;position:[number,number,number];rotationRadians:[number,number,number];readiness:boolean}
 export interface NativeMachineSettings {
   machineType: 'door' | 'platform' | 'gear';
   powerTransitionTime: number;

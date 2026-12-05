@@ -11,11 +11,11 @@ const initial=(faction:Role):Draft=>({included:faction==='unsc',control:'',posit
 export default function NativeFactionKits({context,busy,dirty,onPreview,onDraftChange}:{context:NativeTagContext;busy:boolean;dirty:boolean;onPreview:(operation:NativeOperation)=>void;onDraftChange:()=>void}){
  const [body,setBody]=useState({faction:'covenant' as Role,bipedTagPath:null as string|null,permutation:null as string|null,includeFirstPersonArms:false,usePlayerPhysics:false});
  const [service,setService]=useState({faction:'unsc' as Role,service:'deploy' as Service,control:'',position:['','',''] as Draft['position'],rotation:['0','0','0'] as Draft['rotation']});
- const [squad,setSquad]=useState({number:1,control:'',position:['','',''] as [string,string,string],rotation:['0','0','0'] as [string,string,string],readiness:false});
+ const [squad,setSquad]=useState({number:1,faction:'unsc' as Role,control:'',position:['','',''] as [string,string,string],rotation:['0','0','0'] as [string,string,string],readiness:false});
  const [role,setRole]=useState<Role>('unsc'),[drafts,setDrafts]=useState<Record<Role,Draft>>({unsc:initial('unsc'),covenant:initial('covenant')});const id=useId(),draft=drafts[role];
  useEffect(()=>{setDrafts({unsc:{...initial('unsc'),control:context.controlSources?.[0]??''},covenant:{...initial('covenant'),control:context.controlSources?.[0]??''}});},[context.projectId,context.buildId,context.tag]);
  useEffect(()=>setService(current=>({...current,control:context.controlSources?.[0]??"",position:["","",""],rotation:["0","0","0"]})),[context.projectId,context.buildId,context.tag]);
- useEffect(()=>{setSquad({number:1,control:context.controlSources?.[0]??"",position:["","",""],rotation:["0","0","0"],readiness:false});},[context.projectId,context.buildId,context.tag]);
+ useEffect(()=>{setSquad({number:1,faction:"unsc",control:context.controlSources?.[0]??"",position:["","",""],rotation:["0","0","0"],readiness:false});},[context.projectId,context.buildId,context.tag]);
  useEffect(()=>{setBody(current=>({...current,bipedTagPath:null,permutation:null,includeFirstPersonArms:false,usePlayerPhysics:false}));},[context.projectId,context.buildId,context.tag,context.tagSha256]);
  const kits=context.factionKits??[];
  const existingKit=kits.find(row=>row.kit.faction===role)?.kit;
@@ -136,18 +136,19 @@ export default function NativeFactionKits({context,busy,dirty,onPreview,onDraftC
    <p className="subtle">Preview, Accept, Save, then Build working tag edits. Compiled readback checks the control’s BSP, activation type and device groups.</p>
   </details>}
  <details className="native-squad-terminals"><summary>Forerunner squad terminals &amp; objective gates</summary>
-  <p className="subtle">Add a grounded squad-selection control inside one MegaWorld faction hub or the solo return hub. The selected hub determines the faction. Forerunner handles membership, the six-member limit and banking.</p>
+  <p className="subtle">Place a squad terminal on a supported floor in its home hub.</p>
   <fieldset disabled={squadBlocked}>
+   {context.regionalFactionSource&&<label>Squad home base<select aria-label="Squad home base" value={squad.faction} onChange={event=>setSquad({...squad,faction:event.target.value as Role})}><option value="unsc">UNSC hub</option><option value="covenant">Covenant hub</option></select></label>}
    <label>Squad number<input aria-label="Squad terminal number" type="number" min={1} max={22} step={1} value={squad.number} onChange={event=>setSquad({...squad,number:event.target.value===''?0:Number(event.target.value)})}/></label>
    <label>Touched control tag<input aria-label="Squad control tag" list={id+'-controls'} value={squad.control} onChange={event=>setSquad({...squad,control:event.target.value})}/></label>
    <div className="native-encounter-position">{squad.position.map((value,index)=><label key={index}>World {['X','Y','Z'][index]}<input aria-label={'Squad terminal '+['X','Y','Z'][index]} type="number" step="any" value={value} onChange={event=>setSquad({...squad,position:squad.position.map((n,i)=>i===index?event.target.value:n) as Draft['position']})}/></label>)}</div>
    <div className="native-encounter-position">{squad.rotation.map((value,index)=><label key={index}>{['Yaw','Pitch','Roll'][index]} · degrees<input aria-label={'Squad terminal '+['yaw','pitch','roll'][index]} type="number" step="any" value={value} onChange={event=>setSquad({...squad,rotation:squad.rotation.map((n,i)=>i===index?event.target.value:n) as Draft['rotation']})}/></label>)}</div>
-   <NativeControlGroundCheck context={context} selectionKey={JSON.stringify([squad.number,squad.rotation.slice(1)])}
+   <NativeControlGroundCheck context={context} selectionKey={JSON.stringify([squad.number,squad.faction,squad.rotation.slice(1)])}
     tagPath={squad.control.trim()} position={groundPosition(squad)} upright={upright(squad)} disabled={squadBlocked||squadExists}
     onGround={point=>setSquad(current=>({...current,position:point.map(String) as Draft['position']}))}/>
    <label><input type="checkbox" checked={squad.readiness} onChange={event=>setSquad({...squad,readiness:event.target.checked})}/>Require this squad's objectives before extraction</label>
    <p className="subtle"><code>{squadName}</code>{squad.readiness&&<> · <code>{squadName}_ready</code> starts at zero. Extraction stays locked until reviewed mission HaloScript sets this group to exactly one after genuine objectives. The engine resets it for each operation.</>} Native append alone creates no mission controller.</p>
-   <button type="button" disabled={!Number.isInteger(squad.number)||squad.number<1||squad.number>22||!validPose(squad)||squadExists||!/^[a-f0-9]{64}$/i.test(context.tagSha256??'')} onClick={()=>onPreview({kind:'squadTerminals',sourceSha256:context.tagSha256!,terminals:[{number:squad.number,controlTagPath:squad.control.trim(),position:squad.position.map(Number) as NativeFactionKit['position'],rotationRadians:squad.rotation.map(value=>Number(value)*Math.PI/180) as NativeFactionKit['rotationRadians'],readiness:squad.readiness}]})}>Preview squad terminal &amp; gate</button>
+   <button type="button" disabled={!Number.isInteger(squad.number)||squad.number<1||squad.number>22||!validPose(squad)||squadExists||!/^[a-f0-9]{64}$/i.test(context.tagSha256??'')} onClick={()=>onPreview({kind:'squadTerminals',sourceSha256:context.tagSha256!,terminals:[{number:squad.number,faction:context.regionalFactionSource?squad.faction:undefined,controlTagPath:squad.control.trim(),position:squad.position.map(Number) as NativeFactionKit['position'],rotationRadians:squad.rotation.map(value=>Number(value)*Math.PI/180) as NativeFactionKit['rotationRadians'],readiness:squad.readiness}]})}>Preview squad terminal &amp; gate</button>
   </fieldset>
   {squadExists&&<Notice tone="info">This native squad number already exists. Select its existing control to edit the pose; choose an unused number to append another.</Notice>}
   {!(context.canAppendSquadTerminals??context.canAppendFactionKits)&&<p className="subtle">Requires unshared CE609 solo or MCC13 MegaWorld source, readable hub volumes and a touched-by-player control tag.</p>}

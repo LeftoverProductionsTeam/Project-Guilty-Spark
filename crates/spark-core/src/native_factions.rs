@@ -1749,6 +1749,20 @@ mod tests {
         for x in [1., 11.] {
             validate_terminal_point(&volumes, hubs, name, [x, 1., 1.]).unwrap();
         }
+        let mut terminal = NativeSquadTerminal {
+            number: 1,
+            faction: Some("unsc".into()),
+            control_tag_path: "devices/terminal".into(),
+            position: [1., 1., 1.],
+            rotation_radians: [0.; 3],
+            readiness: true,
+        };
+        terminal.validate_faction_hub(hubs).unwrap();
+        terminal.position[0] = 11.;
+        assert!(terminal.validate_faction_hub(hubs).is_err());
+        terminal.faction = Some("covenant".into());
+        terminal.validate_faction_hub(hubs).unwrap();
+        assert!(terminal.validate_faction_hub(None).is_err());
         for x in [0., 5., 21.] {
             assert!(validate_terminal_point(&volumes, hubs, name, [x, 1., 1.]).is_err());
         }
@@ -2590,6 +2604,7 @@ mod tests {
     fn squad_terminals_append_isolated_gates_without_profiles_and_refuse_unsafe_source() {
         let first = NativeSquadTerminal {
             number: 1,
+            faction: None,
             control_tag_path: "devices/terminal".into(),
             position: [1., 1., 1.],
             rotation_radians: [0.; 3],
@@ -2766,6 +2781,8 @@ mod tests {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NativeSquadTerminal {
     pub number: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub faction: Option<String>,
     pub control_tag_path: String,
     pub position: [f32; 3],
     pub rotation_radians: [f32; 3],
@@ -2782,7 +2799,26 @@ impl NativeSquadTerminal {
                 "Choose native squad01–22; this interface range is not player-count acceptance",
             );
         }
+        if self.faction.as_deref().is_some_and(|value| !matches!(value, "unsc" | "covenant")) {
+            return invalid("Choose UNSC or Covenant for the squad base");
+        }
         validate_hub_pose(&self.control_tag_path, self.position, self.rotation_radians)
+    }
+
+    fn validate_faction_hub(&self, hubs: Option<FactionHubs<'_>>) -> Result<()> {
+        let Some(faction) = self.faction.as_deref() else {
+            return Ok(());
+        };
+        let hubs = hubs.ok_or_else(|| {
+            crate::SparkError::Invalid("A faction squad base requires both native MegaWorld hubs".into())
+        })?;
+        let index = usize::from(faction == "covenant");
+        if !hubs[index].contains_native_interior(self.position)
+            || hubs[1 - index].contains_native_interior(self.position)
+        {
+            return invalid(format!("Place squad {:02} inside {}", self.number, MEGAWORLD_HUBS[index]));
+        }
+        Ok(())
     }
 }
 fn validate_hub_pose(tag: &str, position: [f32; 3], rotation: [f32; 3]) -> Result<()> {
@@ -2831,6 +2867,13 @@ pub fn squad_arguments(
     terminals: &[NativeSquadTerminal],
 ) -> Result<Vec<String>> {
     validate_squad_batch(terminals)?;
+    if terminals.iter().any(|terminal| terminal.faction.is_some()) {
+        let volumes = scenario_volume_choices(before)?;
+        let hubs = regional_faction_hubs(&volumes)?;
+        for terminal in terminals {
+            terminal.validate_faction_hub(hubs)?;
+        }
+    }
     append_hub_controls(
         tags,
         tag,
@@ -2858,6 +2901,7 @@ pub fn squad_snapshots(fields: &str) -> Result<Vec<NativeSquadTerminalSnapshot>>
     let control_items = array_items(&control_items, "controls")?;
     let group = groups(fields)?;
     let volumes = scenario_volume_choices(fields)?;
+    let hubs = regional_faction_hubs(&volumes)?;
     let mut result = vec![];
     let mut seen = std::collections::BTreeSet::new();
     for name in &names {
@@ -2910,13 +2954,18 @@ pub fn squad_snapshots(fields: &str) -> Result<Vec<NativeSquadTerminalSnapshot>>
         }
         let terminal = NativeSquadTerminal {
             number: n,
+            faction: hubs.and_then(|hubs| {
+                hubs.iter()
+                    .position(|hub| hub.contains_native_interior(row.position))
+                    .map(|index| ["unsc", "covenant"][index].into())
+            }),
             control_tag_path: row.tag_path.clone(),
             position: row.position,
             rotation_radians: row.rotation_radians,
             readiness: ready.is_some(),
         };
         terminal.validate()?;
-        validate_terminal_point(&volumes, regional_faction_hubs(&volumes)?, &terminal.name(), row.position)?;
+        validate_terminal_point(&volumes, hubs, &terminal.name(), row.position)?;
         result.push(NativeSquadTerminalSnapshot {
             terminal,
             control_index: row.index,
@@ -3004,6 +3053,7 @@ pub fn reviewed_squads(
             || row.power_group as usize != group
             || row.position_group as usize != group + 1
             || row.ready_group != terminal.readiness.then_some((group + 2) as i16)
+            || terminal.faction.is_some() && row.terminal.faction != terminal.faction
             || row.terminal.control_tag_path.replace('\\', "/")
                 != terminal.control_tag_path.replace('\\', "/")
             || !positions_close(row.terminal.position, terminal.position)
