@@ -337,6 +337,7 @@ if(process.env.SPARK_NATIVE_TRANSPORT==='1'){
   }
   const transportFiles=['gs_pelican_transport.hsc','gs_spirit_transport.hsc'].map(filename=>path.join(data,'scripts',filename));
   const priorTransport=await Promise.all(transportFiles.map(file=>fs.readFile(file)));
+  const hoverTransports=[];
   const recordedNames=['approach_pelican','land_pelican','return_pelican','empty_pelican','approach_spirit','land_spirit','return_spirit','empty_spirit'];
   await run('invader-edit',['-I','recorded_animations',String(recordedNames.length),'end',...recordedNames.flatMap((name,index)=>['-S','recorded_animations['+index+'].name',name]),scenario]);
   for(const [faction,role,seat] of [['unsc','pelican','P-driver'],['covenant','spirit','CD-driver']]){
@@ -351,7 +352,13 @@ if(process.env.SPARK_NATIVE_TRANSPORT==='1'){
    assert.throws(()=>exportHaloCeTransport({...options,recordings:{...options.recordings,outbound:{hover:'land_'+role,landing:'land_'+role}}}),/separate approach/);
    const start=source.content.indexOf('(recording_play_and_hover extraction_'+role+' approach_'+role+')');
    const vent=source.content.indexOf('(vehicle_hover extraction_'+role+' false)',start);
-   const touchdown=source.content.indexOf('(recording_play_and_hover extraction_'+role+' land_'+role+')',vent);
+   const touchdown=source.content.indexOf('(recording_play extraction_'+role+' land_'+role+')',vent);
+   for(const clip of ['land','return','empty']){
+    assert.ok(source.content.includes('(recording_play extraction_'+role+' '+clip+'_'+role+')'));
+    assert.ok(!source.content.includes('(recording_play_and_hover extraction_'+role+' '+clip+'_'+role+')'));
+   }
+   const previousGround=source.content.replaceAll('(recording_play extraction_', '(recording_play_and_hover extraction_');
+   assert.deepEqual(readNativeTransportSource(previousGround),options);
    assert.ok(start>=0&&vent>start&&touchdown>vent);
    assert.ok(source.content.indexOf('(volume_test_object extraction_zone extraction_'+role+')',touchdown)>touchdown);
    const {inbound:ignored,...mixedRecordings}=options.recordings;
@@ -377,8 +384,12 @@ if(process.env.SPARK_NATIVE_TRANSPORT==='1'){
    assert.throws(()=>exportHaloCeTransport({...hoverOptions,occupancySeats:undefined}),/reviewed native seat labels/);
    const ambiguous=exportHaloCeTransport({...hoverOptions,occupancySeats:[...hoverOptions.occupancySeats,'passenger_10']});
    assert.ok(!ambiguous.content.includes('(vehicle_unload '));
-   await fs.writeFile(path.join(data,'scripts',source.filename),hover.content);
+   await fs.writeFile(path.join(data,'scripts',source.filename),source.content);
+   hoverTransports.push(hover);
   }
+  await run('invader-script',['-d',data,'-g','gbx-custom','-E','transport']);
+  for(const hover of hoverTransports)
+   await fs.writeFile(path.join(data,'scripts',hover.filename),hover.content);
   const cuesFile=path.join(data,'scripts','test_hover_cues.hsc');
   await fs.writeFile(cuesFile,'(script static void gs_pickup_pelican (sleep 1))\n(script static void gs_pickup_spirit (sleep 1))\n');
   await run('invader-script',['-d',data,'-g','gbx-custom','-E','transport']);

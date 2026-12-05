@@ -1284,12 +1284,14 @@ export default function RuntimeDock({
                 </select></label>}
                 <label><input type="checkbox" checked={transport.trackPlayerInsertion??false} disabled={!transport.returnAfterInsertion} onChange={event=>setTransport({...transport,trackPlayerInsertion:event.target.checked||undefined})}/>Confirm player insertion</label>
                 <p className="subtle">After every player passenger leaves and all permanent NPC crew remain correctly seated at the landing zone, the aircraft follows Empty return to the hub and waits there closed. If no separate route is selected, it follows Return. The recall can use a different route from the returned aircraft’s actual pose. By default it reuses Insertion. Evacuation still requires actual boarding and the correct landing volume; gear settles only after the final return callback. Turn off to keep the aircraft at the landing zone. Reused routes must be safe in both phases; configure slower final approaches and real hull clearance.</p>
-                <details><summary>Recorded flight</summary>
-                  <label><input type="checkbox" checked={transport.hoverFieldTransfer??false}
-                    onChange={event=>setTransport({...transport,hoverFieldTransfer:event.target.checked||undefined})}/>
-                    Hover for field insertion and pickup</label>
-                  {transport.hoverFieldTransfer&&<p className="subtle">Choose a final field recording that ends in a steady hover within the field volume. A reviewed Forerunner runtime with hover transfer support must clear normal passenger boarding and exit. The hub return remains grounded for banking.</p>}
-                  <p className="subtle">Choose recordings already embedded in this scenario for the selected aircraft and starting pose. An optional approach recording can hover before the landing recording starts. Author the hub landing clip to end with ground contact. A reviewed Forerunner build must report the native readiness signal after playback cleanup.</p>
+                <details><summary>Native flight recordings</summary>
+                  <label title="Land releases control after the recording so the aircraft can settle. Hover holds the aircraft for normal Use at a cleared field pad. Hub returns land.">Field boarding and exit<select
+                    value={transport.hoverFieldTransfer?'hover':'land'}
+                    onChange={event=>setTransport({...transport,hoverFieldTransfer:event.target.value==='hover'||undefined})}>
+                    <option value="land">Land and use passenger seats</option>
+                    <option value="hover" disabled={!transport.returnAfterInsertion}>Hover and use passenger seats</option>
+                  </select></label>
+                  {transport.hoverFieldTransfer&&<p className="subtle">Choose final insertion and recall recordings that end in a steady hover inside the field volume. Forerunner checks exit clearance before Use. Hub returns land for banking.</p>}
                   {!modules?.transportRecordings?.length && <Notice>No compatible embedded recordings were found. Capture the flight in MCC Sapien with an XInput controller on a separate working copy of this scenario. For a CE build, copy the recording entry into the reviewed CE working scenario. Build the working tags, then read the current native transport source again.</Notice>}
                   {(transport.returnAfterInsertion ? ['outbound', 'inbound', 'emptyInbound', 'recall'] as const : nativeTransportLegs(transport)).map(leg=>{
                     const label = {outbound:'Insertion',inbound:'Occupied return',emptyInbound:'Empty return',recall:'Recall'}[leg];
@@ -1325,7 +1327,7 @@ export default function RuntimeDock({
                 {transportDraftSeatsChanged&&<Notice>The saved draft uses different aircraft seats. Prepare a new transport script draft to review the current seats.</Notice>}
                 <button type="button" disabled={!reviewedTransportSeats(transport)||!!transportCrewIssue(transport)||!!transportCameraIssue(transport)||!!transportPilotIssue(transport)||!!transportFlightIssue(transport)||!!transportRouteIssue(transport)||!!transport.createPilot&&!modules?.transportReview?.scriptCreatedPilots?.includes(transport.pilot)} onClick={()=>void prepareTransportSource()}>Prepare transport script draft</button>
               </fieldset>}
-              <p className="subtle">Use CE609 solo source or MCC13 multiplayer source with both native MegaWorld faction hubs. MegaWorld authoring uses recorded field hover and grounded return for private Forerunner tests. Bind the aircraft, pilot, seats and dedicated boarding, recall and arrival groups. Read native transport source after edits. In-game arrival, passenger clearance and banking depend on Forerunner. Use Edit selected module for handwritten source.</p>
+              <p className="subtle">Use CE609 solo source or MCC13 multiplayer source with both native MegaWorld faction hubs. Choose native AI command lists or embedded flight recordings for each leg. Bind the aircraft, pilot, seats and dedicated boarding, recall and arrival groups. Read native transport source after edits. In-game arrival, passenger clearance and banking depend on Forerunner. Use Edit selected module for handwritten source.</p>
             </details>
             {(!project.quickForge||project.quickForge.native)&&<details className="native-recovered-mission-source" open={recoveredMissionOpen} onToggle={event=>setRecoveredMissionOpen(event.currentTarget.open)}><summary>Recovered campaign mission source</summary>
               <p>Use saved Mission Director objectives with this native solo scenario. Read the current references, prepare, Save and review the draft, then Attach source &amp; compile. Native camera points own their poses; use the existing cinematic/source tools to edit them. Missing dependencies stop the build.</p>

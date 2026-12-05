@@ -1263,8 +1263,9 @@ function generateNativeTransport(options:NativeTransportOptions,legacyPreSeatHol
     const command = holdAtEnd ? 'recording_play_and_hover' : 'recording_play';
     return '  (if (not ('+command+' '+craft+' '+name+')) (sleep -1))';
   };
-  const holdEveryClip = !options.hoverFieldTransfer || legacyFlightHold;
-  const holdAtArrival = (leg: NativeTransportLeg) => holdEveryClip || leg === 'outbound' || leg === 'recall';
+  // A final grounded clip must release the aircraft so native contact can settle it.
+  const holdAtArrival = (leg: NativeTransportLeg) =>
+    legacyFlightHold || !!options.hoverFieldTransfer && (leg === 'outbound' || leg === 'recall');
   const arriveAt=(volume:string,leg:NativeTransportLeg)=>{
     const recording = nativeTransportRecording(options, leg);
     const finish = recording ? [...awaitPlayback, ...(recording.hover ? [clearHover, playRecording(recording.landing, holdAtArrival(leg)), ...awaitPlayback] : [])] : [];
@@ -1282,7 +1283,7 @@ function generateNativeTransport(options:NativeTransportOptions,legacyPreSeatHol
     ...(close?[enter(false)]:[]),...beforeCue,
     ...(!options.holdParkedPilot&&close?departureCue:[]),...afterCue,
     ...(recording
-      ? [clearHover, playRecording(recording.hover ?? recording.landing, holdEveryClip || (!recording.hover && holdAtArrival(leg)))]
+      ? [clearHover, playRecording(recording.hover ?? recording.landing, recording.hover ? legacyFlightHold || !options.hoverFieldTransfer : holdAtArrival(leg))]
       : [...(hasRecordedFlight ? [clearHover] : []),...setPilotStandby(false),'  (ai_command_list '+pilot+' '+routeFor(leg)+')']),
   ];};
   const lines=[nativeTransportPrefix.trimEnd(),'; configuration: '+JSON.stringify(options),...heading('Native '+role+' insertion and evacuation'),
@@ -1378,12 +1379,12 @@ export function readNativeTransportSource(content:string):NativeTransportOptions
   // Never rewrite stored source merely by opening it, or accept unrelated hand edits.
   const legacySeatCast=(source:string)=>source.replace(/\(vehicle_test_seat_list (extraction_(?:pelican|spirit)) /g,'(vehicle_test_seat_list (unit $1) ');
   if(expected===content||legacySeatCast(expected)===content)return options;
-  if(options.hoverFieldTransfer){
+  if(options.recordings){
     const previous=generateNativeTransport(options,false,true).content;
     if(previous===content||legacySeatCast(previous)===content)return options;
   }
   if(options.holdParkedPilot){
-    const previous=generateNativeTransport(options,true).content;
+    const previous=generateNativeTransport(options,true,!options.hoverFieldTransfer).content;
     if(previous===content||legacySeatCast(previous)===content)return options;
   }
   throw Error('Existing transport source was edited. Use Edit selected module; automatic regeneration would discard those edits.');
