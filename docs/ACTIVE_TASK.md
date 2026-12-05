@@ -3,10 +3,10 @@
 Task: Consolidate Timberline native repairs and reduce MegaWorld viewport draw work.
 Status: automated acceptance incomplete
 Starting revision: Spark 849e4776; installed Timberline 2c4e91df.
-Latest verified revision: Spark 849e4776 / c6d94da7. Timberline 2c4e91df.
-Next action: Seal the Ice Fields return and pilot pose together after native readback and runtime startup.
+Latest verified revision: Spark 1c7b4c37 / 22c5bfa2. Timberline abd1bd3e / 58ee0980.
+Next action: Restore shared collision supporting bsp11,10 and verify both occupied passenger loops in Extraction.
 
-Timberline has 14 native BSPs, 26 directed switches and 19 logical pools. The pinned candidate validates the existing Ice Fields return opening and reuses the stock Pelican pilot seated idle. Full aircraft gameplay remains pending. The preceding Spark release contains the verified source-backed tunnel transform and restored previews. Opaque terrain now batches per material and culls by native BSP while retaining source face selection.
+Installed Timberline keeps 14 BSPs, 26 switches and 19 pools. Stock Pelican idle 97 passed Invader readback and local gameplay to tick 720. The Ice Fields return lacks a 1.4-unit shared landing and remains unmerged. Full Extraction aircraft gameplay remains pending. Batched terrain preserves face identities. Desktop samples still showed 1,985 draws in the default single-BSP view and 1,765–2,350 with all BSPs. Temporary workspaces retired.
 
 Later gates: complete occupied banking, Covenant and store deliveries, expose compatible Sapien aircraft recordings, and run a real Create → Play → Modify with the installed runtime. Preserve originals and Previous.
 
