@@ -367,7 +367,7 @@ function restoreDemoCarrierPhysics(demo, cache) {
   return { repaired, ranges };
 }
 
-async function sealMccRestoration([source, cache, destination]) {
+async function sealMccRestoration([source, cache, destination], allegianceOnly = false) {
   assert.ok(source && cache && destination, 'Pass the original Demo, reviewed MCC collision cache, and an existing private output folder');
   const demoSha256 = 'b38f35508188872b2535888193de80f766d92d3b8d53a8ada7be4fc9808a996d';
   const cacheSha256 = '05a4268a3afc98b20c40179378e635d60cb1f4c4c727629edbe46a65c8cf21cb';
@@ -376,7 +376,8 @@ async function sealMccRestoration([source, cache, destination]) {
   const original = await regular(cache);
   const installedSha256 = 'a203742eb8fcf20bd88ef3aa71c6e5410df809858da2a98a0ef760ed8af1c285';
   const parentSha256 = hash(original);
-  assert.ok([cacheSha256, installedSha256].includes(parentSha256), 'Reviewed MCC carrier cache');
+  const reviewedParents = allegianceOnly ? [installedSha256] : [cacheSha256, installedSha256];
+  assert.ok(reviewedParents.includes(parentSha256), 'Reviewed MCC carrier cache');
   assert.ok((await fs.lstat(destination)).isDirectory());
   const modeSource = cache.replace(/\.map$/i, '.spark-mode.json');
   const mode = JSON.parse(await regular(modeSource, 16384));
@@ -385,7 +386,18 @@ async function sealMccRestoration([source, cache, destination]) {
   assert.equal(mode.scenarioPath, "fonzie's zombie apocalypse");
   assert.equal(mode.runtimeSettings['network.firefight_encounter'], false);
 
-  const { repaired, ranges } = restoreDemoCarrierPhysics(demo, original);
+  let repaired, ranges;
+  if (allegianceOnly) {
+    // Audited MCC13 standard human zombie biped Unit.default_team. Keep the
+    // two Alphas on Flood and the Hunter-bodied Evolved zombie on Covenant.
+    const standardZombieTeam = 86_359_246;
+    assert.equal(original.readUInt16LE(standardZombieTeam), 5, 'Standard zombie Sentinel team');
+    repaired = Buffer.from(original);
+    repaired.writeUInt16LE(4, standardZombieTeam);
+    ranges = [[null, standardZombieTeam, 2]];
+  } else {
+    ({ repaired, ranges } = restoreDemoCarrierPhysics(demo, original));
+  }
   const fileName = 'zombie_apocalypse_restored.map';
   const receiptName = fileName.replace(/\.map$/, '.spark-mode.json');
   const run = (verb, args) => {
@@ -394,7 +406,7 @@ async function sealMccRestoration([source, cache, destination]) {
     assert.equal(result.status, 0, result.stderr || String(result.error));
     return result.stdout.trim();
   };
-  await withDevelopmentWorkspace('zombie-mcc-restored-carriers', async context => {
+  await withDevelopmentWorkspace(allegianceOnly ? 'zombie-mcc-allegiance' : 'zombie-mcc-restored-carriers', async context => {
     const staged = path.join(context.directory, fileName);
     await fs.writeFile(staged, repaired, { flag: 'wx' });
     run('crc', ['-f', staged]);
@@ -403,7 +415,7 @@ async function sealMccRestoration([source, cache, destination]) {
     let previousEnd = 0;
     for (const [, offset, length] of [[null, 100, 4], ...ranges]) {
       assert.ok(built.subarray(previousEnd, offset).equals(original.subarray(previousEnd, offset)),
-        'Unexpected change outside the carrier physics and header CRC');
+        'Unexpected change outside the reviewed native fields and header CRC');
       if (offset !== 100) {
         assert.ok(built.subarray(offset, offset + length).equals(repaired.subarray(offset, offset + length)));
       }
@@ -412,6 +424,22 @@ async function sealMccRestoration([source, cache, destination]) {
     assert.ok(built.subarray(previousEnd).equals(original.subarray(previousEnd)));
     for (const field of ['crc32_mismatched', 'is_protected', 'stub_count']) {
       assert.match(run('info', ['-T', field, staged]), /^(0|false)$/);
+    }
+    if (allegianceOnly) {
+      const tags = path.join(context.directory, 'readback');
+      await fs.mkdir(tags);
+      const zombiePath = 'mgm/fonzie/sparky/tags/zombies/';
+      const teams = new Map([
+        ['zombie', 'flood'],
+        ['alpha zombieorig', 'flood'],
+        ['alpha zombieorigshot', 'flood'],
+        ['evolved zombie', 'covenant'],
+      ]);
+      const relativeTag = name => zombiePath + name + '.biped';
+      run('extract', ['-G', '-t', tags, ...[...teams.keys()].flatMap(name => ['-s', relativeTag(name)]), staged]);
+      for (const [name, team] of teams) {
+        assert.equal(run('edit', ['-G', 'default_team', path.join(tags, relativeTag(name))]), team, name);
+      }
     }
     const sha256 = hash(built);
     const receipt = JSON.stringify({ ...mode, cacheSha256: sha256, fileName }, null, 2) + '\n';
@@ -425,9 +453,9 @@ async function sealMccRestoration([source, cache, destination]) {
 }
 
 async function execute(argv) {
-  if (argv[0] === '--seal-mcc-restoration') {
-    assert.equal(argv.length, 4, 'Use --seal-mcc-restoration original-demo collision-map existing-output');
-    return sealMccRestoration(argv.slice(1));
+  if (['--seal-mcc-restoration', '--seal-mcc-zombie-allegiance'].includes(argv[0])) {
+    assert.equal(argv.length, 4, 'Pass the original Demo, a reviewed MCC cache and an existing output folder');
+    return sealMccRestoration(argv.slice(1), argv[0] === '--seal-mcc-zombie-allegiance');
   }
   const options = new Map();
   for (let i = 0; i < argv.length; i += 2) {
