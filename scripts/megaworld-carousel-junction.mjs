@@ -62,7 +62,8 @@ if (offsetRoomPortal && !reclipRoomPortal) throw Error('Offset requires the revi
 const reclipGephPortals = options[0] === '--reclip-gephyrophobia';
 if (reclipGephPortals) options.shift();
 if (mergeStockPortals && !(extractionWorld && localFrame && retainPortals && !exactShell
-    && !reclipRoomPortal && !reclipGephPortals && !widenIceMouth && !supportIceMouth))
+    && !reclipRoomPortal && !reclipGephPortals && !widenIceMouth
+    && (!supportIceMouth || keepEnvironmentPortals)))
   throw Error('Portal merges require reviewed stock environments and the original entrance geometry');
 if (reclipGephPortals && !(extractionWorld && localFrame && retainPortals))
   throw Error('Gephyrophobia needs the reviewed Extraction ground in its local frame');
@@ -81,7 +82,8 @@ if (repairRoomGlass && !(combine && extractionWorld && retainPortals && localFra
   throw Error('Glass collision repair requires the stock-portals Extraction room');
 const roomBake = options[0] === '--bake-room';
 if (roomBake && !combine) throw Error('The room bake requires --combine-junction');
-const bake = roomBake || options[0] === '--bake-connectors';
+const iceEntranceBake = options[0] === '--bake-ice-entrance';
+const bake = roomBake || iceEntranceBake || options[0] === '--bake-connectors';
 const nativeReview = options[0] === '--review-entrances' || options[0] === '--review-gephyrophobia-portals';
 const nativeMode = bake || nativeReview ? options.shift() : null;
 const haloTool = nativeMode ? options.shift() : null;
@@ -101,8 +103,11 @@ if ([...slots].some((slot) => !(nativeReview && !extractionWorld ? [2, 8] : [2, 
       ? 'Choose a slot with a rebuilt ground entrance'
       : 'Select existing Carousel connector slots 2, 8 or 10',
   );
-if ((mergeStockPortals || padStockPortals) && (slots.has(10) && !weldIceMouth || combine && !repairRoomGlass))
-  throw Error('Use the reviewed Ice Fields weld or Carousel glass repair with matching-portal merges');
+const environmentFloorSupport = mergeStockPortals && keepEnvironmentPortals && supportIceMouth;
+if (iceEntranceBake && !(extractionWorld && localFrame && environmentFloorSupport && !combine && options.join() === '10'))
+  throw Error('The Ice Fields entrance bake requires the reviewed floor support with retained environments in slot 10');
+if ((mergeStockPortals || padStockPortals) && (slots.has(10) && !weldIceMouth && !environmentFloorSupport || combine && !repairRoomGlass))
+  throw Error('Use the reviewed Ice Fields floor repair or Carousel glass repair with matching-portal merges');
 const world = path.join(privateDir, extractionWorld ? 'megaworld_19_extraction_skyline.map' : 'megaworld_19_boarding_skyline.map');
 const read = async (file) => JSON.parse(await fs.readFile(file, 'utf8'));
 const sha = (data) => createHash('sha256').update(data).digest('hex');
@@ -124,6 +129,7 @@ const prefixFor = (slot) => {
     : spokePrefix(slot);
   if (protectPortalBoundaries) return prefix + 'boundary-aware-portals ';
   if (padStockPortals) return prefix + (combine ? 'padded-source-portals ' : 'parallel-offset-portals ');
+  if (environmentFloorSupport && slot === 10) return prefix + 'stock-mouth floor-support environment-portals ';
   if (mergeStockPortals) return prefix + (keepEnvironmentPortals ? 'environment-portals ' : 'merged-matching-portals ');
   if (reclipGephPortals && slot === 8 && !combine) return prefix + 'reclipped-portals ';
   if (retainMouths) return prefix + 'retained-mouths ';
@@ -141,7 +147,7 @@ const prefixFor = (slot) => {
 };
 for (const slot of [...slots]) {
   const prefix = prefixFor(slot);
-  const product = roomBake ? 'donor-entrance' : 'connector';
+  const product = roomBake ? 'donor-entrance' : iceEntranceBake ? 'entrance' : 'connector';
   const receiptName = bake ? product + '-native.json' : 'connector-scenario.json';
   const receipt = await read(prefix + receiptName).catch((error) => {
     if (error.code !== 'ENOENT') throw error;
@@ -153,7 +159,7 @@ for (const slot of [...slots]) {
   }
   assert.equal(receipt.sourceCacheSha256, worldSha);
   if (bake) {
-    assert.equal(receipt.slot, roomBake ? 3 : slot);
+    assert.equal(receipt.slot, roomBake ? 3 : iceEntranceBake ? 11 : slot);
     assert.equal(sha(await fs.readFile(prefix + product + '.scenario_structure_bsp')), receipt.nativeSha256);
     assert.equal(sha(await fs.readFile(prefix + product + '.bitmap')), receipt.bitmapSha256);
   } else {
@@ -746,19 +752,20 @@ async function bakeConnectors() {
           assert.equal(sha(bytes), recipe.sources[name]);
           return bytes.toString('utf8');
         };
-        const product = roomBake ? 'donor-entrance' : 'connector';
-        const nativeSlot = roomBake ? 3 : slot;
-        const stem = roomBake ? 'carousel_raised_room' : 'carousel_approach_' + slot;
+        const product = roomBake ? 'donor-entrance' : iceEntranceBake ? 'entrance' : 'connector';
+        const nativeSlot = roomBake ? 3 : iceEntranceBake ? 11 : slot;
+        const stem = roomBake ? 'carousel_raised_room' : iceEntranceBake ? 'ice_fields_entrance' : 'carousel_approach_' + slot;
         const diagram = path.join(directory, 'data', sub, 'models', stem + '.jms');
         const bsp = sub + '/' + stem + '.scenario_structure_bsp';
         const copies = [];
         let origin;
         let input;
-        if (roomBake) {
-          const { bspAssembly } = await read(path.join(replay, 'stage-12/compiled.gsproject'));
+        if (roomBake || iceEntranceBake) {
+          const stage = roomBake ? 'stage-12' : 'stage-16';
+          const { bspAssembly } = await read(path.join(replay, stage, 'compiled.gsproject'));
           assert.equal(bspAssembly.yawDegrees, 0);
           origin = bspAssembly.translation.map(Math.round);
-          origin[2] += 55;
+          if (roomBake) origin[2] += 55;
           const staged = await stageBoardingMaterials(
             { ...recipe, filePrefix: prefix },
             [product],
@@ -766,7 +773,7 @@ async function bakeConnectors() {
             directory,
             false,
             {
-              connector: paths[2],
+              connector: paths[roomBake ? 2 : slot],
               destination: sub,
               origin,
               shaderInputs: copies,
@@ -812,7 +819,7 @@ async function bakeConnectors() {
           tool(['-S', 'clusters[0].sky', sky], bsp);
         }
         const before = sha(await fs.readFile(bspFile));
-        const bake = sub + '/carousel_bake_' + (roomBake ? stem : slot);
+        const bake = sub + '/carousel_bake_' + (roomBake || iceEntranceBake ? stem : slot);
         const view = path.join(tags, bake + '.scenario');
         const limits = [
           ['skies', 8],
@@ -837,7 +844,7 @@ async function bakeConnectors() {
           main,
         );
         assert.ok((await fs.stat(view)).size > 64);
-        const alias = roomBake ? null : copies.find((row) => !row.collision).tag;
+        const alias = roomBake || iceEntranceBake ? null : copies.find((row) => !row.collision).tag;
         const aliasFile = alias ? path.join(tags, alias) : null;
         const originalShader = aliasFile ? await fs.readFile(aliasFile) : null;
         try {
@@ -853,7 +860,18 @@ async function bakeConnectors() {
           if (aliasFile) await fs.writeFile(aliasFile, originalShader);
         }
         const bytes = await fs.readFile(bspFile);
-        assert.notEqual(sha(bytes), before);
+        if (sha(bytes) === before) {
+          const name = path.basename(bake) + '_' + stem + '_lightmaps_errors.wrl';
+          const geometry = path.join(directory, name);
+          const witness = await fs.stat(geometry).catch(() => null);
+          const faces = witness?.isFile() && witness.size <= 2 * 1024 ** 2
+            ? parseHaloWrl(await fs.readFile(geometry, 'utf8')).faces
+              .filter(({ color: [r, g, b] }) => r < 0.15 && g < 0.15 && b > 0.85)
+              .slice(0, 12).map(({ a,b,c }) => [a,b,c])
+            : [];
+          throw Error('Halo Tool did not bake ' + stem +
+            (faces.length ? '. Local radiosity triangles: ' + JSON.stringify(faces) : '. See the native lightmaps output.'));
+        }
         const bitmap = tool(['-G', 'lightmaps_bitmap'], bsp).replaceAll('\\', '/');
         assert.equal(bitmap, sub + '/' + stem + '.bitmap');
         const receipt = {

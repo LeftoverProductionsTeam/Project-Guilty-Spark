@@ -1,14 +1,14 @@
 # Active engineering checkpoint
 
-Task: Complete native authoring workflows in master-ledger order.
-Status: automated acceptance incomplete
-Starting revision: a6671372, canonical master.
+Task: Finish the existing 19-map MegaWorld before the core-modding backlog.
+Status: implementation incomplete
+Starting revision: 10534a00, canonical master.
 Latest verified revision: Spark 621752d4 / f6cc740a.
-Next action: Verify Black Echo's native checkpoint retry and rescue outcomes in Forerunner. Objective reorder passed Windows Undo/Redo, Save, reopen and CE scenario compile/readback. Wizard pickup and fire gameplay remains open.
+Next action: Repair five floor triangles rejected by H1A radiosity. Ice Fields source AE5F4F29 passed clearance (3140 samples) and native structure compile (22 clusters, 113 portals). Reuse the floor-support environment-portals receipt and --bake-ice-entrance. Then integrate BSP 11 into cc0ca28d, review both switches and drive them before promotion.
 Machinima clip creation passed Windows Save/reopen and Undo/Redo. Latest passed compact Camera keys, Take files and Tools checks. Trimmed clip playback in-game remains open. Sharing proof remains at 201e400a / 86334f07.
 Prior Gauntlet: Relay Foundry is a regression map. Forerunner reported both LAN players crossed the unchanged 7bd16e1c door on Win64 1a20f20d. Spark independently found zero encounters, zero vehicles and only door logic in both retained builds.
 Prior Adaptive Export: Demo b38f3550 → CE609 9bc106b0 played with original banks. Retail PC, Xbox and CE-to-MCC fidelity remain open.
-MegaWorld cc0ca28d / 0e1f9537: 25/26 native landing checks pass. Ice Fields bsp11,10 still steps up 0.029881 units (native limit 0.001). The bounded trigger-only recipe produced no release; refit the shared floor before applying a new trigger. Installed dde3710e has only supply routes. Passenger trips and per-squad bases stay open. Zombie carrier references were restored at c868f273; combat parity stays open.
+MegaWorld cc0ca28d / 0e1f9537 remains the 25/26 control. Ice Fields bsp11,10 rises 0.029881 units. Installed ground preview, passenger trips and squad bases remain open. Keep original maps and pool bindings. Resume Zombie combat parity, LiveLink and editor integration after MegaWorld.
 
 ## Compact desktop layout
 

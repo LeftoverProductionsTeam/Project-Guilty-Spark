@@ -3791,9 +3791,9 @@ fn rebuild_entrance_source(
     // staying within the runtime floor-contact tolerance.
     let fill_top_offset = 0.00075;
     let fill_path = if fill == 0. { None } else {
-        // Keep the complete shared landing level. Taper the stock-side edge
-        // to the reviewed depth over a grade of at most 20 percent.
-        let level_start = add(add(center, mul(forward, -1.82)), [0., 0., fill_top_offset]);
+        // Support the floor over the whole doorway cut. Start the taper on
+        // the stock side of the cut so it cannot create a lip inside the mouth.
+        let level_start = add(points[0], [0., 0., fill_top_offset]);
         let rear = sub(level_start, mul(forward, fill / 0.2));
         let end = add(add(closure.center, mul(forward, 0.01)), [0., 0., fill_top_offset]);
         Some([sub(rear, [0., 0., fill_height + fill]),
