@@ -2258,7 +2258,7 @@ test('Portability Lab compares explicit native targets and preserves the existin
   await page.getByText('Geometry, assets and gameplay data',{exact:true}).click();
   await expect(page.getByRole('row',{name:/Render triangles read Unavailable 24/})).toBeVisible();
   await revealPagedControl(page.getByRole('button',{name:'MCC build workflow',exact:true,includeHidden:true}));await page.getByRole('button',{name:'MCC build workflow',exact:true}).click();
-  await expect(page.locator('.build-conversion>summary')).toHaveText('Build inputs & conversion Source resources and MCC toolchain');await expect(page.getByRole('button',{name:'Convert map to MCC',exact:true})).toBeVisible();
+  await expect(page.locator('.build-conversion>summary')).toHaveText('Build inputs & conversion');await expect(page.getByRole('button',{name:'Convert map to MCC',exact:true})).toBeVisible();
   const calls=await page.evaluate(()=>(window as any).__sparkMock.calls);
   expect(calls.find((c:any)=>c.command==='inspect_portability').args.targets).toEqual(['halo1-mcc-steam','halo1-custom-edition']);
   expect(calls.some((c:any)=>c.command==='start_build')).toBe(false);
@@ -2284,7 +2284,7 @@ test('downloaded maps can open directly in the MCC conversion flow',async({page}
   await mockDesktop(page);await openFixture(page);
   await page.evaluate(()=>{const w=window as any,original=w.__TAURI_INTERNALS__.invoke;w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>command==='import_dialog'?[await original('open_project',{id:'b'})]:original(command,args);});
   await chooseTool(page,"Community maps");await page.getByRole('button',{name:'Import & convert to MCC',exact:true}).click();await expect(page.getByRole('heading',{name:'Build & playtest',exact:true})).toBeVisible();
-  await expect(page.locator('.build-conversion>summary')).toHaveText('Build inputs & conversion Source resources and MCC toolchain');await expect(page.getByRole('button',{name:'Convert map to MCC',exact:true})).toBeVisible();
+  await expect(page.locator('.build-conversion>summary')).toHaveText('Build inputs & conversion');await expect(page.getByRole('button',{name:'Convert map to MCC',exact:true})).toBeVisible();
   const calls=await page.evaluate(()=>(window as any).__sparkMock.calls);expect(calls.some((c:any)=>c.command==='compatibility'&&c.args.id==='b')).toBe(true);expect(calls.some((c:any)=>c.command==='start_build')).toBe(false);
 });
 
@@ -2295,7 +2295,7 @@ test('mixed native imports open the valid map and report the rejected file',asyn
     return original(command,args);
   };});
   await chooseTool(page,'Community maps');await page.getByRole('button',{name:'Import & convert to MCC',exact:true}).click();
-  await expect(page.locator('.build-conversion>summary')).toHaveText('Build inputs & conversion Source resources and MCC toolchain');await expect(page.getByRole('button',{name:'Convert map to MCC',exact:true})).toBeVisible();
+  await expect(page.locator('.build-conversion>summary')).toHaveText('Build inputs & conversion');await expect(page.getByRole('button',{name:'Convert map to MCC',exact:true})).toBeVisible();
   await expect(page.getByText(/1 project opened\. 1 file could not be opened\./)).toBeVisible();
   await expect(page.getByText(/broken\.map: The map is truncated\./)).toBeVisible();
   expect(await page.evaluate(()=>(window as any).__importBatchArgs.includeReport)).toBe(true);
@@ -3133,6 +3133,7 @@ test('cancelled descriptor export has no success notice and all readiness failur
     .toBe(1);
   await expect(page.getByText('Project descriptor exported.', { exact: false })).toHaveCount(0);
   await chooseTool(page,"Build & playtest");
+  await page.locator('.compatibility>summary').click();
   await expect(page.getByText('Compatibility check: Error: Synthetic compatibility error')).toBeVisible();
   await expect(page.getByText('Launch readiness: Error: Synthetic readiness error')).toBeVisible();
   await expect(page.getByText('Metadata template: Error: Synthetic template error')).toBeVisible();
@@ -3780,16 +3781,27 @@ test('Build keeps blockers visible, compacts details and clears the Monitor from
  const build=page.locator('.build-page');await expect(build.getByRole('button',{name:'Convert map to MCC',exact:true})).toBeEnabled();
  await expect(build.locator('.build-conversion')).not.toHaveAttribute('open','');await expect(build.locator('.build-resources')).not.toHaveAttribute('open','');
  await expect(build.locator('.compatibility')).not.toHaveAttribute('open','');await expect(build.locator('.build-history')).not.toHaveAttribute('open','');
- for(const width of [1280,1920,2560]){
-  await page.setViewportSize({width,height:1080});const monitor=await page.locator('.gs-spark-emblem').boundingBox(),library=await page.locator('.editor-bar .breadcrumb').getByRole('button',{name:'Library',exact:true}).boundingBox();
+ await expect(build.locator('.log-panel')).not.toHaveAttribute('open','');
+ for(const [width,height] of [[800,600],[1280,720],[1920,1080],[2560,1080]]){
+  await page.setViewportSize({width,height});const monitor=await page.locator('.gs-spark-emblem').boundingBox(),library=await page.locator('.editor-bar .breadcrumb').getByRole('button',{name:'Library',exact:true}).boundingBox();
   expect(library!.x).toBeGreaterThan(monitor!.x+monitor!.width+3);
-  const columns=await build.locator('.build-columns').boundingBox();console.log('BUILD_LAYOUT',JSON.stringify({width,columns,parts:await build.locator('.build-columns').evaluate(element=>[...element.querySelectorAll('.build-main,.build-sidebar,.build-main>*,.build-sidebar>*')].map(node=>({class:node.className,height:node.getBoundingClientRect().height,width:node.getBoundingClientRect().width,text:node.textContent?.slice(0,65)})))}));expect(columns!.height).toBeLessThan(710);
+  const surface=page.getByRole('region',{name:'build workspace',exact:true});
+  const overflow=await surface.evaluate(node=>({x:node.scrollWidth-node.clientWidth,y:node.scrollHeight-node.clientHeight}));
+  expect(overflow.x).toBeLessThanOrEqual(1);
+  expect(overflow.y, 'Build workspace should fit at '+width+'×'+height).toBeLessThanOrEqual(1);
+  await expect(build.getByRole('button',{name:'Launch in Steam',exact:true})).toBeInViewport({ratio:1});
   const resource=await build.locator('.build-resources').boundingBox();expect(resource!.height).toBeLessThan(60);
  }
  await build.locator('.build-resources>summary').click();await expect(build.getByRole('button',{name:'Choose source resources…',exact:true})).toBeVisible();
  await build.locator('.compatibility>summary').click();await expect(build.locator('.compatibility')).toHaveAttribute('open','');
- await page.evaluate(()=>{const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>command==='compatibility'?{target:'MCC',pipeline:'Synthetic contract',ready:false,blockers:['Matching source bitmap bank is required'],warnings:[]}:invoke(command,args);});
+ await build.locator('.compatibility>summary').click();
+ await page.evaluate(()=>{const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>command==='compatibility'?{target:'MCC',pipeline:'Synthetic contract',ready:false,blockers:['Matching source bitmap bank is required','Missing sounds.map'],warnings:['Gameplay is checked separately']}:invoke(command,args);});
  await build.getByRole('button',{name:'Refresh checks',exact:true}).click();await expect(build.getByRole('region',{name:'What to fix before building'}).getByText('Matching source bitmap bank is required',{exact:true})).toBeVisible();await expect(build.getByRole('button',{name:'Convert map to MCC',exact:true})).toBeDisabled();
+ await expect(build.locator('.compatibility')).not.toHaveAttribute('open','');
+ await build.getByRole('button',{name:'Review checks',exact:true}).click();
+ await expect(build.getByText('Missing sounds.map',{exact:true})).toBeVisible();
+ await build.locator('.log-panel>summary').click();
+ await expect(build.getByRole('log',{name:'Build log'})).toBeVisible();
 });
 
 

@@ -69,8 +69,10 @@ export default function Build({
   const [view,setView]=useMapState<'build'|'portability'>(project.id,'build.view','build');
   const [inputsOpen,setInputsOpen]=useMapState(project.id,'build.inputsOpen',false),
     [resourcesOpen,setResourcesOpen]=useMapState(project.id,'build.resourcesOpen',false),
-    [reportOpen,setReportOpen]=useMapState(project.id,'build.reportOpen',false),
     [historyOpen,setHistoryOpen]=useMapState(project.id,'build.historyOpen',false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [outputOpen, setOutputOpen] = useState(false);
+  useEffect(() => { if (activeJob) setOutputOpen(true); }, [activeJob]);
   const target=project.buildTargets?.find(t=>t.id===project.activeBuildTarget);
   const ceTarget=target?.builder==='invader-ce'&&['haloCustomEdition','chupathingyCe'].includes(target.runtimeId);
   type Audit = [PromiseSettledResult<CompatibilityReport>,PromiseSettledResult<Readiness>,PromiseSettledResult<TemplateReport|null>];
@@ -125,6 +127,8 @@ export default function Build({
   const validated = dirty || checking
     ? undefined
     : ceTarget ? project.builds.find(b=>b.status==='validated'&&['gbx-custom','ce-existing'].includes(b.target)&&b.id===readiness?.currentValidatedBuildId) : project.builds.find((b) => b.id === readiness?.currentValidatedBuildId);
+  const canInstallPackage = !!validated && !!template?.valid && !activeJob && !dirty;
+  const canLaunch = !!readiness?.launchReady && !dirty && !activeJob;
   const steps = [
     ['validate', 'Inspect source'],
     ['extract', 'Extract tags'],
@@ -135,7 +139,6 @@ export default function Build({
     <div className="build-page">
       <PageTitle
         title="Build & playtest"
-        description={'Create a playable copy for ' + targetName + ' from ' + project.title + '.'}
         actions={
           <>
             {validated && <><button onClick={()=>onOpenCompiled(validated.id)}><FolderOpen size={14}/>{['mcc-direct','ce-direct'].includes(validated.target)?'Open edited map copy':'Open compiled map'}</button><button onClick={()=>{writeMapSession(project.id,'portability.compare-build',validated.id);setView('portability');}}>Review native changes</button></>}
@@ -150,13 +153,11 @@ export default function Build({
           </>
         }
       />
-      <SmartEditPanel project={project} onSave={onSave} notify={message=>{void onAction(async()=>{onRefresh();return message;},message);}}/>
-      <div className="build-workflow-tabs" role="tablist" aria-label="Build workflows"><button role="tab" aria-selected={view==='build'} onClick={()=>setView('build')}>Build</button><button role="tab" aria-selected={view==='portability'} onClick={()=>setView('portability')}>Portability Lab</button></div>
+      <div className="build-tools">
+        <div className="build-workflow-tabs" role="tablist" aria-label="Build workflows"><button role="tab" aria-selected={view==='build'} onClick={()=>setView('build')}>Build</button><button role="tab" aria-selected={view==='portability'} onClick={()=>setView('portability')}>Portability Lab</button></div>
+        <SmartEditPanel project={project} onSave={onSave} notify={message=>{void onAction(async()=>{onRefresh();return message;},message);}}/>
+      </div>
       {view==='portability'&&<Suspense fallback={<p role="status">Loading Portability Lab…</p>}><PortabilityLab project={project} dirty={dirty} onSave={onSave} onBuild={()=>setView('build')} onSettings={onSettings}/></Suspense>}
-      <RuntimeLiveRebuild project={project} runtimeId="openCe"
-        vehicleBuildId={view==='build'&&validated?.target==='mcc-cea'&&project.shapeDraft?.vehicleMount && !project.shapeDraft.vehicleMount.tagClass ? validated.id : null}
-        onSave={()=>onSave(true)}/>
-      {view==='build'&&checking&&<p role="status">Checking saved map dependencies…</p>}
       {view==='build'&&canReviewGeometry&&<section className="build-next-step" aria-label="Native geometry failure">
         <strong>Halo Tool found a geometry problem</strong>
         <button type="button" onClick={() => {
@@ -164,60 +165,21 @@ export default function Build({
           onReviewGeometry();
         }}>Show affected geometry in Level Editor</button>
       </section>}
-      {view==='build'&&report&&!report.ready&&report.blockers.length>0&&<section className="build-next-step" aria-label="What to fix before building">
-        <strong>Before you can build</strong><p>{report.blockers[0]}</p>
-        <button onClick={()=>setReportOpen(true)}>Show all {report.blockers.length} checks</button>
-        {/resource|sounds\.map|bitmaps\.map/i.test(report.blockers[0])&&<button onClick={onResources}>Locate original resources</button>}
-      </section>}
       <div className="build-columns" hidden={view!=='build'}>
         <div className="build-main">
-          <details className="surface build-conversion" open={inputsOpen} onToggle={event=>setInputsOpen(event.currentTarget.open)}><summary>Build inputs &amp; conversion <small>Source resources and {targetName} toolchain</small></summary>
-            <p>{separateBsps ? (ceTarget
-              ? 'Build two native BSPs from the matching editable region tags. CE609 includes donor pickups and retains the base starts and flags.'
-              : 'Build two native BSPs from the matching editable region tags. The MCC13 output includes donor starts, pickups and teleporters. Regional gameplay needs a runtime with reviewed support.') : ceTarget?`${project.bspAssembly?"Rebuild the connected CE regions":"Compile this scenario from its complete matching editable CE tags"}, producing a standard CE cache for ${targetName}. Select and review that tagset in Engine build targets; a stock SDK cannot replace the original scenario. Existing tags and maps stay unchanged. Pending cache edits cannot be silently omitted. Native compilation and actual engine loading are checked separately.`:"Extract the original map’s custom tags, layer them over a verified copy of your legal MCC SDK tags, and compile a native MCC cache. Source maps and SDK master tags stay unchanged. The game load is a separate check."}</p>
-            <BuildTargets project={project} defaults={data.settings} onSave={onSave} onChange={next=>edit(next,'Configure map conversion target')}/>
-            {!ceTarget&&<>
-            <button disabled={!native||preparing||!!activeJob} onClick={()=>{setPreparing(true);void onAction(async()=>{await call('prepare_mcc_conversion_tools',{projectId:project.id});onRefresh();},'MCC tools and editable tags are prepared. Your choices are saved.').finally(()=>setPreparing(false));}}>{preparing?'Preparing installed MCC tools…':'Prepare installed MCC tools'}</button>
-            <p className="subtle">If the SDK is not installed: Steam → Library → include Tools → Halo: CE Mod Tools - MCC. Preparation extracts its bundled tags into Spark’s local cache and remembers the folders.</p>
-            </>}
-            {project.source?.sha256==='b38f35508188872b2535888193de80f766d92d3b8d53a8ada7be4fc9808a996d'&&<label>Zombie Apocalypse conversion profile<select aria-label="Zombie Apocalypse conversion profile" value={project.conversionProfile??'faithful'} onChange={e=>edit({...project,conversionProfile:e.target.value as Project['conversionProfile']},'Choose Zombie Apocalypse conversion profile')}><option value="faithful">Faithful · require the two original missing custom audio cues</option><option value="zombie-recovery">Recovery edition · omit two unavailable cues and disable one corrupt placement</option></select></label>}
-            {project.conversionProfile==='zombie-recovery'&&<Notice>The recovery edition retains the actual vehicle-based zombie spawners and valid mixed-class placements. Two missing custom sounds and the corrupt first placement are recorded as omissions. Runtime behavior still needs testing.</Notice>}
-            {!ceTarget&&!project.bspAssembly&&project.source?.cacheVersion===609&&data.entries.find(entry=>entry.id===project.id)?.scenarioType===1&&<label className="toggle-setting"><input aria-label="Use MCC multiplayer UI dependencies" type="checkbox" checked={project.conversionProfile==='mcc-multiplayer-ui'} onChange={e=>edit({...project,conversionProfile:e.target.checked?'mcc-multiplayer-ui':'faithful'},'Choose MCC multiplayer UI compatibility')}/><span>Use MCC multiplayer UI dependencies<small>Replaces the CE startup multiplayer UI collection with your installed MCC SDK version. Custom entries under that collection are not retained. The change is recorded; custom UI/HUD and game loading still need testing.</small></span></label>}
-          </details>
-          {issues.map((issue) => (
-            <Notice key={issue}>{issue}</Notice>
-          ))}
-          <details className="surface build-resources" open={resourcesOpen} onToggle={event=>setResourcesOpen(event.currentTarget.open)}>
-            <summary>Source resources <code className="path-text" title={project.source?.resourceDirectory??data.settings.resourceDirectory??undefined}>
-              {project.source?.resourceDirectory ??
-                data.settings.resourceDirectory ??
-                'Choose the matching resource folder'}
-            </code></summary>
-            <p className="subtle">
-              Select the matching original bitmaps.map, sounds.map and loc.map directory for this project.
-              Unrelated runtime resource sets can change assets or fail extraction.
-            </p>
-            <button disabled={!!activeJob} onClick={onResources}>
-              <FolderOpen size={14} />
-              {dirty ? 'Save & choose source resources…' : 'Choose source resources…'}
-            </button>
-          </details>
-          {!!report?.bitmapDependencies?.required&&<ConversionBitmapRepair project={project} settings={data.settings} audit={report.bitmapDependencies} disabled={!!activeJob} onSave={onSave} onUse={next=>edit(next,'Use repaired bitmap dependency tagset')}/>}
           <section className="surface build-target">
-            <div className="section-label">Build target</div>
             <div className="target-heading">
               <div className="target-icon">
                 <Hammer size={24} />
               </div>
               <div>
                 <h2>{ceTarget?`Halo 1 · ${targetName}`:"Halo 1 · The Master Chief Collection"}</h2>
-                <p>Cache version {ceTarget?609:13} · {report?.pipeline??'Verified extraction and target compilation'}</p>
               </div>
               <Pill tone={checking ? '' : report?.ready ? 'green' : 'amber'}>
                 {checking ? 'Checking build inputs…' : report?.ready ? 'Ready to build' : report ? 'Build blocked' : 'Build checks unavailable'}
               </Pill>
             </div>
-            <div className="build-steps">
+            {activeJob && <div className="build-steps">
               {steps.map(([id, label], i) => (
                 <div key={id} className={last?.phase === id ? 'step current' : 'step'}>
                   <span>{last?.phase === 'validated' ? <Check size={14} /> : i + 1}</span>
@@ -225,7 +187,7 @@ export default function Build({
                   {i < 3 && <ArrowRight size={13} />}
                 </div>
               ))}
-            </div>
+            </div>}
             {activeJob && (
               <>
                 <div className="progress-track">
@@ -250,10 +212,70 @@ export default function Build({
                 </div>
               </>
             )}
+            {report&&!report.ready&&report.blockers.length>0&&<section className="build-next-step" aria-label="What to fix before building">
+              <p>{report.blockers[0]}</p>
+              <button onClick={()=>setReportOpen(true)}>Review checks</button>
+              {/resource|sounds\.map|bitmaps\.map/i.test(report.blockers[0])&&<button onClick={onResources}>Locate original resources</button>}
+            </section>}
           </section>
+          {(report || issues.length > 0) && (
+            <details className="surface compatibility" open={reportOpen} onToggle={event=>setReportOpen(event.currentTarget.open)}>
+              <summary>Compatibility report <Pill tone={report?.ready && !issues.length ? 'green' : 'amber'}>{report?.blockers.length ?? 0} blockers · {report?.warnings.length ?? 0} notes{issues.length > 0 && ' · '+issues.length+' check errors'}</Pill></summary>
+              {report && <p className="subtle">Cache {ceTarget?609:13} · {report.pipeline}</p>}
+              {issues.map(issue => <Notice key={issue}>{issue}</Notice>)}
+              {report?.blockers.map((b, i) => (
+                <div className="report-line blocked" key={i}>
+                  <Circle size={10} />
+                  <p>{b}</p>
+                </div>
+              ))}
+              {report?.warnings.map((w, i) => (
+                <div className="report-line" key={i}>
+                  <Circle size={9} />
+                  <p>{w}</p>
+                </div>
+              ))}
+              {((report?.blockers.length ?? 0) > 0 || issues.length > 0) && (
+                <button className="small-button" onClick={onSettings}>
+                  Configure paths
+                  <ArrowRight size={13} />
+                </button>
+              )}
+            </details>
+          )}
+          <details className="surface build-conversion" open={inputsOpen} onToggle={event=>setInputsOpen(event.currentTarget.open)}><summary>Build inputs &amp; conversion</summary>
+            <p>{separateBsps ? (ceTarget
+              ? 'Build two native BSPs from the matching editable region tags. CE609 includes donor pickups and retains the base starts and flags.'
+              : 'Build two native BSPs from the matching editable region tags. The MCC13 output includes donor starts, pickups and teleporters. Regional gameplay needs a runtime with reviewed support.') : ceTarget?`${project.bspAssembly?"Rebuild the connected CE regions":"Compile this scenario from its complete matching editable CE tags"}, producing a standard CE cache for ${targetName}. Select and review that tagset in Engine build targets; a stock SDK cannot replace the original scenario. Existing tags and maps stay unchanged. Pending cache edits cannot be silently omitted. Native compilation and actual engine loading are checked separately.`:"Extract the original map’s custom tags, layer them over a verified copy of your legal MCC SDK tags, and compile a native MCC cache. Source maps and SDK master tags stay unchanged. The game load is a separate check."}</p>
+            <BuildTargets project={project} defaults={data.settings} onSave={onSave} onChange={next=>edit(next,'Configure map conversion target')}/>
+            {!ceTarget&&<>
+            <button disabled={!native||preparing||!!activeJob} onClick={()=>{setPreparing(true);void onAction(async()=>{await call('prepare_mcc_conversion_tools',{projectId:project.id});onRefresh();},'MCC tools and editable tags are prepared. Your choices are saved.').finally(()=>setPreparing(false));}}>{preparing?'Preparing installed MCC tools…':'Prepare installed MCC tools'}</button>
+            <small className="subtle">Find Halo: CE Mod Tools in the Tools section of your Steam Library.</small>
+            </>}
+            {project.source?.sha256==='b38f35508188872b2535888193de80f766d92d3b8d53a8ada7be4fc9808a996d'&&<label>Zombie Apocalypse conversion profile<select aria-label="Zombie Apocalypse conversion profile" value={project.conversionProfile??'faithful'} onChange={e=>edit({...project,conversionProfile:e.target.value as Project['conversionProfile']},'Choose Zombie Apocalypse conversion profile')}><option value="faithful">Faithful · require the two original missing custom audio cues</option><option value="zombie-recovery">Recovery edition · omit two unavailable cues and disable one corrupt placement</option></select></label>}
+            {project.conversionProfile==='zombie-recovery'&&<Notice>The recovery edition retains the actual vehicle-based zombie spawners and valid mixed-class placements. Two missing custom sounds and the corrupt first placement are recorded as omissions. Runtime behavior still needs testing.</Notice>}
+            {!ceTarget&&!project.bspAssembly&&project.source?.cacheVersion===609&&data.entries.find(entry=>entry.id===project.id)?.scenarioType===1&&<label className="toggle-setting"><input aria-label="Use MCC multiplayer UI dependencies" type="checkbox" checked={project.conversionProfile==='mcc-multiplayer-ui'} onChange={e=>edit({...project,conversionProfile:e.target.checked?'mcc-multiplayer-ui':'faithful'},'Choose MCC multiplayer UI compatibility')}/><span>Use MCC multiplayer UI dependencies<small>Replaces the CE startup multiplayer UI collection with your installed MCC SDK version. Custom entries under that collection are not retained. The change is recorded; custom UI/HUD and game loading still need testing.</small></span></label>}
+          </details>
+          <details className="surface build-resources" open={resourcesOpen} onToggle={event=>setResourcesOpen(event.currentTarget.open)}>
+            <summary>Source resources</summary>
+            <p className="subtle"><code className="path-text">
+              {project.source?.resourceDirectory ??
+                data.settings.resourceDirectory ??
+                'Choose the matching resource folder'}
+            </code></p>
+            <p className="subtle">
+              Select the matching original bitmaps.map, sounds.map and loc.map directory for this project.
+              Unrelated runtime resource sets can change assets or fail extraction.
+            </p>
+            <button disabled={!!activeJob} onClick={onResources}>
+              <FolderOpen size={14} />
+              {dirty ? 'Save & choose source resources…' : 'Choose source resources…'}
+            </button>
+          </details>
+          {!!report?.bitmapDependencies?.required&&<ConversionBitmapRepair project={project} settings={data.settings} audit={report.bitmapDependencies} disabled={!!activeJob} onSave={onSave} onUse={next=>edit(next,'Use repaired bitmap dependency tagset')}/>}
           {[13,609].includes(project.source?.cacheVersion??0) && !project.quickForge && !project.firefight && !project.assets.length && !project.nativeAssetImports?.length && !project.nativeLighting && !project.bspAssembly && !project.animationAssignments?.length && !project.powerups?.length && !project.tagDuplicates?.length && !project.tagRenames?.length && !project.studio?.engineMachinima?.enabled && (!project.conversionProfile || project.conversionProfile === 'faithful') && (
             <details className="surface build-existing-cache">
-              <summary>Check an unchanged {project.source?.cacheVersion===609?'CE':'MCC'} cache <Pill>Cache {project.source?.cacheVersion}</Pill></summary>
+              <summary>Check an unchanged {project.source?.cacheVersion===609?'CE':'MCC'} cache</summary>
               <p className="subtle">
                 {project.source?.cacheVersion === 609
                   ? 'Spark checks the original CE cache and creates an exact export copy.'
@@ -273,37 +295,8 @@ export default function Build({
               </button>
             </details>
           )}
-          {report && (
-            <details className="surface compatibility" open={report.blockers.length>0||reportOpen} onToggle={event=>setReportOpen(event.currentTarget.open)}>
-              <summary>Compatibility report <Pill tone={report.ready?'green':'amber'}>{report.blockers.length} blockers · {report.warnings.length} notes</Pill></summary>
-              {report.blockers.map((b, i) => (
-                <div className="report-line blocked" key={i}>
-                  <Circle size={10} />
-                  <p>{b}</p>
-                </div>
-              ))}
-              {report.warnings.map((w, i) => (
-                <div className="report-line" key={i}>
-                  <Circle size={9} />
-                  <p>{w}</p>
-                </div>
-              ))}
-              {report.blockers.length > 0 && (
-                <button className="small-button" onClick={onSettings}>
-                  Configure paths
-                  <ArrowRight size={13} />
-                </button>
-              )}
-            </details>
-          )}
-          <section className="surface log-panel">
-            <div className="section-heading">
-              <h3>
-                <Terminal size={16} />
-                Build output
-              </h3>
-              <Pill>Structured local logs</Pill>
-            </div>
+          <details className="surface log-panel" open={outputOpen} onToggle={event=>setOutputOpen(event.currentTarget.open)}>
+            <summary>Build output {last && <Pill>{last.phase}</Pill>}</summary>
             <div className="build-log" role="log" aria-label="Build log">
               {projectLogs.length ? (
                 projectLogs.slice(-350).map((l, i) => (
@@ -316,12 +309,11 @@ export default function Build({
               ) : (
                 <div className="log-wait">
                   <Terminal size={20} />
-                  <p>Tool output will appear here when a build starts.</p>
-                  <small>Jobs run in isolated project directories with cancellation and time limits.</small>
+                  <p>Output appears when a build starts.</p>
                 </div>
               )}
             </div>
-          </section>
+          </details>
           <details className="surface build-history" open={historyOpen} onToggle={event=>setHistoryOpen(event.currentTarget.open)}>
             <summary>Build history <Pill>{project.builds.length} jobs</Pill></summary>
             {project.builds.length ? (
@@ -355,73 +347,70 @@ export default function Build({
           </details>
         </div>
         <aside className="build-sidebar">
-          {ceTarget?<section className="surface"><h3>{targetName} playtest</h3><p>Build a standard Custom Edition cache with the selected source tags. Recovered scenario modules are available in Runtime & Tools → Details → Edit or attach scenario HaloScript after a validated source build. Draft Save and native source compilation are separate steps. Select the matching runtime profile for testing; multiplayer maps use Online to host or join.</p><p>{readiness?.currentBuildMessage??'Save and build before starting a playtest.'}</p><small>Map loading, player movement and vehicle travel need their own game tests.</small></section>:<>
-          <section className="surface">
-            <div className="section-heading">
-              <h3>
-                <Package size={16} />
-                Local MCC package
-              </h3>
+          {ceTarget?<section className="surface"><h3>{targetName} playtest</h3><p>{readiness?.currentBuildMessage??'Save and build before starting a playtest.'}</p><small>Use Online to host or join multiplayer.</small></section>:<>
+          <section className="surface" aria-label="Local MCC package">
+            <details className="build-checklist">
+              <summary>Local MCC package <Pill tone={readiness?.packageValid && !dirty ? "green" : "muted"}>{readiness?.packageValid && !dirty ? "Installed" : canInstallPackage ? "Ready to install" : "Setup required"}</Pill></summary>
+              <CheckRow
+                ok={!!validated}
+                label="Validated build for current edits"
+                detail={
+                  dirty ? 'Unsaved edits require a fresh check after saving.' : readiness?.currentBuildMessage
+                }
+              />
+              <CheckRow
+                ok={!!template?.valid}
+                label="MCC package description"
+                detail={template?.title || 'Choose an Excession package template for this scenario'}
+              />
+              {template?.blockers.map((b, i) => (
+                <div className="compact-warning" key={i}>
+                  {b}
+                </div>
+              ))}
+              <CheckRow ok={!!readiness?.registered} label="ModManifest registration" />
+            </details>
+            <div className="build-package-actions">
+              <button
+                className="primary"
+                disabled={!canInstallPackage}
+                onClick={() =>
+                  void onAction(
+                    () => call('install_package', { id: project.id, buildId: validated?.id }),
+                    'Owned package created and its mod root registered. MCC load test is still pending.',
+                  )
+                }
+              >
+                <Package size={15} />
+                Install local package
+              </button>
+              <button
+                className="small-button"
+                disabled={!readiness?.packageValid || !!activeJob}
+                onClick={() =>
+                  void onAction(
+                    () => call('remove_package', { id: project.id }),
+                    'Guilty Spark-owned package removed. Existing manifest roots and unrelated mods were preserved.',
+                  )
+                }
+              >
+                <Trash2 size={13} />
+                Remove owned package
+              </button>
             </div>
-            <p className="subtle" title="Excession creates MCC’s package description files. Spark preserves them and installs your map in a separate mod folder.">
-              Package your validated map with an Excession description.
-            </p>
-            <CheckRow
-              ok={!!validated}
-              label="Validated build for current edits"
-              detail={
-                dirty ? 'Unsaved edits require a fresh check after saving.' : readiness?.currentBuildMessage
-              }
-            />
-            <CheckRow
-              ok={!!template?.valid}
-              label="MCC package description"
-              detail={template?.title || 'Choose an Excession package template for this scenario'}
-            />
-            {template?.blockers.map((b, i) => (
-              <div className="compact-warning" key={i}>
-                {b}
-              </div>
-            ))}
-            <CheckRow ok={!!readiness?.registered} label="ModManifest registration" />
-            <button
-              className="primary full"
-              disabled={!validated || !template?.valid || !!activeJob || dirty}
-              onClick={() =>
-                void onAction(
-                  () => call('install_package', { id: project.id, buildId: validated?.id }),
-                  'Owned package created and its mod root registered. MCC load test is still pending.',
-                )
-              }
-            >
-              <Package size={15} />
-              Install local package
-            </button>
-            <button
-              className="small-button full"
-              disabled={!readiness?.packageValid || !!activeJob}
-              onClick={() =>
-                void onAction(
-                  () => call('remove_package', { id: project.id }),
-                  'Guilty Spark-owned package removed. Existing manifest roots and unrelated mods were preserved.',
-                )
-              }
-            >
-              <Trash2 size={13} />
-              Remove owned package
-            </button>
           </section>
-          <section className="surface launch-panel">
-            <div className="section-label">Playtest readiness</div>
-            <CheckRow ok={!!readiness?.mccFound} label="MCC located" />
-            <CheckRow ok={!!readiness?.halo1Installed} label="Halo 1 installed" />
-            <CheckRow ok={!!readiness?.steamAvailable} label="Steam available" />
-            <CheckRow ok={!dirty && !!readiness?.packageValid} label="Package matches saved edits" detail="Checks file identity and the saved project revision. An in-game playtest is a separate step." />
+          <section className="surface launch-panel" aria-label="Playtest readiness">
+            <details className="build-checklist">
+              <summary>Playtest readiness <Pill tone={canLaunch ? "green" : "muted"}>{canLaunch ? "Ready" : "Setup required"}</Pill></summary>
+              <CheckRow ok={!!readiness?.mccFound} label="MCC located" />
+              <CheckRow ok={!!readiness?.halo1Installed} label="Halo 1 installed" />
+              <CheckRow ok={!!readiness?.steamAvailable} label="Steam available" />
+              <CheckRow ok={!dirty && !!readiness?.packageValid} label="Package matches saved edits" />
+            </details>
             <details className="mod-mode-note">
               <summary><Pill tone="amber">Anti-cheat disabled required</Pill></summary>
               <p>
-                Steam must use <strong>Play Halo: MCC Anti-Cheat Disabled (Mods and Limited Services)</strong>
-                .
+                In Steam, choose <strong>Play Halo: MCC Anti-Cheat Disabled (Mods and Limited Services)</strong>. Then select your map in MCC.
               </p>
               <small>
                 Guilty Spark opens Steam’s normal launch workflow. It cannot verify or silently select the
@@ -430,15 +419,12 @@ export default function Build({
             </details>
             <button
               className="primary full launch-button"
-              disabled={!readiness?.launchReady || dirty || !!activeJob}
+              disabled={!canLaunch}
               onClick={() => void onAction(() => call('launch_mcc', { id: project.id }))}
             >
               <Play size={15} />
-              Launch in Steam<span>Mods &amp; Limited Services</span>
+              Launch in Steam
             </button>
-            <p className="microcopy">
-              Select the map inside MCC after launching. An in-game load has not been verified.
-            </p>
           </section>
           <button
             className="small-button full"
@@ -447,10 +433,12 @@ export default function Build({
             <FolderOpen size={14} />
             Open project folder
           </button>
-          <small className="build-acceptance-note">Compilation, package validation and an in-game playtest are separate checks.</small>
         </>}
         </aside>
       </div>
+      <RuntimeLiveRebuild project={project} runtimeId="openCe" compact
+        vehicleBuildId={view==='build'&&validated?.target==='mcc-cea'&&project.shapeDraft?.vehicleMount && !project.shapeDraft.vehicleMount.tagClass ? validated.id : null}
+        onSave={()=>onSave(true)}/>
     </div>
   );
 }

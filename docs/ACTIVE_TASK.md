@@ -1,12 +1,12 @@
 # Active engineering checkpoint
 
-Task: Open maps in Level editor and name the active workspace in the title bar.
-Status: accepted
-Starting revision: Spark 9a56e38c.
+Task: Condense the Build & playtest workspace.
+Status: automated acceptance incomplete
+Starting revision: Spark 83230ba6.
 Latest verified revision: Spark 3c0b7100 / 1a468958. Timberline abd1bd3e / 58ee0980.
-Next action: Resume the outstanding Timberline work when requested.
+Next action: Verify Windows startup and promote the compact Build & playtest layout.
 
-Normal map opening restores the editor. Open tabs and explicit workflow routes retain their intended workspace. The existing title-bar switcher now names the current workspace. TypeScript, eight targeted UI checks and native Windows startup passed. Latest verified after promotion.
+The Build and launch controls fit the closed layout at 800×600, 1280×720, 1920×1080 and 2560×1080. Five focused UI checks and TypeScript passed. The previous Latest includes the verified map-opening and workspace-name fixes.
 
 Deferred Timberline work: restore the Ice Fields 11→10 shared landing and validate both occupied passenger loops. Installed Timberline keeps 14 BSPs, 26 switches and 19 pools. Stock Pelican idle 97 passed Invader readback and local gameplay to tick 720. Terrain batching preserves face identities. Create → Play → Modify and transport/store gates remain open.
 
