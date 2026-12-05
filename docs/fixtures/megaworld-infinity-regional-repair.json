@@ -196,19 +196,15 @@
       {
         "id": "timberline-clear",
         "title": "Clear the landing zone",
-        "objective": "Defeat the Covenant defenders covering the evacuation control.",
+        "objective": "Clear the Covenant defenders. Wait for the evacuation prompt.",
         "trigger": "encounterCleared",
         "encounterName": "gs_timberline_defenders",
-        "squadNumber": 1,
-        "guidance": {
-          "object": "extraction_pelican_activate",
-          "height": 1
-        }
+        "squadNumber": 1
       },
       {
         "id": "timberline-evac",
-        "title": "Return to base",
-        "objective": "Use the evacuation terminal, board the returning Pelican, and bank at the UNSC hub.",
+        "title": "Call the Pelican",
+        "objective": "Use Evacuation Call and wait at the pickup zone. Board the Pelican and stay aboard until your gear is banked at base.",
         "trigger": "forerunnerExtractionSettled",
         "triggerRef": "extraction_activate",
         "encounterName": "",
