@@ -7017,7 +7017,7 @@ test('Forerunner capability inspection displays native requirements without gran
   };
  });
  await chooseTool(page,'Settings & tools');await page.getByRole('group',{name:'Flagship Halo runtimes',exact:true}).getByRole('button',{name:/Forerunner/}).click();await(await pagedControl(page,'button','Runtime folders…')).click();
- const form=page.locator('.registration:visible');await(await pagedControl(page,'button','Add another OpenCE engine',form)).click();for(const[name,value]of [['Installation directory','D:/NewForerunner'],['Installed executable','D:/NewForerunner/halo.exe'],['Runtime data root','D:/SyntheticLibrary']])await(await pagedControl(page,'textbox',name,form)).fill(value);
+ const form=page.locator('.registration:visible');await(await pagedControl(page,'button','Add another OpenCE engine',form)).click();await form.getByText('Advanced folders and version',{exact:true}).click();for(const[name,value]of [['Installation directory','D:/NewForerunner'],['Installed executable','D:/NewForerunner/halo.exe'],['Runtime data root','D:/SyntheticLibrary']])await(await pagedControl(page,'textbox',name,form)).fill(value);
  await page.evaluate(()=>(window as any).__refuseCompanionActivation=true);
  await form.getByRole('combobox',{name:'Saved engine profile',exact:true}).selectOption('native-companion');
  await expect(form).toContainText('Saved profile opened for review; activation was refused.');
@@ -7156,7 +7156,7 @@ test('native ground projection repairs route and AI drafts without writing until
  await page.setViewportSize({width:800,height:600});const form=await mockNativeCommandRoutes(page);await mockNativePointReview(page);
  const find=form.getByRole('checkbox',{name:'Find ground below points',exact:true}),check=form.getByRole('button',{name:'Check route against compiled BSP',exact:true}),results=form.getByRole('list',{name:'Native BSP point results',exact:true});
  await revealPagedControl(find);await find.check();const drop=form.getByRole('spinbutton',{name:'Maximum ground search drop',exact:true});await drop.fill('.5');await drop.press('Tab');await revealPagedControl(check);await check.click();await expect(results).toContainText('No upward-facing ground below within 0.5 units');
- await drop.fill('16');await drop.press('Tab');await expect(results).toHaveCount(0);await revealPagedControl(check);await check.click();const ground=form.getByRole('button',{name:'Use ground for point 0 · BSP 0 · Z 0',exact:true});await revealPagedControl(ground);const layout=await form.locator('.native-bsp-point-check').evaluate(el=>({client:el.clientWidth,scroll:el.scrollWidth}));expect(layout.scroll).toBeLessThanOrEqual(layout.client+1);await ground.focus();await page.keyboard.press('Enter');const z=form.getByRole('spinbutton',{name:'Command point Z',exact:true});await expect(z).toHaveValue('0');await expect(z).toBeFocused();expect(await page.evaluate(()=>(window as any).__sparkMock.commandLists[0].points[0])).toEqual([0,0,1]);await expect(results).toHaveCount(0);
+ await drop.fill('16');await drop.press('Tab');await expect(results).toHaveCount(0);await revealPagedControl(check);await check.click();const ground=form.getByRole('button',{name:'Use ground for point 0 · BSP 0 · Z 0',exact:true});await revealPagedControl(ground);const layout=await ground.evaluate(button=>{const review=button.closest('.native-bsp-point-check')!;return {client:review.clientWidth,scroll:review.scrollWidth};});expect(layout.scroll).toBeLessThanOrEqual(layout.client+1);await ground.focus();await page.keyboard.press('Enter');const z=form.getByRole('spinbutton',{name:'Command point Z',exact:true});await expect(z).toHaveValue('0');await expect(z).toBeFocused();expect(await page.evaluate(()=>(window as any).__sparkMock.commandLists[0].points[0])).toEqual([0,0,1]);await expect(results).toHaveCount(0);
  const preview=form.getByRole('button',{name:'Preview command list',exact:true});await revealPagedControl(preview);await preview.click();const native=page.locator('.native-tag-operations:visible'),accept=native.getByRole('button',{name:'Accept as new source revision',exact:true});await revealPagedControl(accept);await accept.click();await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.commandLists[0].points[0])).toEqual([0,0,0]);
  const restore=native.getByRole('button',{name:'Restore before-edit tag',exact:true});await revealPagedControl(restore);await restore.click();await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.commandLists[0].points[0])).toEqual([0,0,1]);await revealPagedControl(accept);await accept.click();await page.keyboard.press('Control+s');
  await chooseTool(page,'Map library');await openFixture(page);await chooseTool(page,'AI & scenario');const reopened=page.locator('.native-tag-operations:visible');await revealPagedControl(reopened.locator(':scope > summary'));if(await reopened.getAttribute('open')===null)await reopened.locator(':scope > summary').click();await reopened.getByRole('button',{name:'Refresh source',exact:true}).click();const ai=page.locator('.native-ai-starts');await revealPagedControl(ai.locator(':scope > summary'));await ai.locator(':scope > summary').click();
@@ -7436,7 +7436,7 @@ test('Object Tags edits native terminal behavior through reviewed source without
  });
  const row=page.locator('.studio-mission-record').first();await row.getByRole('combobox',{name:'Mission trigger 1',exact:true}).selectOption('deviceActivated');const controls=page.locator('.studio-native-areas');if(await controls.getAttribute('open')===null)await controls.locator(':scope > summary').click();await controls.getByRole('button',{name:'Read native controls',exact:true}).click();await row.getByRole('combobox',{name:'Mission terminal 1',exact:true}).selectOption('terminal');await page.keyboard.press('Control+s');
  const roles=await page.evaluate(()=>JSON.stringify((window as any).__sparkMock.projects.a.project.studio));await row.getByRole('button',{name:'Select objective terminal in Level Editor',exact:true}).click();await page.locator('.native-device-actions').getByRole('button',{name:'Object tags',exact:true}).click();
- const drawer=page.getByRole('region',{name:'Object tags panel',exact:true}),panel=drawer.locator('.native-tag-operations');await revealPagedControl(panel.locator(':scope > summary'));await panel.locator(':scope > summary').click();
+ const drawer=page.getByRole('region',{name:'Object tags panel',exact:true}),panel=drawer.locator('.native-tag-operations');await drawer.getByText('More',{exact:true}).click();await revealPagedControl(panel.locator(':scope > summary'));await panel.locator(':scope > summary').click();
  const type=panel.getByRole('combobox',{name:'Native control type',exact:true}),trigger=panel.getByRole('combobox',{name:'Native control trigger',exact:true});await revealPagedControl(type);await type.selectOption('call_button');await trigger.selectOption('destroyed');
  for(const[label,value]of [['Call value','0.75'],['Automatic activation radius','3.5'],['Activation delay · seconds','1.25']]){const input=panel.getByRole('spinbutton',{name:label,exact:true});await revealPagedControl(input);await input.fill(value);}
  const layout=await panel.locator('.native-control-settings .studio-fields').evaluate(el=>({overflow:el.scrollWidth>el.clientWidth+1,fields:[...el.querySelectorAll('label')].map(label=>{const box=label.getBoundingClientRect(),input=label.querySelector('input,select')!.getBoundingClientRect();return input.left>=box.left-1&&input.right<=box.right+1&&input.top>=box.top+12;})}));expect(layout.overflow).toBe(false);expect(layout.fields).toEqual([true,true,true,true,true]);
@@ -8083,6 +8083,7 @@ test('Forerunner HREC camera keys enter the normal Machinima timeline and Undo',
   await chooseTool(page,'Machinima');
   await openDrawer(page,'Camera keys');
   const box=page.locator('.director-shots');
+  await box.getByText('Take files',{exact:true}).click();
   const summary=box.getByText('Forerunner camera takes',{exact:true,includeHidden:true});
   await revealPagedControl(summary);await summary.click();
   await box.locator('input[type=file][accept^=".hrec"]').setInputFiles({name:'Opening.hrec',mimeType:'application/octet-stream',buffer:hrec});
@@ -8494,8 +8495,9 @@ test('creator batch import seeds a reviewed selection and changing the value ret
   });
   await chooseTool(page, 'Map library');
   const batch = page.locator('.multi-map-batch');
-  await batch.getByText('Multi Map Batch Editing', { exact: true }).click();
-  await expect(batch.getByRole('button', { name: 'Find fields and check selected maps' })).toBeDisabled();
+  await batch.locator(':scope > summary').click();
+  await expect(batch.getByText('Select at least two saved CE609 or MCC13 maps.')).toBeVisible();
+  await expect(batch.getByRole('button', { name: 'Find fields and check selected maps' })).toHaveCount(0);
   await batch.getByRole('button', { name: 'Browse for map files' }).press('Enter');
   await expect(batch.getByText('1. Source maps · 2 selected', { exact: true })).toBeVisible();
   await batch.getByRole('textbox', { name: 'Tag or field' }).fill('Velocity');
@@ -8765,7 +8767,7 @@ test('creator intact BSP preview preserves both sources and reports only connect
   await expect(page.getByText('Click the landing floor on the donor region.', { exact: false })).toBeVisible();
   await page.getByRole('button', { name: 'Cancel landing selection', exact: true }).click();
   await (await constructionControl(page, 'button', 'Preview connector with donor intact')).click();
-  await expect(assembly.getByLabel('Connector triangle budget')).toContainText('28 triangles · connector export: 56');
+  await expect(assembly.getByText('Connector preview ready',{exact:true})).toHaveAttribute('title','Connector: 28 triangles · Output: 56 triangles');
   expect(await page.evaluate(() => (window as any).__intactPreviewArgs.intactConnector)).toBe(true);
   const preserve = await constructionControl(page, 'checkbox', 'Preserve both BSPs in native build');
   await preserve.check();

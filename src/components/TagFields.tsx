@@ -112,11 +112,12 @@ export default function TagFields({
             )}
             {references.map((candidate) => {
               const path = renamedTagPath(project, candidate);
+              const label = detailedReference
+                ? shortPath(path) + ' · ' + (path.split(/[\\/]/).slice(0, -1).join('/') || 'map root')
+                : field.targetClass === 'bitm' ? path : shortPath(path);
               return (
                 <option key={candidate.id} value={candidate.id}>
-                  {detailedReference
-                    ? shortPath(path) + ' · ' + (path.split(/[\\/]/).slice(0, -1).join('/') || 'map root')
-                    : field.targetClass === 'bitm' ? path : shortPath(path)}
+                  {detailedReference && !compact ? <span>{label}</span> : label}
                 </option>
               );
             })}
