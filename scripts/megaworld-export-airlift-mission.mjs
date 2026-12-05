@@ -51,6 +51,27 @@ const originalTag = path.join(tags,tag);
 const originalScenario = await fs.readFile(originalTag);
 const originalScript = path.join(scriptDir,'extracted.hsc');
 const hsc = await fs.readFile(originalScript,'utf8');
+const pilotGraph = 'characters/marine/marine.model_animations';
+const pilotGraphFile = path.join(tags, pilotGraph);
+const originalPilotGraph = await fs.readFile(pilotGraphFile);
+const editPilot = (args, root = tags) =>
+  run('invader-edit', ['-t', linux(root), ...args, pilotGraph]).trim();
+const pilotLabels = editPilot(['-G', 'units[*].label']).split(/\r?\n/);
+const seatIdleKey = label => {
+  const index = pilotLabels.indexOf(label);
+  assert.ok(index >= 0 && pilotLabels.lastIndexOf(label) === index, label);
+  const seat = 'units[' + index + '].weapons[0]';
+  assert.equal(editPilot(['-G', seat + '.name']), 'unarmed');
+  return seat + '.animations[0].animation';
+};
+const pelicanIdleKey = seatIdleKey('P-driver');
+const chairIdle = editPilot(['-G', seatIdleKey('pchair-driver')]);
+assert.match(chairIdle, /^\d+$/);
+assert.notEqual(chairIdle, '65535');
+assert.match(editPilot(['-G', 'animations[' + chairIdle + '].name']), /^pchair-driver unarmed idle/);
+assert.ok(Number(editPilot(['-G', 'animations[' + chairIdle + '].frame_count'])) > 0);
+const originalIdle = editPilot(['-G', pelicanIdleKey]);
+assert.ok(['65535', chairIdle].includes(originalIdle), 'Unexpected Pelican driver idle');
 let generatedScript;
 
 try {
@@ -123,6 +144,8 @@ try {
     }
   }
   edit(['-n',...args]);
+  // Reuse the stock seated pilot pose in the Marine's existing Pelican driver slot.
+  if (originalIdle !== chairIdle) editPilot(['-n', '-S', pelicanIdleKey, chairIdle]);
 
   const alias = '(ai_set_team pt_pelican_pilot/source_squad none)';
   const nativeDefault = '(ai_set_team pt_pelican_pilot/source_squad default)';
@@ -177,7 +200,8 @@ try {
   execFileSync(path.resolve('tools/invader/invader-crc.exe'),['-f',built],{windowsHide:true});
   const readback=path.join(work,'mission-readback-'+hash(compiled).slice(0,8));
   await fs.mkdir(readback);
-  run('invader-extract',['-t',linux(readback),'-s','*.scenario','-s','*.scenario_structure_bsp',linux(built)]);
+  run('invader-extract',['-t',linux(readback),'-s','*.scenario','-s','*.scenario_structure_bsp','-s',pilotGraph,linux(built)]);
+  assert.equal(editPilot(['-G', pelicanIdleKey], readback), chairIdle, 'Compiled Pelican driver idle');
   for(const bsp of get('structure_bsps[*].structure_bsp')){
     const relative=bsp.replaceAll('\\','/');
     assert.equal(hash(await fs.readFile(path.join(readback,relative))),hash(await fs.readFile(path.join(tags,relative))),bsp);
@@ -201,4 +225,5 @@ try {
 } finally {
   await fs.writeFile(originalTag,originalScenario);
   await fs.writeFile(originalScript,hsc);
+  if (originalIdle !== chairIdle) await fs.writeFile(pilotGraphFile,originalPilotGraph);
 }
