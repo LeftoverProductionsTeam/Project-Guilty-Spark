@@ -5,9 +5,30 @@ import type {Project} from './types';
 import {applyNativeCampaignMission,attachNativeCampaignMission,reviewNativeCampaignMission,reviewRecoveredCampaignMission,recoveredCampaignMission,composeRecoveredCampaignMission,readRecoveredMissionSource,sameMissionData,exportHaloCeMission,nativeMissionBinding,validateRegionalGroundMission} from './haloScript';
 import {defaultNativePlayerProfile} from './firefight';
 import { describe, expect, it } from 'vitest';
-import { extractionTerminalReview, connectBlackEchoObjectives, addBlackEchoDraft, blackEchoMission, defaultBlackEchoOptions, emptyCreatorStudio, exportHaloCeServerInit, exportStudioEvidence, validateCreatorStudio, missionSoundProblems, missionCinematicShots, missionCameraUsers } from './creatorStudio';
+import { extractionTerminalReview, connectBlackEchoObjectives, addBlackEchoDraft, blackEchoMission, defaultBlackEchoOptions, emptyCreatorStudio, exportHaloCeServerInit, exportStudioEvidence, validateCreatorStudio, missionSoundProblems, missionCinematicShots, missionCameraUsers, moveMissionObjective } from './creatorStudio';
 
 describe('Project-integrated Creator Studio', () => {
+  it('reorders automatic objectives in native source and preserves objective identities', () => {
+    const studio = emptyCreatorStudio();
+    const insertion = { id: 'insertion', title: 'Insertion', objective: 'Rally at the beach', trigger: 'timer', encounterName: '', timerSeconds: 2 } as const;
+    const defense = { ...insertion, id: 'defense', title: 'Defense', objective: 'Hold the beach' };
+    const finish = { ...insertion, id: 'finish', title: 'Finish', completeMission: true };
+    const original = [insertion, defense, finish];
+
+    studio.missions = moveMissionObjective(original, 1, -1);
+    expect(studio.missions).toEqual([defense, insertion, finish]);
+    expect(original).toEqual([insertion, defense, finish]);
+    expect(moveMissionObjective(studio.missions, 0, -1)).toBe(studio.missions);
+    const native = exportHaloCeMission(studio).content;
+    expect(native).toMatch(/Hold the beach[\s\S]*Rally at the beach[\s\S]*game_won/);
+
+    expect(() => moveMissionObjective(studio.missions, 2, -1)).toThrow('stay last');
+    expect(() => moveMissionObjective([insertion, { ...defense, trigger: 'manual' }], 0, 1)).toThrow('script callbacks');
+    const checkpoint = { ...insertion, checkpoint: true };
+    const rescue = { ...defense, trigger: 'escort', escortFailure: 'retryCheckpoint' } as const;
+    expect(() => moveMissionObjective([checkpoint, rescue], 1, -1)).toThrow('earlier unconditional checkpoint');
+  });
+
   it('reviews both factions on regional maps with aircraft or ground evacuation', () => {
     const review = (names: string[]) => extractionTerminalReview(names.map((name,index)=>({
       class:'ctrl', name, nameIndex:index, index, tagPath:'devices/holo control',

@@ -435,6 +435,33 @@ export function missionBranchGroups(missions:MissionBeat[],allowDraft=false):Map
   }
   return groups;
 }
+export function moveMissionObjective(missions: MissionBeat[], index: number, offset: -1 | 1): MissionBeat[] {
+  const target = index + offset;
+  const beat = missions[index], neighbor = missions[target];
+  if (!beat || !neighbor) return missions;
+  // Existing HaloScript calls manual objectives by their absolute objective number.
+  if (beat.trigger === 'manual' || neighbor.trigger === 'manual') {
+    throw Error('Manual objectives keep their numbers for existing script callbacks.');
+  }
+
+  const next = missions.slice();
+  next[index] = neighbor;
+  next[target] = beat;
+  const movedLater = next[Math.max(index, target)];
+  const movedEarlier = next[Math.min(index, target)];
+  if ((movedLater.squadNumber ?? 0) === (movedEarlier.squadNumber ?? 0) &&
+      (movedEarlier.completeMission || movedEarlier.trigger === 'forerunnerExtractionSettled')) {
+    throw Error('Level completion and extraction must stay last in their objective scope.');
+  }
+  if (Math.min(index, target) === 0 && next.some(row => row.earlyExtraction) &&
+      (next[0].trigger !== 'triggerVolume' || next[0].conditionVolume != null || next[0].conditionResult != null ||
+       movedLater.cinematicCue || movedLater.checkpoint || movedLater.completeMission)) {
+    throw Error('Early evacuation needs an unconditional first arrival. Optional objectives cannot run cinematics, save, or end the level.');
+  }
+  missionBranchGroups(next, true);
+  return next;
+}
+
 /** Validate the exact schema persisted by the Rust project. */
 export function engineCameraShots(studio: CreatorStudioDocument): CameraShot[] {
   const id=studio.engineMachinima?.takeId;

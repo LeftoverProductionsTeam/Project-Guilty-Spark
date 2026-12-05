@@ -11,10 +11,10 @@ import CampaignEncounters from './CampaignEncounters';
 import GameModeAuthoring from './GameModeAuthoring';
 import type { NativeScenarioTool } from './NativeTagOperations';
 import MissionSourceReview from './MissionSourceReview';
-import { Camera, ClipboardCheck, Download, Film, Flag, Plus, Server, ShieldCheck, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Camera, ClipboardCheck, Download, Film, Flag, Plus, Server, ShieldCheck, Trash2 } from 'lucide-react';
 import type { LibraryEntry, MapInspection, Project, Vec3 } from '../types';
 import {
-  emptyCreatorStudio, exportStudioEvidence, validateCreatorStudio, extractionTerminalReview, addBlackEchoDraft, connectBlackEchoObjectives, defaultBlackEchoOptions, missionSoundImport, missionBranchGroups, missionCollectionSources, missionCinematicShots, missionCameraUsers, isCampaignRetryCheckpoint,
+  emptyCreatorStudio, exportStudioEvidence, validateCreatorStudio, extractionTerminalReview, addBlackEchoDraft, connectBlackEchoObjectives, defaultBlackEchoOptions, missionSoundImport, missionBranchGroups, missionCollectionSources, missionCinematicShots, missionCameraUsers, isCampaignRetryCheckpoint, moveMissionObjective,
 } from '../creatorStudio';
 import type { CameraShot, CreatorStudioDocument, MissionBeat, PlaytestRecord, BlackEchoOptions } from '../creatorStudio';
 import { Notice, NumberField, PageTitle, Pill } from './ui';
@@ -149,6 +149,14 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
     setError('');
     edit({ ...project, studio: next }, label);
   };
+  function reorderObjective(index: number, offset: -1 | 1) {
+    try {
+      const missions = moveMissionObjective(studio.missions, index, offset);
+      if (missions !== studio.missions) change({ ...studio, missions }, 'Reorder mission objective');
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : String(problem));
+    }
+  }
   function report() {
     try {
       safeDownload('guilty-spark-creator-evidence.json', exportStudioEvidence(studio, project), 'application/json');
@@ -462,6 +470,10 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
         onToggle={event=>{if(event.target!==event.currentTarget)return;const open=event.currentTarget.open;if(open!==(openBeats[beat.id]===true))setOpenBeats(previous=>previous[beat.id]===open?previous:{...previous,[beat.id]:open});}}>
         <summary className="studio-beat-summary"><strong>{String(i + 1).padStart(2, '0')} · {beat.title || 'Untitled beat'}</strong><span>{({manual:'Manual',triggerVolume:'Area',weaponOwned:'Collection',forerunnerExtractionSettled:'Extraction',deviceActivated:'Terminal',encounterCleared:'Combat',escort:'Escort',timer:'Delay'} as const)[beat.trigger]}</span>{beat.hudObjective&&<small>HUD</small>}{beat.soundCue&&<small>Radio</small>}{beat.cinematicCue&&<small>Scene</small>}</summary>
         {openBeats[beat.id]===true&&<div className="studio-beat-body">
+        <div className="studio-beat-list-tools studio-beat-order">
+          <button type="button" disabled={i === 0} title="Move objective earlier" aria-label={'Move objective '+(i+1)+' earlier'} onClick={()=>reorderObjective(i,-1)}><ArrowUp size={13}/>Earlier</button>
+          <button type="button" disabled={i === studio.missions.length-1} title="Move objective later" aria-label={'Move objective '+(i+1)+' later'} onClick={()=>reorderObjective(i,1)}><ArrowDown size={13}/>Later</button>
+        </div>
         <div className="studio-fields studio-beat-fields"><label>Title<input maxLength={120} value={beat.title} onChange={e => updateBeat(beat.id, { title: e.target.value })}/></label>
         <label>Objective scope<select aria-label={'Mission objective scope '+(i+1)} value={beat.squadNumber??0} onChange={event=>updateBeat(beat.id,{squadNumber:Number(event.target.value)||undefined,resetOnDeployment:Number(event.target.value)?beat.resetOnDeployment:undefined,...(Number(event.target.value)&&beat.trigger==='forerunnerExtractionSettled'?{triggerRef:'extraction_activate'}:{})})}>
           <option value={0}>Shared mission</option>{Array.from({length:22},(_,index)=><option key={index} value={index+1} disabled={!forerunnerMission||!recoveredSource||beat.transportInsertion!=null||beat.earlyExtraction===true}>Forerunner squad {String(index+1).padStart(2,'0')}</option>)}

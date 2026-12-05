@@ -74,6 +74,8 @@
 .application .creator-studio .studio-beat-summary span,.application .creator-studio .studio-beat-summary small {flex:none;font-size:11px;color:var(--muted);}
 .application .creator-studio .studio-beat-body {padding:4px 9px 9px;border-top:1px solid var(--line);}
 .application .creator-studio .studio-beat-list-tools {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:5px 12px;margin:5px 0;}
+.application .creator-studio .studio-beat-order {justify-content:flex-start;gap:5px;}
+.application .creator-studio .studio-beat-order button {display:inline-flex;align-items:center;gap:5px;}
 .application .creator-studio .studio-beat-list-tools .studio-hint {margin:0;}
 .application .creator-studio .studio-beat-list-tools button {padding:4px 8px;font-size:12px;}
 .application .creator-studio .studio-beat-fields {grid-template-columns:repeat(3,minmax(0,1fr)) auto;align-items:end;margin-top:5px;}

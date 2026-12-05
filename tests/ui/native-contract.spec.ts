@@ -7219,6 +7219,35 @@ test('Creator Studio Firefight controls preserve keyboard edits through Undo, Re
  await expect(page.getByRole('tab',{name:'Mission director',exact:true})).toHaveAttribute('aria-selected','true');
 });
 
+test('Mission director reorders objectives through Undo, Redo and reopen', async ({page})=>{
+ await mockDesktop(page);
+ await page.evaluate(()=>{
+  const project=(window as any).__sparkMock.projects.a.project;
+  project.studio={schemaVersion:1,server:{runtime:'haloCustomEdition',name:'Private',publicListing:false,port:2302,maxPlayers:8,rotation:[]},shots:[],playtests:[],missions:[
+   {id:'insertion',title:'Insertion',objective:'Regroup',trigger:'timer',timerSeconds:2,encounterName:''},
+   {id:'defense',title:'Defense',objective:'Hold the beach',trigger:'timer',timerSeconds:4,encounterName:''},
+  ]};
+ });
+ await openFixture(page);await chooseTool(page,'Creator Studio');
+ const tab=page.getByRole('tab',{name:'Mission director',exact:true});
+ await tab.click();
+ const summaries=page.locator('.studio-mission-record > summary');
+ await summaries.nth(1).click();
+ await page.getByRole('button',{name:'Move objective 2 earlier',exact:true}).click();
+ await expect(summaries.first()).toContainText('01 · Defense');
+ await expect(page.getByRole('button',{name:'Move objective 1 later',exact:true})).toBeVisible();
+ await tab.focus();
+ await page.keyboard.press('Control+z');
+ await expect(summaries.first()).toContainText('01 · Insertion');
+ await page.keyboard.press('Control+y');
+ await expect(summaries.first()).toContainText('01 · Defense');
+ await page.keyboard.press('Control+s');
+ await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.studio?.missions?.map((row:any)=>row.id))).toEqual(['defense','insertion']);
+ await chooseTool(page,'Map library');await openFixture(page);await chooseTool(page,'Creator Studio');
+ await tab.click();
+ await expect(summaries.first()).toContainText('01 · Defense');
+});
+
 test('Mission director saves visual retry and next-map choices', async ({page})=>{
  await mockDesktop(page);
  await page.evaluate(()=>{
