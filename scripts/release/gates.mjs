@@ -21,12 +21,7 @@ const commands = [
   ['rust-workspace', ...node('scripts/cargo.mjs', 'test', '--workspace', '--locked', '--no-fail-fast')],
   ['typescript', ...node('node_modules/typescript/bin/tsc', '--noEmit', '--incremental', 'false')],
   ['frontend', ...node('scripts/frontend-tests.mjs', 'unit')],
-  [
-    'offline',
-    ...(process.platform === 'win32'
-      ? [process.env.ComSpec ?? 'C:/Windows/System32/cmd.exe', ['/d', '/s', '/c', 'pnpm run test:offline']]
-      : ['pnpm', ['run', 'test:offline']]),
-  ],
+  ['offline', ...node('scripts/frontend-tests.mjs', 'offline')],
   ['browser', ...node('scripts/frontend-tests.mjs', 'browser')],
   [
     'native-diagnostics',

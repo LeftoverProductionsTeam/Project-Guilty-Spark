@@ -15,8 +15,8 @@ assert.ok(stage.files.some(f=>f.name==='data/levels/quickforge/first_contact/scr
 assert.ok(stage.files.some(f=>f.name.endsWith('/gs_bootstrap.hsc')&&f.contents.includes('(wake gs_mission)')));
 assert.equal(JSON.parse(stage.files.find(f=>f.name==='READ_ME_FIRST.json').contents).gameplayVerified,false);
 assert.deepEqual([...assembleHceekSourcePack(project,'mission').bytes], [...stage.bytes], 'source ZIP is deterministic');
-assert.throws(()=>assembleHceekSourcePack(project,'firefight'),/No Firefight/);
-assert.throws(()=>assembleHceekSourcePack({...project,quickForge:{...project.quickForge,gameMode:'slayer'}},'mission'),/singleplayer/);
+assert.throws(()=>assembleHceekSourcePack(project,'firefight'),/configured rules/);
+assert.throws(()=>assembleHceekSourcePack({...project,quickForge:{...project.quickForge,gameMode:'slayer'}},'mission'),/before staging mission\/AI scripts/);
 assert.throws(()=>assembleHceekSourcePack({...project,quickForge:{...project.quickForge,name:'../../'}},'mission'),/slug/);
 assert.throws(()=>sourceTreeZip([{name:'../malicious.hsc',contents:'bad'}]),/Unsafe/);
 assert.throws(()=>sourceTreeZip([{name:'data/../../malicious.hsc',contents:'bad'}]),/Unsafe/);

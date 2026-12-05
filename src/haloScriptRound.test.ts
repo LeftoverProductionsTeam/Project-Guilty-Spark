@@ -109,9 +109,9 @@ describe('native round attachment to existing source document',()=>{
     expect(refreshed.quickForge!.logic!.handwrittenSources![1].content).toContain('; manual edit');
   });
   it('refuses unsupported source modes and keeps non-ASCII configuration outside native script bytes',()=>{
-    for(const patch of [{gameMode:'zombie'},{runtimeId:'openCe'},{native:{}}]) {
+    for(const patch of [{gameMode:'campaign'},{runtimeId:'openCe'},{native:{}}]) {
       const p=project();Object.assign(p.quickForge!,patch);
-      expect(()=>attachNativeFirefightRound(p)).toThrow(/editable solo/);
+      expect(()=>attachNativeFirefightRound(p)).toThrow(/editable Firefight or Zombie Survival level/);
     }
     const p=project();p.firefight!.title='Sûrvival';
     const source=attachNativeFirefightRound(p).quickForge!.logic!.handwrittenSources![1].content;

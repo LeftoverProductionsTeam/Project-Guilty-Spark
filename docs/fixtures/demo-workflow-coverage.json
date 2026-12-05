@@ -4,6 +4,18 @@
   "acceptance": "Workflow discoverability audit only; native compiler, rendering and gameplay evidence remain separate.",
   "artifacts": [
     {
+      "artifact": "crates/spark-core/examples/qa_megaworld_regional_encounters.rs",
+      "featureId": "megaworld-atlas",
+      "kind": "diagnostic",
+      "scope": "Checks native regional encounter bindings against the existing MegaWorld atlas."
+    },
+    {
+      "artifact": "scripts/test-warthog-plow-native.mjs",
+      "featureId": "models",
+      "kind": "diagnostic",
+      "scope": "Checks native vehicle mesh attachment, painted materials and collision for the Warthog."
+    },
+    {
       "artifact": "scripts/test-native-logic-templates.mjs",
       "featureId": "native-door-logic",
       "kind": "diagnostic",

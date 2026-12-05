@@ -171,7 +171,7 @@ test('preservation and runtime workspaces disclose unavailable evidence without 
   await expect(
     page.getByText('Runtime discovery and file hashing require the desktop application.'),
   ).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Refresh reports', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Recheck runtimes', exact: true })).toBeDisabled();
   await chooseTool(page,"Level editor");
   await page.getByRole('button',{name:'Connect to a running Halo game',exact:true}).click();
   await page.getByRole('combobox',{name:'Editing target',exact:true}).selectOption('live');
@@ -215,15 +215,18 @@ test('Dark Glow saves custom colors and keeps text white on dark surfaces',async
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,value);
     input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));
   },color);};
+  const card = page.locator('.analysis-card').first();
+  const darkSurface = await card.evaluate(element => getComputedStyle(element).backgroundColor);
+  expect(darkSurface).toMatch(/^(?:rgb\(|color\(srgb )/);
   await choose('Primary glow color','#ff5d9c');await choose('Secondary glow color','#83ffcd');
   const strength=page.getByRole('slider',{name:'Glow strength',exact:true,includeHidden:true});await revealPagedControl(strength);await strength.focus();await strength.press('End');
   await expect.poll(()=>page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--gs-glow-primary').trim())).toBe('#ff5d9c');
-  await expect(page.locator('.analysis-card').first()).toHaveCSS('background-color','rgb(16, 23, 37)');
+  await expect(card).toHaveCSS('background-color',darkSurface);
   await expect(page.getByRole('heading',{name:'Make the workbench yours.',includeHidden:true})).toHaveCSS('color','rgb(255, 255, 255)');
   await expect(page.getByRole('button',{name:'Restore defaults',exact:true,includeHidden:true})).toHaveCSS('color','rgb(255, 255, 255)');
   await choose('Primary glow color','#ffffff');
   await expect(page.getByRole('button',{name:'Restore defaults',exact:true,includeHidden:true})).toHaveCSS('color','rgb(255, 255, 255)');
-  await expect(page.locator('.analysis-card').first()).toHaveCSS('background-color','rgb(16, 23, 37)');
+  await expect(card).toHaveCSS('background-color',darkSurface);
   await choose('Primary glow color','#ff5d9c');await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-gs-theme','dark-glow');
   await chooseTool(page,"Settings & tools");

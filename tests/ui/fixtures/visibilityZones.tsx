@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import World from '../../../src/components/World';
+import WorkspacePanels from '../../../src/components/WorkspacePanels';
+import { writeMapSession } from '../../../src/mapSession';
+import { defaultPanel } from '../../../src/workspaceLayout';
 import type { Project } from '../../../src/types';
 import { PerspectiveCamera, Vector3 } from 'three';
 function source(id: string): Project {
@@ -48,7 +51,7 @@ function Harness() {
     [active, setActive] = useState(0),
     [calls, setCalls] = useState<string[]>([]);
   return (
-    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
+    <div className="application" style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
       <header>
         <button onClick={() => setActive(active === 0 ? 1 : 0)}>Switch synthetic map</button>
         <output hidden data-testid="zone-edit-log">
@@ -58,6 +61,7 @@ function Harness() {
           {JSON.stringify(projects[active])}
         </output>
       </header>
+      <WorkspacePanels id="visibility-zone-test" workspace="world" onNavigationToggle={()=>{}} navigationOpen={false}>
       <World
         key={projects[active].id}
         project={projects[active]}
@@ -69,6 +73,7 @@ function Harness() {
           setCalls((old) => [...old, next.id + ':' + description]);
         }}
       />
+      </WorkspacePanels>
     </div>
   );
 }
@@ -78,6 +83,9 @@ export function mount() {
   const element = document.createElement('div');
   element.id = 'visibility-zone-test-root';
   document.body.append(element);
+  writeMapSession('visibility-zone-test', 'layout.world', {
+    version: 1, focus: false, panels: { inspector: { ...defaultPanel(), open: true } },
+  });
   createRoot(element).render(<Harness />);
 }
 export function portalAxisDrag() {

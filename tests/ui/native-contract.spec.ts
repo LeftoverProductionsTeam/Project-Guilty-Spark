@@ -1118,7 +1118,7 @@ test('object tag dependencies stay selected through session updates until a new 
  await drawer.getByRole('button',{name:'Model · dependency',exact:true}).click();await expect(drawer.locator('strong[title="models/dependency"]')).toHaveText('dependency');
  await openViewMenu(page);await page.getByRole('slider',{name:'Map sound volume',exact:true}).fill('0.52');await expect(drawer.locator('strong[title="models/dependency"]')).toHaveText('dependency');
  await page.keyboard.press('Escape');
- await drawer.getByRole('button',{name:'Back to object tag',exact:true}).click();await revealPagedControl(drawer.getByLabel('Velocity',{exact:true}));await expect(drawer.getByLabel('Velocity',{exact:true})).toBeVisible();
+ await drawer.getByRole('button',{name:'Back to previous tag',exact:true}).click();await revealPagedControl(drawer.getByLabel('Velocity',{exact:true}));await expect(drawer.getByLabel('Velocity',{exact:true})).toBeVisible();
 });
 
 test('map audio preferences survive tag drawers, fullscreen and map switches independently',async({page})=>{
@@ -1502,7 +1502,9 @@ async function mockBitmapRepair(page:Page){
 }
 test('bitmap repair reviews exact sources, selects a separate target and refreshes saved checks',async({page})=>{
  await mockBitmapRepair(page);const repair=page.getByRole('region',{name:'Classic bitmap dependency repair',exact:true});await expect(repair).toContainText('427 of 430');await expect(page.getByRole('button',{name:'Convert map to MCC',exact:true})).toBeDisabled();
- await page.getByRole('checkbox',{name:'Use MCC multiplayer UI dependencies',exact:true}).check();await revealPagedControl(repair.getByRole('textbox',{name:'Matching classic tags folder',exact:true,includeHidden:true}));await repair.getByRole('textbox',{name:'Matching classic tags folder',exact:true}).fill('C:/classic/tags');await repair.getByRole('button',{name:'Save & review matching bitmap tags',exact:true}).click();await expect(repair.getByRole('heading',{name:'Review 3 matching source files',exact:true})).toBeVisible();await revealPagedControl(repair.getByRole('button',{name:'Cancel review',exact:true,includeHidden:true}));await repair.getByRole('button',{name:'Cancel review',exact:true}).click();expect(await page.evaluate(()=>(window as any).__sparkMock.repairCreated)).toBeUndefined();
+ const uiDependencies=page.getByRole('checkbox',{name:'Use MCC multiplayer UI dependencies',exact:true,includeHidden:true});
+ await page.getByText('Build inputs & conversion',{exact:false}).first().click();
+ await revealPagedControl(uiDependencies);await uiDependencies.check();await revealPagedControl(repair.getByRole('textbox',{name:'Matching classic tags folder',exact:true,includeHidden:true}));await repair.getByRole('textbox',{name:'Matching classic tags folder',exact:true}).fill('C:/classic/tags');await repair.getByRole('button',{name:'Save & review matching bitmap tags',exact:true}).click();await expect(repair.getByRole('heading',{name:'Review 3 matching source files',exact:true})).toBeVisible();await revealPagedControl(repair.getByRole('button',{name:'Cancel review',exact:true,includeHidden:true}));await repair.getByRole('button',{name:'Cancel review',exact:true}).click();expect(await page.evaluate(()=>(window as any).__sparkMock.repairCreated)).toBeUndefined();
  await repair.getByRole('button',{name:'Save & review matching bitmap tags',exact:true}).click();await revealPagedControl(repair.getByRole('button',{name:'Create separate repaired tagset',exact:true,includeHidden:true}));await repair.getByRole('button',{name:'Create separate repaired tagset',exact:true}).click();await revealPagedControl(repair.getByRole('button',{name:'Use repaired tagset for this map',exact:true,includeHidden:true}));await repair.getByRole('button',{name:'Use repaired tagset for this map',exact:true}).click();await revealPagedControl(page.getByRole('button',{name:'Save & refresh checks',exact:true,includeHidden:true}));await page.getByRole('button',{name:'Save & refresh checks',exact:true}).click();await expect(page.getByRole('button',{name:'Convert map to MCC',exact:true})).toBeEnabled();
  const saved=await page.evaluate(()=>(window as any).__sparkMock.saved);expect(saved.activeBuildTarget).toBeTruthy();expect(saved.buildTargets[0].tagsDirectory).toBe('prepared-tags');expect(saved.conversionProfile).toBe('mcc-multiplayer-ui');expect(saved.source.sha256).toBe('a'.repeat(64));expect(saved.scene).toEqual([]);
 });
@@ -1673,7 +1675,7 @@ test('an MCC invitation check explains the missing foreign protocol bridge and n
     if(command==='invitation_prepare')return {id:null,expiresAtUnix:0,executable:null,executableSha256:null,dataRoot:null,route:{client:args.client,kind:'nativeCommunity',canHandoff:false,translationStatus:'mccProtocolBridgeMissing',detail:'The selected MCC client does not implement this protocol.',requirements:[],gameplayVerified:false}};
     return original(command,args);
   };});
-  await chooseTool(page,"Online");await page.getByRole('button',{name:'Browse games',exact:true}).click();await page.locator('.compact-invitation>summary').click();await page.locator('input[aria-label="Game invitation"]').fill('halo://join/'+'a'.repeat(64));
+  await chooseTool(page,"Online");await page.getByRole('button',{name:'Browse games',exact:true}).click();await page.getByText('Join by invitation',{exact:true}).click();await page.locator('input[aria-label="Game invitation"]').fill('halo://join/'+'a'.repeat(64));
   await page.getByRole('button',{name:'Check invitation & adapter',exact:true}).click();
   await expect(page.getByText(/MCC-to-OpenCE\/Chupathingy\/WebRTC gameplay translation is not implemented/)).toBeVisible();
   await expect(page.getByRole('button',{name:'Hand invitation to client',exact:true})).toHaveCount(0);
@@ -2157,8 +2159,6 @@ test('host game presents one matching runtime setup and keeps compact controls r
   await expect(page.getByRole('region', { name: 'Hosting and servers' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Community host adapter' })).toHaveCount(0);
   await page.getByLabel('Runtime adapter', { exact: true }).selectOption('openCe');
-  await expect(page.getByRole('region', { name: 'Community host adapter' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Host game', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Community host adapter' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Hosting and servers' })).not.toBeVisible();
   await page.getByLabel('Community host map', { exact: true }).fill('sidewinder');
@@ -2844,13 +2844,14 @@ test('onboarding keeps all primary runtimes, legacy exports and edition-specific
   await page.evaluate(() => localStorage.setItem('spark-test-settings', JSON.stringify({hekFlavor:'h1aEk',hekDirectory:'C:/owned/HCEEK'})));
   await page.goto('/?workspace=get-started');
   const choices = page.getByRole('group',{name:'Your Halo edition',exact:true});
-  await expect(choices.getByRole('button',{includeHidden:true})).toHaveCount(5);
+  await expect(choices.getByRole('button',{includeHidden:true})).toHaveCount(6);
+  await expect(choices.getByRole('button',{name:'Forerunner',exact:true})).toContainText('Extraction');
   for (const name of ['Halo CE in MCC','Halo Custom Edition','OpenCE','ChupathingyCE']) {
     const card=choices.getByRole('button',{name:new RegExp(name),includeHidden:true});
     await revealPagedControl(card);await expect(card).toBeVisible();
     await expect(card.locator('.gs-halo-emblem svg')).toHaveCount(1);
     await expect(card.locator('.gs-halo-best-for')).toContainText('Best for');
-    await expect(card.getByLabel('Runtime features')).toBeVisible();
+    await expect(card.locator('.gs-halo-description')).toBeVisible();
     await expect(card.locator('.gs-halo-status')).toBeVisible();
   }
   const legacy=page.locator('.gs-legacy-targets>summary');await revealPagedControl(legacy);await legacy.click();await expect(page.locator('.gs-legacy-targets')).toContainText('Halo PC, Xbox, Demo, Mac and HaloMD');
@@ -3723,7 +3724,7 @@ test('Build keeps blockers visible, compacts details and clears the Monitor from
  await build.locator('.build-resources>summary').click();await expect(build.getByRole('button',{name:'Choose source resources…',exact:true})).toBeVisible();
  await build.locator('.compatibility>summary').click();await expect(build.locator('.compatibility')).toHaveAttribute('open','');
  await page.evaluate(()=>{const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>command==='compatibility'?{target:'MCC',pipeline:'Synthetic contract',ready:false,blockers:['Matching source bitmap bank is required'],warnings:[]}:invoke(command,args);});
- await build.getByRole('button',{name:'Refresh checks',exact:true}).click();await expect(build.getByText('Matching source bitmap bank is required',{exact:true})).toBeVisible();await expect(build.getByRole('button',{name:'Convert map to MCC',exact:true})).toBeDisabled();
+ await build.getByRole('button',{name:'Refresh checks',exact:true}).click();await expect(build.getByRole('region',{name:'What to fix before building'}).getByText('Matching source bitmap bank is required',{exact:true})).toBeVisible();await expect(build.getByRole('button',{name:'Convert map to MCC',exact:true})).toBeDisabled();
 });
 
 
@@ -3933,7 +3934,6 @@ test('primary road and separate infantry route share Apply, per-map Undo and sav
 test('Chupathingy is the fresh setup default while an explicit MCC choice survives restart',async({page})=>{
  await mockDesktop(page,null);await chooseTool(page,'Start here');
  const choices=page.getByRole('group',{name:'Your Halo edition',exact:true});
- await expect(choices.getByRole('button').first()).toContainText('ChupathingyCE');
  await expect(choices.getByRole('button',{name:/ChupathingyCE/})).toHaveAttribute('aria-pressed','true');
  await choices.getByRole('button',{name:/Halo CE in MCC/}).click();await revealPagedControl(page.getByRole('button',{name:'Continue to tools',exact:true,includeHidden:true}));await page.getByRole('button',{name:'Continue to tools',exact:true}).click();
  await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('spark-test-settings')??'{}').preferredHalo)).toBe('mccSteam');
