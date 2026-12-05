@@ -189,7 +189,7 @@ async function compileBoardingShapes() {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await compileBoardingShapes();
 
 // The loose-tag extractor does not retain the compiled MCC scenario object mask.
-export function compiledScenario(buffer) {
+function compiledTagTable(buffer) {
   assert.equal(buffer.readUInt32LE(4), 13);
   const base = buffer.readUInt32LE(16), end = base + buffer.readUInt32LE(20);
   assert.ok(end <= buffer.length && buffer.readUInt32LE(base + 36) === 0x74616773);
@@ -200,18 +200,63 @@ export function compiledScenario(buffer) {
     return offset;
   };
   const count = buffer.readUInt32LE(base + 12);
-  const datum = buffer.readUInt32LE(base + 4);
-  assert.ok((datum & 0xffff) < count);
-  const row = pointer(base, 32 * count) + 32 * (datum & 0xffff);
-  assert.equal(buffer.readUInt32LE(row + 12), datum);
-  assert.equal(buffer.toString('ascii', row, row + 4), 'rncs');
-  const tag = pointer(row + 20, 0x5b0);
-  return (offset, stride, parent = tag) => {
+  const table = pointer(base, 32 * count);
+  const readRows = (parent, offset, stride) => {
     const count = buffer.readUInt32LE(parent + offset);
     assert.ok(count <= 8192);
     const start = count ? pointer(parent + offset + 4, count * stride) : 0;
     return Array.from({length: count}, (_, index) => buffer.subarray(start + index * stride, start + (index + 1) * stride));
   };
+  return {base, end, pointer, count, table, readRows};
+}
+
+export function compiledScenario(buffer) {
+  const {base, count, table, pointer, readRows} = compiledTagTable(buffer);
+  const datum = buffer.readUInt32LE(base + 4);
+  assert.ok((datum & 0xffff) < count);
+  const row = table + 32 * (datum & 0xffff);
+  assert.equal(buffer.readUInt32LE(row + 12), datum);
+  assert.equal(buffer.toString('ascii', row, row + 4), 'rncs');
+  const tag = pointer(row + 20, 0x5b0);
+  return (offset, stride, parent = tag) => readRows(parent, offset, stride);
+}
+
+// Invader's ModelAnimations layout at 696830ff. Resolve the same stock
+// chair idle as the loose-tag Timberline authoring recipe without rebuilding
+// unrelated tags, compiled scripts, BSPs or maps.
+export function repairTimberlinePilotIdle(bytes) {
+  const {count, table, pointer, end, readRows} = compiledTagTable(bytes);
+  const str = (buffer, at = 0, size = 32) => buffer.toString('ascii', at, at + size).split('\0', 1)[0];
+  const matches = [];
+  for (let index = 0; index < count; index++) {
+    const row = table + 32 * index;
+    if (str(bytes, row, 4) !== 'rtna') continue;
+    const name = pointer(row + 16, 1);
+    const length = bytes.indexOf(0, name) - name;
+    assert.ok(length >= 0 && length < 256 && name + length < end);
+    if (str(bytes, name, length) === 'characters\\marine\\marine')
+      matches.push(pointer(row + 20, 128));
+  }
+  assert.equal(matches.length, 1, 'Expected the exact Marine animation graph');
+  const graph = matches[0];
+  const offset = row => row.byteOffset - bytes.byteOffset;
+  const units = readRows(graph, 12, 100);
+  const slot = name => {
+    const seats = units.filter(row => str(row) === name);
+    assert.equal(seats.length, 1, name);
+    const weapon = readRows(offset(seats[0]), 88, 188)[0];
+    assert.ok(weapon && str(weapon) === 'unarmed', name);
+    const idle = readRows(offset(weapon), 152, 2)[0];
+    assert.ok(idle, name);
+    return idle;
+  };
+  const chair = slot('pchair-driver').readUInt16LE(0);
+  const driver = slot('P-driver');
+  const pose = readRows(graph, 116, 180)[chair];
+  assert.ok(pose && /^pchair-driver unarmed idle/.test(str(pose)) && pose.readUInt16LE(34) > 0);
+  assert.equal(driver.readUInt16LE(0), 65535);
+  driver.writeUInt16LE(chair, 0);
+  return {offset: offset(driver), animation:chair, name:str(pose)};
 }
 
 // The standard scenario +0x438 command lists use 96-byte entries. Their

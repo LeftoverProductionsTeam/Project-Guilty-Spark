@@ -5,7 +5,7 @@ import {constants} from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {withDevelopmentWorkspace} from './native-qa-storage.mjs';
-import {compiledScenario, repairPassengerHoldLoops} from './megaworld-boarding-structure.mjs';
+import {compiledScenario, repairPassengerHoldLoops, repairTimberlinePilotIdle} from './megaworld-boarding-structure.mjs';
 
 // Replay the reviewed repairs on the exact compact cache. These are compiled
 // cache offsets, so each repair is tied to its reviewed input.
@@ -32,11 +32,17 @@ const recipes = {
   '--patrol-passenger-hold': { parentSha256: 'da29fc89a9926bcf1fa9fbbc7ecea3ba4fc2bf0ec463a07c66151348d96f5a4c',
     modeSha256: 'c69e452aff9f8588b4a164696efdb7c899f51eac04478bdc4ba830c9b3df00b7',
     fileName: 'megaworld_19_patrol_passenger_hold.map', passengerHold: true },
+  '--timberline-airlift': { parentSha256: '2c4e91df29b11855bc7212a62410e69a431cf9d3410f92f29a3e27cf48725ec9',
+    modeSha256: '104df2e1057b1628b0fc91b0360469ac08a65a68391a1eeb1a1dcf735e870ade',
+    fileName: 'megaworld_19_playtest.map' },
   '--ice-fields-return': { parentSha256: 'cc0ca28d0c6218052618da8a1251fff30db24857442f4aa59c459277eb8bf416',
     modeSha256: '0e1f95372b8b24796b66b7056337274b5a61551913d31f560f9745f87eb2f8c3',
     fileName: 'megaworld_19_extraction_ice_fields_return.map' },
 };
-const reviewReturn = option === '--ice-fields-return';
+recipes['--timberline-pilot'] = recipes['--timberline-airlift'];
+const timberlinePilotOnly = option === '--timberline-pilot';
+const timberline = option === '--timberline-airlift' || timberlinePilotOnly;
+const reviewReturn = option === '--ice-fields-return' || option === '--timberline-airlift';
 assert.ok(Object.hasOwn(recipes,option) && args.length === (reviewReturn ? 3 : 2),
   'Pass a supported repair option, its reviewed input map and an existing private handoff folder.');
 const {parentSha256, modeSha256, fileName, passengerHold} = recipes[option];
@@ -129,6 +135,8 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
       for (let byte = 0; byte < 4; byte++) allowed.add(volume.byteOffset - repaired.byteOffset + offset + byte);
     }
     repairs = {landings:[{name, corner:[x,y], length, width}], physicalRoutes:connectedNativeSlots(repaired, mode.extractionPools)};
+  } else if (timberlinePilotOnly) {
+    repairs = {physicalRoutes:connectedNativeSlots(repaired, mode.extractionPools)};
   } else if (option === '--extraction-landings') {
     const landings = JSON.parse(await fs.readFile(new URL('../docs/fixtures/megaworld-extraction-switch-landings.json', import.meta.url)));
     const rows = compiledScenario(repaired)(0x360, 96);
@@ -205,6 +213,12 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
     };
   }
 
+  if (timberline) {
+    const pilot = repairTimberlinePilotIdle(repaired);
+    allowed.add(pilot.offset);
+    allowed.add(pilot.offset + 1);
+    repairs.pelicanPilot = pilot;
+  }
   const staged = path.join(context.directory, fileName);
   await fs.writeFile(staged, repaired);
   invader('invader-crc', ['-f', staged]);
@@ -220,6 +234,21 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
     [field, invader('invader-info', ['-T',field,staged])]));
   assert.ok(Object.values(native).every(value => value === '0' || value === 'false'), JSON.stringify(native));
 
+  if (timberline) {
+    const tag = 'characters/marine/marine.model_animations';
+    const tagDirectory = path.join(context.directory, 'pilot-readback');
+    await fs.mkdir(tagDirectory);
+    const linux = file => '/mnt/' + file[0].toLowerCase() + file.slice(2).replaceAll('\\', '/');
+    const run = (tool, args) => execFileSync('wsl.exe', ['--exec',
+      linux(path.resolve('tools/invader-mcc-placement', tool)), ...args],
+      {windowsHide:true, encoding:'utf8'}).trim();
+    run('invader-extract', ['-t',linux(tagDirectory),'-s',tag,linux(staged)]);
+    const read = field => run('invader-edit',['-t',linux(tagDirectory),'-G',field,tag]);
+    const seats = read('units[*].label').split(/\r?\n/);
+    assert.equal(seats.filter(label => label === 'P-driver').length, 1);
+    assert.equal(Number(read('units['+seats.indexOf('P-driver')+'].weapons[0].animations[0].animation')),
+      repairs.pelicanPilot.animation);
+  }
   const mapSha256 = hash(sealed);
   if (reviewReturn) {
     const review = readFloors('--review-native-switch-floors', staged);
