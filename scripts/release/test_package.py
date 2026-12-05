@@ -118,6 +118,22 @@ class PackageAcceptance(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 package.public_source_path(name)
 
+    def test_configured_portable_resources_match_the_packaged_paths(self):
+        file = self.repo / 'src-tauri/tauri.conf.json'
+        resources = {f'../{name}': name for name in package.PORTABLE_RESOURCES}
+        for destination, accepted in [('LICENSE', True), ('subfolder/LICENSE', False)]:
+            resources['../LICENSE'] = destination
+            file.write_text(json.dumps({'version': '0.4.1', 'bundle': {'resources': resources}}))
+            self.run_git('add', '.')
+            self.run_git('-c', 'user.name=Release Test', '-c', 'user.email=release-test@example.invalid',
+                         'commit', '-qm', 'Configure resource destinations')
+            self.commit = self.run_git('rev-parse', 'HEAD').strip()
+            if accepted:
+                self.assertEqual(package.source_info(self.repo, self.commit, 1)['applicationVersion'], '0.4.1')
+            else:
+                with self.assertRaisesRegex(ValueError, 'configured resources'):
+                    package.source_info(self.repo, self.commit, 1)
+
     def test_configured_sidecars_cannot_silently_go_missing(self):
         file = self.repo / 'src-tauri/tauri.conf.json'
         file.write_text('{"version":"0.4.1","bundle":{"externalBin":["missing"]}}')

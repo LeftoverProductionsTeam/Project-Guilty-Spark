@@ -69,6 +69,9 @@ def public_source_path(name):
     need(len(parts) == 1 or parts[0] in SOURCE_ROOTS, "Source root is not audited for distribution")
 
 
+PORTABLE_RESOURCES = ("CONTRIBUTORS.md", "COMMUNITY_CREDITS.md", "THIRD_PARTY_NOTICES.md", "LICENSE")
+
+
 def source_info(repo, commit, preview):
     repo = Path(repo).resolve()
     need(re.fullmatch(r"[0-9a-f]{40}", commit), "Use an exact full source commit")
@@ -86,8 +89,12 @@ def source_info(repo, commit, preview):
            if p["name"] in {"guilty-spark", "spark-core", "spark-steam-bridge"}}
     need(len(own) == 3 and set(own.values()) == {version}, "Cargo lock is stale")
     need(isinstance(preview, int) and 1 <= preview <= 9999, "Preview number is outside 1..9999")
-    # A new resource/sidecar must be explicitly added to the portable allowlist.
-    need(not config["bundle"].get("resources") and not config["bundle"].get("externalBin"),
+    # The portable ZIP explicitly includes these checked-in resources next to the executable.
+    # New resources or sidecars need their own packaging and verification.
+    resources = config["bundle"].get("resources", {})
+    allowed = {f"../{name}": name for name in PORTABLE_RESOURCES}
+    need(isinstance(resources, dict) and resources.items() <= allowed.items()
+         and not config["bundle"].get("externalBin"),
          "Portable packaging must be updated for configured resources or sidecars")
     return {"schemaVersion": 1, "applicationVersion": version, "sourceCommit": commit,
             "sourceTree": git(repo, "rev-parse", "HEAD^{tree}").decode().strip(),
@@ -309,9 +316,8 @@ def stage(repo, commit, preview, platform, output, build_root=None):
                   "See https://github.com/" + REPOSITORY + "/releases for notes and checksums.\n"
                   "Unsigned preview: Windows may show an unknown-publisher warning.\n")
         with zipfile.ZipFile(output / (prefix + "_Portable.zip"), "x", zipfile.ZIP_DEFLATED) as archive:
-            for name, data in [("GuiltySpark.exe", app), ("LICENSE", (repo / "LICENSE").read_bytes()),
-                               ("THIRD_PARTY_NOTICES.md", (repo / "THIRD_PARTY_NOTICES.md").read_bytes()),
-                               ("CONTRIBUTORS.md", contributors), ("COMMUNITY_CREDITS.md", community_credits),
+            resources = [(name, (repo / name).read_bytes()) for name in PORTABLE_RESOURCES]
+            for name, data in [("GuiltySpark.exe", app), *resources,
                                ("README.txt", readme.encode()),
                                ("BUILD_INFO.json", (json.dumps(build_info, indent=2) + "\n").encode())]:
                 archive.writestr(name, data)
