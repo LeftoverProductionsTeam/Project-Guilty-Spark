@@ -99,10 +99,10 @@ export default function ViewportSession({
     writeMapSession(id, key, pose);
     gl.domElement.dataset.gsCameraPose = JSON.stringify(pose);
   }
-  useFrame((_, delta) => {
+  useFrame(({ frameloop }, delta) => {
     if (contextReady) flushRef.current = save;
     elapsed.current += delta;
-    if (elapsed.current > 0.25) {
+    if (frameloop === 'demand' || elapsed.current > 0.25) {
       elapsed.current = 0;
       save();
     }

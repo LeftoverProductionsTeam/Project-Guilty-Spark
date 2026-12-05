@@ -108,6 +108,7 @@ export function changedEditInputs(before: string, after: string): string[] {
     'Active build target',
     'Build tools',
     'Recursive tag imports',
+    'Sound replacements',
     'Native sound emitters',
   ];
   const old = JSON.parse(before) as unknown[],

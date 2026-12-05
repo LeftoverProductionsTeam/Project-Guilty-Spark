@@ -1,6 +1,6 @@
 import type {Project} from './types';
-import {nativePreviewResource} from './nativePreviewResources';
-import {bitmapResourceSha256,textureResourceScope} from './textureResourceScope';
+import {nativePreviewResource} from './nativePreviewResources.ts';
+import {bitmapResourceSha256,textureResourceScope} from './textureResourceScope.ts';
 /** Read-only classic-map bitmap preview response validation.
  * No game assets are bundled, cached on disk, or saved into project JSON.
  */

@@ -14,9 +14,10 @@ import { renamedTagPath } from '../tagRenames';
 
 export default function ViewportTags({
   project, inspection, requestedTagId, requestRevision, requestedMaterial, edit, notify, onFullEditor,
-  onSave, onSelectMap, instance, materialStatus, onBitmapChange, dirty = false,
+  onSave, onSelectMap, instance, materialStatus, onBitmapChange, sourceTitle, dirty = false,
 }: {
   dirty?: boolean;
+  sourceTitle?: string;
   instance?: {name:string;busy:boolean;onEdit:()=>void};
   project: Project;
   inspection: MapInspection;
@@ -118,6 +119,7 @@ export default function ViewportTags({
         <strong title={renamedTagPath(project,tag)}>{tagName(tag)}</strong>
         <Pill>{classNames[tag.class] ?? tag.class}</Pill>
       </div>
+      {sourceTitle && <div className="viewport-tag-source" title={sourceTitle}>{sourceTitle}</div>}
       {items.length > 1 && <label className="viewport-tag-picker">
         <span>Item</span>
         <select aria-label="Pickup item" value={item?.id ?? ''}

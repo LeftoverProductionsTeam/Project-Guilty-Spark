@@ -1,6 +1,6 @@
-import {call} from './api';
-import {textureResourceScopeForProject} from './textureResourceScope';
-import {nativePreviewBudget} from './resourceBudgets';
+import {call} from './api.ts';
+import {textureResourceScopeForProject} from './textureResourceScope.ts';
+import {nativePreviewBudget} from './resourceBudgets.ts';
 
 type Command = 'preview_owned_object_model' | 'preview_owned_cache_bitmap_batch' | 'preview_owned_cache_bitmap' | 'inspect_owned_cache_bitmap_layout' | 'preview_owned_reflection_cube';
 type Entry = {promise:Promise<unknown>;bytes:number;project:string};

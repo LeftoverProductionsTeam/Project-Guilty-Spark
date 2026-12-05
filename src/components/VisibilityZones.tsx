@@ -377,7 +377,7 @@ export function VisibilityZoneOverlay({
   const [selection, setSelection] = useMapState<string | null>(project.id, 'visibility.selected', null);
   const [show] = useMapState(project.id, 'visibility.show', true);
   const [frame] = useMapState(project.id, 'visibility.frame', 0);
-  const { camera, controls } = useThree();
+  const { camera, controls, invalidate } = useThree();
   const oldFrame = useRef(frame),
     latest = useRef({ id: project.id, signature: assemblySignature(plan ?? null), project }),
     drag = useRef('');
@@ -398,7 +398,8 @@ export function VisibilityZoneOverlay({
     const orbit = controls as unknown as { target?: THREE.Vector3; update?: () => void };
     orbit?.target?.copy(center);
     orbit?.update?.();
-  }, [frame, plan, chosen, camera, controls]);
+    invalidate();
+  }, [frame, plan, chosen, camera, controls, invalidate]);
   if (!plan || !show) return null;
   const commit = (zone: VisibilityZone) => {
     if (drag.current !== `${latest.current.id}:${latest.current.signature}`) return;

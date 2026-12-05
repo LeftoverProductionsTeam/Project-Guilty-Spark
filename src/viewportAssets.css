@@ -3,6 +3,7 @@
 .viewport-tag-heading, .viewport-tags .viewport-tag-actions {
   display: flex; align-items: center; flex-wrap: wrap; gap: 5px; min-width: 0;
 }
+.viewport-tag-source { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .viewport-tag-heading strong { flex: 1 1 60px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .viewport-tag-picker { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 5px; }
 .viewport-tag-picker select { min-width: 0; width: 100%; }

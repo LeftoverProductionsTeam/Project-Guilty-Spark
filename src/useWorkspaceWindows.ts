@@ -20,7 +20,7 @@ export function useWorkspaceWindows(view:{workspace:Workspace;project:string|nul
   const refresh=useCallback(async()=>{
     if(!native)return;
     const at=++sequence.current;
-    try {const next=await call<WorkspaceWindow[]>('workspace_window_inventory');if(alive.current&&at===sequence.current){setWindows(next);setError('');}}
+    try {const next=await call<WorkspaceWindow[] | null>('workspace_window_inventory');if(alive.current&&at===sequence.current){setWindows(next ?? []);setError('');}}
     catch(e){if(alive.current&&at===sequence.current)setError(String(e));}
   },[]);
   useEffect(()=>{if(!native||!ready)return;let disposed=false;

@@ -61,8 +61,8 @@ export default function OpenWork({workspace,documents,entries,windows,recent,err
     // neither launches a tool nor installs a second background polling loop.
     const refresh=async()=>{
       const id=documents.activeId;setHandoff(null);
-      const running=await call<ToolProcessView[]>('runtime_tool_processes').catch(()=>[]);
-      if(alive)setProcesses(running.filter(p=>p.status==='running'||p.exitCode!==null&&p.exitCode!==0));
+      const running=await call<ToolProcessView[] | null>('runtime_tool_processes').catch(()=>null);
+      if(alive)setProcesses((running ?? []).filter(p=>p.status==='running'||p.exitCode!==null&&p.exitCode!==0));
       if(!id||!windows.some(w=>w.current&&w.writable&&w.project===id))return;
       const cached=handoffCache.current.get(id);
       if(cached&&Date.now()-cached.at<30000){if(alive)setHandoff(cached.value);return;}
