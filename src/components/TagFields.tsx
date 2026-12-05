@@ -69,16 +69,25 @@ export default function TagFields({
   };
   const vehicleRules = tag.fields.filter(isVehicleRule);
   const usesCarrierReference = ['vehi', 'weap'].includes(tag.class) && tag.fields.some(field => field.targetClass === 'actv' || field.targetClass === 'vehi');
-  const physics = tag.class === 'vehi' && usesCarrierReference ? tag.references
-    .filter(ref => ref.class === 'phys')
-    .map(ref => tags.find(target => target.id === effectiveReferenceId(project,tag,ref) && target.class === 'phys'))
-    .find(target => target !== undefined) : undefined;
+  const carrierVehicle = tag.class === 'vehi' && usesCarrierReference;
+  const carrierLinks = carrierVehicle ? tag.references.filter(ref =>
+    ref.label === 'Collision model' || ref.label === 'Physics') : [];
+  const carrierCollision = carrierLinks.some(ref => ref.label === 'Collision model' && ref.class === 'coll');
   const fields = tag.fields.filter(field => !isVehicleRule(field) && (!hideMaterialBitmap || !materialBitmapRole(field.key)));
   if (compact) fields.sort((a,b) => Number(b.kind === 'reference') - Number(a.kind === 'reference'));
   return tag.fields.length ? (
     <>
       {!compact && usesCarrierReference && <p className="subtle">Choose a replacement from this map. Save an edited map copy and test it in the target game.</p>}
-      {physics && onNavigate && <button type="button" className="small-button" onClick={()=>onNavigate(physics.id)}>Open carrier physics</button>}
+      {carrierVehicle && <div className="button-row">
+        {carrierLinks.map(ref => {
+          const id = effectiveReferenceId(project, tag, ref);
+          return onNavigate && <button key={ref.label} type="button" className="small-button"
+            title={referencePath(id)} onClick={() => onNavigate(id)}>
+            {ref.label === 'Physics' ? 'Open carrier physics' : 'Open carrier collision'}
+          </button>;
+        })}
+        {!carrierCollision && <span className="subtle" title="A compatible native collision model is needed for a physical carrier.">Missing carrier collision</span>}
+      </div>}
       {!compact && tag.class === 'phys' && <p className="subtle">These coefficients apply to every object that uses this physics tag.</p>}
       {!!vehicleRules.length && <VehicleRules project={project} tag={tag} rules={vehicleRules} compact={compact} change={change} />}
       {fields.map((field) => {

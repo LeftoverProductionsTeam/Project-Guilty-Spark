@@ -5,7 +5,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { assertQaOutputPath } from './native-qa-storage.mjs';
-import { carrierAnimationSource } from './recover-zombie-carriers-native.mjs';
+import { carrierAnimationSource, reviewCarrierInverse } from './recover-zombie-carriers-native.mjs';
 import { prepareNativeAdpcmWave } from './prepare-native-adpcm-waves.mjs';
 
 const args = process.argv.slice(2);
@@ -458,32 +458,7 @@ function writeReviewedCarrierInverse(map, nativeSha256) {
     throw new Error('The compiled Zombie cache differs from the reviewed carrier physics layout');
   }
   const physics = 86_351_258;
-  const inverseAt = 86_351_422;
-  const pointsCount = original.readUInt32LE(physics + 0x74);
-  const tagStart = original.readUInt32LE(0x10);
-  const points = tagStart + original.readUInt32LE(physics + 0x78) - (original.readUInt32LE(tagStart) - 0x28);
-  const triple = offset => [0, 4, 8].map(delta => original.readFloatLE(offset + delta));
-  const center = triple(physics + 12);
-  const mass = Array.from({ length: pointsCount }, (_, i) => original.readFloatLE(points + i * 128 + 0x2c));
-  const originalInverse = Array.from({ length: 9 }, (_, i) => original.readFloatLE(inverseAt + i * 4));
-  if (pointsCount !== 15 || mass.some(value => !Number.isFinite(value) || value <= 0) || originalInverse.some(Number.isFinite)) {
-    throw new Error('The reviewed carrier needs 15 positive masses and a fully nonfinite stored inverse');
-  }
-
-  // Reconstruct the point-mass tensor about the authored center, then invert it.
-  const relative = mass.map((_, i) => triple(points + i * 128 + 0x38).map((value, axis) => value - center[axis]));
-  const tensor = (row, column) => relative.reduce((sum, point, i) => sum + mass[i] * (
-    (row === column ? point.reduce((subtotal, value) => subtotal + value * value, 0) : 0) - point[row] * point[column]
-  ), 0);
-  const [xx, xy, xz, yy, yz, zz] = [[0,0], [0,1], [0,2], [1,1], [1,2], [2,2]].map(([row, column]) => tensor(row, column));
-  const cofactors = [yy*zz-yz*yz, xz*yz-xy*zz, xy*yz-xz*yy, xx*zz-xz*xz, xy*xz-xx*yz, xx*yy-xy*xy];
-  const [a,b,c,d,e,f] = cofactors;
-  const determinant = xx*a + xy*b + xz*c;
-  if (!Number.isFinite(determinant) || determinant <= 0 || xx <= 0 || f <= 0) {
-    throw new Error('The carrier masses do not yield a positive invertible inertia tensor');
-  }
-  const inverse = [a,b,c,b,d,e,c,e,f].map(value => Math.fround(value / determinant));
-  if (inverse.some(value => !Number.isFinite(value))) throw new Error('The carrier inverse contains a nonfinite value');
+  const { offset: inverseAt, count: pointsCount, inverse } = reviewCarrierInverse(original, physics);
   const staged = Buffer.from(original);
   inverse.forEach((value, i) => staged.writeFloatLE(value, inverseAt + i * 4));
   const candidate = writeCrcCheckedDerivative(map, nativeSha256, staged, 'mcc-carrier-inertia', 'carrier-inertia');

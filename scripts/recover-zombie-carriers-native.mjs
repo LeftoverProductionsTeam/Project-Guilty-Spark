@@ -1,9 +1,11 @@
-import { assertQaOutputPath } from './native-qa-storage.mjs';
-// Explicit owner-run research recipe. It accepts only the hashed C45 reviewed
-// experimental tagset, copies it, and invokes local native tools in that copy.
+import { assertQaOutputPath, withDevelopmentWorkspace } from './native-qa-storage.mjs';
+// Owner-run recovery for exact reviewed carrier source and cache inputs.
+// Native tools run against owned working copies.
 // No download, game launch, runtime patch, remote command or original write.
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import assert from 'node:assert/strict';
+import { constants } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -282,7 +284,97 @@ async function inventory(root) {
   await walk(root);
   return files.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
 }
+export function reviewCarrierInverse(bytes, physics) {
+  const inverseAt = physics + 164;
+  const tagStart = bytes.readUInt32LE(0x10);
+  const tagEnd = tagStart + bytes.readUInt32LE(0x14);
+  assert.ok(tagEnd <= bytes.length && physics >= tagStart && inverseAt + 36 <= tagEnd,
+    'Carrier physics is outside the native tag space');
+  const pointsCount = bytes.readUInt32LE(physics + 0x74);
+  assert.equal(pointsCount, 15, 'The original carrier uses 15 mass points');
+  const points = tagStart + bytes.readUInt32LE(physics + 0x78) - (bytes.readUInt32LE(tagStart) - 0x28);
+  assert.ok(points >= tagStart && points + pointsCount * 128 <= tagEnd,
+    'Carrier mass points fall outside the native tag space');
+  const triple = offset => [0, 4, 8].map(delta => bytes.readFloatLE(offset + delta));
+  const center = triple(physics + 12);
+  const mass = Array.from({ length: pointsCount }, (_, i) => bytes.readFloatLE(points + i * 128 + 0x2c));
+  const storedInverse = Array.from({ length: 9 }, (_, i) => bytes.readFloatLE(inverseAt + i * 4));
+  if (mass.some(value => !Number.isFinite(value) || value <= 0) || storedInverse.some(Number.isFinite)) {
+    throw new Error('The reviewed carrier needs 15 positive masses and a fully nonfinite stored inverse');
+  }
+
+  // Reconstruct the point-mass tensor about the authored center, then invert it.
+  const relative = mass.map((_, i) => triple(points + i * 128 + 0x38).map((value, axis) => value - center[axis]));
+  const tensor = (row, column) => relative.reduce((sum, point, i) => sum + mass[i] * (
+    (row === column ? point.reduce((subtotal, value) => subtotal + value * value, 0) : 0) - point[row] * point[column]
+  ), 0);
+  const [xx, xy, xz, yy, yz, zz] = [[0,0], [0,1], [0,2], [1,1], [1,2], [2,2]].map(([row, column]) => tensor(row, column));
+  const cofactors = [yy*zz-yz*yz, xz*yz-xy*zz, xy*yz-xz*yy, xx*zz-xz*xz, xy*xz-xx*yz, xx*yy-xy*xy];
+  const [a,b,c,d,e,f] = cofactors;
+  const determinant = xx*a + xy*b + xz*c;
+  if (!Number.isFinite(determinant) || determinant <= 0 || xx <= 0 || f <= 0) {
+    throw new Error('The carrier masses do not yield a positive invertible inertia tensor');
+  }
+  const inverse = [a,b,c,b,d,e,c,e,f].map(value => Math.fround(value / determinant));
+  if (inverse.some(value => !Number.isFinite(value))) throw new Error('The carrier inverse contains a nonfinite value');
+  return { offset: inverseAt, count: pointsCount, inverse };
+}
+
+async function sealMccRestoration([source, cache, destination]) {
+  assert.ok(source && cache && destination, 'Pass the original Demo, reviewed MCC collision cache, and an existing private output folder');
+  const demoSha256 = 'b38f35508188872b2535888193de80f766d92d3b8d53a8ada7be4fc9808a996d';
+  const cacheSha256 = '05a4268a3afc98b20c40179378e635d60cb1f4c4c727629edbe46a65c8cf21cb';
+  assert.equal(hash(await regular(source)), demoSha256, 'Original Demo map');
+  const original = await regular(cache);
+  assert.equal(hash(original), cacheSha256, 'Reviewed MCC carrier collision cache');
+  assert.ok((await fs.lstat(destination)).isDirectory());
+  const modeSource = cache.replace(/\.map$/i, '.spark-mode.json');
+  const mode = JSON.parse(await regular(modeSource, 16384));
+  assert.equal(mode.cacheSha256, cacheSha256);
+  assert.equal(mode.mode, 'zombieSurvival');
+  assert.equal(mode.scenarioPath, "fonzie's zombie apocalypse");
+  assert.equal(mode.runtimeSettings['network.firefight_encounter'], false);
+
+  // The collision recompile reset the stored inverse on this exact cache.
+  const { offset, inverse } = reviewCarrierInverse(original, 86_354_042);
+  const repaired = Buffer.from(original);
+  inverse.forEach((value, i) => repaired.writeFloatLE(value, offset + i * 4));
+  const fileName = 'zombie_apocalypse_restored.map';
+  const receiptName = fileName.replace(/\.map$/, '.spark-mode.json');
+  const run = (verb, args) => {
+    const tool = path.resolve('tools/invader/invader-' + verb + '.exe');
+    const result = spawnSync(tool, args, { windowsHide: true, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr || String(result.error));
+    return result.stdout.trim();
+  };
+  await withDevelopmentWorkspace('zombie-mcc-restored-carriers', async context => {
+    const staged = path.join(context.directory, fileName);
+    await fs.writeFile(staged, repaired, { flag: 'wx' });
+    run('crc', ['-f', staged]);
+    const built = await regular(staged);
+    assert.ok(built.subarray(0, 100).equals(original.subarray(0, 100)));
+    assert.ok(built.subarray(104, offset).equals(original.subarray(104, offset)));
+    assert.ok(built.subarray(offset, offset + 36).equals(repaired.subarray(offset, offset + 36)));
+    assert.ok(built.subarray(offset + 36).equals(original.subarray(offset + 36)));
+    for (const field of ['crc32_mismatched', 'is_protected', 'stub_count']) {
+      assert.match(run('info', ['-T', field, staged]), /^(0|false)$/);
+    }
+    const sha256 = hash(built);
+    const receipt = JSON.stringify({ ...mode, cacheSha256: sha256, fileName }, null, 2) + '\n';
+    for (const name of [fileName, receiptName]) {
+      await assert.rejects(fs.lstat(path.join(destination, name)), { code: 'ENOENT' });
+    }
+    await fs.copyFile(staged, path.join(destination, fileName), constants.COPYFILE_EXCL);
+    await fs.writeFile(path.join(destination, receiptName), receipt, { flag: 'wx' });
+    console.log(JSON.stringify({ demoSha256, parentSha256: cacheSha256, sha256, receiptSha256: hash(receipt), inverse }));
+  }, { reservationBytes: 256 * 1024 ** 2 });
+}
+
 async function execute(argv) {
+  if (argv[0] === '--seal-mcc-restoration') {
+    assert.equal(argv.length, 4, 'Use --seal-mcc-restoration original-demo collision-map existing-output');
+    return sealMccRestoration(argv.slice(1));
+  }
   const options = new Map();
   for (let i = 0; i < argv.length; i += 2) {
     if (

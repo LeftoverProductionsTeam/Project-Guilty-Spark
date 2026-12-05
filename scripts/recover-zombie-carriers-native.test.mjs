@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { triangulateCollider, carrierSources } from './recover-zombie-carriers-native.mjs';
+import { triangulateCollider, carrierSources, reviewCarrierInverse } from './recover-zombie-carriers-native.mjs';
 const points = [
   [0, 0, 0],
   [1, 0, 0],
@@ -65,4 +65,28 @@ test('unreviewed roots, bad node links and invalid material/source values are re
     /metadata/,
   );
   assert.throws(() => carrierSources(nodes, 123, mesh, ['hull'], [7]), /metadata/);
+});
+
+test('an original three-axis carrier rebuild retains a finite inertia and rejects corrupt mass bounds', () => {
+  const bytes = Buffer.alloc(4096);
+  const tagStart = 512, physics = 640, pointsStart = 1024, address = 0x50000000;
+  bytes.writeUInt32LE(tagStart, 0x10);
+  bytes.writeUInt32LE(bytes.length - tagStart, 0x14);
+  bytes.writeUInt32LE(address + 0x28, tagStart);
+  bytes.writeUInt32LE(15, physics + 0x74);
+  bytes.writeUInt32LE(address + pointsStart - tagStart, physics + 0x78);
+  for (let i = 0; i < 9; i++) bytes.writeFloatLE(NaN, physics + 164 + 4 * i);
+  for (let i = 0; i < 15; i++) {
+    const point = pointsStart + i * 128;
+    bytes.writeFloatLE(1, point + 0x2c);
+    bytes.writeFloatLE(1, point + 0x38 + 4 * (i % 3));
+  }
+  const expected = Math.fround(0.1);
+  assert.deepEqual(reviewCarrierInverse(bytes, physics), {
+    offset: physics + 164, count: 15,
+    inverse: [expected, 0, 0, 0, expected, 0, 0, 0, expected],
+  });
+  assert.ok(Number.isNaN(bytes.readFloatLE(physics + 164)));
+  bytes.writeUInt32LE(address + bytes.length - tagStart - 16, physics + 0x78);
+  assert.throws(() => reviewCarrierInverse(bytes, physics), /outside the native tag space/);
 });
