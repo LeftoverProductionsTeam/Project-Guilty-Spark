@@ -22,7 +22,7 @@ const commands = [
   ['typescript', ...node('node_modules/typescript/bin/tsc', '--noEmit', '--incremental', 'false')],
   ['frontend', ...node('scripts/frontend-tests.mjs', 'unit')],
   ['offline', ...node('scripts/frontend-tests.mjs', 'offline')],
-  ['browser', ...node('scripts/frontend-tests.mjs', 'browser')],
+  ['browser', ...node('scripts/frontend-tests.mjs', 'browser', '--fully-parallel', '--workers=4')],
   [
     'native-diagnostics',
     ...node(
