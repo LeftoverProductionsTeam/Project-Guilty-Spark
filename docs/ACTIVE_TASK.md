@@ -1,10 +1,10 @@
 # Active engineering checkpoint
 
-Task: Close native authoring gaps and verify the two flagship maps.
+Task: Recover native sound dependencies on cross-map weapon and pickup transfers.
 Status: automated acceptance incomplete
 Starting revision: 48d6b9d0, canonical master.
 Latest verified revision: Spark 62a5cd66 / add19fa5.
-Next action: Verify native cross-map dependency transfer through the existing drawer. MegaWorld Vulkan traversal and HUD remain open.
+Next action: Verify MCC Blood Gulch weapon transfer in the Windows drawer, Save and reopen. Invader recovered and verified 265 tags from the pinned original.
 Machinima clip creation passed Windows Save/reopen and Undo/Redo. Latest passed compact Camera keys, Take files and Tools checks. Trimmed clip playback in-game remains open. Sharing proof remains at 201e400a / 86334f07.
 Prior Gauntlet: Relay Foundry is a regression map. Forerunner reported both LAN players crossed the unchanged 7bd16e1c door on Win64 1a20f20d. Spark independently found zero encounters, zero vehicles and only door logic in both retained builds.
 Prior Adaptive Export: Demo b38f3550 → CE609 9bc106b0 played with original banks. Retail PC, Xbox and CE-to-MCC fidelity remain open.

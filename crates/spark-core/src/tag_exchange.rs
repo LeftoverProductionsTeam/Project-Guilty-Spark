@@ -178,6 +178,11 @@ fn direct_asset_closure(query:&str,output:&str,files:&[ExtractedFile])->Result<s
 }
 /// The owner must click an explicit extraction button. Only a *new*, managed tags directory is written.
 /// No automatic overwrite, injection, modification of game folders or map conversion is supported.
+/// Classes whose native recursive extraction can be checked against one scoped dependency tree.
+pub fn supports_mcc_asset_audio_recovery(cache_version: u32, class: &str) -> bool {
+    cache_version == 13 && matches!(class, "mach" | "ctrl" | "senv" | "weap" | "eqip" | "itmc")
+}
+
 pub fn extract_selected_tag(
     project:&Project,inspection:&MapInspection,tools:&Toolchain,managed_root:&Path,
     job_id:&str,tag_id:u32,cancel:Arc<AtomicBool>,on_event:impl Fn(JobEvent)+Send+Sync,
@@ -228,7 +233,7 @@ pub fn extract_selected_tag(
     let direct_asset=matches!(tag.class.as_str(),"actv"|"vehi");
     // An MCC map can refer to audio outside the selected material/machine.
     // Admit these scopes only after Invader checks the actual dependency graph.
-    let scoped_mcc = source.cache_version == 13 && matches!(tag.class.as_str(), "mach" | "ctrl" | "senv")
+    let scoped_mcc = supports_mcc_asset_audio_recovery(source.cache_version, &tag.class)
         && !resources.join("sounds.map").is_file();
     let dependency_reader=if direct_asset || scoped_mcc {Some(build::tool_path(tools,"invader-dependency").ok_or_else(||SparkError::Invalid("invader-dependency is required to recover the complete native asset closure".into()))?)}else{None};
     if let Some(reader)=&dependency_reader{reject_links(reader)?;}

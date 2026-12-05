@@ -90,7 +90,17 @@ pub(super) async fn prepare_native_asset_import(
             core::native_asset_imports::require_native_source(&source_for_import(&state,&source_project_id)?).map_err(error)?;
             return Ok(reused);
         }
-        let source=native_resources_native::for_project(&state,&source,&inspection)?;
+        let mut source=native_resources_native::for_project(&state,&source,&inspection)?;
+        if let Some(native) = source.source.as_mut().filter(|native| native.audio_resources.is_none()) {
+            let needs_mcc_probe = inspection.tags.iter().find(|tag| tag.id == tag_id)
+                .is_some_and(|tag| tag_exchange::supports_mcc_asset_audio_recovery(native.cache_version, &tag.class));
+            if needs_mcc_probe && !native.resource_directory.as_ref()
+                .is_some_and(|path| path.join("sounds.map").is_file()) {
+                // Use the same installed classic bank as the audition reader.
+                // The native extractor verifies the exact referenced samples before admission.
+                native.audio_resources = audition_audio_binding(&state, native)?;
+            }
+        }
         let tools=editing_tools(&state,&source)?;
         let id=uuid::Uuid::new_v4().to_string();let extraction=uuid::Uuid::new_v4().to_string();
         let cancel=Arc::new(AtomicBool::new(false));

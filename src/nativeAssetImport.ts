@@ -29,7 +29,7 @@ export async function prepareAssetImport(
       tagId: asset.tagId,
       existing: existing ?? null,
     });
-  const missingResources = /Extraction requires the source runtime resource|No complete compiler resource set was verified/;
+  const missingResources = /Extraction requires the source runtime resource|No complete compiler resource set was verified|This asset needs its original MCC classic ADPCM bank/;
   try { return await prepare(); }
   catch (error) {
     if (!missingResources.test(String(error))) throw error;
