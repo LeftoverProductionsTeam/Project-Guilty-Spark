@@ -1,12 +1,12 @@
 # Active engineering checkpoint
 
 Task: Open maps in Level editor and name the active workspace in the title bar.
-Status: automated acceptance incomplete
+Status: accepted
 Starting revision: Spark 9a56e38c.
-Latest verified revision: Spark 1c7b4c37 / 22c5bfa2. Timberline abd1bd3e / 58ee0980.
-Next action: Run the Windows packaged startup check and promote the verified Spark build.
+Latest verified revision: Spark 3c0b7100 / 1a468958. Timberline abd1bd3e / 58ee0980.
+Next action: Resume the outstanding Timberline work when requested.
 
-Normal map opening restores the editor. Open tabs and explicit workflow routes retain their intended workspace. The existing title-bar switcher now names the current workspace.
+Normal map opening restores the editor. Open tabs and explicit workflow routes retain their intended workspace. The existing title-bar switcher now names the current workspace. TypeScript, eight targeted UI checks and native Windows startup passed. Latest verified after promotion.
 
 Deferred Timberline work: restore the Ice Fields 11→10 shared landing and validate both occupied passenger loops. Installed Timberline keeps 14 BSPs, 26 switches and 19 pools. Stock Pelican idle 97 passed Invader readback and local gameplay to tick 720. Terrain batching preserves face identities. Create → Play → Modify and transport/store gates remain open.
 
