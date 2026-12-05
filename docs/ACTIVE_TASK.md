@@ -4,11 +4,11 @@ Task: Completion directive, beginning with the Timberline Ice Fields return.
 Status: implementation incomplete
 Starting revision: Spark 535339a3.
 Latest verified revision: Spark 6713ca50 / 25bf5eb1. Timberline 0b07627d / 0e360646. Installed Forerunner 487c9273.
-Next action: Relocate the baked Ice Fields entrance to native BSP 11, merge only that slot into Timberline, then verify both switch floors and normal walking and Warthog traversal before promotion.
+Next action: Preserve the Ice Fields cluster partitions and environments during the BSP 11 merge. Then verify both switch floors and normal walking and Warthog traversal.
 
 BSP 0: 1,991→1,163 draws and 11.2→9.1 ms median. All BSPs: 3,206→2,163 and 17.7→17.3 ms. Same map, camera and triangle counts. Spark Latest updated. The 4.17 ms target remains open.
 
-25/26 installed landings pass. Ice Fields 11→10 has a 0.02988 rise where sloped face 355 meets flat connector face 5. The retained entrance matches all 153 floor samples within 0.00075. A five-face weld restricted to one ground render material passed H1A structure and an eight-page light bake (19372053 / 1a86593d). The checked-in recipe reproduces the exact tested source. Only BSP 11 needs integration. Timberline remains at 0b07627d until gameplay acceptance.
+25/26 installed landings pass. Ice Fields 11→10 has a 0.02988 rise where sloped face 355 meets flat connector face 5. The retained entrance matches all 153 floor samples within 0.00075. A five-face weld restricted to one ground render material passed H1A structure and an eight-page light bake (19372053 / 1a86593d). The checked-in recipe reproduces the exact tested source. Installed BSP 11 has 112 clusters, sky 9, and four sound environment assignments. The 22-cluster bake lacks a verified mapping, so the merge is held pending visibility and ambience preservation.
 
 ## Timberline squad takeover
 
