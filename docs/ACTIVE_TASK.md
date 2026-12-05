@@ -1,10 +1,10 @@
 # Active engineering checkpoint
 
-Task: Attribute viewport draws and repair the Timberline Ice Fields return.
+Task: Completion directive, beginning with the Timberline Ice Fields return.
 Status: implementation incomplete
 Starting revision: Spark 535339a3.
-Latest verified revision: Spark 54b0019c / 67431639. Timberline 0b07627d / 0e360646 on Forerunner d20c9e1b / b2df30d7.
-Next action: Repair the shared floor in the installed Ice Fields entrance without reopening the lower Carousel junction. Verify native lighting and 11→10 traversal before replacement.
+Latest verified revision: Spark 54b0019c / 67431639. Timberline 0b07627d / 0e360646. Installed Forerunner 487c9273.
+Next action: Review the saved Ice Fields entrance in isolation against installed BSP 10. Bake and test the local repair without rebuilding the lower Carousel junction. Preserve all 19 pools and both patrols.
 
 Budget 4.17 ms. Exact installed map and same camera, three native Spark samples per view. BSP 0: 1,991 draws, 10.6 ms median frame interval. All BSPs: 3,206 and 21.4 ms. Terrain 786/1,670, scenery 181/269, other objects 1,019/1,262, sky 5/5. All remaining categories zero on this view. UI and packaged startup passed.
 

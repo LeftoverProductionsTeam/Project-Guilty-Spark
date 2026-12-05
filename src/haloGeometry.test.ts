@@ -8,7 +8,7 @@ import {
   Raycaster,
   Vector3,
 } from 'three';
-import { batchBspGeometry, renderIndices } from './haloGeometry';
+import { batchBspGeometry, batchOpaqueObjectGeometry, renderIndices } from './haloGeometry';
 import type { MeshData } from './types';
 
 const source: MeshData = {
@@ -64,5 +64,29 @@ it('culls by BSP-local bounds, batches opaque draws and preserves source picks a
   expect(batches[1].geometry.getAttribute('position')).toBe(geometry.getAttribute('position'));
   expect(batchBspGeometry(geometry, parts.slice(1), [true])).toBeNull();
   for (const batch of batches) batch.geometry.dispose();
+  geometry.dispose();
+});
+
+it('reduces opaque model draws and keeps blended passes and shader picks intact', () => {
+  const geometry = new BufferGeometry();
+  const positions = new Float32BufferAttribute([
+    0, 0, 0, 1, 0, 0, 0, 1, 0, 100, 0, 0,
+  ], 3);
+  geometry.setAttribute('position', positions);
+  geometry.setIndex([0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2]);
+  for (const [face, slot] of [0, 1, 0, 1].entries()) geometry.addGroup(face * 3, 3, slot);
+  expect(batchOpaqueObjectGeometry(geometry, [false, false])).toBeNull();
+
+  const batch = batchOpaqueObjectGeometry(geometry, [true, false])!;
+  expect(batch.geometry.groups).toEqual([
+    { start: 0, count: 6, materialIndex: 0 },
+    { start: 6, count: 3, materialIndex: 1 },
+    { start: 9, count: 3, materialIndex: 1 },
+  ]);
+  expect([...batch.sourceFaces]).toEqual([0, 2, 1, 3]);
+  expect(batch.geometry.getAttribute('position')).toBe(positions);
+  expect(batch.geometry.boundingSphere).toBe(geometry.boundingSphere);
+  expect(geometry.groups).toHaveLength(4);
+  batch.geometry.dispose();
   geometry.dispose();
 });

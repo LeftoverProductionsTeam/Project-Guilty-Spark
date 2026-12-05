@@ -36,6 +36,72 @@ const validRange = (start: number, count: number, limit: number) =>
   Number.isSafeInteger(start) && Number.isSafeInteger(count) && start >= 0 &&
   count >= 0 && start % 3 === 0 && count % 3 === 0 && start + count <= limit;
 
+function materialDrawGeometry(source: BufferGeometry, draws: MaterialDraw[]): BspMeshPart {
+  const indices = source.getIndex()!;
+  const positions = source.getAttribute('position');
+  const geometry = new BufferGeometry();
+  for (const [name, attribute] of Object.entries(source.attributes)) geometry.setAttribute(name, attribute);
+  const size = draws.reduce((total, {ranges}) =>
+    ranges.reduce((sum, range) => sum + range.count, total), 0);
+  const ordered = new Uint32Array(size);
+  const sourceFaces = new Uint32Array(size / 3);
+  const bounds = new Box3();
+  const point = new Vector3();
+  let next = 0;
+  for (const {slot, ranges} of draws) {
+    const start = next;
+    for (const range of ranges) {
+      for (let index = range.start; index < range.start + range.count; index += 3) {
+        sourceFaces[next / 3] = index / 3;
+        for (let lane = 0; lane < 3; lane++) {
+          const vertex = indices.getX(index + lane);
+          ordered[next++] = vertex;
+          bounds.expandByPoint(point.fromBufferAttribute(positions, vertex));
+        }
+      }
+    }
+    geometry.addGroup(start, next - start, slot);
+  }
+  geometry.setIndex(new Uint32BufferAttribute(ordered, 1));
+  geometry.boundingBox = bounds;
+  geometry.boundingSphere = bounds.getBoundingSphere(new Sphere());
+  return {geometry, sourceFaces};
+}
+
+/** Merge repeated opaque material submissions within one object. Separate
+ * blended draws keep their order and the object's original sort position. */
+export function batchOpaqueObjectGeometry(
+  source: BufferGeometry,
+  opaque: readonly boolean[],
+): BspMeshPart | null {
+  const index = source.getIndex();
+  if (!index || !source.getAttribute('position') || source.groups.length < 2) return null;
+  const draws: MaterialDraw[] = [];
+  const bySlot = new Map<number, MaterialDraw>();
+  let combined = false;
+  for (const { start, count, materialIndex: slot = 0 } of source.groups) {
+    if (!validRange(start, count, index.count)) return null;
+    if (!count) continue;
+    const range = { start, count };
+    const repeat = opaque[slot] ? bySlot.get(slot) : undefined;
+    if (repeat) {
+      repeat.ranges.push(range);
+      combined = true;
+    } else {
+      const draw = { slot, ranges: [range] };
+      draws.push(draw);
+      if (opaque[slot]) bySlot.set(slot, draw);
+    }
+  }
+  if (!combined) return null;
+  const batch = materialDrawGeometry(source, draws);
+  // Native shadows still use one drawable per object. Preserve its previous
+  // sort position, including any vertices excluded by the material groups.
+  if (!source.boundingSphere) source.computeBoundingSphere();
+  batch.geometry.boundingSphere = source.boundingSphere;
+  return batch;
+}
+
 /**
  * Draw opaque terrain in BSP-local material batches. Every mesh shares the
  * original vertex streams. Preserve ordered translucent draws in one mesh,
@@ -60,35 +126,7 @@ export function batchBspGeometry(
   const groups = source.groups.length ? source.groups : [{start: 0, count: indices.count, materialIndex: 0}];
   if (groups.some(group => !validRange(group.start, group.count, indices.count))) return null;
   const output: BspMeshPart[] = [];
-  const append = (draws: MaterialDraw[]) => {
-    const geometry = new BufferGeometry();
-    for (const [name, attribute] of Object.entries(source.attributes)) geometry.setAttribute(name, attribute);
-    const size = draws.reduce((total, {ranges}) =>
-      ranges.reduce((sum, range) => sum + range.count, total), 0);
-    const ordered = new Uint32Array(size);
-    const sourceFaces = new Uint32Array(size / 3);
-    const bounds = new Box3();
-    const point = new Vector3();
-    let next = 0;
-    for (const {slot, ranges} of draws) {
-      const start = next;
-      for (const range of ranges) {
-        for (let index = range.start; index < range.start + range.count; index += 3) {
-          sourceFaces[next / 3] = index / 3;
-          for (let lane = 0; lane < 3; lane++) {
-            const vertex = indices.getX(index + lane);
-            ordered[next++] = vertex;
-            bounds.expandByPoint(point.fromBufferAttribute(positions, vertex));
-          }
-        }
-      }
-      geometry.addGroup(start, next - start, slot);
-    }
-    geometry.setIndex(new Uint32BufferAttribute(ordered, 1));
-    geometry.boundingBox = bounds;
-    geometry.boundingSphere = bounds.getBoundingSphere(new Sphere());
-    output.push({geometry, sourceFaces});
-  };
+  const append = (draws: MaterialDraw[]) => output.push(materialDrawGeometry(source, draws));
   for (const part of parts) {
     const batches = new Map<number, IndexRange[]>();
     for (const group of groups) {

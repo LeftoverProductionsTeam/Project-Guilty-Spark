@@ -3,7 +3,7 @@ import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { MeshData, ShaderPreview } from '../types';
 import { shaderLegend, shaderForTriangle } from '../renderView';
-import { batchBspGeometry, renderIndices } from '../haloGeometry';
+import { batchBspGeometry, batchOpaqueObjectGeometry, renderIndices } from '../haloGeometry';
 import { materialLightmapKey } from '../haloLightmap';
 import type {SourceObjectLighting} from '../haloLightmap';
 import { createHaloMaterialPasses, updateHaloMaterial } from '../haloMaterial';
@@ -74,6 +74,7 @@ export default function HaloMesh({
     if(!legend.length)return null;
     const values:THREE.Material[]=[new THREE.MeshStandardMaterial({color:'#526e79',side:THREE.DoubleSide,roughness:0.85})];
     const slots=new Map<string,number[]>();
+    let untexturedSlot: number[] | undefined;
     for(const key of materialKeys){
       const [tagText,lightPageKey]=key.split('|'),tag=Number(tagText);
       const entry=legend.find(item=>item.tagId===tag),lightMap=lightPageKey?(lightmapTextures[lightPageKey]??null):null;
@@ -84,6 +85,16 @@ export default function HaloMesh({
         for(const [key,texture] of Object.entries(extraTextures))if(key.startsWith(`${tag}:`))extra[key.slice(key.indexOf(':')+1)]=texture;
         const source=shaderMetadata[tag],change=source?.changeColorSource?data.changeColors?.[source.changeColorSource-1]:undefined;
         passes=createHaloMaterialPasses(shaderTextures[tag]??null,lightMap,source?.kind==='meter'?{...source,meterInputs:meterInputs!}:change?{...source,changeColor:change}:source,extra,sky);
+      }else if (!shaderTextures[tag] && !lightMap && !materialLens) {
+        if (!untexturedSlot) {
+          const material = new THREE.MeshStandardMaterial({
+            color: '#8c9292', side: THREE.DoubleSide, roughness: 0.85,
+          });
+          material.userData.haloSourceObject = sourceObject;
+          untexturedSlot = [values.push(material) - 1];
+        }
+        slots.set(key, untexturedSlot);
+        continue;
       }else passes=[new THREE.MeshStandardMaterial({
         color:shaderTextures[tag]||lightMap?'#ffffff':materialLens?(entry?.color??'#8c9292'):'#8c9292',
         map:meterUnavailable?null:shaderTextures[tag]??null,lightMap,lightMapIntensity:1,
@@ -138,9 +149,15 @@ export default function HaloMesh({
     }
     return g;
   }, [data, legend, materialLayout, hasSecondUvs]);
-  const batches = useMemo(() => batchBsp && !wireframe && !sky && !sourceObject && !greenScreen
-    ? batchBspGeometry(geometry, data.parts, Array.from(opaqueLayout, bit => bit === '1'))
-    : null, [geometry, data.parts, batchBsp, wireframe, sky, sourceObject, greenScreen, opaqueLayout]);
+  const batches = useMemo(() => {
+    if (wireframe || sky || greenScreen) return null;
+    const opaque = Array.from(opaqueLayout, bit => bit === '1');
+    if (sourceObject) {
+      const batch = batchOpaqueObjectGeometry(geometry, opaque);
+      return batch ? [batch] : null;
+    }
+    return batchBsp ? batchBspGeometry(geometry, data.parts, opaque) : null;
+  }, [geometry, data.parts, batchBsp, wireframe, sky, sourceObject, greenScreen, opaqueLayout]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   useEffect(() => () => batches?.forEach(batch => batch.geometry.dispose()), [batches]);
   useEffect(() => () => materials?.values.forEach((material) => material.dispose()), [materials]);
