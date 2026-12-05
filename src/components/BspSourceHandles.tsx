@@ -122,19 +122,24 @@ export function BspPartGizmo({
 type TunnelSize = { width: number; height: number };
 
 export function TunnelDimensions({
-  point, size, selected, onSelect, onSize, onFinish,
+  point, size, selected, label, canResize, onSelect, onSize, onFinish, onMove, moving,
 }: {
   point: Vec3;
   size: TunnelSize;
   selected: boolean;
+  label: string;
+  canResize: boolean;
   onSelect: () => void;
   onSize: (axis: keyof TunnelSize, size: number) => void;
   onFinish: () => void;
+  onMove?: () => void;
+  moving?: boolean;
 }) {
   return <Html position={point} center>
     <div className="bsp-viewport-dimensions" onPointerDown={event => event.stopPropagation()}>
-      <button type="button" aria-expanded={selected} title="Select this tunnel and resize it" onClick={onSelect}>Tunnel</button>
-      {selected && <div className="bsp-viewport-dimension-fields">
+      <button type="button" aria-expanded={selected} title={canResize ? 'Show route points and tunnel dimensions' : 'Show route points'} onClick={onSelect}>{label}</button>
+      {selected && onMove && <button type="button" aria-pressed={!!moving} onClick={onMove}>{moving ? "Edit points" : "Move passage"}</button>}
+      {selected && canResize && !moving && <div className="bsp-viewport-dimension-fields">
         {(['width', 'height'] as const).map(axis => <label key={axis}>
           <span>{axis === 'width' ? 'Width' : 'Height'}</span>
           <input type="range" aria-label={'Tunnel ' + axis} min={axis === 'width' ? 0.8 : 1} max={16} step={0.1}
@@ -151,9 +156,11 @@ export function TunnelDimensions({
 }
 
 /** Manipulate draft route points in the same snapped world-space controls as brush edits. */
-export function BspRouteGizmo({ points, selected, onSelect, snap, enabled, gradeLimit, fixedEnds, donor=false, onChange, onDrag, onPointPreview }: {
+export function BspRouteGizmo({ points, selected, onSelect, snap, enabled, gradeLimit, fixedEnds, donor=false, squareLabel="Drag BSP square", movingPath, onChange, onDrag, onPointPreview }: {
   points: Vec3[]; selected: number; onSelect?: (index: number) => void;
   snap: boolean; enabled: boolean; gradeLimit?: number; fixedEnds?: boolean; donor?:boolean;
+  squareLabel?: string;
+  movingPath?: Vec3[];
   onPointPreview?: (point:Vec3|null)=>void;
   onChange: (index: number, point: Vec3) => void; onDrag: (dragging: boolean) => void;
 }) {
@@ -165,7 +172,9 @@ export function BspRouteGizmo({ points, selected, onSelect, snap, enabled, grade
   const fixed = (i: number) => fixedEnds && (i < 2 || i >= points.length - 2);
   const index = fixedEnds ? Math.max(2, Math.min(selected, points.length - 3)) : Math.min(selected, points.length - 1);
   const pivot = fixed(index) ? undefined : points[index];
-  const display = movingPoint ? points.map((point, i) => i === index ? movingPoint : point) : points;
+  const display = movingPath && pivot
+    ? movingPath.map(point => movingPoint ? point.map((value, axis) => value + movingPoint[axis] - pivot[axis]) as Vec3 : point)
+    : movingPoint ? points.map((point, i) => i === index ? movingPoint : point) : points;
   useEffect(() => () => { if (moving.current||planeDrag.current) { onDrag(false); onPointPreview?.(null); } }, []);
   function planeHit(event:PointerEvent<HTMLButtonElement>,z:number){
     const rect=gl.domElement.getBoundingClientRect();
@@ -199,7 +208,7 @@ export function BspRouteGizmo({ points, selected, onSelect, snap, enabled, grade
       <meshBasicMaterial color={fixed(i) ? '#778d92' : i === index ? '#fff098' : '#66ddc8'} depthTest={false} />
     </mesh>)}
     {donor&&pivot&&<Html position={movingPoint??pivot} center>
-      <button type="button" aria-label="Drag BSP square" title="Drag the BSP on the ground plane" disabled={!enabled}
+      <button type="button" aria-label={squareLabel} title="Drag on the ground plane" disabled={!enabled}
         style={{width:20,height:20,padding:0,border:'1px solid #fff098',borderRadius:2,background:'#fff09855',cursor:'move',touchAction:'none'}}
         onPointerDown={event=>{
           if(!enabled||event.button!==0)return;

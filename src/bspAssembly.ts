@@ -291,6 +291,33 @@ export function assemblyRoutePoints(plan: BspAssembly, route: AssemblyRouteKey):
   return plan.sections?.find(section => `section:${section.id}` === route)?.points;
 }
 
+export function assemblyRouteHandles(plan: BspAssembly) {
+  const routes: { key: AssemblyRouteKey; label: string }[] = [
+    { key: 'primary', label: plan.openRoad ? 'Land bridge' : 'Tunnel' },
+    { key: 'infantry', label: 'Infantry tunnel' },
+    { key: 'highGround', label: 'High-ground route' },
+    ...(plan.sections ?? []).map(section => ({key: `section:${section.id}` as const, label: section.name})),
+  ];
+  return routes.flatMap(({key, label}) => {
+    const points = assemblyRoutePoints(plan, key);
+    const size = assemblyRouteSize(plan, key);
+    if (!points || points.length < 2 || !size) return [];
+    const segment = Math.floor((points.length - 2) / 2);
+    const pivot = points[segment].map((value, axis) => (value + points[segment + 1][axis]) / 2) as Vec3;
+    const point: Vec3 = [pivot[0], pivot[1], pivot[2] + size.height];
+    return [{key, label, point, pivot, size,
+      canResize: !(plan.rebuildNativeConnector && key === 'primary') && !('road' in size && size.road)}];
+  });
+}
+
+/** Only redraw cuts automatically for the connection already applied to this map. */
+export function isAppliedAssemblyRoute(plan: BspAssembly, applied: BspAssembly | null | undefined): boolean {
+  return !!applied && applied.donorProjectId === plan.donorProjectId &&
+    applied.donorSource.sha256 === plan.donorSource.sha256 &&
+    (applied.baseBspIndex ?? 0) === (plan.baseBspIndex ?? 0) && applied.donorBspIndex === plan.donorBspIndex &&
+    !!applied.rebuildNativeConnector === !!plan.rebuildNativeConnector;
+}
+
 export function assemblyRouteSize(plan: BspAssembly, route: AssemblyRouteKey) {
   if (route === 'primary') return { width: plan.tunnelWidth, height: plan.tunnelHeight, road: !!plan.openRoad };
   if (route === 'infantry') return plan.infantryTunnel;
@@ -312,6 +339,20 @@ export function resizeAssemblyRoute(plan: BspAssembly, route: AssemblyRouteKey, 
   if (route === 'infantry' && plan.infantryTunnel) return { ...plan, infantryTunnel: { ...plan.infantryTunnel, [axis]: value } };
   if (route === 'highGround' && plan.highGround) return { ...plan, highGround: { ...plan.highGround, [axis]: value } };
   return { ...plan, sections: plan.sections?.map(section => route === 'section:' + section.id ? { ...section, [axis]: value } : section) };
+}
+
+/** Move an unanchored passage as one draft. Anchored routes keep their checked portals. */
+export function canTranslateAssemblyRoute(plan: BspAssembly, route: AssemblyRouteKey): boolean {
+  if (route === 'primary' && (plan.rebuildNativeConnector || plan.terrainSeam)) return false;
+  const section = plan.sections?.find(value => route === 'section:' + value.id);
+  return !section?.edges?.length && !!assemblyRoutePoints(plan, route);
+}
+
+export function translateAssemblyRoute(plan: BspAssembly, route: AssemblyRouteKey, delta: Vec3): BspAssembly {
+  const points = assemblyRoutePoints(plan, route);
+  if (!points || !canTranslateAssemblyRoute(plan, route) || delta.every(axis => axis === 0)) return plan;
+  return editAssemblyRoutePoints(plan, route,
+    points.map(point => point.map((axis, index) => axis + delta[index]) as Vec3));
 }
 
 export function retainedConnectorAnchor(count: number, index: number): boolean {

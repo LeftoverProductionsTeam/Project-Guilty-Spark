@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { addInfantryTunnel, addHighGroundRoute, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblyRoutes, assemblySignature, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, resizeAssemblyRoute } from './bspAssembly';
+import { addInfantryTunnel, addHighGroundRoute, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblyRoutes, assemblySignature, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, resizeAssemblyRoute, assemblyRouteHandles, editAssemblyRoutePoints, isAppliedAssemblyRoute, translateAssemblyRoute } from './bspAssembly';
 import type { BspAssembly } from './bspAssembly';
 const plan: BspAssembly = {
   schemaVersion: 1,
@@ -44,6 +44,16 @@ describe('BSP assembly transforms', () => {
     expect(resized.tunnelWidth).toBe(original.tunnelWidth);
     expect(resized.donorSource).toBe(original.donorSource);
     expect(resizeAssemblyRoute(plan, 'primary', 'height', Number.NaN)).toBe(plan);
+  });
+  it('moves a complete free passage and leaves other routes and pinned lips in place', () => {
+    const original = addInfantryTunnel(plan);
+    const moved = translateAssemblyRoute(original, 'primary', [0, 2, 1]);
+    expect(moved.tunnelPoints).toEqual([[0, 2, 1], [10, 2, 1], [25, 2, 1]]);
+    expect(moved.infantryTunnel).toBe(original.infantryTunnel);
+    expect(moved.translation).toBe(original.translation);
+    const pinned = { ...original, rebuildNativeConnector: true };
+    expect(translateAssemblyRoute(pinned, 'primary', [0, 2, 1])).toBe(pinned);
+    expect(translateAssemblyRoute(original, 'primary', [3000, 0, 0])).toBe(original);
   });
   it('closes the gap along the primary landing axis and moves all donor entrances', () => {
     const original=addInfantryTunnel(plan), moved=moveDonorToLandingDistance(original,18);
@@ -211,4 +221,19 @@ it('keeps a chosen ridge landing and existing cave and refuses impossible bridge
   expect(bridge.infantryTunnel).toBe(existing.infantryTunnel);
   expect(()=>addFlatLandBridge({...plan,separateNativeBsps:true})).toThrow(/joined BSP/);
   expect(()=>addFlatLandBridge({...plan,tunnelPoints:[[0,0,0],[20,0,3]]})).toThrow(/landing elevations/);
+});
+
+
+it('exposes each passage at its own viewport handle and protects retained openings', () => {
+  const draft = makeThreeRouteSeam(plan);
+  const handles = assemblyRouteHandles(draft);
+  expect(handles.map(handle => handle.key)).toEqual(['primary','infantry','highGround']);
+  expect(handles[1].point).not.toEqual(handles[0].point);
+  expect(handles[1].size).toMatchObject({width:draft.infantryTunnel!.width,height:draft.infantryTunnel!.height});
+  const moved = editAssemblyRoutePoints(draft,'infantry',[[0,1,0],[20,1,0]]);
+  expect(isAppliedAssemblyRoute(moved,draft)).toBe(true);
+  expect(isAppliedAssemblyRoute({...moved,donorBspIndex:2},draft)).toBe(false);
+  expect(isAppliedAssemblyRoute({...moved,donorSource:{...moved.donorSource,sha256:'d'.repeat(64)}},draft)).toBe(false);
+  expect(isAppliedAssemblyRoute({...moved,rebuildNativeConnector:true},draft)).toBe(false);
+  expect(assemblyRouteHandles({...draft,rebuildNativeConnector:true})[0].canResize).toBe(false);
 });

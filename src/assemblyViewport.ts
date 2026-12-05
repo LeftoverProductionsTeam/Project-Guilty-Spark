@@ -5,10 +5,10 @@ import type {Project} from './types';
 import type {OwnedSourceMesh} from './useOwnedForgeModels';
 import {resolveBspMesh} from './renderView';
 
-export interface AssemblyViewportSource {open:OpenProject;terrain:MeshData;surfaces:OwnedSourceMesh[];scenery:SceneObject[];warning:string|null;}
+export interface AssemblyViewportSource {open:OpenProject;terrain:MeshData;surfaces:OwnedSourceMesh[];placements:SceneObject[];warning:string|null;}
 /** Read the exact saved donor. Region motion changes its matrix, never source
  * vertices, UVs, shader IDs or the identity used by native bitmap readers. */
-export function assemblyViewportSource(open:OpenProject,plan:BspAssembly):AssemblyViewportSource {
+export function assemblyViewportSource(open:OpenProject,plan:BspAssembly,includeGameplay=false):AssemblyViewportSource {
  const inspection=open.inspection,source=open.project.source;
  if(!inspection||!source||inspection.sha256!==plan.donorSource.sha256||source.sha256!==inspection.sha256||source.cacheVersion!==plan.donorSource.cacheVersion)throw Error('The donor preview belongs to another native source revision');
  const mesh=inspection.renderMesh?.indices.length?inspection.renderMesh:inspection.mesh;
@@ -23,10 +23,19 @@ export function assemblyViewportSource(open:OpenProject,plan:BspAssembly):Assemb
  if(!tags.length&&!name.includes('/'))tags=candidates.filter(tag=>normalize(tag.path).split('/').at(-1)===name);
  if(tags.length!==1)throw Error(tags.length?'The donor BSP tag identity is ambiguous':'The donor scenario BSP tag identity is unavailable');
  const surfaces:OwnedSourceMesh[]=[{project:open.project,inspection,mesh:terrain,tagId:tags[0].id,bsp:true}];
- const scenery=plan.includeDonorScenery&&inspection.mesh.parts?.length===1?inspection.objects.filter(object=>object.visible&&object.tagId!==null&&inspection.tags.some(tag=>tag.id===object.tagId&&tag.class==='scen')):[];
- const seen=new Set<number>();for(const object of scenery){const id=object.tagId!,model=inspection.modelMeshes?.[id];if(model&&!seen.has(id)){seen.add(id);surfaces.push({project:open.project,inspection,mesh:model,tagId:id});}}
+ const tagsById=new Map(inspection.tags.map(tag=>[tag.id,tag]));
+ const placements=inspection.mesh.parts?.length===1 ? inspection.objects.filter(object=>object.visible&&(
+   plan.includeDonorScenery&&object.tagId!==null&&tagsById.get(object.tagId)?.class==='scen' ||
+   includeGameplay&&['Player spawn','Vehicle','Netgame item'].includes(object.kind)
+ )) : [];
+ const seen=new Set<number>();
+ for(const {tagId} of placements){
+   if(tagId===null||seen.has(tagId))continue;
+   const model=inspection.modelMeshes?.[tagId];
+   if(model){seen.add(tagId);surfaces.push({project:open.project,inspection,mesh:model,tagId});}
+ }
  const warning=!inspection.renderMesh?.indices.length?'Donor render surfaces unavailable; showing native collision geometry.':plan.includeDonorScenery&&inspection.mesh.parts?.length!==1?'Scenery preview is unavailable for this multi-BSP donor; native placement validation remains separate.':null;
- return {open,terrain,surfaces,scenery,warning};
+ return {open,terrain,surfaces,placements,warning};
 }
 export function assemblyBounds(mesh:MeshData,translation:Vec3,yawDegrees:number):{min:Vec3;max:Vec3}{
  if(![...translation,yawDegrees].every(Number.isFinite))throw Error('Invalid donor transform');

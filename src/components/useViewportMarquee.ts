@@ -20,6 +20,15 @@ export function useViewportMarquee(
     canvas.dataset.gsMarquee = 'ready';
     let drag: { id: number; x: number; y: number; box?: HTMLDivElement } | null = null;
     const cancel = () => { drag?.box?.remove(); drag = null; };
+    const cancelWithEscape = (event: KeyboardEvent) => {
+      if (!drag || event.key !== 'Escape') return;
+      if (drag.box) {
+        callbacks.current.suppressClick();
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      cancel();
+    };
     const begin = (event: PointerEvent) => {
       if (event.altKey && event.button === 0 && event.isPrimary) {
         cancel();
@@ -66,17 +75,19 @@ export function useViewportMarquee(
       callbacks.current.suppressClick();
     };
     canvas.addEventListener('pointerdown', begin, true);
-    canvas.addEventListener('pointermove', move, true);
-    canvas.addEventListener('pointerup', finish, true);
-    canvas.addEventListener('pointercancel', cancel, true);
+    window.addEventListener('pointermove', move, true);
+    window.addEventListener('pointerup', finish, true);
+    window.addEventListener('pointercancel', cancel, true);
+    window.addEventListener('keydown', cancelWithEscape, true);
     window.addEventListener('blur', cancel);
     return () => {
       cancel();
       delete canvas.dataset.gsMarquee;
       canvas.removeEventListener('pointerdown', begin, true);
-      canvas.removeEventListener('pointermove', move, true);
-      canvas.removeEventListener('pointerup', finish, true);
-      canvas.removeEventListener('pointercancel', cancel, true);
+      window.removeEventListener('pointermove', move, true);
+      window.removeEventListener('pointerup', finish, true);
+      window.removeEventListener('pointercancel', cancel, true);
+      window.removeEventListener('keydown', cancelWithEscape, true);
       window.removeEventListener('blur', cancel);
     };
   }, [camera, enabled, gl]);
