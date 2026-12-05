@@ -92,6 +92,20 @@ try {
       set(key,after);
     }
   }
+  // The native AI returns to combat when a command list finishes. Let
+  // HaloScript switch lists only after the actual touchdown signal.
+  for (const ship of ['pelican','spirit']) {
+    for (const leg of ['deploy','recall','home']) {
+      const name = 'pt_'+ship+'_'+leg;
+      const index = lists.indexOf(name);
+      assert.ok(index >= 0 && lists.lastIndexOf(name) === index, name);
+      const commands = 'command_lists['+index+'].commands';
+      const next = commands+'['+count(commands)+']';
+      add(commands,1);
+      set(next+'.atom_type','wait');
+      set(next+'.atom_modifier',2); // Wait until told to advance.
+    }
+  }
   edit(['-n',...args]);
 
   const alias = '(ai_set_team pt_pelican_pilot/source_squad none)';
@@ -148,7 +162,7 @@ try {
   }
   await fs.writeFile(built,compiled);
   execFileSync(path.resolve('tools/invader/invader-crc.exe'),['-f',built],{windowsHide:true});
-  const readback=path.join(work,'mission-readback');
+  const readback=path.join(work,'mission-readback-'+hash(compiled).slice(0,8));
   await fs.mkdir(readback);
   run('invader-extract',['-t',linux(readback),'-s','*.scenario','-s','*.scenario_structure_bsp',linux(built)]);
   for(const bsp of get('structure_bsps[*].structure_bsp')){
@@ -156,7 +170,7 @@ try {
     assert.equal(hash(await fs.readFile(path.join(readback,relative))),hash(await fs.readFile(path.join(tags,relative))),bsp);
   }
   for(const key of ['command_lists[*].points[*].position','command_lists[*].commands[*].atom_type',
-      'command_lists[*].commands[*].command','encounters[*].name','device_groups[*].name','controls[*].position','controls[*].control_flags.usable_from_both_sides','netgame_equipment[*].item_collection'])
+      'command_lists[*].commands[*].command','command_lists[*].commands[*].atom_modifier','encounters[*].name','device_groups[*].name','controls[*].position','controls[*].control_flags.usable_from_both_sides','netgame_equipment[*].item_collection'])
     assert.deepEqual(get(key,readback),get(key),key);
   assert.ok(get('scripts[*].name',readback).includes('forerunner_squad_01_complete'));
   assert.ok(get('scripts[*].name',readback).includes('forerunner_squad_01_begin'));
