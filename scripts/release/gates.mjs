@@ -98,8 +98,10 @@ for (const [id, executable, args] of commands) {
     logSha256: crypto.createHash('sha256').update(bytes).digest('hex'),
   });
   await fs.writeFile(path.join(output, 'gates.json'), JSON.stringify(receipt, null, 2) + '\n');
-  if (exitCode !== 0) throw Error(`Release gate failed: ${id} (${exitCode}). Evidence retained.`);
+  if (exitCode !== 0) console.error('Release gate failed:', id, '(' + exitCode + ')');
 }
+const failedGates = receipt.gates.filter(gate => gate.exitCode !== 0).map(gate => gate.id);
+if (failedGates.length) throw Error('Release gates failed: ' + failedGates.join(', ') + '. See the gate logs.');
 if (git('rev-parse', 'HEAD') !== commit || git('status', '--porcelain'))
   throw Error('Source revision or tracked source changed while testing; receipt is not accepted');
 receipt.complete = true;
