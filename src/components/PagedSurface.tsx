@@ -68,7 +68,7 @@ export default function PagedSurface({
   }
  }
  return <div className={'gs-paged-surface '+className} data-fill={fill||undefined} data-navigation="scroll" data-surface={name}>
-  <div ref={viewport} className="gs-page-viewport" data-scroll-id={'surface.'+name} role={fill?'region':undefined} aria-label={fill?label:undefined} tabIndex={fill||height<maxHeight?0:-1} style={fill?undefined:{maxHeight:height}} onKeyDown={event=>{
+  <div ref={viewport} className="gs-page-viewport" data-scroll-id={'surface.'+name} role={fill?'region':undefined} aria-label={fill?label:undefined} tabIndex={fill||height<maxHeight?0:-1} style={fill||!Number.isFinite(height)?undefined:{maxHeight:height}} onKeyDown={event=>{
    if(event.target!==event.currentTarget||event.altKey||event.metaKey)return;
    const view=event.currentTarget;
    if(event.key==='Home'||event.key==='End'){

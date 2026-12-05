@@ -197,11 +197,7 @@ export default function AnimationStudio({
   }
   return (
     <details className="animation-studio" open>
-      <summary>Biped animations · import, assign &amp; perform</summary>
-      <p>
-        Drop Halo JMA/JMM animation sources, FBX, or a complete model_animations graph into Spark. FBX uses
-        your installed MCC converter. Bones must match the selected biped.
-      </p>
+      <summary title="Import Halo animation sources, FBX, or a complete animation graph. Native assignment requires a matching rig and a rebuild.">Biped animations</summary>
       <button disabled={!native || busy} onClick={() => void importFiles()}>
         {busy ? 'Checking animation…' : 'Import animations…'}
       </button>

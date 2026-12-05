@@ -83,7 +83,7 @@
 }
 .animation-studio {
   border-top: 1px solid var(--border, #29464f);
-  padding: 12px 0;
+  padding: 5px 0;
 }
 .animation-studio p {
   line-height: 1.6;
@@ -91,7 +91,7 @@
 }
 .animation-studio label {
   display: block;
-  margin: 10px 0;
+  margin: 5px 0;
 }
 .animation-studio select {
   width: 100%;

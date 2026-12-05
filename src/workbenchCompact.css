@@ -390,7 +390,7 @@ html[data-gs-fullscreen=true] #gs-header-workspace-tools .gs-panel-buttons butto
 .director-heading .eyebrow{font-size:8px;margin:0;}
 .director-heading p{font-size:10px;margin:0;}
 .director-body.gs-director-drawers{grid-template-columns:minmax(0,1fr);}
-.gs-panel-content :is(.director-shots,.director-inspector){padding:7px;width:auto;border:0;max-height:none;overflow:visible;}
+.gs-panel-content :is(.director-shots,.director-inspector){padding:var(--gs-ui-gap);width:auto;border:0;max-height:none;overflow:visible;}
 .gs-panel-content .engine-machinima-controls{padding:0;margin:0;border:0;}
 .gs-panel-content .director-shots .notice{font-size:10px;}
 .gs-panel-content :is(.inspector,.environment-controls){padding:7px;}

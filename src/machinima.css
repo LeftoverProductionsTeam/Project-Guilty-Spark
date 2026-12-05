@@ -38,10 +38,10 @@
 .director-shots,
 .director-inspector {
   overflow: auto;
-  padding: 14px;
+  padding: 5px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 5px;
   background: var(--panel);
   border-right: 1px solid var(--border);
 }
@@ -53,7 +53,7 @@
   font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.1em;
-  margin: 10px 0 2px;
+  margin: 0;
 }
 .director-body h3 span {
   float: right;
@@ -81,10 +81,9 @@
   width: 100%;
   min-width: 0;
 }
-.director-named-takes button {
-  width: 100%;
-  margin-block: 4px;
-}
+.director-named-takes button { width: 100%; }
+.director-shots > details > summary { cursor: pointer; padding-block: 3px; }
+.director-take-file-controls { display: grid; gap: 5px; margin-top: 5px; }
 .director-body small {
   font-size: 11px;
   line-height: 1.5;
@@ -99,12 +98,13 @@
   flex-direction: column;
   gap: 6px;
 }
+.director-shot-list:empty { display: none; }
 .director-shot-list button {
   display: flex;
   align-items: flex-start;
   flex-direction: column;
   text-align: left;
-  padding: 10px;
+  padding: 5px;
 }
 .director-shot-list .selected {
   border-color: var(--accent, #79dfff);
@@ -324,9 +324,9 @@
 .director-inspector fieldset {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 5px;
   border: 1px solid var(--border);
-  padding: 10px;
+  padding: 5px;
   min-width: 0;
 }
 .director-inspector legend {

@@ -17,7 +17,7 @@
 .application .gs-map-choice-row>button:hover{background:color-mix(in srgb,var(--accent) 8%,var(--surface));}
 .gs-map-switcher-popup>p{font-size:11px;margin:7px;}
 .gs-tools-menu>summary{display:flex;align-items:center;gap:5px;}
-#gs-header-file-tools .gs-tools-menu>div[role="menu"]{display:block;width:min(246px,calc(100vw - 24px));min-width:0;padding:6px;max-height:none;transform:translateX(var(--gs-tools-nudge,0px));}
+#gs-header-file-tools .gs-tools-menu>div[role="menu"]{display:block;width:264px;max-width:calc(100vw - 16px);min-width:0;padding:5px;max-height:none;transform:translateX(var(--gs-tools-nudge,0px));}
 .gs-tools-menu [role="group"]{display:flex;flex-direction:column;gap:2px;min-width:0;}
 .gs-tools-menu [role="group"]>strong{font-size:9px;line-height:14px;color:var(--muted);padding:1px 5px;text-transform:uppercase;letter-spacing:.04em;}
 .application .gs-tools-menu [role^="menuitem"]{display:flex;align-items:center;gap:6px;min-height:26px;padding:4px 6px;font-size:11px;line-height:16px;text-align:left;border:1px solid transparent;border-radius:4px;box-shadow:none;background:transparent;white-space:normal;}
@@ -61,5 +61,3 @@ html[data-gs-reduced-motion=true] :is(.gs-tab-tear-preview,.map-tab[data-draggin
 .gs-page-body>.gs-map-switcher-list{max-height:none;overflow:visible;}
 
 .gs-map-open-saved{width:100%;text-align:left;margin-top:4px;}
-
-#gs-header-file-tools .gs-tools-menu>div[role="menu"] { width: max-content; max-width: min(270px,calc(100vw - 24px)); }
