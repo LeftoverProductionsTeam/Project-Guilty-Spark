@@ -1,14 +1,14 @@
 # Active engineering checkpoint
 
-Task: Finish viewport BSP editing and the existing Extraction workflow.
+Task: Finish MegaWorld physical routes before the core modding milestones.
 Status: automated acceptance incomplete
-Starting revision: b3419656, canonical master.
+Starting revision: 11a5056a, canonical master.
 Latest verified revision: Spark 2c1d9de3 / f5715d42.
-Next action: Verify level drag, tunnel resize, Close gap and flat-square placement in packaged Windows before Latest. Black Echo retry compiled at c11ec2f1; gameplay open.
+Next action: Refit the native Ice Fields return landing on the existing 19-map source and verify a Warthog crosses both directions. The bounded trigger-only search found no compliant footprint.
 Prior sharing: 201e400a and 86334f07 passed two-library package/import/Forerunner launch on Windows and copied Chupathingy link validation. Two-player join and remote publishing remain open.
 Prior Gauntlet: Relay Foundry is a regression map. Forerunner reported both LAN players crossed the unchanged 7bd16e1c door on Win64 1a20f20d. Spark independently found zero encounters, zero vehicles and only door logic in both retained builds.
 Prior Adaptive Export: Demo b38f3550 → CE609 9bc106b0 played with original banks. Retail PC, Xbox and CE-to-MCC fidelity remain open.
-Prior MegaWorld cc0ca28d / 0e1f9537: 25/26 landing floors; Ice Fields return and Warthog checks open. Installed dde3710e has only supply routes. Passenger trips and per-squad bases are open. Zombie c868f273 restores carriers; combat parity remains open.
+MegaWorld cc0ca28d / 0e1f9537: 25/26 native landing checks pass. Ice Fields bsp11,10 still steps up 0.029881 units (native limit 0.001). The bounded trigger-only recipe produced no release; refit the shared floor before applying a new trigger. Installed dde3710e has only supply routes. Passenger trips and per-squad bases stay open. Zombie carrier references were restored at c868f273; combat parity stays open.
 
 ## Compact desktop layout
 

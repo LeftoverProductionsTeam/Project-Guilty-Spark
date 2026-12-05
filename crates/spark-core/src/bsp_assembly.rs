@@ -6368,6 +6368,51 @@ pub fn review_compiled_switch_floors(path: &Path) -> Result<serde_json::Value> {
     Ok(serde_json::json!({"cacheSha256": map.sha256, "landings": landings}))
 }
 
+/// Find a small trigger move on shared collision, preferring the full original width.
+pub fn suggest_compiled_switch_floor(path: &Path, name: &str) -> Result<serde_json::Value> {
+    let map = maps::inspect_map(path, path.parent())?;
+    let native = maps::scenario_bsp_transitions(path, &map)?;
+    let mut matches = native.transitions.iter().filter(|row| row.trigger_name == name);
+    let transition = matches.next().filter(|row| row.arrival_marker.is_none() && matches.next().is_none())
+        .ok_or_else(|| SparkError::Invalid(format!("Expected one same-coordinate switch named {name}")))?;
+    let shape = transition.geometry.as_ref().filter(|shape| shape.valid() && shape.up == [0., 0., 1.])
+        .ok_or_else(|| SparkError::Invalid(format!("Switch {name} needs a horizontal native volume")))?;
+    let (collision, _) = maps::collision_source(path, &map)?;
+    let from = crate::bsp_clearance::RouteChecker::for_part(&collision, transition.source_bsp)?;
+    let to = crate::bsp_clearance::RouteChecker::for_part(&collision, transition.destination_bsp)?;
+    let mut offsets: Vec<_> = (-30i32..=30).flat_map(|x| (-18i32..=18).map(move |y| (x, y)))
+        .filter(|(x, y)| x*x + y*y <= 30*30)
+        .collect();
+    offsets.sort_by_key(|(x, y)| x*x + y*y);
+    let footprints = [shape.dimensions[0], 0.75, 0.65].into_iter().flat_map(|length| {
+        [shape.dimensions[1], 1.8, 1.6, 1.4].map(|width| (length, width))
+    });
+    for (length, width) in footprints {
+        if length > shape.dimensions[0] || width > shape.dimensions[1] { continue; }
+        for &(x, y) in &offsets {
+            let forward = x as f32 * 0.05;
+            let lateral = y as f32 * 0.05;
+            let mut draft = shape.clone();
+            draft.dimensions[0] = length;
+            draft.dimensions[1] = width;
+            draft.corner[0] += forward * shape.forward[0] - lateral * shape.forward[1];
+            draft.corner[1] += forward * shape.forward[1] + lateral * shape.forward[0];
+            if native.transitions.iter().any(|other| {
+                other.source_bsp == transition.destination_bsp
+                    && other.arrival_marker.is_none()
+                    && other.geometry.as_ref().is_some_and(|peer| draft.intersects(peer))
+            }) { continue; }
+            let Ok(floor) = crate::bsp_clearance::review_native_switch_floor(name, &draft, &from, &to) else {
+                continue;
+            };
+            if floor.require_native_contact().is_ok() {
+                return Ok(serde_json::json!({"cacheSha256":map.sha256, "previous":shape, "suggestion":draft, "floor":floor}));
+            }
+        }
+    }
+    invalid(format!("Switch {name} has no nearby shared landing at least 1.4 units wide"))
+}
+
 pub const MAX_COMPILED_CONNECTIONS: usize = 64;
 
 /// Recheck earlier connections after extending a world. Routes must use the
