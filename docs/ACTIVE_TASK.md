@@ -1,14 +1,14 @@
 # Active engineering checkpoint
 
-Task: Condense the Build & playtest workspace.
-Status: accepted
-Starting revision: Spark 83230ba6.
+Task: Attribute viewport draws and resume the Timberline Ice Fields return.
+Status: automated acceptance incomplete
+Starting revision: Spark 535339a3.
 Latest verified revision: Spark 28fae165 / bd2820b8. Timberline abd1bd3e / 58ee0980.
-Next action: No further work pending on this layout.
+Next action: Profile the installed Timberline map and inspect the native return against its retained connection project.
 
-The Build and launch controls fit the closed layout at 800×600, 1280×720, 1920×1080 and 2560×1080. Five focused UI checks and TypeScript passed. Packaged Windows startup and installed executable hash passed.
+Added opt-in draw attribution for scene categories, shadows and effects. TypeScript and focused WebGL and compact Build UI checks passed. No rendering optimization applied before measurement.
 
-Deferred Timberline work: restore the Ice Fields 11→10 shared landing and validate both occupied passenger loops. Installed Timberline keeps 14 BSPs, 26 switches and 19 pools. Stock Pelican idle 97 passed Invader readback and local gameplay to tick 720. Terrain batching preserves face identities. Create → Play → Modify and transport/store gates remain open.
+Timberline keeps 14 BSPs, 26 switches and 19 pools. Native seated pilot idle verified previously. Outstanding gates are the Ice Fields 11→10 landing, occupied flights and banking, and Create → Play → Modify. Keep the installed map and original assets intact until the replacement passes.
 
 ## Compact desktop layout
 

@@ -342,7 +342,7 @@ function FrameCamera({
 }
 function SkyGeometry({data,shaderTextures,shaderMetadata,extraTextures}:{data:MeshData;shaderTextures:Record<number,THREE.Texture>;shaderMetadata:Record<number,ShaderPreview>;extraTextures:Record<string,THREE.Texture>}){
   const group=useRef<THREE.Group>(null);const {camera}=useThree();useFrame(()=>{group.current?.position.copy(camera.position);});
-  return <group ref={group}><Mesh data={data} shaderTextures={shaderTextures} shaderMetadata={shaderMetadata} extraTextures={extraTextures} sky/></group>;
+  return <group ref={group} userData={{viewportDrawCategory:"sky"}}><Mesh data={data} shaderTextures={shaderTextures} shaderMetadata={shaderMetadata} extraTextures={extraTextures} sky/></group>;
 }
 type CameraSkyRegion = {key:string; projectId:string; hash:string; bspIndex:number};
 type CameraSkySelection = {key:string; clusterIndex?:number};
@@ -583,13 +583,14 @@ function Scene({
       {!greenScreen&&sourceAppearance?.skyMesh&&viewMode==='render'&&<SkyGeometry data={sourceAppearance.skyMesh} shaderTextures={shaderTextures} shaderMetadata={shaderMetadata} extraTextures={extraTextures}/>}
       {grid && !cinematic && (
         <gridHelper
+          userData={{viewportDrawCategory:"debug"}}
           args={[200, 100, '#354854', '#1b2b35']}
           rotation={[Math.PI / 2, 0, 0]}
           position={[0, 0, -0.02]}
         />
       )}
       {(!joinedPreview || joinedPreview.retainsBase)&&previewMesh?.positions.length ? (
-        <group userData={{assetSurface:true,lootSurface:true,immersiveBspSurface:true}}>
+        <group userData={{assetSurface:true,lootSurface:true,immersiveBspSurface:true,viewportDrawCategory:"terrain"}}>
         <Mesh
           data={previewMesh}
           batchBsp
@@ -615,9 +616,9 @@ function Scene({
         const anchor=routePoints?.[0];
         const position=anchor&&draggedDonor?plan.translation.map((axis,i)=>axis+draggedDonor[i]-anchor[i]) as Vec3:plan.translation;
         return <group name="gs-assembly-donor" userData={{assetSurface:true}} position={position} rotation={[0,0,plan.yawDegrees*Math.PI/180]}>
-          {(!joinedPreview||joinedPreview.retainsDonor)&&terrain&&<Mesh greenScreen={greenScreen} data={terrain} wireframe={viewMode==='wireframe'} flatShading={viewMode==='solid'} materialLens={viewMode==='materials'} shaderTextures={viewMode==='render'||viewMode==='materials'?view?.shaderTextures:EMPTY_SHADER_TEXTURES} lightmapTextures={viewMode==='render'||viewMode==='materials'?view?.lightmapTextures:EMPTY_LIGHTMAP_TEXTURES} shaderMetadata={view?.shaderMetadata} extraTextures={view?.extraTextures} onSurfaceClick={!cinematic&&onPickSurface&&pickTarget==='donor'?(triangle,point)=>{const pick=nativeEdgePick(terrain,source.inspection!.sha256,triangle,donorPoint(point,plan,true));if(pick)onPickSurface(pick,false);}:!cinematic&&!pickTarget&&onSelectDonor?(_triangle,point)=>onSelectDonor(point):undefined}/>}
+          {(!joinedPreview||joinedPreview.retainsDonor)&&terrain&&<group userData={{viewportDrawCategory:"terrain"}}><Mesh greenScreen={greenScreen} data={terrain} wireframe={viewMode==='wireframe'} flatShading={viewMode==='solid'} materialLens={viewMode==='materials'} shaderTextures={viewMode==='render'||viewMode==='materials'?view?.shaderTextures:EMPTY_SHADER_TEXTURES} lightmapTextures={viewMode==='render'||viewMode==='materials'?view?.lightmapTextures:EMPTY_LIGHTMAP_TEXTURES} shaderMetadata={view?.shaderMetadata} extraTextures={view?.extraTextures} onSurfaceClick={!cinematic&&onPickSurface&&pickTarget==='donor'?(triangle,point)=>{const pick=nativeEdgePick(terrain,source.inspection!.sha256,triangle,donorPoint(point,plan,true));if(pick)onPickSurface(pick,false);}:!cinematic&&!pickTarget&&onSelectDonor?(_triangle,point)=>onSelectDonor(point):undefined}/></group>}
           {(!joinedPreview||joinedPreview.retainsDonor)&&!greenScreen&&viewMode==='render'&&source.inspection?.decals?.length&&<MapDecals mesh={assembly.terrain} decals={source.inspection.decals} textures={view?.extraTextures??{}} lightmaps={view?.lightmapTextures??{}}/>}
-          {assembly.placements.map(object=>{const model=object.tagId===null?undefined:ownedModels[forgeModelKey({...identity,tagId:object.tagId})];return <group key={object.id}
+          {assembly.placements.map(object=>{const model=object.tagId===null?undefined:ownedModels[forgeModelKey({...identity,tagId:object.tagId})];return <group key={object.id} userData={{viewportDrawCategory:object.kind==="Scenery"?"scenery":"objects"}}
             onClick={onSelectDonor&&!pickTarget&&!fly&&!cinematic&&!cameraLocked ? event=>{
               if(event.button!==0||event.delta>5||event.altKey)return;
               event.stopPropagation();
@@ -625,28 +626,28 @@ function Scene({
             }:undefined} position={object.position} rotation={[object.rotation[2],object.rotation[1],object.rotation[0],'ZYX']} scale={object.scale}><ObjectVisual greenScreen={greenScreen} object={object} asset={model?.mesh??(object.tagId===null?undefined:source.inspection?.modelMeshes?.[object.tagId])} selected={false} size={markerSize} wireframe={viewMode==='wireframe'} shaderTextures={viewMode==='render'?model?.shaderTextures:EMPTY_SHADER_TEXTURES} shaderMetadata={model?.shaderMetadata} extraTextures={model?.extraTextures}/></group>;})}
         </group>;
       })()}
-      {joinedPreview&&assembly&&joinedPreview.surfaces.map(surface=>{const donor=surface.source===1,view=ownedModels[forgeModelKey({sourceProjectId:assembly.open.project.id,sourceSha256:assembly.open.inspection!.sha256,tagId:assembly.surfaces[0].tagId})];return <group key={surface.source} name="gs-joined-source" userData={{assetSurface:true}}><Mesh data={surface.mesh} greenScreen={greenScreen} wireframe={viewMode==='wireframe'} flatShading={viewMode==='solid'} materialLens={viewMode==='materials'} shaderTextures={viewMode==='render'||viewMode==='materials'?(donor?view?.shaderTextures:shaderTextures):EMPTY_SHADER_TEXTURES} shaderMetadata={donor?view?.shaderMetadata:shaderMetadata} extraTextures={donor?view?.extraTextures:extraTextures} onSurfaceClick={donor&&!cinematic&&!pickTarget&&onSelectDonor?(_triangle,point)=>onSelectDonor(point):undefined}/></group>;})}
+      {joinedPreview&&assembly&&joinedPreview.surfaces.map(surface=>{const donor=surface.source===1,view=ownedModels[forgeModelKey({sourceProjectId:assembly.open.project.id,sourceSha256:assembly.open.inspection!.sha256,tagId:assembly.surfaces[0].tagId})];return <group key={surface.source} name="gs-joined-source" userData={{assetSurface:true,viewportDrawCategory:"terrain"}}><Mesh data={surface.mesh} greenScreen={greenScreen} wireframe={viewMode==='wireframe'} flatShading={viewMode==='solid'} materialLens={viewMode==='materials'} shaderTextures={viewMode==='render'||viewMode==='materials'?(donor?view?.shaderTextures:shaderTextures):EMPTY_SHADER_TEXTURES} shaderMetadata={donor?view?.shaderMetadata:shaderMetadata} extraTextures={donor?view?.extraTextures:extraTextures} onSurfaceClick={donor&&!cinematic&&!pickTarget&&onSelectDonor?(_triangle,point)=>onSelectDonor(point):undefined}/></group>;})}
       {!draggedDonor && !fly && !cinematic && !pickTarget && tunnelDimensions?.map(({route, ...props}) =>
         <TunnelDimensions key={route} {...props}/>)}
       {routePoints && onRoutePoint && onSelectRoutePoint && !cinematic && !pickTarget &&
         <BspRouteGizmo key={routeKey} points={routePoints} selected={routePointSelection} onSelect={onSelectRoutePoint} snap={snap} enabled={!fly && !cameraLocked} gradeLimit={routeGradeLimit} fixedEnds={routeFixedEnds}
           donor={moveDonor||movePassage} movingPath={routeMovingPath} squareLabel={movePassage?"Drag passage square":undefined} onPointPreview={moveDonor?setDraggedDonor:undefined}
           onChange={onRoutePoint} onDrag={moving=>moving ? onSceneDragStart?.() : onSceneDragEnd?.()} />}
-      {routeFailure && !cinematic && <mesh position={routeFailure} renderOrder={1003} raycast={() => null}>
+      {routeFailure && !cinematic && <mesh userData={{viewportDrawCategory:"debug"}} position={routeFailure} renderOrder={1003} raycast={() => null}>
         <sphereGeometry args={[0.35, 12, 8]} /><meshBasicMaterial color="#ff617a" depthTest={false} />
       </mesh>}
       {!cinematic && joinedPreview?.terrainStartIssues?.map(issue => <Line
-        key={"buried-spawn-" + issue.imported + "-" + issue.index}
+        userData={{viewportDrawCategory:"debug"}} key={"buried-spawn-" + issue.imported + "-" + issue.index}
         points={[issue.position, [issue.position[0], issue.position[1], issue.floorHeight + 0.3]]}
         color="#ff617a" raycast={() => null} lineWidth={5} depthTest={false} renderOrder={1002} />)}
       {!cinematic && joinedPreview?.terrainSceneryIssues?.map(issue => <Line
-        key={"unsupported-scenery-" + issue.imported + "-" + issue.id}
+        userData={{viewportDrawCategory:"debug"}} key={"unsupported-scenery-" + issue.imported + "-" + issue.id}
         points={[issue.position, [issue.position[0], issue.position[1], issue.floorHeight ?? issue.position[2] - 1]]}
         color="#ffae64" raycast={() => null} lineWidth={4} depthTest={false} renderOrder={1002} />)}
       {!cinematic && joinedPreview?.sourcePreflight && (() => {
         const {examples, lightingExamples, facingExamples = []} = joinedPreview.sourcePreflight;
         const outline = (vertices: [Vec3, Vec3, Vec3], color: string, key: string) =>
-          <Line key={key} points={[...vertices, vertices[0]]} color={color}
+          <Line userData={{viewportDrawCategory:"debug"}} key={key} points={[...vertices, vertices[0]]} color={color}
             raycast={() => null} lineWidth={3} depthTest={false} renderOrder={1000} />;
         return <>
           {facingExamples.map(issue => outline(issue.vertices, '#e798ff', `facing-${issue.triangle}`))}
@@ -669,10 +670,10 @@ function Scene({
           : pick.edge?.vertices.map(transform);
         if (!selected?.length) return null;
         const key = [pick.sourceHash, pick.bspIndex, pick.triangle, index].join(':');
-        if (selected.length === 1) return <mesh key={key} position={selected[0]} renderOrder={1000} raycast={()=>{}}>
+        if (selected.length === 1) return <mesh userData={{viewportDrawCategory:"selection"}} key={key} position={selected[0]} renderOrder={1000} raycast={()=>{}}>
           <sphereGeometry args={[.11,10,8]} /><meshBasicMaterial color="#ffe280" depthTest={false} depthWrite={false}/>
         </mesh>;
-        return <Line key={key} points={part === 'face' ? [...selected,selected[0]] : selected}
+        return <Line userData={{viewportDrawCategory:"selection"}} key={key} points={part === 'face' ? [...selected,selected[0]] : selected}
           color="#ffe280" lineWidth={4} depthTest={false} renderOrder={1000} raycast={()=>null}/>;
       })}
       {onMoveSurface && bspMovePoints.length > 0 && (() => {
@@ -687,7 +688,7 @@ function Scene({
         .map((o) => (
           <group
             key={o.id}
-            userData={{assetSurface:true,sceneObjectId:o.id}}
+            userData={{assetSurface:true,sceneObjectId:o.id,viewportDrawCategory:o.kind==="Scenery"?"scenery":"objects"}}
             position={o.position}
             rotation={[o.rotation[2], o.rotation[1], o.rotation[0], 'ZYX']}
             scale={o.scale}
@@ -712,7 +713,7 @@ function Scene({
         ))}
       {chosen?.visible && (
         <>
-          <group userData={{assetSurface:true,sceneObjectId:chosen.id}} ref={group} position={chosen.position} rotation={[chosen.rotation[2],chosen.rotation[1],chosen.rotation[0],'ZYX']} scale={chosen.scale} onClick={event=>{if(event.button!==0||event.delta>5)return;event.stopPropagation();setSelected(chosen.id);}}>
+          <group userData={{assetSurface:true,sceneObjectId:chosen.id,viewportDrawCategory:chosen.kind==="Scenery"?"scenery":"objects"}} ref={group} position={chosen.position} rotation={[chosen.rotation[2],chosen.rotation[1],chosen.rotation[0],'ZYX']} scale={chosen.scale} onClick={event=>{if(event.button!==0||event.delta>5)return;event.stopPropagation();setSelected(chosen.id);}}>
             <SceneObjectVisual greenScreen={greenScreen} inspection={inspection} assetMeshes={assetMeshes} ownedModels={ownedModels} spawnModel={spawnModel} shaderMetadata={shaderMetadata} extraTextures={extraTextures} object={chosen} localLighting={nativeLights?.get(chosen.id)}
               onShaderClick={cinematic ? undefined : shader => setSelected(chosen.id,shader)}
               selected size={markerSize} wireframe={viewMode==='wireframe'} shaderTextures={viewMode==='render'?shaderTextures:EMPTY_SHADER_TEXTURES}/>

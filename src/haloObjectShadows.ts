@@ -46,7 +46,7 @@ export class NativeShadowPass {
   private renderer:THREE.WebGLRenderer|null=null;
   private readonly contextLost=()=>this.clear();
   readonly stats={eligible:0,visible:0,drawn:0,cached:0,updated:0,receiverTriangles:0,textureBytes:0,refused:0};
-  constructor(private scene:THREE.Scene){}
+  constructor(private scene:THREE.Scene){this.proxyScene.userData.viewportShadowPass=true;}
   private remove(id:string){const entry=this.entries.get(id);if(!entry)return;this.scene.remove(entry.surface);entry.surface.geometry.dispose();(entry.surface.material as THREE.Material).dispose();entry.materials.forEach(m=>m.dispose());entry.target.dispose();this.entries.delete(id);}
   private clear(){for(const id of this.entries.keys())this.remove(id);this.terrain=null;}
   dispose(){this.clear();this.renderer?.domElement.removeEventListener('webglcontextlost',this.contextLost);this.renderer=null;}

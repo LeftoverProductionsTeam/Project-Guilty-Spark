@@ -5022,6 +5022,27 @@ test('stopped dedicated session retains reachable controls after failed rebuild 
  }
 });
 
+test('viewport performance measures actual submitted draws only while open', async ({ page }) => {
+  await mockDesktop(page);
+  await page.evaluate(() => {
+    const w = window as any;
+    w.__sparkMock.projects.a.inspection.mesh = { label: 'Draw test surface', source: 'synthetic',
+      positions: [-10, -10, 0, 10, -10, 0, 0, 10, 0], indices: [0, 1, 2] };
+  });
+  await page.locator('.map-card').filter({ has: page.getByRole('heading', { name: 'Synthetic baseline' }) }).click();
+  const world = page.locator('.world-layout:visible');
+  const canvas = world.locator('canvas');
+  const panel = world.locator('details.viewport-performance');
+  await expect(canvas).not.toHaveAttribute('data-gs-draw-profiling', 'true');
+  await panel.locator('summary').click();
+  await expect(panel.getByText('Terrain', { exact: true })).toBeVisible();
+  const sample = await canvas.evaluate(canvas => JSON.parse(canvas.dataset.gsPerformance!));
+  expect(sample.drawBreakdown.counts.terrain).toBeGreaterThan(0);
+  expect(Object.values(sample.drawBreakdown.counts).reduce((total: number, count) => total + Number(count), 0)).toBe(sample.drawCalls);
+  await panel.locator('summary').click();
+  await expect(canvas).not.toHaveAttribute('data-gs-draw-profiling', 'true');
+});
+
 test('opening a map uses Level editor and the top bar reflects the current workspace', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('guilty-spark-map-session-v1:b', JSON.stringify({ workspace: 'build' }));

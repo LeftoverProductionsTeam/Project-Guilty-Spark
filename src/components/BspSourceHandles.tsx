@@ -177,7 +177,7 @@ export function TunnelDimensions({
   }), [points, width, height]);
   return <>
     {!moving && segments.map(({position, yaw, corners, vertices}, index) => {
-      return <group key={index} position={position} rotation={[0, 0, yaw]} name="authored tunnel segment">
+      return <group key={index} position={position} rotation={[0, 0, yaw]} name="authored tunnel segment" userData={{viewportDrawCategory:"debug"}}>
         <mesh onClick={event=>{
           if (event.button !== 0 || event.delta > 5 || event.altKey || event.ctrlKey || event.shiftKey) return;
           event.stopPropagation();
@@ -189,9 +189,9 @@ export function TunnelDimensions({
           </bufferGeometry>
           <meshBasicMaterial transparent opacity={0} depthWrite={false} side={THREE.DoubleSide}/>
         </mesh>
-        {selected && corners.map((points, edgeIndex) => <Line key={edgeIndex} points={points}
+        {selected && corners.map((points, edgeIndex) => <Line userData={{viewportDrawCategory:"selection"}} key={edgeIndex} points={points}
           color="#82ded0" lineWidth={2} raycast={() => null}/>)}
-        {selected && [0,1].map(end => <Line key={'rim-'+end} points={[0,1,3,2,0].map(i=>corners[i][end])}
+        {selected && [0,1].map(end => <Line userData={{viewportDrawCategory:"selection"}} key={'rim-'+end} points={[0,1,3,2,0].map(i=>corners[i][end])}
           color="#82ded0" lineWidth={2} raycast={() => null}/>)}
       </group>;
     })}
@@ -293,7 +293,7 @@ export function BspRouteGizmo({ points, selected, onSelect, snap, enabled, grade
       return <Line key={i} points={[start,end]} color={excessive ? '#ff617a' : '#9cf8e2'}
         lineWidth={excessive ? 4 : 2} depthTest={false} renderOrder={1001} raycast={() => null} />;
     })}
-    {!donor&&display.map((point, i) => <mesh key={i} position={point} renderOrder={1002}
+    {!donor&&display.map((point, i) => <mesh userData={{viewportDrawCategory:"debug"}} key={i} position={point} renderOrder={1002}
       raycast={onSelect ? undefined : () => null}
       onClick={event => { if (onSelect && enabled && !fixed(i) && event.button === 0 && event.delta <= 5) { event.stopPropagation(); onSelect(i); }}}>
       <sphereGeometry args={[i === index ? 0.24 : 0.18, 12, 8]} />

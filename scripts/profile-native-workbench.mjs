@@ -12,8 +12,10 @@ const exec = promisify(execFile),
   expect = assertion.configure({ timeout: 120000 }),
   args = process.argv.slice(2);
 if (args.length !== 5)
-  throw Error('profile-native-workbench <Spark.exe> <fresh-root> <owned-map-A> <owned-map-B> <label>');
-const [app, root, mapA, mapB] = args.slice(0, 4).map((p) => path.resolve(p));
+  throw Error('profile-native-workbench <Spark.exe> <fresh-root> <owned-map-A> <owned-map-B|--draws> <label>');
+const drawsOnly = args[3] === '--draws';
+const [app, root, mapA] = args.slice(0, 3).map((p) => path.resolve(p));
+const maps = drawsOnly ? [mapA] : [mapA, path.resolve(args[3])];
 const label = args[4];
 await fs.mkdir(await assertQaOutputPath(root), { recursive: false });
 const data = path.join(root, 'library');
@@ -290,13 +292,45 @@ async function idle(name) {
   });
   await save();
 }
+async function captureDrawCounts(decals) {
+  const world = page.locator('.world-layout:visible');
+  const canvas = world.locator('canvas');
+  const panel = world.locator('details.viewport-performance');
+  await panel.locator('summary').click();
+  const bsp = world.getByLabel('Visible BSP', { exact: true });
+  const samples = {};
+  const initial = await bsp.count() ? await bsp.inputValue() : null;
+  const modes = initial !== null && initial !== '-1' ? [initial, '-1'] : [initial];
+  for (const mode of modes) {
+    if (mode !== initial) await bsp.selectOption(mode);
+    await worldReady(decals);
+    let timestamp = Date.now();
+    const draws = [];
+    while (draws.length < 3) {
+      let sample;
+      await expect.poll(async () => {
+        sample = await canvas.evaluate(node => JSON.parse(node.dataset.gsPerformance ?? 'null'));
+        return sample?.drawBreakdown?.sampledAt > timestamp;
+      }).toBe(true);
+      draws.push(sample);
+      timestamp = sample.drawBreakdown.sampledAt;
+    }
+    const view = mode === '-1' ? 'all' : mode ?? 'single';
+    samples[view] = { draws, camera: await canvas.evaluate(node => JSON.parse(node.dataset.gsCamera ?? 'null')) };
+  }
+  await panel.locator('summary').click();
+  await expect(canvas).not.toHaveAttribute('data-gs-draw-profiling', 'true');
+  return samples;
+}
 try {
   await launch(false);
-  const showcase = await phase('showcase-first-initialization', homeReady);
-  report.showcase = showcase.result;
-  await idle('showcase-process-cpu-gpu-memory');
+  if (!drawsOnly) {
+    const showcase = await phase('showcase-first-initialization', homeReady);
+    report.showcase = showcase.result;
+    await idle('showcase-process-cpu-gpu-memory');
+  }
   const opens = [];
-  for (const [index, file] of [mapA, mapB].entries()) {
+  for (const [index, file] of maps.entries()) {
     const row = await phase(`native-import-${index + 1}`, async () => {
       // Return counters only. Exporting the whole geometry again through CDP
       // measures the automation bridge rather than Spark's own native IPC.
@@ -327,7 +361,7 @@ try {
     expect(row.result.sha256).toBe(await hash(file));
   }
   await page.reload();
-  await homeReady();
+  if (!drawsOnly) await homeReady();
   await cdp.send('Emulation.setDeviceMetricsOverride', {
     ...mapViewport,
     deviceScaleFactor: 1,
@@ -343,85 +377,90 @@ try {
         .click();
       return worldReady(opens[index].decals);
     });
-    await idle(`map-${index + 1}-process-cpu-gpu-memory`);
+    if (drawsOnly) {
+      const draws = await phase('viewport-draw-breakdown', () => captureDrawCounts(opens[index].decals));
+      console.log(JSON.stringify({ map: opens[index].sha256, views: draws.result }));
+    } else await idle(`map-${index + 1}-process-cpu-gpu-memory`);
   }
-  for (let turn = 0; turn < 4; turn++) {
-    const index = turn % 2;
-    await phase(`map-switch-${turn + 1}-to-${index + 1}`, async () => {
-      await page.getByRole('tab', { name: `Profile map ${index + 1}`, exact: true }).click();
-      return worldReady(opens[index].decals);
-    });
-  }
-  await idle('repeat-switch-memory');
-  const native = [];
-  for (let n = 0; n < 4; n++) {
-    const at = performance.now();
-    const opened = await page.evaluate(async (id) => {
-      const began = performance.now(),
-        open = await window.__TAURI_INTERNALS__.invoke('open_project', { id });
+  if (!drawsOnly) {
+    for (let turn = 0; turn < 4; turn++) {
+      const index = turn % 2;
+      await phase(`map-switch-${turn + 1}-to-${index + 1}`, async () => {
+        await page.getByRole('tab', { name: `Profile map ${index + 1}`, exact: true }).click();
+        return worldReady(opens[index].decals);
+      });
+    }
+    await idle('repeat-switch-memory');
+    const native = [];
+    for (let n = 0; n < 4; n++) {
+      const at = performance.now();
+      const opened = await page.evaluate(async (id) => {
+        const began = performance.now(),
+          open = await window.__TAURI_INTERNALS__.invoke('open_project', { id });
+        return {
+          nativeIpcMs: performance.now() - began,
+          tags: open.inspection.tags.length,
+          sha256: open.inspection.sha256,
+        };
+      }, opens[0].id);
+      native.push({
+        elapsedMs: opened.nativeIpcMs,
+        nodeHarnessRoundTripMs: performance.now() - at,
+        tags: opened.tags,
+        sha256: opened.sha256,
+      });
+    }
+    report.openProjectRoundTrips = native;
+    await phase('large-asset-catalog', async () => {
+      await openDrawer(page,'Asset library');
+      // Retained workspaces keep their source panel mounted while its drawer is
+      // open. Exercise only the displayed drawer, never a parked/hidden copy.
+      const library = page.locator('.viewport-asset-library:visible');
+      const browse = library.locator('.asset-source-browser:visible');
+      await browse.locator('summary').click();
+      await expect(browse.getByLabel('Discovered asset source')).toContainText('c40.map');
+      const options = await browse
+        .getByLabel('Discovered asset source')
+        .locator('option')
+        .evaluateAll((list) => list.map((e) => ({ value: e.value, text: e.textContent })));
+      const selected = options.find((o) => o.text.includes('c40.map') && o.text.includes('MCC'));
+      expect(selected).toBeTruthy();
+      await browse.getByLabel('Discovered asset source').selectOption(selected.value);
+      await browse.getByRole('button', { name: 'Load assets', exact: true }).click();
+      await expect(browse.getByRole('button', { name: 'Load assets', exact: true })).toBeEnabled();
+      await expect.poll(() => library.locator('.viewport-asset-list article').count()).toBeGreaterThan(0);
+      await library.getByLabel('Search loaded assets').fill('monitor');
+      await expect.poll(() => library.locator('.viewport-asset-list article img').count()).toBeGreaterThan(0);
+      await frames();
+      const nativePreviewCount = await library.locator('.viewport-asset-list article img').count();
+      await library.getByLabel('Search loaded assets').fill('');
+      await frames();
       return {
-        nativeIpcMs: performance.now() - began,
-        tags: open.inspection.tags.length,
-        sha256: open.inspection.sha256,
+        nativePreviewCount,
+        visibleCards: await library.locator('.viewport-asset-list article').count(),
+        text: await library.innerText(),
       };
-    }, opens[0].id);
-    native.push({
-      elapsedMs: opened.nativeIpcMs,
-      nodeHarnessRoundTripMs: performance.now() - at,
-      tags: opened.tags,
-      sha256: opened.sha256,
     });
+    await page.screenshot({ path: path.join(root, 'catalog.png') });
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: 1440,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await frames(2);
+    await nav('Map library');
+    await phase('showcase-warm-return', homeReady);
+    await idle('after-maps-home-memory');
+    await browser.close();
+    child.kill();
+    await new Promise((r) => child.once('exit', r));
+    browser = null;
+    await launch(true);
+    await phase('showcase-warm-process', homeReady);
+    await idle('warm-process-memory');
   }
-  report.openProjectRoundTrips = native;
-  await phase('large-asset-catalog', async () => {
-    await openDrawer(page,'Asset library');
-    // Retained workspaces keep their source panel mounted while its drawer is
-    // open. Exercise only the displayed drawer, never a parked/hidden copy.
-    const library = page.locator('.viewport-asset-library:visible');
-    const browse = library.locator('.asset-source-browser:visible');
-    await browse.locator('summary').click();
-    await expect(browse.getByLabel('Discovered asset source')).toContainText('c40.map');
-    const options = await browse
-      .getByLabel('Discovered asset source')
-      .locator('option')
-      .evaluateAll((list) => list.map((e) => ({ value: e.value, text: e.textContent })));
-    const selected = options.find((o) => o.text.includes('c40.map') && o.text.includes('MCC'));
-    expect(selected).toBeTruthy();
-    await browse.getByLabel('Discovered asset source').selectOption(selected.value);
-    await browse.getByRole('button', { name: 'Load assets', exact: true }).click();
-    await expect(browse.getByRole('button', { name: 'Load assets', exact: true })).toBeEnabled();
-    await expect.poll(() => library.locator('.viewport-asset-list article').count()).toBeGreaterThan(0);
-    await library.getByLabel('Search loaded assets').fill('monitor');
-    await expect.poll(() => library.locator('.viewport-asset-list article img').count()).toBeGreaterThan(0);
-    await frames();
-    const nativePreviewCount = await library.locator('.viewport-asset-list article img').count();
-    await library.getByLabel('Search loaded assets').fill('');
-    await frames();
-    return {
-      nativePreviewCount,
-      visibleCards: await library.locator('.viewport-asset-list article').count(),
-      text: await library.innerText(),
-    };
-  });
-  await page.screenshot({ path: path.join(root, 'catalog.png') });
-  await cdp.send('Emulation.setDeviceMetricsOverride', {
-    width: 1440,
-    height: 900,
-    deviceScaleFactor: 1,
-    mobile: false,
-  });
-  await frames(2);
-  await nav('Map library');
-  await phase('showcase-warm-return', homeReady);
-  await idle('after-maps-home-memory');
-  await browser.close();
-  child.kill();
-  await new Promise((r) => child.once('exit', r));
-  browser = null;
-  await launch(true);
-  await phase('showcase-warm-process', homeReady);
-  await idle('warm-process-memory');
-  for (const [index, file] of [mapA, mapB].entries())
+  for (const [index, file] of maps.entries())
     expect(await hash(file)).toBe(
       report.phases.find((p) => p.name === `native-import-${index + 1}`).result.sha256,
     );
