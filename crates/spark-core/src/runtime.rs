@@ -275,6 +275,17 @@ pub struct CapabilityEvidence {
         for bad in ["","../be_native","C:\\maps\\be_native","be_native@ce","be_native.map","map/name","with space"]{assert!(forerunner_solo_startup_selector(FORERUNNER_WINDOWS_X64_CURRENT_SHA256,bad).is_err());}
         assert!(forerunner_solo_startup_selector(&"0".repeat(64),"be_native").is_err());
     }
+    #[test]
+    fn additive_startup_receipt_preserves_saved_runtime_reviews() {
+        let old = reviewed_capabilities();
+        let mut current = old.clone();
+        current.startup_map.as_mut().unwrap().ready_log = Some(FORERUNNER_STARTUP_RECEIPT.into());
+        assert!(current.matches_reviewed(&old));
+        assert!(!old.matches_reviewed(&current));
+        current.startup_map.as_mut().unwrap().network_host = true;
+        assert!(!current.matches_reviewed(&old));
+    }
+
     fn reviewed_capabilities()->CompanionCapabilities {serde_json::from_value(serde_json::json!({"schema":"spark-forerunner.runtime-capabilities","contract_version":1,"engine":"Forerunner","build":{"upstream_version":"local-dev","commit":"review-fixture","platform":"Windows","architecture":"x64"},"simulation_hz":30,"network":{"advertised_version":45,"native_layout_version":44},"operations":["runtime.discover"],"process_entrypoints":["--help"],"startup_map":{"setting":"game.start_map","environment":"HALO_START_MAP","selector":"basename@ce","cache_version":609,"scenario_type":"solo","profile":"native-menu-create-or-existing","fresh_start":true,"network_host":false},"upstream_projects":["OpenCE"]})).unwrap()}
     #[test]
     fn megaworld_limits_require_the_reviewed_mcc_target_and_clamp_to_native_bounds() {
@@ -471,6 +482,8 @@ pub struct CompanionStartupMap {
     pub profile: String,
     pub fresh_start: bool,
     pub network_host: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ready_log: Option<String>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CompanionBuild { pub upstream_version: String, pub commit: String, pub platform: String, pub architecture: String }
@@ -537,7 +550,13 @@ impl CompanionCapabilities {
                 }
             }
         }
-        Self { map_targets, ..self.clone() } == *reviewed
+        let mut startup_map = self.startup_map.clone();
+        if let (Some(current), Some(saved)) = (&mut startup_map, &reviewed.startup_map) {
+            if saved.ready_log.is_none() {
+                current.ready_log = None;
+            }
+        }
+        Self { map_targets, startup_map, ..self.clone() } == *reviewed
     }
 
     pub fn require_native_features(&self,required:&[String])->Result<()>{
@@ -1290,6 +1309,24 @@ pub fn forerunner_registration_startup_selector(registration:&RuntimeRegistratio
  if !crate::ce_host::map_selector(map){return invalid("Forerunner startup needs a native map basename, not a path or family override");}
  if forerunner_registration_machine(registration,sha256)?.is_none(){return invalid("Forerunner startup needs a reviewed executable identity");}
  match &registration.reviewed_companion{Some(review)=>Ok(review.capabilities.startup_map.is_some().then(||format!("{map}@ce"))),None=>forerunner_solo_startup_selector(sha256,map)}
+}
+
+pub const FORERUNNER_STARTUP_RECEIPT: &str = "spark-playtest-ready-v1";
+
+/// Match the complete receipt line emitted by the owned runtime.
+pub fn forerunner_startup_receipt(output: &str, selector: &str, sha256: &str) -> bool {
+    if !selector.strip_suffix("@ce").is_some_and(crate::ce_host::map_selector)
+        || sha256.len() != 64
+        || !sha256.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    {
+        return false;
+    }
+    let receipt = format!("{FORERUNNER_STARTUP_RECEIPT} {selector} {sha256}");
+    output.split_inclusive('\n').any(|line| {
+        let Some(line) = line.strip_suffix('\n') else { return false; };
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        line.strip_prefix("chupathingyce: ").unwrap_or(line) == receipt
+    })
 }
 
 /// Only these exact reviewed binaries declare the admitted CE startup interface.

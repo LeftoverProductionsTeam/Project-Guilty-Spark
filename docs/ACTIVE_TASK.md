@@ -1,16 +1,14 @@
 # Active engineering checkpoint
 
-Task: MegaWorld viewport construction, faction squad bases and Operation Timberline.
+Task: Create → Play → Modify release acceptance and MegaWorld Operation Timberline.
 Status: automated acceptance incomplete
-Starting revision: Spark 811e5ebe.
-Latest verified revision: Spark Latest 1873117d / 27b562e2. Viewport source 2f6a2425 passed focused checks.
-Next action: Continue occupied landing and banking on private c9081b58 / 5a17b129 with Forerunner 6b7b6e5b. Verify both faction routes and the store bindings before a MegaWorld release.
+Starting revision: Spark 106111cb for release workflow.
+Latest verified revision: Spark production Latest 1873117d / 27b562e2.
+Next action: Review a receipt-capable Forerunner through Spark. Build and launch an existing CE solo project, edit and rebuild it, then launch again and verify the second hash. Complete human gameplay and clean Windows installation before promoting Latest.
 
-Viewport moves staged donors and supported placements. Move level now sets yaw around the tunnel entrance. Preview, Save and Undo verified. Alt-drag finishes outside the viewport. Standalone gap fill reuses existing rims of 3–16 flat convex edges with proven stock collision. QuickForge sculpting works directly in the viewport and preserves joined tile seams. Browser click, Save and Undo passed. Arbitrary compiled-region movement remains open. Squad terminals validate their selected faction volume on write and readback.
+Spark verifies a reviewed Forerunner solo startup receipt against the window-owned staged selector and cache SHA-256. Native status, prior runtime review compatibility, and browser checks passed. Private Forerunner 13f58b93 advertises the receipt. Latest contains one installed map per flagship; Timberline remains private. QA scratch disposed.
 
-Operation Timberline keeps the existing private map, matching receipt and script in D:/Spark Private Playtests/MegaWorld Passenger Validation c6db5e73. On Forerunner 6b7b6e5b, ordinary UNSC flight reached the field and returned empty to the home pad. Occupied settlement remains in test. Occupied return, banking and Covenant are open. The test workspaces disposed their generated files. No release rotation.
-
-The prior Spark 1.0 Windows acceptance is recorded at e860f5ec.
+MegaWorld c9081b58 / 5a17b129 completed normal UNSC insertion, field egress and empty return to the home pad. Occupied return, banking, Covenant and store delivery remain open. Files are in D:/Spark Private Playtests/MegaWorld Passenger Validation c6db5e73. Viewport project work including yaw, tunnel cuts, rim fill and QuickForge seam-preserving sculpt is on master. No release rotation.
 
 ## Compact desktop layout
 

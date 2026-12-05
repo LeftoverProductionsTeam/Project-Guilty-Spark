@@ -532,8 +532,29 @@ fn publish(session: &Session, run: &Running) -> Reply<()> {
     view.detail="Private native playtest started; waiting for an actual engine gameplay tick. Rebuild restarts this round and does not replace live geometry.".into();
     Ok(())
 }
+fn confirm_forerunner_startup(
+    view: &mut View, receipt_kind: Option<&str>, output: &str,
+) {
+    if view.runtime_id != runtime::RuntimeId::OpenCe || view.vehicle_test ||
+        view.phase != "awaitingMapStartup" || view.process_id.is_none() ||
+        receipt_kind != Some(runtime::FORERUNNER_STARTUP_RECEIPT)
+    {
+        return;
+    }
+    let Some(selector) = view.startup_map.as_deref() else { return; };
+    if runtime::forerunner_startup_receipt(output, selector, &view.compiled_sha256) {
+        view.game_build_id = Some(view.compiled_build_id.clone());
+        view.game_sha256 = Some(view.compiled_sha256.clone());
+        view.phase = "running".into();
+        view.detail = format!("Forerunner entered {selector} and ran its first gameplay tick.");
+    }
+}
+
 fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration, session: Arc<Session>, mut run: Running) -> Reply<()> {
     let began=Instant::now(); let mut checked=Instant::now();
+    let ready_log = reg.reviewed_companion.as_ref()
+        .and_then(|review| review.capabilities.startup_map.as_ref())
+        .and_then(|startup| startup.ready_log.as_deref());
     let result=(||{loop {
         if session.stopping.load(Ordering::Relaxed) || app.get_webview_window(&owner).is_none() { return Ok(()); }
         if began.elapsed()>Duration::from_secs(8*60*60) { return Err("Private playtest reached its eight-hour lifetime; source and builds stay saved".into()); }
@@ -550,6 +571,7 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
                     view.detail="Forerunner fell back to the desktop. Check the active OpenXR runtime and headset before retrying.".into();
                 }
             }
+            if fault.is_none() { confirm_forerunner_startup(&mut view, ready_log, &output); }
             view.console_tail=output;
             if let Some(fault)=fault{return Err(format!("Native playtest reported: {fault}"));}
         }
@@ -757,6 +779,34 @@ mod tests {
         let protected=dir.path().join("protected");fs::write(&protected,b"private external bytes").unwrap();std::os::unix::fs::symlink(&protected,root.join("logs/debug.txt")).unwrap();
         let output=diagnostic_tail(&root,runtime::RuntimeId::ChupathingyCe,b"owned console");assert!(!output.contains("private external bytes"));assert!(output.contains("unavailable"));assert_eq!(fs::read(protected).unwrap(),b"private external bytes");
     }
+    #[test]
+    fn forerunner_receipt_confirms_only_the_owned_selector_and_revision() {
+        let session = session("owned", "native");
+        let mut view = lock(&session.view).unwrap();
+        view.runtime_id = runtime::RuntimeId::OpenCe;
+        publish_forerunner(&mut view, Some("be_native@ce".into()), "be_native").unwrap();
+        view.process_id = Some(123);
+        view.compiled_sha256 = "a".repeat(64);
+        let kind = Some(runtime::FORERUNNER_STARTUP_RECEIPT);
+        let marker = format!("chupathingyce: spark-playtest-ready-v1 be_native@ce {}", view.compiled_sha256);
+        confirm_forerunner_startup(&mut view, kind, &marker);
+        confirm_forerunner_startup(&mut view, None, &format!("{marker}\n"));
+        confirm_forerunner_startup(&mut view, kind, &format!("{}\n", marker.replace("be_native", "other")));
+        confirm_forerunner_startup(&mut view, kind, &format!("{}\n", marker.replace(&"a".repeat(64), &"b".repeat(64))));
+        assert!(view.game_sha256.is_none());
+        confirm_forerunner_startup(&mut view, kind, &format!("{marker}\r\n"));
+        assert_eq!(view.game_sha256.as_deref(), Some("a".repeat(64).as_str()));
+        assert_eq!(view.phase, "running");
+
+        publish_forerunner(&mut view, Some("be_native@ce".into()), "be_native").unwrap();
+        view.compiled_sha256 = "b".repeat(64);
+        confirm_forerunner_startup(&mut view, kind, &format!("{marker}\n"));
+        assert!(view.game_sha256.is_none());
+        let replacement = marker.replace(&"a".repeat(64), &"b".repeat(64));
+        confirm_forerunner_startup(&mut view, kind, &format!("{replacement}\n"));
+        assert_eq!(view.game_sha256.as_deref(), Some("b".repeat(64).as_str()));
+    }
+
     #[test]
     fn forerunner_startup_is_pinned_scoped_and_not_a_game_acknowledgement(){
         let mut command=Command::new("unused-no-process-created");command.env("HALO_START_MAP","inherited_unrelated@ce");
