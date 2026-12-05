@@ -662,7 +662,42 @@ fn stage_impl(root:&Path,project:&Project,destination:&Path,reuse_exact:bool)->R
     }
     Ok(hashes)
 }
+fn same_pickup_facing(expected: f32, actual: f32) -> bool {
+    let delta = actual - expected;
+    let wrapped = (delta + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+    wrapped.abs() <= 0.000002
+}
+
 pub fn verify_compiled(project: &Project, compiled: &maps::MapInspection) -> Result<()> {
+    if compiled.header.scenario_type == 1 {
+        let mut pickups = BTreeMap::<String, Vec<&maps::SceneObject>>::new();
+        for object in &project.scene {
+            let Some(binding) = object.source_model.as_ref().and_then(|source| find(project, source)) else { continue };
+            if matches!(binding.tag_class.as_str(), "weap" | "eqip" | "itmc") {
+                pickups.entry(netgame_collection_path(project, &object.id, binding)?).or_default().push(object);
+            }
+        }
+        for (collection, authored) in pickups {
+            let native = compiled.tags.iter().find(|tag| {
+                tag.class == "itmc" && !tag.external && tag.path.replace('\\', "/").eq_ignore_ascii_case(&collection)
+            }).ok_or_else(|| SparkError::Invalid(format!("Compiled map omitted imported item collection {collection}")))?;
+            let mut placed: Vec<_> = compiled.objects.iter().filter(|object| {
+                object.kind == "Netgame item" && object.tag_id == Some(native.id)
+            }).collect();
+            if placed.len() != authored.len() {
+                return invalid(format!("Compiled scenario lost an imported pickup from {collection}"));
+            }
+            for object in authored {
+                let Some(index) = placed.iter().position(|output| {
+                    output.position.iter().zip(object.position).all(|(a,b)| (*a-b).abs() <= 0.0001)
+                        && same_pickup_facing(object.rotation[0], output.rotation[0])
+                }) else {
+                    return invalid(format!("Compiled pickup pose differs from its authored placement for {}", object.name));
+                };
+                placed.remove(index);
+            }
+        }
+    }
     for binding in &project.native_asset_imports {
         let used = is_used(project, binding);
         if !used {
@@ -814,7 +849,8 @@ pub(crate) fn append_scenario(
                 [position, facing, "0", "30", "all_games", item] => {
                     let axes = position.split(',').collect::<Vec<_>>();
                     axes.len() == 3 && axes.into_iter().zip(object.position).all(|(actual, expected)| close(actual, expected))
-                        && close(facing, object.rotation[0]) && item.replace('\\', "/").eq_ignore_ascii_case(&collection.replace('\\', "/"))
+                        && facing.parse::<f32>().is_ok_and(|degrees| same_pickup_facing(object.rotation[0], degrees.to_radians()))
+                        && item.replace('\\', "/").eq_ignore_ascii_case(&collection.replace('\\', "/"))
                 }
                 _ => false,
             };
