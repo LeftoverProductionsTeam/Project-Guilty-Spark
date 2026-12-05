@@ -4,9 +4,9 @@ Task: Complete MegaWorld Extraction airlift, store access and Operation Timberli
 Status: automated acceptance incomplete
 Starting revision: Spark e860f5ec and Forerunner 95f06f37.
 Latest verified revision: Spark 1873117d / 27b562e2, and Forerunner ground preview fcfe9d44.
-Next action: Verify the private 86e4d820 / e3fd9845 pair through UNSC Squad 01, airborne extraction and banking, plus Covenant deployment. Latest stays on the verified release.
+Next action: Resume the private c9081b58 / 5a17b129 pair after field landing. Clear the encounter, call and board the return flight, then verify native touchdown and banking. Verify Covenant airlift before promoting Latest.
 
-Spark 48aceb18 authored Operation Timberline and both hub selectors. Invader readback preserved all 14 BSPs and the 19 regional pools. Forerunner a7fcf5fa7c connects the store controls to the terminal and builds on Windows. Airlift return, repeat deployment and physical supply delivery are open. Preview candidate and editable mission script are in D:/Spark Private Playtests/MegaWorld Passenger Validation c6db5e73.
+Spark fc6963b7 keeps both pilots on their authored command lists until touchdown. Invader preserved all 14 BSPs and the paired receipt retains 19 pools. Normal UNSC play started Squad 01, boarded, flew, disembarked and engaged the field encounter. The player died before recall. The empty Pelican reached its home volume but never reported native rest. Forerunner a7fcf5fa7c opened the Supply Store with E; this map lacks runnable store delivery scripts. The private map, receipt and editable mission script are in D:/Spark Private Playtests/MegaWorld Passenger Validation c6db5e73. Both compile workspaces were removed and the existing test profile was reused.
 
 The prior Spark 1.0 Windows acceptance is recorded at e860f5ec.
 
