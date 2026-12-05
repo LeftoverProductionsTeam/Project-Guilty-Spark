@@ -95,7 +95,7 @@ fn malformed_scenario_blocks_report_unknown_content_instead_of_silent_absence() 
     assert_eq!(report.encounters.len(), 1);
 }
 #[test]
-fn actor_variant_dependencies_are_read_only_and_validate_real_tag_ids() {
+fn actor_variant_exposes_supported_same_class_dependencies() {
     let d = tempfile::tempdir().unwrap();
     let path = d.path().join("actors.map");
     let mut bytes = fixture(7);
@@ -109,7 +109,10 @@ fn actor_variant_dependencies_are_read_only_and_validate_real_tag_ids() {
     std::fs::write(&path, bytes).unwrap();
     let report = maps::inspect_map(&path, None).unwrap();
     let variant = &report.tags[1];
-    assert!(variant.fields.is_empty());
+    let editable_dependencies: Vec<_> = variant.fields.iter()
+        .filter_map(|field| field.target_class.as_deref().map(|class| (field.label.as_str(), class)))
+        .collect();
+    assert_eq!(editable_dependencies, [("Actor definition", "actr"), ("Actor unit", "bipd")]);
     assert!(variant
         .references
         .iter()
@@ -120,7 +123,7 @@ fn actor_variant_dependencies_are_read_only_and_validate_real_tag_ids() {
         .any(|r| r.label == "Actor unit" && r.target_id == 0xe0000002));
 }
 #[test]
-fn non_projectile_weapon_spawn_is_reported_without_an_editable_reference() {
+fn legacy_weapon_spawner_exposes_only_the_supported_vehicle_class() {
     let d = tempfile::tempdir().unwrap();
     let path = d.path().join("legacy-spawn.map");
     let mut bytes = fixture(7);
@@ -132,7 +135,19 @@ fn non_projectile_weapon_spawn_is_reported_without_an_editable_reference() {
         .references
         .iter()
         .any(|r| r.label.contains("legacy object spawner") && r.target_id == 0xe0000002));
-    assert!(!report.tags[1].fields.iter().any(|f| f.kind == "reference"));
+    let spawn = report.tags[1].fields.iter().find(|field| field.offset == 0x2094).unwrap();
+    assert_eq!(spawn.target_class.as_deref(), Some("vehi"));
+    assert_eq!(spawn.value.as_u64(), Some(0xe0000002));
+    assert!(!report.tags[1].fields.iter().any(|field| field.target_class.as_deref() == Some("proj")));
+
+    let mut bytes = std::fs::read(&path).unwrap();
+    fourcc(&mut bytes, 0x828 + 64, "scen");
+    fourcc(&mut bytes, 0x2094, "scen");
+    std::fs::write(&path, bytes).unwrap();
+    let scenery = maps::inspect_map(&path, None).unwrap();
+    assert!(scenery.tags[1].references.iter().any(|reference|
+        reference.offset == 0x2094 && reference.label.contains("read-only")));
+    assert!(!scenery.tags[1].fields.iter().any(|field| field.offset == 0x2094));
     assert!(report
         .diagnostics
         .iter()
