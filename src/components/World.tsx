@@ -41,7 +41,7 @@ import useEndToFloor from '../useEndToFloor';
 import type {DropBody} from '../useEndToFloor';
 import {draggedAsset} from '../assetDragRegistry';
 import {useRendererQuality} from './RendererQuality';
-import { Component, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Component, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode,MutableRefObject } from 'react';
 import { Canvas, useThree,useFrame } from '@react-three/fiber';
 import {
@@ -84,7 +84,7 @@ import {renderFeatures} from '../renderFeatures';
 import MapDecals from './MapDecals';
 import {decalTextureRequests} from '../mapDecals';
 import { fieldValue, formatNumber, replaceVector, setTagValue } from '../editor';
-import { hasRenderGeometry, resolveBspMesh, resolveObjectMesh, sceneModelMeshes, shaderLegend } from '../renderView';
+import { hasRenderGeometry, levelSelection, resolveBspMesh, resolveObjectMesh, sceneModelMeshes, shaderLegend } from '../renderView';
 import { createPreviewEvidence } from '../qaEvidence';
 import { loadUserShaderTexture } from '../haloTexture';
 import { decodeHaloDds } from '../haloDds';
@@ -467,6 +467,7 @@ function Scene({
   useEffect(()=>{const begin=(event:PointerEvent)=>{altDrag.current=event.altKey;};gl.domElement.addEventListener('pointerdown',begin,true);return()=>gl.domElement.removeEventListener('pointerdown',begin,true);},[gl]);
   const chosen = project.scene.find((o) => o.id === selected);
   const all = project.scene.filter((o) => o.visible);
+  const selectedObjectIds = useMemo(() => new Set(groupSelection), [groupSelection]);
   useViewportMarquee(!!onMarquee && !fly && !cinematic && !cameraLocked && !pickTarget && !moveDonor,
     () => viewportTransform.current, (contains, additive) => onMarquee?.(contains, additive), onMarqueeEnd);
   const markerSize = inspection ? 0.22 : 0.15;
@@ -701,7 +702,7 @@ function Scene({
               object={o} localLighting={nativeLights?.get(o.id)}
               onShaderClick={cinematic ? undefined : shader => setSelected(o.id,shader)}
               greenScreen={greenScreen}
-              selected={groupSelection.includes(o.id)}
+              selected={selectedObjectIds.has(o.id)}
               size={markerSize}
               wireframe={viewMode === 'wireframe'}
               shaderTextures={viewMode==='render'?shaderTextures:EMPTY_SHADER_TEXTURES}
@@ -833,6 +834,8 @@ export default function World({
   const [localSelected,setLocalSelected]=useMapState<string|null>(project.id,'world.selection',null);
   const [groupSelection,setGroupSelection]=useMapState<string[]>(project.id,'world.marqueeSelection',()=>[]);
   const suppressMarqueeClick=useRef(0);
+  const [selectedLevel, setSelectedLevel] = useState<number | null>(null);
+  const [boxBspParts, setBoxBspParts] = useState(false);
   const [surfaceSelection,setSurfaceSelection]=useMapState<NativeSurfaceSelection>(project.id,'world.surface-selection',()=>null);
   const [surfaceMode, setSurfaceMode]=useMapState<'face'|'edge'|'vertex'>(project.id,'world.surface-mode','edge');
   const [pickTarget,setPickTarget]=useMapState<'base'|'donor'|null>(project.id,'bsp.edgeTarget',null);
@@ -915,7 +918,7 @@ export default function World({
   const [nativeCamera,setNativeCamera]=useMapState<NativeCameraView|null>(project.id,NATIVE_CAMERA_VIEW,()=>null);
   const [nativeAiStart,setNativeAiStart]=useMapState<NativeAiStartView|null>(project.id,NATIVE_AI_START_VIEW,()=>null);
   const [nativeCommand,setNativeCommand]=useMapState<NativeCommandDraft|null>(project.id,NATIVE_COMMAND_VIEW,()=>null);
-  const setSelected=(id:string|null, shaderId?:number)=>{if(placingLoot||performance.now()<suppressMarqueeClick.current)return;setGroupSelection([]);if(id)setNativeCommand(v=>v?.active?{...v,active:false}:v);if(id!==null&&nativeDevice?.active&&id!==deviceObjectId(nativeDevice.original))setNativeDevice({...nativeDevice,active:false});if(id)setNativeVolume(v=>v?.active?{...v,active:false}:v);if(id)setNativeAiStart(value=>value?.active?{...value,active:false}:value);setSurfaceSelection(null);setLocalSelected(id);if(id){setZoneSelection(null);const object=project.scene.find(o=>o.id===id);if(!cinematic&&selectedId===undefined){if(object?.sourceModel)openObjectTag(object.sourceModel.tagId,object.sourceModel.projectId,shaderId);else if(object?.tagId!=null)openObjectTag(object.tagId,project.id,shaderId);else revealPanel('inspector');}}onSelectObject?.(id);};
+  const setSelected=(id:string|null, shaderId?:number)=>{if(placingLoot||performance.now()<suppressMarqueeClick.current)return;setSelectedLevel(null);setGroupSelection([]);if(id)setNativeCommand(v=>v?.active?{...v,active:false}:v);if(id!==null&&nativeDevice?.active&&id!==deviceObjectId(nativeDevice.original))setNativeDevice({...nativeDevice,active:false});if(id)setNativeVolume(v=>v?.active?{...v,active:false}:v);if(id)setNativeAiStart(value=>value?.active?{...value,active:false}:value);setSurfaceSelection(null);setLocalSelected(id);if(id){setZoneSelection(null);const object=project.scene.find(o=>o.id===id);if(!cinematic&&selectedId===undefined){if(object?.sourceModel)openObjectTag(object.sourceModel.tagId,object.sourceModel.projectId,shaderId);else if(object?.tagId!=null)openObjectTag(object.tagId,project.id,shaderId);else revealPanel('inspector');}}onSelectObject?.(id);};
   const tagDocument=library?.documents.find(document=>document.id===tagSource);
   const tagContext=tagSource===project.id?{project,inspection}:tagDocument?.history.current?{project:tagDocument.history.current,inspection:tagDocument.inspection}:null;
   const librarySources = useAssetLibrarySources(library?.documents ?? []);
@@ -1236,20 +1239,23 @@ export default function World({
   const regionView=!!regionKey&&bsp>=0&&bsp<bspCount&&!cinematic&&!pickTarget;
   const regionReport=regionView&&regionPlacements?.key===regionKey?regionPlacements:undefined;
   const originals=useMemo(()=>new Map(inspection?.objects.map(object=>[object.id,object])),[inspection]);
+  const nativeRegionMask = useCallback((object: SceneObject) => {
+    const memberships = regionReport?.memberships;
+    if (!memberships || object === sourceDevice || object.sourceOffset == null) return undefined;
+    const original = originals.get(object.id);
+    // Moved drafts need a fresh readback before their original mask applies.
+    if (original?.sourceOffset !== object.sourceOffset ||
+      !original.position.every((value, index) => value === object.position[index])) return undefined;
+    return memberships[String(object.sourceOffset)];
+  }, [originals, regionReport, sourceDevice]);
   const viewportProject=useMemo(()=>{
-    const memberships=regionReport?.memberships;
-    if(!memberships)return renderProject;
-    const scene=renderProject.scene.filter(object=>{
-      if(object===sourceDevice||object.sourceOffset==null)return true;
-      const original=originals.get(object.id);
-      // Moved drafts need a new native readback before they can be scoped.
-      if(original?.sourceOffset!==object.sourceOffset||
-        !original.position.every((value,index)=>value===object.position[index]))return true;
-      const mask=memberships[String(object.sourceOffset)];
-      return mask===undefined||(mask&(1<<bsp))!==0;
+    if (!regionReport?.memberships) return renderProject;
+    const scene = renderProject.scene.filter(object => {
+      const mask = nativeRegionMask(object);
+      return mask === undefined || (mask & (1 << bsp)) !== 0;
     });
     return {...renderProject,scene};
-  },[bsp,originals,regionReport,renderProject,sourceDevice]);
+  },[bsp,regionReport,renderProject,nativeRegionMask]);
   const [reviewPoint] = useMapState<BspReviewPoint|null>(project.id, BSP_REVIEW_POINT, null);
   const visibleReviewPoint = !cinematic && !xrActive && !pickTarget
     && reviewPoint?.sourceSha256 === inspection?.sha256 && reviewPoint?.bspIndex === bsp
@@ -1910,17 +1916,33 @@ export default function World({
     (pick.sourceHash === inspection?.sha256 && (bsp < 0 || pick.bspIndex === bsp)));
   const surfacePick = surfacePicks.at(-1);
   const selectRectangle = (contains: (position: Vec3) => boolean, additive: boolean) => {
-    if (surfacePick && previewMesh && inspection) {
+    if (boxBspParts && surfacePick && previewMesh && inspection) {
       const next = marqueeBspPicks(previewMesh, inspection.sha256, surfaceMode, contains, additive ? surfacePicks : []);
+      setSelectedLevel(null);
       setLocalSelected(null);
       setGroupSelection([]);
       setSurfaceSelection(next.length ? next : null);
       return;
     }
-    const visible = project.scene.filter(object => object.visible && contains(object.position)).map(object => object.id);
+    setSelectedLevel(null);
+    const visible = viewportProject.scene.filter(object => object.visible && contains(object.position)).map(object => object.id);
     const selection = additive ? [...new Set([...(selected ? [selected] : []), ...groupSelection, ...visible])] : visible;
     setSelected(selection[0] ?? null);
     setGroupSelection(selection);
+  };
+  const selectedLevelView = useMemo(() =>
+    inspection && selectedLevel !== null ? levelSelection(inspection, project.scene, selectedLevel, nativeRegionMask) : null,
+  [inspection, project.scene, selectedLevel, nativeRegionMask]);
+  const selectedLevelBoxes = useMemo(() => (selectedLevelView?.bounds ?? []).map(({min, max}) =>
+    new THREE.Box3(new THREE.Vector3(...min), new THREE.Vector3(...max))), [selectedLevelView]);
+  const selectedLevelBounds = useMemo(() => selectedLevelBoxes.reduce(
+    (bounds, box) => bounds.union(box), new THREE.Box3()), [selectedLevelBoxes]);
+  const selectCompiledLevel = (index: number) => {
+    setSelected(null);
+    setRouteHandles(false);
+    setMoveDonorHandle(false);
+    setSelectedLevel(index);
+    setBsp(index);
   };
   const editableBsp = !cinematic && !pickTarget && !assemblyDonor.preview && viewMode !== 'collision' &&
     !!sourceMesh && !!inspection?.renderMesh && project.source?.sha256 === inspection.sha256;
@@ -2381,6 +2403,16 @@ export default function World({
                 writeMapSession(project.id,"bsp.view.needsDragReview",true);
                 writeMapSession(project.id,"bsp.view.previewRequest",assemblySignature(next));
               }}>Land bridge</button>}
+          {!cinematic && immersiveWritable && inspection && (inspection.mesh.indices.length > 0 || project.scene.length > 0) && !pickTarget && !nativeSourceScope &&
+            <div className="button-group">
+              <button className="small-button" type="button" aria-pressed={selectedLevel === -1}
+                title="Select all BSPs and placed objects in the opened map."
+                onClick={() => selectCompiledLevel(-1)}>Select whole map</button>
+              {bsp >= 0 && (inspection.mesh.parts?.length ?? 0) > 1 &&
+                <button className="small-button" type="button" aria-pressed={selectedLevel === bsp}
+                  title="Select the visible BSP and its objects."
+                  onClick={() => selectCompiledLevel(bsp)}>Select visible region</button>}
+            </div>}
           {showAiPanel&&<button className="small-button" aria-pressed={aiPanelOpen} onClick={()=>revealPanel('ai-encounters')}>AI encounters</button>}
           {canAuthorLoot&&<button className="small-button" onClick={()=>{setLootPanel(true);revealPanel("extraction-loot");}}>Extraction loot</button>}
           <div className="button-group">
@@ -2538,7 +2570,7 @@ export default function World({
                     assetMeshes,
                     selected,
                     setSelected,
-                    groupSelection,
+                    groupSelection:selectedLevelView?.ids ?? groupSelection,
                     onMarquee:immersiveWritable&&!placingLoot&&!encounterPick&&!nativeSourceScope ? selectRectangle : undefined,
                     onMarqueeEnd:()=>{suppressMarqueeClick.current=performance.now()+100;},
                     onObjectLighting:inspectObjectLighting&&!cinematic?setObjectLighting:undefined,
@@ -2571,7 +2603,7 @@ export default function World({
                       moving:!!routePivot&&movingRoute===key,
                       onMove:placementDraft&&canTranslateAssemblyRoute(placementDraft,key) ? ()=>setMovingRoute(movingRoute===key?null:key) : undefined,
                     })):undefined,
-                    routeKey:project.id+':'+(moveDonorHandle?'donor':routePivot?routeKey+':move':routeKey),ownedModels,assembly,assemblyPlan,joinedPreview:pickTarget||!assembly?undefined:assemblyDonor.preview,additionalBounds:donorBounds,focusBounds:diagnosticBounds ?? reviewBounds ?? switchPose?.bounds,pickTarget,surfacePicks,surfaceMode,bspMovePoints,surfaceMoveKey,onMoveSurface:canMoveBspSurface ? moveSurface : undefined,
+                    routeKey:project.id+':'+(moveDonorHandle?'donor':routePivot?routeKey+':move':routeKey),ownedModels,assembly,assemblyPlan,joinedPreview:pickTarget||!assembly?undefined:assemblyDonor.preview,additionalBounds:donorBounds,focusBounds:diagnosticBounds ?? reviewBounds ?? switchPose?.bounds ?? (selectedLevelBounds.isEmpty()?undefined:selectedLevelBounds),pickTarget,surfacePicks,surfaceMode,bspMovePoints,surfaceMoveKey,onMoveSurface:canMoveBspSurface ? moveSurface : undefined,
                   }}
                   inspection={inspection}
                   onSnapError={notify}
@@ -2587,6 +2619,8 @@ export default function World({
                   shaderTextures={renderedShaderTextures}
                   lightmapTextures={lightmapTextures}
                 />
+                {!cinematic && selectedLevelBoxes.map((box, index) =>
+                  <box3Helper key={index} args={[box, 0x82ded0]} raycast={() => {}} />)}
                 {aiPanelOpen&&encounterMarkers.map((point,index)=><mesh key={index} name={'Proposed encounter spawn '+(index+1)} position={[point[0],point[1],point[2]+0.14]}>
                   <sphereGeometry args={[.14,10,6]}/><meshBasicMaterial color="#82ded0" depthTest={false}/>
                 </mesh>)}
@@ -2674,6 +2708,13 @@ export default function World({
           </div>}
           {encounterPick&&<div className="viewport-object-actions" role="status">Click a floor to center the encounter. <button onClick={()=>setEncounterPick(null)}>Cancel placement</button></div>}
           {pickTarget&&<div className="viewport-object-actions" role="status">Click {pickingLanding==='ridge'?'a walkable canyon-top floor':pickingLanding?'the landing floor':'an edge'} on {pickTarget==='base'?'this region':'the donor region'}. <button onClick={()=>{setPickTarget(null);setPickingLanding(null);}}>{pickingLanding==='ridge'?'Cancel ridge selection':pickingLanding?'Cancel landing selection':'Cancel edge selection'}</button></div>}
+          {!cinematic && selectedLevel !== null && selectedLevelView &&
+            <div className="viewport-object-actions" role="status" aria-label="Map selection">
+              <strong>{selectedLevel === -1 ? 'Whole map' : inspection?.mesh.parts?.[selectedLevel]?.name ?? 'BSP region'} selected</strong>
+              <span>{selectedLevelView.ids.length} placed objects</span>
+              <button type="button" onClick={() => {setPlayerView(false);setFrame(n=>n+1);}}>Frame selection</button>
+              <button type="button" onClick={() => setSelected(null)}>Deselect map</button>
+            </div>}
           {!pickTarget&&!cinematic&&!chosen&&surfacePick&&inspection&&surfacePick.sourceHash===inspection.sha256&&<div className="viewport-object-actions" data-native-surface={surfacePick.bspIndex} data-source-hash={surfacePick.sourceHash}
             data-move-pivot={bspMovePoints.length ? JSON.stringify(bspMovePoints) : undefined}>
             <strong title="Ctrl-click to add or remove a selection. Drag an axis to move the selection.">{surfacePicks.length > 1
@@ -2688,6 +2729,10 @@ export default function World({
                   {mode==='face'?'Face':mode==='edge'?'Edge':'Vertex'}
                 </button>)}
             </div>}
+            <button type="button" title="Select this BSP and the objects placed in it."
+              onClick={() => selectCompiledLevel(surfacePick.bspIndex)}>Select region</button>
+            <button type="button" aria-pressed={boxBspParts} title="Alt-drag selects objects unless BSP box selection is on."
+              onClick={() => setBoxBspParts(value => !value)}>Box BSP parts</button>
             <button onClick={()=>openObjectTag(surfacePick.shaderTagId)}>Surface shader</button>
             {canMoveBspSurface && surfaceMode === 'face' && surfacePicks.length === 1 && <>
               <NumberField label="Extrusion depth" value={extrusionDepth} onCommit={setExtrusionDepth} min={-10} max={10} step={0.05} />
@@ -2743,7 +2788,7 @@ export default function World({
               className="bsp-control"
               aria-label="Visible BSP"
               value={bsp}
-              onChange={(e) => {setSurfaceSelection(null);setBsp(Number(e.target.value));}}
+              onChange={(e) => {setSurfaceSelection(null);setSelectedLevel(null);setBsp(Number(e.target.value));}}
             >
               {inspection.mesh.parts.map((p, i) => (
                 <option key={i} value={i}>

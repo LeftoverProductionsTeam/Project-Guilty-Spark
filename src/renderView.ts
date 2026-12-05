@@ -1,4 +1,4 @@
-import type { MapInspection, MeshData, SceneObject } from './types';
+import type { MapInspection, MeshData, SceneObject, Vec3 } from './types';
 import {sourceSpartan} from './sourceSpartan.ts';
 
 export type ViewMode = 'render' | 'smooth' | 'solid' | 'wireframe' | 'collision' | 'materials';
@@ -49,6 +49,36 @@ export function resolveBspMesh(
     return to > from ? [{ ...m, indexStart: from - start, indexCount: to - from }] : [];
   });
   return { ...original, indices: original.indices.slice(start, end), materialRanges };
+}
+
+/** A stable region selection uses native placement masks where present.
+ * Unassigned placements can join only when they fit exactly one region. */
+export function levelSelection(inspection: MapInspection, scene: SceneObject[], bsp: number,
+  nativeMask: (object: SceneObject) => number | undefined) {
+  const mesh = inspection.renderMesh?.indices.length ? inspection.renderMesh : inspection.mesh;
+  const parts = mesh.parts?.length ? mesh.parts : [{indexStart: 0, indexCount: mesh.indices.length}];
+  const bounds = parts.map(part => {
+    const min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];
+    for (let i = part.indexStart; i < part.indexStart + part.indexCount; i++) {
+      const offset = mesh.indices[i] * 3;
+      for (let axis = 0; axis < 3; axis++) {
+        const value = mesh.positions[offset + axis];
+        min[axis] = Math.min(min[axis], value);
+        max[axis] = Math.max(max[axis], value);
+      }
+    }
+    return [...min, ...max].every(Number.isFinite) ? {min, max} : null;
+  });
+  const selectedBounds = bsp < 0 ? bounds.filter(box => box !== null) : [bounds[bsp]].filter(box => box != null);
+  const ids = scene.filter(object => {
+    if (bsp < 0 || parts.length === 1) return true;
+    const assigned = nativeMask(object);
+    if (assigned !== undefined) return bsp < 16 && !!(assigned & (1 << bsp));
+    const containing = bounds.flatMap((box, index) => box && object.position.every((value, axis) =>
+      value >= box.min[axis] - 0.05 && value <= box.max[axis] + 0.05) ? [index] : []);
+    return containing.length === 1 && containing[0] === bsp;
+  }).map(object => object.id);
+  return {bounds: selectedBounds, ids};
 }
 
 /** One project object, one actual asset; caller renders a diagnostic marker if unresolved. */

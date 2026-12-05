@@ -4601,6 +4601,12 @@ test('Alt drag selects multiple objects in the level viewport', async ({page}) =
   await page.mouse.up(); await page.keyboard.up('Alt');
   await expect(page.getByText('2 objects selected',{exact:true})).toBeVisible();
   await expect(page.locator('.viewport-marquee')).toHaveCount(0);
+  await page.getByRole('button', {name:'Select whole map', exact:true}).click();
+  const selection = page.getByRole('status', {name:'Map selection', exact:true});
+  await expect(selection).toContainText('Whole map selected');
+  await expect(selection).toContainText('2 placed objects');
+  await selection.getByRole('button', {name:'Deselect map', exact:true}).click();
+  await expect(selection).toHaveCount(0);
 });
 
 test('construction route handles drive the same draft, preview and undo transaction', async ({page}) => {
@@ -8874,6 +8880,14 @@ test('creator intact BSP preview preserves both sources and reports only connect
   await expect(objectCount).toHaveText('5 objects');
   await bspView.selectOption('1');
   await expect(objectCount).toHaveText('3 objects');
+  await page.getByRole('button',{name:'Select visible region',exact:true}).click();
+  const regionSelection = page.getByRole('status',{name:'Map selection',exact:true});
+  await expect(regionSelection).toContainText('Other region selected');
+  await expect(regionSelection).toContainText('2 placed objects');
+  await page.getByRole('button',{name:'Select whole map',exact:true}).click();
+  await expect(regionSelection).toContainText('5 placed objects');
+  await regionSelection.getByRole('button',{name:'Deselect map',exact:true}).click();
+  await bspView.selectOption('1');
   await expect(assembly.getByRole('combobox',{name:'Connect from BSP',exact:true,includeHidden:true})).toHaveValue('0');
   await (await constructionControl(page, 'button', 'Pick donor landing')).click();
   await expect(page.getByText('Click the landing floor on the donor region.', { exact: false })).toBeVisible();
