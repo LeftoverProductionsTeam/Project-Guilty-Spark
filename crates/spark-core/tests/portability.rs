@@ -171,7 +171,9 @@ fn edition_preflight_detects_real_class_hazards_without_equating_cache_versions(
         .findings
         .iter()
         .any(|f| f.code == "GENERIC_SHADER"));
-    assert!(!report.targets[0].conversion_available);
+    // An implemented CE compiler pipeline does not clear the stock shader blocker.
+    assert!(report.targets[0].conversion_available);
+    assert!(report.targets[0].findings.iter().any(|finding| finding.code == "CE_REVIEWED_TAGSET"));
     assert!(report.targets[2].conversion_available);
     let extended = portability::assess(
         &project,

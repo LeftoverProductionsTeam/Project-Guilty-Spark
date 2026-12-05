@@ -18,7 +18,7 @@ const node = (...args) => [process.execPath, args];
 const commands = [
   ['source-interfaces', ...node('--test', 'scripts/check-source-entrypoints.test.mjs', 'scripts/frontend-tests.test.mjs')],
   ['storage-ownership', ...node('--test', 'scripts/native-qa-storage.test.mjs', 'scripts/repository-health.test.mjs')],
-  ['rust-workspace', ...node('scripts/cargo.mjs', 'test', '--workspace', '--locked')],
+  ['rust-workspace', ...node('scripts/cargo.mjs', 'test', '--workspace', '--locked', '--no-fail-fast')],
   ['typescript', ...node('node_modules/typescript/bin/tsc', '--noEmit', '--incremental', 'false')],
   ['frontend', ...node('scripts/frontend-tests.mjs', 'unit')],
   [
