@@ -1,14 +1,11 @@
 # Active engineering checkpoint
 
-Task: Deepen the existing creator systems before feature freeze.
-Status: implementation incomplete
-Starting revision: e4209e5d, canonical master.
-Latest verified revision: Spark f246d1e3 / 68f631ec.
-Next action: Add first-person clip authoring and native rebuild. Windows verified stock MCC pistol clip playback and frame seeking, with the weapon mapped to the native hands graph. MegaWorld Ice Fields AE5F4F29 passed geometry and structure. Five H1A radiosity fragments block the bake and integration into cc0ca28d.
-Machinima clip creation passed Windows Save/reopen and Undo/Redo. Latest passed compact Camera keys, Take files and Tools checks. Trimmed clip playback in-game remains open. Sharing proof remains at 201e400a / 86334f07.
-Prior Gauntlet: Relay Foundry is a regression map. Forerunner reported both LAN players crossed the unchanged 7bd16e1c door on Win64 1a20f20d. Spark independently found zero encounters, zero vehicles and only door logic in both retained builds.
-Prior Adaptive Export: Demo b38f3550 → CE609 9bc106b0 played with original banks. Retail PC, Xbox and CE-to-MCC fidelity remain open.
-MegaWorld cc0ca28d / 0e1f9537 remains the 25/26 control. Ice Fields bsp11,10 rises 0.029881 units. Installed ground preview, passenger trips and squad bases remain open. Keep original maps and pool bindings. Resume Zombie combat parity, LiveLink and editor integration after MegaWorld.
+Task: Prepare Guilty Spark 1.0 under feature freeze.
+Status: automated acceptance incomplete
+Starting revision: 817aaefe, canonical master.
+Latest verified revision: f246d1e3 / 68f631ec.
+Next action: Seal the exact Windows x64 candidate only after release gates pass. Installer, portable startup and uninstall preservation passed on 14aa1c1b on the development PC. Clean-machine and other platform checks remain open.
+Release fixes: package resources, workspace startup, cross-map tag ownership visibility, portal framing, and existing authoring regressions. Keep original assets, existing Latest and all prior flagship evidence.
 
 ## Compact desktop layout
 

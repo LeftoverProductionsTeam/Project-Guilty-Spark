@@ -2103,7 +2103,7 @@ test('reviewed external geometry replaces placements without changing their pose
   expect(await page.evaluate(()=>(window as any).__geometryReviews)).toBe(1);
   await page.evaluate(()=>(window as any).__finishMeshPreview());
   await page.getByRole('button',{name:'Apply reviewed geometry',exact:true}).click();
-  await expect(page.getByRole('status').filter({hasText:'Updated 2 existing placements'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Accepted triangle',exact:true})).toBeVisible();
   await page.keyboard.press('Control+s');
   const initial=await page.evaluate(()=>(window as any).__initialGeometryScene);
   const saved=()=>page.evaluate(()=>(window as any).__sparkMock.saved?.scene);
@@ -3194,6 +3194,7 @@ test('donor scenery participates in undo and changing a BSP transform clears sta
   await (await constructionControl(page,'spinbutton','BSP section yaw')).fill('90');
   await (await constructionControl(page,'spinbutton','BSP section yaw')).press('Tab');
   await expect(checked).toHaveCount(0);
+  await (await constructionControl(page,'button','Preview draft & triangles')).click();
   await (await constructionControl(page,'button','Apply connection')).click();
   await (await constructionControl(page,'button','Preview joined seam & clearance')).click();
   await expect(checked).toBeVisible();
@@ -3201,6 +3202,7 @@ test('donor scenery participates in undo and changing a BSP transform clears sta
   await (await constructionControl(page,'spinbutton','Section position X')).press('Tab');
   await expect(checked).toHaveCount(0);
   await revealPagedControl(scenery);await scenery.uncheck();
+  await (await constructionControl(page,'button','Preview draft & triangles')).click();
   await (await constructionControl(page,'button','Apply connection')).click();
   await page.keyboard.press('Control+z');
   await expect(scenery).toBeChecked();
@@ -3209,17 +3211,21 @@ test('donor scenery participates in undo and changing a BSP transform clears sta
   await page.waitForFunction(() => !!(window as any).__sparkMock.finishBspPreview);
   await (await constructionControl(page,'spinbutton','Section position X')).fill('22');
   await (await constructionControl(page,'spinbutton','Section position X')).press('Tab');
-  await page.evaluate(() => (window as any).__sparkMock.finishBspPreview());
-  await expect(page.getByRole('button',{name:'Apply connection',exact:true,includeHidden:true})).toBeEnabled();
+  await page.evaluate(() => {
+    (window as any).__sparkMock.deferBspPreview = false;
+    (window as any).__sparkMock.finishBspPreview();
+  });
   await expect(checked).toHaveCount(0);
+  await (await constructionControl(page,'button','Preview draft & triangles')).click();
   await (await constructionControl(page,'button','Apply connection')).click();
+  await page.evaluate(() => { (window as any).__sparkMock.deferBspPreview = true; });
   await page.evaluate(() => { delete (window as any).__sparkMock.finishBspPreview; });
   await (await constructionControl(page,'button','Preview joined seam & clearance')).click();
   await page.waitForFunction(() => !!(window as any).__sparkMock.finishBspPreview);
   await (await constructionControl(page,'spinbutton','Section position X')).fill('23');
   await (await constructionControl(page,'spinbutton','Section position X')).press('Tab');
   await page.evaluate(() => (window as any).__sparkMock.finishBspPreview(false));
-  await expect(page.getByRole('button',{name:'Apply connection',exact:true,includeHidden:true})).toBeEnabled();
+  await expect(page.getByRole('button',{name:'Apply connection',exact:true,includeHidden:true})).toBeDisabled();
   await expect(page.locator('.bsp-assembly:visible').getByRole('alert')).toHaveCount(0);
 });
 test('BSP donor choices do not silently replace a draft and entrance rotation preserves its mouth', async ({ page }) => {
@@ -3256,6 +3262,7 @@ test('BSP donor choices do not silently replace a draft and entrance rotation pr
   await (await constructionControl(page,'combobox','BSP donor map')).selectOption('c');
   await (await constructionControl(page,'button','Plan connected tunnel')).click();
   await expect(page.locator('.bsp-draft-heading')).toContainText('Synthetic third donor');
+  await (await constructionControl(page,'button','Preview draft & triangles')).click();
   await expect(page.getByRole('button',{name:'Apply connection',exact:true,includeHidden:true})).toBeEnabled();
   expect(await page.evaluate(() => (window as any).__sparkMock.staged.bspAssembly.donorProjectId)).toBe('b');
 });
@@ -3596,8 +3603,8 @@ test('failed native dependency preparation leaves no placement and permits a del
  await chooseTool(page,'Map library');await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();
  await openDrawer(page,'Asset library');const library=page.getByRole('region',{name:'Asset library panel',exact:true});await library.getByLabel('Asset library map',{exact:true}).selectOption('b');
  await page.evaluate(()=>{const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;let fail=true;w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{if(command==='prepare_native_asset_import'&&fail){fail=false;throw Error('Native donor dependencies missing: bitmaps.map');}return invoke(command,args);};});
- const button=library.getByRole('button',{name:'Add test at view',exact:true});await button.click();await expect(page.getByText('Error: Native donor dependencies missing: bitmaps.map',{exact:true})).toBeVisible();
- await expect(page.locator('.viewport-object-actions')).toHaveCount(0);await expect(button).toBeEnabled();await button.click();await expect(page.locator('.viewport-object-actions strong')).toHaveText('test');
+ const button=library.getByRole('button',{name:'Add test at view',exact:true});await button.click();await expect(library.getByRole('status',{name:'Error: Native donor dependencies missing: bitmaps.map',exact:true})).toBeVisible();
+ await expect(page.locator('.viewport-object-actions')).toHaveCount(0);await expect(button).toBeDisabled();await library.getByRole('button',{name:'Retry placing test',exact:true}).click();await expect(button).toBeEnabled();await button.click();await expect(page.locator('.viewport-object-actions strong')).toHaveText('test');
 });
 
 
@@ -3753,6 +3760,7 @@ test('runtime folders can be moved independently, including Custom Edition, with
   const browse=form.locator('.path-input').first().getByRole('button',{name:'Browse',exact:true,includeHidden:true});await revealPagedControl(browse);await browse.click();
   await expect(root).toHaveValue('D:/Runtimes/'+id);
   await expect((await pagedControl(page,'textbox','Installed executable',form))).toHaveValue('D:/Runtimes/'+id+(id==='haloCustomEdition'?'/haloce.exe':'/halo.exe'));
+  await form.getByText('Advanced folders and version',{exact:true}).click();
   await expect((await pagedControl(page,'textbox','Runtime data root',form))).toHaveValue(id==='openCe'?'E:/Separate/OpenCE-data':'D:/Runtimes/'+id);
   const save=(await pagedControl(page,'button','Save registration',form));await expect(save).toBeDisabled();await (await pagedControl(page,'button','Inspect registration',form)).click();await expect(save).toBeEnabled();
   await revealPagedControl(root);await root.fill('D:/Runtimes/'+id+'-moved');await expect(save).toBeDisabled();
@@ -4033,11 +4041,19 @@ test('Atlas authors a shared Extraction roll without changing stock placement ro
   const pool=page.locator('details.atlas-region').filter({hasText:'Extraction spawns and loot'});
   await revealPagedControl(pool.locator('summary'));await pool.locator('summary').click();
   await (await pagedControl(page,'button','Read native points',pool)).click();
-  await (await pagedControl(page,'listbox','Possible player starts',pool)).selectOption(['0','2']);
-  await (await pagedControl(page,'listbox','Weapon points',pool)).selectOption(['0','1','2','3']);
-  await (await pagedControl(page,'listbox','Vehicle points',pool)).selectOption(['0','1']);
+  const category=pool.getByRole('combobox',{name:'Configure',exact:true});
+  const choosePoints=async(kind:string,labels:string[])=>{
+    await category.selectOption(kind);
+    for(const label of labels) await pool.getByRole('checkbox',{name:label,exact:true}).check();
+  };
+  await choosePoints('playerStarts',['1. Start 0','3. Start 2']);
+  await choosePoints('weapons',['1. Weapon 0','2. Weapon 1','3. Weapon 2','4. Weapon 3']);
+  await choosePoints('vehicles',['1. Vehicle 0','2. Vehicle 1']);
   await (await pagedControl(page,'button','Preview a roll',pool)).click();
-  await expect(pool.getByRole('list',{name:'Previewed Extraction roll'}).getByRole('listitem')).toHaveCount(3);
+  const roll=pool.getByRole('list',{name:'Previewed Extraction roll'});
+  await expect(roll.getByRole('listitem')).toHaveCount(5);
+  await expect(roll.getByText(/^Weapon points /)).toHaveText(/Weapon points (?:\d\. Weapon \d, ){2}\d\. Weapon \d/);
+  await expect(roll.getByText(/^Vehicle points /)).toHaveText(/Vehicle points \d\. Vehicle \d/);
   await (await pagedControl(page,'button','Save region pool',pool)).click();
   const saved=()=>page.evaluate(id=>(window as any).__sparkMock.saved?.megaworldLayout?.extraction?.[id]??null,stock.id);
   await page.keyboard.press('Control+s');
@@ -4209,9 +4225,13 @@ test('walkthrough can be started manually and completed through every existing s
 
 test('OpenH1 has a community flavor setup action without pretending Windows VR is verified',async({page})=>{
  await mockDesktop(page);await page.evaluate(()=>{const w=window as any,original=w.__TAURI_INTERNALS__.invoke;w.__TAURI_INTERNALS__.invoke=(command:string,args:any)=>command==='managed_runtime_packages'?Promise.resolve([{id:'openh1',name:'OpenH1 Windows',version:'build-1845',runtimeId:'openCe',releasePage:'https://github.com/OpenH1/OpenH1/releases/tag/build-1845',bytes:20893816,vrVerified:false}]):original(command,args);});await openStudioMenu(page);
- const runtime=page.getByRole('combobox',{name:'Active Halo runtime',exact:true});
- await expect(runtime.locator('optgroup[label="OpenCE flavors · community engines"]')).toHaveCount(1);
- await runtime.selectOption('setup:openh1');await page.keyboard.press('Escape');
+ await page.keyboard.press('Escape');
+ await chooseTool(page,'Settings & tools');
+ const flavor = page.getByRole('combobox',{name:'Community engine flavor',exact:true});
+ if(!await flavor.isVisible()){
+  await page.getByRole('button',{name:/ChupathingyCE/}).first().click();
+ }
+ await flavor.selectOption('setup:openh1');
  await expect(page.getByRole('heading',{name:'Games & tools',exact:true})).toBeVisible();
  await expect(page.getByRole('tab',{name:'Runtime setup',exact:true})).toHaveAttribute('aria-selected','true');
  await expect(page.getByRole('combobox',{name:'Engine to download',exact:true})).toHaveValue('openh1');
@@ -4475,13 +4495,13 @@ test('edge-section sliders preview an unsaved arch with an exact reported budget
  await (await constructionControl(page,'button','Plan connected tunnel')).click();
  const beforePreview=await page.evaluate(()=>(window as any).__sparkMock.calls.filter((call:any)=>call.command==='save_project'||call.command==='update_project').length);
  await (await constructionControl(page,'button','Preview draft & triangles')).click();
- await expect(panel.getByLabel('Connector triangle budget',{exact:true})).toContainText('Connector: 60 triangles');
+ await expect(panel.getByText('Connector preview ready',{exact:true})).toHaveAttribute('title',/Connector: 60 triangles/);
  expect(await page.evaluate(()=>(window as any).__sparkMock.calls.filter((call:any)=>call.command==='save_project'||call.command==='update_project').length)).toBe(beforePreview);
  await (await constructionControl(page,'button','Apply connection')).click();await page.keyboard.press('Control+s');
  await (await constructionControl(page,'combobox','Connection route')).selectOption('section:fixture-section');
  const width=await constructionControl(page,'slider','Seam preview width');await width.focus();await width.press('ArrowRight');
  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.calls.filter((r:any)=>r.command==='preview_bsp_assembly').at(-1)?.args.draft?.sections[0].width)).toBe(4.1);
- await expect(panel.getByLabel('Connector triangle budget',{exact:true})).toContainText('Connector: 60 triangles');
+ await expect(panel.getByText('Connector preview ready',{exact:true})).toHaveAttribute('title',/Connector: 60 triangles/);
  const facets=await constructionControl(page,'slider','Seam arch facets');await facets.focus();await facets.press('ArrowUp');
  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.calls.filter((r:any)=>r.command==='preview_bsp_assembly').at(-1)?.args.draft?.sections[0].archSegments)).toBe(7);
  const radius=await constructionControl(page,'spinbutton','Tunnel arch radius');await radius.fill('2.3');await radius.press('Enter');
@@ -4712,7 +4732,7 @@ test('native lighting preview cannot masquerade as a bake without editable BSP s
  const panel=page.locator('.gs-world-environment-panel'),summary=panel.locator(':scope > summary');
  await revealPagedControl(summary);await summary.click();
  const bake=panel.getByRole('button',{name:'Bake lighting & rebuild',exact:true,includeHidden:true});await revealPagedControl(bake);
- await expect(bake).toBeDisabled();await expect(panel).toContainText('requires editable BSP source');
+ await expect(bake).toBeDisabled();await expect(panel).toContainText('Choose a supported map with one scenario sky.');
  const ambient=panel.getByRole('spinbutton',{name:'Ambient brightness',exact:true,includeHidden:true});await revealPagedControl(ambient);await ambient.fill('0.55');await ambient.press('Tab');
  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.projects.a.project.worldEnvironment?.ambientIntensity)).toBe(.55);
  expect(await page.evaluate(()=>(window as any).__sparkMock.projects.a.project.nativeLighting??null)).toBeNull();
@@ -5194,8 +5214,8 @@ test('Black Echo draft uses one project history action and selects its native ar
  const saved=()=>page.evaluate(()=>(window as any).__sparkMock.projects.a.project);
 
  await expect.poll(async()=>(await saved()).quickForge.logic.triggers.length).toBe(5);
- await page.keyboard.press('Control+z');await expect(page.locator('.studio-record')).toHaveCount(0);await expect.poll(async()=>(await saved()).quickForge.logic.triggers.length).toBe(0);
- await page.keyboard.press('Control+y');await expect(page.locator('.studio-record')).toHaveCount(7);await openMissionBeats(page);await expect.poll(async()=>(await saved()).quickForge.logic.triggers.length).toBe(5);
+ await page.keyboard.press('Control+z');await expect(page.locator('.studio-record')).toHaveCount(0);await page.keyboard.press('Control+s');await expect.poll(async()=>(await saved()).quickForge.logic.triggers.length).toBe(0);
+ await page.keyboard.press('Control+y');await expect(page.locator('.studio-record')).toHaveCount(7);await openMissionBeats(page);await page.keyboard.press('Control+s');await expect.poll(async()=>(await saved()).quickForge.logic.triggers.length).toBe(5);
  await page.keyboard.press('Control+s');await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.studio.missions.length)).toBe(7);
  const ai=page.locator('details.studio-handoff').filter({has:page.locator('summary').filter({hasText:/^Campaign AI encounters/})});await ai.locator(':scope > summary').click();
  const sources=ai.locator('details').filter({has:page.locator('summary').filter({hasText:/^Include actors from a map/})});await sources.locator(':scope > summary').click();
@@ -5366,14 +5386,14 @@ test('campaign population batch previews native bounds and retains source throug
  const preview=batch.getByRole('table',{name:'Campaign population preview',exact:true});await expect(preview).toContainText('4 → 2');await expect(preview).toContainText('Capped at authored starts');
  await apply.click();const groups=()=>page.evaluate(()=>(window as any).__sparkMock.projects.a.project.quickForge.campaignEncounters);
  await expect.poll(async()=>(await groups()).map((entry:any)=>entry.difficulty)).toEqual([{normal:2,insane:4},{normal:1,insane:2}]);
- await page.keyboard.press('Control+z');await expect.poll(async()=>(await groups()).every((entry:any)=>entry.difficulty===undefined)).toBe(true);
- await page.keyboard.press('Control+y');await expect.poll(async()=>(await groups())[1].difficulty?.normal).toBe(1);await page.keyboard.press('Control+s');
+ await page.keyboard.press('Control+z');await page.keyboard.press('Control+s');await expect.poll(async()=>(await groups()).every((entry:any)=>entry.difficulty===undefined)).toBe(true);
+ await page.keyboard.press('Control+y');await page.keyboard.press('Control+s');await expect.poll(async()=>(await groups())[1].difficulty?.normal).toBe(1);
  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge.campaignEncounters[0].difficulty)).toEqual({normal:2,insane:4});
  await chooseTool(page,'Map library');await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();await chooseTool(page,'Creator Studio');await openMissionBeats(page);
  if(!await batch.isVisible())await ai.locator(':scope > summary').click();if(!await apply.isVisible())await batch.locator('summary').click();
  await batch.getByRole('spinbutton',{name:'Campaign normal population factor',exact:true}).fill('');await expect(apply).toBeDisabled();
  await ai.getByRole('combobox',{name:'Campaign encounter',exact:true}).selectOption('flood');await batch.getByRole('combobox',{name:'Campaign difficulty scope',exact:true}).selectOption('selected');await batch.getByRole('spinbutton',{name:'Campaign normal population factor',exact:true}).fill('0');
- await expect(preview.getByRole('row')).toHaveCount(2);await expect(preview).toContainText('flood');await expect(preview).not.toContainText('marines');await apply.click();await expect.poll(async()=>(await groups()).map((entry:any)=>entry.difficulty?.normal)).toEqual([2,0]);await page.keyboard.press('Control+z');await expect.poll(async()=>(await groups())[1].difficulty?.normal).toBe(1);
+ await expect(preview.getByRole('row')).toHaveCount(2);await expect(preview).toContainText('flood');await expect(preview).not.toContainText('marines');await apply.click();await expect.poll(async()=>(await groups()).map((entry:any)=>entry.difficulty?.normal)).toEqual([2,0]);await page.keyboard.press('Control+z');await page.keyboard.press('Control+s');await expect.poll(async()=>(await groups())[1].difficulty?.normal).toBe(1);
  await expect.poll(async()=>(await groups()).map((entry:any)=>entry.position)).toEqual([[1,2,3],[4,2,3]]);
 });
 
@@ -5692,7 +5712,7 @@ test('recovered campaign objectives select real native areas and review the same
 
 test('recovered objective areas refuse stale source, duplicate names and unsupported native geometry',async({page})=>{
  const source=await mockRecoveredMissionAreas(page),row=page.locator('.studio-mission-record').first(),select=row.getByRole('button',{name:'Select objective area in Level Editor',exact:true}),read=source.getByRole('button',{name:'Read native scenario areas',exact:true});
- await read.click();await expect(select).toBeEnabled();await page.evaluate(()=>(window as any).__sparkMock.nativeAreaSha='b'.repeat(64));await select.click();await expect(page.locator('.creator-studio .notice')).toContainText('Native source changed');await expect(select).toBeDisabled();await expect(page.getByRole('button',{name:'Frame trigger area',exact:true})).toHaveCount(0);
+ await read.click();await expect(select).toBeEnabled();await page.evaluate(()=>(window as any).__sparkMock.nativeAreaSha='b'.repeat(64));await select.click();await expect(page.locator('.creator-studio .notice').filter({hasText:'Native source changed'})).toBeVisible();await expect(select).toBeDisabled();await expect(page.getByRole('button',{name:'Frame trigger area',exact:true})).toHaveCount(0);
  await page.evaluate(()=>{const mock=(window as any).__sparkMock;mock.nativeAreas.push(structuredClone(mock.nativeAreas[0]));});await read.click();await expect(source).toContainText('2 native areas');await expect(select).toBeDisabled();
  const references=page.locator('.studio-bindings');await references.locator(':scope > summary').click();await expect(references).toContainText('ambiguous in native source');
  await page.evaluate(()=>(window as any).__sparkMock.nativeAreas=[{name:'entrance',kind:0,geometry:null}]);await read.click();await expect(source).toContainText('require the matching native editor');await expect(select).toBeDisabled();
@@ -5907,7 +5927,7 @@ test('a recovered scenario with no groups can create and bind a group through re
 
 test('recovered aircraft use the existing viewport and reviewed native placement workflow',async({page})=>{
  await mockRecoveredMissionAreas(page,'vehicle');await chooseTool(page,'AI & scenario');const operations=page.locator('.native-tag-operations');await operations.locator(':scope > summary').click();const form=operations.locator('.native-device-placements');await form.locator(':scope > summary').click();await expect(form.getByRole('combobox',{name:'Native source placement',exact:true})).toHaveValue('vehi:0');await form.getByRole('spinbutton',{name:'Vehicle position X',exact:true}).fill('10');await form.getByRole('spinbutton',{name:'Vehicle roll',exact:true}).fill('0');await form.getByRole('button',{name:'Show vehicle in Level Editor',exact:true}).click();await expect(page.getByRole('button',{name:'Frame native vehicle',exact:true})).toBeEnabled();await expect(page.getByRole('button',{name:'Scale (R)',exact:true})).toBeDisabled();
- const canvas=page.locator('canvas[data-gs-gizmo]');await expect.poll(()=>canvas.getAttribute('data-gs-gizmo').then(value=>value?JSON.parse(value).objectWorldOrigin:null)).toEqual([10,2,3]);await page.locator('.native-device-actions').getByRole('button',{name:'Object tags',exact:true}).click();const instance=page.getByRole('region',{name:'Selected native instance',exact:true});await expect(instance).toContainText('Vehicle-0');await instance.getByRole('button',{name:'Edit this native placement',exact:true}).click();await expect(form.getByRole('spinbutton',{name:'Vehicle position X',exact:true})).toBeFocused();await expect(form.getByRole('spinbutton',{name:'Vehicle position X',exact:true})).toHaveValue('10');await form.getByRole('button',{name:'Preview vehicle placement',exact:true}).click();const preview=page.getByRole('region',{name:'Native edit preview',exact:true});await expect(preview).toContainText('Synthetic reviewed placement');await preview.getByRole('button',{name:'Accept as new source revision',exact:true}).click();await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.nativeAreaSha)).toBe('b'.repeat(64));await preview.getByRole('button',{name:'Restore before-edit tag',exact:true}).click();await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.nativeAreaSha)).toBe('a'.repeat(64));await preview.getByRole('button',{name:'Accept as new source revision',exact:true}).click();await page.keyboard.press('Control+s');
+ const canvas=page.locator('canvas[data-gs-gizmo]');await expect.poll(()=>canvas.getAttribute('data-gs-gizmo').then(value=>value?JSON.parse(value).objectWorldOrigin:null)).toEqual([10,2,3]);await page.locator('.native-device-actions').getByRole('button',{name:'Object tags',exact:true}).click();const instance=page.getByRole('region',{name:'Object tags panel',exact:true});const editPlacement=instance.getByRole('button',{name:'Edit this native placement',exact:true});await expect(editPlacement).toHaveAttribute('title','Pelican');await editPlacement.click();await expect(form.getByRole('spinbutton',{name:'Vehicle position X',exact:true})).toBeFocused();await expect(form.getByRole('spinbutton',{name:'Vehicle position X',exact:true})).toHaveValue('10');await form.getByRole('button',{name:'Preview vehicle placement',exact:true}).click();const preview=page.getByRole('region',{name:'Native edit preview',exact:true});await expect(preview).toContainText('Synthetic reviewed placement');await preview.getByRole('button',{name:'Accept as new source revision',exact:true}).click();await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.nativeAreaSha)).toBe('b'.repeat(64));await preview.getByRole('button',{name:'Restore before-edit tag',exact:true}).click();await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.nativeAreaSha)).toBe('a'.repeat(64));await preview.getByRole('button',{name:'Accept as new source revision',exact:true}).click();await page.keyboard.press('Control+s');
  expect(await page.evaluate(()=>(window as any).__sparkMock.nativeDevices[0])).toMatchObject({class:'vehi',index:0,nameIndex:0,name:'extraction_pelican',position:[10,2,3]});expect(await page.evaluate(()=>(window as any).__sparkMock.projects.a.project.scene[0].position)).toEqual([1,2,3]);await chooseTool(page,'Level editor');await chooseTool(page,'AI & scenario');await expect(form.getByRole('spinbutton',{name:'Vehicle position X',exact:true})).toHaveValue('10');
 });
 
