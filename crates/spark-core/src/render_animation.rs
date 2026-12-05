@@ -180,6 +180,7 @@ pub fn object_animation_clips(
     header: &MapHeader,
     tags: &[Tag],
     object_id: u32,
+    first_person_model_id: Option<u32>,
 ) -> Result<NativeAnimations> {
     if !matches!(header.version, 5 | 6 | 7 | 609 | 13) {
         return invalid("Native animation preview requires a supported Halo 1 cache");
@@ -188,10 +189,20 @@ pub fn object_animation_clips(
         .iter()
         .find(|t| t.id == object_id && !t.external)
         .ok_or_else(|| SparkError::Invalid("Animation object is absent".into()))?;
+    let (model_id, graph_label) = if let Some(model_id) = first_person_model_id {
+        if header.version != 13 || object.class != "weap" || !object.references.iter().any(|reference|
+            reference.label == "First-person model" && reference.target_id == model_id
+        ) {
+            return invalid("The selected first-person model is not the weapon's native dependency");
+        }
+        (model_id, "First-person animation graph")
+    } else {
+        (object_id, "Animation graph")
+    };
     let graph = object
         .references
         .iter()
-        .filter(|reference| reference.label == "Animation graph")
+        .filter(|reference| reference.label == graph_label)
         .find_map(|reference| {
             tags.iter()
                 .find(|t| t.id == reference.target_id && t.class == "antr" && !t.external)
@@ -199,7 +210,7 @@ pub fn object_animation_clips(
         .ok_or_else(|| {
             SparkError::Invalid("This object has no internal native animation graph".into())
         })?;
-    let (_, model) = object_model_mesh(bytes, header, tags, object_id, 0)?;
+    let (_, model) = object_model_mesh(bytes, header, tags, model_id, 0)?;
     let rig = model.rig.ok_or_else(|| {
         SparkError::Invalid("The model has no verified native skeleton and skin weights".into())
     })?;

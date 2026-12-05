@@ -82,6 +82,7 @@ export default function Tags({
   );
   const [expanded, setExpanded] = useMapState<Record<string,boolean>>(project.id,'tags.classes',{});
   const [advanced, setAdvanced] = useMapState(project.id,'tags.advanced',false);
+  const [firstPersonView, setFirstPersonView] = useMapState(project.id, 'tags.preview.firstPerson', false);
   const [animatePreview,setAnimatePreview] = useMapState(project.id,'tags.preview.animation',false);
   const [contexts,setContexts] = useMapState<Record<string,TagContext>>(project.id,'tags.contexts',{});
   const [relatedSelection,setRelatedSelection] = useMapState<Record<string,number|string>>(project.id,'tags.context-selection',{});
@@ -209,7 +210,16 @@ export default function Tags({
     if(new URLSearchParams(location.search).get('panel')==='object-tags'&&selectedTag)
       writeMapSession(project.id,'viewport.tags.selected',selectedTag.id);
   },[project.id,selectedTag?.id,focusTagId]);
-  const previewTag = context === 'Materials' ? appearanceTag : selectedTag;
+  const firstPersonReference = selectedTag?.class === 'weap'
+    ? selectedTag.references.find(reference => reference.label === 'First-person model') : undefined;
+  const firstPersonModel = firstPersonReference
+    ? tags.find(tag => tag.id === firstPersonReference.targetId && tag.class === 'mod2' && !tag.external) : undefined;
+  const firstPersonGraph = selectedTag?.references.some(reference =>
+    reference.label === 'First-person animation graph' &&
+    tags.some(tag => tag.id === reference.targetId && tag.class === 'antr' && !tag.external));
+  const firstPerson = context === 'Animation' && firstPersonView && !!firstPersonModel;
+  const canAnimate = firstPerson ? firstPersonGraph : selectedTag?.references.some(reference => reference.label === 'Animation graph');
+  const previewTag = firstPerson ? firstPersonModel : context === 'Materials' ? appearanceTag : selectedTag;
   const selectedModel = useMemo(
     () =>
       previewTag && ['mod2','mode'].includes(previewTag.class) && project.source
@@ -322,7 +332,14 @@ export default function Tags({
       <div className="tag-context-panel" role="tabpanel" id="tag-panel-Animation" aria-labelledby="tag-context-Animation" hidden={context!=='Animation'}>
         <h3>Native animation</h3>
         {related.animations.map(tag=><button className="tag-related-link" key={tag.id} onClick={()=>navigateToTag(tag.id)}>{shortPath(tag.path)} <Pill>{tag.class}</Pill></button>)}
-        <p className="subtle">{selectedModel&&selectedTag.references.some(reference=>reference.label==='Animation graph')?'Enable Native animation in the preview, then choose a source clip and Play or Pause. Only clips with a matching native rig can play.':'This tag has no supported object animation preview. Inspect a biped or object that references its native animation graph.'}</p>
+        {firstPersonModel && <label className="tag-context-pick">Model view
+          <select aria-label="Animation model view" value={firstPersonView ? 'first-person' : 'world'}
+            onChange={event => setFirstPersonView(event.target.value === 'first-person')}>
+            <option value="world">World model</option>
+            <option value="first-person">First-person weapon</option>
+          </select>
+        </label>}
+        {!canAnimate && <p className="subtle">No native animation graph is available for this model.</p>}
       </div>
       <div className="tag-context-panel" role="tabpanel" id="tag-panel-Collision" aria-labelledby="tag-context-Collision" hidden={context!=='Collision'}>
         <h3>Native collision</h3>
@@ -786,8 +803,8 @@ export default function Tags({
             {renderAssetContexts()}
             </div>
             {selectedModel&&<section className="tag-model-preview" aria-label="Actual model preview">
-              {selectedTag.references.some(reference=>reference.label==='Animation graph')&&<label className="tag-preview-animation-toggle checkbox-label"><input type="checkbox" checked={animatePreview} onChange={event=>setAnimatePreview(event.target.checked)}/> Native animation</label>}
-              <NativeModelPreview key={`${project.id}:${selectedModel.tagId}`} asset={selectedModel} environment={project.worldEnvironment} animate={animatePreview&&selectedTag.references.some(reference=>reference.label==='Animation graph')} surface={context==='Collision'&&related?.collision?'collision':'render'} onMaterials={captureMaterials} bitmapPreview={bitmapPreview} reflectionEdits={project.tagEdits}/>
+              {canAnimate&&!firstPerson&&<label className="tag-preview-animation-toggle checkbox-label"><input type="checkbox" checked={animatePreview} onChange={event=>setAnimatePreview(event.target.checked)}/> Native animation</label>}
+              <NativeModelPreview key={`${project.id}:${selectedModel.tagId}:${firstPerson ? selectedTag.id : 'world'}`} asset={selectedModel} environment={project.worldEnvironment} animate={!!canAnimate&&(firstPerson||animatePreview)} firstPersonWeaponId={firstPerson ? selectedTag.id : undefined} surface={context==='Collision'&&related?.collision?'collision':'render'} onMaterials={captureMaterials} bitmapPreview={bitmapPreview} reflectionEdits={project.tagEdits}/>
             </section>}
           </div>
         ) : (

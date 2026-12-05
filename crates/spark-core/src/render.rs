@@ -731,10 +731,10 @@ pub fn owned_model_variants(path:&std::path::Path,expected:&str,inspection:&crat
     for i in 0..count{let (perms,n)=region.block(&r,regions+i*76+64,88,32)?;for p in 0..n{let name=r.string(perms+p*88,32)?;if !name.is_empty(){names.insert(name);}}}
     Ok(names.into_iter().collect())
 }
-pub fn preview_owned_object_animations(path:&std::path::Path,expected:&str,inspection:&crate::maps::MapInspection,object_id:u32)->Result<NativeAnimations>{
+pub fn preview_owned_object_animations(path:&std::path::Path,expected:&str,inspection:&crate::maps::MapInspection,object_id:u32,first_person_model_id:Option<u32>)->Result<NativeAnimations>{
     let (header,bytes,actual)=crate::maps::read_cache_snapshot_shared(path)?;
     if actual!=expected||actual!=inspection.sha256{return invalid("Animation source changed during inspection");}
-    object_animation_clips(&bytes,&header,&inspection.tags,object_id)
+    object_animation_clips(&bytes,&header,&inspection.tags,object_id,first_person_model_id)
 }
 
 /// Read the actual first-permutation collision BSPs in the model's default

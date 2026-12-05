@@ -3703,13 +3703,13 @@ async fn owned_character_variants(app:tauri::AppHandle,project_id:String,tag_id:
     }).await.map_err(error)?
 }
 #[tauri::command]
-async fn preview_owned_object_animations(app:tauri::AppHandle,project_id:String,tag_id:u32,source_sha256:String)->Reply<serde_json::Value>{
+async fn preview_owned_object_animations(app:tauri::AppHandle,project_id:String,tag_id:u32,source_sha256:String,first_person_model_id:Option<u32>)->Reply<serde_json::Value>{
     tauri::async_runtime::spawn_blocking(move||{
         let state=app.state::<AppState>();let project=lock(&state.library)?.get(&project_id).map_err(error)?;
         let source=project.source.as_ref().ok_or("Animation source has no preserved map")?;
         if source.sha256!=source_sha256{return Err("Animation reference source SHA-256 differs from the project".into());}
         let inspection=inspect(&state,&project)?;
-        let animations=core::render::preview_owned_object_animations(&source.preserved_path,&source.sha256,&inspection,tag_id).map_err(error)?;
+        let animations=core::render::preview_owned_object_animations(&source.preserved_path,&source.sha256,&inspection,tag_id,first_person_model_id).map_err(error)?;
         Ok(serde_json::json!({"sourceSha256":source.sha256,"animations":animations}))
     }).await.map_err(error)?
 }

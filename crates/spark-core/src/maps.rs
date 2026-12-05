@@ -2074,6 +2074,7 @@ fn read_fields(
         }
         if version == 13 {
             reference(r, tag, at + 0x45c, "First-person model", Some("mod2"), ids)?;
+            reference(r, tag, at + 0x46c, "First-person animation graph", None, ids)?;
         }
         numeric(
             r,

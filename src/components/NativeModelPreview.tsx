@@ -223,10 +223,11 @@ export default function NativeModelPreview({
   animate = showcase,
   surface = 'render',
   onMaterials,
-  bitmapPreview, reflectionEdits,
+  bitmapPreview, reflectionEdits, firstPersonWeaponId,
 }: {
   asset: Pick<ForgeAsset, 'tagId' | 'sourceProjectId' | 'sourceSha256' | 'modelVariant'>;
   live?: boolean;
+  firstPersonWeaponId?: number;
   showcase?: boolean;
   portrait?: boolean;
   animate?: boolean;
@@ -246,15 +247,17 @@ export default function NativeModelPreview({
   const identity=useMemo(()=>({projectId:asset.sourceProjectId??'',sourceHash:asset.sourceSha256??'',tagId:asset.tagId??0}),[asset.sourceProjectId,asset.sourceSha256,asset.tagId]);
   const [retry,setRetry]=useState(0);
   const { models, failures } = useOwnedForgeModels([placement],{[placement.sourceProjectId??'']:`preview:${retry}`});
-  const animations = useNativeModelAnimations(placement, animate);
+  const animations = useNativeModelAnimations(placement, animate, firstPersonWeaponId);
+  const [pose, setPose] = useState({ frame: 0, revision: 0 });
   const [clipIndex, setClipIndex] = useState(0);
   const [playing, setPlaying] = useState(() => !matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [animationError, setAnimationError] = useState('');
   useEffect(() => {
     setClipIndex(0);
+    setPose({ frame: 0, revision: 0 });
     setAnimationError('');
     setFraming({preset:'fit',revision:0});
-  }, [asset.sourceProjectId, asset.sourceSha256, asset.tagId]);
+  }, [asset.sourceProjectId, asset.sourceSha256, asset.tagId, firstPersonWeaponId]);
   const framingClip = showcase && !portrait ? animations.value?.clips[0] : undefined;
   const clip = animations.value?.clips[clipIndex];
   const animation = useMemo<AnimationPreview | undefined>(
@@ -266,12 +269,12 @@ export default function NativeModelPreview({
             playing: playing && live && activity.active,
             loop: true,
             speed: 1,
-            seek: 0,
-            time: 0,
+            seek: pose.revision,
+            time: pose.frame / clip.fps,
             rootMotion: false,
           }
         : undefined,
-    [animate,clip, playing, live, activity.active,asset.tagId, animationError],
+    [animate,clip, playing, live, activity.active,asset.tagId, animationError, pose],
   );
   const key = forgeModelKey(placement),
     original = models[key];
@@ -481,7 +484,10 @@ export default function NativeModelPreview({
               <select
                 aria-label={showcase?'Showcase animation':'Model animation'}
                 value={clipIndex}
-                onChange={(event) => setClipIndex(Number(event.target.value))}
+                onChange={(event) => {
+                  setClipIndex(Number(event.target.value));
+                  setPose(current => ({ frame: 0, revision: current.revision + 1 }));
+                }}
               >
                 {animations.value.clips.map((clip, index) => (
                   <option key={clip.name} value={index}>
@@ -489,6 +495,15 @@ export default function NativeModelPreview({
                   </option>
                 ))}
               </select>
+              {firstPersonWeaponId != null && clip && clip.frameCount > 1 && (
+                <input type="range" aria-label="Seek first-person animation frame" min={1} max={clip.frameCount}
+                  title="Pause and inspect a frame of the first-person clip"
+                  value={pose.frame + 1} onChange={event => {
+                    const frame = Number(event.target.value) - 1;
+                    setPlaying(false);
+                    setPose(current => ({ frame, revision: current.revision + 1 }));
+                  }}/>
+              )}
             </>
           ) : (
             (animationError || animations.error) && (

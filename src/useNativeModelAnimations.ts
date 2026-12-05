@@ -10,10 +10,11 @@ interface NativeAnimations {
 }
 const cache = new Map<string, Promise<NativeAnimations>>();
 /** Only immutable, exact map/object identities can share a decoded graph. */
-export function useNativeModelAnimations(asset: OwnedModelIdentity, enabled: boolean) {
+export function useNativeModelAnimations(asset: OwnedModelIdentity, enabled: boolean, firstPersonWeaponId?: number) {
   const [value, setValue] = useState<NativeAnimations | null>(null);
   const [error, setError] = useState('');
-  const key = `${asset.sourceProjectId}:${asset.sourceSha256}:${asset.tagId}`;
+  const objectTagId = firstPersonWeaponId ?? asset.tagId;
+  const key = `${asset.sourceProjectId}:${asset.sourceSha256}:${objectTagId}:${firstPersonWeaponId == null ? 'world' : asset.tagId}`;
   useEffect(() => {
     let alive = true;
     setValue(null);
@@ -27,10 +28,11 @@ export function useNativeModelAnimations(asset: OwnedModelIdentity, enabled: boo
         {
           projectId: asset.sourceProjectId,
           sourceSha256: asset.sourceSha256,
-          tagId: asset.tagId,
+          tagId: objectTagId,
+          ...(firstPersonWeaponId == null ? {} : {firstPersonModelId: asset.tagId}),
         },
       ).then((result) => {
-        if (result.sourceSha256 !== asset.sourceSha256 || result.animations.objectTagId !== asset.tagId)
+        if (result.sourceSha256 !== asset.sourceSha256 || result.animations.objectTagId !== objectTagId)
           throw Error('Native animation source identity changed');
         return result.animations;
       });

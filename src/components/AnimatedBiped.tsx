@@ -32,7 +32,10 @@ export default function AnimatedBiped({
     lastSample = useRef<{time:number;loop:boolean;rootMotion:boolean;position:number[]} | null>(null),
     lastPlaying = useRef<boolean | undefined>(undefined),
     failed = useRef(false);
-  const { gl } = useThree();
+  const { gl, invalidate } = useThree();
+  useEffect(() => {
+    if (animation) invalidate();
+  }, [animation, invalidate]);
   const prepared = useMemo(() => {
     if (!animation) return null;
     try {
