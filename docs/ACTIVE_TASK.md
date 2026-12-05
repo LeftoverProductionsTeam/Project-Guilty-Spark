@@ -1,11 +1,14 @@
 # Active engineering checkpoint
 
-Task: Prepare Guilty Spark 1.0 under feature freeze.
-Status: accepted
-Starting revision: 817aaefe, canonical master.
-Latest verified revision: 1873117d / 27b562e2.
-Next action: Hold feature freeze. Clean-machine and other platform checks remain open.
-Windows x64 release gates, portable and installed startup, and isolated uninstall preservation passed. Latest and both private Windows packages use the exact verified source. The installer and portable ZIP are in D:/Spark Private Playtests.
+Task: Complete MegaWorld Extraction airlift, store access and Operation Timberline.
+Status: automated acceptance incomplete
+Starting revision: Spark e860f5ec and Forerunner 95f06f37.
+Latest verified revision: Spark 1873117d / 27b562e2, and Forerunner ground preview fcfe9d44.
+Next action: Verify the private 86e4d820 / e3fd9845 pair through UNSC Squad 01, airborne extraction and banking, plus Covenant deployment. Latest stays on the verified release.
+
+Spark 48aceb18 authored Operation Timberline and both hub selectors. Invader readback preserved all 14 BSPs and the 19 regional pools. Forerunner a7fcf5fa7c connects the store controls to the terminal and builds on Windows. Airlift return, repeat deployment and physical supply delivery are open. Preview candidate and editable mission script are in D:/Spark Private Playtests/MegaWorld Passenger Validation c6db5e73.
+
+The prior Spark 1.0 Windows acceptance is recorded at e860f5ec.
 
 ## Compact desktop layout
 
