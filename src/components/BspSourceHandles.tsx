@@ -120,31 +120,73 @@ export function BspPartGizmo({
 }
 
 type TunnelSize = { width: number; height: number };
+const tunnelPickFaces = new Uint16Array([
+  0,1,3, 0,3,2, 4,6,7, 4,7,5,
+  0,4,5, 0,5,1, 2,3,7, 2,7,6,
+  0,2,6, 0,6,4, 1,5,7, 1,7,3,
+]);
 
 export function TunnelDimensions({
-  point, size, selected, label, canResize, onSelect, onSize, onFinish, onMove, moving,
+  point, points, size, selected, label, canResize, onSelect, onPick, onSize, onFinish, onMove, moving,
 }: {
   point: Vec3;
+  points: Vec3[];
   size: TunnelSize;
   selected: boolean;
   label: string;
   canResize: boolean;
   onSelect: () => void;
+  onPick: () => void;
   onSize: (axis: keyof TunnelSize, size: number) => void;
   onFinish: () => void;
   onMove?: () => void;
   moving?: boolean;
 }) {
-  return <Html position={point} center>
+  const segments = useMemo(() => points.slice(1).flatMap((end, index) => {
+    const [x, y, z] = points[index];
+    const dx = end[0] - x, dy = end[1] - y, dz = end[2] - z;
+    const run = Math.hypot(dx, dy);
+    if (run < 1e-6) return [];
+    return [{
+      position: [x + dx / 2, y + dy / 2, z + dz / 2] as Vec3,
+      yaw: Math.atan2(dy, dx), rise: dz / 2, run,
+    }];
+  }), [points]);
+  return <>
+    {!moving && segments.map(({position, yaw, rise, run}, index) => {
+      const half = size.width / 2;
+      const edge = (side: number, height: number): Vec3[] => [
+        [-run / 2, side, height - rise], [run / 2, side, height + rise],
+      ];
+      const corners = [edge(-half, 0), edge(half, 0), edge(-half, size.height), edge(half, size.height)];
+      return <group key={index} position={position} rotation={[0, 0, yaw]} name="authored tunnel segment">
+        <mesh onClick={event=>{
+          if (event.button !== 0 || event.delta > 5 || event.altKey || event.ctrlKey || event.shiftKey) return;
+          event.stopPropagation();
+          onPick();
+        }}>
+          <bufferGeometry>
+            <bufferAttribute attach="attributes-position" args={[new Float32Array(corners.flat(2)), 3]}/>
+            <bufferAttribute attach="index" args={[tunnelPickFaces, 1]}/>
+          </bufferGeometry>
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} side={THREE.DoubleSide}/>
+        </mesh>
+        {selected && corners.map((points, edgeIndex) => <Line key={edgeIndex} points={points}
+          color="#82ded0" lineWidth={2} raycast={() => null}/>)}
+        {selected && [0,1].map(end => <Line key={'rim-'+end} points={[0,1,3,2,0].map(i=>corners[i][end])}
+          color="#82ded0" lineWidth={2} raycast={() => null}/>)}
+      </group>;
+    })}
+    <Html position={point} center>
     <div className="bsp-viewport-dimensions" onPointerDown={event => event.stopPropagation()}>
-      <button type="button" aria-expanded={selected} title={canResize ? 'Show route points and tunnel dimensions' : 'Show route points'} onClick={onSelect}>{label}</button>
+      <button type="button" aria-expanded={selected} title={canResize ? 'Select the entire tunnel. Resize to rebuild the openings from the source BSPs.' : 'Show route points. Resizing a compiled tunnel requires its original connection project.'} onClick={onSelect}>{label}</button>
       {selected && onMove && <button type="button" aria-pressed={!!moving} onClick={onMove}>{moving ? "Edit points" : "Move passage"}</button>}
       {selected && canResize && !moving && <div className="bsp-viewport-dimension-fields">
         {(['width', 'height'] as const).map(axis => <label key={axis}>
           <span>{axis === 'width' ? 'Width' : 'Height'}</span>
           <input type="range" aria-label={'Tunnel ' + axis} min={axis === 'width' ? 0.8 : 1} max={16} step={0.1}
             value={size[axis]} onChange={event => onSize(axis, event.currentTarget.valueAsNumber)}
-            onPointerUp={onFinish} onBlur={onFinish}
+            onPointerUp={onFinish} onPointerCancel={onFinish} onBlur={onFinish}
             onKeyUp={event => {
               if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) onFinish();
             }}/>
@@ -152,7 +194,8 @@ export function TunnelDimensions({
         </label>)}
       </div>}
     </div>
-  </Html>;
+    </Html>
+  </>;
 }
 
 /** Manipulate draft route points in the same snapped world-space controls as brush edits. */

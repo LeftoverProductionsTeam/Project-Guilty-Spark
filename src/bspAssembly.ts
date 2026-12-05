@@ -305,8 +305,28 @@ export function assemblyRouteHandles(plan: BspAssembly) {
     const segment = Math.floor((points.length - 2) / 2);
     const pivot = points[segment].map((value, axis) => (value + points[segment + 1][axis]) / 2) as Vec3;
     const point: Vec3 = [pivot[0], pivot[1], pivot[2] + size.height];
-    return [{key, label, point, pivot, size,
+    return [{key, label, point, pivot, points, size,
       canResize: !(plan.rebuildNativeConnector && key === 'primary') && !('road' in size && size.road)}];
+  });
+}
+
+/** Match a picked surface to a retained tunnel's body. End landings and
+ * nearby parallel corridors must remain independently selectable. */
+export function assemblyTunnelContainsPoint(plan: BspAssembly, point: Vec3): boolean {
+  if (plan.openRoad) return false;
+  const route = plan.tunnelPoints;
+  const margin = 0.05;
+  return route.slice(1).some((end, index) => {
+    const [x, y, z] = route[index];
+    const dx = end[0] - x, dy = end[1] - y;
+    const run = Math.hypot(dx, dy);
+    if (run < margin) return false;
+    const along = ((point[0] - x) * dx + (point[1] - y) * dy) / run;
+    if (along < (index === 0 ? margin : 0) || along > run - (index === route.length - 2 ? margin : 0)) return false;
+    const lateral = ((point[1] - y) * dx - (point[0] - x) * dy) / run;
+    const aboveFloor = point[2] - (z + (end[2] - z) * along / run);
+    return Math.abs(lateral) <= plan.tunnelWidth / 2 + margin &&
+      aboveFloor >= -margin && aboveFloor <= plan.tunnelHeight + margin;
   });
 }
 

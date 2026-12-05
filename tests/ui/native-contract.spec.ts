@@ -4673,7 +4673,18 @@ test('viewport tunnel width rebuilds and commits one undoable connection edit', 
   const saved=()=>page.evaluate(()=>(window as any).__sparkMock.saved?.bspAssembly?.tunnelWidth);
   await expect.poll(saved).toBeGreaterThan(0);
   const original=await saved();
-  await page.getByRole('button',{name:'Tunnel',exact:true}).click();
+  const canvas = page.getByTestId('viewport').locator('canvas[data-gs-camera]').first();
+  await expect(canvas).toBeVisible();
+  const bounds = (await canvas.boundingBox())!;
+  const {position, target} = JSON.parse((await canvas.getAttribute('data-gs-camera'))!);
+  const camera = new PerspectiveCamera(55,bounds.width / bounds.height,0.03,20000);
+  camera.position.fromArray(position);
+  camera.up.set(0,0,1);
+  camera.lookAt(...target as [number,number,number]);
+  camera.updateMatrixWorld(true);
+  const body = new Vector3(5,0,0.5).project(camera);
+  await page.mouse.click(bounds.x + (body.x + 1) * bounds.width / 2, bounds.y + (1 - body.y) * bounds.height / 2);
+  await expect(page.getByRole('slider',{name:'Tunnel width',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Move passage',exact:true}).click();
   const square=page.getByRole('button',{name:'Drag passage square',exact:true});
   const handle=(await square.boundingBox())!;
@@ -4698,7 +4709,15 @@ test('viewport tunnel width rebuilds and commits one undoable connection edit', 
   const editPoints=page.getByRole('button',{name:'Edit points',exact:true});
   if (await editPoints.isVisible()) await editPoints.click();
   const width=page.getByRole('slider',{name:'Tunnel width',exact:true});
-  await width.press('ArrowRight');
+  const previews = () => page.evaluate(() => (window as any).__sparkMock.calls
+    .filter((row:any) => row.command === 'preview_bsp_assembly').length);
+  await width.focus();
+  const beforeResize = await previews();
+  await page.keyboard.down('ArrowRight');
+  await page.keyboard.down('ArrowRight');
+  await expect(width).toHaveValue(String(Math.round((original + 0.2) * 10) / 10));
+  expect(await previews()).toBe(beforeResize);
+  await page.keyboard.up('ArrowRight');
   await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.calls.filter((row:any)=>row.command==='preview_bsp_assembly').at(-1)?.args.draft?.tunnelWidth)).toBeGreaterThan(original);
   await expect(await constructionControl(page,'button','Remove connection')).toBeEnabled();
   await page.keyboard.press('Control+s');

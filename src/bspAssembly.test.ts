@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { addInfantryTunnel, addHighGroundRoute, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblyRoutes, assemblySignature, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, resizeAssemblyRoute, assemblyRouteHandles, editAssemblyRoutePoints, isAppliedAssemblyRoute, translateAssemblyRoute } from './bspAssembly';
+import { addInfantryTunnel, addHighGroundRoute, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblyRoutes, assemblySignature, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, resizeAssemblyRoute, assemblyRouteHandles, assemblyTunnelContainsPoint, editAssemblyRoutePoints, isAppliedAssemblyRoute, translateAssemblyRoute } from './bspAssembly';
 import type { BspAssembly } from './bspAssembly';
 const plan: BspAssembly = {
   schemaVersion: 1,
@@ -236,4 +236,14 @@ it('exposes each passage at its own viewport handle and protects retained openin
   expect(isAppliedAssemblyRoute({...moved,donorSource:{...moved.donorSource,sha256:'d'.repeat(64)}},draft)).toBe(false);
   expect(isAppliedAssemblyRoute({...moved,rebuildNativeConnector:true},draft)).toBe(false);
   expect(assemblyRouteHandles({...draft,rebuildNativeConnector:true})[0].canResize).toBe(false);
+});
+
+it('picks the whole tunnel along its slope without picking its landings or adjacent BSP', () => {
+  const raised = {...plan, tunnelPoints: [[0,0,0],[20,0,10]] as typeof plan.tunnelPoints,
+    tunnelWidth: 4, tunnelHeight: 3};
+  expect(assemblyTunnelContainsPoint(raised, [10,1.9,6])).toBe(true);
+  expect(assemblyTunnelContainsPoint(raised, [10,2.2,6])).toBe(false);
+  expect(assemblyTunnelContainsPoint(raised, [10,0,8.5])).toBe(false);
+  expect(assemblyTunnelContainsPoint(raised, [0,0,1])).toBe(false);
+  expect(assemblyTunnelContainsPoint({...raised, openRoad: true}, [10,1.9,6])).toBe(false);
 });

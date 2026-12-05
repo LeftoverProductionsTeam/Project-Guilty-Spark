@@ -6,7 +6,7 @@ import {NATIVE_COMMAND_VIEW} from '../nativeOperations';
 import type {NativeTagContext,NativeCommandDraft} from '../nativeOperations';
 import NativeTriggerVolumeOverlay from './NativeTriggerVolumeOverlay';
 import {NATIVE_VOLUME_VIEW,volumeCenter,volumeQuaternion} from '../nativeTriggerVolume';
-import {transformAssembly, rotateAssemblyAtEntrance, assemblyVehicleGrade, assemblyRoutePoints, assemblyRouteHandles, isAppliedAssemblyRoute, canTranslateAssemblyRoute, translateAssemblyRoute, resizeAssemblyRoute, editAssemblyRoutePoints, assemblySignature, BSP_REVIEW_POINT, NATIVE_BSP_SWITCH_PREVIEW} from '../bspAssembly';
+import {transformAssembly, rotateAssemblyAtEntrance, assemblyVehicleGrade, assemblyRoutePoints, assemblyRouteHandles, assemblyTunnelContainsPoint, isAppliedAssemblyRoute, canTranslateAssemblyRoute, translateAssemblyRoute, resizeAssemblyRoute, editAssemblyRoutePoints, assemblySignature, BSP_REVIEW_POINT, NATIVE_BSP_SWITCH_PREVIEW} from '../bspAssembly';
 import {BSP_STRUCTURE_WITNESS, type BspStructureWitness, type WrlDiagnostics} from '../haloWrl';
 import {WrlErrorOverlay} from './ForgeViewport';
 import type {AssemblyRouteKey, BspAssembly, BspReviewPoint, NativeBspSwitchPreview} from '../bspAssembly';
@@ -987,17 +987,31 @@ export default function World({
     setSelected(null);
     revealConnection();
   };
-  const selectRouteHandle = (key: AssemblyRouteKey) => {
+  const selectRouteHandle = (key: AssemblyRouteKey, toggle = true) => {
+    const enable = !toggle || selectedRoute !== key;
     setRouteKey(key);
     setMovingRoute(null);
-    setSelectedRoute(selectedRoute === key ? null : key);
-    setRouteHandles(selectedRoute !== key);
+    setSelectedRoute(enable ? key : null);
+    setRouteHandles(enable);
     setMoveDonorHandle(false);
     setLevelGrab(null);
     setRoutePointSelection(0);
     setSurfaceSelection(null);
     setSelected(null);
     revealConnection();
+  };
+  const selectInheritedTunnel = (point: Vec3) => {
+    if (routeDraft || !immersiveWritable || inspection?.header.version !== 13) return false;
+    const matching = (project.inheritedBspConnections ?? []).filter(plan =>
+      plan.preserveDonorBsp && assemblyTunnelContainsPoint(plan, point));
+    if (matching.length !== 1) return false;
+    const plan = matching[0];
+    writeMapSession(project.id, 'bsp.donor', plan.donorProjectId);
+    writeMapSession(project.id, 'bsp.section', plan.donorBspIndex);
+    writeMapSession(project.id, 'bsp.baseSection', plan.baseBspIndex ?? 0);
+    setRouteDraft({...plan, rebuildNativeConnector:true});
+    selectRouteHandle('primary', false);
+    return true;
   };
   const queueConnectionPreview = (next: BspAssembly, apply = false) => {
     const signature = assemblySignature(next);
@@ -1022,7 +1036,8 @@ export default function World({
     const next = resizeAssemblyRoute(latest, key, axis, size);
     if (next === latest) return;
     resizingTunnel.current = key;
-    queueConnectionPreview(next);
+    setRouteDraft(next);
+    writeMapSession(project.id, 'bsp.view.needsDragReview', true);
   };
   const finishTunnelResize = (key: AssemblyRouteKey) => {
     if (resizingTunnel.current !== key) return;
@@ -2596,9 +2611,9 @@ export default function World({
                     externalCameraAuthority:externalCameraAuthority||xrActive,
                     moveDonor:!!donorHandlePoint,movePassage:!!routePivot,routePoints,routeMovingPath:routePivot&&currentRouteDraft?assemblyRoutePoints(currentRouteDraft,routeKey):undefined,routeFailure:visibleReviewPoint?.position ?? routeFailure,routeGradeLimit,routeFixedEnds:!!currentRouteDraft?.rebuildNativeConnector&&routeKey==='primary',routePointSelection,onSelectRoutePoint:setRoutePointSelection,onRoutePoint:changeRoutePoint,
                     onSelectDonor:immersiveWritable&&placementDraft&&!moveDonorHandle?selectLevel:undefined,
-                    tunnelDimensions:immersiveWritable&&!moveDonorHandle?tunnelHandles.map(({key,label,point,size,canResize})=>({
-                      route:key,label,point,size,canResize,selected:routeKey===key&&selectedRoute===key,
-                      onSelect:()=>selectRouteHandle(key),onSize:(axis,value)=>changeTunnelSize(key,axis,value),
+                    tunnelDimensions:immersiveWritable&&!moveDonorHandle?tunnelHandles.map(({key,label,point,points,size,canResize})=>({
+                      route:key,label,point,points,size,canResize,selected:routeKey===key&&selectedRoute===key,
+                      onSelect:()=>selectRouteHandle(key),onPick:()=>selectRouteHandle(key,false),onSize:(axis,value)=>changeTunnelSize(key,axis,value),
                       onFinish:()=>finishTunnelResize(key),
                       moving:!!routePivot&&movingRoute===key,
                       onMove:placementDraft&&canTranslateAssemblyRoute(placementDraft,key) ? ()=>setMovingRoute(movingRoute===key?null:key) : undefined,
@@ -2612,6 +2627,7 @@ export default function World({
                   onPickSurface={(pick,additive)=>{
                     if(encounterPick){placeEncounterPoint(pick.point);return;}
                     if(placingLoot)return;
+                    if(!pickTarget&&!additive&&selectInheritedTunnel(pick.point))return;
                     const next=selectBspSurface(surfacePicks,pick,surfaceMode,additive&&!pickTarget,sourceMesh);
                     setSelected(null);
                     setSurfaceSelection(next);
