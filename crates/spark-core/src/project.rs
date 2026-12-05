@@ -285,14 +285,24 @@ pub struct BspSurfaceDraft {
     pub vertices: Vec<BspVertexEdit>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extrusions: Vec<BspFaceExtrusion>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gaps: Vec<BspGapFill>,
 }
 
 impl BspSurfaceDraft {
-    pub(crate) fn is_empty(&self) -> bool { self.vertices.is_empty() && self.extrusions.is_empty() }
+    pub(crate) fn is_empty(&self) -> bool { self.vertices.is_empty() && self.extrusions.is_empty() && self.gaps.is_empty() }
     pub(crate) fn slot(&self) -> Option<usize> {
         self.vertices.first().map(|edit| edit.bsp_index)
             .or_else(|| self.extrusions.first().map(|edit| edit.bsp_index))
+            .or_else(|| self.gaps.first().map(|edit| edit.bsp_index))
     }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BspGapFill {
+    pub bsp_index: usize,
+    pub boundary: Vec<[f64; 3]>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -381,6 +391,9 @@ impl Project {
     pub fn validate(&self) -> Result<()> {
         if let Some(draft) = &self.bsp_surface_draft {
             if self.source.as_ref().is_none_or(|source| source.sha256 != draft.source_sha256) ||
+                draft.gaps.len() > 16 || draft.gaps.iter().any(|gap| gap.bsp_index > 65535 ||
+                    !matches!(gap.boundary.len(), 3 | 4) ||
+                    gap.boundary.iter().flatten().any(|axis| !axis.is_finite() || axis.abs() > 2048.)) ||
                 draft.extrusions.len() > 16 || draft.extrusions.iter().any(|face| face.bsp_index > 65535 ||
                     face.original.iter().flatten().any(|axis| !axis.is_finite() || axis.abs() > 1e6) ||
                     face.delta.iter().any(|axis| !axis.is_finite() || axis.abs() > 10.) ||

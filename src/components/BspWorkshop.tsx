@@ -60,6 +60,7 @@ const WORKSHOP_SHAPES: readonly [WorkshopPrimitive, string, string, string?][] =
   ['room','Room','Place BSP room'],
   ['box','Box','Place BSP box'],
   ['wall','Wall','Place BSP wall'],
+  ['floor','Flat square','Place BSP flat square','Drop a flat, solid BSP brush. Use Face to extrude, Scale to extend it, or Material to choose a BSP texture.'],
   ['ramp','Ramp','Place BSP ramp'],
   ['stairs','Stairs','Place BSP stairs'],
   ['archedTunnel','Arched tunnel','Place BSP arched tunnel','Place a flat-floored passage. Move or rotate it to overlap an editable room and open the shared wall.'],
@@ -602,7 +603,8 @@ export default function BspWorkshop(props: Props) {
     [offset, setOffset] = useState<Vec3>([0, 0, 0]),
     [portalX, setPortalX] = useState(8);
   const shapeViewport=useRef<HTMLDivElement|null>(null),perspectiveDrop=useRef<((x:number,y:number)=>Vec3|null)|null>(null),shapePoint=useRef<((x:number,y:number)=>Vec3|null)|null>(null),shapeMenu=useRef<HTMLDetailsElement|null>(null);
-  const shapeDrop=useViewportAssetDrop(projectId+'-shapes',shapeViewport,shapePoint,(key,point)=>{
+  const [droppedSquare, setDroppedSquare] = useMapState<Vec3|null>(projectId, 'bsp.dropSquare', null);
+  const placeShape = (key: string, point: Vec3) => {
     if(!activity.active||props.readOnly||operation.current)return;
     try{
       const placed=placeWorkshopPrimitive(latest.current,key as WorkshopPrimitive,point,materialId);
@@ -614,7 +616,13 @@ export default function BspWorkshop(props: Props) {
       });
     }
     catch(error){setError(String(error));}
-  });
+  };
+  const shapeDrop=useViewportAssetDrop(projectId+'-shapes',shapeViewport,shapePoint,placeShape);
+  useEffect(() => {
+    if (!droppedSquare || !activity.active || props.readOnly || busy) return;
+    setDroppedSquare(null);
+    placeShape('floor', droppedSquare);
+  }, [droppedSquare, activity.active, props.readOnly, busy]);
   shapePoint.current=(x,y)=>{
     const element=document.elementFromPoint(x,y),svg=element?.closest<SVGSVGElement>('svg.bsp-ortho');
     if(svg){const matrix=svg.getScreenCTM();if(!matrix)return null;const local=new DOMPoint(x,y).matrixTransform(matrix.inverse()),view=svg.dataset.bspView as Exclude<BspView,'perspective'>,axes=viewAxes[view];if(!axes)return null;const point:Vec3=[0,0,0];point[axes[0]]=snapNumber(local.x,grid);point[axes[1]]=snapNumber(-local.y,grid);return point;}

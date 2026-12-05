@@ -1995,6 +1995,19 @@ pub(crate) fn verify_stock_surface_edit(
             return invalid("A moved surface point was missing from the rebuilt render geometry");
         }
     }
+    if !draft.gaps.is_empty() {
+        let collision = crate::bsp_clearance::RouteChecker::for_part(&compiled.mesh, slot)?;
+        let render = crate::bsp_clearance::RouteChecker::new(&render)?;
+        for gap in &draft.gaps {
+            for triangle in crate::bsp_visibility::exact_outline_triangles(&gap.boundary)? {
+                let center = std::array::from_fn(|axis|
+                    triangle.iter().map(|&point| gap.boundary[point][axis]).sum::<f64>() / 3.);
+                if !render.has_surface_near(center, 0.0025) || !collision.has_surface_near(center, 0.025) {
+                    return invalid("The rebuilt gap fill is missing a render or native collision surface");
+                }
+            }
+        }
+    }
     crate::native_lighting::verify_bsp_lightmaps(output, compiled, slot)?;
     verify_compiled_base(project, inspection, compiled)
 }

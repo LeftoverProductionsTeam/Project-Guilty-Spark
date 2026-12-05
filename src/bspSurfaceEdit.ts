@@ -1,5 +1,6 @@
 import type { MeshData, Vec3 } from './types';
 import type { NativeSurfacePick } from './nativeSurfacePick';
+import { nativeEdgePick } from './seamEdges';
 
 export interface BspVertexEdit {
   bspIndex: number;
@@ -12,6 +13,88 @@ export interface BspFaceExtrusion {
   bspIndex: number;
   original: [Vec3, Vec3, Vec3];
   delta: Vec3;
+}
+
+
+export interface BspGapFill {
+  bspIndex: number;
+  boundary: Vec3[];
+}
+
+function gapEdge(a: Vec3, b: Vec3) {
+  return [a.join(','), b.join(',')].sort().join(';');
+}
+
+/** Find the single small open rim through the highlighted native edges. */
+export function selectedBspGap(mesh: MeshData, picks: readonly NativeSurfacePick[]): BspGapFill {
+  const bspIndex = picks[0]?.bspIndex;
+  if (picks.length < 2 || picks.some(pick => pick.bspIndex !== bspIndex || !pick.edgeIds)) {
+    throw Error('Select at least two edges of one BSP opening.');
+  }
+  const rim = new Map<string, { from: Vec3; to: Vec3; count: number }>();
+  for (const range of mesh.materialRanges?.filter(range => range.bspIndex === bspIndex) ?? []) {
+    for (let i = range.indexStart; i + 2 < range.indexStart + range.indexCount; i += 3) {
+      const points = mesh.indices.slice(i, i + 3).map(id => bspVertexPoint(mesh, id));
+      points.forEach((from, j) => {
+        const to = points[(j + 1) % 3], key = gapEdge(from, to);
+        const prior = rim.get(key);
+        if (prior) prior.count++;
+        else rim.set(key, { from, to, count: 1 });
+      });
+    }
+  }
+  const selected = picks.map(pick => {
+    const [a, b] = pick.edgeIds!;
+    return gapEdge(bspVertexPoint(mesh, a), bspVertexPoint(mesh, b));
+  });
+  const edges = [...rim.values()].filter(edge => edge.count === 1);
+  const first = rim.get(selected[0]);
+  const failure = 'Select edges on one open triangle or quad. Shared or branching edges cannot close a gap.';
+  if (!first || selected.some(key => rim.get(key)?.count !== 1)) throw Error(failure);
+  const boundary = [first.to, first.from];
+  const matched = [selected[0]];
+  while (boundary.length <= 4) {
+    const last = boundary.at(-1)!;
+    const outgoing = edges.filter(edge => edge.to.join(',') === last.join(','));
+    if (outgoing.length !== 1) throw Error(failure);
+    const edge = outgoing[0];
+    matched.push(gapEdge(edge.from, edge.to));
+    if (edge.from.join(',') === boundary[0].join(',')) {
+      if (boundary.length < 3 || selected.some(key => !matched.includes(key))) throw Error(failure);
+      return { bspIndex, boundary };
+    }
+    if (boundary.some(point => point.join(',') === edge.from.join(','))) throw Error(failure);
+    boundary.push(edge.from);
+  }
+  throw Error(failure);
+}
+
+export function applyBspGapFill(mesh: MeshData, fill: BspGapFill): MeshData {
+  const equal = (id: number, point: Vec3) => bspVertexPoint(mesh, id).join(',') === point.join(',');
+  const [a, b, c, d] = fill.boundary;
+  const ranges = mesh.materialRanges?.filter(range => range.bspIndex === fill.bspIndex) ?? [];
+  const ids = new Map<string, number>();
+  for (const range of ranges) {
+    for (let i = range.indexStart; i < range.indexStart + range.indexCount; i++) {
+      const id = mesh.indices[i];
+      ids.set(bspVertexPoint(mesh, id).join(','), id);
+    }
+  }
+  const range = ranges.find(range => {
+    for (let i = range.indexStart; i + 2 < range.indexStart + range.indexCount; i += 3) {
+      for (let edge = 0; edge < 3; edge++) {
+        if (equal(mesh.indices[i + edge], b) && equal(mesh.indices[i + (edge + 1) % 3], a)) return true;
+      }
+    }
+    return false;
+  });
+  if (!range || fill.boundary.some(point => !ids.has(point.join(',')))) return mesh;
+  const triangles = d ? [a, b, c, a, c, d] : [a, b, c];
+  return { ...mesh, indices: [...mesh.indices, ...triangles.map(point => ids.get(point.join(','))!)],
+    materialRanges: [...(mesh.materialRanges ?? []), {
+      ...range, indexStart: mesh.indices.length, indexCount: triangles.length,
+      lightmapPage: -1, hasLightmapUvs: false, hasIncidentRadiosity: false,
+    }] };
 }
 
 export function extrudeBspFace(mesh: MeshData, face: BspFaceExtrusion): MeshData {
@@ -67,6 +150,26 @@ export function pickedBspVertices(pick: NativeSurfacePick, part: BspSurfacePart)
   let nearest = 0;
   for (let i = 1; i < 3; i++) if (distance(pick.faceVertices[i]) < distance(pick.faceVertices[nearest])) nearest = i;
   return [pick.vertexIds[nearest]];
+}
+
+export function marqueeBspPicks(mesh: MeshData, hash: string, part: BspSurfacePart,
+  contains: (position: Vec3) => boolean, initial: NativeSurfacePick[] = []): NativeSurfacePick[] {
+  const picks = new Map<string, NativeSurfacePick>();
+  const identify = (pick: NativeSurfacePick) => pick.bspIndex + ':' +
+    (part === 'face' ? pick.triangle : pickedBspVertices(pick, part).map(id => bspVertexPoint(mesh, id).join(',')).sort().join(';'));
+  for (const pick of initial) picks.set(identify(pick), pick);
+  for (let index = 0; index + 2 < mesh.indices.length && picks.size < 1024; index += 3) {
+    const [a, b, c] = mesh.indices.slice(index, index + 3).map(id => bspVertexPoint(mesh, id));
+    const midpoint = (left: Vec3, right: Vec3) => left.map((value, i) => (value + right[i]) / 2) as Vec3;
+    const points = part === 'edge' ? [midpoint(a, b), midpoint(b, c), midpoint(c, a)]
+      : part === 'vertex' ? [a, b, c] : [a.map((value, i) => (value + b[i] + c[i]) / 3) as Vec3];
+    for (const point of points) {
+      if (!contains(point)) continue;
+      const pick = nativeEdgePick(mesh, hash, index / 3, point);
+      if (pick) picks.set(identify(pick), pick);
+    }
+  }
+  return [...picks.values()];
 }
 
 export function bspVertexPoint(mesh: MeshData, id: number): Vec3 {

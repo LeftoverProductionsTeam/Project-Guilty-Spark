@@ -1,14 +1,14 @@
 # Active engineering checkpoint
 
-Task: Complete endgame workflows, starting with Campaign Creator.
+Task: Finish viewport BSP editing and the existing Extraction workflow.
 Status: automated acceptance incomplete
-Starting revision: c868f273, canonical master.
+Starting revision: b3419656, canonical master.
 Latest verified revision: Spark 2c1d9de3 / f5715d42.
-Next action: Compile and play the Campaign Creator checkpoint retry in Black Echo. The following objective waits for a native safe save before spawning new threats.
+Next action: Verify level drag, tunnel resize, Close gap and flat-square placement in packaged Windows before Latest. Black Echo retry compiled at c11ec2f1; gameplay open.
 Prior sharing: 201e400a and 86334f07 passed two-library package/import/Forerunner launch on Windows and copied Chupathingy link validation. Two-player join and remote publishing remain open.
 Prior Gauntlet: Relay Foundry is a regression map. Forerunner reported both LAN players crossed the unchanged 7bd16e1c door on Win64 1a20f20d. Spark independently found zero encounters, zero vehicles and only door logic in both retained builds.
 Prior Adaptive Export: Demo b38f3550 → CE609 9bc106b0 played with original banks. Retail PC, Xbox and CE-to-MCC fidelity remain open.
-Prior MegaWorld cc0ca28d / 0e1f9537: 25/26 landing floors; Ice Fields return and Warthog checks open. Zombie c868f273 restores carrier collision and finite inertia; combat parity remains open.
+Prior MegaWorld cc0ca28d / 0e1f9537: 25/26 landing floors; Ice Fields return and Warthog checks open. Installed dde3710e has only supply routes. Passenger trips and per-squad bases are open. Zombie c868f273 restores carriers; combat parity remains open.
 
 ## Compact desktop layout
 

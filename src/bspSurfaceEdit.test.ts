@@ -1,6 +1,6 @@
 import {expect,test} from 'vitest';
 import {nativeEdgePick} from './seamEdges';
-import {applyBspVertexEdits,groupBspSelection,moveBspVertices,pickedBspVertices,selectBspSurface} from './bspSurfaceEdit';
+import {applyBspGapFill,selectedBspGap,applyBspVertexEdits,groupBspSelection,moveBspVertices,pickedBspVertices,selectBspSurface} from './bspSurfaceEdit';
 import type {MeshData} from './types';
 
 const mesh: MeshData = {
@@ -10,6 +10,23 @@ const mesh: MeshData = {
   materialRanges:[{shaderTagId:1,bspIndex:0,lightmapIndex:-1,indexStart:0,indexCount:6}],
 };
 const pick=nativeEdgePick(mesh,'a'.repeat(64),0,[2,0.03,0])!;
+
+test('two edges find the same small open rim and use its existing vertices and material',()=>{
+  const ring:MeshData = {...mesh,
+    positions:[-2,-2,0,2,-2,0,2,2,0,-2,2,0,-1,-1,0,1,-1,0,1,1,0,-1,1,0],
+    indices:[0,1,5,0,5,4,1,2,6,1,6,5,2,3,7,2,7,6,3,0,4,3,4,7],
+    materialRanges:[{shaderTagId:7,bspIndex:0,lightmapIndex:-1,indexStart:0,indexCount:24}],
+  };
+  const bottom=nativeEdgePick(ring,'a'.repeat(64),1,[0,-1,0])!;
+  const top=nativeEdgePick(ring,'a'.repeat(64),5,[0,1,0])!;
+  const fill=selectedBspGap(ring,[bottom,top]);
+  const result=applyBspGapFill(ring,fill);
+  expect(result.positions).toBe(ring.positions);
+  expect(result.indices.slice(-6)).toEqual([4,5,6,4,6,7]);
+  expect(result.materialRanges?.at(-1)).toMatchObject({shaderTagId:7,indexCount:6});
+  const shared=nativeEdgePick(ring,'a'.repeat(64),1,[-0.5,-1.5,0])!;
+  expect(()=>selectedBspGap(ring,[bottom,shared])).toThrow(/Shared or branching/);
+});
 
 test('face, edge and vertex selections resolve the displayed native vertices',()=>{
   expect(pickedBspVertices(pick,'face')).toEqual([0,1,2]);

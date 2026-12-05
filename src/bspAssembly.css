@@ -181,3 +181,11 @@
   gap: 5px;
 }
 .bsp-viewport-dimension-fields input { width: 100%; }
+
+.viewport-marquee {
+  position: fixed;
+  z-index: 15;
+  pointer-events: none;
+  border: 1px solid #7ee9fa;
+  background: #3c9ed033;
+}

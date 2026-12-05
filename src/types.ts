@@ -262,7 +262,7 @@ export interface Project {
   powerups?: import('./powerups').CustomPowerup[];
   gameplayControls?: import('./gameplay').GameplayControls | null;
   bspAssembly?: import('./bspAssembly').BspAssembly | null;
-  bspSurfaceDraft?: { sourceSha256: string; vertices: import('./bspSurfaceEdit').BspVertexEdit[]; extrusions?: import('./bspSurfaceEdit').BspFaceExtrusion[] } | null;
+  bspSurfaceDraft?: { sourceSha256: string; vertices: import('./bspSurfaceEdit').BspVertexEdit[]; extrusions?: import('./bspSurfaceEdit').BspFaceExtrusion[]; gaps?: import('./bspSurfaceEdit').BspGapFill[] } | null;
   inheritedBspConnections?: import('./bspAssembly').BspAssembly[];
   /** Reversible Atlas plans only; native geometry and build identity stay separate. */
   megaworldLayout?: import('./megaworldLayout').MegaworldLayout | null;

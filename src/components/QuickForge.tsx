@@ -1134,6 +1134,11 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   function add(item: PaletteItem, rawPoint: Vec3 = [0, 0, 0]) {
     const point = snapPoint(rawPoint, gridSnap ? snap : 0);
     if (item.type === 'brush' && doc.workshop) {
+      if (item.kind === 'floor' && studioRole !== 'viewer' && !doc.native) {
+        writeMapSession(project.id, 'bsp.dropSquare', point);
+        setBspMode(true);
+        return;
+      }
       notify(
         'Use BSP Workshop to add or reshape volumes. Objects & gameplay places assets, starts and objectives on that geometry.',
         'error',
@@ -1950,6 +1955,13 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                 </div>}
                 <ForgeViewport
                   selectionGuard={nativeAiSelectionGuard}
+                  onSelectMany={bspMode || encounterPlacement || assetBusy || studioRole === 'viewer' ? undefined : (ids, additive) => {
+                    setSurfaceSelection(null);
+                    setWorkshopSelected(null);
+                    setSelectedZone(null);
+                    setSelected(current => additive ? [...new Set([...current, ...ids])] : ids);
+                    if (ids.length) { setTab('properties'); revealPanel('forge-inspector'); }
+                  }}
                   materialSource={materialOpen}
                   materialBindings={project.nativeAssetImports}
                   sessionId={project.id}
@@ -2247,7 +2259,10 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                       onClick={()=>add({type:'trigger'},chosen[0]?.value.position??doc.spawns[0]?.position??[0,0,0])}>
                       <Box size={15}/>Trigger volume
                     </button>
-                    <small>Drop → resize → choose a door action</small>
+                    <button {...draggable({type:'brush',kind:'floor'})} title="Drag a flat square into the level. Use BSP Workshop to extrude it and assign a material."
+                      onClick={()=>add({type:'brush',kind:'floor'},chosen[0]?.value.position??doc.spawns[0]?.position??[0,0,0])}>
+                      <Box size={15}/>Flat BSP square
+                    </button>
                   </div>}
                   begin={assetDrag.begin}
                   activate={assetDrag.activate}

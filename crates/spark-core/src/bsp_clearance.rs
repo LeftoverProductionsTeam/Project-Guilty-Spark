@@ -420,6 +420,16 @@ impl RouteChecker {
         Ok(Self { index: Index::new(mesh, indices)? })
     }
 
+    pub(crate) fn has_surface_near(&self, point: V, distance: f64) -> bool {
+        let delta = [distance; 3];
+        let mut nearby = Vec::new();
+        self.index.root.query(sub(point, delta), add(point, delta), &mut nearby);
+        nearby.into_iter().any(|triangle| {
+            let offset = sub(closest(point, self.index.triangles[triangle]), point);
+            dot(offset, offset) <= distance * distance
+        })
+    }
+
     pub(crate) fn terrain_above_start(&self, position: [f32; 3]) -> Option<f64> {
         // A 0.05-unit lift is already used by compiled placement ownership.
         // A generated walkable surface within the standing capsule height can

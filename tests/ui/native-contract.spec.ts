@@ -3654,6 +3654,30 @@ test('File Tools Maps are compact, mutually exclusive and precede even one map t
  await file.focus();await page.keyboard.press('ArrowDown');await expect(page.getByRole('menuitem',{name:'New',exact:true})).toBeFocused();await tools.click();await expect(page.getByRole('menu',{name:'File commands',exact:true})).toBeHidden();await maps.click();await expect(page.getByRole('menu',{name:'Workspace drawers',exact:true})).toBeHidden();await page.keyboard.press('Escape');await expect(maps).toBeFocused();
 });
 
+test('BSP flat square drops as editable textured source and saves in one step',async({page})=>{
+  await page.addInitScript(()=>localStorage.setItem('spark-test-forge',JSON.stringify({
+    schemaVersion:1,name:'Synthetic forge',template:'emptyArena',runtimeId:'mccSteam',gameMode:'slayer',skyPath:null,
+    buildQuality:'draft',geometry:[],materials:[{id:'metal',name:'Metal',color:'#777777',shaderPath:'levels/test/metal',uScale:1,vScale:1}],
+    placements:[],spawns:[],objectives:[],workshop:{schemaVersion:1,brushes:[],portals:[]},
+  })));
+  await mockDesktop(page); await openFixture(page); await chooseTool(page,'Level editor');
+  const workshop=page.getByLabel('Native BSP Workshop',{exact:true});
+  await workshop.locator('.bsp-shape-toolbar summary').click();
+  const source=(await workshop.getByRole('button',{name:'Place BSP flat square',exact:true}).boundingBox())!;
+  const target=(await workshop.getByLabel('top orthographic editing view',{exact:true}).boundingBox())!;
+  await page.mouse.move(source.x+source.width/2,source.y+source.height/2); await page.mouse.down();
+  await page.mouse.move(target.x+target.width*0.43,target.y+target.height*0.58,{steps:12}); await page.mouse.up();
+  await expect(workshop.locator('.bsp-source-list button')).toHaveCount(1);
+  await page.keyboard.press('Control+s');
+  const square=()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge.workshop.brushes[0]);
+  await expect.poll(square).toMatchObject({role:'solid',faces:Array.from({length:6},()=>expect.objectContaining({materialId:'metal'}))});
+  const data=await square();
+  const extent=(axis:number)=>Math.max(...data.vertices.map((row:number[])=>row[axis]))-Math.min(...data.vertices.map((row:number[])=>row[axis]));
+  expect([extent(0),extent(1),extent(2)]).toEqual([8,8,0.25]);
+  await page.locator('.runtime-dock-heading').click(); await page.keyboard.press('Control+z');
+  await expect(workshop.locator('.bsp-source-list button')).toHaveCount(0);
+});
+
 test('BSP Shapes drops editable source stairs and preserves one-action Undo and immediate Save',async({page})=>{
  await page.addInitScript(()=>localStorage.setItem('spark-test-forge',JSON.stringify({schemaVersion:1,name:'Synthetic forge',template:'emptyArena',runtimeId:'mccSteam',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[],materials:[{id:'metal',name:'Metal',color:'#777777',shaderPath:'levels/test/metal',uScale:1,vScale:1}],placements:[],spawns:[],objectives:[],workshop:{schemaVersion:1,brushes:[],portals:[]}})));
  await mockDesktop(page);await openFixture(page);await chooseTool(page,'Level editor');const workshop=page.getByLabel('Native BSP Workshop',{exact:true});
@@ -4472,6 +4496,33 @@ test('edge-section sliders preview an unsaved arch with an exact reported budget
  const restoredSection=await page.evaluate(()=>(window as any).__sparkMock.saved.bspAssembly.sections[0]);expect(restoredSection.archSegments).toBe(6);expect(restoredSection.height).toBe(3);
  const stitching=panel.locator('.bsp-edge-controls > summary');await revealPagedControl(stitching);await stitching.click();
  await (await constructionControl(page,'button','Pick edge in this BSP')).click();await expect(page.getByRole('button',{name:'Cancel edge selection',exact:true}).first()).toBeVisible();
+});
+
+test('Alt drag selects multiple objects in the level viewport', async ({page}) => {
+  await mockDesktop(page);
+  await page.evaluate(() => {
+    const baseline = (window as any).__sparkMock.projects.a;
+    const rows = [-0.25, 0.25].map((x, index) => ({
+      id: 'marquee-' + index, name: 'Marker ' + index, kind: 'Marker', tagId: null,
+      position: [x, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1], visible: true,
+      sourceOffset: null, rotationOffset: null, assetId: null,
+    }));
+    baseline.project.scene = rows;
+    baseline.inspection.objects = rows;
+  });
+  await openFixture(page); await chooseTool(page,'Level editor');
+  const canvas = page.getByTestId('viewport').locator('canvas[data-gs-marquee]').first();
+  await expect(canvas).toBeVisible();
+  const {x,y,width,height} = (await canvas.boundingBox())!;
+  const start = {x:x+width*0.14,y:y+height*0.18};
+  expect(await canvas.evaluate((element,p)=>document.elementFromPoint(p.x,p.y)===element,start)).toBe(true);
+  await page.keyboard.down('Alt');
+  await page.mouse.move(start.x,start.y); await page.mouse.down();
+  await page.mouse.move(x+width*0.91,y+height*0.82,{steps:10});
+  await expect(page.locator('.viewport-marquee')).toBeVisible();
+  await page.mouse.up(); await page.keyboard.up('Alt');
+  await expect(page.getByText('2 objects selected',{exact:true})).toBeVisible();
+  await expect(page.locator('.viewport-marquee')).toHaveCount(0);
 });
 
 test('construction route handles drive the same draft, preview and undo transaction', async ({page}) => {
@@ -6294,6 +6345,11 @@ test('Forerunner '+faction+' dropship authoring retains draft history and enters
  await revealPagedControl(transport.getByRole('combobox',{name:'Transport faction',exact:true}));await transport.getByRole('combobox',{name:'Transport faction',exact:true}).selectOption(faction);
 
  for(const[label,value]of [['Pilot encounter / squad','pilot'],['Pilot native seat label',seat],['Insertion command list','field_route'],['Return command list','hub_route']]){const field=transport.getByRole('combobox',{name:label,exact:true});await revealPagedControl(field);await field.selectOption(value);}
+ const factionChoice=transport.getByRole('combobox',{name:'Transport faction',exact:true});
+ await factionChoice.selectOption(faction==='unsc'?'covenant':'unsc');
+ await expect(transport.getByRole('combobox',{name:'Insertion command list',exact:true})).toHaveValue('');
+ await factionChoice.selectOption(faction);
+ await expect(transport.getByRole('combobox',{name:'Insertion command list',exact:true})).toHaveValue('field_route');
  await expect(transport.getByRole('combobox',{name:'Pilot native seat label',exact:true}).getByRole('option',{name:'P-passenger',exact:true})).toHaveCount(0);await transport.getByText('Available native transport references',{exact:true}).click();await expect(transport).toContainText('final origin 2, 3, 1');await expect(transport).toContainText('final origin 0, 0, 1');
  const recall=transport.getByRole('checkbox',{name:'Return empty after insertion and recall for pickup',exact:true});
  const arrival=transport.getByRole('checkbox',{name:'Confirm player insertion',exact:true});await revealPagedControl(recall);await expect(arrival).toBeDisabled();await recall.check();if(faction==='covenant'&&disembark){await revealPagedControl(arrival);await arrival.check();}

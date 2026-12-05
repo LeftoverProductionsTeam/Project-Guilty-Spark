@@ -36,7 +36,7 @@ import {isChromaSubject} from '../chromaKey';
 import TransformControls from './HaloTransformControls';
 import { materialBitmapRole } from './MaterialBitmapSwap';
 import {BspRouteGizmo, TunnelDimensions} from './BspSourceHandles';
-import {applyBspVertexEdits,extrudeBspFace,bspVertexPoint,groupBspSelection,moveBspVertices,pickedBspVertices,selectBspSurface} from '../bspSurfaceEdit';
+import {applyBspVertexEdits,extrudeBspFace,applyBspGapFill,selectedBspGap,bspVertexPoint,groupBspSelection,marqueeBspPicks,moveBspVertices,pickedBspVertices,selectBspSurface} from '../bspSurfaceEdit';
 import useEndToFloor from '../useEndToFloor';
 import type {DropBody} from '../useEndToFloor';
 import {draggedAsset} from '../assetDragRegistry';
@@ -98,6 +98,7 @@ import {summarizeTextureFailures} from '../textureDiagnostics';
 import type {TextureFailure} from '../textureDiagnostics';
 import HaloTextures from './HaloTextures';
 import ViewportActivity from './ViewportActivity';
+import { useViewportMarquee } from './useViewportMarquee';
 import { useWorkspaceActivity } from './WorkspaceActivity';
 import MapSounds from './MapSounds';
 import SpatialAudioListener from './SpatialAudioListener';
@@ -412,7 +413,7 @@ function Scene({
   cinematic=false,cameraLocked=false,externalCameraAuthority=false,greenScreen=false,
   ownedModels,assembly,assemblyPlan,joinedPreview:checkedJoinedPreview,additionalBounds,focusBounds,pickTarget,surfacePicks,surfaceMode,bspMovePoints,surfaceMoveKey,onMoveSurface,sourceScope,transformLocked=false,
   onObjectLighting,
-  routePoints,onRoutePoint,routeKey,routeGradeLimit,routeFixedEnds,routeFailure,routePointSelection=0,onSelectRoutePoint,moveDonor=false,onSelectDonor,tunnelDimensions,
+  routePoints,onRoutePoint,routeKey,routeGradeLimit,routeFixedEnds,routeFailure,routePointSelection=0,onSelectRoutePoint,moveDonor=false,onSelectDonor,tunnelDimensions,groupSelection,onMarquee,onMarqueeEnd,
 }: {
   project: Project;
   inspection: MapInspection | null;
@@ -447,6 +448,9 @@ function Scene({
   routePoints?:Vec3[];onRoutePoint?:(index:number,point:Vec3)=>void;routeKey?:string;
   routeGradeLimit?:number;routeFixedEnds?:boolean;routeFailure?:Vec3;moveDonor?:boolean;routePointSelection?:number;onSelectRoutePoint?:(index:number)=>void;
   onSelectDonor?: (point: Vec3) => void;
+  groupSelection: readonly string[];
+  onMarquee?: (contains: (position: Vec3) => boolean, additive: boolean) => void;
+  onMarqueeEnd: () => void;
   tunnelDimensions?: React.ComponentProps<typeof TunnelDimensions>;
   joinedPreview?:import('../bspAssembly').AssemblyReport['viewport'];
   additionalBounds:{min:Vec3;max:Vec3}|null;
@@ -455,12 +459,15 @@ function Scene({
 }) {
   const group = useRef<THREE.Group>(null);
   const sourceDragScope=useRef<string|undefined>(undefined);
+  const viewportTransform = useRef(false);
   const [draggedDonor,setDraggedDonor]=useState<Vec3|null>(null);
   const joinedPreview=draggedDonor?undefined:checkedJoinedPreview;
   const altDrag=useRef(false),{gl}=useThree();
   useEffect(()=>{const begin=(event:PointerEvent)=>{altDrag.current=event.altKey;};gl.domElement.addEventListener('pointerdown',begin,true);return()=>gl.domElement.removeEventListener('pointerdown',begin,true);},[gl]);
   const chosen = project.scene.find((o) => o.id === selected);
   const all = project.scene.filter((o) => o.visible);
+  useViewportMarquee(!!onMarquee && !fly && !cinematic && !cameraLocked && !pickTarget && !moveDonor,
+    () => viewportTransform.current, (contains, additive) => onMarquee?.(contains, additive), onMarqueeEnd);
   const markerSize = inspection ? 0.22 : 0.15;
   const shaderMetadata=useMemo(()=>withEditedReflections(Object.fromEntries((inspection?.tags??[]).filter(t=>t.shaderPreview).map(t=>[t.id,t.shaderPreview!])),project.tagEdits),[inspection,project.tagEdits]);
   const spartan=sourceSpartan(inspection),spawnModel=spartan?inspection?.modelMeshes?.[spartan.id]:undefined;
@@ -687,7 +694,7 @@ function Scene({
               object={o} localLighting={nativeLights?.get(o.id)}
               onShaderClick={cinematic ? undefined : shader => setSelected(o.id,shader)}
               greenScreen={greenScreen}
-              selected={false}
+              selected={groupSelection.includes(o.id)}
               size={markerSize}
               wireframe={viewMode === 'wireframe'}
               shaderTextures={viewMode==='render'?shaderTextures:EMPTY_SHADER_TEXTURES}
@@ -710,8 +717,9 @@ function Scene({
           translationSnap={snap ? 0.5 : null}
           rotationSnap={snap ? Math.PI / 12 : null}
           scaleSnap={snap ? 0.1 : null}
-          onMouseDown={()=>{sourceDragScope.current=sourceScope;onSceneDragStart?.();}}
+          onMouseDown={()=>{viewportTransform.current=true;sourceDragScope.current=sourceScope;onSceneDragStart?.();}}
           onMouseUp={() => {
+            viewportTransform.current=false;
             if (group.current) {
               const g = group.current;
               const unchanged = g.position.distanceTo(new THREE.Vector3(...chosen.position)) < 1e-6
@@ -816,6 +824,8 @@ export default function World({
   library?: ViewportLibraryControls;
 }) {
   const [localSelected,setLocalSelected]=useMapState<string|null>(project.id,'world.selection',null);
+  const [groupSelection,setGroupSelection]=useMapState<string[]>(project.id,'world.marqueeSelection',()=>[]);
+  const suppressMarqueeClick=useRef(0);
   const [surfaceSelection,setSurfaceSelection]=useMapState<NativeSurfaceSelection>(project.id,'world.surface-selection',()=>null);
   const [surfaceMode, setSurfaceMode]=useMapState<'face'|'edge'|'vertex'>(project.id,'world.surface-mode','edge');
   const [pickTarget,setPickTarget]=useMapState<'base'|'donor'|null>(project.id,'bsp.edgeTarget',null);
@@ -898,7 +908,7 @@ export default function World({
   const [nativeCamera,setNativeCamera]=useMapState<NativeCameraView|null>(project.id,NATIVE_CAMERA_VIEW,()=>null);
   const [nativeAiStart,setNativeAiStart]=useMapState<NativeAiStartView|null>(project.id,NATIVE_AI_START_VIEW,()=>null);
   const [nativeCommand,setNativeCommand]=useMapState<NativeCommandDraft|null>(project.id,NATIVE_COMMAND_VIEW,()=>null);
-  const setSelected=(id:string|null, shaderId?:number)=>{if(placingLoot)return;if(id)setNativeCommand(v=>v?.active?{...v,active:false}:v);if(id!==null&&nativeDevice?.active&&id!==deviceObjectId(nativeDevice.original))setNativeDevice({...nativeDevice,active:false});if(id)setNativeVolume(v=>v?.active?{...v,active:false}:v);if(id)setNativeAiStart(value=>value?.active?{...value,active:false}:value);setSurfaceSelection(null);setLocalSelected(id);if(id){setZoneSelection(null);const object=project.scene.find(o=>o.id===id);if(!cinematic&&selectedId===undefined){if(object?.sourceModel)openObjectTag(object.sourceModel.tagId,object.sourceModel.projectId,shaderId);else if(object?.tagId!=null)openObjectTag(object.tagId,project.id,shaderId);else revealPanel('inspector');}}onSelectObject?.(id);};
+  const setSelected=(id:string|null, shaderId?:number)=>{if(placingLoot||performance.now()<suppressMarqueeClick.current)return;setGroupSelection([]);if(id)setNativeCommand(v=>v?.active?{...v,active:false}:v);if(id!==null&&nativeDevice?.active&&id!==deviceObjectId(nativeDevice.original))setNativeDevice({...nativeDevice,active:false});if(id)setNativeVolume(v=>v?.active?{...v,active:false}:v);if(id)setNativeAiStart(value=>value?.active?{...value,active:false}:value);setSurfaceSelection(null);setLocalSelected(id);if(id){setZoneSelection(null);const object=project.scene.find(o=>o.id===id);if(!cinematic&&selectedId===undefined){if(object?.sourceModel)openObjectTag(object.sourceModel.tagId,object.sourceModel.projectId,shaderId);else if(object?.tagId!=null)openObjectTag(object.tagId,project.id,shaderId);else revealPanel('inspector');}}onSelectObject?.(id);};
   const tagDocument=library?.documents.find(document=>document.id===tagSource);
   const tagContext=tagSource===project.id?{project,inspection}:tagDocument?.history.current?{project:tagDocument.history.current,inspection:tagDocument.inspection}:null;
   const librarySources = useAssetLibrarySources(library?.documents ?? []);
@@ -1858,15 +1868,31 @@ export default function World({
   );
   const bspDraft = project.bspSurfaceDraft;
   const [extrusionDepth, setExtrusionDepth] = useState(0.35);
-  const hasBspEdits = !!(bspDraft?.vertices.length || bspDraft?.extrusions?.length);
+  const hasBspEdits = !!(bspDraft?.vertices.length || bspDraft?.extrusions?.length || bspDraft?.gaps?.length);
   const previewMesh = useMemo(() => {
     if (!sourceMesh || viewMode === 'collision' || !bspDraft || bspDraft.sourceSha256 !== inspection?.sha256) return sourceMesh;
-    try { return (bspDraft.extrusions ?? []).reduce(extrudeBspFace,applyBspVertexEdits(sourceMesh,bspDraft.vertices)); }
+    try {
+      const edited = (bspDraft.extrusions ?? []).reduce(extrudeBspFace, applyBspVertexEdits(sourceMesh, bspDraft.vertices));
+      return (bspDraft.gaps ?? []).reduce(applyBspGapFill, edited);
+    }
     catch { return sourceMesh; }
   }, [sourceMesh,bspDraft,inspection?.sha256,viewMode]);
   const surfacePicks = nativeSurfacePicks(surfaceSelection).filter(pick => pickTarget ||
     (pick.sourceHash === inspection?.sha256 && (bsp < 0 || pick.bspIndex === bsp)));
   const surfacePick = surfacePicks.at(-1);
+  const selectRectangle = (contains: (position: Vec3) => boolean, additive: boolean) => {
+    if (surfacePick && previewMesh && inspection) {
+      const next = marqueeBspPicks(previewMesh, inspection.sha256, surfaceMode, contains, additive ? surfacePicks : []);
+      setLocalSelected(null);
+      setGroupSelection([]);
+      setSurfaceSelection(next.length ? next : null);
+      return;
+    }
+    const visible = project.scene.filter(object => object.visible && contains(object.position)).map(object => object.id);
+    const selection = additive ? [...new Set([...(selected ? [selected] : []), ...groupSelection, ...visible])] : visible;
+    setSelected(selection[0] ?? null);
+    setGroupSelection(selection);
+  };
   const editableBsp = !cinematic && !pickTarget && !assemblyDonor.preview && viewMode !== 'collision' &&
     !!sourceMesh && !!inspection?.renderMesh && project.source?.sha256 === inspection.sha256;
   const canMoveBspSurface = editableBsp && surfacePicks.length > 0 &&
@@ -1882,10 +1908,25 @@ export default function World({
       const moved = new Set(vertices.map(point => point.original.join(',')));
       if (bspDraft?.extrusions?.some(face => face.original.some(point => moved.has(point.join(','))))) throw Error('These points anchor a face extrusion. Undo that extrusion before moving its edges.');
       applyBspVertexEdits(mesh,vertices);
-      const extrusions = bspDraft?.extrusions;
-      return edit({...project,bspSurfaceDraft:vertices.length || extrusions?.length ? {sourceSha256:inspection.sha256,vertices,extrusions} : null},
+      const extrusions = bspDraft?.extrusions, gaps = bspDraft?.gaps;
+      if (gaps?.some(gap => gap.boundary.some(point => moved.has(point.join(','))))) throw Error('Undo the gap fill before moving its boundary.');
+      return edit({...project,bspSurfaceDraft:vertices.length || extrusions?.length || gaps?.length ? {sourceSha256:inspection.sha256,vertices,extrusions,gaps} : null},
         surfacePicks.length === 1 ? 'Move BSP '+surfaceMode : 'Move BSP selection')!==false;
     } catch (reason) { notify(String(reason));return false; }
+  }
+  const canCloseGap = editableBsp && !project.bspAssembly && surfaceMode === 'edge' && surfacePicks.length >= 2;
+  function closeSelectedGap() {
+    if (!canCloseGap || !inspection || !previewMesh || !sourceMesh) return;
+    try {
+      const gap = selectedBspGap(sourceMesh, surfacePicks);
+      const existing = bspDraft?.gaps ?? [];
+      if (existing.length >= 16) throw Error('This BSP draft already contains 16 gap fills.');
+      const key = (boundary: Vec3[]) => boundary.map(point => point.join(',')).sort().join(';');
+      if (existing.some(fill => key(fill.boundary) === key(gap.boundary))) throw Error('This gap is already filled.');
+      if (applyBspGapFill(previewMesh, gap) === previewMesh) throw Error('Close an unchanged boundary before moving or extruding it.');
+      if (edit({...project,bspSurfaceDraft:{sourceSha256:inspection.sha256,vertices:bspDraft?.vertices ?? [],
+        extrusions:bspDraft?.extrusions,gaps:[...existing,gap]}}, 'Close BSP gap') !== false) setSurfaceSelection(null);
+    } catch (error) { notify(String(error)); }
   }
   const canExtrudeSurface = canMoveBspSurface && surfaceMode==='face' && surfacePicks.length===1 && !!surfacePick?.vertexIds;
   function extrudeSelectedFace():boolean {
@@ -1902,7 +1943,7 @@ export default function World({
       const face = { bspIndex: surfacePick.bspIndex, original, delta };
       if ((bspDraft?.extrusions?.length ?? 0) >= 16) throw Error('This draft already has 16 extrusions.');
       if (!previewMesh || extrudeBspFace(previewMesh, face) === previewMesh) throw Error('Choose an unchanged stock face for extrusion.');
-      if(edit({...project,bspSurfaceDraft:{sourceSha256:inspection.sha256,vertices:bspDraft?.vertices ?? [],extrusions:[...(bspDraft?.extrusions ?? []),face]}}, 'Extrude stock BSP face')===false)return false;
+      if(edit({...project,bspSurfaceDraft:{sourceSha256:inspection.sha256,vertices:bspDraft?.vertices ?? [],extrusions:[...(bspDraft?.extrusions ?? []),face],gaps:bspDraft?.gaps}}, 'Extrude stock BSP face')===false)return false;
       setSurfaceSelection(null);
       return true;
     } catch (reason) { notify(String(reason));return false; }
@@ -1999,7 +2040,18 @@ export default function World({
       if (asCopy && inspection && isHmvPlacement(project, o)) { duplicateHmv(o, 0); return; }
       if(asCopy){const duplicate=cloneSceneObject(o);edit({...project,scene:[...project.scene,duplicate]},`Duplicate and move ${o.name}`);setSelected(duplicate.id);return;}
       if(!project.scene.some(sceneObject=>sceneObject.id===o.id))return false;
-      return edit({ ...project, scene: project.scene.map((s) => (s.id === o.id ? o : s)) }, `Transform ${o.name}`)!==false;
+      if (mode === 'translate' && groupSelection.length > 1 && groupSelection.includes(o.id)) {
+        const origin = project.scene.find(value => value.id === o.id)!;
+        const delta = o.position.map((axis, i) => axis - origin.position[i]);
+        const scene = project.scene.map(value => {
+          if (!groupSelection.includes(value.id)) return value;
+          const moved = { ...value, position: value.position.map((axis, i) => axis + delta[i]) as Vec3 };
+          validateSceneTransform(moved);
+          return moved;
+        });
+        return edit({ ...project, scene }, 'Move selected objects') !== false;
+      }
+      return edit({ ...project, scene: project.scene.map((s) => (s.id === o.id ? o : s)) }, 'Transform '+o.name)!==false;
     } catch (error) { notify(`Scene transform was not saved: ${String(error)}`);return false; }
   }
   function duplicateHmv(object: SceneObject, offsetX: number) {
@@ -2453,6 +2505,9 @@ export default function World({
                     assetMeshes,
                     selected,
                     setSelected,
+                    groupSelection,
+                    onMarquee:immersiveWritable&&!placingLoot&&!encounterPick&&!nativeSourceScope ? selectRectangle : undefined,
+                    onMarqueeEnd:()=>{suppressMarqueeClick.current=performance.now()+100;},
                     onObjectLighting:inspectObjectLighting&&!cinematic?setObjectLighting:undefined,
                     mode: hmvSelected && mode === 'scale' ? 'translate' : mode,
                     snap,
@@ -2558,7 +2613,7 @@ export default function World({
           </div>}
           {!cinematic && chosen && !nativeSourceScope && (
             <div className="viewport-object-actions">
-              <strong title={selectedAuthoredName ? chosen.name : undefined}>{selectedAuthoredName ?? chosen.name}</strong>
+              <strong title={selectedAuthoredName ? chosen.name : undefined}>{groupSelection.length > 1 && groupSelection.includes(chosen.id) ? groupSelection.length + ' objects selected' : selectedAuthoredName ?? chosen.name}</strong>
               {(chosen.tagId !== null || chosen.sourceModel) && (
                 <button
                   onClick={() =>
@@ -2600,6 +2655,7 @@ export default function World({
               <NumberField label="Extrusion depth" value={extrusionDepth} onCommit={setExtrusionDepth} min={-10} max={10} step={0.05} />
               <button type="button" onClick={extrudeSelectedFace}>Extrude face</button>
             </>}
+            {canCloseGap && <button type="button" title="Fill a small open boundary using its existing edges and material." onClick={closeSelectedGap}>Close gap</button>}
             {hasBspEdits && onBakeBuild && <button type="button" title="Build the edited geometry, collision and lighting through the selected Custom Edition target." onClick={()=>void onBakeBuild()}>Rebuild edited BSP</button>}
             {hasBspEdits && <button type="button" title="Export the edited render geometry as OBJ" onClick={()=>exportInspectedMesh(previewMesh,`${inspection.header.name}_bsp_draft`)}>Export geometry</button>}
             <button onClick={()=>{writeMapSession(project.id,'bsp.open',true);revealPanel('construction');}}>Connect / tunnel</button>
@@ -2979,7 +3035,7 @@ export default function World({
               persisted
               skyPath={nativeSky?.skyPath}
               bakedQuality={project.nativeLighting?.quality}
-              bakeDisabled={!native?'Native baking requires the desktop application.':!nativeSky?.skyPath||nativeSky.skyReferenceCount!==1?'Choose a supported map with one scenario sky.':!project.bspAssembly&&![13,609].includes(inspection?.header.version??0)?'Stock baking supports standard MCC and Custom Edition maps.':(project.bspSurfaceDraft?.vertices.length || project.bspSurfaceDraft?.extrusions?.length)?'Build the geometry edits before relighting the stock BSP.':undefined}
+              bakeDisabled={!native?'Native baking requires the desktop application.':!nativeSky?.skyPath||nativeSky.skyReferenceCount!==1?'Choose a supported map with one scenario sky.':!project.bspAssembly&&![13,609].includes(inspection?.header.version??0)?'Stock baking supports standard MCC and Custom Edition maps.':hasBspEdits?'Build the geometry edits before relighting the stock BSP.':undefined}
               onBake={onBakeBuild?async quality=>{
                 if(!nativeSky?.skyPath||nativeSky.skyReferenceCount!==1)throw Error('A native bake needs one source sky.');
                 edit({...project,nativeLighting:{skyPath:nativeSky.skyPath,environment:structuredClone(environment),quality}},'Apply native sky lighting and bake');

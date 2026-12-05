@@ -508,7 +508,7 @@ function primitiveWorkshopBrushes(b: ForgeBrush): BspBrush[] {
       );
     return [{ ...mesh, name: b.name, position: [...b.position] as Vec3, rotation: [...b.rotation] as Vec3 }];
 }
-export type WorkshopPrimitive = 'room' | 'box' | 'wall' | 'ramp' | 'stairs' | 'sphere' | 'sphereCut' | 'boxCut' | 'archedTunnel' | 'cavern';
+export type WorkshopPrimitive = 'room' | 'box' | 'wall' | 'floor' | 'ramp' | 'stairs' | 'sphere' | 'sphereCut' | 'boxCut' | 'archedTunnel' | 'cavern';
 
 const sphereRadius = 3;
 function sphereBrush(id: string, position: Vec3, material: string, role: 'space' | 'cut', flatFloor = false): BspBrush {
@@ -564,7 +564,7 @@ function archedTunnelBrush(id:string, position:Vec3, material:string):BspBrush {
 
 export function placeWorkshopPrimitive(doc:QuickForgeDocument,kind:WorkshopPrimitive,point:Vec3,materialId:string) {
   if(!doc.workshop||doc.native)throw Error('Open editable Workshop source before placing geometry.');
-  if(!['room','box','wall','ramp','stairs','sphere','sphereCut','boxCut','archedTunnel','cavern'].includes(kind)||!point.every(Number.isFinite))throw Error('Unsupported Workshop shape or position');
+  if(!['room','box','wall','floor','ramp','stairs','sphere','sphereCut','boxCut','archedTunnel','cavern'].includes(kind)||!point.every(Number.isFinite))throw Error('Unsupported Workshop shape or position');
   if(!doc.materials.some(material=>material.id===materialId))throw Error('Select a source material first');
   let brushes: BspBrush[];
   if (kind==='archedTunnel') {

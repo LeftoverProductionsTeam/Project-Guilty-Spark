@@ -52,6 +52,8 @@ export interface ForgeSnapshot {
   document: QuickForgeDocument;
 }
 export type ForgeCamera = 'orbit' | 'fly' | 'walk' | 'machinima';
+import { useViewportMarquee } from './useViewportMarquee';
+
 export interface ForgeViewportProps {
   materialSource?: OpenProject | null;
   materialBindings?: import('../types').NativeAssetImport[];
@@ -72,6 +74,7 @@ export interface ForgeViewportProps {
   snapshot: ForgeSnapshot | null;
   selected: string[];
   onSelect: (id: string | null, additive: boolean) => void;
+  onSelectMany?: (ids: string[], additive: boolean) => void;
   onGeometrySelect?: (selection: {brushId:string;faceId?:string}, point: Vec3) => void;
   geometryPart?: {brush:BspBrush;vertices:number[]};
   onGeometryMove?: (brush:BspBrush) => void;
@@ -493,6 +496,11 @@ function ForgeScene(props: ForgeViewportProps) {
   const group = useRef<THREE.Group>(null);
   const zoneGroup = useRef<THREE.Group>(null);
   const sourceActivity=useWorkspaceActivity();
+  useViewportMarquee(!!props.onSelectMany && sourceActivity.active && cameraMode === 'orbit' &&
+    !props.cameraLocked && !props.cinema && !props.geometrySelection, () => props.selectionGuard?.current === Infinity,
+    (contains, additive) => props.onSelectMany?.(forgeNodes(doc).filter(node =>
+      node.value.visible && contains(node.value.position)).map(node => node.value.id), additive),
+    () => { if (props.selectionGuard) props.selectionGuard.current = performance.now() + 250; });
   const poseDrag=useRef<{document:QuickForgeDocument;mode:string;ids:string}|null>(null);
   useEffect(()=>()=>{if(poseDrag.current){poseDrag.current=null;if(props.selectionGuard)props.selectionGuard.current=performance.now()+250;}},[doc,mode,cameraMode,selected.join('|'),sourceActivity.active]);
   useEffect(()=>{const cancel=()=>{if(!poseDrag.current)return;poseDrag.current=null;if(props.selectionGuard)props.selectionGuard.current=performance.now()+250;if(group.current){group.current.position.copy(origin);group.current.rotation.copy(baseRotation);group.current.scale.set(1,1,1);}};window.addEventListener('blur',cancel);gl.domElement.addEventListener('pointercancel',cancel);return()=>{window.removeEventListener('blur',cancel);gl.domElement.removeEventListener('pointercancel',cancel);};},[doc,mode,cameraMode,selected.join('|'),gl]);

@@ -3375,6 +3375,86 @@ fn extrude_stock_face(
     Ok(())
 }
 
+
+fn fill_stock_render_gap(
+    render: &mut MeshData,
+    slots: &mut Vec<usize>,
+    collision: &crate::bsp_clearance::RouteChecker,
+    boundary: &[V],
+) -> Result<()> {
+    let points = crate::bsp_visibility::exact_outline_triangles(boundary)?;
+    let index = crate::bsp_clearance::RouteChecker::new(render)?;
+    let mut boundary_ids = Vec::with_capacity(boundary.len());
+    let mut material = None;
+    let invalid_edge = || SparkError::Invalid("The gap must follow an open boundary of its original render surface".into());
+    for (&from, &to) in boundary.iter().zip(boundary.iter().cycle().skip(1)) {
+        let mut edge = None;
+        for (face, triangle) in render.indices.chunks_exact(3).enumerate() {
+            for (&a, &b) in triangle.iter().zip(triangle.iter().cycle().skip(1)) {
+                let pair = (stock_point_key(vertex(render, a)), stock_point_key(vertex(render, b)));
+                let expected = (stock_point_key(to), stock_point_key(from));
+                if pair == expected {
+                    if edge.replace((b, slots[face])).is_some() { return Err(invalid_edge()); }
+                } else if pair == (expected.1, expected.0) {
+                    return Err(invalid_edge());
+                }
+            }
+        }
+        let (id, slot) = edge.ok_or_else(invalid_edge)?;
+        material.get_or_insert(slot);
+        boundary_ids.push(id);
+    }
+    for [a, b, c] in points.iter().map(|triangle| triangle.map(|corner| boundary[corner])) {
+        let center = mul(add(add(a,b),c), 1. / 3.);
+        if index.has_surface_near(center, 0.0025) {
+            return invalid("The selected loop already contains a render surface");
+        }
+        // Preserve the native solid. This operation closes a visual gap only
+        // where the corresponding stock collision is already present.
+        for u in 0..=6 {
+            for v in 0..=6-u {
+                let sample = add(add(mul(a, (6-u-v) as f64/6.), mul(b, u as f64/6.)), mul(c, v as f64/6.));
+                if !collision.has_surface_near(sample, 0.025) {
+                    return invalid("The selected gap lacks matching native collision. Repair it in editable BSP source before filling the surface.");
+                }
+            }
+        }
+    }
+    let material = material.ok_or_else(invalid_edge)?;
+    for triangle in points {
+        render.indices.extend(triangle.map(|corner| boundary_ids[corner]));
+        slots.push(material);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn stock_gap_fill_reuses_the_rim_and_requires_underlying_collision() {
+    let mut ring = MeshData::default();
+    ring.positions = vec![
+        -2., -2., 0., 2., -2., 0., 2., 2., 0., -2., 2., 0.,
+        -1., -1., 0., 1., -1., 0., 1., 1., 0., -1., 1., 0.,
+    ];
+    for i in 0..4_u32 {
+        let next = (i + 1) % 4;
+        ring.indices.extend([i, next, next + 4, i, next + 4, i + 4]);
+    }
+    let mut collision = ring.clone();
+    collision.indices.extend([4, 5, 6, 4, 6, 7]);
+    let covered = crate::bsp_clearance::RouteChecker::new(&collision).unwrap();
+    let uncovered = crate::bsp_clearance::RouteChecker::new(&ring).unwrap();
+    let boundary = [[-1., -1., 0.], [1., -1., 0.], [1., 1., 0.], [-1., 1., 0.]];
+    let mut slots = vec![3; 8];
+    assert!(fill_stock_render_gap(&mut ring, &mut slots, &uncovered, &boundary).is_err());
+    assert_eq!(ring.indices.len(), 24);
+    fill_stock_render_gap(&mut ring, &mut slots, &covered, &boundary).unwrap();
+    assert_eq!(ring.positions.len(), 24);
+    assert_eq!(ring.indices.len(), 30);
+    assert_eq!(slots, vec![3; 10]);
+    assert!(fill_stock_render_gap(&mut ring, &mut slots, &covered, &boundary).is_err());
+}
+
 /// Reconstruct the stock render and collision layers through the same
 /// source builders used for native entrance edits. Only reviewed vertices
 /// in one BSP can change; all other scenario BSP references are retained.
@@ -3389,6 +3469,7 @@ pub(crate) fn stock_surface_source(
     if draft.source_sha256 != inspection.sha256 || source.sha256 != inspection.sha256
         || draft.vertices.iter().any(|point| point.bsp_index != slot)
         || draft.extrusions.iter().any(|face| face.bsp_index != slot)
+        || draft.gaps.iter().any(|gap| gap.bsp_index != slot)
     {
         return invalid("Build a structural edit from one BSP of its original map at a time");
     }
@@ -3459,6 +3540,12 @@ pub(crate) fn stock_surface_source(
         extrude_stock_face(&mut collision, &mut slots, face)?;
         extrude_stock_face(&mut render, &mut render_slots, face)?;
     }
+    if !draft.gaps.is_empty() {
+        let authority = crate::bsp_clearance::RouteChecker::new(&collision)?;
+        for gap in &draft.gaps {
+            fill_stock_render_gap(&mut render, &mut render_slots, &authority, &gap.boundary)?;
+        }
+    }
     // Reuse native collision cleanup after the edit so it removes duplicate
     // stock shell faces without invalidating the viewport's triangle identity.
     let mut edited_collision = MeshGL64 {
@@ -3482,10 +3569,12 @@ pub(crate) fn stock_surface_source(
     mesh.indices.extend(render.indices.into_iter().map(|id| render_base+id));
     slots.extend(render_slots);
     let portals = maps::compiled_portals(&source.preserved_path, inspection, slot)?;
-    let extruded: BTreeSet<_> = draft.extrusions.iter().flat_map(|face| face.original.map(position_key)).collect();
+    let edited_edges: BTreeSet<_> = draft.extrusions.iter().flat_map(|face| face.original.map(position_key))
+        .chain(draft.gaps.iter().flat_map(|gap| gap.boundary.iter().copied().map(position_key)))
+        .collect();
     if portals.iter().any(|portal| portal.ring.iter().any(|point| {
         let key = position_key(*point);
-        edits.contains_key(&key) || extruded.contains(&key)
+        edits.contains_key(&key) || edited_edges.contains(&key)
     })) {
         return invalid("The edit touches a stock visibility portal. Choose a point away from that portal");
     }

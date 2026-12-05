@@ -198,7 +198,29 @@ export default function RuntimeDock({
   const [cinematicName,setCinematicName]=useMapState<string>(id,'director.nativeCinematicName','gs_cinematic');
   const [cinematicCamera,setCinematicCamera]=useState('');
   const [cinematicPlan,setCinematicPlan]=useState<{key:string;shotsKey:string;name:string;tagIdentity:string;content:string;original?:string}|null>(null);
-  const [transport,setTransport]=useMapState<NativeTransportOptions>(id,'sourceScripts.transport',{faction:'unsc',pilot:'',pilotSeat:'',outbound:'',inbound:'',hub:'extraction_return',field:'extraction_zone'});
+  const [transportFaction, setTransportFaction] = useMapState<NativeTransportOptions['faction']>(
+    id, 'sourceScripts.transportFaction', () => readMapSession<NativeTransportOptions|null>(id, 'sourceScripts.transport', null)?.faction ?? 'unsc',
+  );
+  const [transportDrafts, setTransportDrafts] = useMapState<Partial<Record<NativeTransportOptions['faction'],NativeTransportOptions>>>(
+    id, 'sourceScripts.transportDrafts', () => {
+      const previous = readMapSession<NativeTransportOptions|null>(id, 'sourceScripts.transport', null);
+      return previous ? {[previous.faction]:previous} : {};
+    },
+  );
+  const transport = useMemo(() => {
+    const saved = transportDrafts[transportFaction];
+    if (saved) return saved;
+    const volumes = modules?.cameraReview?.triggerVolumes ?? [];
+    const regional = nativeTransportSourceKind(report?.workingSource?.target, modules?.cameraReview?.scenarioType, volumes) === 'regional';
+    const aircraft = transportFaction === 'unsc' ? 'pelican' : 'spirit';
+    return { faction:transportFaction, pilot:'', pilotSeat:'', outbound:'', inbound:'',
+      hub:regional ? aircraft+'_return' : 'extraction_return',
+      field:regional ? 'extraction_'+aircraft+'_zone' : 'extraction_zone' };
+  }, [transportDrafts, transportFaction, modules?.cameraReview, report?.workingSource?.target]);
+  function setTransport(options:NativeTransportOptions) {
+    setTransportDrafts(previous => ({...previous, [options.faction]:options}));
+    setTransportFaction(options.faction);
+  }
   const latestTransport=useRef(transport);latestTransport.current=transport;
   const [recoveredMissionOpen,setRecoveredMissionOpen]=useState(false);
   const [recoveredActivation,setRecoveredActivation]=useMapState<'manual'|'startup'>(id,'native-mission-startup',()=>readMapSession<unknown>(id,'sourceScripts.missionActivation','manual')==='startup'?'startup':'manual');
@@ -1220,7 +1242,7 @@ export default function RuntimeDock({
               <button disabled={!native||busy||working||moduleBusy||dirty} onClick={()=>void listScriptModules(true,true)}>Read native transport source</button>
               {nativeTransportDraft&&<div className="button-row"><button type="button" disabled={busy||working||moduleBusy} onClick={()=>{try{setTransport(readNativeTransportSource(selectedScript!.content));}catch(problem){setError(String(problem));}}}>Load transport configuration from draft</button><button type="button" disabled={busy||working||moduleBusy} onClick={()=>{if(selectedScript)keepScriptDraft({...selectedScript,content:selectedScript.content.slice(nativeTransportPrefix.length),reviewed:false});}}>Use transport draft as manual HaloScript</button></div>}
               {nativeCameras&&<fieldset disabled={busy||working||moduleBusy||dirty||!transportSourceKind}>
-                <label>Aircraft faction<select aria-label="Transport faction" value={transport.faction} onChange={event=>setTransport({...transport,faction:event.target.value as NativeTransportOptions['faction']})}><option value="unsc">UNSC · Pelican</option><option value="covenant">Covenant · Spirit</option></select></label>
+                <label>Aircraft faction<select aria-label="Transport faction" value={transport.faction} onChange={event=>setTransportFaction(event.target.value as NativeTransportOptions['faction'])}><option value="unsc">UNSC · Pelican</option><option value="covenant">Covenant · Spirit</option></select></label>
                 {([['pilot','Pilot encounter / squad'],['pilotSeat','Pilot native seat label'],['outbound','Insertion command list'],['inbound','Return command list'],['hub','Hub pad volume'],['field','Landing pad volume']] as const).map(([field,label])=>{
                   const refs=modules?.transportReview;
                   const options=field==='pilot'?refs?.pilots:field==='pilotSeat'?refs?.vehicles.find(vehicle=>vehicle.name===(transport.faction==='unsc'?'extraction_pelican':'extraction_spirit'))?.pilotSeats:field==='hub'||field==='field'?nativeCameras.triggerVolumes:refs?.routes;
