@@ -5010,6 +5010,38 @@ test('stopped dedicated session retains reachable controls after failed rebuild 
  }
 });
 
+test('opening a map uses Level editor and the top bar reflects the current workspace', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('guilty-spark-map-session-v1:b', JSON.stringify({ workspace: 'build' }));
+  });
+  await mockDesktop(page);
+  const workspaceButton = page.getByRole('button', { name: 'Open work and workspace windows', exact: true });
+  const mapCard = (name: string) => page.locator('.map-card').filter({ has: page.getByRole('heading', { name, exact: true }) });
+  const mapTab = (name: string) => page.getByRole('tab', { name, exact: true });
+
+  await expect(workspaceButton).toHaveText('Map library');
+  await mapCard('Synthetic baseline').click();
+  await chooseTool(page, 'Build & playtest');
+  await expect(workspaceButton).toHaveText('Build & playtest');
+
+  await chooseTool(page, 'Map library');
+  await mapCard('Synthetic candidate').click();
+  await expect(mapTab('Synthetic candidate')).toHaveAttribute('aria-selected', 'true');
+  await expect(workspaceButton).toHaveText('Level editor');
+
+  await mapTab('Synthetic baseline').click();
+  await expect(workspaceButton).toHaveText('Build & playtest');
+
+  await page.evaluate(() => {
+    const w = window as any, invoke = w.__TAURI_INTERNALS__.invoke;
+    w.__TAURI_INTERNALS__.invoke = async (command: string, args: unknown) =>
+      command === 'import_dialog' ? { projects: [], libraryProjectIds: ['a'], failures: [] } : invoke(command, args);
+  });
+  await page.getByLabel('File menu', { exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Open map or archive…', exact: true }).click();
+  await expect(workspaceButton).toHaveText('Level editor');
+});
+
 test('advertised project picker opens an unopened saved project and retains the first draft and Undo',async({page})=>{
  await mockDesktop(page);await openFixture(page);
  const velocity=page.getByRole('spinbutton',{name:'Velocity',exact:true}),original=await velocity.inputValue();await velocity.fill('39');await velocity.press('Tab');
@@ -5021,6 +5053,7 @@ test('advertised project picker opens an unopened saved project and retains the 
  await work.getByLabel('Search open work',{exact:true}).fill('candidate');
  await work.getByRole('button',{name:'Open saved project Synthetic candidate',exact:true}).click();
  await expect(page.getByRole('tab',{name:'Synthetic candidate',exact:true})).toHaveAttribute('aria-selected','true');
+ await chooseTool(page, 'Tag editor');
  await expect(velocity).toHaveValue('25');
  await page.getByRole('tab',{name:'Synthetic baseline',exact:true}).click();await expect(velocity).toHaveValue('39');
  await expect(page.getByRole('tab',{name:'Synthetic baseline',exact:true})).toHaveAttribute('aria-description','Unsaved changes');

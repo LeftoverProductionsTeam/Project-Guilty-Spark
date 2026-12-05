@@ -154,8 +154,11 @@ configureMapViewWindow(native?getCurrentWindow().label:null);
 function requestedWorkspace():Workspace|null{const value=new URLSearchParams(location.search).get('workspace');if(value==='how-to'||value==='academy')return 'learning';return nav.some(item=>item.id===value)||value==='settings'||value==='preservation'?value as Workspace:null;}
 function returnWorkspace():Workspace|null{const value=new URLSearchParams(location.search).get('returnWorkspace');return nav.some(item=>item.id===value)?value as Workspace:null;}
 function initialLearningSection():LearningSection{const query=new URLSearchParams(location.search);if(query.get('workspace')==='academy'||query.has('lesson'))return 'academy';if(query.get('workspace')==='how-to')return 'guides';const saved=query.get('workspace')==='learning'?query.get('section')??readMapSession<string>('global','learning.section','guides'):readMapSession<string>('global','learning.section','guides');return saved==='academy'||saved==='glossary'?saved:'guides';}
+function defaultProjectWorkspace(project: Project, inspection?: MapInspection | null): Workspace {
+  return project.quickForge ? 'quickforge' : inspection?.header.scenarioType === 2 ? 'tags' : 'world';
+}
 function rememberedWorkspace(project: Project, inspection?: MapInspection | null): Workspace {
-  const fallback: Workspace = project.quickForge ? 'quickforge' : inspection?.header.scenarioType === 2 ? 'tags' : 'world';
+  const fallback = defaultProjectWorkspace(project, inspection);
   const stored = readMapSession<Workspace>(project.id, 'workspace', fallback);
   return stored !== 'machinima' && mapWorkspaces.includes(stored) ? stored : fallback;
 }
@@ -966,8 +969,8 @@ export default function App() {
         const entries = new Map(snapshot?.entries.map(entry => [entry.id, entry]));
         dispatchDocument({type:'queue',entries:libraryProjectIds.flatMap(id=>entries.has(id)?[entries.get(id)!]:[])});
         const existing = documentsRef.current.documents.find(d=>d.id===libraryProjectIds[0] && d.history.current);
-        if (existing) {
-          selectMap(existing.id, destination);
+        if (existing?.history.current) {
+          selectMap(existing.id, destination ?? defaultProjectWorkspace(existing.history.current, existing.inspection));
         } else {
           try {
             first = await call<OpenProject>('open_project', { id: libraryProjectIds[0] });
@@ -1039,7 +1042,7 @@ export default function App() {
   }
   async function openProject(id: string, stayInWorkspace?: Workspace) {
     const requestedNavigation=++workspaceNavigation.current;
-    const existing=documentsRef.current.documents.find(d=>d.id===id);if(existing?.history.current){selectMap(id,stayInWorkspace);return true;}
+    const existing=documentsRef.current.documents.find(d=>d.id===id);if(existing?.history.current){selectMap(id,stayInWorkspace ?? defaultProjectWorkspace(existing.history.current,existing.inspection));return true;}
     setBusy(true);
     try {
       const prior=historyRef.current;
@@ -1047,7 +1050,7 @@ export default function App() {
       const open = await call<OpenProject>('open_project', { id });
       await load(open);
       // Compare navigation intent, including leaving and returning to the same route.
-      if(workspaceNavigation.current===requestedNavigation)setWorkspace(stayInWorkspace ?? rememberedWorkspace(open.project,open.inspection));
+      if(workspaceNavigation.current===requestedNavigation)setWorkspace(stayInWorkspace ?? defaultProjectWorkspace(open.project,open.inspection));
       return true;
     } catch (e) {
       notice(String(e), 'error');return false;
@@ -1923,7 +1926,7 @@ export default function App() {
             )}
             <div className="gs-titlebar-drag-space" data-tauri-drag-region="deep" aria-hidden="true" />
             <div id="gs-header-workspace-tools"/>
-            <OpenWork workspace={workspace} documents={documents} entries={data.entries} windows={workspaceWindows.windows} recent={workflow.recent} error={workspaceWindows.error} jobs={logs}
+            <OpenWork workspace={workspace} workspaceTitle={orbWorkspaceTitle} documents={documents} entries={data.entries} windows={workspaceWindows.windows} recent={workflow.recent} error={workspaceWindows.error} jobs={logs}
               disabled={busy||closing} onNavigate={setWorkspace} onSelect={selectMap} onOpenProject={id=>void openProject(id)} onProjectWindow={id=>void openSavedProjectWindow(id)} onRecent={route=>void returnToPlace(route)}
               onFocus={label=>void workspaceWindows.focus(label).catch(e=>notice(String(e),'error'))} onRefresh={()=>void workspaceWindows.refresh()} onWindow={(target,another)=>void openWorkspaceView(target,another)}/>
             <details className="gs-studio-menu" onToggle={event=>{if(event.currentTarget.open)closeOtherHeaderMenus(event.currentTarget);}} onKeyDown={headerMenuKeyDown}>

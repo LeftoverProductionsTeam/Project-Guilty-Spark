@@ -1,14 +1,14 @@
 # Active engineering checkpoint
 
-Task: Consolidate Timberline native repairs and reduce MegaWorld viewport draw work.
+Task: Open maps in Level editor and name the active workspace in the title bar.
 Status: automated acceptance incomplete
-Starting revision: Spark 849e4776; installed Timberline 2c4e91df.
+Starting revision: Spark 9a56e38c.
 Latest verified revision: Spark 1c7b4c37 / 22c5bfa2. Timberline abd1bd3e / 58ee0980.
-Next action: Restore shared collision supporting bsp11,10 and verify both occupied passenger loops in Extraction.
+Next action: Run the Windows packaged startup check and promote the verified Spark build.
 
-Installed Timberline keeps 14 BSPs, 26 switches and 19 pools. Stock Pelican idle 97 passed Invader readback and local gameplay to tick 720. The Ice Fields return lacks a 1.4-unit shared landing and remains unmerged. Full Extraction aircraft gameplay remains pending. Batched terrain preserves face identities. Desktop samples still showed 1,985 draws in the default single-BSP view and 1,765–2,350 with all BSPs. Temporary workspaces retired.
+Normal map opening restores the editor. Open tabs and explicit workflow routes retain their intended workspace. The existing title-bar switcher now names the current workspace.
 
-Later gates: complete occupied banking, Covenant and store deliveries, expose compatible Sapien aircraft recordings, and run a real Create → Play → Modify with the installed runtime. Preserve originals and Previous.
+Deferred Timberline work: restore the Ice Fields 11→10 shared landing and validate both occupied passenger loops. Installed Timberline keeps 14 BSPs, 26 switches and 19 pools. Stock Pelican idle 97 passed Invader readback and local gameplay to tick 720. Terrain batching preserves face identities. Create → Play → Modify and transport/store gates remain open.
 
 ## Compact desktop layout
 

@@ -16,8 +16,8 @@ type WorkSection = keyof typeof workSections;
 const sectionOrder = Object.keys(workSections) as WorkSection[];
 const sectionLabels = {tools:'Halo tools',dependencies:'Halo dependencies',interface:'Interface Studio',storage:'Storage',guides:'Guides',glossary:'Glossary',academy:'Academy'};
 
-export default function OpenWork({workspace,documents,entries,windows,recent,error,jobs,disabled,onNavigate,onSelect,onOpenProject,onProjectWindow,onRecent,onFocus,onRefresh,onWindow}:{
-  workspace:Workspace;documents:MapDocuments;windows:WorkspaceWindow[];recent:WorkflowRoute[];error:string;
+export default function OpenWork({workspace,workspaceTitle,documents,entries,windows,recent,error,jobs,disabled,onNavigate,onSelect,onOpenProject,onProjectWindow,onRecent,onFocus,onRefresh,onWindow}:{
+  workspace:Workspace;workspaceTitle:string;documents:MapDocuments;windows:WorkspaceWindow[];recent:WorkflowRoute[];error:string;
   jobs:JobEvent[];
   entries:LibraryEntry[];disabled:boolean;
   onOpenProject:(id:string)=>void;onProjectWindow:(id:string)=>void;
@@ -95,12 +95,12 @@ export default function OpenWork({workspace,documents,entries,windows,recent,err
   const failed=latestJobs.filter(job=>job.severity==='error'||['failed','blocked'].includes(job.phase)).slice(0,3);
   const choose=(action:()=>void)=>{close();action();};
   return <div className="gs-open-work" ref={root}>
-    <button ref={button} aria-label="Open work and workspace windows" aria-expanded={open} title={`${workspaceLabel(workspace)} · open maps, saved projects and workspace windows (Ctrl+Shift+P). Drag out for another workspace view.`}
+    <button ref={button} aria-label="Open work and workspace windows" aria-expanded={open} title={`${workspaceTitle} · open maps, saved projects and workspace windows (Ctrl+Shift+P). Drag out for another workspace view.`}
       onPointerDown={event=>{if(event.button!==0||!native||disabled)return;suppressClick.current=false;drag.current={pointer:event.pointerId,x:event.clientX,y:event.clientY};event.currentTarget.setPointerCapture(event.pointerId);}}
       onPointerMove={event=>{const start=drag.current;if(start?.pointer===event.pointerId)root.current?.toggleAttribute('data-detaching',shouldDetachTab(start,{x:event.clientX,y:event.clientY},event.currentTarget.getBoundingClientRect()));}}
       onPointerUp={event=>{const start=drag.current;drag.current=null;root.current?.removeAttribute('data-detaching');if(start?.pointer===event.pointerId&&shouldDetachTab(start,{x:event.clientX,y:event.clientY},event.currentTarget.getBoundingClientRect())){suppressClick.current=true;setOpen(false);onWindow(workspace,true);}}}
       onPointerCancel={()=>{drag.current=null;root.current?.removeAttribute('data-detaching');}}
-      onClick={event=>{if(suppressClick.current&&event.detail){suppressClick.current=false;return;}toggle();}}><AppWindow size={14}/><span>Work</span>{!!running.length&&<small aria-label={`${running.length} running task${running.length===1?'':'s'}`}>●</small>}<ChevronDown size={10}/></button>
+      onClick={event=>{if(suppressClick.current&&event.detail){suppressClick.current=false;return;}toggle();}}><AppWindow size={14}/><span>{workspaceTitle}</span>{!!running.length&&<small aria-label={`${running.length} running task${running.length===1?'':'s'}`}>●</small>}<ChevronDown size={10}/></button>
     {open&&<section className="gs-open-work-popup" role="dialog" aria-label="Open work">
       <header><strong>Open Work</strong><button aria-label="Close open work" onClick={close}><X size={14}/></button></header>
       <div role="tablist" aria-label="Open Work views" className="gs-work-sections" onKeyDown={event=>{
