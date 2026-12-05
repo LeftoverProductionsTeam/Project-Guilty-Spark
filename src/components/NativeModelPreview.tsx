@@ -271,10 +271,10 @@ export default function NativeModelPreview({
             speed: 1,
             seek: pose.revision,
             time: pose.frame / clip.fps,
-            rootMotion: false,
+            rootMotion: firstPersonWeaponId != null,
           }
         : undefined,
-    [animate,clip, playing, live, activity.active,asset.tagId, animationError, pose],
+    [animate,clip, playing, live, activity.active,asset.tagId, animationError, pose, firstPersonWeaponId],
   );
   const key = forgeModelKey(placement),
     original = models[key];

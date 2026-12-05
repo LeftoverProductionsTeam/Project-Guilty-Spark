@@ -59,12 +59,14 @@ fn translation(r: &Reader, cursor: &mut usize) -> Result<[f32; 3]> {
     *cursor += 12;
     Ok(result)
 }
-fn decode(r: &Reader, region: Region, at: usize, rig: &ModelRig) -> Result<AnimationClip> {
+fn decode(
+    r: &Reader, region: Region, at: usize, nodes: &[AnimationNode], expected_checksum: Option<u32>,
+) -> Result<AnimationClip> {
     let frames = r.u16(at + 34)? as usize;
     let stride = r.u16(at + 36)? as usize;
     let count = r.u16(at + 44)? as usize;
     if count == 0
-        || count != rig.nodes.len()
+        || count != nodes.len()
         || count > 64
         || frames == 0
         || frames > 9000
@@ -80,7 +82,7 @@ fn decode(r: &Reader, region: Region, at: usize, rig: &ModelRig) -> Result<Anima
         return invalid("World-relative or unknown native animation flags are unsupported");
     }
     let checksum = r.u32(at + 40)?;
-    if checksum != rig.checksum {
+    if expected_checksum.is_some_and(|expected| checksum != expected) {
         return invalid("Native animation and model skeleton checksums differ");
     }
     let t = flags(r, at + 92, count)?;
@@ -135,16 +137,7 @@ fn decode(r: &Reader, region: Region, at: usize, rig: &ModelRig) -> Result<Anima
         fps: if clip_flags & 4 != 0 { 25. } else { 30. },
         frame_count: frames,
         checksum,
-        // Cached graph hierarchy cells can be stripped. Use the verified model
-        // hierarchy only after exact source graph, checksum, names and order agree.
-        nodes: rig
-            .nodes
-            .iter()
-            .map(|n| AnimationNode {
-                name: n.name.clone(),
-                parent: n.parent,
-            })
-            .collect(),
+        nodes: nodes.to_vec(),
         transforms,
     };
     clip.validate()?;
@@ -158,21 +151,79 @@ fn multiply(a: &[f32], b: &[f32]) -> [f32; 4] {
         a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
     ]
 }
+fn compose_pose(base: &[f32], node: &[f32]) -> [f32; 8] {
+    let rotation = multiply(&base[3..7], &node[3..7]);
+    let vector = multiply(
+        &multiply(&base[3..7], &[node[0], node[1], node[2], 0.]),
+        &[-base[3], -base[4], -base[5], base[6]],
+    );
+    [
+        base[0] + vector[0] * base[7], base[1] + vector[1] * base[7], base[2] + vector[2] * base[7],
+        rotation[0], rotation[1], rotation[2], rotation[3], node[7] * base[7],
+    ]
+}
 fn apply_overlay(clip: &mut AnimationClip, basis: &[f32]) -> Result<()> {
     let count = clip.nodes.len();
     for (i, node) in clip.transforms.chunks_exact_mut(8).enumerate() {
         let base = &basis[(i % count) * 8..(i % count + 1) * 8];
-        let rotation = multiply(&base[3..7], &node[3..7]);
-        let vector = multiply(
-            &multiply(&base[3..7], &[node[0], node[1], node[2], 0.]),
-            &[-base[3], -base[4], -base[5], base[6]],
-        );
-        for axis in 0..3 {
-            node[axis] = base[axis] + vector[axis] * base[7];
-        }
-        node[3..7].copy_from_slice(&rotation);
-        node[7] *= base[7];
+        node.copy_from_slice(&compose_pose(base, node));
     }
+    clip.validate()
+}
+
+fn rig_nodes(rig: &ModelRig) -> Vec<AnimationNode> {
+    rig.nodes.iter().map(|bone| AnimationNode { name: bone.name.clone(), parent: bone.parent }).collect()
+}
+
+// The first-person graph shares nodes between the hands and the weapon mesh.
+// Preserve the graph pose of each matched model bone, including any ancestors
+// between it and the nearest parent represented in the weapon mesh.
+fn first_person_paths(graph: &[AnimationNode], model: &[AnimationNode]) -> Result<Vec<Vec<usize>>> {
+    let mut names = std::collections::HashMap::new();
+    for (index, bone) in graph.iter().enumerate() {
+        if names.insert(bone.name.to_ascii_lowercase(), index).is_some() {
+            return invalid("First-person graph contains duplicate bone names");
+        }
+    }
+    let matches = model.iter().map(|bone| {
+        names.get(&bone.name.to_ascii_lowercase()).copied().ok_or_else(||
+            SparkError::Invalid(format!("First-person graph is missing model bone {}", bone.name)))
+    }).collect::<Result<Vec<_>>>()?;
+    model.iter().enumerate().map(|(index, bone)| {
+        let parent = if bone.parent < 0 { -1 } else {
+            *matches.get(bone.parent as usize).ok_or_else(|| SparkError::Invalid("Invalid first-person model hierarchy".into()))? as i16
+        };
+        let mut current = matches[index] as i16;
+        let mut path = Vec::new();
+        while current != parent {
+            if current < 0 || path.len() >= graph.len() {
+                return invalid("First-person model parent is not an ancestor in its animation graph");
+            }
+            let node = graph.get(current as usize)
+                .ok_or_else(|| SparkError::Invalid("Invalid first-person animation hierarchy".into()))?;
+            path.push(current as usize);
+            current = node.parent;
+        }
+        path.reverse();
+        Ok(path)
+    }).collect()
+}
+
+fn project_first_person_clip(
+    clip: &mut AnimationClip, nodes: &[AnimationNode], checksum: u32, paths: &[Vec<usize>],
+) -> Result<()> {
+    let mut projected = Vec::with_capacity(clip.frame_count * paths.len() * 8);
+    for frame in clip.transforms.chunks_exact(clip.nodes.len() * 8) {
+        for path in paths {
+            let pose = path.iter().fold([0., 0., 0., 0., 0., 0., 1., 1.], |pose, index| {
+                compose_pose(&pose, &frame[index * 8..(index + 1) * 8])
+            });
+            projected.extend(pose);
+        }
+    }
+    clip.nodes = nodes.to_vec();
+    clip.checksum = checksum;
+    clip.transforms = projected;
     clip.validate()
 }
 pub fn object_animation_clips(
@@ -223,14 +274,32 @@ pub fn object_animation_clips(
         return invalid("Native graph header escapes its tag region");
     }
     let (nodes, count) = region.block(&r, at + 104, 64, 64)?;
-    if count != rig.nodes.len() || count == 0 {
-        return invalid("Native graph skeleton size differs from its model");
-    }
-    for (i, node) in rig.nodes.iter().enumerate() {
-        if r.string(nodes + i * 64, 32)? != node.name {
-            return invalid("Native graph skeleton names/order differ from the exact model");
+    let model_nodes = rig_nodes(&rig);
+    let (clip_nodes, paths) = if first_person_model_id.is_some() {
+        let graph_nodes = (0..count).map(|index| {
+            let node = nodes + index * 64;
+            let parent = r.u16(node + 36)? as i16;
+            Ok(AnimationNode {
+                name: r.string(node, 32)?,
+                // MCC uses zero for the first node's root link in some graphs.
+                parent: if index == 0 && parent == 0 { -1 } else { parent },
+            })
+        }).collect::<Result<Vec<_>>>()?;
+        let paths = first_person_paths(&graph_nodes, &model_nodes)?;
+        (graph_nodes, Some(paths))
+    } else {
+        if count != model_nodes.len() || count == 0 {
+            return invalid("Native graph skeleton size differs from its model");
         }
-    }
+        for (i, node) in model_nodes.iter().enumerate() {
+            if r.string(nodes + i * 64, 32)? != node.name {
+                return invalid("Native graph skeleton names/order differ from the exact model");
+            }
+        }
+        // World graph hierarchy links may be stripped, so the exact model
+        // supplies its verified hierarchy as before.
+        (model_nodes.clone(), None)
+    };
     let (animations, count) = region.block(&r, at + 116, 180, 2048)?;
     let mut candidates = (0..count)
         .map(|i| {
@@ -246,13 +315,18 @@ pub fn object_animation_clips(
     for (row, name) in candidates {
         if clips.len()>=16{break;}
         let kind = r.u16(row + 32)?;
-        if kind > 1 {
+        if kind > 1 || (paths.is_some() && kind != 0) {
             unavailable.push(format!(
-                "{name}: replacement clips require native channel blending"
+                "{name}: this clip requires native channel blending"
             ));
             continue;
         }
-        match decode(&r, region, row, &rig) {
+        match decode(&r, region, row, &clip_nodes, paths.is_none().then_some(rig.checksum)).and_then(|mut clip| {
+            if let Some(paths) = &paths {
+                project_first_person_clip(&mut clip, &model_nodes, rig.checksum, paths)?;
+            }
+            Ok(clip)
+        }) {
             Ok(clip) => {
                 values += clip.transforms.len();
                 if values > 2_000_000 {
@@ -366,7 +440,7 @@ mod tests {
     #[test]
     fn uncompressed_channels_keep_static_bones_and_exact_native_motion() {
         let (b, rig, region) = fixture();
-        let clip = decode(&Reader(&b), region, 0, &rig).unwrap();
+        let clip = decode(&Reader(&b), region, 0, &rig_nodes(&rig), Some(rig.checksum)).unwrap();
         assert_eq!(clip.frame_count, 2);
         assert_eq!(clip.fps, 30.);
         assert_eq!(&clip.transforms[..3], &[1., 2., 3.]);
@@ -384,17 +458,37 @@ mod tests {
             let mut changed = b.clone();
             changed[at..at + 4].copy_from_slice(&bytes);
             assert!(
-                decode(&Reader(&changed), region, 0, &rig).is_err(),
+                decode(&Reader(&changed), region, 0, &rig_nodes(&rig), Some(rig.checksum)).is_err(),
                 "offset {at}"
             );
         }
         let mut compressed = b;
         compressed[58] = 1;
-        assert!(decode(&Reader(&compressed), region, 0, &rig)
+        assert!(decode(&Reader(&compressed), region, 0, &rig_nodes(&rig), Some(rig.checksum))
             .unwrap_err()
             .to_string()
             .contains("Compressed"));
     }
+    #[test]
+    fn first_person_projection_retains_motion_from_the_separate_hands_rig() {
+        let bone = |name: &str, parent| AnimationNode { name: name.into(), parent };
+        let graph = vec![bone("root", -1), bone("wrist", 0), bone("gun", 1),
+            bone("mechanism", 2), bone("slide", 3)];
+        let model = vec![bone("gun", -1), bone("slide", 0)];
+        let paths = first_person_paths(&graph, &model).unwrap();
+        assert_eq!(paths, [vec![0, 1, 2], vec![3, 4]]);
+        let mut clip = AnimationClip {
+            canonical_rotations: true, name: "Test".into(), fps: 30., frame_count: 1,
+            checksum: 55, nodes: graph,
+            transforms: (1..=5).flat_map(|x| [x as f32, 0., 0., 0., 0., 0., 1., 1.]).collect(),
+        };
+        project_first_person_clip(&mut clip, &model, 7, &paths).unwrap();
+        assert_eq!(clip.checksum, 7);
+        assert_eq!(clip.transforms[0], 6.);
+        assert_eq!(clip.transforms[8], 9.);
+        assert!(first_person_paths(&[bone("root", -1), bone("root", 0)], &model).is_err());
+    }
+
     #[test]
     fn overlays_use_the_base_pose_rotation_translation_and_scale() {
         let mut clip = AnimationClip {
