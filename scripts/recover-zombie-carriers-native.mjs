@@ -320,25 +320,72 @@ export function reviewCarrierInverse(bytes, physics) {
   return { offset: inverseAt, count: pointsCount, inverse };
 }
 
+// Pinned Demo and MCC caches share the compiled physics block layout.
+function restoreDemoCarrierPhysics(demo, cache) {
+  const read = (bytes, physics, source) => {
+    const tagStart = bytes.readUInt32LE(source ? 0x5ec : 0x10);
+    const tagEnd = tagStart + bytes.readUInt32LE(source ? 0x2c4 : 0x14);
+    const address = source ? 0x4bf10000 : bytes.readUInt32LE(tagStart) - 0x28;
+    assert.ok(tagEnd <= bytes.length && physics >= tagStart && physics + 128 <= tagEnd);
+    const block = (field, count, stride) => {
+      assert.equal(bytes.readUInt32LE(physics + field), count);
+      const offset = tagStart + bytes.readUInt32LE(physics + field + 4) - address;
+      assert.ok(offset >= tagStart && offset + count * stride <= tagEnd);
+      return offset;
+    };
+    return {
+      physics,
+      inertia: block(92, 2, 36),
+      powered: block(104, 2, 128),
+      massPoints: block(116, 15, 128),
+    };
+  };
+  const source = read(demo, 47_468_366, true);
+  const target = read(cache, 86_354_042, false);
+  assert.ok(demo.subarray(source.powered, source.powered + 256)
+    .equals(cache.subarray(target.powered, target.powered + 256)), 'Powered mass points differ');
+
+  // Keep the destination reflexives. Transfer authored native scalar data,
+  // both compiled matrices and the derived mass of each matching point.
+  const ranges = [[source.physics, target.physics, 92], [source.inertia, target.inertia, 72]];
+  for (let point = 0; point < 15; point++) {
+    const from = source.massPoints + 128 * point;
+    const to = target.massPoints + 128 * point;
+    assert.ok(demo.subarray(from, from + 44).equals(cache.subarray(to, to + 44)) &&
+      demo.subarray(from + 48, from + 128).equals(cache.subarray(to + 48, to + 128)),
+      'Carrier mass-point layout differs');
+    const mass = demo.readFloatLE(from + 44);
+    assert.ok(Number.isFinite(mass) && mass > 0, 'Invalid original carrier point mass');
+    ranges.push([from + 44, to + 44, 4]);
+  }
+  const matrices = Array.from({ length: 18 }, (_, i) => demo.readFloatLE(source.inertia + 4 * i));
+  assert.ok(matrices.every(Number.isFinite) && [0, 4, 8, 9, 13, 17].every(i => matrices[i] > 0),
+    'Invalid original carrier inertia');
+
+  const repaired = Buffer.from(cache);
+  for (const [from, to, length] of ranges) demo.copy(repaired, to, from, from + length);
+  return { repaired, ranges };
+}
+
 async function sealMccRestoration([source, cache, destination]) {
   assert.ok(source && cache && destination, 'Pass the original Demo, reviewed MCC collision cache, and an existing private output folder');
   const demoSha256 = 'b38f35508188872b2535888193de80f766d92d3b8d53a8ada7be4fc9808a996d';
   const cacheSha256 = '05a4268a3afc98b20c40179378e635d60cb1f4c4c727629edbe46a65c8cf21cb';
-  assert.equal(hash(await regular(source)), demoSha256, 'Original Demo map');
+  const demo = await regular(source);
+  assert.equal(hash(demo), demoSha256, 'Original Demo map');
   const original = await regular(cache);
-  assert.equal(hash(original), cacheSha256, 'Reviewed MCC carrier collision cache');
+  const installedSha256 = 'a203742eb8fcf20bd88ef3aa71c6e5410df809858da2a98a0ef760ed8af1c285';
+  const parentSha256 = hash(original);
+  assert.ok([cacheSha256, installedSha256].includes(parentSha256), 'Reviewed MCC carrier cache');
   assert.ok((await fs.lstat(destination)).isDirectory());
   const modeSource = cache.replace(/\.map$/i, '.spark-mode.json');
   const mode = JSON.parse(await regular(modeSource, 16384));
-  assert.equal(mode.cacheSha256, cacheSha256);
+  assert.equal(mode.cacheSha256, parentSha256);
   assert.equal(mode.mode, 'zombieSurvival');
   assert.equal(mode.scenarioPath, "fonzie's zombie apocalypse");
   assert.equal(mode.runtimeSettings['network.firefight_encounter'], false);
 
-  // The collision recompile reset the stored inverse on this exact cache.
-  const { offset, inverse } = reviewCarrierInverse(original, 86_354_042);
-  const repaired = Buffer.from(original);
-  inverse.forEach((value, i) => repaired.writeFloatLE(value, offset + i * 4));
+  const { repaired, ranges } = restoreDemoCarrierPhysics(demo, original);
   const fileName = 'zombie_apocalypse_restored.map';
   const receiptName = fileName.replace(/\.map$/, '.spark-mode.json');
   const run = (verb, args) => {
@@ -352,10 +399,17 @@ async function sealMccRestoration([source, cache, destination]) {
     await fs.writeFile(staged, repaired, { flag: 'wx' });
     run('crc', ['-f', staged]);
     const built = await regular(staged);
-    assert.ok(built.subarray(0, 100).equals(original.subarray(0, 100)));
-    assert.ok(built.subarray(104, offset).equals(original.subarray(104, offset)));
-    assert.ok(built.subarray(offset, offset + 36).equals(repaired.subarray(offset, offset + 36)));
-    assert.ok(built.subarray(offset + 36).equals(original.subarray(offset + 36)));
+    assert.equal(built.length, original.length);
+    let previousEnd = 0;
+    for (const [, offset, length] of [[null, 100, 4], ...ranges]) {
+      assert.ok(built.subarray(previousEnd, offset).equals(original.subarray(previousEnd, offset)),
+        'Unexpected change outside the carrier physics and header CRC');
+      if (offset !== 100) {
+        assert.ok(built.subarray(offset, offset + length).equals(repaired.subarray(offset, offset + length)));
+      }
+      previousEnd = offset + length;
+    }
+    assert.ok(built.subarray(previousEnd).equals(original.subarray(previousEnd)));
     for (const field of ['crc32_mismatched', 'is_protected', 'stub_count']) {
       assert.match(run('info', ['-T', field, staged]), /^(0|false)$/);
     }
@@ -366,7 +420,7 @@ async function sealMccRestoration([source, cache, destination]) {
     }
     await fs.copyFile(staged, path.join(destination, fileName), constants.COPYFILE_EXCL);
     await fs.writeFile(path.join(destination, receiptName), receipt, { flag: 'wx' });
-    console.log(JSON.stringify({ demoSha256, parentSha256: cacheSha256, sha256, receiptSha256: hash(receipt), inverse }));
+    console.log(JSON.stringify({ demoSha256, parentSha256, sha256, receiptSha256: hash(receipt) }));
   }, { reservationBytes: 256 * 1024 ** 2 });
 }
 
