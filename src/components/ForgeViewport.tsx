@@ -75,6 +75,7 @@ export interface ForgeViewportProps {
   selected: string[];
   onSelect: (id: string | null, additive: boolean) => void;
   onSelectMany?: (ids: string[], additive: boolean) => void;
+  terrainSculpt?: {id:string; apply:(x:number,y:number)=>void};
   onGeometrySelect?: (selection: {brushId:string;faceId?:string}, point: Vec3) => void;
   geometryPart?: {brush:BspBrush;vertices:number[]};
   onGeometryMove?: (brush:BspBrush) => void;
@@ -497,7 +498,7 @@ function ForgeScene(props: ForgeViewportProps) {
   const group = useRef<THREE.Group>(null);
   const zoneGroup = useRef<THREE.Group>(null);
   const sourceActivity=useWorkspaceActivity();
-  useViewportMarquee(!!props.onSelectMany && sourceActivity.active && cameraMode === 'orbit' &&
+  useViewportMarquee(!props.terrainSculpt && !!props.onSelectMany && sourceActivity.active && cameraMode === 'orbit' &&
     !props.cameraLocked && !props.cinema && !props.geometrySelection, () => props.selectionGuard?.current === Infinity,
     (contains, additive) => props.onSelectMany?.(forgeNodes(doc).filter(node =>
       node.value.visible && contains(node.value.position)).map(node => node.value.id), additive),
@@ -514,7 +515,7 @@ function ForgeScene(props: ForgeViewportProps) {
     const placement=node.type==='placement'?node.value:undefined,preview=node.type==='brush'?brushMesh(node.value.id):placement?props.ownedModels?.[forgeModelKey(placement)]?.mesh:{positions:[0,0,node.type==='spawn'?-.2:0],indices:[]};
     return {id:node.value.id,name:node.value.name,preview,collision:node.type==='brush'?preview:undefined,source:placement?.sourceProjectId&&placement.sourceSha256&&placement.tagId!=null?{projectId:placement.sourceProjectId,sourceSha256:placement.sourceSha256,tagId:placement.tagId}:undefined,matrix:node.type==='brush'?new THREE.Matrix4():new THREE.Matrix4().compose(new THREE.Vector3(...node.value.position),new THREE.Quaternion().setFromEuler(new THREE.Euler(...nodeRotation(node),'XYZ')),new THREE.Vector3(1,1,1))};
   };
-  useEndToFloor({enabled:cameraMode==='orbit'&&geometryCurrent,revision:JSON.stringify(doc),selected:chosen.map(dropBody),others:nodes.filter(n=>n.type==='placement'&&!selected.includes(n.value.id)).map(dropBody),terrain:snapshot?{positions:snapshot.mesh.positions,indices:snapshot.mesh.parts.filter(p=>!selectedBrushes.has(p.brushId)&&!snapshot.document.workshop?.portals.some(portal=>portal.id===p.brushId)).flatMap(p=>snapshot.mesh.indices.slice(p.indexStart,p.indexStart+p.indexCount))}:null,onDrop:delta=>onTransform(chosen.map(node=>({...node,value:{...node.value,position:[node.value.position[0],node.value.position[1],node.value.position[2]+delta]}} as ForgeNode))),onError:props.onError});
+  useEndToFloor({enabled:!props.terrainSculpt&&cameraMode==='orbit'&&geometryCurrent,revision:JSON.stringify(doc),selected:chosen.map(dropBody),others:nodes.filter(n=>n.type==='placement'&&!selected.includes(n.value.id)).map(dropBody),terrain:snapshot?{positions:snapshot.mesh.positions,indices:snapshot.mesh.parts.filter(p=>!selectedBrushes.has(p.brushId)&&!snapshot.document.workshop?.portals.some(portal=>portal.id===p.brushId)).flatMap(p=>snapshot.mesh.indices.slice(p.indexStart,p.indexStart+p.indexCount))}:null,onDrop:delta=>onTransform(chosen.map(node=>({...node,value:{...node.value,position:[node.value.position[0],node.value.position[1],node.value.position[2]+delta]}} as ForgeNode))),onError:props.onError});
   const selectionBasis=chosen.map(node=>[node.value.id,...node.value.position,...nodeRotation(node)].join(':')).join('|');
   // Keep the gizmo's declarative basis stable while preview/material state
   // changes. New Vector3/Euler props would reset an in-progress native drag.
@@ -570,6 +571,18 @@ function ForgeScene(props: ForgeViewportProps) {
         onClick={(event) => {
           event.stopPropagation();
           if(performance.now()<(props.selectionGuard?.current??0))return;
+          const sculpt = props.terrainSculpt;
+          if (sculpt) {
+            if (!geometryCurrent || node.type !== 'brush' || node.value.kind !== 'terrain' ||
+                node.value.id !== sculpt.id || event.button !== 0 || event.delta > 5 ||
+                event.altKey || altDrag.current || (event.face?.normal.z ?? 0) <= 0) return;
+            const brush = node.value;
+            const local = event.object.worldToLocal(event.point.clone());
+            const grid = (axis:number, value:number) => Math.min(brush.steps,
+              Math.max(0, Math.round((value / brush.dimensions[axis] + 0.5) * brush.steps)));
+            sculpt.apply(grid(0, local.x), grid(1, local.y));
+            return;
+          }
           onSelect(node.value.id, event.shiftKey || event.ctrlKey || event.metaKey);
         }}
       >
@@ -595,7 +608,7 @@ function ForgeScene(props: ForgeViewportProps) {
     );
   }
   const transformable =
-    sourceActivity.active&&!props.cameraLocked&&cameraMode === 'orbit' &&
+    sourceActivity.active&&!props.cameraLocked&&!props.terrainSculpt&&cameraMode === 'orbit' &&
     (mode==='translate'||!chosen.some(n=>n.type==='campaignFiring'))&&
     chosen.length > 0 &&
     (mode !== 'scale' || (chosen.length === 1 && (chosen[0].type === 'brush' || chosen[0].type === 'trigger')));
@@ -795,7 +808,7 @@ export default function ForgeViewport(props: ForgeViewportProps) {
           dpr={rendererQuality.dpr}
           gl={{ antialias: rendererQuality.antialias, preserveDrawingBuffer: !!props.cinema }}
           onPointerMissed={(event) => {
-            if (event.type === 'click' && event.button === 0&&performance.now()>=selectionGuard.current) props.onSelect(null, false);
+            if (!props.terrainSculpt && event.type === 'click' && event.button === 0&&performance.now()>=selectionGuard.current) props.onSelect(null, false);
           }}
         >
           <ViewportActivity continuous={!!props.cinema} />

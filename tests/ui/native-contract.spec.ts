@@ -3675,7 +3675,16 @@ test('terrain sculpt across a joined border saves both tiles and undoes them tog
       placements:[], spawns:[], objectives:[],
     }));
   });
-  await mockDesktop(page); await openFixture(page); await chooseTool(page,'Level editor');
+  await mockDesktop(page);
+  await page.evaluate(()=>{
+    const desktop=(window as any).__TAURI_INTERNALS__,invoke=desktop.invoke;
+    desktop.invoke=(command:string,args:any)=>command==='quickforge_preview' ? Promise.resolve({
+      positions:[-4,-4,0,4,-4,0,4,4,0,-4,4,0,12,-4,0,12,4,0],normals:[],uvs:[],
+      indices:[0,1,2,0,2,3,1,4,5,1,5,2],
+      parts:[{brushId:'West',materialId:'ground',indexStart:0,indexCount:6},{brushId:'East',materialId:'ground',indexStart:6,indexCount:6}],
+    }) : invoke(command,args);
+  });
+  await openFixture(page); await chooseTool(page,'Level editor');
   await openDrawer(page,'Build tools');
   await page.locator('.forge-tree-select').filter({hasText:'West'}).click();
   const radius=page.getByRole('spinbutton',{name:'Terrain brush radius',exact:true});
@@ -3688,6 +3697,27 @@ test('terrain sculpt across a joined border saves both tiles and undoes them tog
   await expect.poll(async()=>{const grids=await heights();return [grids?.[0]?.[24],grids?.[1]?.[20]];}).toEqual([0.75,0.75]);
   await page.keyboard.press('Control+z'); await page.keyboard.press('Control+s');
   await expect.poll(heights).toEqual([undefined,undefined]);
+  const viewportBrush=page.getByRole('combobox',{name:'Viewport terrain brush',exact:true});
+  await revealPagedControl(viewportBrush);
+  await viewportBrush.selectOption('lower');
+  await expect(page.getByRole('button',{name:'Done sculpting',exact:true})).toBeVisible();
+  const canvas=page.locator('canvas[data-gs-camera]').first();
+  await expect(canvas).toBeVisible();
+  const box=(await canvas.boundingBox())!;
+  const {position,target}=JSON.parse((await canvas.getAttribute('data-gs-camera'))!);
+  const camera=new PerspectiveCamera(55,box.width/box.height,0.03,20000);
+  camera.position.set(position[0],position[1],position[2]);
+  camera.up.set(0,0,1);
+  camera.lookAt(target[0],target[1],target[2]);
+  camera.updateMatrixWorld();
+  const center=new Vector3(0,0,0).project(camera);
+  await page.mouse.click(box.x+(center.x+1)*box.width/2,box.y+(1-center.y)*box.height/2);
+  await page.keyboard.press('Control+s');
+  await expect.poll(async()=>(await heights())?.[0]?.[12]).toBe(-0.75);
+  expect((await heights())?.[1]).toBeUndefined();
+  await expect(viewportBrush).toHaveValue('lower');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button',{name:'Done sculpting',exact:true})).toBeHidden();
 });
 
 test('BSP flat square drops as editable textured source and saves in one step',async({page})=>{

@@ -716,6 +716,18 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   const spawnReview = useMemo(() => auditMultiplayerSpawns(doc), [doc]);
   const terrainJoins = useMemo(() => exactTerrainJoins(doc.geometry), [doc.geometry]);
   const chosen = nodes.filter((node) => selected.includes(node.value.id));
+  const [terrainRadius, setTerrainRadius] = useState(2);
+  const [terrainStrength, setTerrainStrength] = useState(0.75);
+  const [sculptError, setSculptError] = useState('');
+  const [viewportSculpt, setViewportSculpt] = useState<{id: string; mode: SculptMode} | null>(null);
+  const terrainTile = chosen.length === 1 && chosen[0].type === 'brush' &&
+    chosen[0].value.kind === 'terrain' && !chosen[0].value.locked ? chosen[0].value : null;
+  const activeSculpt = terrainTile && viewportSculpt?.id === terrainTile.id && !bspMode &&
+    !xrActive && !assetBusy && !encounterPlacement && tab === 'properties' && activity.active &&
+    cameraMode === 'orbit' && studioRole !== 'viewer' ? viewportSculpt : null;
+  useEffect(() => {
+    if (viewportSculpt && !activeSculpt) setViewportSculpt(null);
+  }, [viewportSculpt, activeSculpt]);
   const preflight = useMemo(
     () => preflightSourceExport(doc, snapshot, report, validatedDoc, previewBusy || bspBusy),
     [doc, snapshot, report, validatedDoc, previewBusy, bspBusy],
@@ -912,6 +924,18 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     }
     edit({ ...latestProject.current, quickForge: next }, description);
   }
+  function sculptAt(gx: number, gy: number, mode: SculptMode) {
+    if (!terrainTile) return;
+    try {
+      const geometry = sculptJoinedTerrain(doc.geometry, terrainTile.id,
+        Math.min(gx, terrainTile.steps), Math.min(gy, terrainTile.steps),
+        terrainRadius, terrainStrength, mode);
+      if (geometry !== doc.geometry) commit({...doc, geometry}, `Terrain ${mode}`);
+      setSculptError('');
+    } catch (error) {
+      setSculptError(String(error));
+    }
+  }
   async function bakeLighting(quality:'draft'|'final') {
     if(studioRole==='viewer')throw Error('Only the editing participant can bake native lighting.');
     if(!doc.skyPath)throw Error('Select an existing native sky tag before baking.');
@@ -1027,6 +1051,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       if(!activity.active)return;
       if (bspMode) return;
       if(event.key==='Escape'&&encounterPlacement){event.preventDefault();cancelEncounterPlacement();return;}
+      if(event.key==='Escape'&&activeSculpt){event.preventDefault();setViewportSculpt(null);return;}
       if (
         (event.target as HTMLElement)?.closest(
           'input,textarea,select,[contenteditable="true"],[role="dialog"]',
@@ -1076,7 +1101,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     }
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [activity.active,doc, selected, selectedZone, project.firefight, cameraMode, bspMode, workshop,assetBusy,studioRole,nativeAiStart,nativeVolume,encounterPlacement]);
+  }, [activity.active,doc, selected, selectedZone, project.firefight, cameraMode, bspMode, workshop,assetBusy,studioRole,nativeAiStart,nativeVolume,encounterPlacement,activeSculpt]);
   function addPolygonHill(rawPoint: Vec3 = [0, 0, 0]) {
     const usageId = nextFreeUsageId(doc, 'hill');
     if (usageId === null || doc.objectives.length + 4 > 200) {
@@ -1953,7 +1978,12 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   <span>{encounterMessage||'Click the floor to place the AI start.'}</span>
                   <button type="button" onClick={cancelEncounterPlacement}>Cancel placement</button>
                 </div>}
+                {activeSculpt&&<div className="forge-source-actions" role="status">
+                  <span>Click terrain to {activeSculpt.mode}</span>
+                  <button type="button" onClick={()=>setViewportSculpt(null)}>Done sculpting</button>
+                </div>}
                 <ForgeViewport
+                  terrainSculpt={activeSculpt ? {id:activeSculpt.id, apply:(x,y)=>sculptAt(x,y,activeSculpt.mode)} : undefined}
                   selectionGuard={nativeAiSelectionGuard}
                   onSelectMany={bspMode || encounterPlacement || assetBusy || studioRole === 'viewer' ? undefined : (ids, additive) => {
                     setSurfaceSelection(null);
@@ -2949,6 +2979,12 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                       weaponPaths={project.nativeAssetImports?.filter(binding=>binding.tagClass==='weap').map(binding=>binding.nativePath)}
                       onBakeNative={bakeLighting}
                       chosen={chosen}
+                      sculpt={{
+                        radius:terrainRadius,setRadius:setTerrainRadius,
+                        strength:terrainStrength,setStrength:setTerrainStrength,
+                        error:sculptError,apply:sculptAt,mode:activeSculpt?.mode,
+                        setMode:mode=>setViewportSculpt(terrainTile&&mode?{id:terrainTile.id,mode}:null),
+                      }}
                       changeNode={changeNode}
                       commit={commit}
                       notify={notify}
@@ -3613,6 +3649,7 @@ function ForgeProperties({
   logicSource,
   onSelectLogic,
   missionGatedExtraction=false,
+  sculpt,
   readOnly,
 }: {
   document: QuickForgeDocument;
@@ -3626,25 +3663,17 @@ function ForgeProperties({
   logicSource?: NativeLogicSource;
   missionGatedExtraction?:boolean;
   onSelectLogic: (id: string) => void;
+  sculpt: {
+    radius:number; setRadius:(value:number)=>void;
+    strength:number; setStrength:(value:number)=>void;
+    error:string; mode?:SculptMode;
+    setMode:(mode:SculptMode|null)=>void;
+    apply:(x:number,y:number,mode:SculptMode)=>void;
+  };
 }) {
   const node = chosen.length === 1 ? chosen[0] : null;
   const [terrainX, setTerrainX] = useState(4);
   const [terrainY, setTerrainY] = useState(4);
-  const [terrainRadius, setTerrainRadius] = useState(2);
-  const [terrainStrength, setTerrainStrength] = useState(0.75);
-  const [sculptError, setSculptError] = useState('');
-  function applySculpt(mode: SculptMode) {
-    try {
-      if (node?.type !== 'brush' || node.value.kind !== 'terrain') return;
-      const geometry = sculptJoinedTerrain(doc.geometry, node.value.id,
-        Math.min(terrainX, node.value.steps), Math.min(terrainY, node.value.steps),
-        terrainRadius, terrainStrength, mode);
-      if (geometry !== doc.geometry) commit({...doc, geometry}, `Terrain ${mode}`);
-      setSculptError('');
-    } catch (e) {
-      setSculptError(String(e));
-    }
-  }
   const position = node?.value.position ?? [0, 0, 0],
     rotation = node ? nodeRotation(node) : [0, 0, 0];
   function transform(axis: number, value: number, property: 'position' | 'rotation' | 'dimensions') {
@@ -3776,7 +3805,7 @@ function ForgeProperties({
               )}
               {node.value.kind === 'terrain' && (
                 <div className="forge-sculpt-panel">
-                  <h4>Terrain sculpt · source height grid</h4>
+                  <h4>Terrain sculpt</h4>
                   <p className="forge-hint">
                     Sculpting a shared edge updates both joined tiles.
                   </p>
@@ -3807,11 +3836,11 @@ function ForgeProperties({
                       Radius
                       <NumberField
                         label="Terrain brush radius"
-                        value={terrainRadius}
+                        value={sculpt.radius}
                         min={0}
                         max={32}
                         step={1}
-                        onCommit={(n) => setTerrainRadius(Math.round(n))}
+                        onCommit={(n) => sculpt.setRadius(Math.round(n))}
                       />
                     </label>
                   </div>
@@ -3819,21 +3848,31 @@ function ForgeProperties({
                     Sculpt strength
                     <NumberField
                       label="Terrain sculpt strength"
-                      value={terrainStrength}
+                      value={sculpt.strength}
                       min={0.01}
                       max={16}
                       step={0.25}
-                      onCommit={setTerrainStrength}
+                      onCommit={sculpt.setStrength}
                     />
                   </label>
                   <div className="forge-brush-palette">
                     {(['raise', 'lower', 'flatten', 'smooth'] as const).map((mode) => (
-                      <button key={mode} type="button" onClick={() => applySculpt(mode)}>
+                      <button key={mode} type="button" disabled={readOnly||node.value.locked} onClick={() => sculpt.apply(terrainX,terrainY,mode)}>
                         {mode}
                       </button>
                     ))}
                   </div>
-                  {sculptError && <Notice>{sculptError}</Notice>}
+                  <label className="forge-field">Viewport brush
+                    <select aria-label="Viewport terrain brush" value={sculpt.mode??''} disabled={readOnly||node.value.locked}
+                      onChange={event=>sculpt.setMode((event.target.value || null) as SculptMode | null)}>
+                      <option value="">Off</option>
+                      <option value="raise">Raise</option>
+                      <option value="lower">Lower</option>
+                      <option value="flatten">Flatten</option>
+                      <option value="smooth">Smooth</option>
+                    </select>
+                  </label>
+                  {sculpt.error && <Notice>{sculpt.error}</Notice>}
                 </div>
               )}
               {node.value.kind === 'caveTunnel' && (
