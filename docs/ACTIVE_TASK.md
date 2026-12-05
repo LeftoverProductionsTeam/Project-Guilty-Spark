@@ -1,10 +1,10 @@
 # Active engineering checkpoint
 
-Task: Finish the existing 19-map MegaWorld before the core-modding backlog.
+Task: Deepen the existing creator systems before feature freeze.
 Status: implementation incomplete
-Starting revision: 10534a00, canonical master.
-Latest verified revision: Spark 621752d4 / f6cc740a.
-Next action: Repair five floor triangles rejected by H1A radiosity. Ice Fields source AE5F4F29 passed clearance (3140 samples) and native structure compile (22 clusters, 113 portals). Reuse the floor-support environment-portals receipt and --bake-ice-entrance. Then integrate BSP 11 into cc0ca28d, review both switches and drive them before promotion.
+Starting revision: e4209e5d, canonical master.
+Latest verified revision: Spark f246d1e3 / 68f631ec.
+Next action: Add first-person clip authoring and native rebuild. Windows verified stock MCC pistol clip playback and frame seeking, with the weapon mapped to the native hands graph. MegaWorld Ice Fields AE5F4F29 passed geometry and structure. Five H1A radiosity fragments block the bake and integration into cc0ca28d.
 Machinima clip creation passed Windows Save/reopen and Undo/Redo. Latest passed compact Camera keys, Take files and Tools checks. Trimmed clip playback in-game remains open. Sharing proof remains at 201e400a / 86334f07.
 Prior Gauntlet: Relay Foundry is a regression map. Forerunner reported both LAN players crossed the unchanged 7bd16e1c door on Win64 1a20f20d. Spark independently found zero encounters, zero vehicles and only door logic in both retained builds.
 Prior Adaptive Export: Demo b38f3550 → CE609 9bc106b0 played with original banks. Retail PC, Xbox and CE-to-MCC fidelity remain open.
