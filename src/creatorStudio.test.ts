@@ -2,7 +2,7 @@ import type {NativeTagContext} from './nativeOperations';
 import {inspectScenarioBindings} from './scenarioBindings';
 import {historyReducer,initialHistory} from './editor';
 import type {Project} from './types';
-import {applyNativeCampaignMission,attachNativeCampaignMission,reviewNativeCampaignMission,reviewRecoveredCampaignMission,recoveredCampaignMission,composeRecoveredCampaignMission,readRecoveredMissionSource,sameMissionData,exportHaloCeMission,nativeMissionBinding,validateRegionalGroundMission} from './haloScript';
+import {applyNativeCampaignMission,attachNativeCampaignMission,reviewNativeCampaignMission,reviewRecoveredCampaignMission,recoveredCampaignMission,composeRecoveredCampaignMission,readRecoveredMissionSource,sameMissionData,exportHaloCeMission,nativeMissionBinding,validateRegionalMission} from './haloScript';
 import {defaultNativePlayerProfile} from './firefight';
 import { describe, expect, it } from 'vitest';
 import { extractionTerminalReview, connectBlackEchoObjectives, addBlackEchoDraft, blackEchoMission, defaultBlackEchoOptions, emptyCreatorStudio, exportHaloCeServerInit, exportStudioEvidence, validateCreatorStudio, missionSoundProblems, missionCinematicShots, missionCameraUsers, moveMissionObjective } from './creatorStudio';
@@ -627,7 +627,7 @@ it('recovers repeatable numbered ground operations for a reviewed MegaWorld sour
   {id:'hunt'+squadNumber,title:'Clear the field',objective:'Defeat the encounter',trigger:'encounterCleared' as const,encounterName:'hunt_'+squadNumber,squadNumber},
   {id:'settle'+squadNumber,title:'Evacuate',objective:'Return and bank',trigger:'forerunnerExtractionSettled' as const,triggerRef:'extraction_activate',encounterName:'',squadNumber,resetOnDeployment:true},
  ]);
- validateRegionalGroundMission(studio.missions);
+ validateRegionalMission(studio.missions);
  const output=recoveredCampaignMission(studio,'startup',true);
  expect(output.content).toContain('(script continuous forerunner_squad_01_begin');
  expect(output.content).toContain('(device_group_set extraction_squad_02_ready 1)');
@@ -638,10 +638,10 @@ it('recovers repeatable numbered ground operations for a reviewed MegaWorld sour
  await expect(reviewRecoveredCampaignMission(project,module,'mcc-cea')).rejects.toThrow(/reviewed MegaWorld/);
  const missingReset=structuredClone(studio.missions);
  missingReset[3].resetOnDeployment=false;
- expect(()=>validateRegionalGroundMission(missingReset)).toThrow(/Squad 2/);
+ expect(()=>validateRegionalMission(missingReset)).toThrow(/Squad 2/);
  const mixed=structuredClone(studio.missions);
  mixed[0].squadNumber=null;
- expect(()=>validateRegionalGroundMission(mixed)).toThrow(/numbered squad/);
+ expect(()=>validateRegionalMission(mixed)).toThrow(/numbered squad/);
 });
 
 it('refuses corrupted unknown or incompatible recovered mission data without replacing the draft',async()=>{

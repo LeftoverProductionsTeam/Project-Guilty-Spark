@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canHandoff, listingExpired, nativeMissionSourceKind, nativeRegionalTransportIssue, nativeTransportSourceKind, nativeTransportRecordingIssue, nativeTransportRouteIssue, relocateRuntimeRegistration } from './runtimeWorkbench';
+import { canHandoff, listingExpired, nativeMissionSourceKind, nativeRegionalTransportIssue, regionalMissionRouteIssue, nativeTransportSourceKind, nativeTransportRecordingIssue, nativeTransportRouteIssue, relocateRuntimeRegistration } from './runtimeWorkbench';
 import type { CommunityJoinAssessment, CommunityListingView } from './runtimeWorkbench';
 
 const view: CommunityListingView = {
@@ -146,4 +146,15 @@ describe('native Extraction route review', () => {
     expect(nativeTransportRouteIssue(options, volumes, [...routes.slice(0, 2), route('empty', 'extraction_return')])).toContain('not verified inside pad ' + hub);
     expect(nativeTransportRouteIssue(options, volumes, [routes[0], route('loaded', hub, field), routes[2]])).toContain('outside ' + field);
   });
+});
+
+it('requires both native faction routes and accepts an airlift without ground evacuation controls', () => {
+  const controls=['extraction_unsc_deploy','extraction_covenant_deploy','extraction_pelican_activate','extraction_spirit_activate']
+    .map(name=>({name,class:'ctrl'}));
+  const pads=['pelican_return','spirit_return','extraction_pelican_zone','extraction_spirit_zone'];
+  expect(regionalMissionRouteIssue(pads,controls)).toBeNull();
+  expect(regionalMissionRouteIssue(pads.slice(1),controls)).toMatch(/return pads/);
+  expect(regionalMissionRouteIssue(pads,[...controls,controls[2]])).toMatch(/pickup controls/);
+  const ground=['extraction_unsc_ground_call','extraction_cov_ground_call'].map(name=>({name,class:'ctrl'}));
+  expect(regionalMissionRouteIssue(['extraction_unsc_ground_zone','extraction_cov_ground_zone'],[...controls.slice(0,2),...ground])).toBeNull();
 });

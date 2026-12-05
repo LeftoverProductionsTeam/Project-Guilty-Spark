@@ -127,5 +127,83 @@
         ]
       }
     }
-  ]
+  ],
+  "airliftMission": {
+    "parentSha256": "386746608e1003e9901339b4fa7c76fcb6e6865cbdcaeb1b632dd35aa8d61d54",
+    "terminal": {
+      "name": "extraction_squad_01",
+      "position": [
+        -16.4,
+        64.4,
+        -17.65288
+      ]
+    },
+    "encounter": {
+      "seed": "gs_timberland_patrol",
+      "name": "gs_timberline_defenders"
+    },
+    "returnApproaches": {
+      "pt_pelican_home": {
+        "points[3].position": {
+          "before": "-23.000000,35.000000,-13.820000",
+          "after": "-21.3,35,-13.82"
+        },
+        "commands[5].parameter1": {
+          "before": "3.050000",
+          "after": "1.45"
+        }
+      },
+      "pt_spirit_home": {
+        "points[1].position": {
+          "before": "1324.099976,558.900024,-5.400000",
+          "after": "1329.8,560.741,-4.8"
+        },
+        "points[2].position": {
+          "before": "1321.449951,563.599976,-6.450000",
+          "after": "1325,565,-4.8"
+        }
+      }
+    },
+    "missions": [
+      {
+        "id": "timberline-arrive",
+        "title": "Operation Timberline",
+        "objective": "Board the Pelican and reach the Timberland landing zone.",
+        "trigger": "triggerVolume",
+        "triggerRef": "extraction_pelican_zone",
+        "encounterName": "",
+        "squadNumber": 1,
+        "guidance": {
+          "object": "extraction_pelican",
+          "height": 1
+        }
+      },
+      {
+        "id": "timberline-clear",
+        "title": "Clear the landing zone",
+        "objective": "Defeat the Covenant defenders covering the evacuation control.",
+        "trigger": "encounterCleared",
+        "encounterName": "gs_timberline_defenders",
+        "squadNumber": 1,
+        "guidance": {
+          "object": "extraction_pelican_activate",
+          "height": 1
+        }
+      },
+      {
+        "id": "timberline-evac",
+        "title": "Return to base",
+        "objective": "Use the evacuation terminal, board the returning Pelican, and bank at the UNSC hub.",
+        "trigger": "forerunnerExtractionSettled",
+        "triggerRef": "extraction_activate",
+        "encounterName": "",
+        "squadNumber": 1,
+        "resetOnDeployment": true,
+        "guidance": {
+          "object": "extraction_pelican_activate",
+          "height": 1
+        }
+      }
+    ]
+  }
 }

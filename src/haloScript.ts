@@ -564,9 +564,9 @@ export function sameMissionData(a:NativeMissionBinding['missions'],b:NativeMissi
     hudObjective:beat.hudObjective??null,hudText:beat.hudText??null,checkpoint:beat.checkpoint??null,completeMission:beat.completeMission??null,nextLevel:beat.nextLevel??null,conditionVolume:beat.conditionVolume??null,conditionGroup:beat.conditionGroup??null,conditionVisitDuring:beat.conditionVisitDuring??null,conditionOutside:beat.conditionOutside??null,soundCue:beat.soundCue??null,cinematicCue:beat.cinematicCue??null}));
   return sameJson(normalize(a),normalize(b));
 }
-export function validateRegionalGroundMission(missions: CreatorStudioDocument['missions']): void {
+export function validateRegionalMission(missions: CreatorStudioDocument['missions']): void {
   if (!missions.length || missions.some(beat => beat.squadNumber == null || beat.transportInsertion != null))
-    throw Error('MegaWorld ground missions need numbered squad objectives with no aircraft insertion.');
+    throw Error('MegaWorld missions need numbered squad objectives. Use the aircraft’s field volume as the arrival objective for a regional flight.');
   const scopes = new Map<number, CreatorStudioDocument['missions']>();
   for (const beat of missions) {
     const number = beat.squadNumber!;
@@ -608,7 +608,7 @@ export async function reviewRecoveredCampaignMission(project:Project,module:{fil
   if(config.composition?config.composition.filename!==module.filename:module.filename.toLowerCase()!=='gs_mission.hsc')throw Error('Recovered mission filename does not match its reviewed ownership.');
   if(regional && target==='mcc-cea') {
     if(!config.forerunner) throw Error('This regional mission must target Forerunner.');
-    validateRegionalGroundMission(config.missions);
+    validateRegionalMission(config.missions);
   } else if(config.forerunner&&target!=='gbx-custom')throw Error('This Forerunner mission requires CE609 or reviewed MegaWorld source; no incompatible data was adopted.');
   return {projectId:project.id,document:project.quickForge,module:{filename:module.filename,content:module.content},binding:{schemaVersion:1,missions:structuredClone(config.missions),activation:config.activation,sourceSha256:module.sha256,cinematic:structuredClone(config.shots),cinematicIntro:false},localMissions:structuredClone(project.studio?.missions??[]),localShots:structuredClone(project.studio?.shots??[]),recovered:{project,sha256:module.sha256,target,composition:config.composition}};
 }

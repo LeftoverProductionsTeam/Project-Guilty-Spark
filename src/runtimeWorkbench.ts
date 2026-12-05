@@ -227,6 +227,18 @@ export function nativeMissionSourceKind(target: string | undefined, scenarioType
   return nativeTransportSourceKind(target, scenarioType, volumes);
 }
 
+export function regionalMissionRouteIssue(volumes: readonly string[], devices: readonly {name: string; class: string}[]): string | null {
+  const volume = (name: string) => volumes.filter(row => row === name).length === 1;
+  const control = (name: string) => devices.filter(row => row.name === name && row.class === 'ctrl').length === 1;
+  if (!['extraction_unsc_deploy', 'extraction_covenant_deploy'].every(control))
+    return 'Review one native deployment control in each faction hub.';
+  const ground = ['unsc', 'cov'].every(side =>
+    volume('extraction_' + side + '_ground_zone') && control('extraction_' + side + '_ground_call'));
+  const aircraft = ['pelican', 'spirit'].every(ship =>
+    volume(ship + '_return') && volume('extraction_' + ship + '_zone') && control('extraction_' + ship + '_activate'));
+  return ground || aircraft ? null : 'Review both factions’ evacuation controls and ground zones, or both aircraft pickup controls, field zones and return pads.';
+}
+
 export function nativeRegionalTransportIssue(options: NativeTransportOptions): string | null {
   const role = options.faction === 'unsc' ? 'pelican' : 'spirit';
   if (options.hub !== role + '_return' || options.field !== 'extraction_' + role + '_zone') {

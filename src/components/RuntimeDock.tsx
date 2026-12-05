@@ -23,7 +23,7 @@ import {
   LoaderCircle,
 } from 'lucide-react';
 import { call, native } from '../api';
-import { exportPlannedFirefightRound,exportHaloCeTransport,readNativeTransportSource,nativeTransportPrefix,nativeTransportLegs,nativeTransportAiRoute,validNativeTransportSeats,recoveredCampaignMission,composeRecoveredCampaignMission,haloSourceDeclarations,readRecoveredMissionSource,recoveredMissionPrefix,reviewRecoveredCampaignMission,validateRegionalGroundMission } from '../haloScript';
+import { exportPlannedFirefightRound,exportHaloCeTransport,readNativeTransportSource,nativeTransportPrefix,nativeTransportLegs,nativeTransportAiRoute,validNativeTransportSeats,recoveredCampaignMission,composeRecoveredCampaignMission,haloSourceDeclarations,readRecoveredMissionSource,recoveredMissionPrefix,reviewRecoveredCampaignMission,validateRegionalMission } from '../haloScript';
 import type {NativeTransportOptions,NativeTransportLeg,NativeMissionReview} from '../haloScript';
 import { downloadLocalText } from '../exportHelpers';
 import { useMapState, readMapSession, writeMapSession, compiledSourceSessionId, compiledSourceHint, COMPILED_SOURCE_KEY } from '../mapSession';
@@ -40,7 +40,7 @@ import type {
   ToolLaunchPlan,
   ToolProcessView,
 } from '../runtimeWorkbench';
-import { availabilityLabel, evidenceLabel, nativeMissionSourceKind, nativeRegionalTransportIssue, nativeTransportRouteIssue, nativeTransportRecordingIssue, nativeTransportSourceKind, runtimeNames } from '../runtimeWorkbench';
+import { availabilityLabel, evidenceLabel, nativeMissionSourceKind, nativeRegionalTransportIssue, regionalMissionRouteIssue, nativeTransportRouteIssue, nativeTransportRecordingIssue, nativeTransportSourceKind, runtimeNames } from '../runtimeWorkbench';
 import { Notice } from './ui';
 import WorkingTagChanges, { useWorkingTagChanges } from './WorkingTagChanges';
 import { integrityBlocks, type NativeTagIntegrityReport } from '../nativeTagIntegrity';
@@ -696,11 +696,9 @@ export default function RuntimeDock({
       const regional=missionSourceKind==='regional';
       const forerunner=source.target==='gbx-custom'||regional;
       if(regional){
-        validateRegionalGroundMission(studio.missions);
-        for(const zone of ['extraction_unsc_ground_zone','extraction_cov_ground_zone'])
-          if(review.triggerVolumes.filter(name=>name===zone).length!==1)throw Error('Native MegaWorld ground evacuation volume is missing or ambiguous: '+zone);
-        for(const name of ['extraction_unsc_deploy','extraction_covenant_deploy','extraction_unsc_ground_call','extraction_cov_ground_call'])
-          if(refs.devices.filter(device=>device.name===name&&device.class==='ctrl').length!==1)throw Error('Native MegaWorld control is missing or ambiguous: '+name);
+        validateRegionalMission(studio.missions);
+        const routeIssue=regionalMissionRouteIssue(review.triggerVolumes,refs.devices);
+        if(routeIssue)throw Error(routeIssue);
       }
       const composition=missionModule?reviewedMissionOriginal:null;
       if(missionModule&&(!composition||!missionOwnershipConfirmed))throw Error('Read and explicitly review the selected original module ownership before preparing a composed revision.');
@@ -1333,7 +1331,7 @@ export default function RuntimeDock({
               <p>Use saved Mission Director objectives with this native solo scenario. Read the current references, prepare, Save and review the draft, then Attach source &amp; compile. Native camera points own their poses; use the existing cinematic/source tools to edit them. Missing dependencies stop the build.</p>
               <button type="button" disabled={busy||working||dirty||moduleBusy} onClick={()=>void listScriptModules(true,false,true)}>Read native mission source</button>
               {!!modules?.missionReview?.collectorAdvisories?.length&&<Notice tone="info"><ul>{modules.missionReview.collectorAdvisories.map(issue=><li key={issue}>{issue}</li>)}</ul></Notice>}
-              {missionSourceKind==='regional'&&<p className="subtle">MegaWorld ground operations use numbered squads. Give each squad a readiness gate and a final settled-extraction objective with reset on deployment enabled.</p>}
+              {missionSourceKind==='regional'&&<p className="subtle">MegaWorld operations use numbered squads. For an airlift, use the aircraft’s field zone for arrival. Give each squad a readiness gate and a final settled-extraction objective with reset on deployment enabled.</p>}
               <label>Recovered mission activation<select value={recoveredActivation} disabled={busy||working||moduleBusy} onChange={event=>setRecoveredActivation(event.target.value as 'manual'|'startup')}><option value="manual">Manual · wake gs_mission from another script</option><option value="startup">Startup · wait for players</option></select></label>
               <label>Mission source destination<select aria-label="Mission source destination" value={missionModule} disabled={busy||working||moduleBusy} onChange={event=>{setMissionModule(event.target.value);setMissionOriginal(null);setMissionOwnershipConfirmed(false);setRecoveredMissionPlan(null);}}><option value="">New gs_mission.hsc module</option>{missionModule&&(!pickedMissionModule||pickedMissionModule.unavailable)&&<option value={missionModule}>{pickedMissionModule?'Unavailable':'Missing'} selected module · {missionModule}</option>}{modules?.modules.filter(row=>!row.unavailable).map(row=><option key={row.filename} value={row.filename}>Reviewed revision · {row.filename}</option>)}</select></label>
               <p className="subtle">To restore editable objectives from an existing Spark-authored native module, choose it above and review its recovered mission data. Apply rechecks source and uses project Undo/Redo; it does not execute HaloScript or change native files.</p>
