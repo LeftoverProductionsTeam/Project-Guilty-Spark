@@ -49,6 +49,29 @@
   min-width: 0;
 }
 
+.viewport-shell:has(.viewport-footer-actions) {
+  container: object-action-viewport / size;
+}
+
+/* When the dock leaves very little height, keep both bars scrollable in place. */
+@container object-action-viewport (max-height: 180px) {
+  .viewport-shell > .viewport-toolbar {
+    max-height: 34px;
+    align-content: start;
+    overflow: auto;
+  }
+
+  .viewport-shell > .viewport-footer {
+    max-height: calc(100% - 34px);
+    overflow: auto;
+  }
+
+  .viewport-shell .viewport-performance-popover {
+    position: static;
+    width: min(280px, 100%);
+  }
+}
+
 .shader-file-pick { font-size:12px; overflow-wrap:anywhere; display:flex; flex-direction:column; gap:4px; }
 .shader-file-pick input { max-width:100%; font-size:11px; }
 

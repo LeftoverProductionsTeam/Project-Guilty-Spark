@@ -1132,8 +1132,8 @@ test('one Inspector serves placed details and shared tag edits without resizing 
   await expect.poll(()=>drawer.evaluate(panel=>{const content=panel.querySelector('.gs-panel-content')!,header=panel.querySelector(':scope > header')!;return panel.clientHeight-header.getBoundingClientRect().height-content.getBoundingClientRect().height;})).toBeLessThanOrEqual(2);
   expect(await drawer.evaluate(panel=>panel.scrollWidth-panel.clientWidth)).toBeLessThanOrEqual(1);
   await expect.poll(()=>status.evaluate(bar=>bar.scrollWidth-bar.clientWidth)).toBeLessThanOrEqual(1);
-  for(const button of await actions.getByRole('button').all())await button.click({trial:true});
-  await assetToggle.click({trial:true});
+  for(const button of await actions.getByRole('button').all())await button.click({trial:true,timeout:5000});
+  await assetToggle.click({trial:true,timeout:3000});
  }
  await page.setViewportSize({width:1280,height:720});
  await revealPagedControl(drawer.getByLabel('Velocity',{exact:true}));await expect(drawer.getByLabel('Velocity',{exact:true})).toBeVisible();
@@ -1694,7 +1694,9 @@ test('narrow workspaces expose every drawer and Escape closes its options before
  await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();
  const viewport=page.getByTestId('viewport');
  await page.getByRole('button',{name:'Close Inspector',exact:true}).click();
- await expect(page.locator('.gs-workspace-content')).toHaveCSS('padding-right','0px');
+ const workspace=page.locator('.gs-workspace-content');
+ await expect(workspace).toHaveCSS('padding-right','0px');
+ await expect(workspace).toHaveCSS('padding-left','300px');
  const before=await viewport.boundingBox();
  await page.getByLabel('More workspace drawers',{exact:true}).click();
  await revealPagedControl(page.getByRole('menuitemcheckbox',{name:'Inspector',exact:true,includeHidden:true}));await page.getByRole('menuitemcheckbox',{name:'Inspector',exact:true}).click();
