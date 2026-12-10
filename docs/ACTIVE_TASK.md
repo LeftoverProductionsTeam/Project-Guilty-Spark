@@ -1,10 +1,10 @@
 # Active engineering checkpoint
 
 Task: Apply the shared 5 px spacing standard throughout Guilty Spark and move compiled BSP actions into the Level Editor viewport footer.
-Status: automated acceptance incomplete
+Status: accepted
 Starting revision: ea0e0a37 on local master.
-Latest verified revision: ea0e0a37 / Windows a755dd72. Terrain material editing passed on real maps and the disposable CE output passed native readback.
-Next action: Verify the relocated controls on Blood Gulch in the existing owned desktop build workspace, then promote the combined build.
+Latest verified revision: 60d018d5 / Windows 3fb772a8. The packaged spacing and BSP footer passed on Blood Gulch. Terrain export proof remains recorded below.
+Next action: Consult the existing feature ledger and acceptance evidence before exposing any remaining material and Asset Editor entry points.
 
 ## Acceptance
 
@@ -16,6 +16,8 @@ App-wide spacing was partially implemented and required completion. The compiled
 
 ## Verified milestones
 
+- Installed Latest from 60d018d5 after native Blood Gulch verification. The existing BSP toolbar now lives below the visible viewport and wraps at narrow widths. Box BSP parts toggled and deselection removed the row. The native check also confirmed the source map hash and the 29 px dock in Level, Build and Tag workspaces.
+- Eight focused browser checks passed across the footer and editor workflows. The resize check uses the visible viewport bounds and exercises a footer control at 800 and 1500 px widths. TypeScript passed.
 - Expanded Build, the shared controls and existing editor workflows passed 21 focused browser cases, including a repeat of the sound toggle test with its assertion updated from 6 px to the requested 5 px. Packaged Windows 6fd06135 verified 5 px content gaps in expanded Build and a 29 px Runtime & Tools dock in Level, Build and Tag workspaces on Blood Gulch. TypeScript passed.
 - On Blood Gulch and recovered Wizard, terrain selection, the existing Asset Library bitmap picker, the viewport preview, Undo/Redo, Save/reopen and the shared Tag Editor passed in native Windows. The formerly verified stock CE609 Blood Gulch relocation remains limited to the reviewed source revision.
 - Disposable CE Wizard export from the saved project's edited staging and the recovered source tags as a dependency fallback passed inspection. Export SHA-256 5073b3415f590ffa66f2d9030e4581fff33e4b6b142b3398879dcd421cdb7998. Native readback resolved panel scuff's base bitmap to steel by tag path, with the same render and collision index counts. Invader verified CRC, no protection and no stubs. The original map hash matched.
@@ -86,7 +88,7 @@ Automatic MCC conversion of stock Blood Gulch and Wizard is blocked by the known
 
 ## Operations and safe checkpoint
 
-Keep one owned disposable Windows build writer. Promote only the clean, smoke-verified revision and preserve the existing Latest updater.
+Latest executable SHA-256 3fb772a839d53afb26971d9c7b9341eea088b7e296964917878b0ec306b5e92b. The existing updater hash matched after promotion. The owned Windows build output is disposable.
 
 ## Deferred requests
 
