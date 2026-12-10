@@ -62,9 +62,13 @@ import {
   Focus,
   Glasses,
   Grid2X2,
+  LayoutList,
   Move3D,
+  Orbit,
   Rotate3D,
   Scaling,
+  Scan,
+  ScanLine,
   Search,
   Trash2,
 } from 'lucide-react';
@@ -2449,7 +2453,7 @@ export default function World({
               </div>
             </details>
           </div>}
-          {!cinematic && canEditForgeLayout && <button type="button" className="small-button" onClick={() => inspector.show('forge')}>Forge layouts</button>}
+          {!cinematic && canEditForgeLayout && <IconButton label="Forge layouts" onClick={() => inspector.show('forge')}><LayoutList size={15} /></IconButton>}
           {!cinematic&&immersiveWritable&&routeDraft&&!routeDraft.rebuildNativeConnector&&routeBaseline===assemblySignature(project.bspAssembly??null)&&
             <button className="small-button" aria-pressed={routeHandles&&moveDonorHandle} title="Move the imported level with the square or an axis. Its tunnel openings update when you release it."
               onClick={()=>{
@@ -2473,13 +2477,13 @@ export default function World({
               }}>Land bridge</button>}
           {!cinematic && immersiveWritable && inspection && (inspection.mesh.indices.length > 0 || project.scene.length > 0) && !pickTarget && !nativeSourceScope &&
             <div className="button-group">
-              <button className="small-button" type="button" aria-pressed={selectedLevel === -1}
-                title="Select all BSPs and placed objects in the opened map."
-                onClick={() => selectCompiledLevel(-1)}>Select whole map</button>
+              <button className="icon-button" type="button" aria-pressed={selectedLevel === -1}
+                aria-label="Select whole map" title="Select whole map · all BSPs and placed objects"
+                onClick={() => selectCompiledLevel(-1)}><Scan size={15} /></button>
               {bsp >= 0 && (inspection.mesh.parts?.length ?? 0) > 1 &&
-                <button className="small-button" type="button" aria-pressed={selectedLevel === bsp}
-                  title="Select the visible BSP and its objects."
-                  onClick={() => selectCompiledLevel(bsp)}>Select visible region</button>}
+                <button className="icon-button" type="button" aria-pressed={selectedLevel === bsp}
+                  aria-label="Select visible region" title="Select visible region · the current BSP and its objects"
+                  onClick={() => selectCompiledLevel(bsp)}><ScanLine size={15} /></button>}
             </div>}
           {showAiPanel&&<button className="small-button" aria-pressed={aiPanelOpen} onClick={()=>revealPanel('ai-encounters')}>AI encounters</button>}
           {canAuthorLoot&&<button className="small-button" onClick={()=>{setLootPanel(true);revealPanel("extraction-loot");}}>Extraction loot</button>}
@@ -2544,11 +2548,11 @@ export default function World({
           <button
             title="Orbit on: left-drag to orbit, wheel zoom. Orbit off: no automatic orbit while flying. In both modes, hold RIGHT MOUSE to look and hold WASD to fly, R/F ascend/descend, Shift boosts."
             aria-pressed={fly}
-            className={fly ? 'small-button active' : 'small-button'}
+            className={fly ? 'icon-button active' : 'icon-button'}
             onClick={() => setFly(!fly)}
             aria-label={fly ? 'RMB flight · orbit off' : 'RMB flight · orbit on'}
           >
-            {fly ? 'Orbit off' : 'Orbit on'}
+            <Orbit size={15} />
           </button>
           <select
             aria-label="Viewport display mode"
