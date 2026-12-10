@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Layers3, Plus, Radio } from 'lucide-react';
 import LiveEditor from './LiveEditor';
 import BspAssembly from './BspAssembly';
-import { useRevealWorkspacePanel, WorkspacePanel } from './WorkspacePanels';
+import { useRevealWorkspacePanel, WorkspacePanel, WorldOutlinerShortcut } from './WorkspacePanels';
 import {useMapState, writeMapSession} from '../mapSession';
 import type { Project, MapInspection, MeshData, OpenProject } from '../types';
 import {useEditorAudio} from './EditorAudio';
@@ -73,6 +73,7 @@ export default function LevelEditorWorkspace({
                 ? `Source map · ${inspection?.header.engine??'Halo'}`
                 : 'New map'}
         </span>
+        <WorldOutlinerShortcut />
         {project?.source && !project.quickForge && !live && !creating && <button className="small-button" onClick={() => {
           writeMapSession(project.id, 'bsp.open', true);
           revealPanel('construction');

@@ -89,6 +89,7 @@ export interface ForgeViewportProps {
   walkCollision: boolean;
   cameraMode: ForgeCamera;
   frame: number;
+  framePoint?: Vec3;
   errors: Set<string>;
   dropPoint: MutableRefObject<((x: number, y: number, floorOnly?: boolean) => Vec3 | null) | null>;
   ghost: Vec3 | null;
@@ -330,7 +331,7 @@ function NetgameRoutes({objectives}:{objectives:QuickForgeDocument['objectives']
     </group>)}
   </group>;
 }
-function CameraFrame({ document, frame, mode, diagnosticBounds, selected }: { document: QuickForgeDocument; frame: number; mode: ForgeCamera;selected:string[]; diagnosticBounds?: WrlDiagnostics['bounds'] | null }) {
+function CameraFrame({ document, frame, mode, diagnosticBounds, selected, point }: { document: QuickForgeDocument; frame: number; mode: ForgeCamera;selected:string[]; diagnosticBounds?: WrlDiagnostics['bounds'] | null; point?: Vec3 }) {
   const { camera, controls } = useThree();
   useEffect(() => {
     if (mode === 'walk') { const start = document.spawns[0]; camera.up.set(0, 0, 1); camera.position.set(...(start?.position ?? [0, 0, 0])); camera.position.z += 1.6; camera.lookAt(camera.position.clone().add(new THREE.Vector3(Math.cos(start?.facing ?? 0), Math.sin(start?.facing ?? 0), 0))); return; }
@@ -341,13 +342,15 @@ function CameraFrame({ document, frame, mode, diagnosticBounds, selected }: { do
       bounds.expandByPoint(new THREE.Vector3(...diagnosticBounds.min));
       bounds.expandByPoint(new THREE.Vector3(...diagnosticBounds.max));
     }
-    for (const brush of (diagnosticBounds||selection.length ? [] : document.geometry)) {
+    for (const brush of (diagnosticBounds||selection.length||point&&frame>0 ? [] : document.geometry)) {
       const p = new THREE.Vector3(...brush.position),
         half = new THREE.Vector3(...brush.dimensions).multiplyScalar(0.5);
       bounds.expandByPoint(p.clone().add(half));
       bounds.expandByPoint(p.clone().sub(half));
     }
-    if (!diagnosticBounds && !selection.length) {
+    if (point && frame > 0 && !diagnosticBounds && !selection.length) {
+      bounds.setFromCenterAndSize(new THREE.Vector3(...point), new THREE.Vector3(2, 2, 2));
+    } else if (!diagnosticBounds && !selection.length) {
       const point = new THREE.Vector3();
       for (const brush of document.workshop?.brushes ?? [])
         for (const vertex of brush.vertices)
@@ -778,6 +781,7 @@ function ForgeScene(props: ForgeViewportProps) {
           document={doc}
           selected={selected}
           frame={props.frame}
+          point={props.framePoint}
           mode={cameraMode}
           diagnosticBounds={props.focusWrlOverlay ? props.wrlOverlay?.bounds : null}
         />

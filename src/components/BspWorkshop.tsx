@@ -73,6 +73,7 @@ interface Props {
   atlasLayout?: import('../megaworldLayout').MegaworldLayout | null;
   onAtlasLayout: (layout: import('../megaworldLayout').MegaworldLayout, description:string) => void;
   projectId: string;
+  frameBrush?: number;
   document: QuickForgeDocument;
   mesh: ForgeMesh | null;
   report: GeometryReport | null;
@@ -90,6 +91,22 @@ interface Props {
   onBusy?: (busy: boolean) => void;
 }
 type Selection = WorkshopSelection;
+function FrameWorkshopBrush({request, brush}: {request?: number; brush?: BspBrush}) {
+  const {camera,controls} = useThree();
+  useEffect(() => {
+    if (!request || !brush) return;
+    const bounds = new THREE.Box3().setFromPoints(brush.vertices.map(vertex => new THREE.Vector3(...worldVertex(brush,vertex))));
+    if (bounds.isEmpty()) return;
+    const center = bounds.getCenter(new THREE.Vector3());
+    const size = Math.max(3,bounds.getSize(new THREE.Vector3()).length());
+    camera.position.copy(center).add(new THREE.Vector3(size,-size,size*.7));
+    camera.lookAt(center);
+    const orbit = controls as unknown as {target?: THREE.Vector3; update?: () => void};
+    orbit?.target?.copy(center);
+    orbit?.update?.();
+  }, [request, camera, controls]);
+  return null;
+}
 function WorkshopDropPoint({point}:{point:MutableRefObject<((x:number,y:number)=>Vec3|null)|null>}) {
   const {camera,gl}=useThree();
   useEffect(()=>{
@@ -1022,6 +1039,7 @@ export default function BspWorkshop(props: Props) {
                     />
                     <OrbitControls makeDefault target={[12, 0, 1]} enableDamping={false} />
                     <ViewportSession id={projectId} channel="bsp" requiresControls />
+                    <FrameWorkshopBrush request={props.frameBrush} brush={brush} />
                     <RightMouseFly />
                     {props.wrlOverlay && <WrlErrorOverlay diagnostics={props.wrlOverlay} />}
                     <SceneEnvironment value={sourceSurfaceEnvironment(doc.environment)} overrideLighting />

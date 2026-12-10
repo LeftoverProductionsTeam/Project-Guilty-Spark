@@ -1096,6 +1096,7 @@ test('object tags open in a hideable drawer without changing workspace, camera l
  const viewport=page.getByTestId('viewport'),before=await viewport.boundingBox();
  await openDrawer(page,'Objects');
  await page.getByRole('button',{name:'Selected test weapon',exact:true}).click();
+ await page.locator('.viewport-object-actions').getByRole('button',{name:'Object tags',exact:true}).click();
  const drawer=page.getByRole('region',{name:'Object tags panel',exact:true});await expect(drawer).toBeVisible();
  for(const size of [{width:800,height:600},{width:1500,height:950},{width:3440,height:1440}]){await page.setViewportSize(size);await expect.poll(()=>drawer.evaluate(panel=>{const content=panel.querySelector('.gs-panel-content')!,header=panel.querySelector(':scope > header')!;return panel.clientHeight-header.getBoundingClientRect().height-content.getBoundingClientRect().height;})).toBeLessThanOrEqual(2);expect(await drawer.evaluate(panel=>panel.scrollWidth-panel.clientWidth)).toBeLessThanOrEqual(1);}
  await page.setViewportSize({width:1280,height:720});
@@ -1113,6 +1114,7 @@ test('object tag dependencies stay selected through session updates until a new 
  await mockDesktop(page);await page.evaluate(()=>{const open=(window as any).__sparkMock.projects.a;open.project.scene=[{id:'dependency-object',name:'Dependency test weapon',kind:'Weapon',tagId:1,position:[0,0,0],rotation:[0,0,0],scale:[1,1,1],visible:true,sourceOffset:8,rotationOffset:null,assetId:null}];open.inspection.objects=structuredClone(open.project.scene);open.inspection.tags[0].references=[{label:'Model',targetId:2}];open.inspection.tags.push({id:2,index:1,class:'mod2',path:'models/dependency',external:false,fields:[],references:[]});});
  await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();
  await openDrawer(page,'Objects');await page.getByRole('button',{name:'Dependency test weapon',exact:true}).click();
+ await page.locator('.viewport-object-actions').getByRole('button',{name:'Object tags',exact:true}).click();
  const drawer=page.getByRole('region',{name:'Object tags panel',exact:true});
  const related=drawer.getByText('Related tags',{exact:true});await revealPagedControl(related);await related.click();
  await drawer.getByRole('button',{name:'Model · dependency',exact:true}).click();await expect(drawer.locator('strong[title="models/dependency"]')).toHaveText('dependency');
@@ -1131,6 +1133,44 @@ test('map audio preferences survive tag drawers, fullscreen and map switches ind
  await page.getByRole('button',{name:'Toggle workspace navigation',exact:true}).click();await chooseTool(page,'Map library');await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic candidate',exact:true})}).click();
  await openViewMenu(page);await expect(volume).toHaveValue('0.35');await expect(page.getByRole('button',{name:'Mute map sounds',exact:true})).toBeVisible();
  await page.getByRole('tab',{name:'Synthetic baseline',exact:true}).click();await openViewMenu(page);await expect(volume).toHaveValue('0.61');await expect(page.getByRole('button',{name:'Unmute map sounds',exact:true})).toBeVisible();
+});
+
+test('World Outliner selects placed groups and native markers, frames a placement and remembers its dock',async({page})=>{
+ await mockDesktop(page);
+ await page.evaluate(()=>{
+  const open=(window as any).__sparkMock.projects.a;
+  const vehicle={name:'Warthog 1',kind:'Vehicle',tagId:null,position:[0,0,0],rotation:[0,0,0],scale:[1,1,1],visible:true,sourceOffset:8,rotationOffset:null,assetId:null};
+  open.project.scene=[{...vehicle,id:'w1'},{...vehicle,id:'w2',name:'Warthog 2',sourceOffset:16,position:[6,0,0]}];
+  open.inspection.objects=structuredClone(open.project.scene);
+  open.inspection.authoredObjectNames={w1:'Red team transport'};
+  open.inspection.mesh.parts=[{name:'BSP 0',indexStart:0,indexCount:3}];
+  open.inspection.triggerVolumes=[{name:'Arrival',kind:1,geometry:{corner:[10,0,0],forward:[1,0,0],up:[0,0,1],dimensions:[2,2,2]}}];
+ });
+ const card=page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})});
+ await card.click();
+ const shortcut=page.getByRole('button',{name:'World Outliner',exact:true}), outliner=page.getByRole('complementary',{name:'World Outliner',exact:true});
+ await expect(shortcut).toHaveAttribute('aria-expanded','true');await expect(outliner).toBeVisible();
+ await expect(outliner.getByRole('region',{name:'Terrain / BSPs',exact:true})).toBeVisible();
+ const search=outliner.getByLabel('Search scene objects',{exact:true});
+ await search.fill('Vehicles');await expect(outliner.getByRole('button',{name:'Arrival',exact:true})).toHaveCount(0);
+ await outliner.getByRole('button',{name:'Select group: Vehicles',exact:true}).click();
+ await expect(page.locator('.viewport-object-actions strong')).toHaveText('2 objects selected');
+ const red=outliner.getByRole('button',{name:'Red team transport',exact:true}), second=outliner.getByRole('button',{name:'Warthog 2',exact:true});
+ await second.click({modifiers:['Control']});await expect(second).toHaveAttribute('aria-pressed','false');
+ await expect(red).toHaveAttribute('aria-pressed','true');
+ await red.dblclick();await expect.poll(()=>page.locator('[data-gs-camera-pose]').first().getAttribute('data-gs-camera-pose').then(value=>JSON.parse(value!).target)).toEqual([0,0,.3]);
+ await outliner.getByRole('button',{name:'Selected properties',exact:true}).click();
+ await expect(page.getByRole('region',{name:'Inspector panel',exact:true}).getByLabel('Object name',{exact:true})).toHaveValue('Warthog 1');
+ await shortcut.click();await search.fill('trigger arrival');
+ await outliner.getByRole('button',{name:'Arrival',exact:true}).dblclick();
+ await expect.poll(()=>page.locator('[data-gs-camera-pose]').first().getAttribute('data-gs-camera-pose').then(value=>JSON.parse(value!).target)).toEqual([11,1,1]);
+ await page.getByLabel('Objects drawer options',{exact:true}).click();
+ await page.getByLabel('Objects position',{exact:true}).selectOption('float');
+ await shortcut.click();await expect(outliner).toBeHidden();
+ await chooseTool(page,'Tag editor');await chooseTool(page,'Level editor');
+ await expect(shortcut).toHaveAttribute('aria-expanded','false');await shortcut.click();
+ await expect(page.locator('[data-panel-id="objects"]:visible')).toHaveAttribute('data-dock','float');
+ await expect(search).toHaveValue('trigger arrival');
 });
 
 test('Asset Library is discoverable on an existing map and search placement uses project history and Save',async({page})=>{

@@ -194,7 +194,7 @@ mod tests {
             extended: false,
             legacy_tag_size_repair: false,
         };
-        let inspection = MapInspection { authored_object_names: Default::default(),
+        let inspection = MapInspection { authored_object_names: Default::default(), trigger_volumes: vec![],
             header: header.clone(),
             sha256: "a".repeat(64),
             tag_checksum: None,

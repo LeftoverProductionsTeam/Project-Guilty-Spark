@@ -32,6 +32,7 @@ interface ContextValue {
   attachContent: (id: string, element: HTMLDivElement | null) => void;
   host: HTMLDivElement | null;
   panels: Record<string, PanelPlacement>;
+  registered: readonly Descriptor[];
   peek: string | null;
   register: (d: Descriptor) => () => void;
   update: (id: string, p: Partial<PanelPlacement>) => void;
@@ -164,6 +165,7 @@ export default function WorkspacePanels({
       attachContent,
       host,
       panels: layout.panels,
+      registered: descriptors,
       peek,
       detach:onDetachPanel,
       canDetach:canDetachPanel,
@@ -194,7 +196,7 @@ export default function WorkspacePanels({
         setRaw((old) => changePanel(cleanLayout(old), panel, { open: true }));
       },
     }),
-    [windowLayoutId, host, layout, peek, setRaw, contentHosts, attachContent,onDetachPanel,canDetachPanel,detached,registerFileActions,padding],
+    [windowLayoutId, host, layout, peek, setRaw, contentHosts, attachContent,onDetachPanel,canDetachPanel,detached,registerFileActions,padding,descriptors],
   );
   useEffect(()=>{const open=(e:Event)=>{const id=(e as CustomEvent).detail?.id;if(typeof id==='string'&&descriptors.some(d=>d.id===id))context.reveal(id);};window.addEventListener('guilty-spark-reveal-drawer',open);return()=>window.removeEventListener('guilty-spark-reveal-drawer',open);},[context,descriptors]);
   useEffect(() => {
@@ -357,6 +359,13 @@ export function useWorkspacePanelOpen(id:string){
   const context=useContext(Context),{active}=useWorkspaceActivity();
   return active&&context?.panels[id]?.open===true;
 }
+export function WorldOutlinerShortcut() {
+  const context = useContext(Context);
+  const id = context?.registered.find(panel => panel.id === 'objects' || panel.id === 'forge-palette')?.id;
+  if (!context || !id || context.detached) return null;
+  return <button type="button" className="small-button" aria-expanded={!!context.panels[id]?.open}
+    onClick={() => context.panels[id]?.open ? context.update(id, {open:false}) : context.reveal(id)}>World Outliner</button>;
+}
 /** Reveal an existing overlay without changing the map, camera or focus layout. */
 export function useRevealWorkspacePanel() {
   const context = useContext(Context);
@@ -398,6 +407,7 @@ export function WorkspacePanel({
   label,
   defaultDock,
   defaultOpen = false,
+  title = label,
   children,
   onDetach,
 }: {
@@ -405,6 +415,7 @@ export function WorkspacePanel({
   label: string;
   defaultDock?: PanelPlacement['dock'];
   defaultOpen?: boolean;
+  title?: string;
   children: ReactNode;
   onDetach?:()=>Promise<boolean>;
 }) {
@@ -502,7 +513,7 @@ export function WorkspacePanel({
           onPointerCancel={()=>{drag.current=null;}}
         >
           <PanelLeftClose size={15} />
-          {label}
+          {title}
         </span>
         {native&&detachAction&&!context.detached&&<button aria-label={`Detach ${label}`} title={`Move ${label} to a separate native editing window`} disabled={detaching} onClick={detach}><SquareArrowOutUpRight size={14}/></button>}
         {!detached&&<details className="gs-panel-options">

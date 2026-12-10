@@ -1326,7 +1326,7 @@ mod tests {
         let mut writer = file.reopen().unwrap();
         writer.write_all(&bytes).unwrap();
         writer.sync_all().unwrap();
-        let inspection = MapInspection { authored_object_names: Default::default(), tag_checksum:None, decals:vec![],
+        let inspection = MapInspection { authored_object_names: Default::default(), trigger_volumes: vec![], tag_checksum:None, decals:vec![],
             header, sha256:expected.clone(),
             tags:vec![Tag{id:0x1234,index:0,class:"bitm".into(),path:"test/bitmap".into(),
                 data_offset:Some(0x900),external:false,fields:vec![],references:vec![],primary_bitmap_status:None,shader_preview:None}],
@@ -1366,7 +1366,7 @@ mod tests {
         let expected=crate::hex_bytes(Sha256::digest(&cache));
         let cache_file=tempfile::NamedTempFile::new().unwrap();
         cache_file.reopen().unwrap().write_all(&cache).unwrap();
-        let inspection = MapInspection { authored_object_names: Default::default(), tag_checksum:None, decals:vec![],
+        let inspection = MapInspection { authored_object_names: Default::default(), trigger_volumes: vec![], tag_checksum:None, decals:vec![],
             header,sha256:expected.clone(),tags:vec![Tag {
                 id:0x1234,index:0,class:"bitm".into(),path:"test/bitmap".into(),
                 data_offset:Some(0x900),external:false,fields:vec![],references:vec![],primary_bitmap_status:None,shader_preview:None,
@@ -1432,7 +1432,7 @@ mod tests {
         let expected=crate::hex_bytes(Sha256::digest(&bytes));
         let map=tempfile::NamedTempFile::new().unwrap();
         std::fs::write(map.path(),&bytes).unwrap();
-        let inspected=MapInspection { authored_object_names: Default::default(), tag_checksum:None, decals:vec![],
+        let inspected=MapInspection { authored_object_names: Default::default(), trigger_volumes: vec![], tag_checksum:None, decals:vec![],
             header,sha256:expected.clone(),tags:vec![Tag {
                 id:0x1234,index:0,class:"bitm".into(),path:"test/bitmap".into(),
                 data_offset:Some(0x900),external:false,fields:vec![],references:vec![],primary_bitmap_status:None,shader_preview:None,
@@ -1489,7 +1489,7 @@ mod tests {
         let expected = crate::hex_bytes(Sha256::digest(&bytes));
         let file = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(file.path(), &bytes).unwrap();
-        let inspected = MapInspection { authored_object_names: Default::default(), tag_checksum:None, decals:vec![],
+        let inspected = MapInspection { authored_object_names: Default::default(), trigger_volumes: vec![], tag_checksum:None, decals:vec![],
             header, sha256: expected.clone(), tags: vec![Tag {
                 id: 0x1234, index: 0, class: "bitm".into(), path: "test/bitmap".into(),
                 data_offset: Some(0x900), external: false, fields: vec![], references: vec![],

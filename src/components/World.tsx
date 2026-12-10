@@ -1,3 +1,4 @@
+import OutlinerGroup, { matchesOutlinerSearch } from './OutlinerGroup';
 import {ambienceCluster} from '../editorAudio';
 import type {AmbienceBsp} from '../editorAudio';
 import {NATIVE_DEVICE_VIEW,deviceMatches,deviceIdentity,deviceScope,deviceTransform,deviceSceneObject,deviceObjectId,deviceDraft} from '../nativeDevicePlacement';
@@ -391,6 +392,7 @@ function Scene({
   assetMeshes,
   selected,
   setSelected,
+  onAddSelection,
   onTransform,
   onOpenTag,
   shaderTextures,
@@ -419,7 +421,8 @@ function Scene({
   inspection: MapInspection | null;
   assetMeshes: Record<string, MeshData>;
   selected: string | null;
-  setSelected: (s: string | null, shaderId?: number) => void;
+  setSelected: (s: string | null, shaderId?: number, showPanel?: boolean) => void;
+  onAddSelection?: (id: string) => void;
   onTransform: (o: SceneObject,duplicate?:boolean,sourceScope?:string) => void;
   onOpenTag?: (tagId: number) => void;
   onPickSurface?: (pick:NativeSurfacePick,additive:boolean)=>void;
@@ -695,14 +698,15 @@ function Scene({
             onClick={(e) => {
               if(e.button!==0||e.delta>5)return;
               e.stopPropagation();
-              setSelected(o.id);
+              if (onAddSelection && (e.shiftKey || e.ctrlKey || e.metaKey)) onAddSelection(o.id);
+              else setSelected(o.id);
             }}
           >
             <SceneObjectVisual
               inspection={inspection} assetMeshes={assetMeshes} ownedModels={ownedModels} spawnModel={spawnModel}
               shaderMetadata={shaderMetadata} extraTextures={extraTextures}
               object={o} localLighting={nativeLights?.get(o.id)}
-              onShaderClick={cinematic ? undefined : shader => setSelected(o.id,shader)}
+              onShaderClick={cinematic || onAddSelection ? undefined : shader => setSelected(o.id,shader)}
               greenScreen={greenScreen}
               selected={selectedObjectIds.has(o.id)}
               size={markerSize}
@@ -713,9 +717,9 @@ function Scene({
         ))}
       {chosen?.visible && (
         <>
-          <group userData={{assetSurface:true,sceneObjectId:chosen.id,viewportDrawCategory:chosen.kind==="Scenery"?"scenery":"objects"}} ref={group} position={chosen.position} rotation={[chosen.rotation[2],chosen.rotation[1],chosen.rotation[0],'ZYX']} scale={chosen.scale} onClick={event=>{if(event.button!==0||event.delta>5)return;event.stopPropagation();setSelected(chosen.id);}}>
+          <group userData={{assetSurface:true,sceneObjectId:chosen.id,viewportDrawCategory:chosen.kind==="Scenery"?"scenery":"objects"}} ref={group} position={chosen.position} rotation={[chosen.rotation[2],chosen.rotation[1],chosen.rotation[0],'ZYX']} scale={chosen.scale} onClick={event=>{if(event.button!==0||event.delta>5)return;event.stopPropagation();if(onAddSelection&&(event.shiftKey||event.ctrlKey||event.metaKey))onAddSelection(chosen.id);else setSelected(chosen.id);}}>
             <SceneObjectVisual greenScreen={greenScreen} inspection={inspection} assetMeshes={assetMeshes} ownedModels={ownedModels} spawnModel={spawnModel} shaderMetadata={shaderMetadata} extraTextures={extraTextures} object={chosen} localLighting={nativeLights?.get(chosen.id)}
-              onShaderClick={cinematic ? undefined : shader => setSelected(chosen.id,shader)}
+              onShaderClick={cinematic || onAddSelection ? undefined : shader => setSelected(chosen.id,shader)}
               selected size={markerSize} wireframe={viewMode==='wireframe'} shaderTextures={viewMode==='render'?shaderTextures:EMPTY_SHADER_TEXTURES}/>
           </group>
         <TransformControls
@@ -849,6 +853,7 @@ export default function World({
   const [tagRevision,setTagRevision]=useState(0);
   const [requestedMaterial, setRequestedMaterial] = useState<number>();
   const revealPanel=useRevealWorkspacePanel();
+  const outlinerOpen=useWorkspacePanelOpen('objects');
   const aiPanelOpen=useWorkspacePanelOpen('ai-encounters');
   const [encounterPick,setEncounterPick]=useState<((point:Vec3)=>void)|null>(null);
   const [encounterMarkers,setEncounterMarkers]=useState<Vec3[]>([]);
@@ -920,7 +925,7 @@ export default function World({
   const [nativeCamera,setNativeCamera]=useMapState<NativeCameraView|null>(project.id,NATIVE_CAMERA_VIEW,()=>null);
   const [nativeAiStart,setNativeAiStart]=useMapState<NativeAiStartView|null>(project.id,NATIVE_AI_START_VIEW,()=>null);
   const [nativeCommand,setNativeCommand]=useMapState<NativeCommandDraft|null>(project.id,NATIVE_COMMAND_VIEW,()=>null);
-  const setSelected=(id:string|null, shaderId?:number)=>{if(placingLoot||performance.now()<suppressMarqueeClick.current)return;setSelectedLevel(null);setGroupSelection([]);if(id)setNativeCommand(v=>v?.active?{...v,active:false}:v);if(id!==null&&nativeDevice?.active&&id!==deviceObjectId(nativeDevice.original))setNativeDevice({...nativeDevice,active:false});if(id)setNativeVolume(v=>v?.active?{...v,active:false}:v);if(id)setNativeAiStart(value=>value?.active?{...value,active:false}:value);setSurfaceSelection(null);setLocalSelected(id);if(id){setZoneSelection(null);const object=project.scene.find(o=>o.id===id);if(!cinematic&&selectedId===undefined){if(object?.sourceModel)openObjectTag(object.sourceModel.tagId,object.sourceModel.projectId,shaderId);else if(object?.tagId!=null)openObjectTag(object.tagId,project.id,shaderId);else revealPanel('inspector');}}onSelectObject?.(id);};
+  const setSelected=(id:string|null, shaderId?:number, showPanel = !outlinerOpen)=>{if(placingLoot||performance.now()<suppressMarqueeClick.current)return;setSelectedLevel(null);setGroupSelection([]);if(id)setNativeCommand(v=>v?.active?{...v,active:false}:v);if(id!==null&&nativeDevice?.active&&id!==deviceObjectId(nativeDevice.original))setNativeDevice({...nativeDevice,active:false});if(id)setNativeVolume(v=>v?.active?{...v,active:false}:v);if(id)setNativeAiStart(value=>value?.active?{...value,active:false}:value);setSurfaceSelection(null);setLocalSelected(id);if(id){setZoneSelection(null);const object=project.scene.find(o=>o.id===id);if(showPanel&&!cinematic&&selectedId===undefined){if(object?.sourceModel)openObjectTag(object.sourceModel.tagId,object.sourceModel.projectId,shaderId);else if(object?.tagId!=null)openObjectTag(object.tagId,project.id,shaderId);else revealPanel('inspector');}}onSelectObject?.(id);};
   const tagDocument=library?.documents.find(document=>document.id===tagSource);
   const tagContext=tagSource===project.id?{project,inspection}:tagDocument?.history.current?{project:tagDocument.history.current,inspection:tagDocument.inspection}:null;
   const librarySources = useAssetLibrarySources(library?.documents ?? []);
@@ -1269,6 +1274,19 @@ export default function World({
     && reviewPoint?.sourceSha256 === inspection?.sha256 && reviewPoint?.bspIndex === bsp
     && (!reviewPoint.draftSignature || reviewPoint.draftSignature === assemblySignature(routeDraft))
     ? reviewPoint : null;
+  const [outlinerFrame, setOutlinerFrame] = useState<{frame: number; bounds: THREE.Box3} | null>(null);
+  const frameOutliner = (position?: Vec3, dimensions?: Vec3) => {
+    if (cameraLocked || externalCameraAuthority || cinematic) return;
+    setFly(false);
+    setPlayerView(false);
+    setNativeCamera(null);
+    if (position) {
+      setOutlinerFrame({frame: frame + 1, bounds: new THREE.Box3().setFromCenterAndSize(
+        new THREE.Vector3(...position), new THREE.Vector3(...(dimensions ?? [3,3,3])),
+      )});
+    }
+    setFrame(frame + 1);
+  };
   const [framedReview, setFramedReview] = useState<{point: BspReviewPoint; frame: number}|null>(null);
   const lastFramedReview = useRef<BspReviewPoint|null>(null);
   const reviewBounds = useMemo(() => {
@@ -1871,6 +1889,54 @@ export default function World({
       ? name : undefined;
   }
   const selectedAuthoredName = chosen ? authoredName(chosen) : undefined;
+  const nativeMarkers = useMemo(() => {
+    if (!inspection || inspection.sha256 !== project.source?.sha256) return [];
+    const ai = inspection.encounters.flatMap((encounter, encounterIndex) =>
+      (encounter.details?.squads ?? []).flatMap((squad, squadIndex) =>
+        squad.startingLocations.map((start, index) => ({
+          id: `${inspection.sha256}:ai:${encounterIndex}:${squadIndex}:${index}`,
+          label: `${encounter.name} / ${squad.name} / Start ${index + 1}`,
+          category: 'AI spawns',
+          position: start.position,
+          rotation: undefined,
+          dimensions: undefined,
+        }))));
+    const triggers = (inspection.triggerVolumes ?? []).map((volume, index) => ({
+      id: `${inspection.sha256}:trigger:${index}`,
+      label: volume.name || `Trigger ${index + 1}`,
+      category: 'Trigger volumes',
+      position: volume.geometry ? volumeCenter(volume.geometry) : undefined,
+      rotation: volume.geometry ? volumeQuaternion(volume.geometry) : undefined,
+      dimensions: volume.geometry?.dimensions,
+    }));
+    return [...ai, ...triggers];
+  }, [inspection, project.source?.sha256]);
+  const selectedMarker = nativeMarkers.find(marker => marker.id === selected);
+  const placementGroups = new Map<string, SceneObject[]>();
+  if (outlinerOpen || !library) {
+    for (const object of project.scene) {
+      const category = ({'Player spawn':'Player spawns', Scenery:'Scenery', Vehicle:'Vehicles', Weapon:'Weapons',
+        Equipment:'Equipment', Biped:'Bipeds', 'Netgame item':'Item spawns'} as Record<string,string>)[object.kind] ?? object.kind;
+      if (!matchesOutlinerSearch(query, category, object.kind, object.name, authoredName(object))) continue;
+      const group = placementGroups.get(category);
+      if (group) group.push(object);
+      else placementGroups.set(category, [object]);
+    }
+  }
+  const selectOutlinerObjects = (ids: string[], additive = false) => {
+    if (placingLoot || performance.now() < suppressMarqueeClick.current) return;
+    const current = groupSelection.length ? groupSelection : chosen ? [chosen.id] : [];
+    const next = additive ? (current.includes(ids[0]) ? current.filter(id => id !== ids[0]) : [...current, ...ids]) : ids;
+    setSelected(next.includes(ids[0]) ? ids[0] : next.at(-1) ?? null, undefined, false);
+    setGroupSelection(next.length > 1 ? next : []);
+    if (next.some(id => !viewportProject.scene.some(object => object.id === id))) setBsp(-1);
+  };
+  const focusOutlinerObject = (object: SceneObject) => {
+    selectOutlinerObjects([object.id]);
+    frameOutliner();
+  };
+  const selectNativeMarker = (id: string) => setSelected(id, undefined, false);
+
   const canOpenCampaignLink = !!selectedAuthoredName && chosen?.kind === 'Scenery'
     && !project.quickForge && inspection?.header.version === 5 && inspection.header.scenarioType === 0;
   const hmvSelected = !!chosen && isHmvPlacement(project, chosen);
@@ -2238,12 +2304,9 @@ export default function World({
           : 0
       }
     >
-      <WorkspacePanel id="objects" label="Objects">
-        <aside className="panel hierarchy">
-          <div className="panel-heading">
-            <strong>Scene hierarchy</strong>
-            <Pill>{project.scene.length}</Pill>
-          </div>
+      <WorkspacePanel id="objects" label="Objects" title="World Outliner" defaultDock={cinematic ? undefined : 'right'} defaultOpen={!cinematic}>
+        <aside className="panel hierarchy" aria-label="World Outliner">
+          <p className="subtle">Placed objects and scenario markers. Use Shift or Ctrl to select several.</p>
           <div className="panel-search">
             <Search size={14} />
             <input
@@ -2254,43 +2317,48 @@ export default function World({
             />
           </div>
           {inspection&&!cinematic&&<ForgeSidecarPanel key={project.id} project={project} map={inspection} edit={edit} selected={chosen} onSelect={id => { setLocalSelected(id); onSelectObject?.(id); }} openRequest={forgeLayoutRequest} onCampaignPreview={setCampaignPreview} sourceDirty={nativeSourceDirty} savedSourceModifiedAt={savedSourceModifiedAt}/> }
-          <div className="hierarchy-group">
-            <Box size={14} />
-            {inspection?.header.name ?? 'Workshop scene'}
-          </div>
+          {(!cinematic && (chosen || selectedMarker)) && <button className="small-button" type="button" onClick={() => revealPanel('inspector')}>Selected properties</button>}
           <div className="object-list">
-            {project.scene
-              .filter(
-                (o) =>
-                  o.name.toLowerCase().includes(query.toLowerCase()) ||
-                  authoredName(o)?.toLowerCase().includes(query.toLowerCase()) ||
-                  o.kind.toLowerCase().includes(query.toLowerCase()),
-              )
-              .map((o) => (
-                <div className={`object-row ${selected === o.id ? 'selected' : ''}`} key={o.id}>
-                  <button className="object-name" title={authoredName(o) ? o.name : undefined} onClick={() => setSelected(o.id)}>
-                    <Box size={13} style={{ color: colors[o.kind] }} />
-                    <span>{authoredName(o) ?? o.name}</span>
-                  </button>
-                  <button
-                    className="visibility"
-                    aria-label={`${o.visible ? 'Hide' : 'Show'} ${o.name}`}
-                    onClick={() =>
-                      edit(
-                        {
-                          ...project,
-                          scene: project.scene.map((s) =>
-                            s.id === o.id ? { ...s, visible: !s.visible } : s,
-                          ),
-                        },
-                        `Toggle visibility: ${o.name}`,
-                      )
-                    }
-                  >
-                    {o.visible ? <Eye size={12} /> : <EyeOff size={12} />}
-                  </button>
-                </div>
-              ))}
+            {(() => {
+              const parts = (inspection?.mesh.parts ?? []).map((part,index) => ({part,index}))
+                .filter(({part,index}) => matchesOutlinerSearch(query,'Terrain BSP', part.name, `BSP ${index}`));
+              return parts.length > 0 && <OutlinerGroup label="Terrain / BSPs" count={parts.length}>
+                {parts.map(({part,index}) => <button key={index} type="button" className="outliner-marker"
+                  aria-pressed={bsp===index} onClick={() => {setSelected(null,undefined,false);setBsp(index);}}
+                  onDoubleClick={() => frameOutliner()}>{part.name}</button>)}
+                {parts.length > 1 && <button type="button" className="outliner-marker" aria-pressed={bsp===-1}
+                  onClick={() => {setSelected(null,undefined,false);setBsp(-1);}}>All BSPs</button>}
+              </OutlinerGroup>;
+            })()}
+            {[...placementGroups].map(([category, objects]) =>
+              <OutlinerGroup key={category} label={category} count={objects.length}
+                select={objects.length > 1 ? () => selectOutlinerObjects(objects.map(object => object.id)) : undefined}>
+                {objects.map(object => {
+                  const active = object.id === selected || groupSelection.includes(object.id);
+                  return <div className={`object-row ${active ? 'selected' : ''}`} key={object.id}>
+                    <button className="object-name" type="button" aria-pressed={active}
+                      title={authoredName(object) ? object.name : undefined}
+                      onClick={event => selectOutlinerObjects([object.id], event.shiftKey || event.ctrlKey || event.metaKey)}
+                      onDoubleClick={() => focusOutlinerObject(object)}>
+                      <Box size={13} style={{color:colors[object.kind]}} />
+                      <span>{authoredName(object) ?? object.name}</span>
+                    </button>
+                    <button className="visibility" type="button" aria-label={`${object.visible ? 'Hide' : 'Show'} ${object.name}`}
+                      onClick={() => edit({...project,scene:project.scene.map(value =>
+                        value.id===object.id ? {...value,visible:!value.visible} : value)}, `Toggle visibility: ${object.name}`)}>
+                      {object.visible ? <Eye size={12} /> : <EyeOff size={12} />}
+                    </button>
+                  </div>;
+                })}
+              </OutlinerGroup>)}
+            {!cinematic && ['AI spawns','Trigger volumes'].map(category => {
+              const markers = nativeMarkers.filter(marker => marker.category===category && matchesOutlinerSearch(query,category,marker.label));
+              return markers.length > 0 && <OutlinerGroup key={category} label={category} count={markers.length}>
+                {markers.map(marker => <button type="button" className="outliner-marker" key={marker.id}
+                  aria-pressed={selected===marker.id} onClick={() => selectNativeMarker(marker.id)}
+                  onDoubleClick={() => { if (marker.position) frameOutliner(marker.position,marker.dimensions); }}>{marker.label}</button>)}
+              </OutlinerGroup>;
+            })}
           </div>
           <div className="panel-foot">
             {Object.keys(inspection?.modelMeshes ?? {}).length} native model types in static/bind-pose
@@ -2578,6 +2646,7 @@ export default function World({
                     assetMeshes,
                     selected,
                     setSelected,
+                    onAddSelection:outlinerOpen ? id => selectOutlinerObjects([id],true) : undefined,
                     groupSelection:selectedLevelView?.ids ?? groupSelection,
                     onMarquee:immersiveWritable&&!placingLoot&&!encounterPick&&!nativeSourceScope ? selectRectangle : undefined,
                     onMarqueeEnd:()=>{suppressMarqueeClick.current=performance.now()+100;},
@@ -2612,7 +2681,7 @@ export default function World({
                       moving:!!routePivot&&movingRoute===key,
                       onMove:placementDraft&&canTranslateAssemblyRoute(placementDraft,key) ? ()=>setMovingRoute(movingRoute===key?null:key) : undefined,
                     })):undefined,
-                    routeKey:project.id+':'+(moveDonorHandle?'donor':routePivot?routeKey+':move':routeKey),ownedModels,assembly,assemblyPlan,joinedPreview:pickTarget||!assembly?undefined:assemblyDonor.preview,additionalBounds:donorBounds,focusBounds:diagnosticBounds ?? reviewBounds ?? switchPose?.bounds ?? (selectedLevelBounds.isEmpty()?undefined:selectedLevelBounds),pickTarget,surfacePicks,surfaceMode,bspMovePoints,surfaceMoveKey,onMoveSurface:canMoveBspSurface ? moveSurface : undefined,
+                    routeKey:project.id+':'+(moveDonorHandle?'donor':routePivot?routeKey+':move':routeKey),ownedModels,assembly,assemblyPlan,joinedPreview:pickTarget||!assembly?undefined:assemblyDonor.preview,additionalBounds:donorBounds,focusBounds:(outlinerFrame?.frame === frame ? outlinerFrame.bounds : undefined) ?? diagnosticBounds ?? reviewBounds ?? switchPose?.bounds ?? (selectedLevelBounds.isEmpty()?undefined:selectedLevelBounds),pickTarget,surfacePicks,surfaceMode,bspMovePoints,surfaceMoveKey,onMoveSurface:canMoveBspSurface ? moveSurface : undefined,
                   }}
                   inspection={inspection}
                   onSnapError={notify}
@@ -2631,6 +2700,15 @@ export default function World({
                 />
                 {!cinematic && selectedLevelBoxes.map((box, index) =>
                   <box3Helper key={index} args={[box, 0x82ded0]} raycast={() => {}} />)}
+                {!cinematic && outlinerOpen && nativeMarkers.map(marker => marker.position && <mesh key={marker.id}
+                  position={marker.position} quaternion={marker.rotation}
+                  onClick={event => { if (event.button === 0 && event.delta <= 5 && !pickTarget && !placingLoot) {
+                    event.stopPropagation(); selectNativeMarker(marker.id);
+                  } }}>
+                  {marker.dimensions ? <boxGeometry args={marker.dimensions} /> : <octahedronGeometry args={[0.28]} />}
+                  <meshBasicMaterial color={selected===marker.id ? '#8df6d4' : '#77b2d5'}
+                    wireframe={!!marker.dimensions} transparent opacity={selected===marker.id ? .95 : .45} />
+                </mesh>)}
                 {aiPanelOpen&&encounterMarkers.map((point,index)=><mesh key={index} name={'Proposed encounter spawn '+(index+1)} position={[point[0],point[1],point[2]+0.14]}>
                   <sphereGeometry args={[.14,10,6]}/><meshBasicMaterial color="#82ded0" depthTest={false}/>
                 </mesh>)}
@@ -2978,8 +3056,15 @@ export default function World({
       <WorkspacePanel id="inspector" label="Inspector">
         <aside className="panel inspector">
           <div className="panel-heading world-inspector-heading">
-            <strong>{chosen?.kind ?? 'Scene settings'}</strong>
+            <strong>{chosen?.kind ?? selectedMarker?.category ?? 'Scene settings'}</strong>
           </div>
+          {selectedMarker && <div className="inspector-body">
+            <strong>{selectedMarker.label}</strong>
+            <p>{selectedMarker.position ? 'Position: '+selectedMarker.position.map(value => value.toFixed(3)).join(', ') : 'This compiled marker has no supported viewport geometry.'}</p>
+            <p className="subtle">Compiled scenario marker.</p>
+            {selectedMarker.category==='Trigger volumes' && onReviewTrigger && <button onClick={onReviewTrigger}>Review trigger source</button>}
+            {selectedMarker.category==='AI spawns' && showAiPanel && <button onClick={() => revealPanel('ai-encounters')}>Review AI encounters</button>}
+          </div>}
           {chosen && (
             <div className="inspector-body world-inspector-selection">
               {chosen.sourceModel && (

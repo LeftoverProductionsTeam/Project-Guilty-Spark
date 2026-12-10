@@ -765,7 +765,7 @@ fn oriented_volume_geometry(r: &Reader, at: usize) -> Result<Option<ScenarioLogi
 }
 
 pub fn scenario_volume_readback(path:&Path,inspection:&MapInspection)->Result<Vec<ScenarioLogicVolume>> {with_scenario(path,inspection,parse_volumes)}
-fn parse_volumes(r:&Reader,space:&Space,at:usize)->Result<Vec<ScenarioLogicVolume>> {
+pub(super) fn parse_volumes(r:&Reader,space:&Space,at:usize)->Result<Vec<ScenarioLogicVolume>> {
     let (at,count)=space.block(r,at+0x360,96,4096)?;let mut volumes=vec![];
     for index in 0..count {let p=at+index*96;let kind=r.u16(p)?;
         if kind>1{return invalid("Compiled native trigger volume has an unsupported representation");}

@@ -469,6 +469,8 @@ pub struct MapInspection {
     pub objects: Vec<SceneObject>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub authored_object_names: std::collections::BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trigger_volumes: Vec<ScenarioLogicVolume>,
     #[serde(default)]
     pub decals: Vec<SceneDecal>,
     pub mesh: MeshData,
@@ -1496,6 +1498,13 @@ pub(crate) fn inspect_snapshot(path:&Path,resource_directory:Option<&Path>,mut h
         resources.push(Resource{name:name.into(),required,found,reason:if required{"Referenced by native tag or raw-data descriptors"}else{"No external reference observed in supported native descriptors; extraction still validates dependencies"}.into()});
     }
     diagnostics.push(Diagnostic::warning("RUNTIME_TEST_PENDING","Structural inspection is complete. Playability is only established by loading the resulting map in the target game. Multiplayer AI synchronization is a separate runtime capability."));
+    let trigger_volumes = match scenario_logic_readback::parse_volumes(&r, &space, scenario_at) {
+        Ok(volumes) => volumes,
+        Err(error) => {
+            diagnostics.push(Diagnostic::warning("TRIGGER_VOLUMES", error.to_string()));
+            Vec::new()
+        }
+    };
     Ok(MapInspection {
         player_starting_profiles,
         tag_checksum:Some(r.u32(start+8)?),
@@ -1504,6 +1513,7 @@ pub(crate) fn inspect_snapshot(path:&Path,resource_directory:Option<&Path>,mut h
         tags,
         objects,
         authored_object_names,
+        trigger_volumes,
         decals,
         mesh,
         render_mesh,

@@ -170,6 +170,7 @@ export interface MapInspection {
   tags: Tag[];
   objects: SceneObject[];
   authoredObjectNames?: Record<string,string>;
+  triggerVolumes?: import('./nativeOperations').NativeTriggerVolume[];
   decals?: SceneDecal[];
   mesh: MeshData;
   renderMesh?: MeshData | null;

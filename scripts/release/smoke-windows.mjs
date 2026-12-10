@@ -114,6 +114,65 @@ try {
   });
   await cdp.detach();
   receipt.checks.push('embedded frontend bytes match build');
+  if (process.env.SPARK_OUTLINER_MAP) {
+    const map = path.resolve(process.env.SPARK_OUTLINER_MAP);
+    const originalHash = hash(await fs.readFile(map));
+    const call = (command, args = {}) => page.evaluate(({command,args}) => window.__TAURI_INTERNALS__.invoke(command,args), {command,args});
+    await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false,resourceDirectory:path.dirname(map)}});
+    const [opened] = await call('import_paths',{paths:[map]});
+    const vehicles = opened.project.scene.filter(object => object.kind === 'Vehicle' && object.visible);
+    expect(vehicles.length).toBeGreaterThan(1);
+    const vehicle = vehicles[0], title = opened.project.title;
+    const openMap = async () => {
+      await chooseTool(page,'Map library');
+      await page.locator('.map-card').filter({has:page.getByRole('heading',{name:title,exact:true})}).click();
+    };
+    await page.reload();
+    await openMap();
+    const shortcut = page.getByRole('button',{name:'World Outliner',exact:true});
+    const outliner = page.getByRole('complementary',{name:'World Outliner',exact:true});
+    const search = outliner.getByRole('textbox',{name:'Search scene objects',exact:true});
+    const canvas = page.getByTestId('viewport').locator('canvas');
+    await expect(outliner).toBeVisible();
+    await expect(page.getByRole('region',{name:'Asset library panel',exact:true})).toBeVisible();
+    await expect(outliner.getByRole('region',{name:'Terrain / BSPs',exact:true})).toBeVisible();
+    const nativeTriggers = opened.inspection.triggerVolumes ?? [];
+    if (nativeTriggers.length) await expect(outliner.getByRole('region',{name:'Trigger volumes',exact:true})).toBeVisible();
+    await search.fill('Vehicles');
+    const row = name => outliner.getByRole('button',{name,exact:true});
+    const label = object => opened.inspection.authoredObjectNames?.[object.id] ?? object.name;
+    await outliner.getByRole('button',{name:'Select group: Vehicles',exact:true}).click();
+    await expect(page.locator('.viewport-object-actions strong')).toHaveText(`${vehicles.length} objects selected`);
+    const second = row(label(vehicles[1]));
+    await second.click({modifiers:['Control']});
+    await expect(second).toHaveAttribute('aria-pressed','false');
+    const first = row(label(vehicle));
+    await first.dblclick();
+    await expect.poll(async () => {
+      const pose = JSON.parse(await canvas.getAttribute('data-gs-camera-pose') ?? '{}');
+      return pose.target?.map(value => Math.round(value*100)/100);
+    }).toEqual(vehicle.position.map((value,index) => Math.round((value+(index===2?.3:0))*100)/100));
+    await page.getByRole('button',{name:'Deselect object',exact:true}).click();
+    const rect = await canvas.boundingBox();
+    await canvas.click({position:{x:rect.width/2,y:rect.height/2}});
+    await expect(first).toHaveAttribute('aria-pressed','true');
+    await outliner.getByRole('button',{name:'Selected properties',exact:true}).click();
+    await expect(page.getByLabel('Object name',{exact:true})).toHaveValue(vehicle.name);
+    await shortcut.click();
+    await page.getByLabel('Objects drawer options',{exact:true}).click();
+    await page.getByLabel('Objects position',{exact:true}).selectOption('float');
+    await shortcut.click();
+    await page.getByRole('button',{name:'Close map '+title,exact:true}).click();
+    await openMap();
+    await expect(outliner).toBeHidden();
+    await shortcut.click();
+    await expect(page.locator('[data-panel-id=objects]:visible')).toHaveAttribute('data-dock','float');
+    await expect(search).toHaveValue('Vehicles');
+    expect(hash(await fs.readFile(map))).toBe(originalHash);
+    receipt.worldOutliner = {originalHash,placements:opened.project.scene.length,vehicles:vehicles.length,
+      triggers:nativeTriggers.length,groupSelection:true,viewportSelection:true,focus:true,properties:true,layoutReopen:true};
+    receipt.checks.push('World Outliner grouping, search, selection in both directions, viewport focus, properties and layout reopen');
+  }
   // Optional scoped acceptance reuses this real desktop and its isolated profile.
   // Original caches remain read-only; placements are saved in the test project.
   if (process.env.SPARK_ASSET_LIBRARY_MAP) {

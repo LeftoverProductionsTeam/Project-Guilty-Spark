@@ -1,3 +1,4 @@
+import OutlinerGroup, { matchesOutlinerSearch } from './OutlinerGroup';
 import NativeTriggerVolumeOverlay from './NativeTriggerVolumeOverlay';
 import {NATIVE_VOLUME_VIEW} from '../nativeTriggerVolume';
 import type {NativeVolumeView} from '../nativeTriggerVolume';
@@ -18,7 +19,7 @@ import MapExport from './MapExport';
 import BuildTargets from './BuildTargets';
 import NativePlayerProfileEditor from './NativePlayerProfileEditor';
 import { defaultNativePlayerProfile } from '../firefight';
-import { WorkspacePanel, WorkspacePanelAddon, useWorkspaceFileActions, useRevealWorkspacePanel } from './WorkspacePanels';
+import { WorkspacePanel, WorkspacePanelAddon, useWorkspaceFileActions, useRevealWorkspacePanel, useWorkspacePanelOpen } from './WorkspacePanels';
 import { useWorkspaceActivity } from './WorkspaceActivity';
 import SmartEditPanel from './SmartEditPanel';
 import { runtimeTextureSource, defaultPreviewMaterials, usesRuntimeDefaultPreview } from '../runtimeTexturePreview';
@@ -380,6 +381,10 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   const [playRuntime,setPlayRuntime]=useMapState<RuntimeId>(project.id,'hosting.runtime',props.document.runtimeId);
   const buildRuntime = activeBuildTarget?.runtimeId ?? props.document.runtimeId;
   const beginAssetImport=useAssetImportGuard(project.id,activity.active);
+  const outlinerOpen = useWorkspacePanelOpen('forge-palette');
+  const [outlinerQuery, setOutlinerQuery] = useMapState(project.id, 'forge.outliner.query', '');
+  const [workshopSelection,setWorkshopSelection] = useMapState<import('../bspWorkshop').WorkshopSelection | null>(project.id, 'bsp.selection', null);
+  const [frameBrush, setFrameBrush] = useState(0);
   const [bspMode, setBspMode] = useMapState(project.id, 'forge.bspWorkshop', !!doc.workshop);
   const [surfaceSelection, setSurfaceSelection] = useMapState<{brushId:string;faceId?:string;point?:Vec3}|null>(project.id, 'forge.sourceSurface', () => null);
   const [surfaceMode, setSurfaceMode] = useMapState<'face' | 'edge' | 'vertex'>(project.id, 'forge.surfaceMode', 'face');
@@ -974,7 +979,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     setTab('encounters');setMode('translate');
     if(frameStart){setWrlFocus(false);setFrame(value=>value+1);}
   }
-  function select(id: string | null, additive: boolean) {
+  function select(id: string | null, additive: boolean, showPanel = true) {
     if(performance.now()<nativeAiSelectionGuard.current)return;
     if(id)setNativeVolume(v=>v?.active?{...v,active:false}:v);if(id)setNativeAiStart(value=>value?.active?{...value,active:false}:value);
     setSurfaceSelection(null);
@@ -992,7 +997,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     if (id) {
       const encounterPoint=id.startsWith('campaign:')||id.startsWith('campaignPatrol:')||id.startsWith('campaignFiring:');
       setTab(encounterPoint?'encounters':'properties');
-      if (!additive) {
+      if (!additive && showPanel) {
         const placement = doc.placements.find((value) => value.id === id);
         if (placement?.sourceProjectId && placement.tagId != null) openPlacementTag(id);
         else revealPanel('forge-inspector');
@@ -1603,10 +1608,182 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
           />
         </WorkspacePanel>
       )}
+      <WorkspacePanel id="forge-palette" label="Build tools" title="World Outliner" defaultDock="right" defaultOpen>
+        <aside className="forge-hierarchy" aria-label="World Outliner">
+          <input type="search" aria-label="Search scene objects" placeholder="Find an object…" value={outlinerQuery}
+            onChange={event => setOutlinerQuery(event.target.value)} />
+          <p className="forge-hint">Placed objects. Use Shift or Ctrl to select several.</p>
+          {(chosen.length > 0 || selectedZone || workshop) && <button type="button" className="small-button"
+            onClick={() => {
+              setBspMode(false);
+              if (workshop) revealPanel('workshop-object');
+              else revealPanel('forge-inspector');
+            }}>Selected properties</button>}
+          {(() => {
+            const brushes = (doc.workshop?.brushes ?? []).filter(brush => matchesOutlinerSearch(outlinerQuery,'Terrain BSP',brush.name));
+            return brushes.length > 0 && <OutlinerGroup label="Terrain / BSPs" count={brushes.length}>
+              {brushes.map(brush => <button key={brush.id} type="button" className="outliner-marker"
+                aria-pressed={bspMode && workshopSelection?.brushId===brush.id}
+                onClick={() => {setWorkshopSelection({brushId:brush.id});setBspMode(true);}}
+                onDoubleClick={() => setFrameBrush(version => version+1)}>{brush.name}</button>)}
+            </OutlinerGroup>;
+          })()}
+          {[...new Set(nodes.map(nodeCategory))].map(group => {
+            const matches = nodes.filter(node => nodeCategory(node)===group && matchesOutlinerSearch(outlinerQuery,group,node.value.name));
+            return matches.length > 0 && <OutlinerGroup key={group} label={group} count={matches.length}
+              select={matches.length > 1 ? () => {
+                setBspMode(false);
+                select(matches[0].value.id,false,false);
+                setSelected(matches.map(node => node.value.id));
+              } : undefined}>
+              {matches.map((node) => (
+                  <div
+                    className={`forge-tree-row ${!bspMode && selected.includes(node.value.id) ? 'selected' : ''} ${errors.has(node.value.id) ? 'invalid' : ''}`}
+                    key={node.value.id}
+                  >
+                    <button
+                      className="forge-tree-select"
+                      aria-pressed={!bspMode && selected.includes(node.value.id)}
+                      onClick={event => {setBspMode(false);select(node.value.id,event.shiftKey || event.ctrlKey || event.metaKey,false);}}
+                      onDoubleClick={() => {setCameraMode('orbit');setWrlFocus(false);setFrame(value => value+1);}}
+                      title={node.value.name}
+                    >
+                      <span>
+                        {node.type === 'brush' ? (
+                          <Box size={13} />
+                        ) : node.type === 'spawn' ? (
+                          <Users size={13} />
+                        ) : (
+                          <Flag size={13} />
+                        )}
+                      </span>
+                      <span>{node.value.name || node.value.id.slice(0, 8)}</span>
+                    </button>
+                    <button
+                      aria-label={`${node.value.visible ? 'Hide' : 'Show'} ${node.value.name}`}
+                      onClick={() =>
+                        commit(
+                          mapForgeNodes(doc, (n) =>
+                            n.value.id === node.value.id
+                              ? patchForgeNode(n, { visible: !n.value.visible })
+                              : n,
+                          ),
+                          'Toggle editor visibility',
+                        )
+                      }
+                    >
+                      {node.value.visible ? <Eye size={12} /> : <EyeOff size={12} />}
+                    </button>
+                    <button
+                      aria-label={`${node.value.locked ? 'Unlock' : 'Lock'} ${node.value.name}`}
+                      onClick={() =>
+                        commit(
+                          mapForgeNodes(doc, (n) =>
+                            n.value.id === node.value.id
+                              ? patchForgeNode(n, { locked: !n.value.locked })
+                              : n,
+                          ),
+                          'Toggle object lock',
+                        )
+                      }
+                    >
+                      {node.value.locked ? <Lock size={12} /> : <Unlock size={12} />}
+                    </button>
+                  </div>
+                ))}
+            </OutlinerGroup>;
+          })}
+          {project.scene.some(object => object.assetId && matchesOutlinerSearch(outlinerQuery,'Custom models',object.name)) && (
+            <div className="forge-tree-group">
+              <h3>Custom models</h3>
+              {project.scene
+                .filter(object => object.assetId && matchesOutlinerSearch(outlinerQuery,'Custom models',object.name))
+                .map((object) => (
+                  <div
+                    className={`forge-tree-row ${!bspMode && workshopSelected === object.id ? 'selected' : ''}`}
+                    key={object.id}
+                  >
+                    <button
+                      className="forge-tree-select"
+                      title={object.name}
+                      aria-pressed={!bspMode && workshopSelected===object.id}
+                      onDoubleClick={() => {setCameraMode('orbit');setWrlFocus(false);setFrame(value => value+1);}}
+                      onClick={() => {
+                        setBspMode(false);
+                        setWorkshopSelected(object.id);
+                        setSelected([]);
+                        setSelectedZone(null);
+                        setTab('properties');
+                      }}
+                    >
+                      <Box size={13} />
+                      <span>{object.name}</span>
+                    </button>
+                    <button
+                      aria-label={`${object.visible ? 'Hide' : 'Show'} ${object.name}`}
+                      onClick={() =>
+                        edit(
+                          {
+                            ...latestProject.current,
+                            scene: latestProject.current.scene.map((value) =>
+                              value.id === object.id ? { ...value, visible: !value.visible } : value,
+                            ),
+                          },
+                          'Toggle custom model visibility',
+                        )
+                      }
+                    >
+                      {object.visible ? <Eye size={12} /> : <EyeOff size={12} />}
+                    </button>
+                  </div>
+                ))}
+            </div>
+          )}
+          {!!project.firefight?.spawnZones.length && (
+            <div className="forge-tree-group">
+              <h3>AI spawn zones</h3>
+              {project.firefight.spawnZones.map((zone, i) => matchesOutlinerSearch(outlinerQuery,'AI spawn zones',`Zone ${i+1}`) && (
+                <button
+                  className={`forge-tree-select ${selectedZone === zone.id ? 'selected' : ''}`}
+                  key={zone.id}
+                  aria-pressed={!bspMode && selectedZone===zone.id}
+                  onDoubleClick={() => {setCameraMode('orbit');setWrlFocus(false);setFrame(value => value+1);}}
+                  onClick={() => {
+                    setBspMode(false);
+                    setWorkshopSelected(null);
+                    setSelectedZone(zone.id);
+                    setSelected([]);
+                    setTab('firefight');
+                  }}
+                >
+                  <Flag size={13} />
+                  Zone {i + 1}
+                </button>
+              ))}
+            </div>
+          )}
+          {!nodes.length && <p className="forge-hint">Add a sealed room from the palette to begin.</p>}
+          <div className="forge-hierarchy-footer">
+            <button className="small-button" disabled={!mutableNodes.length} onClick={duplicate}>
+              <Copy size={13} />
+              Duplicate
+            </button>
+            <button
+              className="small-button"
+              disabled={!mutableNodes.length && !selectedZone}
+              onClick={remove}
+            >
+              <Trash2 size={13} />
+              Delete
+            </button>
+          </div>
+        </aside>
+      </WorkspacePanel>
       <div className="forge-main">
         {bspMode ? (
           <BspWorkshop
             projectId={project.id}
+            frameBrush={frameBrush}
             atlasLayout={project.megaworldLayout}
             onAtlasLayout={(layout,description)=>{if(studioRole!=='viewer')props.edit({...project,megaworldLayout:layout},description);}}
             document={doc}
@@ -1627,156 +1804,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
           />
         ) : (
           <>
-            <WorkspacePanel id="forge-palette" label="Build tools">
-              <aside className="forge-hierarchy">
-                <div className="forge-panel-heading">
-                  <strong>Scene hierarchy</strong>
-                  <Pill>{nodes.length}</Pill>
-                </div>
-                <p className="forge-hint">
-                  Shift-click to select several. Locked items cannot be moved or deleted.
-                </p>
-                {[...new Set(nodes.map(nodeCategory))].map((group) => (
-                  <div className="forge-tree-group" key={group}>
-                    <h3>{group}</h3>
-                    {nodes
-                      .filter((node) => nodeCategory(node) === group)
-                      .map((node) => (
-                        <div
-                          className={`forge-tree-row ${selected.includes(node.value.id) ? 'selected' : ''} ${errors.has(node.value.id) ? 'invalid' : ''}`}
-                          key={node.value.id}
-                        >
-                          <button
-                            className="forge-tree-select"
-                            onClick={(event) =>
-                              select(node.value.id, event.shiftKey || event.ctrlKey || event.metaKey)
-                            }
-                            title={node.value.name}
-                          >
-                            <span>
-                              {node.type === 'brush' ? (
-                                <Box size={13} />
-                              ) : node.type === 'spawn' ? (
-                                <Users size={13} />
-                              ) : (
-                                <Flag size={13} />
-                              )}
-                            </span>
-                            <span>{node.value.name || node.value.id.slice(0, 8)}</span>
-                          </button>
-                          <button
-                            aria-label={`${node.value.visible ? 'Hide' : 'Show'} ${node.value.name}`}
-                            onClick={() =>
-                              commit(
-                                mapForgeNodes(doc, (n) =>
-                                  n.value.id === node.value.id
-                                    ? patchForgeNode(n, { visible: !n.value.visible })
-                                    : n,
-                                ),
-                                'Toggle editor visibility',
-                              )
-                            }
-                          >
-                            {node.value.visible ? <Eye size={12} /> : <EyeOff size={12} />}
-                          </button>
-                          <button
-                            aria-label={`${node.value.locked ? 'Unlock' : 'Lock'} ${node.value.name}`}
-                            onClick={() =>
-                              commit(
-                                mapForgeNodes(doc, (n) =>
-                                  n.value.id === node.value.id
-                                    ? patchForgeNode(n, { locked: !n.value.locked })
-                                    : n,
-                                ),
-                                'Toggle object lock',
-                              )
-                            }
-                          >
-                            {node.value.locked ? <Lock size={12} /> : <Unlock size={12} />}
-                          </button>
-                        </div>
-                      ))}
-                  </div>
-                ))}
-                {project.scene.some((object) => object.assetId) && (
-                  <div className="forge-tree-group">
-                    <h3>Custom models</h3>
-                    {project.scene
-                      .filter((object) => object.assetId)
-                      .map((object) => (
-                        <div
-                          className={`forge-tree-row ${workshopSelected === object.id ? 'selected' : ''}`}
-                          key={object.id}
-                        >
-                          <button
-                            className="forge-tree-select"
-                            title={object.name}
-                            onClick={() => {
-                              setWorkshopSelected(object.id);
-                              setSelected([]);
-                              setSelectedZone(null);
-                              revealPanel('workshop-object');
-                            }}
-                          >
-                            <Box size={13} />
-                            <span>{object.name}</span>
-                          </button>
-                          <button
-                            aria-label={`${object.visible ? 'Hide' : 'Show'} ${object.name}`}
-                            onClick={() =>
-                              edit(
-                                {
-                                  ...latestProject.current,
-                                  scene: latestProject.current.scene.map((value) =>
-                                    value.id === object.id ? { ...value, visible: !value.visible } : value,
-                                  ),
-                                },
-                                'Toggle custom model visibility',
-                              )
-                            }
-                          >
-                            {object.visible ? <Eye size={12} /> : <EyeOff size={12} />}
-                          </button>
-                        </div>
-                      ))}
-                  </div>
-                )}
-                {!!project.firefight?.spawnZones.length && (
-                  <div className="forge-tree-group">
-                    <h3>AI spawn zones</h3>
-                    {project.firefight.spawnZones.map((zone, i) => (
-                      <button
-                        className={`forge-tree-select ${selectedZone === zone.id ? 'selected' : ''}`}
-                        key={zone.id}
-                        onClick={() => {
-                          setSelectedZone(zone.id);
-                          setSelected([]);
-                          setTab('firefight');
-                        }}
-                      >
-                        <Flag size={13} />
-                        Zone {i + 1}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {!nodes.length && <p className="forge-hint">Add a sealed room from the palette to begin.</p>}
-                <div className="forge-hierarchy-footer">
-                  <button className="small-button" disabled={!mutableNodes.length} onClick={duplicate}>
-                    <Copy size={13} />
-                    Duplicate
-                  </button>
-                  <button
-                    className="small-button"
-                    disabled={!mutableNodes.length && !selectedZone}
-                    onClick={remove}
-                  >
-                    <Trash2 size={13} />
-                    Delete
-                  </button>
-                </div>
-              </aside>
-            </WorkspacePanel>
+
             <section className="forge-center">
               <div className="forge-toolbar">
                 {props.onImmersiveHistory&&<>
@@ -2144,7 +2172,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   showGameRoutes={showGameRoutes}
                   snapshot={snapshot}
                   selected={selected}
-                  onSelect={select}
+                  framePoint={workshop?.position ?? project.firefight?.spawnZones.find(zone => zone.id===selectedZone)?.position}
+                  onSelect={(id,additive) => select(id,additive,!outlinerOpen)}
                   geometrySelection={sourceSurface}
                   geometryPart={sourceBrush && partVertices && !surfaceBusy && !bspBusy && studioRole !== 'viewer'
                     ? {brush:sourceBrush, vertices:partVertices} : undefined}
