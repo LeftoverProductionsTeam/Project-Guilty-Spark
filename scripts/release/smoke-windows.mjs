@@ -363,12 +363,13 @@ try {
       await expect(detached.locator('[data-panel-id=objects][data-detached=true]')).toBeVisible({timeout:30000});
       const detachedOutliner=detached.getByRole('complementary',{name:'World Outliner',exact:true});
       await expect(detachedOutliner.getByRole('textbox',{name:'Search scene objects',exact:true})).toHaveValue('Vehicles');
+      await expect(detachedOutliner.getByRole('region',{name:'Vehicles',exact:true}).locator('.object-name')).toHaveCount(vehicles.length);
       await expect(outliner).toBeHidden();
       await detached.screenshot({path:path.join(root,'outliner-detached.png')});
       await detached.getByRole('button',{name:'Return panel to workspace',exact:true}).click();
       await expect(outliner).toBeVisible({timeout:30000});
       expect(hash(await fs.readFile(map))).toBe(originalHash);
-      receipt.drawerTearOff={...geometry,nativeWindow:true,searchPreserved:true,returned:true,originalHash};
+      receipt.drawerTearOff={...geometry,nativeWindow:true,searchPreserved:true,detachedVehicles:vehicles.length,returned:true,originalHash};
       receipt.checks.push('World Outliner viewport overlay, edge drag into a native window, retained search, and return');
     }
 

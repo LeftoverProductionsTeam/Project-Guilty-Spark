@@ -4,7 +4,7 @@ Task: Overlay the Level Editor side tabs on the viewport and restore World Outli
 Status: automated acceptance incomplete
 Starting revision: 242c7087 on local master.
 Latest verified revision: 3db75cfe / Windows 723077f6. Start here acceptance is recorded at 242c7087.
-Next action: Build one owned Windows candidate and verify the overlay and native panel handoff on CE Blood Gulch before promoting Latest.
+Next action: Rebuild incrementally in the current owned Windows output and verify detached vehicle rows before promotion.
 
 ## Acceptance
 
@@ -23,7 +23,7 @@ Keep the viewport beneath the side tabs. Keep the dock, float and close controls
 
 ## Failures and blockers
 
-The overlay covers the prior Asset Library test's click at the edge of the canvas. The test now clicks clear viewport space. The first Windows run exposed a wrap in the toolbar above the viewport. The side shortcuts now use the viewport as their positioning container. Native recheck is pending.
+The overlay covers the prior Asset Library test's click at the edge of the canvas. The test now clicks clear viewport space. The first Windows run exposed a wrap in the toolbar above the viewport. The side shortcuts now use the viewport as their positioning container. The next Windows check confirmed edge detach and return. Visual review found the detached panel was still reading the main window’s closed state, leaving the object rows empty. Panel openness now reflects the active detached panel.
 
 ## Operations and safe checkpoint
 

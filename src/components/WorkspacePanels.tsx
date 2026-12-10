@@ -368,7 +368,7 @@ export default function WorkspacePanels({
 /** Register expensive drawers without loading their contents while closed. */
 export function useWorkspacePanelOpen(id:string){
   const context=useContext(Context),{active}=useWorkspaceActivity();
-  return active&&context?.panels[id]?.open===true;
+  return active && (context?.detached ? context.detached === id : context?.panels[id]?.open === true);
 }
 export function LevelPanelShortcuts({viewport=false}:{viewport?:boolean}) {
   const context = useContext(Context);
