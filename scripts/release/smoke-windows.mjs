@@ -167,6 +167,25 @@ try {
       return (await dock.boundingBox()).height;
     };
     const editorDock = await dockHeight();
+    const canvas = page.getByTestId('viewport').locator('canvas');
+    const surfaceActions = page.locator('.viewport-footer').getByRole('group', { name: 'BSP surface actions' });
+    await expect(canvas).toHaveAttribute('data-gs-camera-pose', /target/);
+    for (const [x, y] of [[.46, .72], [.36, .64], [.61, .68], [.54, .76]]) {
+      const view = await canvas.boundingBox();
+      await canvas.click({ position: { x: view.width * x, y: view.height * y } });
+      if (await surfaceActions.isVisible()) break;
+    }
+    await expect(surfaceActions).toBeVisible();
+    await expect(surfaceActions).toHaveCSS('gap', '5px');
+    const view = await canvas.boundingBox(), actions = await surfaceActions.boundingBox();
+    expect(actions.y).toBeGreaterThanOrEqual(view.y + view.height - 1);
+    const boxSelection = surfaceActions.getByRole('button', { name: 'Box BSP parts' });
+    await boxSelection.click();
+    await expect(boxSelection).toHaveAttribute('aria-pressed', 'true');
+    await boxSelection.click();
+    await page.screenshot({path:path.join(root, 'bsp-viewport-status.png')});
+    await surfaceActions.getByRole('button', { name: 'Deselect surface', exact: true }).click();
+    await expect(surfaceActions).toHaveCount(0);
     await chooseTool(page, 'Build & playtest');
     const build = page.locator('.build-page');
     const inputs = build.locator('.build-conversion');
@@ -190,8 +209,9 @@ try {
     await chooseTool(page, 'Tag editor');
     expect(await dockHeight()).toBeCloseTo(editorDock, 0);
     expect(hash(await fs.readFile(map))).toBe(sourceHash);
-    receipt.workspaceSpacing = { gap: 5, editorDock, expandedBuild: true, tagEditorDock: true, sourceSha256: sourceHash };
+    receipt.workspaceSpacing = { gap: 5, editorDock, expandedBuild: true, tagEditorDock: true, bspActionsBelowCanvas: true, sourceSha256: sourceHash };
     receipt.checks.push('Expanded Build 5 px row geometry and matching Runtime & Tools height across three workspaces');
+    receipt.checks.push('BSP surface controls below the Blood Gulch viewport with box selection and deselection');
   }
   if (process.env.SPARK_TERRAIN_MATERIAL_MAP) {
     const map=path.resolve(process.env.SPARK_TERRAIN_MATERIAL_MAP);

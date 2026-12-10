@@ -16,6 +16,20 @@
 /* Read-only local DDS/PNG shader assignment; not a compiled Halo material. */
 .material-lens-assignment { display:flex; flex-direction:column; padding:var(--gs-ui-gap); gap:5px; border-bottom:1px solid rgba(140,160,180,.18); }
 .material-lens-assignment > button { text-align:left; }
+.viewport-footer { flex: none; min-width: 0; }
+.viewport-bsp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gs-ui-gap);
+  padding: var(--gs-ui-gap);
+  border-top: 1px solid var(--line);
+  background: #141f28;
+  font-size: 11px;
+}
+.viewport-bsp-actions > [role="group"] { display: flex; flex-wrap: wrap; gap: var(--gs-ui-gap); }
+.viewport-bsp-actions button { min-height: 26px; padding: 3px var(--gs-ui-gap); font-size: inherit; }
+
 .shader-file-pick { font-size:12px; overflow-wrap:anywhere; display:flex; flex-direction:column; gap:4px; }
 .shader-file-pick input { max-width:100%; font-size:11px; }
 

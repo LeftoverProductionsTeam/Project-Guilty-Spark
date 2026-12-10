@@ -2858,35 +2858,6 @@ export default function World({
               <button type="button" onClick={() => {setPlayerView(false);setFrame(n=>n+1);}}>Frame selection</button>
               <button type="button" onClick={() => setSelected(null)}>Deselect map</button>
             </div>}
-          {!pickTarget&&!cinematic&&!chosen&&surfacePick&&inspection&&surfacePick.sourceHash===inspection.sha256&&<div className="viewport-object-actions" data-native-surface={surfacePick.bspIndex} data-source-hash={surfacePick.sourceHash}
-            data-move-pivot={bspMovePoints.length ? JSON.stringify(bspMovePoints) : undefined}>
-            <strong title="Ctrl-click to add or remove a selection. Drag an axis to move the selection.">{surfacePicks.length > 1
-              ? surfacePicks.length + ' ' + (surfaceMode === 'vertex' ? 'vertices' : surfaceMode + 's')
-              : <>BSP {surfacePick.bspIndex+1} · {canMoveBspSurface ? "move geometry" : "inspect"}</>}</strong>
-            {surfacePick.faceVertices && <div role="group" aria-label="Compiled BSP selection">
-              {(['face','edge','vertex'] as const).map(mode =>
-                <button key={mode} type="button" aria-pressed={surfaceMode === mode} onClick={() => {
-                  if (mode !== surfaceMode && surfacePicks.length > 1) setSurfaceSelection([surfacePick]);
-                  setSurfaceMode(mode);
-                }}>
-                  {mode==='face'?'Face':mode==='edge'?'Edge':'Vertex'}
-                </button>)}
-            </div>}
-            <button type="button" title="Select this BSP and the objects placed in it."
-              onClick={() => selectCompiledLevel(surfacePick.bspIndex)}>Select region</button>
-            <button type="button" aria-pressed={boxBspParts} title="Alt-drag selects objects unless BSP box selection is on."
-              onClick={() => setBoxBspParts(value => !value)}>Box BSP parts</button>
-            <button onClick={()=>openObjectTag(surfacePick.shaderTagId)}>Surface shader</button>
-            {canMoveBspSurface && surfaceMode === 'face' && surfacePicks.length === 1 && <>
-              <NumberField label="Extrusion depth" value={extrusionDepth} onCommit={setExtrusionDepth} min={-10} max={10} step={0.05} />
-              <button type="button" onClick={extrudeSelectedFace}>Extrude face</button>
-            </>}
-            {canCloseGap && <button type="button" title="Fill a flat, convex opening of up to 16 edges using its rim and material." onClick={closeSelectedGap}>Close edge gap</button>}
-            {hasBspEdits && onBakeBuild && <button type="button" title="Build the edited geometry, collision and lighting through the selected Custom Edition target." onClick={()=>void onBakeBuild()}>Rebuild edited BSP</button>}
-            {hasBspEdits && <button type="button" title="Export the edited render geometry as OBJ" onClick={()=>exportInspectedMesh(previewMesh,`${inspection.header.name}_bsp_draft`)}>Export geometry</button>}
-            <button onClick={()=>{writeMapSession(project.id,'bsp.open',true);revealPanel('construction');}}>Connect / tunnel</button>
-            <button onClick={()=>setSurfaceSelection(null)}>{surfacePicks.length > 1 ? 'Deselect all' : 'Deselect surface'}</button>
-          </div>}
           {assetDrag.target && <span className="viewport-asset-drop-target" aria-hidden="true"
             style={{left: assetDrag.target.x, top: assetDrag.target.y}} />}
           {assetDrag.dragging && (
@@ -2959,19 +2930,50 @@ export default function World({
           </div>
           {!cinematic&&<LevelPanelShortcuts viewport />}
         </div>
-        <div className="viewport-status">
-          {assemblyPlan&&<span data-testid="assembly-source-status" data-joined-triangles={assemblyDonor.preview?.surfaces.reduce((n,s)=>n+s.mesh.indices.length/3,0)??0} data-source-sha={assembly?.open.inspection?.sha256??''} data-ready={!!ownedModels[assemblyTerrainKey]?.ready} data-preview-id={assembly?.open.project.id??''} data-texture-id={Object.values(ownedModels[assemblyTerrainKey]?.shaderTextures??{})[0]?.uuid??''} data-shaders={Object.keys(ownedModels[assemblyTerrainKey]?.shaderTextures??{}).length} data-lightmaps={Object.keys(ownedModels[assemblyTerrainKey]?.lightmapTextures??{}).length} title="Original regions and validated joined source share one renderer. Preview joined seam in Construction displays the rebuilt connection. New native lightmaps and gameplay still require compilation and a Halo test.">{assemblyDonor.error||assembly?.warning||modelIssues[assemblyTerrainKey]||(assemblyDonor.loading?'Reading verified donor source…':!ownedModels[assemblyTerrainKey]?.ready?'Loading donor native materials…':assemblyDonor.preview?'Joined source geometry · native rebuild required':'Source regions · Preview the connection in Construction')}</span>}
-          <span>{formatNumber((previewMesh?.indices.length ?? 0) / 3)} visible triangles</span>
-          <span>{Object.keys(inspection?.modelMeshes ?? {}).length} object model types resolved</span>
-          <span aria-label="Viewport object count">{viewportProject.scene.length} objects</span>
-          {regionView&&!regionReport?.memberships&&<span role="status">
-            {regionReport?'Placement regions unavailable · showing all objects':'Reading placement regions…'}
-          </span>}
-          {!!inspection?.decals?.length && <span>{inspection.decals.length} authored decals</span>}
-          <span>Halo coordinates · Z up</span>
-          <ViewportPerformance projectId={project.id} />
-          <Pill tone="blue">Editor preview</Pill>
-        </div>
+        <footer className="viewport-footer">
+          {!pickTarget&&!cinematic&&!chosen&&surfacePick&&inspection&&surfacePick.sourceHash===inspection.sha256&&<div className="viewport-bsp-actions" role="group" aria-label="BSP surface actions" data-native-surface={surfacePick.bspIndex} data-source-hash={surfacePick.sourceHash}
+            data-move-pivot={bspMovePoints.length ? JSON.stringify(bspMovePoints) : undefined}>
+            <strong title="Ctrl-click to add or remove a selection. Drag an axis to move the selection.">{surfacePicks.length > 1
+              ? surfacePicks.length + ' ' + (surfaceMode === 'vertex' ? 'vertices' : surfaceMode + 's')
+              : <>BSP {surfacePick.bspIndex+1} · {canMoveBspSurface ? "move geometry" : "inspect"}</>}</strong>
+            {surfacePick.faceVertices && <div role="group" aria-label="Compiled BSP selection">
+              {(['face','edge','vertex'] as const).map(mode =>
+                <button key={mode} type="button" aria-pressed={surfaceMode === mode} onClick={() => {
+                  if (mode !== surfaceMode && surfacePicks.length > 1) setSurfaceSelection([surfacePick]);
+                  setSurfaceMode(mode);
+                }}>
+                  {mode==='face'?'Face':mode==='edge'?'Edge':'Vertex'}
+                </button>)}
+            </div>}
+            <button type="button" title="Select this BSP and the objects placed in it."
+              onClick={() => selectCompiledLevel(surfacePick.bspIndex)}>Select region</button>
+            <button type="button" aria-pressed={boxBspParts} title="Alt-drag selects objects unless BSP box selection is on."
+              onClick={() => setBoxBspParts(value => !value)}>Box BSP parts</button>
+            <button onClick={()=>openObjectTag(surfacePick.shaderTagId)}>Surface shader</button>
+            {canMoveBspSurface && surfaceMode === 'face' && surfacePicks.length === 1 && <>
+              <NumberField label="Extrusion depth" value={extrusionDepth} onCommit={setExtrusionDepth} min={-10} max={10} step={0.05} />
+              <button type="button" onClick={extrudeSelectedFace}>Extrude face</button>
+            </>}
+            {canCloseGap && <button type="button" title="Fill a flat, convex opening of up to 16 edges using its rim and material." onClick={closeSelectedGap}>Close edge gap</button>}
+            {hasBspEdits && onBakeBuild && <button type="button" title="Build the edited geometry, collision and lighting through the selected Custom Edition target." onClick={()=>void onBakeBuild()}>Rebuild edited BSP</button>}
+            {hasBspEdits && <button type="button" title="Export the edited render geometry as OBJ" onClick={()=>exportInspectedMesh(previewMesh,`${inspection.header.name}_bsp_draft`)}>Export geometry</button>}
+            <button onClick={()=>{writeMapSession(project.id,'bsp.open',true);revealPanel('construction');}}>Connect / tunnel</button>
+            <button onClick={()=>setSurfaceSelection(null)}>{surfacePicks.length > 1 ? 'Deselect all' : 'Deselect surface'}</button>
+          </div>}
+          <div className="viewport-status">
+            {assemblyPlan&&<span data-testid="assembly-source-status" data-joined-triangles={assemblyDonor.preview?.surfaces.reduce((n,s)=>n+s.mesh.indices.length/3,0)??0} data-source-sha={assembly?.open.inspection?.sha256??''} data-ready={!!ownedModels[assemblyTerrainKey]?.ready} data-preview-id={assembly?.open.project.id??''} data-texture-id={Object.values(ownedModels[assemblyTerrainKey]?.shaderTextures??{})[0]?.uuid??''} data-shaders={Object.keys(ownedModels[assemblyTerrainKey]?.shaderTextures??{}).length} data-lightmaps={Object.keys(ownedModels[assemblyTerrainKey]?.lightmapTextures??{}).length} title="Original regions and validated joined source share one renderer. Preview joined seam in Construction displays the rebuilt connection. New native lightmaps and gameplay still require compilation and a Halo test.">{assemblyDonor.error||assembly?.warning||modelIssues[assemblyTerrainKey]||(assemblyDonor.loading?'Reading verified donor source…':!ownedModels[assemblyTerrainKey]?.ready?'Loading donor native materials…':assemblyDonor.preview?'Joined source geometry · native rebuild required':'Source regions · Preview the connection in Construction')}</span>}
+            <span>{formatNumber((previewMesh?.indices.length ?? 0) / 3)} visible triangles</span>
+            <span>{Object.keys(inspection?.modelMeshes ?? {}).length} object model types resolved</span>
+            <span aria-label="Viewport object count">{viewportProject.scene.length} objects</span>
+            {regionView&&!regionReport?.memberships&&<span role="status">
+              {regionReport?'Placement regions unavailable · showing all objects':'Reading placement regions…'}
+            </span>}
+            {!!inspection?.decals?.length && <span>{inspection.decals.length} authored decals</span>}
+            <span>Halo coordinates · Z up</span>
+            <ViewportPerformance projectId={project.id} />
+            <Pill tone="blue">Editor preview</Pill>
+          </div>
+        </footer>
       </section>
       {!cinematic && selectedId === undefined && (
         <WorkspacePanel id="object-tags" label="Object tags" title="Tag Editor" defaultDock="right" defaultSize={340} defaultOpen onDetach={onDetachTags&&tagContext?.inspection?()=>{

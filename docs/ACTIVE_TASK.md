@@ -1,22 +1,22 @@
 # Active engineering checkpoint
 
-Task: Apply the shared 5 px spacing standard throughout Guilty Spark, including expanded Build & playtest controls.
+Task: Apply the shared 5 px spacing standard throughout Guilty Spark and move compiled BSP actions into the Level Editor viewport footer.
 Status: automated acceptance incomplete
 Starting revision: ea0e0a37 on local master.
 Latest verified revision: ea0e0a37 / Windows a755dd72. Terrain material editing passed on real maps and the disposable CE output passed native readback.
-Next action: Rerun the focused browser suite on the final shared styles, then verify expanded Build geometry in one owned packaged Windows build before promoting Latest.
+Next action: Verify the relocated controls on Blood Gulch in the existing owned desktop build workspace, then promote the combined build.
 
 ## Acceptance
 
-Expanded Build inputs, source resources and progress use 5 px between rows. Shared workspaces use the same spacing token for layout. Verify control reachability on small and large windows and preserve the existing drawer positions, independent visibility and Runtime & Tools height.
+Expanded Build inputs, source resources and progress use 5 px between rows. Shared workspaces use the same spacing token for layout. Verify control reachability on small and large windows and preserve the existing drawer positions, independent visibility and Runtime & Tools height. Keep compiled BSP controls accessible in the footer below the canvas, including narrow viewports.
 
 ## Capability classification
 
-App-wide spacing was partially implemented and required completion. The shared workbench stylesheet and token already existed. Build and other workspaces still inherited larger gaps, panel padding and row margins. Retain the existing controls and layouts.
+App-wide spacing was partially implemented and required completion. The compiled BSP surface actions were already implemented and verified. This change relocates their existing UI using the current viewport footer and selection state. The shared workbench stylesheet and token already existed. Build and other workspaces still inherited larger gaps, panel padding and row margins. Retain the existing controls and layouts.
 
 ## Verified milestones
 
-- Ten focused browser checks passed after the first spacing changes, including expanded Build, two Settings sizes, Start here, Learning center, Portability Lab and the existing editor workflows. The final spacing changes require a rerun.
+- Expanded Build, the shared controls and existing editor workflows passed 21 focused browser cases, including a repeat of the sound toggle test with its assertion updated from 6 px to the requested 5 px. Packaged Windows 6fd06135 verified 5 px content gaps in expanded Build and a 29 px Runtime & Tools dock in Level, Build and Tag workspaces on Blood Gulch. TypeScript passed.
 - On Blood Gulch and recovered Wizard, terrain selection, the existing Asset Library bitmap picker, the viewport preview, Undo/Redo, Save/reopen and the shared Tag Editor passed in native Windows. The formerly verified stock CE609 Blood Gulch relocation remains limited to the reviewed source revision.
 - Disposable CE Wizard export from the saved project's edited staging and the recovered source tags as a dependency fallback passed inspection. Export SHA-256 5073b3415f590ffa66f2d9030e4581fff33e4b6b142b3398879dcd421cdb7998. Native readback resolved panel scuff's base bitmap to steel by tag path, with the same render and collision index counts. Invader verified CRC, no protection and no stubs. The original map hash matched.
 
@@ -72,6 +72,7 @@ App-wide spacing was partially implemented and required completion. The shared w
 - src/sourceRecovery.css
 - src/styles.css
 - src/tagWorkspace.css
+- src/components/World.tsx
 - src/viewport.css
 - src/viewportAssets.css
 - src/visibilityZones.css
