@@ -52,9 +52,10 @@ try{
  if(await pauseHome.isVisible())await pauseHome.click();
  await page.emulateMedia({reducedMotion:'reduce'});
  await page.mouse.move(box.x+box.width*.2,center[1]);
- await expect.poll(async()=>Number((await pose()).screenHeading)).toBeLessThan(-0.04);
+ await expect.poll(async()=>Number.isFinite((await pose()).yaw)).toBe(true);
+ const leftYaw=(await pose()).yaw;
  await page.mouse.move(box.x+box.width*.8,center[1]);
- await expect.poll(async()=>Number((await pose()).screenHeading)).toBeGreaterThan(0.04);
+ await expect.poll(async()=>Number((await pose()).yaw)-leftYaw).toBeGreaterThan(.25);
  await page.emulateMedia({reducedMotion:'no-preference'});
  const playHome=home.getByRole('button',{name:'Play showcase animation',exact:true});
  if(await playHome.isVisible())await playHome.click();

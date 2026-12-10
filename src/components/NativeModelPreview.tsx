@@ -93,6 +93,7 @@ function Model({
   const group = useRef<THREE.Group>(null),
     { camera, gl, invalidate } = useThree();
   const pointer=useRef({x:0,y:0});
+  const showcaseRestYaw = useRef(0);
   const mouse=useRef<{x:number;y:number}|null>(null);
   const manipulating=useRef(false);
   const interactiveShowcase=showcase&&!portrait;
@@ -151,6 +152,7 @@ function Model({
     camera.position.fromArray(restore?.position??(portrait?[fit.radius*3.15,0,0]:modelFitPosition(fit.radius,aspect,42,framing.preset)));
     const target=new THREE.Vector3().fromArray(restore?.target??[0,0,0]);
     controls.current?.target.copy(target);camera.lookAt(target);controls.current?.update();
+    showcaseRestYaw.current = Math.atan2(camera.position.y - target.y, camera.position.x - target.x);
     if (camera instanceof THREE.PerspectiveCamera) {
       camera.near = Math.max(0.001, fit.radius / 100);
       camera.far = fit.radius * 60;
@@ -168,9 +170,7 @@ function Model({
       pointer.current.y = THREE.MathUtils.clamp((bounds.top + bounds.height / 2 - mouse.current.y) / Math.max(1, bounds.height / 2), -1, 1);
       mouse.current = null;
     }
-    const target = controls.current?.target;
-    const facing = Math.atan2(camera.position.y - (target?.y ?? 0), camera.position.x - (target?.x ?? 0));
-    const yaw = facing + (live ? pointer.current.x * 0.46 : 0);
+    const yaw = showcaseRestYaw.current + (live ? pointer.current.x * 0.46 : 0);
     const pitch = live ? -pointer.current.y * 0.13 : 0;
     // Halo models face +X with Z up. Pitch about their side axis so following the pointer cannot roll the body.
     const yawChange = Math.atan2(Math.sin(yaw - model.rotation.z), Math.cos(yaw - model.rotation.z));

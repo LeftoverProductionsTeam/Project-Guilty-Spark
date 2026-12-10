@@ -239,7 +239,6 @@
 @media(prefers-reduced-motion:reduce){.gs-spark-loading{animation:none;}}
 .application.gs-drawers .gs-workspace-content :is(.level-editor-context,.editor-bar){padding-left:76px;}
 .application .gs-settings-tabs{padding-left:72px;}
-.application .library-page>.page-title{padding-left:58px;}
 .application.gs-drawers>.gs-navigation-drawer{top:62px;}
 .gs-nav-heading .gs-current-workspace{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;letter-spacing:0;text-transform:none;color:var(--text);}
 .gs-nav-heading>button{flex:none;}

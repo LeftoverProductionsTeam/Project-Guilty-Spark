@@ -10,8 +10,8 @@
   border-radius: 8px;
   background: radial-gradient(ellipse at 78% 50%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 52%), var(--panel);
 }
-.library-welcome .page-title { display: grid; justify-content: start; gap: var(--gs-ui-gap); margin: 0; }
-.library-welcome .page-actions { flex-wrap: wrap; justify-content: flex-start; gap: var(--gs-ui-gap); }
+.application .library-welcome .page-title { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gs-ui-gap); margin: 0; }
+.application .library-welcome .page-actions { flex-wrap: wrap; justify-content: flex-start; gap: var(--gs-ui-gap); }
 .library-showcase { min-width: 0; height: clamp(145px, 20vh, 185px); }
 @media (max-width: 760px) {
   .library-welcome { grid-template-columns: minmax(0, 1fr) minmax(140px, 40%); }
