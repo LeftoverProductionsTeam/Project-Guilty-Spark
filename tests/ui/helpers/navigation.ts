@@ -40,6 +40,19 @@ export async function createMultiplayerMap(page:Page,title:string,runtime='mccSt
  await dialog.waitFor({state:'hidden',timeout:180000});
 }
 
+/** Drop a drawer by its title, with the requested panel origin relative to the layer. */
+export async function dragWorkspaceDrawer(page: Page, drawer: Locator, position: { x: number; y: number }) {
+  const panel = await drawer.boundingBox();
+  const grip = await drawer.locator('.gs-panel-drag').boundingBox();
+  const layer = await drawer.evaluate(node => node.parentElement!.getBoundingClientRect().toJSON());
+  if (!panel || !grip) throw Error('The workspace drawer must be visible to drag it');
+  const x = grip.x + grip.width / 2, y = grip.y + grip.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(layer.x + position.x + x - panel.x, layer.y + position.y + y - panel.y, { steps: 10 });
+  await page.mouse.up();
+}
+
 /** Reach controls through the same scroll containers as the desktop. */
 export async function revealPagedControl(target:Locator){
  await target.waitFor({state:'visible',timeout:10000});

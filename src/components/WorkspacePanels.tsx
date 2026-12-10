@@ -12,7 +12,7 @@ import {getCurrentWindow} from '@tauri-apps/api/window';
 import { useWindowFullscreen } from '../useWindowFullscreen';
 import { WindowControls } from './WindowFrame';
 import { requestedPanel } from '../detachedPanels';
-import { changePanel, cleanLayout, defaultPanel, drawerInsets, inspectorPanelId, levelPanelId } from '../workspaceLayout';
+import { changePanel, cleanLayout, defaultPanel, drawerInsets, inspectorPanelId, levelPanelId, worldOutliner } from '../workspaceLayout';
 import type { PanelPlacement, WorkspaceLayout } from '../workspaceLayout';
 import '../workspacePanels.css';
 import './mapTabsMenu.css';
@@ -24,7 +24,7 @@ interface Descriptor {
   defaultSize?: number;
 }
 const levelDrawers = [
-  {ids:['objects','forge-palette'], label:'World Outliner', dock:'left', size:300},
+  {...worldOutliner, label:'World Outliner'},
   {ids:['asset-library'], label:'Asset Library', dock:'bottom', size:260},
   {ids:[inspectorPanelId], label:'Inspector', dock:'right', size:340},
 ] as const;
@@ -197,13 +197,13 @@ export default function WorkspacePanels({
       update: (panel, patch) => {
         if (patch.open === false) setPeek((old) => (old === panel ? null : old));
         if (patch.open === true) setPeek(panel);
-        setRaw((old) => changePanel(normalizeLayout(old), panel, patch));
+        setRaw((old) => changePanel(normalizeLayout(old), panel, patch, workspace === 'level'));
       },
       attention: (panel, count) =>
         setCounts((old) => (old[panel] === count ? old : { ...old, [panel]: count })),
       reveal: (panel) => {
         setPeek(panel);
-        setRaw((old) => changePanel(normalizeLayout(old), panel, { open: true }));
+        setRaw((old) => changePanel(normalizeLayout(old), panel, { open: true }, workspace === 'level'));
       },
     }),
     [windowLayoutId, workspace, host, layout, peek, setRaw, contentHosts, attachContent,onDetachPanel,canDetachPanel,detached,registerFileActions,padding,descriptors,normalizeLayout],
@@ -395,9 +395,16 @@ export function LevelPanelShortcuts({placement='workspace'}:{placement?:'workspa
     const buttons = levelDrawers.filter(drawer => drawer.dock===edge).flatMap(drawer => {
       const id = drawer.ids.find(id => context.registered.some(panel => panel.id===id));
       if (!id) return [];
-      const open = !!context.panels[id]?.open;
+      const panel = context.panels[id];
+      const open = !!panel?.open;
+      const restoreOutliner = worldOutliner.ids.includes(id) && panel?.dock !== worldOutliner.dock;
       return <button key={id} type="button" className="small-button" aria-expanded={open}
-        onClick={() => open ? context.update(id,{open:false}) : context.reveal(id)}>{drawer.label}</button>;
+        title={restoreOutliner ? 'Dock World Outliner on the left' : undefined}
+        onClick={() => {
+          if (restoreOutliner) context.update(id, { open: true, dock: worldOutliner.dock });
+          else if (open) context.update(id, { open: false });
+          else context.reveal(id);
+        }}>{drawer.label}</button>;
     });
     return buttons.length > 0 && <div key={edge} className={`level-drawer-rail level-drawer-rail-${edge}`}
       data-viewport-overlay={placement === 'viewport' || undefined}
@@ -507,8 +514,12 @@ export function WorkspacePanel({
     }
     const layer = context.host!.getBoundingClientRect();
     const x = event.clientX - layer.left, y = event.clientY - layer.top;
-    const dock = x < 28 ? 'left' : x > layer.width - 28 ? 'right' :
-      y < 28 ? 'top' : y > layer.height - 28 ? 'bottom' : 'float';
+    const edge = 28;
+    const dx = event.clientX - origin.x;
+    const leftOutliner = context.workspace === 'level' && worldOutliner.ids.includes(id) &&
+      dx < 0 && origin.left + dx < edge;
+    const dock = leftOutliner || x < edge ? 'left' : x > layer.width - edge ? 'right' :
+      y < edge ? 'top' : y > layer.height - edge ? 'bottom' : 'float';
     context.update(id, {dock});
   };
   const styles =

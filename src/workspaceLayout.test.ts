@@ -32,3 +32,12 @@ test('legacy Details and Tag Editor layouts merge into one Inspector without reo
     .toEqual({ inspector: { ...defaultPanel(), dock: 'float', x: 180 } });
   expect(cleanLayout(both).panels['object-tags']).toBeDefined();
 });
+
+test('the Level Editor Outliner defaults to the left and preserves an explicitly saved dock', () => {
+  const layout = cleanLayout({ panels: { objects: { dock: 'invalid', open: false } } }, true);
+  expect(layout.panels.objects).toMatchObject({ dock: 'left', width: 300, open: false });
+  const opened = changePanel(cleanLayout(null, true), 'forge-palette', { open: true }, true);
+  expect(opened.panels['forge-palette']).toMatchObject({ dock: 'left', width: 300, open: true });
+  const moved = changePanel(opened, 'forge-palette', { dock: 'right', open: false }, true);
+  expect(changePanel(moved, 'forge-palette', { open: true }, true).panels['forge-palette'].dock).toBe('right');
+});

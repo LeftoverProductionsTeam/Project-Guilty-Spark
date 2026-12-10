@@ -6,7 +6,7 @@ import path from 'node:path';
 import net from 'node:net';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { chooseTool, revealPagedControl } from '../../tests/ui/helpers/navigation.ts';
+import { chooseTool, dragWorkspaceDrawer, openDrawer, revealPagedControl } from '../../tests/ui/helpers/navigation.ts';
 const [application, commit, output] = process.argv.slice(2);
 if (process.platform !== 'win32' || !application || !/^[a-f0-9]{40}$/.test(commit ?? '') || !output)
   throw Error('smoke-windows <packaged executable> <full source commit> <fresh evidence directory>');
@@ -236,6 +236,48 @@ try {
     await openMap();
     const viewport = page.getByTestId('viewport');
     const searchObjects = page.getByLabel('Search scene objects', { exact: true });
+    if (process.env.SPARK_OUTLINER_DOCK_ACCEPTANCE === '1') {
+      const outliner = page.getByRole('region', { name: 'Objects panel', exact: true });
+      const shortcut = page.getByRole('button', { name: 'World Outliner', exact: true });
+      await expect(outliner).toHaveAttribute('data-dock', 'left');
+      await searchObjects.fill(object.name);
+      await dragWorkspaceDrawer(page, outliner, { x: 200, y: 115 });
+      await expect(outliner).toHaveAttribute('data-dock', 'float');
+      await dragWorkspaceDrawer(page, outliner, { x: 10, y: 115 });
+      await expect(outliner).toHaveAttribute('data-dock', 'left');
+      await dragWorkspaceDrawer(page, outliner, { x: 200, y: 115 });
+      await expect(outliner).toHaveAttribute('data-dock', 'float');
+      await shortcut.click();
+      await expect(outliner).toHaveAttribute('data-dock', 'left');
+      await shortcut.click();
+      await expect(outliner).toBeHidden();
+      await shortcut.click();
+      await expect(outliner).toHaveAttribute('data-dock', 'left');
+      await expect(searchObjects).toHaveValue(object.name);
+
+      await dragWorkspaceDrawer(page, outliner, { x: 200, y: 115 });
+      const title = outliner.locator('.gs-panel-drag');
+      const grip = await title.boundingBox();
+      const y = grip.y + grip.height / 2;
+      await page.mouse.move(grip.x + grip.width / 2, y);
+      await page.mouse.down();
+      await page.mouse.move(6, y, { steps: 10 });
+      await expect(title).toHaveText('Release to detach');
+      const [detached] = await Promise.all([
+        page.context().waitForEvent('page', { timeout: 30000 }),
+        page.mouse.up(),
+      ]);
+      detached.on('pageerror', error => errors.push(String(error)));
+      await expect(detached.locator('[data-panel-id=objects][data-detached=true]')).toBeVisible();
+      await expect(detached.getByRole('textbox', { name: 'Search scene objects', exact: true })).toHaveValue(object.name);
+      await detached.getByRole('button', { name: 'Return panel to workspace', exact: true }).click();
+      await expect(outliner).toBeVisible({ timeout: 30000 });
+      if (await outliner.getAttribute('data-dock') !== 'left') await shortcut.click();
+      await expect(outliner).toHaveAttribute('data-dock', 'left');
+      await expect(searchObjects).toHaveValue(object.name);
+      receipt.outlinerDocking = { startsLeft: true, edgeSnap: true, railRestore: true, nativeDetachAndReturn: true };
+      receipt.checks.push('World Outliner starts left, snaps back, restores from the rail, and still detaches into a native window');
+    }
     await searchObjects.fill(object.name);
     await page.getByRole('complementary', { name: 'World Outliner', exact: true })
       .getByRole('button', { name: object.name, exact: true }).first().click();
@@ -650,13 +692,13 @@ try {
     if (!(await outliner.isVisible())) await shortcut.click();
     await page.getByLabel('Objects drawer options',{exact:true}).click();
     await page.getByLabel('Objects position',{exact:true}).selectOption('float');
-    await shortcut.click();
+    await page.getByRole('button',{name:'Close Objects',exact:true}).click();
     // Reload the desktop UI and reopen through the library to check durable
     // layout state independently of the in-memory retained editor.
     await page.reload();
     await openMap();
     await expect(outliner).toBeHidden();
-    await shortcut.click();
+    await openDrawer(page,'Objects');
     await expect(page.locator('[data-panel-id=objects]:visible')).toHaveAttribute('data-dock','float');
     await expect(search).toHaveValue('Vehicles');
     expect(hash(await fs.readFile(map))).toBe(originalHash);

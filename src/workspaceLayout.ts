@@ -25,27 +25,33 @@ export const defaultPanel = (): PanelPlacement => ({
 const bounded = (value: unknown, min: number, max: number, fallback: number) =>
   typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
 export const inspectorPanelId = 'inspector';
+export const worldOutliner = {
+  ids: ['objects', 'forge-palette'] as readonly string[],
+  dock: 'left',
+  size: 300,
+} as const;
 const oldInspectorPanels = ['forge-inspector', 'workshop-object', 'object-tags'];
 export function levelPanelId(id: string): string {
   return oldInspectorPanels.includes(id) ? inspectorPanelId : id;
 }
 
-export function cleanLayout(input: unknown, mergeLevelInspector = false): WorkspaceLayout {
+export function cleanLayout(input: unknown, levelWorkspace = false): WorkspaceLayout {
   const value = input && typeof input === 'object' ? (input as Partial<WorkspaceLayout>) : {};
   const panels: Record<string, PanelPlacement> = {};
   for (const [id, raw] of Object.entries(value.panels ?? {}).slice(0, 40)) {
     if (!/^[a-z][\w-]{0,55}$/.test(id) || !raw || typeof raw !== 'object') continue;
+    const outliner = levelWorkspace && worldOutliner.ids.includes(id);
     panels[id] = {
       open: raw.open === true,
-      dock: ['left', 'right', 'top', 'bottom', 'float'].includes(raw.dock) ? raw.dock : 'right',
-      width: bounded(raw.width, 240, 720, 360),
+      dock: ['left', 'right', 'top', 'bottom', 'float'].includes(raw.dock) ? raw.dock : outliner ? worldOutliner.dock : 'right',
+      width: bounded(raw.width, 240, 720, outliner ? worldOutliner.size : 360),
       height: bounded(raw.height, 160, 900, 420),
       x: bounded(raw.x, 0, 4096, 60),
       y: bounded(raw.y, 0, 2160, 40),
       pinned: raw.pinned === true,
     };
   }
-  if (mergeLevelInspector) {
+  if (levelWorkspace) {
     const current = panels[inspectorPanelId];
     const old = oldInspectorPanels.flatMap(id => panels[id] ? [panels[id]] : []);
     const placement = current?.open ? current : old.find(panel => panel.open) ?? current ?? old[0];
@@ -58,11 +64,17 @@ export function changePanel(
   layout: WorkspaceLayout,
   id: string,
   patch: Partial<PanelPlacement>,
+  levelWorkspace = false,
 ): WorkspaceLayout {
+  const initial = defaultPanel();
+  if (levelWorkspace && worldOutliner.ids.includes(id)) {
+    initial.dock = worldOutliner.dock;
+    initial.width = worldOutliner.size;
+  }
   const next = cleanLayout({
     ...layout,
-    panels: { ...layout.panels, [id]: { ...defaultPanel(), ...layout.panels[id], ...patch } },
-  });
+    panels: { ...layout.panels, [id]: { ...initial, ...layout.panels[id], ...patch } },
+  }, levelWorkspace);
   const panel = next.panels[id];
   if (panel?.open && panel.dock !== 'float')
     for (const [other, value] of Object.entries(next.panels))

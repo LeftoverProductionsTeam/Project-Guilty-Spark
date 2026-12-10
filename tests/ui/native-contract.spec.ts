@@ -6,7 +6,7 @@ import {emptyCreatorStudio,blackEchoMission} from '../../src/creatorStudio';
 import {defaultNativePlayerProfile} from '../../src/firefight';
 import {crc32} from '../../src/sourceZip';
 import {auditPagedSurface,samePagedLayout} from './helpers/compactSurfaces';
-import {chooseTool,openMissionBeats,openDrawer,openViewMenu,openStudioMenu,revealPagedControl} from './helpers/navigation';
+import { dragWorkspaceDrawer,chooseTool,openMissionBeats,openDrawer,openViewMenu,openStudioMenu,revealPagedControl} from './helpers/navigation';
 // These are synthetic IPC contract tests. They do not establish native runtime or gameplay verification.
 import { test, expect, type Page, type Locator } from '@playwright/test';
 
@@ -1298,10 +1298,21 @@ test('World Outliner selects placed groups and native markers, frames a placemen
  await expect.poll(()=>page.locator('[data-gs-camera-pose]').first().getAttribute('data-gs-camera-pose').then(value=>JSON.parse(value!).target)).toEqual([11,1,1]);
  await page.getByLabel('Objects drawer options',{exact:true}).click();
  await page.getByLabel('Objects position',{exact:true}).selectOption('float');
- await shortcut.click();await expect(outliner).toBeHidden();
+ await page.getByRole('button',{name:'Close Objects',exact:true}).click();await expect(outliner).toBeHidden();
  await chooseTool(page,'Tag editor');await chooseTool(page,'Level editor');
- await expect(shortcut).toHaveAttribute('aria-expanded','false');await shortcut.click();
- await expect(page.locator('[data-panel-id="objects"]:visible')).toHaveAttribute('data-dock','float');
+ const panel=page.getByRole('region',{name:'Objects panel',exact:true});
+ await expect(shortcut).toHaveAttribute('aria-expanded','false');await openDrawer(page,'Objects');
+ await expect(panel).toHaveAttribute('data-dock','float');
+ await expect(search).toHaveValue('trigger arrival');
+ await shortcut.click();
+ await expect(panel).toHaveAttribute('data-dock','left');
+ await expect(shortcut).toHaveAttribute('aria-expanded','true');
+ await dragWorkspaceDrawer(page,panel,{x:180,y:125});
+ await expect(panel).toHaveAttribute('data-dock','float');
+ await dragWorkspaceDrawer(page,panel,{x:10,y:125});
+ await expect(panel).toHaveAttribute('data-dock','left');
+ await shortcut.click();await expect(outliner).toBeHidden();
+ await shortcut.click();await expect(panel).toHaveAttribute('data-dock','left');
  await expect(search).toHaveValue('trigger arrival');
 });
 

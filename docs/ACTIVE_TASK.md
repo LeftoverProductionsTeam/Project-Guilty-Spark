@@ -1,34 +1,31 @@
 # Active engineering checkpoint
 
-Task: Move the Level Editor selected-object controls into the viewport status bar.
+Task: Make the World Outliner snap to its left dock and restore it from the left rail.
 Status: automated acceptance incomplete
-Starting revision: 25f7d9e0 on local master.
-Latest verified revision: bfd66ce9 / Windows 9c8b8a96 installed.
-Next action: Run the focused UI checks and the Windows Inspector gate on Blood Gulch, then promote the verified build.
+Starting revision: b18dc3b4 on local master.
+Latest verified revision: b18dc3b4 / Windows 68f87268 installed. Native acceptance is in Latest/startup.json.
+Next action: Verify first open, drag back, left rail restore, saved placement and native detachment behavior. Promote only the verified Windows build.
 
 ## Acceptance
 
-The selected object name, Object tags, Transform and Deselect object appear below the viewport with the status controls. Keep the Asset Library shortcut reachable at narrow widths and while editing fullscreen. Retain 5 px spacing, native selection identities and the existing Inspector and BSP actions.
+The Level Editor World Outliner starts docked on the left in a fresh layout. Drag its left edge near the workspace edge to snap it back in. Clicking the left-side button puts an off-dock Outliner back on the left. Use the same button to hide and show an already docked Outliner. Preserve explicit saved positions when restoring layouts or opening through the Tools menu.
 
 ## Capability classification
 
-The ordinary object actions already work. This change puts those existing actions and the existing Asset Library shortcut in the same viewport status bar.
+Floating, docking, window detachment and persistent layouts already exist. This work completes the World Outliner's home-dock behavior using those controls.
 
 ## Verified milestones
 
-- Prior first-run guides passed Windows and narrow-to-ultrawide browser checks at bfd66ce9. The combined Inspector passed its native Blood Gulch edit, Undo/Redo and Save/reopen at 1926e97b. Previous native evidence is retained in Latest/startup.json and checkpoint 25f7d9e0.
+- At b18dc3b4, seven focus tests and Windows Blood Gulch verified the new selected-object status bar, narrow and fullscreen control reachability, the Asset Library shortcut, contextual tag Undo/Redo and Save/reopen. Latest contains that verified Windows build. Prior first-run and Inspector evidence remains in the native receipt.
 
 ## Changed work
 
 - docs/ACTIVE_TASK.md
 - scripts/release/smoke-windows.mjs
-- src/components/QuickForge.tsx
 - src/components/WorkspacePanels.tsx
-- src/components/World.tsx
-- src/viewport.css
-- src/viewportAssets.css
-- src/workbenchCompact.css
-- src/workspacePanels.css
+- src/workspaceLayout.test.ts
+- src/workspaceLayout.ts
+- tests/ui/helpers/navigation.ts
 - tests/ui/native-contract.spec.ts
 
 ## Failures and blockers
@@ -37,7 +34,7 @@ Automatic MCC terrain export still requires the previously recorded startup UI d
 
 ## Operations and safe checkpoint
 
-Use a single owned Windows build and the focused Inspector acceptance on an isolated project. Preserve the original map hash and the installed executable until acceptance passes.
+Reuse the bounded incremental Windows output and the existing populated-map acceptance. Preserve the original map and verified Latest.
 
 ## Deferred requests
 
