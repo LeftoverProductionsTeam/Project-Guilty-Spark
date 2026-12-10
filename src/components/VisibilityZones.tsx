@@ -91,8 +91,8 @@ export default function VisibilityZones({
     .filter(({ i, length }) => length >= 1.5 && !zones.some((z) => z.kind === 'tunnel' && z.segment === i))
     .sort((a, b) => b.length - a.length)[0];
   return (
-    <details className="gs-visibility-zones" open={zones.length > 0}>
-      <summary>Visibility zones · {zones.length}</summary>
+    <section className="gs-visibility-zones">
+      <h3>Visibility zones · {zones.length}</h3>
       <p>
         Tunnel zones author real +portal cuts for Build &amp; playtest. Tool computes clusters/PVS. Planning
         boxes are editor-only. This remains one combined BSP.
@@ -309,7 +309,7 @@ export default function VisibilityZones({
       {(error || validateVisibilityZones(plan)[0]) && (
         <p role="alert">{error || validateVisibilityZones(plan)[0]}</p>
       )}
-    </details>
+    </section>
   );
 }
 

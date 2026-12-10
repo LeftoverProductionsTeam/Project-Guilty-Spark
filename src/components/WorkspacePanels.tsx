@@ -12,7 +12,7 @@ import {getCurrentWindow} from '@tauri-apps/api/window';
 import { useWindowFullscreen } from '../useWindowFullscreen';
 import { WindowControls } from './WindowFrame';
 import { requestedPanel } from '../detachedPanels';
-import { changePanel, cleanLayout, defaultPanel, drawerInsets } from '../workspaceLayout';
+import { changePanel, cleanLayout, defaultPanel, drawerInsets, inspectorPanelId, levelPanelId } from '../workspaceLayout';
 import type { PanelPlacement, WorkspaceLayout } from '../workspaceLayout';
 import '../workspacePanels.css';
 import './mapTabsMenu.css';
@@ -26,8 +26,7 @@ interface Descriptor {
 const levelDrawers = [
   {ids:['objects','forge-palette'], label:'World Outliner', dock:'left', size:300},
   {ids:['asset-library'], label:'Asset Library', dock:'bottom', size:260},
-  {ids:['object-tags'], label:'Tag Editor', dock:'right', size:340},
-  {ids:['workshop-object','inspector','forge-inspector'], label:'Details', dock:'right', size:340},
+  {ids:[inspectorPanelId], label:'Inspector', dock:'right', size:340},
 ] as const;
 export interface WorkspaceFileAction {
   id: string; label: string; run: () => void; disabled?: boolean; hint?: string; shortcut?: string; group?: 'new';
@@ -129,7 +128,8 @@ export default function WorkspacePanels({
   // A new detached view inherits the last layout, then arranges its own panels.
   // Moving a drawer on one monitor must not cover another window's inspector.
   useEffect(()=>{if(!native||detached)return;const persist=()=>writeMapSession(id,`layout.${workspace}`,raw);persist();window.addEventListener('gs:save-viewport-context',persist);return()=>window.removeEventListener('gs:save-viewport-context',persist);},[id,workspace,raw,detached]);
-  const layout = useMemo(() => cleanLayout(raw), [raw]);
+  const normalizeLayout = useCallback((value: unknown) => cleanLayout(value, workspace === 'level'), [workspace]);
+  const layout = useMemo(() => normalizeLayout(raw), [normalizeLayout, raw]);
   const { fullscreen, change: changeFullscreen, error: windowError } = useWindowFullscreen();
   const [peek, setPeek] = useState<string | null>(null);
   const [frameError, setFrameError] = useState('');
@@ -186,7 +186,7 @@ export default function WorkspacePanels({
       register: (d) => {
         setDescriptors((previous) => (previous.some((p) => p.id === d.id) ? previous : [...previous, d]));
         if (d.defaultDock) setRaw(old => {
-          const current = cleanLayout(old), dock = d.defaultDock!;
+          const current = normalizeLayout(old), dock = d.defaultDock!;
           if (current.panels[d.id]) return old;
           // A saved panel choice or an occupied dock wins over defaults.
           const open = d.defaultOpen === true && !Object.values(current.panels).some(panel => panel.open && panel.dock === dock);
@@ -197,18 +197,29 @@ export default function WorkspacePanels({
       update: (panel, patch) => {
         if (patch.open === false) setPeek((old) => (old === panel ? null : old));
         if (patch.open === true) setPeek(panel);
-        setRaw((old) => changePanel(cleanLayout(old), panel, patch));
+        setRaw((old) => changePanel(normalizeLayout(old), panel, patch));
       },
       attention: (panel, count) =>
         setCounts((old) => (old[panel] === count ? old : { ...old, [panel]: count })),
       reveal: (panel) => {
         setPeek(panel);
-        setRaw((old) => changePanel(cleanLayout(old), panel, { open: true }));
+        setRaw((old) => changePanel(normalizeLayout(old), panel, { open: true }));
       },
     }),
-    [windowLayoutId, workspace, host, layout, peek, setRaw, contentHosts, attachContent,onDetachPanel,canDetachPanel,detached,registerFileActions,padding,descriptors],
+    [windowLayoutId, workspace, host, layout, peek, setRaw, contentHosts, attachContent,onDetachPanel,canDetachPanel,detached,registerFileActions,padding,descriptors,normalizeLayout],
   );
-  useEffect(()=>{const open=(e:Event)=>{const id=(e as CustomEvent).detail?.id;if(typeof id==='string'&&descriptors.some(d=>d.id===id))context.reveal(id);};window.addEventListener('guilty-spark-reveal-drawer',open);return()=>window.removeEventListener('guilty-spark-reveal-drawer',open);},[context,descriptors]);
+  useEffect(() => {
+    const open = (event: Event) => {
+      const panel = (event as CustomEvent).detail?.id;
+      if (typeof panel !== 'string') return;
+      const target = workspace === 'level' ? levelPanelId(panel) : panel;
+      if (!descriptors.some(item => item.id === target)) return;
+      if (target !== panel) writeMapSession(id, 'viewport.tags.inspector-view', panel === 'object-tags' ? 'tag' : 'details');
+      context.reveal(target);
+    };
+    window.addEventListener('guilty-spark-reveal-drawer', open);
+    return () => window.removeEventListener('guilty-spark-reveal-drawer', open);
+  }, [context, descriptors, id, workspace]);
   useEffect(() => {
     // Retire old saved Focus layouts; fullscreen keeps tabs and editing tools.
     delete document.documentElement.dataset.gsFocusMode;
@@ -220,11 +231,11 @@ export default function WorkspacePanels({
   }, [fullscreen]);
   // Keep one listener: another shortcut can synchronously render the editor
   // during this same event. Removing/readding a listener then loses Escape.
-  const keyState=useRef({fullscreen,peek,detached,panels:registeredPlacements,changeFullscreen,setRaw});
-  keyState.current={fullscreen,peek,detached,panels:registeredPlacements,changeFullscreen,setRaw};
+  const keyState=useRef({fullscreen,peek,detached,panels:registeredPlacements,changeFullscreen,setRaw,normalizeLayout});
+  keyState.current={fullscreen,peek,detached,panels:registeredPlacements,changeFullscreen,setRaw,normalizeLayout};
   useLayoutEffect(() => {
     const key = (e: KeyboardEvent) => {
-      const {fullscreen,peek,detached,panels,changeFullscreen,setRaw}=keyState.current;
+      const {fullscreen,peek,detached,panels,changeFullscreen,setRaw,normalizeLayout}=keyState.current;
       if (e.defaultPrevented) return;
       if (e.key === 'F11') {
         e.preventDefault();
@@ -246,7 +257,7 @@ export default function WorkspacePanels({
         if (panel) {
           e.preventDefault();
           setPeek(null);
-          setRaw((old) => changePanel(cleanLayout(old), panel, { open: false }));
+          setRaw((old) => changePanel(normalizeLayout(old), panel, { open: false }));
           document.querySelector<HTMLElement>('.gs-panel-overflow>summary')?.focus();
         } else if (fullscreen) {
           e.preventDefault();
@@ -336,7 +347,7 @@ export default function WorkspacePanels({
                       const id = drawer.ids.find(id => descriptors.some(panel => panel.id===id));
                       return id ? changePanel(current,id,{open:true,dock:drawer.dock,
                         [drawer.dock==='bottom' ? 'height' : 'width']:drawer.size}) : current;
-                    },cleanLayout(old)));
+                    },normalizeLayout(old)));
                   }}>Use Level Editor layout</button>}
                 <button
                   onClick={() => {

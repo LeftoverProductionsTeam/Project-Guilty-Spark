@@ -7,8 +7,8 @@ import { HelpTip, Notice, NumberField } from './ui';
 /** Shared controls for live World inspection and persistent QuickForge source authorship.
  * The caller decides whether changes are saved or intentionally session-only.
  */
-export default function EnvironmentControls({value,onChange,persisted=false,skyPath=null,onBake,bakeDisabled,bakedQuality}: {
-  value:EditorEnvironment; onChange:(next:EditorEnvironment)=>void; persisted?:boolean; skyPath?:string|null; onBake?:(quality:"draft"|"final")=>Promise<void>; bakeDisabled?:string; bakedQuality?:"draft"|"final";
+export default function EnvironmentControls({value,onChange,persisted=false,skyPath=null,onBake,bakeDisabled,bakedQuality,inline=false}: {
+  value:EditorEnvironment; onChange:(next:EditorEnvironment)=>void; persisted?:boolean; skyPath?:string|null; onBake?:(quality:"draft"|"final")=>Promise<void>; bakeDisabled?:string; bakedQuality?:"draft"|"final"; inline?:boolean;
 }) {
   const [error,setError] = useState(''),[baking,setBaking]=useState(false),[quality,setQuality]=useState<'draft'|'final'>(bakedQuality??'draft');
   const edit=<K extends keyof EditorEnvironment>(key:K, newValue:EditorEnvironment[K])=> {
@@ -17,6 +17,7 @@ export default function EnvironmentControls({value,onChange,persisted=false,skyP
     catch(e) { setError(String(e)); }
   };
   const lights=value.additionalLights??[];
+  const SkyLights = inline ? "section" : "details", SkyHeading = inline ? "h3" : "summary";
   const changeLight=(index:number,patch:Partial<SkyLight>)=>{
     edit('additionalLights',lights.map((light,at)=>at===index?{...light,...patch}:light));
   };
@@ -42,8 +43,8 @@ export default function EnvironmentControls({value,onChange,persisted=false,skyP
           <NumberField label={label} value={value[key]} min={min} max={max} step={step} onCommit={n=>edit(key,n)}/>
         </div>)}
     </div>
-    <details className="gs-sky-sources">
-      <summary>Additional sky lights · {lights.length}</summary>
+    <SkyLights className="gs-sky-sources">
+      <SkyHeading>Additional sky lights · {lights.length}</SkyHeading>
       {lights.map((light,index)=><fieldset key={index} className="gs-env-grid">
         <legend>Sky light {index+2}</legend>
         <label className="forge-field">Color<input type="color" aria-label={'Sky light '+(index+2)+' color'}
@@ -58,7 +59,7 @@ export default function EnvironmentControls({value,onChange,persisted=false,skyP
       <button type="button" disabled={lights.length>=7}
         title="Add a directional sky light. Set intensity to zero to switch it off."
         onClick={()=>edit('additionalLights',[...lights,{color:[1,1,1],intensity:.5,azimuth:45,elevation:45}])}>Add sky light</button>
-    </details>
+    </SkyLights>
     <label className="gs-env-switch" title={onBake?'Include atmospheric fog in the native bake. The viewport is an approximation.':'Show a distance-based fog approximation in the editor, not an actual Halo sky or fog tag edit.'}>
       <input type="checkbox" checked={value.fogEnabled} onChange={e=>edit('fogEnabled',e.target.checked)}/> Enable preview distance fog
     </label>

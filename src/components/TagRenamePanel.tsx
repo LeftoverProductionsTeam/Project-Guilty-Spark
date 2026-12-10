@@ -4,15 +4,16 @@ import type { MapInspection, Project, Tag } from '../types';
 import { renamedTagPath, queueTagRename } from '../tagRenames';
 import { shortPath } from '../editor';
 
-export default function TagRenamePanel({project, inspection, tag, edit}: {
-  project: Project; inspection: MapInspection; tag: Tag; edit: (project: Project, description: string) => void;
+export default function TagRenamePanel({project, inspection, tag, edit, inline = false}: {
+  project: Project; inspection: MapInspection; tag: Tag; edit: (project: Project, description: string) => void; inline?: boolean;
 }) {
   const path = renamedTagPath(project, tag);
   const [value, setValue] = useState(shortPath(path)), [error, setError] = useState('');
   useEffect(() => { setValue(shortPath(path)); setError(''); }, [project.id, tag.id, path]);
   const root = ['scnr', 'sbsp', 'matg'].includes(tag.class);
-  return <details className="tag-rename-panel">
-    <summary><Pencil size={12}/>{path !== tag.path ? 'Custom name · queued' : 'Rename tag'}</summary>
+  const Container = inline ? "section" : "details", Heading = inline ? "h3" : "summary";
+  return <Container className="tag-rename-panel">
+    <Heading><Pencil size={12}/> {path !== tag.path ? 'Custom name · queued' : 'Rename tag'}</Heading>
     {root ? <p>Scenario, BSP and globals roots keep their dedicated build paths. Other tag names can be changed here.</p> : <>
       <form onSubmit={event => {
         event.preventDefault();
@@ -27,5 +28,5 @@ export default function TagRenamePanel({project, inspection, tag, edit}: {
       {path !== tag.path && <code className="wrap-code">{path}</code>}
       {error && <p role="alert">{error}</p>}
     </>}
-  </details>;
+  </Container>;
 }

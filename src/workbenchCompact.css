@@ -582,7 +582,7 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
 .application.gs-drawers>.gs-navigation-drawer .gs-nav-group { display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:var(--gs-ui-gap); }
 .application.gs-drawers>.gs-navigation-drawer .nav-item { min-width:0;gap:var(--gs-ui-gap);white-space:normal; }
 .application.gs-drawers>.gs-navigation-drawer .nav-item>span { min-width:0;overflow-wrap:anywhere; }
-.application .gs-workspace-panel[data-panel-id="object-tags"] .gs-panel-content { padding:var(--gs-ui-gap); }
+.application .gs-workspace-panel[data-panel-id="inspector"] .gs-panel-content { padding:var(--gs-ui-gap); }
 .application .gs-map-switcher-list,.application .gs-map-choice-row { gap:var(--gs-ui-gap); }
 .application .gs-features :is(.feature-journey,.feature-filters,.feature-catalog,.feature-card) { gap:var(--gs-ui-gap); }
 .application .gs-features :is(.feature-journey,.feature-filters,.feature-map-context) { margin-block:var(--gs-ui-gap); }

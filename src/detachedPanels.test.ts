@@ -14,4 +14,7 @@ test('native drawer routes retain the source workspace and reject session contro
   expect(requestedPanel('?workspace=tags&project=local&panel=object-tags&tag=1')).toBeNull();
   expect(requestedPanel('?workspace=world&project=local&panel=inspector','library')).toBeNull();
   expect(requestedPanel('?workspace=world&project=local&panel=inspector','quickforge')).toBe('inspector');
+  for (const panel of ['object-tags', 'forge-inspector', 'workshop-object']) {
+    expect(requestedPanel('?workspace=quickforge&project=local&panel=' + panel)).toBe('inspector');
+  }
 });

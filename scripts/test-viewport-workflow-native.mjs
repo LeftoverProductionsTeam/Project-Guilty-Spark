@@ -392,7 +392,7 @@ try {
     .locator('.viewport-object-actions')
     .getByRole('button', { name: 'Object tags', exact: true })
     .click();
-  const tags = page.getByRole('region', { name: 'Object tags panel', exact: true });
+  const tags = page.getByRole('tabpanel', { name: 'Shared tag', exact: true });
   await expect(tags).toContainText('Native viewport donor');
   expect(await viewport.boundingBox()).toEqual(before);
   const field = tags.locator('input[type="number"]').first();
@@ -409,13 +409,13 @@ try {
   await field.focus();
   await page.keyboard.press('Control+y');
   await expect(field).toHaveValue(String(changed));
-  await page.getByRole('button', { name: 'Close Object tags', exact: true }).click();
+  await page.getByRole('button', { name: 'Close Inspector', exact: true }).click();
   if (focusedAudio)
     await expect.poll(async () => Number(await meter.getAttribute('data-rms'))).toBeGreaterThan(0.003);
   await page.getByRole('button', { name: 'Toggle Object tags', exact: true }).click();
   await expect(field).toHaveValue(String(changed));
   expect(await viewport.boundingBox()).toEqual(before);
-  await page.getByRole('button', { name: 'Close Object tags', exact: true }).click();
+  await page.getByRole('button', { name: 'Close Inspector', exact: true }).click();
   await page.keyboard.press('Control+s');
   await expect
     .poll(async () => {

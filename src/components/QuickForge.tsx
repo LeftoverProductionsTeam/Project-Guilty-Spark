@@ -22,6 +22,7 @@ import { defaultNativePlayerProfile } from '../firefight';
 import TerrainMaterialDetails from './TerrainMaterialDetails';
 import { resolveWorkshopShader } from '../useWorkshopTextures';
 import { LevelPanelShortcuts, WorkspacePanel, WorkspacePanelAddon, useWorkspaceFileActions, useRevealWorkspacePanel, useWorkspacePanelOpen } from './WorkspacePanels';
+import LevelInspector, { useLevelInspector } from './LevelInspector';
 import { useWorkspaceActivity } from './WorkspaceActivity';
 import SmartEditPanel from './SmartEditPanel';
 import { runtimeTextureSource, defaultPreviewMaterials, usesRuntimeDefaultPreview } from '../runtimeTexturePreview';
@@ -527,6 +528,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       'forge.workshopSelection',
       null,
     );
+  const inspector = useLevelInspector(project.id);
   const [tagSource, setTagSource] = useMapState(project.id, 'viewport.tags.source', ''),
     [tagRequest, setTagRequest] = useMapState<number | null>(project.id, 'viewport.tags.request', null),
     [tagRevision, setTagRevision] = useState(0);
@@ -547,7 +549,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     setTagSource(placement.sourceProjectId);
     setTagRequest(placement.tagId);
     setTagRevision((value) => value + 1);
-    revealPanel('object-tags');
+    inspector.show('tag');
   }
   const [blockedAsset, setBlockedAsset] = useState<{ key: string; reason: string } | null>(null);
   async function dropLibraryAsset(key: string, point: Vec3, replaceId?: string | null) {
@@ -574,7 +576,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
         setSelected([placed.selectedId]);
         setWorkshopSelected(null);
         setTab('properties');
-        revealPanel('forge-inspector');
+        inspector.show('details');
       } else if (item.kind === 'mesh') {
         await library.onPlaceMesh(item, point, replaceId);
         setSelected([]);
@@ -723,6 +725,15 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   const spawnReview = useMemo(() => auditMultiplayerSpawns(doc), [doc]);
   const terrainJoins = useMemo(() => exactTerrainJoins(doc.geometry), [doc.geometry]);
   const chosen = nodes.filter((node) => selected.includes(node.value.id));
+  const selectedNativePlacement = chosen.length === 1 && chosen[0].type === 'placement' ? chosen[0].value : null;
+  const nativeSelectionSource = selectedNativePlacement?.sourceProjectId;
+  const nativeSelectionTag = selectedNativePlacement?.tagId;
+  useEffect(() => {
+    if (!activity.active || !nativeSelectionSource || nativeSelectionTag == null) return;
+    setTagSource(nativeSelectionSource);
+    setTagRequest(nativeSelectionTag);
+    setTagRevision(value => value + 1);
+  }, [activity.active, nativeSelectionSource, nativeSelectionTag, selectedNativePlacement?.id]);
   const [terrainRadius, setTerrainRadius] = useState(2);
   const [terrainStrength, setTerrainStrength] = useState(0.75);
   const [sculptError, setSculptError] = useState('');
@@ -1002,7 +1013,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       if (!additive && showPanel) {
         const placement = doc.placements.find((value) => value.id === id);
         if (placement?.sourceProjectId && placement.tagId != null) openPlacementTag(id);
-        else revealPanel('forge-inspector');
+        else inspector.show('details');
       }
     }
   }
@@ -1339,7 +1350,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     setSelected([id]);
     setSelectedZone(null);
     setTab('properties');
-    if(item.type==='trigger'||item.type==='asset')revealPanel('forge-inspector');
+    if(item.type==='trigger'||item.type==='asset')inspector.show('details');
     return true;
   }
   const xrEditable=activity.active&&props.immersiveWritable!==false&&studioRole!=='viewer'&&!bspMode&&cameraMode==='orbit';
@@ -1439,7 +1450,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       setBspMode(false);
       setCameraMode('orbit');
       setTab(modeViewport);
-      revealPanel('forge-inspector');
+      inspector.show('details');
     }
     setModeViewport(null);
   },[activity.active,modeViewport,revealPanel,setModeViewport,setBspMode,setCameraMode,setTab]);
@@ -1539,6 +1550,28 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     writeMapSession(project.id, 'bsp.tool', tool);
     setBspMode(true);
   }
+  const inspectorTag = library ? <>
+          {tagProject && tagDocument?.inspection ? (
+            <>
+              <ViewportTags
+                project={tagProject}
+                dirty={tagDocument.history.dirty}
+                inspection={tagDocument.inspection}
+                requestedTagId={tagRequest}
+                requestRevision={tagRevision}
+                edit={edit}
+                notify={notify}
+                onSave={() => library.onSaveMap(tagProject.id)}
+                onFullEditor={id => void library.onOpenSourceTag(tagProject.id, id)}
+              />
+            </>
+          ) : (
+            <>
+              <p>Open the source map to edit its tags.</p>
+              {tagRequest !== null && <button disabled={library.busy} onClick={() => void library.onOpenSourceTag(tagSource, tagRequest)}>Open source map in Tag editor</button>}
+            </>
+          )}
+  </> : undefined;
   return (
     <div className={`forge-workspace ${bspMode ? 'bsp-active' : ''}`}>
       <div className="bsp-editor-switch" role="group" aria-label="Geometry authoring mode">
@@ -1553,7 +1586,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
           BSP Workshop
         </button>
         {doc.gameMode==='campaign'&&<button type="button" className={!bspMode&&tab==='encounters'?'selected':''}
-          onClick={()=>{setBspMode(false);setCameraMode('orbit');setTab('encounters');revealPanel('forge-inspector');}}>AI encounters</button>}
+          onClick={()=>{setBspMode(false);setCameraMode('orbit');setTab('encounters');inspector.show('details');}}>AI encounters</button>}
       </div>
       <WorkspacePanelAddon id="connection">
         {props.onLive && (
@@ -1620,8 +1653,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
           {(chosen.length > 0 || selectedZone || workshop) && <button type="button" className="small-button"
             onClick={() => {
               setBspMode(false);
-              if (workshop) revealPanel('workshop-object');
-              else revealPanel('forge-inspector');
+              if (workshop) inspector.show('details');
+              else inspector.show('details');
             }}>Selected properties</button>}
           {(() => {
             const brushes = (doc.workshop?.brushes ?? []).filter(brush => matchesOutlinerSearch(outlinerQuery,'Terrain BSP',brush.name));
@@ -1787,32 +1820,9 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
           </div>
         </aside>
       </WorkspacePanel>
-      {library && (
-        <WorkspacePanel id="object-tags" label="Object tags" title="Tag Editor" defaultDock="right" defaultSize={340} defaultOpen>
-          {tagProject && tagDocument?.inspection ? (
-            <>
-              <ViewportTags
-                project={tagProject}
-                dirty={tagDocument.history.dirty}
-                inspection={tagDocument.inspection}
-                requestedTagId={tagRequest}
-                requestRevision={tagRevision}
-                edit={edit}
-                notify={notify}
-                onSave={() => library.onSaveMap(tagProject.id)}
-                onFullEditor={id => void library.onOpenSourceTag(tagProject.id, id)}
-              />
-            </>
-          ) : (
-            <>
-              <p>Open the source map to edit its tags.</p>
-              {tagRequest !== null && <button disabled={library.busy} onClick={() => void library.onOpenSourceTag(tagSource, tagRequest)}>Open source map in Tag editor</button>}
-            </>
-          )}
-        </WorkspacePanel>
-      )}
       <div className="forge-main">
         {bspMode ? (
+          <>
           <BspWorkshop
             projectId={project.id}
             frameBrush={frameBrush}
@@ -1834,6 +1844,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
             onTextureSource={setMaterialSourceId}
             wrlOverlay={wrlVisible && !wrlStale ? wrlParse.value : null}
           />
+          {library && <LevelInspector state={inspector} tag={inspectorTag} />}
+          </>
         ) : (
           <>
 
@@ -2096,7 +2108,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                     setWorkshopSelected(null);
                     setSelectedZone(null);
                     setSelected(current => additive ? [...new Set([...current, ...ids])] : ids);
-                    if (ids.length) { setTab('properties'); revealPanel('forge-inspector'); }
+                    if (ids.length) { setTab('properties'); inspector.show('details'); }
                   }}
                   materialSource={materialOpen}
                   materialBindings={project.nativeAssetImports}
@@ -2166,7 +2178,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                           setNativeAiStart(value=>value?.active?{...value,active:false}:value);
                           setWorkshopSelected(id);
                           setSelected([]);
-                          revealPanel('workshop-object');
+                          inspector.show('details');
                         }}
                         onTransform={(object) =>
                           edit(
@@ -2218,7 +2230,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                     setSelectedZone(null);
                     setWorkshopSelected(null);
                     setTab('properties');
-                    revealPanel('forge-inspector');
+                    inspector.show('details');
                   }}
                   onTransform={(updated,asCopy) => {
                     try {
@@ -2431,8 +2443,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                 )}
               </WorkspacePanel>
             )}
-            {workshop && (
-              <WorkspacePanel id="workshop-object" label="Custom model" title="Details" defaultDock="right" defaultSize={340}>
+            <LevelInspector state={inspector} tag={inspectorTag} scene={<RenderFeatures project={project} edit={props.edit} inline />}>
+              {workshop ? (
                 <WorkshopObjectFields
                   key={workshop.id}
                   object={workshop}
@@ -2482,9 +2494,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                     setWorkshopSelected(null);
                   }}
                 />
-              </WorkspacePanel>
-            )}
-            <WorkspacePanel id="forge-inspector" label="Inspector" title="Details" defaultDock="right" defaultSize={340}>
+              ) : (
               <aside className="forge-inspector">
                 <div className="selection-details-header" aria-live="polite">
                   <strong>{chosen.length>1 ? `${chosen.length} objects selected` : chosen[0]?.value.name ?? (selectedZone ? 'AI spawn zone' : pickedFace ? 'Terrain surface' : 'Map properties')}</strong>
@@ -2537,7 +2547,6 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                         ? () => void library.onOpenSourceTag(materialOpen.project.id, pickedShader.id)
                         : undefined} />
                   </section>}
-                  {tab!=='encounters'&&<RenderFeatures project={project} edit={props.edit} />}
                   {tab==='encounters'&&(doc.gameMode!=='campaign'||studioRole==='viewer'
                     ?<p>{doc.gameMode!=='campaign'?'Choose Campaign in Map properties to place encounters.':'Only the editing participant can place AI starts.'}</p>
                     :<CampaignEncounters project={project} edit={edit} onSelectStart={selectEncounterStart} placing={!!encounterPlacement}
@@ -3071,7 +3080,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   )}
                 </div>
               </aside>
-            </WorkspacePanel>
+              )}
+            </LevelInspector>
           </>
         )}
       </div>

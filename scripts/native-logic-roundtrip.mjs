@@ -596,7 +596,7 @@ export async function nativeConnectedSceneryRoundTrip({page,call,root,receipt,ex
  if(process.env.SPARK_QA_MEGAWORLD_SOURCE_TAGS==='1'){
   const before=(await call('read_workspace_history',{projectId:id})).history;
   const editSource=inspector.getByRole('button',{name:'Edit model source tags',exact:true,includeHidden:true});await revealPagedControl(editSource);await editSource.click();
-  const tags=page.getByRole('region',{name:'Object tags panel',exact:true});await expect(tags).toBeVisible();
+  const tags=page.getByRole('tabpanel',{name:'Shared tag',exact:true});await expect(tags).toBeVisible();
   receipt.importedScenery.sourceTagHandoff={actualInspectorAction:true,sourceProjectId:source.project.id,destinationProjectId:id,opened:false};
   await tags.screenshot({path:path.join(root,'megaworld-source-tags-before.png')});
   const open=tags.getByRole('button',{name:'Open source map in Tag editor',exact:true,includeHidden:true});await expect(open).toBeEnabled();await revealPagedControl(open);await open.click();
@@ -623,7 +623,7 @@ export async function nativeConnectedSceneryRoundTrip({page,call,root,receipt,ex
   await chooseTool(page,'Build & playtest');const blocked=page.getByRole('button',{name:'Build for Chupathingy',exact:true,includeHidden:true});await revealPagedControl(blocked);await expect(blocked).toBeDisabled();await expect(page.locator('.build-page .report-line.blocked')).toContainText(/Imported asset source has tag changes/);
   const priorBuilds=(await project()).builds;await expect(call('start_build',{id})).rejects.toThrow(/Imported asset source has tag changes/);expect((await project()).builds).toEqual(priorBuilds);receipt.importedScenery.staleBindingPreflight.actualBuildControlsBlocked=true;receipt.importedScenery.staleBindingPreflight.previousBuildHistoryPreserved=true;
   await chooseTool(page,'Level editor');
-  const remaining=page.getByRole('region',{name:'Object tags panel',exact:true});if(await remaining.isVisible())await remaining.getByRole('button',{name:'Close Object tags',exact:true}).click();
+  const remaining=page.getByRole('tabpanel',{name:'Shared tag',exact:true});if(await remaining.isVisible())await page.getByRole('button',{name:'Close Inspector',exact:true}).click();
  }
  if(await inspector.isVisible())await inspector.getByRole('button',{name:'Close Inspector',exact:true}).click();
 }
@@ -678,7 +678,7 @@ export async function nativeFinishConnectedSourceTagImport({page,call,root,recei
   expect(rowIndex).toBeGreaterThanOrEqual(0);await openDrawer(page,'Objects');const objects=page.getByRole('region',{name:'Objects panel',exact:true});
   await objects.getByRole('textbox',{name:'Search scene objects',exact:true}).fill(prior.name);
   const row=objects.getByRole('button',{name:prior.name,exact:true,includeHidden:true}).nth(rowIndex);await revealPagedControl(row);await row.click();await expect(page.locator('.viewport-object-actions strong')).toHaveText(prior.name);if(await objects.isVisible())await objects.getByRole('button',{name:'Close Objects',exact:true}).click();
-  const tags=page.getByRole('region',{name:'Object tags panel',exact:true});if(await tags.isVisible())await tags.getByRole('button',{name:'Close Object tags',exact:true}).click();
+  const tags=page.getByRole('tabpanel',{name:'Shared tag',exact:true});if(await tags.isVisible())await page.getByRole('button',{name:'Close Inspector',exact:true}).click();
   await openDrawer(page,'Asset library');const library=page.getByRole('region',{name:'Asset library panel',exact:true});
   await library.getByRole('combobox',{name:'Asset library map',exact:true}).selectOption(copy.project.id);await library.getByRole('combobox',{name:'Asset library type',exact:true}).selectOption('scen');await library.getByRole('searchbox',{name:'Search loaded assets',exact:true}).fill(tag.path);
   const replace=library.getByRole('button',{name:'Replace selected with '+tag.path.replaceAll('\\','/').split('/').at(-1),exact:true,includeHidden:true});await revealPagedControl(replace);await expect(replace).toBeEnabled();await replace.click();

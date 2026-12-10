@@ -214,6 +214,74 @@ try {
       johnson: { name: sample.name, bones: sample.bones, hash, moving: true } };
     receipt.checks.push('Full-width Map Library, upright Spark tracking and moving native Sgt. Johnson standing idle');
   }
+  if (process.env.SPARK_INSPECTOR_MAP) {
+    const map = path.resolve(process.env.SPARK_INSPECTOR_MAP);
+    const originalHash = hash(await fs.readFile(map));
+    const call = (command, args = {}) => page.evaluate(({ command, args }) =>
+      window.__TAURI_INTERNALS__.invoke(command, args), { command, args });
+    await call('save_settings', { settings: { ...boot.settings, onboardingCompleted: true, autoBuild: false } });
+    const [opened] = await call('import_paths', { paths: [map] });
+    const tags = new Map(opened.inspection.tags.map(tag => [tag.id, tag]));
+    const object = opened.project.scene.find(item => item.kind === 'Scenery' &&
+      tags.get(item.tagId)?.fields.some(field => field.key === 'bounding-radius'));
+    expect(object).toBeDefined();
+    const fieldKey = 'bounding-radius';
+    await page.reload();
+    const openMap = async () => {
+      await chooseTool(page, 'Map library');
+      await page.locator('.map-card').filter({ has: page.getByRole('heading', { name: opened.project.title, exact: true }) }).click();
+    };
+    await openMap();
+    const viewport = page.getByTestId('viewport');
+    const searchObjects = page.getByLabel('Search scene objects', { exact: true });
+    await searchObjects.fill(object.name);
+    await page.getByRole('complementary', { name: 'World Outliner', exact: true })
+      .getByRole('button', { name: object.name, exact: true }).first().click();
+    const drawer = page.getByRole('region', { name: 'Inspector panel', exact: true });
+    await expect(drawer).toBeVisible();
+    const detailPane = drawer.getByRole('tabpanel', { name: 'Details', exact: true });
+    const tagPane = drawer.getByRole('tabpanel', { name: 'Shared tag', exact: true });
+    await drawer.getByRole('tab', { name: 'Details', exact: true }).click();
+    await expect(detailPane.getByRole('textbox', { name: 'Object name', exact: true })).toHaveValue(object.name);
+    await expect.poll(async () => {
+      const view = await viewport.boundingBox(), panel = await drawer.boundingBox();
+      return Math.abs(view.x + view.width - panel.x);
+    }).toBeLessThanOrEqual(8);
+    const width = (await viewport.boundingBox()).width;
+    await detailPane.getByRole('button', { name: 'Open shared tag', exact: true }).click();
+    await expect(tagPane).toBeVisible();
+    expect((await viewport.boundingBox()).width).toBe(width);
+    await expect(tagPane.getByRole('searchbox', { name: 'Find any map tag', exact: true })).toBeVisible();
+    await expect(tagPane.getByRole('heading', { name: 'Related tags', exact: true })).toBeVisible();
+    await expect(tagPane.locator('details')).toHaveCount(0);
+    await expect(page.locator('[data-panel-id=object-tags],[data-panel-id=forge-inspector]')).toHaveCount(0);
+    const radius = tagPane.getByRole('spinbutton', { name: 'Bounding radius', exact: true });
+    const previous = await radius.inputValue(), updated = String(Number((Number(previous) + .125).toPrecision(7)));
+    await radius.fill(updated);
+    await radius.press('Tab');
+    await expect(radius).toHaveValue(updated);
+    await radius.focus();
+    await page.keyboard.press('Control+z');
+    await expect(radius).toHaveValue(previous);
+    await radius.focus();
+    await page.keyboard.press('Control+y');
+    await expect(radius).toHaveValue(updated);
+    await page.keyboard.press('Control+s');
+    const savedTagEdit = async () => (await call('open_project', { id: opened.project.id })).project.tagEdits
+      .find(edit => edit.tagId === object.tagId && edit.fieldKey === fieldKey)?.value;
+    await expect.poll(savedTagEdit).toBe(Number(updated));
+    await drawer.getByRole('button', { name: 'Close Inspector', exact: true }).click();
+    await expect(drawer).toBeHidden();
+    await page.getByRole('button', { name: 'Inspector', exact: true }).click();
+    await expect(radius).toHaveValue(updated);
+    await page.reload();
+    await openMap();
+    await expect(radius).toHaveValue(updated);
+    expect(hash(await fs.readFile(map))).toBe(originalHash);
+    await page.screenshot({ path: path.join(root, 'combined-inspector.png') });
+    receipt.levelInspector = { sourceSha256: originalHash, tabWidth: width, fieldKey, undoRedo: true, savedAndReopened: true };
+    receipt.checks.push('One native Inspector drawer with contextual shared tag navigation, Undo/Redo and Save/reopen');
+  }
   if (process.env.SPARK_WORKSPACE_SPACING_MAP) {
     const map = path.resolve(process.env.SPARK_WORKSPACE_SPACING_MAP);
     const sourceHash = hash(await fs.readFile(map));
@@ -540,10 +608,10 @@ try {
       await page.keyboard.press('Control+z');
       await expect(x).toHaveValue(oldX);
       await details.getByRole('button',{name:'Open shared tag',exact:true}).click();
-      await expect(page.getByRole('region',{name:'Object tags panel',exact:true})).toBeVisible();
-      await expect(details).toBeHidden();
+      await expect(page.getByRole('tabpanel',{name:'Shared tag',exact:true})).toBeVisible();
+      await expect(details.getByRole('tabpanel',{name:'Details',exact:true})).toBeHidden();
       if (process.env.SPARK_OUTLINER_RANGE_ACCEPTANCE==='1') {
-        const tags=page.getByRole('region',{name:'Object tags panel',exact:true});
+        const tags=page.getByRole('tabpanel',{name:'Shared tag',exact:true});
         const field=tags.getByRole('spinbutton',{name:'AI avoidance distance',exact:true});
         await revealPagedControl(field);
         const before=await field.inputValue(), after=String(Number(before)+0.25);

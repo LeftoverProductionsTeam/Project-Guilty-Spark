@@ -40,6 +40,7 @@ export default function ViewportTags({
   const applied = useRef<string | null>(null);
   const [trail, setTrail] = useState<number[]>([]);
   const [query, setQuery] = useState('');
+  const [workingTag, setWorkingTag] = useState<number | null>(null);
   useEffect(() => {
     if (applied.current === request || requestedTagId === null || !tagsById.has(requestedTagId)) return;
     applied.current = request;
@@ -75,7 +76,29 @@ export default function ViewportTags({
   for (const range of ranges) counts.set(range.shaderTagId, (counts.get(range.shaderTagId) ?? 0) + range.indexCount);
   const materials = [...counts].sort(([,a],[,b]) => b-a)
     .flatMap(([id]) => { const shader = tagsById.get(id); return shader ? [shader] : []; });
-  if (!tag) return <p>Select an object to edit its tags.</p>;
+  const tagName = (target: Tag) => shortPath(renamedTagPath(project, target));
+  const normalizedQuery = query.trim().toLowerCase();
+  const matchingTags = normalizedQuery ? inspection.tags.filter(candidate =>
+    [renamedTagPath(project, candidate), candidate.class, classNames[candidate.class] ?? '']
+      .some(label => label.toLowerCase().includes(normalizedQuery))) : [];
+  const tagBrowser = (
+    <section className="viewport-tag-browser" aria-label="Find any map tag">
+        <input type="search" aria-label="Find any map tag" placeholder="Tag name, path or class" value={query}
+          onChange={event => setQuery(event.currentTarget.value)} />
+        {normalizedQuery && <div className="viewport-tag-related" aria-label="Matching map tags">
+          {matchingTags.slice(0, 60).map(candidate => <button type="button" key={candidate.id}
+            title={renamedTagPath(project, candidate)} onClick={() => openTag(candidate.id)}>
+            {tagName(candidate)} · {classNames[candidate.class] ?? candidate.class}
+          </button>)}
+          {matchingTags.length === 0 && <small role="status">No matching tags</small>}
+          {matchingTags.length > 60 && <small role="status">Showing 60 of {matchingTags.length} matches</small>}
+        </div>}
+    </section>
+  );
+  if (!tag) return <div className="viewport-tags" data-history-project={project.id}>
+    {tagBrowser}
+    <p>Select an object or find a tag in this map.</p>
+  </div>;
   const shader = materialBitmapField(tag) ? tag : materials.length
     ? materials.find(shader => materialSelection?.request === request && shader.id === materialSelection.id) ??
       materials.find(shader => selected === requestedTagId && shader.id === requestedMaterial) ??
@@ -91,11 +114,6 @@ export default function ViewportTags({
     return target && target.id !== tag.id && !directControl
       ? [{ref, target}] : [];
   });
-  const tagName = (target: Tag) => shortPath(renamedTagPath(project, target));
-  const normalizedQuery = query.trim().toLowerCase();
-  const matchingTags = normalizedQuery ? inspection.tags.filter(candidate =>
-    [renamedTagPath(project, candidate), candidate.class, classNames[candidate.class] ?? '']
-      .some(label => label.toLowerCase().includes(normalizedQuery))) : [];
   const change = (target: typeof tag, field: TagField, value: number) => {
     try {
       if (field.kind === 'reference' && tagsById.get(value)?.class !== field.targetClass)
@@ -119,7 +137,9 @@ export default function ViewportTags({
         <strong title={renamedTagPath(project,tag)}>{tagName(tag)}</strong>
         <Pill>{classNames[tag.class] ?? tag.class}</Pill>
       </div>
+      <p className="viewport-tag-source">Edits apply to every instance that uses this tag.</p>
       {sourceTitle && <div className="viewport-tag-source" title={sourceTitle}>{sourceTitle}</div>}
+      {tagBrowser}
       {items.length > 1 && <label className="viewport-tag-picker">
         <span>Item</span>
         <select aria-label="Pickup item" value={item?.id ?? ''}
@@ -149,39 +169,31 @@ export default function ViewportTags({
       </div>}
       {!!tag.fields.length && <div className="viewport-tag-fields"><TagFields project={project} tag={tag} tags={inspection.tags} compact hideMaterialBitmap advanced={advanced} change={(field,value) => change(tag,field,value)} onNavigate={openTag} /></div>}
       {tag.class!=='bitm' && !tag.fields.length && onFullEditor && <button onClick={() => onFullEditor(tag.id)}>Open in full Tag editor</button>}
-      {links.length > 0 && <details>
-        <summary>Related tags</summary>
+      {links.length > 0 && <section className="viewport-tag-section" aria-label="Related tags">
+        <h3>Related tags</h3>
         <div className="viewport-tag-related">
           {links.map(({ref,target}, index) => <button key={ref.offset ?? index} type="button"
             onClick={() => openTag(target.id)} title={target.path}>{ref.label} · {tagName(target)}</button>)}
         </div>
-      </details>}
-      <details className="viewport-tag-browser">
-        <summary>Find any map tag</summary>
-        <input type="search" aria-label="Find any map tag" placeholder="Tag name, path or class" value={query}
-          onChange={event => setQuery(event.currentTarget.value)} />
-        {normalizedQuery && <div className="viewport-tag-related" aria-label="Matching map tags">
-          {matchingTags.slice(0, 60).map(candidate => <button type="button" key={candidate.id}
-            title={renamedTagPath(project, candidate)} onClick={() => openTag(candidate.id)}>
-            {tagName(candidate)} · {classNames[candidate.class] ?? candidate.class}
-          </button>)}
-          {matchingTags.length === 0 && <small role="status">No matching tags</small>}
-          {matchingTags.length > 60 && <small role="status">Showing 60 of {matchingTags.length} matches</small>}
-        </div>}
-      </details>
-      <details className="viewport-tag-more">
-        <summary>More</summary>
+      </section>}
+      <section className="viewport-tag-section" aria-label="Tag actions">
+        <h3>Tag actions</h3>
         <div className="viewport-tag-actions">
           {item && selectedTag && onFullEditor && <button type="button" onClick={() => onFullEditor(selectedTag.id)}>Open item collection</button>}
           {onSave && dirty && <button onClick={() => void onSave().catch(reason => notify(String(reason)))}>Save tag changes</button>}
           {onFullEditor && !!tag.fields.length && <button onClick={() => onFullEditor(tag.id)}>Open in full Tag editor</button>}
           {!!tag.fields.length && <label><input type="checkbox" checked={advanced} onChange={event => setAdvanced(event.currentTarget.checked)} /> Show offsets</label>}
         </div>
-        <TagRenamePanel key={tag.id} project={project} inspection={inspection} tag={tag} edit={edit}/>
-        {tag.class==='ctrl' && <NativeTagOperations key={'native-control:'+tag.id} label="Edit native terminal behavior" project={project} tagId={tag.id} dirty={dirty}/>}
-        {tag.class==='mach' && <NativeTagOperations key={'native-machine:'+tag.id} label="Edit native machine behavior" project={project} tagId={tag.id} dirty={dirty}/>}
-        <SmartEditPanel project={project} onSave={onSave} onSelectMap={onSelectMap} notify={notify}/>
-      </details>
+        <TagRenamePanel inline key={tag.id} project={project} inspection={inspection} tag={tag} edit={edit}/>
+        {(tag.class === 'ctrl' || tag.class === 'mach') && <>
+          <button type="button" aria-expanded={workingTag === tag.id}
+            onClick={() => setWorkingTag(workingTag === tag.id ? null : tag.id)}>
+            {workingTag === tag.id ? 'Close' : 'Edit'} native {tag.class === 'ctrl' ? 'terminal' : 'machine'} behavior
+          </button>
+          {workingTag === tag.id && <NativeTagOperations inline key={tag.id} label="Native behavior" project={project} tagId={tag.id} dirty={dirty} />}
+        </>}
+        <SmartEditPanel inline project={project} onSave={onSave} onSelectMap={onSelectMap} notify={notify}/>
+      </section>
     </div>
   );
 }

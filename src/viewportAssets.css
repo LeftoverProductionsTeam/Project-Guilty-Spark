@@ -22,7 +22,29 @@
 .viewport-tags .property-value > :is(input,select) { min-width: 0; flex: 1 1 auto; }
 .viewport-tags .property-value .field-reset { flex: 0 0 22px; }
 .viewport-tags .viewport-placement-action { justify-self: start; }
-.viewport-tags .viewport-tag-more[open] > summary { margin-bottom: 5px; }
+.level-inspector-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gs-ui-gap);
+  padding: var(--gs-ui-gap);
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+.level-inspector-tabs > button { min-height: 26px; padding: var(--gs-ui-gap); font-size: 11px; }
+.level-inspector-tabs > button[aria-selected="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.level-inspector-view { min-width: 0; }
+.level-inspector-view[hidden] { display: none; }
+.viewport-tag-section { display: grid; gap: var(--gs-ui-gap); border-top: 1px solid var(--line); padding-top: var(--gs-ui-gap); }
+.application .gs-panel-content .viewport-tag-section > h3 { margin: 0; }
+.viewport-tag-section > button { justify-self: start; }
+.viewport-tag-browser > input { width: 100%; min-width: 0; }
+.application .viewport-tags .viewport-tag-source { margin: 0; }
 .viewport-material-status { font-size: 11px; color: var(--gs-muted, #a8bbce); }
 .viewport-asset-library {
   display: flex;

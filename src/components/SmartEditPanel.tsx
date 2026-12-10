@@ -15,11 +15,13 @@ export default function SmartEditPanel({
   onSave,
   onSelectMap,
   notify,
+  inline = false,
 }: {
   project: Project;
   onSave?: () => Promise<void>;
   onSelectMap?: (id: string) => void;
   notify: (message: string) => void;
+  inline?: boolean;
 }) {
   const inheritedOpen=useRef(false);
   const [open,setOpen] = useMapState(project.id,'smart-edit.open',inheritedOpen.current);
@@ -109,17 +111,16 @@ export default function SmartEditPanel({
       );
     });
   }
+  const Container = inline ? "section" : "details", Heading = inline ? "h3" : "summary";
   return (
-    <details
+    <Container
       className="smart-edit"
-      open={open}
-      onToggle={event=>setOpen(event.currentTarget.open)}
+      open={inline ? undefined : open}
+      onToggle={event => { if (event.currentTarget instanceof HTMLDetailsElement) setOpen(event.currentTarget.open); }}
       data-smart-edit-project={project.id}
       data-smart-edit-invalidated={invalidated.join(', ')}
     >
-      <summary>
-        Save a map copy <Pill>Smart routing</Pill>
-      </summary>
+      <Heading>Save a map copy <Pill>Smart routing</Pill></Heading>
       <p>
         Keep editing here. Spark checks whether these changes can use a direct copy or need native source
         tools. The original stays preserved.
@@ -237,7 +238,7 @@ export default function SmartEditPanel({
             </button>
           )}
           {result.status === 'validated' && (
-            <MapExport projectId={project.id} buildId={result.jobId} runtimeId={runtimeId} onSave={onSave}/>
+            <MapExport inline={inline} projectId={project.id} buildId={result.jobId} runtimeId={runtimeId} onSave={onSave}/>
           )}
           {result.status === 'validated' && (
             <button
@@ -261,6 +262,6 @@ export default function SmartEditPanel({
           )}
         </div>
       )}
-    </details>
+    </Container>
   );
 }

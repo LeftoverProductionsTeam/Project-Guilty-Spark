@@ -1,3 +1,5 @@
+import { levelPanelId } from './workspaceLayout';
+
 /** Only panels with a complete, reconstructable local workspace can detach.
  * Game controllers and SparkLink retain their existing session ownership. */
 export function canDetachPanel(workspace:string,panel:string,hasProject:boolean):boolean {
@@ -18,5 +20,5 @@ export function requestedPanel(search=location.search,activeWorkspace?:string):s
   if(activeWorkspace&&family(activeWorkspace)!==family(workspace))return null;
   // C43's selected-tag handoff opens the complete Tag editor, as before.
   if (panel==='object-tags'&&workspace==='tags') return null;
-  return panel&&canDetachPanel(workspace,panel,query.has('project'))?panel:null;
+  return panel&&canDetachPanel(workspace,panel,query.has('project')) ? (family(workspace) === 'level' ? levelPanelId(panel) : panel) : null;
 }

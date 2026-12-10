@@ -6,13 +6,13 @@ import {Notice} from './ui';
 interface Exported {output:string;sha256:string;bytes:number;cacheVersion:number;runtimeId:RuntimeId;reused:boolean;credits?:string;modeMetadata?:string;gameplayMode?:string;shareZip?:string}
 interface Options {cacheVersion:number;runtimes:RuntimeId[]}
 /** Explicit export uses the configured folder. It never installs or converts. */
-export default function MapExport({projectId,buildId,runtimeId='mccSteam',onSave,onReview}:{projectId:string;buildId:string;runtimeId?:RuntimeId;onSave?:()=>Promise<void>;onReview?:()=>void}){
+export default function MapExport({projectId,buildId,runtimeId='mccSteam',onSave,onReview,inline=false}:{projectId:string;buildId:string;runtimeId?:RuntimeId;onSave?:()=>Promise<void>;onReview?:()=>void;inline?:boolean}){
   const [runtime,setRuntime]=useState<RuntimeId|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[result,setResult]=useState<Exported|null>(null);
   const [open,setOpen]=useState(false),[options,setOptions]=useState<Options|null>(null),[optionsError,setOptionsError]=useState('');
   const generation=useRef(0);
   useLayoutEffect(()=>{generation.current++;setResult(null);setError('');setBusy(false);setRuntime(null);setOptions(null);setOptionsError('');return()=>{generation.current++;};},[projectId,buildId,runtimeId]);
   useEffect(()=>{
-    if(!native||!open)return;
+    if(!native||(!open&&!inline))return;
     let active=true;
     setOptionsError('');
     void call<Options>('storage_map_export_options',{projectId,buildId}).then(value=>{
@@ -22,7 +22,7 @@ export default function MapExport({projectId,buildId,runtimeId='mccSteam',onSave
         value.runtimes.includes(runtimeId)?runtimeId:value.runtimes[0]??null);
     }).catch(reason=>{if(active){setOptions(null);setRuntime(null);setOptionsError(String(reason));}});
     return()=>{active=false;};
-  },[open,projectId,buildId,runtimeId]);
+  },[open,inline,projectId,buildId,runtimeId]);
   async function exportMap(share=false){
     if(!runtime||!options?.runtimes.includes(runtime)||busy)return;
     const current=generation.current;setBusy(true);setError('');setResult(null);
@@ -30,7 +30,8 @@ export default function MapExport({projectId,buildId,runtimeId='mccSteam',onSave
     catch(reason){if(current===generation.current)setError(String(reason));}
     finally{if(current===generation.current)setBusy(false);}
   }
-  return <details className="map-export" onToggle={event=>setOpen(event.currentTarget.open)}><summary>Export map or share…</summary>
+  const Container = inline ? "section" : "details", Heading = inline ? "h3" : "summary";
+  return <Container className="map-export" onToggle={event=>{if (event.currentTarget instanceof HTMLDetailsElement) setOpen(event.currentTarget.open);}}><Heading>Export map or share…</Heading>
     <div className="button-row"><select aria-label="Map export runtime" disabled={busy||!runtime} value={runtime??''} onChange={e=>{setRuntime(e.target.value as RuntimeId);setResult(null);setError('');}}>
       {!runtime&&<option value="">{!native?'Desktop export only':options||optionsError?'No export destination':'Checking map format…'}</option>}
       {options?.runtimes.map(id=><option key={id} value={id}>{runtimeNames[id]}</option>)}
@@ -44,5 +45,5 @@ export default function MapExport({projectId,buildId,runtimeId='mccSteam',onSave
     <small>Uses Settings → Storage. Keeps the native filename and original files. Credits travel with the export. Record creator and permission details in Preservation record before sharing.</small>
     {result&&<div role="status">{result.shareZip&&<><small>Share this ZIP. Your friend can open it in Play → Shared map.</small><code>{result.shareZip}</code></>}<small>{result.reused?'Existing identical export verified.':'Native map exported and hash-verified.'}</small><code>{result.output}</code>{result.modeMetadata && <><small>Game mode · {({zombieSurvival:'Zombie survival',extraction:'Extraction',firefight:'Firefight',campaign:'Campaign',multiplayer:'Multiplayer'} as Record<string,string>)[result.gameplayMode??'']??'Unclassified'}</small><code>{result.modeMetadata}</code></>}{result.credits && <><small>Map attribution and permissions</small><code>{result.credits}</code></>}</div>}
     {error&&<Notice tone="error">{error}</Notice>}
-  </details>;
+  </Container>;
 }

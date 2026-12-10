@@ -335,7 +335,7 @@ try {
   await page.getByRole('button', { name: 'Toggle Objects', exact: true }).click();
   await page.getByRole('textbox', { name: 'Search scene objects' }).fill(vehicle.name);
   await page.locator('.object-name').filter({ hasText: vehicle.name }).first().click();
-  const vehicleDrawer = page.getByRole('region', { name: 'Object tags panel', exact: true });
+  const vehicleDrawer = page.getByRole('tabpanel', { name: 'Shared tag', exact: true });
   // Numeric controls deliberately shorten insignificant float32 tail digits.
   // Verify the shared native value rather than a particular display spelling.
   await expect.poll(async () => Number(await vehicleDrawer.getByRole('spinbutton', { name: 'Bounding radius', exact: true }).inputValue())).toBeCloseTo(vehicleRadius, 6);
@@ -362,7 +362,7 @@ try {
     await page.getByRole('button', { name: 'Toggle Objects', exact: true }).click();
   await page.getByRole('textbox', { name: 'Search scene objects' }).fill(scenery.name);
   await page.locator('.object-name').filter({ hasText: scenery.name }).first().click();
-  const objectTags = page.getByRole('region', { name: 'Object tags panel', exact: true });
+  const objectTags = page.getByRole('tabpanel', { name: 'Shared tag', exact: true });
   if (await objectTags.isVisible())
     await page.getByRole('button', { name: 'Toggle Object tags', exact: true }).click();
   const canvas = page.locator('.viewport canvas').first();

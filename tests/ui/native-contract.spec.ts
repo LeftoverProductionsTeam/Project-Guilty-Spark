@@ -1092,27 +1092,43 @@ test('C35 drawers remember each workspace and fullscreen preserves editing tools
  await page.getByRole('button',{name:'Close Inspector',exact:true}).click();await expect(page.getByRole('region',{name:'Inspector panel',exact:true})).toBeHidden();
 });
 
-test('object tags open in a hideable drawer without changing workspace, camera layout or history',async({page})=>{
+test('one Inspector serves placed details and shared tag edits without resizing the viewport',async({page})=>{
  await page.setViewportSize({width:1280,height:720});
  await mockDesktop(page);await page.evaluate(()=>{const open=(window as any).__sparkMock.projects.a;open.project.scene=[{id:'test-object',name:'Selected test weapon',kind:'Weapon',tagId:1,position:[0,0,0],rotation:[0,0,0],scale:[1,1,1],visible:true,sourceOffset:8,rotationOffset:null,assetId:null}];open.inspection.objects=structuredClone(open.project.scene);});
  await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();
- await page.getByRole('button',{name:'Tag Editor',exact:true}).click();
+ await page.getByRole('button',{name:'Inspector',exact:true}).click();
  await expect.poll(()=>page.locator('.gs-workspace-content').evaluate(element=>getComputedStyle(element).paddingRight)).toBe('0px');
  const viewport=page.getByTestId('viewport'),before=await viewport.boundingBox();
  await openDrawer(page,'Objects');
  await page.getByRole('button',{name:'Selected test weapon',exact:true}).click();
  await page.locator('.viewport-object-actions').getByRole('button',{name:'Object tags',exact:true}).click();
- const drawer=page.getByRole('region',{name:'Object tags panel',exact:true});await expect(drawer).toBeVisible();
+ const drawer=page.getByRole('region',{name:'Inspector panel',exact:true});await expect(drawer).toBeVisible();
+ const shared=drawer.getByRole('tab',{name:'Shared tag',exact:true}),details=drawer.getByRole('tab',{name:'Details',exact:true});
+ await expect(shared).toHaveAttribute('aria-selected','true');
+ await expect.poll(async () => {
+  const view = (await viewport.boundingBox())!, panel = (await drawer.boundingBox())!;
+  return Math.abs(view.x + view.width - panel.x);
+ }).toBeLessThanOrEqual(8);
+ const beforeTab=await viewport.boundingBox();
+ await shared.press('ArrowLeft');
+ await expect(details).toHaveAttribute('aria-selected','true');
+ await expect(drawer.getByLabel('Object name',{exact:true})).toHaveValue('Selected test weapon');
+ await expect.poll(()=>viewport.boundingBox()).toEqual(beforeTab);
+ await details.press('ArrowRight');
+ await expect(shared).toHaveAttribute('aria-selected','true');
+ await expect(drawer.getByLabel('Find any map tag',{exact:true})).toBeVisible();
+ await expect(drawer.getByRole('tabpanel',{name:'Shared tag',exact:true}).locator('details')).toHaveCount(0);
+ await expect(page.locator('[data-panel-id=object-tags],[data-panel-id=forge-inspector]')).toHaveCount(0);
  for(const size of [{width:800,height:600},{width:1500,height:950},{width:3440,height:1440}]){await page.setViewportSize(size);await expect.poll(()=>drawer.evaluate(panel=>{const content=panel.querySelector('.gs-panel-content')!,header=panel.querySelector(':scope > header')!;return panel.clientHeight-header.getBoundingClientRect().height-content.getBoundingClientRect().height;})).toBeLessThanOrEqual(2);expect(await drawer.evaluate(panel=>panel.scrollWidth-panel.clientWidth)).toBeLessThanOrEqual(1);}
  await page.setViewportSize({width:1280,height:720});
  await revealPagedControl(drawer.getByLabel('Velocity',{exact:true}));await expect(drawer.getByLabel('Velocity',{exact:true})).toBeVisible();
  await expect.poll(async()=>(await viewport.boundingBox())!.width).toBeLessThan(before!.width);await expect(page.getByRole('combobox',{name:'Editing target',exact:true})).toBeVisible();
  const value=drawer.getByLabel('Velocity',{exact:true});await value.fill('23');await value.press('Enter');
- await page.getByRole('button',{name:'Close Object tags',exact:true}).click();await expect(drawer).toBeHidden();
- await openDrawer(page,'Object tags');await expect(drawer.getByLabel('Velocity',{exact:true})).toHaveValue('23');await expect.poll(async()=>(await viewport.boundingBox())!.width).toBeLessThan(before!.width);
+ await page.getByRole('button',{name:'Close Inspector',exact:true}).click();await expect(drawer).toBeHidden();
+ await openDrawer(page,'Inspector');await expect(drawer.getByLabel('Velocity',{exact:true})).toHaveValue('23');await expect.poll(async()=>(await viewport.boundingBox())!.width).toBeLessThan(before!.width);
  await page.keyboard.press('Control+z');await expect(value).toHaveValue('10');await page.keyboard.press('Control+y');await expect(value).toHaveValue('23');
- await page.getByRole('button',{name:'Close Object tags',exact:true}).click();await openViewMenu(page);await page.getByRole('button',{name:'Fullscreen editing',exact:true}).click();
- await openDrawer(page,'Object tags');await expect(drawer).toBeVisible();await expect(page.locator('html')).toHaveAttribute('data-gs-fullscreen','true');
+ await page.getByRole('button',{name:'Close Inspector',exact:true}).click();await openViewMenu(page);await page.getByRole('button',{name:'Fullscreen editing',exact:true}).click();
+ await openDrawer(page,'Inspector');await expect(drawer).toBeVisible();await expect(page.locator('html')).toHaveAttribute('data-gs-fullscreen','true');
 });
 
 test('object tag dependencies stay selected through session updates until a new object request',async({page})=>{
@@ -1120,8 +1136,8 @@ test('object tag dependencies stay selected through session updates until a new 
  await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();
  await openDrawer(page,'Objects');await page.getByRole('button',{name:'Dependency test weapon',exact:true}).click();
  await page.locator('.viewport-object-actions').getByRole('button',{name:'Object tags',exact:true}).click();
- const drawer=page.getByRole('region',{name:'Object tags panel',exact:true});
- const related=drawer.getByText('Related tags',{exact:true});await revealPagedControl(related);await related.click();
+ const drawer=page.getByRole('tabpanel',{name:'Shared tag',exact:true});
+ await expect(drawer.getByRole('heading',{name:'Related tags',exact:true})).toBeVisible();
  await drawer.getByRole('button',{name:'Model · dependency',exact:true}).click();await expect(drawer.locator('strong[title="models/dependency"]')).toHaveText('dependency');
  await openViewMenu(page);await page.getByRole('slider',{name:'Map sound volume',exact:true}).fill('0.52');await expect(drawer.locator('strong[title="models/dependency"]')).toHaveText('dependency');
  await page.keyboard.press('Escape');
@@ -1133,7 +1149,7 @@ test('map audio preferences survive tag drawers, fullscreen and map switches ind
  await openViewMenu(page);
  const volume=page.getByRole('slider',{name:'Map sound volume',exact:true});await expect(volume).toHaveValue('0.35');
  await volume.fill('0.61');await page.getByRole('button',{name:'Mute map sounds',exact:true}).click();await expect(page.getByRole('button',{name:'Unmute map sounds',exact:true})).toHaveAttribute('aria-pressed','true');
- await openDrawer(page,'Object tags');await expect(page.getByRole('region',{name:'Object tags panel',exact:true})).toBeVisible();await page.getByRole('button',{name:'Close Object tags',exact:true}).click();await openViewMenu(page);await expect(volume).toHaveValue('0.61');
+ await openDrawer(page,'Inspector');await page.getByRole('tab',{name:'Shared tag',exact:true}).click();await expect(page.getByRole('tabpanel',{name:'Shared tag',exact:true})).toBeVisible();await page.getByRole('button',{name:'Close Inspector',exact:true}).click();await openViewMenu(page);await expect(volume).toHaveValue('0.61');
  await page.keyboard.press('F11');await expect(volume).toBeInViewport();await expect(page.getByRole('button',{name:'Unmute map sounds',exact:true})).toBeInViewport();await page.keyboard.press('Escape');await expect(page.getByLabel('View and window options',{exact:true})).toBeFocused();await page.keyboard.press('Escape');
  await page.getByRole('button',{name:'Toggle workspace navigation',exact:true}).click();await chooseTool(page,'Map library');await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic candidate',exact:true})}).click();
  await openViewMenu(page);await expect(volume).toHaveValue('0.35');await expect(page.getByRole('button',{name:'Mute map sounds',exact:true})).toBeVisible();
@@ -1150,7 +1166,7 @@ test('Level Editor uses five pixel gutters and keeps viewport and runtime contro
  for (const item of [
    shell.locator('.level-editor-context:visible'), shell.locator('.viewport-toolbar:visible'),
    shell.locator('[data-panel-id=objects]:visible > header'),
-   shell.locator('[data-panel-id=object-tags]:visible > header'),
+   shell.locator('[data-panel-id=inspector]:visible > header'),
    shell.locator('[data-panel-id=asset-library]:visible .asset-library-toolbar'),
    dock.locator('.runtime-dock-actions'),
  ]) await expect.poll(()=>item.evaluate(element=>getComputedStyle(element).gap)).toBe('5px');
@@ -1212,7 +1228,7 @@ test('World Outliner selects placed groups and native markers, frames a placemen
  const shortcut=page.getByRole('button',{name:'World Outliner',exact:true}), outliner=page.getByRole('complementary',{name:'World Outliner',exact:true});
  await expect(shortcut).toHaveAttribute('aria-expanded','true');await expect(outliner).toBeVisible();
  await expect(page.locator('[data-panel-id=objects]:visible')).toHaveAttribute('data-dock','left');
- await expect(page.locator('[data-panel-id=object-tags]:visible')).toHaveAttribute('data-dock','right');
+ await expect(page.locator('[data-panel-id=inspector]:visible')).toHaveAttribute('data-dock','right');
  await expect(page.locator('[data-panel-id=asset-library]:visible')).toHaveAttribute('data-dock','bottom');
  const terrain=outliner.getByRole('region',{name:'Terrain / BSPs',exact:true});
  const terrainHeader=terrain.getByLabel('Terrain / BSPs folder',{exact:true});
@@ -1436,7 +1452,8 @@ test('Asset Library has a compact toolbar and remembers preview size through pla
  await header.getByLabel('Asset library drawer options',{exact:true}).click();
  await expect(library.getByLabel('Asset library position',{exact:true})).toBeVisible();
  await page.keyboard.press('Escape');
- await expect(page.getByRole('region',{name:'Inspector panel',exact:true})).toBeHidden();
+ await expect(library.getByLabel('Asset library position',{exact:true})).toBeHidden();
+ await expect(page.getByRole('region',{name:'Inspector panel',exact:true})).toBeVisible();
  await library.getByRole('searchbox',{name:'Search loaded assets',exact:true}).fill('missing asset');
  await expect(library.getByRole('button',{name:'Add test at view',exact:true})).toHaveCount(0);
  await library.getByRole('searchbox',{name:'Search loaded assets',exact:true}).fill('test');
@@ -1541,7 +1558,7 @@ test('cross-map model placement opens source tags and keeps undo and save in tha
  await revealPagedControl(library.getByRole('button',{name:'Add test at view',exact:true,includeHidden:true}));await library.getByRole('button',{name:'Add test at view',exact:true}).click();await expect(page.locator('.viewport-object-actions strong')).toHaveText('test');
  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.calls.filter((call: any)=>call.command==='prepare_native_asset_import').length)).toBe(1);
  await page.getByRole('button',{name:'Close Asset library',exact:true}).click();await page.locator('.viewport-object-actions').getByRole('button',{name:'Object tags',exact:true}).click();
- const tags=page.getByRole('region',{name:'Object tags panel',exact:true});await expect(tags).toContainText('Synthetic candidate');const value=tags.getByLabel('Velocity',{exact:true});await revealPagedControl(value);await expect(value).toHaveValue('25');await value.fill('39');await value.press('Enter');await value.focus();await page.keyboard.press('Control+z');await expect(value).toHaveValue('25');await value.focus();await page.keyboard.press('Control+y');await expect(value).toHaveValue('39');await value.focus();await expect(value).toBeFocused();await page.keyboard.press('Control+s');
+ const tags=page.getByRole('tabpanel',{name:'Shared tag',exact:true});await expect(tags).toContainText('Synthetic candidate');const value=tags.getByLabel('Velocity',{exact:true});await revealPagedControl(value);await expect(value).toHaveValue('25');await value.fill('39');await value.press('Enter');await value.focus();await page.keyboard.press('Control+z');await expect(value).toHaveValue('25');await value.focus();await page.keyboard.press('Control+y');await expect(value).toHaveValue('39');await value.focus();await expect(value).toBeFocused();await page.keyboard.press('Control+s');
  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.id)).toBe('b');await expect(page.getByRole('tab',{name:'Synthetic baseline',exact:true})).toHaveAttribute('aria-selected','true');
 });
 
@@ -1552,7 +1569,7 @@ test('Ctrl+S commits a focused donor-tag draft into its own project without chan
  const library=page.getByRole('region',{name:'Asset library panel',exact:true});await library.getByLabel('Asset library map',{exact:true}).selectOption('b');
  await revealPagedControl(library.getByRole('button',{name:'Add test at view',exact:true,includeHidden:true}));await library.getByRole('button',{name:'Add test at view',exact:true}).click();
  await page.getByRole('button',{name:'Close Asset library',exact:true}).click();await page.locator('.viewport-object-actions').getByRole('button',{name:'Object tags',exact:true}).click();
- const tags=page.getByRole('region',{name:'Object tags panel',exact:true});await expect(tags).toContainText('Synthetic candidate');
+ const tags=page.getByRole('tabpanel',{name:'Shared tag',exact:true});await expect(tags).toContainText('Synthetic candidate');
  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.projects.a.project.scene.length)).toBe(1);
  const activeBefore=await page.evaluate(()=>JSON.stringify((window as any).__sparkMock.projects.a.project));
  const value=tags.getByRole('spinbutton',{name:'Velocity',exact:true,includeHidden:true});await revealPagedControl(value);await value.fill('43');await value.press('Control+s');
@@ -1655,12 +1672,15 @@ test('View End navigation survives opening before its first measured page',async
 test('narrow workspaces expose every drawer and Escape closes its options before the drawer',async({page})=>{
  await page.setViewportSize({width:880,height:720});await mockDesktop(page);
  await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();
- const viewport=page.getByTestId('viewport'),before=await viewport.boundingBox();
+ const viewport=page.getByTestId('viewport');
+ await page.getByRole('button',{name:'Close Inspector',exact:true}).click();
+ await expect(page.locator('.gs-workspace-content')).toHaveCSS('padding-right','0px');
+ const before=await viewport.boundingBox();
  await page.getByLabel('More workspace drawers',{exact:true}).click();
- await revealPagedControl(page.getByRole('menuitemcheckbox',{name:'Object tags',exact:true,includeHidden:true}));await page.getByRole('menuitemcheckbox',{name:'Object tags',exact:true}).click();
- const drawer=page.getByRole('region',{name:'Object tags panel',exact:true});await expect(drawer).toBeVisible();expect((await viewport.boundingBox())!.width).toBeLessThan(before!.width);
- await page.getByLabel('Object tags drawer options',{exact:true}).click();await expect(page.getByLabel('Object tags position',{exact:true})).toBeVisible();
- await page.keyboard.press('Escape');await expect(page.getByLabel('Object tags position',{exact:true})).toBeHidden();await expect(drawer).toBeVisible();
+ await revealPagedControl(page.getByRole('menuitemcheckbox',{name:'Inspector',exact:true,includeHidden:true}));await page.getByRole('menuitemcheckbox',{name:'Inspector',exact:true}).click();
+ const drawer=page.getByRole('region',{name:'Inspector panel',exact:true});await expect(drawer).toBeVisible();
+ await page.getByLabel('Inspector drawer options',{exact:true}).click();await expect(page.getByLabel('Inspector position',{exact:true})).toBeVisible();
+ await page.keyboard.press('Escape');await expect(page.getByLabel('Inspector position',{exact:true})).toBeHidden();await expect(drawer).toBeVisible();
  await page.keyboard.press('Escape');await expect(drawer).toBeHidden();await expect.poll(()=>viewport.boundingBox()).toEqual(before);
 });
 
@@ -1690,7 +1710,7 @@ test('the single header reserves map-tab space and keeps overflow drawers reacha
   if(width===800){await expect(page.locator('.map-tab-bar')).toHaveAttribute('data-overflow','dropdown');await expect(tabs.getByRole('tab')).toHaveCount(1);await page.getByLabel('Choose open map',{exact:true}).click();await expect(page.getByRole('menu',{name:'Open map switcher'}).getByRole('menuitemradio')).toHaveCount(2);await page.keyboard.press('Escape');}
   const more=page.getByLabel('More workspace drawers',{exact:true});await expect(more).toBeVisible();await more.click();
   const menu=page.getByRole('menu',{name:'Workspace drawers',exact:true});await expect(menu).toBeInViewport();
-  await revealPagedControl(menu.getByRole('menuitemcheckbox',{name:'Object tags',exact:true,includeHidden:true}));await menu.getByRole('menuitemcheckbox',{name:'Object tags',exact:true}).click();await expect(page.getByRole('region',{name:'Object tags panel',exact:true})).toBeVisible();
+  await revealPagedControl(menu.getByRole('menuitemcheckbox',{name:'Inspector',exact:true,includeHidden:true}));await menu.getByRole('menuitemcheckbox',{name:'Inspector',exact:true}).click();await expect(page.getByRole('region',{name:'Inspector panel',exact:true})).toBeVisible();
   await expect(active).toHaveAttribute('aria-selected','true');await page.keyboard.press('Escape');
   if(width===1920||width===880)await page.screenshot({path:testInfo.outputPath(`header-space-${width}.png`)});
  }
@@ -5728,7 +5748,7 @@ test('background asset source opens its own tag editor and preserves destination
  const add=library.getByRole('button',{name:'Add test at view',exact:true,includeHidden:true});await revealPagedControl(add);await add.click();await expect(page.locator('.viewport-object-actions strong')).toHaveText('test');
  await expect(page.locator('.map-tab[data-map-tab-id="b"]')).toHaveCount(0);
  await library.getByRole('button',{name:'Close Asset library',exact:true}).click();await page.locator('.viewport-object-actions').getByRole('button',{name:'Object tags',exact:true}).click();
- const drawer=page.getByRole('region',{name:'Object tags panel',exact:true}),open=drawer.getByRole('button',{name:'Open source map in Tag editor',exact:true,includeHidden:true});await expect(open).toBeEnabled();await revealPagedControl(open);await open.click();
+ const drawer=page.getByRole('tabpanel',{name:'Shared tag',exact:true}),open=drawer.getByRole('button',{name:'Open source map in Tag editor',exact:true,includeHidden:true});await expect(open).toBeEnabled();await revealPagedControl(open);await open.click();
  await expect(page.locator('.gs-workspace-shell')).toHaveAttribute('data-workspace','tags');await expect(page.locator('.map-tab[data-map-tab-id="b"] [role="tab"]')).toHaveAttribute('aria-selected','true');
  const value=page.getByRole('spinbutton',{name:'Velocity',exact:true});await expect(value).toHaveValue('25');await value.fill('39');await value.press('Tab');await page.keyboard.press('Control+z');await expect(value).toHaveValue('25');await page.keyboard.press('Control+y');await expect(value).toHaveValue('39');await value.press('Control+s');await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.id)).toBe('b');
  await page.getByRole('tab',{name:'Native Output',exact:true}).click();await page.getByRole('button',{name:'Save edited map copy…',exact:true}).click();await expect(page.getByRole('tab',{name:'Properties',exact:true})).toHaveAttribute('aria-selected','true');await expect(page.locator('.smart-edit:visible')).toHaveAttribute('open','');
@@ -6698,7 +6718,7 @@ test('a recovered scenario with no groups can create and bind a group through re
 
 test('recovered aircraft use the existing viewport and reviewed native placement workflow',async({page})=>{
  await mockRecoveredMissionAreas(page,'vehicle');await chooseTool(page,'AI & scenario');const operations=page.locator('.native-tag-operations');await operations.locator(':scope > summary').click();const form=operations.locator('.native-device-placements');await form.locator(':scope > summary').click();await expect(form.getByRole('combobox',{name:'Native source placement',exact:true})).toHaveValue('vehi:0');await form.getByRole('spinbutton',{name:'Vehicle position X',exact:true}).fill('10');await form.getByRole('spinbutton',{name:'Vehicle roll',exact:true}).fill('0');await form.getByRole('button',{name:'Show vehicle in Level Editor',exact:true}).click();await expect(page.getByRole('button',{name:'Frame native vehicle',exact:true})).toBeEnabled();await expect(page.getByRole('button',{name:'Scale (R)',exact:true})).toBeDisabled();
- const canvas=page.locator('canvas[data-gs-gizmo]');await expect.poll(()=>canvas.getAttribute('data-gs-gizmo').then(value=>value?JSON.parse(value).objectWorldOrigin:null)).toEqual([10,2,3]);await page.locator('.native-device-actions').getByRole('button',{name:'Object tags',exact:true}).click();const instance=page.getByRole('region',{name:'Object tags panel',exact:true});const editPlacement=instance.getByRole('button',{name:'Edit this native placement',exact:true});await expect(editPlacement).toHaveAttribute('title','Pelican');await editPlacement.click();await expect(form.getByRole('spinbutton',{name:'Vehicle position X',exact:true})).toBeFocused();await expect(form.getByRole('spinbutton',{name:'Vehicle position X',exact:true})).toHaveValue('10');await form.getByRole('button',{name:'Preview vehicle placement',exact:true}).click();const preview=page.getByRole('region',{name:'Native edit preview',exact:true});await expect(preview).toContainText('Synthetic reviewed placement');await preview.getByRole('button',{name:'Accept as new source revision',exact:true}).click();await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.nativeAreaSha)).toBe('b'.repeat(64));await preview.getByRole('button',{name:'Restore before-edit tag',exact:true}).click();await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.nativeAreaSha)).toBe('a'.repeat(64));await preview.getByRole('button',{name:'Accept as new source revision',exact:true}).click();await page.keyboard.press('Control+s');
+ const canvas=page.locator('canvas[data-gs-gizmo]');await expect.poll(()=>canvas.getAttribute('data-gs-gizmo').then(value=>value?JSON.parse(value).objectWorldOrigin:null)).toEqual([10,2,3]);await page.locator('.native-device-actions').getByRole('button',{name:'Object tags',exact:true}).click();const instance=page.getByRole('tabpanel',{name:'Shared tag',exact:true});const editPlacement=instance.getByRole('button',{name:'Edit this native placement',exact:true});await expect(editPlacement).toHaveAttribute('title','Pelican');await editPlacement.click();await expect(form.getByRole('spinbutton',{name:'Vehicle position X',exact:true})).toBeFocused();await expect(form.getByRole('spinbutton',{name:'Vehicle position X',exact:true})).toHaveValue('10');await form.getByRole('button',{name:'Preview vehicle placement',exact:true}).click();const preview=page.getByRole('region',{name:'Native edit preview',exact:true});await expect(preview).toContainText('Synthetic reviewed placement');await preview.getByRole('button',{name:'Accept as new source revision',exact:true}).click();await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.nativeAreaSha)).toBe('b'.repeat(64));await preview.getByRole('button',{name:'Restore before-edit tag',exact:true}).click();await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.nativeAreaSha)).toBe('a'.repeat(64));await preview.getByRole('button',{name:'Accept as new source revision',exact:true}).click();await page.keyboard.press('Control+s');
  expect(await page.evaluate(()=>(window as any).__sparkMock.nativeDevices[0])).toMatchObject({class:'vehi',index:0,nameIndex:0,name:'extraction_pelican',position:[10,2,3]});expect(await page.evaluate(()=>(window as any).__sparkMock.projects.a.project.scene[0].position)).toEqual([1,2,3]);await chooseTool(page,'Level editor');await chooseTool(page,'AI & scenario');await expect(form.getByRole('spinbutton',{name:'Vehicle position X',exact:true})).toHaveValue('10');
 });
 
@@ -8217,7 +8237,7 @@ test('Object Tags edits native terminal behavior through reviewed source without
  });
  const row=page.locator('.studio-mission-record').first();await row.getByRole('combobox',{name:'Mission trigger 1',exact:true}).selectOption('deviceActivated');const controls=page.locator('.studio-native-areas');if(await controls.getAttribute('open')===null)await controls.locator(':scope > summary').click();await controls.getByRole('button',{name:'Read native controls',exact:true}).click();await row.getByRole('combobox',{name:'Mission terminal 1',exact:true}).selectOption('terminal');await page.keyboard.press('Control+s');
  const roles=await page.evaluate(()=>JSON.stringify((window as any).__sparkMock.projects.a.project.studio));await row.getByRole('button',{name:'Select objective terminal in Level Editor',exact:true}).click();await page.locator('.native-device-actions').getByRole('button',{name:'Object tags',exact:true}).click();
- const drawer=page.getByRole('region',{name:'Object tags panel',exact:true}),panel=drawer.locator('.native-tag-operations');await drawer.getByText('More',{exact:true}).click();await revealPagedControl(panel.locator(':scope > summary'));await panel.locator(':scope > summary').click();
+ const drawer=page.getByRole('tabpanel',{name:'Shared tag',exact:true}),panel=drawer.locator('.native-tag-operations');await drawer.getByRole('button',{name:'Edit native terminal behavior',exact:true}).click();
  const type=panel.getByRole('combobox',{name:'Native control type',exact:true}),trigger=panel.getByRole('combobox',{name:'Native control trigger',exact:true});await revealPagedControl(type);await type.selectOption('call_button');await trigger.selectOption('destroyed');
  for(const[label,value]of [['Call value','0.75'],['Automatic activation radius','3.5'],['Activation delay · seconds','1.25']]){const input=panel.getByRole('spinbutton',{name:label,exact:true});await revealPagedControl(input);await input.fill(value);}
  const layout=await panel.locator('.native-control-settings .studio-fields').evaluate(el=>({overflow:el.scrollWidth>el.clientWidth+1,fields:[...el.querySelectorAll('label')].map(label=>{const box=label.getBoundingClientRect(),input=label.querySelector('input,select')!.getBoundingClientRect();return input.left>=box.left-1&&input.right<=box.right+1&&input.top>=box.top+12;})}));expect(layout.overflow).toBe(false);expect(layout.fields).toEqual([true,true,true,true,true]);

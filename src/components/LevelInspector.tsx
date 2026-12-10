@@ -1,0 +1,80 @@
+import { useId, useLayoutEffect, useRef } from 'react';
+import type { ReactNode } from 'react';
+import { useMapState } from '../mapSession';
+import { inspectorPanelId } from '../workspaceLayout';
+import { WorkspacePanel, useRevealWorkspacePanel } from './WorkspacePanels';
+
+type InspectorView = 'details' | 'tag' | 'scene';
+
+export function useLevelInspector(projectId: string) {
+  const [view, select] = useMapState<InspectorView>(projectId, 'viewport.tags.inspector-view',
+    new URLSearchParams(location.search).get('panel') === 'object-tags' ? 'tag' : 'details');
+  const reveal = useRevealWorkspacePanel();
+
+  return {
+    view, select,
+    show(next: InspectorView) {
+      select(next);
+      reveal(inspectorPanelId);
+    },
+  };
+}
+
+export default function LevelInspector({
+  state, children, tag, scene, onDetachTag,
+}: {
+  state: ReturnType<typeof useLevelInspector>;
+  children?: ReactNode;
+  tag?: ReactNode;
+  scene?: ReactNode;
+  onDetachTag?: () => Promise<boolean>;
+}) {
+  const id = useId();
+  const tabs = useRef<HTMLDivElement>(null);
+  const views = ([
+    { id: 'details', label: 'Details', content: children },
+    { id: 'tag', label: 'Shared tag', content: tag },
+    { id: 'scene', label: 'Scene', content: scene },
+  ] as const).filter(view => view.content != null);
+  const selected = views.find(view => view.id === state.view) ?? views[0];
+
+  useLayoutEffect(() => {
+    tabs.current?.closest('.gs-page-viewport')?.scrollTo({ top: 0 });
+  }, [selected?.id]);
+
+  return (
+    <WorkspacePanel id={inspectorPanelId} label="Inspector" title="Inspector"
+      defaultDock="right" defaultSize={340} defaultOpen={tag != null}
+      onDetach={selected?.id === 'tag' ? onDetachTag : undefined}>
+      {views.length > 1 && (
+        <div ref={tabs} className="level-inspector-tabs" role="tablist" aria-label="Inspector views">
+          {views.map(({ id: view, label }, index) => (
+            <button key={view} type="button" role="tab" id={id + '-' + view}
+              aria-selected={selected?.id === view} aria-controls={id + '-pane-' + view}
+              tabIndex={selected?.id === view ? 0 : -1} onClick={() => state.select(view)}
+              onKeyDown={event => {
+                const next = event.key === 'Home' ? 0 :
+                  event.key === 'End' ? views.length - 1 :
+                  event.key === 'ArrowRight' ? (index + 1) % views.length :
+                  event.key === 'ArrowLeft' ? (index + views.length - 1) % views.length : null;
+                if (next === null) return;
+                event.preventDefault();
+                state.select(views[next].id);
+                tabs.current?.querySelectorAll('button')[next]?.focus();
+              }}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {views.map(({ id: view, content }) => (
+        <div key={view} id={id + '-pane-' + view} className="level-inspector-view"
+          role={views.length > 1 ? 'tabpanel' : undefined}
+          aria-labelledby={views.length > 1 ? id + '-' + view : undefined}
+          hidden={selected?.id !== view}>
+          {content}
+        </div>
+      ))}
+    </WorkspacePanel>
+  );
+}

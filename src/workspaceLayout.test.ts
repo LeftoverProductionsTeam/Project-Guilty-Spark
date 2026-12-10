@@ -24,3 +24,11 @@ test('docked drawers reserve their true bounded size while floating windows do n
  expect(drawerInsets({floating:{...right,dock:'float'}},800,600).right).toBe(0);
  expect(drawerInsets({closed:{...right,open:false}},800,600).right).toBe(0);
 });
+
+test('legacy Details and Tag Editor layouts merge into one Inspector without reopening a closed drawer', () => {
+  const both = { panels: { 'object-tags': { ...defaultPanel(), open: true, width: 405 }, inspector: defaultPanel() } };
+  expect(cleanLayout(both, true).panels).toEqual({ inspector: { ...defaultPanel(), open: true, width: 405 } });
+  expect(cleanLayout({ panels: { 'forge-inspector': { ...defaultPanel(), dock: 'float', x: 180 } } }, true).panels)
+    .toEqual({ inspector: { ...defaultPanel(), dock: 'float', x: 180 } });
+  expect(cleanLayout(both).panels['object-tags']).toBeDefined();
+});

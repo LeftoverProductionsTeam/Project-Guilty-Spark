@@ -101,10 +101,10 @@ try{
   const selectedSurface=await page.evaluate(id=>JSON.parse(localStorage.getItem('guilty-spark-map-session-v1:'+id))['world.surface-selection'],o.project.id);
   const surfaceShader=o.inspection.tags.find(tag=>tag.id===selectedSurface.shaderTagId);expect(surfaceShader).toBeTruthy();
   await picked.getByRole('button',{name:'Surface shader',exact:true}).click();
-  const tagDrawer=page.getByRole('region',{name:'Object tags panel',exact:true}).locator('.viewport-tags');
+  const tagDrawer=page.getByRole('tabpanel',{name:'Shared tag',exact:true}).locator('.viewport-tags');
   await expect(tagDrawer).toHaveAttribute('data-history-project',o.project.id);await expect(tagDrawer.locator('.viewport-tag-path')).toHaveText(surfaceShader.path);
   result.surfaceSelection.shaderTagId=surfaceShader.id;result.surfaceSelection.shaderTagPath=surfaceShader.path;
-  await page.getByRole('button',{name:'Close Object tags',exact:true}).click();
+  await page.getByRole('button',{name:'Close Inspector',exact:true}).click();
   await picked.getByRole('button',{name:'Connect / tunnel',exact:true}).click();
   const construction=page.getByRole('region',{name:'Construction panel',exact:true});
   await expect(construction.getByRole('status').filter({hasText:'Reshaping compiled landscape faces is still in development'})).toBeVisible();

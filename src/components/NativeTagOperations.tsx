@@ -68,8 +68,8 @@ function NativeMachineBehavior({ context, busy, dirty, onPreview, onDraftChange 
     return Math.abs(parsed[index] - previous) > Math.max(0.000001, Math.abs(previous) * 2 ** -22);
   }));
   const blocked = busy || dirty || !source || !!context.machineSettingsIssue || !/^[a-f0-9]{64}$/i.test(context.tagSha256 ?? '');
-  return <details className="native-control-settings" open>
-    <summary>Native machine behavior</summary>
+  return <section className="native-control-settings">
+    <h3>Native machine behavior</h3>
     <p className="subtle">These settings affect every placement using this tag. A shared Position switch needs a Door or Platform. Timing values are in seconds.</p>
     {context.machineSettingsIssue && <Notice>{context.machineSettingsIssue}</Notice>}
     {source && <fieldset disabled={blocked}>
@@ -104,7 +104,7 @@ function NativeMachineBehavior({ context, busy, dirty, onPreview, onDraftChange 
       })}>Preview native machine behavior</button>
     </fieldset>}
     <p className="subtle">Review and accept the source revision, then Save and Build working tag edits. Restore recovers the preceding tag.</p>
-  </details>;
+  </section>;
 }
 
 /** Lazy, map-bound native operations. Reading a compiled tag does not grant
@@ -129,6 +129,7 @@ export default function NativeTagOperations({
   onPickEncounterCenter,
   onEncounterMarkers,
   label,
+  inline = false,
 }: {
   project: Project;
   tagId?: number;
@@ -140,8 +141,9 @@ export default function NativeTagOperations({
   onPickEncounterCenter?:(place:(point:Vec3)=>void)=>void;
   onEncounterMarkers?:(points:Vec3[])=>void;
   label?:string;
+  inline?: boolean;
 }) {
-  const [expanded, setExpanded] = useState(viewportAi),
+  const [expanded, setExpanded] = useState(viewportAi || inline),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const [context, setContext] = useState<NativeTagContext | null>(null),
@@ -343,11 +345,13 @@ export default function NativeTagOperations({
       await refresh();
     });
   }
+  const Container = inline ? "section" : "details", Heading = inline ? "h3" : "summary";
   return (
-    <details ref={scenarioDetails} className={'native-tag-operations'+(workspace?' native-source-workspace':'')+(viewportAi?' native-ai-viewport':'')} open={expanded} onToggle={(e) => setExpanded(e.currentTarget.open)}>
-      <summary>
+    <Container ref={inline ? undefined : scenarioDetails} className={'native-tag-operations'+(workspace?' native-source-workspace':'')+(viewportAi?' native-ai-viewport':'')}
+      open={inline ? undefined : expanded} onToggle={event => { if (event.currentTarget instanceof HTMLDetailsElement) setExpanded(event.currentTarget.open); }}>
+      <Heading>
         {label??(workspace?'Edit native scenario & assets':'Invader · native checks & reviewed edits')} <Pill>Working source</Pill>
-      </summary>
+      </Heading>
       <p className="subtle">
         {viewportAi?'Select a squad to see its spawns. Preview, accept and save your edits.':workspace?'Preview → review → accept a source revision. Save, then rebuild to update the map.':'Check native dependencies or preview a specific tag edit. Accepted edits become a separate source revision; use Build working tag edits to compile a new map.'}
       </p>
@@ -476,7 +480,7 @@ export default function NativeTagOperations({
           {context.class==='scnr'&&<NativeCommandLists context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal} onLevelEditor={project.quickForge?undefined:onLevelEditor}/>}
           {context.class==='mach'&&<NativeMachineBehavior key={context.tagSha256} context={context} busy={busy}
             dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
-          {context.class==='ctrl'&&<details className="native-control-settings" open><summary>Native terminal behavior</summary>
+          {context.class==='ctrl'&&<section className="native-control-settings"><h3>Native terminal behavior</h3>
             <p className="subtle">Shared device-control tag: these settings affect every copy. Mission roles and scenario power/position groups are separate. Preview → Accept → Save → Build working tag edits; Restore recovers the preceding tag.</p>
             {context.controlSettingsIssue&&<Notice>{context.controlSettingsIssue}</Notice>}
             {context.controlRequiresPlayerActivation&&<Notice tone="info">This tag supplies a native faction or squad terminal. Player-touch activation is required; its mission binding stays protected.</Notice>}
@@ -487,7 +491,7 @@ export default function NativeTagOperations({
             </div><p className="subtle">Call value is used by a Call button. Automatic activation radius is the native proximity behavior; it is not a player interaction-distance setting. Zero retains no automatic proximity activation. Engine behavior requires gameplay testing.</p>
             <button disabled={busy||dirty||!!context.controlSettingsIssue||!controlValid||!!context.controlRequiresPlayerActivation&&control.trigger!=='touched_by_player'||!controlChanged||!/^[a-f0-9]{64}$/i.test(context.tagSha256??'')} onClick={()=>makePreview({kind:'controlSettings',settings:{controlType:control.controlType,trigger:control.trigger,callValue:controlNumbers[0],automaticActivationRadius:controlNumbers[1],delaySeconds:controlNumbers[2]},sourceSha256:context.tagSha256!})}>Preview native terminal behavior</button>
             <button disabled={busy||!controlChanged} onClick={()=>{const v=context.controlSettings!;setControl({...v,callValue:String(v.callValue),automaticActivationRadius:String(v.automaticActivationRadius),delaySeconds:String(v.delaySeconds)});invalidateProposal();}}>Reset terminal draft</button></>}
-          </details>}
+          </section>}
           {context.class==='scnr'&&<NativeDevicePlacements context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal} onLevelEditor={project.quickForge?undefined:onLevelEditor}/>}
           {context.class==='scnr'&&<NativeTriggerVolumes context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal} onLevelEditor={onLevelEditor}/>}
           {context.class==='scnr'&&<NativeObjectiveFlags context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal} onLevelEditor={project.quickForge?undefined:onLevelEditor}/>}
@@ -702,6 +706,6 @@ export default function NativeTagOperations({
       {context && !ceSource && tagId === undefined && (
         <BaboonTools project={project} tagId={selectedTagId ?? undefined} dirty={dirty} epoch={epoch} />
       )}
-    </details>
+    </Container>
   );
 }

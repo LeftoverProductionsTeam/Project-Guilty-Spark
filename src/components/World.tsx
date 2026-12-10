@@ -126,6 +126,7 @@ import type { ViewMode } from '../renderView';
 import RightMouseFly from './RightMouseFly';
 import EnvironmentControls from './EnvironmentControls';
 import{LevelPanelShortcuts,WorkspacePanel,useRevealWorkspacePanel,useWorkspacePanelOpen}from'./WorkspacePanels';
+import LevelInspector, { useLevelInspector } from './LevelInspector';
 import NativeTagOperations from './NativeTagOperations';
 import AtlasExtraction,{ExtractionSupply} from './AtlasExtraction';
 import {addOpenedAtlasBsp} from '../megaworldLayout';
@@ -879,7 +880,7 @@ export default function World({
   const [requestedMaterial, setRequestedMaterial] = useState<number>();
   const revealPanel=useRevealWorkspacePanel();
   const outlinerOpen=useWorkspacePanelOpen('objects');
-  const objectTagsOpen=useWorkspacePanelOpen('object-tags');
+  const inspector = useLevelInspector(project.id);
   const aiPanelOpen=useWorkspacePanelOpen('ai-encounters');
   const [encounterPick,setEncounterPick]=useState<((point:Vec3)=>void)|null>(null);
   const [encounterMarkers,setEncounterMarkers]=useState<Vec3[]>([]);
@@ -892,7 +893,7 @@ export default function World({
     setTagSource(sourceId);
     setRequestedMaterial(shaderId);
     setTagRequest(tagId);setTagRevision(value=>value+1);
-    if (reveal) revealPanel('object-tags');
+    if (reveal) inspector.show('tag');
   };
   const [xrControl,setXrControl]=useState<ImmersiveControl|null>(null);
   const [xrAvailability,setXrAvailability]=useState<'checking'|'unsupported'|'disconnected'|'ready'|'error'>('checking');
@@ -952,7 +953,7 @@ export default function World({
   const [nativeCamera,setNativeCamera]=useMapState<NativeCameraView|null>(project.id,NATIVE_CAMERA_VIEW,()=>null);
   const [nativeAiStart,setNativeAiStart]=useMapState<NativeAiStartView|null>(project.id,NATIVE_AI_START_VIEW,()=>null);
   const [nativeCommand,setNativeCommand]=useMapState<NativeCommandDraft|null>(project.id,NATIVE_COMMAND_VIEW,()=>null);
-  const setSelected=(id:string|null, shaderId?:number, showPanel = false)=>{if(placingLoot||performance.now()<suppressMarqueeClick.current)return;setSelectedLevel(null);setGroupSelection([]);if(id)setNativeCommand(v=>v?.active?{...v,active:false}:v);if(id!==null&&nativeDevice?.active&&id!==deviceObjectId(nativeDevice.original))setNativeDevice({...nativeDevice,active:false});if(id)setNativeVolume(v=>v?.active?{...v,active:false}:v);if(id)setNativeAiStart(value=>value?.active?{...value,active:false}:value);setSurfaceSelection(null);setTerrainBitmapField(null);setLocalSelected(id);if(id){setZoneSelection(null);const object=project.scene.find(o=>o.id===id);if((showPanel||objectTagsOpen)&&!cinematic&&selectedId===undefined){if(object?.sourceModel)openObjectTag(object.sourceModel.tagId,object.sourceModel.projectId,shaderId,showPanel);else if(object?.tagId!=null)openObjectTag(object.tagId,project.id,shaderId,showPanel);}}onSelectObject?.(id);};
+  const setSelected=(id:string|null, shaderId?:number, showPanel = false)=>{if(placingLoot||performance.now()<suppressMarqueeClick.current)return;setSelectedLevel(null);setGroupSelection([]);if(id)setNativeCommand(v=>v?.active?{...v,active:false}:v);if(id!==null&&nativeDevice?.active&&id!==deviceObjectId(nativeDevice.original))setNativeDevice({...nativeDevice,active:false});if(id)setNativeVolume(v=>v?.active?{...v,active:false}:v);if(id)setNativeAiStart(value=>value?.active?{...value,active:false}:value);setSurfaceSelection(null);setTerrainBitmapField(null);setLocalSelected(id);if(id){setZoneSelection(null);const object=project.scene.find(o=>o.id===id);if(!cinematic&&selectedId===undefined){if(object?.sourceModel)openObjectTag(object.sourceModel.tagId,object.sourceModel.projectId,shaderId,showPanel);else if(object?.tagId!=null)openObjectTag(object.tagId,project.id,shaderId,showPanel);}}onSelectObject?.(id);};
   const tagDocument=library?.documents.find(document=>document.id===tagSource);
   const tagContext=tagSource===project.id?{project,inspection}:tagDocument?.history.current?{project:tagDocument.history.current,inspection:tagDocument.inspection}:null;
   const librarySources = useAssetLibrarySources(library?.documents ?? []);
@@ -2366,7 +2367,7 @@ export default function World({
             />
           </div>
           {inspection&&!cinematic&&<ForgeSidecarPanel key={project.id} project={project} map={inspection} edit={edit} selected={chosen} onSelect={id => { setLocalSelected(id); onSelectObject?.(id); }} openRequest={forgeLayoutRequest} onCampaignPreview={setCampaignPreview} sourceDirty={nativeSourceDirty} savedSourceModifiedAt={savedSourceModifiedAt}/> }
-          {(!cinematic && (chosen || selectedMarker)) && <button className="small-button" type="button" onClick={() => revealPanel('inspector')}>Selected properties</button>}
+          {(!cinematic && (chosen || selectedMarker)) && <button className="small-button" type="button" onClick={() => inspector.show('details')}>Selected properties</button>}
           <div className="object-list">
             {(() => {
               const parts = (inspection?.mesh.parts ?? []).map((part,index) => ({part,index}))
@@ -2746,7 +2747,7 @@ export default function World({
                     const next=selectBspSurface(surfacePicks,pick,surfaceMode,additive&&!pickTarget,sourceMesh);
                     setSelected(null);
                     setSurfaceSelection(next);
-                    if (!pickTarget && next.length && selectedId === undefined) revealPanel('inspector');
+                    if (!pickTarget && next.length && selectedId === undefined) inspector.show('details');
                   }}
                   shaderTextures={renderedShaderTextures}
                   lightmapTextures={lightmapTextures}
@@ -2812,7 +2813,7 @@ export default function World({
               </Canvas>}
             </Suspense>
           </ViewportBoundary>
-          {!cinematic&&nativeDevice?.active&&<div className="viewport-object-actions native-device-actions" role="status"><strong>Native {nativeDevice.original.class==='vehi'?'vehicle':nativeDevice.original.class==='weap'?'weapon':'device'} · {nativeDevice.original.name||nativeDevice.original.tagPath}</strong><span>Source model pose proposal · Move (W) / Rotate (E), then review</span>{chosen?.tagId!=null&&<button onClick={()=>openObjectTag(chosen.tagId!)}>Object tags</button>}<button onClick={()=>revealPanel('inspector')}>Transform</button><button disabled={!nativeDeviceReady||fly||cameraLocked||!!externalCameraAuthority} onClick={()=>{setPlayerView(false);setFrame(n=>n+1);}}>{nativeDevice.original.class==='vehi'?'Frame native vehicle':nativeDevice.original.class==='weap'?'Frame native weapon':'Frame native device'}</button>{onReviewDevice&&<button onClick={onReviewDevice}>{nativeDevice.original.class==='vehi'?'Review vehicle source':nativeDevice.original.class==='weap'?'Review weapon source':'Review device source'}</button>}<button onClick={()=>setNativeDevice({...nativeDevice,locked:!nativeDevice.locked})}>{nativeDevice.locked?'Unlock device handles':'Lock device handles'}</button><button onClick={()=>{setNativeDevice({...nativeDevice,active:false});setLocalSelected(null);}}>Hide device handles</button></div>}
+          {!cinematic&&nativeDevice?.active&&<div className="viewport-object-actions native-device-actions" role="status"><strong>Native {nativeDevice.original.class==='vehi'?'vehicle':nativeDevice.original.class==='weap'?'weapon':'device'} · {nativeDevice.original.name||nativeDevice.original.tagPath}</strong><span>Source model pose proposal · Move (W) / Rotate (E), then review</span>{chosen?.tagId!=null&&<button onClick={()=>openObjectTag(chosen.tagId!)}>Object tags</button>}<button onClick={()=>inspector.show('details')}>Transform</button><button disabled={!nativeDeviceReady||fly||cameraLocked||!!externalCameraAuthority} onClick={()=>{setPlayerView(false);setFrame(n=>n+1);}}>{nativeDevice.original.class==='vehi'?'Frame native vehicle':nativeDevice.original.class==='weap'?'Frame native weapon':'Frame native device'}</button>{onReviewDevice&&<button onClick={onReviewDevice}>{nativeDevice.original.class==='vehi'?'Review vehicle source':nativeDevice.original.class==='weap'?'Review weapon source':'Review device source'}</button>}<button onClick={()=>setNativeDevice({...nativeDevice,locked:!nativeDevice.locked})}>{nativeDevice.locked?'Unlock device handles':'Lock device handles'}</button><button onClick={()=>{setNativeDevice({...nativeDevice,active:false});setLocalSelected(null);}}>Hide device handles</button></div>}
           {!cinematic&&nativeVolume?.active&&<div className="viewport-object-actions" role="status"><strong>Trigger area · {nativeVolume.original.name}</strong><span>Source box proposal · Move (W), Rotate (E), Size (R); F frames</span><button disabled={fly||cameraLocked||!!externalCameraAuthority} onClick={()=>setNativeVolume({...nativeVolume,focus:Date.now()})}>Frame trigger area</button>{onReviewTrigger&&<button onClick={onReviewTrigger}>Review trigger source</button>}<button onClick={()=>setNativeVolume({...nativeVolume,locked:!nativeVolume.locked})}>{nativeVolume.locked?"Unlock trigger handles":"Lock trigger handles"}</button><button onClick={()=>setNativeVolume({...nativeVolume,active:false})}>Hide trigger handles</button></div>}
           {!cinematic&&nativeCamera?.active&&<div className="viewport-object-actions"><strong>Cutscene camera · {nativeCamera.original.name||nativeCamera.original.index}</strong><span>Editor preview · fly/orbit, then return and capture the viewport pose</span>{onReviewCamera&&<button onClick={onReviewCamera}>Review cutscene camera source</button>}<button onClick={()=>setNativeCamera({...nativeCamera,active:false})}>Leave camera preview</button></div>}
           {!cinematic&&nativeCommand?.active&&<div className="viewport-object-actions native-command-actions" role="status"><strong>Command route · {nativeCommand.list.name||nativeCommand.list.index} / Point {nativeCommand.point}</strong><span>Unsaved source waypoint · Move (W), F frames; not a pilot flight simulation</span><button disabled={fly||cameraLocked||!!externalCameraAuthority} onClick={()=>setNativeCommand({...nativeCommand,focus:Date.now(),frameRoute:false})}>Frame command point</button><button disabled={fly||cameraLocked||!!externalCameraAuthority} onClick={()=>setNativeCommand({...nativeCommand,focus:Date.now(),frameRoute:true})}>Frame command route</button>{onReviewCommand&&<button onClick={onReviewCommand}>Review command source</button>}<button onClick={()=>setNativeCommand({...nativeCommand,locked:!nativeCommand.locked})}>{nativeCommand.locked?'Unlock command handles':'Lock command handles'}</button><button onClick={()=>setNativeCommand({...nativeCommand,active:false})}>Hide command handles</button></div>}
@@ -2838,7 +2839,7 @@ export default function World({
                   Object tags
                 </button>
               )}
-              <button onClick={() => revealPanel('inspector')}>Transform</button>
+              <button onClick={() => inspector.show('details')}>Transform</button>
               {canOpenCampaignLink && <button type="button" onClick={()=>revealPanel('objects')}>Campaign Live Link</button>}
               <button onClick={() => setSelected(null)}>Deselect object</button>
             </div>
@@ -2854,7 +2855,7 @@ export default function World({
               <strong>{selectedLevel === -1 ? 'Whole map' : inspection?.mesh.parts?.[selectedLevel]?.name ?? 'BSP region'} selected</strong>
               <span>{selectedLevelView.ids.length} placed objects</span>
               {selectedLevel === -1 && canStageWholeMap &&
-                <button type="button" onClick={() => revealPanel("inspector")}>Whole-map translation</button>}
+                <button type="button" onClick={() => inspector.show('details')}>Whole-map translation</button>}
               <button type="button" onClick={() => {setPlayerView(false);setFrame(n=>n+1);}}>Frame selection</button>
               <button type="button" onClick={() => setSelected(null)}>Deselect map</button>
             </div>}
@@ -2975,38 +2976,6 @@ export default function World({
           </div>
         </footer>
       </section>
-      {!cinematic && selectedId === undefined && (
-        <WorkspacePanel id="object-tags" label="Object tags" title="Tag Editor" defaultDock="right" defaultSize={340} defaultOpen onDetach={onDetachTags&&tagContext?.inspection?()=>{
-          const id=readMapSession<number|null>(tagContext.project.id,'viewport.tags.selected',tagRequest);
-          return id===null?Promise.resolve(false):onDetachTags(tagContext.project.id,id);
-        }:undefined}>
-          {tagContext?.inspection ? (
-            <ViewportTags
-                key={tagContext.project.id}
-                project={tagContext.project}
-                sourceTitle={tagContext.project.id !== project.id ? tagContext.project.title : undefined}
-                dirty={tagDocument?.history.dirty??false}
-                inspection={tagContext.inspection}
-                requestedTagId={tagRequest}
-                requestRevision={tagRevision}
-                requestedMaterial={requestedMaterial}
-                onSelectMap={onSelectMap}
-                materialStatus={tagContext.project.id===project.id ? bitmapSwapStatus : undefined}
-                onBitmapChange={tagContext.project.id===project.id && renderAvailable ? () => setViewMode('render') : undefined}
-                instance={tagContext.project.id===project.id&&chosen&&!chosen.sourceModel&&chosen.tagId===tagRequest&&['Control','Machine','Vehicle'].includes(chosen.kind)&&onReviewDevice?{name:chosen.name,busy:openingPlacement,onEdit:()=>void reviewObjectPlacement(chosen)}:undefined}
-                edit={edit}
-                notify={notify}
-                onFullEditor={(id) => onOpenTag?.(id, tagContext.project.id)}
-                onSave={library ? () => library.onSaveMap(tagContext.project.id) : onBeforeResources}
-              />
-          ) : (
-            <>
-              <p>Open the source map to edit its tags.</p>
-              {library && tagRequest !== null && <button disabled={library.busy} onClick={() => void library.onOpenSourceTag(tagSource, tagRequest)}>Open source map in Tag editor</button>}
-            </>
-          )}
-        </WorkspacePanel>
-      )}
       {!cinematic && library && (
         <WorkspacePanel id="asset-library" label="Asset library" title="Asset Library" defaultDock="bottom" defaultSize={260} defaultOpen>
           <ViewportAssetLibrary
@@ -3122,146 +3091,37 @@ export default function World({
           </>}
         </div>
       </WorkspacePanel>}
-      <WorkspacePanel id="inspector" label="Inspector" title="Details" defaultDock="right" defaultSize={340}>
-        <aside className="panel inspector">
-          <div className="selection-details-header" aria-live="polite">
-            <strong>{chosen && groupSelection.length>1 ? `${groupSelection.length} objects selected`
-              : selectedAuthoredName ?? chosen?.name ?? selectedMarker?.label ?? (selectedLevel === -1 ? 'Whole map' : terrain ? 'Terrain surface' : 'Scene settings')}</strong>
-            {chosen && groupSelection.length<=1 && <small>Placed instance · {chosen.kind}</small>}
-            {selectedMarker && <small>Compiled scenario · {selectedMarker.category}</small>}
-            {chosen && groupSelection.length>1 && <small>Select one object to edit its properties.</small>}
-          </div>
-          {terrain && <section className="inspector-body" aria-label="Terrain surface">
-            <div className="terrain-material-rows">
-              <div><span>BSP</span><strong title={terrainPart?.name}>BSP {terrain.bspIndex + 1}{terrainPart?.name && ' · '+terrainPart.name}</strong></div>
-              <div><span>Surface</span><strong>{surfacePicks.length > 1 ? surfacePicks.length+' selected' : 'Triangle '+(terrain.triangle + 1)}</strong></div>
-            </div>
-            {surfacePicks.length === 1
-              ? <TerrainMaterialDetails project={project} inspection={inspection} shader={terrainShader}
-                  onOpenShader={terrainShader && onOpenTag ? () => onOpenTag(terrainShader.id, project.id) : undefined}
-                  onReplaceBitmap={library && immersiveWritable && project.source?.sha256 === terrain.sourceHash ? field => {
-                    setTerrainBitmapField(field.key); revealPanel('asset-library');
-                  } : undefined} />
-              : <p className="subtle">Select one surface to inspect its material.</p>}
-            <p className="subtle">Individual surface assignments are available on editable faces in BSP Workshop.</p>
-          </section>}
-          {selectedLevel === -1 && canStageWholeMap && <div className="inspector-body">
-            <p>Set the offset from the original cache, then use Build CE spatial copy and open the validated result.</p>
-            <TranslationFields action="Set map offset" value={project.ceWorldTranslation ?? null}
-              onApply={offset => edit({ ...project, ceWorldTranslation: offset.some(axis => axis !== 0) ? offset : null },
-                "Set whole-map translation") !== false} />
-          </div>}
-          {chosen && groupSelection.length > 1 && immersiveWritable && !nativeSourceScope && <div className="inspector-body">
-            <TranslationFields action="Move selected objects" onApply={moveSelectedObjects} />
-          </div>}
-          {selectedMarker && <div className="inspector-body">
-            <p>{selectedMarker.position ? 'Position: '+selectedMarker.position.map(value => value.toFixed(3)).join(', ') : 'This compiled marker has no supported viewport geometry.'}</p>
-            {selectedMarker.dimensions && <p>Size: {selectedMarker.dimensions.map(value => value.toFixed(3)).join(' × ')}</p>}
-            {selectedMarker.category==='Trigger volumes' && onReviewTrigger && <button onClick={onReviewTrigger}>Review trigger source</button>}
-            {selectedMarker.category==='AI spawns' && showAiPanel && <button onClick={() => revealPanel('ai-encounters')}>Review AI encounters</button>}
-          </div>}
-          {chosen && groupSelection.length<=1 && (
-            <div className="inspector-body world-inspector-selection">
-              {chosen.tagId!=null && !chosen.sourceModel && <button type="button" onClick={() => openObjectTag(chosen.tagId!)}>Open shared tag</button>}
-              {chosen.sourceModel && (
-                <>
-                  <p className="subtle">
-                    {hmvSelected
-                      ? 'Forge placement from this base map. Export the HMV to use the placement in Forge.'
-                      : 'Native import from a pinned source revision. Save a native copy of source tag edits, replace the affected placements, then build this map.'}
-                  </p>
-                  {modelIssues[forgeModelKey(sourcePlacement(chosen)!)] && (
-                    <Notice>{modelIssues[forgeModelKey(sourcePlacement(chosen)!)]}</Notice>
-                  )}
-                  <button
-                    onClick={() => openObjectTag(chosen.sourceModel!.tagId, chosen.sourceModel!.projectId)}
-                  >
-                    Open shared tag
-                  </button>
-                </>
-              )}
-              {chosen.tagId !== null &&
-                !resolveObjectMesh(inspection, chosen.tagId, chosen.assetId, assetMeshes) && (
-                  <Notice tone="warning">
-                    This source model is unavailable in the current reader. Its item is not drawn. The
-                    placement remains editable in the hierarchy.
-                  </Notice>
-                )}
-              <label className="field-label">
-                Object name
-                <input disabled={!!nativeSourceScope} value={chosen.name} onChange={(e) => update({ ...chosen, name: e.target.value })} />
-              </label>
-              <div className="inspector-section">
-                <div className="section-label">Transform</div>
-                {(['position', 'rotation', 'scale'] as const).map((property) => (
-                  <div className="transform-field" key={property}>
-                    <label>
-                      {property === 'rotation'
-                        ? 'Yaw / pitch / roll'
-                        : property[0].toUpperCase() + property.slice(1)}
-                      {property === 'rotation' && <small>degrees</small>}
-                    </label>
-                    <div className="vector-inputs">
-                      {chosen[property].map((value, i) => (
-                        <div key={i}>
-                          <span className={`axis-${i}`}>
-                            {property === 'rotation' ? ['Y', 'P', 'R'][i] : ['X', 'Y', 'Z'][i]}
-                          </span>
-                          <NumberField
-                            value={
-                              property === 'rotation' ? Number(((value * 180) / Math.PI).toFixed(3)) : value
-                            }
-                            label={property === 'rotation' ? `Rotation ${['Yaw', 'Pitch', 'Roll'][i]}` : `${property === 'position' ? 'Position' : 'Scale'} ${['X', 'Y', 'Z'][i]}`}
-                            disabled={
-                              hmvSelected && property === 'scale' || !!nativeSourceScope&&(property==='scale'||!!nativeDevice?.locked||!nativeDeviceReady) || property === 'rotation' &&
-                              i > 0 &&
-                              yawOnlyKinds.includes(chosen.kind)
-                            }
-                            min={property === 'scale' ? 0.001 : -1e6}
-                            step={property === 'rotation' ? 1 : property === 'scale' ? 0.01 : 0.1}
-                            onCommit={(v) => {
-                              try {
-                                update({
-                                  ...chosen,
-                                  [property]: replaceVector(
-                                    chosen[property],
-                                    i,
-                                    property === 'rotation' ? (v * Math.PI) / 180 : v,
-                                  ),
-                                },false,nativeSourceScope);
-                              } catch (e) {
-                                notify(String(e));
-                              }
-                            }}
-                          />
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-              {chosen.sourceOffset !== null && (
-                <Notice>
-                  Native rebuild: position and rotation. Scale and new instances are editor-only.
-                </Notice>
-              )}
-              <div className="inspector-actions">
-                <button disabled={!!nativeSourceScope} onClick={duplicate}>
-                  <Copy size={14} />
-                  Duplicate
-                </button>
-                <button
-                  onClick={removeSelected}
-                >
-                  <Trash2 size={14} />
-                  Remove
-                </button>
-              </div>
-              <div className="subtle">
-                Source object ID <code>{chosen.id}</code>
-              </div>
-            </div>
-          )}
+      <LevelInspector state={inspector}
+        onDetachTag={onDetachTags&&tagContext?.inspection?()=>{
+          const id=readMapSession<number|null>(tagContext.project.id,'viewport.tags.selected',tagRequest);
+          return id===null?Promise.resolve(false):onDetachTags(tagContext.project.id,id);
+        }:undefined}
+          tag={!cinematic && selectedId === undefined ? (tagContext?.inspection ? (
+            <ViewportTags
+                key={tagContext.project.id}
+                project={tagContext.project}
+                sourceTitle={tagContext.project.id !== project.id ? tagContext.project.title : undefined}
+                dirty={tagDocument?.history.dirty??false}
+                inspection={tagContext.inspection}
+                requestedTagId={tagRequest}
+                requestRevision={tagRevision}
+                requestedMaterial={requestedMaterial}
+                onSelectMap={onSelectMap}
+                materialStatus={tagContext.project.id===project.id ? bitmapSwapStatus : undefined}
+                onBitmapChange={tagContext.project.id===project.id && renderAvailable ? () => setViewMode('render') : undefined}
+                instance={tagContext.project.id===project.id&&chosen&&!chosen.sourceModel&&chosen.tagId===tagRequest&&['Control','Machine','Vehicle'].includes(chosen.kind)&&onReviewDevice?{name:chosen.name,busy:openingPlacement,onEdit:()=>void reviewObjectPlacement(chosen)}:undefined}
+                edit={edit}
+                notify={notify}
+                onFullEditor={(id) => onOpenTag?.(id, tagContext.project.id)}
+                onSave={library ? () => library.onSaveMap(tagContext.project.id) : onBeforeResources}
+              />
+          ) : (
+            <>
+              <p>Open the source map to edit its tags.</p>
+              {library && tagRequest !== null && <button disabled={library.busy} onClick={() => void library.onOpenSourceTag(tagSource, tagRequest)}>Open source map in Tag editor</button>}
+            </>
+          )) : undefined}
+        scene={<aside className="panel inspector">
           {!cinematic && (
             <VisibilityZones
               project={project}
@@ -3270,11 +3130,11 @@ export default function World({
               onSave={onBeforeResources}
             />
           )}
-          <RenderFeatures project={project} edit={edit} />
-          <details className="gs-world-environment-panel">
-            <summary title="Preview sky lights and atmosphere, then bake a native lighting copy.">
+          <RenderFeatures project={project} edit={edit} inline />
+          <section className="gs-world-environment-panel">
+            <h3 title="Preview sky lights and atmosphere, then bake a native lighting copy.">
               Lighting Studio
-            </summary>
+            </h3>
             <p>
               {project.worldEnvironment
                 ? 'Saved editor override'
@@ -3285,13 +3145,12 @@ export default function World({
                     : 'Reading the map’s authored environment…'}
             </p>
             {sourceAppearance?.warnings[0] && <p className="subtle">{sourceAppearance.warnings[0]}</p>}
-            {chosen && !cinematic && <details className="gs-object-lighting-report" onToggle={event=>{
-              const open=event.currentTarget.open;
-              if(!open)setObjectLighting(null);
-              setInspectObjectLighting(open);
-            }}>
-              <summary title="Inspect the baked sample under the selected object.">Selected object lighting</summary>
-              <div aria-live="polite">
+            {chosen && !cinematic && <section className="gs-object-lighting-report">
+              <button type="button" aria-pressed={inspectObjectLighting} onClick={() => {
+                if (inspectObjectLighting) setObjectLighting(null);
+                setInspectObjectLighting(!inspectObjectLighting);
+              }}>{inspectObjectLighting ? 'Hide selected object lighting' : 'Inspect selected object lighting'}</button>
+              {inspectObjectLighting && <div aria-live="polite">
                 <strong>{chosen.name}</strong>
                 {objectLighting?.objectId===chosen.id ? <>
                   <div>{objectLighting.message}</div>
@@ -3303,9 +3162,10 @@ export default function World({
                   </div>}
                 </> : <div>Reading baked lighting…</div>}
                 <div className="subtle">Editor preview at the object’s current placement.</div>
-              </div>
-            </details>}
+              </div>}
+            </section>}
             <EnvironmentControls
+              inline
               value={environment}
               persisted
               skyPath={nativeSky?.skyPath}
@@ -3331,7 +3191,7 @@ export default function World({
                 Use map lighting and fog
               </button>
             )}
-          </details>
+          </section>
           {!chosen && (viewMode === 'materials' || viewMode === 'render') && materials.length > 0 && (
             <div className="material-lens">
               <p>
@@ -3501,8 +3361,8 @@ export default function World({
                 />
               )}
               {textureFailures.length > 0 && (
-                <details className="forge-tool-diagnostics">
-                  <summary>View texture details · Advanced Diagnostics</summary>
+                <section className="forge-tool-diagnostics">
+                  <h3>View texture details · Advanced Diagnostics</h3>
                   <p>{summarizeTextureFailures(textureFailures)}</p>
                   <button
                     className="small-button"
@@ -3542,7 +3402,7 @@ export default function World({
                       </li>
                     ))}
                   </ul>
-                </details>
+                </section>
               )}
               {materialAudit && (
                 <div className="gs-material-audit" role="status">
@@ -3591,8 +3451,8 @@ export default function World({
                     </button>
                   </div>
                   {bspAudit.review.findings.length > 0 && (
-                    <details className="forge-tool-diagnostics">
-                      <summary>Inspect {bspAudit.review.findings.length} BSP preview findings</summary>
+                    <section className="forge-tool-diagnostics">
+                      <h3>Inspect {bspAudit.review.findings.length} BSP preview findings</h3>
                       {bspAudit.review.findings.map((issue, i) => (
                         <p key={`${issue.code}-${i}`} className="forge-hint">
                           <strong>
@@ -3602,7 +3462,7 @@ export default function World({
                           {issue.bspIndex !== null ? ` (BSP ${issue.bspIndex + 1})` : ''}
                         </p>
                       ))}
-                    </details>
+                    </section>
                   )}
                 </div>
               )}
@@ -3803,8 +3663,148 @@ export default function World({
               <small>W · translate &nbsp; E · rotate &nbsp; R · scale</small>
             </div>
           )}
+        </aside>}>
+        <aside className="panel inspector">
+          <div className="selection-details-header" aria-live="polite">
+            <strong>{chosen && groupSelection.length>1 ? `${groupSelection.length} objects selected`
+              : selectedAuthoredName ?? chosen?.name ?? selectedMarker?.label ?? (selectedLevel === -1 ? 'Whole map' : terrain ? 'Terrain surface' : 'No selection')}</strong>
+            {chosen && groupSelection.length<=1 && <small>Placed instance · {chosen.kind}</small>}
+            {selectedMarker && <small>Compiled scenario · {selectedMarker.category}</small>}
+            {chosen && groupSelection.length>1 && <small>Select one object to edit its properties.</small>}
+          </div>
+          {terrain && <section className="inspector-body" aria-label="Terrain surface">
+            <div className="terrain-material-rows">
+              <div><span>BSP</span><strong title={terrainPart?.name}>BSP {terrain.bspIndex + 1}{terrainPart?.name && ' · '+terrainPart.name}</strong></div>
+              <div><span>Surface</span><strong>{surfacePicks.length > 1 ? surfacePicks.length+' selected' : 'Triangle '+(terrain.triangle + 1)}</strong></div>
+            </div>
+            {surfacePicks.length === 1
+              ? <TerrainMaterialDetails project={project} inspection={inspection} shader={terrainShader}
+                  onOpenShader={terrainShader && onOpenTag ? () => onOpenTag(terrainShader.id, project.id) : undefined}
+                  onReplaceBitmap={library && immersiveWritable && project.source?.sha256 === terrain.sourceHash ? field => {
+                    setTerrainBitmapField(field.key); revealPanel('asset-library');
+                  } : undefined} />
+              : <p className="subtle">Select one surface to inspect its material.</p>}
+            <p className="subtle">Individual surface assignments are available on editable faces in BSP Workshop.</p>
+          </section>}
+          {selectedLevel === -1 && canStageWholeMap && <div className="inspector-body">
+            <p>Set the offset from the original cache, then use Build CE spatial copy and open the validated result.</p>
+            <TranslationFields action="Set map offset" value={project.ceWorldTranslation ?? null}
+              onApply={offset => edit({ ...project, ceWorldTranslation: offset.some(axis => axis !== 0) ? offset : null },
+                "Set whole-map translation") !== false} />
+          </div>}
+          {chosen && groupSelection.length > 1 && immersiveWritable && !nativeSourceScope && <div className="inspector-body">
+            <TranslationFields action="Move selected objects" onApply={moveSelectedObjects} />
+          </div>}
+          {selectedMarker && <div className="inspector-body">
+            <p>{selectedMarker.position ? 'Position: '+selectedMarker.position.map(value => value.toFixed(3)).join(', ') : 'This compiled marker has no supported viewport geometry.'}</p>
+            {selectedMarker.dimensions && <p>Size: {selectedMarker.dimensions.map(value => value.toFixed(3)).join(' × ')}</p>}
+            {selectedMarker.category==='Trigger volumes' && onReviewTrigger && <button onClick={onReviewTrigger}>Review trigger source</button>}
+            {selectedMarker.category==='AI spawns' && showAiPanel && <button onClick={() => revealPanel('ai-encounters')}>Review AI encounters</button>}
+          </div>}
+          {chosen && groupSelection.length<=1 && (
+            <div className="inspector-body world-inspector-selection">
+              {chosen.tagId!=null && !chosen.sourceModel && <button type="button" onClick={() => openObjectTag(chosen.tagId!)}>Open shared tag</button>}
+              {chosen.sourceModel && (
+                <>
+                  <p className="subtle">
+                    {hmvSelected
+                      ? 'Forge placement from this base map. Export the HMV to use the placement in Forge.'
+                      : 'Native import from a pinned source revision. Save a native copy of source tag edits, replace the affected placements, then build this map.'}
+                  </p>
+                  {modelIssues[forgeModelKey(sourcePlacement(chosen)!)] && (
+                    <Notice>{modelIssues[forgeModelKey(sourcePlacement(chosen)!)]}</Notice>
+                  )}
+                  <button
+                    onClick={() => openObjectTag(chosen.sourceModel!.tagId, chosen.sourceModel!.projectId)}
+                  >
+                    Open shared tag
+                  </button>
+                </>
+              )}
+              {chosen.tagId !== null &&
+                !resolveObjectMesh(inspection, chosen.tagId, chosen.assetId, assetMeshes) && (
+                  <Notice tone="warning">
+                    This source model is unavailable in the current reader. Its item is not drawn. The
+                    placement remains editable in the hierarchy.
+                  </Notice>
+                )}
+              <label className="field-label">
+                Object name
+                <input disabled={!!nativeSourceScope} value={chosen.name} onChange={(e) => update({ ...chosen, name: e.target.value })} />
+              </label>
+              <div className="inspector-section">
+                <div className="section-label">Transform</div>
+                {(['position', 'rotation', 'scale'] as const).map((property) => (
+                  <div className="transform-field" key={property}>
+                    <label>
+                      {property === 'rotation'
+                        ? 'Yaw / pitch / roll'
+                        : property[0].toUpperCase() + property.slice(1)}
+                      {property === 'rotation' && <small>degrees</small>}
+                    </label>
+                    <div className="vector-inputs">
+                      {chosen[property].map((value, i) => (
+                        <div key={i}>
+                          <span className={`axis-${i}`}>
+                            {property === 'rotation' ? ['Y', 'P', 'R'][i] : ['X', 'Y', 'Z'][i]}
+                          </span>
+                          <NumberField
+                            value={
+                              property === 'rotation' ? Number(((value * 180) / Math.PI).toFixed(3)) : value
+                            }
+                            label={property === 'rotation' ? `Rotation ${['Yaw', 'Pitch', 'Roll'][i]}` : `${property === 'position' ? 'Position' : 'Scale'} ${['X', 'Y', 'Z'][i]}`}
+                            disabled={
+                              hmvSelected && property === 'scale' || !!nativeSourceScope&&(property==='scale'||!!nativeDevice?.locked||!nativeDeviceReady) || property === 'rotation' &&
+                              i > 0 &&
+                              yawOnlyKinds.includes(chosen.kind)
+                            }
+                            min={property === 'scale' ? 0.001 : -1e6}
+                            step={property === 'rotation' ? 1 : property === 'scale' ? 0.01 : 0.1}
+                            onCommit={(v) => {
+                              try {
+                                update({
+                                  ...chosen,
+                                  [property]: replaceVector(
+                                    chosen[property],
+                                    i,
+                                    property === 'rotation' ? (v * Math.PI) / 180 : v,
+                                  ),
+                                },false,nativeSourceScope);
+                              } catch (e) {
+                                notify(String(e));
+                              }
+                            }}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {chosen.sourceOffset !== null && (
+                <Notice>
+                  Native rebuild: position and rotation. Scale and new instances are editor-only.
+                </Notice>
+              )}
+              <div className="inspector-actions">
+                <button disabled={!!nativeSourceScope} onClick={duplicate}>
+                  <Copy size={14} />
+                  Duplicate
+                </button>
+                <button
+                  onClick={removeSelected}
+                >
+                  <Trash2 size={14} />
+                  Remove
+                </button>
+              </div>
+              <div className="subtle">
+                Source object ID <code>{chosen.id}</code>
+              </div>
+            </div>
+          )}
         </aside>
-      </WorkspacePanel>
+      </LevelInspector>
     </div>
   );
 }

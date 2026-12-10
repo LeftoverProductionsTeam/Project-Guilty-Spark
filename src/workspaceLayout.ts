@@ -24,7 +24,13 @@ export const defaultPanel = (): PanelPlacement => ({
 });
 const bounded = (value: unknown, min: number, max: number, fallback: number) =>
   typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
-export function cleanLayout(input: unknown): WorkspaceLayout {
+export const inspectorPanelId = 'inspector';
+const oldInspectorPanels = ['forge-inspector', 'workshop-object', 'object-tags'];
+export function levelPanelId(id: string): string {
+  return oldInspectorPanels.includes(id) ? inspectorPanelId : id;
+}
+
+export function cleanLayout(input: unknown, mergeLevelInspector = false): WorkspaceLayout {
   const value = input && typeof input === 'object' ? (input as Partial<WorkspaceLayout>) : {};
   const panels: Record<string, PanelPlacement> = {};
   for (const [id, raw] of Object.entries(value.panels ?? {}).slice(0, 40)) {
@@ -38,6 +44,13 @@ export function cleanLayout(input: unknown): WorkspaceLayout {
       y: bounded(raw.y, 0, 2160, 40),
       pinned: raw.pinned === true,
     };
+  }
+  if (mergeLevelInspector) {
+    const current = panels[inspectorPanelId];
+    const old = oldInspectorPanels.flatMap(id => panels[id] ? [panels[id]] : []);
+    const placement = current?.open ? current : old.find(panel => panel.open) ?? current ?? old[0];
+    if (placement) panels[inspectorPanelId] = placement;
+    for (const id of oldInspectorPanels) delete panels[id];
   }
   return { version: 1, focus: value.focus === true, panels };
 }
