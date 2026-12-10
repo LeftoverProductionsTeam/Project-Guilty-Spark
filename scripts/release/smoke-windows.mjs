@@ -193,7 +193,9 @@ try {
     if (maps.length!==2 || new Set(maps).size!==2) throw Error('Batch smoke needs two distinct saved Custom Edition maps');
     const originals=await Promise.all(maps.map(async file=>hash(await fs.readFile(file))));
     const call=(command,args={})=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
-    await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false,resourceDirectory:path.dirname(maps[0])}});
+    const invaderDirectory=process.env.SPARK_BATCH_LIBRARY_INVADER;
+    await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false,
+      resourceDirectory:path.dirname(maps[0]),...(invaderDirectory && {invaderDirectory:path.resolve(invaderDirectory)})}});
     const firstImport=await call('import_map_sources',{paths:[maps[0]],single:false});
     expect(firstImport.failures).toEqual([]);
     const first=firstImport.entries[0];
@@ -247,9 +249,18 @@ try {
     for (const file of maps) await expect(reviewed).toContainText(new RegExp(path.basename(file,'.map'),'i'));
     const reviewReady=await panel.getByRole('button',{name:'Build and verify batch',exact:true}).isEnabled();
     const reviewRows=await reviewed.getByRole('listitem').allTextContents();
+    let build;
+    if (invaderDirectory && reviewReady) {
+      await panel.getByRole('button',{name:'Build and verify batch',exact:true}).click();
+      const results=panel.getByRole('list',{name:'Per-map build results',exact:true});
+      const alert=panel.getByRole('alert');
+      await expect.poll(async()=>await results.count()>0||await alert.count()>0,{timeout:300000}).toBe(true);
+      build={published:await panel.getByRole('button',{name:'Open batch output',exact:true}).count()===1,
+        rows:await results.getByRole('listitem').allTextContents(),problem:await alert.first().textContent({timeout:250}).catch(()=>null)};
+    }
     expect(await Promise.all(maps.map(async file=>hash(await fs.readFile(file))))).toEqual(originals);
     receipt.libraryBatch={maps:maps.map((file,index)=>({name:path.basename(file),sourceSha256:originals[index]})),
-      savedCardDrop:true,mapSourceDrop:true,sharedFields:initial.length,nextPage,reviewReady,reviewRows};
+      savedCardDrop:true,mapSourceDrop:true,sharedFields:initial.length,nextPage,reviewReady,reviewRows,build};
     receipt.checks.push('Compact map library, two map drops, shared field discovery and native batch review');
     await page.screenshot({path:path.join(root,'map-library-batch.png')});
   }
