@@ -1,45 +1,34 @@
 # Active engineering checkpoint
 
-Task: Center the Level Editor window title and condense the editor toolbars.
-Status: accepted
-Starting revision: fa45facb on local master.
-Latest verified revision: b288af80 / Windows 93e28d5fef0dcbb09b417399c8c1ba20141602f6d00431b445b279272e2c1b07 installed.
-Next action: Follow the existing integration ledger for remaining acceptance work.
+Task: Fill the bottom workspace row with the docked Asset Library.
+Status: automated acceptance incomplete
+Starting revision: f3c911e2 on local master.
+Latest verified revision: b288af80 / Windows 93e28d5f installed.
+Next action: Verify the dock width in focused browser tests and the Windows Xbox Rat Race check.
 
 ## Acceptance
 
-The Level Editor title is centered in the 32 px window header. Keep map tabs, overflow, window actions and drag space reachable. Use one populated source viewport toolbar for map and editing controls, with 5 px spacing and responsive wrapping. Preserve native and QuickForge actions.
-
-## Capability classification
-
-The existing window and viewport controls are implemented. Move the Level Editor label and share the workspace context controls with the active editor toolbar.
+The bottom Asset Library fills the available width at narrow and desktop sizes. Preserve the compact toolbar, preview sizing, saved positions and visibility.
 
 ## Verified milestones
 
-- TypeScript and nine focused browser checks passed. The 32 px header centered the Level Editor title from 800 to 1920 px and retained the active tab, overflow, drag space and window actions. The packaged Xbox Rat Race viewport toolbar measured 35 px at desktop width and 64 px at 800 px with the Inspector closed. With all three drawers open at 800 px, the toolbar wrapped to 139.5 px without horizontal clipping. Editing target, BSP Connections, new map and return passed. Original map SHA-256 matched.
-- The viewport material distance fix was verified on stock Rat Race and installed at 67d3de66. See fa45facb.
+- The Asset Library and docking are implemented and verified. A shared panel width cap at 1280 px and below left an empty area beside the bottom drawer. The width override applies only to the bottom-docked Asset Library.
+- The Level Editor title and toolbar passed native acceptance at f3c911e2. That checkpoint also references the verified viewport texture fix.
 
 ## Changed work
 
-- docs/ACTIVE_TASK.md
-- scripts/release/smoke-windows.mjs
-- scripts/test-runtime-content-native.mjs
-- src/App.tsx
-- src/components/LevelEditorWorkspace.tsx
-- src/components/QuickForge.tsx
-- src/components/WorkspacePanels.tsx
-- src/components/World.tsx
-- src/styles.css
-- src/workbenchCompact.css
+- src/workspacePanels.css
 - tests/ui/native-contract.spec.ts
+- scripts/release/smoke-windows.mjs
+- docs/ACTIVE_TASK.md
 
 ## Failures and blockers
 
-No blockers identified.
+Native acceptance pending.
 
 ## Operations and safe checkpoint
 
-Inspected the desktop and 800 px Windows screenshots and verified the installed executable and update launcher. Exact receipt is in Latest/startup.json.
+Use a single bounded desktop build and reuse the existing Rat Race smoke. Compare the drawer against its dock at desktop width and at 800 px.
 
 ## Deferred requests
 

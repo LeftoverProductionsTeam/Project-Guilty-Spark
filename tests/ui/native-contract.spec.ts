@@ -1507,6 +1507,14 @@ test('Asset Library has a compact toolbar and remembers preview size through pla
  const shortcut=page.getByRole('button',{name:'Asset Library',exact:true});
  const library=page.getByRole('region',{name:'Asset library panel',exact:true});
  await expect(shortcut).toBeVisible();await expect(library).toBeVisible();
+ await expect(library).toHaveAttribute('data-dock','bottom');
+ for(const width of [780,1500]){
+  await page.setViewportSize({width,height:900});
+  await expect.poll(()=>library.evaluate(panel=>{
+   const bounds=panel.getBoundingClientRect(),dock=panel.parentElement!.getBoundingClientRect();
+   return Math.max(Math.abs(bounds.left-dock.left),Math.abs(bounds.right-dock.right));
+  })).toBeLessThanOrEqual(1);
+ }
  const header=library.locator(':scope > header');
  expect((await header.boundingBox())!.height).toBeLessThanOrEqual(30);
  expect(await header.locator('.gs-panel-drag').evaluate(element=>getComputedStyle(element).fontWeight)).toBe('500');

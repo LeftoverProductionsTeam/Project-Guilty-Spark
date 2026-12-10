@@ -142,11 +142,23 @@ try {
       expect(name.x+name.width).toBeLessThanOrEqual(space.x+space.width+1);
     };
     const height=()=>bar.evaluate(node=>node.getBoundingClientRect().height);
+    const library=page.locator('.gs-workspace-panel[data-panel-id="asset-library"][data-dock="bottom"]');
+    const checkLibraryWidth=async()=>{
+      await expect(library).toBeVisible();
+      const measure=()=>library.evaluate(panel=>{
+        const bounds=panel.getBoundingClientRect(),dock=panel.parentElement.getBoundingClientRect();
+        return {drawer:bounds.width,dock:dock.width,gap:Math.max(Math.abs(bounds.left-dock.left),Math.abs(bounds.right-dock.right))};
+      });
+      await expect.poll(async()=>(await measure()).gap).toBeLessThanOrEqual(1);
+      return measure();
+    };
+    const wideLibrary=await checkLibraryWidth();
     await checkTitle();
     const wideHeight=await height();
     expect(wideHeight).toBeLessThanOrEqual(36);
     await page.screenshot({path:path.join(root,'level-toolbar-desktop.png')});
     await page.setViewportSize({width:800,height:600});
+    const narrowLibrary=await checkLibraryWidth();
     await checkTitle();
     const dockedNarrowHeight=await height();
     const checkOverflow=async()=>expect(await bar.evaluate(node=>node.scrollWidth-node.clientWidth)).toBeLessThanOrEqual(1);
@@ -172,6 +184,7 @@ try {
     await expect(target).toHaveValue('auto');
     expect(hash(await fs.readFile(map))).toBe(originalHash);
     receipt.levelToolbar={centeredTitle:true,wideHeight,narrowHeight,dockedNarrowHeight,mapControls:true,originalHash};
+    receipt.assetLibraryWidth={wide:wideLibrary,narrow:narrowLibrary};
     receipt.checks.push('Centered Level Editor title and unified toolbar on an existing native Halo map');
   }
 
