@@ -1,43 +1,39 @@
 # Active engineering checkpoint
 
-Task: Simplify Connect tools for new Halo modders.
-Status: accepted
-Starting revision: 6f32d3ef on local master.
-Latest verified revision: fe33ad03 / Windows acc7efda3a8dec9d3bbd3989a92a00c21cd6f72889e28186bf50a0ef015f99cf installed.
-Next action: Follow the existing integration ledger for remaining acceptance work.
+Task: Diagnose the sudden material appearance change when approaching textured BSP surfaces.
+Status: automated acceptance incomplete
+Starting revision: e3722e24 on local master.
+Latest verified revision: fe33ad03 / Windows acc7efda installed.
+Next action: Verify the stable bump basis in WebGL and the packaged stock Rat Race viewport, then promote Latest.
 
 ## Acceptance
 
-Show Open a map, Playtest in Halo and Build a map as short actionable rows. Open or skip setup without choosing tool folders. Offer preparation for an installed MCC kit. Keep manual paths, export folder choices, legitimate install guides and file checks available in Setup details.
+Keep the source bitmap and original mip filtering. Preserve expected gradual detail and reflection changes while removing any demonstrated abrupt renderer fallback.
 
 ## Capability classification
 
-Existing runtime discovery, editing kit reports, folder pickers and MCC archive preparation are implemented. Start here exposed implementation details ahead of the user actions. Reuse the same operations with a simpler default presentation.
+Native bitmap mips, BSP lightmaps and environment reflection already exist. The viewport bump derivative fallback uses an absolute cutoff and discarded valid surface detail close to the camera. Rescale both derivative axes together before normalizing the basis.
 
 ## Verified milestones
 
-- TypeScript and eight focused browser checks passed, including a direct map picker, the detected and external SDK routes using synthetic IPC, optional export storage and saved preferences. Packaged Windows checks passed for Custom Edition game setup, skipping setup, manual folders and the 800 px MCC layout. The installed MCC archive was detected and the one-click preparation action was available. The packaged UI check reused existing native validators and did not extract another full SDK.
-- Accepted compact Monitor and editor control releases are recorded in 6f32d3ef and e3851bd9.
+- Reproduced the shader switching from red to blue on a controlled approach using constant source textures and zero WebGL errors. The installed app loaded 13 native bump maps on stock Rat Race with enhancements off. Rat Race and the original bitmap bank hashes matched.
+- Simplified Connect tools is verified and installed. See e3722e24.
 
 ## Changed work
 
 - docs/ACTIVE_TASK.md
-- scripts/release/smoke-windows.mjs
-- src/components/ConnectGames.tsx
-- src/components/GettingStarted.tsx
-- src/components/StartupSetup.tsx
-- src/featureCatalog.ts
-- src/onboarding.css
-- src/styles.css
-- tests/ui/native-contract.spec.ts
+- scripts/test-runtime-content-native.mjs
+- src/haloMaterial.ts
+- tests/ui/fixtures/haloMaterials.ts
+- tests/ui/halo-materials.spec.ts
 
 ## Failures and blockers
 
-No blockers identified.
+The screenshots do not identify the selected surface or source map by name.
 
 ## Operations and safe checkpoint
 
-Inspected desktop and 800 px Windows screenshots and verified the installed Latest executable and preserved update launcher. Exact receipt is in Latest/startup.json.
+Use the existing WebGL fixture and stock Rat Race native bump-map test with read-only source input.
 
 ## Deferred requests
 

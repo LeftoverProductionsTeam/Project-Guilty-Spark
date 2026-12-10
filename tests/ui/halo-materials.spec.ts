@@ -16,6 +16,9 @@ test('WebGL renders Halo exterior faces and source transparency without black oc
   expect(result.rolledMatte).toEqual(result.bumpedMatte);
   expect(result.flatReflectionWithBumpEnabled).toEqual(result.nativeBumped[1]);
   console.log('HALO_ENVIRONMENT_NATIVE_BUMP',JSON.stringify({pixels:result.nativeBumped,rolled:result.nativeBumpedRolled,diffuse:result.nativeNoReflection}));
+  console.log('HALO_ENVIRONMENT_APPROACH',JSON.stringify({pixels:result.nativeBumpedApproach,degenerateUv:result.degenerateUvReflection}));
+  for (const pixel of result.nativeBumpedApproach) expect(pixel).toEqual([255,0,0,255]);
+  expect(result.degenerateUvReflection).toEqual([0,0,255,255]);
   expect(result.nativeBumped[0]).toEqual([255,0,0,255]);expect(result.nativeBumped[1]).toEqual([0,0,255,255]);expect(result.nativeBumped[2]).toEqual(result.nativeBumped[1]);expect(result.nativeBumpedRolled).toEqual(result.nativeBumped[0]);expect(result.nativeNoReflection).toEqual([0,128,0,255]);
   for(const [channel,expected]of result.vertexTintExpected.entries())expect(Math.abs(result.vertexTint[channel]-expected)).toBeLessThanOrEqual(1);
   expect(result.vertexDirection).toEqual([240,16,32,255]);

@@ -328,6 +328,37 @@ async function verifyBumpMaps(){
  expect(project.renderFeatures?.enabled??false).toBe(false);
  expect(project.tagEdits).toEqual([]);
  report.cases.push({name:'Stock Rat Race automatically loads verified bump textures in the desktop viewport with enhancements off',passed:true});
+ if(process.env.SPARK_QA_BUMP_APPROACH==='1'){
+  const terrainShaders=new Set(opened.inspection.renderMesh?.materialRanges?.map(range=>range.shaderTagId));
+  const bumpedShaders=opened.inspection.tags.filter(tag=>terrainShaders.has(tag.id)&&tag.shaderPreview?.reflection?.nativeType===0);
+  expect(bumpedShaders.length).toBeGreaterThan(0);
+  await expect(materials).toHaveAttribute('data-pending-materials','0',{timeout:60000});
+  await expect(materials).toHaveAttribute('data-material-loading','false',{timeout:60000});
+  await expect(materials).toHaveAttribute('data-reflection-loading','false',{timeout:60000});
+  const canvas=viewport.locator('canvas');
+  await expect(canvas).toHaveAttribute('data-gs-camera-pose',/target/);
+  const pose=async()=>JSON.parse(await canvas.getAttribute('data-gs-camera-pose'));
+  const distance=({position,target})=>Math.hypot(...position.map((value,index)=>value-target[index]));
+  const sourceTextures=() => canvas.evaluate(node=>({
+   mips:node.dataset.gsOriginalMips,
+   cubes:node.dataset.gsOriginalCubeMips,
+   bumpCount:node.closest('.world-layout').getAttribute('data-source-bump-maps'),
+  }));
+  const far=await pose(),bindings=await sourceTextures();
+  await canvas.screenshot({path:path.join(root,'rat-race-far.png')});
+  const rect=await canvas.boundingBox();
+  await page.mouse.move(rect.x+rect.width/2,rect.y+rect.height/2);
+  await page.mouse.wheel(0,-720);
+  await expect.poll(async()=>distance(await pose())).toBeLessThan(distance(far)*.95);
+  const near=await pose();
+  expect(await sourceTextures()).toEqual(bindings);
+  await canvas.screenshot({path:path.join(root,'rat-race-near.png')});
+  report.bumpApproach={
+   shaderPaths:bumpedShaders.map(tag=>tag.path),farDistance:distance(far),nearDistance:distance(near),
+   originalMipBindingsPreserved:true,materialCount:JSON.parse(bindings.mips).length,
+  };
+  report.cases.push({name:'Rat Race viewport zoom retains the native terrain materials and original mip bindings',passed:true});
+ }
 }
 async function verifyVrEditor(){
  const [opened]=await call('import_paths',{paths:[path.join(source,stockCe)]});

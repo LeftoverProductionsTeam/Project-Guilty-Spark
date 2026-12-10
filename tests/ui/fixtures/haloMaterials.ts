@@ -29,14 +29,14 @@ export function renderMaterialChecks() {
   const scene = new THREE.Scene();
   renderer.setRenderTarget(target);
   renderer.setClearColor(new THREE.Color(0.1, 0.2, 0.3), 1);
-  const sample = (material: THREE.Material|THREE.Material[], geo = geometry, updateSource=false) => {
+  const sample = (material: THREE.Material|THREE.Material[], geo = geometry, updateSource=false, sampleCamera: THREE.Camera = camera) => {
     const grouped=Array.isArray(material)?geo.clone():geo;
     if(Array.isArray(material)){grouped.clearGroups();material.forEach((_,slot)=>grouped.addGroup(0,grouped.index?.count??grouped.getAttribute('position').count,slot));}
     const mesh = new THREE.Mesh(grouped, material);
     if(updateSource)mesh.onBeforeRender=(_gl,scene,camera,_geometry,material)=>updateHaloMaterial(material,scene,camera);
     scene.add(mesh);
     renderer.clear();
-    renderer.render(scene, camera);
+    renderer.render(scene, sampleCamera);
     const pixel = new Uint8Array(4);
     renderer.readRenderTargetPixels(target, 16, 16, 1, 1, pixel);
     scene.remove(mesh);
@@ -159,6 +159,15 @@ export function renderMaterialChecks() {
   scene.userData.gsRenderFeatures={enabled:false,normalMaps:false,normalStrength:0};
   const environmentReflection=(nativeType:number|undefined)=>createHaloMaterial(black,null,{...metadata,kind:'environment',reflection:{...reflection,nativeType}},{normalMap:nativeBump,reflectionCube:directionalCube});
   const nativeBumped=[0,1,undefined].map(mode=>sample(environmentReflection(mode),geometry,true));
+  const approachCamera = new THREE.PerspectiveCamera(60, 1, 0.01, 10);
+  const nativeBumpedApproach = [2, .25, .12, .04].map(distance => {
+    approachCamera.position.z = distance;
+    return sample(environmentReflection(0), geometry, true, approachCamera);
+  });
+  const degenerateUv = geometry.clone();
+  degenerateUv.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(8), 2));
+  const degenerateUvReflection = sample(environmentReflection(0), degenerateUv, true, approachCamera);
+  degenerateUv.dispose();
   camera.rotation.z=Math.PI/2;const nativeBumpedRolled=sample(environmentReflection(0),geometry,true);camera.rotation.z=0;
   const nativeNoReflection=sample(createHaloMaterial(green,null,{...metadata,kind:'environment',reflection:{...reflection,nativeType:0,perpendicularBrightness:0,parallelBrightness:0}},{normalMap:nativeBump,reflectionCube:directionalCube}),geometry,true);
   const environment={value:{...DEFAULT_ENVIRONMENT,sunAzimuth:0,sunElevation:45},overrideLighting:false};
@@ -197,7 +206,7 @@ export function renderMaterialChecks() {
   for (const t of [black, green, red, half,emissiveMask,noEmissionMask,grey]) t.dispose();
   target.dispose();
   const reflectionGlError=renderer.getContext().getError();renderer.dispose();
-  return { flatMatte,bumpedMatte,rolledMatte,reversedMatte,flatReflectionWithBumpEnabled,nativeBumped,nativeBumpedRolled,nativeNoReflection,meters,meterCases, neutral, added, alphaAdded, combined, model, decal, cutout, back,nativeGlow,advancedGlow,unmasked,blackGlow, detailOrder,noReflectionDetail,maskedDetailOrder,glassAlpha,glassTintSamples,glassNoDiffuse,glassNativeAngular,glassNativeBack,vertexTint,vertexTintExpected,vertexBack,vertexSaturated,vertexSaturatedExpected,vertexDirection,reflectionGlError, errors };
+  return { nativeBumpedApproach,degenerateUvReflection,flatMatte,bumpedMatte,rolledMatte,reversedMatte,flatReflectionWithBumpEnabled,nativeBumped,nativeBumpedRolled,nativeNoReflection,meters,meterCases, neutral, added, alphaAdded, combined, model, decal, cutout, back,nativeGlow,advancedGlow,unmasked,blackGlow, detailOrder,noReflectionDetail,maskedDetailOrder,glassAlpha,glassTintSamples,glassNoDiffuse,glassNativeAngular,glassNativeBack,vertexTint,vertexTintExpected,vertexBack,vertexSaturated,vertexSaturatedExpected,vertexDirection,reflectionGlError, errors };
 }
 
 /** Real shared React/Three components, not a second shader implementation. */

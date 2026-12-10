@@ -101,9 +101,17 @@ float reflectionFacing(vec3 normal){
 vec3 bumpNormal(vec3 n,float strength){
   vec3 dp1=dFdx(haloView),dp2=dFdy(haloView);vec2 duv1=dFdx(haloUv),duv2=dFdy(haloUv);
   vec3 a=cross(dp2,n),b=cross(n,dp1),t=a*duv1.x+b*duv2.x,bt=a*duv1.y+b*duv2.y;
-  float length2=max(dot(t,t),dot(bt,bt));if(length2<=.00000001)return n;
+  // The screen derivatives get smaller when the surface fills more of the
+  // viewport. Rescale both axes together before measuring their length so
+  // magnification cannot turn a valid basis into the flat-normal fallback.
+  vec3 extent=max(abs(t),abs(bt));
+  float basisScale=max(extent.x,max(extent.y,extent.z));
+  if(!(basisScale>0.0))return n;
+  t/=basisScale;
+  bt/=basisScale;
+  float normalizer=inversesqrt(max(dot(t,t),dot(bt,bt)));
   vec3 sampleN=texture2D(normalMap,haloUv*normalScale).rgb*2.0-1.0;sampleN.xy*=strength;
-  vec3 mapped=mat3(t*inversesqrt(length2),bt*inversesqrt(length2),n)*sampleN;
+  vec3 mapped=mat3(t*normalizer,bt*normalizer,n)*sampleN;
   return dot(mapped,mapped)>.00000001?normalize(mapped):n;
 }
 void main(){
