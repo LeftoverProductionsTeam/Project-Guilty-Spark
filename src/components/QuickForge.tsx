@@ -2399,7 +2399,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   Halo placements load their actual world models from the preserved source map. Unavailable
                   model dependencies appear in the viewport status.
                 </div>
-                <LevelPanelShortcuts viewport />
+                <LevelPanelShortcuts placement="viewport" />
               </div>
             </section>
             {library && (

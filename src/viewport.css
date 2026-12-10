@@ -28,7 +28,26 @@
   font-size: 11px;
 }
 .viewport-bsp-actions > [role="group"] { display: flex; flex-wrap: wrap; gap: var(--gs-ui-gap); }
-.viewport-bsp-actions button { min-height: 26px; padding: 3px var(--gs-ui-gap); font-size: inherit; }
+.viewport-footer :is(.viewport-bsp-actions, .viewport-footer-actions) button {
+  min-height: 26px;
+  padding: 3px var(--gs-ui-gap);
+  font-size: inherit;
+}
+
+.viewport-footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gs-ui-gap);
+  min-width: 0;
+  max-width: 100%;
+  color: var(--text);
+  font-size: 11px;
+}
+
+.viewport-footer-actions strong {
+  min-width: 0;
+}
 
 .shader-file-pick { font-size:12px; overflow-wrap:anywhere; display:flex; flex-direction:column; gap:4px; }
 .shader-file-pick input { max-width:100%; font-size:11px; }

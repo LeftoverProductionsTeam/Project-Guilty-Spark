@@ -1101,7 +1101,15 @@ test('one Inspector serves placed details and shared tag edits without resizing 
  const viewport=page.getByTestId('viewport'),before=await viewport.boundingBox();
  await openDrawer(page,'Objects');
  await page.getByRole('button',{name:'Selected test weapon',exact:true}).click();
- await page.locator('.viewport-object-actions').getByRole('button',{name:'Object tags',exact:true}).click();
+ const status=page.locator('.viewport-footer .viewport-status');
+ const actions=status.getByRole('group',{name:'Selected object actions',exact:true});
+ const assetToggle=status.getByRole('button',{name:'Asset Library',exact:true});
+ await expect(actions).toContainText('Selected test weapon');
+ await expect(actions).toHaveCSS('position','static');
+ await expect(viewport.getByRole('group',{name:'Selected object actions',exact:true})).toHaveCount(0);
+ await expect(assetToggle).toBeVisible();
+ await expect(page.getByRole('button',{name:'Asset Library',exact:true})).toHaveCount(1);
+ await actions.getByRole('button',{name:'Object tags',exact:true}).click();
  const drawer=page.getByRole('region',{name:'Inspector panel',exact:true});await expect(drawer).toBeVisible();
  const shared=drawer.getByRole('tab',{name:'Shared tag',exact:true}),details=drawer.getByRole('tab',{name:'Details',exact:true});
  await expect(shared).toHaveAttribute('aria-selected','true');
@@ -1119,7 +1127,14 @@ test('one Inspector serves placed details and shared tag edits without resizing 
  await expect(drawer.getByRole('searchbox',{name:'Find any map tag',exact:true})).toBeVisible();
  await expect(drawer.getByRole('tabpanel',{name:'Shared tag',exact:true}).locator('details')).toHaveCount(0);
  await expect(page.locator('[data-panel-id=object-tags],[data-panel-id=forge-inspector]')).toHaveCount(0);
- for(const size of [{width:800,height:600},{width:1500,height:950},{width:3440,height:1440}]){await page.setViewportSize(size);await expect.poll(()=>drawer.evaluate(panel=>{const content=panel.querySelector('.gs-panel-content')!,header=panel.querySelector(':scope > header')!;return panel.clientHeight-header.getBoundingClientRect().height-content.getBoundingClientRect().height;})).toBeLessThanOrEqual(2);expect(await drawer.evaluate(panel=>panel.scrollWidth-panel.clientWidth)).toBeLessThanOrEqual(1);}
+ for(const size of [{width:800,height:600},{width:1500,height:950},{width:3440,height:1440}]){
+  await page.setViewportSize(size);
+  await expect.poll(()=>drawer.evaluate(panel=>{const content=panel.querySelector('.gs-panel-content')!,header=panel.querySelector(':scope > header')!;return panel.clientHeight-header.getBoundingClientRect().height-content.getBoundingClientRect().height;})).toBeLessThanOrEqual(2);
+  expect(await drawer.evaluate(panel=>panel.scrollWidth-panel.clientWidth)).toBeLessThanOrEqual(1);
+  await expect.poll(()=>status.evaluate(bar=>bar.scrollWidth-bar.clientWidth)).toBeLessThanOrEqual(1);
+  for(const button of await actions.getByRole('button').all())await button.click({trial:true});
+  await assetToggle.click({trial:true});
+ }
  await page.setViewportSize({width:1280,height:720});
  await revealPagedControl(drawer.getByLabel('Velocity',{exact:true}));await expect(drawer.getByLabel('Velocity',{exact:true})).toBeVisible();
  await expect.poll(async()=>(await viewport.boundingBox())!.width).toBeLessThan(before!.width);await expect(page.getByRole('combobox',{name:'Editing target',exact:true})).toBeVisible();
@@ -1129,6 +1144,11 @@ test('one Inspector serves placed details and shared tag edits without resizing 
  await page.keyboard.press('Control+z');await expect(value).toHaveValue('10');await page.keyboard.press('Control+y');await expect(value).toHaveValue('23');
  await page.getByRole('button',{name:'Close Inspector',exact:true}).click();await openViewMenu(page);await page.getByRole('button',{name:'Fullscreen editing',exact:true}).click();
  await openDrawer(page,'Inspector');await expect(drawer).toBeVisible();await expect(page.locator('html')).toHaveAttribute('data-gs-fullscreen','true');
+ await actions.getByRole('button',{name:'Transform',exact:true}).click();
+ await expect(details).toHaveAttribute('aria-selected','true');
+ await expect(assetToggle).toBeVisible();
+ await actions.getByRole('button',{name:'Deselect object',exact:true}).click();
+ await expect(actions).toHaveCount(0);
 });
 
 test('object tag dependencies stay selected through session updates until a new object request',async({page})=>{

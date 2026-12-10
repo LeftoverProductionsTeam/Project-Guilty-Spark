@@ -2825,25 +2825,6 @@ export default function World({
             {onReviewAiStart&&<button onClick={showAiPanel&&!nativeAiStart.kind?()=>{setNativeAiStart({...nativeAiStart,reviewRequest:Date.now()});revealPanel('ai-encounters');}:onReviewAiStart}>{nativeAiStart.kind==='player'?'Review player start source':nativeAiStart.kind==='firing'?'Review AI firing source':nativeAiStart.kind==='patrol'?'Review AI patrol source':'Review AI start source'}</button>}
             <button onClick={()=>setNativeAiStart({...nativeAiStart,active:false})}>Hide handles</button>
           </div>}
-          {!cinematic && chosen && !nativeSourceScope && (
-            <div className="viewport-object-actions">
-              <strong title={selectedAuthoredName ? chosen.name : undefined}>{groupSelection.length > 1 && groupSelection.includes(chosen.id) ? groupSelection.length + ' objects selected' : selectedAuthoredName ?? chosen.name}</strong>
-              {(chosen.tagId !== null || chosen.sourceModel) && (
-                <button
-                  onClick={() =>
-                    chosen.sourceModel
-                      ? openObjectTag(chosen.sourceModel.tagId, chosen.sourceModel.projectId)
-                      : openObjectTag(chosen.tagId!)
-                  }
-                >
-                  Object tags
-                </button>
-              )}
-              <button onClick={() => inspector.show('details')}>Transform</button>
-              {canOpenCampaignLink && <button type="button" onClick={()=>revealPanel('objects')}>Campaign Live Link</button>}
-              <button onClick={() => setSelected(null)}>Deselect object</button>
-            </div>
-          )}
           {visibleSwitch && <div className="viewport-object-actions" role="status">
             Compiled switch volume {visibleSwitch.triggerIndex} · BSP {visibleSwitch.sourceBsp} → {visibleSwitch.destinationBsp}
             <button type="button" onClick={()=>setCompiledSwitch(null)}>Hide switch volume</button>
@@ -2929,7 +2910,7 @@ export default function World({
               ? 'Hold RMB + drag to look · hold RMB + WASD to fly · R/F up/down · Shift boost'
               : 'Hold RMB + WASD to fly/look · left-drag orbit · wheel zoom · F frame scene'}
           </div>
-          {!cinematic&&<LevelPanelShortcuts viewport />}
+          {!cinematic&&<LevelPanelShortcuts placement="viewport" />}
         </div>
         <footer className="viewport-footer">
           {!pickTarget&&!cinematic&&!chosen&&surfacePick&&inspection&&surfacePick.sourceHash===inspection.sha256&&<div className="viewport-bsp-actions" role="group" aria-label="BSP surface actions" data-native-surface={surfacePick.bspIndex} data-source-hash={surfacePick.sourceHash}
@@ -2962,6 +2943,26 @@ export default function World({
             <button onClick={()=>setSurfaceSelection(null)}>{surfacePicks.length > 1 ? 'Deselect all' : 'Deselect surface'}</button>
           </div>}
           <div className="viewport-status">
+            {!cinematic && chosen && !nativeSourceScope && (
+              <div className="viewport-object-actions viewport-footer-actions" role="group" aria-label="Selected object actions">
+                <strong title={selectedAuthoredName ? chosen.name : undefined}>{groupSelection.length > 1 && groupSelection.includes(chosen.id) ? groupSelection.length + ' objects selected' : selectedAuthoredName ?? chosen.name}</strong>
+                {(chosen.tagId !== null || chosen.sourceModel) && (
+                  <button
+                    onClick={() =>
+                      chosen.sourceModel
+                        ? openObjectTag(chosen.sourceModel.tagId, chosen.sourceModel.projectId)
+                        : openObjectTag(chosen.tagId!)
+                    }
+                  >
+                    Object tags
+                  </button>
+                )}
+                <button onClick={() => inspector.show('details')}>Transform</button>
+                {canOpenCampaignLink && <button type="button" onClick={()=>revealPanel('objects')}>Campaign Live Link</button>}
+                <button onClick={() => setSelected(null)}>Deselect object</button>
+              </div>
+            )}
+            {!cinematic&&<LevelPanelShortcuts placement="status" />}
             {assemblyPlan&&<span data-testid="assembly-source-status" data-joined-triangles={assemblyDonor.preview?.surfaces.reduce((n,s)=>n+s.mesh.indices.length/3,0)??0} data-source-sha={assembly?.open.inspection?.sha256??''} data-ready={!!ownedModels[assemblyTerrainKey]?.ready} data-preview-id={assembly?.open.project.id??''} data-texture-id={Object.values(ownedModels[assemblyTerrainKey]?.shaderTextures??{})[0]?.uuid??''} data-shaders={Object.keys(ownedModels[assemblyTerrainKey]?.shaderTextures??{}).length} data-lightmaps={Object.keys(ownedModels[assemblyTerrainKey]?.lightmapTextures??{}).length} title="Original regions and validated joined source share one renderer. Preview joined seam in Construction displays the rebuilt connection. New native lightmaps and gameplay still require compilation and a Halo test.">{assemblyDonor.error||assembly?.warning||modelIssues[assemblyTerrainKey]||(assemblyDonor.loading?'Reading verified donor source…':!ownedModels[assemblyTerrainKey]?.ready?'Loading donor native materials…':assemblyDonor.preview?'Joined source geometry · native rebuild required':'Source regions · Preview the connection in Construction')}</span>}
             <span>{formatNumber((previewMesh?.indices.length ?? 0) / 3)} visible triangles</span>
             <span>{Object.keys(inspection?.modelMeshes ?? {}).length} object model types resolved</span>

@@ -147,7 +147,7 @@
   z-index: 10;
   font-size: 12px;
 }
-.viewport-object-actions {
+.viewport-object-actions:not(.viewport-footer-actions) {
   position: absolute;
   left: 10px;
   bottom: 50px;

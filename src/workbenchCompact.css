@@ -857,7 +857,7 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
   gap:var(--gs-ui-gap);
   padding:var(--gs-ui-gap);
 }
-.application .gs-workspace-shell[data-workspace="level"] .viewport-object-actions {
+.application .gs-workspace-shell[data-workspace="level"] .viewport-object-actions:not(.viewport-footer-actions) {
   left:var(--gs-ui-gap);
   gap:var(--gs-ui-gap);
   padding:var(--gs-ui-gap);

@@ -362,7 +362,8 @@ html[data-gs-focus-mode='true'] .main-content {
 }
 html[data-gs-focus-mode='true'] .map-tabs,
 html[data-gs-focus-mode='true'] .level-editor-context,
-html[data-gs-focus-mode='true'] .viewport-status {
+html[data-gs-focus-mode='true'] .viewport-status:not(:has(.viewport-footer-actions, [data-viewport-status])),
+html[data-gs-focus-mode='true'] .viewport-status > :not(.viewport-footer-actions, [data-viewport-status]) {
   display: none;
 }
 .gs-workspace-shell[data-focus='true'] .viewport-toolbar {
@@ -866,7 +867,8 @@ html[data-gs-reduced-motion='true'] .gs-workspace-content{transition:none;}
 .outliner-marker { display:block; width:calc(100% - 10px); text-align:left; padding:4px var(--gs-ui-gap); }
 .outliner-marker[aria-pressed=true] { border-color:var(--accent); }
 /* Side shortcuts sit over the viewport. Open docked panels still reserve their own space. */
-.level-editor-body:has(.level-drawer-rail-bottom) { padding-bottom:var(--gs-ui-gap); }
+.level-editor-body:has(> .level-drawer-rail-bottom):not(:has([data-viewport-status])) { padding-bottom:var(--gs-ui-gap); }
+.level-editor-body:has([data-viewport-status]) > .level-drawer-rail-bottom { display:none; }
 .level-drawer-rail { position:absolute; display:flex; gap:4px; z-index:20; pointer-events:none; }
 .level-drawer-rail-left, .level-drawer-rail-right { top:58px; flex-direction:column; }
 .level-drawer-rail[data-viewport-overlay] { top:clamp(5px, 25%, 54px); }
@@ -876,6 +878,7 @@ html[data-gs-reduced-motion='true'] .gs-workspace-content{transition:none;}
 .level-drawer-rail-left { left:var(--gs-ui-gap); }
 .level-drawer-rail-right { right:var(--gs-ui-gap); }
 .level-drawer-rail-bottom { left:50%; bottom:0; transform:translateX(-50%); }
+.level-drawer-rail-bottom[data-viewport-status] { position:static; transform:none; flex:none; }
 .level-drawer-rail .small-button { background:var(--panel); white-space:nowrap; min-height:24px; pointer-events:auto; }
 .level-drawer-rail-left button, .level-drawer-rail-right button { writing-mode:vertical-rl; width:24px; padding:var(--gs-ui-gap) 3px; }
 .level-drawer-rail-left button { transform:rotate(180deg); }

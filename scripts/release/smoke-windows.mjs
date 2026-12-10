@@ -243,14 +243,21 @@ try {
     await expect(drawer).toBeVisible();
     const detailPane = drawer.getByRole('tabpanel', { name: 'Details', exact: true });
     const tagPane = drawer.getByRole('tabpanel', { name: 'Shared tag', exact: true });
-    await drawer.getByRole('tab', { name: 'Details', exact: true }).click();
+    const status = page.locator('.viewport-footer .viewport-status');
+    const actions = status.getByRole('group', { name: 'Selected object actions', exact: true });
+    const assetToggle = status.getByRole('button', { name: 'Asset Library', exact: true });
+    await expect(actions).toContainText(object.name);
+    await expect(actions).toHaveCSS('position', 'static');
+    await expect(viewport.getByRole('group', { name: 'Selected object actions', exact: true })).toHaveCount(0);
+    await assetToggle.click({ trial: true });
+    await actions.getByRole('button', { name: 'Transform', exact: true }).click();
     await expect(detailPane.getByRole('textbox', { name: 'Object name', exact: true })).toHaveValue(object.name);
     await expect.poll(async () => {
       const view = await viewport.boundingBox(), panel = await drawer.boundingBox();
       return Math.abs(view.x + view.width - panel.x);
     }).toBeLessThanOrEqual(8);
     const width = (await viewport.boundingBox()).width;
-    await detailPane.getByRole('button', { name: 'Open shared tag', exact: true }).click();
+    await actions.getByRole('button', { name: 'Object tags', exact: true }).click();
     await expect(tagPane).toBeVisible();
     expect((await viewport.boundingBox()).width).toBe(width);
     await expect(tagPane.getByRole('searchbox', { name: 'Find any map tag', exact: true })).toBeVisible();
@@ -290,8 +297,12 @@ try {
     await expect(radius).toHaveValue(updated);
     expect(hash(await fs.readFile(map))).toBe(originalHash);
     await page.screenshot({ path: path.join(root, 'combined-inspector.png') });
-    receipt.levelInspector = { sourceSha256: originalHash, tabWidth: width, fieldKey, undoRedo: true, savedAndReopened: true };
-    receipt.checks.push('One native Inspector drawer with contextual shared tag navigation, Undo/Redo and Save/reopen');
+    await actions.getByRole('button', { name: 'Deselect object', exact: true }).click();
+    await expect(actions).toHaveCount(0);
+    await expect(assetToggle).toBeVisible();
+    receipt.levelInspector = { sourceSha256: originalHash, tabWidth: width, fieldKey,
+      undoRedo: true, savedAndReopened: true, selectedObjectStatusBar: true };
+    receipt.checks.push('Selected-object controls in the viewport status bar with a single Inspector, Undo/Redo and Save/reopen');
   }
   if (process.env.SPARK_WORKSPACE_SPACING_MAP) {
     const map = path.resolve(process.env.SPARK_WORKSPACE_SPACING_MAP);

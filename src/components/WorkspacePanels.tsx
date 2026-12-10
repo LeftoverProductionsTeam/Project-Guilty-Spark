@@ -385,11 +385,12 @@ export function useWorkspacePanelOpen(id:string){
   const context=useContext(Context),{active}=useWorkspaceActivity();
   return active && (context?.detached ? context.detached === id : context?.panels[id]?.open === true);
 }
-export function LevelPanelShortcuts({viewport=false}:{viewport?:boolean}) {
+export function LevelPanelShortcuts({placement='workspace'}:{placement?:'workspace'|'viewport'|'status'}) {
   const context = useContext(Context);
   const {active} = useWorkspaceActivity();
   if (!context || context.detached || context.workspace !== 'level' || !active) return null;
-  const edges = viewport ? ['left','right'] as const : ['left','right','bottom'] as const;
+  const edges = placement === 'status' ? ['bottom'] as const :
+    placement === 'viewport' ? ['left','right'] as const : ['left','right','bottom'] as const;
   return <>{edges.map(edge => {
     const buttons = levelDrawers.filter(drawer => drawer.dock===edge).flatMap(drawer => {
       const id = drawer.ids.find(id => context.registered.some(panel => panel.id===id));
@@ -399,7 +400,8 @@ export function LevelPanelShortcuts({viewport=false}:{viewport?:boolean}) {
         onClick={() => open ? context.update(id,{open:false}) : context.reveal(id)}>{drawer.label}</button>;
     });
     return buttons.length > 0 && <div key={edge} className={`level-drawer-rail level-drawer-rail-${edge}`}
-      data-viewport-overlay={viewport || undefined} role="group" aria-label={`${edge[0].toUpperCase()+edge.slice(1)} drawers`}>{buttons}</div>;
+      data-viewport-overlay={placement === 'viewport' || undefined}
+      data-viewport-status={placement === 'status' || undefined} role="group" aria-label={`${edge[0].toUpperCase()+edge.slice(1)} drawers`}>{buttons}</div>;
   })}</>;
 }
 /** Reveal an existing overlay without changing the map, camera or focus layout. */
