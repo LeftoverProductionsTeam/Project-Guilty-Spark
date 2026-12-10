@@ -1,7 +1,7 @@
 .application .gs-map-discovery{display:flex;flex-direction:column;gap:var(--gs-ui-gap);min-height:0;height:100%;padding:var(--gs-ui-gap);overflow:hidden;}
 .gs-map-discovery>.page-title{margin:0;flex:none;}
 .gs-community-tabs{display:flex;gap:5px;flex:none;}
-.application .gs-community-tabs>button{min-height:27px;padding:4px var(--gs-ui-gap);border:1px solid var(--line);border-radius:6px;background:var(--surface);font-size:11px;box-shadow:none;}
+.application .gs-community-tabs>button{border:1px solid var(--line);border-radius:6px;background:var(--surface);font-size:11px;box-shadow:none;}
 .application .gs-community-tabs>[aria-selected=true]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--panel));}
 .gs-community-body{min-height:0;overflow:auto;overscroll-behavior:contain;}
 .gs-community-body>[hidden]{display:none!important;}

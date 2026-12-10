@@ -1,7 +1,7 @@
 .application .interface-studio.interface-compact{display:flex;flex-direction:column;gap:5px;min-width:0;padding:var(--gs-ui-gap);}
 .application .interface-compact>.page-title{margin:0;}
 .application .interface-compact .interface-sections{display:flex;gap:5px;flex-wrap:wrap;}
-.application .interface-sections>button{min-height:28px;padding:4px var(--gs-ui-gap);border:1px solid var(--line);border-radius:6px;background:var(--surface);}
+.application .interface-sections>button{border:1px solid var(--line);border-radius:6px;background:var(--surface);}
 .application .interface-sections>button[aria-selected=true]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--panel));box-shadow:inset 0 1px #ffffff16;}
 .application .interface-compact .interface-section-grid{display:grid;grid-template-columns:minmax(280px,1fr) minmax(280px,1fr);gap:var(--gs-ui-gap);align-content:start;align-items:start;min-width:0;}
 .application .interface-section-grid>.analysis-card{margin:0;padding:var(--gs-ui-gap);min-width:0;}
@@ -23,7 +23,7 @@
 .application .interface-compact .gs-glow-preview{min-height:30px;padding:5px;margin:var(--gs-ui-gap) 0;gap:var(--gs-ui-gap);border-radius:5px;}
 .application .interface-compact .gs-glow-preview>span{padding:5px var(--gs-ui-gap);border-radius:5px;font-size:10px;}
 .application .interface-compact .gs-glow-color-grid input[type=color]{width:42px;height:28px;}
-.application .interface-compact .gs-glow-workshop>button{min-height:27px;padding:4px var(--gs-ui-gap);font-size:11px;}
+.application .interface-compact .gs-glow-workshop>button{font-size:11px;}
 .application .interface-compact .gs-window-appearance>label{display:grid;grid-template-columns:minmax(110px,1fr) minmax(80px,1fr);gap:var(--gs-ui-gap);margin:var(--gs-ui-gap) 0;align-items:center;font-size:11px;}
 .application .interface-compact .gs-window-appearance>small{display:block;font-size:10px;margin-top:5px;}
 .application .interface-compact .interface-local{margin:0;font-size:10px;}
@@ -35,7 +35,6 @@
 .application .interface-section-sounds .interface-sound-options{gap:3px var(--gs-ui-gap);}
 .application .interface-section-sounds .interface-volume{display:grid;grid-template-columns:auto minmax(65px,1fr);align-items:center;gap:var(--gs-ui-gap);}
 .application .interface-section-sounds .interface-cue-row{padding:3px var(--gs-ui-gap);}
-.application .interface-section-sounds .interface-cue-row>button{min-height:25px;padding:3px var(--gs-ui-gap);}
 .application .interface-sound-workshop>p{font-size:11px;line-height:1.4;margin:5px 0;}
 .application .interface-compact .interface-cue-row span{min-width:0;}
 .application .interface-compact .interface-cue-row small{overflow-wrap:anywhere;}

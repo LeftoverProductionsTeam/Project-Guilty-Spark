@@ -220,7 +220,7 @@
   gap: var(--gs-ui-gap);
   padding: .28rem var(--gs-ui-gap);
 }
-.gs-director-window :is(button, select) { min-height: 27px; padding: .22rem var(--gs-ui-gap); }
+.gs-director-window select { min-height: 27px; padding: .22rem var(--gs-ui-gap); }
 .gs-director-options > summary { cursor: pointer; padding: .28rem var(--gs-ui-gap); }
 .gs-director-options > .gs-director-settings {
   position: absolute;

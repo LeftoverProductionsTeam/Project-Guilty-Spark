@@ -16,6 +16,8 @@
   --amber: #e1b875;
   --sidebar: 216px;
   --gs-control-radius: 5px;
+  --gs-button-height: 24px;
+  --gs-button-padding-block: 2px;
   color-scheme: dark;
   font-size: 13px;
 }
@@ -466,12 +468,12 @@ button {
   align-items: center;
   justify-content: center;
   gap: var(--gs-ui-gap);
-  min-height: 34px;
+  min-height: var(--gs-button-height);
   border: 1px solid #34414c;
   border-radius: 6px;
   background: #1b252e;
   color: #d6e0e7;
-  padding: var(--gs-ui-gap);
+  padding: var(--gs-button-padding-block) var(--gs-ui-gap);
   cursor: pointer;
   font-size: 12px;
   font-weight: 500;
@@ -1177,8 +1179,6 @@ small {
   color: #75bdb0;
 }
 .small-button {
-  min-height: 29px;
-  padding: 5px var(--gs-ui-gap);
   font-size: 10px;
   background: #1b2730;
   gap: var(--gs-ui-gap);
@@ -1209,8 +1209,8 @@ small {
   border: 0;
   background: none;
   border-radius: 0;
-  padding: 0 0 var(--gs-ui-gap);
-  min-height: 43px;
+  padding: var(--gs-button-padding-block) var(--gs-ui-gap);
+  min-height: var(--gs-button-height);
   font-size: 11px;
   color: #738a98;
   border-bottom: 2px solid transparent;
@@ -1440,10 +1440,9 @@ small {
   color: #5d7a89;
 }
 .icon-button {
-  width: 30px;
-  height: 29px;
-  min-height: 29px;
-  padding: 5px;
+  width: var(--gs-button-height);
+  height: var(--gs-button-height);
+  padding: var(--gs-button-padding-block);
   border: 1px solid transparent;
   background: transparent;
   color: #8a9eac;
@@ -1680,8 +1679,6 @@ small {
 .viewport-toolbar .small-button {
   font-size: 9px;
   white-space: nowrap;
-  min-height: 27px;
-  padding: 4px var(--gs-ui-gap);
 }
 .button-group {
   display: flex;
@@ -2163,8 +2160,6 @@ small {
   border-color: #52755a;
   color: #c1e3c1;
   font-size: 9px;
-  min-height: 28px;
-  padding: 5px var(--gs-ui-gap);
 }
 .field-table-title {
   display: flex;
@@ -2830,7 +2825,6 @@ small {
 .build-sidebar .primary {
   margin-top: var(--gs-ui-gap);
   font-size: 10px;
-  min-height: 35px;
 }
 .build-sidebar .small-button.full {
   margin-top: var(--gs-ui-gap);
@@ -2869,8 +2863,6 @@ small {
 }
 .launch-button {
   position: relative;
-  padding: var(--gs-ui-gap);
-  min-height: 28px;
   font-size: 10px !important;
 }
 .launch-button > span {
@@ -3181,8 +3173,6 @@ small {
 }
 .setting-row button {
   font-size: 10px;
-  min-height: 32px;
-  padding: var(--gs-ui-gap);
 }
 .toggle-setting {
   display: flex;
@@ -3351,9 +3341,6 @@ small {
 }
 .modal > label input {
   margin-top: 3px;
-}
-.modal .primary {
-  min-height: 38px;
 }
 .shortcut-list {
   border-top: 1px solid #3a515c;
@@ -3793,7 +3780,7 @@ body:has(.file-drop-hint[data-drop-area="batch"]) [data-batch-source-drop] {
 .gs-map-source-search {display:flex;align-items:center;gap:var(--gs-ui-gap);padding:var(--gs-ui-gap);border:1px solid #42606a;border-radius:8px;color:#91cab6;background:#0c1b24}
 .gs-map-source-search input {border:0;outline:none;flex:1;min-width:0;background:transparent;color:#e0f2ef;padding:5px;font-size:13px}
 .gs-map-filter-chips {display:flex;flex-wrap:wrap;gap:var(--gs-ui-gap)}
-.gs-map-filter-chips button {border:1px solid #3c5461;background:#132631;border-radius:100px;color:#a8c6c9;min-height:34px;padding:var(--gs-ui-gap)}
+.gs-map-filter-chips button {border:1px solid #3c5461;background:#132631;border-radius:100px;color:#a8c6c9}
 .gs-map-filter-chips button.selected {color:#dffbe8;background:#275046;border-color:#83cdb4}
 .gs-map-result-count {font-size:11px;color:#9eb8bd;letter-spacing:.03em}
 .gs-map-source-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr));gap:var(--gs-ui-gap);margin-top:var(--gs-ui-gap)}

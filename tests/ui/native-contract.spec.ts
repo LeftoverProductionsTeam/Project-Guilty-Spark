@@ -1158,7 +1158,14 @@ test('object tag dependencies stay selected through session updates until a new 
  await page.locator('.viewport-object-actions').getByRole('button',{name:'Object tags',exact:true}).click();
  const drawer=page.getByRole('tabpanel',{name:'Shared tag',exact:true});
  await expect(drawer.getByRole('heading',{name:'Related tags',exact:true})).toBeVisible();
- await drawer.getByRole('button',{name:'Model · dependency',exact:true}).click();await expect(drawer.locator('strong[title="models/dependency"]')).toHaveText('dependency');
+ const related=drawer.getByRole('button',{name:'Model · dependency',exact:true});
+ for(const button of [related,drawer.getByRole('button',{name:'Open in full Tag editor',exact:true})]){
+  await expect(button).toHaveCSS('min-height','24px');
+  await expect(button).toHaveCSS('padding-block-start','2px');
+  await expect(button).toHaveCSS('padding-inline-start','5px');
+ }
+ await expect(related.locator('..')).toHaveCSS('gap','5px');
+ await related.click();await expect(drawer.locator('strong[title="models/dependency"]')).toHaveText('dependency');
  await openViewMenu(page);await page.getByRole('slider',{name:'Map sound volume',exact:true}).fill('0.52');await expect(drawer.locator('strong[title="models/dependency"]')).toHaveText('dependency');
  await page.keyboard.press('Escape');
  await drawer.getByRole('button',{name:'Back to previous tag',exact:true}).click();await revealPagedControl(drawer.getByLabel('Velocity',{exact:true}));await expect(drawer.getByLabel('Velocity',{exact:true})).toBeVisible();
@@ -1220,13 +1227,20 @@ test('Runtime & Tools matches control and shelf heights across workspaces and fu
  }));
  await expect(dock).toBeVisible();
  const expected=await sizes();
- expect(expected.shelf).toBe(29);
- expect(new Set(expected.buttons)).toEqual(new Set([26]));
+ expect(expected.shelf).toBe(27);
+ expect(new Set(expected.buttons)).toEqual(new Set([24]));
  for(const [name,workspace] of [['Tag editor','tags'],['Settings & tools','settings'],['Map library','library'],['Level editor','level']]) {
   await chooseTool(page,name);
   await expect(page.locator('.gs-workspace-shell:visible')).toHaveAttribute('data-workspace',workspace);
   await expect.poll(sizes).toEqual(expected);
+  if(workspace==='library')await expect(page.getByRole('button',{name:'Import map or archive',exact:true})).toHaveCSS('min-height','24px');
+  if(workspace==='level')await expect(page.getByRole('button',{name:'Import OBJ model',exact:true})).toHaveCSS('min-height','24px');
  }
+ await chooseTool(page,'Build & playtest');
+ await expect(page.getByRole('button',{name:'Refresh checks',exact:true})).toHaveCSS('min-height','24px');
+ await chooseTool(page,'Start here');
+ await expect(page.getByRole('button',{name:'Start guided walkthrough',exact:true})).toHaveCSS('min-height','24px');
+ await chooseTool(page,'Level editor');
  await page.keyboard.press('F11');
  await expect(page.locator('html')).toHaveAttribute('data-gs-fullscreen','true');
  await expect.poll(sizes).toEqual(expected);
@@ -4134,6 +4148,7 @@ test('Maps precedes the rectangular tabs and compact Tools opens another indepen
  for(const row of await menu.locator('[role^="menuitem"]').all()) {
   await expect(row).toHaveCSS('justify-content', /^(flex-start|flow-start)$/);
   await expect(row).toHaveCSS('text-align','left');
+  await expect(row).toHaveCSS('min-height','24px');
   await expect(row).toHaveCSS('gap','5px');
  }
  await menu.getByRole('menuitem',{name:'New workspace window',exact:true}).click();await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.calls.filter((c:any)=>c.command==='open_project_window').length)).toBe(1);

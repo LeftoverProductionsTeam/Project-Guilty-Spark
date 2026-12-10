@@ -159,7 +159,7 @@
 }
 .application .home-runtime-strip { gap: var(--gs-ui-gap); }
 .home-runtime-connections { display: flex; flex-wrap: wrap; gap: 5px; flex: 1; min-width: 0; }
-.home-runtime-connections button { display: flex; align-items: center; gap: var(--gs-ui-gap); padding: 5px var(--gs-ui-gap); min-height: 30px; font-size: 11px; border-radius: 7px; }
+.home-runtime-connections button { display: flex; align-items: center; gap: var(--gs-ui-gap); padding: var(--gs-button-padding-block) var(--gs-ui-gap); min-height: var(--gs-button-height); font-size: 11px; border-radius: 7px; }
 .home-runtime-connections button strong { font-size: 11px; }
 .home-runtime-connections button small { font-size: 10px; color: var(--muted); }
 .home-runtime-connections button[data-connected='true'] { border-color: var(--accent); box-shadow: 0 0 7px color-mix(in srgb, var(--accent) 15%, transparent); }

@@ -10,7 +10,9 @@
 .viewport-tag-fields { display: grid; gap: 5px; }
 .viewport-tag-browser[open] > summary { margin-bottom: 5px; }
 .viewport-tag-browser > input { width: 100%; }
-.viewport-tag-browser .viewport-tag-related { max-height: 250px; overflow: auto; margin-top: 5px; }
+.viewport-tag-browser .viewport-tag-related { max-height: 250px; overflow: auto; margin-top: var(--gs-ui-gap); }
+.viewport-tag-related { display: flex; flex-wrap: wrap; gap: var(--gs-ui-gap); }
+.viewport-tag-related > button { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .viewport-tags .viewport-tag-fields .property-row {
   --gs-tag-field-columns: minmax(0, 1fr) minmax(106px, 53%);
   padding: 0; gap: 5px; border: 0; align-items: center; min-height: 0;
@@ -33,7 +35,7 @@
   border-bottom: 1px solid var(--line);
   background: var(--panel);
 }
-.level-inspector-tabs > button { min-height: 26px; padding: var(--gs-ui-gap); font-size: 11px; }
+.level-inspector-tabs > button { font-size: 11px; }
 .level-inspector-tabs > button[aria-selected="true"] {
   color: var(--accent);
   border-color: var(--accent);
@@ -56,11 +58,11 @@
   display:flex;
   align-items:center;
   flex-wrap:wrap;
-  gap:4px var(--gs-ui-gap);
+  gap:var(--gs-ui-gap);
 }
 .viewport-asset-library .asset-library-toolbar > input[type=search] { flex:2 1 155px; width:auto; }
 .viewport-asset-library .asset-library-toolbar > select { flex:1 1 120px; width:auto; }
-.asset-library-toolbar > :is(input[type=search],select,.asset-library-imports button) {
+.asset-library-toolbar > :is(input[type=search],select) {
   min-height:27px;
   padding:3px var(--gs-ui-gap);
   font-size:11px;
@@ -75,7 +77,8 @@
   flex-basis:100%;
   order:1;
 }
-.asset-library-imports { display:flex; flex-wrap:wrap; gap:4px; }
+.asset-library-imports { display:flex; flex-wrap:wrap; gap:var(--gs-ui-gap); }
+.asset-library-imports button { font-size: 11px; }
 .asset-preview-size { display:flex; flex:0 0 145px; align-items:center; gap:var(--gs-ui-gap); white-space:nowrap; font-size:11px; }
 .viewport-asset-library .asset-preview-size input { flex:1; width:0; padding:0; accent-color:var(--accent); }
 .viewport-asset-library select,
@@ -169,7 +172,6 @@
   text-overflow: ellipsis;
 }
 .viewport-object-actions button {
-  padding: 5px var(--gs-ui-gap);
   white-space: nowrap;
 }
 .editor-sound-controls {

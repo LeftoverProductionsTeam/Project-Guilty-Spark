@@ -54,11 +54,7 @@
   margin: 0;
 }
 
-.gs-get-started :is(.page-actions, .analysis-actions) > button {
-  min-height: 28px;
-  padding: 4px var(--gs-ui-gap);
-  gap: var(--gs-ui-gap);
-}
+
 
 .gs-first-setup,
 .gs-setup-editions,

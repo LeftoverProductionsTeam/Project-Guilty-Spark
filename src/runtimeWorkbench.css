@@ -23,7 +23,7 @@
   gap: var(--gs-ui-gap);
   font-size: 10px;
 }
-.runtime-dock-heading > button { min-height: 26px; }
+.runtime-dock-heading > button { min-height: var(--gs-button-height); }
 .runtime-dock-heading > strong {
   color: var(--accent);
   letter-spacing: 0.7px;
@@ -61,7 +61,7 @@
 .runtime-dock-actions > button {
   display: flex;
   min-width: 0;
-  min-height: 26px;
+  min-height: var(--gs-button-height);
   align-items: center;
   justify-content: center;
   gap: var(--gs-ui-gap);

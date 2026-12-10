@@ -241,7 +241,7 @@
   color: var(--accent);
 }
 .gs-workspace-panel > header button {
-  padding: 3px 5px;
+  padding: var(--gs-button-padding-block) var(--gs-ui-gap);
 }
 .gs-panel-placement {
   display: flex;
@@ -261,7 +261,7 @@
   border-radius: 10px;
   box-shadow: 0 8px 24px #0006;
 }
-.gs-panel-options > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: center; width: 25px; height: 25px; border-radius: 6px; }
+.gs-panel-options > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: center; width: var(--gs-button-height); height: var(--gs-button-height); border-radius: 6px; }
 .gs-panel-options > summary::-webkit-details-marker { display: none; }
 .gs-panel-options > summary:hover, .gs-panel-options[open] > summary { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .gs-panel-options > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -785,11 +785,10 @@ html[data-gs-fullscreen='true'] .gs-workspace-shell { --gs-tools-height: 30px; }
 .application.gs-drawers > .gs-compact-header { padding-right:6px !important; }
 .gs-window-actions { flex:none;align-self:stretch;display:flex;align-items:center; }
 .gs-window-actions .gs-window-controls { display:flex;align-items:center;margin:0;padding:0;gap:0;border:0;background:transparent; }
-.gs-window-actions .gs-window-button { width:32px;height:28px;min-height:28px;padding:5px var(--gs-ui-gap);border:0 !important;border-radius:4px;background:transparent !important;color:var(--text);box-shadow:none; }
+.gs-window-actions .gs-window-button { width:28px;height:var(--gs-button-height);min-height:var(--gs-button-height);padding:var(--gs-button-padding-block) var(--gs-ui-gap);border:0 !important;border-radius:4px;background:transparent !important;color:var(--text);box-shadow:none; }
 .gs-window-actions .gs-window-button svg { width:18px;height:18px;stroke-width:1.6; }
 .gs-window-actions .gs-window-button:hover { background:color-mix(in srgb,var(--accent) 14%,transparent) !important;box-shadow:none; }
 .gs-window-actions .gs-window-close:hover { background:#ad486555 !important; }
-html[data-gs-fullscreen='true'] .gs-window-actions .gs-window-button { height:26px;min-height:26px; }
 /* The saved drawer height belongs to its source form, not an empty shell. */
 .gs-workspace-panel[data-panel-id='object-tags'] .gs-panel-content { padding:var(--gs-ui-gap); }
 .viewport-tags .property-row { padding:var(--gs-ui-gap) 0;min-height:0;gap:var(--gs-ui-gap);grid-template-columns:var(--gs-tag-field-columns,minmax(0,1fr) 128px); }

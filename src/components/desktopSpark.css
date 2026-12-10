@@ -26,7 +26,7 @@ html[data-gs-desktop-orb=true],html[data-gs-desktop-orb=true] body,html[data-gs-
 }
 .spark-desktop-menu header { display:flex; align-items:center; justify-content:space-between; padding: 2px 5px; }
 .spark-desktop-menu button { color: inherit; background: transparent; border: 1px solid transparent; border-radius: 6px; cursor:pointer; }
-.spark-desktop-menu > button { width: 100%; display:flex; align-items:center; padding: 4px var(--gs-ui-gap); gap: var(--gs-ui-gap); min-height: 27px; text-align:left; }
+.spark-desktop-menu > button { width: 100%; display:flex; align-items:center; padding: var(--gs-button-padding-block) var(--gs-ui-gap); gap: var(--gs-ui-gap); min-height: var(--gs-button-height); text-align:left; }
 .spark-desktop-menu > button span { margin-left: auto; }
 .spark-desktop-menu button:is(:hover,:focus-visible) { border-color:#8aced38c; background:#72c0e426; }
 .spark-desktop-error { max-width: 90%; overflow-wrap: anywhere; }

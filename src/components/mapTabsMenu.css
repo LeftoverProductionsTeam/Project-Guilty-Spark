@@ -9,7 +9,7 @@
 .gs-map-switcher-popup{position:absolute;z-index:170;top:calc(100% + 5px);left:0;width:min(360px,calc(100vw - 32px));max-height:none;overflow:visible;padding:var(--gs-ui-gap);border:1px solid var(--line);border-radius:8px;background:var(--panel);box-shadow:0 8px 26px #0008;}
 .gs-map-switcher-popup>input{width:100%;min-height:29px;font-size:11px;padding:5px var(--gs-ui-gap);margin-bottom:5px;}
 .gs-map-choice-row{display:grid;grid-template-columns:minmax(0,1fr) 27px;gap:3px;min-width:0;border-radius:5px;}
-.application .gs-map-choice-row>button{min-height:35px;padding:5px var(--gs-ui-gap);border:0;border-radius:5px;background:transparent;text-align:left;min-width:0;}
+.application .gs-map-choice-row>button{min-height:var(--gs-button-height);padding:var(--gs-button-padding-block) var(--gs-ui-gap);border:0;border-radius:5px;background:transparent;text-align:left;min-width:0;}
 .gs-map-choice-row>[role=menuitemradio]{display:grid;gap:3px;}
 .gs-map-choice-row strong{font-size:11px;font-weight:600;white-space:normal;overflow-wrap:anywhere;}
 .gs-map-choice-row small{font-size:10px;color:var(--muted);overflow-wrap:anywhere;}
@@ -33,8 +33,8 @@
   justify-content: flex-start;
   align-items: center;
   gap: var(--gs-ui-gap);
-  min-height: 26px;
-  padding: 4px var(--gs-ui-gap);
+  min-height: var(--gs-button-height);
+  padding: var(--gs-button-padding-block) var(--gs-ui-gap);
   font-size: 11px;
   line-height: 16px;
   text-align: left;
@@ -61,19 +61,19 @@ html[data-gs-reduced-motion=true] :is(.gs-tab-tear-preview,.map-tab[data-draggin
 
 #gs-header-file-tools{display:flex;flex:none;align-items:center;min-width:0;}
 .gs-workspace-menus{display:flex;align-items:center;gap:2px;}
-#gs-window-header .gs-workspace-menus summary{display:flex;align-items:center;gap:4px;height:28px;box-sizing:border-box;padding:3px var(--gs-ui-gap);font-size:11px;line-height:18px;list-style:none;border:1px solid transparent;border-radius:4px;}
+#gs-window-header .gs-workspace-menus summary{display:flex;align-items:center;gap:4px;height:var(--gs-button-height);box-sizing:border-box;padding:var(--gs-button-padding-block) var(--gs-ui-gap);font-size:11px;line-height:18px;list-style:none;border:1px solid transparent;border-radius:4px;}
 .gs-workspace-menus summary::-webkit-details-marker{display:none;}
 .gs-workspace-menus>details{position:relative;}
 .gs-workspace-menus>details>div[role=menu]{top:calc(100% + 4px);left:0;right:auto;}
 .application .gs-file-menu>div{position:absolute;z-index:105;display:grid;max-height:none;overflow:visible;background:var(--panel);border:1px solid var(--line);border-radius:6px;box-shadow:0 8px 24px #0006;width:264px;max-width:calc(100vw - 16px);min-width:0;padding:5px;gap:3px;}
 .gs-file-menu [role=group]{display:grid;gap:2px;border-bottom:1px solid var(--line);padding-bottom:4px;}
 .gs-file-menu [role=group]:last-child{border-bottom:0;padding-bottom:0;}
-.application .gs-file-menu [role=menuitem]{display:flex;justify-content:space-between;align-items:center;gap:var(--gs-ui-gap);min-height:28px;padding:4px var(--gs-ui-gap);text-align:left;font-size:11px;border:1px solid transparent;border-radius:4px;background:transparent;box-shadow:none;}
+.application .gs-file-menu [role=menuitem]{display:flex;justify-content:space-between;align-items:center;gap:var(--gs-ui-gap);min-height:var(--gs-button-height);padding:var(--gs-button-padding-block) var(--gs-ui-gap);text-align:left;font-size:11px;border:1px solid transparent;border-radius:4px;background:transparent;box-shadow:none;}
 .application .gs-file-menu [role=menuitem]:hover{background:color-mix(in srgb,var(--accent) 10%,var(--panel));border-color:var(--line);}
 .gs-file-menu kbd{font-size:9px;white-space:nowrap;}
 
 /* Keep File/New inside the bounded popup, with one keyboard-owned submenu. */
-.gs-file-new>summary{display:flex;justify-content:space-between;align-items:center;min-height:28px;padding:4px var(--gs-ui-gap);font-size:11px;border:1px solid transparent;border-radius:4px;list-style:none;cursor:pointer;}
+.gs-file-new>summary{display:flex;justify-content:space-between;align-items:center;min-height:var(--gs-button-height);padding:var(--gs-button-padding-block) var(--gs-ui-gap);font-size:11px;border:1px solid transparent;border-radius:4px;list-style:none;cursor:pointer;}
 .gs-file-new>summary::-webkit-details-marker{display:none;}
 .gs-file-new>summary:hover,.gs-file-new>summary:focus-visible{background:color-mix(in srgb,var(--accent) 10%,var(--panel));border-color:var(--line);}
 .gs-file-new[open]>div{display:grid;margin:2px 0 4px var(--gs-ui-gap);padding-left:5px;border-left:1px solid var(--line);}

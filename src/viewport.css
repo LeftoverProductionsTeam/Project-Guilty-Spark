@@ -29,8 +29,6 @@
 }
 .viewport-bsp-actions > [role="group"] { display: flex; flex-wrap: wrap; gap: var(--gs-ui-gap); }
 .viewport-footer :is(.viewport-bsp-actions, .viewport-footer-actions) button {
-  min-height: 26px;
-  padding: 3px var(--gs-ui-gap);
   font-size: inherit;
 }
 

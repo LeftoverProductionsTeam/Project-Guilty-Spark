@@ -1,45 +1,58 @@
 # Active engineering checkpoint
 
-Task: Simplify the World Outliner in both docked and detached views.
-Status: accepted
-Starting revision: 59be3222 on local master.
+Task: Make Spark's everyday buttons more compact across workspaces, drawers and menus.
+Status: automated acceptance incomplete
+Starting revision: dbe10902 on local master.
 Latest verified revision: d80489e7 / Windows dc2e2107 installed.
-Next action: Continue the next approved integration in the existing product ledger.
+Next action: Verify the compact controls across representative workspaces and the packaged Windows editor, then promote.
 
 ## Acceptance
 
-The source-map Outliner keeps its hierarchy, dedicated search, object selection and contextual Properties. Group selection help is available on the category headers. Forge layout tools remain accessible from the Level Editor toolbar in the Inspector. Map report and OBJ exports are in the Scene tab. Retain the 5 px layout, native detachment and existing shortcuts.
+Standard desktop commands use a 24 px minimum and 2 px vertical padding with 5 px horizontal spacing. Preserve readable type, keyboard navigation, multiline content, native window chrome and asset or runtime cards. Related tag buttons, actions, drawer headers, menu rows and the Runtime & Tools shelf share the compact sizing.
 
 ## Capability classification
 
-The Outliner, Forge layouts, map reports and OBJ exports are implemented. This work gives the existing controls a clearer placement and removes repeated instructions and search.
+Button routing and the workbench layout already exist. This change reduces the shared dimensions and removes oversized overrides for ordinary commands.
 
 ## Verified milestones
 
-- TypeScript and six focused browser cases passed, including OBJ export, Forge layout import/Undo/Save/export and campaign Live Link with synthetic host readback. The Blood Gulch Windows build passed docked and detached Outliner checks with only one search. Forge import and Scene exports remain accessible from the Inspector. The original map matched its SHA-256.
-
-- At 59be3222, three focused browser checks and the native Blood Gulch gate passed. The BSP pivot has move axes without a decorative sphere. Edge movement and Undo, vertex handles, construction route edits and the original map hash passed. The build is installed in Latest. Earlier Outliner docking and Tools menu verification is retained in the receipt.
+- At d80489e7 the Windows Outliner passed docked and detached checks, with Forge and Scene tools relocated to the Inspector. Prior Blood Gulch gizmo and Tools menu evidence is in Latest/startup.json and checkpoint dbe10902.
 
 ## Changed work
 
 - docs/ACTIVE_TASK.md
 - scripts/release/smoke-windows.mjs
-- src/components/ForgeSidecarPanel.tsx
-- src/components/LevelInspector.tsx
-- src/components/WorkspacePanels.tsx
-- src/components/World.tsx
+- src/academy.css
+- src/bspAssembly.css
+- src/bspWorkshop.css
+- src/components/communityFlow.css
+- src/components/desktopSpark.css
+- src/components/interfaceStudio.css
+- src/components/mapTabsMenu.css
+- src/components/openWork.css
+- src/directorWindow.css
+- src/forge.css
+- src/gamesTools.css
+- src/learningCenter.css
+- src/libraryCompact.css
+- src/onboarding.css
+- src/runtimeWorkbench.css
+- src/styles.css
+- src/tagWorkspace.css
 - src/viewport.css
+- src/viewportAssets.css
 - src/workbenchCompact.css
+- src/workspacePanels.css
 - tests/ui/native-contract.spec.ts
 
 ## Failures and blockers
 
-Automatic MCC terrain export still requires the previously recorded startup UI dependency.
+Automatic MCC terrain export still requires the recorded startup UI dependency.
 
 ## Operations and safe checkpoint
 
-Latest matches the Windows startup receipt. The existing updater helper and earlier native evidence were preserved.
+Use focused browser coverage for menus, drawers, workspaces, fullscreen and UI scale. Verify one packaged Windows candidate with an isolated Blood Gulch project.
 
 ## Deferred requests
 
-Follow the existing product ledger for remaining integrations.
+Follow the existing integration ledger for additional capabilities.

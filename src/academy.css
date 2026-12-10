@@ -23,7 +23,7 @@
 .gs-legacy-lab .section-heading h2,.gs-legacy-lab .section-heading h3 {display:flex;align-items:center;gap:var(--gs-ui-gap);margin:0}
 .gs-legacy-lab p {line-height:1.55}
 .gs-legacy-picker {display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:var(--gs-ui-gap);margin:var(--gs-ui-gap) 0}
-.gs-legacy-picker button {padding:var(--gs-ui-gap);text-align:left;min-height:58px;border-radius:9px;border:1px solid rgba(157,195,218,.24);background:rgba(32,83,106,.17);color:inherit;font:inherit;font-size:.88rem;font-weight:600;cursor:pointer}
+.gs-legacy-picker button {padding:var(--gs-button-padding-block) var(--gs-ui-gap);text-align:left;min-height:var(--gs-button-height);border-radius:9px;border:1px solid rgba(157,195,218,.24);background:rgba(32,83,106,.17);color:inherit;font:inherit;font-size:.88rem;font-weight:600;cursor:pointer}
 .gs-legacy-picker button.selected {border-color:rgba(153,231,209,.8);background:linear-gradient(115deg,rgba(60,135,148,.28),rgba(76,175,151,.16))}
 .gs-legacy-picker button:focus-visible {outline:2px solid var(--accent,#9fdfc7);outline-offset:3px}
 .gs-legacy-details {padding:var(--gs-ui-gap);border:1px solid rgba(138,187,203,.25);border-radius:10px;background:rgba(35,89,105,.1)}

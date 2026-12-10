@@ -14,7 +14,7 @@
 .gs-role-choice select{width:100%;}
 
 .gs-open-work-groups h3{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin:var(--gs-ui-gap) 4px 4px;}
-.application .gs-open-work-groups .gs-work-row{width:100%;display:flex;gap:var(--gs-ui-gap);align-items:center;text-align:left;padding:5px var(--gs-ui-gap);min-height:34px;border:0;border-radius:5px;background:transparent;}
+.application .gs-open-work-groups .gs-work-row{width:100%;display:flex;gap:var(--gs-ui-gap);align-items:center;text-align:left;padding:var(--gs-button-padding-block) var(--gs-ui-gap);min-height:var(--gs-button-height);border:0;border-radius:5px;background:transparent;}
 .gs-work-row>span{display:grid;gap:2px;flex:1;min-width:0;}
 .gs-work-row strong{font-size:11px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600;}
 .gs-work-row small{font-size:10px;color:var(--muted);}
@@ -26,7 +26,6 @@
 .gs-work-sections>button{flex:1;min-width:0;padding-inline:4px;}
 .gs-work-sections>button[aria-selected=true]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,var(--surface));}
 .gs-saved-project-row{display:grid;grid-template-columns:minmax(0,1fr)30px;gap:3px;align-items:center;}
-.gs-saved-project-row>button:last-child{padding:4px;min-height:28px;}
 
 .gs-open-work-groups { min-height:0;max-height:420px;overflow:auto; overscroll-behavior: contain; }
 

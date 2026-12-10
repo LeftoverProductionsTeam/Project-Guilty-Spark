@@ -58,7 +58,6 @@
 .learning-center .gs-lesson-source {margin-top:var(--gs-ui-gap);padding:var(--gs-ui-gap);font-size:12px;}
 .learning-center .gs-lesson-source p {line-height:1.5;}
 .learning-center .gs-legacy-picker {margin:var(--gs-ui-gap) 0;gap:5px;}
-.learning-center .gs-legacy-picker button {padding:var(--gs-ui-gap);min-height:38px;}
 .learning-center .gs-legacy-details {padding:var(--gs-ui-gap);}
 .learning-center .gs-companions {margin-top:var(--gs-ui-gap);padding:var(--gs-ui-gap);}
 @media(max-width:800px){.application .learning-center .gs-academy-layout{grid-template-columns:1fr;}.application .learning-center .gs-academy-lessons{grid-template-columns:repeat(auto-fit,minmax(170px,1fr));}.learning-heading>button{margin-left:0;}}

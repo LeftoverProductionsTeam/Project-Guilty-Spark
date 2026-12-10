@@ -134,6 +134,7 @@ try {
     for (const row of await menu.locator('[role^="menuitem"]').all()) {
       await expect(row).toHaveCSS('justify-content', /^(flex-start|flow-start)$/);
       await expect(row).toHaveCSS('text-align', 'left');
+      await expect(row).toHaveCSS('min-height', '24px');
       await expect(row).toHaveCSS('gap', '5px');
     }
     await page.screenshot({ path: path.join(root, 'compact-tools-menu.png') });
@@ -143,6 +144,43 @@ try {
     expect(hash(await fs.readFile(map))).toBe(originalHash);
     receipt.toolsMenu = { width: box.width, leftAligned: true, gap: 5, drawerOpened: true, originalHash };
     receipt.checks.push('Compact left-aligned Tools menu and existing drawer command on a preserved Halo map');
+
+    if (process.env.SPARK_COMPACT_BUTTONS === '1') {
+      const compact = async button => {
+        await expect(button).toBeVisible();
+        await expect(button).toHaveCSS('min-height', '24px');
+        const rect = await button.boundingBox();
+        expect(rect.height).toBeCloseTo(24, 0);
+      };
+      const tags = new Map(opened.inspection.tags.map(tag => [tag.id, tag]));
+      const object = opened.project.scene.find(item => item.kind === 'Scenery' &&
+        tags.get(item.tagId)?.fields.some(field => field.key === 'bounding-radius'));
+      expect(object).toBeDefined();
+      const outliner = page.getByRole('complementary', { name: 'World Outliner', exact: true });
+      await outliner.getByRole('textbox', { name: 'Search scene objects', exact: true }).fill(object.name);
+      await outliner.getByRole('button', { name: object.name, exact: true }).first().click();
+      const selection = page.getByRole('group', { name: 'Selected object actions', exact: true });
+      await compact(selection.getByRole('button', { name: 'Object tags', exact: true }));
+      await selection.getByRole('button', { name: 'Object tags', exact: true }).click();
+      const inspector = page.getByRole('region', { name: 'Inspector panel', exact: true });
+      const shared = inspector.getByRole('tabpanel', { name: 'Shared tag', exact: true });
+      const related = shared.getByRole('region', { name: 'Related tags', exact: true });
+      await compact(related.getByRole('button').first());
+      await compact(shared.getByRole('button', { name: 'Open in full Tag editor', exact: true }));
+      await compact(inspector.getByRole('button', { name: 'Close Inspector', exact: true }));
+      await compact(page.getByRole('button', { name: 'Import OBJ model', exact: true }));
+      await compact(page.getByRole('button', { name: 'Runtime and tool details', exact: true }));
+      await page.screenshot({ path: path.join(root, 'compact-shared-tag-buttons.png') });
+      await chooseTool(page, 'Build & playtest');
+      await compact(page.getByRole('button', { name: 'Refresh checks', exact: true }));
+      await chooseTool(page, 'Start here');
+      await compact(page.getByRole('button', { name: 'Start guided walkthrough', exact: true }));
+      await chooseTool(page, 'Map library');
+      await compact(page.getByRole('button', { name: 'Import map or archive', exact: true }));
+      receipt.buttonDensity = { buttonHeight: 24, inspector: true, viewport: true, assetLibrary: true,
+        runtimeShelf: true, build: true, startHere: true, mapLibrary: true };
+      receipt.checks.push('24 px desktop actions in the Inspector, viewport, Asset Library, runtime shelf, Build, Start here and Map Library');
+    }
   }
 
   if (process.env.SPARK_START_HERE_ACCEPTANCE==='1') {
