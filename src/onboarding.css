@@ -213,8 +213,9 @@
   font-weight: 400;
 }
 
-.gs-setup-flavor {
+.application .gs-setup-editions .gs-setup-flavor {
   display: grid;
+  margin: 0;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: var(--gs-ui-gap);

@@ -130,6 +130,8 @@ try {
       height:element.getBoundingClientRect().height,
     }));
     expect(grid.gap).toBe('5px');
+    const picker=setup.locator('.gs-setup-flavor');
+    expect(await picker.evaluate(element=>getComputedStyle(element).gridTemplateColumns.split(' ').length)).toBe(2);
     if (await page.evaluate(()=>innerWidth>=1200)) {
       expect(grid.columns).toBe(3);
       expect(grid.height).toBeLessThan(270);
