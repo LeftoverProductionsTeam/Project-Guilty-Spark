@@ -25,20 +25,27 @@ export default function HomeModel({ data }: { data: Bootstrap }) {
       return;
     }
     setMessage('Loading character…');
-    const character=characterFromChoice(selection);
-    void preloadHomeModels(data)
-      .then((choices) => {
+    const character = characterFromChoice(selection);
+    void preloadHomeModels(data).then(choices => {
+      if (!alive) return;
+      setModels(choices);
+      if (!character && !choices.length) setMessage('Link a campaign maps folder to preview characters.');
+    }).catch(() => {
+      if (alive && !character) setMessage('Halo models unavailable.');
+    });
+    if (character) {
+      void preloadHomeCharacter(data, character).then(asset => {
         if (!alive) return;
-        if (!choices.length) {
-          setMessage('Link a campaign maps folder to preview characters.');
-          return;
-        }
-        setModels(choices);
-      })
-      .catch(() => {
-        if (alive) setMessage("Halo models unavailable.");
+        setSelectedModel(asset);
+        if (!asset) setMessage(character === "johnson"
+          ? 'Johnson’s standing idle is unavailable.'
+          : 'Link a campaign maps folder to preview this character.');
+      }).catch(() => {
+        if (!alive) return;
+        setSelectedModel(null);
+        setMessage('Character preview unavailable.');
       });
-    if(character)void preloadHomeCharacter(data,character).then(asset=>{if(!alive)return;setSelectedModel(asset);if(!asset)setMessage(character==='johnson'?'No owned Sgt. Johnson model with a supported standing idle was found.':`Link campaign maps containing ${homeCharacters.find(c=>c.id===character)?.label} in Asset library.`);}).catch(error=>{if(alive)setMessage(String(error));});
+    }
     return () => {alive=false;};
   }, [data.dataDirectory, data.installation.mccPath,data.settings.preferredHalo,selection]);
   const character = characterFromChoice(selection);
@@ -53,7 +60,7 @@ export default function HomeModel({ data }: { data: Bootstrap }) {
         <span className="model-preview-loading">{message}</span>
       )}
         <div className="home-model-caption">
-          <span title="Studio lighting for Home. Map lighting is unchanged.">{model?model.name:'Choose your Home character'}</span>
+          <span title="Studio lighting for Home. Map lighting is unchanged.">{model?.name}</span>
           <select aria-label="Home model" value={selection} onChange={event=>setSelection(event.target.value)}>
             <option value="automatic">Guilty Spark · default</option>
             {homeCharacters.map(c=><option key={c.id} value={characterChoice(c.id)}>{c.label}</option>)}
