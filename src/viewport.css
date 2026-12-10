@@ -72,6 +72,27 @@
   }
 }
 
+.scene-map-tools, .forge-sidecar-panel {
+  display: grid;
+  align-content: start;
+  gap: var(--gs-ui-gap);
+  padding: var(--gs-ui-gap);
+  min-width: 0;
+}
+
+.scene-map-tools {
+  border-bottom: 1px solid var(--line);
+}
+
+.scene-map-tools h3 {
+  margin: 0;
+  font-size: 12px;
+}
+
+.scene-map-tools .button-row {
+  flex-wrap: wrap;
+}
+
 .shader-file-pick { font-size:12px; overflow-wrap:anywhere; display:flex; flex-direction:column; gap:4px; }
 .shader-file-pick input { max-width:100%; font-size:11px; }
 

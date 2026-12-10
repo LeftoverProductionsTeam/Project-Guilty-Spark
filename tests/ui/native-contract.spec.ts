@@ -8499,7 +8499,19 @@ test('OpenCE Forge layout import preserves unsupported records through Undo, Sav
   });
   await openFixture(page);
   await chooseTool(page,'Level editor');
-  const panel=page.locator('.forge-sidecar-panel');
+  const outliner=page.getByRole('complementary',{name:'World Outliner',exact:true});
+  await expect(outliner.getByRole('textbox',{name:'Search scene objects',exact:true})).toBeVisible();
+  await expect(outliner.locator('.object-list')).toBeVisible();
+  await expect(outliner.locator('.forge-sidecar-panel, .panel-foot')).toHaveCount(0);
+  await page.getByRole('tab',{name:'Scene',exact:true}).click();
+  const mapTools=page.getByRole('region',{name:'Map exports and report',exact:true});
+  await expect(mapTools.getByRole('button',{name:'Copy map report',exact:true})).toBeVisible();
+  const [obj]=await Promise.all([
+    page.waitForEvent('download'),
+    mapTools.getByRole('button',{name:'Export viewed BSP as OBJ',exact:true}).click(),
+  ]);
+  expect(obj.suggestedFilename()).toMatch(/_bsp_.*\.obj$/);
+  const panel=page.getByRole('tabpanel',{name:'Forge',exact:true}).locator('.forge-sidecar-panel');
   await page.getByRole('button',{name:'Forge layouts',exact:true}).click({timeout:6000});
   await expect(panel.getByLabel('Import Forge layout')).toBeVisible();
   const source='[OpenCE Forge Map]\r\nBase Map: custom_maps\\test\r\n[ForgeState]\r\n'

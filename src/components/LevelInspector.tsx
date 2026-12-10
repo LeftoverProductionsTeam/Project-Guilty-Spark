@@ -4,7 +4,7 @@ import { useMapState } from '../mapSession';
 import { inspectorPanelId } from '../workspaceLayout';
 import { WorkspacePanel, useRevealWorkspacePanel } from './WorkspacePanels';
 
-type InspectorView = 'details' | 'tag' | 'scene';
+type InspectorView = 'details' | 'tag' | 'scene' | 'forge';
 
 export function useLevelInspector(projectId: string) {
   const [view, select] = useMapState<InspectorView>(projectId, 'viewport.tags.inspector-view',
@@ -21,12 +21,13 @@ export function useLevelInspector(projectId: string) {
 }
 
 export default function LevelInspector({
-  state, children, tag, scene, onDetachTag,
+  state, children, tag, scene, forge, onDetachTag,
 }: {
   state: ReturnType<typeof useLevelInspector>;
   children?: ReactNode;
   tag?: ReactNode;
   scene?: ReactNode;
+  forge?: ReactNode;
   onDetachTag?: () => Promise<boolean>;
 }) {
   const id = useId();
@@ -35,6 +36,7 @@ export default function LevelInspector({
     { id: 'details', label: 'Details', content: children },
     { id: 'tag', label: 'Shared tag', content: tag },
     { id: 'scene', label: 'Scene', content: scene },
+    { id: 'forge', label: 'Forge', content: forge },
   ] as const).filter(view => view.content != null);
   const selected = views.find(view => view.id === state.view) ?? views[0];
 

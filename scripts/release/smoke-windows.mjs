@@ -605,6 +605,48 @@ try {
       detailSlots:detailSlots.length,preview:true,undoRedo:true,savedAndReopened:true,cacheVersion:13,outputSha256:record.sha256,nativeReadback:true};
     receipt.checks.push('Terrain Details and verified shared bitmap preview, undo/redo, reopen, native MCC export and independent cache checks');
   }
+  if (process.env.SPARK_OUTLINER_CLEAN_MAP) {
+    const map = path.resolve(process.env.SPARK_OUTLINER_CLEAN_MAP);
+    const originalHash = hash(await fs.readFile(map));
+    const call = (command, args = {}) => page.evaluate(({ command, args }) =>
+      window.__TAURI_INTERNALS__.invoke(command, args), { command, args });
+    await call('save_settings', { settings: { ...boot.settings, onboardingCompleted: true, autoBuild: false } });
+    const [opened] = await call('import_paths', { paths: [map] });
+    await page.reload();
+    await chooseTool(page, 'Map library');
+    await page.locator('.map-card').filter({ has: page.getByRole('heading', { name: opened.project.title, exact: true }) }).click();
+    const outliner = page.getByRole('complementary', { name: 'World Outliner', exact: true });
+    await expect(outliner.getByRole('searchbox', { name: 'Find in Objects drawer', exact: true })).toHaveCount(0);
+    await expect(outliner.getByRole('textbox', { name: 'Search scene objects', exact: true })).toBeVisible();
+    await expect(outliner.getByRole('region', { name: 'Terrain / BSPs', exact: true })).toBeVisible();
+    await expect(outliner.locator('.forge-sidecar-panel, .panel-foot')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Forge layouts', exact: true }).click();
+    const forge = page.getByRole('tabpanel', { name: 'Forge', exact: true });
+    await expect(forge.getByLabel('Import Forge layout', { exact: true })).toBeVisible();
+    await page.getByRole('tab', { name: 'Scene', exact: true }).click();
+    const mapTools = page.getByRole('region', { name: 'Map exports and report', exact: true });
+    await expect(mapTools.getByRole('button', { name: 'Export viewed BSP as OBJ', exact: true })).toBeEnabled();
+    await expect(mapTools.getByRole('combobox', { name: 'Static model to export', exact: true })).toBeVisible();
+    await expect(mapTools.getByRole('button', { name: 'Copy map report', exact: true })).toBeVisible();
+
+    const [detached] = await Promise.all([
+      page.context().waitForEvent('page', { timeout: 30000 }),
+      page.getByRole('button', { name: 'Detach Objects', exact: true }).click(),
+    ]);
+    detached.on('pageerror', error => errors.push(String(error)));
+    const detachedOutliner = detached.getByRole('complementary', { name: 'World Outliner', exact: true });
+    await expect(detachedOutliner.getByRole('textbox', { name: 'Search scene objects', exact: true })).toBeVisible();
+    await expect(detachedOutliner.getByRole('region', { name: 'Terrain / BSPs', exact: true })).toBeVisible();
+    await expect(detachedOutliner.locator('.forge-sidecar-panel, .panel-foot')).toHaveCount(0);
+    await expect(detached.getByRole('searchbox', { name: 'Find in Objects drawer', exact: true })).toHaveCount(0);
+    await detached.screenshot({ path: path.join(root, 'detached-outliner-clean.png') });
+    await detached.getByRole('button', { name: 'Return panel to workspace', exact: true }).click();
+    await expect(outliner).toBeVisible({ timeout: 30000 });
+    expect(hash(await fs.readFile(map))).toBe(originalHash);
+    receipt.outlinerCleanup = { originalHash, detached: true, forgeTools: true, sceneExports: true, singleSearch: true };
+    receipt.checks.push('World Outliner keeps only its search and hierarchy, with Forge controls and map exports in the Inspector');
+  }
+
   if (process.env.SPARK_OUTLINER_MAP) {
     const map = path.resolve(process.env.SPARK_OUTLINER_MAP);
     const originalHash = hash(await fs.readFile(map));

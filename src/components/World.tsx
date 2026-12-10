@@ -131,7 +131,7 @@ import NativeTagOperations from './NativeTagOperations';
 import AtlasExtraction,{ExtractionSupply} from './AtlasExtraction';
 import {addOpenedAtlasBsp} from '../megaworldLayout';
 import '../megaworldLayout.css';
-import ForgeSidecarPanel, {type CampaignLivePreview} from './ForgeSidecarPanel';
+import ForgeSidecarPanel, { supportsForgeLayout, type CampaignLivePreview } from './ForgeSidecarPanel';
 import { addHmvPlacement, isHmvPlacement, removeHmvPlacement } from '../forgeSidecar';
 import ViewportTags from './ViewportTags';
 import ViewportAssetLibrary from './ViewportAssetLibrary';
@@ -891,7 +891,6 @@ export default function World({
   const [encounterMarkers,setEncounterMarkers]=useState<Vec3[]>([]);
   useEffect(()=>{if(!aiPanelOpen){setEncounterPick(null);setEncounterMarkers([]);}},[aiPanelOpen]);
   const showAiPanel=!cinematic&&native&&!!project.source&&project.builds.some(build=>build.status==='validated'&&['mcc-cea','gbx-custom'].includes(build.target));
-  const [forgeLayoutRequest,setForgeLayoutRequest]=useState(0);
   const openObjectTag=(tagId:number,sourceId=project.id,shaderId?:number,reveal=true)=>{
     const source=sourceId===project.id?inspection:library?.documents.find(document=>document.id===sourceId)?.inspection;
     if(source&&!source.tags.some(tag=>tag.id===tagId))return;
@@ -1970,8 +1969,10 @@ export default function World({
   };
   const selectNativeMarker = (id: string) => setSelected(id, undefined, false);
 
-  const canOpenCampaignLink = !!selectedAuthoredName && chosen?.kind === 'Scenery'
-    && !project.quickForge && inspection?.header.version === 5 && inspection.header.scenarioType === 0;
+  const campaignForgeMap = inspection?.header.version === 5 && inspection.header.scenarioType === 0 &&
+    !project.quickForge && project.source?.sha256 === inspection.sha256;
+  const canOpenCampaignLink = campaignForgeMap && !!selectedAuthoredName && chosen?.kind === 'Scenery';
+  const canEditForgeLayout = !!inspection && supportsForgeLayout(project, inspection);
   const hmvSelected = !!chosen && isHmvPlacement(project, chosen);
   async function reviewObjectPlacement(object:SceneObject){
     if(!native||openingPlacement||!onReviewDevice)return;
@@ -2361,7 +2362,6 @@ export default function World({
     >
       <WorkspacePanel id="objects" label="Objects" title="World Outliner" defaultDock={cinematic ? undefined : 'left'} defaultSize={300} defaultOpen={!cinematic}>
         <aside className="panel hierarchy" aria-label="World Outliner">
-          <p className="subtle">Shift-click a category to select its objects.</p>
           <div className="panel-search">
             <Search size={14} />
             <input
@@ -2371,7 +2371,6 @@ export default function World({
               onChange={(e) => setQuery(e.target.value)}
             />
           </div>
-          {inspection&&!cinematic&&<ForgeSidecarPanel key={project.id} project={project} map={inspection} edit={edit} selected={chosen} onSelect={id => { setLocalSelected(id); onSelectObject?.(id); }} openRequest={forgeLayoutRequest} onCampaignPreview={setCampaignPreview} sourceDirty={nativeSourceDirty} savedSourceModifiedAt={savedSourceModifiedAt}/> }
           {(!cinematic && (chosen || selectedMarker)) && <button className="small-button" type="button" onClick={() => inspector.show('details')}>Selected properties</button>}
           <div className="object-list">
             {(() => {
@@ -2418,77 +2417,6 @@ export default function World({
               </OutlinerGroup>;
             })}
           </div>
-          <div className="panel-foot">
-            {Object.keys(inspection?.modelMeshes ?? {}).length} native model types in static/bind-pose
-            preview. Game objects use their source models. Unavailable models are not drawn; select their
-            hierarchy entry to inspect the dependency. Skeletal animation remains unavailable.
-            {inspection && (
-              <button
-                type="button"
-                className="small-button full"
-                onClick={() => {
-                  const evidence = createPreviewEvidence(inspection, new Date().toISOString());
-                  if (!navigator.clipboard?.writeText) {
-                    notify('Clipboard API unavailable. Use the map validation scripts in the source ZIP.');
-                    return;
-                  }
-                  void navigator.clipboard
-                    .writeText(evidence)
-                    .then(() => notify('Read-only map QA evidence copied. No game files were changed.'))
-                    .catch(() =>
-                      notify('Clipboard permission denied. Use the bundled validation scripts instead.'),
-                    );
-                }}
-              >
-                Copy map QA report
-              </button>
-            )}
-            {inspection && (
-              <>
-                <button
-                  type="button"
-                  className="small-button full"
-                  disabled={!previewMesh?.indices.length}
-                  onClick={() => exportInspectedMesh(previewMesh, `${inspection.header.name}_bsp_${bsp}`)}
-                >
-                  Export viewed BSP as OBJ
-                </button>
-                {!!Object.keys(inspection.modelMeshes ?? {}).length && (
-                  <>
-                    <select
-                      aria-label="Static model to export"
-                      value={exportModelId}
-                      onChange={(e) => setExportModelId(e.target.value)}
-                    >
-                      <option value="">Choose inspected static model…</option>
-                      {Object.keys(inspection.modelMeshes ?? {}).map((id) => (
-                        <option key={id} value={id}>
-                          Tag model #{id}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      className="small-button full"
-                      disabled={!exportModelId}
-                      onClick={() =>
-                        exportInspectedMesh(
-                          inspection.modelMeshes?.[exportModelId],
-                          `halo_model_${exportModelId}`,
-                        )
-                      }
-                    >
-                      Export selected model OBJ
-                    </button>
-                  </>
-                )}
-                <p className="subtle">
-                  Exported geometry can be imported into Asset Workshop in another project. This does not make
-                  an imported BSP editable or gameplay-ready.
-                </p>
-              </>
-            )}
-          </div>
         </aside>
       </WorkspacePanel>
       <section className="viewport-shell">
@@ -2515,7 +2443,7 @@ export default function World({
               </div>
             </details>
           </div>}
-          {!cinematic&&inspection&&project.source?.sha256===inspection.sha256&&(inspection.header.version===5&&inspection.header.scenarioType===1||inspection.header.version===609&&[0,1].includes(inspection.header.scenarioType))&&<button type="button" className="small-button" onClick={()=>{revealPanel("objects");setForgeLayoutRequest(value=>value+1);}}>Forge layouts</button>}
+          {!cinematic && canEditForgeLayout && <button type="button" className="small-button" onClick={() => inspector.show('forge')}>Forge layouts</button>}
           {!cinematic&&immersiveWritable&&routeDraft&&!routeDraft.rebuildNativeConnector&&routeBaseline===assemblySignature(project.bspAssembly??null)&&
             <button className="small-button" aria-pressed={routeHandles&&moveDonorHandle} title="Move the imported level with the square or an axis. Its tunnel openings update when you release it."
               onClick={()=>{
@@ -2963,7 +2891,7 @@ export default function World({
                   </button>
                 )}
                 <button onClick={() => inspector.show('details')}>Transform</button>
-                {canOpenCampaignLink && <button type="button" onClick={()=>revealPanel('objects')}>Campaign Live Link</button>}
+                {canOpenCampaignLink && <button type="button" onClick={()=>inspector.show('forge')}>Campaign Live Link</button>}
                 <button onClick={() => setSelected(null)}>Deselect object</button>
               </div>
             )}
@@ -3127,7 +3055,41 @@ export default function World({
               {library && tagRequest !== null && <button disabled={library.busy} onClick={() => void library.onOpenSourceTag(tagSource, tagRequest)}>Open source map in Tag editor</button>}
             </>
           )) : undefined}
+        forge={!cinematic && inspection && (canEditForgeLayout || campaignForgeMap || project.forgeSidecar) ? (
+          <ForgeSidecarPanel key={project.id} project={project} map={inspection} edit={edit} selected={chosen}
+            onSelect={id => { setLocalSelected(id); onSelectObject?.(id); }}
+            onCampaignPreview={setCampaignPreview} sourceDirty={nativeSourceDirty} savedSourceModifiedAt={savedSourceModifiedAt} />
+        ) : undefined}
         scene={<aside className="panel inspector">
+          {inspection && !cinematic && (
+            <section className="scene-map-tools" aria-label="Map exports and report">
+              <h3>Map exports and report</h3>
+              <div className="button-row">
+                <button type="button" className="small-button" onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(createPreviewEvidence(inspection, new Date().toISOString()));
+                    notify('Map report copied.');
+                  } catch {
+                    notify('Clipboard access was unavailable.');
+                  }
+                }}>Copy map report</button>
+                <button type="button" className="small-button" disabled={!previewMesh?.indices.length}
+                  title="Export the viewed BSP as static geometry"
+                  onClick={() => exportInspectedMesh(previewMesh, `${inspection.header.name}_bsp_${bsp}`)}>Export viewed BSP as OBJ</button>
+              </div>
+              {!!Object.keys(inspection.modelMeshes ?? {}).length && <div className="button-row">
+                <select aria-label="Static model to export" value={exportModelId}
+                  onChange={event => setExportModelId(event.currentTarget.value)}>
+                  <option value="">Choose a static model…</option>
+                  {Object.keys(inspection.modelMeshes ?? {}).map(id => <option key={id} value={id}>Tag model #{id}</option>)}
+                </select>
+                <button type="button" className="small-button" disabled={!exportModelId}
+                  onClick={() => exportInspectedMesh(inspection.modelMeshes?.[exportModelId], `halo_model_${exportModelId}`)}>
+                  Export selected model OBJ
+                </button>
+              </div>}
+            </section>
+          )}
           {!cinematic && (
             <VisibilityZones
               project={project}

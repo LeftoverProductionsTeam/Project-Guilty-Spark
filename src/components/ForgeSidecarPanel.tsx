@@ -4,7 +4,6 @@ import { downloadMedia } from '../machinimaCapture';
 import { addHmvObjective, addHmvPlacement, addHmvTeleporterPair, canPlaceHmvSpawn, changeHmvObjectiveSlot, changeHmvTeleporterChannel, exportForerunnerTextHmv, exportForgeSidecar, FORGE_SIDECAR_LIMIT, hmvPlacementTag, importForgeSidecar, inspectForgeSidecar, removeForgeSidecar, showHmvDevices, showHmvMarkers, updateHmvAdvancedPose, updateHmvLayoutDetails, updateHmvPlacementProperties, updateHmvSpawnProperties } from '../forgeSidecar';
 import { readHmv, HMV_LIMIT, HMV_NAME, HMV_OBJECTIVES, HMV_SPAWN_MODES, HMV_TELEPORTER_CHANNELS, hmvObjectiveDefinition, isHmvDeviceGroup, supportsChupathingyForge, supportsHmvMap, type ForgeLayoutTarget, type HmvObjectiveType, type HmvPlacementProperties, type HmvSpawnProperties } from '../forgeHmv';
 import type { MapInspection, Project, SceneObject, Vec3 } from '../types';
-import { useMapState } from '../mapSession';
 import { isEditingText } from '../editorFlight';
 import { readHistoryLimit } from '../historyPreferences';
 import { validateSceneTransform } from '../sourcePreflight';
@@ -30,13 +29,18 @@ function isNextCampaignRevision(before: string, after: string) {
   return previous !== undefined && next !== undefined && ((Number(previous) + 1) >>> 0) === Number(next);
 }
 
-export default function ForgeSidecarPanel({ project, map, edit, selected, onSelect, openRequest, onCampaignPreview, sourceDirty, savedSourceModifiedAt }: {
+export function supportsForgeLayout(project: Project, map: MapInspection) {
+  return project.source?.sha256 === map.sha256 && !project.quickForge &&
+    (map.header.version === 5 && map.header.scenarioType === 1 ||
+      map.header.version === 609 && [0, 1].includes(map.header.scenarioType));
+}
+
+export default function ForgeSidecarPanel({ project, map, edit, selected, onSelect, onCampaignPreview, sourceDirty, savedSourceModifiedAt }: {
   project: Project;
   map: MapInspection;
   edit: (next: Project, description: string) => boolean | void;
   selected?: SceneObject;
   onSelect: (id: string | null) => void;
-  openRequest: number;
   onCampaignPreview: (preview: CampaignLivePreview | null) => void;
   sourceDirty: boolean;
   savedSourceModifiedAt?: string;
@@ -45,8 +49,6 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
   const current = useRef({project,map,selected});
   current.current = {project,map,selected};
   const ticket = useRef(0);
-  const [expanded,setExpanded] = useMapState(project.id,'world.forge-sidecar',false);
-  useEffect(() => { if (openRequest) setExpanded(true); }, [openRequest]);
   useEffect(() => () => { ticket.current++; }, []);
   const [problem,setProblem] = useState('');
   const [checkingForge,setCheckingForge] = useState<ForgeLayoutTarget | null>(null);
@@ -57,9 +59,7 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
     if (!layout) return null;
     try { return inspectForgeSidecar(layout,map); } catch { return null; }
   }, [layout,map]);
-  const compatible = project.source?.sha256 === map.sha256 && !project.quickForge
-    && (map.header.version === 5 && map.header.scenarioType === 1
-      || map.header.version === 609 && [0, 1].includes(map.header.scenarioType));
+  const compatible = supportsForgeLayout(project, map);
   const canAddHmv = compatible && supportsHmvMap(map) && (!layout || layout.bytes);
   const selectedTag = canAddHmv && hmvPlacementTag(project, map, selected);
   const selectedSpawn = canAddHmv && canPlaceHmvSpawn(project, map, selected);
@@ -422,7 +422,7 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
     </section>;
   }
 
-  if (!compatible && !layout) return null;
+  if (!compatible && !layout) return <p className="subtle">Select named scenery to use Campaign Live Link.</p>;
 
   async function open(file: File, replaceCurrent: boolean) {
     const request = ++ticket.current;
@@ -554,8 +554,7 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
     } catch (error) { setProblem(String(error)); }
   }
 
-  return <details className="forge-sidecar-panel" open={expanded} onToggle={event=>setExpanded(event.currentTarget.open)}>
-    <summary>Forge layout</summary>
+  return <section className="forge-sidecar-panel" aria-label="Forge layouts">
     {(eligible || live) && <section aria-label="Forerunner Live Link">
       <strong>Forerunner Live Link</strong>
       <p>{(live?.mode ?? mode) === 'lan'
@@ -807,5 +806,5 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
     {compatible && layout && <p className="subtle">Choose an updated layout for this base map. Undo restores the previous layout and its edits.</p>}
     {layout && !summary && <Notice tone="error">Open the matching preserved map and check the layout before exporting.</Notice>}
     {problem&&<Notice tone="error">{problem}</Notice>}
-  </details>;
+  </section>;
 }

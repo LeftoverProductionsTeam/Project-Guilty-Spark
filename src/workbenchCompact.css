@@ -778,7 +778,7 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
 .application .gs-workspace-shell[data-workspace="level"] .outliner-group + .outliner-group {
   margin-block-start:var(--gs-ui-gap);
 }
-.application .gs-workspace-shell[data-workspace="level"] :is(.outliner-group-header,details.forge-sidecar-panel > summary) {
+.application .gs-workspace-shell[data-workspace="level"] .outliner-group-header {
   display:flex;
   align-items:center;
   gap:var(--gs-ui-gap);
@@ -788,19 +788,12 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
   cursor:pointer;
   list-style:none;
 }
-.application .gs-workspace-shell[data-workspace="level"] details.forge-sidecar-panel > summary {
-  color:var(--muted);
-  font-size:11px;
-}
-.application .gs-workspace-shell[data-workspace="level"] details.forge-sidecar-panel > summary::-webkit-details-marker {
-  display:none;
-}
-.application .gs-workspace-shell[data-workspace="level"] :is(.outliner-group-header,details.forge-sidecar-panel > summary)::before {
+.application .gs-workspace-shell[data-workspace="level"] .outliner-group-header::before {
   content:'▸';
   flex:0 0 10px;
   color:var(--muted);
 }
-.application .gs-workspace-shell[data-workspace="level"] :is(details[open] > .outliner-group-header,details.forge-sidecar-panel[open] > summary)::before {
+.application .gs-workspace-shell[data-workspace="level"] details[open] > .outliner-group-header::before {
   content:'▾';
 }
 .application .gs-workspace-shell[data-workspace="level"] .outliner-group-header small {
@@ -832,7 +825,7 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
 .application .gs-workspace-shell[data-workspace="level"] .outliner-children :is(.object-row,.forge-tree-row:not(.invalid)) {
   border-color:transparent;
 }
-.application .gs-workspace-shell[data-workspace="level"] :is(.outliner-group-header,details.forge-sidecar-panel > summary,.outliner-marker,.outliner-children .object-row,.outliner-children .forge-tree-row):hover {
+.application .gs-workspace-shell[data-workspace="level"] :is(.outliner-group-header,.outliner-marker,.outliner-children .object-row,.outliner-children .forge-tree-row):hover {
   background:color-mix(in srgb,var(--text) 7%,transparent);
 }
 .application .gs-workspace-shell[data-workspace="level"] :is(.outliner-marker[aria-pressed="true"],.outliner-children .object-row.selected,.outliner-children .forge-tree-row.selected) {
