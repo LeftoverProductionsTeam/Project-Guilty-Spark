@@ -49,15 +49,16 @@
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  width: min(100%, 560px);
   gap: var(--gs-ui-gap);
   min-height: 0;
 }
 .home-native-model[data-model-available="true"] {
   grid-template-rows: minmax(0, 1fr) auto;
-  height: clamp(125px, 17vh, 162px);
+  height: clamp(150px, 29vh, 270px);
 }
 .home-native-model > .model-preview-loading { position: relative; overflow-wrap: anywhere; }
-.home-native-model::before {
+.home-native-model[data-model-available="true"]::before {
   content: '';
   position: absolute;
   left: 28%;
@@ -80,12 +81,11 @@
   position: relative;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: center;
   gap: var(--gs-ui-gap);
   font-size: 11px;
   color: var(--muted);
 }
-.home-model-caption > span { min-width: 0; margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .home-model-caption select { min-width: 0; max-width: 100%; }
 .native-model-animation-controls {
   position: absolute;

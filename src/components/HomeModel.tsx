@@ -60,7 +60,6 @@ export default function HomeModel({ data }: { data: Bootstrap }) {
         <span className="model-preview-loading">{message}</span>
       )}
         <div className="home-model-caption">
-          <span title="Studio lighting for Home. Map lighting is unchanged.">{model?.name}</span>
           <select aria-label="Home model" value={selection} onChange={event=>setSelection(event.target.value)}>
             <option value="automatic">Guilty Spark · default</option>
             {homeCharacters.map(c=><option key={c.id} value={characterChoice(c.id)}>{c.label}</option>)}

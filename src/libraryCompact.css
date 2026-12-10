@@ -15,19 +15,21 @@
 .application .library-header .page-actions { max-width: none; flex-wrap: wrap; justify-content: flex-start; gap: var(--gs-ui-gap); }
 .library-overview {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(185px, 25%);
-  align-items: stretch;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--gs-ui-gap);
   margin-bottom: var(--gs-ui-gap);
 }
 .library-overview-controls { display: grid; align-content: start; gap: var(--gs-ui-gap); min-width: 0; }
 .application .library-overview-controls > :is(.runtime-strip, .library-toolbar, .multi-map-batch, .notice) { margin: 0; }
-.library-showcase { display: grid; align-content: center; min-width: 0; padding: var(--gs-ui-gap); }
-.library-showcase:has([data-model-available="true"]) {
-  background: radial-gradient(ellipse at 50% 45%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%);
+.library-showcase {
+  display: grid;
+  justify-items: center;
+  min-width: 0;
+  padding: var(--gs-ui-gap);
 }
-@media (max-width: 570px) {
-  .library-overview { grid-template-columns: minmax(0, 1fr); }
+.library-showcase:has([data-model-available="true"]) {
+  background: radial-gradient(ellipse min(46vw, 580px) 95% at 50% 44%,
+    color-mix(in srgb, var(--accent) 16%, transparent), transparent 75%);
 }
 .application .library-page .runtime-strip {
   padding: var(--gs-ui-gap);

@@ -92,6 +92,9 @@ export default function Library({
         />
       </header>
       <div className="library-overview">
+        <aside className="library-showcase" aria-label="Live Halo model showcase">
+          <HomeModel data={data} />
+        </aside>
         <div className="library-overview-controls">
           {!native && (
             <Notice tone="info">
@@ -158,9 +161,6 @@ export default function Library({
           <details className="library-creator-tools"><summary>Explore creator tools</summary><FlagshipOverview compact navigate={onWorkspace}/></details>
           <MultiMapBatchEditing entries={data.entries} onOpenMccTools={onMccTools} onOpenTabs={onBatchSources} />
         </div>
-        <aside className="library-showcase" aria-label="Live Halo model showcase">
-          <HomeModel data={data} />
-        </aside>
       </div>
       {entries.length ? (
         <div className="map-grid">

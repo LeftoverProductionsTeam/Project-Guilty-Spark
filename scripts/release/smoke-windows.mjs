@@ -255,6 +255,11 @@ try {
     await expect(canvas).toHaveAttribute('data-gs-animation', /verified-skeletal-animation/);
     const pose = () => canvas.evaluate(node => JSON.parse(node.dataset.gsShowcasePose || '{}'));
     const view = await canvas.boundingBox();
+    const stage = await showcase.boundingBox();
+    const content = await library.boundingBox();
+    expect(stage.width).toBeCloseTo(content.width - 10, 0);
+    expect(view.x + view.width / 2).toBeCloseTo(stage.x + stage.width / 2, 0);
+    expect(view.height).toBeGreaterThan(210);
     await page.mouse.move(view.x + view.width * .1, view.y + view.height * .18);
     await expect.poll(async () => (await pose()).screenHeading).toBeLessThan(-.05);
     await expect.poll(async () => Math.abs((await pose()).screenRoll)).toBeLessThan(.10);
@@ -266,10 +271,20 @@ try {
     expect(left.pitch).toBeLessThan(right.pitch);
     if (mapFolder) {
       await expect(library.locator('.map-card')).toHaveCount(4);
-      const title = await header.boundingBox(), firstCard = await library.locator('.map-card').first().boundingBox();
-      expect(firstCard.y - (title.y + title.height)).toBeLessThan(220);
+      const firstCard = await library.locator('.map-card').first().boundingBox();
+      expect(firstCard.y - (stage.y + stage.height)).toBeLessThan(150);
+      expect(firstCard.y + firstCard.height).toBeLessThan(await page.evaluate(() => innerHeight));
     }
+    await header.getByRole('heading').hover();
     await page.screenshot({ path: path.join(root, 'map-library-spark.png') });
+    const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+    await page.setViewportSize({ width: 800, height: 600 });
+    const narrowStage = await showcase.boundingBox(), narrowModel = await canvas.boundingBox();
+    expect(narrowModel.x + narrowModel.width / 2).toBeCloseTo(narrowStage.x + narrowStage.width / 2, 0);
+    expect(narrowModel.height).toBeGreaterThan(135);
+    expect(await library.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+    await page.screenshot({ path: path.join(root, 'map-library-spark-800.png') });
+    await page.setViewportSize(viewport);
     await picker.selectOption('character:johnson');
     await expect(preview).toHaveAttribute('data-model-variant', 'sgt_johnson-100', { timeout: 90000 });
     await expect(preview).toHaveAttribute('data-model-first-frame', 'true', { timeout: 90000 });
@@ -280,7 +295,7 @@ try {
     await expect.poll(async () => (await playback()).samplePosition).not.toEqual(sample.samplePosition);
     await page.screenshot({ path: path.join(root, 'map-library-johnson.png') });
     const hash = await preview.getAttribute('data-model-source-hash');
-    receipt.homeLibrary = { fullWidth: true, preservedLayout: true, gap: 5, left, right,
+    receipt.homeLibrary = { fullWidth: true, centeredShowcase: true, modelHeight: view.height, narrowModelHeight: narrowModel.height, preservedLayout: true, gap: 5, left, right,
       johnson: { name: sample.name, bones: sample.bones, hash, moving: true } };
     receipt.checks.push('Full-width Map Library, upright Spark tracking and moving native Sgt. Johnson standing idle');
   }
