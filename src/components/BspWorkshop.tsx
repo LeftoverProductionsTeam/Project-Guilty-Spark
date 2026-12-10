@@ -1391,7 +1391,7 @@ export default function BspWorkshop(props: Props) {
                 </>
               )}
               <label>
-                Surface material
+                {face ? 'Material assigned to this face' : brush ? 'Material assigned to this brush' : 'Material for new surfaces'}
                 <select
                   aria-label="BSP material"
                   value={face?.materialId ?? materialId}
@@ -1488,7 +1488,7 @@ export default function BspWorkshop(props: Props) {
                 )}
                 {props.materialSource?.inspection && (
                   <label>
-                    Assign source-map shader
+                    Shader used by the shared material
                     <select
                       aria-label="Assign source-map shader"
                       defaultValue=""

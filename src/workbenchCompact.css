@@ -676,6 +676,31 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
   padding:0;
   gap:var(--gs-ui-gap);
 }
+.terrain-material-inspector,
+.terrain-material-rows {
+  display:grid;
+  gap:var(--gs-ui-gap);
+  min-width:0;
+}
+.terrain-material-inspector p { margin:0; }
+.terrain-material-rows > div,
+.terrain-material-actions {
+  display:flex;
+  align-items:center;
+  gap:var(--gs-ui-gap);
+  min-width:0;
+}
+.terrain-material-rows > div > span { flex:0 1 auto; color:var(--muted); }
+.terrain-material-rows > div > strong {
+  margin-inline-start:auto;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.terrain-material-rows > div > button { flex:none; }
+.terrain-material-actions { justify-content:space-between; }
+.terrain-material-inspector .material-bitmap-current,
+.terrain-material-inspector .material-bitmap-controls label { gap:var(--gs-ui-gap); }
 .application .gs-workspace-shell[data-workspace="level"] .selection-details-header {
   padding:0 0 var(--gs-ui-gap);
   flex-shrink:0;

@@ -151,6 +151,108 @@ try {
     receipt.startHere={...grid,choices:6,keyboardSelection:true,legacyTargets:true,settingsPersistence:true};
     receipt.checks.push('Compact Start here layout, runtime choice, legacy disclosure and native setup persistence');
   }
+  if (process.env.SPARK_TERRAIN_MATERIAL_MAP) {
+    const map=path.resolve(process.env.SPARK_TERRAIN_MATERIAL_MAP);
+    const originalHash=hash(await fs.readFile(map));
+    const invaderDirectory=path.resolve('tools/invader');
+    const call=(command,args={})=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
+    await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false,
+      resourceDirectory:path.dirname(map),invaderDirectory}});
+    const [opened]=await call('import_paths',{paths:[map]});
+    const {id,title}=opened.project;
+    const openMap=async()=>{
+      await chooseTool(page,'Map library');
+      await page.locator('.map-card').filter({has:page.getByRole('heading',{name:title,exact:true})}).click();
+    };
+    await page.reload();
+    await openMap();
+    const viewport=page.getByTestId('viewport'),canvas=viewport.locator('canvas');
+    await expect(canvas).toHaveAttribute('data-gs-camera-pose',/target/);
+    const details=page.getByRole('region',{name:'Inspector panel',exact:true})
+      .getByRole('region',{name:'Terrain surface',exact:true});
+    const shared=details.getByRole('region',{name:'Shared material',exact:true});
+    const base=shared.locator('[data-bitmap-role=shader-base-bitmap]');
+    for(const [x,y] of [[.46,.72],[.36,.64],[.61,.68],[.54,.76],[.44,.57],[.63,.54],[.28,.75],[.72,.76]]){
+      const view=await canvas.boundingBox();
+      await canvas.click({position:{x:view.width*x,y:view.height*y}});
+      if(await base.isVisible() && await shared.getByText('UV tiling',{exact:true}).isVisible())break;
+    }
+    await expect(details).toContainText('BSP 1');
+    await expect(details).toContainText('Triangle');
+    await expect(shared).toContainText('Detail tiling');
+    await expect(shared.getByText(/^(Primary|Secondary|Micro) detail map$/).first()).toBeVisible();
+    const shaderId=Number(await shared.getAttribute('data-shader-tag'));
+    const originalId=Number(await base.getAttribute('data-bitmap-tag'));
+    const tags=opened.inspection.tags;
+    const shader=tags.find(tag=>tag.id===shaderId);
+    expect(shader?.class).toBe('senv');
+    expect(shader.fields.find(field=>field.key==='shader-base-bitmap')?.value).toBe(originalId);
+    const terrainShaderIds=new Set(opened.inspection.renderMesh.materialRanges.map(part=>part.shaderTagId));
+    const alternatives=[...new Set(tags.filter(tag=>tag.class==='senv' && terrainShaderIds.has(tag.id))
+      .flatMap(tag=>tag.fields.filter(field=>field.key==='shader-base-bitmap').map(field=>field.value)))];
+    let replacement;
+    for(const bitmapTagId of alternatives.filter(value=>value!==originalId)){
+      const preview=await call('preview_owned_cache_bitmap',{projectId:id,bitmapTagId,imageIndex:0}).catch(()=>null);
+      if(preview){replacement=tags.find(tag=>tag.id===bitmapTagId&&tag.class==='bitm');if(replacement)break;}
+    }
+    if(!replacement)throw Error('No verified 2D terrain bitmap alternative in this map');
+    await page.screenshot({path:path.join(root,'terrain-details.png')});
+    await shared.getByRole('button',{name:'Browse replacement for base bitmap',exact:true}).click();
+    const material=page.getByRole('region',{name:'Asset library panel',exact:true})
+      .getByRole('region',{name:'Replace shared material bitmap',exact:true});
+    await material.getByRole('combobox',{name:'Bitmap',exact:true}).selectOption(String(replacement.id));
+    await expect(base).toHaveAttribute('data-bitmap-tag',String(replacement.id),{timeout:20000});
+    const previewValue=()=>viewport.evaluate((element,tag)=>JSON.parse(element.dataset.viewportBitmapSwaps??'{}')[tag],shaderId);
+    await expect.poll(previewValue,{timeout:20000}).toBe(replacement.id);
+    await page.screenshot({path:path.join(root,'terrain-bitmap-swap.png')});
+    await material.getByRole('button',{name:'Done',exact:true}).click();
+    await page.keyboard.press('Control+z');
+    await expect(base).toHaveAttribute('data-bitmap-tag',String(originalId));
+    await expect.poll(previewValue).toBeUndefined();
+    await page.keyboard.press('Control+y');
+    await expect(base).toHaveAttribute('data-bitmap-tag',String(replacement.id));
+    await expect.poll(previewValue,{timeout:20000}).toBe(replacement.id);
+    await page.keyboard.press('Control+s');
+    const tagEdits=async()=> (await call('open_project',{id})).project.tagEdits;
+    await expect.poll(tagEdits).toEqual([{tagId:shaderId,fieldKey:'shader-base-bitmap',value:replacement.id}]);
+    await page.reload();
+    await openMap();
+    await expect(base).toHaveAttribute('data-bitmap-tag',String(replacement.id));
+    await shared.getByRole('button',{name:'Open shared material in Tag Editor',exact:true}).click();
+    const basename=shader.path.split(/[/\\]/).at(-1);
+    await expect(page.getByRole('heading',{name:basename,exact:true})).toBeVisible();
+    await chooseTool(page,'Build & playtest');
+    const build=page.getByRole('button',{name:/^(Save & convert to MCC|Convert map to MCC)$/});
+    await expect(build).toBeEnabled({timeout:30000});
+    await build.click();
+    const getRecord=async()=> (await call('open_project',{id})).project.builds[0]??null;
+    await expect.poll(getRecord,{timeout:360000,intervals:[1000,3000,5000]}).not.toBeNull();
+    const record=await getRecord();
+    if(record.status!=='validated')throw Error(record.message);
+    expect(record.target).toBe('mcc-cea');
+    expect(hash(await fs.readFile(record.output))).toBe(record.sha256);
+    await page.getByRole('button',{name:'Open compiled map',exact:true}).click();
+    const outputEntry=async()=> (await call('bootstrap')).entries.find(entry=>entry.sha256===record.sha256);
+    await expect.poll(outputEntry,{timeout:30000}).toBeDefined();
+    const output=await call('open_project',{id:(await outputEntry()).id});
+    expect(output.inspection.header.version).toBe(13);
+    const identity=tag=>tag.path.toLowerCase().replaceAll('\\','/');
+    const exportedShader=output.inspection.tags.find(tag=>tag.class==='senv'&&identity(tag)===identity(shader));
+    const exportedBitmapId=exportedShader?.fields.find(field=>field.key==='shader-base-bitmap')?.value;
+    const exportedBitmap=output.inspection.tags.find(tag=>tag.id===exportedBitmapId&&tag.class==='bitm');
+    expect(exportedBitmap && identity(exportedBitmap)).toBe(identity(replacement));
+    expect(output.inspection.renderMesh.indices.length).toBe(opened.inspection.renderMesh.indices.length);
+    expect(output.inspection.mesh.indices.length).toBe(opened.inspection.mesh.indices.length);
+    const {execFileSync}=await import('node:child_process');
+    for(const check of ['crc32_mismatched','is_protected','stub_count']){
+      expect(['0','false']).toContain(execFileSync(path.join(invaderDirectory,'invader-info.exe'),
+        ['-T',check,record.output],{encoding:'utf8',windowsHide:true}).trim());
+    }
+    expect(hash(await fs.readFile(map))).toBe(originalHash);
+    receipt.terrainMaterial={sourceSha256:originalHash,shader:shader.path,replacement:replacement.path,
+      preview:true,undoRedo:true,savedAndReopened:true,cacheVersion:13,outputSha256:record.sha256,nativeReadback:true};
+    receipt.checks.push('Terrain Details and verified shared bitmap preview, undo/redo, reopen, native MCC export and independent cache checks');
+  }
   if (process.env.SPARK_OUTLINER_MAP) {
     const map = path.resolve(process.env.SPARK_OUTLINER_MAP);
     const originalHash = hash(await fs.readFile(map));

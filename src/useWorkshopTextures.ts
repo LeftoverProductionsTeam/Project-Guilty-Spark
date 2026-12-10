@@ -27,6 +27,11 @@ export function materialSourcePath(path: string, source: OpenProject, bindings: 
   );
   return binding?.tagPath ?? path;
 }
+export function resolveWorkshopShader(path: string | null, source?: OpenProject | null, bindings: NativeAssetImport[] = []) {
+  if (!path || !source?.inspection) return undefined;
+  const resolved = normalize(materialSourcePath(path, source, bindings));
+  return source.inspection.tags.find(tag => tag.class === 'senv' && normalize(tag.path) === resolved);
+}
 /** Uses the same exact native pixels, metadata and reflection reader as map models. */
 export function useWorkshopTextures(
   doc: QuickForgeDocument,
@@ -54,9 +59,7 @@ export function useWorkshopTextures(
       return;
     }
     const materials = doc.materials.flatMap((material) => {
-      const path = material.shaderPath && materialSourcePath(material.shaderPath, source, bindings);
-      const tag =
-        path && inspection.tags.find((t) => t.class === 'senv' && normalize(t.path) === normalize(path));
+      const tag = resolveWorkshopShader(material.shaderPath, source, bindings);
       return tag && tag.primaryBitmapStatus === 'resolved' ? [{ material: material.id, tag }] : [];
     });
     if (!materials.length) {

@@ -1330,6 +1330,82 @@ test('the Outliner docks inside the editor and tears off at the window edge',asy
  await expect(panel).toBeHidden();
 });
 
+test('terrain picks show material details and replace a shared bitmap through the Asset Library', async ({page}) => {
+ await page.setViewportSize({width:1500,height:900});
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await mockDesktop(page);
+ await page.evaluate(() => {
+  const w=window as any, open=w.__sparkMock.projects.a, originalInvoke=w.__TAURI_INTERNALS__.invoke;
+  const field=(key:string,label:string,offset:number,value:number)=>({key,label,offset,value,
+   kind:'reference',min:0,max:4294967295,unit:'',targetClass:'bitm'});
+  const fields=[
+   field('shader-base-bitmap','Base map',104,11),
+   field('shader-primary-detail-bitmap','Primary detail map',120,12),
+  ];
+  const tag=(id:number,path:string)=>({id,index:id,class:'bitm',path,dataOffset:id*100,external:false,fields:[],references:[]});
+  open.inspection.tags.push(tag(11,'terrain/grass'),tag(12,'terrain/grain'),tag(13,'terrain/sand'),{
+   id:10,index:10,class:'senv',path:'terrain/shared_ground',dataOffset:100,external:false,fields,
+   references:fields.map(({label,offset,value})=>({label,offset,targetId:value,class:'bitm'})),
+   primaryBitmapStatus:'resolved',
+   shaderPreview:{kind:'environment',alphaTest:false,twoSided:false,uvScale:[1,1],detailScales:[4,0,0]},
+  });
+  const mesh={positions:[-30,-30,0,30,-30,0,30,30,0,-30,30,0],indices:[0,1,2,0,2,3],
+   normals:[0,0,1,0,0,1,0,0,1,0,0,1],uvs:[0,0,1,0,1,1,0,1],label:'Terrain fixture',source:'synthetic',
+   parts:[{name:'Terrain BSP',indexStart:0,indexCount:6}],
+   materialRanges:[{shaderTagId:10,bspIndex:0,lightmapIndex:0,indexStart:0,indexCount:6}]};
+  open.inspection.mesh=mesh;open.inspection.renderMesh=mesh;
+  w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
+   if(command!=='preview_owned_cache_bitmap') return originalInvoke(command,args);
+   const data=new Uint8Array(130), view=new DataView(data.buffer);
+   data.set([68,68,83,32]);
+   for(const [offset,value] of [[4,124],[12,1],[16,1],[20,2],[76,32],[80,0x41],[88,16],[92,0x0f00],[96,0x00f0],[100,0x000f],[104,0xf000]])
+    view.setUint32(offset,value,true);
+   view.setUint16(128,args.bitmapTagId===13?0xffc4:0xf592,true);
+   return {bitmapTagId:args.bitmapTagId,imageIndex:args.imageIndex,width:1,height:1,
+    format:'A4R4G4B4',sourceSha256:'a'.repeat(64),ddsBase64:btoa(String.fromCharCode(...data))};
+  };
+ });
+ const card=page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})});
+ await card.click();
+ const viewport=page.getByTestId('viewport'),canvas=viewport.locator('canvas');
+ await expect(canvas).toHaveAttribute('data-gs-camera-pose',/target/);
+ const bounds=(await canvas.boundingBox())!;
+ await canvas.click({position:{x:bounds.width/2,y:bounds.height/2}});
+ const details=page.getByRole('region',{name:'Inspector panel',exact:true});
+ const surface=details.getByRole('region',{name:'Terrain surface',exact:true});
+ const shared=surface.getByRole('region',{name:'Shared material',exact:true});
+ const base=shared.locator('[data-bitmap-role=shader-base-bitmap]');
+ await expect(surface).toContainText('BSP 1 · Terrain BSP');
+ await expect(surface).toContainText('Triangle');
+ await expect(shared).toContainText('shared_ground');
+ await expect(shared).toContainText('Primary detail map');
+ await expect(shared).toContainText('grain');
+ await expect(shared).toContainText('Detail tiling');
+ expect(await shared.evaluate(element=>getComputedStyle(element).gap)).toBe('5px');
+ await expect(base).toHaveAttribute('data-bitmap-tag','11');
+ await shared.getByRole('button',{name:'Browse replacement for base bitmap',exact:true}).click();
+ const materials=page.getByRole('region',{name:'Asset library panel',exact:true})
+  .getByRole('region',{name:'Replace shared material bitmap',exact:true});
+ const picker=materials.getByRole('combobox',{name:'Bitmap',exact:true});
+ await expect(picker).toHaveValue('11');
+ await picker.selectOption('13');
+ await expect(base).toHaveAttribute('data-bitmap-tag','13');
+ await expect(viewport).toHaveAttribute('data-viewport-bitmap-swaps','{"10":13}');
+ await materials.getByRole('button',{name:'Done',exact:true}).click();
+ await page.keyboard.press('Control+z');
+ await expect(base).toHaveAttribute('data-bitmap-tag','11');
+ await page.keyboard.press('Control+y');
+ await expect(base).toHaveAttribute('data-bitmap-tag','13');
+ await page.keyboard.press('Control+s');
+ await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.projects.a.project.tagEdits)).toEqual([
+  {tagId:10,fieldKey:'shader-base-bitmap',value:13},
+ ]);
+ await shared.getByRole('button',{name:'Open shared material in Tag Editor',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'shared_ground',exact:true})).toBeVisible();
+ await chooseTool(page,'Level editor');
+ await expect(base).toHaveAttribute('data-bitmap-tag','13');
+});
+
 test('Asset Library has a compact toolbar and remembers preview size through placement and reopen',async({page})=>{
  await page.setViewportSize({width:1500,height:900});
  await mockDesktop(page);
@@ -5595,16 +5671,25 @@ test('a later submenu input keeps focus after navigating a long menu',async({pag
  await expect(input).toBeFocused();await expect(input).toHaveValue('x');
 });
 
-async function openWorkshopControlFixture(page:Page){
+async function openWorkshopControlFixture(page:Page, surfaceMaterials=false){
  const source=workshopExample({schemaVersion:1,name:'Synthetic Workshop controls',template:'emptyArena',runtimeId:'mccSteam',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[],materials:[{id:'metal',name:'Metal',color:[.5,.5,.5],shaderPath:'levels/test/metal',uScale:1,vScale:1}],placements:[],spawns:[],objectives:[]});
  source.workshop!.brushes.find(brush=>brush.id==='ramp')!.position=[0,0,3];
+ if(surfaceMaterials)source.materials.push({id:'stone',name:'Stone',color:[.6,.4,.3],shaderPath:'levels/test/stone'});
  await page.addInitScript(source=>localStorage.setItem('spark-test-forge',JSON.stringify(source)),source);
  await mockDesktop(page);
- await page.evaluate(()=>{const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>command==='quickforge_preview'?{
+ await page.evaluate(surfaceMaterials=>{const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;
+  const part=(brushId:string,indexStart:number,document:any)=>{
+   const face=surfaceMaterials?document.workshop.brushes.find((brush:any)=>brush.id===brushId)?.faces[0]:undefined;
+   return {brushId,materialId:face?.materialId??'metal',faceId:face?.id,indexStart,indexCount:6};
+  };
+  w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>command==='quickforge_preview'?{
   // Synthetic collision contract: real room floor plus the selected solid's
   // upper face. End must ignore its own faces instead of snapping onto itself.
-  positions:[-8,-6,0,8,-6,0,8,6,0,-8,6,0,-3,-3,4.5,3,-3,4.5,3,1,4.5,-3,1,4.5],normals:[],uvs:[],indices:[0,1,2,0,2,3,4,5,6,4,6,7],parts:[{brushId:'room-a',materialId:'metal',indexStart:0,indexCount:6},{brushId:'ramp',materialId:'metal',indexStart:6,indexCount:6}]
- }:invoke(command,args);});
+  positions:surfaceMaterials?[-60,-60,0,60,-60,0,60,60,0,-60,60,0,-3,-3,4.5,3,-3,4.5,3,1,4.5,-3,1,4.5]
+   :[-8,-6,0,8,-6,0,8,6,0,-8,6,0,-3,-3,4.5,3,-3,4.5,3,1,4.5,-3,1,4.5],
+  normals:Array.from({length:8},()=>[0,0,1]).flat(),uvs:[0,0,1,0,1,1,0,1,0,0,1,0,1,1,0,1],
+  indices:[0,1,2,0,2,3,4,5,6,4,6,7],parts:[part('room-a',0,args.document),part('ramp',6,args.document)]
+ }:invoke(command,args);},surfaceMaterials);
  await openFixture(page);await chooseTool(page,'Level editor');
  const workshop=page.getByLabel('Native BSP Workshop',{exact:true});await expect(workshop).toBeVisible();
  await workshop.locator('.bsp-source-list').getByRole('button',{name:/Ramp/,exact:false}).click();
@@ -5612,6 +5697,35 @@ async function openWorkshopControlFixture(page:Page){
  await expect(workshop.locator('canvas')).toBeVisible();
  return workshop;
 }
+test('authored terrain details route a single-face material assignment through BSP Workshop',async({page})=>{
+ await page.setViewportSize({width:1500,height:900});
+ await openWorkshopControlFixture(page,true);
+ await page.getByRole('button',{name:'Objects & gameplay',exact:true}).click();
+ const canvas=page.locator('.forge-viewport canvas');
+ await expect(canvas).toHaveAttribute('data-gs-camera-pose',/target/);
+ const rect=(await canvas.boundingBox())!;
+ const details=page.getByRole('region',{name:'Terrain surface',exact:true});
+ for(const [x,y] of [[.5,.5],[.5,.56],[.47,.6],[.55,.54],[.44,.62]]){
+  await canvas.click({position:{x:rect.width*x,y:rect.height*y}});
+  if(await details.isVisible())break;
+ }
+ await expect(details).toContainText('Assigned material');
+ await expect(details).toContainText('Metal');
+ await details.getByRole('button',{name:'Assign material to this surface',exact:true}).click();
+ const workshop=page.getByLabel('Native BSP Workshop',{exact:true});
+ const assignment=workshop.getByRole('combobox',{name:'BSP material',exact:true});
+ await expect(assignment).toBeVisible();
+ await expect(assignment.locator('..')).toContainText('Material assigned to this face');
+ await expect(assignment).toHaveValue('metal');await assignment.selectOption('stone');
+ await expect(assignment).toHaveValue('stone');
+ const assignments=()=>page.evaluate(()=>(window as any).__sparkMock.projects.a.project.quickForge.workshop.brushes
+  .flatMap((brush:any)=>brush.faces.filter((face:any)=>face.materialId==='stone')));
+ await page.keyboard.press('Control+s');
+ await expect.poll(async()=>(await assignments()).length).toBe(1);
+ await page.keyboard.press('Control+z');await expect(assignment).toHaveValue('metal');
+ await page.keyboard.press('Control+y');await expect(assignment).toHaveValue('stone');
+});
+
 test('BSP selected movement axes work in every orthographic view and preserve single-action Undo',async({page})=>{
  const workshop=await openWorkshopControlFixture(page),position=workshop.getByRole('group',{name:'Position',exact:true});
  const values=()=>Promise.all(['X','Y','Z'].map(async name=>Number(await position.getByRole('spinbutton',{name,exact:true}).inputValue())));

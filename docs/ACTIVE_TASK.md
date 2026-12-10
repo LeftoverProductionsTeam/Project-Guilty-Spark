@@ -1,34 +1,36 @@
 # Active engineering checkpoint
 
-Task: Slim the Asset Library header in the Level Editor.
-Status: accepted
-Starting revision: b0aaecd6 on local master.
-Latest verified revision: 47d005d3 / Windows SHA-256 cff189220eed05d999e4af70d768f9027bdc2bbf8ad2b18dd183766b695d7a3f. Prior viewport overlay, detached Outliner and Return acceptance is recorded at b0aaecd6.
-Next action: Resume deferred native relocation coverage when requested.
+Task: Expose terrain and shared material editing through the existing Level Editor.
+Status: automated acceptance incomplete
+Starting revision: 92dc14c7 on local master.
+Latest verified revision: 47d005d3 / Windows cff18922. The compact editor and detached World Outliner were verified on Blood Gulch.
+Next action: Verify terrain selection, bitmap replacement, Undo/Redo, Save/reopen and the native compiled map on an isolated CE Blood Gulch import.
 
 ## Acceptance
 
-Reduce the height and title weight of the Asset Library header. Keep its window controls reachable, with 5 px horizontal spacing. Preserve the existing Asset Library placement and reopen workflow.
+Selecting terrain opens Details with its BSP, surface and material. Use the existing bitmap picker in Asset Library for shared replacements and the full Tag Editor for native tag editing. Route an editable face to the existing BSP Workshop assignment, where changing its material leaves other faces and the shared definition intact.
 
 ## Verified milestones
 
-- The focused browser test passed with the shorter header, lighter title, working drawer options, and the existing placement, Undo/Redo and reopen checks.
-- Visually reviewed packaged Windows on CE Blood Gulch. The Asset Library header measured 29 px with medium title weight. The Level Editor compact layout and detached Outliner with all 28 vehicle rows and Return passed again. The installed proof is in Latest/startup.json.
+- The focused browser tests cover compiled terrain selection, shader and detail bitmap identity, 5 px spacing, live viewport replacement, Undo/Redo, Save and the full Tag Editor route. The authored test verifies a click resolves an editable face, sends it to the existing Workshop and changes exactly one assignment through Undo/Redo.
+- The side-tab, source and QuickForge Outliner, and Asset Library regression checks passed.
 
 ## Changed work
 
-- src/workbenchCompact.css: slim the Asset Library header and align its options popup.
-- tests/ui/native-contract.spec.ts and scripts/release/smoke-windows.mjs: check the title weight, header height and existing controls.
+- src/components/World.tsx, TerrainMaterialDetails.tsx and ViewportAssetLibrary.tsx: contextual terrain Details, native material references and Asset Library replacement using MaterialBitmapSwap.
+- src/components/QuickForge.tsx, BspWorkshop.tsx and src/useWorkshopTextures.ts: resolve the selected authored face and its existing material and send it to Workshop or the Tag Editor.
+- src/workbenchCompact.css: 5 px layout for terrain properties and replacement controls.
+- tests/ui/native-contract.spec.ts and scripts/release/smoke-windows.mjs: focused regression and native acceptance.
 - docs/ACTIVE_TASK.md: this checkpoint.
 
 ## Failures and blockers
 
-The first browser check measured 31 px with the initial padding. Reducing vertical padding brought it below 30 px and the focused test passed. The revised padding passed Windows acceptance.
+The first authored browser fixture missed the rendered test floor. Increasing the fixture surface bounds and checking the existing assignment control verified the intended selection route. A broader orthographic movement test needs a repeat. Native export acceptance is pending.
 
 ## Operations and safe checkpoint
 
-Promoted the verified Windows candidate to Latest and confirmed the existing update helper checksum. Owned output was disposed. Local commits only.
+Use one owned Windows build output, a fresh disposable project and the reviewed compiler path. Preserve the source cache, resources, native validation and installed Latest until acceptance.
 
 ## Deferred requests
 
-Native relocation coverage for additional map formats remains separate.
+The verified CE609 relocation adapter supports the exact stock Blood Gulch source revision. It still covers the matched geometry, collision, placements, starts, flags and decals through its existing build and readback. Expansion requires reusable native spatial operations and reviewed coverage of the other scenario inventories and cache formats.

@@ -19,6 +19,8 @@ import MapExport from './MapExport';
 import BuildTargets from './BuildTargets';
 import NativePlayerProfileEditor from './NativePlayerProfileEditor';
 import { defaultNativePlayerProfile } from '../firefight';
+import TerrainMaterialDetails from './TerrainMaterialDetails';
+import { resolveWorkshopShader } from '../useWorkshopTextures';
 import { LevelPanelShortcuts, WorkspacePanel, WorkspacePanelAddon, useWorkspaceFileActions, useRevealWorkspacePanel, useWorkspacePanelOpen } from './WorkspacePanels';
 import { useWorkspaceActivity } from './WorkspaceActivity';
 import SmartEditPanel from './SmartEditPanel';
@@ -1492,6 +1494,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   const sourceSurface = editableGeometryCurrent ? workshopSurfaceSelection(doc.workshop, surfaceSelection) : null;
   const sourceBrush = doc.workshop?.brushes.find(b => b.id === sourceSurface?.brushId);
   const pickedFace = sourceBrush?.faces.find(face => face.id === sourceSurface?.faceId);
+  const pickedMaterial = pickedFace && doc.materials.find(material => material.id === pickedFace.materialId);
+  const pickedShader = pickedMaterial && resolveWorkshopShader(pickedMaterial.shaderPath, materialOpen, project.nativeAssetImports);
   const partVertices = sourceBrush && pickedFace && sourceSurface
     ? nearestWorkshopPart(sourceBrush, pickedFace, surfaceMode,
         surfaceSelection?.point ?? worldVertex(sourceBrush, sourceBrush.vertices[pickedFace.vertices[0]]))
@@ -2212,6 +2216,9 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                     setSurfaceSelection({...selection, point});
                     setSelected([]);
                     setSelectedZone(null);
+                    setWorkshopSelected(null);
+                    setTab('properties');
+                    revealPanel('forge-inspector');
                   }}
                   onTransform={(updated,asCopy) => {
                     try {
@@ -2480,7 +2487,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
             <WorkspacePanel id="forge-inspector" label="Inspector" title="Details" defaultDock="right" defaultSize={340}>
               <aside className="forge-inspector">
                 <div className="selection-details-header" aria-live="polite">
-                  <strong>{chosen.length>1 ? `${chosen.length} objects selected` : chosen[0]?.value.name ?? (selectedZone ? 'AI spawn zone' : 'Map properties')}</strong>
+                  <strong>{chosen.length>1 ? `${chosen.length} objects selected` : chosen[0]?.value.name ?? (selectedZone ? 'AI spawn zone' : pickedFace ? 'Terrain surface' : 'Map properties')}</strong>
                   {chosen.length===1 && <small>Placed instance · {nodeCategory(chosen[0])}</small>}
                   {chosen.length>1 && <small>Select one object to edit its properties.</small>}
                   {chosen.length===1 && chosen[0].type==='placement' && chosen[0].value.sourceProjectId &&
@@ -2515,6 +2522,21 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   </button>
                 </div>
                 <div className="forge-inspector-scroll">
+                  {tab === 'properties' && sourceBrush && pickedFace && <section className="terrain-material-inspector" aria-label="Terrain surface">
+                    <div className="terrain-material-rows">
+                      <div><span>BSP brush</span><strong>{sourceBrush.name}</strong></div>
+                      <div><span>Surface</span><strong title={pickedFace.id}>Face {sourceBrush.faces.indexOf(pickedFace) + 1}</strong></div>
+                      <div><span>Assigned material</span><strong>{pickedMaterial?.name ?? 'Unavailable'}</strong></div>
+                      <div><span>Face UV tiling</span><strong>{pickedFace.uvScale.join(' × ')}</strong></div>
+                    </div>
+                    <button type="button" disabled={studioRole==='viewer'||bspBusy}
+                      onClick={() => editSurface('material')}>Assign material to this surface</button>
+                    <TerrainMaterialDetails project={materialOpen?.project ?? project} inspection={materialOpen?.inspection}
+                      shader={pickedShader} shaderPath={pickedMaterial?.shaderPath}
+                      onOpenShader={library && materialOpen && pickedShader
+                        ? () => void library.onOpenSourceTag(materialOpen.project.id, pickedShader.id)
+                        : undefined} />
+                  </section>}
                   {tab!=='encounters'&&<RenderFeatures project={project} edit={props.edit} />}
                   {tab==='encounters'&&(doc.gameMode!=='campaign'||studioRole==='viewer'
                     ?<p>{doc.gameMode!=='campaign'?'Choose Campaign in Map properties to place encounters.':'Only the editing participant can place AI starts.'}</p>

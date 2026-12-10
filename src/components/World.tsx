@@ -36,7 +36,8 @@ import ImmersiveMapEditor from './ImmersiveMapEditor';
 import type {ImmersiveControl,ImmersivePlaytest} from './ImmersiveMapEditor';
 import {isChromaSubject} from '../chromaKey';
 import TransformControls from './HaloTransformControls';
-import { materialBitmapRole } from './MaterialBitmapSwap';
+import MaterialBitmapSwap, { materialBitmapFields, materialBitmapRole } from './MaterialBitmapSwap';
+import TerrainMaterialDetails from './TerrainMaterialDetails';
 import {BspRouteGizmo, TunnelDimensions} from './BspSourceHandles';
 import {applyBspVertexEdits,extrudeBspFace,applyBspGapFill,selectedBspGap,bspVertexPoint,groupBspSelection,marqueeBspPicks,moveBspVertices,pickedBspVertices,selectBspSurface} from '../bspSurfaceEdit';
 import useEndToFloor from '../useEndToFloor';
@@ -66,7 +67,7 @@ import {
   Search,
   Trash2,
 } from 'lucide-react';
-import type { MapInspection, MeshData, Project, SceneObject, Vec3,ShaderPreview,RuntimeId } from '../types';
+import type { MapInspection, MeshData, Project, SceneObject, TagField, Vec3,ShaderPreview,RuntimeId } from '../types';
 import { extraTextureKey } from '../haloMaterial';
 import {nativeBumpedReflection,withEditedReflections} from '../nativeShaderTextures';
 import {nativeEdgePick,donorPoint} from '../seamEdges';
@@ -865,6 +866,7 @@ export default function World({
   const suppressMarqueeClick=useRef(0);
   const [selectedLevel, setSelectedLevel] = useState<number | null>(null);
   const [boxBspParts, setBoxBspParts] = useState(false);
+  const [terrainBitmapField, setTerrainBitmapField] = useState<string | null>(null);
   const [surfaceSelection,setSurfaceSelection]=useMapState<NativeSurfaceSelection>(project.id,'world.surface-selection',()=>null);
   const [surfaceMode, setSurfaceMode]=useMapState<'face'|'edge'|'vertex'>(project.id,'world.surface-mode','edge');
   const [pickTarget,setPickTarget]=useMapState<'base'|'donor'|null>(project.id,'bsp.edgeTarget',null);
@@ -950,7 +952,7 @@ export default function World({
   const [nativeCamera,setNativeCamera]=useMapState<NativeCameraView|null>(project.id,NATIVE_CAMERA_VIEW,()=>null);
   const [nativeAiStart,setNativeAiStart]=useMapState<NativeAiStartView|null>(project.id,NATIVE_AI_START_VIEW,()=>null);
   const [nativeCommand,setNativeCommand]=useMapState<NativeCommandDraft|null>(project.id,NATIVE_COMMAND_VIEW,()=>null);
-  const setSelected=(id:string|null, shaderId?:number, showPanel = false)=>{if(placingLoot||performance.now()<suppressMarqueeClick.current)return;setSelectedLevel(null);setGroupSelection([]);if(id)setNativeCommand(v=>v?.active?{...v,active:false}:v);if(id!==null&&nativeDevice?.active&&id!==deviceObjectId(nativeDevice.original))setNativeDevice({...nativeDevice,active:false});if(id)setNativeVolume(v=>v?.active?{...v,active:false}:v);if(id)setNativeAiStart(value=>value?.active?{...value,active:false}:value);setSurfaceSelection(null);setLocalSelected(id);if(id){setZoneSelection(null);const object=project.scene.find(o=>o.id===id);if((showPanel||objectTagsOpen)&&!cinematic&&selectedId===undefined){if(object?.sourceModel)openObjectTag(object.sourceModel.tagId,object.sourceModel.projectId,shaderId,showPanel);else if(object?.tagId!=null)openObjectTag(object.tagId,project.id,shaderId,showPanel);}}onSelectObject?.(id);};
+  const setSelected=(id:string|null, shaderId?:number, showPanel = false)=>{if(placingLoot||performance.now()<suppressMarqueeClick.current)return;setSelectedLevel(null);setGroupSelection([]);if(id)setNativeCommand(v=>v?.active?{...v,active:false}:v);if(id!==null&&nativeDevice?.active&&id!==deviceObjectId(nativeDevice.original))setNativeDevice({...nativeDevice,active:false});if(id)setNativeVolume(v=>v?.active?{...v,active:false}:v);if(id)setNativeAiStart(value=>value?.active?{...value,active:false}:value);setSurfaceSelection(null);setTerrainBitmapField(null);setLocalSelected(id);if(id){setZoneSelection(null);const object=project.scene.find(o=>o.id===id);if((showPanel||objectTagsOpen)&&!cinematic&&selectedId===undefined){if(object?.sourceModel)openObjectTag(object.sourceModel.tagId,object.sourceModel.projectId,shaderId,showPanel);else if(object?.tagId!=null)openObjectTag(object.tagId,project.id,shaderId,showPanel);}}onSelectObject?.(id);};
   const tagDocument=library?.documents.find(document=>document.id===tagSource);
   const tagContext=tagSource===project.id?{project,inspection}:tagDocument?.history.current?{project:tagDocument.history.current,inspection:tagDocument.inspection}:null;
   const librarySources = useAssetLibrarySources(library?.documents ?? []);
@@ -2014,6 +2016,18 @@ export default function World({
   const surfacePicks = nativeSurfacePicks(surfaceSelection).filter(pick => pickTarget ||
     (pick.sourceHash === inspection?.sha256 && (bsp < 0 || pick.bspIndex === bsp)));
   const surfacePick = surfacePicks.at(-1);
+  const terrain = !cinematic && selectedId === undefined && !pickTarget && !chosen &&
+    surfacePick?.sourceHash === inspection?.sha256 ? surfacePick : undefined;
+  const terrainShader = terrain && inspection?.tags.find(tag => tag.id === terrain.shaderTagId);
+  const terrainPart = terrain && (inspection?.renderMesh?.parts ?? inspection?.mesh.parts)?.[terrain.bspIndex];
+  const terrainBitmap = terrain && surfacePicks.length === 1 && materialBitmapFields(terrainShader).find(field => field.key === terrainBitmapField);
+  const editTerrainBitmap = (field: TagField, bitmap: number) => {
+    const current = projectValue.current;
+    if (!terrainShader || !terrain || !immersiveWritable || current.source?.sha256 !== terrain.sourceHash) return;
+    if (!inspection?.tags.some(tag => tag.id === bitmap && tag.class === 'bitm')) return;
+    if (edit(setTagValue(current, terrainShader, field, bitmap), 'Replace shared material '+field.label) !== false && renderAvailable)
+      setViewMode('render');
+  };
   const selectRectangle = (contains: (position: Vec3) => boolean, additive: boolean) => {
     if (boxBspParts && surfacePick && previewMesh && inspection) {
       const next = marqueeBspPicks(previewMesh, inspection.sha256, surfaceMode, contains, additive ? surfacePicks : []);
@@ -2732,6 +2746,7 @@ export default function World({
                     const next=selectBspSurface(surfacePicks,pick,surfaceMode,additive&&!pickTarget,sourceMesh);
                     setSelected(null);
                     setSurfaceSelection(next);
+                    if (!pickTarget && next.length && selectedId === undefined) revealPanel('inspector');
                   }}
                   shaderTextures={renderedShaderTextures}
                   lightmapTextures={lightmapTextures}
@@ -2861,6 +2876,7 @@ export default function World({
               onClick={() => selectCompiledLevel(surfacePick.bspIndex)}>Select region</button>
             <button type="button" aria-pressed={boxBspParts} title="Alt-drag selects objects unless BSP box selection is on."
               onClick={() => setBoxBspParts(value => !value)}>Box BSP parts</button>
+            <button type="button" onClick={()=>revealPanel('inspector')}>Surface details</button>
             <button onClick={()=>openObjectTag(surfacePick.shaderTagId)}>Surface shader</button>
             {canMoveBspSurface && surfaceMode === 'face' && surfacePicks.length === 1 && <>
               <NumberField label="Extrusion depth" value={extrusionDepth} onCommit={setExtrusionDepth} min={-10} max={10} step={0.05} />
@@ -3009,6 +3025,15 @@ export default function World({
             }
             blockedAsset={blockedAsset}
             retryAsset={() => setBlockedAsset(null)}
+            materialTools={terrainShader && terrainBitmap && immersiveWritable && <section className="terrain-material-inspector" aria-label="Replace shared material bitmap">
+              <div className="terrain-material-actions">
+                <strong title={terrainShader.path}>Replace shared bitmap</strong>
+                <button type="button" className="small-button" onClick={() => setTerrainBitmapField(null)}>Done</button>
+              </div>
+              <p className="subtle">Applies to all surfaces using this shader. Choose a bitmap from this map.</p>
+              <MaterialBitmapSwap key={terrainShader.id+':'+terrainBitmap.key} project={project}
+                shader={terrainShader} field={terrainBitmap} tags={inspection!.tags} change={editTerrainBitmap} />
+            </section>}
             importing={assetBusy}
             busy={library.busy || assetBusy || !dropReady}
           />
@@ -3100,11 +3125,25 @@ export default function World({
         <aside className="panel inspector">
           <div className="selection-details-header" aria-live="polite">
             <strong>{chosen && groupSelection.length>1 ? `${groupSelection.length} objects selected`
-              : selectedAuthoredName ?? chosen?.name ?? selectedMarker?.label ?? (selectedLevel === -1 ? 'Whole map' : 'Scene settings')}</strong>
+              : selectedAuthoredName ?? chosen?.name ?? selectedMarker?.label ?? (selectedLevel === -1 ? 'Whole map' : terrain ? 'Terrain surface' : 'Scene settings')}</strong>
             {chosen && groupSelection.length<=1 && <small>Placed instance · {chosen.kind}</small>}
             {selectedMarker && <small>Compiled scenario · {selectedMarker.category}</small>}
             {chosen && groupSelection.length>1 && <small>Select one object to edit its properties.</small>}
           </div>
+          {terrain && <section className="inspector-body" aria-label="Terrain surface">
+            <div className="terrain-material-rows">
+              <div><span>BSP</span><strong title={terrainPart?.name}>BSP {terrain.bspIndex + 1}{terrainPart?.name && ' · '+terrainPart.name}</strong></div>
+              <div><span>Surface</span><strong>{surfacePicks.length > 1 ? surfacePicks.length+' selected' : 'Triangle '+(terrain.triangle + 1)}</strong></div>
+            </div>
+            {surfacePicks.length === 1
+              ? <TerrainMaterialDetails project={project} inspection={inspection} shader={terrainShader}
+                  onOpenShader={terrainShader && onOpenTag ? () => onOpenTag(terrainShader.id, project.id) : undefined}
+                  onReplaceBitmap={library && immersiveWritable && project.source?.sha256 === terrain.sourceHash ? field => {
+                    setTerrainBitmapField(field.key); revealPanel('asset-library');
+                  } : undefined} />
+              : <p className="subtle">Select one surface to inspect its material.</p>}
+            <p className="subtle">Individual surface assignments are available on editable faces in BSP Workshop.</p>
+          </section>}
           {selectedLevel === -1 && canStageWholeMap && <div className="inspector-body">
             <p>Set the offset from the original cache, then use Build CE spatial copy and open the validated result.</p>
             <TranslationFields action="Set map offset" value={project.ceWorldTranslation ?? null}

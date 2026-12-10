@@ -33,6 +33,7 @@ export default function ViewportAssetLibrary({
   busy = false,
   importing = false,
   scenarioTools,
+  materialTools,
   blockedAsset,
   retryAsset,
 }: {
@@ -47,6 +48,7 @@ export default function ViewportAssetLibrary({
   busy?: boolean;
   importing?: boolean;
   scenarioTools?: ReactNode;
+  materialTools?: ReactNode;
   blockedAsset?: { key: string; reason: string } | null;
   retryAsset?: () => void;
 }) {
@@ -138,6 +140,7 @@ export default function ViewportAssetLibrary({
       {importing && <small role="status">Preparing native dependencies before placement…</small>}
       {sourceBusy && <small role="status">Reading source assets…</small>}
       {sourceError && <small role="alert">{sourceError}</small>}
+      {materialTools}
       {scenarioTools}
       {kind==='doors'&&<p className="subtle">Drag a door preview onto the map, then drop a Trigger volume nearby. Select either to connect an action in the Inspector.</p>}
       <div className="viewport-asset-list">
