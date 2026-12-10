@@ -177,8 +177,10 @@ try {
     }
     await expect(surfaceActions).toBeVisible();
     await expect(surfaceActions).toHaveCSS('gap', '5px');
-    const view = await canvas.boundingBox(), actions = await surfaceActions.boundingBox();
-    expect(actions.y).toBeGreaterThanOrEqual(view.y + view.height - 1);
+    await expect.poll(async () => {
+      const view = await canvas.boundingBox(), actions = await surfaceActions.boundingBox();
+      return actions.y - (view.y + view.height);
+    }).toBeGreaterThanOrEqual(-1);
     const boxSelection = surfaceActions.getByRole('button', { name: 'Box BSP parts' });
     await boxSelection.click();
     await expect(boxSelection).toHaveAttribute('aria-pressed', 'true');

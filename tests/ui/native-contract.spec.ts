@@ -1381,8 +1381,10 @@ test('terrain picks show material details and replace a shared bitmap through th
  await expect(actions).toHaveCSS('gap', '5px');
  for (const size of [{ width: 800, height: 600 }, { width: 1500, height: 900 }]) {
   await page.setViewportSize(size);
-  const canvasBox = (await canvas.boundingBox())!, actionBox = (await actions.boundingBox())!;
-  expect(actionBox.y).toBeGreaterThanOrEqual(canvasBox.y + canvasBox.height - 1);
+  await expect.poll(async () => {
+   const canvasBox = (await canvas.boundingBox())!, actionBox = (await actions.boundingBox())!;
+   return actionBox.y - (canvasBox.y + canvasBox.height);
+  }).toBeGreaterThanOrEqual(-1);
   expect(await actions.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
   for (const button of await actions.getByRole('button').all()) await expect(button).toBeVisible();
  }
