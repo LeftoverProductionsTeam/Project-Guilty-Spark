@@ -2767,7 +2767,8 @@ test('sound settings stay labelled and separated in a narrow drawer without visi
       const mute=group.getByRole('checkbox',{name:'Mute',exact:true}),solo=group.getByRole('checkbox',{name:'Solo',exact:true});
       const m=await mute.locator('..').boundingBox(),s=await solo.locator('..').boundingBox();
       expect(m).not.toBeNull();expect(s).not.toBeNull();
-      expect(m!.x+m!.width+6<=s!.x||m!.y+m!.height<=s!.y).toBe(true);
+      const gap = Math.abs(m!.y - s!.y) < 1 ? s!.x - (m!.x + m!.width) : s!.y - (m!.y + m!.height);
+      expect(gap).toBeCloseTo(5, 1);
       const bounds=await group.boundingBox(),input=await group.getByRole('spinbutton',{name:bus+' bus volume',exact:true}).boundingBox();
       expect(input!.x).toBeGreaterThanOrEqual(bounds!.x);expect(input!.x+input!.width).toBeLessThanOrEqual(bounds!.x+bounds!.width);
     }
