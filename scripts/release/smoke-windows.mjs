@@ -115,6 +115,36 @@ try {
   await cdp.detach();
   receipt.checks.push('embedded frontend bytes match build');
 
+  if (process.env.SPARK_TOOLS_MENU_MAP) {
+    const map = path.resolve(process.env.SPARK_TOOLS_MENU_MAP);
+    const originalHash = hash(await fs.readFile(map));
+    const call = (command, args = {}) => page.evaluate(({ command, args }) =>
+      window.__TAURI_INTERNALS__.invoke(command, args), { command, args });
+    await call('save_settings', { settings: { ...boot.settings, onboardingCompleted: true, autoBuild: false } });
+    const [opened] = await call('import_paths', { paths: [map] });
+    await page.reload();
+    await chooseTool(page, 'Map library');
+    await page.locator('.map-card').filter({ has: page.getByRole('heading', { name: opened.project.title, exact: true }) }).click();
+    await page.getByRole('button', { name: 'Close Objects', exact: true }).click();
+    await page.getByLabel('More workspace drawers', { exact: true }).click();
+    const menu = page.getByRole('menu', { name: 'Workspace drawers', exact: true });
+    await expect(menu).toBeVisible();
+    const box = await menu.boundingBox();
+    expect(box.width).toBeLessThanOrEqual(200);
+    for (const row of await menu.locator('[role^="menuitem"]').all()) {
+      await expect(row).toHaveCSS('justify-content', 'flex-start');
+      await expect(row).toHaveCSS('text-align', 'left');
+      await expect(row).toHaveCSS('gap', '5px');
+    }
+    await page.screenshot({ path: path.join(root, 'compact-tools-menu.png') });
+    await menu.getByRole('menuitemcheckbox', { name: 'Objects', exact: true }).click();
+    await expect(page.getByRole('region', { name: 'Objects panel', exact: true })).toBeVisible();
+    await expect(menu).toBeHidden();
+    expect(hash(await fs.readFile(map))).toBe(originalHash);
+    receipt.toolsMenu = { width: box.width, leftAligned: true, gap: 5, drawerOpened: true, originalHash };
+    receipt.checks.push('Compact left-aligned Tools menu and existing drawer command on a preserved Halo map');
+  }
+
   if (process.env.SPARK_START_HERE_ACCEPTANCE==='1') {
     await chooseTool(page,'Start here');
     const setup=page.getByRole('region',{name:'First launch Halo setup',exact:true});

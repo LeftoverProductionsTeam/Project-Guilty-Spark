@@ -1,33 +1,28 @@
 # Active engineering checkpoint
 
-Task: Make the World Outliner snap to its left dock and restore it from the left rail.
-Status: accepted
-Starting revision: b18dc3b4 on local master.
-Latest verified revision: 27a39cb5 / Windows 0aef6e94 installed. Native acceptance is in Latest/startup.json.
-Next action: Continue the next approved integration in the existing product ledger.
+Task: Narrow the workspace Tools menu and align each label to the left.
+Status: automated acceptance incomplete
+Starting revision: 5f741895 on local master.
+Latest verified revision: 27a39cb5 / Windows 0aef6e94 installed.
+Next action: Verify focused menu controls and the packaged Windows layout, then promote the verified build.
 
 ## Acceptance
 
-The Level Editor World Outliner starts docked on the left in a fresh layout. Drag its left edge near the workspace edge to snap it back in. Clicking the left-side button puts an off-dock Outliner back on the left. Use the same button to hide and show an already docked Outliner. Preserve explicit saved positions when restoring layouts or opening through the Tools menu.
+The Tools menu fits its command labels up to 200 px, aligns text and command icons to the left, preserves 5 px control spacing and retains the current command and keyboard routes. All items remain reachable at narrow window sizes.
 
 ## Capability classification
 
-Floating, docking, window detachment and persistent layouts already exist. This work completes the World Outliner's home-dock behavior using those controls.
+The Tools menu and its routes already exist. This work adjusts its width and row alignment using the shared menu styles.
 
 ## Verified milestones
 
-- TypeScript, seven unit tests and five focused browser cases passed. On Windows, Blood Gulch opened with the Outliner on the left, snapped back after dragging, re-docked from the rail, hid and reopened, and detached into a native window and returned with the same search. The combined status bar, tag Undo/Redo, save/reopen and original map hash also passed on the installed executable.
-
-- At b18dc3b4, seven focus tests and Windows Blood Gulch verified the new selected-object status bar, narrow and fullscreen control reachability, the Asset Library shortcut, contextual tag Undo/Redo and Save/reopen. Latest contains that verified Windows build. Prior first-run and Inspector evidence remains in the native receipt.
+- At 27a39cb5, Windows Blood Gulch verified the Outliner on the left, snap-back and rail restore, native detach/return, plus the combined viewport status bar, Asset Library access and contextual tag history. The build is installed. Exact evidence is in Latest/startup.json and checkpoint 5f741895.
 
 ## Changed work
 
 - docs/ACTIVE_TASK.md
 - scripts/release/smoke-windows.mjs
-- src/components/WorkspacePanels.tsx
-- src/workspaceLayout.test.ts
-- src/workspaceLayout.ts
-- tests/ui/helpers/navigation.ts
+- src/components/mapTabsMenu.css
 - tests/ui/native-contract.spec.ts
 
 ## Failures and blockers
@@ -36,8 +31,8 @@ Automatic MCC terrain export still requires the previously recorded startup UI d
 
 ## Operations and safe checkpoint
 
-Verified the installed executable hash, updater helper and matching native receipt. Earlier native evidence stays in the receipt.
+Use the owned Windows build and the existing native smoke runner with a disposable Blood Gulch project. Preserve the installed executable before acceptance.
 
 ## Deferred requests
 
-Follow the existing product ledger for remaining material and Asset Editor entrypoints and runtime capabilities.
+Follow the existing product ledger for remaining integrations.

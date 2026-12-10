@@ -4110,7 +4110,20 @@ test('connected runtime and legacy donors load from the main asset selector and 
 test('Maps precedes the rectangular tabs and compact Tools opens another independent view',async({page})=>{
  await page.setViewportSize({width:1280,height:800});await mockDesktop(page);await openFixture(page);await chooseTool(page,'Map library');await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic candidate',exact:true})}).click();await chooseTool(page,'Level editor');
  const maps=await page.getByLabel('Choose open map',{exact:true}).boundingBox(),tabs=await page.getByRole('tablist',{name:'Open maps',exact:true}).boundingBox();expect(maps!.x+maps!.width).toBeLessThanOrEqual(tabs!.x+1);
- await page.getByLabel('More workspace drawers',{exact:true}).click();const menu=page.getByRole('menu',{name:'Workspace drawers',exact:true});await expect(menu).toBeVisible();const rect=await menu.boundingBox();expect(rect!.width).toBe(264);expect(rect!.y+rect!.height).toBeLessThanOrEqual(800);await expect.poll(()=>menu.locator(".gs-page-viewport").evaluate(view=>view.scrollHeight-view.clientHeight)).toBeLessThanOrEqual(1);expect(rect!.x).toBeGreaterThanOrEqual(7);expect(rect!.x+rect!.width).toBeLessThanOrEqual(1273);
+ await page.getByLabel('More workspace drawers',{exact:true}).click();
+ const menu=page.getByRole('menu',{name:'Workspace drawers',exact:true});
+ await expect(menu).toBeVisible();
+ const rect=await menu.boundingBox();
+ expect(rect!.width).toBeLessThanOrEqual(200);
+ expect(rect!.y+rect!.height).toBeLessThanOrEqual(800);
+ await expect.poll(()=>menu.locator('.gs-page-viewport').evaluate(view=>view.scrollHeight-view.clientHeight)).toBeLessThanOrEqual(1);
+ expect(rect!.x).toBeGreaterThanOrEqual(7);
+ expect(rect!.x+rect!.width).toBeLessThanOrEqual(1273);
+ for(const row of await menu.locator('[role^="menuitem"]').all()) {
+  await expect(row).toHaveCSS('justify-content','flex-start');
+  await expect(row).toHaveCSS('text-align','left');
+  await expect(row).toHaveCSS('gap','5px');
+ }
  await menu.getByRole('menuitem',{name:'New workspace window',exact:true}).click();await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.calls.filter((c:any)=>c.command==='open_project_window').length)).toBe(1);
  const args=await page.evaluate(()=>(window as any).__sparkMock.calls.find((c:any)=>c.command==='open_project_window').args);expect(args.id).toBe('b');expect(args.observe).toBe(true);expect(args.another).toBe(true);await expect(page.getByRole('tab',{name:'Synthetic candidate',exact:true})).toHaveAttribute('aria-selected','true');
 });
@@ -4799,6 +4812,7 @@ for(const [width,height] of [[800,400],[800,600],[1280,600]])test('Level editor 
  await auditPagedSurface(page.locator('[data-surface="tools-menu"]'));
  const menu=page.getByRole('menu',{name:'Workspace drawers',exact:true});
  const box=await menu.boundingBox();
+ expect(box!.width).toBeLessThanOrEqual(200);
  expect(box!.x).toBeGreaterThanOrEqual(0);expect(box!.y+box!.height).toBeLessThanOrEqual(height);
  await page.keyboard.press('Escape');await openDrawer(page,'Inspector');
  await expect(page.getByRole('region',{name:'Inspector panel',exact:true})).toBeVisible();
