@@ -194,8 +194,11 @@ try {
     const originals=await Promise.all(maps.map(async file=>hash(await fs.readFile(file))));
     const call=(command,args={})=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
     const invaderDirectory=process.env.SPARK_BATCH_LIBRARY_INVADER;
+    const mccKit=process.env.SPARK_BATCH_LIBRARY_MCC_KIT;
     await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false,
-      resourceDirectory:path.dirname(maps[0]),...(invaderDirectory && {invaderDirectory:path.resolve(invaderDirectory)})}});
+      resourceDirectory:path.dirname(maps[0]),...(invaderDirectory && {invaderDirectory:path.resolve(invaderDirectory)}),
+      ...(mccKit && {hekDirectory:path.resolve(mccKit),hekFlavor:'h1aEk'})}});
+    if (mccKit) await call('prepare_mcc_conversion_tools',{sdkArchive:path.join(path.resolve(mccKit),'HCEEK.7z')});
     const firstImport=await call('import_map_sources',{paths:[maps[0]],single:false});
     expect(firstImport.failures).toEqual([]);
     const first=firstImport.entries[0];
@@ -260,7 +263,7 @@ try {
     }
     expect(await Promise.all(maps.map(async file=>hash(await fs.readFile(file))))).toEqual(originals);
     receipt.libraryBatch={maps:maps.map((file,index)=>({name:path.basename(file),sourceSha256:originals[index]})),
-      savedCardDrop:true,mapSourceDrop:true,sharedFields:initial.length,nextPage,reviewReady,reviewRows,build};
+      savedCardDrop:true,mapSourceDrop:true,sharedFields:initial.length,nextPage,reviewReady,reviewRows,build,toolchain:mccKit?'MCC H1A':invaderDirectory?'Invader':'unconfigured'};
     receipt.checks.push('Compact map library, two map drops, shared field discovery and native batch review');
     await page.screenshot({path:path.join(root,'map-library-batch.png')});
   }
