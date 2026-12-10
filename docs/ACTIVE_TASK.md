@@ -1,10 +1,10 @@
 # Active engineering checkpoint
 
 Task: Simplify the World Outliner in both docked and detached views.
-Status: automated acceptance incomplete
+Status: accepted
 Starting revision: 59be3222 on local master.
-Latest verified revision: 59be3222 / Windows 0bd926cb installed.
-Next action: Verify the slim Outliner and the relocated Forge and map tools. Promote after the Windows check.
+Latest verified revision: d80489e7 / Windows dc2e2107 installed.
+Next action: Continue the next approved integration in the existing product ledger.
 
 ## Acceptance
 
@@ -15,6 +15,8 @@ The source-map Outliner keeps its hierarchy, dedicated search, object selection 
 The Outliner, Forge layouts, map reports and OBJ exports are implemented. This work gives the existing controls a clearer placement and removes repeated instructions and search.
 
 ## Verified milestones
+
+- TypeScript and six focused browser cases passed, including OBJ export, Forge layout import/Undo/Save/export and campaign Live Link with synthetic host readback. The Blood Gulch Windows build passed docked and detached Outliner checks with only one search. Forge import and Scene exports remain accessible from the Inspector. The original map matched its SHA-256.
 
 - At 59be3222, three focused browser checks and the native Blood Gulch gate passed. The BSP pivot has move axes without a decorative sphere. Edge movement and Undo, vertex handles, construction route edits and the original map hash passed. The build is installed in Latest. Earlier Outliner docking and Tools menu verification is retained in the receipt.
 
@@ -36,7 +38,7 @@ Automatic MCC terrain export still requires the previously recorded startup UI d
 
 ## Operations and safe checkpoint
 
-Reuse the bounded Windows build output and the existing Forge and inspector tests. Preserve original maps and the currently verified release.
+Latest matches the Windows startup receipt. The existing updater helper and earlier native evidence were preserved.
 
 ## Deferred requests
 
