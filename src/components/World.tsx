@@ -477,6 +477,9 @@ function Scene({
   useViewportMarquee(!!onMarquee && !fly && !cinematic && !cameraLocked && !pickTarget && !moveDonor,
     () => viewportTransform.current, (contains, additive) => onMarquee?.(contains, additive), onMarqueeEnd);
   const markerSize = inspection ? 0.22 : 0.15;
+  const surfaceMovePivot = onMoveSurface && bspMovePoints.length
+    ? [0,1,2].map(axis => bspMovePoints.reduce((sum, point) => sum + point[axis], 0) / bspMovePoints.length) as Vec3
+    : null;
   const shaderMetadata=useMemo(()=>withEditedReflections(Object.fromEntries((inspection?.tags??[]).filter(t=>t.shaderPreview).map(t=>[t.id,t.shaderPreview!])),project.tagEdits),[inspection,project.tagEdits]);
   const spartan=sourceSpartan(inspection),spawnModel=spartan?inspection?.modelMeshes?.[spartan.id]:undefined;
   const lightPoints=useMemo(()=>{
@@ -676,19 +679,21 @@ function Scene({
           : pick.edge?.vertices.map(transform);
         if (!selected?.length) return null;
         const key = [pick.sourceHash, pick.bspIndex, pick.triangle, index].join(':');
-        if (selected.length === 1) return <mesh userData={{viewportDrawCategory:"selection"}} key={key} position={selected[0]} renderOrder={1000} raycast={()=>{}}>
-          <sphereGeometry args={[.11,10,8]} /><meshBasicMaterial color="#ffe280" depthTest={false} depthWrite={false}/>
-        </mesh>;
+        if (selected.length === 1) {
+          // The gizmo already marks its pivot. Keep dots for other selected vertices.
+          if (surfaceMovePivot && selected[0].every((value, axis) => value === surfaceMovePivot[axis])) return null;
+          return <mesh userData={{viewportDrawCategory:"selection"}} key={key} position={selected[0]} renderOrder={1000} raycast={()=>{}}>
+            <sphereGeometry args={[.11,10,8]} /><meshBasicMaterial color="#ffe280" depthTest={false} depthWrite={false}/>
+          </mesh>;
+        }
         return <Line userData={{viewportDrawCategory:"selection"}} key={key} points={part === 'face' ? [...selected,selected[0]] : selected}
           color="#ffe280" lineWidth={4} depthTest={false} renderOrder={1000} raycast={()=>null}/>;
       })}
-      {onMoveSurface && bspMovePoints.length > 0 && (() => {
-        const pivot = [0,1,2].map(axis => bspMovePoints.reduce((sum,point)=>sum+point[axis],0)/bspMovePoints.length) as Vec3;
-        return <BspRouteGizmo key={surfaceMoveKey} points={[pivot]} selected={0} snap={snap}
+      {onMoveSurface && surfaceMovePivot &&
+        <BspRouteGizmo key={surfaceMoveKey} points={[surfaceMovePivot]} selected={0} snap={snap}
           enabled={!fly&&!cameraLocked&&!externalCameraAuthority}
           onDrag={moving=>moving ? onSceneDragStart?.() : onSceneDragEnd?.()}
-          onChange={(_,point)=>onMoveSurface(point.map((axis,i)=>axis-pivot[i]) as Vec3)}/>;
-      })()}
+          onChange={(_,point)=>onMoveSurface(point.map((axis,i)=>axis-surfaceMovePivot[i]) as Vec3)}/>}
       {all
         .filter((o) => o.id !== selected&&!(playerView&&o.id===cameraStartId&&o.kind==='Player spawn'))
         .map((o) => (

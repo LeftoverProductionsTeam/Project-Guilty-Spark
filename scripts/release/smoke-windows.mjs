@@ -376,6 +376,68 @@ try {
       undoRedo: true, savedAndReopened: true, selectedObjectStatusBar: true };
     receipt.checks.push('Selected-object controls in the viewport status bar with a single Inspector, Undo/Redo and Save/reopen');
   }
+  if (process.env.SPARK_BSP_GIZMO_MAP) {
+    const map = path.resolve(process.env.SPARK_BSP_GIZMO_MAP);
+    const originalHash = hash(await fs.readFile(map));
+    const call = (command, args = {}) => page.evaluate(({ command, args }) =>
+      window.__TAURI_INTERNALS__.invoke(command, args), { command, args });
+    await call('save_settings', { settings: { ...boot.settings, onboardingCompleted: true, autoBuild: false } });
+    const [opened] = await call('import_paths', { paths: [map] });
+    await page.reload();
+    await chooseTool(page, 'Map library');
+    await page.locator('.map-card').filter({ has: page.getByRole('heading', { name: opened.project.title, exact: true }) }).click();
+    const canvas = page.getByTestId('viewport').locator('canvas');
+    const actions = page.getByRole('group', { name: 'BSP surface actions', exact: true });
+    const meter = page.getByText('Viewport performance', { exact: true });
+    const debugDraws = (after) => canvas.evaluate((element, time) => {
+      const sample = JSON.parse(element.dataset.gsPerformance ?? 'null')?.drawBreakdown;
+      return sample?.sampledAt > time ? sample.counts.debug : undefined;
+    }, after);
+    await canvas.waitFor();
+    await meter.click();
+    await expect.poll(() => debugDraws(0), { timeout: 15000 }).not.toBeUndefined();
+    const debugBefore = await debugDraws(0);
+    for (const [x, y] of [[.46, .72], [.36, .64], [.61, .68], [.54, .76]]) {
+      const view = await canvas.boundingBox();
+      await canvas.click({ position: { x: view.width * x, y: view.height * y } });
+      if (await actions.isVisible()) break;
+    }
+    await expect(actions).toBeVisible();
+    const switchedAt = Date.now();
+    await actions.getByRole('button', { name: 'Edge', exact: true }).click();
+    await expect(actions.getByRole('button', { name: 'Edge', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(canvas).toHaveAttribute('data-gs-gizmo', /"mode":"translate"/);
+    await expect.poll(() => debugDraws(switchedAt), { timeout: 15000 }).toBe(debugBefore);
+    await meter.click();
+    await page.screenshot({ path: path.join(root, 'bsp-axes-edge.png') });
+    const points = async () => JSON.parse(await actions.getAttribute('data-move-pivot'));
+    const before = await points();
+    expect(before).toHaveLength(2);
+    const grip = await canvas.evaluate(element => {
+      const rect = element.getBoundingClientRect(), gizmo = JSON.parse(element.dataset.gsGizmo);
+      const [hx, hy] = gizmo.handles.X, [ox, oy] = gizmo.origin;
+      return { x: rect.x + (hx + 1) * rect.width / 2, y: rect.y + (1 - hy) * rect.height / 2,
+        dx: (hx - ox) * rect.width / 2, dy: (oy - hy) * rect.height / 2 };
+    });
+    const length = Math.hypot(grip.dx, grip.dy);
+    expect(length).toBeGreaterThan(1);
+    await page.mouse.move(grip.x, grip.y);
+    await expect(canvas).toHaveAttribute('data-gs-gizmo', /"axis":"X"/);
+    await page.mouse.down();
+    await page.mouse.move(grip.x + 18 * grip.dx / length, grip.y + 18 * grip.dy / length, { steps: 10 });
+    await page.mouse.up();
+    await expect.poll(points).not.toEqual(before);
+    await page.keyboard.press('Control+z');
+    await expect.poll(points).toEqual(before);
+    await actions.getByRole('button', { name: 'Vertex', exact: true }).click();
+    await expect.poll(points).toHaveLength(1);
+    await expect(canvas).toHaveAttribute('data-gs-gizmo', /"mode":"translate"/);
+    await page.screenshot({ path: path.join(root, 'bsp-axes-vertex.png') });
+    expect(hash(await fs.readFile(map))).toBe(originalHash);
+    receipt.bspGizmo = { originalHash, noPivotBall: true, edgeMove: true, undo: true, vertexHandles: true };
+    receipt.checks.push('BSP surface axes without a pivot ball, visible edge and vertex controls, and edge move with Undo');
+  }
+
   if (process.env.SPARK_WORKSPACE_SPACING_MAP) {
     const map = path.resolve(process.env.SPARK_WORKSPACE_SPACING_MAP);
     const sourceHash = hash(await fs.readFile(map));

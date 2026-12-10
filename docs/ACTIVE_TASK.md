@@ -1,30 +1,29 @@
 # Active engineering checkpoint
 
-Task: Narrow the workspace Tools menu and align each label to the left.
-Status: accepted
-Starting revision: 5f741895 on local master.
+Task: Remove the ball from the BSP surface translation gizmo.
+Status: automated acceptance incomplete
+Starting revision: 890a4859 on local master.
 Latest verified revision: a85934ce / Windows 47d90d59 installed.
-Next action: Continue the next approved integration in the existing product ledger.
+Next action: Verify the axis-only BSP pivot, edge movement and Undo on Windows. Promote the verified build.
 
 ## Acceptance
 
-The Tools menu fits its command labels up to 200 px, aligns text and command icons to the left, preserves 5 px control spacing and retains the current command and keyboard routes. All items remain reachable at narrow window sizes.
+The BSP surface gizmo shows its translate handles without the passive pivot ball. The selected edge and face outlines remain visible. Selectable tunnel route points and read-only vertex markers remain available.
 
 ## Capability classification
 
-The Tools menu and its routes already exist. This work adjusts its width and row alignment using the shared menu styles.
+The translation gizmo and BSP editing are implemented. This change removes a decorative marker that duplicated the active surface gizmo pivot.
 
 ## Verified milestones
 
-- Seven focused browser cases passed, including short and narrow windows, keyboard navigation, and opening a separate workspace. The Windows Blood Gulch menu measured 162.47 px with left-aligned labels and the 5 px control gap. The menu reopened the World Outliner and the original map hash matched. WebView alignment spelling accommodations affected the acceptance tests only.
-
-- At 27a39cb5, Windows Blood Gulch verified the Outliner on the left, snap-back and rail restore, native detach/return, plus the combined viewport status bar, Asset Library access and contextual tag history. The build is installed. Exact evidence is in Latest/startup.json and checkpoint 5f741895.
+- At a85934ce, Windows verified the left-aligned Tools menu at 162.47 px with its 5 px spacing, and reopened the World Outliner on Blood Gulch. The verified build is installed in Latest. Earlier Outliner and status bar evidence remains in the release receipt.
 
 ## Changed work
 
 - docs/ACTIVE_TASK.md
 - scripts/release/smoke-windows.mjs
-- src/components/mapTabsMenu.css
+- src/components/BspSourceHandles.tsx
+- src/components/World.tsx
 - tests/ui/native-contract.spec.ts
 
 ## Failures and blockers
@@ -33,7 +32,7 @@ Automatic MCC terrain export still requires the previously recorded startup UI d
 
 ## Operations and safe checkpoint
 
-Latest contains the verified Windows build and matching startup receipt. Previous status bar and Outliner evidence and the updater helper were preserved.
+Use the existing camera and gizmo telemetry and a disposable project on a preserved map. Verify the original source hash.
 
 ## Deferred requests
 

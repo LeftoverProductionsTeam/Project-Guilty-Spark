@@ -1418,8 +1418,20 @@ test('terrain picks show material details and replace a shared bitmap through th
  await card.click();
  const viewport=page.getByTestId('viewport'),canvas=viewport.locator('canvas');
  await expect(canvas).toHaveAttribute('data-gs-camera-pose',/target/);
+ const meter=page.getByText('Viewport performance',{exact:true});
+ await meter.click();
+ const debugDraws=async (after:number)=>canvas.evaluate((element,time)=>{
+  const sample=JSON.parse((element as HTMLElement).dataset.gsPerformance??'null')?.drawBreakdown;
+  return sample?.sampledAt>time ? sample.counts.debug : undefined;
+ },after);
+ await expect.poll(()=>debugDraws(0)).not.toBeUndefined();
+ const debugBefore=await debugDraws(0);
  const bounds=(await canvas.boundingBox())!;
+ const pickedAt=Date.now();
  await canvas.click({position:{x:bounds.width/2,y:bounds.height/2}});
+ await expect(canvas).toHaveAttribute('data-gs-gizmo',/"mode":"translate"/);
+ await expect.poll(()=>debugDraws(pickedAt)).toBe(debugBefore);
+ await meter.click();
  const details=page.getByRole('region',{name:'Inspector panel',exact:true});
  const surface=details.getByRole('region',{name:'Terrain surface',exact:true});
  const shared=surface.getByRole('region',{name:'Shared material',exact:true});
