@@ -215,6 +215,14 @@ try {
     await search.fill('Vehicles');
     const row = name => outliner.getByRole('button',{name,exact:true});
     const label = object => opened.inspection.authoredObjectNames?.[object.id] ?? object.name;
+    if (process.env.SPARK_OUTLINER_RANGE_ACCEPTANCE==='1') {
+      const rows=outliner.getByRole('region',{name:'Vehicles',exact:true}).locator('.object-name');
+      await rows.nth(2).click();
+      await rows.nth(0).click({modifiers:['Shift']});
+      await expect(page.locator('.viewport-object-actions strong')).toHaveText('3 objects selected');
+      await expect(rows.nth(1)).toHaveAttribute('aria-pressed','true');
+      await expect(rows.nth(3)).toHaveAttribute('aria-pressed','false');
+    }
     await outliner.getByLabel('Vehicles folder',{exact:true}).click({modifiers:['Shift']});
     await expect(page.locator('.viewport-object-actions strong')).toHaveText(`${vehicles.length} objects selected`);
     const second = row(label(vehicles[1]));
@@ -261,6 +269,18 @@ try {
       await details.getByRole('button',{name:'Open shared tag',exact:true}).click();
       await expect(page.getByRole('region',{name:'Object tags panel',exact:true})).toBeVisible();
       await expect(details).toBeHidden();
+      if (process.env.SPARK_OUTLINER_RANGE_ACCEPTANCE==='1') {
+        const tags=page.getByRole('region',{name:'Object tags panel',exact:true});
+        const field=tags.getByRole('spinbutton',{name:'AI avoidance distance',exact:true});
+        await revealPagedControl(field);
+        const before=await field.inputValue(), after=String(Number(before)+0.25);
+        await field.fill(after);
+        await field.press('Tab');
+        await expect(field).toHaveValue(after);
+        await page.keyboard.press('Control+z');
+        await expect(field).toHaveValue(before);
+        receipt.contextualTagEdit=true;
+      }
       receipt.details = {instanceProperties:true,positionEdit:true,undo:true,sharedTag:true,drawerLayout:true};
       receipt.checks.push('Three-sided drawer layout and contextual Details with instance edit, Undo and separate shared tag access');
     }
@@ -278,7 +298,7 @@ try {
     await expect(search).toHaveValue('Vehicles');
     expect(hash(await fs.readFile(map))).toBe(originalHash);
     receipt.worldOutliner = {originalHash,placements:opened.project.scene.length,vehicles:vehicles.length,
-      triggers:nativeTriggers.length,categoryShiftClick:true,groupSelection:true,viewportSelection:true,focus:true,properties:true,layoutReopen:true};
+      triggers:nativeTriggers.length,categoryShiftClick:true,rangeSelection:process.env.SPARK_OUTLINER_RANGE_ACCEPTANCE==='1',groupSelection:true,viewportSelection:true,focus:true,properties:true,layoutReopen:true};
     receipt.checks.push('World Outliner grouping, search, selection in both directions, viewport focus, properties and layout reopen');
   }
   // Optional scoped acceptance reuses this real desktop and its isolated profile.

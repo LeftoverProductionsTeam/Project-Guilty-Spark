@@ -6,6 +6,13 @@ export function matchesOutlinerSearch(query: string, ...labels: (string | undefi
   return query.trim().toLowerCase().split(/\s+/).every(term => text.includes(term));
 }
 
+// Return visible siblings in selection order, keeping the anchor first.
+export function outlinerRange(ids: string[], anchor: string | null | undefined, target: string) {
+  const start = anchor ? ids.indexOf(anchor) : -1, end = ids.indexOf(target);
+  if (start < 0 || end < 0) return [target];
+  return start <= end ? ids.slice(start,end+1) : ids.slice(end,start+1).reverse();
+}
+
 export default function OutlinerGroup({projectId, label, count, searching, select, children}: {
   projectId: string;
   label: string;

@@ -1,4 +1,4 @@
-import OutlinerGroup, { matchesOutlinerSearch } from './OutlinerGroup';
+import OutlinerGroup, { matchesOutlinerSearch, outlinerRange } from './OutlinerGroup';
 import {ambienceCluster} from '../editorAudio';
 import type {AmbienceBsp} from '../editorAudio';
 import {NATIVE_DEVICE_VIEW,deviceMatches,deviceIdentity,deviceScope,deviceTransform,deviceSceneObject,deviceObjectId,deviceDraft} from '../nativeDevicePlacement';
@@ -2340,7 +2340,10 @@ export default function World({
                   return <div className={`object-row ${active ? 'selected' : ''}`} key={object.id}>
                     <button className="object-name" type="button" aria-pressed={active}
                       title={authoredName(object) ? object.name : undefined}
-                      onClick={event => selectOutlinerObjects([object.id], event.shiftKey || event.ctrlKey || event.metaKey)}
+                      onClick={event => {
+                        const ids = event.shiftKey ? outlinerRange(objects.map(row => row.id), chosen?.id, object.id) : [object.id];
+                        selectOutlinerObjects(ids, !event.shiftKey && (event.ctrlKey || event.metaKey));
+                      }}
                       onDoubleClick={() => focusOutlinerObject(object)}>
                       <Box size={13} style={{color:colors[object.kind]}} />
                       <span>{authoredName(object) ?? object.name}</span>

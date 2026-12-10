@@ -1,36 +1,34 @@
 # Active engineering checkpoint
 
-Task: Apply five pixel spacing to the Level Editor Details inspector and related drawer controls.
-Status: accepted
-Starting revision: cc293b03 on local master.
-Latest verified revision: 96f28634 / Windows 4be03d33. Installed in Latest. The startup receipt records the accepted native measurements.
-Next action: Continue the separate whole-map and grouped transformations task.
+Task: Accept the compact World Outliner, Details, and Asset Library as one editor workflow.
+Status: automated acceptance incomplete
+Starting revision: 40f2a0c8 on local master.
+Latest verified revision: 96f28634 / Windows 4be03d33.
+Next action: Verify the range-selection correction and contextual tag editing in a Windows build on CE Blood Gulch, then proceed to native whole-map and group relocation.
 
 ## Acceptance
 
-Use five pixels between the visible sections, transform rows and controls, warnings and actions. Keep the object name, placement identity, transform fields and shared tag controls in reach. Apply the same gutters to QuickForge Details and related Tag Editor controls.
+Verify Warthog drag and drop, Undo/Redo and Save/reopen, folder expansion, contiguous Shift-click range and category selection, viewport synchronization, contextual tag editing and the existing compact layout.
 
 ## Verified milestones
 
-- Name-only captions, Outliner and shared runtime sizing passed Windows and were promoted before this iteration.
-- TypeScript and seven focused UI tests passed. Checked 5 px Details spacing, compiled-map and QuickForge selection, a field edit and Undo, drawer persistence, asset placement and preview sizing, and runtime tool sizing.
-- Windows acceptance on CE Blood Gulch measured five consecutive 5 px gaps in the selected Warthog’s Details, 5 px transform and warning spacing, and a 29 px Runtime & Tools shelf with 26 px controls across four workspaces. Visually inspected the selected-vehicle capture. Native edit/Undo, shared tag access, Outliner selection and persisted layout passed; original cache hash matched.
+- The installed Windows build passed the combined existing Outliner, Details and Asset Library smoke on CE Blood Gulch. Warthog drag completed in 35.576 seconds, added one placement (186 to 187), survived Undo/Redo and save/reopen, and left the source cache hash unchanged.
+- Source and browser checks identified Shift-click toggling only the target row. Reused the existing selection handlers with an inclusive range within visible category rows. Five focused browser checks passed.
 
 ## Changed work
 
-- src/workbenchCompact.css: applies the Level Editor gutter to Details rows, transform controls, notices, actions and QuickForge and Tag Editor controls.
-- tests/ui/native-contract.spec.ts: extends Details checks for compiled-map and QuickForge selections.
-- scripts/release/smoke-windows.mjs: records Details geometry and captures the selected-object drawer.
-- docs/ACTIVE_TASK.md: compact checkpoint.
+- src/components/OutlinerGroup.tsx, src/components/World.tsx and src/components/QuickForge.tsx: range selection with the existing group flows.
+- tests/ui/native-contract.spec.ts and scripts/release/smoke-windows.mjs: browser and native acceptance for the range and native tag control.
+- docs/ACTIVE_TASK.md: this checkpoint.
 
 ## Failures and blockers
 
-No remaining blocker for this change. The earlier accepted runtime and asset-card checkpoints are retained in Git.
+The range had no interaction in the previously installed UI. The corrected packaged candidate remains to be checked.
 
 ## Operations and safe checkpoint
 
-Promoted the verified executable to Latest and verified that the original map and Latest helper were preserved. Owned build output was disposed. Local commits only.
+Preserve the installed compact UI, source maps, and existing validators. Local commits only.
 
 ## Deferred requests
 
-Whole-map and grouped transformations remain a separate task.
+After integrated acceptance, use existing BSP relocation and assembly for native whole-map relocation and verify supported group transforms.

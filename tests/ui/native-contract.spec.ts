@@ -1222,6 +1222,10 @@ test('World Outliner selects placed groups and native markers, frames a placemen
  expect(terrainBox!.height).toBeLessThanOrEqual(folderBox!.height);
  await terrainHeader.click();await expect(terrainRow).toBeHidden();
  await terrainHeader.click();await expect(terrainRow).toHaveAttribute('aria-pressed','true');
+ const siblingRows=outliner.getByRole('region',{name:'Vehicles',exact:true}).locator('.object-name');
+ await siblingRows.nth(1).click();
+ await siblingRows.nth(0).click({modifiers:['Shift']});
+ await expect(page.locator('.viewport-object-actions strong')).toHaveText('2 objects selected');
  const vehiclesFolder=outliner.getByLabel('Vehicles folder',{exact:true});await vehiclesFolder.click();
  await expect(outliner.getByRole('button',{name:'Red team transport',exact:true})).toBeHidden();
  await vehiclesFolder.click({modifiers:['Shift']});
@@ -1340,6 +1344,12 @@ test('QuickForge World Outliner uses its existing BSP and placement selection',a
  }).toBeGreaterThan(3);
  await search.fill('player spawns');
  const group=outliner.getByRole('region',{name:'Player spawns',exact:true});
+ const spawnRows=group.locator('.forge-tree-select');
+ await spawnRows.nth(2).click();
+ await spawnRows.nth(0).click({modifiers:['Shift']});
+ await expect(group.getByRole('button',{pressed:true})).toHaveCount(3);
+ await spawnRows.nth(1).click({modifiers:['Shift']});
+ await expect(group.getByRole('button',{pressed:true})).toHaveCount(2);
  await group.getByLabel('Player spawns folder',{exact:true}).press('Shift+Enter');
  await expect(group.getByRole('button',{pressed:true})).toHaveCount(4);
  await group.getByRole('button',{pressed:true}).first().click();

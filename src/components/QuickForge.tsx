@@ -1,4 +1,4 @@
-import OutlinerGroup, { matchesOutlinerSearch } from './OutlinerGroup';
+import OutlinerGroup, { matchesOutlinerSearch, outlinerRange } from './OutlinerGroup';
 import NativeTriggerVolumeOverlay from './NativeTriggerVolumeOverlay';
 import {NATIVE_VOLUME_VIEW} from '../nativeTriggerVolume';
 import type {NativeVolumeView} from '../nativeTriggerVolume';
@@ -979,7 +979,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     setTab('encounters');setMode('translate');
     if(frameStart){setWrlFocus(false);setFrame(value=>value+1);}
   }
-  function select(id: string | null, additive: boolean, showPanel = true) {
+  function select(id: string | null, additive: boolean, showPanel = true, range?: string[]) {
     if(performance.now()<nativeAiSelectionGuard.current)return;
     if(id)setNativeVolume(v=>v?.active?{...v,active:false}:v);if(id)setNativeAiStart(value=>value?.active?{...value,active:false}:value);
     setSurfaceSelection(null);
@@ -992,7 +992,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
           ? items.includes(id)
             ? items.filter((item) => item !== id)
             : [...items, id]
-          : [id],
+          : range ?? [id],
     );
     if (id) {
       const encounterPoint=id.startsWith('campaign:')||id.startsWith('campaignPatrol:')||id.startsWith('campaignFiring:');
@@ -1644,7 +1644,13 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                     <button
                       className="forge-tree-select"
                       aria-pressed={!bspMode && selected.includes(node.value.id)}
-                      onClick={event => {setBspMode(false);select(node.value.id,event.shiftKey || event.ctrlKey || event.metaKey,false);}}
+                      onClick={event => {
+                        setBspMode(false);
+                        if (event.shiftKey) {
+                          const range = outlinerRange(matches.map(row => row.value.id), selected[0], node.value.id);
+                          select(range[0], false, false, range);
+                        } else select(node.value.id,event.ctrlKey || event.metaKey,false);
+                      }}
                       onDoubleClick={() => {setCameraMode('orbit');setWrlFocus(false);setFrame(value => value+1);}}
                       title={node.value.name}
                     >
