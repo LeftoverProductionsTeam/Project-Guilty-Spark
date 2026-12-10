@@ -48,11 +48,13 @@
 .home-native-model {
   position: relative;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--gs-ui-gap);
-  height: 100%;
   min-height: 0;
+}
+.home-native-model[data-model-available="true"] {
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: clamp(125px, 17vh, 162px);
 }
 .home-native-model > .model-preview-loading { position: relative; overflow-wrap: anywhere; }
 .home-native-model::before {

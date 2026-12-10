@@ -1,25 +1,33 @@
 .application .library-page { padding: var(--gs-ui-gap); }
-.library-welcome {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(220px, 38%);
-  align-items: center;
-  gap: var(--gs-ui-gap);
-  padding: var(--gs-ui-gap);
+.library-header {
+  padding-bottom: var(--gs-ui-gap);
   margin-bottom: var(--gs-ui-gap);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: radial-gradient(ellipse at 78% 50%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 52%), var(--panel);
+  border-bottom: 1px solid var(--line);
 }
-.application .library-welcome .page-title { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gs-ui-gap); margin: 0; }
-.application .library-welcome .page-actions { flex-wrap: wrap; justify-content: flex-start; gap: var(--gs-ui-gap); }
-.library-showcase { min-width: 0; height: clamp(145px, 20vh, 185px); }
-@media (max-width: 760px) {
-  .library-welcome { grid-template-columns: minmax(0, 1fr) minmax(140px, 40%); }
-  .library-welcome .page-actions { align-self: start; }
-  .library-showcase { height: 145px; }
+.application .library-header .page-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gs-ui-gap);
+  margin: 0;
 }
-@media (max-width: 480px) {
-  .library-welcome { grid-template-columns: minmax(0, 1fr); }
+.application .library-header .page-actions { max-width: none; flex-wrap: wrap; justify-content: flex-start; gap: var(--gs-ui-gap); }
+.library-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(185px, 25%);
+  align-items: stretch;
+  gap: var(--gs-ui-gap);
+  margin-bottom: var(--gs-ui-gap);
+}
+.library-overview-controls { display: grid; align-content: start; gap: var(--gs-ui-gap); min-width: 0; }
+.application .library-overview-controls > :is(.runtime-strip, .library-toolbar, .multi-map-batch, .notice) { margin: 0; }
+.library-showcase { display: grid; align-content: center; min-width: 0; padding: var(--gs-ui-gap); }
+.library-showcase:has([data-model-available="true"]) {
+  background: radial-gradient(ellipse at 50% 45%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%);
+}
+@media (max-width: 570px) {
+  .library-overview { grid-template-columns: minmax(0, 1fr); }
 }
 .application .library-page .runtime-strip {
   padding: var(--gs-ui-gap);

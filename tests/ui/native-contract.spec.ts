@@ -511,6 +511,8 @@ async function mockDesktop(page: Page, preferredHalo: 'mccSteam' | null = 'mccSt
         if (command === 'list_runtime_registrations') return [];
         if (command === 'inspect_runtime_launch') return {environment:{},warnings:[]};
         if (command === 'bootstrap') return structuredClone(bootstrap);
+        if (command === 'workspace_restore_context') return null;
+        if (command === 'discover_asset_sources') return { maps: [], notices: [], elapsedMs: 0 };
         if (command === 'workspace_layout_names') return [];
         if (command === 'open_workspace_window') return 'synthetic-workspace-window';
         if (command === 'open_project_window') {
@@ -2519,8 +2521,8 @@ test('compact library keeps its search and layout when leaving and returning', a
   await mockDesktop(page);
   const content = page.locator('.gs-workspace-shell[data-workspace=library] .gs-workspace-content');
   await expect(content).toHaveCSS('padding-right', '0px');
-  await expect(page.locator('.library-welcome')).toHaveCSS('gap', '5px');
-  await expect(page.locator('.library-welcome').getByRole('heading', { name: 'Map library', exact: true })).toBeVisible();
+  await expect(page.locator('.library-overview')).toHaveCSS('gap', '5px');
+  await expect(page.locator('.library-header').getByRole('heading', { name: 'Map library', exact: true })).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.getByRole('button', { name: 'Map list', exact: true }).click();
   await page.getByRole('textbox', { name: 'Search library', exact: true }).fill('baseline');
@@ -2541,6 +2543,13 @@ test('compact library keeps its search and layout when leaving and returning', a
   await page.setViewportSize({ width: 800, height: 600 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await expect(page.getByRole('button', { name: 'Import map or archive', exact: true })).toBeVisible();
+  const showcase = page.locator('.library-showcase');
+  const picker = showcase.getByRole('combobox', { name: 'Home model', exact: true });
+  await expect(picker).toBeVisible();
+  expect(await showcase.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+  const headerBottom = (await page.locator('.library-header').boundingBox())!;
+  const firstCard = (await page.locator('.map-card').first().boundingBox())!;
+  expect(firstCard.y - (headerBottom.y + headerBottom.height)).toBeLessThan(220);
   await page.screenshot({ path: testInfo.outputPath('library-800.png') });
 });
 test('host game presents one matching runtime setup and keeps compact controls reachable', async ({ page }, testInfo) => {

@@ -63,7 +63,7 @@ export default function Library({
   );
   return (
     <div className={`library-page library-layout-${layout}`}>
-      <section className="library-welcome">
+      <header className="library-header">
         <PageTitle
           title="Map library"
           actions={
@@ -90,74 +90,78 @@ export default function Library({
             </>
           }
         />
-        <div className="library-showcase" aria-label="Live Halo model showcase">
+      </header>
+      <div className="library-overview">
+        <div className="library-overview-controls">
+          {!native && (
+            <Notice tone="info">
+              {data.diagnostics[0] ??
+                'MCC was not found automatically. The local Inbox can still import maps and archives.'}
+            </Notice>
+          )}
+          <div className="runtime-strip home-runtime-strip">
+            <HomeRuntimes data={data} onSelect={onRuntime} onForerunner={onForerunner}/>
+            <span className="strip-divider" />
+            <div className="inbox-state">
+              <Watch size={16} />
+              <span>{native ? 'Local Inbox' : 'Desktop required'}</span>
+            </div>
+            <button className="small-button" onClick={onInbox} disabled={!native}>
+              <FolderOpen size={14} />
+              Open Inbox
+            </button>
+          </div>
+          <div className="library-toolbar">
+            <div className="tabs">
+              <button className={filter === 'all' ? 'selected' : ''} onClick={() => setFilter('all')}>
+                All projects <span>{data.entries.length}</span>
+              </button>
+              <button className={filter === 'maps' ? 'selected' : ''} onClick={() => setFilter('maps')}>
+                Halo maps
+              </button>
+              <button className={filter === 'assets' ? 'selected' : ''} onClick={() => setFilter('assets')}>
+                Asset workspaces
+              </button>
+            </div>
+            <span className="library-result-count" role="status">
+              {entries.length} shown
+            </span>
+            <div className="search-input">
+              <Search size={16} />
+              <input
+                aria-label="Search library"
+                placeholder="Search your library…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              <kbd>⌕</kbd>
+            </div>
+            <div className="library-layout-switch" role="group" aria-label="Library layout">
+              <button
+                aria-label="Compact map tiles"
+                aria-pressed={layout === 'tiles'}
+                title="Compact map tiles"
+                onClick={() => setLayout('tiles')}
+              >
+                <Grid2X2 size={15} />
+              </button>
+              <button
+                aria-label="Map list"
+                aria-pressed={layout === 'list'}
+                title="Map list"
+                onClick={() => setLayout('list')}
+              >
+                <List size={15} />
+              </button>
+            </div>
+          </div>
+          <details className="library-creator-tools"><summary>Explore creator tools</summary><FlagshipOverview compact navigate={onWorkspace}/></details>
+          <MultiMapBatchEditing entries={data.entries} onOpenMccTools={onMccTools} onOpenTabs={onBatchSources} />
+        </div>
+        <aside className="library-showcase" aria-label="Live Halo model showcase">
           <HomeModel data={data} />
-        </div>
-      </section>
-      <details className="library-creator-tools"><summary>Explore creator tools</summary><FlagshipOverview compact navigate={onWorkspace}/></details>
-      {!native && (
-        <Notice tone="info">
-          {data.diagnostics[0] ??
-            'MCC was not found automatically. The local Inbox can still import maps and archives.'}
-        </Notice>
-      )}
-      <div className="runtime-strip home-runtime-strip">
-        <HomeRuntimes data={data} onSelect={onRuntime} onForerunner={onForerunner}/>
-        <span className="strip-divider" />
-        <div className="inbox-state">
-          <Watch size={16} />
-          <span>{native ? 'Local Inbox' : 'Desktop required'}</span>
-        </div>
-        <button className="small-button" onClick={onInbox} disabled={!native}>
-          <FolderOpen size={14} />
-          Open Inbox
-        </button>
+        </aside>
       </div>
-      <div className="library-toolbar">
-        <div className="tabs">
-          <button className={filter === 'all' ? 'selected' : ''} onClick={() => setFilter('all')}>
-            All projects <span>{data.entries.length}</span>
-          </button>
-          <button className={filter === 'maps' ? 'selected' : ''} onClick={() => setFilter('maps')}>
-            Halo maps
-          </button>
-          <button className={filter === 'assets' ? 'selected' : ''} onClick={() => setFilter('assets')}>
-            Asset workspaces
-          </button>
-        </div>
-        <span className="library-result-count" role="status">
-          {entries.length} shown
-        </span>
-        <div className="search-input">
-          <Search size={16} />
-          <input
-            aria-label="Search library"
-            placeholder="Search your library…"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          <kbd>⌕</kbd>
-        </div>
-        <div className="library-layout-switch" role="group" aria-label="Library layout">
-          <button
-            aria-label="Compact map tiles"
-            aria-pressed={layout === 'tiles'}
-            title="Compact map tiles"
-            onClick={() => setLayout('tiles')}
-          >
-            <Grid2X2 size={15} />
-          </button>
-          <button
-            aria-label="Map list"
-            aria-pressed={layout === 'list'}
-            title="Map list"
-            onClick={() => setLayout('list')}
-          >
-            <List size={15} />
-          </button>
-        </div>
-      </div>
-      <MultiMapBatchEditing entries={data.entries} onOpenMccTools={onMccTools} onOpenTabs={onBatchSources} />
       {entries.length ? (
         <div className="map-grid">
           {entries.map((entry) => {

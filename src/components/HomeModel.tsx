@@ -53,7 +53,7 @@ export default function HomeModel({ data }: { data: Bootstrap }) {
     ? selectedModel && matchesHomeCharacter(selectedModel, character) ? selectedModel : null
     : models.find(asset=>showcaseKey(asset)===selection);
   return (
-    <div className="home-native-model" data-lighting="studio">
+    <div className="home-native-model" data-lighting="studio" data-model-available={!!model}>
       {model ? (
         <NativeModelPreview key={showcaseKey(model)} asset={model} showcase requireAnimation={character === 'johnson'} environment={homeLighting}/>
       ) : (
