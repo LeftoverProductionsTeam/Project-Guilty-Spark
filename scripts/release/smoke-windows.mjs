@@ -115,6 +115,57 @@ try {
   await cdp.detach();
   receipt.checks.push('embedded frontend bytes match build');
 
+  if (process.env.SPARK_LEVEL_TOOLBAR_MAP) {
+    const map = path.resolve(process.env.SPARK_LEVEL_TOOLBAR_MAP);
+    const originalHash = hash(await fs.readFile(map));
+    const call = (command, args = {}) => page.evaluate(({ command, args }) =>
+      window.__TAURI_INTERNALS__.invoke(command, args), { command, args });
+    await call('save_settings', { settings: { ...boot.settings, onboardingCompleted: true, autoBuild: false } });
+    const [opened] = await call('import_paths', { paths: [map] });
+    await page.reload();
+    await chooseTool(page, 'Map library');
+    await page.locator('.map-card[data-project-id="'+opened.project.id+'"]').click();
+    await chooseTool(page, 'Level editor');
+    const header=page.locator('#gs-window-header'), bar=page.locator('.viewport-toolbar:visible');
+    const title=header.getByText('Level Editor',{exact:true});
+    const tools=bar.getByRole('group',{name:'Map editing controls',exact:true});
+    const target=tools.getByRole('combobox',{name:'Editing target',exact:true});
+    await expect(target).toHaveValue('auto');
+    await expect(page.getByTestId('viewport').locator('canvas')).toBeVisible({timeout:60000});
+    await expect(page.locator('.level-editor-context')).toHaveCount(0);
+    const checkTitle=async()=>{
+      const bounds=await header.boundingBox(), name=await title.boundingBox();
+      const space=await header.locator('.gs-titlebar-drag-space').boundingBox();
+      expect(bounds.height).toBeLessThanOrEqual(32);
+      expect(name.x+name.width/2).toBeCloseTo(bounds.x+bounds.width/2,0);
+      expect(name.x).toBeGreaterThanOrEqual(space.x-1);
+      expect(name.x+name.width).toBeLessThanOrEqual(space.x+space.width+1);
+    };
+    const height=()=>bar.evaluate(node=>node.getBoundingClientRect().height);
+    await checkTitle();
+    const wideHeight=await height();
+    expect(wideHeight).toBeLessThanOrEqual(36);
+    await page.screenshot({path:path.join(root,'level-toolbar-desktop.png')});
+    await page.setViewportSize({width:800,height:600});
+    await checkTitle();
+    const narrowHeight=await height();
+    expect(narrowHeight).toBeLessThanOrEqual(76);
+    expect(await bar.evaluate(node=>node.scrollWidth-node.clientWidth)).toBeLessThanOrEqual(1);
+    await page.screenshot({path:path.join(root,'level-toolbar-800.png')});
+    await target.selectOption('source');
+    await expect(target).toHaveValue('source');
+    await tools.getByRole('button',{name:'BSP Connections',exact:true}).click();
+    const construction=page.getByRole('region',{name:'Construction panel',exact:true});
+    await expect(construction).toBeVisible();
+    await construction.getByRole('button',{name:'Close Construction',exact:true}).click();
+    await tools.getByRole('button',{name:'New QuickForge map',exact:true}).click();
+    await page.getByRole('button',{name:'Return to open map',exact:true}).click();
+    await expect(target).toHaveValue('auto');
+    expect(hash(await fs.readFile(map))).toBe(originalHash);
+    receipt.levelToolbar={centeredTitle:true,wideHeight,narrowHeight,mapControls:true,originalHash};
+    receipt.checks.push('Centered Level Editor title and unified toolbar on an existing native Halo map');
+  }
+
   if (process.env.SPARK_TOOLS_MENU_MAP) {
     const map = path.resolve(process.env.SPARK_TOOLS_MENU_MAP);
     const originalHash = hash(await fs.readFile(map));

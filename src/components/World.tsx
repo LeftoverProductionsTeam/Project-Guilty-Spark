@@ -60,6 +60,7 @@ import {
   Eye,
   EyeOff,
   Focus,
+  Glasses,
   Grid2X2,
   Move3D,
   Rotate3D,
@@ -125,7 +126,7 @@ import { validateSceneTransform } from '../sourcePreflight';
 import type { ViewMode } from '../renderView';
 import RightMouseFly from './RightMouseFly';
 import EnvironmentControls from './EnvironmentControls';
-import{LevelPanelShortcuts,WorkspacePanel,useRevealWorkspacePanel,useWorkspacePanelOpen}from'./WorkspacePanels';
+import{LevelPanelShortcuts,LevelToolbarSlot,WorkspacePanel,useRevealWorkspacePanel,useWorkspacePanelOpen}from'./WorkspacePanels';
 import LevelInspector, { useLevelInspector } from './LevelInspector';
 import NativeTagOperations from './NativeTagOperations';
 import AtlasExtraction,{ExtractionSupply} from './AtlasExtraction';
@@ -2421,8 +2422,10 @@ export default function World({
       </WorkspacePanel>
       <section className="viewport-shell">
         <div className="viewport-toolbar">
+          <LevelToolbarSlot />
           {scopedXr&&<div className="viewport-vr-controls">
-            <button type="button" className="small-button" aria-pressed={xrActive}
+            <button type="button" className="small-button viewport-vr-toggle" aria-pressed={xrActive}
+              aria-label={xrOpening?'Cancel VR request':xrActive?'Exit VR editing':'Enter VR editing'}
               disabled={!xrControl||(!xrActive&&!xrOpening&&(!xrAvailable||!vrMayEdit()))}
               title={xrOpening?'Cancel the pending headset request':vrStatus} onClick={()=>{
                 if(!xrControl)return;
@@ -2433,7 +2436,10 @@ export default function World({
                   if(error instanceof DOMException&&error.name==='AbortError')return;
                   setXrError(String(error));notify(String(error));
                 }).finally(()=>setXrOpening(false));
-              }}>{xrOpening?'Cancel VR request':xrActive?'Exit VR editing':'Enter VR editing'}</button>
+              }}>
+                <Glasses className="viewport-vr-icon" size={15} aria-hidden="true" />
+                <span className="viewport-vr-label">{xrOpening?'Cancel VR request':xrActive?'Exit VR editing':'Enter VR editing'}</span>
+              </button>
             <details className="viewport-vr-setup">
               <summary title="Headset status and controls">VR setup</summary>
               <div className="viewport-vr-help">
@@ -2540,8 +2546,9 @@ export default function World({
             aria-pressed={fly}
             className={fly ? 'small-button active' : 'small-button'}
             onClick={() => setFly(!fly)}
+            aria-label={fly ? 'RMB flight · orbit off' : 'RMB flight · orbit on'}
           >
-            {fly ? 'RMB flight · orbit off' : 'RMB flight · orbit on'}
+            {fly ? 'Orbit off' : 'Orbit on'}
           </button>
           <select
             aria-label="Viewport display mode"
@@ -2553,14 +2560,14 @@ export default function World({
             }}
           >
             <option value="render" disabled={!renderAvailable}>
-              BSP render · optional local textures
+              Textured
             </option>
-            <option value="smooth">Smooth shaded</option>
-            <option value="solid">Flat shaded</option>
+            <option value="smooth">Smooth</option>
+            <option value="solid">Flat</option>
             <option value="wireframe">Wireframe</option>
-            <option value="collision">Collision geometry</option>
+            <option value="collision">Collision</option>
             <option value="materials" disabled={!renderAvailable}>
-              Material Lens · debug shader IDs
+              Material Lens
             </option>
           </select>
           <HelpTip help="Select a placed object to see the translation gizmo. Red X, green Y, blue Z arrows move it on one world axis. W moves, E rotates, R scales. Hold RMB to look around, RMB+WASD to fly; changes are staged in the project, not written into original Halo caches." />

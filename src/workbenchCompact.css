@@ -237,7 +237,7 @@
 .gs-spark-loading{animation:gs-spark-loading 1.2s linear infinite;opacity:.65;}
 @keyframes gs-spark-loading{to{transform:rotate(360deg);}}
 @media(prefers-reduced-motion:reduce){.gs-spark-loading{animation:none;}}
-.application.gs-drawers .gs-workspace-content :is(.level-editor-context,.editor-bar){padding-left:76px;}
+.application.gs-drawers .gs-workspace-content .editor-bar{padding-left:76px;}
 .application .gs-settings-tabs{padding-left:72px;}
 .application.gs-drawers>.gs-navigation-drawer{top:62px;}
 .gs-nav-heading .gs-current-workspace{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;letter-spacing:0;text-transform:none;color:var(--text);}
@@ -254,6 +254,24 @@
 #gs-header-workspace-tools .gs-layout-actions{gap:3px;margin:0;}
 :root .application.gs-drawers>.gs-compact-header .map-tab-bar{flex:0 1 auto;max-width:none;min-width:144px;height:28px;min-height:28px;align-self:center;margin:0;padding:0;border:0;background:transparent;gap:4px;}
 .gs-titlebar-drag-space{flex:1 0 clamp(48px,6vw,112px);align-self:stretch;min-height:28px;cursor:grab;}
+.gs-level-window-title {
+  position:absolute;
+  inset-inline-start:50%;
+  inset-block-start:50%;
+  translate:-50% -50%;
+  pointer-events:none;
+  white-space:nowrap;
+  color:var(--text);
+  font-size:12px;
+  font-weight:650;
+}
+#gs-window-header[data-level-window] .map-tab-bar {
+  max-width:max(144px, calc(50% - 258px));
+}
+#gs-window-header[data-level-window] .map-tab-bar[data-overflow="dropdown"] .map-tab.active {
+  flex-basis:min(144px, 100%);
+}
+#gs-window-header[data-level-window] .gs-open-work > button > span { display:none; }
 .application .gs-compact-header .map-tabs{height:28px;min-height:0;align-items:center;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;}
 .application .gs-compact-header .map-tab-bar>.small-button{flex:none;width:28px;min-width:28px;padding:4px;font-size:0;gap:0;}
 .application .gs-compact-header .map-tab button[role=tab]{flex:1;min-width:0;}
@@ -608,16 +626,29 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
   padding-inline-end:var(--gs-ui-gap);
   min-height:0;
 }
-.application.gs-drawers .gs-workspace-shell[data-workspace="level"]:has(.gs-workspace-panel[data-dock="left"]:not([hidden])) .level-editor-context {
-  padding-inline-start:var(--gs-ui-gap);
-}
-.application .gs-workspace-shell[data-workspace="level"] .level-editor-context > label {
-  margin-inline-start:0;
+.level-map-tools {
+  display:flex;
+  align-items:center;
   gap:var(--gs-ui-gap);
 }
+.level-map-tools select {
+  width:86px;
+  font-size:11px;
+}
+.gs-level-toolbar-slot {
+  flex:none;
+  padding-inline-end:var(--gs-ui-gap);
+  border-inline-end:1px solid var(--line);
+}
 .application .gs-workspace-shell[data-workspace="level"] :is(.level-editor-context,.viewport-toolbar,.bsp-editor-switch) :is(button,select) {
-  min-height:24px;
-  padding:2px var(--gs-ui-gap);
+  min-height:var(--gs-button-height);
+  padding:var(--gs-button-padding-block) var(--gs-ui-gap);
+}
+.application .gs-workspace-shell[data-workspace="level"] :is(.level-map-tools,.viewport-toolbar,.bsp-editor-switch) > select {
+  height:var(--gs-button-height);
+}
+.application .gs-workspace-shell[data-workspace="level"] .level-map-tools .icon-button {
+  padding:var(--gs-button-padding-block);
 }
 .application .gs-workspace-shell[data-workspace="level"] :is(.forge-toolbar,.bsp-editor-switch,.bsp-toolbar,.forge-build-heading,.forge-build-content) {
   min-height:0;
@@ -843,6 +874,21 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
   gap:var(--gs-ui-gap);
   padding:var(--gs-ui-gap);
 }
+.application .gs-workspace-shell[data-workspace="level"] .viewport-toolbar .button-group { gap:var(--gs-ui-gap); }
+.viewport-vr-icon { display:none; }
+.application .gs-workspace-shell[data-workspace="level"] .viewport-toolbar :is(.toolbar-spacer,.viewport-vr-label) { display:none; }
+.application .gs-workspace-shell[data-workspace="level"] .viewport-vr-icon { display:block; }
+.application .gs-workspace-shell[data-workspace="level"] .viewport-vr-toggle {
+  width:var(--gs-button-height);
+  padding:var(--gs-button-padding-block);
+}
+.application .gs-workspace-shell[data-workspace="level"] .viewport-vr-setup summary {
+  box-sizing:border-box;
+  min-height:var(--gs-button-height);
+  padding:var(--gs-button-padding-block) var(--gs-ui-gap);
+  font-size:11px;
+}
+.application .gs-workspace-shell[data-workspace="level"] .viewport-toolbar select[aria-label="View from player start"] { max-width:110px; }
 .application .gs-workspace-shell[data-workspace="level"] :is(.viewport-status,.forge-viewport-badges) {
   height:auto;
   min-height:0;

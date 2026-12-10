@@ -1,40 +1,43 @@
 # Active engineering checkpoint
 
-Task: Diagnose the sudden material appearance change when approaching textured BSP surfaces.
-Status: accepted
-Starting revision: e3722e24 on local master.
-Latest verified revision: 67d3de66 / Windows f6f47e982f8c0e4058e41bf25273686fabf38223b8e41b54f9f057f42e613888 installed.
-Next action: Follow the existing integration ledger for remaining acceptance work.
+Task: Center the Level Editor window title and condense the editor toolbars.
+Status: automated acceptance incomplete
+Starting revision: fa45facb on local master.
+Latest verified revision: 67d3de66 / Windows f6f47e98 installed.
+Next action: Verify narrow and wide window geometry, the unified viewport bar and the native map tools.
 
 ## Acceptance
 
-Keep the source bitmap and original mip filtering. Preserve expected gradual detail and reflection changes while removing any demonstrated abrupt renderer fallback.
+The Level Editor title is centered in the 32 px window header. Keep map tabs, overflow, window actions and drag space reachable. Use one populated source viewport toolbar for map and editing controls, with 5 px spacing and responsive wrapping. Preserve native and QuickForge actions.
 
 ## Capability classification
 
-Native bitmap mips, BSP lightmaps and environment reflection already exist. The viewport bump derivative fallback uses an absolute cutoff and discarded valid surface detail close to the camera. Rescale both derivative axes together before normalizing the basis.
+The existing window and viewport controls are implemented. Move the Level Editor label and share the workspace context controls with the active editor toolbar.
 
 ## Verified milestones
 
-- TypeScript and all eight WebGL material tests passed. The stable reflection color was read at four distances. Degenerate UVs still use the flat fallback. Matched stock Rat Race viewport zoom from 12 to 7.185 Halo units passed before and after with 63 original material bindings, 11 native bumped-reflection terrain shaders and unchanged map and bitmap bank hashes.
-- Reproduced the shader switching from red to blue on a controlled approach using constant source textures and zero WebGL errors. The installed app loaded 13 native bump maps on stock Rat Race with enhancements off. Rat Race and the original bitmap bank hashes matched.
-- Simplified Connect tools is verified and installed. See e3722e24.
+- The viewport material distance fix was verified on stock Rat Race and installed at 67d3de66. See fa45facb.
 
 ## Changed work
 
 - docs/ACTIVE_TASK.md
-- scripts/test-runtime-content-native.mjs
-- src/haloMaterial.ts
-- tests/ui/fixtures/haloMaterials.ts
-- tests/ui/halo-materials.spec.ts
+- scripts/release/smoke-windows.mjs
+- src/App.tsx
+- src/components/LevelEditorWorkspace.tsx
+- src/components/QuickForge.tsx
+- src/components/WorkspacePanels.tsx
+- src/components/World.tsx
+- src/styles.css
+- src/workbenchCompact.css
+- tests/ui/native-contract.spec.ts
 
 ## Failures and blockers
 
-The screenshots do not identify the selected surface or source map by name.
+No blockers identified.
 
 ## Operations and safe checkpoint
 
-Verified one packaged Windows candidate and inspected matched native before and after captures. Latest binary and update launcher were verified. Exact receipt is in Latest/startup.json.
+Use focused header and toolbar browser tests and one packaged Windows smoke on a preserved source map.
 
 ## Deferred requests
 

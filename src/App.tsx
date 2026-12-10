@@ -1883,6 +1883,7 @@ export default function App() {
   }
   const orbWorkspace = workspace === 'world' ? 'quickforge' : workspace === 'interface' ? 'settings' : canonicalWorkspace(workspace);
   const orbWorkspaceTitle = workspaceLabel(orbWorkspace);
+  const levelWindow = orbWorkspace === 'quickforge' || orbWorkspace === 'live';
   return (
     <>
       <div className="gs-window-content" onKeyDown={navigateComposite}>
@@ -1890,6 +1891,7 @@ export default function App() {
           <header
             id="gs-window-header"
             className="app-header gs-compact-header"
+            data-level-window={levelWindow || undefined}
             data-tauri-drag-region="deep"
             style={
               ownedHeaderArt && matchesOwnedInterfaceBitmap(bitmapPreference, current, inspection)
@@ -1918,7 +1920,7 @@ export default function App() {
                 onReturn={native&&getCurrentWindow().label.startsWith('editor-')?(id)=>void closeMap(id,'main'):undefined}
 
               />
-            ) : (
+            ) : !levelWindow && (
               <div className="header-context">
                 <span>LOCAL WORKBENCH</span>
                 <ChevronRight size={12} />
@@ -1933,7 +1935,9 @@ export default function App() {
                 )}
               </div>
             )}
-            <div className="gs-titlebar-drag-space" data-tauri-drag-region="deep" aria-hidden="true" />
+            <div className="gs-titlebar-drag-space" data-tauri-drag-region="deep" aria-hidden={!levelWindow}>
+              {levelWindow && <span className="gs-level-window-title">Level Editor</span>}
+            </div>
             <div id="gs-header-workspace-tools"/>
             <OpenWork workspace={workspace} workspaceTitle={orbWorkspaceTitle} documents={documents} entries={data.entries} windows={workspaceWindows.windows} recent={workflow.recent} error={workspaceWindows.error} jobs={logs}
               disabled={busy||closing} onNavigate={setWorkspace} onSelect={selectMap} onOpenProject={id=>void openProject(id)} onProjectWindow={id=>void openSavedProjectWindow(id)} onRecent={route=>void returnToPlace(route)}

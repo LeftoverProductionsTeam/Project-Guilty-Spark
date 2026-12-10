@@ -16,6 +16,13 @@ import { changePanel, cleanLayout, defaultPanel, drawerInsets, inspectorPanelId,
 import type { PanelPlacement, WorkspaceLayout } from '../workspaceLayout';
 import '../workspacePanels.css';
 import './mapTabsMenu.css';
+export const LevelToolbarContext = createContext<((host: HTMLDivElement | null) => void) | null>(null);
+
+export function LevelToolbarSlot() {
+  const attach = useContext(LevelToolbarContext);
+  return attach ? <div className="gs-level-toolbar-slot" ref={attach} /> : null;
+}
+
 interface Descriptor {
   id: string;
   label: string;

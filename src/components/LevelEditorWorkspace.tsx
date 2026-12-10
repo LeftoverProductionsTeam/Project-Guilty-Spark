@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Layers3, Plus, Radio } from 'lucide-react';
+import { CornerUpLeft, Link2, Plus } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { IconButton } from './ui';
 import LiveEditor from './LiveEditor';
 import BspAssembly from './BspAssembly';
-import { useRevealWorkspacePanel, WorkspacePanel, LevelPanelShortcuts } from './WorkspacePanels';
+import { useRevealWorkspacePanel, WorkspacePanel, LevelPanelShortcuts, LevelToolbarContext } from './WorkspacePanels';
 import {useMapState, writeMapSession} from '../mapSession';
 import type { Project, MapInspection, MeshData, OpenProject } from '../types';
 import {useEditorAudio} from './EditorAudio';
@@ -47,6 +49,7 @@ export default function LevelEditorWorkspace({
   const [target, setTarget] = useMapState<'auto' | 'source' | 'live'>(project?.id??'new-map','level.target',intent === 'live' ? 'live' : 'auto');
   const [creating,setCreating]=useMapState(project?.id??'new-map','level.creating',false);
   const [live, setLive] = useState(false);
+  const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
   const audio=useEditorAudio();
   const revealPanel=useRevealWorkspacePanel();
   useEffect(()=>{audio?.setLive(live);return()=>audio?.setLive(false);},[audio,live]);
@@ -59,80 +62,61 @@ export default function LevelEditorWorkspace({
   const mode = creating ? 'source' : target;
   const valid=!!project?.quickForge||!!project?.assets.length||!!project?.source&&inspection?.sha256===project.source.sha256;
   if(!valid&&!creating&&target!=='live')return <section className="gs-editing-choice"><h1>What would you like to work on?</h1><p>Open a map, build a new level, or connect to your game. Each keeps its own files and camera.</p><div><button onClick={onImportMap}>Open a Halo map</button><button onClick={()=>{setCreating(true);setTarget('source');}}>Create a new Halo level</button><button onClick={()=>setTarget('live')}>Connect to a running Halo game</button>{entries[0]&&<button onClick={()=>onContinue(entries[0].id)}>Continue {entries[0].title}</button>}</div></section>;
-  return (
-    <div className="level-editor-workspace">
-      <header className="level-editor-context">
-        {live ? <Radio size={17} /> : <Layers3 size={17} />}
-        <strong>LEVEL EDITOR</strong>
-        <span role="status">
-          {live
-            ? 'Live Halo session'
-            : creating || project?.quickForge
-              ? 'QuickForge source'
-              : project?.source
-                ? `Source map · ${inspection?.header.engine??'Halo'}`
-                : 'New map'}
-        </span>
-        {project?.source && !project.quickForge && !live && !creating && <button className="small-button" onClick={() => {
+  const context = live ? 'Live Halo session' : creating || project?.quickForge
+    ? 'QuickForge source' : project?.source ? `Source map · ${inspection?.header.engine ?? 'Halo'}` : 'New map';
+  const mapTools = (
+    <div className="level-map-tools" role="group" aria-label="Map editing controls">
+      <select
+        aria-label="Editing target"
+        title={`Editing target · ${context}`}
+        value={target}
+        onChange={event => {
+          setCreating(false);
+          setTarget(event.target.value as typeof target);
+        }}
+      >
+        <option value="auto">Automatic</option>
+        <option value="source">Source</option>
+        <option value="live">Live Halo</option>
+      </select>
+      {project?.source && !project.quickForge && !live && !creating &&
+        <IconButton label="BSP Connections" onClick={() => {
           writeMapSession(project.id, 'bsp.open', true);
           revealPanel('construction');
-        }}>BSP Connections</button>}
-        <label>
-          Editing target
-          <select
-            aria-label="Editing target"
-            value={target}
-            onChange={(e) => {
-              setCreating(false);
-              setTarget(e.target.value as typeof target);
-            }}
-          >
-            <option value="auto">Automatic</option>
-            <option value="source">Source document</option>
-            <option value="live">Running Halo session</option>
-          </select>
-        </label>
-        <button
-          type="button"
-          className="small-button"
-          onClick={() => {
-            setCreating(true);
-            setTarget('source');
-          }}
-        >
-          <Plus size={14} />
-          New QuickForge map
-        </button>
-        {creating && project && (
-          <button
-            type="button"
-            className="small-button"
-            onClick={() => {
-              setCreating(false);
-              setTarget('auto');
-            }}
-          >
-            Return to open map
-          </button>
-        )}
-      </header>
+        }}><Link2 size={15} /></IconButton>}
+      <IconButton label="New QuickForge map" onClick={() => {
+        setCreating(true);
+        setTarget('source');
+      }}><Plus size={15} /></IconButton>
+      {creating && project &&
+        <IconButton label="Return to open map" onClick={() => {
+          setCreating(false);
+          setTarget('auto');
+        }}><CornerUpLeft size={15} /></IconButton>}
+    </div>
+  );
+  return (
+    <div className="level-editor-workspace">
+      {toolbar ? createPortal(mapTools, toolbar) : <header className="level-editor-context">{mapTools}</header>}
       {project?.source&&!project.quickForge&&<WorkspacePanel id="construction" label="Construction"><BspAssembly key={project.id} project={project} inspection={inspection} entries={entries} onEdit={onSourceEdit} onSave={onBeforeResources} onBuild={onBuild}/></WorkspacePanel>}
       <section className="level-editor-body" aria-label="Map viewer">
         <LevelPanelShortcuts />
-        <LiveEditor
-          defaultRuntime={defaultRuntime}
-          onSourceEdit={onSourceEdit}
-          project={project}
-          inspection={inspection}
-          assetMeshes={assetMeshes}
-          notify={notify}
-          mode={mode}
-          sourceViewport={creating ? newMap : source}
-          onLiveState={setLive}
-          onOpenMap={onOpenMap}
-          onBeforeResources={onBeforeResources}
-          onResourcesConnected={onResourcesConnected}
-        />
+        <LevelToolbarContext.Provider value={setToolbar}>
+          <LiveEditor
+            defaultRuntime={defaultRuntime}
+            onSourceEdit={onSourceEdit}
+            project={project}
+            inspection={inspection}
+            assetMeshes={assetMeshes}
+            notify={notify}
+            mode={mode}
+            sourceViewport={creating ? newMap : source}
+            onLiveState={setLive}
+            onOpenMap={onOpenMap}
+            onBeforeResources={onBeforeResources}
+            onResourcesConnected={onResourcesConnected}
+          />
+        </LevelToolbarContext.Provider>
       </section>
     </div>
   );

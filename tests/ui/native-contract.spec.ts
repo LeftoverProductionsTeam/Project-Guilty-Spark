@@ -1761,6 +1761,13 @@ test('the single header reserves map-tab space and keeps overflow drawers reacha
   const tabs=page.getByRole('tablist',{name:'Open maps',exact:true}),active=page.getByRole('tab',{name:'Synthetic candidate',exact:true});
   const bar=await page.locator('.map-tab-bar').boundingBox();expect(bar!.width).toBeGreaterThanOrEqual(144);
   const drag=page.locator('.gs-titlebar-drag-space');expect((await drag.boundingBox())!.width).toBeGreaterThanOrEqual(48);await expect(drag).toHaveAttribute('data-tauri-drag-region','deep');
+  const title=header.getByText('Level Editor',{exact:true});
+  await expect(title).toBeVisible();
+  await expect.poll(async()=>{
+   const bounds=(await header.boundingBox())!, name=(await title.boundingBox())!, space=(await drag.boundingBox())!;
+   return Math.abs(bounds.x+bounds.width/2-name.x-name.width/2)<=1 &&
+    name.x>=space.x-1 && name.x+name.width<=space.x+space.width+1;
+  }).toBe(true);
   await expect.poll(async()=>{const list=await tabs.boundingBox(),button=await active.locator('..').boundingBox();return button!.x>=list!.x-1&&button!.x+button!.width<=list!.x+list!.width+1;}).toBe(true);
   if(width===1920){
    // Tabs keep a readable cap; the explicit drag region owns spare space.
@@ -1777,6 +1784,37 @@ test('the single header reserves map-tab space and keeps overflow drawers reacha
   await expect(active).toHaveAttribute('aria-selected','true');await page.keyboard.press('Escape');
   if(width===1920||width===880)await page.screenshot({path:testInfo.outputPath(`header-space-${width}.png`)});
  }
+});
+
+test('Level Editor combines map and viewport controls in one compact toolbar',async({page},testInfo)=>{
+ await page.setViewportSize({width:1500,height:920});
+ await mockDesktop(page);
+ await openFixture(page);
+ await chooseTool(page,'Level editor');
+ const bar=page.locator('.viewport-toolbar:visible');
+ const tools=bar.getByRole('group',{name:'Map editing controls',exact:true});
+ await expect(tools).toHaveCount(1);
+ await expect(page.locator('.level-editor-context')).toHaveCount(0);
+ await expect(tools.getByRole('combobox',{name:'Editing target',exact:true})).toHaveValue('auto');
+ await tools.getByRole('combobox',{name:'Editing target',exact:true}).selectOption('source');
+ await expect(tools.getByRole('combobox',{name:'Editing target',exact:true})).toHaveValue('source');
+ await tools.getByRole('button',{name:'BSP Connections',exact:true}).click();
+ const construction=page.getByRole('region',{name:'Construction panel',exact:true});
+ await expect(construction).toBeVisible();
+ await construction.getByRole('button',{name:'Close Construction',exact:true}).click();
+ for(const width of [1500,1100,800]){
+  await page.setViewportSize({width,height:width===800?600:920});
+  await expect(bar.getByRole('button',{name:'Translate (W)',exact:true})).toBeVisible();
+  await expect(bar.getByRole('combobox',{name:'Viewport display mode',exact:true})).toBeVisible();
+  expect(await bar.evaluate(node=>node.scrollWidth-node.clientWidth)).toBeLessThanOrEqual(1);
+  expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(width===1500?36:76);
+  if(width!==1100)await page.screenshot({path:testInfo.outputPath('level-toolbar-'+width+'.png')});
+ }
+ await tools.getByRole('button',{name:'New QuickForge map',exact:true}).click();
+ const returnButton=page.getByRole('button',{name:'Return to open map',exact:true});
+ await expect(returnButton).toBeVisible();
+ await returnButton.click();
+ await expect(tools.getByRole('combobox',{name:'Editing target',exact:true})).toHaveValue('auto');
 });
 
 test('Maps and Tools menus keep full names, exclusive popups and each map edit',async({page})=>{

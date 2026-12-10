@@ -21,7 +21,7 @@ import NativePlayerProfileEditor from './NativePlayerProfileEditor';
 import { defaultNativePlayerProfile } from '../firefight';
 import TerrainMaterialDetails from './TerrainMaterialDetails';
 import { resolveWorkshopShader } from '../useWorkshopTextures';
-import { LevelPanelShortcuts, WorkspacePanel, WorkspacePanelAddon, useWorkspaceFileActions, useRevealWorkspacePanel, useWorkspacePanelOpen } from './WorkspacePanels';
+import { LevelPanelShortcuts, LevelToolbarSlot, WorkspacePanel, WorkspacePanelAddon, useWorkspaceFileActions, useRevealWorkspacePanel, useWorkspacePanelOpen } from './WorkspacePanels';
 import LevelInspector, { useLevelInspector } from './LevelInspector';
 import { useWorkspaceActivity } from './WorkspaceActivity';
 import SmartEditPanel from './SmartEditPanel';
@@ -1575,6 +1575,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   return (
     <div className={`forge-workspace ${bspMode ? 'bsp-active' : ''}`}>
       <div className="bsp-editor-switch" role="group" aria-label="Geometry authoring mode">
+        <LevelToolbarSlot />
         <button
           className={!bspMode ? 'selected' : ''}
           title="Place assets, player starts and objectives against the same editable geometry. Both views share this map and undo history."
