@@ -1,10 +1,10 @@
 # Active engineering checkpoint
 
 Task: Apply five pixel spacing to the Level Editor Details inspector and related drawer controls.
-Status: automated acceptance incomplete
+Status: accepted
 Starting revision: cc293b03 on local master.
-Latest verified revision: cc293b03 / Windows 2a3e9b09. Native Blood Gulch confirmed name-only Asset Library captions, the compact Outliner, and a 29 px Runtime & Tools shelf with 26 px controls across four workspaces.
-Next action: Verify the selected vehicle Details pane in a Windows candidate on CE Blood Gulch, inspect the capture and promote Latest.
+Latest verified revision: 96f28634 / Windows 4be03d33. Installed in Latest. The startup receipt records the accepted native measurements.
+Next action: Continue the separate whole-map and grouped transformations task.
 
 ## Acceptance
 
@@ -13,7 +13,8 @@ Use five pixels between the visible sections, transform rows and controls, warni
 ## Verified milestones
 
 - Name-only captions, Outliner and shared runtime sizing passed Windows and were promoted before this iteration.
-- TypeScript passed. The revised compiled-map Details regression measured five pixel rows, checked a field edit and Undo, and confirmed access from the Outliner.
+- TypeScript and seven focused UI tests passed. Checked 5 px Details spacing, compiled-map and QuickForge selection, a field edit and Undo, drawer persistence, asset placement and preview sizing, and runtime tool sizing.
+- Windows acceptance on CE Blood Gulch measured five consecutive 5 px gaps in the selected Warthog’s Details, 5 px transform and warning spacing, and a 29 px Runtime & Tools shelf with 26 px controls across four workspaces. Visually inspected the selected-vehicle capture. Native edit/Undo, shared tag access, Outliner selection and persisted layout passed; original cache hash matched.
 
 ## Changed work
 
@@ -24,11 +25,11 @@ Use five pixels between the visible sections, transform rows and controls, warni
 
 ## Failures and blockers
 
-Native verification of the new Details spacing is pending.
+No remaining blocker for this change. The earlier accepted runtime and asset-card checkpoints are retained in Git.
 
 ## Operations and safe checkpoint
 
-Use an owned desktop candidate and preserve the original map and Latest helper. Local commits only.
+Promoted the verified executable to Latest and verified that the original map and Latest helper were preserved. Owned build output was disposed. Local commits only.
 
 ## Deferred requests
 
