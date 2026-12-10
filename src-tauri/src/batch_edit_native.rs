@@ -329,7 +329,7 @@ fn build(
             result.status = "not built".into();
             result.detail = "Batch stopped before this map began".into();
         } else {
-            let attempt = (|| -> Reply<(String, String)> {
+            let attempt = (|| -> Reply<(String, String, Option<String>)> {
                 let (row, draft, inspection, tools) = prepare_one(state, id, rule)?;
                 let expected = item.edit.as_ref().ok_or("Missing reviewed edit")?;
                 if batch::receipt_hash(rule, std::slice::from_ref(&row)).map_err(error)?
@@ -363,15 +363,21 @@ fn build(
                 })();
                 let cleanup = store.dispose_completed(&jobs_root.join(job_id)).map_err(error);
                 let (dest, size) = transfer?;
-                cleanup?;
+                // The staged copy was independently read back and hashed. Keep it
+                // when the guarded cleanup retains temporary compiler files.
                 dest.persist_noclobber(stage.join(&row.map_name)).map_err(error)?;
                 staged_bytes += size;
-                Ok((row.map_name, sha))
+                Ok((row.map_name, sha, cleanup.err()))
             })();
             match attempt {
-                Ok((file, sha)) => {
+                Ok((file, sha, cleanup_problem)) => {
                     result.status = "verified".into();
                     result.detail = "Native compile and numeric readback passed".into();
+                    if let Some(problem) = cleanup_problem {
+                        result.detail.push_str(". Temporary compiler files retained. See Storage & Cache.");
+                        event(app, JobEvent { job_id: batch_id.into(), project_id: id.clone(), phase: "cleanup".into(),
+                            message: problem, progress: 100, severity: "warning".into(), timestamp: chrono::Utc::now().to_rfc3339() });
+                    }
                     result.output = Some(file);
                     result.sha256 = Some(sha);
                 }

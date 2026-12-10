@@ -195,10 +195,12 @@ try {
     const call=(command,args={})=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
     const invaderDirectory=process.env.SPARK_BATCH_LIBRARY_INVADER;
     const mccKit=process.env.SPARK_BATCH_LIBRARY_MCC_KIT;
+    const mccTags=process.env.SPARK_BATCH_LIBRARY_MCC_TAGS;
     await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false,
       resourceDirectory:path.dirname(maps[0]),...(invaderDirectory && {invaderDirectory:path.resolve(invaderDirectory)}),
-      ...(mccKit && {hekDirectory:path.resolve(mccKit),hekFlavor:'h1aEk'})}});
-    if (mccKit) await call('prepare_mcc_conversion_tools',{sdkArchive:path.join(path.resolve(mccKit),'HCEEK.7z')});
+      ...(mccKit && {hekDirectory:path.resolve(mccKit),hekFlavor:'h1aEk'}),
+      ...(mccTags && {hekTagsDirectory:path.resolve(mccTags)})}});
+    if (mccKit && !mccTags) await call('prepare_mcc_conversion_tools',{sdkArchive:path.join(path.resolve(mccKit),'HCEEK.7z')});
     const firstImport=await call('import_map_sources',{paths:[maps[0]],single:false});
     expect(firstImport.failures).toEqual([]);
     const first=firstImport.entries[0];
