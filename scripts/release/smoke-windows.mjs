@@ -120,7 +120,7 @@ try {
     const map = path.resolve(process.env.SPARK_ASSET_LIBRARY_MAP), originalHash = hash(await fs.readFile(map));
     const call = (command, args = {}) => page.evaluate(({command,args}) => window.__TAURI_INTERNALS__.invoke(command,args), {command,args});
     await call('save_settings', {settings:{...boot.settings,onboardingCompleted:true,autoBuild:false,
-      invaderDirectory:path.resolve('tools/invader'),mccDirectory:path.dirname(path.dirname(path.dirname(map)))}});
+      invaderDirectory:path.resolve('tools/invader'),resourceDirectory:path.dirname(map)}});
     const [opened] = await call('import_paths', {paths:[map]});
     if (!opened?.project) throw Error('Asset Library acceptance map did not import');
     const id = opened.project.id, title = opened.project.title, before = opened.project.scene.length;
@@ -130,12 +130,17 @@ try {
     const library = page.getByRole('region',{name:'Asset library panel',exact:true});
     const shortcut = page.getByRole('button',{name:'Asset Library',exact:true});
     await expect(shortcut).toBeVisible();await expect(library).toBeVisible();
+    await library.getByLabel('Asset library map',{exact:true}).selectOption(id);
     await library.getByRole('searchbox',{name:'Search loaded assets',exact:true}).fill('warthog');
     await library.getByLabel('Asset library type',{exact:true}).selectOption('vehi');
     const add = library.getByRole('button',{name:/^Add .*warthog.* at view$/i}).first();
     await revealPagedControl(add);await expect(add).toBeEnabled();await add.click();
     const count = page.getByLabel('Viewport object count',{exact:true});
-    await expect(count).toHaveText(`${before+1} objects`,{timeout:90000});
+    await expect.poll(async () => {
+      const blocked = library.locator('.asset-placement-unavailable');
+      if (await blocked.count()) return 'Placement refused: '+await blocked.first().getAttribute('title');
+      return await count.innerText();
+    },{timeout:90000}).toBe(`${before+1} objects`);
     await page.getByTestId('viewport').click({position:{x:8,y:8}});await page.keyboard.press('Control+z');
     await expect(count).toHaveText(`${before} objects`);await page.keyboard.press('Control+y');
     await expect(count).toHaveText(`${before+1} objects`);await page.keyboard.press('Control+s');
@@ -155,6 +160,14 @@ try {
   await page.waitForTimeout(1500);
   if (errors.length) throw Error(errors.join('\n'));
   receipt.complete = true;
+} catch (error) {
+  receipt.failure = String(error);
+  const page = browser?.contexts().flatMap(context => context.pages()).find(page => page.url().includes('tauri.localhost'));
+  if (page) {
+    await page.screenshot({path:path.join(root,'failure.png')}).catch(()=>{});
+    receipt.visibleFailure = (await page.locator('body').innerText().catch(()=>'' )).slice(-10000);
+  }
+  throw error;
 } finally {
   receipt.errors = errors;
   await fs.writeFile(path.join(root, 'startup.json'), JSON.stringify(receipt, null, 2) + '\n');
