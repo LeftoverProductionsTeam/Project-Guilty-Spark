@@ -1,10 +1,10 @@
 # Active engineering checkpoint
 
 Task: Diagnose the sudden material appearance change when approaching textured BSP surfaces.
-Status: automated acceptance incomplete
+Status: accepted
 Starting revision: e3722e24 on local master.
-Latest verified revision: fe33ad03 / Windows acc7efda installed.
-Next action: Verify the stable bump basis in WebGL and the packaged stock Rat Race viewport, then promote Latest.
+Latest verified revision: 67d3de66 / Windows f6f47e982f8c0e4058e41bf25273686fabf38223b8e41b54f9f057f42e613888 installed.
+Next action: Follow the existing integration ledger for remaining acceptance work.
 
 ## Acceptance
 
@@ -16,6 +16,7 @@ Native bitmap mips, BSP lightmaps and environment reflection already exist. The 
 
 ## Verified milestones
 
+- TypeScript and all eight WebGL material tests passed. The stable reflection color was read at four distances. Degenerate UVs still use the flat fallback. Matched stock Rat Race viewport zoom from 12 to 7.185 Halo units passed before and after with 63 original material bindings, 11 native bumped-reflection terrain shaders and unchanged map and bitmap bank hashes.
 - Reproduced the shader switching from red to blue on a controlled approach using constant source textures and zero WebGL errors. The installed app loaded 13 native bump maps on stock Rat Race with enhancements off. Rat Race and the original bitmap bank hashes matched.
 - Simplified Connect tools is verified and installed. See e3722e24.
 
@@ -33,7 +34,7 @@ The screenshots do not identify the selected surface or source map by name.
 
 ## Operations and safe checkpoint
 
-Use the existing WebGL fixture and stock Rat Race native bump-map test with read-only source input.
+Verified one packaged Windows candidate and inspected matched native before and after captures. Latest binary and update launcher were verified. Exact receipt is in Latest/startup.json.
 
 ## Deferred requests
 
