@@ -559,7 +559,6 @@ html[data-gs-fullscreen='true'] .application {
 html[data-gs-fullscreen='true'] .runtime-dock {
   position: relative;
   transform: none;
-  padding: 2px 8px 4px;
   background: var(--panel);
 }
 html[data-gs-fullscreen='true'] .runtime-dock:hover,
@@ -681,8 +680,6 @@ html[data-gs-fullscreen='true'] .application.gs-drawers[data-header-open='false'
 html[data-gs-fullscreen='true'] .application.gs-drawers > .gs-compact-header { height: var(--gs-header-height, 32px) !important; }
 html[data-gs-fullscreen='true'] .gs-workspace-tools > .gs-window-controls { top: 5px; }
 html[data-gs-fullscreen='true'] .application .map-tab-bar { min-height: 30px; }
-html[data-gs-fullscreen='true'] .runtime-dock-heading { min-height: 15px; font-size: 9px; }
-html[data-gs-fullscreen='true'] .runtime-dock-actions > button { min-height: 29px; padding: 2px 4px; }
 html[data-gs-fullscreen='true'] .viewport-toolbar { min-height: 30px; padding-top: 2px; padding-bottom: 2px; }
 html[data-gs-fullscreen='true'] .gs-workspace-content .level-editor-context { min-height: 28px; padding-top: 2px; padding-bottom: 2px; }
 /* Keep the original theme; drawers only change placement. Window actions stay

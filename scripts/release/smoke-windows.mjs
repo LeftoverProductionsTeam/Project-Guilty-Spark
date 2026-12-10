@@ -167,8 +167,21 @@ try {
       expect(treeIndent).toBeGreaterThanOrEqual(5);
       expect(terrainBox.height).toBeLessThanOrEqual(folderBox.height);
       await page.screenshot({path:path.join(root,'compact-level-editor.png')});
+      const play = dock.getByRole('button',{name:/Play Halo/i});
+      const buttonHeight = (await play.boundingBox()).height;
+      const workspaceHeights = {level:dockHeight};
+      for (const [name,workspace] of [['Tag editor','tags'],['Settings & tools','settings'],['Map library','library']]) {
+        await chooseTool(page,name);
+        await expect(page.locator('.gs-workspace-shell:visible')).toHaveAttribute('data-workspace',workspace);
+        await expect(play).toBeVisible();
+        expect((await play.boundingBox()).height).toBe(buttonHeight);
+        workspaceHeights[workspace]=(await dock.boundingBox()).height;
+        if (singleRow) expect(workspaceHeights[workspace]).toBe(dockHeight);
+      }
+      await chooseTool(page,'Level editor');
+      await expect(outliner).toBeVisible();
       receipt.compactLevelEditor={gutterPx:5,checkedSurfaces:surfaces.length,runtimeDockHeight:dockHeight,
-        runtimeShelfExtraHeight,singleRow,treeIndent,terrainRowHeight:terrainBox.height};
+        runtimeShelfExtraHeight,singleRow,treeIndent,terrainRowHeight:terrainBox.height,buttonHeight,workspaceHeights};
       receipt.checks.push('Level Editor and Runtime & Tools use five pixel gutters with the viewport still visible');
     }
     const detailsAcceptance = process.env.SPARK_DETAILS_ACCEPTANCE==='1';

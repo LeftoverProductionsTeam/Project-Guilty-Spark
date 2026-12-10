@@ -560,21 +560,6 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
 .application :is(.gs-open-work-popup,.gs-tools-menu [role="menu"]) {
   backdrop-filter: blur(10px);
 }
-.application .runtime-dock-actions {
-  display: flex;
-  align-items: stretch;
-  justify-content: flex-start;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.application .runtime-dock-actions > button {
-  flex: 0 1 auto;
-  min-height: 29px;
-  min-width: 84px;
-  padding: 3px 9px;
-}
-.application .runtime-dock-actions > button > :is(span,small) { white-space: nowrap; }
-.application .runtime-dock-actions > .runtime-more-actions { font-size: 11px; }
 .application .firefight-page.firefight-new { grid-template-columns: minmax(0, min(100%, 870px)); }
 .application .firefight-preset-grid .forge-preset { min-width: 0; }
 .application :is(.firefight-preset-grid small,.property-projectile-path,.gs-credit p) {
@@ -825,29 +810,4 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
   white-space:nowrap;
   overflow:hidden;
   text-overflow:ellipsis;
-}
-.application:has(.gs-workspace-shell[data-workspace="level"]) > .runtime-dock {
-  display:flex;
-  align-items:center;
-  flex-wrap:wrap;
-  padding:1px var(--gs-ui-gap);
-  gap:var(--gs-ui-gap);
-}
-.application:has(.gs-workspace-shell[data-workspace="level"]) .runtime-dock-heading {
-  flex:1 1 auto;
-  min-width:0;
-  gap:var(--gs-ui-gap);
-}
-.application:has(.gs-workspace-shell[data-workspace="level"]) .runtime-dock-heading > button {
-  min-height:26px;
-}
-.application:has(.gs-workspace-shell[data-workspace="level"]) .runtime-dock-actions {
-  gap:var(--gs-ui-gap);
-}
-.application:has(.gs-workspace-shell[data-workspace="level"]) .runtime-dock-actions > button {
-  flex-direction:row;
-  gap:var(--gs-ui-gap);
-  min-width:0;
-  min-height:26px;
-  padding:2px var(--gs-ui-gap);
 }

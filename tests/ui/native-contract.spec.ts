@@ -1172,6 +1172,28 @@ test('Level Editor uses five pixel gutters and keeps viewport and runtime contro
  }
 });
 
+test('Runtime & Tools matches control and shelf heights across workspaces and fullscreen',async({page})=>{
+ await page.setViewportSize({width:1500,height:950});
+ await mockDesktop(page);await openFixture(page);
+ const dock=page.getByRole('contentinfo',{name:'Runtime & Tools Dock',exact:true});
+ const sizes=()=>dock.evaluate(element=>({
+  shelf:element.getBoundingClientRect().height,
+  buttons:[...element.querySelectorAll('.runtime-dock-heading > button,.runtime-dock-actions > button')].map(button=>button.getBoundingClientRect().height),
+ }));
+ await expect(dock).toBeVisible();
+ const expected=await sizes();
+ expect(expected.shelf).toBe(29);
+ expect(new Set(expected.buttons)).toEqual(new Set([26]));
+ for(const [name,workspace] of [['Tag editor','tags'],['Settings & tools','settings'],['Map library','library'],['Level editor','level']]) {
+  await chooseTool(page,name);
+  await expect(page.locator('.gs-workspace-shell:visible')).toHaveAttribute('data-workspace',workspace);
+  await expect.poll(sizes).toEqual(expected);
+ }
+ await page.keyboard.press('F11');
+ await expect(page.locator('html')).toHaveAttribute('data-gs-fullscreen','true');
+ await expect.poll(sizes).toEqual(expected);
+});
+
 test('World Outliner selects placed groups and native markers, frames a placement and remembers its dock',async({page})=>{
  await mockDesktop(page);
  await page.evaluate(()=>{
