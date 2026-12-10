@@ -146,11 +146,15 @@ try {
         dock.locator('.runtime-dock-actions')];
       for (const surface of surfaces) await expect.poll(()=>surface.evaluate(element=>getComputedStyle(element).gap)).toBe('5px');
       const dockHeight=(await dock.boundingBox()).height;
-      if (await page.evaluate(()=>innerWidth>=1400)) expect(dockHeight).toBeLessThan(45);
       await expect(dock.getByRole('button',{name:/Play Halo/i})).toBeVisible();
       await expect(canvas).toBeVisible();
       await page.screenshot({path:path.join(root,'compact-level-editor.png')});
-      receipt.compactLevelEditor={gutterPx:5,checkedSurfaces:surfaces.length,runtimeDockHeight:dockHeight};
+      const [heading,tools] = await Promise.all([
+        dock.locator('.runtime-dock-heading').boundingBox(),dock.locator('.runtime-dock-actions').boundingBox(),
+      ]);
+      const singleRow = Math.abs(heading.y+heading.height/2-tools.y-tools.height/2)<=1;
+      if (await page.evaluate(()=>innerWidth>=1400)) expect(singleRow).toBe(true);
+      receipt.compactLevelEditor={gutterPx:5,checkedSurfaces:surfaces.length,runtimeDockHeight:dockHeight,singleRow};
       receipt.checks.push('Level Editor and Runtime & Tools use five pixel gutters with the viewport still visible');
     }
     const detailsAcceptance = process.env.SPARK_DETAILS_ACCEPTANCE==='1';
