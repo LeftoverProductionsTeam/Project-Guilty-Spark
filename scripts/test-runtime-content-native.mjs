@@ -348,9 +348,14 @@ async function verifyBumpMaps(){
   await canvas.screenshot({path:path.join(root,'rat-race-far.png')});
   const rect=await canvas.boundingBox();
   await page.mouse.move(rect.x+rect.width/2,rect.y+rect.height/2);
-  await page.mouse.wheel(0,-720);
-  await expect.poll(async()=>distance(await pose())).toBeLessThan(distance(far)*.95);
+  // Orbit controls apply one dolly increment per wheel event.
+  for(let step=0;step<10;step++){
+   const startDistance=distance(await pose());
+   await page.mouse.wheel(0,-120);
+   await expect.poll(async()=>distance(await pose())).toBeLessThan(startDistance-.001);
+  }
   const near=await pose();
+  expect(distance(near)).toBeLessThan(distance(far)*.75);
   expect(await sourceTextures()).toEqual(bindings);
   await canvas.screenshot({path:path.join(root,'rat-race-near.png')});
   report.bumpApproach={
