@@ -22,6 +22,7 @@ The existing window and viewport controls are implemented. Move the Level Editor
 
 - docs/ACTIVE_TASK.md
 - scripts/release/smoke-windows.mjs
+- scripts/test-runtime-content-native.mjs
 - src/App.tsx
 - src/components/LevelEditorWorkspace.tsx
 - src/components/QuickForge.tsx

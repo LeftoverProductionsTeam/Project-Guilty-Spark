@@ -883,12 +883,19 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
   padding:var(--gs-button-padding-block);
 }
 .application .gs-workspace-shell[data-workspace="level"] .viewport-vr-setup summary {
+  display:grid;
+  place-items:center;
   box-sizing:border-box;
-  min-height:var(--gs-button-height);
-  padding:var(--gs-button-padding-block) var(--gs-ui-gap);
-  font-size:11px;
+  width:var(--gs-button-height);
+  height:var(--gs-button-height);
+  padding:var(--gs-button-padding-block);
+  border:1px solid var(--line);
+  border-radius:var(--gs-control-radius);
+  color:var(--muted);
 }
-.application .gs-workspace-shell[data-workspace="level"] .viewport-toolbar select[aria-label="View from player start"] { max-width:110px; }
+.application .gs-workspace-shell[data-workspace="level"] .viewport-vr-setup summary::-webkit-details-marker { display:none; }
+.application .gs-workspace-shell[data-workspace="level"] .viewport-toolbar select[aria-label="View from player start"] { max-width:94px; }
+.application .gs-workspace-shell[data-workspace="level"] .viewport-toolbar select[aria-label="Camera projection"] { max-width:83px; }
 .application .gs-workspace-shell[data-workspace="level"] :is(.viewport-status,.forge-viewport-badges) {
   height:auto;
   min-height:0;

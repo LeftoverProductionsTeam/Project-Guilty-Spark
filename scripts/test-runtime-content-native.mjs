@@ -373,7 +373,7 @@ async function verifyVrEditor(){
  await chooseTool(page,'Level editor');
  const editor=page.getByRole('button',{name:'Enter VR editing',exact:true});
  await expect(editor).toBeVisible();
- await page.getByText('VR setup',{exact:true}).click();
+ await page.getByLabel('VR setup',{exact:true}).click();
  const status=page.locator('.viewport-vr-help [role="status"]');
  await expect(status).not.toHaveText('Checking for a headset…');
  const observed=await status.innerText();

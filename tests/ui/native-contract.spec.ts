@@ -3330,7 +3330,7 @@ test('VR map editing checks headset availability and returns to the source viewp
   await chooseTool(page,'Level editor');
   const enter=page.getByRole('button',{name:'Enter VR editing',exact:true});
   await expect(enter).toBeDisabled();
-  await page.getByText('VR setup',{exact:true}).click();
+  await page.getByLabel('VR setup',{exact:true}).click();
   await expect(page.getByRole('status').filter({hasText:'No immersive headset detected'})).toBeVisible();
   await page.getByRole('button',{name:'Check headset',exact:true}).click();
   await expect(page.getByRole('status').filter({hasText:'No immersive headset detected'})).toBeVisible();

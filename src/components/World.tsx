@@ -67,6 +67,7 @@ import {
   Orbit,
   Rotate3D,
   Scaling,
+  Settings2,
   Scan,
   ScanLine,
   Search,
@@ -2445,7 +2446,10 @@ export default function World({
                 <span className="viewport-vr-label">{xrOpening?'Cancel VR request':xrActive?'Exit VR editing':'Enter VR editing'}</span>
               </button>
             <details className="viewport-vr-setup">
-              <summary title="Headset status and controls">VR setup</summary>
+              <summary aria-label="VR setup" title="VR setup · headset status and controls">
+                <Settings2 className="viewport-vr-icon" size={15} aria-hidden="true" />
+                <span className="viewport-vr-label">VR setup</span>
+              </summary>
               <div className="viewport-vr-help">
                 <p role="status">{xrOpening?'Waiting for the headset. Check for an approval prompt.':xrError||vrStatus}</p>
                 <button type="button" className="small-button" disabled={xrActive||xrOpening||xrAvailability==='checking'}
