@@ -1,10 +1,10 @@
 # Active engineering checkpoint
 
 Task: Make the World Outliner snap to its left dock and restore it from the left rail.
-Status: automated acceptance incomplete
+Status: accepted
 Starting revision: b18dc3b4 on local master.
-Latest verified revision: b18dc3b4 / Windows 68f87268 installed. Native acceptance is in Latest/startup.json.
-Next action: Verify first open, drag back, left rail restore, saved placement and native detachment behavior. Promote only the verified Windows build.
+Latest verified revision: 27a39cb5 / Windows 0aef6e94 installed. Native acceptance is in Latest/startup.json.
+Next action: Continue the next approved integration in the existing product ledger.
 
 ## Acceptance
 
@@ -15,6 +15,8 @@ The Level Editor World Outliner starts docked on the left in a fresh layout. Dra
 Floating, docking, window detachment and persistent layouts already exist. This work completes the World Outliner's home-dock behavior using those controls.
 
 ## Verified milestones
+
+- TypeScript, seven unit tests and five focused browser cases passed. On Windows, Blood Gulch opened with the Outliner on the left, snapped back after dragging, re-docked from the rail, hid and reopened, and detached into a native window and returned with the same search. The combined status bar, tag Undo/Redo, save/reopen and original map hash also passed on the installed executable.
 
 - At b18dc3b4, seven focus tests and Windows Blood Gulch verified the new selected-object status bar, narrow and fullscreen control reachability, the Asset Library shortcut, contextual tag Undo/Redo and Save/reopen. Latest contains that verified Windows build. Prior first-run and Inspector evidence remains in the native receipt.
 
@@ -34,7 +36,7 @@ Automatic MCC terrain export still requires the previously recorded startup UI d
 
 ## Operations and safe checkpoint
 
-Reuse the bounded incremental Windows output and the existing populated-map acceptance. Preserve the original map and verified Latest.
+Verified the installed executable hash, updater helper and matching native receipt. Earlier native evidence stays in the receipt.
 
 ## Deferred requests
 
