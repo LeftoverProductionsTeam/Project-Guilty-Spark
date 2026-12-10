@@ -353,6 +353,7 @@ try {
       expect(group.inspection.mesh.positions).toEqual(opened.inspection.mesh.positions);
 
       await chooseTool(page,'Level editor');
+      if (await outliner.isVisible()) await shortcut.click();
       await page.getByRole('button',{name:'Select whole map',exact:true}).click();
       await page.getByRole('button',{name:'Whole-map translation',exact:true}).click();
       const offset=[8,-4,2];
