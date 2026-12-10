@@ -862,7 +862,7 @@ html[data-gs-reduced-motion='true'] .gs-workspace-content{transition:none;}
 .outliner-group details[open] > .outliner-group-header::before { content:'▾'; }
 .outliner-group-header small { color:var(--muted); }
 .outliner-group-header small { margin-left:auto; }
-.outliner-group details > :not(summary) { margin-left:10px; }
+.outliner-children { margin-inline-start:10px; }
 .outliner-marker { display:block; width:calc(100% - 10px); text-align:left; padding:4px 11px; }
 .outliner-marker[aria-pressed=true] { border-color:var(--accent); }
 .level-editor-body:has(.level-drawer-rail-left) { padding-left:26px; }

@@ -35,7 +35,7 @@ export default function OutlinerGroup({projectId, label, count, searching, selec
         }}>
         <strong>{label}</strong><small>{count}</small>
       </summary>
-      {children}
+      <div className="outliner-children">{children}</div>
     </details>
   </section>;
 }

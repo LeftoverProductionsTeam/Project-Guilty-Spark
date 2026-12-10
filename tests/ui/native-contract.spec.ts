@@ -1152,7 +1152,11 @@ test('Level Editor uses five pixel gutters and keeps viewport and runtime contro
    shell.locator('[data-panel-id=asset-library]:visible .asset-library-toolbar'),
    dock.locator('.runtime-dock-actions'),
  ]) await expect.poll(()=>item.evaluate(element=>getComputedStyle(element).gap)).toBe('5px');
- expect(await dock.evaluate(element=>element.clientHeight)).toBeLessThan(45);
+ const shelf=dock.locator('.runtime-dock-actions');
+ const [dockBox,actionBox]=await Promise.all([dock.boundingBox(),shelf.boundingBox()]);
+ expect(dockBox!.height-actionBox!.height).toBeLessThanOrEqual(3);
+ const playBox=await dock.getByRole('button',{name:/Play Halo/i}).boundingBox();
+ expect(actionBox!.height-playBox!.height).toBeLessThanOrEqual(1);
  for (const width of [1500, 980, 800]) {
    await page.setViewportSize({width,height:720});
    for (const container of [shell.locator('.viewport-toolbar:visible'),dock.locator('.runtime-dock-actions')]) {
@@ -1186,12 +1190,21 @@ test('World Outliner selects placed groups and native markers, frames a placemen
  await expect(page.locator('[data-panel-id=objects]:visible')).toHaveAttribute('data-dock','left');
  await expect(page.locator('[data-panel-id=object-tags]:visible')).toHaveAttribute('data-dock','right');
  await expect(page.locator('[data-panel-id=asset-library]:visible')).toHaveAttribute('data-dock','bottom');
+ const terrain=outliner.getByRole('region',{name:'Terrain / BSPs',exact:true});
+ const terrainHeader=terrain.getByLabel('Terrain / BSPs folder',{exact:true});
+ const terrainRow=terrain.getByRole('button',{name:'BSP 0',exact:true});
+ await terrainRow.click();
+ await expect(terrainRow).toHaveAttribute('aria-pressed','true');
+ const [folderBox,terrainBox]=await Promise.all([terrainHeader.boundingBox(),terrainRow.boundingBox()]);
+ expect(terrainBox!.x-folderBox!.x).toBeGreaterThanOrEqual(5);
+ expect(terrainBox!.height).toBeLessThanOrEqual(folderBox!.height);
+ await terrainHeader.click();await expect(terrainRow).toBeHidden();
+ await terrainHeader.click();await expect(terrainRow).toHaveAttribute('aria-pressed','true');
  const vehiclesFolder=outliner.getByLabel('Vehicles folder',{exact:true});await vehiclesFolder.click();
  await expect(outliner.getByRole('button',{name:'Red team transport',exact:true})).toBeHidden();
  await vehiclesFolder.click({modifiers:['Shift']});
  await expect(page.locator('.viewport-object-actions strong')).toHaveText('2 objects selected');
  await expect(outliner.getByRole('button',{name:'Red team transport',exact:true})).toBeHidden();
- await expect(outliner.getByRole('region',{name:'Terrain / BSPs',exact:true})).toBeVisible();
  const search=outliner.getByLabel('Search scene objects',{exact:true});
  await search.fill('Vehicles');await expect(outliner.getByRole('button',{name:'Arrival',exact:true})).toHaveCount(0);
  const red=outliner.getByRole('button',{name:'Red team transport',exact:true}), second=outliner.getByRole('button',{name:'Warthog 2',exact:true});

@@ -1,35 +1,35 @@
 # Active engineering checkpoint
 
-Task: Condense the visible Level Editor and Runtime & Tools to five pixel spacing.
+Task: Refine the compact World Outliner and match the Runtime & Tools shelf to its controls.
 Status: automated acceptance incomplete
-Starting revision: 17ab1cfe on local master.
-Latest verified revision: ca07403f / Windows 2797424e. Latest includes caret groups, Shift-click, Details, edge tabs, compact Asset Library and verified Warthog drag.
-Next action: Inspect the compact layout in a real Windows build on CE Blood Gulch, check viewport and drawer access, then promote on success.
+Starting revision: 57575dd6 on local master.
+Latest verified revision: 57575dd6 / Windows 5a4428c9. Native CE Blood Gulch acceptance confirmed 186 placements, persisted drawer layout and a single 45 px Runtime & Tools row.
+Next action: Build one Windows candidate, verify Outliner and shelf geometry on CE Blood Gulch, and promote Latest after checking the image.
 
 ## Acceptance
 
-Tighten the editor context row, viewport toolbar and overlays, drawers, Outliner, Asset Library, Tag Editor, QuickForge build tools, and Runtime & Tools shelf. Use a five pixel gutter, keep controls readable and usable, and wrap the toolbars when width is limited.
+Use a consistent caret tree, visibly indent the children, and keep the selected BSP at folder row height. Keep Runtime & Tools on one row at desktop width with at most 3 px of vertical chrome beyond the buttons. Preserve existing editing and drawer interactions.
 
 ## Verified milestones
 
-- Six focused browser checks passed. Verified five pixel gutters on six visible surfaces, compact Runtime & Tools, control fit at 1500, 980 and 800 px, working QuickForge BSP selection, Outliner and tag selection, compact asset previews and pointer drag cancellation.
-- ca07403f passed matched real desktop checks for the previous UI, including Warthog drag, Undo/Redo, Save/reopen and original cache hash. Previous evidence is retained in the committed checkpoint at 17ab1cfe.
+- The previous five pixel density change passed both the responsive browser and native desktop checks. Latest/startup.json records that desktop verification.
+- The revised browser checks passed for terrain selection and collapse, placed instance selection, and the button-height shelf at desktop width and control fit from 1500 to 800 px. TypeScript passed.
 
 ## Changed work
 
-- src/workbenchCompact.css: Level Editor five pixel density, condensed Runtime & Tools and scoped QuickForge overflow handling.
-- tests/ui/native-contract.spec.ts: responsive five pixel layout regression.
-- scripts/release/smoke-windows.mjs: native compact layout measurement and visual inspection capture.
-- docs/ACTIVE_TASK.md: this compact checkpoint.
+- src/components/OutlinerGroup.tsx and src/workspacePanels.css: group child rows for shared indentation.
+- src/workbenchCompact.css: slim caret tree, selected leaf and Runtime & Tools styling.
+- tests/ui/native-contract.spec.ts and scripts/release/smoke-windows.mjs: focused checks for indentation, BSP selection and runtime shelf height.
+- docs/ACTIVE_TASK.md: compact checkpoint.
 
 ## Failures and blockers
 
-The first browser run revealed overlap between the QuickForge build panel and the BSP source list at a short viewport. Constrained Workshop scrolling resolved the overlap and all six checks then passed. Native verification is pending.
+The first new browser checks exposed a globally sized Details button and a test that selected a BSP after selecting a vehicle group. Matched the button height and moved the BSP test before group selection. Native candidate verification remains pending.
 
 ## Operations and safe checkpoint
 
-Use one owned desktop build and one native UI check. Preserve originals, saved layouts and Latest until verified. Local commits only.
+Use the existing bounded desktop workflow and preserve the source map and existing Latest helper. Local commits only.
 
 ## Deferred requests
 
-Whole-map and grouped transformations are a separate task. Established native import rules and previous gameplay acceptance are unchanged.
+Whole-map and grouped transformations remain a separate task.

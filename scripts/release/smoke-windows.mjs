@@ -148,13 +148,27 @@ try {
       const dockHeight=(await dock.boundingBox()).height;
       await expect(dock.getByRole('button',{name:/Play Halo/i})).toBeVisible();
       await expect(canvas).toBeVisible();
-      await page.screenshot({path:path.join(root,'compact-level-editor.png')});
       const [heading,tools] = await Promise.all([
         dock.locator('.runtime-dock-heading').boundingBox(),dock.locator('.runtime-dock-actions').boundingBox(),
       ]);
       const singleRow = Math.abs(heading.y+heading.height/2-tools.y-tools.height/2)<=1;
-      if (await page.evaluate(()=>innerWidth>=1400)) expect(singleRow).toBe(true);
-      receipt.compactLevelEditor={gutterPx:5,checkedSurfaces:surfaces.length,runtimeDockHeight:dockHeight,singleRow};
+      const runtimeShelfExtraHeight = dockHeight-Math.max(heading.height,tools.height);
+      if (await page.evaluate(()=>innerWidth>=1400)) {
+        expect(singleRow).toBe(true);
+        expect(runtimeShelfExtraHeight).toBeLessThanOrEqual(3);
+      }
+      const terrain = outliner.getByRole('region',{name:'Terrain / BSPs',exact:true});
+      const terrainHeader = terrain.getByLabel('Terrain / BSPs folder',{exact:true});
+      const terrainRow = terrain.getByRole('button').first();
+      await terrainRow.click();
+      await expect(terrainRow).toHaveAttribute('aria-pressed','true');
+      const [folderBox,terrainBox] = await Promise.all([terrainHeader.boundingBox(),terrainRow.boundingBox()]);
+      const treeIndent = terrainBox.x-folderBox.x;
+      expect(treeIndent).toBeGreaterThanOrEqual(5);
+      expect(terrainBox.height).toBeLessThanOrEqual(folderBox.height);
+      await page.screenshot({path:path.join(root,'compact-level-editor.png')});
+      receipt.compactLevelEditor={gutterPx:5,checkedSurfaces:surfaces.length,runtimeDockHeight:dockHeight,
+        runtimeShelfExtraHeight,singleRow,treeIndent,terrainRowHeight:terrainBox.height};
       receipt.checks.push('Level Editor and Runtime & Tools use five pixel gutters with the viewport still visible');
     }
     const detailsAcceptance = process.env.SPARK_DETAILS_ACCEPTANCE==='1';
