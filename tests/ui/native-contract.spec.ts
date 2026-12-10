@@ -1272,8 +1272,15 @@ test('Asset Library has a compact toolbar and remembers preview size through pla
  await expect.poll(async()=>(await dimensions()).height).toBe(160);
  expect((await dimensions()).width).toBeGreaterThan(small.width);
  await size.fill('72');
- const add=library.getByRole('button',{name:'Add test at view',exact:true});await revealPagedControl(add);await add.click();
+ const add=library.getByRole('button',{name:'Add test at view',exact:true});
+ await library.getByRole('searchbox',{name:'Search loaded assets',exact:true}).fill('weapons/test');
+ await expect(add).toHaveText('test');
+ await expect(add).toHaveAttribute('title',/weapons\/test/);
+ await expect(library.getByRole('button',{name:'Replace selected with test',exact:true})).toHaveCount(0);
+ await library.getByRole('searchbox',{name:'Search loaded assets',exact:true}).fill('test');
+ await revealPagedControl(add);await add.click();
  await expect(page.locator('.viewport-object-actions strong')).toHaveText('test');
+ await expect(library.locator('.asset-preview-drag').getByRole('button',{name:'Replace selected with test',exact:true})).toBeEnabled();
  await page.getByTestId('viewport').click({position:{x:8,y:8}});await page.keyboard.press('Control+z');
  await page.keyboard.press('Control+s');await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.projects.a.project.scene.length)).toBe(0);
  await page.keyboard.press('Control+y');await page.keyboard.press('Control+s');

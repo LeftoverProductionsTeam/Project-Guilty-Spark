@@ -166,6 +166,14 @@ try {
       const treeIndent = terrainBox.x-folderBox.x;
       expect(treeIndent).toBeGreaterThanOrEqual(5);
       expect(terrainBox.height).toBeLessThanOrEqual(folderBox.height);
+      const assetName = shell.locator('[data-panel-id=asset-library]:visible .viewport-asset-source').first();
+      await expect(assetName).toBeVisible();
+      const name = await assetName.locator('strong').textContent();
+      expect(name).toBeTruthy();
+      await expect(assetName).toHaveText(name);
+      const assetTitle = await assetName.getAttribute('title');
+      expect(assetTitle.split('\n')[0]).toBe(name);
+      expect(assetTitle.split('\n')[1]).toMatch(/[/\\]/);
       await page.screenshot({path:path.join(root,'compact-level-editor.png')});
       const play = dock.getByRole('button',{name:/Play Halo/i});
       const buttonHeight = (await play.boundingBox()).height;
@@ -181,7 +189,7 @@ try {
       await chooseTool(page,'Level editor');
       await expect(outliner).toBeVisible();
       receipt.compactLevelEditor={gutterPx:5,checkedSurfaces:surfaces.length,runtimeDockHeight:dockHeight,
-        runtimeShelfExtraHeight,singleRow,treeIndent,terrainRowHeight:terrainBox.height,buttonHeight,workspaceHeights};
+        runtimeShelfExtraHeight,singleRow,treeIndent,terrainRowHeight:terrainBox.height,buttonHeight,workspaceHeights,assetCardNamesOnly:true};
       receipt.checks.push('Level Editor and Runtime & Tools use five pixel gutters with the viewport still visible');
     }
     const detailsAcceptance = process.env.SPARK_DETAILS_ACCEPTANCE==='1';

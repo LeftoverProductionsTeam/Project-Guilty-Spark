@@ -1,3 +1,4 @@
+import { ArrowLeftRight } from 'lucide-react';
 import AssetSourceBrowser from './AssetSourceBrowser';
 import LibraryAssetPreview from './LibraryAssetPreview';
 import { useMemo, useRef, useState } from 'react';
@@ -158,41 +159,30 @@ export default function ViewportAssetLibrary({
                 }}
               >
                 <LibraryAssetPreview item={item} />
+                {canReplace && (item.kind === 'model' || item.kind === 'mesh') && (
+                  <button
+                    type="button"
+                    className="asset-preview-replace"
+                    disabled={disabled}
+                    onClick={() => replace(item)}
+                    aria-label={'Replace selected with '+item.name}
+                    title="Replace selected"
+                  >
+                    <ArrowLeftRight size={14} aria-hidden="true" />
+                  </button>
+                )}
               </div>
               <button
+                type="button"
                 className="viewport-asset-source"
                 disabled={disabled}
                 onPointerDown={(event) => begin(item, event)}
                 onClick={(event) => activate(item, event)}
-                title={`${item.path}\n${item.sourceTitle}`}
-                aria-label={`Add ${item.name} at view`}
+                title={[item.name, item.path, [item.sourceTitle, item.sourceEdition].filter(Boolean).join(' · ')].join('\n')}
+                aria-label={'Add '+item.name+' at view'}
               >
                 <strong>{item.name}</strong>
-                <small>
-                  {item.kind === 'sound'
-                    ? item.looping
-                      ? 'Looping sound'
-                      : 'Sound'
-                    : item.kind === 'customSound'
-                      ? 'Custom sound'
-                      : item.kind === 'mesh'
-                        ? 'Custom OBJ'
-                        : item.kind === 'model'
-                          ? item.asset.class
-                          : 'Asset'}{' '}
-                  · {item.sourceTitle}{item.sourceEdition ? ' · '+item.sourceEdition : ''}
-                </small>
-                <code>{item.path}</code>
               </button>
-              {(item.kind === 'model' || item.kind === 'mesh') && (
-                <button
-                  disabled={disabled || !canReplace}
-                  onClick={() => replace(item)}
-                  aria-label={`Replace selected with ${item.name}`}
-                >
-                  Replace selected
-                </button>
-              )}
               {block && <div className="asset-placement-unavailable" role="status" title={block.reason}>
                 <details>
                   <summary>Placement unavailable</summary>

@@ -463,12 +463,9 @@ html[data-gs-fullscreen=true] #gs-header-workspace-tools .gs-panel-buttons butto
 .compact-server-filters select{width:auto;min-height:27px;}
 .application .community-server-browser>label:has([aria-label='Lobby provider filter']){display:inline-flex;align-items:center;width:40%;gap:5px;min-width:180px;}
 .application .community-server-browser>label select{width:auto;max-width:220px;min-height:27px;}
-.application .viewport-asset-source{padding:4px 6px;min-height:0;}
 .application .viewport-asset-list article{min-width:0;}
 .application .library-asset-preview{height:92px;min-height:60px;}
 .application .library-asset-preview .native-model-preview{min-height:60px;}
-.application .viewport-asset-source code{font-size:9px;max-height:26px;overflow:hidden;}
-.application .viewport-asset-list article>button:last-child{font-size:10px;min-height:23px;padding:3px 6px;}
 /* Selection stays first in the same Inspector; shared renderer controls use
    the drawer width instead of a long stack in every 3D workspace. */
 .application .world-inspector-selection{padding:8px;flex-shrink:0;border-bottom:1px solid var(--line);}
@@ -803,11 +800,4 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
 .application .gs-workspace-shell[data-workspace="level"] .axis-hint {
   inset-inline-end:var(--gs-ui-gap);
   gap:var(--gs-ui-gap);
-}
-.application .gs-workspace-shell[data-workspace="level"] .viewport-asset-source :is(small,code) {
-  display:block;
-  max-width:100%;
-  white-space:nowrap;
-  overflow:hidden;
-  text-overflow:ellipsis;
 }
