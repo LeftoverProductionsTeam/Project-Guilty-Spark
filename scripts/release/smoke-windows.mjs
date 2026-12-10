@@ -294,6 +294,9 @@ try {
     const narrowStage = await showcase.boundingBox(), narrowModel = await canvas.boundingBox();
     expect(narrowModel.x + narrowModel.width / 2).toBeCloseTo(narrowStage.x + narrowStage.width / 2, 0);
     expect(narrowModel.height).toBeGreaterThan(185);
+    const narrowTitle = await header.getByRole('heading', { name: 'Map library', exact: true }).boundingBox();
+    const narrowActions = await header.locator('.page-actions').boundingBox();
+    expect(narrowActions.y - (narrowTitle.y + narrowTitle.height)).toBeCloseTo(5, 0);
     const narrowRuntime = await runtimes.boundingBox();
     expect(narrowRuntime.x + narrowRuntime.width).toBeLessThan(narrowStage.x);
     expect(await runtimes.evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').length)).toBe(2);

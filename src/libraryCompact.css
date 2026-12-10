@@ -42,8 +42,8 @@
     align-items: start;
   }
   .application .library-overview:has([data-model-available="true"]) .library-header .page-title {
+    grid-template-columns: minmax(0, 1fr);
     display: grid;
-    justify-content: stretch;
   }
   .application .library-overview:has([data-model-available="true"]) .home-runtime-strip {
     flex-wrap: wrap;
