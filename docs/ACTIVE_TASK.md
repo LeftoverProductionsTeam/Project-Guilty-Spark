@@ -1,10 +1,10 @@
 # Active engineering checkpoint
 
 Task: Fill the bottom workspace row with the docked Asset Library.
-Status: automated acceptance incomplete
+Status: accepted
 Starting revision: f3c911e2 on local master.
-Latest verified revision: b288af80 / Windows 93e28d5f installed.
-Next action: Verify the dock width in focused browser tests and the Windows Xbox Rat Race check.
+Latest verified revision: 8e4fd1cc / Windows f247b6751e743542cfa5aceb4c6e9f81668641a31d49f879ffc9e4123d36989b installed.
+Next action: Follow the existing integration ledger for remaining acceptance work.
 
 ## Acceptance
 
@@ -12,6 +12,7 @@ The bottom Asset Library fills the available width at narrow and desktop sizes. 
 
 ## Verified milestones
 
+- Five focused browser checks passed. The packaged Xbox Rat Race editor drawer measured 780 px in a narrow window and 1480 px at desktop width, matching the available width in both cases. Screenshots confirmed both edges. The source map SHA-256 matched.
 - The Asset Library and docking are implemented and verified. A shared panel width cap at 1280 px and below left an empty area beside the bottom drawer. The width override applies only to the bottom-docked Asset Library.
 - The Level Editor title and toolbar passed native acceptance at f3c911e2. That checkpoint also references the verified viewport texture fix.
 
@@ -24,11 +25,11 @@ The bottom Asset Library fills the available width at narrow and desktop sizes. 
 
 ## Failures and blockers
 
-Native acceptance pending.
+No open blockers for this drawer fix.
 
 ## Operations and safe checkpoint
 
-Use a single bounded desktop build and reuse the existing Rat Race smoke. Compare the drawer against its dock at desktop width and at 800 px.
+Installed and verified Latest. The native acceptance receipt is in Latest/startup.json. Disposable build output retired.
 
 ## Deferred requests
 
