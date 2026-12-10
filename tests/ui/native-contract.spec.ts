@@ -1379,19 +1379,17 @@ test('terrain picks show material details and replace a shared bitmap through th
  await expect(actions).toBeVisible();
  await expect(viewport.getByRole('group', { name: 'BSP surface actions' })).toHaveCount(0);
  await expect(actions).toHaveCSS('gap', '5px');
+ const box = actions.getByRole('button', { name: 'Box BSP parts' });
  for (const size of [{ width: 800, height: 600 }, { width: 1500, height: 900 }]) {
   await page.setViewportSize(size);
-  await expect.poll(async () => {
-   const canvasBox = (await canvas.boundingBox())!, actionBox = (await actions.boundingBox())!;
-   return actionBox.y - (canvasBox.y + canvasBox.height);
-  }).toBeGreaterThanOrEqual(-1);
+  const viewportBox = (await viewport.boundingBox())!, actionBox = (await actions.boundingBox())!;
+  expect(actionBox.y).toBeGreaterThanOrEqual(viewportBox.y + viewportBox.height - 1);
   expect(await actions.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
   for (const button of await actions.getByRole('button').all()) await expect(button).toBeVisible();
+  await box.click();
+  await expect(box).toHaveAttribute('aria-pressed', 'true');
+  await box.click();
  }
- const box = actions.getByRole('button', { name: 'Box BSP parts' });
- await box.click();
- await expect(box).toHaveAttribute('aria-pressed', 'true');
- await box.click();
  await expect(surface).toContainText('BSP 1 · Terrain BSP');
  await expect(surface).toContainText('Triangle');
  await expect(shared).toContainText('shared_ground');
