@@ -33,6 +33,245 @@
 .gs-setup-mod-folder small {display:block;color:var(--muted);line-height:1.4;}
 .gs-setup-mod-folder button {flex:none;}
 
-.gs-halo-choices { grid-template-columns: repeat(auto-fit,minmax(min(100%,15rem),1fr)); }
-.gs-halo-choices > button, .gs-halo-flavors-card > button { gap: .28rem; padding: .55rem .65rem; }
-.gs-halo-choices .gs-halo-card-heading { gap: .45rem; }
+.application .analysis-page.gs-get-started {
+  display: grid;
+  align-content: start;
+  gap: var(--gs-ui-gap);
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: auto;
+}
+
+.application .gs-get-started > .page-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--gs-ui-gap);
+  margin: 0;
+}
+
+.gs-get-started > .page-title h1 {
+  margin: 0;
+}
+
+.application .gs-get-started :is(.page-actions, .analysis-actions) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gs-ui-gap);
+  margin: 0;
+}
+
+.gs-get-started :is(.page-actions, .analysis-actions) > button {
+  min-height: 28px;
+  padding: 4px 8px;
+  gap: var(--gs-ui-gap);
+}
+
+.gs-first-setup,
+.gs-setup-editions,
+.gs-setup-saved {
+  display: grid;
+  gap: var(--gs-ui-gap);
+  min-width: 0;
+}
+
+.application .gs-get-started :is(.gs-setup-editions, .gs-setup-saved) {
+  margin: 0;
+  padding: var(--gs-ui-gap);
+  border-radius: 8px;
+}
+
+.gs-get-started :is(.gs-setup-editions, .gs-setup-saved) > h2,
+.gs-get-started :is(.gs-first-setup, .gs-setup-saved) > p {
+  margin: 0;
+}
+
+.gs-setup-progress {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gs-ui-gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.gs-setup-progress li {
+  border: 1px solid transparent;
+  border-radius: 5px;
+  padding: var(--gs-ui-gap);
+}
+
+.gs-setup-progress li[aria-current='step'] {
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--line));
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+  color: var(--accent);
+  font-weight: 650;
+}
+
+.gs-halo-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 295px), 1fr));
+  gap: var(--gs-ui-gap);
+}
+
+.gs-halo-choices > button,
+.gs-halo-flavors-card {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel);
+}
+
+.gs-halo-choices > button,
+.gs-halo-flavors-card > button {
+  display: grid;
+  align-content: start;
+  justify-content: stretch;
+  gap: var(--gs-ui-gap);
+  min-width: 0;
+  padding: var(--gs-ui-gap);
+  line-height: 1.35;
+  text-align: left;
+}
+
+.gs-halo-flavors-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gs-ui-gap);
+}
+
+.gs-halo-flavors-card > button {
+  width: 100%;
+  border: 0;
+  border-radius: 6px 6px 0 0;
+  background: transparent;
+}
+
+.gs-halo-choices > button.selected,
+.gs-halo-flavors-card.selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+}
+
+.gs-halo-card-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--gs-ui-gap);
+  min-width: 0;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.gs-halo-emblem {
+  display: grid;
+  place-items: center;
+  flex: 0 0 26px;
+  height: 26px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+}
+
+.gs-halo-selected {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.gs-halo-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gs-ui-gap);
+  margin-inline-start: auto;
+  border-radius: 4px;
+  padding: 2px var(--gs-ui-gap);
+  background: color-mix(in srgb, var(--muted) 9%, transparent);
+  color: var(--muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.gs-halo-status i {
+  flex: 0 0 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.gs-halo-status[data-ready='true'] {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+}
+
+.gs-halo-description {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.gs-setup-flavor {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--gs-ui-gap);
+  padding: 0 var(--gs-ui-gap) var(--gs-ui-gap);
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.gs-setup-flavor select {
+  width: 100%;
+  min-width: 0;
+  min-height: 26px;
+  padding: 2px var(--gs-ui-gap);
+}
+
+.gs-legacy-targets {
+  font-size: 11px;
+}
+
+.gs-legacy-targets summary {
+  width: fit-content;
+  padding-block: var(--gs-ui-gap);
+  cursor: pointer;
+}
+
+.gs-setup-connection {
+  padding-block: var(--gs-ui-gap);
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.gs-setup-connection > span {
+  flex: 1 1 160px;
+}
+
+.application .gs-get-started .gs-project-paths {
+  margin: 0;
+}
+
+.gs-get-started :is(.gs-starter-picker, .gs-starter-steps, .gs-welcome-links) {
+  gap: var(--gs-ui-gap);
+  margin-block: var(--gs-ui-gap);
+}
+
+.gs-get-started :is(.gs-starter-content, .gs-starter-picker button, .gs-starter-steps li, .gs-welcome-links button) {
+  padding: var(--gs-ui-gap);
+}
+
+@media (max-width: 1150px) {
+  .application .gs-get-started > .page-title {
+    padding-inline-start: 42px;
+  }
+}
+
+@media (max-width: 650px) {
+  .application .gs-get-started .page-actions {
+    max-width: none;
+    justify-content: flex-start;
+  }
+}

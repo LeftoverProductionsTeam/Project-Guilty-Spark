@@ -4049,11 +4049,7 @@ body:has(.file-drop-hint[data-drop-area="batch"]) [data-batch-source-drop] {
 .gs-window-appearance small { display:block;margin-top:12px;color:var(--muted); }
 
 .gs-tools-only {grid-template-columns:repeat(2,minmax(0,1fr));}
-.gs-setup-progress {display:flex;gap:24px;list-style:none;padding:14px 20px;border:1px solid var(--line);border-radius:24px 8px;background:var(--panel);flex-wrap:wrap;}
-.gs-setup-progress li[aria-current='step'] {color:var(--accent);font-weight:700;}
-.gs-halo-choices,.gs-howto-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin:20px 0;}
-.gs-halo-choices button {display:flex;flex-direction:column;gap:8px;text-align:left;padding:18px;border-radius:22px 8px;background:var(--panel);}
-.gs-halo-choices button.selected {border-color:var(--accent);box-shadow:inset 3px 0 var(--accent);}
+.gs-howto-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin:20px 0;}
 .gs-how-to [role='tablist'] {display:flex;gap:12px;margin:20px 0;}
 .gs-how-to [aria-selected='true'] {border-color:var(--accent);color:var(--accent);}
 .gs-how-to .analysis-card {margin:0;}.gs-how-to li {margin:12px 0;line-height:1.65;}

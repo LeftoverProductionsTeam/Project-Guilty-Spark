@@ -114,6 +114,41 @@ try {
   });
   await cdp.detach();
   receipt.checks.push('embedded frontend bytes match build');
+
+  if (process.env.SPARK_START_HERE_ACCEPTANCE==='1') {
+    await chooseTool(page,'Start here');
+    const setup=page.getByRole('region',{name:'First launch Halo setup',exact:true});
+    await expect(page.getByRole('heading',{name:'Start here',exact:true})).toBeVisible();
+    const group=setup.getByRole('group',{name:'Your Halo edition',exact:true});
+    await expect(group.getByRole('button')).toHaveCount(6);
+    const runtime=group.getByRole('button',{name:'Halo Custom Edition',exact:true});
+    await runtime.press('Enter');
+    await expect(runtime).toHaveAttribute('aria-pressed','true');
+    const grid=await group.evaluate(element=>({
+      gap:getComputedStyle(element).gap,
+      columns:getComputedStyle(element).gridTemplateColumns.split(' ').length,
+      height:element.getBoundingClientRect().height,
+    }));
+    expect(grid.gap).toBe('5px');
+    if (await page.evaluate(()=>innerWidth>=1200)) {
+      expect(grid.columns).toBe(3);
+      expect(grid.height).toBeLessThan(270);
+    }
+    const legacy=setup.getByText('Legacy import and export targets',{exact:true});
+    await legacy.click();
+    await expect(setup.getByText(/Halo PC, Xbox, Demo, Mac and HaloMD/)).toBeVisible();
+    await legacy.click();
+    await page.screenshot({path:path.join(root,'compact-start-here.png')});
+    await setup.getByRole('button',{name:'Continue to tools',exact:true}).click();
+    await expect(setup).toContainText('Your Halo: Halo Custom Edition');
+    await setup.getByRole('button',{name:'Configure tools later',exact:true}).click();
+    await expect(page.getByRole('heading',{name:'Learning center',exact:true})).toBeVisible();
+    const after=await page.evaluate(()=>window.__TAURI_INTERNALS__.invoke('bootstrap'));
+    expect(after.settings.preferredHalo).toBe('haloCustomEdition');
+    expect(after.settings.onboardingCompleted).toBe(true);
+    receipt.startHere={...grid,choices:6,keyboardSelection:true,legacyTargets:true,settingsPersistence:true};
+    receipt.checks.push('Compact Start here layout, runtime choice, legacy disclosure and native setup persistence');
+  }
   if (process.env.SPARK_OUTLINER_MAP) {
     const map = path.resolve(process.env.SPARK_OUTLINER_MAP);
     const originalHash = hash(await fs.readFile(map));

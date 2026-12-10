@@ -22,44 +22,34 @@ function availableSpace(bytes: number | null | undefined) {
 }
 
 const forerunnerCapabilities=['Zombie Survival','Extraction','Machinima Tools','Firefight'];
-const halos: { id: RuntimeId; name: string; icon: LucideIcon; description: string; bestFor: string; offers: string[] }[] = [
+const halos: { id: RuntimeId; name: string; icon: LucideIcon; description: string }[] = [
   {
     id: 'mccSteam',
     name: 'Halo CE in MCC',
     icon: Gamepad2,
-    description: 'The official Halo collection, with classic and remastered Combat Evolved.',
-    bestFor: 'Creating and playing MCC mods.',
-    offers: ['Campaign & multiplayer', 'Steam Workshop', 'Official mod tools'],
+    description: 'Classic and remastered Halo with Steam Workshop and official mod tools.',
   },
   {
     id: 'haloCustomEdition',
     name: 'Halo Custom Edition',
     icon: Hammer,
-    description: 'The classic PC edition built for community maps and Halo modding.',
-    bestFor: 'Classic custom maps and original editing tools.',
-    offers: ['Custom maps', 'Dedicated servers', 'Halo Editing Kit'],
+    description: 'Classic PC custom maps and the original Halo Editing Kit.',
   },
   {
     id: 'chupathingyCe',
     name: 'ChupathingyCE',
     icon: Users,
-    description: 'A community Halo port bringing the Xbox experience to modern devices.',
-    bestFor: 'Co-op and split-screen with friends.',
-    offers: ['Online campaign co-op', 'Split-screen', 'Community servers'],
+    description: 'Xbox-based Halo with online co-op, split-screen, and community servers.',
   },
   {
     id: 'arenaEvolved', name: 'Arena Evolved', icon: Users,
-    description: 'An independent community Halo runtime with bots, custom modes and owned MCC map support.',
-    bestFor: 'Exploring Arena Evolved multiplayer and dedicated hosting.',
-    offers: ['Owned MCC & CE content', 'Bots & custom modes', 'Version-specific compatibility'],
+    description: 'Multiplayer with bots, custom modes, and supported MCC maps.',
   },
   {
     id: 'openCe',
     name: 'OpenCE Flavors',
     icon: Layers3,
-    description: 'Choose OpenCE, Faber or OpenH1 for your Halo projects.',
-    bestFor: 'Community engines, co-op and custom maps.',
-    offers: ['Online campaign co-op', 'Custom Edition maps', 'Map downloads'],
+    description: 'OpenCE, Faber, and OpenH1 for co-op and custom maps.',
   },
 ];
 halos.sort((a,b)=>Number(b.id===PREFERRED_RUNTIME)-Number(a.id===PREFERRED_RUNTIME));
@@ -155,11 +145,11 @@ export default function StartupSetup({
     return (
       <section className="analysis-card gs-setup-saved">
         <h2>Your workbench is ready</h2>
-        <p>
-          Setup preferences are saved on this device.
-        </p>
-        <p>Setup will not reopen on each boot. Change these choices here whenever you need to.</p>
-        <p className="subtle">Using several engines? In Games &amp; tools → Runtime folders, share one compatible content library across OpenCE, Faber and Chupathingy. Keep Xbox maps in maps and CE maps/resources in maps_ce; stock CE and MCC keep their own native layouts.</p>
+        <p>Setup preferences are saved on this device.</p>
+        <details className="gs-legacy-targets">
+          <summary>Share content across engines</summary>
+          <p>In Games &amp; tools → Runtime folders, share compatible content across OpenCE, Faber and Chupathingy. Use <code>maps</code> for Xbox content and <code>maps_ce</code> for CE content. Stock CE and MCC keep their own native layouts.</p>
+        </details>
         <div className="analysis-actions">
           <button className="primary" onClick={onImport} disabled={importing}>Open a map…</button>
           <button onClick={() => navigate('how-to')}>
@@ -177,25 +167,23 @@ export default function StartupSetup({
         <li>3 · Learning center</li>
       </ol>
       {step === 0 ? (
-        <section className="analysis-card">
+        <section className="analysis-card gs-setup-editions">
           <h2>Which Halo are you working with?</h2>
-          <p>
-            Choose where you want to create and play. You can switch later or connect more than one Halo.
-          </p>
           <div className="gs-halo-choices" role="group" aria-label="Your Halo edition">
-            <button className={selectingForerunner?"selected":""} aria-label="Forerunner" aria-describedby="gs-forerunner-capabilities" aria-pressed={selectingForerunner}
+            <button type="button" className={selectingForerunner?"selected":""} aria-label="Forerunner"
+              aria-describedby="gs-forerunner-capabilities gs-forerunner-status" aria-pressed={selectingForerunner}
               disabled={busy} data-connected={isForerunnerActive} title={forerunnerCandidate?.root}
               onClick={()=>{
                 if(forerunnerProfile&&!isForerunnerActive){void selectFlavor("profile:"+forerunnerProfile.id);return;}
                 flavorIntent.current++;setChoice("openCe");setForerunnerChoice(true);
               }}>
               <span className="gs-halo-card-heading">
-                <span className="gs-halo-emblem" aria-hidden="true"><Layers3 size={25} strokeWidth={1.6}/></span>
+                <span className="gs-halo-emblem" aria-hidden="true"><Layers3 size={17}/></span>
                 <strong>Forerunner</strong>
-                {selectingForerunner&&<Check className="gs-halo-selected" size={15} aria-hidden="true"/>}
+                {selectingForerunner&&<Check className="gs-halo-selected" size={13} aria-hidden="true"/>}
+                <span id="gs-forerunner-status" className="gs-halo-status" data-ready={isForerunnerActive||!!forerunnerCandidate?.contentReady}><i aria-hidden="true"/>{forerunnerStatus}</span>
               </span>
               <span id="gs-forerunner-capabilities" className="gs-halo-description">{forerunnerCapabilities.join(" · ")}</span>
-              <span className="gs-halo-status" data-ready={isForerunnerActive||!!forerunnerCandidate?.contentReady}><i aria-hidden="true"/>{forerunnerStatus}</span>
             </button>
             {primaryRuntimes.map(id => halos.find(h => h.id === id)!).map((h) => {
               const installed = connections.reports.find(item => item.id === h.id)?.installation;
@@ -207,21 +195,22 @@ export default function StartupSetup({
               const card = (
               <button
                 key={h.id}
+                type="button"
                 className={picked ? 'selected' : ''}
+                aria-label={h.name}
+                aria-describedby={'gs-setup-description-'+h.id+' gs-setup-status-'+h.id}
                 aria-pressed={picked}
                 data-connected={connected}
                 title={installed?.root ?? candidate?.root ?? h.description}
                 onClick={() => {flavorIntent.current++;setChoice(h.id);setForerunnerChoice(false);}}
               >
                 <span className="gs-halo-card-heading">
-                  <span className="gs-halo-emblem" aria-hidden="true"><RuntimeIcon size={25} strokeWidth={1.6} /></span>
+                  <span className="gs-halo-emblem" aria-hidden="true"><RuntimeIcon size={17} /></span>
                   <strong>{h.name}</strong>
-                  {picked && <Check className="gs-halo-selected" size={15} aria-hidden="true" />}
+                  {picked && <Check className="gs-halo-selected" size={13} aria-hidden="true" />}
+                  <span id={'gs-setup-status-'+h.id} className="gs-halo-status" data-ready={connected || !!candidate?.contentReady}><i aria-hidden="true" />{status}</span>
                 </span>
-                <small className="gs-halo-description">{h.description}</small>
-                <span className="gs-halo-best-for"><b>Best for</b> {h.bestFor}</span>
-
-                <span className="gs-halo-status" data-ready={connected || !!candidate?.contentReady}><i aria-hidden="true" />{status}</span>
+                <small id={'gs-setup-description-'+h.id} className="gs-halo-description">{h.description}</small>
               </button>
               );
               return h.id==='openCe'?<div key={h.id} className={'gs-halo-flavors-card'+(picked?' selected':'')} data-connected={connected}>
@@ -239,18 +228,15 @@ export default function StartupSetup({
           <details className="gs-legacy-targets"><summary>Legacy import and export targets</summary>
             <p>Halo PC, Xbox, Demo, Mac and HaloMD remain available through advanced import, export and build targets. A preserved map does not establish a connected game installation.</p>
           </details>
-          <button
-            className="primary"
-            disabled={busy}
-            onClick={() =>
-              void save({ ...data.settings, preferredHalo: choice, onboardingCompleted: false }, 1)
-            }
-          >
-            {busy?'Saving Halo choice…':'Continue to tools'}
-          </button>
-          <button onClick={onImport} disabled={importing || busy}>
-            <FolderOpen size={14} /> Open a map…
-          </button>
+          <div className="analysis-actions">
+            <button className="primary" disabled={busy}
+              onClick={() => void save({ ...data.settings, preferredHalo: choice, onboardingCompleted: false }, 1)}>
+              {busy?'Saving Halo choice…':'Continue to tools'}
+            </button>
+            <button onClick={onImport} disabled={importing || busy}>
+              <FolderOpen size={14} /> Open a map…
+            </button>
+          </div>
         </section>
       ) : (
         <>

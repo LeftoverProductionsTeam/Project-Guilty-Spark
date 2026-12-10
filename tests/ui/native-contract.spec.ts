@@ -3087,8 +3087,10 @@ test('onboarding keeps all primary runtimes, legacy exports and edition-specific
     const card=choices.getByRole('button',{name:new RegExp(name),includeHidden:true});
     await revealPagedControl(card);await expect(card).toBeVisible();
     await expect(card.locator('.gs-halo-emblem svg')).toHaveCount(1);
-    await expect(card.locator('.gs-halo-best-for')).toContainText('Best for');
-    await expect(card.locator('.gs-halo-description')).toBeVisible();
+    const description=card.locator('.gs-halo-description');
+    await expect(description).toBeVisible();
+    await expect(description).not.toBeEmpty();
+    await expect(card).toHaveAccessibleDescription(new RegExp(await description.textContent() ?? '', 'i'));
     await expect(card.locator('.gs-halo-status')).toBeVisible();
   }
   const legacy=page.locator('.gs-legacy-targets>summary');await revealPagedControl(legacy);await legacy.click();await expect(page.locator('.gs-legacy-targets')).toContainText('Halo PC, Xbox, Demo, Mac and HaloMD');
@@ -5139,11 +5141,21 @@ test('setup OpenCE Flavors opens the existing selected package workflow without 
 });
 
 
-test('setup OpenCE Flavors stays reachable at every requested compact and ultrawide size',async({page})=>{
+test('Start here keeps six compact runtime choices reachable at narrow and ultrawide sizes',async({page})=>{
  test.setTimeout(90000);await mockDesktop(page,null);await page.goto('/?workspace=get-started');
+ const group=page.getByRole('group',{name:'Your Halo edition',exact:true});
+ await expect(group.getByRole('button')).toHaveCount(6);
  for(const [width,height]of [[800,600],[1280,720],[1366,768],[1500,950],[1920,1080],[2560,1080],[3440,1440],[5120,1440]]){
   await page.setViewportSize({width,height});const surface=page.locator('[data-surface="get-started"]');await auditPagedSurface(surface);
-  const choice=page.getByRole('combobox',{name:'Setup OpenCE flavor',exact:true,includeHidden:true});await revealPagedControl(choice);await expect(choice).toBeVisible();
+  const choice=page.getByRole('combobox',{name:'Setup OpenCE flavor',exact:true,includeHidden:true});
+  await expect(page.getByRole('button',{name:'Continue to tools',exact:true})).toBeInViewport();
+  await expect(choice).toBeInViewport();
+  const grid=await group.evaluate(element=>({
+    gap:getComputedStyle(element).gap,columns:getComputedStyle(element).gridTemplateColumns.split(' ').length,
+    height:element.getBoundingClientRect().height,
+  }));
+  expect(grid.gap).toBe('5px');
+  if(width>=1280){expect(grid.columns).toBe(3);expect(grid.height).toBeLessThan(270);}
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
  }
 });
