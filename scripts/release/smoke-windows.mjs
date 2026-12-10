@@ -267,11 +267,15 @@ try {
     expect(stage.width / (controls.width + stage.width)).toBeGreaterThan(.4);
     expect(view.x + view.width / 2).toBeCloseTo(stage.x + stage.width / 2, 0);
     expect(view.height).toBeGreaterThan(260);
-    await canvas.hover({ position: { x: view.width * .1, y: view.height * .18 } });
+    const moveShowcasePointer = (x, y) => canvas.dispatchEvent('pointermove', {
+      clientX: view.x + view.width * x, clientY: view.y + view.height * y,
+      pointerType: 'mouse', bubbles: true,
+    });
+    await moveShowcasePointer(.1, .18);
     await expect.poll(async () => (await pose()).screenHeading).toBeLessThan(-.05);
     await expect.poll(async () => Math.abs((await pose()).screenRoll)).toBeLessThan(.10);
     const left = await pose();
-    await canvas.hover({ position: { x: view.width * .9, y: view.height * .82 } });
+    await moveShowcasePointer(.9, .82);
     await expect.poll(async () => (await pose()).screenHeading).toBeGreaterThan(.05);
     await expect.poll(async () => Math.abs((await pose()).screenRoll)).toBeLessThan(.10);
     const right = await pose();
