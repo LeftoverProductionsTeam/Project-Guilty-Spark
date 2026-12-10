@@ -23,6 +23,7 @@ Existing runtime discovery, editing kit reports, folder pickers and MCC archive 
 - docs/ACTIVE_TASK.md
 - scripts/release/smoke-windows.mjs
 - src/components/ConnectGames.tsx
+- src/components/GettingStarted.tsx
 - src/components/StartupSetup.tsx
 - src/featureCatalog.ts
 - src/onboarding.css

@@ -1,5 +1,5 @@
 import {PREFERRED_RUNTIME,runtimeProfileLabel,runtimeProfileName,type OpenCeFlavor} from '../runtimeWorkbench';
-import { useEffect,useRef,useState } from 'react';
+import { useEffect,useRef,useState,type ReactNode } from 'react';
 import { Check, FolderOpen, Gamepad2, Layers3, Hammer, Users, type LucideIcon } from 'lucide-react';
 import type { Bootstrap, RuntimeId, Settings, Workspace } from '../types';
 import { call, native } from '../api';
@@ -60,6 +60,7 @@ export default function StartupSetup({
   onSetupFlavor,
   onImport,
   importing,
+  children,
 }: {
   data: Bootstrap;
   onApply: (settings: Settings) => Promise<void>;
@@ -67,6 +68,7 @@ export default function StartupSetup({
   onSetupFlavor: (flavor: OpenCeFlavor) => void;
   onImport: () => void;
   importing: boolean;
+  children: ReactNode;
 }) {
   const connections = useRuntimeConnections(data);
   const [choice, setChoice] = useState<RuntimeId>(data.settings.preferredHalo ?? PREFERRED_RUNTIME),
@@ -149,7 +151,7 @@ export default function StartupSetup({
     }
   }
   if (step === 2)
-    return (
+    return <>
       <section className="analysis-card gs-setup-saved">
         <h2>Your workbench is ready</h2>
         <div className="analysis-actions">
@@ -160,8 +162,9 @@ export default function StartupSetup({
           <button onClick={() => setStep(0)}>Change Halo or tools</button>
         </div>
       </section>
-    );
-  return (
+      {children}
+    </>;
+  return <>
     <section className="gs-first-setup" aria-label="First launch Halo setup">
       <ol className="gs-setup-progress" aria-label="Setup progress">
         <li aria-current={step === 0 ? 'step' : undefined}>1 · Choose your Halo</li>
@@ -247,10 +250,11 @@ export default function StartupSetup({
             <FolderOpen size={17} aria-hidden="true" />
             <div className="gs-setup-task-copy">
               <h3 id="gs-setup-open-title">Open a map</h3>
-              <p>Explore an existing map right away.</p>
+              <p>Open an existing map without setting up tools.</p>
             </div>
             <div className="analysis-actions">
-              <button className="primary" onClick={onImport} disabled={importing || busy || toolBusy}>Open a map…</button>
+              <button className="primary" onClick={onImport} disabled={importing || busy || toolBusy}>Choose map file…</button>
+              <button onClick={() => navigate('library')} disabled={toolBusy}>Map Library</button>
             </div>
           </section>
           <section className="gs-setup-task" aria-labelledby="gs-setup-play-title">
@@ -259,7 +263,7 @@ export default function StartupSetup({
               <h3 id="gs-setup-play-title">Playtest in Halo</h3>
               <p><strong>{selectedHaloName}</strong> · {gameConnected ? 'Connected'
                 : selectedCandidate ? (selectedCandidate.contentReady ? 'Found on this PC' : 'Game files needed')
-                : connections.checking ? 'Looking for your game…' : 'Connect your game to playtest'}</p>
+                : connections.checking ? 'Looking for your game…' : 'Game not connected'}</p>
             </div>
             <div className="analysis-actions">
               {!gameConnected && selectedCandidate && <button disabled={toolBusy || !!connections.connecting}
@@ -320,5 +324,6 @@ export default function StartupSetup({
       {error && <p role="alert">{error}</p>}
       {connections.error && <p role="status">{connections.error}</p>}
     </section>
-  );
+    {step === 0 && children}
+  </>;
 }

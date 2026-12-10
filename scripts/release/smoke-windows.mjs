@@ -214,7 +214,8 @@ try {
     await setup.getByRole('button',{name:'Continue to tools',exact:true}).click();
     const playtest = setup.getByRole('region',{name:'Playtest in Halo',exact:true});
     await expect(playtest).toContainText('Halo Custom Edition');
-    await expect(setup.getByRole('button',{name:'Open a map…',exact:true})).toBeEnabled();
+    await expect(setup.getByRole('button',{name:'Choose map file…',exact:true})).toBeEnabled();
+    await expect(setup.getByRole('button',{name:'Map Library',exact:true})).toBeEnabled();
     await expect(setup.getByRole('button',{name:'Choose map tools folder…',exact:true})).toBeEnabled();
     await playtest.getByRole('button',{name:'Game setup',exact:true}).click();
     await expect(setup.getByRole('region',{name:'Custom Edition installation',exact:true})).toBeVisible();

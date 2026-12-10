@@ -27,28 +27,29 @@ export default function GettingStarted({
         <button onClick={() => navigate('features')}>Explore Spark features &amp; workflows</button>
       </>} />
       <StartupSetup data={data} onApply={onApply} navigate={navigate} onSetupFlavor={onSetupFlavor}
-        onImport={onImport} importing={importing} />
-      <section className="gs-project-paths" aria-labelledby="gs-project-paths-title">
-        <h2 id="gs-project-paths-title">What do you want to do?</h2>
-        <div className="gs-starter-picker" role="group" aria-label="Choose a project goal">
-          {STARTER_PATHS.map(item => (
-            <button key={item.id} type="button" aria-pressed={selected === item.id} onClick={() => setSelected(item.id)}>
-              {item.title}
-            </button>
-          ))}
-        </div>
-        <div className="gs-starter-content">
-          <p>{path.description}</p>
-          <div className="analysis-actions">
-            {path.actions.map(({ label, target }) => (
-              <button key={label} type="button" className="small-button" disabled={target === 'import' && importing}
-                onClick={target === 'import' ? onImport : () => navigate(target)}>
-                {label}
+        onImport={onImport} importing={importing}>
+        <section className="gs-project-paths" aria-labelledby="gs-project-paths-title">
+          <h2 id="gs-project-paths-title">What do you want to do?</h2>
+          <div className="gs-starter-picker" role="group" aria-label="Choose a project goal">
+            {STARTER_PATHS.map(item => (
+              <button key={item.id} type="button" aria-pressed={selected === item.id} onClick={() => setSelected(item.id)}>
+                {item.title}
               </button>
             ))}
           </div>
-        </div>
-      </section>
+          <div className="gs-starter-content">
+            <p>{path.description}</p>
+            <div className="analysis-actions">
+              {path.actions.map(({ label, target }) => (
+                <button key={label} type="button" className="small-button" disabled={target === 'import' && importing}
+                  onClick={target === 'import' ? onImport : () => navigate(target)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
+      </StartupSetup>
     </div>
   );
 }

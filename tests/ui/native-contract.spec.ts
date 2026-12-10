@@ -59,7 +59,7 @@ test('first-run mod folder is optional and completed setup does not ask again', 
   const setup = page.getByRole('region', { name: 'First launch Halo setup', exact: true });
   const storage = setup.getByRole('region', { name: 'Project and export folders', exact: true });
   await expect(storage).toHaveCount(0);
-  await expect(setup.getByRole('button', { name: 'Open a map…', exact: true })).toBeEnabled();
+  await expect(setup.getByRole('button', { name: 'Choose map file…', exact: true })).toBeEnabled();
   await setup.getByRole('button', { name: 'Setup details', exact: true }).click();
   await expect(storage).toBeVisible();
   await expect(setup).toContainText('C:/Synthetic/projects');
@@ -7216,6 +7216,10 @@ test('Connect tools offers a direct map action and prepares the detected MCC kit
           sdkArchive: { path: root + '/HCEEK.7z', state: '7z signature checked; contents not prepared', bytes: 1024 },
         }] };
       }
+      if (command === 'import_dialog') {
+        w.__sparkMock.openedMapPicker = args;
+        return { projects: [], failures: [] };
+      }
       if (command === 'prepare_mcc_conversion_tools') {
         const boot = await original('bootstrap', {});
         w.__sparkMock.preparedTools = { args, root: boot.settings.hekDirectory, flavor: boot.settings.hekFlavor };
@@ -7231,7 +7235,10 @@ test('Connect tools offers a direct map action and prepares the detected MCC kit
   await (await pagedControl(page, 'button', 'Continue to tools')).click();
   const setup = page.getByRole('region', { name: 'First launch Halo setup', exact: true });
   const build = setup.getByRole('region', { name: 'Build a map', exact: true });
-  await expect(setup.getByRole('button', { name: 'Open a map…', exact: true })).toBeEnabled();
+  const open = setup.getByRole('button', { name: 'Choose map file…', exact: true });
+  await open.click();
+  expect(await page.evaluate(() => (window as any).__sparkMock.openedMapPicker)).toEqual({ includeReport: true });
+  await expect(page.getByRole('region', { name: 'What do you want to do?', exact: true })).toHaveCount(0);
   await expect(build.getByRole('button', { name: 'Prepare map tools', exact: true })).toBeEnabled();
   await expect(setup.getByRole('textbox', { name: 'Setup Map Builder folder' })).toHaveCount(0);
   await expect(setup).not.toContainText(/PE header|HCEEK[.]7z|Installed/);
