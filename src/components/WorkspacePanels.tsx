@@ -34,6 +34,7 @@ export interface WorkspaceFileAction {
 }
 interface ContextValue {
   scope:string;
+  workspace:string;
   registerFileActions: (scope: string, actions: WorkspaceFileAction[]) => () => void;
   contentHosts: Record<string, HTMLDivElement | null>;
   attachContent: (id: string, element: HTMLDivElement | null) => void;
@@ -167,6 +168,7 @@ export default function WorkspacePanels({
   const context = useMemo<ContextValue>(
     () => ({
       scope:windowLayoutId,
+      workspace,
       registerFileActions,
       contentHosts,
       attachContent,
@@ -200,7 +202,7 @@ export default function WorkspacePanels({
         setRaw((old) => changePanel(cleanLayout(old), panel, { open: true }));
       },
     }),
-    [windowLayoutId, host, layout, peek, setRaw, contentHosts, attachContent,onDetachPanel,canDetachPanel,detached,registerFileActions,padding,descriptors],
+    [windowLayoutId, workspace, host, layout, peek, setRaw, contentHosts, attachContent,onDetachPanel,canDetachPanel,detached,registerFileActions,padding,descriptors],
   );
   useEffect(()=>{const open=(e:Event)=>{const id=(e as CustomEvent).detail?.id;if(typeof id==='string'&&descriptors.some(d=>d.id===id))context.reveal(id);};window.addEventListener('guilty-spark-reveal-drawer',open);return()=>window.removeEventListener('guilty-spark-reveal-drawer',open);},[context,descriptors]);
   useEffect(() => {
@@ -368,10 +370,12 @@ export function useWorkspacePanelOpen(id:string){
   const context=useContext(Context),{active}=useWorkspaceActivity();
   return active&&context?.panels[id]?.open===true;
 }
-export function LevelPanelShortcuts() {
+export function LevelPanelShortcuts({viewport=false}:{viewport?:boolean}) {
   const context = useContext(Context);
-  if (!context || context.detached) return null;
-  return <>{(['left','right','bottom'] as const).map(edge => {
+  const {active} = useWorkspaceActivity();
+  if (!context || context.detached || context.workspace !== 'level' || !active) return null;
+  const edges = viewport ? ['left','right'] as const : ['left','right','bottom'] as const;
+  return <>{edges.map(edge => {
     const buttons = levelDrawers.filter(drawer => drawer.dock===edge).flatMap(drawer => {
       const id = drawer.ids.find(id => context.registered.some(panel => panel.id===id));
       if (!id) return [];
@@ -380,7 +384,7 @@ export function LevelPanelShortcuts() {
         onClick={() => open ? context.update(id,{open:false}) : context.reveal(id)}>{drawer.label}</button>;
     });
     return buttons.length > 0 && <div key={edge} className={`level-drawer-rail level-drawer-rail-${edge}`}
-      role="group" aria-label={`${edge[0].toUpperCase()+edge.slice(1)} drawers`}>{buttons}</div>;
+      data-viewport-overlay={viewport || undefined} role="group" aria-label={`${edge[0].toUpperCase()+edge.slice(1)} drawers`}>{buttons}</div>;
   })}</>;
 }
 /** Reveal an existing overlay without changing the map, camera or focus layout. */

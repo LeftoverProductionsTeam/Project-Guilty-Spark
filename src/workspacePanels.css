@@ -869,6 +869,10 @@ html[data-gs-reduced-motion='true'] .gs-workspace-content{transition:none;}
 .level-editor-body:has(.level-drawer-rail-bottom) { padding-bottom:26px; }
 .level-drawer-rail { position:absolute; display:flex; gap:4px; z-index:20; pointer-events:none; }
 .level-drawer-rail-left, .level-drawer-rail-right { top:58px; flex-direction:column; }
+.level-drawer-rail[data-viewport-overlay] { top:clamp(5px, 25%, 54px); }
+.level-editor-body:has(.level-drawer-rail[data-viewport-overlay]) > :is(.level-drawer-rail-left, .level-drawer-rail-right) {
+  display:none;
+}
 .level-drawer-rail-left { left:var(--gs-ui-gap); }
 .level-drawer-rail-right { right:var(--gs-ui-gap); }
 .level-drawer-rail-bottom { left:50%; bottom:0; transform:translateX(-50%); }

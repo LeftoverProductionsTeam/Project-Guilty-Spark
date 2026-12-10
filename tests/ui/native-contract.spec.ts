@@ -4624,9 +4624,13 @@ test('UI scale is saved, resettable and requested through the native WebView API
 test('docked drawers resize the same canvas; floating restores its space',async({page})=>{
  await page.setViewportSize({width:1280,height:720});
  await page.emulateMedia({reducedMotion:'reduce'});
+ await page.addInitScript(()=>localStorage.setItem('guilty-spark-map-session-v1:a:window:main',JSON.stringify({
+  'layout.level':{version:1,focus:false,panels:{
+   'object-tags':{open:false,dock:'right',width:340},
+   inspector:{open:false,dock:'right',width:340},
+  }},
+ })));
  await mockDesktop(page);await openFixture(page);await chooseTool(page,'Level editor');
- const tags=page.getByRole('button',{name:'Tag Editor',exact:true});
- if(await tags.getAttribute('aria-expanded')==='true')await tags.click();
  const viewport=page.getByTestId('viewport'),canvas=viewport.locator('canvas');await expect(canvas).toHaveCount(1);
  await canvas.evaluate(node=>{(window as any).__dockCanvas=node;});
  const full=(await viewport.boundingBox())!;

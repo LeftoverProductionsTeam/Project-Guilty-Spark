@@ -124,7 +124,7 @@ import { validateSceneTransform } from '../sourcePreflight';
 import type { ViewMode } from '../renderView';
 import RightMouseFly from './RightMouseFly';
 import EnvironmentControls from './EnvironmentControls';
-import{WorkspacePanel,useRevealWorkspacePanel,useWorkspacePanelOpen}from'./WorkspacePanels';
+import{LevelPanelShortcuts,WorkspacePanel,useRevealWorkspacePanel,useWorkspacePanelOpen}from'./WorkspacePanels';
 import NativeTagOperations from './NativeTagOperations';
 import AtlasExtraction,{ExtractionSupply} from './AtlasExtraction';
 import {addOpenedAtlasBsp} from '../megaworldLayout';
@@ -2633,7 +2633,7 @@ export default function World({
             lootClick.current=placingLoot&&event.button===0?{x:event.clientX,y:event.clientY}:null;
           }}
           onClickCapture={event=>{
-            if(!placingLoot||event.button!==0||(event.target as HTMLElement).closest(".viewport-placement-prompt"))return;
+            if(!placingLoot||event.button!==0||(event.target as HTMLElement).closest(".viewport-placement-prompt,.level-drawer-rail"))return;
             event.stopPropagation();
             const down=lootClick.current;
             lootClick.current=null;
@@ -2942,6 +2942,7 @@ export default function World({
               ? 'Hold RMB + drag to look · hold RMB + WASD to fly · R/F up/down · Shift boost'
               : 'Hold RMB + WASD to fly/look · left-drag orbit · wheel zoom · F frame scene'}
           </div>
+          {!cinematic&&<LevelPanelShortcuts viewport />}
         </div>
         <div className="viewport-status">
           {assemblyPlan&&<span data-testid="assembly-source-status" data-joined-triangles={assemblyDonor.preview?.surfaces.reduce((n,s)=>n+s.mesh.indices.length/3,0)??0} data-source-sha={assembly?.open.inspection?.sha256??''} data-ready={!!ownedModels[assemblyTerrainKey]?.ready} data-preview-id={assembly?.open.project.id??''} data-texture-id={Object.values(ownedModels[assemblyTerrainKey]?.shaderTextures??{})[0]?.uuid??''} data-shaders={Object.keys(ownedModels[assemblyTerrainKey]?.shaderTextures??{}).length} data-lightmaps={Object.keys(ownedModels[assemblyTerrainKey]?.lightmapTextures??{}).length} title="Original regions and validated joined source share one renderer. Preview joined seam in Construction displays the rebuilt connection. New native lightmaps and gameplay still require compilation and a Halo test.">{assemblyDonor.error||assembly?.warning||modelIssues[assemblyTerrainKey]||(assemblyDonor.loading?'Reading verified donor source…':!ownedModels[assemblyTerrainKey]?.ready?'Loading donor native materials…':assemblyDonor.preview?'Joined source geometry · native rebuild required':'Source regions · Preview the connection in Construction')}</span>}

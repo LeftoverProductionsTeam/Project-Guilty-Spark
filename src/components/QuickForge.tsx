@@ -19,7 +19,7 @@ import MapExport from './MapExport';
 import BuildTargets from './BuildTargets';
 import NativePlayerProfileEditor from './NativePlayerProfileEditor';
 import { defaultNativePlayerProfile } from '../firefight';
-import { WorkspacePanel, WorkspacePanelAddon, useWorkspaceFileActions, useRevealWorkspacePanel, useWorkspacePanelOpen } from './WorkspacePanels';
+import { LevelPanelShortcuts, WorkspacePanel, WorkspacePanelAddon, useWorkspaceFileActions, useRevealWorkspacePanel, useWorkspacePanelOpen } from './WorkspacePanels';
 import { useWorkspaceActivity } from './WorkspaceActivity';
 import SmartEditPanel from './SmartEditPanel';
 import { runtimeTextureSource, defaultPreviewMaterials, usesRuntimeDefaultPreview } from '../runtimeTexturePreview';
@@ -2380,6 +2380,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   Halo placements load their actual world models from the preserved source map. Unavailable
                   model dependencies appear in the viewport status.
                 </div>
+                <LevelPanelShortcuts viewport />
               </div>
             </section>
             {library && (

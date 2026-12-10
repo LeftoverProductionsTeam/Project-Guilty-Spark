@@ -17,13 +17,13 @@ Keep the viewport beneath the side tabs. Keep the dock, float and close controls
 ## Changed work
 
 - src/workspacePanels.css: viewport overlay and detach feedback.
-- src/components/WorkspacePanels.tsx: recognize edge release and use the existing native handoff, preserving drag cancellation.
+- src/components/WorkspacePanels.tsx, src/components/World.tsx and src/components/QuickForge.tsx: anchor shortcuts to the canvas and use the existing native handoff, preserving drag cancellation.
 - tests/ui/native-contract.spec.ts and scripts/release/smoke-windows.mjs: focused layout, docking and native tear-off checks.
 - docs/ACTIVE_TASK.md: this checkpoint.
 
 ## Failures and blockers
 
-The overlay covers the prior Asset Library test's click at the edge of the canvas. The test now clicks clear viewport space. Native acceptance is pending.
+The overlay covers the prior Asset Library test's click at the edge of the canvas. The test now clicks clear viewport space. The first Windows run exposed a wrap in the toolbar above the viewport. The side shortcuts now use the viewport as their positioning container. Native recheck is pending.
 
 ## Operations and safe checkpoint
 
