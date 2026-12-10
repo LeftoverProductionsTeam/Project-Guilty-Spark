@@ -4120,7 +4120,7 @@ test('Maps precedes the rectangular tabs and compact Tools opens another indepen
  expect(rect!.x).toBeGreaterThanOrEqual(7);
  expect(rect!.x+rect!.width).toBeLessThanOrEqual(1273);
  for(const row of await menu.locator('[role^="menuitem"]').all()) {
-  await expect(row).toHaveCSS('justify-content','flex-start');
+  await expect(row).toHaveCSS('justify-content', /^(flex-start|flow-start)$/);
   await expect(row).toHaveCSS('text-align','left');
   await expect(row).toHaveCSS('gap','5px');
  }

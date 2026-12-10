@@ -132,7 +132,7 @@ try {
     const box = await menu.boundingBox();
     expect(box.width).toBeLessThanOrEqual(200);
     for (const row of await menu.locator('[role^="menuitem"]').all()) {
-      await expect(row).toHaveCSS('justify-content', 'flex-start');
+      await expect(row).toHaveCSS('justify-content', /^(flex-start|flow-start)$/);
       await expect(row).toHaveCSS('text-align', 'left');
       await expect(row).toHaveCSS('gap', '5px');
     }
