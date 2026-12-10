@@ -3,7 +3,7 @@ import WorkspaceSession from './WorkspaceSession';
 import {navigateComposite,focusCompositeItem} from '../keyboardNavigation';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useWorkspaceActivity } from './WorkspaceActivity';
-import type { ReactNode, KeyboardEvent as ReactKeyboardEvent } from 'react';
+import type { ReactNode, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Menu, Search, PanelLeftClose, X, RotateCcw, SlidersHorizontal, SquareArrowOutUpRight, Expand, Shrink, CornerUpLeft } from 'lucide-react';
 import { useMapState,readMapSession,writeMapSession } from '../mapSession';
@@ -419,6 +419,14 @@ export function WorkspacePanelAddon({id,children}:{id:string;children:ReactNode}
   const host=context.contentHosts[`${scope}:${id}`];
   return host?createPortal(children,host):null;
 }
+function isPanelTearOff(start: {x:number;y:number}, {clientX:x,clientY:y}: ReactPointerEvent) {
+  const edge = 12, travel = 18;
+  return (x <= edge && start.x - x >= travel) ||
+    (x >= innerWidth - edge && x - start.x >= travel) ||
+    (y <= edge && start.y - y >= travel) ||
+    (y >= innerHeight - edge && y - start.y >= travel);
+}
+
 export function WorkspacePanel({
   id,
   label,
@@ -451,16 +459,37 @@ export function WorkspacePanel({
     ...(defaultDock ? { dock: defaultDock } : {}),
   };
   const detached=context?.detached===id;
-  const detachAction=onDetach??(context?.canDetach?.(id)&&context?.detach?()=>context.detach!(id):undefined);
+  const detachAction=native&&!context?.detached
+    ? onDetach??(context?.canDetach?.(id)&&context?.detach?()=>context.detach!(id):undefined)
+    : undefined;
   const drag = useRef<{ pointer: number; x: number; y: number; left: number; top: number; moved:boolean; placement:PanelPlacement } | null>(null);
   const resize=useRef<{pointer:number;x:number;y:number;width:number;height:number}|null>(null);
   const [detaching,setDetaching]=useState(false),[detachError,setDetachError]=useState('');
+  const [tearOffReady, setTearOffReady] = useState(false);
   const detach=()=>{
     if(!detachAction||detaching)return;setDetaching(true);setDetachError('');
     void detachAction().then(moved=>{if(moved)context?.update(id,{open:false});}).catch(error=>setDetachError(String(error))).finally(()=>setDetaching(false));
   };
   if (!context) return <>{children}</>;
   if (!context.host) return null;
+  const finishDrag = (event: ReactPointerEvent<HTMLSpanElement>, canceled = false) => {
+    const origin = drag.current;
+    if (origin?.pointer !== event.pointerId) return;
+    drag.current = null;
+    setTearOffReady(false);
+    if (!origin.moved) return;
+    event.stopPropagation();
+    if (canceled || (detachAction && isPanelTearOff(origin, event))) {
+      context.update(id, origin.placement);
+      if (!canceled) detach();
+      return;
+    }
+    const layer = context.host!.getBoundingClientRect();
+    const x = event.clientX - layer.left, y = event.clientY - layer.top;
+    const dock = x < 28 ? 'left' : x > layer.width - 28 ? 'right' :
+      y < 28 ? 'top' : y > layer.height - 28 ? 'bottom' : 'float';
+    context.update(id, {dock});
+  };
   const styles =
     placement.dock === 'float'
       ? {
@@ -493,8 +522,9 @@ export function WorkspacePanel({
       <header>
         <span
           className="gs-panel-drag"
+          data-tear-off-ready={tearOffReady || undefined}
           onPointerDown={(e) => {
-            if (e.button !== 0 || detached || !section.current||!context.host) return;
+            if (e.button !== 0 || detached || detaching || !section.current || !context.host) return;
             e.preventDefault();
             e.currentTarget.setPointerCapture(e.pointerId);
             const rect=section.current.getBoundingClientRect(),layer=context.host.getBoundingClientRect();
@@ -510,31 +540,25 @@ export function WorkspacePanel({
           }}
           onPointerMove={(e) => {
             const origin = drag.current;
-            if (origin?.pointer === e.pointerId){
-              if(!origin.moved&&Math.hypot(e.clientX-origin.x,e.clientY-origin.y)<4)return;
-              origin.moved=true;
-              context.update(id, {
-                dock:'float',
-                x: origin.left + e.clientX - origin.x,
-                y: origin.top + e.clientY - origin.y,
-              });
-            }
+            if (origin?.pointer !== e.pointerId) return;
+            if (!origin.moved && Math.hypot(e.clientX-origin.x,e.clientY-origin.y)<4) return;
+            origin.moved = true;
+            const ready = !!detachAction && isPanelTearOff(origin, e);
+            setTearOffReady(ready);
+            if (!ready) context.update(id, {
+              dock:'float',
+              x: origin.left + e.clientX - origin.x,
+              y: origin.top + e.clientY - origin.y,
+            });
           }}
-          onPointerUp={(event) => {
-            if(drag.current?.moved&&detachAction&&(event.clientX<0||event.clientY<0||event.clientX>innerWidth||event.clientY>innerHeight)){context.update(id,drag.current.placement);drag.current=null;detach();return;}
-            if(drag.current?.moved&&context.host){
-              const layer=context.host.getBoundingClientRect(),x=event.clientX-layer.left,y=event.clientY-layer.top;
-              const dock=x<28?'left':x>layer.width-28?'right':y<28?'top':y>layer.height-28?'bottom':'float';
-              context.update(id,{dock});
-            }
-            drag.current = null;
-          }}
-          onPointerCancel={()=>{drag.current=null;}}
+          onPointerUp={event=>finishDrag(event)}
+          onPointerCancel={event=>finishDrag(event,true)}
+          onLostPointerCapture={event=>finishDrag(event,true)}
         >
           <PanelLeftClose size={15} />
-          {title}
+          {tearOffReady ? 'Release to detach' : title}
         </span>
-        {native&&detachAction&&!context.detached&&<button aria-label={`Detach ${label}`} title={`Move ${label} to a separate native editing window`} disabled={detaching} onClick={detach}><SquareArrowOutUpRight size={14}/></button>}
+        {detachAction&&<button aria-label={`Detach ${label}`} title={`Move ${label} to a separate native editing window`} disabled={detaching} onClick={detach}><SquareArrowOutUpRight size={14}/></button>}
         {!detached&&<details className="gs-panel-options">
           <summary aria-label={`${label} drawer options`} title="Drawer position and size"><SlidersHorizontal size={14}/></summary>
       <div className="gs-panel-placement">

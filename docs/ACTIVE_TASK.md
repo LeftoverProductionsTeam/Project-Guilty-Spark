@@ -1,35 +1,34 @@
 # Active engineering checkpoint
 
-Task: Condense the Start here onboarding page.
-Status: accepted
-Starting revision: 0fc64c07 on local master.
-Latest verified revision: 3db75cfe / Windows SHA-256 723077f65127b31d437508b4174d0a642997dbf87954bd436c213c1313e80049. Prior integrated editor and CE relocation acceptance is recorded at 0fc64c07.
-Next action: Resume deferred native relocation coverage when requested.
+Task: Overlay the Level Editor side tabs on the viewport and restore World Outliner tear-off by dragging.
+Status: automated acceptance incomplete
+Starting revision: 242c7087 on local master.
+Latest verified revision: 3db75cfe / Windows 723077f6. Start here acceptance is recorded at 242c7087.
+Next action: Build one owned Windows candidate and verify the overlay and native panel handoff on CE Blood Gulch before promoting Latest.
 
 ## Acceptance
 
-Fit all six runtime choices into a balanced compact desktop grid with 5 px gutters, readable names, one description and connection status. Keep runtime selection, the OpenCE flavor picker, Open a map, tool setup, legacy targets and the onboarding path available.
+Keep the viewport beneath the side tabs. Keep the dock, float and close controls working. Drag the World Outliner to the window edge, release to detach it into a native window, and return it to the original workspace with its search intact.
 
 ## Verified milestones
 
-- TypeScript and seven focused browser checks passed. The tests cover runtime choice, tool settings and persistence, failure recovery, OpenCE switching, and reachable controls at widths from 800 to 5120 px.
-- Visually inspected the packaged Windows layout. The six choices occupied three columns with 5 px gutters and 176.5 px total grid height. Keyboard selection, legacy target disclosure, the inline OpenCE selector and native completion persistence passed. The installed proof is in Latest/startup.json.
+- TypeScript passed. Browser checks verified the side tabs and the existing World Outliner and Asset Library flows, including canvas hit testing, in-window docking, drag cancellation and tear-off beyond the window edge.
 
 ## Changed work
 
-- src/components/GettingStarted.tsx and src/components/StartupSetup.tsx: simplified header, compact runtime card content and action placement.
-- src/onboarding.css, src/workbenchCompact.css and src/styles.css: scoped onboarding layout and removal of repeated card styles.
-- tests/ui/browser.spec.ts, tests/ui/native-contract.spec.ts and scripts/release/smoke-windows.mjs: focused browser and packaged onboarding acceptance.
+- src/workspacePanels.css: viewport overlay and detach feedback.
+- src/components/WorkspacePanels.tsx: recognize edge release and use the existing native handoff, preserving drag cancellation.
+- tests/ui/native-contract.spec.ts and scripts/release/smoke-windows.mjs: focused layout, docking and native tear-off checks.
 - docs/ACTIVE_TASK.md: this checkpoint.
 
 ## Failures and blockers
 
-An older browser assertion required the former repeated Best for label. The focused test now checks the visible and accessible summary. The first Windows preview exposed a shared label style that stacked the OpenCE selector. The scoped fix passed desktop verification. An expired scratch run required a fresh candidate before promotion.
+The overlay covers the prior Asset Library test's click at the edge of the canvas. The test now clicks clear viewport space. Native acceptance is pending.
 
 ## Operations and safe checkpoint
 
-Promoted the exact verified Windows executable to Latest. The update helper checksum matched after promotion. Local commits only.
+Use one owned Windows build and preserve the update helper during promotion. Local commits only.
 
 ## Deferred requests
 
-Additional native relocation coverage remains a separate task.
+Native relocation coverage for additional map formats remains separate.

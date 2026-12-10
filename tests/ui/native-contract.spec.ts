@@ -1267,6 +1267,69 @@ test('World Outliner selects placed groups and native markers, frames a placemen
  await expect(search).toHaveValue('trigger arrival');
 });
 
+test('side drawer tabs overlay the Level Editor viewport when open and closed',async({page})=>{
+ await page.setViewportSize({width:1500,height:900});
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await mockDesktop(page);
+ await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();
+ const viewport=page.getByTestId('viewport');
+ const sides=[
+  {edge:'left',tab:'World Outliner',panel:'Objects'},
+  {edge:'right',tab:'Tag Editor',panel:'Object tags'},
+ ] as const;
+ for(const {edge,tab,panel} of sides){
+  const button=page.getByRole('button',{name:tab,exact:true});
+  const drawer=page.getByRole('region',{name:panel+' panel',exact:true});
+  const checkOverlay=async()=>{
+   await expect(button).toBeVisible();
+   const [view,handle]=await Promise.all([viewport.boundingBox(),button.boundingBox()]);
+   const gap=edge==='left'?handle!.x-view!.x:view!.x+view!.width-handle!.x-handle!.width;
+   expect(gap).toBeCloseTo(5,0);
+   expect(handle!.y).toBeGreaterThanOrEqual(view!.y);
+   expect(handle!.y+handle!.height).toBeLessThanOrEqual(view!.y+view!.height);
+   expect(await button.evaluate(element=>{
+    const {x,y,width,height}=element.getBoundingClientRect();
+    return element.contains(document.elementFromPoint(x+width/2,y+height/2));
+   })).toBe(true);
+  };
+  await expect(drawer).toBeVisible();
+  await checkOverlay();
+  await button.click();
+  await expect(drawer).toBeHidden();
+  await expect(button).toHaveAttribute('aria-expanded','false');
+  await checkOverlay();
+  await button.click();
+  await expect(drawer).toBeVisible();
+  await expect(button).toHaveAttribute('aria-expanded','true');
+  await checkOverlay();
+ }
+});
+
+test('the Outliner docks inside the editor and tears off at the window edge',async({page})=>{
+ await page.setViewportSize({width:1500,height:900});
+ await mockDesktop(page);await openFixture(page);await chooseTool(page,'Level editor');
+ const panel=page.getByRole('region',{name:'Objects panel',exact:true});
+ const title=panel.locator('.gs-panel-drag');
+ const dragTo=async(x:number,y:number)=>{
+  const box=(await title.boundingBox())!;
+  await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+  await page.mouse.down();await page.mouse.move(x,y,{steps:12});
+ };
+ const handoffs=()=>page.evaluate(()=>(window as any).__sparkMock.calls.filter((c:any)=>c.command==='open_project_window').map((c:any)=>c.args));
+ await dragTo(250,220);await page.mouse.up();await expect(panel).toHaveAttribute('data-dock','float');
+ await dragTo(23,220);await page.mouse.up();await expect(panel).toHaveAttribute('data-dock','left');
+ expect(await handoffs()).toHaveLength(0);
+ await dragTo(6,220);await expect(title).toHaveText('Release to detach');
+ await title.evaluate(element=>element.dispatchEvent(new PointerEvent('pointercancel',{pointerId:1,bubbles:true})));
+ await page.mouse.up();
+ await expect(panel).toHaveAttribute('data-dock','left');
+ expect(await handoffs()).toHaveLength(0);
+ await dragTo(6,220);await expect(title).toHaveText('Release to detach');
+ await page.mouse.move(-12,220);await page.mouse.up();
+ await expect.poll(handoffs).toEqual([{id:'a',workspace:'quickforge',originWorkspace:'quickforge',panel:'objects'}]);
+ await expect(panel).toBeHidden();
+});
+
 test('Asset Library has a compact toolbar and remembers preview size through placement and reopen',async({page})=>{
  await page.setViewportSize({width:1500,height:900});
  await mockDesktop(page);
@@ -1300,7 +1363,7 @@ test('Asset Library has a compact toolbar and remembers preview size through pla
  await revealPagedControl(add);await add.click();
  await expect(page.locator('.viewport-object-actions strong')).toHaveText('test');
  await expect(library.locator('.asset-preview-drag').getByRole('button',{name:'Replace selected with test',exact:true})).toBeEnabled();
- await page.getByTestId('viewport').click({position:{x:8,y:8}});await page.keyboard.press('Control+z');
+ await page.getByTestId('viewport').click({position:{x:40,y:8}});await page.keyboard.press('Control+z');
  await page.keyboard.press('Control+s');await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.projects.a.project.scene.length)).toBe(0);
  await page.keyboard.press('Control+y');await page.keyboard.press('Control+s');
  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.projects.a.project.scene.length)).toBe(1);
@@ -4559,7 +4622,11 @@ test('UI scale is saved, resettable and requested through the native WebView API
 
 
 test('docked drawers resize the same canvas; floating restores its space',async({page})=>{
- await page.setViewportSize({width:1280,height:720});await mockDesktop(page);await openFixture(page);await chooseTool(page,'Level editor');
+ await page.setViewportSize({width:1280,height:720});
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await mockDesktop(page);await openFixture(page);await chooseTool(page,'Level editor');
+ const tags=page.getByRole('button',{name:'Tag Editor',exact:true});
+ if(await tags.getAttribute('aria-expanded')==='true')await tags.click();
  const viewport=page.getByTestId('viewport'),canvas=viewport.locator('canvas');await expect(canvas).toHaveCount(1);
  await canvas.evaluate(node=>{(window as any).__dockCanvas=node;});
  const full=(await viewport.boundingBox())!;

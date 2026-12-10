@@ -338,6 +338,40 @@ try {
       triggers:nativeTriggers.length,categoryShiftClick:true,rangeSelection:process.env.SPARK_OUTLINER_RANGE_ACCEPTANCE==='1',groupSelection:true,viewportSelection:true,focus:true,properties:true,layoutReopen:true};
     receipt.checks.push('World Outliner grouping, search, selection in both directions, viewport focus, properties and layout reopen');
 
+    if (process.env.SPARK_DRAWER_TEAR_OFF_ACCEPTANCE==='1') {
+      const geometry = await shortcut.evaluate(element=>{
+        const tab=element.getBoundingClientRect();
+        const view=document.querySelector('[data-testid=viewport]').getBoundingClientRect();
+        return {inset:tab.left-view.left,overlaps:tab.top>=view.top && tab.bottom<=view.bottom,
+          hit:element.contains(document.elementFromPoint(tab.x+tab.width/2,tab.y+tab.height/2))};
+      });
+      expect(geometry.inset).toBeCloseTo(5,0);
+      expect(geometry.overlaps).toBe(true);
+      expect(geometry.hit).toBe(true);
+      await page.screenshot({path:path.join(root,'outliner-overlay.png')});
+      const titleBar=page.locator('[data-panel-id=objects]:visible .gs-panel-drag');
+      const titleBox=await titleBar.boundingBox();
+      await page.mouse.move(titleBox.x+titleBox.width/2,titleBox.y+titleBox.height/2);
+      await page.mouse.down();
+      await page.mouse.move(6,titleBox.y+titleBox.height/2,{steps:12});
+      await expect(titleBar).toHaveText('Release to detach');
+      const [detached]=await Promise.all([
+        page.context().waitForEvent('page',{timeout:30000}),
+        page.mouse.up(),
+      ]);
+      detached.on('pageerror',e=>errors.push(String(e)));
+      await expect(detached.locator('[data-panel-id=objects][data-detached=true]')).toBeVisible({timeout:30000});
+      const detachedOutliner=detached.getByRole('complementary',{name:'World Outliner',exact:true});
+      await expect(detachedOutliner.getByRole('textbox',{name:'Search scene objects',exact:true})).toHaveValue('Vehicles');
+      await expect(outliner).toBeHidden();
+      await detached.screenshot({path:path.join(root,'outliner-detached.png')});
+      await detached.getByRole('button',{name:'Return panel to workspace',exact:true}).click();
+      await expect(outliner).toBeVisible({timeout:30000});
+      expect(hash(await fs.readFile(map))).toBe(originalHash);
+      receipt.drawerTearOff={...geometry,nativeWindow:true,searchPreserved:true,returned:true,originalHash};
+      receipt.checks.push('World Outliner viewport overlay, edge drag into a native window, retained search, and return');
+    }
+
     if (process.env.SPARK_CE_SPATIAL_ACCEPTANCE==='1') {
       if (!(await outliner.isVisible())) await shortcut.click();
       await search.fill('Vehicles');
@@ -484,7 +518,7 @@ try {
       return await count.innerText();
     },{timeout:90000}).toBe(`${before+1} objects`);
     const dragImportMs = Math.round(performance.now()-dropStarted);
-    await page.getByTestId('viewport').click({position:{x:8,y:8}});await page.keyboard.press('Control+z');
+    await page.getByTestId('viewport').click({position:{x:40,y:8}});await page.keyboard.press('Control+z');
     await expect(count).toHaveText(`${before} objects`);await page.keyboard.press('Control+y');
     await expect(count).toHaveText(`${before+1} objects`);await page.keyboard.press('Control+s');
     await expect.poll(async () => (await call('open_project',{id})).project.scene.length,{timeout:30000}).toBe(before+1);
