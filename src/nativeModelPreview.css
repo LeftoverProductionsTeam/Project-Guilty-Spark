@@ -49,13 +49,13 @@
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  width: min(100%, 560px);
+  width: 100%;
   gap: var(--gs-ui-gap);
   min-height: 0;
 }
 .home-native-model[data-model-available="true"] {
   grid-template-rows: minmax(0, 1fr) auto;
-  height: clamp(235px, calc(34vh + 30px), 325px);
+  height: clamp(235px, calc(32vh + 24px), 315px);
 }
 .home-native-model[data-model-available="false"] {
   display: flex;

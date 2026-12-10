@@ -4,11 +4,11 @@ Task: Give the Map Library a large Monitor preview beside the runtime connection
 Status: automated acceptance incomplete
 Starting revision: e3851bd9 on local master.
 Latest verified revision: 869a7cbb / Windows 924166ec installed.
-Next action: Verify and inspect the side-by-side layout and left runtime controls in the packaged app.
+Next action: Verify the narrower showcase, top-aligned actions and native animation in desktop and 800 px Windows screenshots.
 
 ## Acceptance
 
-Top-align the Library title and actions. Arrange the runtime connections in even rows to the left of the large native character, with browsing controls below the connections. Keep map controls and the first map row visible in the desktop layout. Verify the compact fallback, fullscreen width, model picker, upright Monitor and animated Johnson.
+Top-align the Library title and actions. Arrange the runtime connections in even rows and constrain the native character preview to 320 px on desktop and about 224 px at 800 px. Preserve the visible model size, with browsing controls below the connections. Keep map controls and the first map row visible in the desktop layout. Verify the compact fallback, fullscreen width, model picker, upright Monitor and animated Johnson.
 
 ## Capability classification
 

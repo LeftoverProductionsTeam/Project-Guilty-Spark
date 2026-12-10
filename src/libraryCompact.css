@@ -36,7 +36,7 @@
 }
 @media (min-width: 560px) {
   .library-overview:has([data-model-available="true"]) {
-    grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+    grid-template-columns: minmax(0, 1fr) clamp(215px, 28vw, 320px);
     grid-template-areas: 'controls showcase' 'browse showcase';
     grid-template-rows: auto 1fr;
     align-items: start;
@@ -68,7 +68,7 @@
   .library-overview .home-runtime-error { grid-column: 1 / -1; }
   .library-overview:has([data-model-available="true"]) .strip-divider { display: none; }
 }
-@media (min-width: 560px) and (max-width: 1080px) {
+@media (min-width: 560px) and (max-width: 890px) {
   .library-overview:has([data-model-available="true"]) .home-runtime-connections {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

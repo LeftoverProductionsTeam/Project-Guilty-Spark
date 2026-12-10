@@ -264,7 +264,8 @@ try {
     const runtimeGrid = await runtimes.evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').length);
     expect(runtimeGrid).toBe(3);
     expect(runtimeButtons.x + runtimeButtons.width).toBeLessThan(stage.x);
-    expect(stage.width / (controls.width + stage.width)).toBeGreaterThan(.4);
+    expect(stage.width).toBeLessThanOrEqual(320);
+    expect(stage.width).toBeLessThan(controls.width / 2);
     expect(view.x + view.width / 2).toBeCloseTo(stage.x + stage.width / 2, 0);
     expect(view.height).toBeGreaterThan(260);
     const moveShowcasePointer = (x, y) => canvas.dispatchEvent('pointermove', {
@@ -299,6 +300,7 @@ try {
     expect(narrowActions.y - (narrowTitle.y + narrowTitle.height)).toBeCloseTo(5, 0);
     const narrowRuntime = await runtimes.boundingBox();
     expect(narrowRuntime.x + narrowRuntime.width).toBeLessThan(narrowStage.x);
+    expect(narrowStage.width).toBeLessThanOrEqual(230);
     expect(await runtimes.evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').length)).toBe(2);
     expect(await library.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
     await page.screenshot({ path: path.join(root, 'map-library-spark-800.png') });
@@ -313,7 +315,7 @@ try {
     await expect.poll(async () => (await playback()).samplePosition).not.toEqual(sample.samplePosition);
     await page.screenshot({ path: path.join(root, 'map-library-johnson.png') });
     const hash = await preview.getAttribute('data-model-source-hash');
-    receipt.homeLibrary = { fullWidth: true, integratedShowcase: true, runtimeConnectionsLeft: true, modelHeight: view.height, narrowModelHeight: narrowModel.height, preservedLayout: true, gap: 5, left, right,
+    receipt.homeLibrary = { fullWidth: true, integratedShowcase: true, runtimeConnectionsLeft: true, previewWidth: stage.width, narrowPreviewWidth: narrowStage.width, modelHeight: view.height, narrowModelHeight: narrowModel.height, preservedLayout: true, gap: 5, left, right,
       johnson: { name: sample.name, bones: sample.bones, hash, moving: true } };
     receipt.checks.push('Full-width Map Library with runtime connections beside a large native showcase, upright Spark tracking and animated Johnson');
   }
