@@ -16,7 +16,8 @@ export default function GettingStarted({data,project,navigate,onApply,onWalkthro
       <button onClick={()=>navigate('features')}>Explore Spark features &amp; workflows</button>
     </>} />
     <StartupSetup data={data} onApply={onApply} navigate={navigate} onSetupFlavor={onSetupFlavor} onImport={onImport} importing={importing}/>
-    <details className="gs-project-paths" open={!!data.settings.onboardingCompleted}><summary>Project ideas &amp; guided paths</summary>
+    <section className="gs-project-paths" aria-labelledby="gs-project-paths-title">
+    <h2 id="gs-project-paths-title">Project ideas &amp; guided paths</h2>
     <div className="gs-starter-picker" role="group" aria-label="Choose your first project goal">{STARTER_PATHS.map(p=><button key={p.id} className={selected===p.id?'gs-starter-selected':''} onClick={()=>setSelected(p.id)} title={p.description} aria-pressed={selected===p.id}>
       <strong>{p.title}</strong><small>{p.level}</small></button>)}</div>
     <section className="analysis-card gs-starter-content"><div className="section-heading"><h2>{path.title}</h2><Pill>{path.level}</Pill></div><p>{path.description}</p>
@@ -32,6 +33,6 @@ export default function GettingStarted({data,project,navigate,onApply,onWalkthro
       <button onClick={()=>navigate('runtimes')} title="View engine-specific tool compatibility and discover installed editing tools"><Boxes size={17}/> Choose compatible tools</button>
       <button onClick={()=>navigate('community')} title="Read the thank-you page for two decades of modding community contributions"><Users size={17}/> Thank the community</button>
       <button onClick={()=>navigate('library')} title="Open your safe, locally preserved source map library"><Compass size={17}/> Skip tour to Map Library</button>
-    </div></details>
+    </div></section>
   </div>;
 }

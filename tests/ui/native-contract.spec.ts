@@ -57,7 +57,7 @@ test('first-run mod folder is optional and completed setup does not ask again', 
   await mockDesktop(page,null); await mockStorageControls(page); await chooseTool(page, 'Start here');
   await revealPagedControl(page.getByRole('button', { name: 'Continue to tools', exact: true, includeHidden:true }));await page.getByRole('button', { name: 'Continue to tools', exact: true }).click();
   const setup = page.getByRole('region', { name: 'First launch Halo setup', exact: true });
-  await revealPagedControl(setup.getByText('Project storage & mod exports', { exact: true }));await setup.getByText('Project storage & mod exports', { exact: true }).click();
+  await expect(setup.getByRole('region', { name: 'Project storage & mod exports', exact: true })).toBeVisible();
   await expect(setup).toContainText('C:/Synthetic/projects');
   await expect(setup.getByText('20.0 GiB free', { exact: true })).toHaveCount(2);
   await expect(setup).toContainText('C:/Synthetic/Mods');
@@ -1116,7 +1116,7 @@ test('one Inspector serves placed details and shared tag edits without resizing 
  await expect.poll(()=>viewport.boundingBox()).toEqual(beforeTab);
  await details.press('ArrowRight');
  await expect(shared).toHaveAttribute('aria-selected','true');
- await expect(drawer.getByLabel('Find any map tag',{exact:true})).toBeVisible();
+ await expect(drawer.getByRole('searchbox',{name:'Find any map tag',exact:true})).toBeVisible();
  await expect(drawer.getByRole('tabpanel',{name:'Shared tag',exact:true}).locator('details')).toHaveCount(0);
  await expect(page.locator('[data-panel-id=object-tags],[data-panel-id=forge-inspector]')).toHaveCount(0);
  for(const size of [{width:800,height:600},{width:1500,height:950},{width:3440,height:1440}]){await page.setViewportSize(size);await expect.poll(()=>drawer.evaluate(panel=>{const content=panel.querySelector('.gs-panel-content')!,header=panel.querySelector(':scope > header')!;return panel.clientHeight-header.getBoundingClientRect().height-content.getBoundingClientRect().height;})).toBeLessThanOrEqual(2);expect(await drawer.evaluate(panel=>panel.scrollWidth-panel.clientWidth)).toBeLessThanOrEqual(1);}
@@ -5405,19 +5405,30 @@ test('Start here keeps six compact runtime choices reachable at narrow and ultra
  test.setTimeout(90000);await mockDesktop(page,null);await page.goto('/?workspace=get-started');
  const group=page.getByRole('group',{name:'Your Halo edition',exact:true});
  await expect(group.getByRole('button')).toHaveCount(6);
- for(const [width,height]of [[800,600],[1280,720],[1366,768],[1500,950],[1920,1080],[2560,1080],[3440,1440],[5120,1440]]){
+ const legacy=page.getByRole('region',{name:'Legacy import and export targets',exact:true,includeHidden:true});
+ const paths=page.getByRole('region',{name:'Project ideas & guided paths',exact:true,includeHidden:true});
+ await expect(legacy).toContainText('Halo PC, Xbox, Demo, Mac and HaloMD');
+ await expect(paths.getByRole('button',{name:/Open an old Halo map/,includeHidden:true})).toHaveAttribute('aria-pressed','true');
+ for(const [width,height]of [[800,600],[1109,813],[1280,720],[1366,768],[1500,950],[1920,1080],[2560,1080],[3440,1440],[5120,1440]]){
   await page.setViewportSize({width,height});const surface=page.locator('[data-surface="get-started"]');await auditPagedSurface(surface);
   const choice=page.getByRole('combobox',{name:'Setup OpenCE flavor',exact:true,includeHidden:true});
-  await expect(page.getByRole('button',{name:'Continue to tools',exact:true})).toBeInViewport();
-  await expect(choice).toBeInViewport();
+  const next=page.getByRole('button',{name:'Continue to tools',exact:true,includeHidden:true});
+  await revealPagedControl(next);await expect(next).toBeInViewport();
+  await revealPagedControl(choice);await expect(choice).toBeInViewport();
   const grid=await group.evaluate(element=>({
     gap:getComputedStyle(element).gap,columns:getComputedStyle(element).gridTemplateColumns.split(' ').length,
     height:element.getBoundingClientRect().height,
   }));
   expect(grid.gap).toBe('5px');
   if(width>=1280){expect(grid.columns).toBe(3);expect(grid.height).toBeLessThan(270);}
+  for(const region of [legacy,paths]){
+    expect(await region.evaluate(element=>element.scrollWidth-element.clientWidth)).toBeLessThanOrEqual(1);
+  }
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
  }
+ const oldMap=paths.getByRole('button',{name:'Open world',exact:true,includeHidden:true});
+ await revealPagedControl(oldMap);await expect(oldMap).toBeInViewport();
+ expect(await page.locator('.gs-get-started details').count()).toBe(0);
 });
 
 
@@ -5428,8 +5439,9 @@ test('native lighting preview cannot masquerade as a bake without editable BSP s
   w.__TAURI_INTERNALS__.invoke=(command:string,args:any)=>command==='inspect_source_appearance'?Promise.resolve({sourceSha256:'a'.repeat(64),skyTagId:91,skyPath:'sky/synthetic',environment:{previewEnabled:true,skyColor:[.1,.1,.1],ambientColor:[.6,.6,.6],ambientIntensity:.5,sunColor:[1,1,1],sunIntensity:1,sunAzimuth:-35,sunElevation:50,fogEnabled:false,fogColor:[.3,.4,.5],fogNear:25,fogFar:180},fogMaximumDensity:1,fogStartDistance:0,fogOpaqueDistance:0,skyMesh:null,warnings:[]}):invoke(command,args);
  });
  await openFixture(page);await chooseTool(page,'Level editor');await openDrawer(page,'Inspector');
- const panel=page.locator('.gs-world-environment-panel'),summary=panel.locator(':scope > summary');
- await revealPagedControl(summary);await summary.click();
+ await page.getByRole('tab',{name:'Scene',exact:true}).click();
+ const panel=page.locator('.gs-world-environment-panel');
+ await expect(panel.locator(':scope > summary')).toHaveCount(0);
  const bake=panel.getByRole('button',{name:'Bake lighting & rebuild',exact:true,includeHidden:true});await revealPagedControl(bake);
  await expect(bake).toBeDisabled();await expect(panel).toContainText('Choose a supported map with one scenario sky.');
  const ambient=panel.getByRole('spinbutton',{name:'Ambient brightness',exact:true,includeHidden:true});await revealPagedControl(ambient);await ambient.fill('0.55');await ambient.press('Tab');

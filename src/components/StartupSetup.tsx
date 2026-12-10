@@ -146,10 +146,10 @@ export default function StartupSetup({
       <section className="analysis-card gs-setup-saved">
         <h2>Your workbench is ready</h2>
         <p>Setup preferences are saved on this device.</p>
-        <details className="gs-legacy-targets">
-          <summary>Share content across engines</summary>
+        <section className="gs-setup-note" aria-labelledby="gs-engine-sharing-title">
+          <h3 id="gs-engine-sharing-title">Share content across engines</h3>
           <p>In Games &amp; tools → Runtime folders, share compatible content across OpenCE, Faber and Chupathingy. Use <code>maps</code> for Xbox content and <code>maps_ce</code> for CE content. Stock CE and MCC keep their own native layouts.</p>
-        </details>
+        </section>
         <div className="analysis-actions">
           <button className="primary" onClick={onImport} disabled={importing}>Open a map…</button>
           <button onClick={() => navigate('how-to')}>
@@ -225,9 +225,10 @@ export default function StartupSetup({
               </div>:card;
             })}
           </div>
-          <details className="gs-legacy-targets"><summary>Legacy import and export targets</summary>
-            <p>Halo PC, Xbox, Demo, Mac and HaloMD remain available through advanced import, export and build targets. A preserved map does not establish a connected game installation.</p>
-          </details>
+          <section className="gs-setup-note" aria-labelledby="gs-legacy-targets-title">
+            <h3 id="gs-legacy-targets-title">Legacy import and export targets</h3>
+            <p>Import and export Halo PC, Xbox, Demo, Mac and HaloMD maps through the advanced tools. Connect a game installation separately for playtesting.</p>
+          </section>
           <div className="analysis-actions">
             <button className="primary" disabled={busy}
               onClick={() => void save({ ...data.settings, preferredHalo: choice, onboardingCompleted: false }, 1)}>
@@ -251,8 +252,8 @@ export default function StartupSetup({
             </button>}
             <button onClick={() => selectingForerunner ? onSetupFlavor('forerunner') : navigate('runtimes')}>{selectingForerunner?'Forerunner setup':'Runtime setup'}</button>
           </div>
-          <details className="gs-setup-mod-folder">
-            <summary>Project storage &amp; mod exports</summary>
+          <section className="gs-setup-note gs-setup-mod-folder" aria-labelledby="gs-setup-storage-title">
+            <h3 id="gs-setup-storage-title">Project storage &amp; mod exports</h3>
             {locations?.projectsDirectory && (
               <div className="gs-setup-storage-row">
                 <strong>Project library</strong>
@@ -272,7 +273,7 @@ export default function StartupSetup({
             </div>
             <small title="Change export folders any time in Settings → Storage">Original game files stay in place.</small>
             {modError && <p role="status">{modError} You can continue setup and choose a folder later.</p>}
-          </details>
+          </section>
           <ConnectGames
             data={data}
             onApply={onApply}

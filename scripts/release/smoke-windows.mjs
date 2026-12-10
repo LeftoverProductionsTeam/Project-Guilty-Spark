@@ -136,10 +136,11 @@ try {
       expect(grid.columns).toBe(3);
       expect(grid.height).toBeLessThan(270);
     }
-    const legacy=setup.getByText('Legacy import and export targets',{exact:true});
-    await legacy.click();
-    await expect(setup.getByText(/Halo PC, Xbox, Demo, Mac and HaloMD/)).toBeVisible();
-    await legacy.click();
+    const legacy=setup.getByRole('region',{name:'Legacy import and export targets',exact:true});
+    const paths=page.getByRole('region',{name:'Project ideas & guided paths',exact:true});
+    await expect(legacy).toContainText(/Halo PC, Xbox, Demo, Mac and HaloMD/);
+    await expect(paths.getByRole('button',{name:/Open an old Halo map/})).toBeVisible();
+    await expect(paths.getByRole('button',{name:'Open world',exact:true})).toBeVisible();
     await page.screenshot({path:path.join(root,'compact-start-here.png')});
     await setup.getByRole('button',{name:'Continue to tools',exact:true}).click();
     await expect(setup).toContainText('Your Halo: Halo Custom Edition');
@@ -149,7 +150,7 @@ try {
     expect(after.settings.preferredHalo).toBe('haloCustomEdition');
     expect(after.settings.onboardingCompleted).toBe(true);
     receipt.startHere={...grid,choices:6,keyboardSelection:true,legacyTargets:true,settingsPersistence:true};
-    receipt.checks.push('Compact Start here layout, runtime choice, legacy disclosure and native setup persistence');
+    receipt.checks.push('Compact Start here layout, visible legacy targets and guided paths, runtime choice and native setup persistence');
   }
   if (process.env.SPARK_HOME_LIBRARY_QA === '1') {
     const call = (command, args = {}) => page.evaluate(({ command, args }) =>
@@ -267,9 +268,18 @@ try {
     await page.keyboard.press('Control+y');
     await expect(radius).toHaveValue(updated);
     await page.keyboard.press('Control+s');
-    const savedTagEdit = async () => (await call('open_project', { id: opened.project.id })).project.tagEdits
+    const savedProject = path.join(root, 'library', 'projects', opened.project.id, 'project.gsproject');
+    const fieldEdit = project => project.tagEdits
       .find(edit => edit.tagId === object.tagId && edit.fieldKey === fieldKey)?.value;
-    await expect.poll(savedTagEdit).toBe(Number(updated));
+    await expect.poll(async () => {
+      try {
+        return fieldEdit(JSON.parse(await fs.readFile(savedProject, 'utf8')));
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+        return undefined;
+      }
+    }, { timeout: 30000 }).toBe(Number(updated));
+    expect(fieldEdit((await call('open_project', { id: opened.project.id })).project)).toBe(Number(updated));
     await drawer.getByRole('button', { name: 'Close Inspector', exact: true }).click();
     await expect(drawer).toBeHidden();
     await page.getByRole('button', { name: 'Inspector', exact: true }).click();

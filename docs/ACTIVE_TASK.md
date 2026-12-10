@@ -1,22 +1,22 @@
 # Active engineering checkpoint
 
-Task: Combine Level Editor Details and Tag Editor into one Inspector with direct controls.
+Task: Combine Level Editor Details and Tag Editor, and expose Start here sections.
 Status: automated acceptance incomplete
 Starting revision: 0f67cdda on local master.
 Latest verified revision: 60d018d5 / Windows 3fb772a8 installed. The Map Library and character changes passed Windows at dad1b3f6 and were blocked from promotion by the open user window.
-Next action: Verify the combined drawer in the focused browser suite and on a populated Windows map. Promote the combined build when Latest is available.
+Next action: Verify the latest candidate on Windows with Blood Gulch and native first-run setup. Promote after the current Latest window closes.
 
 ## Acceptance
 
-Source and QuickForge Level Editors have one hideable Inspector with Details and Shared tag views and an explicit Scene view for render settings. Tag search, related tags, save and rename actions are visible. Placed instance and shared definition edits preserve their existing source context, history, persistence and detach routes. Saved legacy drawer positions migrate to Inspector without reopening a deliberately closed drawer. Keep 5 px spacing and existing Outliner folders.
+Source and QuickForge Level Editors have one hideable Inspector with Details and Shared tag views and an explicit Scene view for render settings. Tag search, related tags, save and rename actions are visible. Placed instance and shared definition edits preserve their existing source context, history, persistence and detach routes. Saved legacy drawer positions migrate to Inspector without reopening a deliberately closed drawer. Keep 5 px spacing and existing Outliner folders. Start here directly shows guided paths, legacy targets and setup storage controls.
 
 ## Capability classification
 
-Details, contextual tag editing, source validation and saved drawer layouts already exist. This work consolidates their exposure in the Level Editor and keeps the full native Tag editor available.
+Details, contextual tag editing, source validation and saved drawer layouts already exist. This work consolidates their exposure in the Level Editor and keeps the full native Tag editor available. Existing onboarding steps and guided paths are implemented. This work makes their sections directly visible.
 
 ## Verified milestones
 
-- TypeScript passed. In the initial browser batch, terrain details, two Outliners, native terminal review and assorted drawer controls passed. Three assertions still reflected the prior default or measured before the dock resize applied and were updated for the focused rerun.
+- TypeScript and six layout/detach unit tests passed. Fifteen focused browser cases passed across the fixture run and corrected selector rerun, including tag history, donor-source routing, terrain and drawers. The first Windows Inspector run saved the real Blood Gulch tag edit on disk after the short polling window. Native save/reopen is being rechecked with a bounded disk and IPC readback.
 - The preceding Map Library layout, stable Spark tracking and Johnson's MCC standing idle were verified on Windows with four existing maps. Promotion was blocked by the user-owned window. See checkpoint commit 0f67cdda.
 - The compact BSP footer and native Blood Gulch CE609 relocation and Wizard material export evidence are preserved in checkpoint 02530d2c.
 
@@ -29,6 +29,9 @@ Details, contextual tag editing, source validation and saved drawer layouts alre
 - scripts/test-native-tag-drawer.mjs
 - scripts/test-smart-edit-native.mjs
 - scripts/test-viewport-workflow-native.mjs
+- src/components/GettingStarted.tsx
+- src/components/StartupSetup.tsx
+- src/onboarding.css
 - src/components/EnvironmentControls.tsx
 - src/components/LevelInspector.tsx
 - src/components/MapExport.tsx
