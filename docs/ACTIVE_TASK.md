@@ -1,43 +1,25 @@
 # Active engineering checkpoint
 
-Task: Detach a workspace drawer while dragging it across the window edge.
-Status: accepted
-Starting revision: 06bc423e on local master.
-Latest verified revision: c280a309 / Windows d2397b8ee182a7b660f254ec4d63d8b809cd3307207ecee8cc6c4826cafe7def installed.
-Next action: Follow the existing integration ledger for remaining acceptance work.
+Task: Verify the compact editor and complete the Covenant Spirit handoff in Forerunner’s existing MegaWorld map.
+Status: Editor checks passed. Northern Deploy, empty return and recall passed. Occupied departure remains open.
+Starting revision: d2cfd24a on local master.
 
-## Acceptance
+## Editor acceptance
 
-Dragging within the workspace preserves floating and docking. Crossing the tear-off edge begins the existing native handoff while the pointer is held. The new window follows through a monitor boundary, and returning it retains the drawer layout and query.
+- Focused browser checks covered compact Map Library, Outliner docking, slow onboarding, opening a map directly from onboarding, and existing shared numeric tag batch review, validation and output copies.
+- Updated the stale onboarding test to check the current Build a map task. Commit db030c33 changes tests/ui/native-contract.spec.ts. Individual tag edits still use the existing map-level Undo/Redo workflow.
+- Windows Latest carries the accepted held-drag drawer handoff from c280a309 and nonblocking startup from 06bc423e.
 
-## Verified milestones
+## Spirit handoff
 
-- TypeScript and two focused browser checks passed. In the packaged Windows test, the Outliner detached with the mouse button held and moved from monitor (0, 0) to monitor (1317, -1084) during the same gesture. Sidewinder’s Vehicles filter and left docking were verified after Return. Original map SHA-256 matched.
-- Native detachable drawers and their document handoff were already implemented and verified. Continued native dragging after tear-off needs completion.
-- The focused browser case passed detachment before mouse-up and retained the interior dock and cancel behavior. The older overlay test still named the previous standalone Tag Editor and now targets Inspector.
-- The nonblocking startup release was accepted at 06bc423e.
+- The original occupied cache 38674660 stalled on home command 2 near tall pine 709. Airlift Operation c9081b58 used the same low first target. Tall pine 709 and boulder 805 lie near the original line. The exact contact object remains unconfirmed.
+- Airlift Operation's northern starts faced a drop across the upper deck. The original Gear control was about 1.20 units below that deck. A LAN guest walked from the relocated northern start 1186 to Deploy at z −14.35 and activated it. The relocated Gear control was visible in-game. Its Use action remains unverified.
+- The private south-pad map f5dd39a9 / f10f05bd1 cleared the west turn, landed empty inside the original return volume, started the queued recall, and accepted the guest in native passenger seat 1 after a west-side walk-up. Original BSP, scenery, volume and cache inputs remain intact.
+- The occupied Spirit stayed on home command 2. At tick 18060 the center was (1330.580, 558.396, −10.904) with native ground contact, motion 0.0002 and throttle 0.201. The run ended at the configured time limit and did not reach return or banking. The exact contact on this leg is unresolved.
 
-## Changed work
+## Changed files and next action
 
-- src-tauri/src/workspace_windows.rs
-- src/App.tsx
-- src/components/LevelInspector.tsx
-- src/components/WorkspacePanels.tsx
-- src/components/World.tsx
-- src/detachedPanels.ts
-- src/workspacePanels.css
-- tests/ui/native-contract.spec.ts
-- scripts/release/smoke-windows.mjs
-- docs/ACTIVE_TASK.md
-
-## Failures and blockers
-
-Windows held-drag and return acceptance passed. Other desktop platforms were outside this verification.
-
-## Operations and safe checkpoint
-
-Latest/startup.json records the native held-drag, second-monitor position and verified build. The local update launcher hash matched.
-
-## Deferred requests
-
-Follow the existing integration ledger. Automatic MCC terrain export still requires the recorded startup UI dependency.
+- scripts/megaworld-compact-clearance.mjs adds the three pinned native replays. Invader CRC, protection and stub checks passed with byte differences constrained to scenario fields and checksum.
+- docs/MEGAWORLD_PASSENGER_AUTHORING.md records the exact map and receipt pairs, LAN evidence and remaining gate. This file records the current task.
+- Start from the recorded seat-1 pickup pose, check the occupied hull against nearby native collision, and retest command 3, touchdown and banking. Use the existing master ledger for Sidewinder–Timberland graded road work after accepting the transport.
+- Runtime ad6960b2 was reused. Latest was not promoted. No pushes.

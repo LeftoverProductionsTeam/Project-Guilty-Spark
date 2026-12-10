@@ -35,17 +35,30 @@ const recipes = {
   '--timberline-airlift': { parentSha256: '2c4e91df29b11855bc7212a62410e69a431cf9d3410f92f29a3e27cf48725ec9',
     modeSha256: '104df2e1057b1628b0fc91b0360469ac08a65a68391a1eeb1a1dcf735e870ade',
     fileName: 'megaworld_19_playtest.map' },
+  '--spirit-handoff': { parentSha256: 'c9081b585afca192f9d7681548586c156bcd5c6df21446e52275ecfa45bdb822',
+    modeSha256: '5a17b1295052a3852cf7abd023fc3b9edced7edacfbdf200e5ed67f9a20c1a9f',
+    fileName: 'megaworld_19_spirit_handoff.map', spiritTransit: [1329.8, 560.741, 0.5] },
   '--ice-fields-return': { parentSha256: 'cc0ca28d0c6218052618da8a1251fff30db24857442f4aa59c459277eb8bf416',
     modeSha256: '0e1f95372b8b24796b66b7056337274b5a61551913d31f560f9745f87eb2f8c3',
     fileName: 'megaworld_19_extraction_ice_fields_return.map' },
 };
 recipes['--timberline-pilot'] = recipes['--timberline-airlift'];
+recipes['--spirit-handoff-west'] = {
+  ...recipes['--spirit-handoff'],
+  fileName: 'megaworld_19_spirit_handoff_west.map',
+  spiritTransit: [1327.6, 558.1, 0.5],
+};
+recipes['--spirit-handoff-south-pad'] = {
+  ...recipes['--spirit-handoff-west'],
+  fileName: 'megaworld_19_spirit_handoff_south_pad.map',
+  spiritPadY: 575.4,
+};
 const timberlinePilotOnly = option === '--timberline-pilot';
 const timberline = option === '--timberline-airlift' || timberlinePilotOnly;
 const reviewReturn = option === '--ice-fields-return' || option === '--timberline-airlift';
 assert.ok(Object.hasOwn(recipes,option) && args.length === (reviewReturn ? 3 : 2),
   'Pass a supported repair option, its reviewed input map and an existing private handoff folder.');
-const {parentSha256, modeSha256, fileName, passengerHold} = recipes[option];
+const {parentSha256, modeSha256, fileName, passengerHold, spiritTransit, spiritPadY} = recipes[option];
 const [parentPath, destination, floorReader] = args.map(value => path.resolve(value));
 const readFloors = (...params) => JSON.parse(execFileSync(floorReader, params, {
   windowsHide: true, encoding: 'utf8'
@@ -154,6 +167,68 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
       }
     }
     repairs = {landings, physicalRoutes: connectedNativeSlots(repaired, mode.extractionPools)};
+  } else if (spiritTransit) {
+    const read = compiledScenario(repaired);
+    const controls = read(0x2ac, 64);
+    const gear = controls[1];
+    const deploy = controls[3];
+    const names = read(0x204, 36);
+    const name = row => row.toString('ascii', 0, 32).split('\0', 1)[0];
+    assert.equal(name(names[gear.readInt16LE(2)]), 'extraction_covenant');
+    assert.equal(name(names[deploy.readInt16LE(2)]), 'extraction_covenant_deploy');
+
+    const replaceFloats = (row, start, expected, values) => {
+      const original = [], position = [];
+      for (let index = 0; index < values.length; index++) {
+        const offset = start + index * 4;
+        const value = row.readFloatLE(offset);
+        assert.equal(value, Math.fround(expected[index]));
+        original.push(value);
+        row.writeFloatLE(values[index], offset);
+        position.push(row.readFloatLE(offset));
+        for (let byte = 0; byte < 4; byte++) {
+          allowed.add(row.byteOffset - repaired.byteOffset + offset + byte);
+        }
+      }
+      return {original, position};
+    };
+
+    // Use the surveyed upper east walkway for Gear and both northern starts.
+    const gearPosition = replaceFloats(gear, 8, [1316.05, 576.25, -15.55087, 6.2831853],
+      [1318.8, 577.12, -14.245, Math.PI]);
+    const starts = read(0x354, 52);
+    const northStarts = [
+      {index: 1186, old: [1314.543823, 579.594055], next: [1318.59, 578.55]},
+      {index: 1187, old: [1317.374756, 579.580139], next: [1318.59, 577.95]}
+    ].map(({index, old, next}) => {
+      assert.equal(starts[index].readInt16LE(16), 1);
+      return {index, ...replaceFloats(starts[index], 0, [...old, -14.349381, -Math.PI / 2],
+        [...next, -14.349381, -Math.PI / 2])};
+    });
+
+    const homeList = read(0x438, 96)[8];
+    assert.equal(name(homeList), 'pt_spirit_home');
+    const homeOffset = homeList.byteOffset - repaired.byteOffset;
+    const points = read(60, 20, homeOffset);
+    const commands = read(48, 32, homeOffset);
+    assert.equal(commands.length, 10);
+    assert.deepEqual(commands.slice(0, 3).map(row => [row.readUInt16LE(0), row.readInt16LE(2), row.readInt16LE(12)]),
+      [[26, 0, -1], [1, 1, 0], [1, 1, 1]]);
+    assert.deepEqual([commands[9].readUInt16LE(0), commands[9].readInt16LE(2)], [19, 2]);
+
+    // Climb over the measured pickup pose before crossing the tree line.
+    const departure = replaceFloats(points[0], 0, [1337.29, 546.03, -6.25], [1330.65, 558.5, 0.5]);
+    // Keep the first transit point at climb altitude.
+    const clearance = replaceFloats(points[1], 0, [1329.8, 560.741, -4.8], spiritTransit);
+    const radius = replaceFloats(commands[0], 4, [3.4], [2.0]);
+    const home = {departure, clearance, radius};
+    if (spiritPadY !== undefined) {
+      // Start the descent earlier and aim for the southern half of the existing pad.
+      home.approach = replaceFloats(points[5], 4, [577.8], [spiritPadY - 0.4]);
+      home.touchdown = replaceFloats(points[3], 4, [578.2], [spiritPadY]);
+      home.facing = replaceFloats(points[4], 4, [578], [spiritPadY - 0.2]);
+    }
+    repairs = {spirit: {gearPosition, northStarts, home}};
   } else if (option === '--sidewinder-beacons') {
     assert.equal(mode.extractionPools.length, 19);
     const beacons = [
