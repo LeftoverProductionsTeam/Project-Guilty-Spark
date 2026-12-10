@@ -135,6 +135,23 @@ try {
     const canvas = page.getByTestId('viewport').locator('canvas');
     await expect(outliner).toBeVisible();
     await expect(page.getByRole('region',{name:'Asset library panel',exact:true})).toBeVisible();
+    const detailsAcceptance = process.env.SPARK_DETAILS_ACCEPTANCE==='1';
+    if (detailsAcceptance) {
+      await expect(page.locator('[data-panel-id=objects]:visible')).toHaveAttribute('data-dock','left');
+      await expect(page.locator('[data-panel-id=asset-library]:visible')).toHaveAttribute('data-dock','bottom');
+      await expect(page.locator('[data-panel-id=object-tags]:visible')).toHaveAttribute('data-dock','right');
+      for (const [edge,name] of [['Left','World Outliner'],['Right','Tag Editor'],['Bottom','Asset Library']]) {
+        const toggle = page.getByRole('group',{name:edge+' drawers',exact:true}).getByRole('button',{name,exact:true});
+        await toggle.click();
+        await expect(toggle).toHaveAttribute('aria-expanded','false');
+        await toggle.click();
+        await expect(toggle).toHaveAttribute('aria-expanded','true');
+      }
+      const vehiclesFolder = outliner.getByLabel('Vehicles folder',{exact:true});
+      await vehiclesFolder.click();
+      await expect(vehiclesFolder.locator('..')).not.toHaveAttribute('open');
+      await vehiclesFolder.click();
+    }
     await expect(outliner.getByRole('region',{name:'Terrain / BSPs',exact:true})).toBeVisible();
     const nativeTriggers = opened.inspection.triggerVolumes ?? [];
     if (nativeTriggers.length) await expect(outliner.getByRole('region',{name:'Trigger volumes',exact:true})).toBeVisible();
@@ -158,11 +175,29 @@ try {
     await expect(first).toHaveAttribute('aria-pressed','true');
     await outliner.getByRole('button',{name:'Selected properties',exact:true}).click();
     await expect(page.getByLabel('Object name',{exact:true})).toHaveValue(vehicle.name);
-    await shortcut.click();
+    if (detailsAcceptance) {
+      const details = page.getByRole('region',{name:'Inspector panel',exact:true});
+      await expect(details.locator('.selection-details-header')).toContainText('Placed instance');
+      const x = details.getByRole('spinbutton',{name:'Position X',exact:true});
+      const oldX = await x.inputValue(), nextX=String(Number((Number(oldX)+0.125).toPrecision(7)));
+      await x.fill(nextX);
+      await x.press('Tab');
+      await expect(x).toHaveValue(nextX);
+      await page.keyboard.press('Control+z');
+      await expect(x).toHaveValue(oldX);
+      await details.getByRole('button',{name:'Open shared tag',exact:true}).click();
+      await expect(page.getByRole('region',{name:'Object tags panel',exact:true})).toBeVisible();
+      await expect(details).toBeHidden();
+      receipt.details = {instanceProperties:true,positionEdit:true,undo:true,sharedTag:true,drawerLayout:true};
+      receipt.checks.push('Three-sided drawer layout and contextual Details with instance edit, Undo and separate shared tag access');
+    }
+    if (!(await outliner.isVisible())) await shortcut.click();
     await page.getByLabel('Objects drawer options',{exact:true}).click();
     await page.getByLabel('Objects position',{exact:true}).selectOption('float');
     await shortcut.click();
-    await page.getByRole('button',{name:'Close map '+title,exact:true}).click();
+    // Reload the desktop UI and reopen through the library to check durable
+    // layout state independently of the in-memory retained editor.
+    await page.reload();
     await openMap();
     await expect(outliner).toBeHidden();
     await shortcut.click();

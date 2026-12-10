@@ -1091,8 +1091,11 @@ test('C35 drawers remember each workspace and fullscreen preserves editing tools
 });
 
 test('object tags open in a hideable drawer without changing workspace, camera layout or history',async({page})=>{
+ await page.setViewportSize({width:1280,height:720});
  await mockDesktop(page);await page.evaluate(()=>{const open=(window as any).__sparkMock.projects.a;open.project.scene=[{id:'test-object',name:'Selected test weapon',kind:'Weapon',tagId:1,position:[0,0,0],rotation:[0,0,0],scale:[1,1,1],visible:true,sourceOffset:8,rotationOffset:null,assetId:null}];open.inspection.objects=structuredClone(open.project.scene);});
  await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();
+ await page.getByRole('button',{name:'Tag Editor',exact:true}).click();
+ await expect.poll(()=>page.locator('.gs-workspace-content').evaluate(element=>getComputedStyle(element).paddingRight)).toBe('0px');
  const viewport=page.getByTestId('viewport'),before=await viewport.boundingBox();
  await openDrawer(page,'Objects');
  await page.getByRole('button',{name:'Selected test weapon',exact:true}).click();
@@ -1104,7 +1107,7 @@ test('object tags open in a hideable drawer without changing workspace, camera l
  await expect.poll(async()=>(await viewport.boundingBox())!.width).toBeLessThan(before!.width);await expect(page.getByRole('combobox',{name:'Editing target',exact:true})).toBeVisible();
  const value=drawer.getByLabel('Velocity',{exact:true});await value.fill('23');await value.press('Enter');
  await page.getByRole('button',{name:'Close Object tags',exact:true}).click();await expect(drawer).toBeHidden();
- await openDrawer(page,'Object tags');await expect(drawer.getByLabel('Velocity',{exact:true})).toHaveValue('23');expect((await viewport.boundingBox())!.width).toBeLessThan(before!.width);
+ await openDrawer(page,'Object tags');await expect(drawer.getByLabel('Velocity',{exact:true})).toHaveValue('23');await expect.poll(async()=>(await viewport.boundingBox())!.width).toBeLessThan(before!.width);
  await page.keyboard.press('Control+z');await expect(value).toHaveValue('10');await page.keyboard.press('Control+y');await expect(value).toHaveValue('23');
  await page.getByRole('button',{name:'Close Object tags',exact:true}).click();await openViewMenu(page);await page.getByRole('button',{name:'Fullscreen editing',exact:true}).click();
  await openDrawer(page,'Object tags');await expect(drawer).toBeVisible();await expect(page.locator('html')).toHaveAttribute('data-gs-fullscreen','true');
@@ -1150,6 +1153,11 @@ test('World Outliner selects placed groups and native markers, frames a placemen
  await card.click();
  const shortcut=page.getByRole('button',{name:'World Outliner',exact:true}), outliner=page.getByRole('complementary',{name:'World Outliner',exact:true});
  await expect(shortcut).toHaveAttribute('aria-expanded','true');await expect(outliner).toBeVisible();
+ await expect(page.locator('[data-panel-id=objects]:visible')).toHaveAttribute('data-dock','left');
+ await expect(page.locator('[data-panel-id=object-tags]:visible')).toHaveAttribute('data-dock','right');
+ await expect(page.locator('[data-panel-id=asset-library]:visible')).toHaveAttribute('data-dock','bottom');
+ const vehiclesFolder=outliner.getByLabel('Vehicles folder',{exact:true});await vehiclesFolder.click();
+ await expect(outliner.getByRole('button',{name:'Red team transport',exact:true})).toBeHidden();
  await expect(outliner.getByRole('region',{name:'Terrain / BSPs',exact:true})).toBeVisible();
  const search=outliner.getByLabel('Search scene objects',{exact:true});
  await search.fill('Vehicles');await expect(outliner.getByRole('button',{name:'Arrival',exact:true})).toHaveCount(0);
@@ -1160,8 +1168,9 @@ test('World Outliner selects placed groups and native markers, frames a placemen
  await expect(red).toHaveAttribute('aria-pressed','true');
  await red.dblclick();await expect.poll(()=>page.locator('[data-gs-camera-pose]').first().getAttribute('data-gs-camera-pose').then(value=>JSON.parse(value!).target)).toEqual([0,0,.3]);
  await outliner.getByRole('button',{name:'Selected properties',exact:true}).click();
+ await expect(outliner).toBeVisible();
  await expect(page.getByRole('region',{name:'Inspector panel',exact:true}).getByLabel('Object name',{exact:true})).toHaveValue('Warthog 1');
- await shortcut.click();await search.fill('trigger arrival');
+ await search.fill('trigger arrival');
  await outliner.getByRole('button',{name:'Arrival',exact:true}).dblclick();
  await expect.poll(()=>page.locator('[data-gs-camera-pose]').first().getAttribute('data-gs-camera-pose').then(value=>JSON.parse(value!).target)).toEqual([11,1,1]);
  await page.getByLabel('Objects drawer options',{exact:true}).click();
@@ -1216,8 +1225,25 @@ test('Asset Library remains accessible across QuickForge BSP and Objects modes',
  await shortcut.click();await expect(library).toBeVisible();
 });
 
+test('QuickForge World Outliner uses its existing BSP and placement selection',async({page})=>{
+ const workshop=await openWorkshopControlFixture(page);
+ const outliner=page.getByRole('complementary',{name:'World Outliner',exact:true});
+ const search=outliner.getByRole('searchbox',{name:'Search scene objects',exact:true});
+ const ramp=outliner.getByRole('button',{name:'Ramp',exact:true});
+ await search.fill('terrain ramp');await ramp.click();await expect(ramp).toHaveAttribute('aria-pressed','true');
+ await ramp.dblclick();
+ await expect.poll(async()=>{
+  const pose=await workshop.locator('canvas[data-gs-camera-pose]').getAttribute('data-gs-camera-pose');
+  return pose ? JSON.parse(pose).target?.[2] : undefined;
+ }).toBeGreaterThan(3);
+ await search.fill('player spawns');
+ const group=outliner.getByRole('region',{name:'Player spawns',exact:true});
+ await group.getByRole('button',{name:'Select group: Player spawns',exact:true}).click();
+ await expect(group.getByRole('button',{pressed:true})).toHaveCount(4);
+});
+
 test('Asset Library default leaves a saved occupied dock available',async({page})=>{
- await page.addInitScript(()=>localStorage.setItem('guilty-spark-map-session-v1:a:window:main',JSON.stringify({'layout.level':{version:1,focus:false,panels:{objects:{open:true,dock:'left',width:280,height:420,x:60,y:40,pinned:false}}}})));
+ await page.addInitScript(()=>localStorage.setItem('guilty-spark-map-session-v1:a:window:main',JSON.stringify({'layout.level':{version:1,focus:false,panels:{objects:{open:true,dock:'bottom',width:280,height:420,x:60,y:40,pinned:false}}}})));
  await mockDesktop(page);await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();
  await expect(page.getByRole('region',{name:'Objects panel',exact:true})).toBeVisible();
  await expect(page.getByRole('region',{name:'Asset library panel',exact:true})).toBeHidden();

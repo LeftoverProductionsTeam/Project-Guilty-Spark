@@ -706,7 +706,7 @@ function Scene({
               inspection={inspection} assetMeshes={assetMeshes} ownedModels={ownedModels} spawnModel={spawnModel}
               shaderMetadata={shaderMetadata} extraTextures={extraTextures}
               object={o} localLighting={nativeLights?.get(o.id)}
-              onShaderClick={cinematic || onAddSelection ? undefined : shader => setSelected(o.id,shader)}
+              onShaderClick={cinematic || onAddSelection ? undefined : shader => setSelected(o.id,shader,true)}
               greenScreen={greenScreen}
               selected={selectedObjectIds.has(o.id)}
               size={markerSize}
@@ -719,7 +719,7 @@ function Scene({
         <>
           <group userData={{assetSurface:true,sceneObjectId:chosen.id,viewportDrawCategory:chosen.kind==="Scenery"?"scenery":"objects"}} ref={group} position={chosen.position} rotation={[chosen.rotation[2],chosen.rotation[1],chosen.rotation[0],'ZYX']} scale={chosen.scale} onClick={event=>{if(event.button!==0||event.delta>5)return;event.stopPropagation();if(onAddSelection&&(event.shiftKey||event.ctrlKey||event.metaKey))onAddSelection(chosen.id);else setSelected(chosen.id);}}>
             <SceneObjectVisual greenScreen={greenScreen} inspection={inspection} assetMeshes={assetMeshes} ownedModels={ownedModels} spawnModel={spawnModel} shaderMetadata={shaderMetadata} extraTextures={extraTextures} object={chosen} localLighting={nativeLights?.get(chosen.id)}
-              onShaderClick={cinematic || onAddSelection ? undefined : shader => setSelected(chosen.id,shader)}
+              onShaderClick={cinematic || onAddSelection ? undefined : shader => setSelected(chosen.id,shader,true)}
               selected size={markerSize} wireframe={viewMode==='wireframe'} shaderTextures={viewMode==='render'?shaderTextures:EMPTY_SHADER_TEXTURES}/>
           </group>
         <TransformControls
@@ -854,18 +854,20 @@ export default function World({
   const [requestedMaterial, setRequestedMaterial] = useState<number>();
   const revealPanel=useRevealWorkspacePanel();
   const outlinerOpen=useWorkspacePanelOpen('objects');
+  const objectTagsOpen=useWorkspacePanelOpen('object-tags');
   const aiPanelOpen=useWorkspacePanelOpen('ai-encounters');
   const [encounterPick,setEncounterPick]=useState<((point:Vec3)=>void)|null>(null);
   const [encounterMarkers,setEncounterMarkers]=useState<Vec3[]>([]);
   useEffect(()=>{if(!aiPanelOpen){setEncounterPick(null);setEncounterMarkers([]);}},[aiPanelOpen]);
   const showAiPanel=!cinematic&&native&&!!project.source&&project.builds.some(build=>build.status==='validated'&&['mcc-cea','gbx-custom'].includes(build.target));
   const [forgeLayoutRequest,setForgeLayoutRequest]=useState(0);
-  const openObjectTag=(tagId:number,sourceId=project.id,shaderId?:number)=>{
+  const openObjectTag=(tagId:number,sourceId=project.id,shaderId?:number,reveal=true)=>{
     const source=sourceId===project.id?inspection:library?.documents.find(document=>document.id===sourceId)?.inspection;
     if(source&&!source.tags.some(tag=>tag.id===tagId))return;
     setTagSource(sourceId);
     setRequestedMaterial(shaderId);
-    setTagRequest(tagId);setTagRevision(value=>value+1);revealPanel('object-tags');
+    setTagRequest(tagId);setTagRevision(value=>value+1);
+    if (reveal) revealPanel('object-tags');
   };
   const [xrControl,setXrControl]=useState<ImmersiveControl|null>(null);
   const [xrAvailability,setXrAvailability]=useState<'checking'|'unsupported'|'disconnected'|'ready'|'error'>('checking');
@@ -925,7 +927,7 @@ export default function World({
   const [nativeCamera,setNativeCamera]=useMapState<NativeCameraView|null>(project.id,NATIVE_CAMERA_VIEW,()=>null);
   const [nativeAiStart,setNativeAiStart]=useMapState<NativeAiStartView|null>(project.id,NATIVE_AI_START_VIEW,()=>null);
   const [nativeCommand,setNativeCommand]=useMapState<NativeCommandDraft|null>(project.id,NATIVE_COMMAND_VIEW,()=>null);
-  const setSelected=(id:string|null, shaderId?:number, showPanel = !outlinerOpen)=>{if(placingLoot||performance.now()<suppressMarqueeClick.current)return;setSelectedLevel(null);setGroupSelection([]);if(id)setNativeCommand(v=>v?.active?{...v,active:false}:v);if(id!==null&&nativeDevice?.active&&id!==deviceObjectId(nativeDevice.original))setNativeDevice({...nativeDevice,active:false});if(id)setNativeVolume(v=>v?.active?{...v,active:false}:v);if(id)setNativeAiStart(value=>value?.active?{...value,active:false}:value);setSurfaceSelection(null);setLocalSelected(id);if(id){setZoneSelection(null);const object=project.scene.find(o=>o.id===id);if(showPanel&&!cinematic&&selectedId===undefined){if(object?.sourceModel)openObjectTag(object.sourceModel.tagId,object.sourceModel.projectId,shaderId);else if(object?.tagId!=null)openObjectTag(object.tagId,project.id,shaderId);else revealPanel('inspector');}}onSelectObject?.(id);};
+  const setSelected=(id:string|null, shaderId?:number, showPanel = false)=>{if(placingLoot||performance.now()<suppressMarqueeClick.current)return;setSelectedLevel(null);setGroupSelection([]);if(id)setNativeCommand(v=>v?.active?{...v,active:false}:v);if(id!==null&&nativeDevice?.active&&id!==deviceObjectId(nativeDevice.original))setNativeDevice({...nativeDevice,active:false});if(id)setNativeVolume(v=>v?.active?{...v,active:false}:v);if(id)setNativeAiStart(value=>value?.active?{...value,active:false}:value);setSurfaceSelection(null);setLocalSelected(id);if(id){setZoneSelection(null);const object=project.scene.find(o=>o.id===id);if((showPanel||objectTagsOpen)&&!cinematic&&selectedId===undefined){if(object?.sourceModel)openObjectTag(object.sourceModel.tagId,object.sourceModel.projectId,shaderId,showPanel);else if(object?.tagId!=null)openObjectTag(object.tagId,project.id,shaderId,showPanel);}}onSelectObject?.(id);};
   const tagDocument=library?.documents.find(document=>document.id===tagSource);
   const tagContext=tagSource===project.id?{project,inspection}:tagDocument?.history.current?{project:tagDocument.history.current,inspection:tagDocument.inspection}:null;
   const librarySources = useAssetLibrarySources(library?.documents ?? []);
@@ -2304,7 +2306,7 @@ export default function World({
           : 0
       }
     >
-      <WorkspacePanel id="objects" label="Objects" title="World Outliner" defaultDock={cinematic ? undefined : 'right'} defaultOpen={!cinematic}>
+      <WorkspacePanel id="objects" label="Objects" title="World Outliner" defaultDock={cinematic ? undefined : 'left'} defaultSize={300} defaultOpen={!cinematic}>
         <aside className="panel hierarchy" aria-label="World Outliner">
           <p className="subtle">Placed objects and scenario markers. Use Shift or Ctrl to select several.</p>
           <div className="panel-search">
@@ -2322,7 +2324,7 @@ export default function World({
             {(() => {
               const parts = (inspection?.mesh.parts ?? []).map((part,index) => ({part,index}))
                 .filter(({part,index}) => matchesOutlinerSearch(query,'Terrain BSP', part.name, `BSP ${index}`));
-              return parts.length > 0 && <OutlinerGroup label="Terrain / BSPs" count={parts.length}>
+              return parts.length > 0 && <OutlinerGroup projectId={project.id} searching={!!query.trim()} label="Terrain / BSPs" count={parts.length}>
                 {parts.map(({part,index}) => <button key={index} type="button" className="outliner-marker"
                   aria-pressed={bsp===index} onClick={() => {setSelected(null,undefined,false);setBsp(index);}}
                   onDoubleClick={() => frameOutliner()}>{part.name}</button>)}
@@ -2331,7 +2333,7 @@ export default function World({
               </OutlinerGroup>;
             })()}
             {[...placementGroups].map(([category, objects]) =>
-              <OutlinerGroup key={category} label={category} count={objects.length}
+              <OutlinerGroup projectId={project.id} searching={!!query.trim()} key={category} label={category} count={objects.length}
                 select={objects.length > 1 ? () => selectOutlinerObjects(objects.map(object => object.id)) : undefined}>
                 {objects.map(object => {
                   const active = object.id === selected || groupSelection.includes(object.id);
@@ -2353,7 +2355,7 @@ export default function World({
               </OutlinerGroup>)}
             {!cinematic && ['AI spawns','Trigger volumes'].map(category => {
               const markers = nativeMarkers.filter(marker => marker.category===category && matchesOutlinerSearch(query,category,marker.label));
-              return markers.length > 0 && <OutlinerGroup key={category} label={category} count={markers.length}>
+              return markers.length > 0 && <OutlinerGroup projectId={project.id} searching={!!query.trim()} key={category} label={category} count={markers.length}>
                 {markers.map(marker => <button type="button" className="outliner-marker" key={marker.id}
                   aria-pressed={selected===marker.id} onClick={() => selectNativeMarker(marker.id)}
                   onDoubleClick={() => { if (marker.position) frameOutliner(marker.position,marker.dimensions); }}>{marker.label}</button>)}
@@ -2916,7 +2918,7 @@ export default function World({
         </div>
       </section>
       {!cinematic && selectedId === undefined && (
-        <WorkspacePanel id="object-tags" label="Object tags" onDetach={onDetachTags&&tagContext?.inspection?()=>{
+        <WorkspacePanel id="object-tags" label="Object tags" title="Tag Editor" defaultDock="right" defaultSize={340} defaultOpen onDetach={onDetachTags&&tagContext?.inspection?()=>{
           const id=readMapSession<number|null>(tagContext.project.id,'viewport.tags.selected',tagRequest);
           return id===null?Promise.resolve(false):onDetachTags(tagContext.project.id,id);
         }:undefined}>
@@ -2948,7 +2950,7 @@ export default function World({
         </WorkspacePanel>
       )}
       {!cinematic && library && (
-        <WorkspacePanel id="asset-library" label="Asset library" defaultDock="left" defaultOpen>
+        <WorkspacePanel id="asset-library" label="Asset library" title="Asset Library" defaultDock="bottom" defaultSize={260} defaultOpen>
           <ViewportAssetLibrary
             projectId={project.id}
             assets={catalog}
@@ -3053,20 +3055,24 @@ export default function World({
           </>}
         </div>
       </WorkspacePanel>}
-      <WorkspacePanel id="inspector" label="Inspector">
+      <WorkspacePanel id="inspector" label="Inspector" title="Details" defaultDock="right" defaultSize={340}>
         <aside className="panel inspector">
-          <div className="panel-heading world-inspector-heading">
-            <strong>{chosen?.kind ?? selectedMarker?.category ?? 'Scene settings'}</strong>
+          <div className="selection-details-header" aria-live="polite">
+            <strong>{chosen && groupSelection.length>1 ? `${groupSelection.length} objects selected`
+              : selectedAuthoredName ?? chosen?.name ?? selectedMarker?.label ?? 'Scene settings'}</strong>
+            {chosen && groupSelection.length<=1 && <small>Placed instance · {chosen.kind}</small>}
+            {selectedMarker && <small>Compiled scenario · {selectedMarker.category}</small>}
+            {chosen && groupSelection.length>1 && <small>Select one object to edit its properties.</small>}
           </div>
           {selectedMarker && <div className="inspector-body">
-            <strong>{selectedMarker.label}</strong>
             <p>{selectedMarker.position ? 'Position: '+selectedMarker.position.map(value => value.toFixed(3)).join(', ') : 'This compiled marker has no supported viewport geometry.'}</p>
-            <p className="subtle">Compiled scenario marker.</p>
+            {selectedMarker.dimensions && <p>Size: {selectedMarker.dimensions.map(value => value.toFixed(3)).join(' × ')}</p>}
             {selectedMarker.category==='Trigger volumes' && onReviewTrigger && <button onClick={onReviewTrigger}>Review trigger source</button>}
             {selectedMarker.category==='AI spawns' && showAiPanel && <button onClick={() => revealPanel('ai-encounters')}>Review AI encounters</button>}
           </div>}
-          {chosen && (
+          {chosen && groupSelection.length<=1 && (
             <div className="inspector-body world-inspector-selection">
+              {chosen.tagId!=null && !chosen.sourceModel && <button type="button" onClick={() => openObjectTag(chosen.tagId!)}>Open shared tag</button>}
               {chosen.sourceModel && (
                 <>
                   <p className="subtle">
@@ -3080,7 +3086,7 @@ export default function World({
                   <button
                     onClick={() => openObjectTag(chosen.sourceModel!.tagId, chosen.sourceModel!.projectId)}
                   >
-                    Edit model source tags
+                    Open shared tag
                   </button>
                 </>
               )}

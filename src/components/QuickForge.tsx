@@ -383,7 +383,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   const beginAssetImport=useAssetImportGuard(project.id,activity.active);
   const outlinerOpen = useWorkspacePanelOpen('forge-palette');
   const [outlinerQuery, setOutlinerQuery] = useMapState(project.id, 'forge.outliner.query', '');
-  const [workshopSelection,setWorkshopSelection] = useMapState<import('../bspWorkshop').WorkshopSelection | null>(project.id, 'bsp.selection', null);
+  const [workshopSelection,setWorkshopSelection] = useMapState<import('../bspWorkshop').WorkshopSelection | null>(project.id, 'bsp.selection', () => null);
   const [frameBrush, setFrameBrush] = useState(0);
   const [bspMode, setBspMode] = useMapState(project.id, 'forge.bspWorkshop', !!doc.workshop);
   const [surfaceSelection, setSurfaceSelection] = useMapState<{brushId:string;faceId?:string;point?:Vec3}|null>(project.id, 'forge.sourceSurface', () => null);
@@ -1563,7 +1563,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
         <SmartEditPanel project={project} onSave={props.onSave} notify={notify} />
       </WorkspacePanelAddon>
       {library && (
-        <WorkspacePanel id="asset-library" label="Asset library" defaultDock="left" defaultOpen>
+        <WorkspacePanel id="asset-library" label="Asset library" title="Asset Library" defaultDock="bottom" defaultSize={260} defaultOpen>
           <ViewportAssetLibrary
             projectId={project.id}
             assets={catalog}
@@ -1608,7 +1608,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
           />
         </WorkspacePanel>
       )}
-      <WorkspacePanel id="forge-palette" label="Build tools" title="World Outliner" defaultDock="right" defaultOpen>
+      <WorkspacePanel id="forge-palette" label="Build tools" title="World Outliner" defaultDock="left" defaultSize={300} defaultOpen>
         <aside className="forge-hierarchy" aria-label="World Outliner">
           <input type="search" aria-label="Search scene objects" placeholder="Find an object…" value={outlinerQuery}
             onChange={event => setOutlinerQuery(event.target.value)} />
@@ -1621,7 +1621,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
             }}>Selected properties</button>}
           {(() => {
             const brushes = (doc.workshop?.brushes ?? []).filter(brush => matchesOutlinerSearch(outlinerQuery,'Terrain BSP',brush.name));
-            return brushes.length > 0 && <OutlinerGroup label="Terrain / BSPs" count={brushes.length}>
+            return brushes.length > 0 && <OutlinerGroup projectId={project.id} searching={!!outlinerQuery.trim()} label="Terrain / BSPs" count={brushes.length}>
               {brushes.map(brush => <button key={brush.id} type="button" className="outliner-marker"
                 aria-pressed={bspMode && workshopSelection?.brushId===brush.id}
                 onClick={() => {setWorkshopSelection({brushId:brush.id});setBspMode(true);}}
@@ -1630,7 +1630,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
           })()}
           {[...new Set(nodes.map(nodeCategory))].map(group => {
             const matches = nodes.filter(node => nodeCategory(node)===group && matchesOutlinerSearch(outlinerQuery,group,node.value.name));
-            return matches.length > 0 && <OutlinerGroup key={group} label={group} count={matches.length}
+            return matches.length > 0 && <OutlinerGroup projectId={project.id} searching={!!outlinerQuery.trim()} key={group} label={group} count={matches.length}
               select={matches.length > 1 ? () => {
                 setBspMode(false);
                 select(matches[0].value.id,false,false);
@@ -1694,8 +1694,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
             </OutlinerGroup>;
           })}
           {project.scene.some(object => object.assetId && matchesOutlinerSearch(outlinerQuery,'Custom models',object.name)) && (
-            <div className="forge-tree-group">
-              <h3>Custom models</h3>
+            <OutlinerGroup projectId={project.id} searching={!!outlinerQuery.trim()} label="Custom models" count={project.scene.filter(object => object.assetId && matchesOutlinerSearch(outlinerQuery,'Custom models',object.name)).length}>
               {project.scene
                 .filter(object => object.assetId && matchesOutlinerSearch(outlinerQuery,'Custom models',object.name))
                 .map((object) => (
@@ -1737,11 +1736,10 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                     </button>
                   </div>
                 ))}
-            </div>
+            </OutlinerGroup>
           )}
           {!!project.firefight?.spawnZones.length && (
-            <div className="forge-tree-group">
-              <h3>AI spawn zones</h3>
+            <OutlinerGroup projectId={project.id} searching={!!outlinerQuery.trim()} label="AI spawn zones" count={project.firefight.spawnZones.length}>
               {project.firefight.spawnZones.map((zone, i) => matchesOutlinerSearch(outlinerQuery,'AI spawn zones',`Zone ${i+1}`) && (
                 <button
                   className={`forge-tree-select ${selectedZone === zone.id ? 'selected' : ''}`}
@@ -1760,7 +1758,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   Zone {i + 1}
                 </button>
               ))}
-            </div>
+            </OutlinerGroup>
           )}
           {!nodes.length && <p className="forge-hint">Add a sealed room from the palette to begin.</p>}
           <div className="forge-hierarchy-footer">
@@ -1779,6 +1777,30 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
           </div>
         </aside>
       </WorkspacePanel>
+      {library && (
+        <WorkspacePanel id="object-tags" label="Object tags" title="Tag Editor" defaultDock="right" defaultSize={340} defaultOpen>
+          {tagProject && tagDocument?.inspection ? (
+            <>
+              <ViewportTags
+                project={tagProject}
+                dirty={tagDocument.history.dirty}
+                inspection={tagDocument.inspection}
+                requestedTagId={tagRequest}
+                requestRevision={tagRevision}
+                edit={edit}
+                notify={notify}
+                onSave={() => library.onSaveMap(tagProject.id)}
+                onFullEditor={id => void library.onOpenSourceTag(tagProject.id, id)}
+              />
+            </>
+          ) : (
+            <>
+              <p>Open the source map to edit its tags.</p>
+              {tagRequest !== null && <button disabled={library.busy} onClick={() => void library.onOpenSourceTag(tagSource, tagRequest)}>Open source map in Tag editor</button>}
+            </>
+          )}
+        </WorkspacePanel>
+      )}
       <div className="forge-main">
         {bspMode ? (
           <BspWorkshop
@@ -2355,30 +2377,6 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
               </div>
             </section>
             {library && (
-              <WorkspacePanel id="object-tags" label="Object tags">
-                {tagProject && tagDocument?.inspection ? (
-                  <>
-                    <ViewportTags
-                      project={tagProject}
-                      dirty={tagDocument.history.dirty}
-                      inspection={tagDocument.inspection}
-                      requestedTagId={tagRequest}
-                      requestRevision={tagRevision}
-                      edit={edit}
-                      notify={notify}
-                      onSave={() => library.onSaveMap(tagProject.id)}
-                      onFullEditor={id => void library.onOpenSourceTag(tagProject.id, id)}
-                    />
-                  </>
-                ) : (
-                  <>
-                    <p>Open the source map to edit its tags.</p>
-                    {tagRequest !== null && <button disabled={library.busy} onClick={() => void library.onOpenSourceTag(tagSource, tagRequest)}>Open source map in Tag editor</button>}
-                  </>
-                )}
-              </WorkspacePanel>
-            )}
-            {library && (
               <WorkspacePanel id="map-sounds" label="Map sounds">
                 <label>
                   Sound source map
@@ -2420,7 +2418,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
               </WorkspacePanel>
             )}
             {workshop && (
-              <WorkspacePanel id="workshop-object" label="Custom model">
+              <WorkspacePanel id="workshop-object" label="Custom model" title="Details" defaultDock="right" defaultSize={340}>
                 <WorkshopObjectFields
                   key={workshop.id}
                   object={workshop}
@@ -2472,8 +2470,15 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                 />
               </WorkspacePanel>
             )}
-            <WorkspacePanel id="forge-inspector" label="Inspector">
+            <WorkspacePanel id="forge-inspector" label="Inspector" title="Details" defaultDock="right" defaultSize={340}>
               <aside className="forge-inspector">
+                <div className="selection-details-header" aria-live="polite">
+                  <strong>{chosen.length>1 ? `${chosen.length} objects selected` : chosen[0]?.value.name ?? (selectedZone ? 'AI spawn zone' : 'Map properties')}</strong>
+                  {chosen.length===1 && <small>Placed instance · {nodeCategory(chosen[0])}</small>}
+                  {chosen.length>1 && <small>Select one object to edit its properties.</small>}
+                  {chosen.length===1 && chosen[0].type==='placement' && chosen[0].value.sourceProjectId &&
+                    <button type="button" onClick={() => openPlacementTag(chosen[0].value.id)}>Open shared tag</button>}
+                </div>
                 <div className="forge-panel-tabs">
                   <button className={tab === 'palette' ? 'selected' : ''} onClick={() => setTab('palette')}>
                     Palette
@@ -3000,7 +3005,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                       )}
                     </>
                   )}
-                  {tab === 'properties' && (
+                  {tab === 'properties' && chosen.length <= 1 && (
                     <ForgeProperties
                       readOnly={studioRole === 'viewer'}
                       missionGatedExtraction={project.studio?.missions.some(beat=>beat.trigger==='forerunnerExtractionSettled')}

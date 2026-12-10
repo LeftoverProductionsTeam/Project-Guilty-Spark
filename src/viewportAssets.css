@@ -50,6 +50,13 @@
   gap: 5px;
   margin: 0;
 }
+.gs-workspace-panel[data-dock=bottom] .asset-library-filters {
+  grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));
+  align-items:end;
+}
+.gs-workspace-panel[data-dock=bottom] .asset-library-filters > :is(input,.button-row) {
+  grid-column:auto;
+}
 .asset-library-filters button {
   flex: 1;
   padding: 5px 6px;

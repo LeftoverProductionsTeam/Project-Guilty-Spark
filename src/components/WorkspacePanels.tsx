@@ -21,7 +21,14 @@ interface Descriptor {
   label: string;
   defaultDock?: PanelPlacement['dock'];
   defaultOpen?: boolean;
+  defaultSize?: number;
 }
+const levelDrawers = [
+  {ids:['objects','forge-palette'], label:'World Outliner', dock:'left', size:300},
+  {ids:['asset-library'], label:'Asset Library', dock:'bottom', size:260},
+  {ids:['object-tags'], label:'Tag Editor', dock:'right', size:340},
+  {ids:['workshop-object','inspector','forge-inspector'], label:'Details', dock:'right', size:340},
+] as const;
 export interface WorkspaceFileAction {
   id: string; label: string; run: () => void; disabled?: boolean; hint?: string; shortcut?: string; group?: 'new';
 }
@@ -172,16 +179,13 @@ export default function WorkspacePanels({
       detached,insets:padding,
       register: (d) => {
         setDescriptors((previous) => (previous.some((p) => p.id === d.id) ? previous : [...previous, d]));
-        if (d.defaultDock)
-          setRaw((old) =>
-            cleanLayout(old).panels[d.id]
-              ? old
-              : changePanel(cleanLayout(old), d.id, {
-                  dock: d.defaultDock,
-                  // A saved panel choice or an occupied dock wins over defaults.
-                  open: d.defaultOpen === true && !Object.values(cleanLayout(old).panels).some(panel => panel.open && panel.dock === d.defaultDock),
-                }),
-          );
+        if (d.defaultDock) setRaw(old => {
+          const current = cleanLayout(old), dock = d.defaultDock!;
+          if (current.panels[d.id]) return old;
+          // A saved panel choice or an occupied dock wins over defaults.
+          const open = d.defaultOpen === true && !Object.values(current.panels).some(panel => panel.open && panel.dock === dock);
+          return changePanel(current,d.id,{dock,open,[dock==='bottom'||dock==='top' ? 'height' : 'width']:d.defaultSize});
+        });
         return () => setDescriptors((previous) => previous.filter((p) => p.id !== d.id));
       },
       update: (panel, patch) => {
@@ -275,11 +279,6 @@ export default function WorkspacePanels({
           </details>}
         </nav></HeaderTools>
         <HeaderTools><nav className="gs-workspace-tools" aria-label="Workspace panels">
-          {!detached && descriptors.some(panel => panel.id === 'asset-library') && <button
-            type="button" className="small-button" aria-label="Asset Library"
-            aria-expanded={!!layout.panels['asset-library']?.open}
-            onClick={() => context.reveal('asset-library')}
-          >Asset Library</button>}
           {!windowHost&&<button
             className="gs-navigation-toggle"
             aria-label="Toggle workspace navigation"
@@ -323,6 +322,16 @@ export default function WorkspacePanels({
                     {panel.label}
                   </label>
                 ))}
+                {workspace==='level' && descriptors.some(panel => panel.id==='asset-library') && <button
+                  onClick={event => {
+                    event.currentTarget.closest('details')?.removeAttribute('open');
+                    setPeek(null);
+                    setRaw(old => levelDrawers.slice(0,3).reduce((current,drawer) => {
+                      const id = drawer.ids.find(id => descriptors.some(panel => panel.id===id));
+                      return id ? changePanel(current,id,{open:true,dock:drawer.dock,
+                        [drawer.dock==='bottom' ? 'height' : 'width']:drawer.size}) : current;
+                    },cleanLayout(old)));
+                  }}>Use Level Editor layout</button>}
                 <button
                   onClick={() => {
                     setPeek(null);
@@ -359,12 +368,20 @@ export function useWorkspacePanelOpen(id:string){
   const context=useContext(Context),{active}=useWorkspaceActivity();
   return active&&context?.panels[id]?.open===true;
 }
-export function WorldOutlinerShortcut() {
+export function LevelPanelShortcuts() {
   const context = useContext(Context);
-  const id = context?.registered.find(panel => panel.id === 'objects' || panel.id === 'forge-palette')?.id;
-  if (!context || !id || context.detached) return null;
-  return <button type="button" className="small-button" aria-expanded={!!context.panels[id]?.open}
-    onClick={() => context.panels[id]?.open ? context.update(id, {open:false}) : context.reveal(id)}>World Outliner</button>;
+  if (!context || context.detached) return null;
+  return <>{(['left','right','bottom'] as const).map(edge => {
+    const buttons = levelDrawers.filter(drawer => drawer.dock===edge).flatMap(drawer => {
+      const id = drawer.ids.find(id => context.registered.some(panel => panel.id===id));
+      if (!id) return [];
+      const open = !!context.panels[id]?.open;
+      return <button key={id} type="button" className="small-button" aria-expanded={open}
+        onClick={() => open ? context.update(id,{open:false}) : context.reveal(id)}>{drawer.label}</button>;
+    });
+    return buttons.length > 0 && <div key={edge} className={`level-drawer-rail level-drawer-rail-${edge}`}
+      role="group" aria-label={`${edge[0].toUpperCase()+edge.slice(1)} drawers`}>{buttons}</div>;
+  })}</>;
 }
 /** Reveal an existing overlay without changing the map, camera or focus layout. */
 export function useRevealWorkspacePanel() {
@@ -407,6 +424,7 @@ export function WorkspacePanel({
   label,
   defaultDock,
   defaultOpen = false,
+  defaultSize,
   title = label,
   children,
   onDetach,
@@ -415,6 +433,7 @@ export function WorkspacePanel({
   label: string;
   defaultDock?: PanelPlacement['dock'];
   defaultOpen?: boolean;
+  defaultSize?: number;
   title?: string;
   children: ReactNode;
   onDetach?:()=>Promise<boolean>;
@@ -426,7 +445,7 @@ export function WorkspacePanel({
   const attach = context?.attachContent;
   const appendHost = useCallback((element:HTMLDivElement|null)=>attach?.(`${scope}:${id}`,element),[attach,id,scope]);
   const section = useRef<HTMLElement>(null);
-  useEffect(() => active ? register.current?.({ id, label, defaultDock, defaultOpen }) : undefined, [active,id, label, defaultDock, defaultOpen]);
+  useEffect(() => active ? register.current?.({ id, label, defaultDock, defaultOpen, defaultSize }) : undefined, [active,id, label, defaultDock, defaultOpen, defaultSize]);
   const placement = context?.panels[id] ?? {
     ...defaultPanel(),
     ...(defaultDock ? { dock: defaultDock } : {}),
