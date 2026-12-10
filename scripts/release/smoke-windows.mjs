@@ -243,7 +243,8 @@ try {
     const library = page.locator('.library-page');
     const header = library.locator('.library-header');
     const overview = library.locator('.library-overview');
-    const showcase = header.locator('.library-showcase');
+    const showcase = overview.locator('.library-showcase');
+    const runtimes = overview.getByRole('group', { name: 'Your Halo installations', exact: true });
     await expect(header.getByRole('heading', { name: 'Map library', exact: true })).toBeVisible();
     await expect(overview).toHaveCSS('gap', '5px');
     await expect(page.locator('.gs-workspace-shell[data-workspace=library] .gs-workspace-content')).toHaveCSS('padding-right', '0px');
@@ -256,10 +257,13 @@ try {
     const pose = () => canvas.evaluate(node => JSON.parse(node.dataset.gsShowcasePose || '{}'));
     const view = await canvas.boundingBox();
     const stage = await showcase.boundingBox();
-    const content = await library.boundingBox();
-    expect(stage.width).toBeCloseTo(content.width - 10, 0);
+    const controls = await overview.locator('.library-overview-controls').boundingBox();
+    const runtimeButtons = await runtimes.boundingBox();
+    expect(stage.x - (controls.x + controls.width)).toBeCloseTo(5, 0);
+    expect(runtimeButtons.x + runtimeButtons.width).toBeLessThan(stage.x);
+    expect(stage.width / (controls.width + stage.width)).toBeGreaterThan(.4);
     expect(view.x + view.width / 2).toBeCloseTo(stage.x + stage.width / 2, 0);
-    expect(view.height).toBeGreaterThan(210);
+    expect(view.height).toBeGreaterThan(260);
     await page.mouse.move(view.x + view.width * .1, view.y + view.height * .18);
     await expect.poll(async () => (await pose()).screenHeading).toBeLessThan(-.05);
     await expect.poll(async () => Math.abs((await pose()).screenRoll)).toBeLessThan(.10);
@@ -279,10 +283,12 @@ try {
     await page.screenshot({ path: path.join(root, 'map-library-spark.png') });
     const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
     await page.setViewportSize({ width: 800, height: 600 });
-    await expect.poll(() => canvas.evaluate(node => node.clientHeight)).toBeLessThan(170);
+    await expect.poll(() => canvas.evaluate(node => node.clientHeight)).toBeLessThan(220);
     const narrowStage = await showcase.boundingBox(), narrowModel = await canvas.boundingBox();
     expect(narrowModel.x + narrowModel.width / 2).toBeCloseTo(narrowStage.x + narrowStage.width / 2, 0);
-    expect(narrowModel.height).toBeGreaterThan(135);
+    expect(narrowModel.height).toBeGreaterThan(185);
+    const narrowRuntime = await runtimes.boundingBox();
+    expect(narrowRuntime.x + narrowRuntime.width).toBeLessThan(narrowStage.x);
     expect(await library.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
     await page.screenshot({ path: path.join(root, 'map-library-spark-800.png') });
     await page.setViewportSize(viewport);
@@ -296,9 +302,9 @@ try {
     await expect.poll(async () => (await playback()).samplePosition).not.toEqual(sample.samplePosition);
     await page.screenshot({ path: path.join(root, 'map-library-johnson.png') });
     const hash = await preview.getAttribute('data-model-source-hash');
-    receipt.homeLibrary = { fullWidth: true, centeredShowcase: true, modelHeight: view.height, narrowModelHeight: narrowModel.height, preservedLayout: true, gap: 5, left, right,
+    receipt.homeLibrary = { fullWidth: true, integratedShowcase: true, runtimeConnectionsLeft: true, modelHeight: view.height, narrowModelHeight: narrowModel.height, preservedLayout: true, gap: 5, left, right,
       johnson: { name: sample.name, bones: sample.bones, hash, moving: true } };
-    receipt.checks.push('Full-width Map Library, upright Spark tracking and moving native Sgt. Johnson standing idle');
+    receipt.checks.push('Full-width Map Library with runtime connections beside a large native showcase, upright Spark tracking and animated Johnson');
   }
   if (process.env.SPARK_INSPECTOR_MAP) {
     const map = path.resolve(process.env.SPARK_INSPECTOR_MAP);

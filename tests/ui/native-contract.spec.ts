@@ -2631,9 +2631,8 @@ test('compact library keeps its search and layout when leaving and returning', a
   expect((message.x + select.x + select.width) / 2).toBeCloseTo(bounds.x + bounds.width / 2, 0);
   expect(message.y + message.height / 2).toBeCloseTo(select.y + select.height / 2, 0);
   expect(bounds.height).toBeLessThan(48);
-  const headerBottom = (await page.locator('.library-header').boundingBox())!;
   const firstCard = (await page.locator('.map-card').first().boundingBox())!;
-  expect(firstCard.y - (headerBottom.y + headerBottom.height)).toBeLessThan(220);
+  expect(firstCard.y - (bounds.y + bounds.height)).toBeLessThan(140);
   expect(firstCard.y + firstCard.height).toBeLessThan(600);
   await page.screenshot({ path: testInfo.outputPath('library-800.png') });
 });

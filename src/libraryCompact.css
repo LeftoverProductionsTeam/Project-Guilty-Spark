@@ -1,7 +1,6 @@
 .application .library-page { padding: var(--gs-ui-gap); }
 .library-header {
   padding-bottom: var(--gs-ui-gap);
-  margin-bottom: var(--gs-ui-gap);
   border-bottom: 1px solid var(--line);
 }
 .application .library-header .page-title {
@@ -20,7 +19,9 @@
   margin-bottom: var(--gs-ui-gap);
 }
 .library-overview-controls { display: grid; align-content: start; gap: var(--gs-ui-gap); min-width: 0; }
-.application .library-overview-controls > :is(.runtime-strip, .library-toolbar, .multi-map-batch, .notice) { margin: 0; }
+.application .library-page .library-overview-controls > :is(.runtime-strip, .notice) { margin: 0; }
+.library-browse { display: grid; gap: var(--gs-ui-gap); margin-bottom: var(--gs-ui-gap); min-width: 0; }
+.application .library-page .library-browse > :is(.library-toolbar, .multi-map-batch) { margin: 0; }
 .library-showcase {
   display: grid;
   justify-items: center;
@@ -28,8 +29,24 @@
   padding: var(--gs-ui-gap);
 }
 .library-showcase:has([data-model-available="true"]) {
-  background: radial-gradient(ellipse min(46vw, 580px) 95% at 50% 44%,
-    color-mix(in srgb, var(--accent) 16%, transparent), transparent 75%);
+  background: radial-gradient(ellipse at 50% 44%,
+    color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%);
+}
+@media (min-width: 560px) {
+  .library-overview:has([data-model-available="true"]) {
+    grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+    align-items: center;
+  }
+  .application .library-overview:has([data-model-available="true"]) .library-header .page-title {
+    display: grid;
+    justify-content: stretch;
+  }
+  .application .library-overview:has([data-model-available="true"]) .home-runtime-strip {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+  .library-overview:has([data-model-available="true"]) .home-runtime-connections { flex-basis: 100%; }
+  .library-overview:has([data-model-available="true"]) .strip-divider { display: none; }
 }
 .application .library-page .runtime-strip {
   padding: var(--gs-ui-gap);

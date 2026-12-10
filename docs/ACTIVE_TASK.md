@@ -1,22 +1,22 @@
 # Active engineering checkpoint
 
-Task: Restore the Monitor as the focal point of the Map Library.
+Task: Give the Map Library a large Monitor preview beside the runtime connection buttons.
 Status: automated acceptance incomplete
 Starting revision: e3851bd9 on local master.
-Latest verified revision: 9315b6fc / Windows bb2cffa8 installed.
-Next action: Verify and inspect the actual centered animated showcase at desktop and narrow widths before promoting.
+Latest verified revision: 869a7cbb / Windows 924166ec installed.
+Next action: Verify and inspect the side-by-side layout and left runtime controls in the packaged app.
 
 ## Acceptance
 
-Keep the native character centered and large enough to read at a glance. Keep map controls and the first map row visible in the desktop layout. Verify the compact fallback, fullscreen width, model picker, upright Monitor and animated Johnson.
+Place runtime connections and map actions on the left, with the native character filling the space beside them. Keep map controls and the first map row visible in the desktop layout. Verify the compact fallback, fullscreen width, model picker, upright Monitor and animated Johnson.
 
 ## Capability classification
 
-The native showcase and animations were implemented and verified. The compact library moved the model into a narrow rail. This change restores prominence through layout and uses the same renderer and source assets.
+The native showcase and animations were implemented and verified. The compact library moved the model into a narrow rail. The full-width version verified the larger model and stable animation. User review placed the model beside useful Library controls. This iteration reuses the same renderer and source assets.
 
 ## Verified milestones
 
-- Prior compact command changes and acceptance are recorded in e3851bd9. Earlier native Home acceptance is in NATIVE_ASSETS_AND_SHOWCASE.md.
+- Prior compact command changes and acceptance are recorded in e3851bd9. Earlier native Home acceptance is in NATIVE_ASSETS_AND_SHOWCASE.md. Latest 869a7cbb passed upright tracking, Johnson standing idle, 800 px layout and original-map hash checks.
 
 ## Changed work
 

@@ -55,7 +55,7 @@
 }
 .home-native-model[data-model-available="true"] {
   grid-template-rows: minmax(0, 1fr) auto;
-  height: clamp(150px, calc(35vh - 36px), 294px);
+  height: clamp(235px, calc(34vh + 30px), 325px);
 }
 .home-native-model[data-model-available="false"] {
   display: flex;
