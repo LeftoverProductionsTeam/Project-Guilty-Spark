@@ -1337,6 +1337,12 @@ test('Asset Library has a compact toolbar and remembers preview size through pla
  const shortcut=page.getByRole('button',{name:'Asset Library',exact:true});
  const library=page.getByRole('region',{name:'Asset library panel',exact:true});
  await expect(shortcut).toBeVisible();await expect(library).toBeVisible();
+ const header=library.locator(':scope > header');
+ expect((await header.boundingBox())!.height).toBeLessThanOrEqual(30);
+ expect(await header.locator('.gs-panel-drag').evaluate(element=>getComputedStyle(element).fontWeight)).toBe('500');
+ await header.getByLabel('Asset library drawer options',{exact:true}).click();
+ await expect(library.getByLabel('Asset library position',{exact:true})).toBeVisible();
+ await page.keyboard.press('Escape');
  await expect(page.getByRole('region',{name:'Inspector panel',exact:true})).toBeHidden();
  await library.getByRole('searchbox',{name:'Search loaded assets',exact:true}).fill('missing asset');
  await expect(library.getByRole('button',{name:'Add test at view',exact:true})).toHaveCount(0);

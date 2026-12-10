@@ -182,6 +182,11 @@ try {
         shell.locator('[data-panel-id=asset-library]:visible .asset-library-toolbar'),
         dock.locator('.runtime-dock-actions')];
       for (const surface of surfaces) await expect.poll(()=>surface.evaluate(element=>getComputedStyle(element).gap)).toBe('5px');
+      const assetHeader=shell.locator('[data-panel-id=asset-library]:visible > header');
+      const assetHeaderHeight=(await assetHeader.boundingBox()).height;
+      const assetTitleWeight=await assetHeader.locator('.gs-panel-drag').evaluate(element=>getComputedStyle(element).fontWeight);
+      expect(assetHeaderHeight).toBeLessThanOrEqual(30);
+      expect(assetTitleWeight).toBe('500');
       const dockHeight=(await dock.boundingBox()).height;
       await expect(dock.getByRole('button',{name:/Play Halo/i})).toBeVisible();
       await expect(canvas).toBeVisible();
@@ -226,7 +231,8 @@ try {
       await chooseTool(page,'Level editor');
       await expect(outliner).toBeVisible();
       receipt.compactLevelEditor={gutterPx:5,checkedSurfaces:surfaces.length,runtimeDockHeight:dockHeight,
-        runtimeShelfExtraHeight,singleRow,treeIndent,terrainRowHeight:terrainBox.height,buttonHeight,workspaceHeights,assetCardNamesOnly:true};
+        runtimeShelfExtraHeight,singleRow,treeIndent,terrainRowHeight:terrainBox.height,buttonHeight,workspaceHeights,assetCardNamesOnly:true,
+        assetHeaderHeight,assetTitleWeight};
       receipt.checks.push('Level Editor and Runtime & Tools use five pixel gutters with the viewport still visible');
     }
     const detailsAcceptance = process.env.SPARK_DETAILS_ACCEPTANCE==='1';

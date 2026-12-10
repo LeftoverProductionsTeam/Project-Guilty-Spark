@@ -655,6 +655,15 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
   min-height:24px;
   padding:2px var(--gs-ui-gap);
 }
+.application .gs-workspace-shell[data-workspace="level"] [data-panel-id="asset-library"] > header {
+  padding-block:1px;
+}
+.application .gs-workspace-shell[data-workspace="level"] [data-panel-id="asset-library"] .gs-panel-drag {
+  font-weight:500;
+}
+.application .gs-workspace-shell[data-workspace="level"] [data-panel-id="asset-library"] .gs-panel-placement {
+  top:30px;
+}
 .application .gs-workspace-shell[data-workspace="level"] :is(.level-drawer-rail,.selection-details-header,.viewport-tags,.asset-library-toolbar,
   .asset-library-imports,.asset-preview-size,.viewport-asset-library,.viewport-asset-list,.viewport-asset-list article,.forge-panel-tabs) {
   gap:var(--gs-ui-gap);
