@@ -1,10 +1,10 @@
 # Active engineering checkpoint
 
 Task: Make Spark's everyday buttons more compact across workspaces, drawers and menus.
-Status: automated acceptance incomplete
+Status: accepted
 Starting revision: dbe10902 on local master.
-Latest verified revision: d80489e7 / Windows dc2e2107 installed.
-Next action: Verify the compact controls across representative workspaces and the packaged Windows editor, then promote.
+Latest verified revision: 9315b6fc / Windows bb2cffa8c26c777bdfa5d9e61815ba9a2a19cce8d8ce144c8d635718a48e7ec1 installed.
+Next action: Follow the integration ledger for any remaining acceptance work.
 
 ## Acceptance
 
@@ -16,6 +16,7 @@ Button routing and the workbench layout already exist. This change reduces the s
 
 ## Verified milestones
 
+- TypeScript and 10 focused browser checks passed for shared buttons, narrow layouts, UI scale and the runtime shelf. The packaged Windows build passed 24 px command checks in the Inspector, viewport, Asset Library, runtime shelf, Build, Start here and Map Library. The left-aligned Tools menu was 162.5 px wide. Blood Gulch source SHA-256 matched before and after the check. Full Windows receipt is in Latest/startup.json.
 - At d80489e7 the Windows Outliner passed docked and detached checks, with Forge and Scene tools relocated to the Inspector. Prior Blood Gulch gizmo and Tools menu evidence is in Latest/startup.json and checkpoint dbe10902.
 
 ## Changed work
@@ -51,7 +52,7 @@ Automatic MCC terrain export still requires the recorded startup UI dependency.
 
 ## Operations and safe checkpoint
 
-Use focused browser coverage for menus, drawers, workspaces, fullscreen and UI scale. Verify one packaged Windows candidate with an isolated Blood Gulch project.
+Verified with one packaged Windows candidate using an isolated Blood Gulch project. Latest package and launcher hashes were verified after promotion.
 
 ## Deferred requests
 
