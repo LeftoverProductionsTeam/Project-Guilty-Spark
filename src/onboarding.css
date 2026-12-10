@@ -237,14 +237,104 @@
   margin: 0;
 }
 
-.gs-setup-connection {
-  padding-block: var(--gs-ui-gap);
-  border-bottom: 1px solid var(--line);
+.gs-setup-tasks,
+.gs-setup-details-panel {
+  display: grid;
+  gap: var(--gs-ui-gap);
+  min-width: 0;
+}
+
+.gs-setup-task {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--gs-ui-gap);
+  padding: var(--gs-ui-gap);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel);
+}
+
+.gs-setup-task > svg {
+  color: var(--accent);
+}
+
+.gs-setup-task h3,
+.gs-setup-details-panel h3,
+.gs-setup-task p,
+.gs-setup-details-panel p {
+  margin: 0;
+}
+
+.gs-setup-task p {
+  color: var(--muted);
   font-size: 12px;
 }
 
-.gs-setup-connection > span {
-  flex: 1 1 160px;
+.gs-setup-task-feedback {
+  grid-column: 2 / -1;
+  overflow-wrap: anywhere;
+}
+
+.gs-setup-task p[role='alert'] {
+  color: var(--amber);
+}
+
+.gs-setup-details-panel {
+  padding: var(--gs-ui-gap);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.gs-setup-details-panel :is(pre, summary, .path-text) {
+  overflow-wrap: anywhere;
+}
+.gs-setup-details-panel pre {
+  max-height: 240px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.gs-setup-details-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--gs-ui-gap);
+}
+
+.gs-setup-tool-paths {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--gs-ui-gap);
+}
+.gs-setup-tool-paths label {
+  display: grid;
+  gap: var(--gs-ui-gap);
+  font-size: 12px;
+  margin: 0;
+}
+.gs-setup-tool-paths :is(input, select) {
+  min-width: 0;
+  width: 100%;
+  min-height: var(--gs-button-height);
+  padding: 2px var(--gs-ui-gap);
+}
+.gs-setup-tool-paths label:has(select) {
+  grid-column: 1 / -1;
+}
+
+.application .gs-setup-task .button {
+  min-height: var(--gs-button-height);
+  padding: 2px var(--gs-ui-gap);
+}
+
+@media (max-width: 720px) {
+  .gs-setup-task {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .gs-setup-task > .analysis-actions {
+    grid-column: 2;
+  }
 }
 
 .gs-project-paths {

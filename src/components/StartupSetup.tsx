@@ -73,6 +73,9 @@ export default function StartupSetup({
     [forerunnerChoice, setForerunnerChoice] = useState<boolean|null>(null),
     [step, setStep] = useState(data.settings.onboardingCompleted ? 2 : data.settings.preferredHalo ? 1 : 0),
     [draft, setDraft] = useState(data.settings),
+    [detailsOpen, setDetailsOpen] = useState(false),
+    [gameDetailsOpen, setGameDetailsOpen] = useState(false),
+    [toolBusy, setToolBusy] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const selectedRuntime = connections.reports.find(item => item.id === choice);
@@ -90,6 +93,10 @@ export default function StartupSetup({
   const forerunnerStatus=isForerunnerActive?'Connected':forerunnerProfile?'Available':forerunnerCandidate?(forerunnerCandidate.contentReady?'Detected':'Needs content'):connections.checking?'Checking…':'Not connected';
   const selectedCandidate=selectingForerunner?forerunnerCandidate:connections.detected.find(item=>item.runtimeId===choice&&item.version!=='Forerunner');
   const selectedHaloName=selectingForerunner?'Forerunner':choice==='openCe'&&flavorProfile?runtimeProfileName(flavorProfile):halos.find(halo=>halo.id===choice)?.name;
+  const gameConnected = selectingForerunner ? isForerunnerActive : selectedRuntime?.installation?.validation === 'pass';
+  const toolsSaved = !!(data.settings.hekDirectory && data.settings.hekTagsDirectory);
+  const toolDraftChanged = (['hekDirectory', 'hekFlavor', 'hekTagsDirectory', 'invaderDirectory'] as const)
+    .some(key => draft[key] !== data.settings[key]);
   async function selectFlavor(key:string) {
     const intent=++flavorIntent.current;
     if(key.startsWith('setup:')){setChoice('openCe');setForerunnerChoice(key==='setup:forerunner');onSetupFlavor(key.slice(6) as OpenCeFlavor);return;}
@@ -145,11 +152,6 @@ export default function StartupSetup({
     return (
       <section className="analysis-card gs-setup-saved">
         <h2>Your workbench is ready</h2>
-        <p>Setup preferences are saved on this device.</p>
-        <section className="gs-setup-note" aria-labelledby="gs-engine-sharing-title">
-          <h3 id="gs-engine-sharing-title">Share content across engines</h3>
-          <p>In Games &amp; tools → Runtime folders, share compatible content across OpenCE, Faber and Chupathingy. Use <code>maps</code> for Xbox content and <code>maps_ce</code> for CE content. Stock CE and MCC keep their own native layouts.</p>
-        </section>
         <div className="analysis-actions">
           <button className="primary" onClick={onImport} disabled={importing}>Open a map…</button>
           <button onClick={() => navigate('how-to')}>
@@ -240,71 +242,81 @@ export default function StartupSetup({
           </div>
         </section>
       ) : (
-        <>
-          <p>
-            Your Halo: <strong>{selectedHaloName}</strong>. Existing tool folders are
-            prefilled. Connect them now or keep the editor available and configure them later.
-          </p>
-          <div className="analysis-actions gs-setup-connection" aria-label="Selected runtime connection">
-            <span>{(selectingForerunner?isForerunnerActive:selectedRuntime?.installation?.validation==='pass') ? 'Connected · installation verified' : selectedCandidate ? selectedCandidate.detail : 'Connect your game separately from its editing tools.'}</span>
-            {selectedCandidate && <button disabled={!!connections.connecting} onClick={() => void connections.connect(selectedCandidate)}>
-              {connections.connecting ? 'Connecting…' : 'Connect detected game'}
-            </button>}
-            <button onClick={() => selectingForerunner ? onSetupFlavor('forerunner') : navigate('runtimes')}>{selectingForerunner?'Forerunner setup':'Runtime setup'}</button>
-          </div>
-          <section className="gs-setup-note gs-setup-mod-folder" aria-labelledby="gs-setup-storage-title">
-            <h3 id="gs-setup-storage-title">Project storage &amp; mod exports</h3>
-            {locations?.projectsDirectory && (
-              <div className="gs-setup-storage-row">
-                <strong>Project library</strong>
-                <code title={locations.projectsDirectory}>{locations.projectsDirectory}</code>
-                <span>{availableSpace(locations.projectsFreeBytes)}</span>
-              </div>
-            )}
-            <div className="gs-setup-storage-row">
-              <strong>Mod exports</strong>
-              <code title={locations?.modDirectory}>{locations?.modDirectory ?? data.settings.modDirectory ?? 'Spark’s Mods folder'}</code>
-              {locations && <span>{!locations.exists && locations.modDirectory !== locations.defaultDirectory
-                ? 'Folder unavailable'
-                : availableSpace(locations.modsFreeBytes)}</span>}
-              <button disabled={!native || busy || choosingMods || (!locations && !modError)} onClick={() => void chooseModFolder()}>
-                <FolderOpen size={14} />{choosingMods ? 'Choosing…' : 'Choose mod folder'}
-              </button>
+        <div className="gs-setup-tasks">
+          <section className="gs-setup-task" aria-labelledby="gs-setup-open-title">
+            <FolderOpen size={17} aria-hidden="true" />
+            <div className="gs-setup-task-copy">
+              <h3 id="gs-setup-open-title">Open a map</h3>
+              <p>Explore an existing map right away.</p>
             </div>
-            <small title="Change export folders any time in Settings → Storage">Original game files stay in place.</small>
-            {modError && <p role="status">{modError} You can continue setup and choose a folder later.</p>}
+            <div className="analysis-actions">
+              <button className="primary" onClick={onImport} disabled={importing || busy || toolBusy}>Open a map…</button>
+            </div>
           </section>
-          <ConnectGames
-            data={data}
-            onApply={onApply}
-            navigate={navigate}
-            mode="tools"
-            onDraftChange={setDraft}
-          />
-          {choice === 'haloCustomEdition' && <CustomEditionSetup />}
-          <div className="analysis-actions">
-            <button disabled={busy} onClick={() => setStep(0)}>
-              Back to Halo choice
-            </button>
-            <button
-              className="primary"
-              disabled={busy}
-              onClick={() => void save({ ...draft, preferredHalo: choice, onboardingCompleted: true }, 2)}
-            >
-              Save setup & open help
-            </button>
-            <button
-              disabled={busy}
-              onClick={() =>
-                void save({ ...data.settings, preferredHalo: choice, onboardingCompleted: true }, 2)
-              }
-            >
-              Configure tools later
+          <section className="gs-setup-task" aria-labelledby="gs-setup-play-title">
+            <Gamepad2 size={17} aria-hidden="true" />
+            <div className="gs-setup-task-copy">
+              <h3 id="gs-setup-play-title">Playtest in Halo</h3>
+              <p><strong>{selectedHaloName}</strong> · {gameConnected ? 'Connected'
+                : selectedCandidate ? (selectedCandidate.contentReady ? 'Found on this PC' : 'Game files needed')
+                : connections.checking ? 'Looking for your game…' : 'Connect your game to playtest'}</p>
+            </div>
+            <div className="analysis-actions">
+              {!gameConnected && selectedCandidate && <button disabled={toolBusy || !!connections.connecting}
+                onClick={() => void connections.connect(selectedCandidate)}>
+                {connections.connecting ? 'Connecting…' : 'Connect game'}
+              </button>}
+              <button disabled={toolBusy} onClick={() => {
+                if (choice === 'haloCustomEdition') setGameDetailsOpen(open => !open);
+                else if (selectingForerunner) onSetupFlavor('forerunner');
+                else navigate('runtimes');
+              }} aria-expanded={choice === 'haloCustomEdition' ? gameDetailsOpen : undefined}>Game setup</button>
+            </div>
+          </section>
+          {choice === 'haloCustomEdition' && gameDetailsOpen && <CustomEditionSetup onConnected={connections.refresh}/>}
+          <ConnectGames data={data} onApply={onApply} detailsOpen={detailsOpen} setDetailsOpen={setDetailsOpen}
+            onDraftChange={setDraft} onBusyChange={setToolBusy} />
+          {detailsOpen && (
+            <section className="gs-setup-details-panel gs-setup-mod-folder" aria-labelledby="gs-setup-storage-title">
+              <h3 id="gs-setup-storage-title">Project and export folders</h3>
+              {locations?.projectsDirectory && (
+                <div className="gs-setup-storage-row">
+                  <strong>Project library</strong>
+                  <code title={locations.projectsDirectory}>{locations.projectsDirectory}</code>
+                  <span>{availableSpace(locations.projectsFreeBytes)}</span>
+                </div>
+              )}
+              <div className="gs-setup-storage-row">
+                <strong>Mod exports</strong>
+                <code title={locations?.modDirectory}>{locations?.modDirectory ?? data.settings.modDirectory ?? 'Spark’s Mods folder'}</code>
+                {locations && <span>{!locations.exists && locations.modDirectory !== locations.defaultDirectory
+                  ? 'Folder unavailable'
+                  : availableSpace(locations.modsFreeBytes)}</span>}
+                <button disabled={!native || busy || toolBusy || choosingMods || (!locations && !modError)} onClick={() => void chooseModFolder()}>
+                  <FolderOpen size={14} />{choosingMods ? 'Choosing…' : 'Choose mod folder'}
+                </button>
+              </div>
+              {modError && <p role="status">{modError} You can continue setup and choose a folder later.</p>}
+            </section>
+          )}
+          <div className="analysis-actions gs-setup-footer">
+            <button disabled={busy || toolBusy} onClick={() => {
+              setDetailsOpen(false);
+              setGameDetailsOpen(false);
+              setStep(0);
+            }}>Back to Halo choice</button>
+            {toolDraftChanged && <button className="primary" disabled={busy || toolBusy}
+              onClick={() => void save({ ...draft, preferredHalo: choice, onboardingCompleted: true }, 2)}>
+              Save and continue
+            </button>}
+            <button disabled={busy || toolBusy}
+              onClick={() => void save({ ...data.settings, preferredHalo: choice, onboardingCompleted: true }, 2)}>
+              {toolsSaved ? 'Finish setup' : 'Skip tool setup'}
             </button>
           </div>
-        </>
+        </div>
       )}
-      {busy&&<p role="status">Saving your selection. You can still use the sidebar while setup finishes.</p>}
+      {busy&&<p role="status">Saving setup…</p>}
       {error && <p role="alert">{error}</p>}
       {connections.error && <p role="status">{connections.error}</p>}
     </section>

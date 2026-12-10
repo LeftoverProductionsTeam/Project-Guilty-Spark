@@ -3900,10 +3900,8 @@ body:has(.file-drop-hint[data-drop-area="batch"]) [data-batch-source-drop] {
   .sidebar .restoration-card>span {display:none;}
   .sidebar .sidebar-project {margin-top:4px;padding:4px 0;}
 }
-.gs-connection-steps {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gs-ui-gap)}.gs-connection-steps>article {padding:var(--gs-ui-gap);border-left:1px solid var(--cyan);background:linear-gradient(140deg,#68cde507,#ab83f20e);border-radius:6px 20px 6px 14px}
-.gs-connect-games h2 {font-size:25px}.gs-connect-games p {line-height:1.65}.gs-connect-games input,.gs-connect-games select,.gs-build-targets input {width:100%;box-sizing:border-box;margin:var(--gs-ui-gap) 0}.gs-connect-games input,.gs-connect-games select {min-height:34px}.gs-connect-games label {display:block;font-size:12px;color:var(--text);margin-top:var(--gs-ui-gap)}.gs-connect-games details {margin-top:var(--gs-ui-gap)}.gs-connect-games pre {max-height:300px;overflow:auto;font-size:11px}
+.gs-build-targets input {width:100%;box-sizing:border-box;margin:var(--gs-ui-gap) 0}
 .gs-texture-connection,.gs-build-targets {border:1px solid var(--line);padding:var(--gs-ui-gap);border-radius:12px;flex-shrink:0;font-size:12px;line-height:1.55}.gs-texture-connection h3 {font-size:15px;margin:0}.gs-texture-connection input {width:100%;box-sizing:border-box}.gs-texture-connection .path-text {overflow-wrap:anywhere}.gs-build-targets fieldset {border:1px solid var(--line);padding:var(--gs-ui-gap);margin:var(--gs-ui-gap) 0;border-radius:10px}.gs-build-targets label {display:block;margin:var(--gs-ui-gap) 0}.gs-build-targets input[type='checkbox'] {width:auto}.gs-snapshots ul {padding-left:18px;max-height:230px;overflow:auto}.gs-snapshots li {padding:var(--gs-ui-gap) 0}.gs-restore-preview {padding:var(--gs-ui-gap);border:1px solid var(--cyan);margin-top:var(--gs-ui-gap);border-radius:12px}
-@media(max-width:1150px){.gs-connection-steps{grid-template-columns:1fr}.gs-connect-games h2{font-size:21px}}
 @media(prefers-reduced-transparency:reduce){:root[data-gs-theme='covenant'] .surface,:root[data-gs-theme='covenant'] .analysis-card{background:#2b2040;backdrop-filter:none}}
 
 /* The oversized corner clears the monitor emblem. Every other corner shares one curve. */

@@ -57,7 +57,11 @@ test('first-run mod folder is optional and completed setup does not ask again', 
   await mockDesktop(page,null); await mockStorageControls(page); await chooseTool(page, 'Start here');
   await revealPagedControl(page.getByRole('button', { name: 'Continue to tools', exact: true, includeHidden:true }));await page.getByRole('button', { name: 'Continue to tools', exact: true }).click();
   const setup = page.getByRole('region', { name: 'First launch Halo setup', exact: true });
-  await expect(setup.getByRole('region', { name: 'Project storage & mod exports', exact: true })).toBeVisible();
+  const storage = setup.getByRole('region', { name: 'Project and export folders', exact: true });
+  await expect(storage).toHaveCount(0);
+  await expect(setup.getByRole('button', { name: 'Open a map…', exact: true })).toBeEnabled();
+  await setup.getByRole('button', { name: 'Setup details', exact: true }).click();
+  await expect(storage).toBeVisible();
   await expect(setup).toContainText('C:/Synthetic/projects');
   await expect(setup.getByText('20.0 GiB free', { exact: true })).toHaveCount(2);
   await expect(setup).toContainText('C:/Synthetic/Mods');
@@ -65,7 +69,7 @@ test('first-run mod folder is optional and completed setup does not ask again', 
   await expect(setup).toContainText('C:/Chosen/Mods');
   await expect(setup).toContainText('350 MiB free');
   expect(await page.evaluate(() => (window as any).__sparkMock.calls.filter((row: any) => row.command === 'storage_choose_mod_location').map((row: any) => row.args))).toEqual([{ runtimeId: null, reset: false }]);
-  await revealPagedControl(setup.getByRole('button', { name: 'Configure tools later', exact: true, includeHidden:true }));await setup.getByRole('button', { name: 'Configure tools later', exact: true }).click();
+  await revealPagedControl(setup.getByRole('button', { name: 'Skip tool setup', exact: true, includeHidden:true }));await setup.getByRole('button', { name: 'Skip tool setup', exact: true }).click();
   await expect(setup).toBeHidden();
   await chooseTool(page, 'Start here');
   await expect(page.getByRole('heading', { name: 'Your workbench is ready', exact: true })).toBeVisible();
@@ -3332,9 +3336,10 @@ test('onboarding keeps a failed save on its step and remembers completed Halo an
   await page.evaluate(()=>(window as any).__sparkMock.failSettings=true);
   await revealPagedControl(page.getByRole('button',{name:'Continue to tools',exact:true,includeHidden:true}));await (await pagedControl(page,'button','Continue to tools')).click();await expect(page.locator('.gs-first-setup').getByRole('alert')).toContainText('settings write failed');await expect(page.getByRole('heading',{name:'Which Halo are you working with?',exact:true})).toBeVisible();
   await page.evaluate(()=>(window as any).__sparkMock.failSettings=false);await revealPagedControl(page.getByRole('button',{name:'Continue to tools',exact:true,includeHidden:true}));await (await pagedControl(page,'button','Continue to tools')).click();
-  await (await pagedControl(page,'textbox','Setup Map Builder folder')).fill('C:/owned/HCEEK');await (await pagedControl(page,'combobox','Setup editing kit generation')).selectOption('h1aEk');await (await pagedControl(page,'textbox','Setup Editable Halo Tags folder')).fill('C:/owned/working-tags');await (await pagedControl(page,'button','Save setup & open help')).click();
+  await (await pagedControl(page,'button','Setup details')).click();
+  await (await pagedControl(page,'textbox','Setup Map Builder folder')).fill('C:/owned/HCEEK');await (await pagedControl(page,'combobox','Setup editing kit generation')).selectOption('h1aEk');await (await pagedControl(page,'textbox','Setup Editable Halo Tags folder')).fill('C:/owned/working-tags');await (await pagedControl(page,'button','Save and continue')).click();
   await expect(page.getByRole('heading',{name:'Learning center',exact:true})).toBeVisible();await page.reload();await expect(page.getByRole('heading',{name:'Map library',exact:true})).toBeVisible();await chooseTool(page,"Start here");await expect(page.getByRole('heading',{name:'Your workbench is ready',exact:true})).toBeVisible();
-  await (await pagedControl(page,'button','Change Halo or tools')).click();await revealPagedControl(page.getByRole('button',{name:'Continue to tools',exact:true,includeHidden:true}));await (await pagedControl(page,'button','Continue to tools')).click();await expect((await pagedControl(page,'textbox','Setup Editable Halo Tags folder'))).toHaveValue('C:/owned/working-tags');
+  await (await pagedControl(page,'button','Change Halo or tools')).click();await revealPagedControl(page.getByRole('button',{name:'Continue to tools',exact:true,includeHidden:true}));await (await pagedControl(page,'button','Continue to tools')).click();await (await pagedControl(page,'button','Setup details')).click();await expect((await pagedControl(page,'textbox','Setup Editable Halo Tags folder'))).toHaveValue('C:/owned/working-tags');
 });
 
 test('onboarding keeps all primary runtimes, legacy exports and edition-specific guidance', async ({page}) => {
@@ -3354,15 +3359,19 @@ test('onboarding keeps all primary runtimes, legacy exports and edition-specific
     await expect(card).toHaveAccessibleDescription(new RegExp(await description.textContent() ?? '', 'i'));
     await expect(card.locator('.gs-halo-status')).toBeVisible();
   }
-  const legacy=page.locator('.gs-legacy-targets>summary');await revealPagedControl(legacy);await legacy.click();await expect(page.locator('.gs-legacy-targets')).toContainText('Halo PC, Xbox, Demo, Mac and HaloMD');
+  await expect(page.getByRole('region',{name:'Legacy import and export targets',exact:true})).toContainText('Halo PC, Xbox, Demo, Mac and HaloMD');
   await expect(choices).not.toContainText('compatibility evidence');
   await expect(choices).not.toContainText('Register this separately');
   const ce=choices.getByRole('button',{name:/Halo Custom Edition/,includeHidden:true});await revealPagedControl(ce);await ce.click();
   await revealPagedControl(page.getByRole('button',{name:'Continue to tools',exact:true,includeHidden:true}));await (await pagedControl(page,'button','Continue to tools')).click();
+  const setup = page.getByRole('region',{name:'First launch Halo setup',exact:true});
+  await expect(setup.getByRole('region',{name:'Playtest in Halo',exact:true})).toContainText('Halo Custom Edition');
+  await expect(setup.getByRole('button',{name:'Choose map tools folder…',exact:true})).toBeVisible();
+  await setup.getByRole('button',{name:'Setup details',exact:true}).click();
   await expect((await pagedControl(page,'combobox','Setup editing kit generation'))).toHaveValue('h1aEk');
   await expect((await pagedControl(page,'textbox','Setup Map Builder folder'))).toHaveValue('C:/owned/HCEEK');
   await expect(page.getByRole('link',{name:'Open Steam listing',exact:true})).toHaveCount(0);
-  await expect(page.getByText('Choose the editing kit that matches your target:',{exact:false})).toBeVisible();
+  await expect(setup.getByRole('region',{name:'Build a map',exact:true})).toContainText('match the Halo you plan to build for');
 });
 
 test('settings keyboard navigation keeps focus when a lazy tab loads', async ({page}) => {
@@ -5463,7 +5472,7 @@ test('setup OpenCE Flavors switches a saved engine and preserves the map source'
  await choice.selectOption('profile:faber');await expect(choice).toHaveValue('profile:faber');await expect(card).toHaveAttribute('aria-pressed','true');
  await page.evaluate(()=>(window as any).__rejectFlavor=true);await choice.selectOption('profile:openh1');await expect(page.locator('.gs-first-setup').getByRole('alert')).toContainText('activation refused');await expect(choice).toHaveValue('profile:faber');await page.evaluate(()=>(window as any).__rejectFlavor=false);
  await choice.selectOption('profile:openh1');await expect(choice).toHaveValue('profile:openh1');
- await (await pagedControl(page,'button','Continue to tools')).click();await expect(page.locator('.gs-first-setup')).toContainText('Your Halo: OpenH1');
+ await (await pagedControl(page,'button','Continue to tools')).click();await expect(page.getByRole('region',{name:'Playtest in Halo',exact:true})).toContainText('OpenH1');
  expect(await page.evaluate(()=>(window as any).__sparkMock.projects.a.project.source)).toEqual(originalSource);
  expect(await page.evaluate(()=>(window as any).__sparkMock.calls.some((c:any)=>['launch_registered_runtime','community_join','prepare_runtime_engine_download'].includes(c.command)))).toBe(false);
 });
@@ -7191,6 +7200,58 @@ test('new native pilot routes author points through shared viewport review resto
 });
 
 
+test('Connect tools offers a direct map action and prepares the detected MCC kit without manual paths', async ({ page }, testInfo) => {
+  await mockDesktop(page, null);
+  await page.evaluate(() => {
+    const w = window as any, original = w.__TAURI_INTERNALS__.invoke;
+    w.__TAURI_INTERNALS__.invoke = async (command: string, args: any = {}) => {
+      const root = 'D:/Installed/HCEEK';
+      if (command === 'halo_setup_report') {
+        const boot = await original('bootstrap', {});
+        return { schemaVersion: 1, platform: 'windows', kits: [{
+          root, generation: boot.settings.hekFlavor ?? 'h1aEk (discovered; select to configure)',
+          editableTags: boot.settings.hekTagsDirectory ? 'Editable globals tag header checked' : 'Editable Halo Tags missing',
+          sourceData: 'Source data folder missing', notes: [],
+          tools: [{ name: 'tool.exe', purpose: 'Map Builder', path: root + '/tool.exe', state: 'PE header checked; not run', sha256: 'a'.repeat(64), executed: false }],
+          sdkArchive: { path: root + '/HCEEK.7z', state: '7z signature checked; contents not prepared', bytes: 1024 },
+        }] };
+      }
+      if (command === 'prepare_mcc_conversion_tools') {
+        const boot = await original('bootstrap', {});
+        w.__sparkMock.preparedTools = { args, root: boot.settings.hekDirectory, flavor: boot.settings.hekFlavor };
+        await original('save_settings', { settings: { ...boot.settings, hekTagsDirectory: 'D:/Spark/working/tags' } });
+        return 'D:/Spark/working/tags';
+      }
+      return original(command, args);
+    };
+  });
+  await chooseTool(page, 'Start here');
+  await page.getByRole('region', { name: 'First launch Halo setup', exact: true })
+    .getByRole('button', { name: 'Halo CE in MCC', exact: true }).click();
+  await (await pagedControl(page, 'button', 'Continue to tools')).click();
+  const setup = page.getByRole('region', { name: 'First launch Halo setup', exact: true });
+  const build = setup.getByRole('region', { name: 'Build a map', exact: true });
+  await expect(setup.getByRole('button', { name: 'Open a map…', exact: true })).toBeEnabled();
+  await expect(build.getByRole('button', { name: 'Prepare map tools', exact: true })).toBeEnabled();
+  await expect(setup.getByRole('textbox', { name: 'Setup Map Builder folder' })).toHaveCount(0);
+  await expect(setup).not.toContainText(/PE header|HCEEK[.]7z|Installed/);
+  expect(await page.evaluate(() => (window as any).__sparkMock.preparedTools ?? null)).toBeNull();
+  for (const { width, height } of [{ width: 1165, height: 820 }, { width: 800, height: 600 }]) {
+    await page.setViewportSize({ width, height });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await expect(setup.getByRole('button', { name: 'Skip tool setup', exact: true })).toBeInViewport();
+    await page.screenshot({ path: testInfo.outputPath('connect-tools-' + width + '.png') });
+  }
+  await build.getByRole('button', { name: 'Prepare map tools', exact: true }).click();
+  await expect(build).toContainText('Map tools and game data are connected.');
+  expect(await page.evaluate(() => (window as any).__sparkMock.preparedTools)).toEqual({
+    args: { projectId: null }, root: 'D:/Installed/HCEEK', flavor: 'h1aEk',
+  });
+  await setup.getByRole('button', { name: 'Setup details', exact: true }).click();
+  await expect(setup.getByRole('textbox', { name: 'Setup Editable Halo Tags folder' })).toHaveValue('D:/Spark/working/tags');
+  await expect(setup.getByRole('button', { name: 'Finish setup', exact: true })).toBeEnabled();
+});
+
 test('SDK setup selects an external archive, preserves tool choices and remembers prepared tags',async({page})=>{
  await mockDesktop(page,null);await page.goto('/');
  await page.evaluate(()=>{const w=window as any,original=w.__TAURI_INTERNALS__.invoke;
@@ -7211,6 +7272,7 @@ test('SDK setup selects an external archive, preserves tool choices and remember
  await chooseTool(page,'Start here');
  await page.getByRole('group',{name:'Your Halo edition',exact:true}).getByRole('button',{name:/Halo CE in MCC/}).click();
  await (await pagedControl(page,'button','Continue to tools')).click();
+ await (await pagedControl(page,'button','Setup details')).click();
  await (await pagedControl(page,'textbox','Setup Map Builder folder')).fill('D:/Tools/HCEEK');
  await (await pagedControl(page,'combobox','Setup editing kit generation')).selectOption('h1aEk');
  await (await pagedControl(page,'textbox','Setup Invader tools folder')).fill('D:/Tools/Invader');
@@ -7223,7 +7285,7 @@ test('SDK setup selects an external archive, preserves tool choices and remember
  await expect((await pagedControl(page,'textbox','Setup Editable Halo Tags folder'))).toHaveValue('');
  await page.evaluate(()=>(window as any).__sparkMock.sdkFailure=false);
  await (await pagedControl(page,'button','Choose SDK archive & prepare tags')).click();
- await expect(page.getByRole('status').filter({hasText:'Prepared MCC tags are connected and saved'})).toBeVisible();
+ await expect(page.getByRole('status').filter({hasText:'Map tools and game data saved'})).toBeVisible();
  expect(await page.evaluate(()=>(window as any).__sparkMock.sdkRequest)).toEqual({projectId:null,sdkArchive:'D:/Sources/HCEEK.7z'});
  await expect((await pagedControl(page,'textbox','Setup Editable Halo Tags folder'))).toHaveValue('C:/Managed/SDK/tags');
  await expect((await pagedControl(page,'textbox','Setup Invader tools folder'))).toHaveValue('D:/Tools/Invader');
@@ -7231,6 +7293,7 @@ test('SDK setup selects an external archive, preserves tool choices and remember
  const guide=page.getByRole('link',{name:'Official tools & SDK install guide',exact:true,includeHidden:true});
  await expect(guide).toHaveAttribute('href','https://learn.microsoft.com/en-us/halo-master-chief-collection/general/overview-tools');
  await page.reload();await chooseTool(page,'Start here');
+ await (await pagedControl(page,'button','Setup details')).click();
  await expect((await pagedControl(page,'textbox','Setup Editable Halo Tags folder'))).toHaveValue('C:/Managed/SDK/tags');
  await expect((await pagedControl(page,'textbox','Setup Invader tools folder'))).toHaveValue('D:/Tools/Invader');
 });

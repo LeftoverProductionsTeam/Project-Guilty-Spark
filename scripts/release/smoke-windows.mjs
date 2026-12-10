@@ -212,14 +212,43 @@ try {
     await expect(paths.getByRole('button',{name:'Open map or archive…',exact:true})).toBeVisible();
     await page.screenshot({path:path.join(root,'compact-start-here.png')});
     await setup.getByRole('button',{name:'Continue to tools',exact:true}).click();
-    await expect(setup).toContainText('Your Halo: Halo Custom Edition');
-    await setup.getByRole('button',{name:'Configure tools later',exact:true}).click();
+    const playtest = setup.getByRole('region',{name:'Playtest in Halo',exact:true});
+    await expect(playtest).toContainText('Halo Custom Edition');
+    await expect(setup.getByRole('button',{name:'Open a map…',exact:true})).toBeEnabled();
+    await expect(setup.getByRole('button',{name:'Choose map tools folder…',exact:true})).toBeEnabled();
+    await playtest.getByRole('button',{name:'Game setup',exact:true}).click();
+    await expect(setup.getByRole('region',{name:'Custom Edition installation',exact:true})).toBeVisible();
+    await playtest.getByRole('button',{name:'Game setup',exact:true}).click();
+    await setup.getByRole('button',{name:'Skip tool setup',exact:true}).click();
     await expect(page.getByRole('heading',{name:'Learning center',exact:true})).toBeVisible();
     const after=await page.evaluate(()=>window.__TAURI_INTERNALS__.invoke('bootstrap'));
     expect(after.settings.preferredHalo).toBe('haloCustomEdition');
     expect(after.settings.onboardingCompleted).toBe(true);
-    receipt.startHere={...grid,choices:6,keyboardSelection:true,legacyTargets:true,settingsPersistence:true};
-    receipt.checks.push('Compact Start here layout, visible legacy targets and guided paths, runtime choice and native setup persistence');
+    await chooseTool(page,'Start here');
+    await page.getByRole('button',{name:'Change Halo or tools',exact:true}).click();
+    await setup.getByRole('group',{name:'Your Halo edition',exact:true}).getByRole('button',{name:'Halo CE in MCC',exact:true}).click();
+    await setup.getByRole('button',{name:'Continue to tools',exact:true}).click();
+    const detection = await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('halo_setup_report'));
+    const detectedMccArchive = detection.kits.some(kit => kit.generation.startsWith('h1aEk') &&
+      kit.tools.some(tool => tool.name === 'tool.exe' && tool.sha256) &&
+      kit.sdkArchive?.state.startsWith('7z signature checked'));
+    const build = setup.getByRole('region',{name:'Build a map',exact:true});
+    if (detectedMccArchive)
+      await expect(build.getByRole('button',{name:'Prepare map tools',exact:true})).toBeEnabled();
+    await expect(setup.getByRole('textbox',{name:'Setup Map Builder folder',exact:true})).toHaveCount(0);
+    await expect(setup.getByRole('button',{name:'Skip tool setup',exact:true})).toBeInViewport();
+    await page.screenshot({path:path.join(root,'connect-tools-mcc.png')});
+    const desktop = await page.evaluate(() => ({width: innerWidth, height: innerHeight}));
+    await page.setViewportSize({width:800,height:600});
+    await expect(setup.getByRole('button',{name:'Skip tool setup',exact:true})).toBeInViewport();
+    await page.screenshot({path:path.join(root,'connect-tools-800.png')});
+    await page.setViewportSize(desktop);
+    await setup.getByRole('button',{name:'Setup details',exact:true}).click();
+    await expect(setup.getByRole('textbox',{name:'Setup Map Builder folder',exact:true})).toBeVisible();
+    await expect(setup.getByRole('region',{name:'Project and export folders',exact:true})).toBeVisible();
+    receipt.startHere={...grid,choices:6,keyboardSelection:true,legacyTargets:true,settingsPersistence:true,
+      directMapAction:true,optionalToolSetup:true,manualPathsAvailable:true,detectedMccArchive,narrowLayout:true};
+    receipt.checks.push('Start here separates opening maps, playtesting and building with optional setup and available manual paths');
   }
   if (process.env.SPARK_HOME_LIBRARY_QA === '1') {
     const call = (command, args = {}) => page.evaluate(({ command, args }) =>
