@@ -1138,6 +1138,36 @@ test('map audio preferences survive tag drawers, fullscreen and map switches ind
  await page.getByRole('tab',{name:'Synthetic baseline',exact:true}).click();await openViewMenu(page);await expect(volume).toHaveValue('0.61');await expect(page.getByRole('button',{name:'Unmute map sounds',exact:true})).toBeVisible();
 });
 
+test('Level Editor uses five pixel gutters and keeps viewport and runtime controls reachable',async({page})=>{
+ await page.setViewportSize({width:1500,height:950});
+ await mockDesktop(page);
+ await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();
+ const shell=page.locator('.gs-workspace-shell[data-workspace=level]');
+ const dock=page.getByRole('contentinfo',{name:'Runtime & Tools Dock',exact:true});
+ await expect(shell).toBeVisible();
+ for (const item of [
+   shell.locator('.level-editor-context:visible'), shell.locator('.viewport-toolbar:visible'),
+   shell.locator('[data-panel-id=objects]:visible > header'),
+   shell.locator('[data-panel-id=object-tags]:visible > header'),
+   shell.locator('[data-panel-id=asset-library]:visible .asset-library-toolbar'),
+   dock.locator('.runtime-dock-actions'),
+ ]) await expect.poll(()=>item.evaluate(element=>getComputedStyle(element).gap)).toBe('5px');
+ expect(await dock.evaluate(element=>element.clientHeight)).toBeLessThan(45);
+ for (const width of [1500, 980, 800]) {
+   await page.setViewportSize({width,height:720});
+   for (const container of [shell.locator('.viewport-toolbar:visible'),dock.locator('.runtime-dock-actions')]) {
+     await expect.poll(()=>container.evaluate(element=>{
+       const edge=element.getBoundingClientRect();
+       return Array.from(element.querySelectorAll('button,select,summary'))
+         .filter(control=>control.checkVisibility() && !control.closest('.viewport-vr-help'))
+         .every(control=>{const bounds=control.getBoundingClientRect();return bounds.right<=edge.right+1 && bounds.left>=edge.left-1;});
+     })).toBe(true);
+   }
+   await expect(dock.getByRole('button',{name:/Play Halo/i})).toBeVisible();
+   await expect(shell.getByTestId('viewport').locator('canvas')).toBeVisible();
+ }
+});
+
 test('World Outliner selects placed groups and native markers, frames a placement and remembers its dock',async({page})=>{
  await mockDesktop(page);
  await page.evaluate(()=>{

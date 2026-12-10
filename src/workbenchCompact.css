@@ -654,3 +654,136 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
 
 .application .gs-finder-dialog[data-launch-only] .gs-tool-purpose { display:none; }
 .application .gs-finder-dialog[data-launch-only] .gs-tool-emblem-heading { gap:var(--gs-ui-gap); }
+/* Level editing uses one gutter across the viewport, drawers and runtime shelf.
+   Control hit areas stay independent of spacing. */
+.application .gs-workspace-shell[data-workspace="level"] .level-editor-context {
+  gap:var(--gs-ui-gap);
+  padding-block:var(--gs-ui-gap);
+  padding-inline-end:var(--gs-ui-gap);
+  min-height:0;
+}
+.application.gs-drawers .gs-workspace-shell[data-workspace="level"]:has(.gs-workspace-panel[data-dock="left"]:not([hidden])) .level-editor-context {
+  padding-inline-start:var(--gs-ui-gap);
+}
+.application .gs-workspace-shell[data-workspace="level"] .level-editor-context > label {
+  margin-inline-start:0;
+  gap:var(--gs-ui-gap);
+}
+.application .gs-workspace-shell[data-workspace="level"] :is(.level-editor-context,.viewport-toolbar,.bsp-editor-switch) :is(button,select) {
+  min-height:24px;
+  padding:2px var(--gs-ui-gap);
+}
+.application .gs-workspace-shell[data-workspace="level"] :is(.forge-toolbar,.bsp-editor-switch,.bsp-toolbar,.forge-build-heading,.forge-build-content) {
+  min-height:0;
+  gap:var(--gs-ui-gap);
+  padding:var(--gs-ui-gap);
+}
+.application .gs-workspace-shell[data-workspace="level"] :is(.bsp-tools,.bsp-source-list,.forge-build-summary,.forge-build-actions,.forge-build-toolbar,.forge-build-config) {
+  gap:var(--gs-ui-gap);
+}
+.application .gs-workspace-shell[data-workspace="level"] .forge-workspace.bsp-active .forge-main {
+  min-height:0;
+  overflow:auto;
+}
+.application .gs-workspace-shell[data-workspace="level"] .forge-workspace.bsp-active .forge-main > .bsp-workshop {
+  height:auto;
+}
+.application .gs-workspace-shell[data-workspace="level"]:not([data-detached-panel]) .gs-panel-layer {
+  inset-block-start:var(--gs-ui-gap);
+}
+.application .gs-workspace-shell[data-workspace="level"] :is(.gs-workspace-panel > header,.gs-panel-drag,.gs-panel-placement) {
+  gap:var(--gs-ui-gap);
+  padding:var(--gs-ui-gap);
+}
+.application .gs-workspace-shell[data-workspace="level"] .gs-panel-drag { padding:0; }
+.application .gs-workspace-shell[data-workspace="level"] .gs-workspace-panel > header { min-height:0; }
+.application .gs-workspace-shell[data-workspace="level"] .gs-workspace-panel > header > button {
+  min-height:24px;
+  padding:2px var(--gs-ui-gap);
+}
+.application .gs-workspace-shell[data-workspace="level"] :is(.level-drawer-rail,.selection-details-header,.viewport-tags,.asset-library-toolbar,
+  .asset-library-imports,.asset-preview-size,.viewport-asset-library,.viewport-asset-list,.viewport-asset-list article,.forge-panel-tabs) {
+  gap:var(--gs-ui-gap);
+}
+.application .gs-workspace-shell[data-workspace="level"] :is(.selection-details-header,.forge-hierarchy,.forge-inspector,.panel-foot) {
+  padding:var(--gs-ui-gap);
+}
+.application .gs-workspace-shell[data-workspace="level"] .hierarchy {
+  display:grid;
+  align-content:start;
+  gap:var(--gs-ui-gap);
+  padding:0;
+}
+.application .gs-workspace-shell[data-workspace="level"] .hierarchy > * { margin:0; }
+.application .gs-workspace-shell[data-workspace="level"] .panel-search {
+  gap:var(--gs-ui-gap);
+  padding-inline:var(--gs-ui-gap);
+}
+.application .gs-workspace-shell[data-workspace="level"] :is(.outliner-group,.outliner-group-header,.outliner-marker,.forge-tree-select) {
+  padding:var(--gs-ui-gap);
+}
+.application .gs-workspace-shell[data-workspace="level"] .outliner-group-header { gap:var(--gs-ui-gap); }
+.application .gs-workspace-shell[data-workspace="level"] .outliner-group details > :not(summary) { margin-inline-start:var(--gs-ui-gap); }
+.application .gs-workspace-shell[data-workspace="level"] .outliner-marker { width:calc(100% - var(--gs-ui-gap)); }
+.application .gs-workspace-shell[data-workspace="level"] :is(.object-row,.forge-tree-row) {
+  min-height:24px;
+  padding:0 var(--gs-ui-gap);
+  gap:var(--gs-ui-gap);
+}
+.application .gs-workspace-shell[data-workspace="level"] .object-name { min-height:24px;gap:var(--gs-ui-gap);padding:2px 0; }
+.application .gs-workspace-shell[data-workspace="level"] .viewport-toolbar {
+  min-height:0;
+  flex-wrap:wrap;
+  gap:var(--gs-ui-gap);
+  padding:var(--gs-ui-gap);
+}
+.application .gs-workspace-shell[data-workspace="level"] :is(.viewport-status,.forge-viewport-badges) {
+  height:auto;
+  min-height:0;
+  flex-wrap:wrap;
+  gap:var(--gs-ui-gap);
+  padding:var(--gs-ui-gap);
+}
+.application .gs-workspace-shell[data-workspace="level"] .viewport-object-actions {
+  left:var(--gs-ui-gap);
+  gap:var(--gs-ui-gap);
+  padding:var(--gs-ui-gap);
+}
+.application .gs-workspace-shell[data-workspace="level"] .viewport-help {
+  inset-inline-start:var(--gs-ui-gap);
+  bottom:var(--gs-ui-gap);
+  padding:2px var(--gs-ui-gap);
+}
+.application .gs-workspace-shell[data-workspace="level"] .axis-hint {
+  inset-inline-end:var(--gs-ui-gap);
+  gap:var(--gs-ui-gap);
+}
+.application .gs-workspace-shell[data-workspace="level"] .viewport-asset-source :is(small,code) {
+  display:block;
+  max-width:100%;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.application:has(.gs-workspace-shell[data-workspace="level"]) > .runtime-dock {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  padding:var(--gs-ui-gap);
+  gap:var(--gs-ui-gap);
+}
+.application:has(.gs-workspace-shell[data-workspace="level"]) .runtime-dock-heading {
+  flex:1 1 auto;
+  min-width:0;
+  gap:var(--gs-ui-gap);
+}
+.application:has(.gs-workspace-shell[data-workspace="level"]) .runtime-dock-actions {
+  gap:var(--gs-ui-gap);
+}
+.application:has(.gs-workspace-shell[data-workspace="level"]) .runtime-dock-actions > button {
+  flex-direction:row;
+  gap:var(--gs-ui-gap);
+  min-width:0;
+  min-height:26px;
+  padding:2px var(--gs-ui-gap);
+}
