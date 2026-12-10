@@ -1557,6 +1557,52 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       <WorkspacePanelAddon id="forge-palette">
         <SmartEditPanel project={project} onSave={props.onSave} notify={notify} />
       </WorkspacePanelAddon>
+      {library && (
+        <WorkspacePanel id="asset-library" label="Asset library" defaultDock="left" defaultOpen>
+          <ViewportAssetLibrary
+            projectId={project.id}
+            assets={catalog}
+            scenarioTools={<div className="button-row forge-logic-drop-tools">
+              <button {...draggable({type:'trigger'})} title="Drag onto a floor to create a resizable trigger box. Its Logic / Events controls open in the Inspector."
+                onClick={()=>add({type:'trigger'},chosen[0]?.value.position??doc.spawns[0]?.position??[0,0,0])}>
+                <Box size={15}/>Trigger volume
+              </button>
+              <button {...draggable({type:'brush',kind:'floor'})} title="Drag a flat square into the level. Use BSP Workshop to extrude it and assign a material."
+                onClick={()=>add({type:'brush',kind:'floor'},chosen[0]?.value.position??doc.spawns[0]?.position??[0,0,0])}>
+                <Box size={15}/>Flat BSP square
+              </button>
+            </div>}
+            begin={assetDrag.begin}
+            activate={assetDrag.activate}
+            canReplace={
+              !!workshop ||
+              (selected.length === 1 && doc.placements.some((value) => value.id === selected[0]))
+            }
+            replace={(item) => {
+              const placement = doc.placements.find((value) => value.id === selected[0]);
+              if (item.kind === 'mesh' && workshop)
+                void dropLibraryAsset(item.key, workshop.position, workshop.id);
+              else if (item.kind === 'model' && placement)
+                void dropLibraryAsset(item.key, placement.position, placement.id);
+              else
+                notify(
+                  'Choose a placed Halo model or a custom mesh of the same placement kind.',
+                  'error',
+                );
+            }}
+            importModel={() => void library.onImportModel(viewPoint())}
+            importSound={() =>
+              void library.onImportSound(viewPoint()).then((added) => {
+                if (added) revealPanel('map-sounds');
+              })
+            }
+            blockedAsset={blockedAsset}
+            retryAsset={() => setBlockedAsset(null)}
+            importing={assetBusy}
+            busy={library.busy || assetBusy}
+          />
+        </WorkspacePanel>
+      )}
       <div className="forge-main">
         {bspMode ? (
           <BspWorkshop
@@ -2279,52 +2325,6 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                 </div>
               </div>
             </section>
-            {library && (
-              <WorkspacePanel id="asset-library" label="Asset library" defaultDock="left">
-                <ViewportAssetLibrary
-                  projectId={project.id}
-                  assets={catalog}
-                  scenarioTools={<div className="button-row forge-logic-drop-tools">
-                    <button {...draggable({type:'trigger'})} title="Drag onto a floor to create a resizable trigger box. Its Logic / Events controls open in the Inspector."
-                      onClick={()=>add({type:'trigger'},chosen[0]?.value.position??doc.spawns[0]?.position??[0,0,0])}>
-                      <Box size={15}/>Trigger volume
-                    </button>
-                    <button {...draggable({type:'brush',kind:'floor'})} title="Drag a flat square into the level. Use BSP Workshop to extrude it and assign a material."
-                      onClick={()=>add({type:'brush',kind:'floor'},chosen[0]?.value.position??doc.spawns[0]?.position??[0,0,0])}>
-                      <Box size={15}/>Flat BSP square
-                    </button>
-                  </div>}
-                  begin={assetDrag.begin}
-                  activate={assetDrag.activate}
-                  canReplace={
-                    !!workshop ||
-                    (selected.length === 1 && doc.placements.some((value) => value.id === selected[0]))
-                  }
-                  replace={(item) => {
-                    const placement = doc.placements.find((value) => value.id === selected[0]);
-                    if (item.kind === 'mesh' && workshop)
-                      void dropLibraryAsset(item.key, workshop.position, workshop.id);
-                    else if (item.kind === 'model' && placement)
-                      void dropLibraryAsset(item.key, placement.position, placement.id);
-                    else
-                      notify(
-                        'Choose a placed Halo model or a custom mesh of the same placement kind.',
-                        'error',
-                      );
-                  }}
-                  importModel={() => void library.onImportModel(viewPoint())}
-                  importSound={() =>
-                    void library.onImportSound(viewPoint()).then((added) => {
-                      if (added) revealPanel('map-sounds');
-                    })
-                  }
-                  blockedAsset={blockedAsset}
-                  retryAsset={() => setBlockedAsset(null)}
-                  importing={assetBusy}
-                  busy={library.busy || assetBusy}
-                />
-              </WorkspacePanel>
-            )}
             {library && (
               <WorkspacePanel id="object-tags" label="Object tags">
                 {tagProject && tagDocument?.inspection ? (

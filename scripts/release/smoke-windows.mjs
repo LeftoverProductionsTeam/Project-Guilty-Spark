@@ -6,6 +6,7 @@ import path from 'node:path';
 import net from 'node:net';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
+import { chooseTool, revealPagedControl } from '../../tests/ui/helpers/navigation.ts';
 const [application, commit, output] = process.argv.slice(2);
 if (process.platform !== 'win32' || !application || !/^[a-f0-9]{40}$/.test(commit ?? '') || !output)
   throw Error('smoke-windows <packaged executable> <full source commit> <fresh evidence directory>');
@@ -113,6 +114,43 @@ try {
   });
   await cdp.detach();
   receipt.checks.push('embedded frontend bytes match build');
+  // Optional scoped acceptance reuses this real desktop and its isolated profile.
+  // Original caches remain read-only; placements are saved in the test project.
+  if (process.env.SPARK_ASSET_LIBRARY_MAP) {
+    const map = path.resolve(process.env.SPARK_ASSET_LIBRARY_MAP), originalHash = hash(await fs.readFile(map));
+    const call = (command, args = {}) => page.evaluate(({command,args}) => window.__TAURI_INTERNALS__.invoke(command,args), {command,args});
+    await call('save_settings', {settings:{...boot.settings,onboardingCompleted:true,autoBuild:false,
+      invaderDirectory:path.resolve('tools/invader'),mccDirectory:path.dirname(path.dirname(path.dirname(map)))}});
+    const [opened] = await call('import_paths', {paths:[map]});
+    if (!opened?.project) throw Error('Asset Library acceptance map did not import');
+    const id = opened.project.id, title = opened.project.title, before = opened.project.scene.length;
+    await page.reload();await chooseTool(page,'Map library');
+    const card = () => page.locator('.map-card').filter({has:page.getByRole('heading',{name:title,exact:true})});
+    await card().click();
+    const library = page.getByRole('region',{name:'Asset library panel',exact:true});
+    const shortcut = page.getByRole('button',{name:'Asset Library',exact:true});
+    await expect(shortcut).toBeVisible();await expect(library).toBeVisible();
+    await library.getByRole('searchbox',{name:'Search loaded assets',exact:true}).fill('warthog');
+    await library.getByLabel('Asset library type',{exact:true}).selectOption('vehi');
+    const add = library.getByRole('button',{name:/^Add .*warthog.* at view$/i}).first();
+    await revealPagedControl(add);await expect(add).toBeEnabled();await add.click();
+    const count = page.getByLabel('Viewport object count',{exact:true});
+    await expect(count).toHaveText(`${before+1} objects`,{timeout:90000});
+    await page.getByTestId('viewport').click({position:{x:8,y:8}});await page.keyboard.press('Control+z');
+    await expect(count).toHaveText(`${before} objects`);await page.keyboard.press('Control+y');
+    await expect(count).toHaveText(`${before+1} objects`);await page.keyboard.press('Control+s');
+    await expect.poll(async () => (await call('open_project',{id})).project.scene.length,{timeout:30000}).toBe(before+1);
+    const saved = (await call('open_project',{id})).project.scene;
+    await library.getByRole('button',{name:'Close Asset library',exact:true}).click();
+    await page.getByRole('button',{name:'Close map '+title,exact:true}).click();
+    await chooseTool(page,'Map library');await card().click();
+    await expect(library).toBeHidden();await shortcut.click();await expect(library).toBeVisible();
+    await expect(library.getByRole('searchbox',{name:'Search loaded assets',exact:true})).toHaveValue('warthog');
+    expect((await call('open_project',{id})).project.scene).toEqual(saved);
+    expect(hash(await fs.readFile(map))).toBe(originalHash);
+    receipt.assetLibrary = {mapSha256:originalHash,projectId:id,before,after:saved.length,search:true,placement:true,undoRedo:true,saveReopen:true,savedClosedLayout:true};
+    receipt.checks.push('Asset Library discovery, search, native asset placement, Undo/Redo, Save/reopen and workspace preference persistence');
+  }
   await page.screenshot({ path: path.join(root, 'startup.png') });
   await page.waitForTimeout(1500);
   if (errors.length) throw Error(errors.join('\n'));

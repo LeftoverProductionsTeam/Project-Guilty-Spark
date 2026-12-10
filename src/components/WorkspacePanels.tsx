@@ -20,6 +20,7 @@ interface Descriptor {
   id: string;
   label: string;
   defaultDock?: PanelPlacement['dock'];
+  defaultOpen?: boolean;
 }
 export interface WorkspaceFileAction {
   id: string; label: string; run: () => void; disabled?: boolean; hint?: string; shortcut?: string; group?: 'new';
@@ -173,7 +174,11 @@ export default function WorkspacePanels({
           setRaw((old) =>
             cleanLayout(old).panels[d.id]
               ? old
-              : changePanel(cleanLayout(old), d.id, { dock: d.defaultDock, open: false }),
+              : changePanel(cleanLayout(old), d.id, {
+                  dock: d.defaultDock,
+                  // A saved panel choice or an occupied dock wins over defaults.
+                  open: d.defaultOpen === true && !Object.values(cleanLayout(old).panels).some(panel => panel.open && panel.dock === d.defaultDock),
+                }),
           );
         return () => setDescriptors((previous) => previous.filter((p) => p.id !== d.id));
       },
@@ -268,6 +273,11 @@ export default function WorkspacePanels({
           </details>}
         </nav></HeaderTools>
         <HeaderTools><nav className="gs-workspace-tools" aria-label="Workspace panels">
+          {!detached && descriptors.some(panel => panel.id === 'asset-library') && <button
+            type="button" className="small-button" aria-label="Asset Library"
+            aria-expanded={!!layout.panels['asset-library']?.open}
+            onClick={() => context.reveal('asset-library')}
+          >Asset Library</button>}
           {!windowHost&&<button
             className="gs-navigation-toggle"
             aria-label="Toggle workspace navigation"
@@ -387,12 +397,14 @@ export function WorkspacePanel({
   id,
   label,
   defaultDock,
+  defaultOpen = false,
   children,
   onDetach,
 }: {
   id: string;
   label: string;
   defaultDock?: PanelPlacement['dock'];
+  defaultOpen?: boolean;
   children: ReactNode;
   onDetach?:()=>Promise<boolean>;
 }) {
@@ -403,7 +415,7 @@ export function WorkspacePanel({
   const attach = context?.attachContent;
   const appendHost = useCallback((element:HTMLDivElement|null)=>attach?.(`${scope}:${id}`,element),[attach,id,scope]);
   const section = useRef<HTMLElement>(null);
-  useEffect(() => active ? register.current?.({ id, label, defaultDock }) : undefined, [active,id, label, defaultDock]);
+  useEffect(() => active ? register.current?.({ id, label, defaultDock, defaultOpen }) : undefined, [active,id, label, defaultDock, defaultOpen]);
   const placement = context?.panels[id] ?? {
     ...defaultPanel(),
     ...(defaultDock ? { dock: defaultDock } : {}),

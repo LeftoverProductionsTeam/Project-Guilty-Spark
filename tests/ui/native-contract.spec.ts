@@ -1133,6 +1133,57 @@ test('map audio preferences survive tag drawers, fullscreen and map switches ind
  await page.getByRole('tab',{name:'Synthetic baseline',exact:true}).click();await openViewMenu(page);await expect(volume).toHaveValue('0.61');await expect(page.getByRole('button',{name:'Unmute map sounds',exact:true})).toBeVisible();
 });
 
+test('Asset Library is discoverable on an existing map and search placement uses project history and Save',async({page})=>{
+ await mockDesktop(page);
+ await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();
+ const shortcut=page.getByRole('button',{name:'Asset Library',exact:true});
+ const library=page.getByRole('region',{name:'Asset library panel',exact:true});
+ await expect(shortcut).toBeVisible();await expect(library).toBeVisible();
+ await expect(page.getByRole('region',{name:'Inspector panel',exact:true})).toBeHidden();
+ await library.getByRole('searchbox',{name:'Search loaded assets',exact:true}).fill('missing asset');
+ await expect(library.getByRole('button',{name:'Add test at view',exact:true})).toHaveCount(0);
+ await library.getByRole('searchbox',{name:'Search loaded assets',exact:true}).fill('test');
+ await library.getByLabel('Asset library map',{exact:true}).selectOption('a');
+ const add=library.getByRole('button',{name:'Add test at view',exact:true});await revealPagedControl(add);await add.click();
+ await expect(page.locator('.viewport-object-actions strong')).toHaveText('test');
+ await page.getByTestId('viewport').click({position:{x:8,y:8}});await page.keyboard.press('Control+z');
+ await page.keyboard.press('Control+s');await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.projects.a.project.scene.length)).toBe(0);
+ await page.keyboard.press('Control+y');await page.keyboard.press('Control+s');
+ await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.projects.a.project.scene.length)).toBe(1);
+ await library.getByRole('button',{name:'Close Asset library',exact:true}).click();
+ await expect(library).toBeHidden();await expect(shortcut).toHaveAttribute('aria-expanded','false');
+ await chooseTool(page,'Tag editor');await chooseTool(page,'Level editor');await expect(library).toBeHidden();
+ await shortcut.focus();await page.keyboard.press('Enter');await expect(library).toBeVisible();
+ await expect(library.getByRole('searchbox',{name:'Search loaded assets',exact:true})).toHaveValue('test');
+});
+
+test('Asset Library respects a saved closed floating placement and an occupied dock',async({page})=>{
+ await page.addInitScript(()=>localStorage.setItem('guilty-spark-map-session-v1:a:window:main',JSON.stringify({'layout.level':{version:1,focus:false,panels:{'asset-library':{open:false,dock:'float',width:480,height:500,x:100,y:70,pinned:false},objects:{open:true,dock:'left',width:280,height:420,x:60,y:40,pinned:false}}}})));
+ await mockDesktop(page);await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();
+ const library=page.getByRole('region',{name:'Asset library panel',exact:true});
+ await expect(library).toBeHidden();await expect(page.getByRole('region',{name:'Objects panel',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Asset Library',exact:true}).click();await expect(library).toBeVisible();await expect(library).toHaveAttribute('data-dock','float');
+ await expect(page.getByRole('region',{name:'Objects panel',exact:true})).toBeVisible();
+});
+
+test('Asset Library remains accessible across QuickForge BSP and Objects modes',async({page})=>{
+ await openWorkshopControlFixture(page);
+ const shortcut=page.getByRole('button',{name:'Asset Library',exact:true}),library=page.getByRole('region',{name:'Asset library panel',exact:true});
+ await expect(shortcut).toBeVisible();await expect(library).toBeVisible();
+ await library.getByRole('button',{name:'Close Asset library',exact:true}).click();
+ await page.getByRole('button',{name:'Objects & gameplay',exact:true}).click();await expect(library).toBeHidden();
+ await page.getByRole('button',{name:'BSP Workshop',exact:true}).click();await expect(shortcut).toBeVisible();
+ await shortcut.click();await expect(library).toBeVisible();
+});
+
+test('Asset Library default leaves a saved occupied dock available',async({page})=>{
+ await page.addInitScript(()=>localStorage.setItem('guilty-spark-map-session-v1:a:window:main',JSON.stringify({'layout.level':{version:1,focus:false,panels:{objects:{open:true,dock:'left',width:280,height:420,x:60,y:40,pinned:false}}}})));
+ await mockDesktop(page);await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();
+ await expect(page.getByRole('region',{name:'Objects panel',exact:true})).toBeVisible();
+ await expect(page.getByRole('region',{name:'Asset library panel',exact:true})).toBeHidden();
+ await expect(page.getByRole('button',{name:'Asset Library',exact:true})).toBeVisible();
+});
+
 test('cross-map model placement opens source tags and keeps undo and save in that source map',async({page})=>{
  await mockDesktop(page);await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic candidate',exact:true})}).click();
  await page.getByRole('button',{name:'Toggle workspace navigation',exact:true}).click();await chooseTool(page,'Map library');await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();

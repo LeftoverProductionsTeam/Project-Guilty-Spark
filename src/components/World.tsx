@@ -2870,7 +2870,7 @@ export default function World({
         </WorkspacePanel>
       )}
       {!cinematic && library && (
-        <WorkspacePanel id="asset-library" label="Asset library" defaultDock="left">
+        <WorkspacePanel id="asset-library" label="Asset library" defaultDock="left" defaultOpen>
           <ViewportAssetLibrary
             projectId={project.id}
             assets={catalog}
