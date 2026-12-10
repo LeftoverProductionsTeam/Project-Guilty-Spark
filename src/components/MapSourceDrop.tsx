@@ -72,7 +72,7 @@ export default function MapSourceDrop({ single = false, disabled, onImported, vi
 
   if (!native) return null;
   return <div ref={target} className="map-source-drop" data-batch-source-drop={batch || undefined} title={single ? 'Drop multiple maps to add them to the donor menu. Choose one for each connection.' : 'Drop maps to open tabs and add compatible maps to the batch.'}>
-    <span>{single ? 'Drop donor maps here' : 'Drop map files here'}</span>
+    <span>{single ? 'Drop donor maps here' : batch ? 'Drop maps from your library or File Explorer' : 'Drop map files here'}</span>
     <button type="button" disabled={disabled || busy} onClick={() => void importSources()}>{busy ? 'Importing…' : single ? 'Browse for donor map' : 'Browse for map files'}</button>
     {message && <p role="status">{message}</p>}
   </div>;

@@ -1,7 +1,8 @@
 import HomeModel from './HomeModel';
 import HomeRuntimes from './HomeRuntimes';
 import FlagshipOverview from './FlagshipOverview';
-import MultiMapBatchEditing from './MultiMapBatchEditing';
+import MultiMapBatchEditing, { batchMapDragType, supportsBatchMap } from './MultiMapBatchEditing';
+import { useRef, useState } from 'react';
 import {
   ArrowDownToLine,
   Box,
@@ -9,6 +10,7 @@ import {
   FolderOpen,
   Globe2,
   Grid2X2,
+  Layers,
   Plus,
   List,
   Search,
@@ -56,6 +58,8 @@ export default function Library({
   const [query, setQuery] = useMapState('global', 'library.query', '');
   const [filter, setFilter] = useMapState('global', 'library.filter', 'all');
   const [layout, setLayout] = useMapState<'tiles' | 'list'>('global', 'library.layout', 'tiles');
+  const [batchOpen, setBatchOpen] = useState(false);
+  const batchButton = useRef<HTMLButtonElement>(null);
   const entries = data.entries.filter(
     (e) =>
       (filter === 'all' || (filter === 'maps' ? e.version !== null : e.version === null)) &&
@@ -141,6 +145,9 @@ export default function Library({
               />
               <kbd>⌕</kbd>
             </div>
+            <button ref={batchButton} type="button" className="small-button library-batch-button" aria-controls="library-batch" aria-expanded={batchOpen} onClick={() => setBatchOpen(open => !open)}>
+              <Layers size={14} /> Multi Map Batch Editing
+            </button>
             <div className="library-layout-switch" role="group" aria-label="Library layout">
               <button
                 aria-label="Compact map tiles"
@@ -161,9 +168,11 @@ export default function Library({
             </div>
           </div>
           <details className="library-creator-tools"><summary>Explore creator tools</summary><FlagshipOverview compact navigate={onWorkspace}/></details>
-          <MultiMapBatchEditing entries={data.entries} onOpenMccTools={onMccTools} onOpenTabs={onBatchSources} />
         </div>
       </div>
+      <div className="library-projects" data-batch-open={batchOpen || undefined}>
+      <MultiMapBatchEditing open={batchOpen} entries={data.entries} onOpenMccTools={onMccTools} onOpenTabs={onBatchSources}
+        onClose={() => { setBatchOpen(false); batchButton.current?.focus(); }} />
       {entries.length ? (
         <div className="map-grid">
           {entries.map((entry) => {
@@ -174,14 +183,20 @@ export default function Library({
               /* Preview caching is optional. */
             }
             return (
-              <button key={entry.id} className="map-card" data-project-id={entry.id} disabled={busy} onClick={() => onOpen(entry)}>
+              <button key={entry.id} className="map-card" data-project-id={entry.id} disabled={busy} onClick={() => onOpen(entry)}
+                draggable={native && batchOpen && supportsBatchMap(entry) && !busy}
+                onDragStart={event => {
+                  if (!event.currentTarget.draggable) return;
+                  event.dataTransfer.setData(batchMapDragType, entry.id);
+                  event.dataTransfer.effectAllowed = 'copy';
+                }}>
                 <div className="map-thumbnail">
                   {preview ? (
-                    <img src={preview} alt={`Collision geometry overview of ${entry.title}`} />
+                    <img draggable={false} src={preview} alt={`Collision geometry overview of ${entry.title}`} />
                   ) : (
                     <div className="no-thumbnail">
-                      <Box size={39} />
-                      <span>{entry.version ? 'No geometry preview captured' : 'Asset workspace'}</span>
+                      <Box size={24} />
+                      <span>{entry.version ? 'No preview' : 'Asset workspace'}</span>
                     </div>
                   )}
                   <div className="thumbnail-top">
@@ -199,12 +214,11 @@ export default function Library({
                 </div>
                 <div className="map-card-content">
                   <h3>
-                    {entry.title}
-                    <ChevronRight size={17} />
+                    <span>{entry.title}</span>
+                    <ChevronRight size={13} />
                   </h3>
                   <p>
-                    {entry.creator || 'Creator not recorded'}
-                    <span>·</span>
+                    {entry.creator && <span title={entry.creator}>{entry.creator} ·</span>}
                     {entry.engine}
                   </p>
                   <div>
@@ -261,6 +275,7 @@ export default function Library({
           </div>
         </div>
       )}
+      </div>
       <div className="library-notes">
         <div>
           <ShieldCheck size={18} />

@@ -188,6 +188,72 @@ try {
     receipt.checks.push('Centered Level Editor title and unified toolbar on an existing native Halo map');
   }
 
+  if (process.env.SPARK_BATCH_LIBRARY_MAPS) {
+    const maps=JSON.parse(process.env.SPARK_BATCH_LIBRARY_MAPS).map(file=>path.resolve(file));
+    if (maps.length!==2 || new Set(maps).size!==2) throw Error('Batch smoke needs two distinct saved Custom Edition maps');
+    const originals=await Promise.all(maps.map(async file=>hash(await fs.readFile(file))));
+    const call=(command,args={})=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
+    await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false,resourceDirectory:path.dirname(maps[0])}});
+    const firstImport=await call('import_map_sources',{paths:[maps[0]],single:false});
+    expect(firstImport.failures).toEqual([]);
+    const first=firstImport.entries[0];
+    await page.reload();
+    await chooseTool(page,'Map library');
+    const command=page.getByRole('button',{name:'Multi Map Batch Editing',exact:true});
+    const panel=page.getByRole('region',{name:'Multi Map Batch Editing',exact:true});
+    const card=page.locator('.map-card[data-project-id="'+first.id+'"]');
+    await expect(card).toBeVisible();
+    expect((await card.boundingBox()).height).toBeLessThan(145);
+    await expect(panel).toBeHidden();
+    await page.screenshot({path:path.join(root,'map-library-compact.png')});
+    await command.click();
+    const drop=panel.locator('[data-batch-source-drop]');
+    await card.dragTo(drop);
+    await expect(panel.getByText('Maps · 1 selected',{exact:true})).toBeVisible();
+    const bounds=await drop.boundingBox();
+    const consumed=await page.evaluate(({source,x,y})=>!window.dispatchEvent(new CustomEvent('guilty-spark-map-source-drop',{
+      cancelable:true,detail:{paths:[source],x,y},
+    })),{source:maps[1],x:bounds.x+bounds.width/2,y:bounds.y+bounds.height/2});
+    expect(consumed).toBe(true);
+    await expect(panel.getByText('Maps · 2 selected',{exact:true})).toBeVisible({timeout:60000});
+    const fields=panel.getByRole('listbox',{name:'Editable tag field',exact:true});
+    await expect(fields).toBeVisible({timeout:60000});
+    const names=()=>fields.getByRole('option').evaluateAll(options=>options.map(option=>option.value));
+    const initial=await names();
+    expect(initial.length).toBeGreaterThan(0);
+    const shared=initial.map(option=>JSON.parse(option));
+    const ids=shared[0].matchingProjectIds;
+    expect(ids).toHaveLength(2);
+    expect(ids).toContain(first.id);
+    expect(shared.every(field=>field.matchingProjectIds.length===2&&field.matchingProjectIds.every(id=>ids.includes(id)))).toBe(true);
+    const next=panel.getByRole('button',{name:'Next fields',exact:true});
+    let nextPage=false;
+    if (await next.count() && await next.isEnabled()) {
+      await next.click();
+      await expect(fields.getByRole('option').first()).toBeVisible({timeout:60000});
+      await expect.poll(names).not.toEqual(initial);
+      expect((await names()).every(option=>!initial.includes(option))).toBe(true);
+      nextPage=true;
+    }
+    const search=panel.getByRole('searchbox',{name:'Tag or field',exact:true});
+    await search.fill('weapons/pistol/pistol ready-time');
+    const sharedPistol=fields.getByRole('option',{name:/Ready time/});
+    await expect(sharedPistol).toHaveCount(1,{timeout:60000});
+    await fields.selectOption(await sharedPistol.getAttribute('value'));
+    await panel.getByRole('spinbutton',{name:'New value',exact:true}).fill('1.5');
+    await panel.getByRole('button',{name:'Review every map',exact:true}).click();
+    const reviewed=panel.getByRole('list',{name:'Per-map review',exact:true});
+    await expect(reviewed.getByRole('listitem')).toHaveCount(2,{timeout:60000});
+    for (const file of maps) await expect(reviewed).toContainText(new RegExp(path.basename(file,'.map'),'i'));
+    const reviewReady=await panel.getByRole('button',{name:'Build and verify batch',exact:true}).isEnabled();
+    const reviewRows=await reviewed.getByRole('listitem').allTextContents();
+    expect(await Promise.all(maps.map(async file=>hash(await fs.readFile(file))))).toEqual(originals);
+    receipt.libraryBatch={maps:maps.map((file,index)=>({name:path.basename(file),sourceSha256:originals[index]})),
+      savedCardDrop:true,mapSourceDrop:true,sharedFields:initial.length,nextPage,reviewReady,reviewRows};
+    receipt.checks.push('Compact map library, two map drops, shared field discovery and native batch review');
+    await page.screenshot({path:path.join(root,'map-library-batch.png')});
+  }
+
   if (process.env.SPARK_TOOLS_MENU_MAP) {
     const map = path.resolve(process.env.SPARK_TOOLS_MENU_MAP);
     const originalHash = hash(await fs.readFile(map));
