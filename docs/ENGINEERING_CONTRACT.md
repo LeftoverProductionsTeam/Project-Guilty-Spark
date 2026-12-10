@@ -61,13 +61,15 @@ Product Completion V3 is the active product goal. The [active checkpoint](ACTIVE
 
 For every initiative:
 
-1. Inspect current code and determine which requirements are already met.
+1. Review the relevant [master feature ledger](MASTER_FEATURE_LEDGER.md), the existing Forerunner upstream feature matrix and Spark integration contract, and the exact acceptance evidence. Classify the capability as already implemented and verified, implemented but unexposed, implemented upstream but unintegrated, partially implemented, or genuinely missing. Prioritize creator access, integration, demonstrated defects and outstanding acceptance on the existing implementation.
 2. Select the highest-impact missing native acceptance gate.
 3. Implement within existing components.
 4. Add focused regression and integration tests.
 5. Run the actual native tool/game whenever available.
 6. Preserve reversible checkpoints.
 7. Report precise outcomes and outstanding blockers.
+
+AI spawning uses Halo’s native encounters, squads, actor variants and scripted placement, with existing Firefight mechanisms where appropriate. Review the pinned Chupathingy, OpenCE and compatible fork implementations already recorded in Forerunner’s upstream feature matrix before proposing a runtime change.
 
 Do not manufacture simulated gameplay success, fake server data, fictional adapter interfaces or irrelevant test-count increases. Do not stop at documentation when a testable implementation is feasible.
 

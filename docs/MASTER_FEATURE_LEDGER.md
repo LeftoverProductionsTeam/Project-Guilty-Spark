@@ -1,6 +1,6 @@
 # Canonical cumulative feature and evidence ledger
 
-Original Master Engineering Prompts #04–#28 remain in scope alongside Product Completion V3. Preserve all 475 CSV requirement IDs. Current priorities belong to the active checkpoint. Continue independent implementation while another workflow awaits native or human acceptance.
+Original Master Engineering Prompts #04–#28 remain in scope alongside Product Completion V3. Preserve all 475 CSV requirement IDs. Current priorities and capability classifications belong to the active checkpoint. The engineering contract defines the review required before new implementation. Continue independent implementation while another workflow awaits native or human acceptance.
 
 ## Master prompt audit — 3 December 2026
 

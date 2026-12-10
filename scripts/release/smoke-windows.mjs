@@ -180,13 +180,14 @@ try {
     await expect(details).toContainText('BSP 1');
     await expect(details).toContainText('Triangle');
     await expect(shared).toContainText('Detail tiling');
-    await expect(shared.getByText(/^(Primary|Secondary|Micro) detail map$/).first()).toBeVisible();
     const shaderId=Number(await shared.getAttribute('data-shader-tag'));
     const originalId=Number(await base.getAttribute('data-bitmap-tag'));
     const tags=opened.inspection.tags;
     const shader=tags.find(tag=>tag.id===shaderId);
     expect(shader?.class).toBe('senv');
     expect(shader.fields.find(field=>field.key==='shader-base-bitmap')?.value).toBe(originalId);
+    const detailSlots=shader.references.filter(ref=>/^(Primary|Secondary|Micro) detail map$/.test(ref.label));
+    for(const ref of detailSlots)await expect(shared.getByText(ref.label,{exact:true})).toBeVisible();
     const terrainShaderIds=new Set(opened.inspection.renderMesh.materialRanges.map(part=>part.shaderTagId));
     const alternatives=[...new Set(tags.filter(tag=>tag.class==='senv' && terrainShaderIds.has(tag.id))
       .flatMap(tag=>tag.fields.filter(field=>field.key==='shader-base-bitmap').map(field=>field.value)))];
@@ -250,7 +251,7 @@ try {
     }
     expect(hash(await fs.readFile(map))).toBe(originalHash);
     receipt.terrainMaterial={sourceSha256:originalHash,shader:shader.path,replacement:replacement.path,
-      preview:true,undoRedo:true,savedAndReopened:true,cacheVersion:13,outputSha256:record.sha256,nativeReadback:true};
+      detailSlots:detailSlots.length,preview:true,undoRedo:true,savedAndReopened:true,cacheVersion:13,outputSha256:record.sha256,nativeReadback:true};
     receipt.checks.push('Terrain Details and verified shared bitmap preview, undo/redo, reopen, native MCC export and independent cache checks');
   }
   if (process.env.SPARK_OUTLINER_MAP) {

@@ -4,11 +4,16 @@ Task: Expose terrain and shared material editing through the existing Level Edit
 Status: automated acceptance incomplete
 Starting revision: 92dc14c7 on local master.
 Latest verified revision: 47d005d3 / Windows cff18922. The compact editor and detached World Outliner were verified on Blood Gulch.
-Next action: Verify terrain selection, bitmap replacement, Undo/Redo, Save/reopen and the native compiled map on an isolated CE Blood Gulch import.
+Next action: Complete the native map export check on a disposable Wizard import using the existing MCC conversion workflow.
 
 ## Acceptance
 
 Selecting terrain opens Details with its BSP, surface and material. Use the existing bitmap picker in Asset Library for shared replacements and the full Tag Editor for native tag editing. Route an editable face to the existing BSP Workshop assignment, where changing its material leaves other faces and the shared definition intact.
+
+## Capability classification
+
+- Terrain and materials are partially implemented and require completion. The native shader parser, material preview, bitmap replacement, authored face assignment and Tag Editor already exist. This work exposes them from terrain Details and verifies the integrated path to native output.
+- Broader AI spawning is partially implemented and requires completion. Campaign authoring and Firefight already use native encounters, squads, actor variants and HaloScript placement. Relay Sweep has verified solo Forerunner acceptance. The Forerunner upstream feature matrix and Spark integration contract already record the Chupathingy, OpenCE, Faber and other fork evidence. Remaining work is creator entry points and source dependency integration where missing, plus acceptance by target. The existing runtime and authored HaloScript retain their respective responsibilities.
 
 ## Verified milestones
 
@@ -25,7 +30,7 @@ Selecting terrain opens Details with its BSP, surface and material. Use the exis
 
 ## Failures and blockers
 
-The first authored browser fixture missed the rendered test floor. Increasing the fixture surface bounds and checking the existing assignment control verified the intended selection route. A broader orthographic movement test needs a repeat. Native export acceptance is pending.
+The first authored browser fixture missed the rendered test floor. Increasing the fixture surface bounds and checking the existing assignment control verified the intended selection route. The orthographic movement test failed the same assertion on accepted baseline 92dc14c7. On Blood Gulch the real bitmap replacement, Undo/Redo and Save/reopen passed. Invader refused the stock Warthog actor variant during conversion, matching the known source-recovery diagnostic. The native export recheck uses a separate disposable map.
 
 ## Operations and safe checkpoint
 

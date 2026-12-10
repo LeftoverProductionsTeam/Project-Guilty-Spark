@@ -2019,7 +2019,7 @@ export default function World({
   const terrain = !cinematic && selectedId === undefined && !pickTarget && !chosen &&
     surfacePick?.sourceHash === inspection?.sha256 ? surfacePick : undefined;
   const terrainShader = terrain && inspection?.tags.find(tag => tag.id === terrain.shaderTagId);
-  const terrainPart = terrain && (inspection?.renderMesh?.parts ?? inspection?.mesh.parts)?.[terrain.bspIndex];
+  const terrainPart = terrain && (inspection?.mesh.parts ?? inspection?.renderMesh?.parts)?.[terrain.bspIndex];
   const terrainBitmap = terrain && surfacePicks.length === 1 && materialBitmapFields(terrainShader).find(field => field.key === terrainBitmapField);
   const editTerrainBitmap = (field: TagField, bitmap: number) => {
     const current = projectValue.current;
@@ -2876,7 +2876,6 @@ export default function World({
               onClick={() => selectCompiledLevel(surfacePick.bspIndex)}>Select region</button>
             <button type="button" aria-pressed={boxBspParts} title="Alt-drag selects objects unless BSP box selection is on."
               onClick={() => setBoxBspParts(value => !value)}>Box BSP parts</button>
-            <button type="button" onClick={()=>revealPanel('inspector')}>Surface details</button>
             <button onClick={()=>openObjectTag(surfacePick.shaderTagId)}>Surface shader</button>
             {canMoveBspSurface && surfaceMode === 'face' && surfacePicks.length === 1 && <>
               <NumberField label="Extrusion depth" value={extrusionDepth} onCommit={setExtrusionDepth} min={-10} max={10} step={0.05} />
