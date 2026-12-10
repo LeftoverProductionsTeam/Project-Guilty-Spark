@@ -168,7 +168,7 @@ try {
     report.handoffPhase='undoing in destination';
     await editor.keyboard.press('Control+z');
     await expect.poll(async()=>(await head(editor))?.quickForge.geometry[0]?.position[0]).toBe(initial);
-    await expect(main.getByRole('heading',{name:'One Halo. Every World. Every Tool. Together.',exact:true})).toBeVisible();
+    await expect(main.getByRole('heading',{name:'Map library',exact:true})).toBeVisible();
     report.projectTransfer={nativeProjectPreserved:true,workspacePreserved:true,undoPreserved:true,duplicateWriterRejected};
     report.handoffPhase='saving and closing destination';
     await editor.getByRole('button',{name:'Close window',exact:true}).click();

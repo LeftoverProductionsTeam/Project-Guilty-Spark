@@ -30,9 +30,9 @@ try{
  const distance=state=>Math.hypot(...state.position.map((value,i)=>value-state.target[i]));
  const center=[box.x+box.width*.54,box.y+box.height*.47];
  await page.mouse.move(box.x+box.width*.2,center[1]);
- await expect.poll(async()=>Number((await pose()).yaw)).toBeLessThan(-1.25);
+ await expect.poll(async()=>Number((await pose()).screenHeading)).toBeLessThan(-0.04);
  await page.mouse.move(box.x+box.width*.8,center[1]);
- await expect.poll(async()=>Number((await pose()).yaw)).toBeGreaterThan(-.6);
+ await expect.poll(async()=>Number((await pose()).screenHeading)).toBeGreaterThan(0.04);
  await page.mouse.move(...center);
  const initial=await camera();
  await page.mouse.wheel(0,-250);
@@ -52,9 +52,9 @@ try{
  if(await pauseHome.isVisible())await pauseHome.click();
  await page.emulateMedia({reducedMotion:'reduce'});
  await page.mouse.move(box.x+box.width*.2,center[1]);
- await expect.poll(async()=>Number((await pose()).yaw)).toBeLessThan(-1.25);
+ await expect.poll(async()=>Number((await pose()).screenHeading)).toBeLessThan(-0.04);
  await page.mouse.move(box.x+box.width*.8,center[1]);
- await expect.poll(async()=>Number((await pose()).yaw)).toBeGreaterThan(-.6);
+ await expect.poll(async()=>Number((await pose()).screenHeading)).toBeGreaterThan(0.04);
  await page.emulateMedia({reducedMotion:'no-preference'});
  const playHome=home.getByRole('button',{name:'Play showcase animation',exact:true});
  if(await playHome.isVisible())await playHome.click();

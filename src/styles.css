@@ -987,58 +987,6 @@ small {
   min-height: 0;
   flex: 1;
 }
-.library-hero {
-  height: 249px;
-  border: 1px solid #2e494a;
-  border-radius: 9px;
-  background:
-    radial-gradient(ellipse at 65% 60%, #1b424336, transparent 45%),
-    linear-gradient(105deg, #1b3334, #172831 62%, #15242d);
-  display: flex;
-  position: relative;
-  overflow: hidden;
-  margin-bottom: var(--gs-ui-gap);
-}
-.library-hero::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background-image:
-    linear-gradient(#72afaa06 1px, transparent 1px), linear-gradient(90deg, #72afaa06 1px, transparent 1px);
-  background-size: 26px 26px;
-  mask-image: linear-gradient(90deg, transparent, #000);
-}
-.hero-copy {
-  position: relative;
-  z-index: 2;
-  padding: var(--gs-ui-gap);
-  width: 64%;
-}
-.hero-copy > .pill {
-  font-size: 8px;
-  letter-spacing: 1.1px;
-  padding: 3px var(--gs-ui-gap);
-  background: #25443e80;
-  border-color: #46685c60;
-  color: #a7d2bc;
-}
-.hero-copy h2 {
-  font-size: 37px;
-  line-height: 1.12;
-  letter-spacing: -1.1px;
-  color: #e2eee9;
-  margin: var(--gs-ui-gap) 0 var(--gs-ui-gap);
-}
-.hero-copy h2 > span {
-  color: #a5d5c4;
-}
-.hero-copy p {
-  font-size: 11px;
-  max-width: 380px;
-  color: #95b0b1;
-  line-height: 1.8;
-  margin: 0;
-}
 .hero-link {
   background: none;
   border: 0;
@@ -1047,14 +995,6 @@ small {
   color: #b0e7d0;
   font-size: 10px;
   min-height: 22px;
-}
-.hero-art {
-  position: absolute;
-  right: 20px;
-  top: 0;
-  height: 100%;
-  width: 41%;
-  pointer-events: none;
 }
 .hero-orb {
   position: absolute;
@@ -3463,22 +3403,6 @@ body:has(.file-drop-hint[data-drop-area="batch"]) [data-batch-source-drop] {
   .settings-page {
     padding: var(--gs-ui-gap);
   }
-  .library-hero {
-    height: 280px;
-  }
-  .hero-copy {
-    padding: var(--gs-ui-gap);
-  }
-  .hero-copy h2 {
-    font-size: 43px;
-  }
-  .hero-copy p {
-    font-size: 12px;
-    max-width: 440px;
-  }
-  .hero-art {
-    right: 50px;
-  }
   .hero-orb {
     top: 65px;
   }
@@ -3539,16 +3463,6 @@ body:has(.file-drop-hint[data-drop-area="batch"]) [data-batch-source-drop] {
   .preservation-page,
   .settings-page {
     padding: var(--gs-ui-gap);
-  }
-  .hero-copy {
-    padding: var(--gs-ui-gap);
-  }
-  .hero-copy h2 {
-    font-size: 33px;
-  }
-  .hero-copy p {
-    max-width: 300px;
-    font-size: 10px;
   }
   .runtime-strip {
     gap: var(--gs-ui-gap);

@@ -38,7 +38,7 @@ export default function HomeModel({ data }: { data: Bootstrap }) {
       .catch((error) => {
         if (alive) setMessage(String(error));
       });
-    if(character)void preloadHomeCharacter(data,character).then(asset=>{if(!alive)return;setSelectedModel(asset);if(!asset)setMessage(`Link campaign maps containing ${homeCharacters.find(c=>c.id===character)?.label} in Asset library.`);}).catch(error=>{if(alive)setMessage(String(error));});
+    if(character)void preloadHomeCharacter(data,character).then(asset=>{if(!alive)return;setSelectedModel(asset);if(!asset)setMessage(character==='johnson'?'No owned Sgt. Johnson model with a supported standing idle was found.':`Link campaign maps containing ${homeCharacters.find(c=>c.id===character)?.label} in Asset library.`);}).catch(error=>{if(alive)setMessage(String(error));});
     return () => {alive=false;};
   }, [data.dataDirectory, data.installation.mccPath,data.settings.preferredHalo,selection]);
   const character = characterFromChoice(selection);
@@ -48,12 +48,12 @@ export default function HomeModel({ data }: { data: Bootstrap }) {
   return (
     <div className="home-native-model" data-lighting="studio">
       {model ? (
-        <NativeModelPreview key={showcaseKey(model)} asset={model} showcase environment={homeLighting}/>
+        <NativeModelPreview key={showcaseKey(model)} asset={model} showcase requireAnimation={character === 'johnson'} environment={homeLighting}/>
       ) : (
         <span className="model-preview-loading">{message}</span>
       )}
         <div className="home-model-caption">
-          <span title="Studio lighting for Home. Map lighting is unchanged.">{model?`${model.name} · actual Halo model`:'Choose your Home character'}</span>
+          <span title="Studio lighting for Home. Map lighting is unchanged.">{model?model.name:'Choose your Home character'}</span>
           <select aria-label="Home model" value={selection} onChange={event=>setSelection(event.target.value)}>
             <option value="automatic">Guilty Spark · default</option>
             {homeCharacters.map(c=><option key={c.id} value={characterChoice(c.id)}>{c.label}</option>)}

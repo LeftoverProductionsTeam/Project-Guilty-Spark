@@ -101,9 +101,6 @@ try {
   await page.mouse.move(5, 300);
   if (!receipt.baseline) {
     await expect
-      .poll(async () => JSON.parse((await canvas.getAttribute('data-gs-showcase-pose')) ?? '{}').yaw)
-      .toBeLessThan(-0.9);
-    await expect
       .poll(
         async () => JSON.parse((await canvas.getAttribute('data-gs-showcase-pose')) ?? '{}').screenHeading,
       )
@@ -126,9 +123,6 @@ try {
   receipt.rightPointer = { ...rightPoint, viewport, canvas: bounds };
   await page.mouse.move(rightPoint.x, rightPoint.y);
   if (!receipt.baseline) {
-    await expect
-      .poll(async () => JSON.parse((await canvas.getAttribute('data-gs-showcase-pose')) ?? '{}').yaw)
-      .toBeGreaterThan(-0.2);
     await expect
       .poll(async () => JSON.parse((await canvas.getAttribute('data-gs-showcase-pose')) ?? '{}').screenHeading)
       .toBeGreaterThan(0.05);

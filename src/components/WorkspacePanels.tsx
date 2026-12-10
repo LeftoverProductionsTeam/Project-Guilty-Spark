@@ -164,7 +164,11 @@ export default function WorkspacePanels({
     }
     return [...groups];
   },[descriptors]);
-  const padding=useMemo(()=>drawerInsets(detached?{}:layout.panels,contentSize.width,contentSize.height),[detached,layout.panels,contentSize]);
+  const registeredPlacements = useMemo(() => Object.fromEntries(
+    descriptors.flatMap(({ id }) => layout.panels[id] ? [[id, layout.panels[id]]] : []),
+  ), [descriptors, layout.panels]);
+  const padding = useMemo(() => drawerInsets(detached ? {} : registeredPlacements, contentSize.width, contentSize.height),
+    [detached, registeredPlacements, contentSize]);
   const context = useMemo<ContextValue>(
     () => ({
       scope:windowLayoutId,
@@ -216,8 +220,8 @@ export default function WorkspacePanels({
   }, [fullscreen]);
   // Keep one listener: another shortcut can synchronously render the editor
   // during this same event. Removing/readding a listener then loses Escape.
-  const keyState=useRef({fullscreen,peek,detached,panels:layout.panels,changeFullscreen,setRaw});
-  keyState.current={fullscreen,peek,detached,panels:layout.panels,changeFullscreen,setRaw};
+  const keyState=useRef({fullscreen,peek,detached,panels:registeredPlacements,changeFullscreen,setRaw});
+  keyState.current={fullscreen,peek,detached,panels:registeredPlacements,changeFullscreen,setRaw};
   useLayoutEffect(() => {
     const key = (e: KeyboardEvent) => {
       const {fullscreen,peek,detached,panels,changeFullscreen,setRaw}=keyState.current;

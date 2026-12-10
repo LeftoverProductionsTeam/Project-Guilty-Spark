@@ -106,7 +106,7 @@ function Model({
     gl.domElement.dataset.gsPreviewCamera=JSON.stringify(value);invalidate();
   };
   const lastPoseReport = useRef(0);
-  const poseVectors = useMemo(() => ({ origin: new THREE.Vector3(), front: new THREE.Vector3() }), []);
+  const poseVectors = useMemo(() => ({ origin: new THREE.Vector3(), front: new THREE.Vector3(), up: new THREE.Vector3() }), []);
   const [smoothMotion, setSmoothMotion] = useState(() => !matchMedia('(prefers-reduced-motion: reduce)').matches);
   useEffect(() => {
     const preference = matchMedia('(prefers-reduced-motion: reduce)');
@@ -148,7 +148,7 @@ function Model({
     const aspect=camera instanceof THREE.PerspectiveCamera?camera.aspect:1;
     const stored=readMapSession<unknown>(identity.projectId,sessionKey,null);
     const restore=!showcase&&framing.revision===0&&validModelPreviewCamera(stored,identity.sourceHash,fit.radius)?stored:null;
-    camera.position.fromArray(restore?.position??(portrait?[fit.radius*3.15,0,0]:showcase?[fit.radius*1.89,-fit.radius*.9,fit.radius*.585]:modelFitPosition(fit.radius,aspect,42,framing.preset)));
+    camera.position.fromArray(restore?.position??(portrait?[fit.radius*3.15,0,0]:modelFitPosition(fit.radius,aspect,42,framing.preset)));
     const target=new THREE.Vector3().fromArray(restore?.target??[0,0,0]);
     controls.current?.target.copy(target);camera.lookAt(target);controls.current?.update();
     if (camera instanceof THREE.PerspectiveCamera) {
@@ -168,13 +168,18 @@ function Model({
       pointer.current.y = THREE.MathUtils.clamp((bounds.top + bounds.height / 2 - mouse.current.y) / Math.max(1, bounds.height / 2), -1, 1);
       mouse.current = null;
     }
-    const yaw = -1 + (live ? pointer.current.x * (pointer.current.x > 0 ? 1 : 0.6) : 0);
-    const pitch = live ? pointer.current.y * 0.18 : 0;
-    const changed = Math.abs(model.rotation.z - yaw) + Math.abs(model.rotation.x - pitch);
+    const target = controls.current?.target;
+    const facing = Math.atan2(camera.position.y - (target?.y ?? 0), camera.position.x - (target?.x ?? 0));
+    const yaw = facing + (live ? pointer.current.x * 0.46 : 0);
+    const pitch = live ? -pointer.current.y * 0.13 : 0;
+    // Halo models face +X with Z up. Pitch about their side axis so following the pointer cannot roll the body.
+    const yawChange = Math.atan2(Math.sin(yaw - model.rotation.z), Math.cos(yaw - model.rotation.z));
+    const changed = Math.abs(yawChange) + Math.abs(model.rotation.y - pitch);
     const settling = smoothMotion && live && changed > 0.001;
     const delta = Math.min(dt, 1 / 30);
-    model.rotation.z = settling ? THREE.MathUtils.damp(model.rotation.z, yaw, 10, delta) : yaw;
-    model.rotation.x = settling ? THREE.MathUtils.damp(model.rotation.x, pitch, 10, delta) : pitch;
+    const nextYaw = settling ? model.rotation.z + THREE.MathUtils.damp(0, yawChange, 10, delta) : yaw;
+    const nextPitch = settling ? THREE.MathUtils.damp(model.rotation.y, pitch, 10, delta) : pitch;
+    model.rotation.set(0, nextPitch, nextYaw, 'ZYX');
     if (settling) invalidate();
     const now = performance.now();
     if (!gl.domElement.dataset.gsShowcasePose || !settling || now - lastPoseReport.current >= 100) {
@@ -182,8 +187,11 @@ function Model({
         model.updateWorldMatrix(true, false);
         const origin = poseVectors.origin.set(0, 0, 0).project(camera);
         const front = poseVectors.front.set(fit.radius, 0, 0).applyMatrix4(model.matrixWorld).project(camera);
+        const up = poseVectors.up.set(0, 0, fit.radius).applyMatrix4(model.matrixWorld).project(camera);
+        const aspect = camera instanceof THREE.PerspectiveCamera ? camera.aspect : 1;
         gl.domElement.dataset.gsShowcasePose = JSON.stringify({
-          yaw: model.rotation.z, pitch: model.rotation.x, screenHeading: front.x - origin.x,
+          yaw: model.rotation.z, pitch: model.rotation.y, screenHeading: front.x - origin.x,
+          screenRoll: Math.atan2((up.x - origin.x) * aspect, up.y - origin.y),
         });
       }
       lastPoseReport.current = now;
@@ -221,6 +229,7 @@ export default function NativeModelPreview({
   showcase = false,
   portrait = false,
   animate = showcase,
+  requireAnimation = false,
   surface = 'render',
   onMaterials,
   bitmapPreview, reflectionEdits, firstPersonWeaponId,
@@ -231,6 +240,7 @@ export default function NativeModelPreview({
   showcase?: boolean;
   portrait?: boolean;
   animate?: boolean;
+  requireAnimation?: boolean;
   surface?: 'render' | 'collision';
   onMaterials?: (shaderIds:number[]) => void;
   reflectionEdits?: Project['tagEdits'];
@@ -367,10 +377,12 @@ export default function NativeModelPreview({
   useEffect(()=>{if(!activity.graphicsResident)setFirstFrame('');},[activity.graphicsResident]);
   const lightingReady=!!environment||sourceLighting?.key===key;
   const animationReady=surface==='collision'||!animate||!!animations.value||!!animations.error;
+  const waitingForPose = requireAnimation && surface === "render" && !animation;
+  const poseFailure = waitingForPose ? animations.error || animationError : "";
   const frameKey = `${key}:${surface}`;
   const continuousFrames = !!onSnapshot || (surface === 'render' && !!animation?.playing);
-  const usable=!!view?.ready&&!failures[key]&&lightingReady&&animationReady&&(surface!=='collision'||!!collisionValue?.mesh);
-  const pendingPhase=failures[key]?null:!view?'Reading native geometry':surface==='collision'&&!collisionValue?'Reading native collision':surface==='collision'&&!collisionValue?.mesh?null:!view.ready?'Loading source textures & reflections':!lightingReady?'Reading source lighting':!animationReady?'Reading native animation':firstFrame!==frameKey?'Preparing first viewport frame':null;
+  const usable=!!view?.ready&&!failures[key]&&lightingReady&&animationReady&&!waitingForPose&&(surface!=='collision'||!!collisionValue?.mesh);
+  const pendingPhase=failures[key]||poseFailure?null:!view?'Reading native geometry':surface==='collision'&&!collisionValue?'Reading native collision':surface==='collision'&&!collisionValue?.mesh?null:!view.ready?'Loading source textures & reflections':!lightingReady?'Reading source lighting':!animationReady?'Reading native animation':firstFrame!==frameKey?'Preparing first viewport frame':null;
   return (
     <div
       className={`native-model-preview${showcase ? ' native-model-showcase' : ''}`}
@@ -412,7 +424,8 @@ export default function NativeModelPreview({
       }
     >
       {swap?.failed && <p className="subtle" role="status">A replacement bitmap could not be drawn.</p>}
-      {view && (visible||live||onSnapshot) && activity.graphicsResident ? (
+      {poseFailure && <span className="model-preview-loading" role="status">Standing animation unavailable.</span>}
+      {view && !waitingForPose && (visible||live||onSnapshot) && activity.graphicsResident ? (
         <Canvas
           camera={{ fov: 42, up: [0, 0, 1] }}
           dpr={portrait ? 1 : [1, 1.5]}

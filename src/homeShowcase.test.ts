@@ -4,7 +4,7 @@ const mock = vi.hoisted(() => ({ call: vi.fn(), retain: vi.fn() }));
 vi.mock('./api', () => ({ call: mock.call }));
 vi.mock('./assetSources', () => ({ retainAssetSource: mock.retain }));
 vi.mock('./forge', () => ({ catalogAssets: (open: { testAssets?: unknown[] }) => open.testAssets ?? [] }));
-import { preloadHomeModels,isHaloMonitor } from './homeShowcase';
+import { preloadHomeCharacter, preloadHomeModels,isHaloMonitor } from './homeShowcase';
 const bootstrap = (id: string) =>
   ({ dataDirectory: id, installation: { mccPath: 'installed-MCC' }, entries: [] }) as unknown as Bootstrap;
 const model = {
@@ -65,4 +65,32 @@ it('retries after missing content and keeps separately connected installations i
   const other = { ...data, installation: { ...data.installation, mccPath: 'new-owned-install' } };
   expect(await preloadHomeModels(other)).toEqual([]);
   expect(mock.call).toHaveBeenCalledTimes(3);
+});
+
+it('uses an owned Johnson variant only when its native graph can play a standing idle', async () => {
+  const marine = { ...model, path: 'characters/marine_armored/marine_armored', cacheVersion: 5 };
+  const unsupported = { ...marine, tagId: 21, sourceProjectId: 'xbox-a10' };
+  const supported = { ...marine, tagId: 22, cacheVersion: 13, sourceProjectId: 'mcc-a10' };
+  mock.call.mockImplementation(async (command, args) => {
+    if (command === 'discover_asset_sources') return { maps: [
+      { id: 'monitor', name: 'c40.map', cacheVersion: 13, location: 'MCC' },
+      { id: 'xbox', name: 'a10.map', cacheVersion: 5, location: 'ChupathingyCE' },
+      { id: 'mcc', name: 'a10.map', cacheVersion: 13, location: 'MCC' },
+    ] };
+    if (command === 'open_asset_source') {
+      if (args.sourceId === 'monitor') return [source];
+      const asset = args.sourceId === 'xbox' ? unsupported : supported;
+      return [{ ...source, project: { ...source.project, id: asset.sourceProjectId },
+        inspection: { header: { version: asset.cacheVersion } }, testAssets: [asset] }];
+    }
+    if (command === 'owned_character_variants') return ['marine-100', 'sgt_johnson-100'];
+    if (command === 'preview_owned_object_animations') return { sourceSha256: marine.sourceSha256, animations: {
+      objectTagId: args.tagId, clips: [{ name: args.tagId === unsupported.tagId ? 'G-driver idle' : 'stand pistol idle' }],
+    } };
+    throw Error(command);
+  });
+  const data = { ...bootstrap('johnson-standing-idle'), settings: { preferredHalo: 'chupathingyCe' } } as Bootstrap;
+  expect(await preloadHomeCharacter(data, 'johnson')).toMatchObject({ sourceProjectId: 'mcc-a10', modelVariant: 'sgt_johnson-100' });
+  const checked = mock.call.mock.calls.filter(([command]) => command === 'preview_owned_object_animations');
+  expect(checked.map(([, args]) => args.projectId)).toEqual(['xbox-a10', 'mcc-a10']);
 });

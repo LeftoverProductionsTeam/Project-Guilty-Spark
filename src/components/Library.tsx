@@ -63,43 +63,34 @@ export default function Library({
   );
   return (
     <div className={`library-page library-layout-${layout}`}>
-      <PageTitle
-        eyebrow="MAP LIBRARY"
-        title="One Halo. Every World. Every Tool. Together."
-        description={`${data.entries.length} preserved maps and workspaces. Open a project to continue.`}
-        actions={
-          <>
-            <button
-              onClick={onFindMaps}
-              title="Browse verified community archive homepages; download only in your browser"
-            >
-              <Globe2 size={15} />
-              Find community maps
-            </button>
-            <button onClick={onNewMap} disabled={busy}>
-              <Box size={15} />
-              Create a map
-            </button>
-            <button onClick={onNew} disabled={busy}>
-              <Plus size={15} />
-              New workspace
-            </button>
-            <button className="primary" onClick={onImport} disabled={busy} title="Choose multiple maps or archives, or drop them into Spark.">
-              <Upload size={15} />
-              {busy ? 'Inspecting…' : 'Import map or archive'}
-            </button>
-          </>
-        }
-      />
-      <section className="library-hero">
-        <div className="hero-copy">
-          <h2>
-            Project Guilty Spark<br />
-            <span>Your Halo creation studio.</span>
-          </h2>
-          <p>Build native worlds, edit together and test in your Halo. Choose a preserved map below.</p>
-        </div>
-        <div className="hero-art" aria-label="Live Halo model showcase">
+      <section className="library-welcome">
+        <PageTitle
+          title="Map library"
+          actions={
+            <>
+              <button
+                onClick={onFindMaps}
+                title="Browse verified community archive homepages; download only in your browser"
+              >
+                <Globe2 size={15} />
+                Find community maps
+              </button>
+              <button onClick={onNewMap} disabled={busy}>
+                <Box size={15} />
+                Create a map
+              </button>
+              <button onClick={onNew} disabled={busy}>
+                <Plus size={15} />
+                New workspace
+              </button>
+              <button className="primary" onClick={onImport} disabled={busy} title="Choose multiple maps or archives, or drop them into Spark.">
+                <Upload size={15} />
+                {busy ? 'Inspecting…' : 'Import map or archive'}
+              </button>
+            </>
+          }
+        />
+        <div className="library-showcase" aria-label="Live Halo model showcase">
           <HomeModel data={data} />
         </div>
       </section>

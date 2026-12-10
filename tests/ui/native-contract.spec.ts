@@ -677,7 +677,7 @@ async function mockDesktop(page: Page, preferredHalo: 'mccSteam' | null = 'mccSt
     };
   }, preferredHalo);
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'One Halo. Every World. Every Tool. Together.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Map library' })).toBeVisible();
 }
 async function openFixture(page: Page) {
   await page
@@ -979,7 +979,7 @@ test('popping out a map editor stages the focused edit before transferring its d
   expect(calls.slice(0,move).some((call:any)=>call.command==='update_project')).toBe(true);
   expect(calls.some((call:any)=>call.command==='save_project')).toBe(false);
   expect(calls[move].args).toEqual({id:'a',workspace:'tags'});
-  await expect(page.getByRole('heading',{name:'One Halo. Every World. Every Tool. Together.',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Map library',exact:true})).toBeVisible();
   const afterTransfer=await page.evaluate(()=>(window as any).__sparkMock.calls);
   expect(afterTransfer.slice(move+1).filter((call:any)=>call.command==='commit_workspace_history')).toEqual([]);
   await expect(page.getByText('Editing moved to another window',{exact:true})).toHaveCount(0);
@@ -1028,12 +1028,12 @@ test('one Back and Forward pair restores the workflow without undoing project ed
     await expect(page.locator('.gs-workspace-tools').getByRole('button',{name:'Undo (Ctrl+Z)',exact:true})).toHaveCount(0);
   }
   await expect(field).toHaveValue('27');await chooseTool(page,'Map library');await chooseTool(page,'Features & workflows');
-  await back.click();await expect(page.getByRole('heading',{name:'One Halo. Every World. Every Tool. Together.',exact:true})).toBeVisible();
+  await back.click();await expect(page.getByRole('heading',{name:'Map library',exact:true})).toBeVisible();
   await back.click();await expect(field).toHaveValue('27');
   await expect(forward).toHaveAttribute('title',/Map library/);
-  await forward.click();await expect(page.getByRole('heading',{name:'One Halo. Every World. Every Tool. Together.',exact:true})).toBeVisible();
+  await forward.click();await expect(page.getByRole('heading',{name:'Map library',exact:true})).toBeVisible();
   await forward.click();await expect(forward).toBeDisabled();
-  await page.keyboard.press('Alt+ArrowLeft');await expect(page.getByRole('heading',{name:'One Halo. Every World. Every Tool. Together.',exact:true})).toBeVisible();
+  await page.keyboard.press('Alt+ArrowLeft');await expect(page.getByRole('heading',{name:'Map library',exact:true})).toBeVisible();
   await page.keyboard.press('Alt+ArrowLeft');await expect(field).toHaveValue('27');
   await page.keyboard.press('Control+z');await expect(field).toHaveValue('10');await page.keyboard.press('Control+y');await expect(field).toHaveValue('27');
   await openDrawer(page,'Changes');
@@ -1057,7 +1057,7 @@ test('workflow navigation restores each map draft and skips a closed map',async(
   await page.getByRole('dialog',{name:'Save changes before closing?',exact:true}).getByRole('button',{name:'Save changes',exact:true}).click();
   await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.tagEdits?.[0]?.value)).toBe(39);
   await expect(page.getByRole('tab',{name:/Synthetic candidate/})).toHaveCount(0);
-  await back.click();await expect(page.getByRole('heading',{name:'One Halo. Every World. Every Tool. Together.',exact:true})).toBeVisible();
+  await back.click();await expect(page.getByRole('heading',{name:'Map library',exact:true})).toBeVisible();
 });
 
 test('workflow navigation includes settings tabs and commits a typed field before keyboard Back',async({page})=>{
@@ -2314,9 +2314,9 @@ test('slow onboarding saves keep navigation available and do not steal a later r
   await page.evaluate(()=>{const w=window as any,original=w.__TAURI_INTERNALS__.invoke;w.__TAURI_INTERNALS__.invoke=(command:string,args:any)=>command==='save_settings'?new Promise((resolve,reject)=>{w.__finishSetup=()=>original(command,args).then(resolve,reject);}):original(command,args);});
   await revealPagedControl(page.getByRole('button',{name:'Continue to tools',exact:true,includeHidden:true}));await page.getByRole('button',{name:'Continue to tools',exact:true}).click();
   await expect(page.getByRole('button',{name:'Saving Halo choice…',exact:true})).toBeDisabled();
-  await chooseTool(page,"Map library");await expect(page.getByRole('heading',{name:'One Halo. Every World. Every Tool. Together.',exact:true})).toBeVisible();
+  await chooseTool(page,"Map library");await expect(page.getByRole('heading',{name:'Map library',exact:true})).toBeVisible();
   await page.evaluate(()=>(window as any).__finishSetup());
-  await expect(page.getByRole('heading',{name:'One Halo. Every World. Every Tool. Together.',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Map library',exact:true})).toBeVisible();
   await chooseTool(page,"Start here");await expect(page.getByRole('heading',{name:'Your editing tools',exact:true})).toBeVisible();
 });
 test('hosting uses the selected map and gameplay presets retain fixed left and right gun controls',async({page})=>{
@@ -2513,7 +2513,14 @@ test('reviewed external geometry replaces placements without changing their pose
 });
 
 test('compact library keeps its search and layout when leaving and returning', async ({ page }, testInfo) => {
+  await page.addInitScript(() => localStorage.setItem('guilty-spark-map-session-v1:global:window:main', JSON.stringify({
+    'layout.library': { version: 1, focus: false, panels: { inspector: { open: true, dock: 'right', width: 364, height: 420, x: 0, y: 0, pinned: false } } },
+  })));
   await mockDesktop(page);
+  const content = page.locator('.gs-workspace-shell[data-workspace=library] .gs-workspace-content');
+  await expect(content).toHaveCSS('padding-right', '0px');
+  await expect(page.locator('.library-welcome')).toHaveCSS('gap', '5px');
+  await expect(page.locator('.library-welcome').getByRole('heading', { name: 'Map library', exact: true })).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.getByRole('button', { name: 'Map list', exact: true }).click();
   await page.getByRole('textbox', { name: 'Search library', exact: true }).fill('baseline');
@@ -3233,7 +3240,7 @@ test('onboarding keeps a failed save on its step and remembers completed Halo an
   await revealPagedControl(page.getByRole('button',{name:'Continue to tools',exact:true,includeHidden:true}));await (await pagedControl(page,'button','Continue to tools')).click();await expect(page.locator('.gs-first-setup').getByRole('alert')).toContainText('settings write failed');await expect(page.getByRole('heading',{name:'Which Halo are you working with?',exact:true})).toBeVisible();
   await page.evaluate(()=>(window as any).__sparkMock.failSettings=false);await revealPagedControl(page.getByRole('button',{name:'Continue to tools',exact:true,includeHidden:true}));await (await pagedControl(page,'button','Continue to tools')).click();
   await (await pagedControl(page,'textbox','Setup Map Builder folder')).fill('C:/owned/HCEEK');await (await pagedControl(page,'combobox','Setup editing kit generation')).selectOption('h1aEk');await (await pagedControl(page,'textbox','Setup Editable Halo Tags folder')).fill('C:/owned/working-tags');await (await pagedControl(page,'button','Save setup & open help')).click();
-  await expect(page.getByRole('heading',{name:'Learning center',exact:true})).toBeVisible();await page.reload();await expect(page.getByRole('heading',{name:'One Halo. Every World. Every Tool. Together.',exact:true})).toBeVisible();await chooseTool(page,"Start here");await expect(page.getByRole('heading',{name:'Your workbench is ready',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Learning center',exact:true})).toBeVisible();await page.reload();await expect(page.getByRole('heading',{name:'Map library',exact:true})).toBeVisible();await chooseTool(page,"Start here");await expect(page.getByRole('heading',{name:'Your workbench is ready',exact:true})).toBeVisible();
   await (await pagedControl(page,'button','Change Halo or tools')).click();await revealPagedControl(page.getByRole('button',{name:'Continue to tools',exact:true,includeHidden:true}));await (await pagedControl(page,'button','Continue to tools')).click();await expect((await pagedControl(page,'textbox','Setup Editable Halo Tags folder'))).toHaveValue('C:/owned/working-tags');
 });
 

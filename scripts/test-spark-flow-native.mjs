@@ -57,7 +57,7 @@ try{
   await call(main,'save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false}});
   const a=await call(main,'create_quickforge_project',{title:'C69 Flow A',template:'smallIndoorArena',target:'haloCustomEdition'}),b=await call(main,'create_quickforge_project',{title:'C69 Flow B',template:'smallIndoorArena',target:'haloCustomEdition'});
   const [nativeMap]=await call(main,'import_paths',{paths:[map]});report.sourceProjectId=nativeMap.project.id;
-  const reloadStarted=performance.now();await main.reload();await expect(main.getByRole('heading',{name:'One Halo. Every World. Every Tool. Together.',exact:true})).toBeVisible({timeout:120000});report.timing.firstLibraryReadyMs=performance.now()-reloadStarted;report.timing.fixtureSetupMs=reloadStarted-start;await mapOpen(main,'C69 Flow A');await inspector(main,true);await setX(main,.75);
+  const reloadStarted=performance.now();await main.reload();await expect(main.getByRole('heading',{name:'Map library',exact:true})).toBeVisible({timeout:120000});report.timing.firstLibraryReadyMs=performance.now()-reloadStarted;report.timing.fixtureSetupMs=reloadStarted-start;await mapOpen(main,'C69 Flow A');await inspector(main,true);await setX(main,.75);
   await expect.poll(async()=>(await history(main,a.project.id)).project.quickForge.geometry[0].position[0]).toBe(.75);
   await main.locator('.forge-viewport canvas').evaluate(canvas=>{window.c69Canvas=canvas;window.c69Gl=canvas.getContext('webgl2');});
   const before=(await history(main,a.project.id)).history.head;

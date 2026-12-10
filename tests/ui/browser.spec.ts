@@ -142,7 +142,7 @@ test('browser preview states native boundaries and navigates workspaces', async 
   const home=page.locator('.gs-nav-home');await expect(home).toContainText('Home & first setup');await expect(home.getByRole('button',{name:'Map library',exact:true})).toBeVisible();await expect(home.getByRole('button',{name:'Start here',exact:true})).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Start here', exact: true })).toBeVisible();
   await chooseTool(page,"Map library");
-  await expect(page.getByRole('heading', { name: 'One Halo. Every World. Every Tool. Together.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Map library' })).toBeVisible();
   await chooseTool(page,"Tag editor");
   await expect(page.getByRole('heading', { name: 'Choose a world to work on' })).toBeVisible();
   await chooseTool(page,"Settings & tools");

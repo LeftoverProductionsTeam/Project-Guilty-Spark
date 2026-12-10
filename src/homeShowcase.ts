@@ -7,6 +7,7 @@ import { retainAssetSource } from './assetSources';
 import type { AssetSourceInventory } from './assetSources';
 import {matchesHomeCharacter} from './homeCharacters';
 import type {HomeCharacter} from './homeCharacters';
+import {loadOwnedModelAnimations} from './useNativeModelAnimations';
 
 const sources = new Map<string, Promise<ForgeAsset[]>>();
 const characterSources=new Map<string,Promise<ForgeAsset|null>>();
@@ -17,12 +18,24 @@ export function preloadHomeCharacter(data:Bootstrap,character:HomeCharacter):Pro
   const pending=(async()=>{
     const known=await preloadHomeModels(data);
     const pick=async(assets:ForgeAsset[])=>{
-      const matching=assets.filter(asset=>matchesHomeCharacter(asset,character));
-      const model=matching[0];if(!model)return null;
-      if(character!=='johnson'||/characters[\\/]johnson[\\/]/i.test(model.path))return model;
-      const variants=await call<string[]>('owned_character_variants',{projectId:model.sourceProjectId,tagId:model.tagId,sourceSha256:model.sourceSha256});
-      const johnson=variants.find(name=>/^sgt_johnson(?:-|$)/i.test(name));
-      return johnson?{...model,modelVariant:johnson,name:'Sgt. Johnson'}:null;
+      const matching = assets.filter(asset => matchesHomeCharacter(asset, character));
+      if (character !== 'johnson') return matching[0] ?? null;
+      for (const model of matching) {
+        try {
+          let johnson = model;
+          if (!/characters[\\/]johnson[\\/]/i.test(model.path)) {
+            const variants = await call<string[]>('owned_character_variants', { projectId: model.sourceProjectId, tagId: model.tagId, sourceSha256: model.sourceSha256 });
+            const variant = variants.find(name => /^sgt_johnson(?:-|$)/i.test(name));
+            if (!variant) continue;
+            johnson = { ...model, modelVariant: variant, name: 'Sgt. Johnson' };
+          }
+          const { clips } = await loadOwnedModelAnimations(johnson);
+          if (clips.some(clip => /^stand(?: .+)? idle(?:%\d+)?$/i.test(clip.name))) return johnson;
+        } catch {
+          // Try another owned source if the graph or exact model cannot be previewed.
+        }
+      }
+      return null;
     };
     const version=runtime==='mccSteam'?13:runtime==='haloCustomEdition'?609:5;
     const available=await pick(known.filter(asset=>asset.cacheVersion===version));if(available)return available;

@@ -151,6 +151,57 @@ try {
     receipt.startHere={...grid,choices:6,keyboardSelection:true,legacyTargets:true,settingsPersistence:true};
     receipt.checks.push('Compact Start here layout, runtime choice, legacy disclosure and native setup persistence');
   }
+  if (process.env.SPARK_HOME_LIBRARY_QA === '1') {
+    const call = (command, args = {}) => page.evaluate(({ command, args }) =>
+      window.__TAURI_INTERNALS__.invoke(command, args), { command, args });
+    await call('save_settings', { settings: { ...boot.settings, onboardingCompleted: true, preferredHalo: 'mccSteam', autoBuild: false } });
+    await page.evaluate(() => {
+      const key = 'guilty-spark-map-session-v1:global:window:main';
+      const saved = JSON.parse(localStorage.getItem(key) || '{}');
+      saved['layout.library'] = { version: 1, focus: false, panels: {
+        inspector: { open: true, dock: 'right', width: 364, height: 420, x: 0, y: 0, pinned: false },
+      } };
+      localStorage.setItem(key, JSON.stringify(saved));
+    });
+    await page.reload();
+    await chooseTool(page, 'Map library');
+    const library = page.locator('.library-page');
+    const welcome = library.locator('.library-welcome');
+    await expect(welcome.getByRole('heading', { name: 'Map library', exact: true })).toBeVisible();
+    await expect(welcome).toHaveCSS('gap', '5px');
+    await expect(page.locator('.gs-workspace-shell[data-workspace=library] .gs-workspace-content')).toHaveCSS('padding-right', '0px');
+    const picker = welcome.getByRole('combobox', { name: 'Home model', exact: true });
+    await picker.selectOption('character:monitor');
+    const preview = welcome.locator('.home-native-model .native-model-preview');
+    const canvas = preview.locator('canvas');
+    await expect(preview).toHaveAttribute('data-model-first-frame', 'true', { timeout: 90000 });
+    await expect(canvas).toHaveAttribute('data-gs-animation', /verified-skeletal-animation/);
+    const pose = () => canvas.evaluate(node => JSON.parse(node.dataset.gsShowcasePose || '{}'));
+    const view = await canvas.boundingBox();
+    await page.mouse.move(view.x + view.width * .1, view.y + view.height * .18);
+    await expect.poll(async () => (await pose()).screenHeading).toBeLessThan(-.05);
+    await expect.poll(async () => Math.abs((await pose()).screenRoll)).toBeLessThan(.10);
+    const left = await pose();
+    await page.mouse.move(view.x + view.width * .9, view.y + view.height * .82);
+    await expect.poll(async () => (await pose()).screenHeading).toBeGreaterThan(.05);
+    await expect.poll(async () => Math.abs((await pose()).screenRoll)).toBeLessThan(.10);
+    const right = await pose();
+    expect(left.pitch).toBeLessThan(right.pitch);
+    await page.screenshot({ path: path.join(root, 'map-library-spark.png') });
+    await picker.selectOption('character:johnson');
+    await expect(preview).toHaveAttribute('data-model-variant', 'sgt_johnson-100', { timeout: 90000 });
+    await expect(preview).toHaveAttribute('data-model-first-frame', 'true', { timeout: 90000 });
+    const playback = () => canvas.evaluate(node => JSON.parse(node.dataset.gsAnimation || '{}'));
+    const sample = await playback();
+    expect(sample.name).toMatch(/^stand .*idle/i);
+    expect(sample.source).toBe('verified-skeletal-animation');
+    await expect.poll(async () => (await playback()).samplePosition).not.toEqual(sample.samplePosition);
+    await page.screenshot({ path: path.join(root, 'map-library-johnson.png') });
+    const hash = await preview.getAttribute('data-model-source-hash');
+    receipt.homeLibrary = { fullWidth: true, preservedLayout: true, gap: 5, left, right,
+      johnson: { name: sample.name, bones: sample.bones, hash, moving: true } };
+    receipt.checks.push('Full-width Map Library, upright Spark tracking and moving native Sgt. Johnson standing idle');
+  }
   if (process.env.SPARK_WORKSPACE_SPACING_MAP) {
     const map = path.resolve(process.env.SPARK_WORKSPACE_SPACING_MAP);
     const sourceHash = hash(await fs.readFile(map));

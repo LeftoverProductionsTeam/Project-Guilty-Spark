@@ -100,11 +100,6 @@
 
 .application .creator-studio .studio-fields {gap:var(--gs-ui-gap);margin-bottom:var(--gs-ui-gap);}
 .application .creator-studio .studio-empty {padding:var(--gs-ui-gap);}
-.application .library-hero {height:auto;min-height:150px;margin-bottom:var(--gs-ui-gap);}
-.application .hero-copy {padding:var(--gs-ui-gap);}
-.application .hero-copy h2 {font-size:26px;line-height:1.1;margin:var(--gs-ui-gap) 0;}
-.application .hero-copy h2 br {display:none;}
-.application .hero-copy p {font-size:12px;line-height:1.4;margin:var(--gs-ui-gap) 0;}
 .application .gs-hero-actions {margin-top:var(--gs-ui-gap);}
 .application .hero-link {margin-top:0;}
 .application .runtime-strip {padding:var(--gs-ui-gap);margin-block:var(--gs-ui-gap);}
@@ -216,10 +211,6 @@
 @media(max-width:760px){
   .application .firefight-page .firefight-plan,.application .gs-academy-layout{display:block;}
   .application .firefight-plan>section{margin-block:var(--gs-ui-gap);}
-  .application .library-hero{height:auto;min-height:145px;}
-  .application .hero-copy{padding:var(--gs-ui-gap);}
-  .application .hero-copy h2{font-size:21px;}
-  .application .hero-art{display:block;min-width:0;}
   .application .page-title{display:flex;flex-wrap:wrap;}
   .application .page-title .page-actions{max-width:100%;justify-content:flex-start;}
   .application .studio-guide{grid-template-columns:1fr;}
@@ -398,8 +389,6 @@ html[data-gs-fullscreen=true] #gs-header-workspace-tools .gs-panel-buttons butto
 .sound-audition{display:flex;flex-direction:column;gap:3px;padding:3px;min-width:0;}
 .sound-audition button{min-height:26px;display:flex;align-items:center;justify-content:center;gap:5px;padding:3px var(--gs-ui-gap);}
 .sound-audition small{font-size:10px;color:var(--warning,#f5c77a);overflow-wrap:anywhere;}
-.application .hero-art:has(.home-native-model){z-index:2;}
-.application .library-hero .hero-copy{position:relative;z-index:3;}
 .home-model-caption{opacity:.7;z-index:4;}
 .home-model-caption select{width:160px;min-height:25px;font-size:10px;}
 .showcase-choice{display:flex;align-items:center;flex-wrap:wrap;gap:var(--gs-ui-gap);margin:var(--gs-ui-gap) 0;width:100%;min-width:0;max-width:100%;}
