@@ -1,10 +1,10 @@
 # Active engineering checkpoint
 
 Task: Center the Level Editor window title and condense the editor toolbars.
-Status: automated acceptance incomplete
+Status: accepted
 Starting revision: fa45facb on local master.
-Latest verified revision: 67d3de66 / Windows f6f47e98 installed.
-Next action: Verify narrow and wide window geometry, the unified viewport bar and the native map tools.
+Latest verified revision: b288af80 / Windows 93e28d5fef0dcbb09b417399c8c1ba20141602f6d00431b445b279272e2c1b07 installed.
+Next action: Follow the existing integration ledger for remaining acceptance work.
 
 ## Acceptance
 
@@ -16,6 +16,7 @@ The existing window and viewport controls are implemented. Move the Level Editor
 
 ## Verified milestones
 
+- TypeScript and nine focused browser checks passed. The 32 px header centered the Level Editor title from 800 to 1920 px and retained the active tab, overflow, drag space and window actions. The packaged Xbox Rat Race viewport toolbar measured 35 px at desktop width and 64 px at 800 px with the Inspector closed. With all three drawers open at 800 px, the toolbar wrapped to 139.5 px without horizontal clipping. Editing target, BSP Connections, new map and return passed. Original map SHA-256 matched.
 - The viewport material distance fix was verified on stock Rat Race and installed at 67d3de66. See fa45facb.
 
 ## Changed work
@@ -38,7 +39,7 @@ No blockers identified.
 
 ## Operations and safe checkpoint
 
-Use focused header and toolbar browser tests and one packaged Windows smoke on a preserved source map.
+Inspected the desktop and 800 px Windows screenshots and verified the installed executable and update launcher. Exact receipt is in Latest/startup.json.
 
 ## Deferred requests
 
