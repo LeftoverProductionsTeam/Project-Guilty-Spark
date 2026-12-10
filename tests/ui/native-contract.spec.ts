@@ -2452,7 +2452,7 @@ test('slow onboarding saves keep navigation available and do not steal a later r
   await chooseTool(page,"Map library");await expect(page.getByRole('heading',{name:'Map library',exact:true})).toBeVisible();
   await page.evaluate(()=>(window as any).__finishSetup());
   await expect(page.getByRole('heading',{name:'Map library',exact:true})).toBeVisible();
-  await chooseTool(page,"Start here");await expect(page.getByRole('heading',{name:'Your editing tools',exact:true})).toBeVisible();
+  await chooseTool(page,"Start here");await expect(page.getByRole('heading',{name:'Build a map',exact:true})).toBeVisible();
 });
 test('hosting uses the selected map and gameplay presets retain fixed left and right gun controls',async({page})=>{
   await mockDesktop(page);await openFixture(page);await chooseTool(page,"Online");
