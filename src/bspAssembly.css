@@ -1,6 +1,6 @@
 .bsp-assembly {
   flex: none;
-  margin: 0 12px 8px;
+  margin: 0 var(--gs-ui-gap) var(--gs-ui-gap);
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--panel);
@@ -10,12 +10,12 @@
 }
 .bsp-assembly > summary {
   cursor: pointer;
-  padding: 7px 8px;
+  padding: var(--gs-ui-gap);
   font-size: 12px;
   font-weight: 700;
 }
 .bsp-assembly-body {
-  padding: 0 8px 8px;
+  padding: 0 var(--gs-ui-gap) var(--gs-ui-gap);
   min-inline-size: 0;
 }
 .bsp-assembly-body p {
@@ -28,11 +28,11 @@
 .bsp-vector {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--gs-ui-gap);
   flex-wrap: wrap;
 }
 .bsp-actions {
-  margin: 6px 0;
+  margin: var(--gs-ui-gap) 0;
 }
 .bsp-actions label,
 .bsp-settings > label {
@@ -60,8 +60,8 @@
 .bsp-waypoints > div {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin: 8px 0;
+  gap: var(--gs-ui-gap);
+  margin: var(--gs-ui-gap) 0;
 }
 .bsp-assembly input,
 .bsp-assembly select {
@@ -69,11 +69,11 @@
   background: var(--input-bg, var(--bg));
   border: 1px solid var(--line);
   border-radius: 8px;
-  padding: 7px;
+  padding: var(--gs-ui-gap);
 }
 .bsp-assembly button {
   border-radius: 10px;
-  padding: 7px 10px;
+  padding: var(--gs-ui-gap);
   color: var(--text);
 }
 .bsp-error {
@@ -83,8 +83,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px 18px;
-  margin-top: 8px;
+  gap: var(--gs-ui-gap);
+  margin-top: var(--gs-ui-gap);
   color: var(--text);
 }
 .bsp-draft-heading span {
@@ -92,13 +92,13 @@
 }
 .bsp-selection-warning {
   border-inline-start: 3px solid var(--accent);
-  padding: 0 12px 8px;
-  margin: 12px 0;
+  padding: 0 var(--gs-ui-gap) var(--gs-ui-gap);
+  margin: var(--gs-ui-gap) 0;
 }
 .bsp-workflow {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--gs-ui-gap);
   list-style: none;
   padding: 0;
   font-size: 11px;
@@ -106,7 +106,7 @@
 .bsp-workflow li {
   border: 1px solid var(--line);
   border-radius: 16px;
-  padding: 2px 6px;
+  padding: 2px var(--gs-ui-gap);
 }
 .bsp-workflow li[data-done='true'] {
   border-color: var(--accent);
@@ -115,38 +115,38 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 22px;
-  margin: 10px 0;
+  gap: var(--gs-ui-gap);
+  margin: var(--gs-ui-gap) 0;
 }
 .bsp-toggles label {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--gs-ui-gap);
   font-size: 12px;
 }
 
 /* Paging owns control navigation; a nested scroll box made lower route controls unreachable. */
 .gs-page-body .bsp-assembly {max-height:none;overflow:visible;}
 
-.bsp-edge-controls{margin:8px 0;padding:6px 8px;border:1px solid var(--line);border-radius:4px;min-width:0;}
+.bsp-edge-controls{margin:var(--gs-ui-gap) 0;padding:var(--gs-ui-gap);border:1px solid var(--line);border-radius:4px;min-width:0;}
 .bsp-edge-controls summary,.bsp-help summary{cursor:pointer;font-size:11px;font-weight:700;}
 .bsp-edge-controls p{margin:2px 0;font-size:11px;line-height:1.4;}
 .bsp-edge-controls .bsp-actions{gap:4px;margin:2px 0;}
-.bsp-seam-sliders{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px;margin:8px 0;}
+.bsp-seam-sliders{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:var(--gs-ui-gap);margin:var(--gs-ui-gap) 0;}
 .bsp-seam-sliders label{display:grid;grid-template-columns:1fr auto;gap:3px;font-size:11px;}
 .bsp-seam-sliders input{grid-column:1/-1;min-width:0;width:100%;padding:0;}
 .bsp-seam-sliders span{grid-column:1/-1;font-size:11px;line-height:1.4;color:var(--muted);}
-.bsp-section-name{display:flex;gap:6px;align-items:center;font-size:11px;}
+.bsp-section-name{display:flex;gap:var(--gs-ui-gap);align-items:center;font-size:11px;}
 
 .bsp-assembly :is(label, select, input, textarea) { min-inline-size: 0; max-inline-size: 100%; }
-.bsp-build-actions { margin-block: 6px 9px; }
+.bsp-build-actions { margin-block: var(--gs-ui-gap); }
 .bsp-help { margin-block: 5px; color: var(--muted); }
 .bsp-help p { margin-block: 4px; }
 
 .bsp-assembly .bsp-actions,.bsp-assembly .bsp-settings { gap: .3rem; margin-block: .3rem; }
-.bsp-assembly :is(button,select,input:not([type="range"],[type="checkbox"])) { padding: .27rem .45rem; border-radius: .35rem; min-height: 26px; }
+.bsp-assembly :is(button,select,input:not([type="range"],[type="checkbox"])) { padding: .27rem var(--gs-ui-gap); border-radius: .35rem; min-height: 26px; }
 .bsp-assembly-body > .subtle { margin-block: .3rem; }
-.bsp-draft-heading { gap: .3rem .55rem; }
+.bsp-draft-heading { gap: .3rem var(--gs-ui-gap); }
 .bsp-precision > summary, .atlas-source-inventory > summary { cursor: pointer; padding-block: .24rem; font-size: .78rem; }
 .bsp-build-actions > button:first-child:not(:disabled) { border-color: var(--accent); }
 .atlas-source-inventory .atlas-list { max-height: 10rem; overflow: auto; }
@@ -154,7 +154,7 @@
 .bsp-selection-label { display: inline-block; margin-block: 3px; font-size: .78rem; color: var(--muted); }
 
 .bsp-assembly { margin:0 5px 5px; border-radius:9px; }
-.bsp-assembly > summary { padding:5px 6px; }
+.bsp-assembly > summary { padding:5px var(--gs-ui-gap); }
 .bsp-assembly-body { padding:0 5px 5px; }
 .bsp-assembly-body p { margin-block:5px; }
 .bsp-assembly :is(.bsp-actions,.bsp-settings,.bsp-workflow,.bsp-seam-sliders,.bsp-toggles) { gap:5px; margin-block:5px; }

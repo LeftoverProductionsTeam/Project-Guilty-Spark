@@ -1,41 +1,70 @@
 # Active engineering checkpoint
 
-Task: Expose terrain and shared material editing through the existing Level Editor.
+Task: Apply the shared 5 px spacing standard throughout Guilty Spark, including expanded Build & playtest controls.
 Status: automated acceptance incomplete
-Starting revision: 92dc14c7 on local master.
-Latest verified revision: 47d005d3 / Windows cff18922. The compact editor and detached World Outliner were verified on Blood Gulch.
-Next action: Complete the native map export check on a disposable Wizard import using the existing MCC conversion workflow.
+Starting revision: ea0e0a37 on local master.
+Latest verified revision: ea0e0a37 / Windows a755dd72. Terrain material editing passed on real maps and the disposable CE output passed native readback.
+Next action: Rerun the focused browser suite on the final shared styles, then verify expanded Build geometry in one owned packaged Windows build before promoting Latest.
 
 ## Acceptance
 
-Selecting terrain opens Details with its BSP, surface and material. Use the existing bitmap picker in Asset Library for shared replacements and the full Tag Editor for native tag editing. Route an editable face to the existing BSP Workshop assignment, where changing its material leaves other faces and the shared definition intact.
+Expanded Build inputs, source resources and progress use 5 px between rows. Shared workspaces use the same spacing token for layout. Verify control reachability on small and large windows and preserve the existing drawer positions, independent visibility and Runtime & Tools height.
 
 ## Capability classification
 
-- Terrain and materials are partially implemented and require completion. The native shader parser, material preview, bitmap replacement, authored face assignment and Tag Editor already exist. This work exposes them from terrain Details and verifies the integrated path to native output.
-- Broader AI spawning is partially implemented and requires completion. Campaign authoring and Firefight already use native encounters, squads, actor variants and HaloScript placement. Relay Sweep has verified solo Forerunner acceptance. The Forerunner upstream feature matrix and Spark integration contract already record the Chupathingy, OpenCE, Faber and other fork evidence. Remaining work is creator entry points and source dependency integration where missing, plus acceptance by target. The existing runtime and authored HaloScript retain their respective responsibilities.
+App-wide spacing was partially implemented and required completion. The shared workbench stylesheet and token already existed. Build and other workspaces still inherited larger gaps, panel padding and row margins. Retain the existing controls and layouts.
 
 ## Verified milestones
 
-- The focused browser tests cover compiled terrain selection, shader and detail bitmap identity, 5 px spacing, live viewport replacement, Undo/Redo, Save and the full Tag Editor route. The authored test verifies a click resolves an editable face, sends it to the existing Workshop and changes exactly one assignment through Undo/Redo.
-- The side-tab, source and QuickForge Outliner, and Asset Library regression checks passed.
+- Ten focused browser checks passed after the first spacing changes, including expanded Build, two Settings sizes, Start here, Learning center, Portability Lab and the existing editor workflows. The final spacing changes require a rerun.
+- On Blood Gulch and recovered Wizard, terrain selection, the existing Asset Library bitmap picker, the viewport preview, Undo/Redo, Save/reopen and the shared Tag Editor passed in native Windows. The formerly verified stock CE609 Blood Gulch relocation remains limited to the reviewed source revision.
+- Disposable CE Wizard export from the saved project's edited staging and the recovered source tags as a dependency fallback passed inspection. Export SHA-256 5073b3415f590ffa66f2d9030e4581fff33e4b6b142b3398879dcd421cdb7998. Native readback resolved panel scuff's base bitmap to steel by tag path, with the same render and collision index counts. Invader verified CRC, no protection and no stubs. The original map hash matched.
 
 ## Changed work
 
-- src/components/World.tsx, TerrainMaterialDetails.tsx and ViewportAssetLibrary.tsx: contextual terrain Details, native material references and Asset Library replacement using MaterialBitmapSwap.
-- src/components/QuickForge.tsx, BspWorkshop.tsx and src/useWorkshopTextures.ts: resolve the selected authored face and its existing material and send it to Workshop or the Tag Editor.
-- src/workbenchCompact.css: 5 px layout for terrain properties and replacement controls.
-- tests/ui/native-contract.spec.ts and scripts/release/smoke-windows.mjs: focused regression and native acceptance.
-- docs/ACTIVE_TASK.md: this checkpoint.
+- scripts/release/smoke-windows.mjs
+- src/academy.css
+- src/bspAssembly.css
+- src/bspWorkshop.css
+- src/conversionResources.css
+- src/directorWindow.css
+- src/externalMapSync.css
+- src/features.css
+- src/flagships.css
+- src/forge.css
+- src/gamesTools.css
+- src/learningCenter.css
+- src/libraryCompact.css
+- src/machinima.css
+- src/mapCatalog.css
+- src/mapDownload.css
+- src/mapTools.css
+- src/materialBitmapSwap.css
+- src/megaworldLayout.css
+- src/multiplayer.css
+- src/onboarding.css
+- src/runtimeWorkbench.css
+- src/soundInspector.css
+- src/soundMixer.css
+- src/sourceRecovery.css
+- src/styles.css
+- src/tagWorkspace.css
+- src/viewportAssets.css
+- src/visibilityZones.css
+- src/workbenchCompact.css
+- src/workspacePanels.css
+- tests/ui/native-contract.spec.ts
+- docs/ACTIVE_TASK.md
+- docs/MASTER_FEATURE_LEDGER.md
 
 ## Failures and blockers
 
-The first authored browser fixture missed the rendered test floor. Increasing the fixture surface bounds and checking the existing assignment control verified the intended selection route. The orthographic movement test failed the same assertion on accepted baseline 92dc14c7. On Blood Gulch the real bitmap replacement, Undo/Redo and Save/reopen passed. Invader refused the stock Warthog actor variant during conversion, matching the known source-recovery diagnostic. The native export recheck uses a separate disposable map.
+Automatic MCC conversion of stock Blood Gulch and Wizard is blocked by the known Warthog actor variant recovery issue. With a separately recovered Wizard, the staged conversion still needs the missing MCC startup UI dependency. The CE acceptance uses Invader with the recovered source tags for missing dependencies. No MCC output or in-game playtest was verified. The unrelated orthographic movement assertion failed on both 92dc14c7 and the terrain revision.
 
 ## Operations and safe checkpoint
 
-Use one owned Windows build output, a fresh disposable project and the reviewed compiler path. Preserve the source cache, resources, native validation and installed Latest until acceptance.
+Keep one owned disposable Windows build writer. Promote only the clean, smoke-verified revision and preserve the existing Latest updater.
 
 ## Deferred requests
 
-The verified CE609 relocation adapter supports the exact stock Blood Gulch source revision. It still covers the matched geometry, collision, placements, starts, flags and decals through its existing build and readback. Expansion requires reusable native spatial operations and reviewed coverage of the other scenario inventories and cache formats.
+Continue the existing product completion sequence after workspace layout acceptance. Expand CE spatial operations using shared native spatial helpers. AI capability review and reusable creator entry points remain tracked in the master ledger and existing Forerunner matrix and integration contract.

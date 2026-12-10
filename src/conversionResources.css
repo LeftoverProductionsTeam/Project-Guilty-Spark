@@ -18,8 +18,8 @@
 .conversion-bitmap-repair label {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  margin: 14px 0;
+  gap: var(--gs-ui-gap);
+  margin: var(--gs-ui-gap) 0;
 }
 .conversion-bitmap-repair input {
   width: 100%;
@@ -28,17 +28,12 @@
   flex-wrap: wrap;
 }
 .conversion-bitmap-review {
-  margin-top: 16px;
-  padding: 14px;
+  margin-top: var(--gs-ui-gap);
+  padding: var(--gs-ui-gap);
   border: 1px solid var(--accent);
   border-radius: 14px 4px;
   overflow-wrap: anywhere;
 }
 .conversion-bitmap-review button {
-  margin: 6px 8px 0 0;
-}
-.build-conversion .toggle-setting small {
-  display: block;
-  line-height: 1.65;
-  margin-top: 5px;
+  margin: var(--gs-ui-gap) var(--gs-ui-gap) 0 0;
 }

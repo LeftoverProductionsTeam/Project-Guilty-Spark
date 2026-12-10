@@ -10,8 +10,8 @@
 .bsp-toolbar {
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 5px 8px;
+  gap: var(--gs-ui-gap);
+  padding: 5px var(--gs-ui-gap);
   border-bottom: 1px solid var(--line, #344352);
   flex-wrap: wrap;
 }
@@ -22,7 +22,7 @@
   flex-wrap: wrap;
 }
 .bsp-tools button {
-  padding: 4px 7px;
+  padding: 4px var(--gs-ui-gap);
   min-height: 25px;
   border-color: transparent;
   background: transparent;
@@ -128,8 +128,8 @@
   min-height: 0;
   max-height: calc(100vh - 180px);
   overflow: auto;
-  padding: 7px;
-  gap: 6px;
+  padding: var(--gs-ui-gap);
+  gap: var(--gs-ui-gap);
   font-size: 11px;
 }
 .bsp-source-list {
@@ -143,9 +143,9 @@
   justify-content:space-between;
 }
 .bsp-source-list > b small {font-weight:400;color:var(--muted);}
-.bsp-workflow-guide {border-bottom:1px solid var(--line,#344352);padding:3px 0 7px;}
+.bsp-workflow-guide {border-bottom:1px solid var(--line,#344352);padding:3px 0 var(--gs-ui-gap);}
 .bsp-workflow-guide > summary {cursor:pointer;font-weight:600;}
-.bsp-workflow-guide ol {padding-left:18px;margin:8px 0;display:grid;gap:10px;}
+.bsp-workflow-guide ol {padding-left:18px;margin:var(--gs-ui-gap) 0;display:grid;gap:var(--gs-ui-gap);}
 .bsp-workflow-guide li p {margin:3px 0;font-size:11px;}
 .bsp-workflow-guide button {font-size:10px;min-height:24px;padding:3px 5px;}
 .bsp-workflow-guide small {display:block;color:var(--muted);font-size:10px;line-height:1.45;}
@@ -162,7 +162,7 @@
 .bsp-source-fields fieldset {
   border: 0;
   padding: 0;
-  margin: 3px 0 7px;
+  margin: 3px 0 var(--gs-ui-gap);
   min-width: 0;
 }
 .bsp-source-fields legend {
@@ -175,7 +175,7 @@
   font-size: 10px;
   margin: 3px 0;
 }
-.bsp-source-fields .bsp-texture-density {display:flex;align-items:center;gap:5px;margin:6px 0;}
+.bsp-source-fields .bsp-texture-density {display:flex;align-items:center;gap:5px;margin:var(--gs-ui-gap) 0;}
 .bsp-source-fields .bsp-texture-density input {width:auto;min-height:0;}
 .bsp-source-fields input,
 .bsp-source-fields select {
@@ -201,7 +201,7 @@
 .bsp-inline button,
 .bsp-source-fields button {
   font-size: 10px;
-  padding: 4px 6px;
+  padding: 4px var(--gs-ui-gap);
   min-height: 25px;
 }
 .bsp-source-fields details {
@@ -213,7 +213,7 @@
   line-height: 1.45;
 }
 .bsp-properties .notice {
-  padding: 6px;
+  padding: var(--gs-ui-gap);
   font-size: 11px;
 }
 .bsp-diagnostics button {
@@ -225,8 +225,8 @@
   font-size: 10px;
   display: flex;
   justify-content: space-between;
-  padding: 4px 8px;
-  gap: 10px;
+  padding: 4px var(--gs-ui-gap);
+  gap: var(--gs-ui-gap);
   color: #a5bdcc;
   border-top: 1px solid #344352;
 }
@@ -259,14 +259,14 @@
   background: #9ee3d9aa;
 }
 .bsp-intro {
-  padding: 22px;
+  padding: var(--gs-ui-gap);
   max-width: 780px;
   min-height: 0;
   overflow: auto;
 }
 .bsp-entry-actions {
   display: flex;
-  gap: 8px;
+  gap: var(--gs-ui-gap);
   flex-wrap: wrap;
 }
 .forge-workspace.bsp-active .forge-main {
@@ -294,12 +294,12 @@
 .bsp-editor-switch {
   display: flex;
   gap: 2px;
-  padding: 3px 8px;
+  padding: 3px var(--gs-ui-gap);
   border-bottom: 1px solid var(--line, #344352);
 }
 .bsp-editor-switch button {
   font-size: 11px;
-  padding: 3px 9px;
+  padding: 3px var(--gs-ui-gap);
   min-height: 24px;
   background: transparent;
   border-color: transparent;
@@ -338,13 +338,13 @@
 .bsp-workshop-axis .number-field {
   min-width: 0;
 }
-.megaworld-atlas{padding:6px;border-bottom:1px solid var(--border,#344557);font-size:12px;min-width:0}
+.megaworld-atlas{padding:var(--gs-ui-gap);border-bottom:1px solid var(--border,#344557);font-size:12px;min-width:0}
 .megaworld-atlas>summary{cursor:pointer;font-weight:600}.megaworld-atlas small{font-size:10px;opacity:.75}
 
-.bsp-shape-toolbar{display:flex;align-items:center;gap:8px;padding:3px 7px;border-bottom:1px solid var(--line);}
+.bsp-shape-toolbar{display:flex;align-items:center;gap:var(--gs-ui-gap);padding:3px var(--gs-ui-gap);border-bottom:1px solid var(--line);}
 .bsp-shape-toolbar>small{font-size:10px;color:var(--muted);}
 .bsp-shape-toolbar>details{position:relative;flex:none;}
-.bsp-shape-toolbar summary{cursor:pointer;font-size:11px;padding:4px 7px;border:1px solid var(--line);border-radius:4px;}
+.bsp-shape-toolbar summary{cursor:pointer;font-size:11px;padding:4px var(--gs-ui-gap);border:1px solid var(--line);border-radius:4px;}
 .bsp-shape-toolbar [role=group]{position:absolute;top:100%;left:0;z-index:90;display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:5px;width:230px;background:var(--panel);border:1px solid var(--line);border-radius:5px;}
 .bsp-shape-toolbar button{min-height:28px;padding:4px;font-size:11px;}
 

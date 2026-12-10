@@ -1,5 +1,5 @@
 .gs-visibility-zones {
-  padding: 10px;
+  padding: var(--gs-ui-gap);
   border-bottom: 1px solid var(--border, #354453);
   font-size: 12px;
 }
@@ -14,7 +14,7 @@
 }
 .gs-visibility-zones label {
   display: block;
-  margin: 7px 0;
+  margin: var(--gs-ui-gap) 0;
 }
 .gs-visibility-zones select,
 .gs-visibility-zones input:not([type='checkbox']) {
@@ -28,11 +28,11 @@
 .gs-zone-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-  margin: 9px 0;
+  gap: var(--gs-ui-gap);
+  margin: var(--gs-ui-gap) 0;
 }
 .gs-zone-actions button {
-  padding: 6px;
+  padding: var(--gs-ui-gap);
   border-radius: 6px;
   line-height: 1.3;
   min-height: 30px;

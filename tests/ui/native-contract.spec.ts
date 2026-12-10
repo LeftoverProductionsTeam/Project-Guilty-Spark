@@ -4191,6 +4191,61 @@ test('Build keeps blockers visible, compacts details and clears the Monitor from
 });
 
 
+test('expanded Build controls keep 5 px spacing during conversion', async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 950 });
+  await mockDesktop(page);
+  await page.evaluate(() => {
+    const mock = (window as any).__sparkMock;
+    mock.projects.a.project.source.cacheVersion = 609;
+    mock.projects.a.inspection.header.version = 609;
+    const internals = (window as any).__TAURI_INTERNALS__;
+    const invoke = internals.invoke;
+    internals.invoke = async (command: string, args: unknown) => {
+      if (command === 'compatibility') return { target: 'MCC', pipeline: 'Synthetic', ready: true, blockers: [], warnings: [] };
+      if (command === 'start_build') return 'spacing-build';
+      return invoke(command, args);
+    };
+  });
+  await openFixture(page);
+  await chooseTool(page, 'Build & playtest');
+  const build = page.locator('.build-page');
+  const conversion = build.locator('.build-conversion');
+  const resources = build.locator('.build-resources');
+  const targets = conversion.locator('.gs-build-targets');
+  const readiness = build.getByRole('region', { name: 'Playtest readiness', exact: true });
+  await conversion.locator(':scope > summary').click();
+  await resources.locator(':scope > summary').click();
+  await targets.locator(':scope > summary').click();
+  await readiness.locator('.build-checklist > summary').click();
+  for (const panel of [conversion, resources, targets]) {
+    const spacing = await panel.evaluate(element => {
+      const nodes = Array.from(element.children).filter(node => node.getClientRects().length > 0);
+      return {
+        padding: getComputedStyle(element).paddingTop,
+        gaps: nodes.slice(1).map((node, index) =>
+          node.getBoundingClientRect().top - nodes[index].getBoundingClientRect().bottom),
+      };
+    });
+    expect(spacing.padding).toBe('5px');
+    for (const gap of spacing.gaps) expect(gap).toBeCloseTo(5, 1);
+  }
+  const toggle = conversion.locator('.toggle-setting');
+  await expect(toggle).toHaveCSS('gap', '5px');
+  await expect(toggle).toHaveCSS('padding-top', '5px');
+  await expect(toggle.locator('span')).toHaveCSS('gap', '5px');
+  const launch = readiness.getByRole('button', { name: 'Launch in Steam', exact: true });
+  expect((await launch.boundingBox())!.height).toBeLessThan(40);
+
+  await build.getByRole('button', { name: 'Convert map to MCC', exact: true }).click();
+  await expect(build.getByRole('button', { name: 'Cancel job' })).toBeVisible();
+  await expect(build.locator('.progress-track')).toHaveCSS('margin-top', '5px');
+  await expect(build.locator('.job-progress')).toHaveCSS('margin-top', '5px');
+  await expect(toggle.getByRole('checkbox')).toBeVisible();
+  await page.setViewportSize({ width: 800, height: 600 });
+  await expect(resources.getByRole('button', { name: 'Choose source resources…' })).toBeVisible();
+  expect(await build.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+});
+
 test('runtime folders can be moved independently, including Custom Edition, with reinspection before save',async({page})=>{
  await mockDesktop(page);
  await page.evaluate(async()=>{

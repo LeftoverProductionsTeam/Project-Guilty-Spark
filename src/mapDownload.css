@@ -1,13 +1,13 @@
 .gs-direct-map-download label {
   display: grid;
-  gap: 6px;
-  margin: 12px 0;
+  gap: var(--gs-ui-gap);
+  margin: var(--gs-ui-gap) 0;
   color: var(--text, #eefaff);
 }
 .gs-direct-map-download input,
 .gs-direct-map-download select {
   width: 100%;
-  padding: 10px;
+  padding: var(--gs-ui-gap);
   border-radius: 8px;
   background: var(--surface, #101c29);
   color: var(--text, #eefaff);

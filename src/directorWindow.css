@@ -14,7 +14,7 @@
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  padding: 8px 12px;
+  padding: var(--gs-ui-gap);
   background: #101a27;
   border-bottom: 1px solid #345061;
   font-size: 11px;
@@ -37,7 +37,7 @@
 }
 .gs-director-window button {
   font-size: 11px;
-  padding: 6px 10px;
+  padding: var(--gs-ui-gap);
 }
 .gs-director-window input[type='number'] {
   width: 64px;
@@ -50,7 +50,7 @@
 }
 .gs-director-output > summary {
   cursor: pointer;
-  padding: 6px;
+  padding: var(--gs-ui-gap);
   color: #fff;
 }
 .gs-director-output-menu {
@@ -58,7 +58,7 @@
   right: 0;
   top: 100%;
   width: min(560px, calc(100vw - 32px));
-  padding: 16px;
+  padding: var(--gs-ui-gap);
   background: #101a27;
   border: 1px solid var(--accent, #71d6e9);
   border-radius: 12px 4px;
@@ -69,7 +69,7 @@
   flex-direction: column;
   align-items: stretch;
   gap: 6px;
-  margin-bottom: 12px;
+  margin-bottom: var(--gs-ui-gap);
 }
 .gs-director-output-menu input {
   width: 100%;
@@ -86,7 +86,7 @@
 .gs-director-output-menu .gs-director-audio-option {
   flex-direction: row;
   align-items: center;
-  margin: 12px 0 6px;
+  margin: var(--gs-ui-gap) 0 var(--gs-ui-gap);
 }
 .gs-director-output-menu .gs-director-audio-option input {
   width: auto;
@@ -141,7 +141,7 @@
 }
 .gs-director-message {
   margin: 0;
-  padding: 8px 12px;
+  padding: var(--gs-ui-gap);
   background: #142739;
   font-size: 12px;
   overflow-wrap: anywhere;
@@ -175,7 +175,7 @@
   display: flex;
   gap: 10px;
   align-items: center;
-  padding: 8px 12px;
+  padding: var(--gs-ui-gap);
   background: #101e2ded;
   border: 1px solid var(--accent);
   border-radius: 12px;
@@ -199,7 +199,7 @@
   gap: 10px;
   align-items: center;
   flex-wrap: wrap;
-  padding: 8px 12px;
+  padding: var(--gs-ui-gap);
   background: #101a27;
   font-size: 11px;
 }
@@ -218,10 +218,10 @@
 
 .gs-director-window > :is(header, nav), .gs-director-cameras {
   gap: .35rem;
-  padding: .28rem .55rem;
+  padding: .28rem var(--gs-ui-gap);
 }
-.gs-director-window :is(button, select) { min-height: 27px; padding: .22rem .48rem; }
-.gs-director-options > summary { cursor: pointer; padding: .28rem .45rem; }
+.gs-director-window :is(button, select) { min-height: 27px; padding: .22rem var(--gs-ui-gap); }
+.gs-director-options > summary { cursor: pointer; padding: .28rem var(--gs-ui-gap); }
 .gs-director-options > .gs-director-settings {
   position: absolute;
   z-index: 109;

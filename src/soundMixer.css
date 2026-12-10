@@ -1,7 +1,7 @@
 .sound-mixer {
   min-width: 0;
-  margin: 12px 0;
-  padding: 12px;
+  margin: var(--gs-ui-gap) 0;
+  padding: var(--gs-ui-gap);
   border: 1px solid var(--line);
   border-radius: 12px 4px;
 }
@@ -10,8 +10,8 @@
 .sound-mixer-field {
   display: grid;
   min-width: 0;
-  gap: 6px;
-  margin: 10px 0;
+  gap: var(--gs-ui-gap);
+  margin: var(--gs-ui-gap) 0;
   font-size: 11px;
 }
 .sound-mixer .number-field,
@@ -25,7 +25,7 @@
 .sound-mixer .sound-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--gs-ui-gap);
   margin: 0;
   min-height: 28px;
   white-space: nowrap;
@@ -38,18 +38,18 @@
   margin: 0;
 }
 .sound-mixer > .sound-toggle {
-  margin: 0 0 10px;
+  margin: 0 0 var(--gs-ui-gap);
 }
 .sound-buses {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
-  gap: 10px;
-  margin: 8px 0 12px;
+  gap: var(--gs-ui-gap);
+  margin: var(--gs-ui-gap) 0 var(--gs-ui-gap);
 }
 .sound-buses fieldset {
   min-width: 0;
   margin: 0;
-  padding: 6px 10px 8px;
+  padding: var(--gs-ui-gap);
   border: 1px solid var(--line);
   border-radius: 8px;
 }
@@ -64,21 +64,21 @@
 .sound-bus-toggles {
   display: flex;
   flex-wrap: wrap;
-  column-gap: 14px;
+  column-gap: var(--gs-ui-gap);
   row-gap: 2px;
 }
 .sound-emitter-fields {
   display: grid;
-  gap: 8px;
-  margin-top: 12px;
+  gap: var(--gs-ui-gap);
+  margin-top: var(--gs-ui-gap);
 }
 .sound-emitter-fields .sound-mixer-field { margin: 0; }
-.sound-emitter-fields .vector-fields { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap:8px; }
+.sound-emitter-fields .vector-fields { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap:var(--gs-ui-gap); }
 .sound-mixer .analysis-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin: 10px 0;
+  gap: var(--gs-ui-gap);
+  margin: var(--gs-ui-gap) 0;
 }
 .sound-mixer .analysis-actions button {
   min-width: 0;
@@ -86,7 +86,7 @@
   white-space: normal;
 }
 .sound-mixer > h3 {
-  margin: 0 0 8px;
+  margin: 0 0 var(--gs-ui-gap);
 }
 .sound-mixer > p {
   overflow-wrap: anywhere;

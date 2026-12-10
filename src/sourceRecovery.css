@@ -1,15 +1,15 @@
 .source-recovery {
-  padding: 10px 12px;
-  margin-bottom: 10px;
+  padding: var(--gs-ui-gap);
+  margin-bottom: var(--gs-ui-gap);
   min-width: 0;
 }
 .source-recovery .section-heading {
-  margin-bottom: 6px;
+  margin-bottom: var(--gs-ui-gap);
 }
 .source-recovery h3 {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--gs-ui-gap);
   margin: 0;
 }
 .source-recovery p {
@@ -19,9 +19,9 @@
 .source-recovery .recovery-actions {
   display: flex;
   align-items: end;
-  gap: 8px;
+  gap: var(--gs-ui-gap);
   flex-wrap: wrap;
-  margin: 7px 0;
+  margin: var(--gs-ui-gap) 0;
 }
 .source-recovery .recovery-actions label {
   flex: 1 1 250px;
@@ -36,14 +36,14 @@
 .source-recovery .recovery-summary {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--gs-ui-gap);
   flex-wrap: wrap;
   font-size: 12px;
 }
 .source-recovery :is(.recovery-review, .recovery-result) {
   border-top: 1px solid var(--border);
-  padding-top: 8px;
-  margin-top: 8px;
+  padding-top: var(--gs-ui-gap);
+  margin-top: var(--gs-ui-gap);
   display: grid;
   gap: 5px;
 }

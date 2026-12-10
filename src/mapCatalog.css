@@ -1,15 +1,15 @@
 .gs-map-catalog {
-  margin: 0 0 24px;
+  margin: 0 0 var(--gs-ui-gap);
   color: var(--text);
 }
 .gs-map-catalog > header {
   display: flex;
   justify-content: space-between;
   align-items: start;
-  gap: 20px;
+  gap: var(--gs-ui-gap);
 }
 .gs-map-catalog h2 {
-  margin: 0 0 8px;
+  margin: 0 0 var(--gs-ui-gap);
 }
 .gs-map-catalog p {
   font-size: 12px;
@@ -22,8 +22,8 @@
 .gs-catalog-filters {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin: 15px 0;
+  gap: var(--gs-ui-gap);
+  margin: var(--gs-ui-gap) 0;
   flex-wrap: wrap;
 }
 .gs-catalog-filters input {
@@ -41,7 +41,7 @@
 .gs-catalog-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 16px;
+  gap: var(--gs-ui-gap);
 }
 .gs-catalog-grid article {
   min-width: 0;
@@ -74,10 +74,10 @@
   font-size: 12px;
 }
 .gs-catalog-card-body {
-  padding: 15px;
+  padding: var(--gs-ui-gap);
 }
 .gs-catalog-card-body h3 {
-  margin: 7px 0 3px;
+  margin: var(--gs-ui-gap) 0 3px;
   font-size: 18px;
 }
 .gs-catalog-card-body .gs-catalog-author {
@@ -87,9 +87,9 @@
 .gs-catalog-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--gs-ui-gap);
   flex-wrap: wrap;
-  margin: 14px 0;
+  margin: var(--gs-ui-gap) 0;
 }
 .gs-catalog-actions a {
   color: var(--accent);

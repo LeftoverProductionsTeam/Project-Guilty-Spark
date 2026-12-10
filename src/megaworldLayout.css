@@ -1,13 +1,13 @@
 .atlas-controls{display:flex;flex-wrap:wrap;gap:var(--gs-ui-gap);align-items:center;margin:5px 0}.atlas-controls input{min-width:70px;width:100%;flex:1}.atlas-controls select{max-width:100%}
-.atlas-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr));gap:var(--gs-ui-gap);max-height:min(42dvh,420px);overflow:auto;overscroll-behavior:contain;}.atlas-list>button{display:grid;gap:2px;text-align:left;padding:5px 7px;min-width:0}.atlas-list>button b{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:11px}.atlas-list>button[aria-pressed=true]{border-color:var(--accent,#87dbdd)}
-.atlas-region{margin-top:6px}.atlas-region dl{display:grid;grid-template-columns:auto 1fr;gap:3px 8px;font-size:10px}.atlas-region dd{margin:0;overflow-wrap:anywhere}.atlas-note,.atlas-region p{font-size:10px;line-height:1.5;opacity:.85;margin:5px 0}
-.atlas-layout{border:1px solid var(--border);border-radius:6px;padding:6px;margin:6px 0} .atlas-layout svg{display:block;background:#0c1820;max-height:180px;margin:4px 0}.atlas-layout polygon{cursor:pointer}.atlas-layout label{font-size:11px}.atlas-layout select{width:100%;min-width:0}.atlas-transform{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin:5px 0}.atlas-transform label{display:grid;grid-template-columns:25px minmax(0,1fr);align-items:center}.atlas-layout details p{font-size:10px;margin:3px 0}
+.atlas-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr));gap:var(--gs-ui-gap);max-height:min(42dvh,420px);overflow:auto;overscroll-behavior:contain;}.atlas-list>button{display:grid;gap:2px;text-align:left;padding:5px var(--gs-ui-gap);min-width:0}.atlas-list>button b{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:11px}.atlas-list>button[aria-pressed=true]{border-color:var(--accent,#87dbdd)}
+.atlas-region{margin-top:var(--gs-ui-gap)}.atlas-region dl{display:grid;grid-template-columns:auto 1fr;gap:3px var(--gs-ui-gap);font-size:10px}.atlas-region dd{margin:0;overflow-wrap:anywhere}.atlas-note,.atlas-region p{font-size:10px;line-height:1.5;opacity:.85;margin:5px 0}
+.atlas-layout{border:1px solid var(--border);border-radius:6px;padding:var(--gs-ui-gap);margin:var(--gs-ui-gap) 0} .atlas-layout svg{display:block;background:#0c1820;max-height:180px;margin:4px 0}.atlas-layout polygon{cursor:pointer}.atlas-layout label{font-size:11px}.atlas-layout select{width:100%;min-width:0}.atlas-transform{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin:5px 0}.atlas-transform label{display:grid;grid-template-columns:25px minmax(0,1fr);align-items:center}.atlas-layout details p{font-size:10px;margin:3px 0}
 
-.extraction-loot-controls { display:grid; gap:5px; padding:8px; }
+.extraction-loot-controls { display:grid; gap:5px; padding:var(--gs-ui-gap); }
 .extraction-loot-controls label { display:grid; gap:5px; min-width:0; }
 .extraction-loot-controls select { width:100%; min-width:0; }
 .extraction-loot-controls .atlas-controls { display:grid; gap:5px; }
-.extraction-pool-choices { min-width:0; max-height:12rem; overflow:auto; margin:0; padding:4px 6px; border:1px solid var(--border); border-radius:6px; }
+.extraction-pool-choices { min-width:0; max-height:12rem; overflow:auto; margin:0; padding:4px var(--gs-ui-gap); border:1px solid var(--border); border-radius:6px; }
 .extraction-pool-choices > label { display:flex; align-items:center; gap:5px; padding:2px 0; overflow-wrap:anywhere; }
 .extraction-pool-choices input[type="checkbox"] { width:auto; flex:none; }
 .extraction-supply { padding:5px; border:1px solid var(--border); border-radius:6px; }
@@ -18,4 +18,4 @@
 .extraction-supply li span { overflow-wrap:anywhere; }
 .extraction-supply-destination > div { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; }
 .viewport > .bsp-move-prompt { pointer-events:none; }
-.viewport > .viewport-placement-prompt { height:max-content; position:absolute; z-index:3; top:8px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:8px; padding:5px 8px; border-radius:10px; background:#111d2be8; color:#fff; }
+.viewport > .viewport-placement-prompt { height:max-content; position:absolute; z-index:3; top:8px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:var(--gs-ui-gap); padding:5px var(--gs-ui-gap); border-radius:10px; background:#111d2be8; color:#fff; }

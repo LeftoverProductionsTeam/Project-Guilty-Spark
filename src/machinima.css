@@ -10,14 +10,14 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 18px;
+  padding: var(--gs-ui-gap);
   border-bottom: 1px solid var(--border);
-  gap: 12px;
+  gap: var(--gs-ui-gap);
 }
 .director-heading h2 {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--gs-ui-gap);
   font-size: 19px;
   margin: 5px 0;
 }
@@ -27,7 +27,7 @@
 }
 .director-heading > div:last-child {
   display: flex;
-  gap: 8px;
+  gap: var(--gs-ui-gap);
 }
 .director-body {
   display: grid;
@@ -62,7 +62,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--gs-ui-gap);
 }
 .director-named-takes label {
   display: grid;
@@ -96,7 +96,7 @@
 .director-shot-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--gs-ui-gap);
 }
 .director-shot-list:empty { display: none; }
 .director-shot-list button {
@@ -166,7 +166,7 @@
   pointer-events: auto;
   font-size: 10px;
   background: #07121de0;
-  padding: 7px;
+  padding: var(--gs-ui-gap);
   border-radius: 8px;
 }
 .director-stage .forge-model-status {
@@ -182,7 +182,7 @@
   left: 12px;
   right: 12px;
   background: #31111def;
-  padding: 10px;
+  padding: var(--gs-ui-gap);
   z-index: 5;
 }
 .director-guides {
@@ -269,8 +269,8 @@
 .director-transport {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 10px;
+  gap: var(--gs-ui-gap);
+  padding: var(--gs-ui-gap);
   border-top: 1px solid var(--border);
 }
 .director-transport input {
@@ -286,13 +286,13 @@
 }
 .director-marker-controls, .director-actor-controls, .director-dialogue-controls, .director-dialogue-controls fieldset { display: grid; gap: 5px; }
 .director-marker-controls > label, .director-actor-controls > label, .director-dialogue-controls label { display: grid; gap: 5px; }
-.director-marker-lane { position: relative; height: 24px; margin: 0 24px 5px; }
+.director-marker-lane { position: relative; height: 24px; margin: 0 var(--gs-ui-gap) 5px; }
 .director-marker-lane::before { content: ''; position: absolute; inset: 50% 0 auto; border-top: 1px solid var(--border); }
 .director-marker-lane button { position: absolute; top: 0; transform: translateX(-50%); height: 24px; padding: 0 4px; }
 .director-timeline {
   display: flex;
   gap: 2px;
-  padding: 0 10px 10px;
+  padding: 0 var(--gs-ui-gap) var(--gs-ui-gap);
   overflow: auto;
   min-height: 35px;
 }
@@ -311,13 +311,13 @@
 }
 .director-status {
   font-size: 11px;
-  padding: 0 12px;
-  margin: 0 0 10px;
+  padding: 0 var(--gs-ui-gap);
+  margin: 0 0 var(--gs-ui-gap);
   min-height: 15px;
 }
 .director-check {
   display: flex;
-  gap: 7px;
+  gap: var(--gs-ui-gap);
   align-items: center;
   font-size: 12px;
 }
@@ -335,7 +335,7 @@
 .director-vector {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--gs-ui-gap);
 }
 .director-vector strong {
   font-size: 11px;
@@ -351,11 +351,11 @@
     grid-template-columns: 190px minmax(240px, 1fr) 225px;
   }
   .director-heading {
-    padding: 8px;
+    padding: var(--gs-ui-gap);
   }
   .director-shots,
   .director-inspector {
-    padding: 9px;
+    padding: var(--gs-ui-gap);
   }
   .director-heading p {
     max-width: 450px;
@@ -368,7 +368,7 @@
   min-width: 0;
   width: 100%;
   box-sizing: border-box;
-  padding: 10px;
+  padding: var(--gs-ui-gap);
   background: var(--panel);
   border-bottom: 1px solid var(--border);
   font-size: 12px;
@@ -378,9 +378,9 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: var(--gs-ui-gap);
   min-width: 0;
-  margin: 6px 0;
+  margin: var(--gs-ui-gap) 0;
 }
 .engine-machinima-controls select {
   flex: 1 1 12rem;

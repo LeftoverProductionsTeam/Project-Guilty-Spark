@@ -151,6 +151,48 @@ try {
     receipt.startHere={...grid,choices:6,keyboardSelection:true,legacyTargets:true,settingsPersistence:true};
     receipt.checks.push('Compact Start here layout, runtime choice, legacy disclosure and native setup persistence');
   }
+  if (process.env.SPARK_WORKSPACE_SPACING_MAP) {
+    const map = path.resolve(process.env.SPARK_WORKSPACE_SPACING_MAP);
+    const sourceHash = hash(await fs.readFile(map));
+    const call = (command, args = {}) => page.evaluate(({ command, args }) =>
+      window.__TAURI_INTERNALS__.invoke(command, args), { command, args });
+    await call('save_settings', { settings: { ...boot.settings, onboardingCompleted: true, autoBuild: false } });
+    const [opened] = await call('import_paths', { paths: [map] });
+    await page.reload();
+    await chooseTool(page, 'Map library');
+    await page.locator('.map-card').filter({ has: page.getByRole('heading', { name: opened.project.title, exact: true }) }).click();
+    const dock = page.locator('.runtime-dock');
+    const dockHeight = async () => {
+      await expect(dock).toBeVisible();
+      return (await dock.boundingBox()).height;
+    };
+    const editorDock = await dockHeight();
+    await chooseTool(page, 'Build & playtest');
+    const build = page.locator('.build-page');
+    const inputs = build.locator('.build-conversion');
+    const resources = build.locator('.build-resources');
+    await inputs.locator(':scope > summary').click();
+    await resources.locator(':scope > summary').click();
+    for (const panel of [inputs, resources]) {
+      const spacing = await panel.evaluate(element => {
+        const rows = Array.from(element.children).filter(node => node.getClientRects().length > 0);
+        return rows.slice(1).map((node, index) =>
+          node.getBoundingClientRect().top - rows[index].getBoundingClientRect().bottom);
+      });
+      expect(spacing.length).toBeGreaterThan(2);
+      for (const gap of spacing) expect(gap).toBeCloseTo(5, 1);
+    }
+    const conversionOption = inputs.locator('.toggle-setting');
+    await expect(conversionOption.getByRole('checkbox', { name: 'Use MCC multiplayer UI dependencies' })).toBeVisible();
+    await expect(conversionOption).toHaveCSS('padding-top', '5px');
+    expect(await dockHeight()).toBeCloseTo(editorDock, 0);
+    await page.screenshot({path:path.join(root, 'expanded-build-spacing.png')});
+    await chooseTool(page, 'Tag editor');
+    expect(await dockHeight()).toBeCloseTo(editorDock, 0);
+    expect(hash(await fs.readFile(map))).toBe(sourceHash);
+    receipt.workspaceSpacing = { gap: 5, editorDock, expandedBuild: true, tagEditorDock: true, sourceSha256: sourceHash };
+    receipt.checks.push('Expanded Build 5 px row geometry and matching Runtime & Tools height across three workspaces');
+  }
   if (process.env.SPARK_TERRAIN_MATERIAL_MAP) {
     const map=path.resolve(process.env.SPARK_TERRAIN_MATERIAL_MAP);
     const originalHash=hash(await fs.readFile(map));
