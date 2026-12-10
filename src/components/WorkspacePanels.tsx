@@ -12,6 +12,7 @@ import {getCurrentWindow} from '@tauri-apps/api/window';
 import { useWindowFullscreen } from '../useWindowFullscreen';
 import { WindowControls } from './WindowFrame';
 import { requestedPanel } from '../detachedPanels';
+import type { PanelDragAnchor } from '../detachedPanels';
 import { changePanel, cleanLayout, defaultPanel, drawerInsets, inspectorPanelId, levelPanelId, worldOutliner } from '../workspaceLayout';
 import type { PanelPlacement, WorkspaceLayout } from '../workspaceLayout';
 import '../workspacePanels.css';
@@ -52,7 +53,7 @@ interface ContextValue {
   update: (id: string, p: Partial<PanelPlacement>) => void;
   attention: (id: string, count: number) => void;
   reveal: (id: string) => void;
-  detach?: (id:string)=>Promise<boolean>;
+  detach?: (id:string, anchor?:PanelDragAnchor)=>Promise<boolean>;
   canDetach?: (id:string)=>boolean;
   detached: string|null;
   insets:{left:number;right:number;top:number;bottom:number};
@@ -105,7 +106,7 @@ export default function WorkspacePanels({
   onNewWindow?:()=>void;
   onLaunchTools?:()=>void;
   fileActions?: WorkspaceFileAction[];
-  onDetachPanel?:(id:string)=>Promise<boolean>;
+  onDetachPanel?:(id:string, anchor?:PanelDragAnchor)=>Promise<boolean>;
   canDetachPanel?:(id:string)=>boolean;
   onSaveLayout?:()=>void;
   onRestoreLayout?:(name:string)=>void;
@@ -479,7 +480,7 @@ export function WorkspacePanel({
   defaultSize?: number;
   title?: string;
   children: ReactNode;
-  onDetach?:()=>Promise<boolean>;
+  onDetach?:(anchor?:PanelDragAnchor)=>Promise<boolean>;
 }) {
   const {active,scope}=useWorkspaceActivity();
   const context = useContext(Context),
@@ -495,15 +496,21 @@ export function WorkspacePanel({
   };
   const detached=context?.detached===id;
   const detachAction=native&&!context?.detached
-    ? onDetach??(context?.canDetach?.(id)&&context?.detach?()=>context.detach!(id):undefined)
+    ? onDetach??(context?.canDetach?.(id)&&context?.detach?(anchor?:PanelDragAnchor)=>context.detach!(id,anchor):undefined)
     : undefined;
-  const drag = useRef<{ pointer: number; x: number; y: number; left: number; top: number; moved:boolean; placement:PanelPlacement } | null>(null);
+  const drag = useRef<{ pointer: number; x: number; y: number; left: number; top: number; moved:boolean; placement:PanelPlacement; anchor:PanelDragAnchor } | null>(null);
   const resize=useRef<{pointer:number;x:number;y:number;width:number;height:number}|null>(null);
   const [detaching,setDetaching]=useState(false),[detachError,setDetachError]=useState('');
-  const [tearOffReady, setTearOffReady] = useState(false);
-  const detach=()=>{
-    if(!detachAction||detaching)return;setDetaching(true);setDetachError('');
-    void detachAction().then(moved=>{if(moved)context?.update(id,{open:false});}).catch(error=>setDetachError(String(error))).finally(()=>setDetaching(false));
+  const detach=(anchor?:PanelDragAnchor, original?:PanelPlacement)=>{
+    if(!detachAction||detaching)return;
+    setDetaching(true);setDetachError('');
+    void detachAction(anchor).then(moved=>{
+      if(moved)context?.update(id,{...original,open:false});
+      else if(original)context?.update(id,original);
+    }).catch(error=>{
+      if(original)context?.update(id,original);
+      setDetachError(String(error));
+    }).finally(()=>setDetaching(false));
   };
   if (!context) return <>{children}</>;
   if (!context.host) return null;
@@ -511,12 +518,10 @@ export function WorkspacePanel({
     const origin = drag.current;
     if (origin?.pointer !== event.pointerId) return;
     drag.current = null;
-    setTearOffReady(false);
     if (!origin.moved) return;
     event.stopPropagation();
-    if (canceled || (detachAction && isPanelTearOff(origin, event))) {
+    if (canceled) {
       context.update(id, origin.placement);
-      if (!canceled) detach();
       return;
     }
     const layer = context.host!.getBoundingClientRect();
@@ -561,7 +566,6 @@ export function WorkspacePanel({
       <header>
         <span
           className="gs-panel-drag"
-          data-tear-off-ready={tearOffReady || undefined}
           onPointerDown={(e) => {
             if (e.button !== 0 || detached || detaching || !section.current || !context.host) return;
             e.preventDefault();
@@ -575,6 +579,7 @@ export function WorkspacePanel({
               top: rect.top-layer.top,
               moved:false,
               placement:{...placement},
+              anchor:{offsetX:e.clientX-rect.left,offsetY:e.clientY-rect.top},
             };
           }}
           onPointerMove={(e) => {
@@ -582,9 +587,12 @@ export function WorkspacePanel({
             if (origin?.pointer !== e.pointerId) return;
             if (!origin.moved && Math.hypot(e.clientX-origin.x,e.clientY-origin.y)<4) return;
             origin.moved = true;
-            const ready = !!detachAction && isPanelTearOff(origin, e);
-            setTearOffReady(ready);
-            if (!ready) context.update(id, {
+            if (detachAction && isPanelTearOff(origin, e)) {
+              drag.current = null;
+              detach(origin.anchor, origin.placement);
+              return;
+            }
+            context.update(id, {
               dock:'float',
               x: origin.left + e.clientX - origin.x,
               y: origin.top + e.clientY - origin.y,
@@ -595,9 +603,9 @@ export function WorkspacePanel({
           onLostPointerCapture={event=>finishDrag(event,true)}
         >
           <PanelLeftClose size={15} />
-          {tearOffReady ? 'Release to detach' : title}
+          {title}
         </span>
-        {detachAction&&<button aria-label={`Detach ${label}`} title={`Move ${label} to a separate native editing window`} disabled={detaching} onClick={detach}><SquareArrowOutUpRight size={14}/></button>}
+        {detachAction&&<button aria-label={`Detach ${label}`} title={`Move ${label} to a separate native editing window`} disabled={detaching} onClick={()=>detach()}><SquareArrowOutUpRight size={14}/></button>}
         {!detached&&<details className="gs-panel-options">
           <summary aria-label={`${label} drawer options`} title="Drawer position and size"><SlidersHorizontal size={14}/></summary>
       <div className="gs-panel-placement">

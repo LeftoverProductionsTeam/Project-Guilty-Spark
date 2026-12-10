@@ -130,6 +130,7 @@ import WorkbenchGuide from './components/WorkbenchGuide';
 import LevelEditorWorkspace from './components/LevelEditorWorkspace';
 import {workspaceCatalog as nav, mapWorkspaces, navGroups, finderItems, canonicalWorkspace, workspaceLabel} from './workspaceCatalog';
 import { canDetachPanel, requestedPanel } from './detachedPanels';
+import type { PanelDragAnchor } from './detachedPanels';
 import Tags from './components/Tags';
 import Build from './components/Build';
 const World = lazy(() => import('./components/World'));
@@ -1118,20 +1119,20 @@ export default function App() {
     }
     await windowHistories.current.flush(id);window.dispatchEvent(new Event('gs:save-viewport-context'));
   }
-  async function detachTagPanel(id:string,tagId:number):Promise<boolean>{
+  async function detachTagPanel(id:string,tagId:number,anchor?:PanelDragAnchor):Promise<boolean>{
     if(!native||busy||activeJob||closingDocuments.current.has(id))return false;
     if(!documentsRef.current.documents.some(d=>d.id===id)||!windowHistories.current.writable(id)){notice('Open this source map for editing before detaching its tags.');return false;}
     closingDocuments.current.add(id);setBusy(true);
     try{
       await flushWindowHandoff(id);
-      await call('open_project_window',{id,workspace:'tags',panel:'object-tags',focusTag:tagId,originWorkspace:workspaceRef.current});
+      await call('open_project_window',{id,workspace:'tags',panel:'object-tags',focusTag:tagId,originWorkspace:workspaceRef.current,...(anchor&&{panelDrag:anchor})});
       const attached=await windowHistories.current.attach(id);setWindowWriters(old=>({...old,[id]:attached.status.writable}));
       if(attached.history)dispatchDocument({type:'window-history',id,history:attached.history});
       return true;
     }catch(error){notice(String(error),'error');return false;}
     finally{closingDocuments.current.delete(id);setBusy(false);}
   }
-  async function detachWorkspacePanel(panel:string):Promise<boolean>{
+  async function detachWorkspacePanel(panel:string,anchor?:PanelDragAnchor):Promise<boolean>{
     if(!native||busy||activeJob||!canDetachPanel(workspaceRef.current,panel,!!current))return false;
     const id=current?.id;
     if(id&&(!windowHistories.current.writable(id)||closingDocuments.current.has(id))){notice('Choose Edit here in Changes before moving this editing panel.');return false;}
@@ -1139,10 +1140,10 @@ export default function App() {
     try{
       if(id){
         await flushWindowHandoff(id);
-        await call('open_project_window',{id,workspace:workspaceRef.current,originWorkspace:workspaceRef.current,panel});
+        await call('open_project_window',{id,workspace:workspaceRef.current,originWorkspace:workspaceRef.current,panel,...(anchor&&{panelDrag:anchor})});
         const attached=await windowHistories.current.attach(id);setWindowWriters(old=>({...old,[id]:attached.status.writable}));
         if(attached.history)dispatchDocument({type:'window-history',id,history:attached.history});
-      }else await call('open_workspace_window',{workspace:workspaceRef.current,panel});
+      }else await call('open_workspace_window',{workspace:workspaceRef.current,panel,...(anchor&&{panelDrag:anchor})});
       return true;
     }catch(error){notice(String(error),'error');return false;}
     finally{if(id)closingDocuments.current.delete(id);setBusy(false);}

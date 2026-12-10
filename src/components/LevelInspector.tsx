@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
+import type { PanelDragAnchor } from '../detachedPanels';
 import { useMapState } from '../mapSession';
 import { inspectorPanelId } from '../workspaceLayout';
 import { WorkspacePanel, useRevealWorkspacePanel } from './WorkspacePanels';
@@ -28,7 +29,7 @@ export default function LevelInspector({
   tag?: ReactNode;
   scene?: ReactNode;
   forge?: ReactNode;
-  onDetachTag?: () => Promise<boolean>;
+  onDetachTag?: (anchor?:PanelDragAnchor) => Promise<boolean>;
 }) {
   const id = useId();
   const tabs = useRef<HTMLDivElement>(null);

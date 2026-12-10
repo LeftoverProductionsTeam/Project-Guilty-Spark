@@ -1,5 +1,7 @@
 import { levelPanelId } from './workspaceLayout';
 
+export interface PanelDragAnchor { offsetX: number; offsetY: number }
+
 /** Only panels with a complete, reconstructable local workspace can detach.
  * Game controllers and SparkLink retain their existing session ownership. */
 export function canDetachPanel(workspace:string,panel:string,hasProject:boolean):boolean {

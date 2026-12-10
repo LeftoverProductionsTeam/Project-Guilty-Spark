@@ -1344,7 +1344,7 @@ test('side drawer tabs overlay the Level Editor viewport when open and closed',a
  const viewport=page.getByTestId('viewport');
  const sides=[
   {edge:'left',tab:'World Outliner',panel:'Objects'},
-  {edge:'right',tab:'Tag Editor',panel:'Object tags'},
+  {edge:'right',tab:'Inspector',panel:'Inspector'},
  ] as const;
  for(const {edge,tab,panel} of sides){
   const button=page.getByRole('button',{name:tab,exact:true});
@@ -1388,15 +1388,17 @@ test('the Outliner docks inside the editor and tears off at the window edge',asy
  await dragTo(250,220);await page.mouse.up();await expect(panel).toHaveAttribute('data-dock','float');
  await dragTo(23,220);await page.mouse.up();await expect(panel).toHaveAttribute('data-dock','left');
  expect(await handoffs()).toHaveLength(0);
- await dragTo(6,220);await expect(title).toHaveText('Release to detach');
+ await dragTo(80,220);
  await title.evaluate(element=>element.dispatchEvent(new PointerEvent('pointercancel',{pointerId:1,bubbles:true})));
  await page.mouse.up();
  await expect(panel).toHaveAttribute('data-dock','left');
  expect(await handoffs()).toHaveLength(0);
- await dragTo(6,220);await expect(title).toHaveText('Release to detach');
- await page.mouse.move(-12,220);await page.mouse.up();
- await expect.poll(handoffs).toEqual([{id:'a',workspace:'quickforge',originWorkspace:'quickforge',panel:'objects'}]);
+ await dragTo(6,220);
+ await expect.poll(handoffs).toEqual([{id:'a',workspace:'quickforge',originWorkspace:'quickforge',panel:'objects',
+  panelDrag:{offsetX:expect.any(Number),offsetY:expect.any(Number)}}]);
  await expect(panel).toBeHidden();
+ await page.mouse.move(-12,220);await page.mouse.up();
+ expect(await handoffs()).toHaveLength(1);
 });
 
 test('terrain picks show material details and replace a shared bitmap through the Asset Library', async ({page}) => {

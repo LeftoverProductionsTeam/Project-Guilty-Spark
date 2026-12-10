@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import net from 'node:net';
 import crypto from 'node:crypto';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { chooseTool, dragWorkspaceDrawer, openDrawer, revealPagedControl } from '../../tests/ui/helpers/navigation.ts';
 const [application, commit, output] = process.argv.slice(2);
 if (process.platform !== 'win32' || !application || !/^[a-f0-9]{40}$/.test(commit ?? '') || !output)
@@ -560,12 +560,10 @@ try {
       const y = grip.y + grip.height / 2;
       await page.mouse.move(grip.x + grip.width / 2, y);
       await page.mouse.down();
+      const newWindow=page.context().waitForEvent('page',{timeout:30000});
       await page.mouse.move(6, y, { steps: 10 });
-      await expect(title).toHaveText('Release to detach');
-      const [detached] = await Promise.all([
-        page.context().waitForEvent('page', { timeout: 30000 }),
-        page.mouse.up(),
-      ]);
+      const detached=await newWindow;
+      await page.mouse.up();
       detached.on('pageerror', error => errors.push(String(error)));
       await expect(detached.locator('[data-panel-id=objects][data-detached=true]')).toBeVisible();
       await expect(detached.getByRole('textbox', { name: 'Search scene objects', exact: true })).toHaveValue(object.name);
@@ -916,6 +914,107 @@ try {
     receipt.checks.push('World Outliner keeps only its search and hierarchy, with Forge controls and map exports in the Inspector');
   }
 
+  if (process.env.SPARK_CONTINUOUS_DRAWER_DRAG_MAP) {
+    const map=path.resolve(process.env.SPARK_CONTINUOUS_DRAWER_DRAG_MAP);
+    const originalHash=hash(await fs.readFile(map));
+    const call=(target,command,args={})=>target.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
+    const win=(target,command,args={})=>call(target,'plugin:window|'+command,args);
+    await call(page,'save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false}});
+    const [opened]=await call(page,'import_paths',{paths:[map]});
+    await page.reload();
+    await chooseTool(page,'Map library');
+    await page.locator('.map-card[data-project-id="'+opened.project.id+'"]').click();
+    await chooseTool(page,'Level editor');
+    const drawer=page.getByRole('region',{name:'Objects panel',exact:true});
+    const search=drawer.getByRole('textbox',{name:'Search scene objects',exact:true});
+    await search.fill('Vehicles');
+    const monitors=await win(page,'available_monitors');
+    // Pick an actual upper monitor with a shared horizontal edge.
+    const pair=monitors.flatMap(from=>monitors.map(to=>({from,to,
+      left:Math.max(from.position.x,to.position.x),
+      right:Math.min(from.position.x+from.size.width,to.position.x+to.size.width)})))
+      .find(({from,to,left,right})=>to!==from&&right-left>=350&&
+        Math.abs(from.position.y-(to.position.y+to.size.height))<=8);
+    if(!pair)throw Error('This acceptance requires vertically adjacent Windows monitors');
+    const {from,to,left,right}=pair;
+    const driver=(command,x=0,y=0)=>execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',
+      [
+        "Add-Type -TypeDefinition @'",
+        'using System;',
+        'using System.Runtime.InteropServices;',
+        'public static class SparkDrawerInput {',
+        '  [StructLayout(LayoutKind.Sequential)] public struct P { public int X, Y; }',
+        '  [DllImport("user32.dll")] public static extern bool GetPhysicalCursorPos(out P p);',
+        '  [DllImport("user32.dll")] public static extern bool SetPhysicalCursorPos(int x, int y);',
+        '  [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(P p);',
+        '  [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint flags);',
+        '  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);',
+        '  [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);',
+        '  [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);',
+        '}',
+        "'@",
+        '$ErrorActionPreference = "Stop"',
+        '$point = New-Object SparkDrawerInput+P',
+        '[void][SparkDrawerInput]::GetPhysicalCursorPos([ref]$point)',
+        '$swap=[SparkDrawerInput]::GetSystemMetrics(23) -ne 0',
+        command==='read'?'ConvertTo-Json -Compress @{x=$point.X;y=$point.Y}':
+          command==='up'?'[SparkDrawerInput]::mouse_event($(if($swap){16}else{4}),0,0,0,[UIntPtr]::Zero)':
+          [
+            '[void][SparkDrawerInput]::SetPhysicalCursorPos('+String(Math.round(x))+','+String(Math.round(y))+')',
+            ...(command==='down'?[
+              '[void][SparkDrawerInput]::GetPhysicalCursorPos([ref]$point)',
+              '$hit=[SparkDrawerInput]::WindowFromPoint($point)',
+              '$top=[SparkDrawerInput]::GetAncestor($hit,2)',
+              '$inputOwner=[uint32]0',
+              '[void][SparkDrawerInput]::GetWindowThreadProcessId($top,[ref]$inputOwner)',
+              'if($inputOwner -ne '+String(child.pid)+'){throw "The drag grip is outside the owned QA window"}',
+              '[SparkDrawerInput]::mouse_event($(if($swap){8}else{2}),0,0,0,[UIntPtr]::Zero)',
+            ]:[]),
+          ].join('\n'),
+      ].join('\n')],{encoding:'utf8',windowsHide:true,timeout:15000}).trim();
+    const originalCursor=JSON.parse(driver('read'));
+    const box=()=>drawer.locator('.gs-panel-drag').boundingBox();
+    const position=()=>win(page,'inner_position');
+    const label=await page.evaluate(()=>window.__TAURI_INTERNALS__.metadata.currentWindow.label);
+    const leftOfWindow=left+70, topOfWindow=from.position.y+45;
+    await win(page,'set_position',{label,value:{Physical:{x:leftOfWindow,y:topOfWindow}}});
+    await win(page,'set_focus',{label});
+    await expect.poll(async()=>(await position()).y).toBe(topOfWindow);
+    const view=await box(), origin=await position(), scale=await win(page,'scale_factor',{label});
+    if(!view) throw Error('The Outliner title is not visible');
+    const x=origin.x+(view.x+Math.min(55,view.width/2))*scale;
+    const y=origin.y+(view.y+view.height/2)*scale;
+    expect(x).toBeGreaterThan(left+20);
+    expect(x).toBeLessThan(right-20);
+    const existing=new Set(page.context().pages());
+    let detached;
+    try {
+      driver('down',x,y);
+      driver('move',x,origin.y+6*scale);
+      await expect.poll(()=>page.context().pages().some(candidate=>!existing.has(candidate)&&candidate.url().includes('panel=objects')),{timeout:30000}).toBe(true);
+      detached=page.context().pages().find(candidate=>!existing.has(candidate)&&candidate.url().includes('panel=objects'));
+      detached.on('pageerror',e=>errors.push(String(e)));
+      await expect(detached.locator('[data-panel-id=objects][data-detached=true]')).toBeVisible({timeout:30000});
+      driver('move',x+15,to.position.y+to.size.height*.34);
+      await expect.poll(async()=>(await win(detached,'outer_position')).y,{timeout:12000}).toBeLessThan(from.position.y-200);
+    } finally {
+      driver('up');
+      driver('move',originalCursor.x,originalCursor.y);
+    }
+    const monitor=await win(detached,'current_monitor');
+    expect(monitor.position).toEqual(to.position);
+    await expect(detached.getByRole('textbox',{name:'Search scene objects',exact:true})).toHaveValue('Vehicles');
+    await expect(drawer).toBeHidden();
+    await detached.screenshot({path:path.join(root,'outliner-second-monitor.png')});
+    await detached.getByRole('button',{name:'Return panel to workspace',exact:true}).click();
+    await expect(drawer).toBeVisible({timeout:30000});
+    await expect(drawer).toHaveAttribute('data-dock','left');
+    await expect(search).toHaveValue('Vehicles');
+    expect(hash(await fs.readFile(map))).toBe(originalHash);
+    receipt.continuousDrawerDrag={openedWhileHeld:true,movedWhileHeld:true,returned:true,monitors:monitors.length,from:from.position,to:monitor.position,originalHash};
+    receipt.checks.push('Native Outliner follows a held drag to another Windows display and returns with its saved layout');
+  }
+
   if (process.env.SPARK_OUTLINER_MAP) {
     const map = path.resolve(process.env.SPARK_OUTLINER_MAP);
     const originalHash = hash(await fs.readFile(map));
@@ -1124,12 +1223,10 @@ try {
       const titleBox=await titleBar.boundingBox();
       await page.mouse.move(titleBox.x+titleBox.width/2,titleBox.y+titleBox.height/2);
       await page.mouse.down();
+      const newWindow=page.context().waitForEvent('page',{timeout:30000});
       await page.mouse.move(6,titleBox.y+titleBox.height/2,{steps:12});
-      await expect(titleBar).toHaveText('Release to detach');
-      const [detached]=await Promise.all([
-        page.context().waitForEvent('page',{timeout:30000}),
-        page.mouse.up(),
-      ]);
+      const detached=await newWindow;
+      await page.mouse.up();
       detached.on('pageerror',e=>errors.push(String(e)));
       await expect(detached.locator('[data-panel-id=objects][data-detached=true]')).toBeVisible({timeout:30000});
       const detachedOutliner=detached.getByRole('complementary',{name:'World Outliner',exact:true});

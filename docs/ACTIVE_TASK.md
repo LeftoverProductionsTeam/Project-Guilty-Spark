@@ -1,38 +1,41 @@
 # Active engineering checkpoint
 
-Task: Open the Map Library before Halo installation discovery finishes.
-Status: accepted
-Starting revision: fb7a679f on local master.
-Latest verified revision: 7a3f6b74 / Windows 40a2cfcdf3d099ba078edc2eabd7300480e13504ce83044e339941f673280e3d installed.
-Next action: Follow the existing integration ledger for remaining acceptance work.
+Task: Detach a workspace drawer while dragging it across the window edge.
+Status: automated acceptance incomplete
+Starting revision: 06bc423e on local master.
+Latest verified revision: 7a3f6b74 / Windows 40a2cfc installed.
+Next action: Verify the Outliner opens and moves between Windows displays before release, then check return and retained context.
 
 ## Acceptance
 
-The library and saved map controls render while installation discovery is pending. Runtime connection status refreshes after discovery. A slow scan cannot hold the full-window startup screen.
+Dragging within the workspace preserves floating and docking. Crossing the tear-off edge begins the existing native handoff while the pointer is held. The new window follows through a monitor boundary, and returning it retains the drawer layout and query.
 
 ## Verified milestones
 
-- TypeScript and three focused browser checks passed. The delayed-discovery case opened a saved map before the mock scan completed and refreshed runtime status afterward. The packaged Windows first-run workspace became visible in 947 ms with normal local discovery. The delay scenario was exercised in the browser test.
-- Existing library startup and runtime discovery are implemented. The startup bootstrap waited up to 120 seconds for optional Halo installation discovery.
-- The shared-tag batch release was accepted at fb7a679f.
+- Native detachable drawers and their document handoff were already implemented and verified. Continued native dragging after tear-off needs completion.
+- The focused browser case passed detachment before mouse-up and retained the interior dock and cancel behavior. The older overlay test still named the previous standalone Tag Editor and now targets Inspector.
+- The nonblocking startup release was accepted at 06bc423e.
 
 ## Changed work
 
-- src-tauri/src/app.rs
+- src-tauri/src/workspace_windows.rs
 - src/App.tsx
-- src/types.ts
-- src/useRuntimeConnections.ts
+- src/components/LevelInspector.tsx
+- src/components/WorkspacePanels.tsx
+- src/components/World.tsx
+- src/detachedPanels.ts
+- src/workspacePanels.css
 - tests/ui/native-contract.spec.ts
 - scripts/release/smoke-windows.mjs
 - docs/ACTIVE_TASK.md
 
 ## Failures and blockers
 
-No open blockers for the startup repair. Native operations that require discovered roots still use their existing readiness gates.
+Continuous Windows native mouse acceptance pending.
 
 ## Operations and safe checkpoint
 
-Latest/startup.json records packaged Windows timing and the installed build identity. Bounded QA output was retired.
+Use focused browser checks and the native Windows test against Sidewinder. Verify map hash, native mouse drag across configured displays and the ordinary Return control.
 
 ## Deferred requests
 

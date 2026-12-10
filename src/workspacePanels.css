@@ -240,9 +240,6 @@
 .gs-workspace-panel[data-dock='float'] .gs-panel-drag {
   cursor: move;
 }
-.gs-panel-drag[data-tear-off-ready] {
-  color: var(--accent);
-}
 .gs-workspace-panel > header button {
   padding: var(--gs-button-padding-block) var(--gs-ui-gap);
 }

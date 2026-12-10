@@ -845,7 +845,7 @@ export default function World({
   edit: (p: Project, description: string) => boolean | void;
   notify: (m: string) => void;
   onOpenTag?: (tagId: number, sourceProjectId?: string) => void;
-  onDetachTags?: (sourceProjectId:string,tagId:number)=>Promise<boolean>;
+  onDetachTags?: (sourceProjectId:string,tagId:number,anchor?:import('../detachedPanels').PanelDragAnchor)=>Promise<boolean>;
   onSelectMap?: (id:string)=>void;
   onReviewAiStart?:()=>void;
   nativeSourceDirty?:boolean;
@@ -3041,9 +3041,9 @@ export default function World({
         </div>
       </WorkspacePanel>}
       <LevelInspector state={inspector}
-        onDetachTag={onDetachTags&&tagContext?.inspection?()=>{
+        onDetachTag={onDetachTags&&tagContext?.inspection?anchor=>{
           const id=readMapSession<number|null>(tagContext.project.id,'viewport.tags.selected',tagRequest);
-          return id===null?Promise.resolve(false):onDetachTags(tagContext.project.id,id);
+          return id===null?Promise.resolve(false):onDetachTags(tagContext.project.id,id,anchor);
         }:undefined}
           tag={!cinematic && selectedId === undefined ? (tagContext?.inspection ? (
             <ViewportTags

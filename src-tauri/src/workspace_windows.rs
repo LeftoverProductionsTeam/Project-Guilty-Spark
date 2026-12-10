@@ -111,6 +111,18 @@ fn existing_workspace(app:&tauri::AppHandle,current:&str,view:&WorkspaceView,pan
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Placement { x:i32, y:i32, width:u32, height:u32 }
+#[derive(Deserialize)]
+#[serde(rename_all="camelCase", deny_unknown_fields)]
+pub(super) struct PanelDragAnchor {
+    offset_x: f64,
+    offset_y: f64,
+}
+fn check_panel_drag(anchor: Option<&PanelDragAnchor>, panel: Option<&str>) -> Reply<()> {
+    if anchor.is_some_and(|grip| panel.is_none() || !grip.offset_x.is_finite() || !grip.offset_y.is_finite()) {
+        return Err("A drawer drag requires a valid panel and pointer grip".into());
+    }
+    Ok(())
+}
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
 pub(super) struct SavedWorkspaceWindow {
@@ -253,12 +265,41 @@ pub(super) fn target(state:&AppState,label:&str)->Reply<Option<ReturnTarget>> {
 pub(super) fn forget(state:&AppState,label:&str)->Reply<()> {
     let mut windows=lock(&state.workspace_windows)?;windows.returns.remove(label);windows.views.remove(label);Ok(())
 }
-pub(super) fn register(app:&tauri::AppHandle,window:&tauri::WebviewWindow,target:ReturnTarget)->Reply<()> {
+pub(super) fn register(app:&tauri::AppHandle,window:&tauri::WebviewWindow,target:ReturnTarget,anchor:Option<&PanelDragAnchor>)->Reply<()> {
     let state=app.state::<AppState>();
-    let saved:Option<Placement>=lock(&state.library)?.setting(&placement_key(&target)).map_err(error)?;
+    let saved:Option<Placement>=if anchor.is_some(){None}else{lock(&state.library)?.setting(&placement_key(&target)).map_err(error)?};
     lock(&state.workspace_windows)?.returns.insert(window.label().into(),target);
-    if let Some(saved)=saved {apply_placement(window,&saved)?;}else{let _=window.center();}
+    if let Some(grip)=anchor {
+        place_dragged_panel(window,grip)?;
+        window.show().map_err(error)?;
+        let _=window.set_focus();
+    }else if let Some(saved)=saved {apply_placement(window,&saved)?;}else{let _=window.center();}
     Ok(())
+}
+fn place_dragged_panel(window: &tauri::WebviewWindow, grip: &PanelDragAnchor) -> Reply<()> {
+    let cursor=window.cursor_position().map_err(error)?;
+    let Some(monitor)=window.monitor_from_point(cursor.x,cursor.y).map_err(error)? else{return window.center().map_err(error)};
+    let scale=monitor.scale_factor();
+    let size=window.outer_size().map_err(error)?;
+    let bounds=Placement{x:monitor.position().x,y:monitor.position().y,width:monitor.size().width,height:monitor.size().height};
+    let grip_x=grip.offset_x.clamp(4.,(f64::from(size.width)/scale-24.).max(4.));
+    let grip_y=grip.offset_y.clamp(4.,26.);
+    let requested=Placement{x:(cursor.x-grip_x*scale).round() as i32,y:(cursor.y-grip_y*scale).round() as i32,width:size.width,height:size.height};
+    if let Some(fitted)=fit_placement(&requested,&[bounds]) {
+        window.set_position(tauri::PhysicalPosition::new(fitted.x,fitted.y)).map_err(error)?;
+    }
+    Ok(())
+}
+fn continue_panel_drag(window: &tauri::WebviewWindow, anchor: Option<&PanelDragAnchor>) {
+    if anchor.is_none(){return;}
+    #[cfg(windows)] {
+        use windows_sys::Win32::UI::{Input::KeyboardAndMouse::{GetAsyncKeyState,VK_LBUTTON,VK_RBUTTON},WindowsAndMessaging::{GetSystemMetrics,SM_SWAPBUTTON}};
+        let button=if unsafe{GetSystemMetrics(SM_SWAPBUTTON)}!=0 {VK_RBUTTON}else{VK_LBUTTON};
+        // A release during window creation ends the gesture at the placement
+        // above; do not start an OS drag that could capture a later click.
+        if unsafe{GetAsyncKeyState(i32::from(button))}>=0{return;}
+    }
+    let _=window.start_dragging();
 }
 fn apply_placement(window:&tauri::WebviewWindow,p:&Placement)->Reply<()> {
     let monitors=window.available_monitors().map_err(error)?.into_iter().map(|m|Placement{x:m.position().x,y:m.position().y,width:m.size().width,height:m.size().height}).collect::<Vec<_>>();
@@ -350,7 +391,8 @@ fn workspace_query(workspace:&str,context:Option<&str>,section:Option<&str>)->Re
     Ok(query)
 }
 #[tauri::command]
-pub(super) async fn open_workspace_window(app:tauri::AppHandle,window:tauri::WebviewWindow,workspace:String,context:Option<String>,section:Option<String>,panel:Option<String>,another:Option<bool>,creation:Option<String>)->Reply<String>{
+pub(super) async fn open_workspace_window(app:tauri::AppHandle,window:tauri::WebviewWindow,workspace:String,context:Option<String>,section:Option<String>,panel:Option<String>,another:Option<bool>,creation:Option<String>,panel_drag:Option<PanelDragAnchor>)->Reply<String>{
+    check_panel_drag(panel_drag.as_ref(),panel.as_deref())?;
     let mut query=workspace_query(&workspace,context.as_deref(),section.as_deref())?;
     if let Some(panel)=&panel {checked_panel(&workspace,panel,false)?;query.push_str(&format!("&panel={panel}"));}
     if let Some(choice)=creation.as_deref() {
@@ -364,10 +406,11 @@ pub(super) async fn open_workspace_window(app:tauri::AppHandle,window:tauri::Web
     if another!=Some(true)&&context.is_none()&&creation.is_none(){if let Some(label)=existing_workspace(&app,window.label(),&view,panel.as_deref())?{focus_window(&app,&label)?;return Ok(label);}}
     if app.webview_windows().len()>=16{return Err("Close a Spark window before opening another workspace".into());}
     let label=format!("workspace-{}",uuid::Uuid::new_v4());
-    let child=tauri::WebviewWindowBuilder::new(&app,&label,tauri::WebviewUrl::App(query.into())).title("Project Guilty Spark").inner_size(if panel.is_some(){620.}else{1120.},800.).min_inner_size(if panel.is_some(){400.}else{720.},400.).resizable(true).decorations(false).transparent(true).shadow(false).theme(Some(tauri::Theme::Dark)).build().map_err(error)?;
-    if let Err(reason)=register(&app,&child,ReturnTarget{origin:window.label().into(),project:None,workspace,panel}){let _=child.destroy();return Err(reason);}
+    let child=tauri::WebviewWindowBuilder::new(&app,&label,tauri::WebviewUrl::App(query.into())).title("Project Guilty Spark").inner_size(if panel.is_some(){620.}else{1120.},800.).min_inner_size(if panel.is_some(){400.}else{720.},400.).resizable(true).decorations(false).transparent(true).shadow(false).theme(Some(tauri::Theme::Dark)).visible(panel_drag.is_none()).build().map_err(error)?;
+    if let Err(reason)=register(&app,&child,ReturnTarget{origin:window.label().into(),project:None,workspace,panel},panel_drag.as_ref()){forget(&app.state::<AppState>(),&label)?;let _=child.destroy();return Err(reason);}
     lock(&app.state::<AppState>().workspace_windows)?.views.insert(label.clone(),view);
     let _=app.emit("spark:workspace-windows",());
+    continue_panel_drag(&child,panel_drag.as_ref());
     Ok(label)
 }
 #[cfg(test)]mod tests{use super::*;#[test]fn workspace_urls_accept_only_local_known_routes(){assert!(checked_workspace("academy").is_ok());assert!(checked_workspace("tags").is_ok());for value in ["https://example.com","../index.html","world&project=other","javascript:alert(1)","World",""]{assert!(checked_workspace(value).is_err());}}}
@@ -492,7 +535,8 @@ pub(super) fn discard_project_changes(state:State<AppState>,window:tauri::Webvie
 }
 
 #[tauri::command]
-pub(super) async fn open_project_window(app:tauri::AppHandle,window:tauri::WebviewWindow,id:String,workspace:Option<String>,observe:Option<bool>,panel:Option<String>,focus_tag:Option<u32>,origin_workspace:Option<String>,another:Option<bool>,section:Option<String>)->Reply<String> {
+pub(super) async fn open_project_window(app:tauri::AppHandle,window:tauri::WebviewWindow,id:String,workspace:Option<String>,observe:Option<bool>,panel:Option<String>,focus_tag:Option<u32>,origin_workspace:Option<String>,another:Option<bool>,section:Option<String>,panel_drag:Option<PanelDragAnchor>)->Reply<String> {
+    check_panel_drag(panel_drag.as_ref(),panel.as_deref())?;
     let state=app.state::<AppState>();let _history_guard=lock(&state.window_history)?;let project=lock(&state.library)?.get(&id).map_err(error)?;
     let label=format!("editor-{}",uuid::Uuid::new_v4());
     let route=workspace.as_deref().map(workspace_windows::checked_workspace).transpose()?;
@@ -537,11 +581,13 @@ pub(super) async fn open_project_window(app:tauri::AppHandle,window:tauri::Webvi
         if let Some(previous)=&prior_owner{owners.insert(id.clone(),previous.clone());}else{owners.remove(&id);}
         drop(owners);let _=app.emit("spark:window-history",serde_json::json!({"projectId":id,"owner":prior_owner}));Ok(())
     };
-    let child=match tauri::WebviewWindowBuilder::new(&app,&label,url).title(format!("{} · Project Guilty Spark",project.title)).inner_size(if panel_only{620.}else{1440.},900.).min_inner_size(if panel_only{400.}else{800.},400.).decorations(false).transparent(true).shadow(false).theme(Some(tauri::Theme::Dark)).build(){Ok(child)=>child,Err(reason)=>{restore()?;return Err(error(reason));}};
-    if let Err(reason)=workspace_windows::register(&app,&child,workspace_windows::ReturnTarget{origin:window.label().into(),project:Some(id.clone()),workspace:origin.or(route).unwrap_or("world").into(),panel:panel.clone()}){restore()?;workspace_windows::forget(&state,&label)?;let _=child.destroy();return Err(reason);}
+    let child=match tauri::WebviewWindowBuilder::new(&app,&label,url).title(format!("{} · Project Guilty Spark",project.title)).inner_size(if panel_only{620.}else{1440.},900.).min_inner_size(if panel_only{400.}else{800.},400.).decorations(false).transparent(true).shadow(false).theme(Some(tauri::Theme::Dark)).visible(panel_drag.is_none()).build(){Ok(child)=>child,Err(reason)=>{restore()?;return Err(error(reason));}};
+    if let Err(reason)=workspace_windows::register(&app,&child,workspace_windows::ReturnTarget{origin:window.label().into(),project:Some(id.clone()),workspace:origin.or(route).unwrap_or("world").into(),panel:panel.clone()},panel_drag.as_ref()){restore()?;workspace_windows::forget(&state,&label)?;let _=child.destroy();return Err(reason);}
     lock(&state.workspace_windows)?.views.insert(label.clone(),view);
     let _=app.emit("spark:workspace-windows",());
-    if observe!=Some(true){let _=app.emit("spark:window-history",serde_json::json!({"projectId":id,"owner":child.label()}));}Ok(label)
+    if observe!=Some(true){let _=app.emit("spark:window-history",serde_json::json!({"projectId":id,"owner":child.label()}));}
+    continue_panel_drag(&child,panel_drag.as_ref());
+    Ok(label)
 }
 
 #[tauri::command]
