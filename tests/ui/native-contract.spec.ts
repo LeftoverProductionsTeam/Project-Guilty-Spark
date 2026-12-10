@@ -8496,19 +8496,25 @@ test('OpenCE Forge layout import preserves unsupported records through Undo, Sav
     const open=(window as any).__sparkMock.projects.a;
     open.project.source.cacheVersion=609;
     open.inspection.header.version=609;
+    const mesh={label:'Test BSP',source:'synthetic',positions:[-8,-8,0,8,-8,0,0,8,0],
+      indices:[0,1,2],parts:[{name:'Test BSP',indexStart:0,indexCount:3}]};
+    open.inspection.mesh=mesh;
+    open.inspection.renderMesh=mesh;
   });
   await openFixture(page);
   await chooseTool(page,'Level editor');
   const outliner=page.getByRole('complementary',{name:'World Outliner',exact:true});
   await expect(outliner.getByRole('textbox',{name:'Search scene objects',exact:true})).toBeVisible();
-  await expect(outliner.locator('.object-list')).toBeVisible();
+  await expect(outliner.getByRole('region',{name:'Terrain / BSPs',exact:true})).toBeVisible();
   await expect(outliner.locator('.forge-sidecar-panel, .panel-foot')).toHaveCount(0);
   await page.getByRole('tab',{name:'Scene',exact:true}).click();
   const mapTools=page.getByRole('region',{name:'Map exports and report',exact:true});
   await expect(mapTools.getByRole('button',{name:'Copy map report',exact:true})).toBeVisible();
+  const exportBsp=mapTools.getByRole('button',{name:'Export viewed BSP as OBJ',exact:true});
+  await expect(exportBsp).toBeEnabled();
   const [obj]=await Promise.all([
-    page.waitForEvent('download'),
-    mapTools.getByRole('button',{name:'Export viewed BSP as OBJ',exact:true}).click(),
+    page.waitForEvent('download',{timeout:8000}),
+    exportBsp.click(),
   ]);
   expect(obj.suggestedFilename()).toMatch(/_bsp_.*\.obj$/);
   const panel=page.getByRole('tabpanel',{name:'Forge',exact:true}).locator('.forge-sidecar-panel');
