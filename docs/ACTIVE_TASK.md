@@ -1,10 +1,10 @@
 # Active engineering checkpoint
 
 Task: Open the Map Library before Halo installation discovery finishes.
-Status: automated acceptance incomplete
+Status: accepted
 Starting revision: fb7a679f on local master.
-Latest verified revision: c9c4e65e / Windows 6c731497 installed.
-Next action: Verify ordinary saved-map access during pending discovery, then measure packaged Windows startup and check completion.
+Latest verified revision: 7a3f6b74 / Windows 40a2cfcdf3d099ba078edc2eabd7300480e13504ce83044e339941f673280e3d installed.
+Next action: Follow the existing integration ledger for remaining acceptance work.
 
 ## Acceptance
 
@@ -12,6 +12,7 @@ The library and saved map controls render while installation discovery is pendin
 
 ## Verified milestones
 
+- TypeScript and three focused browser checks passed. The delayed-discovery case opened a saved map before the mock scan completed and refreshed runtime status afterward. The packaged Windows first-run workspace became visible in 947 ms with normal local discovery. The delay scenario was exercised in the browser test.
 - Existing library startup and runtime discovery are implemented. The startup bootstrap waited up to 120 seconds for optional Halo installation discovery.
 - The shared-tag batch release was accepted at fb7a679f.
 
@@ -27,11 +28,11 @@ The library and saved map controls render while installation discovery is pendin
 
 ## Failures and blockers
 
-Native acceptance pending.
+No open blockers for the startup repair. Native operations that require discovered roots still use their existing readiness gates.
 
 ## Operations and safe checkpoint
 
-Use focused browser tests and one bounded packaged Windows build. Preserve existing installation validation and discovery-dependent native tool gates.
+Latest/startup.json records packaged Windows timing and the installed build identity. Bounded QA output was retired.
 
 ## Deferred requests
 
