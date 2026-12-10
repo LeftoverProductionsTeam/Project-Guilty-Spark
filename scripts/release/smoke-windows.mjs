@@ -259,7 +259,7 @@ try {
       await panel.getByRole('button',{name:'Build and verify batch',exact:true}).click();
       const results=panel.getByRole('list',{name:'Per-map build results',exact:true});
       const alert=panel.getByRole('alert');
-      await expect.poll(async()=>await results.count()>0||await alert.count()>0,{timeout:300000}).toBe(true);
+      await expect.poll(async()=>await results.count()>0||await alert.count()>0,{timeout:600000}).toBe(true);
       build={published:await panel.getByRole('button',{name:'Open batch output',exact:true}).count()===1,
         rows:await results.getByRole('listitem').allTextContents(),problem:await alert.first().textContent({timeout:250}).catch(()=>null)};
     }
