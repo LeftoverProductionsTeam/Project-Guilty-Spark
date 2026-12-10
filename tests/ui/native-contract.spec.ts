@@ -320,8 +320,8 @@ test('C59 Online separates game hosting, compatible joins and source collaborati
 
 // Existing MCC-specific contracts declare their launch preference explicitly.
 // Passing null exercises a genuinely unconfigured installation.
-async function mockDesktop(page: Page, preferredHalo: 'mccSteam' | null = 'mccSteam') {
-  await page.addInitScript((preferredHalo) => {
+async function mockDesktop(page: Page, preferredHalo: 'mccSteam' | null = 'mccSteam', deferDiscovery = false) {
+  await page.addInitScript(({ preferredHalo, deferDiscovery }) => {
     localStorage.setItem('guilty-spark-first-run-seen-v1', 'yes');
     const w = window as any;
     const settings = {
@@ -471,6 +471,7 @@ async function mockDesktop(page: Page, preferredHalo: 'mccSteam' | null = 'mccSt
       failSave: false,
       failSettings: false,
       delayOpen: 0,
+      discoveryReady: !deferDiscovery,
       saved: null as any,
       session:null as any,
       sprint:{enabled:false,sprinting:false,config:{hotkey:'ShiftLeft',multiplier:1.75},observed:{playerDatum:1,multiplier:1,canSprint:false,reason:'Move forward to sprint'},error:null,detail:'Synthetic native sprint state'} as any,
@@ -514,7 +515,8 @@ async function mockDesktop(page: Page, preferredHalo: 'mccSteam' | null = 'mccSt
         if (command === 'runtime_mod_packs') return {registrationId:args.registrationId,supported:false,reason:'No verified compatible pack loader for this synthetic engine.',packs:[],saved:false,needsReview:false,dataRoot:'',inventorySha256:'',orderSha256:null,preferenceSha256:null};
         if (command === 'list_runtime_registrations') return [];
         if (command === 'inspect_runtime_launch') return {environment:{},warnings:[]};
-        if (command === 'bootstrap') return structuredClone(bootstrap);
+        if (command === 'bootstrap') return structuredClone({ ...bootstrap, discoveringInstallations: !mock.discoveryReady });
+        if (command === 'startup_status') return { ready: mock.discoveryReady, completed: mock.discoveryReady ? 3 : 1, total: 3, phase: 'Finding your Halo installations', elapsedMs: 0 };
         if (command === 'workspace_restore_context') return null;
         if (command === 'discover_asset_sources') return { maps: [], notices: [], elapsedMs: 0 };
         if (command === 'workspace_layout_names') return [];
@@ -681,7 +683,7 @@ async function mockDesktop(page: Page, preferredHalo: 'mccSteam' | null = 'mccSt
         throw new Error(`Unexpected synthetic IPC call: ${command}`);
       },
     };
-  }, preferredHalo);
+  }, { preferredHalo, deferDiscovery });
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Map library' })).toBeVisible();
 }
@@ -2641,6 +2643,23 @@ test('reviewed external geometry replaces placements without changing their pose
   await page.keyboard.press('Control+z');
   await page.keyboard.press('Control+s');
   await expect.poll(saved).toEqual(initial);
+});
+
+test('saved maps open while Halo installation discovery is still pending', async ({ page }) => {
+  await mockDesktop(page, 'mccSteam', true);
+  const checking = page.getByRole('button', { name: 'MCC Halo 1 · Checking…', exact: true });
+  await expect(checking).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Starting Project Guilty Spark' })).toBeHidden();
+  await page.getByRole('textbox', { name: 'Search library' }).fill('baseline');
+  await expect(page.locator('.map-card')).toHaveCount(1);
+  await openFixture(page);
+  expect(await page.evaluate(() => (window as any).__sparkMock.discoveryReady)).toBe(false);
+  await page.evaluate(() => { (window as any).__sparkMock.discoveryReady = true; });
+  await expect.poll(() => page.evaluate(() => (window as any).__sparkMock.calls.filter((row: any) => row.command === 'bootstrap').length)).toBeGreaterThan(1);
+  await expect(page.getByRole('heading', { name: 'test', exact: true })).toBeVisible();
+  await chooseTool(page, 'Map library');
+  await expect(page.getByRole('textbox', { name: 'Search library' })).toHaveValue('baseline');
+  await expect(page.getByRole('button', { name: 'MCC Halo 1 · Connect', exact: true })).toBeVisible();
 });
 
 test('compact library keeps its search and layout when leaving and returning', async ({ page }, testInfo) => {

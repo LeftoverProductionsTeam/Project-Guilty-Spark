@@ -115,6 +115,17 @@ try {
   await cdp.detach();
   receipt.checks.push('embedded frontend bytes match build');
 
+  if (process.env.SPARK_VERIFY_BACKGROUND_DISCOVERY) {
+    expect(typeof boot.discoveringInstallations).toBe('boolean');
+    await expect(page.getByRole('region',{name:'Starting Project Guilty Spark'})).toBeHidden();
+    expect(receipt.workspaceReadyMs).toBeLessThan(5000);
+    await expect.poll(()=>page.evaluate(()=>window.__TAURI_INTERNALS__.invoke('startup_status').then(status=>status.ready)),{timeout:30000}).toBe(true);
+    const ready=await page.evaluate(()=>window.__TAURI_INTERNALS__.invoke('bootstrap'));
+    expect(ready.discoveringInstallations).toBe(false);
+    receipt.backgroundDiscovery={firstSnapshotPending:boot.discoveringInstallations,windowShellMs:receipt.windowShellMs,workspaceReadyMs:receipt.workspaceReadyMs,completed:true};
+    receipt.checks.push('Map library startup is independent of the Halo discovery state');
+  }
+
   if (process.env.SPARK_LEVEL_TOOLBAR_MAP) {
     const map = path.resolve(process.env.SPARK_LEVEL_TOOLBAR_MAP);
     const originalHash = hash(await fs.readFile(map));

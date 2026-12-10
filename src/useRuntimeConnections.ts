@@ -25,7 +25,7 @@ export function useRuntimeConnections(data: Bootstrap) {
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const refresh = useCallback(async () => {
     const version = ++generation.current;
-    if (!native) return;
+    if (!native || data.discoveringInstallations) return;
     setChecking(true); setError('');
     const [registered, candidates, saved] = await Promise.allSettled([
       call<RuntimeReport[]>('runtime_report'), call<DetectedHalo[]>('discover_halo_connections'),call<RuntimeRegistration[]>('list_runtime_registrations'),
@@ -36,7 +36,7 @@ export function useRuntimeConnections(data: Bootstrap) {
     setError([registered, candidates].filter(result => result.status === 'rejected').map(result => String((result as PromiseRejectedResult).reason)).join(' '));
     setProfiles(saved.status==='fulfilled'?saved.value??[]:[]);
     setChecking(false);
-  }, [data.dataDirectory, data.settings.mccDirectory, data.settings.steamDirectory]);
+  }, [data.dataDirectory, data.discoveringInstallations, data.settings.mccDirectory, data.settings.steamDirectory]);
   useEffect(() => { void refresh(); return () => { generation.current++; }; }, [refresh]);
   useEffect(()=>{const changed=()=>void refresh();window.addEventListener('guilty-spark-runtime-connections-changed',changed);return()=>window.removeEventListener('guilty-spark-runtime-connections-changed',changed);},[refresh]);
   const connect = async (candidate: DetectedHalo) => {
@@ -55,5 +55,5 @@ export function useRuntimeConnections(data: Bootstrap) {
       if (mounted.current && attempt === connectionAttempt.current) setConnecting(null);
     }
   };
-  return { reports, detected, profiles, checking, connecting, error, refresh, connect };
+  return { reports, detected, profiles, checking: checking || data.discoveringInstallations === true, connecting, error, refresh, connect };
 }

@@ -191,6 +191,7 @@ struct AppState {
 #[serde(rename_all = "camelCase")]
 struct Bootstrap {
     api_version: u32,
+    discovering_installations: bool,
     memory_first: bool,
     application_version: &'static str,
     installation: Installation,
@@ -984,11 +985,14 @@ async fn audit_owned_bitmap_resources(
 
 #[tauri::command]
 async fn bootstrap(app:tauri::AppHandle) -> Reply<Bootstrap> {
-    tauri::async_runtime::spawn_blocking(move||{let state=app.state::<AppState>();state.startup.wait()?;bootstrap_state(&state)}).await.map_err(error)?
+    tauri::async_runtime::spawn_blocking(move || bootstrap_state(&app.state::<AppState>())).await.map_err(error)?
 }
 #[tauri::command]
 fn startup_status(state:State<AppState>)->Reply<startup_native::Status>{state.startup.snapshot()}
 fn bootstrap_state(state:&AppState)->Reply<Bootstrap> {
+    // Read readiness first so a snapshot taken during discovery still asks
+    // the UI to refresh, even if discovery finishes while collecting it.
+    let discovering_installations = !state.startup.snapshot()?.ready;
     // Drop each guard before acquiring another: background discovery/imports
     // must not create a lock-order cycle with this UI snapshot.
     let installation=lock(&state.installation)?.clone();
@@ -999,6 +1003,7 @@ fn bootstrap_state(state:&AppState)->Reply<Bootstrap> {
     let logs=lock(&state.logs)?.clone();
     Ok(Bootstrap {
         api_version: 1,
+        discovering_installations,
         memory_first: lock(&state.library)?.is_memory_first(),
         application_version: env!("CARGO_PKG_VERSION"),
         installation,

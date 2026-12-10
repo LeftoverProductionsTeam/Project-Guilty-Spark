@@ -738,6 +738,27 @@ export default function App() {
       alive = false;
     };
   }, [notice,refresh]);
+  useEffect(() => {
+    if (!native || !data.discoveringInstallations) return;
+    let alive = true;
+    let timer: number | undefined;
+    async function checkDiscovery() {
+      try {
+        const status = await call<{ ready: boolean }>('startup_status');
+        if (!alive) return;
+        if (status.ready) {
+          await refresh();
+          window.dispatchEvent(new Event('guilty-spark-runtime-connections-changed'));
+          return;
+        }
+      } catch {
+        // A failed progress read can be retried without interrupting the editor.
+      }
+      if (alive) timer = window.setTimeout(() => void checkDiscovery(), 1000);
+    }
+    void checkDiscovery();
+    return () => { alive = false; window.clearTimeout(timer); };
+  }, [data.discoveringInstallations, refresh]);
   const initialWindowProject=useRef(false);
   useEffect(()=>{
     if(!native||!ready)return;

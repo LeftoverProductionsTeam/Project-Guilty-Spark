@@ -376,6 +376,7 @@ export interface JobEvent {
   timestamp: string;
 }
 export interface Bootstrap {
+  discoveringInstallations?: boolean;
   memoryFirst?: boolean;
   apiVersion: number;
   applicationVersion?: string;
