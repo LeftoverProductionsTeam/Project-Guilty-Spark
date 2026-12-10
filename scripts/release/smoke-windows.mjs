@@ -260,15 +260,18 @@ try {
     const controls = await overview.locator('.library-overview-controls').boundingBox();
     const runtimeButtons = await runtimes.boundingBox();
     expect(stage.x - (controls.x + controls.width)).toBeCloseTo(5, 0);
+    expect(controls.y).toBeCloseTo(stage.y, 0);
+    const runtimeGrid = await runtimes.evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').length);
+    expect(runtimeGrid).toBe(3);
     expect(runtimeButtons.x + runtimeButtons.width).toBeLessThan(stage.x);
     expect(stage.width / (controls.width + stage.width)).toBeGreaterThan(.4);
     expect(view.x + view.width / 2).toBeCloseTo(stage.x + stage.width / 2, 0);
     expect(view.height).toBeGreaterThan(260);
-    await page.mouse.move(view.x + view.width * .1, view.y + view.height * .18);
+    await canvas.hover({ position: { x: view.width * .1, y: view.height * .18 } });
     await expect.poll(async () => (await pose()).screenHeading).toBeLessThan(-.05);
     await expect.poll(async () => Math.abs((await pose()).screenRoll)).toBeLessThan(.10);
     const left = await pose();
-    await page.mouse.move(view.x + view.width * .9, view.y + view.height * .82);
+    await canvas.hover({ position: { x: view.width * .9, y: view.height * .82 } });
     await expect.poll(async () => (await pose()).screenHeading).toBeGreaterThan(.05);
     await expect.poll(async () => Math.abs((await pose()).screenRoll)).toBeLessThan(.10);
     const right = await pose();
@@ -289,6 +292,7 @@ try {
     expect(narrowModel.height).toBeGreaterThan(185);
     const narrowRuntime = await runtimes.boundingBox();
     expect(narrowRuntime.x + narrowRuntime.width).toBeLessThan(narrowStage.x);
+    expect(await runtimes.evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').length)).toBe(2);
     expect(await library.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
     await page.screenshot({ path: path.join(root, 'map-library-spark-800.png') });
     await page.setViewportSize(viewport);

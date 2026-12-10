@@ -115,54 +115,54 @@ export default function Library({
         <aside className="library-showcase" aria-label="Live Halo model showcase">
           <HomeModel data={data} />
         </aside>
-      </div>
-      <div className="library-browse">
-        <div className="library-toolbar">
-          <div className="tabs">
-            <button className={filter === 'all' ? 'selected' : ''} onClick={() => setFilter('all')}>
-              All projects <span>{data.entries.length}</span>
-            </button>
-            <button className={filter === 'maps' ? 'selected' : ''} onClick={() => setFilter('maps')}>
-              Halo maps
-            </button>
-            <button className={filter === 'assets' ? 'selected' : ''} onClick={() => setFilter('assets')}>
-              Asset workspaces
-            </button>
+        <div className="library-browse">
+          <div className="library-toolbar">
+            <div className="tabs">
+              <button className={filter === 'all' ? 'selected' : ''} onClick={() => setFilter('all')}>
+                All projects <span>{data.entries.length}</span>
+              </button>
+              <button className={filter === 'maps' ? 'selected' : ''} onClick={() => setFilter('maps')}>
+                Halo maps
+              </button>
+              <button className={filter === 'assets' ? 'selected' : ''} onClick={() => setFilter('assets')}>
+                Asset workspaces
+              </button>
+            </div>
+            <span className="library-result-count" role="status">
+              {entries.length} shown
+            </span>
+            <div className="search-input">
+              <Search size={16} />
+              <input
+                aria-label="Search library"
+                placeholder="Search your library…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              <kbd>⌕</kbd>
+            </div>
+            <div className="library-layout-switch" role="group" aria-label="Library layout">
+              <button
+                aria-label="Compact map tiles"
+                aria-pressed={layout === 'tiles'}
+                title="Compact map tiles"
+                onClick={() => setLayout('tiles')}
+              >
+                <Grid2X2 size={15} />
+              </button>
+              <button
+                aria-label="Map list"
+                aria-pressed={layout === 'list'}
+                title="Map list"
+                onClick={() => setLayout('list')}
+              >
+                <List size={15} />
+              </button>
+            </div>
           </div>
-          <span className="library-result-count" role="status">
-            {entries.length} shown
-          </span>
-          <div className="search-input">
-            <Search size={16} />
-            <input
-              aria-label="Search library"
-              placeholder="Search your library…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-            <kbd>⌕</kbd>
-          </div>
-          <div className="library-layout-switch" role="group" aria-label="Library layout">
-            <button
-              aria-label="Compact map tiles"
-              aria-pressed={layout === 'tiles'}
-              title="Compact map tiles"
-              onClick={() => setLayout('tiles')}
-            >
-              <Grid2X2 size={15} />
-            </button>
-            <button
-              aria-label="Map list"
-              aria-pressed={layout === 'list'}
-              title="Map list"
-              onClick={() => setLayout('list')}
-            >
-              <List size={15} />
-            </button>
-          </div>
+          <details className="library-creator-tools"><summary>Explore creator tools</summary><FlagshipOverview compact navigate={onWorkspace}/></details>
+          <MultiMapBatchEditing entries={data.entries} onOpenMccTools={onMccTools} onOpenTabs={onBatchSources} />
         </div>
-        <details className="library-creator-tools"><summary>Explore creator tools</summary><FlagshipOverview compact navigate={onWorkspace}/></details>
-        <MultiMapBatchEditing entries={data.entries} onOpenMccTools={onMccTools} onOpenTabs={onBatchSources} />
       </div>
       {entries.length ? (
         <div className="map-grid">

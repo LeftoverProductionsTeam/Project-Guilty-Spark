@@ -8,7 +8,7 @@ Next action: Verify and inspect the side-by-side layout and left runtime control
 
 ## Acceptance
 
-Place runtime connections and map actions on the left, with the native character filling the space beside them. Keep map controls and the first map row visible in the desktop layout. Verify the compact fallback, fullscreen width, model picker, upright Monitor and animated Johnson.
+Top-align the Library title and actions. Arrange the runtime connections in even rows to the left of the large native character, with browsing controls below the connections. Keep map controls and the first map row visible in the desktop layout. Verify the compact fallback, fullscreen width, model picker, upright Monitor and animated Johnson.
 
 ## Capability classification
 
