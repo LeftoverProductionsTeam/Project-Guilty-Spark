@@ -2628,10 +2628,11 @@ test('compact library keeps its search and layout when leaving and returning', a
   expect(await showcase.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
   const bounds = (await showcase.boundingBox())!, select = (await picker.boundingBox())!;
   expect(select.x + select.width / 2).toBeCloseTo(bounds.x + bounds.width / 2, 0);
-  expect(bounds.height).toBeLessThan(90);
+  expect(bounds.height).toBeLessThan(48);
   const headerBottom = (await page.locator('.library-header').boundingBox())!;
   const firstCard = (await page.locator('.map-card').first().boundingBox())!;
   expect(firstCard.y - (headerBottom.y + headerBottom.height)).toBeLessThan(220);
+  expect(firstCard.y + firstCard.height).toBeLessThan(600);
   await page.screenshot({ path: testInfo.outputPath('library-800.png') });
 });
 test('host game presents one matching runtime setup and keeps compact controls reachable', async ({ page }, testInfo) => {

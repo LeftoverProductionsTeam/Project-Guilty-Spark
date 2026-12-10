@@ -90,11 +90,11 @@ export default function Library({
             </>
           }
         />
-      </header>
-      <div className="library-overview">
         <aside className="library-showcase" aria-label="Live Halo model showcase">
           <HomeModel data={data} />
         </aside>
+      </header>
+      <div className="library-overview">
         <div className="library-overview-controls">
           {!native && (
             <Notice tone="info">

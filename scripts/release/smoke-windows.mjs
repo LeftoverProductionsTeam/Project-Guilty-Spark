@@ -243,12 +243,12 @@ try {
     const library = page.locator('.library-page');
     const header = library.locator('.library-header');
     const overview = library.locator('.library-overview');
-    const showcase = overview.locator('.library-showcase');
+    const showcase = header.locator('.library-showcase');
     await expect(header.getByRole('heading', { name: 'Map library', exact: true })).toBeVisible();
     await expect(overview).toHaveCSS('gap', '5px');
     await expect(page.locator('.gs-workspace-shell[data-workspace=library] .gs-workspace-content')).toHaveCSS('padding-right', '0px');
     const picker = showcase.getByRole('combobox', { name: 'Home model', exact: true });
-    await picker.selectOption('character:monitor');
+    await expect(picker).toHaveValue('automatic');
     const preview = showcase.locator('.home-native-model .native-model-preview');
     const canvas = preview.locator('canvas');
     await expect(preview).toHaveAttribute('data-model-first-frame', 'true', { timeout: 90000 });
@@ -272,13 +272,14 @@ try {
     if (mapFolder) {
       await expect(library.locator('.map-card')).toHaveCount(4);
       const firstCard = await library.locator('.map-card').first().boundingBox();
-      expect(firstCard.y - (stage.y + stage.height)).toBeLessThan(150);
+      expect(firstCard.y).toBeGreaterThan(stage.y + stage.height);
       expect(firstCard.y + firstCard.height).toBeLessThan(await page.evaluate(() => innerHeight));
     }
-    await header.getByRole('heading').hover();
+    await page.mouse.move(view.x + view.width / 2, stage.y - 3);
     await page.screenshot({ path: path.join(root, 'map-library-spark.png') });
     const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
     await page.setViewportSize({ width: 800, height: 600 });
+    await expect.poll(() => canvas.evaluate(node => node.clientHeight)).toBeLessThan(170);
     const narrowStage = await showcase.boundingBox(), narrowModel = await canvas.boundingBox();
     expect(narrowModel.x + narrowModel.width / 2).toBeCloseTo(narrowStage.x + narrowStage.width / 2, 0);
     expect(narrowModel.height).toBeGreaterThan(135);
