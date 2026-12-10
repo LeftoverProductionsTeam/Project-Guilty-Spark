@@ -53,7 +53,7 @@
   height: 100%;
   min-height: 0;
 }
-.home-native-model > .model-preview-loading { position: relative; }
+.home-native-model > .model-preview-loading { position: relative; overflow-wrap: anywhere; }
 .home-native-model::before {
   content: '';
   position: absolute;

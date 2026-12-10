@@ -17,26 +17,26 @@ export default function HomeModel({ data }: { data: Bootstrap }) {
   const [selection,setSelection]=useMapState('global','home.model','automatic');
   const [models, setModels] = useState<ForgeAsset[]>([]),
     [selectedModel,setSelectedModel]=useState<ForgeAsset|null>(null),
-    [message, setMessage] = useState('Finding your Halo models…');
+    [message, setMessage] = useState('Loading Halo models…');
   useEffect(() => {
     let alive = true;
     if (!native) {
-      setMessage('Connect an owned Halo installation to preview its models.');
+      setMessage('Connect Halo to preview a character.');
       return;
     }
-    setMessage('Finding your Halo character…');
+    setMessage('Loading character…');
     const character=characterFromChoice(selection);
     void preloadHomeModels(data)
       .then((choices) => {
         if (!alive) return;
         if (!choices.length) {
-          setMessage('Link a Halo maps folder in the asset drawer to show its actual models here.');
+          setMessage('Link a campaign maps folder to preview characters.');
           return;
         }
         setModels(choices);
       })
-      .catch((error) => {
-        if (alive) setMessage(String(error));
+      .catch(() => {
+        if (alive) setMessage("Halo models unavailable.");
       });
     if(character)void preloadHomeCharacter(data,character).then(asset=>{if(!alive)return;setSelectedModel(asset);if(!asset)setMessage(character==='johnson'?'No owned Sgt. Johnson model with a supported standing idle was found.':`Link campaign maps containing ${homeCharacters.find(c=>c.id===character)?.label} in Asset library.`);}).catch(error=>{if(alive)setMessage(String(error));});
     return () => {alive=false;};

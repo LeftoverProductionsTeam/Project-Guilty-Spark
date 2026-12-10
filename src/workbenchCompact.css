@@ -388,7 +388,6 @@ html[data-gs-fullscreen=true] #gs-header-workspace-tools .gs-panel-buttons butto
 .sound-audition{display:flex;flex-direction:column;gap:3px;padding:3px;min-width:0;}
 .sound-audition button{min-height:26px;display:flex;align-items:center;justify-content:center;gap:5px;padding:3px var(--gs-ui-gap);}
 .sound-audition small{font-size:10px;color:var(--warning,#f5c77a);overflow-wrap:anywhere;}
-.home-model-caption{opacity:.7;z-index:4;}
 .home-model-caption select{width:160px;min-height:25px;font-size:10px;}
 .showcase-choice{display:flex;align-items:center;flex-wrap:wrap;gap:var(--gs-ui-gap);margin:var(--gs-ui-gap) 0;width:100%;min-width:0;max-width:100%;}
 .showcase-choice select{flex:1 1 100%;width:100%;max-width:100%;min-width:0;}
