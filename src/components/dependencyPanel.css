@@ -1,9 +1,9 @@
 .dependency-panel {
   color: var(--text, #f2f6ff);
   display: grid;
-  gap: 12px;
+  gap: var(--gs-ui-gap);
   min-width: 0;
-  padding: 16px;
+  padding: var(--gs-ui-gap);
   background: color-mix(in srgb, var(--panel, #151523) 82%, transparent);
   border-top: 1px solid color-mix(in srgb, var(--accent, #53e2df) 30%, transparent);
   border-radius: 16px;
@@ -13,7 +13,7 @@
 .dependency-item-title,
 .dependency-review > header {
   display: flex;
-  gap: 10px;
+  gap: var(--gs-ui-gap);
   align-items: center;
   justify-content: space-between;
 }
@@ -37,9 +37,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: var(--gs-ui-gap);
   min-height: 30px;
-  padding: 6px 10px;
+  padding: var(--gs-ui-gap);
   white-space: normal;
   font-size: 11px;
   border: 1px solid color-mix(in srgb, var(--accent, #53e2df) 30%, transparent);
@@ -60,8 +60,8 @@
 }
 .dependency-item {
   display: grid;
-  gap: 7px;
-  padding: 12px 0;
+  gap: var(--gs-ui-gap);
+  padding: var(--gs-ui-gap) 0;
   border-top: 1px solid #ffffff14;
 }
 .dependency-item-title {
@@ -84,12 +84,12 @@
 .dependency-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 7px;
+  gap: var(--gs-ui-gap);
 }
 .dependency-path {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
+  gap: var(--gs-ui-gap);
   overflow-wrap: anywhere;
 }
 .dependency-path > svg {
@@ -110,8 +110,8 @@
 }
 .dependency-review {
   display: grid;
-  gap: 12px;
-  padding: 14px;
+  gap: var(--gs-ui-gap);
+  padding: var(--gs-ui-gap);
   border: 1px solid var(--accent, #53e2df);
   border-radius: 14px;
   background: #051c2780;
@@ -119,7 +119,7 @@
 .dependency-review dl {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  gap: 8px;
+  gap: var(--gs-ui-gap);
   font-size: 11px;
   margin: 0;
 }
@@ -134,7 +134,7 @@
   font-size: 12px;
   display: flex;
   align-items: flex-start;
-  gap: 9px;
+  gap: var(--gs-ui-gap);
 }
 .dependency-panel .dependency-error {
   color: #ffa8b9;
@@ -152,7 +152,7 @@
     flex-direction: column;
   }
   .dependency-item-title {
-    gap: 8px;
+    gap: var(--gs-ui-gap);
   }
   .dependency-review dl {
     grid-template-columns: 1fr;

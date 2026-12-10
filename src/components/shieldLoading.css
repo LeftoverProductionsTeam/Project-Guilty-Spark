@@ -1,4 +1,4 @@
-.gs-shield-loading{display:grid;gap:5px;max-width:290px;padding:6px 9px;border-radius:5px;background:color-mix(in srgb,var(--panel) 92%,transparent);color:var(--text);font-size:10px;pointer-events:none;}
+.gs-shield-loading{display:grid;gap:5px;max-width:290px;padding:var(--gs-ui-gap);border-radius:5px;background:color-mix(in srgb,var(--panel) 92%,transparent);color:var(--text);font-size:10px;pointer-events:none;}
 .gs-shield-segments{display:flex;gap:3px;height:6px;}
 .gs-shield-segments i{flex:1;transform:skewX(-19deg);border:1px solid color-mix(in srgb,var(--accent) 40%,transparent);background:var(--accent);animation:gs-shield-recharge 1100ms ease-in-out infinite;}
 @keyframes gs-shield-recharge{0%,100%{opacity:.2}50%{opacity:1}}

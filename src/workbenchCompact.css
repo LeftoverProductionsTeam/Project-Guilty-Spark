@@ -14,7 +14,7 @@
 .application :is(.analysis-actions,.analysis-summary) {gap:var(--gs-ui-gap);margin:var(--gs-ui-gap) 0;}
 .application :is(.analysis-card label,.compare-selectors label,.runtime-picker) {gap:4px;margin:var(--gs-ui-gap) 0;}
 .application :is(.tabs,.studio-tabs,.gs-settings-tabs,.gs-panel-buttons,.level-editor-tabs,.learning-navigation) > button {padding:5px var(--gs-ui-gap);min-height:28px;}
-.application .gs-workspace-tools {gap:3px;padding-inline:6px;}
+.application .gs-workspace-tools {gap:3px;padding-inline:var(--gs-ui-gap);}
 .application .gs-panel-buttons {gap:1px;}
 .application .gs-panel-buttons > button {font-size:11px;padding:4px var(--gs-ui-gap);}
 .application .gs-panel-content {padding:var(--gs-ui-gap);}

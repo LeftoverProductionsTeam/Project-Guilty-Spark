@@ -1,6 +1,6 @@
 .flagship-overview {margin: var(--gs-ui-gap) 0 var(--gs-ui-gap); min-width: 0;}
 .application .library-page .hero-copy h2>span {display:block;}
-.flagship-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;flex-wrap:wrap;font-size:12px;}
+.flagship-heading {display:flex;align-items:center;justify-content:space-between;gap:var(--gs-ui-gap);margin-bottom:5px;flex-wrap:wrap;font-size:12px;}
 .flagship-heading>span,.flagship-research {color:var(--muted);font-size:11px;}
 .flagship-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;}
 .application .flagship-grid>button {display:flex;align-items:flex-start;justify-content:center;flex-direction:column;text-align:left;gap:2px;min-width:0;padding:var(--gs-ui-gap);border-radius:9px;background:color-mix(in srgb,var(--panel) 85%,transparent);}

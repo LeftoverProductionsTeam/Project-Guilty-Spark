@@ -133,15 +133,15 @@
 .gs-glow-color-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  margin: 18px 0;
+  gap: var(--gs-ui-gap);
+  margin: var(--gs-ui-gap) 0;
 }
 .gs-glow-color-grid label {
   display: flex;
   flex-direction: row;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: var(--gs-ui-gap);
 }
 .gs-glow-color-grid input[type='color'] {
   width: 56px;
@@ -155,15 +155,15 @@
 .gs-glow-preview {
   display: flex;
   flex-wrap: wrap;
-  gap: 16px;
-  margin: 22px 0;
-  padding: 20px;
+  gap: var(--gs-ui-gap);
+  margin: var(--gs-ui-gap) 0;
+  padding: var(--gs-ui-gap);
   border-radius: 18px 8px;
   background: #090e18;
   color: #fff;
 }
 .gs-glow-preview span {
-  padding: 12px 18px;
+  padding: var(--gs-ui-gap);
   border: 1px solid var(--gs-glow-primary, #57dfff);
   border-radius: 12px 4px;
   box-shadow: 0 0 var(--gs-glow-blur, 14px)

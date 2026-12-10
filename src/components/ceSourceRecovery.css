@@ -1,6 +1,6 @@
 .ce-source-recovery {
-  margin-block: 0.45rem;
-  padding: 0.45rem 0.6rem;
+  margin-block: var(--gs-ui-gap);
+  padding: var(--gs-ui-gap);
   border: 1px solid var(--line);
   border-radius: 0.45rem;
 }
@@ -9,15 +9,15 @@
   font-weight: 600;
 }
 .ce-source-recovery p {
-  margin: 0.45rem 0;
+  margin: var(--gs-ui-gap) 0;
   font-size: 0.78rem;
   line-height: 1.45;
 }
 .ce-source-recovery ul {
   display: grid;
-  gap: 0.5rem;
+  gap: var(--gs-ui-gap);
   list-style: none;
-  margin: 0.6rem 0;
+  margin: var(--gs-ui-gap) 0;
   padding: 0;
 }
 .ce-source-recovery li {
@@ -31,6 +31,6 @@
 }
 .ce-source-recovery small {
   display: block;
-  margin-top: 0.4rem;
+  margin-top: var(--gs-ui-gap);
   line-height: 1.4;
 }

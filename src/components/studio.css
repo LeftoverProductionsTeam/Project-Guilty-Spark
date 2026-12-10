@@ -1,11 +1,11 @@
 .studio-panel > p {
-  margin-block: 0.55rem;
+  margin-block: var(--gs-ui-gap);
 }
 .studio-panel > label,
 .studio-invitation > label {
   display: grid;
   gap: 0.3rem;
-  margin-block: 0.6rem;
+  margin-block: var(--gs-ui-gap);
 }
 .studio-panel input:not([type='checkbox']),
 .studio-panel select,
@@ -17,15 +17,15 @@
   overflow-wrap: anywhere;
 }
 .studio-external-tools {
-  margin-block: 0.5rem;
+  margin-block: var(--gs-ui-gap);
 }
 .studio-external-tools p {
-  margin-block: 0.4rem;
+  margin-block: var(--gs-ui-gap);
 }
 .studio-external-tools label {
   display: grid;
   gap: 0.25rem;
-  margin-block: 0.4rem;
+  margin-block: var(--gs-ui-gap);
 }
 .studio-external-tools input {
   width: 100%;
@@ -33,15 +33,15 @@
 }
 .studio-people {
   display: grid;
-  gap: 0.4rem;
-  margin-block: 0.7rem;
+  gap: var(--gs-ui-gap);
+  margin-block: var(--gs-ui-gap);
 }
 .studio-people > div {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.35rem 0.45rem;
+  gap: var(--gs-ui-gap);
+  padding: var(--gs-ui-gap);
   border-bottom: 1px solid var(--border, #415365);
 }
 .studio-people span {
@@ -65,25 +65,25 @@
 .studio-history-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
+  gap: var(--gs-ui-gap);
   justify-content: space-between;
-  margin-block: 0.5rem;
+  margin-block: var(--gs-ui-gap);
 }
 .studio-history-row > span { min-width:0;flex:1; }
 .studio-history-row small { display:block;font-size:10px;color:var(--muted); }
-.studio-panel > .notice { margin:6px 0;padding:8px;font-size:11px; }
+.studio-panel > .notice { margin:var(--gs-ui-gap) 0;padding:var(--gs-ui-gap);font-size:11px; }
 .studio-differences > div {
   display: grid;
   gap: 0.25rem;
-  padding-block: 0.5rem;
+  padding-block: var(--gs-ui-gap);
   border-bottom: 1px solid var(--border, #415365);
   overflow-wrap: anywhere;
 }
 .studio-header-button {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  padding: 0.3rem 0.55rem;
+  gap: var(--gs-ui-gap);
+  padding: 0.3rem var(--gs-ui-gap);
   white-space: nowrap;
 }
 @media (max-width: 1100px) {

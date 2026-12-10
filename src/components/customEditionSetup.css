@@ -1,11 +1,11 @@
 .ce-setup {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 4px 10px;
+  gap: 4px var(--gs-ui-gap);
   border: 1px solid var(--line, #334155);
   border-radius: 10px;
-  padding: 10px 12px;
-  margin: 8px 0;
+  padding: var(--gs-ui-gap);
+  margin: var(--gs-ui-gap) 0;
   background: color-mix(in srgb, var(--panel, #15212b) 85%, transparent);
 }
 .dependency-panel > .ce-setup,
@@ -18,14 +18,14 @@
 .ce-setup-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--gs-ui-gap);
 }
 .ce-setup header {
   justify-content: space-between;
   grid-column: 1 / -1;
 }
 .ce-setup p {
-  margin: 7px 0;
+  margin: var(--gs-ui-gap) 0;
   font-size: 12px;
   line-height: 1.5;
 }
@@ -42,17 +42,17 @@
   grid-column: 2;
   grid-row: 2;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--gs-ui-gap);
 }
 .ce-setup button {
   min-height: 28px;
-  padding: 4px 8px;
+  padding: 4px var(--gs-ui-gap);
   font-size: 11px;
 }
 .ce-install-review {
   grid-column: 1 / -1;
-  margin-top: 9px;
-  padding-top: 6px;
+  margin-top: var(--gs-ui-gap);
+  padding-top: var(--gs-ui-gap);
   border-top: 1px solid var(--line, #334155);
 }
 .ce-install-review a,
@@ -64,7 +64,7 @@
   overflow-wrap: anywhere;
 }
 .ce-install-review .primary {
-  margin-top: 8px;
+  margin-top: var(--gs-ui-gap);
 }
 .ce-install-progress progress {
   display: block;

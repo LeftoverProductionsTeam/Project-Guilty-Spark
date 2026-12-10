@@ -11,7 +11,7 @@
 .tag-context-tabs button[aria-selected="true"] {background:var(--panel-hover,#23323d);border-color:var(--accent,#8bdae7);color:var(--text);box-shadow:inset 0 1px 2px #0003;}
 .tag-context-tabs button::after {display:none;}
 .tag-selection-layout:not(.has-model) .tag-context-tabs {display:flex;flex-wrap:wrap;}
-.tag-selection-layout:not(.has-model) .tag-context-tabs button {min-width:76px;padding-inline:10px;}
+.tag-selection-layout:not(.has-model) .tag-context-tabs button {min-width:76px;padding-inline:var(--gs-ui-gap);}
 .tag-selection-layout:not(.has-model) .tag-context-pick {max-width:780px;}
 .tag-context-panel[hidden] {display:none!important;}
 .tag-context-panel {min-width:0;}

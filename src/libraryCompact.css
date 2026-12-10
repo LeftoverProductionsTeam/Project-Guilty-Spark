@@ -240,7 +240,7 @@
 
 .multi-map-batch .batch-count { margin-inline-start: .5rem; color: var(--muted); font-size: .85em; font-weight: normal; }
 .multi-map-batch .batch-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--gs-ui-gap); margin-block: var(--gs-ui-gap); }
-.multi-map-batch .batch-map-list { max-height: 9rem; overflow: auto; padding-inline: .35rem; }
+.multi-map-batch .batch-map-list { max-height: 9rem; overflow: auto; padding-inline: var(--gs-ui-gap); }
 .multi-map-batch .batch-map-list[hidden] { display: none; }
 
 .application .multi-map-batch { margin-block: var(--gs-ui-gap); padding: var(--gs-ui-gap); }

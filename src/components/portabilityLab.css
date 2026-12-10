@@ -1,13 +1,13 @@
 .portability-lab {
   max-width: 1100px;
   margin: 0 auto;
-  padding: 16px;
+  padding: var(--gs-ui-gap);
   display: grid;
-  gap: 14px;
+  gap: var(--gs-ui-gap);
   min-width: 0;
 }
 .portability-lab .surface {
-  padding: 16px;
+  padding: var(--gs-ui-gap);
   min-width: 0;
 }
 .portability-lab code {
@@ -25,11 +25,11 @@
 .portability-targets {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
-  gap: 8px 16px;
+  gap: var(--gs-ui-gap);
 }
 .portability-targets label {
   display: flex;
-  gap: 8px;
+  gap: var(--gs-ui-gap);
   align-items: flex-start;
   min-width: 0;
 }
@@ -45,13 +45,13 @@
 .portability-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--gs-ui-gap);
 }
 .portability-steps {
   display: flex;
   flex-wrap: wrap;
   list-style: none;
-  gap: 8px 16px;
+  gap: var(--gs-ui-gap);
   padding: 0;
   margin: 0;
   font-size: 12px;
@@ -63,11 +63,11 @@
 }
 .portability-finding {
   border-top: 1px solid var(--border);
-  padding: 10px 0;
+  padding: var(--gs-ui-gap) 0;
 }
 .portability-finding summary {
   display: flex;
-  gap: 10px;
+  gap: var(--gs-ui-gap);
   align-items: baseline;
   cursor: pointer;
 }
@@ -78,13 +78,13 @@
   flex: 0 0 auto;
 }
 .portability-finding p {
-  margin: 8px 0;
+  margin: var(--gs-ui-gap) 0;
 }
 .build-workflow-tabs {
   display: flex;
   gap: 4px;
-  margin: 0 0 12px;
-  padding: 0 16px;
+  margin: 0 0 var(--gs-ui-gap);
+  padding: 0 var(--gs-ui-gap);
 }
 .build-workflow-tabs button[aria-selected='true'] {
   border-color: var(--accent);

@@ -1,6 +1,6 @@
 .smart-edit {
-  margin-block: 0.5rem;
-  padding: 0.55rem 0.65rem;
+  margin-block: var(--gs-ui-gap);
+  padding: var(--gs-ui-gap);
   border: 1px solid var(--border);
   border-radius: 0.6rem;
   min-width: 0;
@@ -9,13 +9,13 @@
   cursor: pointer;
 }
 .smart-edit p {
-  margin-block: 0.45rem;
+  margin-block: var(--gs-ui-gap);
 }
 .smart-edit-options {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-block: 0.5rem;
+  gap: var(--gs-ui-gap);
+  margin-block: var(--gs-ui-gap);
 }
 .smart-edit-options label {
   display: grid;
@@ -30,13 +30,13 @@
 .smart-edit-plan,
 .smart-edit-result {
   display: grid;
-  gap: 0.5rem;
-  margin-top: 0.6rem;
+  gap: var(--gs-ui-gap);
+  margin-top: var(--gs-ui-gap);
   min-width: 0;
 }
 .smart-edit-routes {
   display: grid;
-  gap: 0.5rem;
+  gap: var(--gs-ui-gap);
 }
 .smart-edit-routes > div {
   padding-left: 0.5rem;

@@ -2,10 +2,10 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: .5rem;
+  gap: var(--gs-ui-gap);
   border: 1px dashed currentColor;
   border-radius: .45rem;
-  padding: .45rem .65rem;
-  margin-block: .45rem;
+  padding: var(--gs-ui-gap);
+  margin-block: var(--gs-ui-gap);
 }
 .map-source-drop p { width: 100%; margin: 0; white-space: pre-line; overflow-wrap: anywhere; }

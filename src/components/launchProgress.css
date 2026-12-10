@@ -3,8 +3,8 @@
   justify-items: center;
   align-content: center;
   min-height: min(580px, 70vh);
-  padding: 28px;
-  gap: 12px;
+  padding: var(--gs-ui-gap);
+  gap: var(--gs-ui-gap);
   text-align: center;
   background: radial-gradient(
     ellipse at 50% 35%,
@@ -26,7 +26,7 @@
   position: absolute;
 }
 .gs-launch .gs-launch-eyebrow {
-  margin: 8px 0 0;
+  margin: var(--gs-ui-gap) 0 0;
   letter-spacing: 0.22em;
   font-size: 11px;
   color: var(--cyan);
@@ -49,7 +49,7 @@
   overflow: hidden;
   width: min(480px, 85vw);
   height: 8px;
-  margin-top: 12px;
+  margin-top: var(--gs-ui-gap);
   border-radius: 8px;
   background: var(--line);
 }

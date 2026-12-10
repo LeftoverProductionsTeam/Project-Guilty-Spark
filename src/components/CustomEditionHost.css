@@ -1,12 +1,12 @@
 .ce-private-host .section-heading {
   display: flex;
-  gap: 8px;
+  gap: var(--gs-ui-gap);
   align-items: center;
   flex-wrap: wrap;
 }
 .ce-private-host .section-heading h2 {
   display: flex;
-  gap: 7px;
+  gap: var(--gs-ui-gap);
   align-items: center;
   margin: 0;
 }
@@ -15,12 +15,12 @@
 }
 .ce-private-host > p,
 .ce-host-session p {
-  margin: 8px 0;
+  margin: var(--gs-ui-gap) 0;
 }
 .ce-host-fields {
   display: grid;
   grid-template-columns: minmax(140px, 2fr) minmax(125px, 1.5fr) minmax(65px, 0.6fr) auto;
-  gap: 8px;
+  gap: var(--gs-ui-gap);
   align-items: end;
 }
 .ce-host-fields label {
@@ -34,22 +34,22 @@
   min-width: 0;
 }
 .ce-host-options {
-  margin: 8px 0;
+  margin: var(--gs-ui-gap) 0;
 }
 .ce-host-project {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin: 8px 0;
+  gap: var(--gs-ui-gap);
+  margin: var(--gs-ui-gap) 0;
 }
 .ce-host-options .ce-host-fields {
   grid-template-columns: 2fr 1fr;
-  margin-top: 8px;
+  margin-top: var(--gs-ui-gap);
 }
 .ce-host-session {
-  margin: 6px 0;
-  padding: 8px;
+  margin: var(--gs-ui-gap) 0;
+  padding: var(--gs-ui-gap);
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--panel);
@@ -59,8 +59,8 @@
   color: var(--accent);
 }
 .ce-host-client {
-  margin: 6px 0;
-  padding-top: 6px;
+  margin: var(--gs-ui-gap) 0;
+  padding-top: var(--gs-ui-gap);
   border-top: 1px solid var(--line);
 }
 .ce-host-client .subtle {
@@ -78,7 +78,7 @@
 }
 .ce-private-host :is(input, select, button) {
   min-height: 28px;
-  padding: 4px 7px;
+  padding: 4px var(--gs-ui-gap);
   font-size: 11px;
 }
 .ce-private-host > p,
@@ -89,7 +89,7 @@
 .ce-host-startup-error {
   display: grid;
   gap: 4px;
-  padding: 7px;
+  padding: var(--gs-ui-gap);
   border: 1px solid var(--amber);
   border-radius: 6px;
 }
@@ -107,7 +107,7 @@
 .ce-host-session dl {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  gap: 4px 10px;
+  gap: 4px var(--gs-ui-gap);
   font-size: 12px;
 }
 .ce-host-session dd {

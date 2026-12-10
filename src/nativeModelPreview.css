@@ -18,7 +18,7 @@
 .native-model-preview[data-showcase-interactive="true"] canvas { cursor: grab; }
 .native-model-preview[data-showcase-interactive="true"] canvas:active { cursor: grabbing; }
 .native-model-view-controls {position:absolute;inset:5px 6px auto;display:flex;align-items:center;gap:5px;font-size:10px;pointer-events:none;}
-.native-model-view-controls button,.native-model-view-controls select {pointer-events:auto;min-height:23px;padding:2px 6px;font-size:10px;width:auto;}
+.native-model-view-controls button,.native-model-view-controls select {pointer-events:auto;min-height:23px;padding:2px var(--gs-ui-gap);font-size:10px;width:auto;}
 .native-model-view-controls span {color:var(--muted);margin-left:auto;text-shadow:0 1px 3px #000;}
 @media(max-width:700px){.native-model-view-controls span{display:none;}}
 .application .map-tab[data-detaching] {opacity:.6;outline:1px dashed var(--accent);cursor:grabbing;}
@@ -28,7 +28,7 @@
   inset: 0;
   display: grid;
   place-content: center;
-  padding: 16px;
+  padding: var(--gs-ui-gap);
   color: var(--muted);
   font-size: 11px;
   text-align: center;
@@ -59,7 +59,7 @@
 }
 .application .library-hero:has(.home-native-model) .hero-copy {
   width: 43%;
-  padding: 22px 12px;
+  padding: var(--gs-ui-gap);
   align-self: center;
   pointer-events: none;
 }
@@ -111,7 +111,7 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 10px;
+  gap: var(--gs-ui-gap);
   font-size: 10px;
   color: var(--muted);
   opacity: 0.25;
@@ -126,7 +126,7 @@
 .home-model-caption button {
   font-size: 10px;
   min-height: 24px;
-  padding: 3px 7px;
+  padding: 3px var(--gs-ui-gap);
   border-color: transparent;
   background: transparent;
 }
@@ -162,8 +162,8 @@
 }
 .asset-source-controls {
   display: grid;
-  gap: 6px;
-  padding-block: 8px;
+  gap: var(--gs-ui-gap);
+  padding-block: var(--gs-ui-gap);
 }
 .asset-source-controls > small {
   font-size: 10px;
@@ -187,7 +187,7 @@
   }
   .application .library-hero:has(.home-native-model) .hero-copy {
     width: 48%;
-    padding: 8px;
+    padding: var(--gs-ui-gap);
   }
   .application .hero-art:has(.home-native-model) {
     inset: -8px -24px 0 36%;

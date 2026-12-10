@@ -22,17 +22,39 @@ App-wide spacing was partially implemented and required completion. The shared w
 
 ## Changed work
 
+- docs/ACTIVE_TASK.md
+- docs/MASTER_FEATURE_LEDGER.md
 - scripts/release/smoke-windows.mjs
 - src/academy.css
 - src/bspAssembly.css
 - src/bspWorkshop.css
+- src/components/CustomEditionHost.css
+- src/components/baboonTools.css
+- src/components/ceSourceRecovery.css
+- src/components/communityFlow.css
+- src/components/customEditionSetup.css
+- src/components/dependencyPanel.css
+- src/components/desktopSpark.css
+- src/components/interfaceStudio.css
+- src/components/launchProgress.css
+- src/components/mapSourceDrop.css
+- src/components/mapTabsMenu.css
+- src/components/nativeTools.css
+- src/components/openWork.css
+- src/components/portabilityLab.css
+- src/components/shieldLoading.css
+- src/components/smartEdit.css
+- src/components/storageSettings.css
+- src/components/studio.css
 - src/conversionResources.css
+- src/darkGlow.css
 - src/directorWindow.css
 - src/externalMapSync.css
 - src/features.css
 - src/flagships.css
 - src/forge.css
 - src/gamesTools.css
+- src/hosting.css
 - src/learningCenter.css
 - src/libraryCompact.css
 - src/machinima.css
@@ -42,6 +64,7 @@ App-wide spacing was partially implemented and required completion. The shared w
 - src/materialBitmapSwap.css
 - src/megaworldLayout.css
 - src/multiplayer.css
+- src/nativeModelPreview.css
 - src/onboarding.css
 - src/runtimeWorkbench.css
 - src/soundInspector.css
@@ -49,13 +72,12 @@ App-wide spacing was partially implemented and required completion. The shared w
 - src/sourceRecovery.css
 - src/styles.css
 - src/tagWorkspace.css
+- src/viewport.css
 - src/viewportAssets.css
 - src/visibilityZones.css
 - src/workbenchCompact.css
 - src/workspacePanels.css
 - tests/ui/native-contract.spec.ts
-- docs/ACTIVE_TASK.md
-- docs/MASTER_FEATURE_LEDGER.md
 
 ## Failures and blockers
 
