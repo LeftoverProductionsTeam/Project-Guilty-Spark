@@ -2627,7 +2627,9 @@ test('compact library keeps its search and layout when leaving and returning', a
   await expect(picker).toBeVisible();
   expect(await showcase.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
   const bounds = (await showcase.boundingBox())!, select = (await picker.boundingBox())!;
-  expect(select.x + select.width / 2).toBeCloseTo(bounds.x + bounds.width / 2, 0);
+  const message = (await showcase.locator('.model-preview-loading').boundingBox())!;
+  expect((message.x + select.x + select.width) / 2).toBeCloseTo(bounds.x + bounds.width / 2, 0);
+  expect(message.y + message.height / 2).toBeCloseTo(select.y + select.height / 2, 0);
   expect(bounds.height).toBeLessThan(48);
   const headerBottom = (await page.locator('.library-header').boundingBox())!;
   const firstCard = (await page.locator('.map-card').first().boundingBox())!;
