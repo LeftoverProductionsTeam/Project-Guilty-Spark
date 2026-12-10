@@ -31,6 +31,7 @@ pub use decals::SceneDecal;
 mod bsp_relocation;
 pub(crate) use bsp_relocation::preflight_bsp_relocation;
 pub use bsp_relocation::{translate_bsp_extraction_input, translate_retained_bsp_extraction_input, BspRelocation};
+pub(crate) use bsp_relocation::{reviewed_spatial_source, ce_spatial_copy, verify_ce_spatial_copy};
 
 pub const MAX_CACHE_BYTES: u64 = 768 * 1024 * 1024;
 pub const MAX_TAGS: usize = 65_535;
@@ -1032,6 +1033,13 @@ pub(crate) fn verify_ce_cache(path: &Path, inspection: &MapInspection) -> Result
 }
 
 fn verify_ce_cache_snapshot(header: &MapHeader, bytes: &[u8], inspection: &MapInspection) -> Result<()> {
+    if ce_cache_checksum(header, bytes, inspection)? != header.crc32 {
+        return invalid("CE cache checksum mismatch");
+    }
+    Ok(())
+}
+
+fn ce_cache_checksum(header: &MapHeader, bytes: &[u8], inspection: &MapInspection) -> Result<u32> {
     if header.version != 609 || header.compressed || header.extended
         || header.legacy_tag_size_repair || header.declared_size as usize != bytes.len()
     {
@@ -1082,10 +1090,7 @@ fn verify_ce_cache_snapshot(header: &MapHeader, bytes: &[u8], inspection: &MapIn
         crc.update(reader.bytes(model_offset, model_size)?);
     }
     crc.update(reader.bytes(space.begin, space.end - space.begin)?);
-    if !crc.sum() != header.crc32 {
-        return invalid("CE cache checksum mismatch");
-    }
-    Ok(())
+    Ok(!crc.sum())
 }
 
 #[test]

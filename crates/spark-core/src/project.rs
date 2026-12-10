@@ -226,6 +226,9 @@ pub struct Project {
     pub bsp_assembly:Option<crate::bsp_assembly::BspAssembly>,
     #[serde(default,skip_serializing_if="Option::is_none")]
     pub bsp_surface_draft: Option<BspSurfaceDraft>,
+    /// Absolute translation from the preserved compiled cache for a native spatial copy.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ce_world_translation: Option<[f64; 3]>,
     /// Routes already present in this project's preserved compiled source.
     /// Native CE extensions recheck them alongside the new editable assembly.
     #[serde(default,skip_serializing_if="Vec::is_empty")]
@@ -323,6 +326,9 @@ pub struct BspVertexEdit {
 
 impl Project {
     pub(crate) fn require_compilable_bsp(&self) -> Result<()> {
+        if self.ce_world_translation.is_some() {
+            return invalid("Use Build CE spatial copy to apply the saved whole-map translation.");
+        }
         if self.bsp_surface_draft.as_ref().is_some_and(|draft| !draft.is_empty()) {
             return invalid("Use a Custom Edition source build with the installed H1A Map Builder to rebuild edited BSP geometry.");
         }
@@ -354,6 +360,7 @@ impl Project {
             gameplay_controls:None,
             bsp_assembly:None,
             bsp_surface_draft:None,
+            ce_world_translation:None,
             inherited_bsp_connections:vec![],
             megaworld_layout:None,
             extraction_supply: Vec::new(),
@@ -389,6 +396,12 @@ impl Project {
         next.active_build_target=Some(id);next.validate()?;*self=next;Ok(true)
     }
     pub fn validate(&self) -> Result<()> {
+        if let Some(delta) = self.ce_world_translation {
+            if delta == [0.; 3] || delta.iter().any(|axis| !axis.is_finite() || axis.abs() > 1500.) ||
+                self.source.as_ref().is_none_or(|source| !crate::maps::reviewed_spatial_source(&source.sha256, source.cache_version)) {
+                return invalid("Native whole-map translation requires the reviewed CE source and a finite nonzero offset within 1500 world units.");
+            }
+        }
         if let Some(draft) = &self.bsp_surface_draft {
             if self.source.as_ref().is_none_or(|source| source.sha256 != draft.source_sha256) ||
                 draft.gaps.len() > 16 || draft.gaps.iter().any(|gap| gap.bsp_index > 65535 ||
@@ -643,6 +656,13 @@ impl Project {
             hash.update(b"bsp-surface-draft-v1\0");
             hash.update(base.as_bytes());
             hash.update(fingerprint_json(serde_json::to_vec(draft)?));
+            crate::hex_bytes(hash.finalize())
+        } else { base };
+        let base = if let Some(delta) = self.ce_world_translation {
+            let mut hash = Sha256::new();
+            hash.update(b"ce-world-translation-v1\0");
+            hash.update(base.as_bytes());
+            hash.update(fingerprint_json(serde_json::to_vec(&delta)?));
             crate::hex_bytes(hash.finalize())
         } else { base };
         let camera = self.studio.as_ref().map(crate::creative::CreatorStudio::enabled_engine_camera).transpose()?.flatten();

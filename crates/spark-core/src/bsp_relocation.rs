@@ -449,6 +449,134 @@ fn translate_input(
     ))
 }
 
+
+/// This revision has a single checked structure, a complete placement inventory
+/// and no authored AI routes, volume unions, or script coordinate expressions.
+/// Additional cache revisions need their own scenario spatial coverage.
+const REVIEWED_CE_SPATIAL_SOURCE: &str =
+    "81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c";
+
+pub(crate) fn reviewed_spatial_source(sha256: &str, version: u32) -> bool {
+    version == 609 && sha256 == REVIEWED_CE_SPATIAL_SOURCE
+}
+
+fn spatial_point(position: [f32; 3], delta: [f64; 3]) -> [f32; 3] {
+    std::array::from_fn(|axis| (f64::from(position[axis]) + delta[axis]) as f32)
+}
+
+pub(crate) fn ce_spatial_copy(
+    project: &crate::project::Project,
+    inspection: &MapInspection,
+    source: &Path,
+) -> Result<Vec<u8>> {
+    if !reviewed_spatial_source(&inspection.sha256, inspection.header.version)
+        || inspection.header.scenario_type != 1 || inspection.mesh.parts.len() != 1
+        || !inspection.scripts.is_empty() || !inspection.encounters.is_empty()
+        || !inspection.trigger_volumes.is_empty() || inspection.objects.len() != project.scene.len()
+    {
+        return invalid("Build CE spatial copy requires the reviewed stock Blood Gulch scenario inventory");
+    }
+    let delta = project.ce_world_translation.unwrap_or([0.; 3]);
+    let mut bytes = if delta != [0.; 3] {
+        translate_bsp_extraction_input(source, inspection, delta)?.0
+    } else {
+        let (_, bytes, sha256) = read_cache_snapshot_shared(source)?;
+        if sha256 != inspection.sha256 {
+            return invalid("Source cache changed before building the spatial copy");
+        }
+        bytes.to_vec()
+    };
+    let writes = {
+        let reader = Reader(&bytes);
+        let tags = cache_tag_space(&reader, &inspection.header)?;
+        let scenario = inspection.tags.iter().find(|tag| tag.class == "scnr" && tag.path == inspection.scenario_path)
+            .and_then(|tag| tag.data_offset)
+            .ok_or_else(|| SparkError::Invalid("Native scenario is unavailable".into()))?;
+        let mut placement = Relocator { reader, region: tags, render_pool: None, delta, writes: Vec::new() };
+        for (original, edited) in inspection.objects.iter().zip(&project.scene) {
+            let mut expected = original.clone();
+            expected.position = edited.position;
+            if &expected != edited {
+                return invalid("This native spatial build accepts only position edits to the original placement rows");
+            }
+            let at = original.source_offset
+                .ok_or_else(|| SparkError::Invalid("A placement has no native position".into()))?;
+            let position = spatial_point(edited.position, delta);
+            if position.iter().any(|axis| !axis.is_finite() || axis.abs() > 1500.) {
+                return invalid("A relocated placement exceeds the reviewed 1500-world-unit bounds");
+            }
+            for axis in 0..3 {
+                if position[axis] != original.position[axis] {
+                    placement.push(Write { at: at + axis * 4, size: 4, bytes: position[axis].to_le_bytes() })?;
+                }
+            }
+        }
+        // Whole-world translation also moves the native multiplayer markers
+        // and authored decals. The BSP mover handles compiled decals.
+        placement.point_block(scenario + 0x378, 148, 512, 0)?;
+        placement.point_block(scenario + 0x3a8, 16, 512, 4)?;
+        placement.writes.sort_by_key(|write| write.at);
+        if placement.writes.windows(2).any(|pair| pair[0].at + pair[0].size > pair[1].at) {
+            return invalid("Scenario spatial writes overlap");
+        }
+        placement.writes
+    };
+    if delta == [0.; 3] && writes.is_empty() {
+        return invalid("Move a placement or set a whole-map offset before building a CE spatial copy");
+    }
+    for write in writes {
+        bytes[write.at..write.at + write.size].copy_from_slice(&write.bytes[..write.size]);
+    }
+    let checksum = super::ce_cache_checksum(&inspection.header, &bytes, inspection)?;
+    bytes[0x64..0x68].copy_from_slice(&checksum.to_le_bytes());
+    Ok(bytes)
+}
+
+pub(crate) fn verify_ce_spatial_copy(
+    project: &crate::project::Project,
+    input: &MapInspection,
+    output: &MapInspection,
+    source: &Path,
+    candidate: &Path,
+) -> Result<()> {
+    let delta = project.ce_world_translation.unwrap_or([0.; 3]);
+    let mesh_matches = |original: &super::MeshData, moved: &super::MeshData| {
+        !original.positions.is_empty() && moved.indices == original.indices
+            && moved.positions.len() == original.positions.len()
+            && original.positions.chunks_exact(3).zip(moved.positions.chunks_exact(3)).all(|(a, b)| {
+                spatial_point([a[0], a[1], a[2]], delta).as_slice() == b
+            })
+    };
+    if !mesh_matches(&input.mesh, &output.mesh)
+        || !input.render_mesh.as_ref().zip(output.render_mesh.as_ref())
+            .is_some_and(|(original, moved)| mesh_matches(original, moved))
+        || output.objects.len() != project.scene.len()
+        || !output.objects.iter().zip(&project.scene).all(|(actual, edited)| {
+            let mut expected = edited.clone();
+            expected.position = spatial_point(edited.position, delta);
+            actual == &expected
+        })
+    {
+        return invalid("Spatial copy readback did not match the expected BSP geometry and placement poses");
+    }
+    let flags_before = super::scenario_netgame_flags(source, input)?;
+    let flags_after = super::scenario_netgame_flags(candidate, output)?;
+    if flags_before.len() != flags_after.len()
+        || !flags_before.iter().zip(&flags_after).all(|(a, b)| {
+            b.position == spatial_point(a.position, delta) && b.facing == a.facing
+                && b.kind == a.kind && b.usage_id == a.usage_id && b.weapon_group == a.weapon_group
+        })
+        || input.decals.len() != output.decals.len()
+        || !input.decals.iter().zip(&output.decals).all(|(a, b)| {
+            b.position == spatial_point(a.position, delta) && b.id == a.id
+                && b.yaw == a.yaw && b.pitch == a.pitch && b.decal_tag_id == a.decal_tag_id
+        })
+    {
+        return invalid("Spatial copy readback did not preserve the multiplayer marker and decal inventories");
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

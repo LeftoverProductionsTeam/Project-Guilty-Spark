@@ -1,34 +1,38 @@
 # Active engineering checkpoint
 
-Task: Accept the compact World Outliner, Details, and Asset Library as one editor workflow.
+Task: Relocate supported groups and the reviewed native CE world through the existing Level Editor and build workflow.
 Status: automated acceptance incomplete
-Starting revision: 40f2a0c8 on local master.
-Latest verified revision: 96f28634 / Windows 4be03d33.
-Next action: Verify the range-selection correction and contextual tag editing in a Windows build on CE Blood Gulch, then proceed to native whole-map and group relocation.
+Starting revision: 78299af0 on local master.
+Latest verified revision: 78299af0 / Windows 5df3311b. The integrated native editor workflow is accepted.
+Next action: Verify group and whole-map edits through the Windows Level Editor, save/reopen, build and independently validate the derived CE cache.
 
 ## Acceptance
 
-Verify Warthog drag and drop, Undo/Redo and Save/reopen, folder expansion, contiguous Shift-click range and category selection, viewport synchronization, contextual tag editing and the existing compact layout.
+Use existing Outliner selection and Details. Group movement must apply one offset to all members and be one undo step. Whole-map relocation must include native render and collision geometry, placed objects, player starts, pickups, flags and spatial decorations. Keep source map and previous output intact. Reopen the verified derived copy through Build.
 
 ## Verified milestones
 
-- The installed Windows build passed the combined existing Outliner, Details and Asset Library smoke on CE Blood Gulch. Warthog drag completed in 35.576 seconds, added one placement (186 to 187), survived Undo/Redo and save/reopen, and left the source cache hash unchanged.
-- Source and browser checks identified Shift-click toggling only the target row. Reused the existing selection handlers with an inclusive range within visible category rows. Five focused browser checks passed.
+- The Windows integrated workflow on original CE Blood Gulch verified folder expansion, row Shift-click range, category selection, viewport synchronization both directions, and Warthog shared tag edit and Undo. Warthog drag took 35.343 seconds on first import, increased placements from 186 to 187, passed Undo/Redo and Save/reopen. Compact layout and source hash passed. Latest was promoted.
+- Reviewed existing BSP Assembly, native extraction relocation, scenario readbacks and CE cache verification before work. The retained BSP extractor is an intermediate artifact, so its output was never presented as a relocated map.
+- Native relocation is restricted to the reviewed CE Blood Gulch source revision. Other cache formats, campaigns, and arbitrary assembled maps require their own spatial coverage.
 
 ## Changed work
 
-- src/components/OutlinerGroup.tsx, src/components/World.tsx and src/components/QuickForge.tsx: range selection with the existing group flows.
-- tests/ui/native-contract.spec.ts and scripts/release/smoke-windows.mjs: browser and native acceptance for the range and native tag control.
+- crates/spark-core/src/bsp_relocation.rs and maps.rs: reuse the BSP mover, checked spatial writes and CRC with native scenario and geometry readback.
+- crates/spark-core/src/build.rs, project.rs and library.rs: transactional derived cache, saved offset, revision fingerprint and descriptor import.
+- src-tauri/src/app.rs and runtime_rebuild.rs: reuse validation, opening and CE output access with pinned source resources.
+- src/components/World.tsx, Build.tsx, src/sourcePreflight.ts and src/types.ts: group and whole-map translation controls and native build entry point.
+- scripts/release/smoke-windows.mjs: native group and complete-world acceptance.
 - docs/ACTIVE_TASK.md: this checkpoint.
 
 ## Failures and blockers
 
-The range had no interaction in the previously installed UI. The corrected packaged candidate remains to be checked.
+Packaged validation of the spatial copy is pending.
 
 ## Operations and safe checkpoint
 
-Preserve the installed compact UI, source maps, and existing validators. Local commits only.
+Keep the verified integrated editor build installed until the spatial candidate passes. Existing maps and runtime banks stay read-only. Local commits only.
 
 ## Deferred requests
 
-After integrated acceptance, use existing BSP relocation and assembly for native whole-map relocation and verify supported group transforms.
+Native relocation for additional map formats and complex spatial inventories is outside the reviewed CE adapter. Runtime game loading is separate from native cache acceptance.

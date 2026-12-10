@@ -435,17 +435,18 @@ async fn open_built_map(app:tauri::AppHandle,project_id:String,build_id:String)-
             })
         } else { None };
         let direct_copy=core::smart_edit::is_direct_target(&build.target);
-        let direct_resources=if direct_copy{source.source.as_ref().and_then(|native|native.resource_directory.clone())}else{None};
+        let spatial_copy=build.target=="ce-spatial";
+        let direct_resources=if direct_copy||spatial_copy{source.source.as_ref().and_then(|native|native.resource_directory.clone())}else{None};
         let library=lock(&state.library)?;
         let entries=library.list().map_err(error)?;
         let existed=entries.iter().any(|e|e.sha256.as_deref()==build.sha256.as_deref());
         let(mut project,inspection)=library.import_map(build.output.as_ref().ok_or("Build output is missing")?,direct_resources.as_deref()).map_err(error)?;
         if !existed{
-            if direct_copy{core::smart_edit::bind_copy_resources(&source,&mut project,&inspection).map_err(error)?;}
+            if direct_copy||spatial_copy{core::smart_edit::bind_copy_resources(&source,&mut project,&inspection).map_err(error)?;}
             let label=|value:&str|value.chars().filter(|c|c.is_alphanumeric()).flat_map(char::to_lowercase).collect::<String>();
             let mut base=if let Some(assembly)=&source.bsp_assembly{
                 if label(&source.title).contains(&label(&assembly.donor_title)){format!("{} · compiled",source.title)}else{format!("{} + {} · compiled",source.title,assembly.donor_title)}
-            }else{format!("{} · {}",source.title,if core::smart_edit::is_direct_target(&build.target){"edited copy"}else{"compiled"})};
+            }else{format!("{} · {}",source.title,if spatial_copy{"spatial copy"}else if direct_copy{"edited copy"}else{"compiled"})};
             while base.len()>180{base.pop();}
             let mut title=base.clone();let mut ordinal=2;
             while entries.iter().any(|e|e.title==title){title=format!("{base} ({ordinal})");ordinal+=1;}
@@ -2231,7 +2232,7 @@ fn start_build(app: tauri::AppHandle, id: String) -> Reply<String> {
     begin_build(app, id)
 }
 #[tauri::command]
-async fn validate_existing(app: tauri::AppHandle, id: String) -> Reply<String> {
+async fn validate_existing(app: tauri::AppHandle, id: String, spatial_edit: Option<bool>) -> Reply<String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let p = lock(&state.library)?.get(&id).map_err(error)?;
@@ -2249,7 +2250,8 @@ async fn validate_existing(app: tauri::AppHandle, id: String) -> Reply<String> {
         }
         running.insert(job_id.clone(), cancel.clone());
         drop(running);
-        let result = build::validate_existing_cache(
+        let operation = if spatial_edit == Some(true) { build::validate_spatial_cache } else { build::validate_existing_cache };
+        let result = operation(
             &p,
             &i,
             &tools,

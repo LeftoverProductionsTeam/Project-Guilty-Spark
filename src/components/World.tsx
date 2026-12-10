@@ -1,4 +1,5 @@
 import OutlinerGroup, { matchesOutlinerSearch, outlinerRange } from './OutlinerGroup';
+import { isReviewedCeSpatialSource } from '../sourcePreflight';
 import {ambienceCluster} from '../editorAudio';
 import type {AmbienceBsp} from '../editorAudio';
 import {NATIVE_DEVICE_VIEW,deviceMatches,deviceIdentity,deviceScope,deviceTransform,deviceSceneObject,deviceObjectId,deviceDraft} from '../nativeDevicePlacement';
@@ -768,6 +769,28 @@ function Scene({
     </>
   );
 }
+function TranslationFields({ action, value, onApply }: {
+  action: string;
+  value?: Vec3 | null;
+  onApply: (offset: Vec3) => boolean;
+}) {
+  const [offset, setOffset] = useState<Vec3>(value ?? [0, 0, 0]);
+  useEffect(() => {setOffset(value ?? [0, 0, 0]);}, [value]);
+  return <div className="transform-field">
+    <div className="vector-inputs">
+      {(["X", "Y", "Z"] as const).map((axis, index) => <div key={axis}>
+        <span>{axis}</span>
+        <NumberField label={"Offset " + axis} value={offset[index]} min={-1500} max={1500} step={0.1}
+          onCommit={next => setOffset(current => replaceVector(current, index, next))} />
+      </div>)}
+    </div>
+    <div className="inspector-actions">
+      <button type="button" disabled={offset.every((axis, index) => axis === (value?.[index] ?? 0))}
+        onClick={() => {if (onApply(offset) && value === undefined) setOffset([0, 0, 0]);}}>{action}</button>
+    </div>
+  </div>;
+}
+
 export default function World({
   project,
   inspection,
@@ -2149,6 +2172,23 @@ export default function World({
       notify(`Exported ${exported.triangles} viewport triangles as OBJ. Native collision and lighting require a BSP rebuild.`);
     } catch (error) { notify(`OBJ export rejected: ${String(error)}`); }
   }
+  const canStageWholeMap = isReviewedCeSpatialSource(project.source) && inspection?.sha256 === project.source?.sha256;
+  function moveSelectedObjects(delta: Vec3): boolean {
+    const ids = new Set(groupSelection);
+    if (ids.size < 2 || project.scene.filter(object => ids.has(object.id)).length !== ids.size) return false;
+    try {
+      const scene = project.scene.map(value => {
+        if (!ids.has(value.id)) return value;
+        const moved = { ...value, position: value.position.map((axis, i) => axis + delta[i]) as Vec3 };
+        validateSceneTransform(moved);
+        return moved;
+      });
+      return edit({ ...project, scene }, "Move selected objects") !== false;
+    } catch (error) {
+      notify("Group move was not saved: " + String(error));
+      return false;
+    }
+  }
   function update(o: SceneObject,asCopy=false,sourceScope?:string): boolean | void {
     if(campaignPreview?.objectId===o.id){
       const original=project.scene.find(object=>object.id===o.id);
@@ -2169,14 +2209,7 @@ export default function World({
       if(!project.scene.some(sceneObject=>sceneObject.id===o.id))return false;
       if (mode === 'translate' && groupSelection.length > 1 && groupSelection.includes(o.id)) {
         const origin = project.scene.find(value => value.id === o.id)!;
-        const delta = o.position.map((axis, i) => axis - origin.position[i]);
-        const scene = project.scene.map(value => {
-          if (!groupSelection.includes(value.id)) return value;
-          const moved = { ...value, position: value.position.map((axis, i) => axis + delta[i]) as Vec3 };
-          validateSceneTransform(moved);
-          return moved;
-        });
-        return edit({ ...project, scene }, 'Move selected objects') !== false;
+        return moveSelectedObjects(o.position.map((axis, i) => axis - origin.position[i]) as Vec3);
       }
       return edit({ ...project, scene: project.scene.map((s) => (s.id === o.id ? o : s)) }, 'Transform '+o.name)!==false;
     } catch (error) { notify(`Scene transform was not saved: ${String(error)}`);return false; }
@@ -2805,6 +2838,8 @@ export default function World({
             <div className="viewport-object-actions" role="status" aria-label="Map selection">
               <strong>{selectedLevel === -1 ? 'Whole map' : inspection?.mesh.parts?.[selectedLevel]?.name ?? 'BSP region'} selected</strong>
               <span>{selectedLevelView.ids.length} placed objects</span>
+              {selectedLevel === -1 && canStageWholeMap &&
+                <button type="button" onClick={() => revealPanel("inspector")}>Whole-map translation</button>}
               <button type="button" onClick={() => {setPlayerView(false);setFrame(n=>n+1);}}>Frame selection</button>
               <button type="button" onClick={() => setSelected(null)}>Deselect map</button>
             </div>}
@@ -3064,11 +3099,20 @@ export default function World({
         <aside className="panel inspector">
           <div className="selection-details-header" aria-live="polite">
             <strong>{chosen && groupSelection.length>1 ? `${groupSelection.length} objects selected`
-              : selectedAuthoredName ?? chosen?.name ?? selectedMarker?.label ?? 'Scene settings'}</strong>
+              : selectedAuthoredName ?? chosen?.name ?? selectedMarker?.label ?? (selectedLevel === -1 ? 'Whole map' : 'Scene settings')}</strong>
             {chosen && groupSelection.length<=1 && <small>Placed instance · {chosen.kind}</small>}
             {selectedMarker && <small>Compiled scenario · {selectedMarker.category}</small>}
             {chosen && groupSelection.length>1 && <small>Select one object to edit its properties.</small>}
           </div>
+          {selectedLevel === -1 && canStageWholeMap && <div className="inspector-body">
+            <p>Set the offset from the original cache, then use Build CE spatial copy and open the validated result.</p>
+            <TranslationFields action="Set map offset" value={project.ceWorldTranslation ?? null}
+              onApply={offset => edit({ ...project, ceWorldTranslation: offset.some(axis => axis !== 0) ? offset : null },
+                "Set whole-map translation") !== false} />
+          </div>}
+          {chosen && groupSelection.length > 1 && immersiveWritable && !nativeSourceScope && <div className="inspector-body">
+            <TranslationFields action="Move selected objects" onApply={moveSelectedObjects} />
+          </div>}
           {selectedMarker && <div className="inspector-body">
             <p>{selectedMarker.position ? 'Position: '+selectedMarker.position.map(value => value.toFixed(3)).join(', ') : 'This compiled marker has no supported viewport geometry.'}</p>
             {selectedMarker.dimensions && <p>Size: {selectedMarker.dimensions.map(value => value.toFixed(3)).join(' × ')}</p>}

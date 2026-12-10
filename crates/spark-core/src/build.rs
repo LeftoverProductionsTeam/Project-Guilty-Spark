@@ -400,6 +400,13 @@ pub fn compatibility(
     inspection: &MapInspection,
     tools: &Toolchain,
 ) -> CompatibilityReport {
+    if project.ce_world_translation.is_some() {
+        return CompatibilityReport {
+            target:"Custom Edition · CE609".into(), pipeline:"Native BSP and scenario translation".into(),
+            ready:false, blockers:vec!["Use Build CE spatial copy to apply the saved whole-map offset.".into()],
+            warnings:vec![], bitmap_dependencies:None,
+        };
+    }
     if selected_ce_source(project){let blockers=ce_source_preflight(project,inspection,tools).err().map(|e|vec![e.to_string()]).unwrap_or_default();return CompatibilityReport{target:"Custom Edition / Chupathingy · CE609".into(),pipeline:"Reviewed matching CE tags → isolated source/module staging → Invader CE build → independent cache/CRC/signature readback".into(),ready:blockers.is_empty(),blockers,warnings:vec!["Select reviewed CE tags for this scenario. Demo and retail sources need an adapted target tagset. Spark compiles a copy and checks script signatures and authored values. Stripped scripts need recovered source.".into()],bitmap_dependencies:None};}
 
     let mut blockers = vec![];
@@ -885,6 +892,31 @@ pub fn validate_existing_cache(
     cancel: Arc<AtomicBool>,
     on_event: impl Fn(JobEvent) + Send + Sync,
 ) -> Result<BuildRecord> {
+    validate_cache_copy(project, inspection, tools, jobs_root, job_id, cancel, on_event, false)
+}
+
+pub fn validate_spatial_cache(
+    project: &Project,
+    inspection: &MapInspection,
+    tools: &Toolchain,
+    jobs_root: &Path,
+    job_id: &str,
+    cancel: Arc<AtomicBool>,
+    on_event: impl Fn(JobEvent) + Send + Sync,
+) -> Result<BuildRecord> {
+    validate_cache_copy(project, inspection, tools, jobs_root, job_id, cancel, on_event, true)
+}
+
+fn validate_cache_copy(
+    project: &Project,
+    inspection: &MapInspection,
+    tools: &Toolchain,
+    jobs_root: &Path,
+    job_id: &str,
+    cancel: Arc<AtomicBool>,
+    on_event: impl Fn(JobEvent) + Send + Sync,
+    spatial: bool,
+) -> Result<BuildRecord> {
     uuid::Uuid::parse_str(job_id).map_err(|_| SparkError::Invalid("Invalid job UUID".into()))?;
     if !matches!(inspection.header.version, 13 | 609)
         || inspection.header.extended
@@ -893,7 +925,14 @@ pub fn validate_existing_cache(
     {
         return invalid("This operation requires an existing standard MCC13 or CE609 cache, not an extended/compressed map or test fixture");
     }
-    if !project.tag_duplicates.is_empty() || !project.tag_renames.is_empty() || !project.tag_edits.is_empty() || project.scene != inspection.objects
+    if spatial && (!maps::reviewed_spatial_source(&inspection.sha256, inspection.header.version)
+        || project.bsp_surface_draft.as_ref().is_some_and(|draft| !draft.is_empty())
+        || project.megaworld_layout.is_some() || project.shape_draft.is_some() || project.gameplay_controls.is_some()
+        || !project.extraction_supply.is_empty() || !project.inherited_bsp_connections.is_empty()) {
+        return invalid("Build CE spatial copy requires the reviewed stock CE Blood Gulch cache and position-only edits");
+    }
+    if !project.tag_duplicates.is_empty() || !project.tag_renames.is_empty() || !project.tag_edits.is_empty()
+        || !spatial && (project.scene != inspection.objects || project.ce_world_translation.is_some())
         || project.quick_forge.is_some() || project.firefight.is_some() || !project.assets.is_empty()
         || !project.native_asset_imports.is_empty() || project.native_lighting.is_some() || !project.sound_replacements.is_empty()
         || !crate::native_audio::fingerprint_inputs(project).is_empty()
@@ -901,7 +940,11 @@ pub fn validate_existing_cache(
         || project.studio.as_ref().and_then(|s|s.engine_machinima.as_ref()).is_some_and(|take|take.enabled)
         || project.conversion_profile.as_deref().is_some_and(|profile|profile!="faithful")
     {
-        return invalid("Project changes require extraction and rebuilding. Existing-cache validation only accepts an unchanged source map.");
+        return invalid(if spatial {
+            "This spatial copy only applies native position edits and the saved map offset. Resolve other pending native changes through their existing build workflows first."
+        } else {
+            "Project changes require extraction and rebuilding. Existing-cache validation only accepts an unchanged source map."
+        });
     }
     let source = project
         .source
@@ -923,7 +966,7 @@ pub fn validate_existing_cache(
     };
     let dir = jobs_root.join(job_id);
     crate::reject_links(&dir)?;
-    let lease=crate::storage::Store::for_output(&dir)?.reserve(&dir,Some(&source.preserved_path),crate::storage::estimate_copy(1,fs::metadata(&source.preserved_path)?.len()).saturating_add(65536),crate::storage::Category::Staging,"Unchanged native cache validation; original source is read-only")?;
+    let lease=crate::storage::Store::for_output(&dir)?.reserve(&dir,Some(&source.preserved_path),crate::storage::estimate_copy(1,fs::metadata(&source.preserved_path)?.len()).saturating_add(65536),crate::storage::Category::Staging,if spatial {"Native spatial copy; original source is read-only"} else {"Unchanged native cache validation; original source is read-only"})?;
     fs::create_dir_all(jobs_root)?;
     fs::create_dir(&dir)?;
     lease.mark_owned()?;
@@ -965,16 +1008,34 @@ pub fn validate_existing_cache(
         return invalid("Unsafe source cache filename");
     }
     let output = output_dir.join(filename);
-    copy_verified_source(&source.preserved_path, &source.sha256, &output)?;
-    if maps::hash_file(&output)? != source.sha256 {
-        return invalid("Validated output copy does not match the preserved source");
+    if spatial {
+        runner.emit("relocate", "Applying reviewed native BSP and placement coordinates", 35, "info");
+        let bytes = maps::ce_spatial_copy(project, inspection, &source.preserved_path)?;
+        if cancel.load(Ordering::Acquire) { return invalid("CE spatial build cancelled"); }
+        project::atomic_write(&output, &bytes, false)?;
+    } else {
+        copy_verified_source(&source.preserved_path, &source.sha256, &output)?;
     }
     let readback=maps::inspect_map(&output,source.resource_directory.as_deref())?;
-    crate::source_identity::validate(source,&readback)?;
+    if spatial {
+        if readback.header.version != source.cache_version || readback.scenario_path != inspection.scenario_path
+            || maps::hash_file(&source.preserved_path)? != source.sha256 {
+            return invalid("Spatial copy or preserved source identity changed during native validation");
+        }
+        maps::verify_ce_cache(&output, &readback)?;
+        maps::verify_ce_spatial_copy(project, inspection, &readback, &source.preserved_path, &output)?;
+    } else {
+        crate::source_identity::validate(source,&readback)?;
+    }
     if readback.header.scenario_type!=inspection.header.scenario_type || serde_json::to_value(&readback.tags)?!=serde_json::to_value(&inspection.tags)? {
         return invalid("Validated cache readback differs from the preserved native source");
     }
-    let record=BuildRecord{id:job_id.into(),timestamp:chrono::Utc::now().to_rfc3339(),status:"validated".into(),target:if ce{"ce-existing"}else{"mcc-existing"}.into(),output:Some(output),sha256:Some(source.sha256.clone()),message:format!("Existing {} cache copied unchanged. {} verified the tag index, stub entries and checksum. No conversion or compilation was performed.",if ce{"CE609"}else{"MCC13"},if ce{"Spark"}else{"Invader"}),project_fingerprint:project.fingerprint()?};
+    let message = if spatial {
+        "CE spatial copy validated against native geometry, placements, markers, decals, tag inventory and checksum.".into()
+    } else {
+        format!("Existing {} cache copied unchanged. {} verified the tag index, stub entries and checksum. No conversion or compilation was performed.",if ce{"CE609"}else{"MCC13"},if ce{"Spark"}else{"Invader"})
+    };
+    let record=BuildRecord{id:job_id.into(),timestamp:chrono::Utc::now().to_rfc3339(),status:"validated".into(),target:if spatial{"ce-spatial"}else if ce{"ce-existing"}else{"mcc-existing"}.into(),output:Some(output),sha256:Some(readback.sha256),message,project_fingerprint:project.fingerprint()?};
     project::atomic_write(
         &dir.join("receipt.json"),
         &serde_json::to_vec_pretty(&record)?,
@@ -1284,6 +1345,7 @@ fn run_build_with_retention(
 ) -> Result<BuildRecord> {
     uuid::Uuid::parse_str(job_id)
         .map_err(|_| SparkError::Invalid("Job ID is not a UUID".into()))?;
+    if project.ce_world_translation.is_some() { return invalid("Use Build CE spatial copy for the saved map offset."); }
     if selected_ce_source(project){return run_ce_source_build(project,inspection,tools,jobs_root,job_id,cancel,on_event);}
     let report = compatibility(project, inspection, tools);
     if !report.ready {

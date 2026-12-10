@@ -300,6 +300,97 @@ try {
     receipt.worldOutliner = {originalHash,placements:opened.project.scene.length,vehicles:vehicles.length,
       triggers:nativeTriggers.length,categoryShiftClick:true,rangeSelection:process.env.SPARK_OUTLINER_RANGE_ACCEPTANCE==='1',groupSelection:true,viewportSelection:true,focus:true,properties:true,layoutReopen:true};
     receipt.checks.push('World Outliner grouping, search, selection in both directions, viewport focus, properties and layout reopen');
+
+    if (process.env.SPARK_CE_SPATIAL_ACCEPTANCE==='1') {
+      if (!(await outliner.isVisible())) await shortcut.click();
+      await search.fill('Vehicles');
+      const rows=outliner.getByRole('region',{name:'Vehicles',exact:true}).locator('.object-name');
+      await rows.nth(0).click();
+      await rows.nth(1).click({modifiers:['Shift']});
+      await expect(page.locator('.viewport-object-actions strong')).toHaveText('2 objects selected');
+      await outliner.getByRole('button',{name:'Selected properties',exact:true}).click();
+      const details=page.getByRole('region',{name:'Inspector panel',exact:true});
+      const x=details.getByRole('spinbutton',{name:'Offset X',exact:true});
+      await x.fill('2');
+      await x.press('Tab');
+      await details.getByRole('button',{name:'Move selected objects',exact:true}).click();
+      const id=opened.project.id;
+      const saved=async()=> (await call('open_project',{id})).project;
+      const savedX=async()=> (await saved()).scene.find(object=>object.id===vehicle.id).position[0];
+      const movedX=Math.fround(vehicle.position[0]+2);
+      await page.keyboard.press('Control+s');
+      await expect.poll(savedX).toBe(movedX);
+      await page.keyboard.press('Control+z');
+      await page.keyboard.press('Control+s');
+      await expect.poll(savedX).toBe(vehicle.position[0]);
+      await page.keyboard.press('Control+y');
+      await page.keyboard.press('Control+s');
+      await expect.poll(savedX).toBe(movedX);
+
+      const spatialBuild=async()=>{
+        const count=(await saved()).builds.filter(build=>build.target==='ce-spatial').length;
+        await chooseTool(page,'Build & playtest');
+        await page.getByRole('button',{name:/^(Save & build|Build) CE spatial copy$/i}).click();
+        await expect.poll(async()=> (await saved()).builds.filter(build=>build.target==='ce-spatial').length,
+          {timeout:60000}).toBe(count+1);
+        return (await saved()).builds.filter(build=>build.target==='ce-spatial').at(-1);
+      };
+      const groupCopy=await spatialBuild();
+      expect(groupCopy.status).toBe('validated');
+      const group=await call('open_built_map',{projectId:id,buildId:groupCopy.id});
+      const ids=new Set(vehicles.slice(0,2).map(object=>object.id));
+      const near=(a,b)=>Math.abs(a-b)<0.0001;
+      for (const object of group.project.scene) {
+        const original=opened.project.scene.find(row=>row.id===object.id);
+        expect(object.position.every((axis,i)=>near(axis,original.position[i]+(i===0 && ids.has(object.id)?2:0)))).toBe(true);
+      }
+      expect(group.inspection.mesh.positions).toEqual(opened.inspection.mesh.positions);
+
+      await chooseTool(page,'Level editor');
+      await page.getByRole('button',{name:'Select whole map',exact:true}).click();
+      await page.getByRole('button',{name:'Whole-map translation',exact:true}).click();
+      const offset=[8,-4,2];
+      for (const [index,axis] of ['X','Y','Z'].entries()) {
+        const field=details.getByRole('spinbutton',{name:'Offset '+axis,exact:true});
+        await field.fill(String(offset[index]));
+        await field.press('Tab');
+      }
+      await details.getByRole('button',{name:'Set map offset',exact:true}).click();
+      await page.keyboard.press('Control+s');
+      await expect.poll(async()=> (await saved()).ceWorldTranslation).toEqual(offset);
+      await page.keyboard.press('Control+z');
+      await page.keyboard.press('Control+s');
+      await expect.poll(async()=> (await saved()).ceWorldTranslation ?? null).toBe(null);
+      await page.keyboard.press('Control+y');
+      await page.keyboard.press('Control+s');
+      await expect.poll(async()=> (await saved()).ceWorldTranslation).toEqual(offset);
+      const worldCopy=await spatialBuild();
+      expect(worldCopy.status).toBe('validated');
+      await expect(page.getByRole('button',{name:'Open edited map copy',exact:true})).toBeVisible({timeout:30000});
+      await page.getByRole('button',{name:'Open edited map copy',exact:true}).click();
+      await expect(page.getByRole('tab',{name:/spatial copy/i})).toHaveAttribute('aria-selected','true');
+      const world=await call('open_built_map',{projectId:id,buildId:worldCopy.id});
+      expect(world.inspection.header.version).toBe(609);
+      expect(world.inspection.mesh.positions.every((v,i)=>near(v,group.inspection.mesh.positions[i]+offset[i%3]))).toBe(true);
+      for (const object of world.project.scene) {
+        const before=group.project.scene.find(row=>row.id===object.id);
+        expect(object.position.every((axis,i)=>near(axis,before.position[i]+offset[i]))).toBe(true);
+      }
+      const verify=await import('node:child_process');
+      for (const build of [groupCopy,worldCopy]) {
+        for (const field of ['crc32_mismatched','stub_count','is_protected']) {
+          const value=verify.execFileSync(path.resolve('tools/invader/invader-info.exe'),['-T',field,build.output],{
+            encoding:'utf8',windowsHide:true,
+          }).trim();
+          expect(['0','false']).toContain(value);
+        }
+      }
+      expect(hash(await fs.readFile(map))).toBe(originalHash);
+      receipt.spatialCopy={groupSize:ids.size,groupOffset:[2,0,0],wholeMapOffset:offset,
+        placements:world.project.scene.length,bspParts:world.inspection.mesh.parts.length,
+        undoRedo:true,save:true,nativeReadback:true,independentCacheValidation:true};
+      receipt.checks.push('Group and whole-map translation through native CE build, readback, and independent cache validation');
+    }
   }
   // Optional scoped acceptance reuses this real desktop and its isolated profile.
   // Original caches remain read-only; placements are saved in the test project.

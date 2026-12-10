@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { createLatestRefresh } from '../latestRefresh';
 import { assemblySignature } from '../bspAssembly';
+import { isReviewedCeSpatialSource } from '../sourcePreflight';
 import { BSP_STRUCTURE_WITNESS, type BspStructureWitness } from '../haloWrl';
 import {
   ArrowRight,
@@ -126,7 +127,7 @@ export default function Build({
     && witness.assemblySignature === assemblySignature(project.bspAssembly);
   const validated = dirty || checking
     ? undefined
-    : ceTarget ? project.builds.find(b=>b.status==='validated'&&['gbx-custom','ce-existing'].includes(b.target)&&b.id===readiness?.currentValidatedBuildId) : project.builds.find((b) => b.id === readiness?.currentValidatedBuildId);
+    : ceTarget ? project.builds.find(b=>b.status==='validated'&&['gbx-custom','ce-existing','ce-spatial'].includes(b.target)&&b.id===readiness?.currentValidatedBuildId) : project.builds.find((b) => b.id === readiness?.currentValidatedBuildId);
   const canInstallPackage = !!validated && !!template?.valid && !activeJob && !dirty;
   const canLaunch = !!readiness?.launchReady && !dirty && !activeJob;
   const steps = [
@@ -141,7 +142,7 @@ export default function Build({
         title="Build & playtest"
         actions={
           <>
-            {validated && <><button onClick={()=>onOpenCompiled(validated.id)}><FolderOpen size={14}/>{['mcc-direct','ce-direct'].includes(validated.target)?'Open edited map copy':'Open compiled map'}</button><button onClick={()=>{writeMapSession(project.id,'portability.compare-build',validated.id);setView('portability');}}>Review native changes</button></>}
+            {validated && <><button onClick={()=>onOpenCompiled(validated.id)}><FolderOpen size={14}/>{['mcc-direct','ce-direct','ce-spatial'].includes(validated.target)?'Open edited map copy':'Open compiled map'}</button><button onClick={()=>{writeMapSession(project.id,'portability.compare-build',validated.id);setView('portability');}}>Review native changes</button></>}
             <button onClick={()=>void onAction(async()=>{if(dirty)await onSave(true);onRefresh();})}>
               <RefreshCw size={14} />
               {dirty?'Save & refresh checks':'Refresh checks'}
@@ -273,7 +274,19 @@ export default function Build({
             </button>
           </details>
           {!!report?.bitmapDependencies?.required&&<ConversionBitmapRepair project={project} settings={data.settings} audit={report.bitmapDependencies} disabled={!!activeJob} onSave={onSave} onUse={next=>edit(next,'Use repaired bitmap dependency tagset')}/>}
-          {[13,609].includes(project.source?.cacheVersion??0) && !project.quickForge && !project.firefight && !project.assets.length && !project.nativeAssetImports?.length && !project.nativeLighting && !project.bspAssembly && !project.animationAssignments?.length && !project.powerups?.length && !project.tagDuplicates?.length && !project.tagRenames?.length && !project.studio?.engineMachinima?.enabled && (!project.conversionProfile || project.conversionProfile === 'faithful') && (
+          {isReviewedCeSpatialSource(project.source) && <section className="surface build-existing-cache">
+            <h3>CE spatial copy</h3>
+            <p className="subtle">Applies position edits and the saved whole-map offset to a separate native cache.</p>
+            <button disabled={!native || !!activeJob} onClick={() => void onAction(async () => {
+              if (dirty) await onSave(true);
+              const message = await call("validate_existing", { id: project.id, spatialEdit: true });
+              onRefresh();
+              return message;
+            })}>
+              <FileCheck2 size={14} />{dirty ? "Save & build CE spatial copy" : "Build CE spatial copy"}
+            </button>
+          </section>}
+          {[13,609].includes(project.source?.cacheVersion??0) && !project.ceWorldTranslation && !project.quickForge && !project.firefight && !project.assets.length && !project.nativeAssetImports?.length && !project.nativeLighting && !project.bspAssembly && !project.animationAssignments?.length && !project.powerups?.length && !project.tagDuplicates?.length && !project.tagRenames?.length && !project.studio?.engineMachinima?.enabled && (!project.conversionProfile || project.conversionProfile === 'faithful') && (
             <details className="surface build-existing-cache">
               <summary>Check an unchanged {project.source?.cacheVersion===609?'CE':'MCC'} cache</summary>
               <p className="subtle">

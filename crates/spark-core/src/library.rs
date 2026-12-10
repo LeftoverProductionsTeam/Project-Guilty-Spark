@@ -785,6 +785,7 @@ impl Library {
         p.scene = incoming.scene;
         p.tag_edits = incoming.tag_edits;
         p.bsp_surface_draft = incoming.bsp_surface_draft;
+        p.ce_world_translation = incoming.ce_world_translation;
         p.quick_forge = incoming.quick_forge;
         p.firefight = incoming.firefight;
         p.history = incoming.history;

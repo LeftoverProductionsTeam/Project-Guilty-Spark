@@ -110,6 +110,10 @@ export function preflightSourceExport(
  * scene placement. Imported map bytes are never edited by this operation.
  * Large legacy-map coordinates are allowed; non-finite/extreme values are not.
  */
+export function isReviewedCeSpatialSource(source: {sha256: string; cacheVersion: number} | null | undefined) {
+  return source?.cacheVersion === 609 && source.sha256 === '81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c';
+}
+
 export function validateSceneTransform(value: {position: number[]; rotation: number[]; scale: number[]}): void {
   for (const [key, length] of [['position',3],['rotation',3],['scale',3]] as const) {
     const arr = value[key];
