@@ -137,10 +137,11 @@ try {
       expect(grid.height).toBeLessThan(270);
     }
     const legacy=setup.getByRole('region',{name:'Legacy import and export targets',exact:true});
-    const paths=page.getByRole('region',{name:'Project ideas & guided paths',exact:true});
+    const paths=page.getByRole('region',{name:'What do you want to do?',exact:true});
     await expect(legacy).toContainText(/Halo PC, Xbox, Demo, Mac and HaloMD/);
-    await expect(paths.getByRole('button',{name:/Open an old Halo map/})).toBeVisible();
-    await expect(paths.getByRole('button',{name:'Open world',exact:true})).toBeVisible();
+    await expect(paths.getByRole('button',{name:'Open a map',exact:true})).toHaveAttribute('aria-pressed','true');
+    await paths.getByRole('button',{name:'Restore an old mod',exact:true}).click();
+    await expect(paths.getByRole('button',{name:'Open map or archive…',exact:true})).toBeVisible();
     await page.screenshot({path:path.join(root,'compact-start-here.png')});
     await setup.getByRole('button',{name:'Continue to tools',exact:true}).click();
     await expect(setup).toContainText('Your Halo: Halo Custom Edition');

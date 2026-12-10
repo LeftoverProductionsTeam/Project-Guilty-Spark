@@ -1,38 +1,54 @@
 import { useState } from 'react';
-import { ArrowRight, BookOpen, Boxes, CircleHelp, Compass, Globe2, ShieldCheck, Users } from 'lucide-react';
-import type { Bootstrap, Project, Settings, Workspace } from '../types';
+import type { Bootstrap, Settings } from '../types';
 import StartupSetup from './StartupSetup';
-import type {OpenCeFlavor} from '../runtimeWorkbench';
-import { STARTER_PATHS, starterEvidence } from '../firstRun';
-import type { StarterId } from '../firstRun';
-import { PageTitle, Pill } from './ui';
+import type { OpenCeFlavor } from '../runtimeWorkbench';
+import { STARTER_PATHS } from '../firstRun';
+import type { StarterDestination, StarterId } from '../firstRun';
+import { PageTitle } from './ui';
 import '../onboarding.css';
-export default function GettingStarted({data,project,navigate,onApply,onWalkthrough,onSetupFlavor,onImport,importing}:{onImport:()=>void;importing:boolean;onSetupFlavor:(flavor:OpenCeFlavor)=>void;onWalkthrough:()=>void;data:Bootstrap;project:Project|null;navigate:(target:Workspace)=>void;onApply:(s:Settings)=>Promise<void>}){
-  const [selected,setSelected]=useState<StarterId>('inspect');
-  const path=STARTER_PATHS.find(p=>p.id===selected)!;
-  return <div className="analysis-page gs-get-started">
-    <PageTitle title="Start here" actions={<>
-      <button onClick={onWalkthrough}>Start guided walkthrough</button>
-      <button onClick={()=>navigate('features')}>Explore Spark features &amp; workflows</button>
-    </>} />
-    <StartupSetup data={data} onApply={onApply} navigate={navigate} onSetupFlavor={onSetupFlavor} onImport={onImport} importing={importing}/>
-    <section className="gs-project-paths" aria-labelledby="gs-project-paths-title">
-    <h2 id="gs-project-paths-title">Project ideas &amp; guided paths</h2>
-    <div className="gs-starter-picker" role="group" aria-label="Choose your first project goal">{STARTER_PATHS.map(p=><button key={p.id} className={selected===p.id?'gs-starter-selected':''} onClick={()=>setSelected(p.id)} title={p.description} aria-pressed={selected===p.id}>
-      <strong>{p.title}</strong><small>{p.level}</small></button>)}</div>
-    <section className="analysis-card gs-starter-content"><div className="section-heading"><h2>{path.title}</h2><Pill>{path.level}</Pill></div><p>{path.description}</p>
-      <div className="gs-evidence"><ShieldCheck size={17}/><span>{starterEvidence(selected,project,data).join(' · ')}</span></div>
-      <ol className="gs-starter-steps">{path.steps.map((step,i)=><li key={step.id}>
-        <div><span className="gs-step-index">{i+1}</span><strong>{step.label}</strong>{step.needsDesktop&&<Pill>Desktop action</Pill>}</div>
-        <p><CircleHelp size={14}/>{step.why}</p>
-        <button className="small-button" onClick={()=>navigate(step.target)} title={`Open ${step.target}; this action never asserts that ${step.label.toLowerCase()} is completed`}>Open {step.target} <ArrowRight size={14}/></button>
-      </li>)}</ol></section>
-    <div className="gs-welcome-links">
-      <button onClick={()=>navigate('map-finder')} title="Find HaloMods, HaloMaps and HaloMD archive pages, then import a locally downloaded map"><Globe2 size={17}/> Find community maps</button>
-      <button onClick={()=>navigate('academy')} title="Open the Academy section in Learning center"><BookOpen size={17}/> Academy lessons</button>
-      <button onClick={()=>navigate('runtimes')} title="View engine-specific tool compatibility and discover installed editing tools"><Boxes size={17}/> Choose compatible tools</button>
-      <button onClick={()=>navigate('community')} title="Read the thank-you page for two decades of modding community contributions"><Users size={17}/> Thank the community</button>
-      <button onClick={()=>navigate('library')} title="Open your safe, locally preserved source map library"><Compass size={17}/> Skip tour to Map Library</button>
-    </div></section>
-  </div>;
+
+export default function GettingStarted({
+  data, navigate, onApply, onWalkthrough, onSetupFlavor, onImport, importing,
+}: {
+  data: Bootstrap;
+  navigate: (target: StarterDestination) => void;
+  onApply: (settings: Settings) => Promise<void>;
+  onWalkthrough: () => void;
+  onSetupFlavor: (flavor: OpenCeFlavor) => void;
+  onImport: () => void;
+  importing: boolean;
+}) {
+  const [selected, setSelected] = useState<StarterId>('inspect');
+  const path = STARTER_PATHS.find(item => item.id === selected)!;
+  return (
+    <div className="analysis-page gs-get-started">
+      <PageTitle title="Start here" actions={<>
+        <button onClick={onWalkthrough}>Start guided walkthrough</button>
+        <button onClick={() => navigate('features')}>Explore Spark features &amp; workflows</button>
+      </>} />
+      <StartupSetup data={data} onApply={onApply} navigate={navigate} onSetupFlavor={onSetupFlavor}
+        onImport={onImport} importing={importing} />
+      <section className="gs-project-paths" aria-labelledby="gs-project-paths-title">
+        <h2 id="gs-project-paths-title">What do you want to do?</h2>
+        <div className="gs-starter-picker" role="group" aria-label="Choose a project goal">
+          {STARTER_PATHS.map(item => (
+            <button key={item.id} type="button" aria-pressed={selected === item.id} onClick={() => setSelected(item.id)}>
+              {item.title}
+            </button>
+          ))}
+        </div>
+        <div className="gs-starter-content">
+          <p>{path.description}</p>
+          <div className="analysis-actions">
+            {path.actions.map(({ label, target }) => (
+              <button key={label} type="button" className="small-button" disabled={target === 'import' && importing}
+                onClick={target === 'import' ? onImport : () => navigate(target)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+    </div>
+  );
 }

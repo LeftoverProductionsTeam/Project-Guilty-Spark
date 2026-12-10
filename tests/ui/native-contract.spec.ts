@@ -5406,9 +5406,12 @@ test('Start here keeps six compact runtime choices reachable at narrow and ultra
  const group=page.getByRole('group',{name:'Your Halo edition',exact:true});
  await expect(group.getByRole('button')).toHaveCount(6);
  const legacy=page.getByRole('region',{name:'Legacy import and export targets',exact:true,includeHidden:true});
- const paths=page.getByRole('region',{name:'Project ideas & guided paths',exact:true,includeHidden:true});
+ const paths=page.getByRole('region',{name:'What do you want to do?',exact:true,includeHidden:true});
  await expect(legacy).toContainText('Halo PC, Xbox, Demo, Mac and HaloMD');
- await expect(paths.getByRole('button',{name:/Open an old Halo map/,includeHidden:true})).toHaveAttribute('aria-pressed','true');
+ const choices=paths.getByRole('group',{name:'Choose a project goal',exact:true,includeHidden:true});
+ await expect(choices.getByRole('button')).toHaveText(['Open a map','Build a map','Restore an old mod','Host a game']);
+ await expect(choices).toHaveCSS('gap','5px');
+ await expect(paths.getByRole('button',{name:'Open a map',exact:true,includeHidden:true})).toHaveAttribute('aria-pressed','true');
  for(const [width,height]of [[800,600],[1109,813],[1280,720],[1366,768],[1500,950],[1920,1080],[2560,1080],[3440,1440],[5120,1440]]){
   await page.setViewportSize({width,height});const surface=page.locator('[data-surface="get-started"]');await auditPagedSurface(surface);
   const choice=page.getByRole('combobox',{name:'Setup OpenCE flavor',exact:true,includeHidden:true});
@@ -5426,9 +5429,25 @@ test('Start here keeps six compact runtime choices reachable at narrow and ultra
   }
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
  }
- const oldMap=paths.getByRole('button',{name:'Open world',exact:true,includeHidden:true});
- await revealPagedControl(oldMap);await expect(oldMap).toBeInViewport();
+ const restore=paths.getByRole('button',{name:'Restore an old mod',exact:true,includeHidden:true});
+ await revealPagedControl(restore);await restore.click();
+ const openArchive=paths.getByRole('button',{name:'Open map or archive…',exact:true,includeHidden:true});
+ await revealPagedControl(openArchive);await expect(openArchive).toBeInViewport();
+ await page.evaluate(()=>{const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;w.__TAURI_INTERNALS__.invoke=(command:string,args:unknown)=>{
+  if(command!=='import_dialog')return invoke(command,args);
+  w.__sparkMock.calls.push({command,args});return Promise.resolve({projects:[],failures:[]});
+ };});
+ await openArchive.click();
+ await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.calls.some((call:any)=>call.command==='import_dialog'))).toBe(true);
+ await paths.getByRole('button',{name:'Classic modding guides',exact:true}).click();
+ await expect(page.locator('.learning-classic-workflows')).toHaveAttribute('open','');
+ await expect(page.locator('.gs-legacy-lab')).toBeVisible();
+ await chooseTool(page,'Start here');
+ const host=paths.getByRole('button',{name:'Host a game',exact:true,includeHidden:true});
+ await revealPagedControl(host);await host.click();
  expect(await page.locator('.gs-get-started details').count()).toBe(0);
+ await paths.getByRole('button',{name:'Hosting setup',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Host game',exact:true})).toHaveClass(/selected/);
 });
 
 

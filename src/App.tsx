@@ -1726,7 +1726,16 @@ export default function App() {
     // a hidden editor to whichever map happens to be active in this window.
     const workspace=target,current=map?.history.current??null,inspection=map?.inspection??null,meshes=map?.meshes??{},history=map?.history??{...initialHistory,limit:documents.limit},activeMap=map;
     if (workspace === 'learning') return <LearningCenter project={current} inspection={inspection} settings={data.settings} section={learningSection} onSection={setLearningSection} navigate={setWorkspace}/>;
-    if (workspace === 'get-started') return <GettingStarted onImport={() => void importFiles()} importing={busy} onSetupFlavor={openCommunityFlavorSetup} onWalkthrough={()=>setInterfacePreferences(previous=>({...previous,walkthroughEnabled:true}))} data={data} project={current} onApply={applySettings} navigate={target => {markFirstVisitSeen();setWorkspace(target);}}/>;
+    if (workspace === 'get-started') return <GettingStarted onImport={() => void importFiles()} importing={busy} onSetupFlavor={openCommunityFlavorSetup} onWalkthrough={()=>setInterfacePreferences(previous=>({...previous,walkthroughEnabled:true}))} data={data} onApply={applySettings} navigate={target => {
+      markFirstVisitSeen();
+      if (target === 'host-game') {
+        writeMapSession(current?.id ?? 'global', 'hosting.tab', 'hosting');
+        setWorkspace('runtimes');
+      } else if (target === 'classic-guides') {
+        writeMapSession('global', 'learning.legacyOpen', true);
+        setWorkspace('academy');
+      } else setWorkspace(target);
+    }}/>;
     if (workspace === 'features') return <Features project={current} openMaps={documents.documents.length} navigate={setWorkspace}/>;
     if (workspace === 'community') return <CommunityThanks/>;
     if (workspace === 'map-finder') return <CommunityMaps onImport={()=>void importFiles()} onImportConvert={()=>void importFiles(undefined,'build')} currentMapTitle={current?.source?current.title:null} onConvertCurrent={()=>setWorkspace('build')} onLibrary={()=>setWorkspace('library')} busy={busy} onDownloaded={openDownloadedMaps} targetLabel={data.settings.preferredHalo==='mccSteam'||!data.settings.preferredHalo?'MCC Halo 1':data.settings.preferredHalo}/>;
