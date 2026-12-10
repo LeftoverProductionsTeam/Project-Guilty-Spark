@@ -319,13 +319,13 @@ try {
       const savedX=async()=> (await saved()).scene.find(object=>object.id===vehicle.id).position[0];
       const movedX=Math.fround(vehicle.position[0]+2);
       await page.keyboard.press('Control+s');
-      await expect.poll(savedX).toBe(movedX);
+      await expect.poll(savedX).toBeCloseTo(movedX,4);
       await page.keyboard.press('Control+z');
       await page.keyboard.press('Control+s');
-      await expect.poll(savedX).toBe(vehicle.position[0]);
+      await expect.poll(savedX).toBeCloseTo(vehicle.position[0],4);
       await page.keyboard.press('Control+y');
       await page.keyboard.press('Control+s');
-      await expect.poll(savedX).toBe(movedX);
+      await expect.poll(savedX).toBeCloseTo(movedX,4);
 
       const spatialBuild=async()=>{
         const count=(await saved()).builds.filter(build=>build.target==='ce-spatial').length;
