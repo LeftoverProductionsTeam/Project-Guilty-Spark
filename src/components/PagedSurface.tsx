@@ -3,9 +3,9 @@ import type {ReactNode} from 'react';
 import './pagedSurface.css';
 
 export default function PagedSurface({
- children,label,name,fill=false,maxHeight=440,reserveBottom=12,className='',
+ children,label,name,fill=false,maxHeight=440,reserveBottom=12,className='',findControls=true,
 }:{
- children:ReactNode;label:string;name:string;fill?:boolean;maxHeight?:number;reserveBottom?:number;className?:string;
+ children:ReactNode;label:string;name:string;fill?:boolean;maxHeight?:number;reserveBottom?:number;className?:string;findControls?:boolean;
 }){
  const viewport=useRef<HTMLDivElement>(null);
  const body=useRef<HTMLDivElement>(null);
@@ -18,9 +18,9 @@ export default function PagedSurface({
   if(!view||!content)return;
   const measure=()=>{
    if(!view.getClientRects().length)return;
-   if(fill)setOverflow(content.scrollHeight>(view.parentElement?.clientHeight??view.clientHeight)+1||
+   if(fill&&findControls)setOverflow(content.scrollHeight>(view.parentElement?.clientHeight??view.clientHeight)+1||
     [...content.querySelectorAll('details:not([open])')].some(details=>details.checkVisibility()));
-   else setHeight(Math.max(40,Math.min(maxHeight,window.innerHeight-view.getBoundingClientRect().top-reserveBottom)));
+   else if(!fill)setHeight(Math.max(40,Math.min(maxHeight,window.innerHeight-view.getBoundingClientRect().top-reserveBottom)));
   };
   const observer=new ResizeObserver(measure);
   observer.observe(view);
@@ -29,7 +29,7 @@ export default function PagedSurface({
   content.addEventListener('toggle',measure,true);
   measure();
   return()=>{observer.disconnect();window.removeEventListener('resize',measure);content.removeEventListener('toggle',measure,true);};
- },[fill,maxHeight,reserveBottom]);
+ },[fill,maxHeight,reserveBottom,findControls]);
 
  function find(value:string,reveal=false){
   setQuery(value);
@@ -76,6 +76,6 @@ export default function PagedSurface({
     view.scrollTop=event.key==='Home'?0:view.scrollHeight;
    }
   }}><div ref={body} className="gs-page-body">{children}</div></div>
-  {fill&&(overflow||query)&&<div className="gs-surface-search"><input type="search" aria-label={'Find in '+label} placeholder="Find controls…" title="Press Enter to open a matching section and focus its control" value={query} onChange={event=>find(event.target.value)} onKeyDown={event=>{if(event.key==="Enter"){event.preventDefault();find(query,true);}}}/></div>}
+  {fill&&findControls&&(overflow||query)&&<div className="gs-surface-search"><input type="search" aria-label={'Find in '+label} placeholder="Find controls…" title="Press Enter to open a matching section and focus its control" value={query} onChange={event=>find(event.target.value)} onKeyDown={event=>{if(event.key==="Enter"){event.preventDefault();find(query,true);}}}/></div>}
  </div>;
 }

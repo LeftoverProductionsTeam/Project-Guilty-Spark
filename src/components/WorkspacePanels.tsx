@@ -571,7 +571,7 @@ export function WorkspacePanel({
           <X size={15} />
         </button>}
       </header>
-      <div className="gs-panel-content"><WorkspaceSession id={context.scope} workspace={'drawer-'+id}><PagedSurface name={id} label={label+' drawer'} fill>{detachError&&<p role="alert">{detachError}</p>}{children}<div ref={appendHost} className="gs-panel-addons"/></PagedSurface></WorkspaceSession></div>
+      <div className="gs-panel-content"><WorkspaceSession id={context.scope} workspace={'drawer-'+id}><PagedSurface name={id} label={label+' drawer'} fill findControls={id!=='asset-library'}>{detachError&&<p role="alert">{detachError}</p>}{children}<div ref={appendHost} className="gs-panel-addons"/></PagedSurface></WorkspaceSession></div>
       <div className="gs-panel-resize" role="separator" tabIndex={0} aria-label={`Resize ${label} drawer`}
         aria-orientation={placement.dock==='top'||placement.dock==='bottom'?'horizontal':'vertical'}
         onPointerDown={event=>{if(event.button!==0)return;event.preventDefault();event.currentTarget.setPointerCapture(event.pointerId);resize.current={pointer:event.pointerId,x:event.clientX,y:event.clientY,width:placement.width,height:placement.height};}}

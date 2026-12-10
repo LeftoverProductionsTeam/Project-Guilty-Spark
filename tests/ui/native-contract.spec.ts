@@ -1182,7 +1182,8 @@ test('World Outliner selects placed groups and native markers, frames a placemen
  await expect(search).toHaveValue('trigger arrival');
 });
 
-test('Asset Library is discoverable on an existing map and search placement uses project history and Save',async({page})=>{
+test('Asset Library has a compact toolbar and remembers preview size through placement and reopen',async({page})=>{
+ await page.setViewportSize({width:1500,height:900});
  await mockDesktop(page);
  await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();
  const shortcut=page.getByRole('button',{name:'Asset Library',exact:true});
@@ -1193,6 +1194,18 @@ test('Asset Library is discoverable on an existing map and search placement uses
  await expect(library.getByRole('button',{name:'Add test at view',exact:true})).toHaveCount(0);
  await library.getByRole('searchbox',{name:'Search loaded assets',exact:true}).fill('test');
  await library.getByLabel('Asset library map',{exact:true}).selectOption('a');
+ const size=library.getByRole('slider',{name:'Preview size',exact:true});
+ const picture=library.locator('.library-asset-preview').first();
+ const dimensions=()=>picture.evaluate(element=>({width:element.clientWidth,height:element.clientHeight}));
+ await expect(library.getByLabel('Find in Asset library drawer',{exact:true})).toHaveCount(0);
+ expect((await library.locator('.asset-library-toolbar').boundingBox())!.height).toBeLessThan(40);
+ await size.press('Home');await expect(size).toHaveValue('48');
+ await expect.poll(async()=>(await dimensions()).height).toBe(48);
+ const small=await dimensions();
+ await size.press('End');await expect(size).toHaveValue('160');
+ await expect.poll(async()=>(await dimensions()).height).toBe(160);
+ expect((await dimensions()).width).toBeGreaterThan(small.width);
+ await size.fill('72');
  const add=library.getByRole('button',{name:'Add test at view',exact:true});await revealPagedControl(add);await add.click();
  await expect(page.locator('.viewport-object-actions strong')).toHaveText('test');
  await page.getByTestId('viewport').click({position:{x:8,y:8}});await page.keyboard.press('Control+z');
@@ -1204,6 +1217,7 @@ test('Asset Library is discoverable on an existing map and search placement uses
  await chooseTool(page,'Tag editor');await chooseTool(page,'Level editor');await expect(library).toBeHidden();
  await shortcut.focus();await page.keyboard.press('Enter');await expect(library).toBeVisible();
  await expect(library.getByRole('searchbox',{name:'Search loaded assets',exact:true})).toHaveValue('test');
+ await expect(size).toHaveValue('72');
 });
 
 test('Asset Library respects a saved closed floating placement and an occupied dock',async({page})=>{

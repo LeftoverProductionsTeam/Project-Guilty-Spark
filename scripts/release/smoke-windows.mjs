@@ -227,6 +227,14 @@ try {
     await library.getByLabel('Asset library map',{exact:true}).selectOption(id);
     await library.getByRole('searchbox',{name:'Search loaded assets',exact:true}).fill('warthog');
     await library.getByLabel('Asset library type',{exact:true}).selectOption('vehi');
+    const slider = library.getByRole('slider',{name:'Preview size',exact:true});
+    const preview = library.locator('.library-asset-preview').first();
+    await expect(library.getByLabel('Find in Asset library drawer',{exact:true})).toHaveCount(0);
+    await slider.press('Home');
+    await expect.poll(() => preview.evaluate(element => element.clientHeight)).toBe(48);
+    await slider.press('End');
+    await expect.poll(() => preview.evaluate(element => element.clientHeight)).toBe(160);
+    await slider.fill('72');
     const add = library.getByRole('button',{name:/^Add .*warthog.* at view$/i}).first();
     await revealPagedControl(add);await expect(add).toBeEnabled();await add.click();
     const count = page.getByLabel('Viewport object count',{exact:true});
@@ -241,13 +249,14 @@ try {
     await expect.poll(async () => (await call('open_project',{id})).project.scene.length,{timeout:30000}).toBe(before+1);
     const saved = (await call('open_project',{id})).project.scene;
     await library.getByRole('button',{name:'Close Asset library',exact:true}).click();
-    await page.getByRole('button',{name:'Close map '+title,exact:true}).click();
+    await page.reload();
     await chooseTool(page,'Map library');await card().click();
     await expect(library).toBeHidden();await shortcut.click();await expect(library).toBeVisible();
     await expect(library.getByRole('searchbox',{name:'Search loaded assets',exact:true})).toHaveValue('warthog');
+    await expect(slider).toHaveValue('72');
     expect((await call('open_project',{id})).project.scene).toEqual(saved);
     expect(hash(await fs.readFile(map))).toBe(originalHash);
-    receipt.assetLibrary = {mapSha256:originalHash,projectId:id,before,after:saved.length,search:true,placement:true,undoRedo:true,saveReopen:true,savedClosedLayout:true};
+    receipt.assetLibrary = {mapSha256:originalHash,projectId:id,before,after:saved.length,search:true,placement:true,undoRedo:true,saveReopen:true,savedClosedLayout:true,previewSizePersistence:true};
     receipt.checks.push('Asset Library discovery, search, native asset placement, Undo/Redo, Save/reopen and workspace preference persistence');
   }
   await page.screenshot({ path: path.join(root, 'startup.png') });

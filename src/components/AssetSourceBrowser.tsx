@@ -3,7 +3,7 @@ import { call, native } from '../api';
 import type { AssetSourceInventory } from '../assetSources';
 import { discoverAssetSources, loadAssetSource, updateAssetSourceInventory } from '../assetSources';
 import type { OpenProject } from '../types';
-export default function AssetSourceBrowser({ onLoaded, onInventory, initialOpen = false, actionLabel = 'Load assets' }: { initialOpen?: boolean; actionLabel?: string; onLoaded?: (source: OpenProject) => void; onInventory?: (inventory: AssetSourceInventory) => void }) {
+export default function AssetSourceBrowser({ onLoaded, onInventory, initialOpen = false, actionLabel = 'Load assets', summaryLabel = 'Installed maps & downloads' }: { initialOpen?: boolean; actionLabel?: string; summaryLabel?: string; onLoaded?: (source: OpenProject) => void; onInventory?: (inventory: AssetSourceInventory) => void }) {
   const callback = useRef(onInventory), revision = useRef(0); callback.current = onInventory;
   const [inventory, setInventory] = useState<AssetSourceInventory | null>(null),
     [selected, setSelected] = useState(''),
@@ -44,7 +44,7 @@ export default function AssetSourceBrowser({ onLoaded, onInventory, initialOpen 
     ) ?? [];
   return (
     <details className="asset-source-browser" open={initialOpen || undefined}>
-      <summary>Installed maps & downloads {inventory && `· ${inventory.maps.length}`}</summary>
+      <summary>{summaryLabel} {inventory && `· ${inventory.maps.length}`}</summary>
       <div className="asset-source-controls">
         <input
           aria-label="Find map asset source"

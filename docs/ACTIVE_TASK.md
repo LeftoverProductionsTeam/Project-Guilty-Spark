@@ -1,37 +1,37 @@
 # Active engineering checkpoint
 
-Task: Persistent World Outliner, requested Level Editor drawer layout, and contextual Details.
+Task: Condense the Asset Library and add a persistent Preview size slider.
 Status: automated acceptance incomplete
-Starting revision: d0fb298f on local master, clean.
-Latest verified revision: Outliner b9f1d5c3 / Windows e450a5d7. Latest remains Asset Library ac6c86e7 / 394d3b2e.
-Next action: Incrementally build the layout and Details in the existing desktop reservation. Verify real-map left/right/bottom drawer controls, contextual instance edit and Undo, shared Tag Editor, and persistence before promoting.
+Starting revision: 18cd58be on local master.
+Latest verified revision: 18cd58be / Windows 381c4e7d, promoted with the World Outliner, edge drawers and contextual Details.
+Next action: Run one scoped Windows desktop build and native CE Asset Library acceptance for toolbar, preview sizing, placement, Undo/Redo, Save and reopen. Promote only on success.
 
 ## Acceptance
 
-On an existing populated Halo map, use the left Outliner and its category folders, centered viewport, bottom Asset Library, and right Tag Editor / Details. Edge buttons show and hide each drawer. Search, group/select, frame, edit selected properties, and reopen with saved layouts. Keep authored scene instances separate from definitions.
+Expose asset search, filters, sources, imports and preview sizing in a compact toolbar. Remove the redundant control finder from this drawer. Resize cards and images with the keyboard-accessible slider and remember the size for the map. Preserve catalog and placement behavior.
 
 ## Verified milestones
 
-- World Outliner accepted in real Windows WebView2 on CE Blood Gulch (186 placements, 28 vehicles). Search, group and individual selection, viewport selection, camera focus and default properties worked. Reload/reopen restored hidden and floating preferences. Source SHA-256 stayed 81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c. The initial close-map harness route hit an isolated-profile filesystem error after property selection; reloading and reopening via the library passed in the same executable.
-- Focused browser tests cover source-map and QuickForge selection, native trigger UI through synthetic IPC, and prior Asset Library and tag workflows. Blood Gulch itself has no decoded trigger volumes.
-- Asset Library native install evidence remains at d0fb298f.
+- Eight World Outliner and drawered Level Editor browser regressions plus the real CE Blood Gulch desktop check passed. The native test covered 186 placements, 28 vehicles, edge toggle close/reopen, category folders, selection, focus, right Details edit and Undo, shared tags, and saved preferences. Latest was promoted before beginning this follow-up.
+- Six focused browser checks passed for compact toolbar, 48-to-160 pixel sizing, remembered slider value, source-map placement/Undo/Redo/Save, QuickForge modes, layout preference, stale import protection, and pointer drag/cancel.
+- TypeScript passed.
 
 ## Changed work
 
-- b9f1d5c3: World.tsx, QuickForge.tsx, OutlinerGroup.tsx, BspWorkshop.tsx, ForgeViewport.tsx, WorkspacePanels.tsx, LevelEditorWorkspace.tsx, workspacePanels.css and mapSession.ts implement native instances, categories and camera handoff on existing panels and selections. maps.rs, scenario_logic_readback.rs, types.ts, bitmap_alias.rs, bitmap_preview.rs and bsp_compile.rs expose bounded trigger rows and update inspection fixtures.
-- Layout / Details: WorkspacePanels.tsx, LevelEditorWorkspace.tsx, workspacePanels.css, viewportAssets.css, OutlinerGroup.tsx, World.tsx and QuickForge.tsx add edge toggles, saved folder state, a layout action for existing maps and contextual properties on the existing inspector.
-- Tests: tests/ui/native-contract.spec.ts and scripts/release/smoke-windows.mjs. This compact checkpoint is maintained atomically.
+- src/components/ViewportAssetLibrary.tsx and src/viewportAssets.css: compact toolbar and preview/card size.
+- src/components/AssetSourceBrowser.tsx: compact label in the viewport library only.
+- src/components/PagedSurface.tsx and src/components/WorkspacePanels.tsx: omit the separate control finder for this drawer.
+- tests/ui/native-contract.spec.ts and scripts/release/smoke-windows.mjs: focused browser and native sizing and placement evidence.
+- docs/ACTIVE_TASK.md: compact checkpoint.
 
 ## Failures and blockers
 
-- Saved custom layouts are honored. Use View > Use Level Editor layout to apply the new defaults to an existing map.
-- Import or editing support for native data remains bounded by existing readers and validators. Unsupported trigger shapes have no invented geometry. Whole-map transformations are separate.
-- First browser tests exposed a transition timing assertion and incorrect null initialization for the structured QuickForge workshop selection. Both were corrected in the final browser rerun.
+Native verification of the compact build is pending. Narrow drawers wrap the toolbar controls to keep them reachable.
 
 ## Operations and safe checkpoint
 
-One owned compiler reservation on this machine, with verified b9f1d5c3 already built. Reuse it for the final frontend change. No unrelated SDK, gameplay or tool builds. No pushes.
+The World Outliner and contextual Details acceptance is complete. Native evidence was promoted to Latest with the existing helper preserved. Keep the native test isolated and preserve the original map. No pushes.
 
 ## Deferred requests
 
-Whole-map and grouped transformations follow contextual Details as a separate task. Later terrain material inspection, shared Asset Editor entrypoints, and AI spawner work remain in prior checkpoints.
+Whole-map and grouped transforms remain the next independent Level Editor task. Earlier objectives and receipts remain in the committed checkpoint history.

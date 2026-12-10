@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from 'react';
 import { discoverAssetSources, loadAssetSource } from '../assetSources';
 import type { AssetSourceInventory } from '../assetSources';
 import { native } from '../api';
-import type { PointerEvent, ReactNode } from 'react';
+import type { CSSProperties, PointerEvent, ReactNode } from 'react';
 import { useMapState } from '../mapSession';
 import type { ViewportAsset } from '../viewportAssets';
 import type { MapDocument } from '../mapDocuments';
@@ -64,6 +64,8 @@ export default function ViewportAssetLibrary({
   const [query, setQuery] = useMapState(projectId, 'viewport.library.query', ''),
     [source, setSource] = useMapState(projectId, 'viewport.library.source', 'all'),
     [kind, setKind] = useMapState(projectId, 'viewport.library.kind', 'all');
+  const [storedPreviewSize, setPreviewSize] = useMapState(projectId, 'viewport.library.previewSize', 80);
+  const previewSize = Math.min(160, Math.max(48, storedPreviewSize));
   const sources = useMemo(
     () => [...new Map(assets.map((item) => [item.sourceId, item.sourceTitle+(item.sourceEdition ? ' · '+item.sourceEdition : '')])).entries()],
     [assets],
@@ -82,74 +84,59 @@ export default function ViewportAssetLibrary({
     [assets, source, kind, query],
   );
   return (
-    <div className="viewport-asset-library" aria-busy={unavailable}>
-      {importing && <p role="status">Preparing native dependencies… Placement is committed only after validation.</p>}
-      <p>
-        Drag a preview onto the map. Native models extract and import their recursive tags before placement.
-      </p>
-      <AssetSourceBrowser onLoaded={(open) => setSource(open.project.id)} onInventory={setInventory} />
-      {sourceBusy && <p role="status">Reading source assets…</p>}
-      {sourceError && <small role="alert">{sourceError}</small>}
-      <div className="asset-library-filters">
-        <label>
-          Source map
-          <select
-            aria-label="Asset library map"
-            value={source}
-            disabled={unavailable}
-            onFocus={() => void refreshSources()}
-            onChange={(event) => void chooseSource(event.target.value)}
-          >
-            <option value="all">All loaded sources</option>
-            {sources.map(([id, title]) => (
-              <option key={id} value={id}>
-                {title}
-              </option>
-            ))}
-            {!!inventory?.maps.length && <optgroup label="Connected runtimes & linked folders">{inventory.maps.map(candidate => (
-              <option key={candidate.id} value={'discovered:'+candidate.id}>{candidate.name} · {candidate.location} · {candidate.engine}</option>
-            ))}</optgroup>}
-          </select>
+    <div className="viewport-asset-library" aria-busy={unavailable}
+      style={{'--asset-preview-size': `${previewSize}px`} as CSSProperties}>
+      <div className="asset-library-toolbar">
+        <input aria-label="Search loaded assets" type="search" value={query}
+          onChange={event => setQuery(event.target.value)} placeholder="Search assets…" />
+        <select
+          aria-label="Asset library map"
+          value={source}
+          disabled={unavailable}
+          onFocus={() => void refreshSources()}
+          onChange={(event) => void chooseSource(event.target.value)}
+        >
+          <option value="all">All loaded sources</option>
+          {sources.map(([id, title]) => (
+            <option key={id} value={id}>
+              {title}
+            </option>
+          ))}
+          {!!inventory?.maps.length && <optgroup label="Connected runtimes & linked folders">{inventory.maps.map(candidate => (
+            <option key={candidate.id} value={'discovered:'+candidate.id}>{candidate.name} · {candidate.location} · {candidate.engine}</option>
+          ))}</optgroup>}
+        </select>
+        <select
+          aria-label="Asset library type"
+          value={kind}
+          onChange={(event) => setKind(event.target.value)}
+        >
+          <option value="all">Models and sounds</option>
+          <option value="models">All models</option>
+          <option value="scen">Scenery</option>
+          <option value="vehi">Vehicles</option>
+          <option value="weap">Weapons</option>
+          <option value="eqip">Equipment</option>
+          <option value="bipd">Bipeds</option>
+          <option value="doors">Doors & devices</option>
+          <option value="ctrl">Control terminals</option>
+          <option value="sounds">Sounds</option>
+        </select>
+
+        <AssetSourceBrowser summaryLabel="Browse sources" onLoaded={open => setSource(open.project.id)} onInventory={setInventory} />
+        {(importModel || importSound) && <div className="asset-library-imports">
+          {importModel && <button type="button" aria-label="Import OBJ model" disabled={unavailable} onClick={importModel}>Import OBJ</button>}
+          {importSound && <button type="button" aria-label="Import WAV / OGG sound" disabled={unavailable} onClick={importSound}>Import audio</button>}
+        </div>}
+        <label className="asset-preview-size">
+          <span>Preview size</span>
+          <input type="range" min={48} max={160} step={8} value={previewSize}
+            onChange={event => setPreviewSize(Number(event.target.value))} />
         </label>
-        <label>
-          Show
-          <select
-            aria-label="Asset library type"
-            value={kind}
-            onChange={(event) => setKind(event.target.value)}
-          >
-            <option value="all">Models and sounds</option>
-            <option value="models">All models</option>
-            <option value="scen">Scenery</option>
-            <option value="vehi">Vehicles</option>
-            <option value="weap">Weapons</option>
-            <option value="eqip">Equipment</option>
-            <option value="bipd">Bipeds</option>
-            <option value="doors">Doors & devices</option>
-            <option value="ctrl">Control terminals</option>
-            <option value="sounds">Sounds</option>
-          </select>
-        </label>
-        <input
-          aria-label="Search loaded assets"
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="warthog, pistol, wind…"
-        />
-        <div className="button-row">
-          {importModel && (
-            <button disabled={unavailable} onClick={importModel}>
-              Import OBJ model
-            </button>
-          )}
-          {importSound && (
-            <button disabled={unavailable} onClick={importSound}>
-              Import WAV / OGG sound
-            </button>
-          )}
-        </div>
       </div>
+      {importing && <small role="status">Preparing native dependencies before placement…</small>}
+      {sourceBusy && <small role="status">Reading source assets…</small>}
+      {sourceError && <small role="alert">{sourceError}</small>}
       {scenarioTools}
       {kind==='doors'&&<p className="subtle">Drag a door preview onto the map, then drop a Trigger volume nearby. Select either to connect an action in the Inspector.</p>}
       <div className="viewport-asset-list">
@@ -213,7 +200,7 @@ export default function ViewportAssetLibrary({
           );
         })}
       </div>
-      {!shown.length && <p>{kind==='doors'?'No doors in the loaded sources. Use Installed maps & downloads to load assets from a campaign map such as a10.':'No matching assets. Open another map or import a custom model or sound.'}</p>}
+      {!shown.length && <p>{kind==='doors'?'No doors in the loaded sources. Use Browse sources to load assets from a campaign map such as a10.':'No matching assets. Open another map or import a custom model or sound.'}</p>}
       {shown.length > 150 && (
         <small>150 of {shown.length} shown. Narrow the search to find another asset.</small>
       )}
