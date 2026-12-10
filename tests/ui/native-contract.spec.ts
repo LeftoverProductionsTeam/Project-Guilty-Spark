@@ -1235,7 +1235,22 @@ test('World Outliner selects placed groups and native markers, frames a placemen
  await red.dblclick();await expect.poll(()=>page.locator('[data-gs-camera-pose]').first().getAttribute('data-gs-camera-pose').then(value=>JSON.parse(value!).target)).toEqual([0,0,.3]);
  await outliner.getByRole('button',{name:'Selected properties',exact:true}).click();
  await expect(outliner).toBeVisible();
- await expect(page.getByRole('region',{name:'Inspector panel',exact:true}).getByLabel('Object name',{exact:true})).toHaveValue('Warthog 1');
+ const details=page.getByRole('region',{name:'Inspector panel',exact:true});
+ await expect(details.getByLabel('Object name',{exact:true})).toHaveValue('Warthog 1');
+ for (const layout of ['.selection-details-header','.world-inspector-selection','.inspector-section',
+   '.transform-field','.vector-inputs','.notice','.inspector-actions']) {
+  const item=details.locator(layout).first();
+  await expect(item).toBeVisible();
+  expect(await item.evaluate(element=>getComputedStyle(element).gap)).toBe('5px');
+ }
+ const position=details.getByRole('spinbutton',{name:'Position X',exact:true});
+ const form=details.locator('.world-inspector-selection');
+ expect(await form.evaluate(element=>Array.from(element.children).slice(1).every((row,index)=>
+  Math.abs(row.getBoundingClientRect().top-element.children[index].getBoundingClientRect().bottom-5)<0.1,
+ ))).toBe(true);
+ await position.fill('1.25');await position.press('Tab');
+ await expect(position).toHaveValue('1.25');
+ await page.keyboard.press('Control+z');await expect(position).toHaveValue('0');
  await search.fill('trigger arrival');
  await outliner.getByRole('button',{name:'Arrival',exact:true}).dblclick();
  await expect.poll(()=>page.locator('[data-gs-camera-pose]').first().getAttribute('data-gs-camera-pose').then(value=>JSON.parse(value!).target)).toEqual([11,1,1]);
@@ -1327,6 +1342,14 @@ test('QuickForge World Outliner uses its existing BSP and placement selection',a
  const group=outliner.getByRole('region',{name:'Player spawns',exact:true});
  await group.getByLabel('Player spawns folder',{exact:true}).press('Shift+Enter');
  await expect(group.getByRole('button',{pressed:true})).toHaveCount(4);
+ await group.getByRole('button',{pressed:true}).first().click();
+ await outliner.getByRole('button',{name:'Selected properties',exact:true}).click();
+ const details=page.getByRole('region',{name:'Inspector panel',exact:true});
+ await details.getByRole('button',{name:'Properties',exact:true}).click();
+ await expect(details.getByLabel('Selected object name',{exact:true})).toBeVisible();
+ for (const layout of ['.forge-inspector-scroll','.forge-inspector fieldset','.forge-field','.forge-vector']) {
+  expect(await details.locator(layout).first().evaluate(element=>getComputedStyle(element).gap)).toBe('5px');
+ }
 });
 
 test('Asset Library default leaves a saved occupied dock available',async({page})=>{

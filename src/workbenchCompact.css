@@ -687,8 +687,80 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
   .asset-library-imports,.asset-preview-size,.viewport-asset-library,.viewport-asset-list,.viewport-asset-list article,.forge-panel-tabs) {
   gap:var(--gs-ui-gap);
 }
-.application .gs-workspace-shell[data-workspace="level"] :is(.selection-details-header,.forge-hierarchy,.forge-inspector,.panel-foot) {
+.application .gs-workspace-shell[data-workspace="level"] :is(.forge-hierarchy,.panel-foot) {
   padding:var(--gs-ui-gap);
+}
+/* Let the containing column own the space between inspector rows. */
+.application .gs-workspace-shell[data-workspace="level"] .gs-panel-content :is(.inspector,.forge-inspector) {
+  padding:0;
+  gap:var(--gs-ui-gap);
+}
+.application .gs-workspace-shell[data-workspace="level"] .selection-details-header {
+  padding:0 0 var(--gs-ui-gap);
+  flex-shrink:0;
+}
+.application .gs-workspace-shell[data-workspace="level"] .gs-panel-content :is(.inspector-body,.forge-inspector-scroll,.forge-inspector fieldset,.forge-material) {
+  display:grid;
+  align-content:start;
+  gap:var(--gs-ui-gap);
+  padding:0;
+  margin:0;
+}
+.application .gs-workspace-shell[data-workspace="level"] .gs-panel-content .world-inspector-selection {
+  padding-block-end:var(--gs-ui-gap);
+}
+.application .gs-workspace-shell[data-workspace="level"] .gs-panel-content :is(.inspector-body,.forge-inspector-scroll) > button,
+.application .gs-workspace-shell[data-workspace="level"] .selection-details-header > button {
+  justify-self:start;
+}
+.application .gs-workspace-shell[data-workspace="level"] .gs-panel-content :is(.inspector,.forge-inspector) :is(.inspector-section,.transform-field) {
+  display:grid;
+  gap:var(--gs-ui-gap);
+  margin:0;
+}
+.application .gs-workspace-shell[data-workspace="level"] .gs-panel-content .inspector .inspector-section {
+  padding:var(--gs-ui-gap) 0 0;
+}
+.application .gs-workspace-shell[data-workspace="level"] .gs-panel-content :is(.inspector,.forge-inspector) :is(
+  .section-label,.transform-field > label,.field-label,.inspector-actions,.notice,.forge-field,.forge-brush-palette,.forge-panel-heading,
+  .forge-inspector-scroll > :is(p,h4),.forge-inspector fieldset > :is(p,h4),.inspector-body > p
+) {
+  margin:0;
+}
+.application .gs-workspace-shell[data-workspace="level"] .gs-panel-content :is(.inspector,.forge-inspector) :is(.notice,.gs-render-features,.gs-world-environment-panel,.gs-visibility-zones) {
+  padding:var(--gs-ui-gap);
+}
+.application .gs-workspace-shell[data-workspace="level"] .gs-panel-content :is(.inspector,.forge-inspector) .notice {
+  gap:var(--gs-ui-gap);
+  line-height:1.45;
+}
+.application .gs-workspace-shell[data-workspace="level"] .gs-panel-content :is(.inspector,.forge-inspector) :is(
+  .vector-inputs,.forge-vector,.forge-field,.forge-brush-palette,.forge-panel-heading,.gs-render-feature-controls,.gs-render-feature-group,.gs-render-range,.gs-zone-actions
+) {
+  gap:var(--gs-ui-gap);
+}
+.application .gs-workspace-shell[data-workspace="level"] .gs-panel-content :is(.inspector,.forge-inspector) :is(
+  .inspector-body > button,.inspector-actions > button,.selection-details-header > button,.forge-panel-tabs > button
+) {
+  min-height:24px;
+  padding:2px var(--gs-ui-gap);
+  gap:var(--gs-ui-gap);
+}
+.application .gs-workspace-shell[data-workspace="level"] .forge-panel-tabs { padding:0;flex-wrap:wrap; }
+.application .gs-workspace-shell[data-workspace="level"] .gs-panel-content :is(.inspector,.forge-inspector) .gs-render-feature-controls {
+  margin-block:var(--gs-ui-gap);
+}
+.application .gs-workspace-shell[data-workspace="level"] .gs-panel-content :is(.inspector,.forge-inspector) :is(.gs-render-features > label,.gs-zone-actions,.gs-visibility-zones label) {
+  margin-block:var(--gs-ui-gap);
+  gap:var(--gs-ui-gap);
+}
+.application .gs-workspace-shell[data-workspace="level"] .world-inspector-selection > .subtle:last-child {
+  display:flex;
+  flex-wrap:wrap;
+  gap:var(--gs-ui-gap);
+}
+.application .gs-workspace-shell[data-workspace="level"] .viewport-tags :is(.property-value,.material-bitmap-current,.material-bitmap-controls label) {
+  gap:var(--gs-ui-gap);
 }
 .application .gs-workspace-shell[data-workspace="level"] .hierarchy {
   display:grid;

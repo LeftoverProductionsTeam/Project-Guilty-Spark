@@ -1,30 +1,30 @@
 # Active engineering checkpoint
 
-Task: Show only the asset name underneath each Asset Library preview.
+Task: Apply five pixel spacing to the Level Editor Details inspector and related drawer controls.
 Status: automated acceptance incomplete
-Starting revision: 45dd2b5f on local master.
-Latest verified revision: 45dd2b5f / Windows 837865ff. Runtime & Tools measured 29 px with 26 px controls in Level Editor, Tag Editor, Map Library and Settings & Tools. CE Blood Gulch verified the compact Outliner, 186 placements, drawer persistence and contextual Details.
-Next action: Check the asset card captions in a packaged Windows build on CE Blood Gulch and promote Latest after verification.
+Starting revision: cc293b03 on local master.
+Latest verified revision: cc293b03 / Windows 2a3e9b09. Native Blood Gulch confirmed name-only Asset Library captions, the compact Outliner, and a 29 px Runtime & Tools shelf with 26 px controls across four workspaces.
+Next action: Verify the selected vehicle Details pane in a Windows candidate on CE Blood Gulch, inspect the capture and promote Latest.
 
 ## Acceptance
 
-Only the asset name is visible under its preview. The full path remains searchable and appears on hover. Existing drag/click placement, preview sizing and eligible replacement remain accessible.
+Use five pixels between the visible sections, transform rows and controls, warnings and actions. Keep the object name, placement identity, transform fields and shared tag controls in reach. Apply the same gutters to QuickForge Details and related Tag Editor controls.
 
 ## Verified milestones
 
-- The shared shelf and compact Outliner were visually checked in the Windows build and promoted to Latest. The previous density build measured 45 px in the Level Editor.
-- TypeScript passed for the name-only card captions. Focused editor UI and native verification are scoped to the updated presentation and existing actions.
+- Name-only captions, Outliner and shared runtime sizing passed Windows and were promoted before this iteration.
+- TypeScript passed. The revised compiled-map Details regression measured five pixel rows, checked a field edit and Undo, and confirmed access from the Outliner.
 
 ## Changed work
 
-- src/components/ViewportAssetLibrary.tsx: render only the asset name under the preview, retain the tooltip, and show a replacement icon on eligible previews.
-- src/viewportAssets.css and src/workbenchCompact.css: style the name label and replacement overlay and remove path typography.
-- tests/ui/native-contract.spec.ts and scripts/release/smoke-windows.mjs: validate name-only captions and preserve placement, sizing and workspace regressions.
+- src/workbenchCompact.css: applies the Level Editor gutter to Details rows, transform controls, notices, actions and QuickForge and Tag Editor controls.
+- tests/ui/native-contract.spec.ts: extends Details checks for compiled-map and QuickForge selections.
+- scripts/release/smoke-windows.mjs: records Details geometry and captures the selected-object drawer.
 - docs/ACTIVE_TASK.md: compact checkpoint.
 
 ## Failures and blockers
 
-Native verification of this candidate is pending.
+Native verification of the new Details spacing is pending.
 
 ## Operations and safe checkpoint
 

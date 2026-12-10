@@ -235,6 +235,22 @@ try {
     if (detailsAcceptance) {
       const details = page.getByRole('region',{name:'Inspector panel',exact:true});
       await expect(details.locator('.selection-details-header')).toContainText('Placed instance');
+      if (process.env.SPARK_COMPACT_LEVEL_ACCEPTANCE==='1') {
+        const form = details.locator('.world-inspector-selection');
+        const spacing = await form.evaluate(element=>({
+          form:getComputedStyle(element).gap,
+          rows:Array.from(element.children).slice(1).map((row,index)=>
+            row.getBoundingClientRect().top-element.children[index].getBoundingClientRect().bottom),
+          vector:getComputedStyle(element.querySelector('.vector-inputs')).gap,
+          warning:getComputedStyle(element.querySelector('.notice')).padding,
+        }));
+        expect(spacing.form).toBe('5px');
+        expect(spacing.vector).toBe('5px');
+        expect(spacing.warning).toBe('5px');
+        expect(spacing.rows.every(gap=>Math.abs(gap-5)<0.1)).toBe(true);
+        receipt.compactDetails=spacing;
+        await page.screenshot({path:path.join(root,'compact-details.png')});
+      }
       const x = details.getByRole('spinbutton',{name:'Position X',exact:true});
       const oldX = await x.inputValue(), nextX=String(Number((Number(oldX)+0.125).toPrecision(7)));
       await x.fill(nextX);
