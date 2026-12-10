@@ -148,9 +148,18 @@ try {
     await page.screenshot({path:path.join(root,'level-toolbar-desktop.png')});
     await page.setViewportSize({width:800,height:600});
     await checkTitle();
+    const dockedNarrowHeight=await height();
+    const checkOverflow=async()=>expect(await bar.evaluate(node=>node.scrollWidth-node.clientWidth)).toBeLessThanOrEqual(1);
+    await checkOverflow();
+    await page.screenshot({path:path.join(root,'level-toolbar-800-docked.png')});
+    const closeInspector=page.getByRole('button',{name:'Close Inspector',exact:true});
+    await closeInspector.click();
+    await expect(closeInspector).toBeHidden();
+    await expect.poll(height).toBeLessThanOrEqual(76);
+    await checkTitle();
     const narrowHeight=await height();
     expect(narrowHeight).toBeLessThanOrEqual(76);
-    expect(await bar.evaluate(node=>node.scrollWidth-node.clientWidth)).toBeLessThanOrEqual(1);
+    await checkOverflow();
     await page.screenshot({path:path.join(root,'level-toolbar-800.png')});
     await target.selectOption('source');
     await expect(target).toHaveValue('source');
@@ -162,7 +171,7 @@ try {
     await page.getByRole('button',{name:'Return to open map',exact:true}).click();
     await expect(target).toHaveValue('auto');
     expect(hash(await fs.readFile(map))).toBe(originalHash);
-    receipt.levelToolbar={centeredTitle:true,wideHeight,narrowHeight,mapControls:true,originalHash};
+    receipt.levelToolbar={centeredTitle:true,wideHeight,narrowHeight,dockedNarrowHeight,mapControls:true,originalHash};
     receipt.checks.push('Centered Level Editor title and unified toolbar on an existing native Halo map');
   }
 
