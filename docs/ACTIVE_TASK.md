@@ -1,10 +1,10 @@
 # Active engineering checkpoint
 
 Task: Detach a workspace drawer while dragging it across the window edge.
-Status: automated acceptance incomplete
+Status: accepted
 Starting revision: 06bc423e on local master.
-Latest verified revision: 7a3f6b74 / Windows 40a2cfc installed.
-Next action: Verify the Outliner opens and moves between Windows displays before release, then check return and retained context.
+Latest verified revision: c280a309 / Windows d2397b8ee182a7b660f254ec4d63d8b809cd3307207ecee8cc6c4826cafe7def installed.
+Next action: Follow the existing integration ledger for remaining acceptance work.
 
 ## Acceptance
 
@@ -12,6 +12,7 @@ Dragging within the workspace preserves floating and docking. Crossing the tear-
 
 ## Verified milestones
 
+- TypeScript and two focused browser checks passed. In the packaged Windows test, the Outliner detached with the mouse button held and moved from monitor (0, 0) to monitor (1317, -1084) during the same gesture. Sidewinder’s Vehicles filter and left docking were verified after Return. Original map SHA-256 matched.
 - Native detachable drawers and their document handoff were already implemented and verified. Continued native dragging after tear-off needs completion.
 - The focused browser case passed detachment before mouse-up and retained the interior dock and cancel behavior. The older overlay test still named the previous standalone Tag Editor and now targets Inspector.
 - The nonblocking startup release was accepted at 06bc423e.
@@ -31,11 +32,11 @@ Dragging within the workspace preserves floating and docking. Crossing the tear-
 
 ## Failures and blockers
 
-Continuous Windows native mouse acceptance pending.
+Windows held-drag and return acceptance passed. Other desktop platforms were outside this verification.
 
 ## Operations and safe checkpoint
 
-Use focused browser checks and the native Windows test against Sidewinder. Verify map hash, native mouse drag across configured displays and the ordinary Return control.
+Latest/startup.json records the native held-drag, second-monitor position and verified build. The local update launcher hash matched.
 
 ## Deferred requests
 
