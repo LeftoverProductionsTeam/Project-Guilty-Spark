@@ -2235,7 +2235,10 @@ fn start_build(app: tauri::AppHandle, id: String) -> Reply<String> {
 async fn validate_existing(app: tauri::AppHandle, id: String, spatial_edit: Option<bool>) -> Reply<String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        let p = lock(&state.library)?.get(&id).map_err(error)?;
+        let p = {
+            let library = lock(&state.library)?;
+            if spatial_edit == Some(true) { library.saved_project(&id) } else { library.get(&id) }.map_err(error)?
+        };
         let i = inspect(&state, &p)?;
         let tools = if i.header.version == 609 {
             Toolchain::default()
@@ -2624,6 +2627,7 @@ struct Readiness {
     launch_ready: bool,
     message: String,
     current_validated_build_id: Option<String>,
+    current_spatial_build_id: Option<String>,
     current_build_message: String,
 }
 #[tauri::command]
@@ -2647,7 +2651,9 @@ fn launch_readiness_state(state:&AppState,id:&str)->Reply<Readiness> {
         && registered;
     let ce=p.active_build_target.as_ref().and_then(|id|p.build_targets.iter().find(|t|&t.id==id))
         .is_some_and(|t|t.builder=="invader-ce"&&matches!(t.runtime_id,runtime::RuntimeId::HaloCustomEdition|runtime::RuntimeId::ChupathingyCe));
-    let current = current_build(&state, &p).and_then(|record|{
+    let current = current_build(&state, &p);
+    let current_spatial_build_id = current.as_ref().ok().filter(|build| build.target=="ce-spatial").map(|build|build.id.clone());
+    let current = current.and_then(|record|{
         let header=maps::inspect_header(record.output.as_ref().ok_or("Validated output is missing")?).map_err(error)?;
         let expected=if ce{609}else{13};
         if header.version!=expected||header.extended {
@@ -2661,7 +2667,7 @@ fn launch_readiness_state(state:&AppState,id:&str)->Reply<Readiness> {
         }
         Err(e) => e.clone(),
     };
-    Ok(Readiness{mcc_found:install.mcc_path.is_some(),halo1_installed:install.halo1_installed,steam_available:install.steam_executable.is_some(),package_valid,registered,running:steam::is_mcc_running(),launch_ready:ready,current_validated_build_id:current.ok().map(|b|b.id),current_build_message,message:if ready{"Choose ‘Play Halo: MCC Anti-Cheat Disabled (Mods and Limited Services)’ in Steam. Launch mode and in-game load remain unverified."}else{"Build and install a validated local package before launching this project. Settings → Dependencies & setup explains missing tools and source data. Existing-object live edits use a separate exact-build adapter; arbitrary spawning, live BSP replacement and multiplayer AI replication remain unavailable for MCC."}.into()})
+    Ok(Readiness{mcc_found:install.mcc_path.is_some(),halo1_installed:install.halo1_installed,steam_available:install.steam_executable.is_some(),package_valid,registered,running:steam::is_mcc_running(),launch_ready:ready,current_validated_build_id:current.ok().map(|b|b.id),current_spatial_build_id,current_build_message,message:if ready{"Choose ‘Play Halo: MCC Anti-Cheat Disabled (Mods and Limited Services)’ in Steam. Launch mode and in-game load remain unverified."}else{"Build and install a validated local package before launching this project. Settings → Dependencies & setup explains missing tools and source data. Existing-object live edits use a separate exact-build adapter; arbitrary spawning, live BSP replacement and multiplayer AI replication remain unavailable for MCC."}.into()})
 }
 #[tauri::command]
 fn launch_mcc(state: State<AppState>, id: String) -> Reply<String> {

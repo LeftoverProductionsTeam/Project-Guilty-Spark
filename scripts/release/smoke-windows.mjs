@@ -315,25 +315,31 @@ try {
       await x.press('Tab');
       await details.getByRole('button',{name:'Move selected objects',exact:true}).click();
       const id=opened.project.id;
-      const saved=async()=> (await call('open_project',{id})).project;
+      const saved=async()=> JSON.parse(await fs.readFile(path.join(root,'library','projects',id,'project.gsproject'),'utf8'));
+      const builds=async()=> (await call('open_project',{id})).project.builds.filter(build=>build.target==='ce-spatial');
       const savedX=async()=> (await saved()).scene.find(object=>object.id===vehicle.id).position[0];
+      const save=async()=>{
+        const status=page.locator('.runtime-dock-save');
+        await expect(status).toHaveText('Unsaved changes');
+        await page.keyboard.press('Control+s');
+        await expect(status).toHaveText('Saved',{timeout:30000});
+      };
       const movedX=Math.fround(vehicle.position[0]+2);
-      await page.keyboard.press('Control+s');
-      await expect.poll(savedX).toBeCloseTo(movedX,4);
+      await save();
+      expect(await savedX()).toBeCloseTo(movedX,4);
       await page.keyboard.press('Control+z');
-      await page.keyboard.press('Control+s');
-      await expect.poll(savedX).toBeCloseTo(vehicle.position[0],4);
+      await save();
+      expect(await savedX()).toBeCloseTo(vehicle.position[0],4);
       await page.keyboard.press('Control+y');
-      await page.keyboard.press('Control+s');
-      await expect.poll(savedX).toBeCloseTo(movedX,4);
+      await save();
+      expect(await savedX()).toBeCloseTo(movedX,4);
 
       const spatialBuild=async()=>{
-        const count=(await saved()).builds.filter(build=>build.target==='ce-spatial').length;
+        const count=(await builds()).length;
         await chooseTool(page,'Build & playtest');
         await page.getByRole('button',{name:/^(Save & build|Build) CE spatial copy$/i}).click();
-        await expect.poll(async()=> (await saved()).builds.filter(build=>build.target==='ce-spatial').length,
-          {timeout:60000}).toBe(count+1);
-        return (await saved()).builds.filter(build=>build.target==='ce-spatial').at(-1);
+        await expect.poll(async()=> (await builds()).length,{timeout:60000}).toBe(count+1);
+        return (await builds()).at(-1);
       };
       const groupCopy=await spatialBuild();
       expect(groupCopy.status).toBe('validated');
@@ -356,14 +362,14 @@ try {
         await field.press('Tab');
       }
       await details.getByRole('button',{name:'Set map offset',exact:true}).click();
-      await page.keyboard.press('Control+s');
-      await expect.poll(async()=> (await saved()).ceWorldTranslation).toEqual(offset);
+      await save();
+      expect((await saved()).ceWorldTranslation).toEqual(offset);
       await page.keyboard.press('Control+z');
-      await page.keyboard.press('Control+s');
-      await expect.poll(async()=> (await saved()).ceWorldTranslation ?? null).toBe(null);
+      await save();
+      expect((await saved()).ceWorldTranslation ?? null).toBe(null);
       await page.keyboard.press('Control+y');
-      await page.keyboard.press('Control+s');
-      await expect.poll(async()=> (await saved()).ceWorldTranslation).toEqual(offset);
+      await save();
+      expect((await saved()).ceWorldTranslation).toEqual(offset);
       const worldCopy=await spatialBuild();
       expect(worldCopy.status).toBe('validated');
       await expect(page.getByRole('button',{name:'Open edited map copy',exact:true})).toBeVisible({timeout:30000});

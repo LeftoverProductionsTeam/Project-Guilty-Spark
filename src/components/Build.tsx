@@ -128,7 +128,9 @@ export default function Build({
   const validated = dirty || checking
     ? undefined
     : ceTarget ? project.builds.find(b=>b.status==='validated'&&['gbx-custom','ce-existing','ce-spatial'].includes(b.target)&&b.id===readiness?.currentValidatedBuildId) : project.builds.find((b) => b.id === readiness?.currentValidatedBuildId);
-  const canInstallPackage = !!validated && !!template?.valid && !activeJob && !dirty;
+  const spatial = dirty || checking ? undefined : project.builds.find(build => build.target === 'ce-spatial' && build.id === readiness?.currentSpatialBuildId);
+  const openable = spatial ?? validated;
+  const canInstallPackage = !!validated && validated.target !== 'ce-spatial' && !!template?.valid && !activeJob && !dirty;
   const canLaunch = !!readiness?.launchReady && !dirty && !activeJob;
   const steps = [
     ['validate', 'Inspect source'],
@@ -142,7 +144,7 @@ export default function Build({
         title="Build & playtest"
         actions={
           <>
-            {validated && <><button onClick={()=>onOpenCompiled(validated.id)}><FolderOpen size={14}/>{['mcc-direct','ce-direct','ce-spatial'].includes(validated.target)?'Open edited map copy':'Open compiled map'}</button><button onClick={()=>{writeMapSession(project.id,'portability.compare-build',validated.id);setView('portability');}}>Review native changes</button></>}
+            {openable && <><button onClick={()=>onOpenCompiled(openable.id)}><FolderOpen size={14}/>{['mcc-direct','ce-direct','ce-spatial'].includes(openable.target)?'Open edited map copy':'Open compiled map'}</button><button onClick={()=>{writeMapSession(project.id,'portability.compare-build',openable.id);setView('portability');}}>Review native changes</button></>}
             <button onClick={()=>void onAction(async()=>{if(dirty)await onSave(true);onRefresh();})}>
               <RefreshCw size={14} />
               {dirty?'Save & refresh checks':'Refresh checks'}
