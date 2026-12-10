@@ -1,37 +1,37 @@
 # Active engineering checkpoint
 
-Task: Condense the Asset Library and add a persistent Preview size slider.
+Task: Simplify World Outliner category controls and verify Warthog drag and drop.
 Status: automated acceptance incomplete
-Starting revision: 18cd58be on local master.
-Latest verified revision: 18cd58be / Windows 381c4e7d, promoted with the World Outliner, edge drawers and contextual Details.
-Next action: Run one scoped Windows desktop build and native CE Asset Library acceptance for toolbar, preview sizing, placement, Undo/Redo, Save and reopen. Promote only on success.
+Starting revision: 73c66102 on local master.
+Latest verified revision: 73c66102 / Windows 0b745bcf, installed with the compact Asset Library and persistent Preview size.
+Next action: Verify the caret, Shift-click group selection and actual Warthog preview drag in one matching Windows candidate. Promote only after both checks pass.
 
 ## Acceptance
 
-Expose asset search, filters, sources, imports and preview sizing in a compact toolbar. Remove the redundant control finder from this drawer. Resize cards and images with the keyboard-accessible slider and remember the size for the map. Preserve catalog and placement behavior.
+Outliner categories use caret disclosures with no separate selection buttons. Shift-click selects matching placed objects, and Shift+Enter provides keyboard access. Drag the Warthog preview from the bottom drawer onto the real viewport, check the drop indicator, Undo/Redo, Save/reopen, and original-map hash.
 
 ## Verified milestones
 
-- Eight World Outliner and drawered Level Editor browser regressions plus the real CE Blood Gulch desktop check passed. The native test covered 186 placements, 28 vehicles, edge toggle close/reopen, category folders, selection, focus, right Details edit and Undo, shared tags, and saved preferences. Latest was promoted before beginning this follow-up.
-- Six focused browser checks passed for compact toolbar, 48-to-160 pixel sizing, remembered slider value, source-map placement/Undo/Redo/Save, QuickForge modes, layout preference, stale import protection, and pointer drag/cancel.
-- TypeScript passed.
+- Installed 73c66102: six Asset Library browser regressions and unmocked native CE Blood Gulch search, placement, Undo/Redo/Save/reopen, 48-to-160 pixel preview scaling and saved size. Preview size and the compact toolbar are live in Latest.
+- Exact installed 73c66102 also passed a second desktop check starting with a real pointer drag on the Warthog preview. The viewport target appeared, scene count rose 186 to 187, and Undo/Redo, Save/reopen and preview preference persisted. Original CE cache SHA-256 81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c was unchanged.
+- Five focused browser checks on follow-up source passed: source/QuickForge Outliner category selection and focus, compact preview persistence, placement and drag/cancel, and native dependency error disclosure and retry. TypeScript passed.
+- 18cd58be / 381c4e7d previously passed native Outliner, edge drawers and Details, including native viewport selection, framing, layout reopen, instance edit/Undo and shared tag access.
 
 ## Changed work
 
-- src/components/ViewportAssetLibrary.tsx and src/viewportAssets.css: compact toolbar and preview/card size.
-- src/components/AssetSourceBrowser.tsx: compact label in the viewport library only.
-- src/components/PagedSurface.tsx and src/components/WorkspacePanels.tsx: omit the separate control finder for this drawer.
-- tests/ui/native-contract.spec.ts and scripts/release/smoke-windows.mjs: focused browser and native sizing and placement evidence.
-- docs/ACTIVE_TASK.md: compact checkpoint.
+- src/components/OutlinerGroup.tsx, World.tsx, QuickForge.tsx and src/workspacePanels.css: caret category rows, Shift-click group selection and keyboard equivalent. Existing map identities, scopes and selection state are reused.
+- src/components/ViewportAssetLibrary.tsx and src/viewportAssets.css: drag affordance and visible, expandable native placement error. World.tsx and QuickForge.tsx distinguish valid release from dragging outside the viewport.
+- tests/ui/native-contract.spec.ts and scripts/release/smoke-windows.mjs: focused category, error feedback and real Warthog drag checks. docs/ACTIVE_TASK.md records the handoff.
 
 ## Failures and blockers
 
-Native verification of the compact build is pending. Narrow drawers wrap the toolbar controls to keep them reachable.
+- Asset dependency import is a separate step after dragging. Earlier unconfigured MCC Blood Gulch Warthog import reached the sound resource picker because its existing native reader required sounds.map. No native validators or resource eligibility changes in this pass.
+- Native verification of the final caret build is pending. No whole-map or grouped transform work started.
 
 ## Operations and safe checkpoint
 
-The World Outliner and contextual Details acceptance is complete. Native evidence was promoted to Latest with the existing helper preserved. Keep the native test isolated and preserve the original map. No pushes.
+One scoped Windows release candidate, with two real desktop checks in isolated profiles. Before promotion preserve Latest's existing helper and verify matching receipts. All source commits are local.
 
 ## Deferred requests
 
-Whole-map and grouped transforms remain the next independent Level Editor task. Earlier objectives and receipts remain in the committed checkpoint history.
+Whole-map and grouped transformations remain the next separate task. Previous terrain, runtime and gameplay work remains in the committed checkpoint history.

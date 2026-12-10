@@ -148,6 +148,7 @@ export default function ViewportAssetLibrary({
               <div
                 className="asset-preview-drag"
                 aria-disabled={disabled}
+                title={disabled ? undefined : `Drag ${item.name} into the viewport`}
                 onDragStart={event => event.preventDefault()}
                 onPointerDownCapture={event => {
                   if (!disabled && !(event.target as HTMLElement).closest('button,input,select,textarea,a')) {
@@ -193,7 +194,10 @@ export default function ViewportAssetLibrary({
                 </button>
               )}
               {block && <div className="asset-placement-unavailable" role="status" title={block.reason}>
-                <small>Unavailable to place</small>
+                <details>
+                  <summary>Placement unavailable</summary>
+                  <small>{block.reason}</small>
+                </details>
                 <button type="button" disabled={unavailable} onClick={retryAsset} aria-label={`Retry placing ${item.name}`}>Retry</button>
               </div>}
             </article>

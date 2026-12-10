@@ -2308,7 +2308,7 @@ export default function World({
     >
       <WorkspacePanel id="objects" label="Objects" title="World Outliner" defaultDock={cinematic ? undefined : 'left'} defaultSize={300} defaultOpen={!cinematic}>
         <aside className="panel hierarchy" aria-label="World Outliner">
-          <p className="subtle">Placed objects and scenario markers. Use Shift or Ctrl to select several.</p>
+          <p className="subtle">Shift-click a category to select its objects.</p>
           <div className="panel-search">
             <Search size={14} />
             <input
@@ -2334,7 +2334,7 @@ export default function World({
             })()}
             {[...placementGroups].map(([category, objects]) =>
               <OutlinerGroup projectId={project.id} searching={!!query.trim()} key={category} label={category} count={objects.length}
-                select={objects.length > 1 ? () => selectOutlinerObjects(objects.map(object => object.id)) : undefined}>
+                select={() => selectOutlinerObjects(objects.map(object => object.id))}>
                 {objects.map(object => {
                   const active = object.id === selected || groupSelection.includes(object.id);
                   return <div className={`object-row ${active ? 'selected' : ''}`} key={object.id}>
@@ -2837,7 +2837,9 @@ export default function World({
           {assetDrag.target && <span className="viewport-asset-drop-target" aria-hidden="true"
             style={{left: assetDrag.target.x, top: assetDrag.target.y}} />}
           {assetDrag.dragging && (
-            <div className="viewport-asset-drop-hint">Drop to place at the surface · Esc cancels</div>
+            <div className="viewport-asset-drop-hint">
+              {assetDrag.target ? 'Release to place' : 'Drag into the viewport'} · Esc cancels
+            </div>
           )}
           {!cinematic &&
             inspection &&

@@ -1612,7 +1612,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
         <aside className="forge-hierarchy" aria-label="World Outliner">
           <input type="search" aria-label="Search scene objects" placeholder="Find an object…" value={outlinerQuery}
             onChange={event => setOutlinerQuery(event.target.value)} />
-          <p className="forge-hint">Placed objects. Use Shift or Ctrl to select several.</p>
+          <p className="forge-hint">Shift-click a category to select its objects.</p>
           {(chosen.length > 0 || selectedZone || workshop) && <button type="button" className="small-button"
             onClick={() => {
               setBspMode(false);
@@ -1631,11 +1631,11 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
           {[...new Set(nodes.map(nodeCategory))].map(group => {
             const matches = nodes.filter(node => nodeCategory(node)===group && matchesOutlinerSearch(outlinerQuery,group,node.value.name));
             return matches.length > 0 && <OutlinerGroup projectId={project.id} searching={!!outlinerQuery.trim()} key={group} label={group} count={matches.length}
-              select={matches.length > 1 ? () => {
+              select={() => {
                 setBspMode(false);
                 select(matches[0].value.id,false,false);
                 setSelected(matches.map(node => node.value.id));
-              } : undefined}>
+              }}>
               {matches.map((node) => (
                   <div
                     className={`forge-tree-row ${!bspMode && selected.includes(node.value.id) ? 'selected' : ''} ${errors.has(node.value.id) ? 'invalid' : ''}`}
@@ -2282,7 +2282,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   style={{left: assetDrag.target.x, top: assetDrag.target.y}} />}
                 {assetDrag.dragging && (
                   <div className="viewport-asset-drop-hint">
-                    Drop a model or sound onto the map · Esc cancels
+                    {assetDrag.target ? 'Release to place' : 'Drag into the viewport'} · Esc cancels
                   </div>
                 )}
                 <div className="forge-viewport-badges">

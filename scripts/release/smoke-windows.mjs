@@ -158,7 +158,7 @@ try {
     await search.fill('Vehicles');
     const row = name => outliner.getByRole('button',{name,exact:true});
     const label = object => opened.inspection.authoredObjectNames?.[object.id] ?? object.name;
-    await outliner.getByRole('button',{name:'Select group: Vehicles',exact:true}).click();
+    await outliner.getByLabel('Vehicles folder',{exact:true}).click({modifiers:['Shift']});
     await expect(page.locator('.viewport-object-actions strong')).toHaveText(`${vehicles.length} objects selected`);
     const second = row(label(vehicles[1]));
     await second.click({modifiers:['Control']});
@@ -205,7 +205,7 @@ try {
     await expect(search).toHaveValue('Vehicles');
     expect(hash(await fs.readFile(map))).toBe(originalHash);
     receipt.worldOutliner = {originalHash,placements:opened.project.scene.length,vehicles:vehicles.length,
-      triggers:nativeTriggers.length,groupSelection:true,viewportSelection:true,focus:true,properties:true,layoutReopen:true};
+      triggers:nativeTriggers.length,categoryShiftClick:true,groupSelection:true,viewportSelection:true,focus:true,properties:true,layoutReopen:true};
     receipt.checks.push('World Outliner grouping, search, selection in both directions, viewport focus, properties and layout reopen');
   }
   // Optional scoped acceptance reuses this real desktop and its isolated profile.
@@ -236,13 +236,26 @@ try {
     await expect.poll(() => preview.evaluate(element => element.clientHeight)).toBe(160);
     await slider.fill('72');
     const add = library.getByRole('button',{name:/^Add .*warthog.* at view$/i}).first();
-    await revealPagedControl(add);await expect(add).toBeEnabled();await add.click();
+    await expect(add).toBeEnabled();
+    const picture = add.locator('..').locator('.asset-preview-drag');
+    await revealPagedControl(picture);
+    const from = await picture.boundingBox();
+    const viewport = page.getByTestId('viewport');
+    const to = await viewport.locator('canvas').boundingBox();
+    if (!from || !to) throw Error('Warthog preview or map viewport has no visible bounds');
+    await page.mouse.move(from.x+from.width/2,from.y+from.height/2);
+    await page.mouse.down();
+    await page.mouse.move(to.x+to.width*.38,to.y+to.height*.48,{steps:18});
+    await expect(viewport.locator('.viewport-asset-drop-target')).toBeVisible();
+    const dropStarted = performance.now();
+    await page.mouse.up();
     const count = page.getByLabel('Viewport object count',{exact:true});
     await expect.poll(async () => {
       const blocked = library.locator('.asset-placement-unavailable');
       if (await blocked.count()) return 'Placement refused: '+await blocked.first().getAttribute('title');
       return await count.innerText();
     },{timeout:90000}).toBe(`${before+1} objects`);
+    const dragImportMs = Math.round(performance.now()-dropStarted);
     await page.getByTestId('viewport').click({position:{x:8,y:8}});await page.keyboard.press('Control+z');
     await expect(count).toHaveText(`${before} objects`);await page.keyboard.press('Control+y');
     await expect(count).toHaveText(`${before+1} objects`);await page.keyboard.press('Control+s');
@@ -256,7 +269,7 @@ try {
     await expect(slider).toHaveValue('72');
     expect((await call('open_project',{id})).project.scene).toEqual(saved);
     expect(hash(await fs.readFile(map))).toBe(originalHash);
-    receipt.assetLibrary = {mapSha256:originalHash,projectId:id,before,after:saved.length,search:true,placement:true,undoRedo:true,saveReopen:true,savedClosedLayout:true,previewSizePersistence:true};
+    receipt.assetLibrary = {mapSha256:originalHash,projectId:id,before,after:saved.length,search:true,placement:true,dragAndDrop:true,dragImportMs,undoRedo:true,saveReopen:true,savedClosedLayout:true,previewSizePersistence:true};
     receipt.checks.push('Asset Library discovery, search, native asset placement, Undo/Redo, Save/reopen and workspace preference persistence');
   }
   await page.screenshot({ path: path.join(root, 'startup.png') });

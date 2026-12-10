@@ -1158,11 +1158,12 @@ test('World Outliner selects placed groups and native markers, frames a placemen
  await expect(page.locator('[data-panel-id=asset-library]:visible')).toHaveAttribute('data-dock','bottom');
  const vehiclesFolder=outliner.getByLabel('Vehicles folder',{exact:true});await vehiclesFolder.click();
  await expect(outliner.getByRole('button',{name:'Red team transport',exact:true})).toBeHidden();
+ await vehiclesFolder.click({modifiers:['Shift']});
+ await expect(page.locator('.viewport-object-actions strong')).toHaveText('2 objects selected');
+ await expect(outliner.getByRole('button',{name:'Red team transport',exact:true})).toBeHidden();
  await expect(outliner.getByRole('region',{name:'Terrain / BSPs',exact:true})).toBeVisible();
  const search=outliner.getByLabel('Search scene objects',{exact:true});
  await search.fill('Vehicles');await expect(outliner.getByRole('button',{name:'Arrival',exact:true})).toHaveCount(0);
- await outliner.getByRole('button',{name:'Select group: Vehicles',exact:true}).click();
- await expect(page.locator('.viewport-object-actions strong')).toHaveText('2 objects selected');
  const red=outliner.getByRole('button',{name:'Red team transport',exact:true}), second=outliner.getByRole('button',{name:'Warthog 2',exact:true});
  await second.click({modifiers:['Control']});await expect(second).toHaveAttribute('aria-pressed','false');
  await expect(red).toHaveAttribute('aria-pressed','true');
@@ -1252,7 +1253,7 @@ test('QuickForge World Outliner uses its existing BSP and placement selection',a
  }).toBeGreaterThan(3);
  await search.fill('player spawns');
  const group=outliner.getByRole('region',{name:'Player spawns',exact:true});
- await group.getByRole('button',{name:'Select group: Player spawns',exact:true}).click();
+ await group.getByLabel('Player spawns folder',{exact:true}).press('Shift+Enter');
  await expect(group.getByRole('button',{pressed:true})).toHaveCount(4);
 });
 
@@ -3736,6 +3737,8 @@ test('failed native dependency preparation leaves no placement and permits a del
  await openDrawer(page,'Asset library');const library=page.getByRole('region',{name:'Asset library panel',exact:true});await library.getByLabel('Asset library map',{exact:true}).selectOption('b');
  await page.evaluate(()=>{const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;let fail=true;w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{if(command==='prepare_native_asset_import'&&fail){fail=false;throw Error('Native donor dependencies missing: bitmaps.map');}return invoke(command,args);};});
  const button=library.getByRole('button',{name:'Add test at view',exact:true});await button.click();await expect(library.getByRole('status',{name:'Error: Native donor dependencies missing: bitmaps.map',exact:true})).toBeVisible();
+ await library.getByText('Placement unavailable',{exact:true}).click();
+ await expect(library.getByText('Error: Native donor dependencies missing: bitmaps.map',{exact:true})).toBeVisible();
  await expect(page.locator('.viewport-object-actions')).toHaveCount(0);await expect(button).toBeDisabled();await library.getByRole('button',{name:'Retry placing test',exact:true}).click();await expect(button).toBeEnabled();await button.click();await expect(page.locator('.viewport-object-actions strong')).toHaveText('test');
 });
 

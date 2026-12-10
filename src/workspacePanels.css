@@ -856,7 +856,10 @@ html[data-gs-reduced-motion='true'] .gs-workspace-content{transition:none;}
   max-inline-size: 100%;
 }
 .outliner-group { padding-block: 4px; border-bottom: 1px solid var(--line); }
-.outliner-group-header { display:flex; align-items:center; gap:8px; padding:5px 7px; cursor:pointer; }
+.outliner-group-header { display:flex; align-items:center; gap:7px; padding:4px 7px; cursor:pointer; list-style:none; }
+.outliner-group-header::-webkit-details-marker { display:none; }
+.outliner-group-header::before { content:'▸'; width:10px; color:var(--muted); }
+.outliner-group details[open] > .outliner-group-header::before { content:'▾'; }
 .outliner-group-header small { color:var(--muted); }
 .outliner-group-header small { margin-left:auto; }
 .outliner-group details > :not(summary) { margin-left:10px; }
