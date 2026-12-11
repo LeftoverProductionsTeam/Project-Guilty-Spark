@@ -264,6 +264,16 @@ pub(crate) fn read_indexed_bitmap_metadata(file:&mut File,index:&ResourceIndex,
     let mut bytes=vec![0;size];read_exact_at(file,selected.data_offset,&mut bytes)?;Ok(bytes)
 }
 
+pub(crate) fn read_indexed_font_metadata(file: &mut File, index: &ResourceIndex, path: &str, slot: u32) -> Result<Vec<u8>> {
+    if index.kind_code != 3 { return invalid("Indexed fonts require a localization resource map"); }
+    let selected = index.entries.get(slot as usize).ok_or_else(|| SparkError::Invalid("CE font resource slot is outside the native index".into()))?;
+    if !std::ptr::eq(selected, index.exact(path)?) { return invalid("CE font resource slot and exact tag path disagree"); }
+    if !(156..=9 * 1024 * 1024).contains(&selected.data_size) { return invalid("CE font body exceeds its preview budget"); }
+    let mut bytes = vec![0; selected.data_size as usize];
+    read_exact_at(file, selected.data_offset, &mut bytes)?;
+    Ok(bytes)
+}
+
 /// Read from an already verified handle and index. The *caller* must verify the
 /// same handle's SHA-256 again after ALL reads, before exposing any results.
 /// This lets a whole preview batch share one bounded index and hash pass.

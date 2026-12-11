@@ -32,6 +32,16 @@ In **Tag editor → Properties → In-game HUD**, select the shield or health me
 
 Use **Original bitmap** to inspect the source image. The preview uses the selected element and the reference viewport, while a playtest shows timing and visibility in the game.
 
+### Preview an ammunition counter or font
+
+Open a CE weapon HUD and choose a number element under **Tag editor → Properties → In-game HUD**. Enter a **Counter value** and choose **Normal**, **Warning flash**, or **Disabled**. Enable **Zoomed** to inspect counters that appear only when zoomed. **All artwork** shows the counter with other source layers. **Open digit atlas** opens the map’s bound bitmap and spacing fields. The sample value, state and zoom only affect the preview.
+
+In a CE **Font** tag or **HUD globals**, enter a **Font sample** to see native glyphs and line spacing. A stock font in `loc.map` uses the project’s verified resource. Resident font tags expose their native metrics and style references for editing.
+
+### Reorder or remove a crosshair layer
+
+Select a crosshair layer and open its native review. **Move layer earlier…**, **Move layer later…**, and **Remove layer…** prepare a separate source revision within that crosshair group. Review the change, accept it, save, and build the working tags. **Restore before-edit tag** recovers the preceding revision.
+
 ## Visual map edits
 
 Select an object in the map or Objects drawer. Drag the rendered transform gizmo, or enter coordinates in Transform. Object tags opens in a drawer without replacing the viewport. Tag changes and dependency navigation use the same project as the full Tag editor.

@@ -58,7 +58,7 @@ export function nativeHudArtwork(tag:Tag,layer:HudLayer|undefined):{reference?:T
   const prefixes:string[]=[];if(layer.prefix)prefixes.push(layer.prefix);
   let parent=layer.prefix?.replace(/[_.]$/,'');
   while(parent?.includes('.')){parent=parent.slice(0,parent.lastIndexOf('.'));prefixes.push(parent+'.');}
-  const names=['interface_bitmap','meter_bitmap','crosshair_bitmap','overlay_bitmap','icon_bitmap'];
+  const names=['interface_bitmap','meter_bitmap','crosshair_bitmap','overlay_bitmap','icon_bitmap','digits_bitmap'];
   let reference:TagField|undefined;
   for(const prefix of prefixes){
     reference=tag.fields.find(field=>field.kind==='reference'&&field.targetClass==='bitm'&&names.some(name=>field.key===prefix+name));
@@ -183,6 +183,78 @@ export function ceUnitMeterPreview(project: Project, tag: Tag, layer: HudLayer |
     minimum, maximum,
     flash: damageBand ? rgb(value('flash_color')) : undefined,
   };
+}
+
+export function ceHudDigitAtlas(project: Project, editedTag: Tag, tags: Tag[]) {
+  if (project.source?.cacheVersion !== 609) return;
+  const globals = tags.find(tag => tag.class === 'matg' && tag.path.replaceAll('\\', '/').toLowerCase() === 'globals/globals');
+  const id = globals?.references.find(reference => reference.label === 'HUD digits definition' && reference.class === 'hud#')?.targetId;
+  const definition = editedTag.class === 'hud#' ? editedTag : tags.find(tag => tag.id === id && tag.class === 'hud#');
+  if (!definition) return;
+  const atlas = definition.fields.find(field => field.key === 'hud:digits_bitmap');
+  const spacing = definition.fields.find(field => field.key === 'hud:screen_digit_width');
+  const decimal = definition.fields.find(field => field.key === 'hud:decimal_point_width');
+  if (!atlas || !spacing || !decimal) return;
+  const bitmap = tags.find(tag => tag.id === fieldValue(project, definition, atlas) && tag.class === 'bitm');
+  if (!bitmap) return;
+  return { definition, bitmap, spacing: fieldValue(project, definition, spacing), decimal: fieldValue(project, definition, decimal) };
+}
+
+export type HudWarningPreview = 'normal' | 'flash' | 'disabled';
+
+/** The CE reference canvas uses the authored display value and native digit
+ * geometry. Runtime gameplay is responsible for calculating the displayed value. */
+export function ceHudNumberPreview(project: Project, tag: Tag, layer: HudLayer, atlas: NonNullable<ReturnType<typeof ceHudDigitAtlas>>,
+  sample: number, warning: HudWarningPreview, zoomed: boolean, split: boolean,
+) {
+  if (project.source?.cacheVersion !== 609 || tag.class !== 'wphi' || !/^hud:number_elements\[\d+\]$/.test(layer.id)) return;
+  const values = new Map(layer.fields.map(field => [field.key.slice(layer.prefix!.length), fieldValue(project, tag, field)]));
+  const digits = values.get('maximum_number_of_digits');
+  const fractionDigits = values.get('number_of_fractional_digits');
+  const flags = values.get('flags');
+  const anchor = nativeHudAnchor(project, tag, layer);
+  if (digits === undefined || digits < 1 || digits > 8 || fractionDigits === undefined || fractionDigits < 0
+    || flags === undefined || anchor < 0 || atlas.spacing <= 0 || !Number.isFinite(sample)) return;
+  const hidden = (!!(flags & 2) && !zoomed) || (values.get('allowed_view_type') === (split ? 1 : 2));
+  const showMeters = (flags & 4) !== 0;
+  const kilometers = showMeters && sample > 999;
+  const fraction = Math.min(fractionDigits, 4);
+  const spacingScale = (values.get('scaling_flags')! & 4) ? 0.5 : 1;
+  const advance = atlas.spacing * spacingScale, decimal = atlas.decimal * spacingScale;
+  const layoutCount = digits + (fraction ? fraction + 1 : 0) + (showMeters ? 1 : 0);
+  const glyphs: {frameIndex:number; x:number}[] = [];
+  let cursor = Math.trunc(anchor === 0 || anchor === 2 ? (layoutCount - 2) * advance + (fraction ? decimal : 0)
+    : anchor === 4 ? ((layoutCount - 1) * advance + (fraction ? decimal : 0)) / 2 : 0);
+  const add = (frameIndex: number) => {
+    glyphs.push({ frameIndex, x: cursor });
+    cursor = Math.trunc(cursor - advance);
+  };
+  if (showMeters) add(kilometers ? 14 : 13);
+  const magnitude = Math.abs(kilometers ? sample / 1000 : sample);
+  if (fraction) {
+    let fractional = Math.trunc((magnitude % 1) * 10 ** fraction + 1e-8);
+    for (let i = 0; i < fraction; i++) {
+      add(fractional % 10);
+      fractional = Math.trunc(fractional / 10);
+    }
+    cursor = Math.trunc(cursor + advance - decimal);
+    add(10);
+  }
+  let integer = Math.trunc(magnitude);
+  for (let i = 0; i < digits && (integer > 0 || !!(flags & 1)); i++) {
+    add(integer % 10);
+    integer = Math.trunc(integer / 10);
+  }
+  if (sample < 0) add(12);
+  if (hidden) glyphs.length = 0;
+
+  const phase = warning === 'flash' && (values.get('number_of_flashes') ?? 0) > 0
+    && (values.get('flash_period') ?? 0) > 0 && ((values.get('flash_length') ?? 0) + (values.get('flash_delay') ?? 0)) > 0
+    && !(values.get('flash_flags')! & 1);
+  const color = values.get(warning === 'disabled' ? 'disabled_color' : phase ? 'flashing_color' : 'default_color');
+  if (color === undefined) return;
+  const rgba = [...rgb(color), byte(color >>> 24)] as [number, number, number, number];
+  return { glyphs, rgba, spacingScale };
 }
 
 const weaponMeterInputs = [

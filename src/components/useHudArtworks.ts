@@ -8,8 +8,8 @@ import {readOwnedBitmapImage} from '../ownedBitmapPreview';
 import {pixelPreviewBudget} from '../resourceBudgets';
 import {textureResourceScope} from '../textureResourceScope';
 
-export interface HudArtworkTarget {layerId:string;bitmapTagId:number;sequenceIndex:number;frameIndex:number}
-export interface HudArtworkLayer {layerId:string;bitmapTagId:number;frame:BitmapSequenceFrame;groupFlags?:number;image:DdsImage}
+export interface HudArtworkTarget {layerId:string;bitmapTagId:number;sequenceIndex:number;frameIndex:number;exactFrame?:boolean}
+export interface HudArtworkLayer {layerId:string;bitmapTagId:number;exactFrame?:number;frame:BitmapSequenceFrame;groupFlags?:number;image:DdsImage}
 interface ArtworkState {scope:string;layers:HudArtworkLayer[];errors:{layerId:string;reason:string}[];loading:boolean}
 
 /** HUD composition borrows the existing checked decoder/cache. It retains no
@@ -53,7 +53,7 @@ export function useHudArtworks(project:Project,targets:HudArtworkTarget[],enable
           const sequence=layout.sequences[target.sequenceIndex],count=sequence?(sequence.sprites.length||sequence.imageCount):0;
           // Frame selection is an inspector preference; out-of-range preferences
           // reset to the first real frame, never to a different native sequence.
-          const frameIndex=Number.isInteger(target.frameIndex)&&target.frameIndex>=0&&target.frameIndex<count?target.frameIndex:0;
+          const frameIndex=target.exactFrame||Number.isInteger(target.frameIndex)&&target.frameIndex>=0&&target.frameIndex<count?target.frameIndex:0;
           const frame=bitmapSequenceFrame(layout,target.sequenceIndex,frameIndex),image=layout.images[frame.imageIndex];
           const key=target.bitmapTagId+':'+frame.imageIndex;
           if(!images.has(key)){
@@ -83,7 +83,7 @@ export function useHudArtworks(project:Project,targets:HudArtworkTarget[],enable
       const layers:HudArtworkLayer[]=[];
       for(const {target,frame,key} of planned){
         const image=decoded.get(key);
-        if(image)layers.push({layerId:target.layerId,bitmapTagId:target.bitmapTagId,frame,groupFlags:metadata.get(target.bitmapTagId)?.groupFlags,image});
+        if(image)layers.push({layerId:target.layerId,bitmapTagId:target.bitmapTagId,exactFrame:target.exactFrame?target.frameIndex:undefined,frame,groupFlags:metadata.get(target.bitmapTagId)?.groupFlags,image});
         else errors.push({layerId:target.layerId,reason:imageErrors.get(key)??'Original image did not load.'});
       }
       setState({scope,layers,errors,loading:false});

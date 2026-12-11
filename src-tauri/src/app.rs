@@ -921,6 +921,21 @@ async fn inspect_owned_cache_bitmap_layout(app:tauri::AppHandle,project_id:Strin
     }).await.map_err(error)?
 }
 
+/// Read glyph coverage from the same owned cache used by HUD artwork.
+#[tauri::command]
+async fn preview_owned_cache_font(app: tauri::AppHandle, project_id: String, font_tag_id: u32, sample: String) -> Reply<maps::OwnedFontPreview> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let project = lock(&state.library)?.get(&project_id).map_err(error)?;
+        let source = project.source.as_ref().ok_or("Project has no preserved Halo map")?;
+        let inspection = inspect(&state, &project)?;
+        let pinned = source.resource_directory.as_ref().and_then(|folder|
+            source.resource_sha256.get("loc.map").map(|hash| (folder.join("loc.map"), hash.as_str())));
+        maps::owned_font_preview(&source.preserved_path, &inspection, font_tag_id, &sample,
+            pinned.as_ref().map(|(path, hash)| (path.as_path(), *hash))).map_err(error)
+    }).await.map_err(error)?
+}
+
 /// Resource alternatives attached to an independently preserved copy of the
 /// exact same map. This is viewer recovery, never a new compiler binding.
 #[tauri::command]
@@ -4349,6 +4364,7 @@ pub fn run() {
             forge_session_update,
             forge_session_leave,
             preview_owned_cache_bitmap,
+            preview_owned_cache_font,
             inspect_owned_cache_bitmap_layout,
             original_bitmap_preview_sources,
             inspect_source_appearance,

@@ -1144,16 +1144,43 @@ struct CeNumberEdit<'a> {
     tag: &'a maps::Tag,
     key: &'a str,
     native_key: String,
-    original: f32,
-    value: f32,
+    original: f64,
+    value: f64,
+    integral: bool,
+}
+impl CeNumberEdit<'_> {
+    fn matches(&self, actual: f64, expected: f64) -> bool {
+        if self.integral { actual == expected } else { actual as f32 == expected as f32 }
+    }
+}
+
+fn ce_hud_scalar_key(class: &str, key: &str) -> Option<String> {
+    let key = key.strip_prefix("hud:")?;
+    let admitted = match class {
+        "hud#" => ["bitmap_digit_width", "screen_digit_width", "x_offset", "y_offset",
+            "decimal_point_width", "colon_width"].contains(&key),
+        "font" => ["ascending_height", "descending_height", "leading_height"].contains(&key),
+        "wphi" => key.strip_prefix("number_elements[")
+            .and_then(|tail| tail.split_once("]."))
+            .is_some_and(|(index, field)| index.parse::<u8>().is_ok_and(|number| number < 16 && index == number.to_string())
+                && ["maximum_number_of_digits", "number_of_fractional_digits", "width_scale", "height_scale",
+                    "flash_period", "flash_delay", "flash_length", "number_of_flashes"].contains(&field)),
+        _ => false,
+    };
+    admitted.then(|| key.to_string())
 }
 
 fn ce_number_edits<'a>(project: &'a Project, inspection: &'a MapInspection) -> Result<Vec<CeNumberEdit<'a>>> {
     project.tag_edits.iter().map(|edit| {
         let tag = inspection.tags.iter().find(|tag| tag.id == edit.tag_id && !tag.external)
             .ok_or_else(|| SparkError::Invalid("CE numeric edit has no embedded source tag".into()))?;
-        let field = tag.fields.iter().find(|field| field.key == edit.field_key && field.kind == "f32")
+        let field = tag.fields.iter().find(|field| field.key == edit.field_key)
             .ok_or_else(|| SparkError::Invalid(format!("{} has no supported CE scalar {}", tag.path, edit.field_key)))?;
+        let hud_key = if inspection.header.version == 609 { ce_hud_scalar_key(&tag.class, &field.key) } else { None };
+        let integral = hud_key.is_some() && matches!(field.kind.as_str(), "i8" | "i16");
+        if !integral && field.kind != "f32" {
+            return invalid(format!("{} must be edited in its native working tag", field.label));
+        }
         let native_key = NATIVE_PROJECT_NUMBER_FIELDS.iter().find(|(key, _)| *key == edit.field_key)
             .map(|(_, native)| (*native).to_owned())
             .or_else(|| match (tag.class.as_str(), edit.field_key.as_str()) {
@@ -1170,13 +1197,14 @@ fn ce_number_edits<'a>(project: &'a Project, inspection: &'a MapInspection) -> R
                     Some(format!("tracks[{index}].{name}"))
                 }
                 _ => None,
-            }).ok_or_else(|| SparkError::Invalid(format!(
+            }).or(hud_key).ok_or_else(|| SparkError::Invalid(format!(
                 "{} cannot be applied to editable CE source. Edit that field in the native working tag.", field.label)))?;
         let original = field.value.as_f64().filter(|value| value.is_finite())
             .ok_or_else(|| SparkError::Invalid(format!("{} has no finite source value", field.label)))?;
-        let value = edit.value.as_f64().filter(|value| value.is_finite() && *value >= field.min && *value <= field.max)
+        let value = edit.value.as_f64().filter(|value| value.is_finite() && *value >= field.min && *value <= field.max
+            && (!integral || value.fract() == 0.0))
             .ok_or_else(|| SparkError::Invalid(format!("{} is outside its supported range", field.label)))?;
-        Ok(CeNumberEdit { tag, key: &field.key, native_key, original: original as f32, value: value as f32 })
+        Ok(CeNumberEdit { tag, key: &field.key, native_key, original, value, integral })
     }).collect()
 }
 
@@ -1257,14 +1285,14 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
             let mut read_args = vec!["-t".into(), tag_root.clone(), "-G".into(), edit.native_key.clone(), relative.clone()];
             let tool = &executables["invader-edit"].0;
             let read = runner.run(tool, &read_args, &dir, "stage-ce-edits", 21)?;
-            let baseline = read.trim().parse::<f32>().map_err(|_| SparkError::Invalid(format!("Cannot read {} in {relative}", edit.key)))?;
-            let near = |value: f32| baseline == value || (baseline - value).abs() <= 0.0000005;
+            let baseline = read.trim().parse::<f64>().map_err(|_| SparkError::Invalid(format!("Cannot read {} in {relative}", edit.key)))?;
+            let near = |value| edit.matches(baseline, value) || !edit.integral && (baseline - value).abs() <= 0.0000005;
             if !near(edit.original) && !near(edit.value) {
                 return invalid(format!("Selected CE source has a conflicting {} in {relative}. Review the source and map values before building.", edit.key));
             }
-            if baseline != edit.value {
+            if !edit.matches(baseline, edit.value) {
                 read_args[2] = "-S".into();
-                read_args.insert(4, edit.value.to_string());
+                read_args.insert(4, if edit.integral { edit.value.to_string() } else { (edit.value as f32).to_string() });
                 runner.run(tool, &read_args, &dir, "stage-ce-edits", 21)?;
             }
         }
@@ -1298,11 +1326,14 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
         if compiled.header.version!=609||compiled.header.extended||compiled.header.scenario_type!=inspection.header.scenario_type||compiled.scenario_path.replace('\\',"/").to_lowercase()!=scenario_path.replace('\\',"/").to_lowercase()||(!inspection.mesh.indices.is_empty()&&compiled.mesh.indices.is_empty()){return invalid("CE source build has the wrong format/scenario/type or lost native collision");}
         for edit in &edits {
             let value = compiled.tags.iter().find(|tag| tag.class == edit.tag.class && tag.path.eq_ignore_ascii_case(&edit.tag.path))
-                .and_then(|tag| tag.fields.iter().find(|field| field.key == edit.key && field.kind == "f32"))
+                .and_then(|tag| tag.fields.iter().find(|field| field.key == edit.key))
                 .and_then(|field| field.value.as_f64());
-            if value.map(|value| value as f32) != Some(edit.value) {
+            if !value.is_some_and(|value| edit.matches(value, edit.value)) {
                 return invalid(format!("Compiled CE edit did not read back: {} in {}", edit.key, edit.tag.path));
             }
+        }
+        if let Some(hud) = maps::verify_hud_edits(project, inspection, &compiled)? {
+            project::atomic_write(&dir.join("native-hud-readback.json"), &serde_json::to_vec_pretty(&hud)?, false)?;
         }
         crate::bsp_compile::verify_stock_surface_edit(project, inspection, &output, &compiled)?;
         crate::native_lighting::verify_cache(project,&output,&compiled)?;

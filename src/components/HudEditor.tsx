@@ -1,15 +1,20 @@
-import {useLayoutEffect,useMemo,useRef,useState} from 'react';
+import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import type {KeyboardEvent,PointerEvent} from 'react';
 import type {Project,Tag,TagField} from '../types';
 import type {DdsImage} from '../haloDds';
 import {fieldValue,setTagValue,shortPath} from '../editor';
-import {blendCeMeterTexel,ceHudArtworkScale,ceUnitMeterPreview,ceWeaponMeterPreview,hudAnchorBasis,nativeHudAnchor,nativeHudArtwork,nativeHudDefinition,nativeHudDuplicateSource,nativeHudLayers} from '../nativeHud';
-import type {HudDuplicateSource,HudLayer} from '../nativeHud';
+import {blendCeMeterTexel,ceHudArtworkScale,ceHudDigitAtlas,ceHudNumberPreview,ceUnitMeterPreview,ceWeaponMeterPreview,hudAnchorBasis,nativeHudAnchor,nativeHudArtwork,nativeHudDefinition,nativeHudDuplicateSource,nativeHudLayers} from '../nativeHud';
+import type {HudDuplicateSource,HudLayer,HudWarningPreview} from '../nativeHud';
 import {readMapSession,useMapState} from '../mapSession';
 import {NumberField} from './ui';
 import TagFields from './TagFields';
 import BitmapPreview from './BitmapPreview';
 import {useHudArtworks} from './useHudArtworks';
+import type {HudArtworkTarget} from './useHudArtworks';
+import {nativePreviewResource} from '../nativePreviewResources';
+
+interface FontGlyph {code:number;advance:number;width:number;height:number;originX:number;originY:number;alpha:number[]}
+interface FontPreview {glyphs:FontGlyph[];metrics:[number,number,number];resourceSha256:string|null}
 
 /** In-game HUD authoring inside Tags. All tag edits use the existing history
  * and source artwork uses the bounded bitmap reader. */
@@ -34,6 +39,29 @@ export default function HudEditor({project,tag,tags,advanced,edit,notify,onNavig
   const [meterFill,setMeterFill]=useState(100);
   const [weaponMeterValue,setWeaponMeterValue]=useState(12);
   const [meterFlash,setMeterFlash]=useState(false);
+  const [numberSample,setNumberSample]=useState(12);
+  const [numberWarning,setNumberWarning]=useState<HudWarningPreview>('normal');
+  const [numberZoom,setNumberZoom]=useState(false);
+  const [fontSample,setFontSample]=useState('Reload\n012 345');
+  const [fontPreview,setFontPreview]=useState<{scope:string;preview?:FontPreview;error?:string}>();
+  const fontField=tag.class==='hudg'?tag.fields.find(field=>field.key===(split?'hud:splitscreen_font':'hud:fullscreen_font')):undefined;
+  const fontTag=tag.class==='font'?tag:fontField?tags.find(candidate=>candidate.class==='font'&&candidate.id===fieldValue(project,tag,fontField)):undefined;
+  const fontTagId=project.source?.cacheVersion===609&&showArtwork?fontTag?.id:undefined;
+  const fontResource=fontTag?.external?project.source?.resourceSha256?.['loc.map']:undefined;
+  const fontScope=JSON.stringify([project.id,sourceHash,fontTagId,fontResource,fontSample]);
+  useEffect(()=>{
+    if(!sourceHash||fontTagId===undefined||!fontSample)return;
+    let active=true;
+    const wait=setTimeout(()=>{
+      nativePreviewResource<FontPreview>('preview_owned_cache_font',{projectId:project.id,fontTagId,sample:fontSample},sourceHash,fontResource).then(
+        response=>{if(active)setFontPreview(response.resourceSha256===(fontResource??null)?{scope:fontScope,preview:response}
+          :{scope:fontScope,error:'Native font resource identity changed.'});},
+        error=>{if(active)setFontPreview({scope:fontScope,error:String(error)});},
+      );
+    },150);
+    return ()=>{active=false;clearTimeout(wait);};
+  },[fontScope,project.id,sourceHash,fontTagId,fontSample,fontResource]);
+  const fontResult=fontPreview?.scope===fontScope?fontPreview:undefined;
   const canPreviewCeScale=project.source?.cacheVersion===609&&['unhi','wphi','grhi'].includes(tag.class);
   const artworkCanvas=useRef<HTMLCanvasElement>(null),atlasCanvases=useRef(new Map<DdsImage,HTMLCanvasElement>());
   const [previewBitmap,setPreviewBitmap]=useState<number|null>(null);
@@ -97,32 +125,63 @@ export default function HudEditor({project,tag,tags,advanced,edit,notify,onNavig
   const {reference,sequence:artworkSequence}=nativeHudArtwork(tag,chosen);
   const bitmap=reference?tags.find(candidate=>candidate.id===value(reference)&&candidate.class==='bitm'):undefined;
   const [storedFrame]=useMapState(project.id,'bitmap.hud.frame.'+(bitmap?.id??-1)+'.'+value(artworkSequence,-1),0);
+  const digitAtlas=ceHudDigitAtlas(project,tag,tags);
   const placed=layers.map(layer=>{
     const art=nativeHudArtwork(tag,layer);
     const target=art.reference?tags.find(candidate=>candidate.id===value(art.reference)&&candidate.class==='bitm'):undefined;
     const scaleX=tag.fields.find(field=>field.key===layer.prefix+'width_scale');
     const scaleY=tag.fields.find(field=>field.key===layer.prefix+'height_scale');
-    const supported=!!(target&&art.sequence&&layer.x&&layer.y&&scaleX&&scaleY&&nativeHudAnchor(project,tag,layer)>=0);
-    const reason=!art.reference?'No admitted bitmap dependency (text/number elements need native font composition).':!target?'The bitmap dependency is unavailable in this source.':!art.sequence?'No admitted native sequence field.':!scaleX||!scaleY?'Native scale fields are unavailable.':nativeHudAnchor(project,tag,layer)<0?'The native anchor is not admitted.':'';
+    const number=digitAtlas?ceHudNumberPreview(project,tag,layer,digitAtlas,numberSample,numberWarning,numberZoom,split):undefined;
+    const atlasSample=tag.class==='hud#'&&digitAtlas?Array.from({length:10},(_,frameIndex)=>({
+      frameIndex,x:(frameIndex-4.5)*digitAtlas.spacing,
+    })):undefined;
+    const glyphs=number?.glyphs??atlasSample;
+    const supported=!!glyphs||!!(target&&art.sequence&&layer.x&&layer.y&&scaleX&&scaleY&&nativeHudAnchor(project,tag,layer)>=0);
+    const reason=!art.reference?'This element has no supported native artwork.':!target?'The bitmap dependency is unavailable in this source.':!art.sequence?'No admitted native sequence field.':!scaleX||!scaleY?'Native scale fields are unavailable.':nativeHudAnchor(project,tag,layer)<0?'The native anchor is not admitted.':'';
     const flags=layer.fields.find(field=>field.key===layer.prefix+'scaling_flags');
-    return {layer,bitmap:target,sequence:art.sequence,supported,reason,scaleX:value(scaleX,1),scaleY:value(scaleY,1),placementFlags:value(flags)};
+    return {layer,bitmap:glyphs?digitAtlas?.bitmap:target,sequence:art.sequence,supported,reason,number,glyphs,atlasSample,
+      scaleX:value(scaleX,1),scaleY:value(scaleY,1),placementFlags:value(flags)};
   });
-  const targets=placed.filter(item=>item.supported&&(allElements||item.layer.id===chosen?.id)).map(item=>({
-    layerId:item.layer.id,bitmapTagId:item.bitmap!.id,sequenceIndex:value(item.sequence,-1),
-    frameIndex:item.layer.id===chosen?.id?storedFrame:0,
-  }));
+  const visible=placed.filter(item=>item.supported&&(allElements||item.layer.id===chosen?.id));
+  const targets=visible.flatMap<HudArtworkTarget>(item=>{
+    const layerId=item.layer.id,bitmapTagId=item.bitmap!.id;
+    if(item.glyphs){
+      const frames=new Set([...Array.from({length:10},(_,index)=>index),...item.glyphs.map(glyph=>glyph.frameIndex)]);
+      return [...frames].map(frameIndex=>({layerId,bitmapTagId,sequenceIndex:0,frameIndex,exactFrame:true}));
+    }
+    return [{layerId,bitmapTagId,sequenceIndex:value(item.sequence,-1),frameIndex:layerId===chosen?.id?storedFrame:0}];
+  });
   const composition=useHudArtworks(project,targets,showArtwork);
   const unavailable=placed.filter(item=>item.layer.x&&item.layer.y&&!item.supported&&(allElements||item.layer.id===chosen?.id));
   const issues=[...composition.errors,...unavailable.map(item=>({layerId:item.layer.id,reason:item.reason}))];
   const drawn=composition.layers.flatMap(art=>{
     const item=placed.find(candidate=>candidate.layer.id===art.layerId);if(!item)return [];
+    if(item.glyphs){
+      const groupFlags=art.groupFlags??0;
+      const factor=(groupFlags&128?0.5:1)*(groupFlags&16?0.5:1)*(item.number?.spacingScale??1);
+      const widthPx=art.frame.width*factor,heightPx=art.frame.height*factor;
+      const [x,y]=item.atlasSample?[width/2,canvasHeight/2]:position(item.layer);
+      const {normalized}=item.atlasSample?{normalized:[0.5,0.5]}:basis(item.layer);
+      return item.glyphs.filter(glyph=>glyph.frameIndex===art.exactFrame).map(glyph=>({
+        ...item,art,scaleX:factor,scaleY:factor,left:x+glyph.x-normalized[0]*widthPx,top:y-normalized[1]*heightPx,width:widthPx,height:heightPx,
+      }));
+    }
     const factor=canPreviewCeScale&&ceScale?ceHudArtworkScale(tag.class,item.layer.prefix,item.placementFlags,art.groupFlags):1;
     const scaleX=item.scaleX*factor,scaleY=item.scaleY*factor;
     const [x,y]=position(item.layer),{normalized}=basis(item.layer),w=art.frame.width*scaleX,h=art.frame.height*scaleY;
     if(!Number.isFinite(w)||!Number.isFinite(h)||Math.max(Math.abs(w),Math.abs(h))>1_000_000)return [];
     return [{...item,art,scaleX,scaleY,left:x-normalized[0]*w,top:y-normalized[1]*h,width:w,height:h}];
   });
+  const selectionBounds=new Map<string,{layer:HudLayer;left:number;right:number;top:number;bottom:number}>();
+  for(const item of drawn){
+    const {layer,left,top,width,height}=item;
+    if(!layer.x||!layer.y||width===0||height===0)continue;
+    const bounds=selectionBounds.get(layer.id);
+    selectionBounds.set(layer.id,{layer,left:Math.min(bounds?.left??Infinity,left,left+width),right:Math.max(bounds?.right??-Infinity,left,left+width),
+      top:Math.min(bounds?.top??Infinity,top,top+height),bottom:Math.max(bounds?.bottom??-Infinity,top,top+height)});
+  }
   const selectedArtwork=drawn.find(item=>item.layer.id===chosen?.id);
+  const selectedNumber=placed.find(item=>item.layer.id===chosen?.id)?.number;
   const weaponMeter=ceWeaponMeterPreview(project,tag,chosen,weaponMeterValue,meterFlash);
   const meter=weaponMeter??ceUnitMeterPreview(project,tag,chosen,meterFill,meterFlash);
   const meterDraw=previewMeter&&meter?selectedArtwork:undefined;
@@ -143,6 +202,8 @@ export default function HudEditor({project,tag,tags,advanced,edit,notify,onNavig
     }
     const used=new Set(drawn.map(item=>item.art.image));
     for(const [image,canvas] of atlasCanvases.current)if(!used.has(image)){canvas.width=0;canvas.height=0;atlasCanvases.current.delete(image);}
+    const tintedGlyph=document.createElement('canvas');
+    const glyphContext=tintedGlyph.getContext('2d');
     for(const item of layers){
       const {image,frame}=item.art;
       if(item===meterDraw&&meter){
@@ -177,9 +238,49 @@ export default function HudEditor({project,tag,tags,advanced,edit,notify,onNavig
       }
       const [u,v,w,h]=frame.crop;
       context.save();context.translate(item.left,item.top);context.scale(item.scaleX,item.scaleY);
-      context.drawImage(atlas,u*image.width,v*image.height,w*image.width,h*image.height,0,0,frame.width,frame.height);context.restore();
+      if(item.number&&glyphContext){
+        tintedGlyph.width=Math.ceil(frame.width);
+        tintedGlyph.height=Math.ceil(frame.height);
+        glyphContext.drawImage(atlas,u*image.width,v*image.height,w*image.width,h*image.height,0,0,tintedGlyph.width,tintedGlyph.height);
+        const pixels=glyphContext.getImageData(0,0,tintedGlyph.width,tintedGlyph.height);
+        const color=item.number.rgba;
+        for(let offset=0;offset<pixels.data.length;offset+=4)for(let channel=0;channel<4;channel++)pixels.data[offset+channel]*=color[channel]/255;
+        glyphContext.putImageData(pixels,0,0);
+        context.drawImage(tintedGlyph,0,0,frame.width,frame.height);
+      }else context.drawImage(atlas,u*image.width,v*image.height,w*image.width,h*image.height,0,0,frame.width,frame.height);
+      context.restore();
     }
-  },[drawn,width,canvasHeight,meter,meterDraw]);
+    if(fontResult?.preview&&fontTag&&glyphContext){
+      const glyphs=new Map(fontResult.preview.glyphs.map(glyph=>[glyph.code,glyph]));
+      const lineHeight=['ascending_height','descending_height','leading_height'].reduce((sum,key,index)=>{
+        const field=fontTag.fields.find(candidate=>candidate.key==='hud:'+key);
+        return sum+(field?fieldValue(project,fontTag,field):fontResult.preview!.metrics[index]);
+      },0);
+      let y=Math.round(canvasHeight/2);
+      for(const line of fontSample.split('\n')){
+        const row=Array.from(line,character=>glyphs.get(character.charCodeAt(0)));
+        const advance=row.reduce((sum,glyph)=>sum+(glyph?.advance??0),0);
+        let x=Math.floor((width-advance)/2);
+        for(const glyph of row){
+          if(!glyph)continue;
+          if(glyph.width&&glyph.height){
+            tintedGlyph.width=glyph.width;
+            tintedGlyph.height=glyph.height;
+            const pixels=glyphContext.createImageData(glyph.width,glyph.height);
+            for(let index=0;index<glyph.alpha.length;index++){
+              pixels.data.fill(255,index*4,index*4+3);
+              pixels.data[index*4+3]=glyph.alpha[index];
+            }
+            glyphContext.putImageData(pixels,0,0);
+            context.drawImage(tintedGlyph,x-glyph.originX,y-glyph.originY);
+          }
+          x+=glyph.advance;
+        }
+        y+=lineHeight;
+      }
+    }
+    tintedGlyph.width=0;tintedGlyph.height=0;
+  },[drawn,width,canvasHeight,meter,meterDraw,fontTag,fontResult,fontSample,project]);
   useLayoutEffect(()=>()=>{for(const canvas of atlasCanvases.current.values()){canvas.width=0;canvas.height=0;}atlasCanvases.current.clear();},[]);
   return <section className="native-hud-editor" aria-label="In-game HUD editor">
     <div className="hud-editor-toolbar"><strong>In-game HUD</strong>
@@ -187,7 +288,7 @@ export default function HudEditor({project,tag,tags,advanced,edit,notify,onNavig
         {layers.map(layer=><option key={layer.id} value={layer.id}>{layer.label}</option>)}</select></label>
       <label>Reference <select aria-label="HUD reference viewport" value={size} onChange={event=>{cancelDrag();setSize(event.target.value);}}>
         <option value="640x480">640 × 480 · 4:3</option><option value="854x480">854 × 480 · 16:9</option><option value="1280x720">1280 × 720 · 16:9</option>
-      </select></label><label className="checkbox-label"><input type="checkbox" checked={split} onChange={event=>{cancelDrag();setSplit(event.target.checked);}}/> Half-height reference</label><label className="checkbox-label"><input type="checkbox" checked={showArtwork} onChange={event=>setShowArtwork(event.target.checked)}/> Source artwork</label><label>View <select aria-label="HUD artwork composition" value={allElements?'all':'selected'} onChange={event=>setAllElements(event.target.value==='all')}><option value="all">All bitmap elements</option><option value="selected">Selected element</option></select></label>
+      </select></label><label className="checkbox-label"><input type="checkbox" checked={split} onChange={event=>{cancelDrag();setSplit(event.target.checked);}}/> Half-height reference</label><label className="checkbox-label"><input type="checkbox" checked={showArtwork} onChange={event=>setShowArtwork(event.target.checked)}/> Source artwork</label><label>View <select aria-label="HUD artwork composition" value={allElements?'all':'selected'} onChange={event=>setAllElements(event.target.value==='all')}><option value="all">All artwork</option><option value="selected">Selected element</option></select></label>
     </div>
     {canPreviewCeScale&&<label className="checkbox-label"><input type="checkbox" checked={ceScale} onChange={event=>setCeScale(event.target.checked)}/> Preview CE artwork scale</label>}
     {showArtwork&&meter&&<div className="hud-editor-toolbar" role="group" aria-label="Meter preview">
@@ -198,15 +299,29 @@ export default function HudEditor({project,tag,tags,advanced,edit,notify,onNavig
         {meter.flashes&&<label className="checkbox-label"><input type="checkbox" checked={meterFlash} onChange={event=>setMeterFlash(event.target.checked)}/> Show flash phase</label>}
       </>}
     </div>}
+    {showArtwork&&selectedNumber&&<div className="hud-editor-toolbar" role="group" aria-label="Counter preview">
+      <NumberField label="Counter value" value={numberSample} min={-32767} max={32767} step={1} onCommit={setNumberSample}/>
+      <label>State <select aria-label="Counter state" value={numberWarning} onChange={event=>setNumberWarning(event.target.value as HudWarningPreview)}>
+        <option value="normal">Normal</option><option value="flash">Warning flash</option><option value="disabled">Disabled</option>
+      </select></label>
+      <label className="checkbox-label"><input type="checkbox" checked={numberZoom} onChange={event=>setNumberZoom(event.target.checked)}/> Zoomed</label>
+      {digitAtlas&&<button type="button" className="small-button" onClick={()=>onNavigate(digitAtlas.definition.id)}>Open digit atlas</button>}
+    </div>}
+    {fontTagId!==undefined&&<div className="hud-editor-toolbar" role="group" aria-label="Native font preview">
+      <label>Font sample <textarea aria-label="Font sample" rows={2} maxLength={64} value={fontSample} onChange={event=>setFontSample(event.target.value)}/></label>
+      {fontTag!==tag&&<button type="button" className="small-button" onClick={()=>onNavigate(fontTagId)}>Open font tag</button>}
+      {fontResult?.error&&<span role="status">{fontResult.error}</span>}
+      {!fontResult&&fontSample&&<span role="status">Reading native glyphs…</span>}
+    </div>}
     <p className="subtle">Drag artwork or an anchor; arrow keys move it (Shift: 10 units). Each completed move is one Undo action.</p>
-    <details className="hud-reference-notes"><summary>About this reference view</summary><p className="subtle">Corner offsets increase inward. Artwork uses this tag’s native bitmap sequences and scales. Select a supported CE meter to preview its fill and colors. Preview controls leave the tag unchanged. Reference size and Half-height reference leave source units unchanged.</p></details>
+    <details className="hud-reference-notes"><summary>About this reference view</summary><p className="subtle">Corner offsets increase inward. Artwork uses this tag’s native bitmap sequences and scales. Select a supported CE meter or counter to preview its value and colors. Preview controls leave the tag unchanged. Reference size and Half-height reference leave source units unchanged.</p></details>
     <svg ref={svg} className="hud-layout-canvas" viewBox={'0 0 '+width+' '+canvasHeight} role="group" aria-label="HUD anchor layout"
       onPointerMove={move} onPointerUp={event=>finish(event)} onPointerCancel={event=>finish(event,true)}
       onLostPointerCapture={event=>{if(drag.current?.pointer===event.pointerId){drag.current=null;setGhost(null);}}}
       onKeyDown={event=>{if(event.key==='Escape'&&drag.current){event.preventDefault();cancelDrag();}}}>
       <rect x="0" y="0" width={width} height={canvasHeight} className="hud-canvas-background"/>
       <foreignObject x={0} y={0} width={width} height={canvasHeight} pointerEvents="none"><canvas ref={artworkCanvas} width={width} height={canvasHeight} className="hud-artwork-canvas" aria-hidden="true"/></foreignObject>
-      {drawn.filter(item=>item.width!==0&&item.height!==0).map(item=><rect key={item.layer.id} x={Math.min(item.left,item.left+item.width)} y={Math.min(item.top,item.top+item.height)} width={Math.abs(item.width)} height={Math.abs(item.height)}
+      {[...selectionBounds.values()].map(item=><rect key={item.layer.id} x={item.left} y={item.top} width={item.right-item.left} height={item.bottom-item.top}
         className={'hud-artwork-selection'+(chosen?.id===item.layer.id?' selected':'')} role="button" tabIndex={0} aria-pressed={chosen?.id===item.layer.id} aria-label={'Move '+item.layer.label+' artwork'}
         onFocus={()=>selectLayer(item.layer.id)} onPointerDown={event=>start(event,item.layer)} onKeyDown={event=>nudge(event,item.layer)}><title>{item.layer.label}</title></rect>)}
       <path d={'M '+width/2+' 0 V '+canvasHeight+' M 0 '+canvasHeight/2+' H '+width} className="hud-canvas-guide"/>
@@ -217,12 +332,12 @@ export default function HudEditor({project,tag,tags,advanced,edit,notify,onNavig
         <circle r="10"/><path d="M -17 0 H 17 M 0 -17 V 17"/><title>{layer.label+' · X '+value(layer.x)+' Y '+value(layer.y)}</title>
       </g>;})}
     </svg>
-    {showArtwork&&<div className="hud-artwork-status" role="status"><span>{composition.loading?'Reading shared source artwork…':drawn.length+' / '+targets.length+' requested bitmap elements shown'} · {placed.filter(item=>item.layer.x&&item.layer.y).length} native layout elements</span>
+    {showArtwork&&<div className="hud-artwork-status" role="status"><span>{composition.loading?'Reading shared source artwork…':new Set(drawn.map(item=>item.layer.id)).size+' / '+visible.length+' artwork elements shown'} · {placed.filter(item=>item.layer.x&&item.layer.y).length} native layout elements</span>
       {selectedArtwork&&<span>Source frame {dimensions(selectedArtwork.art.frame.width,selectedArtwork.art.frame.height)} px · Preview {dimensions(selectedArtwork.width,selectedArtwork.height)} units</span>}
       {canPreviewCeScale&&ceScale&&drawn.some(item=>item.art.groupFlags===undefined)&&<span>Some artwork is missing native bitmap flags and uses tag scale alone.</span>}
       {composition.errors.length>0&&<button className="small-button" onClick={composition.retry}>Retry artwork</button>}</div>}
     {showArtwork&&issues.length>0&&<details className="hud-artwork-issues"><summary>{issues.length} elements need attention</summary><ul>{issues.map((issue,index)=><li key={issue.layerId+':'+index}><strong>{layers.find(layer=>layer.id===issue.layerId)?.label??'HUD artwork'}: </strong>{issue.reason}</li>)}</ul></details>}
-    {showArtwork&&drawn.length<composition.layers.length&&<p role="status">Some elements exceed the reference view’s display extent; their native values are unchanged.</p>}
+    {showArtwork&&composition.layers.some(art=>art.exactFrame===undefined&&!drawn.some(item=>item.art===art))&&<p role="status">Some elements exceed the reference view’s display extent.</p>}
     {showArtwork&&chosen?.x&&chosen.y&&!placed.find(item=>item.layer.id===chosen.id)?.supported&&<p className="subtle">This element has no admitted bitmap/sequence/anchor/scale combination. Its native properties remain editable; no placeholder artwork is substituted.</p>}
     {!layers.length&&<p role="status">This source has no admitted HUD layout fields. Native Output provides the compatible external tag-editor route; unsupported layouts are not guessed.</p>}
     {chosen&&<><div className="hud-field-heading"><h3>{chosen.label}</h3>{duplicateSource&&<button type="button" className="small-button" onClick={()=>onDuplicate?.(duplicateSource)}>{duplicateSource.array.includes(".")?"Duplicate crosshair layer…":chosen.id.includes(".")?"Duplicate parent element…":"Duplicate element…"}</button>}<button className="small-button" disabled={!chosen.fields.some(field=>value(field)!==field.value)} onClick={()=>{cancelDrag();commit(chosen.fields.filter(field=>value(field)!==field.value).map((field):[TagField,number]=>[field,field.value]),"Reset HUD "+chosen.label);}}>Reset element</button><input aria-label="Search HUD element properties" placeholder="Find a property…" value={query} onChange={event=>setQuery(event.target.value)}/></div>

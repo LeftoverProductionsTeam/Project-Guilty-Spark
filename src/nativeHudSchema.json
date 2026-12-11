@@ -1,7 +1,25 @@
 {
-  "provenance": {"tree":"696830ff80af227e84e7237c2ef26eb2301ed110","description":"Native HUD format facts independently reduced from the pinned Invader HEK definitions; no parser or engine code.","inputs":{"hud_interface_types":"b4b71197b33a820d75e829a7ed020551970034e5bf67e2a571e76f90de2662b8","unit_hud_interface":"d0ad65d1974c39e0ab7b207cfb265c385f55b0c5910b9c599ec3b726d71d99f7","weapon_hud_interface":"f8bea8a8388c2130fe149ca9e0b5a54851a515deee5f3ecc1abb29951c2581fa","grenade_hud_interface":"c2ce7d19e03a923aef77437b39e59691cf3b584a897a99a715e092b961422ada","hud_globals":"ccc4432d2dcd4484515c5300a1ffdd44047e4e8aec95ec28bafa70f40ca1e17f"}},
-  "roots": {"unhi":"UnitHUDInterface","wphi":"WeaponHUDInterface","grhi":"GrenadeHUDInterface","hudg":"HUDGlobals"},
+  "provenance": {"tree":"696830ff80af227e84e7237c2ef26eb2301ed110","description":"Native HUD format facts independently reduced from the pinned Invader HEK definitions; no parser or engine code.","inputs":{"hud_interface_types":"b4b71197b33a820d75e829a7ed020551970034e5bf67e2a571e76f90de2662b8","unit_hud_interface":"d0ad65d1974c39e0ab7b207cfb265c385f55b0c5910b9c599ec3b726d71d99f7","weapon_hud_interface":"f8bea8a8388c2130fe149ca9e0b5a54851a515deee5f3ecc1abb29951c2581fa","grenade_hud_interface":"c2ce7d19e03a923aef77437b39e59691cf3b584a897a99a715e092b961422ada","hud_globals":"ccc4432d2dcd4484515c5300a1ffdd44047e4e8aec95ec28bafa70f40ca1e17f","hud_number":"877c9ce7eb17f840e6ace94e8f24974d4c24eec7bcc1218f405c6456f79eaef0","font":"b24176b2e5f908a2225825eb2373cafcd5a0efea80ca5342ae3da909c3c6e782","globals":"a60ee34512029ec808847be183b64c43cea72acae9acccce6271a29203c9729e"}},
+  "roots": {"unhi":"UnitHUDInterface","wphi":"WeaponHUDInterface","grhi":"GrenadeHUDInterface","hudg":"HUDGlobals","hud#":"HUDNumber","font":"Font"},
   "structs": {
+    "HUDNumber": {"size":100,"fields":[
+      {"name":"digits_bitmap","label":"Digit atlas","offset":0,"type":"TagDependency","classes":["bitm"]},
+      {"name":"bitmap_digit_width","label":"Bitmap digit width","offset":16,"type":"int8"},
+      {"name":"screen_digit_width","label":"Digit spacing","offset":17,"type":"int8"},
+      {"name":"x_offset","label":"X offset","offset":18,"type":"int8"},
+      {"name":"y_offset","label":"Y offset","offset":19,"type":"int8"},
+      {"name":"decimal_point_width","label":"Decimal point width","offset":20,"type":"int8"},
+      {"name":"colon_width","label":"Colon width","offset":21,"type":"int8"}
+    ]},
+    "Font": {"size":156,"fields":[
+      {"name":"ascending_height","label":"Ascent","offset":4,"type":"int16"},
+      {"name":"descending_height","label":"Descent","offset":6,"type":"int16"},
+      {"name":"leading_height","label":"Line spacing","offset":8,"type":"int16"},
+      {"name":"bold","label":"Bold font","offset":60,"type":"TagDependency","classes":["font"]},
+      {"name":"italic","label":"Italic font","offset":76,"type":"TagDependency","classes":["font"]},
+      {"name":"condense","label":"Condensed font","offset":92,"type":"TagDependency","classes":["font"]},
+      {"name":"underline","label":"Underlined font","offset":108,"type":"TagDependency","classes":["font"]}
+    ]},
     "HUDInterfaceMultitextureOverlayEffector": {"size":220,"fields":[
       {"name":"destination_type","label":"destination type","offset":64,"type":"HUDInterfaceDestinationType","options":["tint 0 1","horizontal offset","vertical offset","fade 0 1"]},
       {"name":"destination","label":"destination","offset":66,"type":"HUDInterfaceDestination","options":["geometry offset","primary map","secondary map","tertiary map"]},

@@ -212,7 +212,11 @@ export default function NativeTagOperations({
     hudStructure.current.querySelector('summary')?.focus();
   },[hudReview,context,busy,accepted]);
   const hudGroup=context?.hudArrays?.find(array=>array.name===hudArray);
-  const canDuplicateHudDraft=!!context?.canDuplicateHud&&/^[a-f0-9]{64}$/i.test(context.tagSha256??'')&&hudIndex.trim()!==''&&!!hudGroup&&hudGroup.count!=null&&hudGroup.count>0&&hudGroup.count<hudGroup.maximum&&Number.isInteger(Number(hudIndex))&&Number(hudIndex)>=0&&Number(hudIndex)<hudGroup.count;
+  const hudPosition=Number(hudIndex);
+  const validHudDraft=!!context?.canDuplicateHud&&/^[a-f0-9]{64}$/i.test(context.tagSha256??'')&&hudIndex.trim()!==''&&!!hudGroup&&hudGroup.count!=null&&Number.isInteger(hudPosition)&&hudPosition>=0&&hudPosition<hudGroup.count;
+  const canDuplicateHudDraft=validHudDraft&&hudGroup.count!<hudGroup.maximum;
+  const canOrderHud=validHudDraft&&hudArray.endsWith('.crosshair_overlays');
+  const previewHudLayer=(change?:'remove'|'moveEarlier'|'moveLater')=>makePreview({kind:'hudDuplicate',array:hudArray,index:hudPosition,sourceSha256:context!.tagSha256!,change});
   const [showEncounterMarkers,setShowEncounterMarkers]=useState(false);
   const [majorUpgrade, setMajorUpgrade] = useState<NativeEncounterAppend["majorUpgrade"]>();
   const [encounterQueue,setEncounterQueue]=useState<NativeEncounterAppend[]>([]);
@@ -519,18 +523,23 @@ export default function NativeTagOperations({
           {context.class==='scnr'&&<NativeStartingPositions inViewport={viewportAi} context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal} onLevelEditor={onLevelEditor}/>}
           {context.class==='scnr'&&<NativeStartingPositions kind="firing" context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal} onLevelEditor={onLevelEditor}/>}
           {!!context.hudArrays?.length&&<details className="native-hud-structure" ref={hudStructure}>
-            <summary>Duplicate native HUD element</summary>
-            <p className="subtle">Append a copy of an existing element without moving original indices. Preview checks the copied fields and current dependencies. Accept the source revision, use Build working tag edits, then open the compiled HUD to edit its new layout. Your original tags stay unchanged.</p>
+            <summary>Edit native HUD layers</summary>
+            <p className="subtle">Duplicate an element, or reorder or remove a crosshair layer. Preview the change before accepting it into the working tag. Restore returns to the preceding tag.</p>
             <div className="native-field-edit">
               <label>Element group<select aria-label="Native HUD element group" value={hudArray} disabled={busy||dirty} onChange={event=>changeHudDraft(event.target.value,'0')}>
                 {hudArray&&!hudGroup&&<option value={hudArray} disabled>Requested group is missing</option>}
                 <option value="">Choose a native group…</option>{context.hudArrays.map(array=><option key={array.name} value={array.name} disabled={array.count==null}>{array.label} · {array.count??'unavailable'} / {array.maximum}</option>)}
               </select></label>
-              <label>Copy element<select aria-label="Native HUD source element" value={hudIndex} disabled={busy||dirty||!hudGroup?.count} onChange={event=>changeHudDraft(hudArray,event.target.value)}>
+              <label>Layer<select aria-label="Native HUD source element" value={hudIndex} disabled={busy||dirty||!hudGroup?.count} onChange={event=>changeHudDraft(hudArray,event.target.value)}>
                 {!!hudGroup?.count&&Number(hudIndex)>=hudGroup.count&&<option value={hudIndex} disabled>Element {Number(hudIndex)+1} is missing</option>}
                 {hudGroup?.count?Array.from({length:hudGroup.count},(_,index)=><option key={index} value={index}>Element {index+1}</option>):<option value="0">No source element</option>}
               </select></label>
-              <button type="button" disabled={busy||dirty||!canDuplicateHudDraft} onClick={()=>makePreview({kind:'hudDuplicate',array:hudArray,index:Number(hudIndex),sourceSha256:context.tagSha256!})}>Preview HUD duplicate</button>
+              <button type="button" disabled={busy||dirty||!canDuplicateHudDraft} onClick={()=>previewHudLayer()}>Preview HUD duplicate</button>
+              {hudArray.endsWith('.crosshair_overlays')&&<>
+                <button type="button" disabled={busy||dirty||!canOrderHud||hudPosition===0} onClick={()=>previewHudLayer('moveEarlier')}>Move layer earlier…</button>
+                <button type="button" disabled={busy||dirty||!canOrderHud||hudPosition>=hudGroup!.count!-1} onClick={()=>previewHudLayer('moveLater')}>Move layer later…</button>
+                <button type="button" disabled={busy||dirty||!canOrderHud} onClick={()=>previewHudLayer('remove')}>Remove layer…</button>
+              </>}
             </div>
             {hudGroup?.issue&&<p className="subtle">{hudGroup.issue}</p>}
             {hudGroup&&hudGroup.count!=null&&hudGroup.count===hudGroup.maximum&&<p className="subtle">This native group is full.</p>}

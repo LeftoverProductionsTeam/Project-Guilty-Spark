@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blendCeMeterTexel, ceHudArtworkScale, ceUnitMeterPreview, ceWeaponMeterPreview, nativeHudDuplicateSource, nativeHudLayers } from './nativeHud';
+import { blendCeMeterTexel, ceHudArtworkScale, ceHudDigitAtlas, ceHudNumberPreview, ceUnitMeterPreview, ceWeaponMeterPreview, nativeHudDuplicateSource, nativeHudLayers } from './nativeHud';
 import type { Project, Tag, TagField } from './types';
 
 describe('CE HUD artwork preview scale', () => {
@@ -79,6 +79,36 @@ it('addresses an individual native crosshair layer and retains root HUD groups',
   expect(source('hud:crosshairs[2].crosshair_overlays[1]')).toEqual({ array: 'crosshairs[2].crosshair_overlays', index: 1 });
   expect(source('hud:crosshairs[2]')).toEqual({ array: 'crosshairs', index: 2 });
   expect(source('hud:static_elements[0]')).toEqual({ array: 'static_elements', index: 0 });
+});
+
+it('resolves the native digit binding and composes samples with counter flags and warning colors', () => {
+  const project = { source: { cacheVersion: 609 }, tagEdits: [] } as unknown as Project;
+  const field = (key: string, value: number) => ({ key, value } as TagField);
+  const globals = { id: 1, class: 'matg', path: 'globals\\globals',
+    references: [{ class: 'hud#', label: 'HUD digits definition', targetId: 3 }] } as Tag;
+  const bitmap = { id: 4, class: 'bitm' } as Tag;
+  const atlas = { id: 3, class: 'hud#', fields: [
+    field('hud:digits_bitmap', 4), field('hud:screen_digit_width', 8), field('hud:decimal_point_width', 4),
+  ] } as Tag;
+  const prefix = 'hud:number_elements[0].';
+  const values = { 'anchor_offset.x': 0, 'anchor_offset.y': 0, maximum_number_of_digits: 3, number_of_fractional_digits: 0,
+    flags: 1, default_color: 0xff112233, flashing_color: 0xff883300, disabled_color: 0x99010203,
+    flash_flags: 0, number_of_flashes: 1, flash_period: 1, flash_length: 0.5 };
+  const tag = { id: 5, class: 'wphi', fields: [
+    field('hud:anchor', 1), ...Object.entries(values).map(([key,value])=>field(prefix+key,value)),
+  ] } as Tag;
+  expect(ceHudDigitAtlas(project,tag,[atlas,bitmap])).toBeUndefined();
+  const digits=ceHudDigitAtlas(project,tag,[globals,atlas,bitmap])!;
+  expect(digits.bitmap).toBe(bitmap);
+  const layer=nativeHudLayers(tag).find(layer=>layer.id==='hud:number_elements[0]')!;
+  const normal=ceHudNumberPreview(project,tag,layer,digits,12,'normal',false,false);
+  expect(normal?.glyphs).toEqual([{frameIndex:2,x:0},{frameIndex:1,x:-8},{frameIndex:0,x:-16}]);
+  expect(normal?.rgba).toEqual([17,34,51,255]);
+  expect(ceHudNumberPreview(project,tag,layer,digits,12,'flash',false,false)?.rgba).toEqual([136,51,0,255]);
+  expect(ceHudNumberPreview(project,tag,layer,digits,12,'disabled',false,false)?.rgba).toEqual([1,2,3,153]);
+  project.tagEdits=[{tagId:5,fieldKey:prefix+'flags',value:2}];
+  expect(ceHudNumberPreview(project,tag,layer,digits,12,'normal',false,false)?.glyphs).toEqual([]);
+  expect(ceHudNumberPreview(project,tag,layer,digits,12,'normal',true,false)?.glyphs).toHaveLength(2);
 });
 
 describe('CE weapon meter reference shading', () => {

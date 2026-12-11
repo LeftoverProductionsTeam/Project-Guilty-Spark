@@ -17,9 +17,12 @@ const detachMethod=process.env.SPARK_LIFECYCLE_DETACH_METHOD??'pointer';
 if(!['pointer','button'].includes(detachMethod))throw Error('Detach method must be pointer or button');
 const assetReuse=process.env.SPARK_LIFECYCLE_ASSET_REUSE==='1';
 const weaponHudOnly=process.env.SPARK_LIFECYCLE_HUD_WEAPON==='1';
-const hudOnly=weaponHudOnly||process.env.SPARK_LIFECYCLE_HUD==='1';
+const counterHudOnly=process.env.SPARK_LIFECYCLE_HUD_COUNTER==='1';
+const hudOnly=counterHudOnly||weaponHudOnly||process.env.SPARK_LIFECYCLE_HUD==='1';
 const hudSourceTags=process.env.SPARK_LIFECYCLE_HUD_TAGS;
 const hudCrosshair=process.env.SPARK_LIFECYCLE_HUD_CROSSHAIR==='1';
+const hudRemove=process.env.SPARK_LIFECYCLE_HUD_CROSSHAIR_REMOVE==='1';
+const hudScalars=process.env.SPARK_LIFECYCLE_HUD_SCALARS==='1';
 const nativeOnly=process.env.SPARK_LIFECYCLE_NATIVE_ONLY==='1';
 const walkthroughOnly=process.env.SPARK_LIFECYCLE_WALKTHROUGH==='1';
 const launchOnly=walkthroughOnly||process.env.SPARK_LIFECYCLE_LAUNCH_ONLY==='1'||process.env.SPARK_LIFECYCLE_PROJECT_SWITCH==='1';
@@ -999,86 +1002,229 @@ try{
     await targets.getByRole('button',{name:'Use this target',exact:true}).click();
     await main.keyboard.press('Control+s');
     await expect.poll(async()=>(await read()).project.activeBuildTarget).toBe(target);
-    await main.getByRole('button',{name:'Build for Chupathingy',exact:true}).click();
-    const parent=await buildAfter([]);
-    expect(parent.target).toBe('gbx-custom');
-    report.hudSource.parent={id:parent.id,sha256:parent.sha256};
-    const openPistolHud=async()=>{
+    if(hudScalars){
+      const expected=[
+        {class:'hud#',tagPath:'ui/hud/counter',fieldKey:'hud:screen_digit_width',increment:2},
+        {class:'wphi',tagPath:'ui/hud/master rounds',fieldKey:'hud:number_elements[0].maximum_number_of_digits',increment:1,layer:'hud:number_elements[0]'},
+        {class:'font',tagPath:'ui/small_ui',fieldKey:'hud:leading_height',increment:2},
+      ];
       await chooseTool(main,'Tag editor');
-      await main.getByRole('combobox',{name:'Filter tag class',exact:true}).selectOption('wphi');
-      await main.getByRole('textbox',{name:'Search tags',exact:true}).fill(tag.path);
+      for(const item of expected){
+        const sourceTag=opened.inspection.tags.find(row=>row.class===item.class&&row.path.replaceAll('\\','/')===item.tagPath);
+        expect(sourceTag?.external).toBe(false);
+        const field=sourceTag.fields.find(row=>row.key===item.fieldKey);
+        expect(field).toBeTruthy();
+        item.original=field.value;
+        item.value=field.value+item.increment;
+        item.tagId=sourceTag.id;
+        await main.getByRole('combobox',{name:'Filter tag class',exact:true}).selectOption(item.class);
+        await main.getByRole('textbox',{name:'Search tags',exact:true}).fill(sourceTag.path);
+        await main.locator('.tag-row').click();
+        await main.getByRole('tab',{name:'Properties',exact:true}).click();
+        const hud=main.getByRole('region',{name:'In-game HUD editor',exact:true});
+        if(item.layer)await hud.getByRole('combobox',{name:'HUD element',exact:true}).selectOption(item.layer);
+        const input=hud.getByRole('spinbutton',{name:field.label,exact:true});
+        await input.fill(String(item.value));await input.press('Enter');
+        await expect(input).toHaveValue(String(item.value));
+      }
+      await main.keyboard.press('Control+s');
+      await expect.poll(async()=>(await read()).project.tagEdits.length).toBe(expected.length);
+      await chooseTool(main,'Build & playtest');
+      await main.getByRole('button',{name:'Build for Chupathingy',exact:true}).click();
+      const built=await buildAfter([]);
+      const verified=JSON.parse(await fs.readFile(path.join(root,'library','jobs',built.id,'native-hud-readback.json'),'utf8'));
+      expect(verified.tags.length).toBe(expected.length);
+      expect(verified.tags.every(row=>row.editedFields===1)).toBe(true);
+      const compiled=(await invoke(main,'open_built_map',{projectId:project.id,buildId:built.id})).inspection;
+      const scratch=await finishStorage.createScratch('hud-scalar-readback');
+      const invader=path.resolve(invaderDirectory);
+      for(const item of expected){
+        const output=compiled.tags.find(row=>row.class===item.class&&row.path.replaceAll('\\','/')===item.tagPath);
+        expect(output.fields.find(row=>row.key===item.fieldKey)?.value).toBe(item.value);
+        const nativeTag=item.tagPath+'.'+({'hud#':'hud_number',wphi:'weapon_hud_interface',font:'font'}[item.class]);
+        await runOwned(path.join(invader,'invader-extract.exe'),['-t',scratch,'-s',nativeTag,built.output],{windowsHide:true,timeout:30000});
+        const independent=await runOwned(path.join(invader,'invader-edit.exe'),['-t',scratch,'-G',item.fieldKey.slice(4),nativeTag],{windowsHide:true,timeout:15000});
+        expect(Number(independent.stdout.trim())).toBe(item.value);
+      }
+      expect(await hash(map)).toBe(originalSha);
+      await finishStorage.retain(built.output,'Verified native CE font and counter fixture for the Forerunner HUD check');
+      report.hudScalars={sourceSha256:originalSha,compiledSha256:built.sha256,retainedOutput:built.output,editedFields:expected,readback:verified};
+      step('CE digit spacing, counter size and resident font metrics compile from ordinary HUD edits and match independent Invader readback',report.hudScalars);
+    }else{
+      await main.getByRole('button',{name:'Build for Chupathingy',exact:true}).click();
+      const parent=await buildAfter([]);
+      expect(parent.target).toBe('gbx-custom');
+      report.hudSource.parent={id:parent.id,sha256:parent.sha256};
+      const openPistolHud=async()=>{
+        await chooseTool(main,'Tag editor');
+        await main.getByRole('combobox',{name:'Filter tag class',exact:true}).selectOption('wphi');
+        await main.getByRole('textbox',{name:'Search tags',exact:true}).fill(tag.path);
+        await main.locator('.tag-row').click();
+      };
+      const context=()=>invoke(main,'native_tag_context',{projectId:project.id,tagId:tag.id});
+      const array=hudCrosshair?'crosshairs[0].crosshair_overlays':'static_elements';
+      const selectedLayer=hudRemove?1:0;
+      const expectedCount=hudRemove?1:2;
+      const count=async()=>(await context()).hudArrays.find(row=>row.name===array)?.count;
+      report.hudSource.stage='duplicate through the Tag editor';
+      await openPistolHud();
+      await main.getByRole('tab',{name:'Properties',exact:true}).click();
+      const hud=main.getByRole('region',{name:'In-game HUD editor',exact:true});
+      await hud.getByRole('combobox',{name:'HUD element'}).selectOption('hud:'+array+'['+selectedLayer+']');
+      await hud.getByRole('button',{name:hudCrosshair?'Duplicate crosshair layer…':'Duplicate element…',exact:true}).click();
+      const before=await context();
+      expect(before.canDuplicateHud,before.hudStructureIssue??'Pistol HUD recipe availability').toBe(true);
+      const originalCount=await count();
+      expect(originalCount).toBe(hudRemove?2:1);
+      const panel=main.getByRole('tabpanel',{name:'Native Output',exact:true});
+      await expect(panel.getByRole('combobox',{name:'Native HUD element group'})).toHaveValue(array);
+      await expect(panel.getByRole('combobox',{name:'Native HUD source element'})).toHaveValue(String(selectedLayer));
+      await panel.getByRole('button',{name:hudRemove?'Remove layer…':'Preview HUD duplicate',exact:true}).click();
+      const preview=panel.getByRole('region',{name:'Native edit preview',exact:true});
+      await expect(preview).toContainText(hudRemove?'layer 1 removed':'exact exposed copy appended at 1');
+      await expect.poll(count).toBe(originalCount);
+      const accept=preview.getByRole('button',{name:'Accept as new source revision',exact:true});
+      await accept.click();
+      await expect.poll(count).toBe(expectedCount);
+      await preview.getByRole('button',{name:'Restore before-edit tag',exact:true}).click();
+      await expect.poll(count).toBe(originalCount);
+      expect((await context()).tagSha256).toBe(before.tagSha256);
+      await accept.click();
+      await expect.poll(count).toBe(expectedCount);
+      const accepted=await context();
+      await main.keyboard.press('Control+s');
+      await main.reload();
+      await openProject();
+      await expect.poll(count).toBe(expectedCount);
+      expect((await context()).tagSha256).toBe(accepted.tagSha256);
+      report.hudSource.stage='compile accepted working tags';
+      report.hudSource.acceptedSha=accepted.tagSha256;
+      await main.locator('.runtime-dock').getByRole('button',{name:'Runtime and tool details',exact:true}).click();
+      const compile=main.getByRole('button',{name:'Build CE working tag edits',exact:true});
+      await expect(compile).toBeEnabled();
+      await compile.click();
+      const built=await buildAfter([parent.id]);
+      const receipt=JSON.parse(await fs.readFile(path.join(root,'library','jobs',built.id,'working-tags-receipt.json'),'utf8'));
+      expect(receipt.hudReadbackTargets).toEqual([{class:'wphi',tag:tagName}]);
+      const compiled=await invoke(main,'open_built_map',{projectId:project.id,buildId:built.id});
+      expect(compiled.inspection.sha256).toBe(built.sha256);
+      const compiledTag=compiled.inspection.tags.find(row=>row.class===tag.class&&row.path===tag.path);
+      expect(compiledTag.fields.some(field=>field.key==='hud:'+array+'[1].anchor_offset.x')).toBe(!hudRemove);
+      if(hudCrosshair){
+        const beforeCrosshair=tag.fields.filter(field=>field.key.endsWith('.crosshair_type'));
+        const afterCrosshair=compiledTag.fields.filter(field=>field.key.endsWith('.crosshair_type'));
+        expect(afterCrosshair.map(field=>field.value)).toEqual(beforeCrosshair.map(field=>field.value));
+      }
+      const readback=await finishStorage.createScratch('hud-readback');
+      const invader=path.resolve(invaderDirectory);
+      await runOwned(path.join(invader,'invader-extract.exe'),['-t',readback,'-s',tagName,built.output],{windowsHide:true,timeout:30000});
+      const copy=await runOwned(path.join(invader,'invader-edit.exe'),['-t',readback,'-C',array,tagName],{windowsHide:true,timeout:15000});
+      expect(copy.stdout.trim()).toBe(String(expectedCount));
+      expect(await hash(map)).toBe(originalSha);
+      expect(await hashTag()).toBe(originalTagSha);
+      expect(await hash(parent.output)).toBe(parent.sha256);
+      if(hudCrosshair){
+        const compiledTagSha256=await hash(path.join(readback,tagName));
+        expect(compiledTagSha256).toBe(accepted.tagSha256);
+        const crc=await runOwned(path.join(invader,'invader-info.exe'),['-T','crc32_mismatched',built.output],{windowsHide:true,timeout:15000});
+        expect(crc.stdout.trim()).toBe('0');
+        if(!hudRemove)await finishStorage.retain(built.output,'Independently verified CE crosshair-layer cache for the Forerunner HUD handoff');
+        Object.assign(report.hudSource,{compiledTagSha256,crcMismatch:0,retainedOutput:hudRemove?undefined:built.output});
+      }
+      Object.assign(report.hudSource,{stage:'verified',array,compiledSha256:built.sha256,previewAcceptRestore:true,reopened:true,compiledCount:expectedCount,originalsUnchanged:true});
+      step('The visual HUD opens the native preview, restores and saves the source revision, then compiles and independently reads back the new element',report.hudSource);
+    }
+  }
+
+  else if(counterHudOnly){
+    if(!launchOnly||!nativeMap)throw Error('Native counter acceptance needs an owned CE cache and launch-only mode');
+    const [opened]=await invoke(main,'import_paths',{paths:[path.resolve(nativeMap)]});
+    expect(opened.inspection.header.version).toBe(609);
+    const tags=opened.inspection.tags;
+    const levelGlobals=tags.find(tag=>tag.class==='matg'&&tag.path.replaceAll('\\','/')==='globals/globals');
+    const digitId=levelGlobals?.references.find(reference=>reference.label==='HUD digits definition')?.targetId;
+    const digit=tags.find(tag=>tag.id===digitId&&tag.class==='hud#');
+    expect(digit?.fields.some(field=>field.key==='hud:digits_bitmap')).toBe(true);
+    const counters=tags.filter(tag=>tag.class==='wphi').flatMap(tag=>tag.fields.flatMap(field=>{
+      const match=field.key.match(/^(hud:number_elements\[\d+\])\.maximum_number_of_digits$/);
+      const value=name=>tag.fields.find(field=>field.key===match?.[1]+'.'+name)?.value;
+      return match&&field.value>0&&!(value('flags')&2)&&value('allowed_view_type')!==2
+        &&value('default_color')!==value('disabled_color')?[{tag,layer:match[1]}]:[];
+    }));
+    const {tag,layer}=counters.find(counter=>/master rounds/i.test(counter.tag.path))??counters[0]??{};
+    expect(tag,'Owned metadata has a numeric weapon HUD').toBeTruthy();
+    await chooseTool(main,'Map library');
+    await main.locator('.map-card[data-project-id="'+opened.project.id+'"]').click();
+    await chooseTool(main,'Tag editor');
+    const openTag=async target=>{
+      await main.getByRole('combobox',{name:'Filter tag class',exact:true}).selectOption(target.class);
+      await main.getByRole('textbox',{name:'Search tags',exact:true}).fill(target.path);
       await main.locator('.tag-row').click();
+      await main.getByRole('tab',{name:'Properties',exact:true}).click();
+      return main.getByRole('region',{name:'In-game HUD editor',exact:true});
     };
-    const context=()=>invoke(main,'native_tag_context',{projectId:project.id,tagId:tag.id});
-    const array=hudCrosshair?'crosshairs[0].crosshair_overlays':'static_elements';
-    const count=async()=>(await context()).hudArrays.find(row=>row.name===array)?.count;
-    report.hudSource.stage='duplicate through the Tag editor';
-    await openPistolHud();
-    await main.getByRole('tab',{name:'Properties',exact:true}).click();
-    const hud=main.getByRole('region',{name:'In-game HUD editor',exact:true});
-    await hud.getByRole('combobox',{name:'HUD element'}).selectOption('hud:'+array+'[0]');
-    await hud.getByRole('button',{name:hudCrosshair?'Duplicate crosshair layer…':'Duplicate element…',exact:true}).click();
-    const before=await context();
-    expect(before.canDuplicateHud,before.hudStructureIssue??'Pistol HUD recipe availability').toBe(true);
-    const originalCount=await count();
-    expect(originalCount).toBe(1);
-    const panel=main.getByRole('tabpanel',{name:'Native Output',exact:true});
-    await expect(panel.getByRole('combobox',{name:'Native HUD element group'})).toHaveValue(array);
-    await expect(panel.getByRole('combobox',{name:'Native HUD source element'})).toHaveValue('0');
-    await panel.getByRole('button',{name:'Preview HUD duplicate',exact:true}).click();
-    const preview=panel.getByRole('region',{name:'Native edit preview',exact:true});
-    await expect(preview).toContainText('exact exposed copy appended at 1');
-    await expect.poll(count).toBe(originalCount);
-    const accept=preview.getByRole('button',{name:'Accept as new source revision',exact:true});
-    await accept.click();
-    await expect.poll(count).toBe(2);
-    await preview.getByRole('button',{name:'Restore before-edit tag',exact:true}).click();
-    await expect.poll(count).toBe(originalCount);
-    expect((await context()).tagSha256).toBe(before.tagSha256);
-    await accept.click();
-    await expect.poll(count).toBe(2);
-    const accepted=await context();
+    const pixelState=hud=>hud.locator('.hud-artwork-canvas').evaluate(async canvas=>{
+      const data=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+      const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),byte=>byte.toString(16).padStart(2,'0')).join('');
+      let visible=0;for(let index=3;index<data.length;index+=4)if(data[index])visible++;
+      return {hash,visible};
+    });
+    const hud=await openTag(tag);
+    await hud.getByRole('combobox',{name:'HUD element',exact:true}).selectOption(layer);
+    await hud.getByRole('combobox',{name:'HUD artwork composition',exact:true}).selectOption('selected');
+    await expect.poll(async()=>(await pixelState(hud)).visible,{timeout:90000}).toBeGreaterThan(0);
+    const before=await pixelState(hud);
+    const counter=hud.getByRole('spinbutton',{name:'Counter value',exact:true});
+    await counter.fill('87');await counter.press('Enter');
+    await expect.poll(async()=>(await pixelState(hud)).hash).not.toBe(before.hash);
+    const changed=await pixelState(hud);
+    await hud.getByRole('combobox',{name:'Counter state',exact:true}).selectOption('disabled');
+    await expect.poll(async()=>(await pixelState(hud)).hash).not.toBe(changed.hash);
+    const disabled=await pixelState(hud);
+    await hud.getByRole('combobox',{name:'Counter state',exact:true}).selectOption('flash');
+    await expect.poll(async()=>(await pixelState(hud)).hash).not.toBe(changed.hash);
+    const warningFlash=await pixelState(hud);
+    await hud.getByRole('combobox',{name:'Counter state',exact:true}).selectOption('normal');
+    await hud.getByRole('combobox',{name:'HUD artwork composition',exact:true}).selectOption('all');
+    await expect.poll(async()=>(await pixelState(hud)).visible).toBeGreaterThan(changed.visible);
+    const layered=await pixelState(hud);
+    const digitView=await openTag(digit);
+    await expect.poll(async()=>(await pixelState(digitView)).visible).toBeGreaterThan(0);
+    const digitPixels=await pixelState(digitView);
+    const readProject=async()=>(await invoke(main,'open_project',{id:opened.project.id})).project;
+    expect((await readProject()).tagEdits).toEqual([]);
+    const spacingField=digit.fields.find(field=>field.key==='hud:screen_digit_width');
+    const spacing=digitView.getByRole('spinbutton',{name:'Digit spacing',exact:true});
+    await spacing.fill(String(spacingField.value+2));
+    await spacing.press('Enter');
+    await expect.poll(async()=>(await pixelState(digitView)).hash).not.toBe(digitPixels.hash);
+    const editedSpacing=await pixelState(digitView);
+    await main.keyboard.press('Control+z');
+    await expect.poll(async()=>(await pixelState(digitView)).hash).toBe(digitPixels.hash);
+    await main.keyboard.press('Control+y');
+    await expect.poll(async()=>(await pixelState(digitView)).hash).toBe(editedSpacing.hash);
     await main.keyboard.press('Control+s');
+    await expect.poll(async()=>(await readProject()).tagEdits.find(edit=>edit.tagId===digit.id&&edit.fieldKey===spacingField.key)?.value).toBe(spacingField.value+2);
+    const font=tags.find(candidate=>candidate.class==='font'&&/small_ui$/i.test(candidate.path));
+    expect(font).toBeTruthy();
+    const nativeFont=await openTag(font);
+    await expect.poll(async()=>(await pixelState(nativeFont)).visible).toBeGreaterThan(0);
+    const sample=await pixelState(nativeFont);
+    await nativeFont.getByRole('textbox',{name:'Font sample',exact:true}).fill('Pistol 048');
+    await expect.poll(async()=>(await pixelState(nativeFont)).hash).not.toBe(sample.hash);
+    await expect.poll(async()=>(await pixelState(nativeFont)).visible).toBeGreaterThan(0);
+    const customFont=await pixelState(nativeFont);
+    expect((await readProject()).tagEdits).toEqual([{tagId:digit.id,fieldKey:spacingField.key,value:spacingField.value+2}]);
+    await main.screenshot({path:path.join(root,'native-hud-font.png')});
     await main.reload();
-    await openProject();
-    await expect.poll(count).toBe(2);
-    expect((await context()).tagSha256).toBe(accepted.tagSha256);
-    report.hudSource.stage='compile accepted working tags';
-    report.hudSource.acceptedSha=accepted.tagSha256;
-    await main.locator('.runtime-dock').getByRole('button',{name:'Runtime and tool details',exact:true}).click();
-    const compile=main.getByRole('button',{name:'Build CE working tag edits',exact:true});
-    await expect(compile).toBeEnabled();
-    await compile.click();
-    const built=await buildAfter([parent.id]);
-    const receipt=JSON.parse(await fs.readFile(path.join(root,'library','jobs',built.id,'working-tags-receipt.json'),'utf8'));
-    expect(receipt.hudReadbackTargets).toEqual([{class:'wphi',tag:tagName}]);
-    const compiled=await invoke(main,'open_built_map',{projectId:project.id,buildId:built.id});
-    expect(compiled.inspection.sha256).toBe(built.sha256);
-    const compiledTag=compiled.inspection.tags.find(row=>row.class===tag.class&&row.path===tag.path);
-    expect(compiledTag.fields.some(field=>field.key==='hud:'+array+'[1].anchor_offset.x')).toBe(true);
-    if(hudCrosshair){
-      const beforeCrosshair=tag.fields.filter(field=>field.key.endsWith('.crosshair_type'));
-      const afterCrosshair=compiledTag.fields.filter(field=>field.key.endsWith('.crosshair_type'));
-      expect(afterCrosshair.map(field=>field.value)).toEqual(beforeCrosshair.map(field=>field.value));
-    }
-    const readback=await finishStorage.createScratch('hud-readback');
-    const invader=path.resolve(invaderDirectory);
-    await runOwned(path.join(invader,'invader-extract.exe'),['-t',readback,'-s',tagName,built.output],{windowsHide:true,timeout:30000});
-    const copy=await runOwned(path.join(invader,'invader-edit.exe'),['-t',readback,'-C',array,tagName],{windowsHide:true,timeout:15000});
-    expect(copy.stdout.trim()).toBe('2');
-    expect(await hash(map)).toBe(originalSha);
-    expect(await hashTag()).toBe(originalTagSha);
-    expect(await hash(parent.output)).toBe(parent.sha256);
-    if(hudCrosshair){
-      const compiledTagSha256=await hash(path.join(readback,tagName));
-      expect(compiledTagSha256).toBe(accepted.tagSha256);
-      const crc=await runOwned(path.join(invader,'invader-info.exe'),['-T','crc32_mismatched',built.output],{windowsHide:true,timeout:15000});
-      expect(crc.stdout.trim()).toBe('0');
-      await finishStorage.retain(built.output,'Independently verified CE crosshair-layer cache for the Forerunner HUD handoff');
-      Object.assign(report.hudSource,{compiledTagSha256,crcMismatch:0,retainedOutput:built.output});
-    }
-    Object.assign(report.hudSource,{stage:'verified',array,compiledSha256:built.sha256,previewAcceptRestore:true,reopened:true,compiledCount:2,originalsUnchanged:true});
-    step('The visual HUD opens the native preview, restores and saves the source revision, then compiles and independently reads back the new element',report.hudSource);
+    await chooseTool(main,'Map library');
+    await main.locator('.map-card[data-project-id="'+opened.project.id+'"]').click();
+    await chooseTool(main,'Tag editor');
+    const reopened=await openTag(digit);
+    await expect(reopened.getByRole('spinbutton',{name:'Digit spacing',exact:true})).toHaveValue(String(spacingField.value+2));
+    await expect.poll(async()=>(await pixelState(reopened)).hash).toBe(editedSpacing.hash);
+    report.hudCounter={mapSha256:opened.inspection.sha256,weaponHud:tag.path,digitAtlas:digit.path,font:font.path,before,changed,disabled,warningFlash,layered,digitPixels,editedSpacing,sample,customFont,reopened:true};
+    step('Native digit atlas, weapon counter states and source font render from an owned CE map',report.hudCounter);
   }
 
   else if(hudOnly){

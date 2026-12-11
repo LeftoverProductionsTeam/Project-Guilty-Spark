@@ -2,7 +2,7 @@ import {call} from './api.ts';
 import {textureResourceScopeForProject} from './textureResourceScope.ts';
 import {nativePreviewBudget} from './resourceBudgets.ts';
 
-type Command = 'preview_owned_object_model' | 'preview_owned_cache_bitmap_batch' | 'preview_owned_cache_bitmap' | 'inspect_owned_cache_bitmap_layout' | 'preview_owned_reflection_cube';
+type Command = 'preview_owned_object_model' | 'preview_owned_cache_bitmap_batch' | 'preview_owned_cache_bitmap' | 'inspect_owned_cache_bitmap_layout' | 'preview_owned_reflection_cube' | 'preview_owned_cache_font';
 type Entry = {promise:Promise<unknown>;bytes:number;project:string};
 const entries=new Map<string,Entry>();
 const MAX_ENTRIES=128,MAX_PENDING=32;
@@ -26,6 +26,7 @@ export async function nativePreviewResource<T>(command:Command,args:Record<strin
     if(value.sourceSha256!==sourceHash)throw Error('Native preview source identity changed.');
     if(command==='preview_owned_object_model'&&value.objectTagId!==args.tagId)throw Error('Native model tag identity changed.');
     if(command==='preview_owned_reflection_cube'&&value.bitmapTagId!==args.bitmapTagId)throw Error('Native reflection tag identity changed.');
+    if(command==='preview_owned_cache_font'&&value.fontTagId!==args.fontTagId)throw Error('Native font identity changed.');
     if((command==='inspect_owned_cache_bitmap_layout'||command==='preview_owned_cache_bitmap')&&value.bitmapTagId!==args.bitmapTagId)throw Error('Native bitmap tag identity changed.');
     if(command==='preview_owned_cache_bitmap'&&(value.imageIndex!==args.imageIndex||(value.mipLevel??0)!==(args.mipLevel??0)))throw Error('Native bitmap image identity changed.');
     // Refusals/missing resources are retryable, never retained as valid images.

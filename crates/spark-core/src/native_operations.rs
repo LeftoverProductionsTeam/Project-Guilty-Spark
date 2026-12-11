@@ -262,9 +262,30 @@ pub enum Operation {
     EncounterFiringPosition {encounter:u16,point:u16,#[serde(rename="encounterName")] encounter_name:String,position:[f32;3],group:String,#[serde(rename="sourceSha256")] source_sha256:String},
     EncounterSquadFiringGroups {encounter:u16,squad:u16,#[serde(rename="encounterName")] encounter_name:String,#[serde(rename="squadName")] squad_name:String,groups:FiringGroups,#[serde(rename="sourceSha256")] source_sha256:String},
     BoundingRadius { value: f64 },
-    HudDuplicate { array:String,index:u16,#[serde(rename="sourceSha256")] source_sha256:String },
+    HudDuplicate { array:String,index:u16,#[serde(rename="sourceSha256")] source_sha256:String,
+        #[serde(default,skip_serializing_if="HudLayerChange::is_duplicate")] change:HudLayerChange },
     LensFlareScaleRepair,
 }
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all="camelCase")]
+pub enum HudLayerChange {
+    #[default]
+    Duplicate,
+    Remove,
+    MoveEarlier,
+    MoveLater,
+}
+impl HudLayerChange {
+    fn is_duplicate(&self) -> bool { *self == Self::Duplicate }
+    fn destination(self, index: usize, count: usize) -> Result<usize> {
+        match self {
+            Self::MoveEarlier if index > 0 => Ok(index - 1),
+            Self::MoveLater if index + 1 < count => Ok(index + 1),
+            _ => invalid("Selected native HUD layer cannot move in that direction"),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
 pub struct SquadCountEdit {
@@ -559,9 +580,12 @@ impl Operation {
                     return invalid("Existing squad editing needs a scenario, current source SHA256, valid indices and counts from 0 to 32");
                 }
             }
-            Self::HudDuplicate{array,index,source_sha256}=>{
+            Self::HudDuplicate{array,index,source_sha256,change}=>{
                 if source_sha256.len()!=64||!source_sha256.bytes().all(|b|b.is_ascii_hexdigit()){return invalid("Refresh the current native HUD source identity before copying an element");}
                 let maximum=hud_array_limit(class,array)?;
+                if !change.is_duplicate() && crosshair_layer_parent(array).is_none() {
+                    return invalid("Remove and reorder currently apply to layers within a native crosshair");
+                }
                 if usize::from(*index)>=maximum{return invalid("Selected HUD element exceeds the native array capacity");}
             }
             Self::BoundingRadius { value } => {
@@ -889,11 +913,23 @@ impl Operation {
             if args.len()==2{return invalid("All selected native counts already match; no candidate was written");}
             args.push(tag.into());return Ok(args);
         }
-        if let Self::HudDuplicate{array,index,..}=self {
+        if let Self::HudDuplicate{array,index,change,..}=self {
             let (listing, element_name) = hud_operation_array(before, array)?;
             let _ = array_items(&listing, element_name)?;
-            if usize::from(*index)>=listing.count||listing.count>=hud_array_limit(class,array)? {return invalid("Native HUD element is missing or the array has no remaining capacity");}
-            return Ok(vec!["-t".into(),tags.to_string_lossy().into_owned(),"-c".into(),format!("{array}[{index}]"),"end".into(),tag.into()]);
+            let index = usize::from(*index);
+            let maximum = hud_array_limit(class, array)?;
+            if index >= listing.count || listing.count > maximum || change.is_duplicate() && listing.count == maximum {
+                return invalid("Native HUD layer is missing or the array has no remaining capacity");
+            }
+            let key = format!("{array}[{index}]");
+            let mut args = vec!["-t".into(), tags.to_string_lossy().into_owned()];
+            match change {
+                HudLayerChange::Duplicate => args.extend(["-c".into(), key, "end".into()]),
+                HudLayerChange::Remove => args.extend(["-E".into(), key]),
+                _ => args.extend(["-M".into(), key, change.destination(index, listing.count)?.to_string()]),
+            }
+            args.push(tag.into());
+            return Ok(args);
         }
         if let Self::ControlSettings{settings,..}=self{if settings.close(&native_control_settings(before)?){return invalid("Native terminal settings already match");}}
         if let Self::MachineSettings { settings, .. } = self {
@@ -2056,24 +2092,43 @@ fn reviewed_squad_counts(before:&str,after:&str,operation:&Operation)->Result<Ve
     Ok(differences)
 }
 fn reviewed_hud_duplicate(before:&str,after:&str,operation:&Operation)->Result<Vec<FieldDifference>> {
-    let Operation::HudDuplicate{array,index,..}=operation else{return invalid("Not a HUD duplication");};
+    let Operation::HudDuplicate{array,index,change,..}=operation else{return invalid("Not a HUD layer edit");};
     let old=before.replace("\r\n","\n");let new=after.replace("\r\n","\n");
     let (original, element_name) = hud_operation_array(&old, array)?;
     let (result, _) = hud_operation_array(&new, array)?;
     let old_items = array_items(&original, element_name)?;
     let new_items = array_items(&result, element_name)?;
-    let copied=old_items.get(usize::from(*index)).ok_or_else(||crate::SparkError::Invalid("Selected native HUD element no longer exists".into()))?;
-    if result.count!=original.count+1||!result.body.starts_with(&original.body) {
-        return invalid("HUD duplication changed an original element or unexpected array count");
+    let index = usize::from(*index);
+    let mut expected = old_items;
+    let selected = *expected.get(index).ok_or_else(|| crate::SparkError::Invalid("Selected native HUD element no longer exists".into()))?;
+    if selected.len() < 2 { return invalid("Selected HUD layer has no reviewed fields"); }
+    let detail = match change {
+        HudLayerChange::Duplicate => {
+            expected.push(selected);
+            format!("exact exposed copy appended at {}", original.count)
+        }
+        HudLayerChange::Remove => {
+            expected.remove(index);
+            format!("layer {index} removed")
+        }
+        _ => {
+            let destination = change.destination(index, original.count)?;
+            expected.swap(index, destination);
+            if expected[index].get(1..) == expected[destination].get(1..) {
+                return invalid("The two native layers already render in the same order");
+            }
+            format!("layer {index} exchanged with layer {destination}")
+        }
+    };
+    // Index headers may change. Each expected element's values and descendant
+    // structures must still match exactly.
+    if expected.len() != new_items.len() || !expected.iter().zip(&new_items).all(|(expected, actual)| expected.get(1..) == actual.get(1..)) {
+        return invalid("Native HUD layer inventory differs from the reviewed change");
     }
-    let appended=new_items.last().ok_or_else(||crate::SparkError::Invalid("Native HUD copy was not appended".into()))?;
-    // The copy's index differs. Every exposed descendant value, nested
-    // array/enum/flag and dependency must remain exactly the selected element.
-    if copied.len()<2||copied.get(1..)!=appended.get(1..) {return invalid("Native HUD duplicate differs from its selected source element");}
     let rest=|text:&str,list:&ArrayListing|text.lines().enumerate().filter(|(index,_)|*index<list.start||*index>=list.end).map(|(_,line)|line.to_string()).collect::<Vec<_>>();
-    if rest(&old,&original)!=rest(&new,&result){return invalid("HUD duplication changed fields outside the selected native array");}
-    Ok(vec![FieldDifference{before:format!("{array}[{}] · element {index} retained",original.count),
-        after:format!("{array}[{}] · exact exposed copy appended at {}",result.count,original.count)}])
+    if rest(&old,&original)!=rest(&new,&result){return invalid("HUD layer edit changed fields outside the selected native array");}
+    Ok(vec![FieldDifference{before:format!("{array}[{}] · selected layer {index}",original.count),
+        after:format!("{array}[{}] · {detail}",result.count)}])
 }
 
 
@@ -2198,7 +2253,7 @@ mod tests {
             ),
         );
         let array = "crosshairs[0].crosshair_overlays";
-        let operation = Operation::HudDuplicate { array: array.into(), index: 0, source_sha256: "f".repeat(64) };
+        let operation = Operation::HudDuplicate { array: array.into(), index: 0, source_sha256: "f".repeat(64), change: HudLayerChange::Duplicate };
         let inventory = hud_array_choices("wphi", before).unwrap();
         assert!(inventory.iter().any(|row| row.name == array && row.count == Some(1) && row.maximum == 16));
         let differences = reviewed_hud_duplicate(before, &after, &operation).unwrap();
@@ -2209,6 +2264,13 @@ mod tests {
         assert!(hud_array_limit("wphi", "crosshairs[19].crosshair_overlays").is_err());
         assert!(hud_array_limit("wphi", "crosshairs[0].crosshair_overlays[*]").is_err());
         assert!(hud_operation_array(before, "crosshairs[2].crosshair_overlays").is_err());
+        let remove = Operation::HudDuplicate { array: array.into(), index: 1, source_sha256: "f".repeat(64), change: HudLayerChange::Remove };
+        assert!(reviewed_hud_duplicate(&after, before, &remove).is_ok());
+        assert!(reviewed_hud_duplicate(&after, &before.replace("sequence_index (3)", "sequence_index (4)"), &remove).is_err());
+        let swapped = after.replacen("sequence_index (3)", "sequence_index (7)", 1);
+        let source = after.replace("sequence_index (3) index\n │       └──crosshair_overlays[1] struct\n │           └──sequence_index (3)", "sequence_index (3) index\n │       └──crosshair_overlays[1] struct\n │           └──sequence_index (7)");
+        let order = Operation::HudDuplicate { array: array.into(), index: 1, source_sha256: "f".repeat(64), change: HudLayerChange::MoveEarlier };
+        assert!(reviewed_hud_duplicate(&source, &swapped, &order).is_ok());
     }
 
     #[test]

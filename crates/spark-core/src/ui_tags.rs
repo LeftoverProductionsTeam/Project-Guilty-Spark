@@ -150,7 +150,18 @@ pub(super) fn read(
         }
         return Ok(());
     }
-    if matches!(tag.class.as_str(),"unhi"|"wphi"|"grhi"|"hudg") {
+    // Native GlobalsInterfaceBitmaps in the canonical scenario globals.
+    // A digit atlas is selected by this dependency, not by a tag name guess.
+    if tag.class == "matg" {
+        if version == 609 && tag.path.replace('\\', "/").eq_ignore_ascii_case("globals/globals") {
+            let (rows, count) = space.block(r, at + 320, 304, 1)?;
+            if count == 1 && r.fourcc(rows + 176)? == "hud#" {
+                reference(r, tag, rows + 176, "HUD digits definition", None, ids)?;
+            }
+        }
+        return Ok(());
+    }
+    if matches!(tag.class.as_str(),"unhi"|"wphi"|"grhi"|"hudg"|"hud#"|"font") {
         return read_hud(r,space,tag,ids,version);
     }
     if tag.class != "DeLa" {
@@ -297,6 +308,103 @@ pub struct HudEditReadback {
     pub tags:Vec<HudTagReadback>,
     pub scope:&'static str,
 }
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnedFontGlyph {
+    code: u16,
+    advance: i16,
+    width: u16,
+    height: u16,
+    origin_x: i16,
+    origin_y: i16,
+    alpha: Vec<u8>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnedFontPreview {
+    source_sha256: String,
+    font_tag_id: u32,
+    resource_sha256: Option<String>,
+    metrics: [i16; 3],
+    glyphs: Vec<OwnedFontGlyph>,
+}
+
+/// CE resident Font and FontCharacter layouts from the pinned native descriptors.
+/// Glyph coverage uses a byte per pixel and character tables map UTF-16 codes.
+pub fn owned_font_preview(path: &Path, inspection: &MapInspection, font_tag_id: u32, sample: &str,
+    localization: Option<(&Path, &str)>,
+) -> Result<OwnedFontPreview> {
+    if sample.encode_utf16().take(65).count() > 64 || sample.chars().any(|c| c.is_control() && c != '\n') {
+        return invalid("Font preview accepts up to 64 display characters");
+    }
+    let codes = sample.encode_utf16().filter(|code| *code != 10).collect::<std::collections::BTreeSet<_>>();
+    let (header, bytes, source_sha256) = read_cache_snapshot_shared(path)?;
+    if header.version != 609 || source_sha256 != inspection.sha256 {
+        return invalid("Native font preview needs this project's exact Custom Edition cache");
+    }
+    let tag = inspection.tags.iter().find(|tag| tag.id == font_tag_id && tag.class == "font")
+        .ok_or_else(|| SparkError::Invalid("Native font is unavailable in this source".into()))?;
+    let r = Reader(&bytes);
+    let space = cache_tag_space(&r, &header)?;
+    let resource;
+    let (r, space, at, resource_sha256) = if tag.external {
+        let (file_path, sha256) = localization.ok_or_else(|| SparkError::Invalid("This font needs the project's verified loc.map".into()))?;
+        let count = r.u32(space.begin + 12)? as usize;
+        if count > 65_535 || tag.index >= count { return invalid("Native font tag index is outside this cache"); }
+        let table = space.pointer(r.u32(space.begin)?, count * 32)?;
+        let entry = table + tag.index * 32;
+        let name = space.pointer(r.u32(entry + 16)?, 1)?;
+        if r.fourcc(entry)? != "font" || r.u32(entry + 12)? != tag.id || r.u32(entry + 24)? != 1
+            || r.string(name, (space.end - name).min(1024))? != tag.path {
+            return invalid("Native font identity changed before the resource read");
+        }
+        let (mut file, index) = crate::resource_map::open_verified_localization(file_path, sha256)?;
+        resource = crate::resource_map::read_indexed_font_metadata(&mut file, &index, &tag.path, r.u32(entry + 20)?)?;
+        crate::resource_map::verify_open_handle_hash(&mut file, sha256)?;
+        (Reader(&resource), Space { begin: 0, end: resource.len(), address: 0 }, 0, Some(sha256.to_string()))
+    } else {
+        let at = tag.data_offset.filter(|at| *at >= space.begin && at.checked_add(156).is_some_and(|end| end <= space.end))
+            .ok_or_else(|| SparkError::Invalid("Native font header is outside the tag region".into()))?;
+        (r, space, at, None)
+    };
+    let metrics = [r.u16(at + 4)? as i16, r.u16(at + 6)? as i16, r.u16(at + 8)? as i16];
+    let (tables, table_count) = space.block(&r, at + 48, 12, 256)?;
+    let (characters, character_count) = space.block(&r, at + 124, 20, 32767)?;
+    let length = r.u32(at + 136)? as usize;
+    if length > 8 * 1024 * 1024 || r.u32(at + 140)? != 0 || r.u32(at + 152)? != 0 {
+        return invalid("Font pixels exceed the supported resident data format");
+    }
+    let pixels = if length == 0 { &[][..] } else { r.bytes(space.pointer(r.u32(at + 148)?, length)?, length)? };
+    let mut glyphs = Vec::new();
+    let mut budget = 65_536usize;
+    for code in codes {
+        if usize::from(code >> 8) >= table_count { continue; }
+        let (indices, count) = space.block(&r, tables + usize::from(code >> 8) * 12, 2, 256)?;
+        if count != 256 { continue; }
+        let index = r.u16(indices + usize::from(code & 255) * 2)? as usize;
+        if index >= character_count { continue; }
+        let row = characters + index * 20;
+        if r.u16(row)? != code { return invalid("Font character table points to a different code"); }
+        // Stock CE blank glyphs use signed extents and keep their advance.
+        let width = (r.u16(row + 4)? as i16).max(0) as u16;
+        let height = (r.u16(row + 6)? as i16).max(0) as u16;
+        if width > 256 || height > 256 { return invalid("Font glyph exceeds the preview extent"); }
+        let area = usize::from(width) * usize::from(height);
+        budget = budget.checked_sub(area).ok_or_else(|| SparkError::Invalid("Font preview exceeds the coverage budget".into()))?;
+        let offset = r.u32(row + 16)? as usize;
+        let alpha = if area == 0 {
+            Vec::new()
+        } else {
+            let end = offset.checked_add(area).ok_or_else(|| SparkError::Invalid("Font glyph offset overflow".into()))?;
+            pixels.get(offset..end).ok_or_else(|| SparkError::Invalid("Font glyph is outside the pixel data".into()))?.to_vec()
+        };
+        glyphs.push(OwnedFontGlyph { code, advance: r.u16(row + 2)? as i16, width, height,
+            origin_x: r.u16(row + 8)? as i16, origin_y: r.u16(row + 10)? as i16, alpha });
+    }
+    Ok(OwnedFontPreview { source_sha256, font_tag_id, resource_sha256, metrics, glyphs })
+}
+
 fn hud_path(path:&str)->String {path.replace('\\',"/").to_ascii_lowercase()}
 fn output_hud_path(project:&crate::project::Project,tag:&Tag)->String {
     hud_path(project.tag_renames.iter().find(|rename|rename.source_tag_id==tag.id).map_or(tag.path.as_str(),|rename|rename.path.as_str()))
