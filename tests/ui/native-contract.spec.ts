@@ -8251,11 +8251,11 @@ test('Creator Studio Firefight controls preserve keyboard edits through Undo, Re
    playerCount:1,teamLives:1,allowRevives:false,rounds:1,endless:false,preparationMs:1000,countdownMs:1000,
    intermissionMs:1000,spawnIntervalMs:500,spawnTimeoutMs:5000,stuckTimeoutMs:60000,maxSpawnAttempts:1,
    maxAlive:4,maxTotalPerWave:4,difficultyStepPercent:0,extraPlayerCountPercent:0,startingEquipment:[],
-   replenishAmmoEachWave:false,supplyDropTags:[],enemies:[enemy],spawnZones:[{id:'lane',position:[4,3,.1],radius:2,enabled:true}],
+   replenishAmmoEachWave:false,supplyDropTags:[],nativePlayerProfile:{primaryWeapon:'weapons/pistol/pistol',primaryLoaded:12,primaryReserved:60,secondaryWeapon:null,secondaryLoaded:0,secondaryReserved:0,health:1,shields:1,fragmentationGrenades:2,plasmaGrenades:0},enemies:[enemy],spawnZones:[{id:'lane',position:[4,3,.1],radius:2,enabled:true}],
    waves:[{id:'first',name:'First wave',boss:false,scoreMultiplierMilli:1000,groups:[{enemyId:enemy.id,count:1}]}]};
   const invoke=w.__TAURI_INTERNALS__.invoke;
   w.__TAURI_INTERNALS__.invoke=(command:string,args:any)=>command==='firefight_catalog'
-    ?Promise.resolve({sourceScenarioType:0,defaultConfig:project.firefight,enemies:[enemy],presets:[]})
+    ?Promise.resolve({sourceScenarioType:0,defaultConfig:project.firefight,enemies:[enemy],weapons:['weapons/pistol/pistol','weapons/shotgun/shotgun'],presets:[]})
     :invoke(command,args);
  });
  await openFixture(page);await chooseTool(page,'Creator Studio');
@@ -8278,9 +8278,16 @@ test('Creator Studio Firefight controls preserve keyboard edits through Undo, Re
  await revealPagedControl(score);await score.fill('175');await score.press('Tab');
  await page.keyboard.press('Control+z');await expect(score).toHaveValue('100');
  await page.keyboard.press('Control+y');await expect(score).toHaveValue('175');
+ const loadout=panel.getByText('Player loadout',{exact:true});
+ await revealPagedControl(loadout);await loadout.click();
+ const startingWeapon=panel.getByRole('combobox',{name:'Starting weapon from this map',exact:true});
+ await revealPagedControl(startingWeapon);await startingWeapon.selectOption({label:'shotgun'});
+ await expect(panel.getByLabel('Primary weapon tag',{exact:true})).toHaveValue('weapons/shotgun/shotgun');
+ await page.keyboard.press('Control+z');await expect(startingWeapon).toHaveValue('weapons/pistol/pistol');
+ await page.keyboard.press('Control+y');await expect(startingWeapon).toHaveValue('weapons/shotgun/shotgun');
  await panel.getByRole('button',{name:'Save mode',exact:true}).click();
  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.firefight))
-  .toMatchObject({preparationMs:2500,spawnTimeoutMs:9000,stuckTimeoutMs:120000,spawnZones:[{id:'lane',facingDegrees:-135}],waves:[{scoreMultiplierMilli:1750}]});
+  .toMatchObject({preparationMs:2500,spawnTimeoutMs:9000,stuckTimeoutMs:120000,nativePlayerProfile:{primaryWeapon:'weapons/shotgun/shotgun'},spawnZones:[{id:'lane',facingDegrees:-135}],waves:[{scoreMultiplierMilli:1750}]});
  await panel.getByRole('tab',{name:'Logic / Events',exact:true}).click();
  await expect(panel.getByText('Use the recovered scenario controls to edit native triggers and devices.',{exact:true})).toBeVisible();
  await panel.getByRole('button',{name:'Edit objectives',exact:true}).click();

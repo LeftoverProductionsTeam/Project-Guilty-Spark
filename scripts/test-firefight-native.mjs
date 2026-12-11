@@ -17,7 +17,11 @@ const [appArg,outputArg,kitArg,archiveArg,invaderArg]=process.argv.slice(2);
 if(!invaderArg)throw Error('test-firefight-native <source-matched app> <fresh output> <owned H1A kit> <owned SDK archive> <Invader>');
 const app=path.resolve(appArg),output=path.resolve(outputArg),kit=path.resolve(kitArg),archive=path.resolve(archiveArg),invader=path.resolve(invaderArg);
 const zombieModeReview=process.env.SPARK_NATIVE_ZOMBIE_AUTHORING==='1';
-const creatorModeReview=zombieModeReview||process.env.SPARK_NATIVE_MODE_CREATOR==='1';
+const zombieActorSource=process.env.SPARK_NATIVE_ZOMBIE_ACTOR_SOURCE;
+const enhancedZombieReview=!!zombieActorSource;
+if(enhancedZombieReview&&zombieModeReview)throw Error('Run the legacy survival supply review separately');
+const creatorModeReview=enhancedZombieReview||zombieModeReview||process.env.SPARK_NATIVE_MODE_CREATOR==='1';
+const originalZombieActor='mgm/fonzie/sparky/tags/zombies/zombie';
 const nativeRoundHud=creatorModeReview||process.env.SPARK_NATIVE_FIREFIGHT_HUD==='1';
 const nativeRoundFacing=process.env.SPARK_NATIVE_FIREFIGHT_FACING==='1'?-135:null;
 const ceMissionReview=process.env.SPARK_NATIVE_CE_MISSION_REVIEW==='1';
@@ -680,7 +684,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     }
     await page.screenshot({path:path.join(output,'workshop-save.png')});await close();return;
    }
-   p.title=zombieModeReview?'Survival Supply Gate':creatorModeReview?'Relay Sweep':'Native solo Firefight acceptance';p.quickForge.name=p.title;p.quickForge.gameMode=creatorModeReview?'slayer':'firefight';
+   p.title=enhancedZombieReview?'Zombie Apocalypse Enhanced':zombieModeReview?'Survival Supply Gate':creatorModeReview?'Relay Sweep':'Native solo Firefight acceptance';p.quickForge.name=p.title;p.quickForge.gameMode=creatorModeReview?'slayer':'firefight';
    p.quickForge.materials[0].shaderPath='levels/test/tutorial/shaders/example_tutorial_metal_floor';p.quickForge.skyPath='levels/test/bloodgulch/bloodgulch';
    p.quickForge.spawns=p.quickForge.spawns.slice(0,1);p.quickForge.spawns[0].position=[-5,-4,0.1];p.quickForge.placements=[];p.quickForge.objectives=[];
    p.firefight={schemaVersion:1,title:'Native solo round',sourceSha256:null,seed:1,playerCount:2,teamLives:5,allowRevives:false,rounds:1,endless:false,preparationMs:1000,countdownMs:1000,intermissionMs:1000,spawnIntervalMs:500,spawnTimeoutMs:5000,stuckTimeoutMs:60000,maxSpawnAttempts:3,maxAlive:4,maxTotalPerWave:4,difficultyStepPercent:25,extraPlayerCountPercent:50,startingEquipment:[],replenishAmmoEachWave:false,supplyDropTags:[],
@@ -698,18 +702,39 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    const seed=path.join(output,'authored-round.gsproject');await fs.writeFile(seed,JSON.stringify(p),{flag:'wx'});
    await page.getByRole('button',{name:'Close map '+created.project.title,exact:true}).click();
    const [imported]=await call('import_paths',{paths:[seed]});const id=imported.project.id,title=imported.project.title;
+   let originalZombie;
+   if(enhancedZombieReview){
+    originalZombie=(await call('import_paths',{paths:[path.resolve(zombieActorSource)]}))[0];
+    expect(originalZombie.inspection.sha256).toBe(await hash(zombieActorSource));
+    expect(originalZombie.inspection.header.version).toBe(13);
+    expect(originalZombie.inspection.header.scenarioType).toBe(1);
+    report.originalZombie={sourceSha256:originalZombie.inspection.sha256,scenarioPath:originalZombie.inspection.scenarioPath};
+   }
    await page.reload();await open(title);await chooseTool(page,creatorModeReview?'Creator Studio':'Firefight rules');
    if(creatorModeReview){
     await page.getByRole('tab',{name:'Game modes',exact:true}).click();
     const panel=page.getByRole('region',{name:'Game mode authoring',exact:true});
     await panel.getByLabel('Map mode',{exact:true}).selectOption(zombieModeReview?'zombie':'firefight');
     const titleField=panel.getByRole('textbox',{name:'Rules title',exact:true});
-    await titleField.fill('Relay Sweep'); await titleField.press('Tab');
+    if(originalZombie){
+     await panel.getByRole('combobox',{name:'Firefight actor source',exact:true}).selectOption(originalZombie.project.id);
+     const preset=panel.getByRole('button',{name:'Standard Zombie Waves',exact:true});
+     await revealPagedControl(preset);await preset.click();
+     for(const [i,count] of [1,2].entries()){
+      const field=panel.getByRole('spinbutton',{name:'Wave '+(i+1)+' enemy 1 count',exact:true});
+      await revealPagedControl(field);await field.fill(String(count));await field.press('Tab');
+     }
+     for(const [axis,position] of [[0,4],[1,3],[2,0.1]]){
+      const field=panel.getByRole('spinbutton',{name:'AI zone 1 '+['X','Y','Z'][axis],exact:true});
+      await revealPagedControl(field);await field.fill(String(position));await field.press('Tab');
+     }
+    }
+    await titleField.fill(originalZombie?'Zombie Apocalypse Enhanced':'Relay Sweep');await titleField.press('Tab');
     await panel.getByRole('textbox',{name:'Wave 1 name',exact:true}).fill('First contact');
     const multiplier=panel.getByRole('spinbutton',{name:'Wave 2 score multiplier (%)',exact:true});
     await multiplier.fill('150');await multiplier.press('Tab');
     await expect.poll(async()=>(await state(id)).project.firefight.waves[1].scoreMultiplierMilli).toBe(1500);
-    p.firefight.title='Relay Sweep';p.firefight.waves[0].name='First contact';p.firefight.waves[1].scoreMultiplierMilli=1500;
+    p.firefight.title=originalZombie?'Zombie Apocalypse Enhanced':'Relay Sweep';p.firefight.waves[0].name='First contact';p.firefight.waves[1].scoreMultiplierMilli=1500;
     if(zombieModeReview){
      await panel.getByRole('tab',{name:'Logic / Events',exact:true}).click();
      await panel.getByRole('button',{name:'Add sequence',exact:true}).click();
@@ -722,6 +747,21 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
      await panel.getByRole('tab',{name:'Rules',exact:true}).click();
     }
     await panel.getByRole('button',{name:'Save mode',exact:true}).click();
+   }
+   if(originalZombie){
+    const summary=page.getByText(/Native source actors & weapons ·/);
+    if(await summary.count()){await revealPagedControl(summary);await summary.click();}
+    const enemiesOnly=page.getByRole('button',{name:'Import enemies',exact:true});
+    const include=await enemiesOnly.count()?enemiesOnly:page.getByRole('button',{name:'Include source actors & weapons',exact:true});
+    await revealPagedControl(include);await include.click();
+    const imports=async()=>(await state(id)).project.nativeAssetImports??[];
+    await expect.poll(async()=>(await imports()).length,{timeout:180000}).toBe(1);
+    const bindings=await imports();
+    expect(bindings.map(binding=>binding.tagClass)).toEqual(['actv']);
+    expect(bindings.every(binding=>binding.sourceSha256===originalZombie.inspection.sha256)).toBe(true);
+    await include.focus();await page.keyboard.press('Control+z');await expect.poll(async()=>(await imports()).length).toBe(0);
+    await include.focus();await page.keyboard.press('Control+y');await expect.poll(imports).toEqual(bindings);
+    report.originalZombie.bindings=bindings;
    }
    const prepare=()=>page.getByRole('button',{name:'Prepare native solo round',exact:true});
    await page.getByRole('button',{name:'Use solo native rules',exact:true}).click();
@@ -755,11 +795,18 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    }
    await page.keyboard.press('Control+z');await expect.poll(source).toBeUndefined();
    await page.keyboard.press('Control+y');await expect.poll(source).toBe(expected);await save(id);
+   const savedRules=(await state(id)).project.firefight;
+   if(originalZombie){
+    const normalize=value=>value.replaceAll('\\','/').toLowerCase();
+    expect(savedRules.enemies.map(enemy=>normalize(enemy.actorVariantPath))).toEqual([originalZombieActor]);
+    expect(savedRules.waves.map(wave=>wave.groups)).toEqual([1,2].map(count=>[{enemyId:savedRules.enemies[0].id,count}]));
+    expect(savedRules.spawnZones[0].position).toEqual([4,3,0.1]);
+   }
    report.preparation={realUi:true,undo:true,redo:true,sourceSha256:crypto.createHash('sha256').update(expected).digest('hex'),scriptBytes:Buffer.byteLength(expected)};
    await page.screenshot({path:path.join(output,'firefight-prepared.png')});
    await close();await start();
    await chooseTool(page,'Map library');await open(title);
-   await expect.poll(source).toBe(expected);const rules=(await state(id)).project.firefight;expect(rules.playerCount).toBe(1);expect(rules.teamLives).toBe(1);expect(rules.waves).toEqual(p.firefight.waves);expect(rules.spawnZones).toEqual(nativeRoundFacing===null?p.firefight.spawnZones:[{...p.firefight.spawnZones[0],facingDegrees:nativeRoundFacing}]);
+   await expect.poll(source).toBe(expected);const rules=(await state(id)).project.firefight;expect(rules.playerCount).toBe(1);expect(rules.teamLives).toBe(1);expect(rules.waves).toEqual(originalZombie?savedRules.waves:p.firefight.waves);const initialZones=originalZombie?savedRules.spawnZones:p.firefight.spawnZones;expect(rules.spawnZones).toEqual(nativeRoundFacing===null?initialZones:[{...initialZones[0],facingDegrees:nativeRoundFacing}]);
    if(nativeRoundHud)expect(rules.nativeHudMessages).toBe(true);
    if(zombieModeReview){
     const [connection]=(await state(id)).project.quickForge.logic.rules;
@@ -772,7 +819,8 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     await chooseTool(page,'Creator Studio');
     await page.getByRole('tab',{name:'Game modes',exact:true}).click();
     const panel=page.getByRole('region',{name:'Game mode authoring',exact:true});
-    await expect(panel.getByRole('textbox',{name:'Rules title',exact:true})).toHaveValue('Relay Sweep');
+    await expect(panel.getByRole('textbox',{name:'Rules title',exact:true})).toHaveValue(p.firefight.title);
+    if(originalZombie)expect((await state(id)).project.nativeAssetImports).toEqual(report.originalZombie.bindings);
     await expect(panel.getByRole('spinbutton',{name:'Wave 2 score multiplier (%)',exact:true})).toHaveValue('150');
     await panel.getByRole('button',{name:'Place AI spawn zones',exact:true}).click();
     await expect(page.getByRole('region',{name:'Map viewer',exact:true}).locator('canvas')).toBeVisible();
@@ -860,7 +908,12 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
       expect(angleError).toBeCloseTo(0,3);nativeFacings.push(facing);
     }
    }
-   expect((await field('actor_palette[0].reference')).replaceAll('\\','/')).toBe('characters/grunt/grunt minor plasma pistol.actor_variant');
+   const nativeActor=report.originalZombie?.bindings.find(binding=>binding.tagClass==='actv').nativePath?.replaceAll('\\','/');
+   expect((await field('actor_palette[0].reference')).replaceAll('\\','/')).toBe(nativeActor?nativeActor+'.actor_variant':'characters/grunt/grunt minor plasma pistol.actor_variant');
+   if(originalZombie){
+    expect(Number(await field('vehicles','-C'))).toBe(0);
+    expect(await hash(zombieActorSource)).toBe(report.originalZombie.sourceSha256);
+   }
    const [opened]=await call('import_paths',{paths:[map]});expect(opened.inspection.header.scenarioType).toBe(0);expect(opened.inspection.encounters.map(e=>e.name)).toEqual(['gs_w01_g01','gs_w02_g01']);
    report.independentReadback={nativeCounts,nativePositions,nativeFacings,scenarioSha256:await hash(path.join(readback,scenario+'.scenario')),text,cacheSha256:await hash(map),encounters:opened.inspection.encounters,scripts:opened.inspection.scripts,originalSdkUnchanged:true};
    if(modeFiles){
@@ -868,6 +921,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     if(handoff){
      const destination=await fs.realpath(handoff);
      for(const file of [modeFiles.output,modeFiles.modeMetadata])await fs.copyFile(file,path.join(destination,path.basename(file)),1);
+     if(originalZombie)await fs.writeFile(path.join(destination,report.modeExport.mode.fileName.replace(/\.map$/,'-authoring-readback.json')),JSON.stringify({originalZombie:report.originalZombie,preparation:report.preparation,modeExport:report.modeExport,playerLoadout:report.playerLoadout,independentReadback:report.independentReadback},null,2)+'\n',{flag:'wx'});
      console.log('CREATOR_MODE_HANDOFF',JSON.stringify({destination,fileName:report.modeExport.mode.fileName,...report.modeExport}));
     }
    }

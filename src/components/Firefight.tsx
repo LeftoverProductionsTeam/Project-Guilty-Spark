@@ -198,7 +198,7 @@ export default function Firefight({
       edit({...latestProject.current,firefight:candidate},'Reconcile Firefight actor and loadout source');
     } catch(problem){setError(String(problem));}finally{release();setBusy(false);}
   }
-  async function includeSourceAssets() {
+  async function includeSourceAssets(scope: 'enemies' | 'weapons' | 'all' = 'all') {
     if(!config||!canIncludeAssets)return;
     const stillCurrent=()=>activeProject.current===project.id&&latestProject.current.id===project.id&&
       latestProject.current.firefight===config&&latestProject.current.quickForge?.runtimeId===project.quickForge?.runtimeId&&
@@ -206,10 +206,10 @@ export default function Firefight({
     const release=beginProjectMutation(project.id);
     setBusy(true);setError('');
     try {
-      const bindings=await prepareFirefightImports(project,sourceId,stillCurrent);
+      const bindings=await prepareFirefightImports(project,sourceId,stillCurrent,scope);
       if(!stillCurrent())throw Error('The project or rules changed during asset preparation. No old plan was reapplied.');
       const next=bindings.reduce((current,binding)=>attachAssetImport(current,binding),latestProject.current);
-      if(next!==latestProject.current)edit(next,'Include Firefight source actors and weapons');
+      if(next!==latestProject.current)edit(next,scope==='enemies'?'Import wave enemies':scope==='weapons'?'Import starting weapons':'Include Firefight source actors and weapons');
     } catch(problem){setError(String(problem));}finally{release();setBusy(false);}
   }
   function prepareNativeRound() {
@@ -265,12 +265,8 @@ export default function Firefight({
         />
       )}
       <div className="firefight-setup">
-      <Notice tone="info">
-        Authoring rules only. No live game bridge or two-client AI synchronization is connected. The rules
-        preview uses scripted virtual spawns and kills.
-      </Notice>
       <label className="forge-field">
-        Actor source map
+        Get enemies from
         <select
           aria-label="Firefight actor source"
           disabled={busy}
@@ -280,7 +276,7 @@ export default function Firefight({
           <option value="">Choose an imported map</option>
           {sources.map((entry) => (
             <option key={entry.id} value={entry.id}>
-              {entry.title} · cache {entry.version}
+              {entry.title}
             </option>
           ))}
         </select>
@@ -302,20 +298,22 @@ export default function Firefight({
             {(catalog.weapons??[]).map(candidate=><option key={candidate} value={candidate}>{candidate}</option>)}
           </select>
         </label>)}
-        <button disabled={busy||native&&!onSave} onClick={()=>void adoptSource()} title="Checks the selected map's actual actor and weapon paths, then changes the rules source as one Undo step. Scripts are not regenerated and no tags are converted.">Use this source for existing rules</button>
+        <button disabled={busy||native&&!onSave} onClick={()=>void adoptSource()} title="Check enemy and weapon matches and apply the selected map in one edit.">Use this source for existing rules</button>
       </details>}
-      {config&&<details className="forge-details">
-        <summary>Native source actors &amp; weapons · {retainedRulesImports.length} retained imports</summary>
-        <p className="subtle">Include the actors used by your waves and the starting weapons from the rules source. Their recursive native tags stay in this project's existing import store. Without an import, the build still requires matching editing-kit tags; selecting a catalog alone does not extract them.</p>
-        <button disabled={!canIncludeAssets} title={includeAssetsHint} onClick={()=>void includeSourceAssets()}>Include source actors &amp; weapons</button>
-        <p className="subtle">Uses installed Invader tools. Unsupported extraction or dependencies block the operation. Undo removes the accepted bindings from this plan; original maps and prior builds stay unchanged. Prepare, Save and native rebuild/readback are still required.</p>
-      </details>}
+      {config&&editableNativeRound&&<section className="forge-details" aria-label="Source enemies and weapons">
+        <div className="analysis-actions">
+          <button disabled={!canIncludeAssets} title="Bring the enemies used in your waves into this project." onClick={()=>void includeSourceAssets('enemies')}>Import enemies</button>
+          <button disabled={!canIncludeAssets||!config.nativePlayerProfile||missingWeapons.length>0}
+            title="Bring in the starting weapons you chose from this map." onClick={()=>void includeSourceAssets('weapons')}>Import starting weapons</button>
+          {retainedRulesImports.length>0&&<small role="status">{retainedRulesImports.length} imported</small>}
+        </div>
+        {sourceMatches&&missingWeapons.length>0&&<p className="subtle">Starting weapons outside this map are checked against the editing kit at build time.</p>}
+      </section>}
       {error && <Notice>{error}</Notice>}
       {catalog && (
         <>
           <div className="forge-panel-heading">
-            <strong>{catalog.enemies.length} real actor variants</strong>
-            <Pill>actv</Pill>
+            <strong>{catalog.enemies.length} enemy {catalog.enemies.length===1?'type':'types'}</strong>
           </div>
           {!config && (
             <button className="primary full" disabled={!catalog.enemies.length} onClick={() => begin()}>
@@ -701,6 +699,14 @@ export default function Firefight({
             <summary>Player loadout</summary>
             <p className="subtle">Starting gear for the native solo round. Choose a weapon from the selected actor source, or enter its exact tag path without an extension. Validate rules &amp; actors checks these paths; the native build also needs their matching source tags. These are normal weapon slots, not dual wielding.</p>
             <button disabled={busy} onClick={()=>config&&change({...config,nativePlayerProfile:defaultNativePlayerProfile()},'Set pistol starting profile')}>Use pistol loadout</button>
+            {config.nativePlayerProfile&&sourceMatches&&!!catalog?.weapons?.length&&
+              <label className="forge-field">Starting weapon from this map
+                <select disabled={busy} value={catalog.weapons.find(path=>tagKey(path)===tagKey(config.nativePlayerProfile?.primaryWeapon??''))??''}
+                  onChange={event=>playerProfile({primaryWeapon:event.target.value})}>
+                  <option value="" disabled>Choose a weapon</option>
+                  {catalog.weapons.map(path=><option value={path} title={path} key={path}>{path.replaceAll('\\','/').split('/').at(-1)}</option>)}
+                </select>
+              </label>}
             {config.nativePlayerProfile&&<NativePlayerProfileEditor value={config.nativePlayerProfile}
               weaponPaths={sourceMatches?catalog?.weapons??[]:[]} disabled={busy} onChange={playerProfile}/>}
           </details>

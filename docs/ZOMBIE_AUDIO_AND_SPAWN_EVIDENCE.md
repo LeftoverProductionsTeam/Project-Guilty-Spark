@@ -226,3 +226,31 @@ Invader independently extracted four unit/variant pairs from the pinned Demo b38
 In Tag Editor, opening a carrier seat's actor leads to its variant, unit and existing typed weapon/equipment links. The variant has firing distance, firing rate and initial crouch chance. The unit has its default AI team. MCC13 Save a map copy can apply these reviewed scalars through the existing direct writer. Reference replacements still use the native source/rebuild route. Native layouts were checked against the [pinned Invader unit](https://github.com/SnowyMouse/invader/blob/696830ff80af227e84e7237c2ef26eb2301ed110/src/tag/hek/definition/unit.json) and [variant](https://github.com/SnowyMouse/invader/blob/696830ff80af227e84e7237c2ef26eb2301ed110/src/tag/hek/definition/actor_variant.json) definitions.
 
 The private diagnostic 803865de5fe20ad10a471a32e3782c77766d793fad7d23bbfb238cb00cfadfb7 changed Standard's team from Sentinel to Flood and its firing distance from 0 to 24. Save/reopen, the audited byte footprint, native CRC 9E2C2AAE and independent field extraction passed. Forerunner EB0F19F8 entered by Zombies → Play Solo and loaded the exact diagnostic. The player walked, fired, lost vitality, died by tick 1920 and respawned by tick 2370. The run exited normally after tick 2730 and logged zero placement failures. Damage attribution and Demo parity remain unverified. The original map and installed candidates were preserved. The temporary runtime log is spark-original-zombie-actor-edit-playtest.log. Carrier release by variant, Zombie Hunter targeting, victory, audible cues and MCC packaging still need acceptance.
+
+### Enhanced native encounter handoff
+
+The separate private `zombie_apocalypse_enhanced` test arena uses the
+original Standard Zombie variant from restored MCC13 `a203742eb8fcf20bd88ef3aa71c6e5410df809858da2a98a0ef760ed8af1c285`.
+Creator Studio applied Standard Zombie Waves, edited counts, positions
+and a wave bonus, imported 62 actor dependencies, and passed Undo/Redo,
+Save and a full desktop restart. The existing H1A builder exported
+MCC13 `b482f8176976ab0ea415fcb5ae0635108962289de8ecc8357bd9436a46638eb2` and matching mode
+`a9fc75d58edf918e7ad7462edd3a1a099086cb5c52d5bfa4ecc3640198af6e8e`. The authoring readback in `D:/Spark Private Playtests` records the
+original and namespaced actor paths, native starts at (4, 3, 0.1),
+(3.625, 2.625, 0.1) and (4.375, 2.625, 0.1), two native encounters of one
+and two actors, stock kit pistol, and zero vehicle placements. The mode
+receipt leaves wave control to the map's native HaloScript.
+
+Forerunner Win64 `f0b51b57` used the ordinary Authored Encounter menu
+on the matched pair. The Standard zombie spawned and pursued the player.
+One run timed out and restarted from the pause menu with a fresh kit and
+first wave. The zombie killed the host in a separate normal-control run.
+The runtime readback is `7e84acdd17c73f4e4100bf1110f7f5c4385d5142fb2ec3887e71f5305ba57510`.
+Second-wave combat, victory and a second LAN peer remain open on this map.
+
+The original pistol is a separate remaining dependency issue. Direct
+extraction recovered its melee-damage tag from the same cache. With the
+pinned MCC sound bank, Invader independently validated all 227 tag files
+in the portable closure. Its namespace rewrite still refused the melee
+tag when processing the full closure. Retain the verified kit pistol in
+the test arena until the original weapon passes native import readback.

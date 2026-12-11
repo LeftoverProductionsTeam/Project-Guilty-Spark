@@ -118,6 +118,20 @@ fn tag_query(path:&str,class:&str)->Result<(String,PathBuf)>{
     let expected=safe_relative(&query)?;
     Ok((query,expected))
 }
+// Recursive Invader output can omit an embedded dependency that is present
+// in the same cache. Retry only an unambiguous native path and tag class.
+fn exact_dependency_query(inspection: &MapInspection, missing: &str) -> Result<String> {
+    let (path, extension_name) = missing.rsplit_once('.')
+        .ok_or_else(|| SparkError::Invalid(format!("Missing native asset dependency: {missing}")))?;
+    let mut matches = inspection.tags.iter().filter(|tag| {
+        tag.path.replace('\\', "/").eq_ignore_ascii_case(path)
+            && extension(&tag.class).is_ok_and(|value| value == extension_name)
+    });
+    let tag = matches.next().filter(|_| matches.next().is_none())
+        .ok_or_else(|| SparkError::Invalid(format!("Missing or ambiguous native asset dependency: {missing}")))?;
+    Ok(tag_query(&tag.path, &tag.class)?.0)
+}
+
 pub(crate) fn inventory(root:&Path)->Result<(Vec<ExtractedFile>,u64)> {
     inventory_with_limit(root, MAX_FILES)
 }
@@ -280,7 +294,8 @@ pub fn extract_selected_tag(
         if !["false","0"].contains(&protected.trim().to_ascii_lowercase().as_str()){
             return invalid("Invader identifies the source cache as protected or unknown; extraction stopped");
         }
-        let mut arguments=vec!["--tags".into(),tags.to_string_lossy().into_owned(),"--maps".into(),resources.to_string_lossy().into_owned()];
+        let extract_args = vec!["--tags".into(), tags.to_string_lossy().into_owned(), "--maps".into(), resources.to_string_lossy().into_owned()];
+        let mut arguments = extract_args.clone();
         if whole_cache||direct_asset {arguments.push("--non-mp-globals".into());}
         else {arguments.extend(["--recursive".into(),"--search".into(),query.clone()]);}
         arguments.push(extraction_input.to_string_lossy().into_owned());
@@ -290,17 +305,45 @@ pub fn extract_selected_tag(
         runner.run(&executable,&arguments,&staging,extraction_phase,70)?;
         if let Some(reader) = dependency_reader.as_ref().filter(|_| scoped_mcc) {
             let dependency_args = ["-t".into(), tags.to_string_lossy().into_owned(), "-r".into(), query.clone()];
-            let first = runner.run(reader, &dependency_args, &staging, "asset-dependencies", 72)?;
+            let mut retried = std::collections::BTreeSet::new();
+            let broken = loop {
+                let listed = runner.run(reader, &dependency_args, &staging, "asset-dependencies", 72)?;
+                let broken: Vec<_> = crate::native_operations::dependency_lines(&listed)?
+                    .into_iter().filter(|row| row.reported_broken).collect();
+                let mut exact_queries = Vec::new();
+                for dependency in broken.iter().filter(|row| !row.path.ends_with(".sound")) {
+                    let key = dependency.path.to_ascii_lowercase();
+                    if retried.contains(&key) || retried.len() == MAX_FILES {
+                        return invalid(format!("Missing native asset dependency: {}", dependency.path));
+                    }
+                    exact_queries.push(exact_dependency_query(inspection, &dependency.path)?);
+                    retried.insert(key);
+                }
+                if exact_queries.is_empty() {
+                    break broken;
+                }
+                // Use non-recursive searches for the omitted tags. The next
+                // native dependency readback checks any references they add.
+                for batch in exact_queries.chunks(32) {
+                    let mut exact_args = extract_args.clone();
+                    for query in batch {
+                        exact_args.extend(["--search".into(), query.clone()]);
+                    }
+                    exact_args.push(extraction_input.to_string_lossy().into_owned());
+                    runner.run(&executable, &exact_args, &staging, "asset-extract-missing", 73)?;
+                }
+            };
             let mut sounds = Vec::new();
-            for missing in crate::native_operations::dependency_lines(&first)?.into_iter().filter(|row| row.reported_broken) {
-                let Some(sound_path) = missing.path.strip_suffix(".sound") else {
-                    return invalid(format!("Missing native asset dependency: {}", missing.path));
-                };
+            let mut broken_sounds = Vec::new();
+            for missing in broken {
+                let sound_path = missing.path.strip_suffix(".sound")
+                    .ok_or_else(|| SparkError::Invalid(format!("Missing native asset dependency: {}", missing.path)))?;
                 let mut candidates = inspection.tags.iter().filter(|candidate| candidate.class == "snd!"
                     && candidate.path.replace('\\', "/").eq_ignore_ascii_case(sound_path));
                 let sound = candidates.next().filter(|_| candidates.next().is_none())
                     .ok_or_else(|| SparkError::Invalid(format!("No unique source sound for {}", missing.path)))?;
                 sounds.push(sound.id);
+                broken_sounds.push(missing.path);
             }
             if !sounds.is_empty() {
                 let Some((bytes, report)) = crate::audio::mcc_extraction_input_for_roots(source, inspection, &sounds)?
@@ -308,10 +351,26 @@ pub fn extract_selected_tag(
                 let input = staging.join("mcc-asset-audio-input.map");
                 project::atomic_write(&input, &bytes, false)?;
                 project::atomic_write(&staging.join("mcc-audio-extraction.json"), &serde_json::to_vec_pretty(&report)?, false)?;
-                let mut recover_args = arguments[..arguments.len() - 1].to_vec();
-                recover_args.push("--overwrite".into());
-                recover_args.push(input.to_string_lossy().into_owned());
-                runner.run(&executable, &recover_args, &staging, "extract", 74)?;
+                if retried.is_empty() {
+                    let mut recover_args = arguments[..arguments.len() - 1].to_vec();
+                    recover_args.push("--overwrite".into());
+                    recover_args.push(input.to_string_lossy().into_owned());
+                    runner.run(&executable, &recover_args, &staging, "extract", 74)?;
+                } else {
+                    // Keep the verified direct tags. The audio pass only needs
+                    // the missing sound tags from the temporary cache.
+                    let queries = broken_sounds.iter().map(|name| exact_dependency_query(inspection, name))
+                        .collect::<Result<Vec<_>>>()?;
+                    for batch in queries.chunks(32) {
+                        let mut recover_args = extract_args.clone();
+                        recover_args.push("--overwrite".into());
+                        for query in batch {
+                            recover_args.extend(["--search".into(), query.clone()]);
+                        }
+                        recover_args.push(input.to_string_lossy().into_owned());
+                        runner.run(&executable, &recover_args, &staging, "extract", 74)?;
+                    }
+                }
                 if maps::hash_file(&input)? != report.input_sha256 {
                     return invalid("Verified native asset audio changed during extraction");
                 }

@@ -9,6 +9,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             return verify_actor_edits(Path::new(source), Path::new(root), Path::new(invader));
         }
     }
+    if let [mode, source, root, invader, bank] = args.as_slice() {
+        if mode == "--verify-pistol-extraction" {
+            return verify_pistol_extraction(Path::new(source), Path::new(root), Path::new(invader), Path::new(bank));
+        }
+    }
     let path = Path::new(
         args.first()
             .ok_or("qa_zombie_content <map> [original-resources]")?,
@@ -97,5 +102,29 @@ fn verify_actor_edits(source: &Path, root: &Path, invader: &Path) -> Result<(), 
     assert_eq!(inspection.sha256, maps::hash_file(source)?);
     println!("{}", serde_json::json!({"cache":candidate,"sha256":built.sha256,"variant":variant.path,
         "unit":unit.path,"originalTeam":team.value,"originalFiringDistance":distance.value,"edits":reopened.tag_edits}));
+    Ok(())
+}
+
+fn verify_pistol_extraction(source: &Path, root: &Path, invader: &Path, bank: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    use spark_core::{build::Toolchain, tag_exchange};
+    use std::sync::{Arc, atomic::AtomicBool};
+    let root = root.canonicalize()?;
+    let library = Library::open(&root)?;
+    let (mut original, inspection) = library.import_map(source, None)?;
+    original.source.as_mut().ok_or("Missing preserved source")?.audio_resources =
+        Some(spark_core::mcc_audio::pin_mcc(&bank.canonicalize()?)?);
+    let pistol = inspection.tags.iter().find(|tag| {
+        tag.class == "weap" && tag.path.replace('\\', "/").eq_ignore_ascii_case("mgm/fonzie/sparky/tags/weapons/pistol")
+    }).ok_or("The source has no original Zombie Apocalypse pistol")?;
+    let tools = Toolchain { invader_directory: Some(invader.canonicalize()?), resource_directory: None,
+        h1a_directory: None, base_tags_directory: None };
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let extraction = tag_exchange::extract_selected_tag(&original, &inspection, &tools, &root,
+        &uuid::Uuid::new_v4().to_string(), pistol.id, cancelled.clone(), |_| {})?;
+    let melee = extraction.files.iter().find(|entry| entry.path == "weapons/pistol/melee.damage_effect")
+        .ok_or("Extracted pistol closure is missing the original melee effect")?;
+    assert_eq!(maps::hash_file(source)?, inspection.sha256);
+    println!("{}", serde_json::json!({"sourceSha256":inspection.sha256,"weapon":pistol.path,
+        "meleeSha256":melee.sha256,"tags":extraction.files.len(),"nativeExtractionVerified":true}));
     Ok(())
 }

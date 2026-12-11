@@ -63,6 +63,7 @@ export async function prepareFirefightImports(
   project: Project,
   sourceProjectId: string,
   stillCurrent: () => boolean,
+  scope: 'enemies' | 'weapons' | 'all' = 'all',
 ): Promise<NativeAssetImport[]> {
   const config = project.firefight;
   const doc = project.quickForge;
@@ -84,16 +85,18 @@ export async function prepareFirefightImports(
   const key = (value:string) => value.replaceAll('\\','/').toLowerCase();
   const requested = new Map<string,{path:string;class:string}>();
   const include = (path:string,tagClass:string) => requested.set(tagClass+':'+key(path),{path,class:tagClass});
-  for (const wave of config.waves) for (const group of wave.groups) {
-    const enemy = config.enemies.find(candidate => candidate.id === group.enemyId);
-    if (!enemy) throw Error('A wave references a missing enemy definition. Repair that wave before extracting assets.');
-    include(enemy.actorVariantPath,'actv');
+  if (scope !== 'weapons') {
+    for (const wave of config.waves) for (const group of wave.groups) {
+      const enemy = config.enemies.find(candidate => candidate.id === group.enemyId);
+      if (!enemy) throw Error('A wave references a missing enemy definition. Repair that wave before extracting assets.');
+      include(enemy.actorVariantPath,'actv');
+    }
   }
-  if (config.nativePlayerProfile) {
+  if (scope !== 'enemies' && config.nativePlayerProfile) {
     include(config.nativePlayerProfile.primaryWeapon,'weap');
     if (config.nativePlayerProfile.secondaryWeapon) include(config.nativePlayerProfile.secondaryWeapon,'weap');
   }
-  if (!requested.size) throw Error('Add a wave actor or starting weapon before including native assets.');
+  if (!requested.size) throw Error(scope === 'weapons' ? 'Choose a starting weapon first.' : 'Add an enemy group to a wave first.');
   const tags = [...requested.values()].map(asset => {
     const matches = inspection.tags.filter(tag => tag.class === asset.class && key(tag.path) === key(asset.path));
     if (matches.length !== 1) throw Error('The source asset is missing or ambiguous: '+asset.path+'.'+asset.class);
