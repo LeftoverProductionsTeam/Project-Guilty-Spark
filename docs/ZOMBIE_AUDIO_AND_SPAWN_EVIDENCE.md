@@ -246,9 +246,16 @@ on the matched pair. The Standard zombie spawned and pursued the player.
 One run timed out and restarted from the pause menu with a fresh kit and
 first wave. The zombie killed the host in a separate normal-control run.
 The runtime readback is `7e84acdd17c73f4e4100bf1110f7f5c4385d5142fb2ec3887e71f5305ba57510`.
-Second-wave combat, victory and a second LAN peer remain open on this map.
+Forerunner Win64 f0b51b57 later hosted the exact b482f817 / a9fc75d5
+pair on two independent local LAN clients using native MCC co-op. Fixed
+authored counts produced one original Standard zombie, then two. Ordinary
+stock-pistol combat cleared both waves. Both clients recorded all three
+native actor deaths at the same sampled ticks (480, 1350 and 1680),
+displayed Victory and showed team wave-clear score 400 in Mission Objectives.
+The private LAN readback and six screenshots are beside the cache.
+Readback SHA-256 is 84f14796c9aa6d6c7affd8a0d6878d778581ddab806ba22a8bb19a042e000ef2.
 
-The original pistol is a separate remaining dependency issue. Direct
+The first original-pistol import exposed a separate dependency issue. Direct
 extraction recovered its melee-damage tag from the same cache. With the
 pinned MCC sound bank, Invader independently validated all 227 tag files
 in the portable closure. Its namespace rewrite still refused the melee
@@ -284,4 +291,10 @@ Forerunner Win64 `f0b51b57` loaded the exact repaired candidate from
 Authored Encounter and rendered the original pistol in first person.
 Its focused runtime receipt has SHA-256
 `55a8715f80b5112080c72e4e96d8338b61f2c814698efacc1a3fbd52d937c250`.
-Firing and audible melee playback are separate checks.
+Forerunner 22e5c27de2 then verified live original-pistol fire on the same
+3de182c7 / ef1ce906 pair through Firefight → Authored Encounter. Both
+LAN clients saw the two authored waves, matched all three original zombie
+identities and deaths, displayed Victory and showed 400 team points.
+The Forerunner receipt has SHA-256
+857dc4ae2335b0e950720f666bcf02396c7bd5051617323d20dbd0c73aa67f06.
+Audible melee playback remains open.

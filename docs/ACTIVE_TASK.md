@@ -1,36 +1,35 @@
 # Active engineering checkpoint
 
-Task: Verify cross-map reuse of the original Zombie Apocalypse pistol through the existing native asset importer.
+Task: Verify the exact Enhanced Zombie Apocalypse arena through both authored waves on two independent Forerunner LAN clients.
 Status: accepted
-Starting revision: Spark 5e69945d and Forerunner 5452128c57.
-Latest verified revision: Private MCC13 3de182c7 and mode ef1ce906. Spark Windows accepted import through native export. Forerunner f0b51b57 loaded the matching map and displayed the original pistol.
-Next action: Check live firing and audible melee playback on the repaired map. Full two-peer Enhanced Zombie gameplay remains tracked separately.
+Starting revision: Spark 5fe3204a and Forerunner dd2197f6bf. Reconciled through Forerunner 22e5c27de2.
+Latest verified revision: MCC13 b482f817 and mode a9fc75d5 on Forerunner Win64 f0b51b57. Both clients displayed Victory and team score 400.
+Next action: Verify audible melee on the existing original-pistol derivative 3de182c7, which already passed native firing and two-peer Victory.
 
 ## Acceptance
 
-The scoped requirement is reusable, compiled native source from the exact reviewed map. Verify explicit import, project history, Save/reopen, native compilation and independent dependency readback. Distinguish native load from weapon combat.
+Verified two independent native MCC LAN clients with fixed authored counts of one and two original Standard zombies. Both captured living and dead samples for all three, with matching death ticks 480, 1350 and 1680. Normal host pistol input cleared the waves. Both rendered Victory and the same Mission Objectives score of 400.
 
 ## Verified milestones
 
-- The existing extractor verified all 227 native tags. Invader rejected the original melee sound field because it linked to another damage effect.
-- The explicit Firefight repair connects the copied melee effect to its existing Flood pain sound. The original source SHA-256 remains a203742e. Invader verified the import namespace and receipt.
-- Windows desktop verified the normal Creator Studio route, Undo/Redo, Save/reopen and H1A export. Compiled readback retains native damage 400, lighten intensity 3, radius 4 and duration 3 seconds.
-- Forerunner loaded the exact cache through Authored Encounter and showed the repaired pistol in first person. Runtime load and native starting fields agree.
+- The separate original-pistol derivative 3de182c7 / ef1ce906 passed real pistol damage, both waves, shared score 400 and Victory on two LAN clients in the Forerunner handoff 22e5c27de2.
+- Exact cache and receipt hashes matched. Previously accepted desktop authoring, native export and solo results stand.
+- Private readback SHA-256 84f14796c9aa6d6c7affd8a0d6878d778581ddab806ba22a8bb19a042e000ef2 records both clients, actor samples and six HUD captures.
 
 ## Changed work
 
-- Existing native import preparation, Tauri command and Firefight action expose the reviewed repair. The existing native example and desktop Firefight harness verify that workflow.
-- The existing master ledger, Zombie evidence and Forerunner handoff record the matched private artifacts.
+- Spark docs/ACTIVE_TASK.md, docs/MASTER_FEATURE_LEDGER.md, docs/MASTER_FEATURE_LEDGER.csv and docs/ZOMBIE_AUDIO_AND_SPAWN_EVIDENCE.md.
+- Forerunner FORERUNNER_MASTER_LEDGER.md, SPARK_INTEGRATION_CONTRACT.md and TEST_EVIDENCE.md.
 
 ## Failures and blockers
 
-- The original cross-class edge still refuses ordinary import. The explicit compatible copy is scoped to the reviewed source and weapon.
-- Firing, audible playback, second-wave combat and independent LAN acceptance were outside the completed load and compile slice. The unrelated core unit-test fixtures still miss trigger volumes.
+- A first scratch setup needed the stock lobby map and directed loopback discovery. Early combat attempts ended in defeat during crossfire and timeout. The verified match used separate player lanes and cleared both waves.
+- Physical remote-machine play, audible repaired-pistol melee audio and full legacy restoration retain separate gates.
 
 ## Operations and safe checkpoint
 
-Private map, mode, authoring and runtime readbacks are in D:/Spark Private Playtests. The editor was built once for private desktop acceptance. The original Zombie Apocalypse, prior enhanced map, MegaWorld and Latest retain their recorded hashes.
+Private evidence is beside the existing handoff in D:/Spark Private Playtests. Reused the verified Win64 executable and existing bounded QA scratch. No map, original assets, build, runtime or release changed.
 
 ## Deferred requests
 
-Shared-tag editing, terrain and all other creator gates remain in the existing master feature ledger. No change to the existing native runtime capability roster.
+Covenant occupied departure, touchdown and bank, northern Gear use, the current Ice Fields LAN vehicle route, and combined-map patrol pickup and second Pelican boarding remain open on their own exact maps.
