@@ -34,7 +34,7 @@ For supported existing persistent placements in MCC 13, the save plan can publis
 
 ## Assets and audio
 
-The Asset library finds linked/discovered owned map assets, shows actual models and auditions supported sounds. Supported scenery drags extract recursive native tags into verified staging and compile through the matching QuickForge or MCC source-map route. Closed, material-assigned OBJ scenery has a bounded native model/collision path. Other asset/runtime combinations, arbitrary replacement, native sound emitters and actual game loading retain separate gates. A preview alone establishes none of those. Full rendering, animation, acoustic and event parity remain open.
+The Asset Library shows models and plays supported sounds from your maps. Choose a source map, search for an object, then drag it into the viewport or use **Add at view**. Spark brings along the native tags that object needs. For a Custom Edition or Chupathingy source build, select the complete editable tags for the destination map under **Engine build targets**. New compatible placements compile through that target. Save the project before sharing the validated build as a ZIP. The recipient needs a compatible runtime and any required Halo resource maps. Closed, material-assigned OBJ scenery also has a native model and collision workflow.
 
 ## Temporary edits in a running MCC session
 

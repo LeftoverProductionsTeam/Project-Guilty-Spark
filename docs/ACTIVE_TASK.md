@@ -1,42 +1,36 @@
 # Active engineering checkpoint
 
-Task: In-game HUD editing acceptance and historical requirement reconciliation.
-Status: implementation incomplete
-Starting revision: c4859bcf
-Latest verified revision: c4859bcf. Exact Windows HUD application SHA-256 8cf61cdd44fe40b8ee4bf7e6adf4212fdd0103e35025ea2da25e72eb323aceae.
-Next action: Compare the existing HUD reference preview with Forerunner’s native meter and color composition. Use the verified native duplicate route as a regression check.
+Task: Accept three-map native asset reuse in one playable project.
+Status: accepted
+Starting revision: 63eb5d85
+Latest verified revision: Windows desktop 353078918269 with the current CE placement build and private Forerunner run.
+Next action: Resume the existing native HUD reference check and separately scoped acceptance from the master ledger.
 
 ## Acceptance
 
-Verify original bitmap layers, resolution and aspect previews, HUD edits and history, Save and reopening, reviewed structure, native compile and in-game playback. Threshold, meter, font, zoom and multiplayer behavior need their own native evidence.
+Used Asset Library to place the Timberland granite boulder, Sidewinder Ghost and Death Island pistol in one owned Blood Gulch CE project. Set separate ground-level placements near the base with Inspector. Verified Undo/Redo, Save and full app restart. The native build verified all three placements, including the pistol pickup, and passed CRC, protection and stub checks.
 
 ## Verified milestones
 
-Windows x64 preview.6 on a92931b1 passed all nine release gates. The prior checkpoint in cf7ac90a records native creator, install and release evidence. Latest remains d2397b8ee182a7b660f254ec4d63d8b809cd3307207ecee8cc6c4826cafe7def.
-- Native Windows HUD check drew seven source layers. 640 × 480 composite had 3,470 visible pixels versus 266 for the selected layer. Selected artwork remained visible at 1280 × 720. Shield X changed from −7 to 3 and survived Undo, Redo, Save and reopen. Receipt: GuiltySpark-HudAcceptance-39aca70c-4d4/acceptance.json in Windows temp.
-- Isolated Invader compile reproduced shield X = 3 and appended one pistol static element, then validated the checksum and re-extracted both edits. CE609 cache hash 6ebd1d391c22f889201754b1f51650a0f4a186c323c4f557cbee99eb947bba63. The three known CE recovery tags matched all before and after hashes. Receipt: GuiltySpark-HudNative-e994b9f9-b59/hud-native-readback.json.
-- Browser selected-row/history test and TypeScript passed. The 475-ID generator check retains all final classifications.
-- Forerunner 999178dd ran the exact compiled cache in an isolated local CE Slayer match with OpenCE protocol and a virtual controller. Local player simulation and offline OpenGL captures passed. Frame 00450 SHA-256 361d222867a11d4ee9f46c45f02111f7690113553c3fb172fd167804a94d5b0f visibly includes HUD corners, reticle, motion tracker and score prompt. Receipt and frames: GuiltySpark-HudNative-7a9efa3d-49d in Windows temp. Original map and runtime inputs matched their hashes.
-
-- The native Windows retry ran the actual Duplicate element control, Preview, Accept, Restore, reapply, Save, reopen and Build CE working tag edits. Spark independently recovered the two static elements and compared all six native pistol HUD arrays. Source and recovered tag matched SHA-256 9bd0e2c2ee7c55685379a4a018a33125fafc30f84aaab6e36c64f348a3126432. Parent b4eebe29 and working output a4d6c156 are preserved as hashes. Receipt: GuiltySpark-HudSource-816a3721-39e/acceptance.json in Windows temp.
+The recursive imports contain 8, 247 and 252 files. Compiled render readback found 94, 1,034 and 787 model triangles and 1, 3 and 2 material ranges. Independent extraction found native collision meshes for all three assets and the Ghost and pistol animation graphs with four and one clips respectively. Spark decoded the compiled Ghost entry sound. A fresh Spark library imported the ZIP and installed the matching CE cache. Forerunner rendered an offline Slayer match and logged player movement.
 
 ## Changed work
 
-Selected HUD array elements open the existing reviewed native duplicate tools. HUD view preferences use shorter keys and read compatible previous values.
-
-- Current follow-through: scripts/test-workspace-lifecycle-native.mjs covers the source rebuild. The existing ledger records and docs/SMART_EDIT_WORKFLOWS.md now point to the verified path. Four historical evidence links target their preserved Git revision.
-- Prior editor code: src/components/HudEditor.tsx, src/components/Tags.tsx, src/components/NativeTagOperations.tsx, src/nativeHud.ts.
-- Prior focused checks: scripts/test-workspace-lifecycle-native.mjs, tests/ui/native-contract.spec.ts.
-- Records: docs/ACTIVE_TASK.md, docs/MASTER_FEATURE_LEDGER.md, docs/MASTER_FEATURE_LEDGER.csv, docs/DIRECTIVE_LEDGER.md and both source manifests.
+- `crates/spark-core/src/build.rs` stages the verified native dependency sets, appends only supported new placements and reads them back after the CE compile.
+- `scripts/native-logic-roundtrip.mjs` and `scripts/test-workspace-lifecycle-native.mjs` exercise the existing editor, build, share and runtime workflows.
+- `docs/SMART_EDIT_WORKFLOWS.md`, `docs/MASTER_FEATURE_LEDGER.md` and this checkpoint record the supported scope. Source manifests reflect the commit.
 
 ## Failures and blockers
 
-The baseline on Latest c280a309d drew seven original unit HUD bitmap layers on owned Blood Gulch. Selecting one layer failed because the preference key exceeded the map session write limit. Baseline receipt in the Windows temp directory at GuiltySpark-HudAcceptance-6ad42bbb8c49.
+Death Island rocket launcher extraction was rejected because two effect dependencies were unavailable. The compatible pistol completed the same workflow. CE source builds still require matching editable destination tags and reject changes to original placements. ZIP recipients need a compatible runtime and matching CE resources. The playtest covered match startup, rendering and player movement. Individual asset interaction and in-game sound playback remain separate checks.
 
 ## Operations and safe checkpoint
 
-Local master. The HUD source acceptance used isolated copies, the existing storage wrapper and exactly the three reviewed stock CE source corrections. Spark’s structural accept/build route passed for one append-only pistol HUD edit. General insertion and removal, stateful meter/flash/tint/font/zoom composition, resolution parity with the game, physical input and other editions remain open.
+- Windows QA receipt under Windows temp at `GuiltySpark-ThreeMap-22e59dd0-c85/acceptance.json`. Exact compiled cache SHA-256 `7a80c4d7d5d8b8a51e9dfc6b625911fae35554aa1999c9c1a6cffd48835a8e20`.
+- Local ZIP under Windows temp at `GuiltySpark-ThreeMap-22e59dd0-c85/verified-share/bloodgulch-share-7e2e5b08d7adf72c71062518.zip`. ZIP SHA-256 `54b3ea160cd4ad7b02140492468ddfe567b8905be242e47a3b98fb2421f8f639`.
+- Forerunner SHA-256 `999178dd5ece3ddbe4f3caf43a98dd389a38da2afdc727466aef54fdffe092f3`. The gameplay frame and compiled asset readback are in the QA receipt and evidence folder.
+- The four original caches, the CE resource maps and the existing Latest binaries retained their hashes.
 
 ## Deferred requests
 
-Existing owner deferrals in the directive ledger remain in effect. Stock MCC gameplay in Forerunner still requires its matching sound bank. Live peer invitations, clean-machine upgrades, Linux and Apple Silicon remain independent open gates.
+Existing owner deferrals remain in the master ledger. Wider cross-edition asset compatibility and the separate three-map clipboard transfer remain open.

@@ -1191,7 +1191,18 @@ fn ce_source_preflight(project:&Project,inspection:&MapInspection,tools:&Toolcha
     if target.builder!="invader-ce"||!target.ce_compatible_tagset||target.open_sauce{return invalid("Native CE source needs the reviewed standard CE tagset and Invader CE builder; extended caches are separate");}
     let source=project.source.as_ref().unwrap();
     if source.sha256!=inspection.sha256||source.scenario_path.replace('\\',"/")!=inspection.scenario_path.replace('\\',"/")||!ce_source_reference_supported(inspection){return invalid("Select a standard Demo/Trial, retail PC/Mac or CE campaign or multiplayer reference and matching editable CE tags");}
-    if project.scene!=inspection.objects||!project.tag_renames.is_empty()||!project.tag_duplicates.is_empty()||!project.native_asset_imports.is_empty()||!project.powerups.is_empty()||!project.animation_assignments.is_empty()||!crate::native_audio::fingerprint_inputs(project).is_empty()||project.firefight.is_some()||project.conversion_profile.as_ref().is_some_and(|p|p!="faithful")||project.studio.as_ref().and_then(|s|s.engine_machinima.as_ref()).is_some_and(|m|m.enabled){return invalid("This build compiles the selected editable CE tags. Pending cache edits, imports, Firefight rules, recording or conversion changes cannot be silently omitted. Apply them through their supported native source workflow first");}
+    let original_scene_unchanged = project.scene.iter()
+        .filter(|object| !crate::native_asset_imports::allowed_addition(project, object, inspection))
+        .eq(inspection.objects.iter());
+    if !original_scene_unchanged {
+        return invalid("CE source builds support new native asset placements. Restore changes to existing objects or apply them in the matching editable scenario before building.");
+    }
+    if project.native_asset_imports.iter().any(|binding| !matches!(binding.tag_class.as_str(),
+        "scen" | "vehi" | "bipd" | "weap" | "eqip" | "itmc" | "mach" | "ctrl"))
+    {
+        return invalid("Use supported native object placements in this CE source build. Other asset imports require their own authoring workflow.");
+    }
+    if !project.tag_renames.is_empty()||!project.tag_duplicates.is_empty()||!project.powerups.is_empty()||!project.animation_assignments.is_empty()||!crate::native_audio::fingerprint_inputs(project).is_empty()||project.firefight.is_some()||project.conversion_profile.as_ref().is_some_and(|p|p!="faithful")||project.studio.as_ref().and_then(|s|s.engine_machinima.as_ref()).is_some_and(|m|m.enabled){return invalid("This build compiles the selected editable CE tags. Pending cache edits, Firefight rules, recording or conversion changes require their matching native source workflow");}
     ce_number_edits(project, inspection)?;
     let root=tools.base_tags_directory.as_ref().filter(|p|p.is_dir()).ok_or_else(||SparkError::Invalid("Select this map's complete matching editable CE tags in Engine build targets; a map cache or stock SDK is not a replacement scenario".into()))?;
     crate::reject_links(root)?;
@@ -1219,7 +1230,18 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
     let (selected,_)=crate::native_staging::collect_dependency_files(base,roots,false,all.files.len().max(1),20000,|tag|runner.run(&dependency,&["-r".into(),"-t".into(),base.to_string_lossy().into(),tag.into()],jobs.parent().ok_or_else(||SparkError::Invalid("Native jobs have no owned library".into()))?,"ce-dependencies",8))?;
     if maps::hash_file(&dependency)?!=dependency_sha256{return invalid("CE dependency tool changed while planning; no source was staged");}
     let inventory=crate::native_staging::selected_inventory(&all,&selected)?;
-    let dir=jobs.join(id);let lease=crate::storage::Store::for_output(&dir)?.reserve(&dir,Some(base),crate::storage::estimate_copy(inventory.files.len(),inventory.bytes).saturating_add(inspection.header.declared_size as u64*2).saturating_add(512*1024*1024),crate::storage::Category::Staging,"Native CE source build; isolated matching tags, recovered modules and compiled output")?;
+    let library = jobs.parent().ok_or_else(|| SparkError::Invalid("Native jobs have no owned library".into()))?;
+    let imports = crate::native_asset_imports::staging_inventory(library, project)?;
+    let dir = jobs.join(id);
+    let lease = crate::storage::Store::for_output(&dir)?.reserve(
+        &dir,
+        Some(base),
+        crate::storage::estimate_copy(inventory.files.len() + imports.files.len(), inventory.bytes.saturating_add(imports.bytes))
+            .saturating_add(inspection.header.declared_size as u64 * 2)
+            .saturating_add(512 * 1024 * 1024),
+        crate::storage::Category::Staging,
+        "Native CE source build with reviewed placement dependencies",
+    )?;
     crate::reject_links(&dir)?;fs::create_dir_all(jobs)?;fs::create_dir(&dir)?;lease.mark_owned()?;
     project::save_project(&dir.join("project.gsproject"),project)?;
     let runner=Runner{id,project:&project.id,cancel:&cancel,event:&event};
@@ -1265,6 +1287,10 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
         crate::bsp_compile::prepare_stock_surface_edit(project, inspection, tools, &runner, &dir, &tags)?;
         crate::bsp_compile::prepare_stock_relight(project, inspection, tools, &runner, &dir, &tags)?;
         crate::native_audio::prepare_replacements(project, inspection, tools, &runner, &dir, &tags)?;
+        let import_hashes = crate::native_asset_imports::stage(library, project, &tags)?;
+        if !import_hashes.is_empty() {
+            crate::native_asset_imports::append_scenario(project, inspection, &tags, &executables["invader-edit"].0, &dir, &runner)?;
+        }
         let output_dir=dir.join("output");fs::create_dir(&output_dir)?;let output_dir=fs::canonicalize(output_dir)?;recheck()?;
         runner.run(&executables["invader-build"].0,&["-g".into(),"gbx-custom".into(),"-t".into(),tags.to_string_lossy().into(),"-m".into(),output_dir.to_string_lossy().into(),"--resource-usage".into(),"none".into(),scenario_path.clone()],&dir,"compile-ce",55)?;
         let stem=scenario_path.rsplit(['\\','/']).next().ok_or_else(||SparkError::Invalid("Missing native CE scenario name".into()))?;
@@ -1285,6 +1311,10 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
         for check in ["crc32_mismatched","is_protected","stub_count"] {
             let value=runner.run(&executables["invader-info"].0,&["-T".into(),check.into(),output.to_string_lossy().into()],&dir,"verify",90)?;
             if !["0","false"].contains(&value.trim()){return invalid(format!("Native CE {check} check failed: {value}"));}
+        }
+        crate::native_asset_imports::verify_compiled(project, &compiled)?;
+        if crate::native_asset_imports::source_hashes(library, project)? != import_hashes {
+            return invalid("Imported native inputs changed during CE compilation");
         }
         crate::audio_rules::verify(&output,&compiled)?;recheck()?;
         if serde_json::to_value(crate::native_staging::inventory(base,&cancel)?)?!=serde_json::to_value(&all)?{return invalid("Selected CE source inventory changed during compilation");}

@@ -837,3 +837,202 @@ async function nativeAtlasLayout({page,call,receipt,expect,root}){
  receipt.atlasLayout={actualControls:true,originalRegions:19,sourceHashes:hashes,scanAndAdmissionMs:scanMs,hexClusterDraft:true,compactFieldsShareRow:true,expected:saved.megaworldLayout,undoRedoImmediateSave:true,sourceMapsUnchanged:true,nativeConnectionNotChanged:true,nativeCompilation:false,gameplayAccepted:false};
  await page.screenshot({path:path.join(root,'megaworld-atlas-layout.png')});
 }
+
+export async function nativeThreeMapAssetReuse({page,root,tags,invader,cache,call,record,expect,run,scratch,reopen}) {
+  const hash=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
+  const tool=name=>path.join(invader,'invader-'+name+'.exe');
+  const normalize=value=>value.replaceAll('\\','/').toLowerCase();
+  const maps=path.dirname(cache);
+  const specs=[
+    {map:'timberland.map',kind:'scen',path:'levels/test/timberland/scenery/mp_boulder_granite_medium/mp_boulder_granite_medium',extension:'scenery',position:[102.3,-164.1,0.03]},
+    {map:'sidewinder.map',kind:'vehi',path:'vehicles/ghost/ghost_mp',extension:'vehicle',position:[107.1,-163.3,0.15]},
+    {map:'deathisland.map',kind:'weap',path:'weapons/pistol/pistol',extension:'weapon',position:[103.5,-162.2,0.12]},
+  ];
+  const originals=[cache,...specs.map(spec=>path.join(maps,spec.map)),...['bitmaps.map','sounds.map','loc.map'].map(file=>path.join(maps,file))];
+  const before=await Promise.all(originals.map(hash));
+  const boot=await call('bootstrap');
+  await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false,preferredHalo:'chupathingyCe',invaderDirectory:invader}});
+  const opened=await call('import_paths',{paths:originals.slice(0,4)});
+  expect(opened).toHaveLength(4);
+  const [destination,...donors]=opened;
+  const project=destination.project,id=project.id,target=crypto.randomUUID();
+  expect(destination.inspection.header.version).toBe(609);
+  expect(new Set(opened.map(value=>value.inspection.sha256)).size).toBe(4);
+  project.activeBuildTarget=null;
+  project.buildTargets=[{id:target,name:'Reviewed CE asset reuse',runtimeId:'chupathingyCe',builder:'invader-ce',hekDirectory:null,hekFlavor:null,tagsDirectory:tags,invaderDirectory:invader,ceCompatibleTagset:true,openSauce:false}];
+  await call('save_project',{project});
+  const open=async projectId=>{
+    await chooseTool(page,'Map library');
+    await page.locator('.map-card[data-project-id="'+projectId+'"]').click();
+    await expect(page.locator('.map-tab[data-map-tab-id="'+projectId+'"] [role=tab]')).toHaveAttribute('aria-selected','true');
+  };
+  const current=async()=>{
+    const history=(await call('read_workspace_history',{projectId:id})).history;
+    return history?.snapshots.find(value=>value.key===history.head.current)?.project??(await call('open_project',{id})).project;
+  };
+  const save=async projectId=>{
+    await page.keyboard.press('Control+s');
+    await expect.poll(async()=>(await call('read_workspace_history',{projectId})).history?.head.dirty).toBe(false);
+  };
+  record.stage='choose reviewed CE build target';
+  await page.reload();
+  for(const source of donors){
+    await call('connect_halo_textures',{projectId:source.project.id,mode:'path',path:maps});
+    await open(source.project.id);await save(source.project.id);
+  }
+  await open(id);
+  await chooseTool(page,'Build & playtest');
+  const inputs=page.locator('.build-conversion'),targets=inputs.locator('.gs-build-targets');
+  if(await inputs.getAttribute('open')===null)await inputs.locator(':scope > summary').click();
+  if(await targets.getAttribute('open')===null)await targets.locator(':scope > summary').click();
+  await targets.getByRole('button',{name:'Use this target',exact:true}).click();
+  await save(id);
+  await expect.poll(async()=>(await current()).activeBuildTarget).toBe(target);
+  await chooseTool(page,'Level editor');
+  await openDrawer(page,'Asset library');
+  const library=page.getByRole('region',{name:'Asset library panel',exact:true});
+  const models=()=>current().then(value=>value.scene.filter(object=>object.sourceModel));
+  record.stage='place the three checked donors';
+  record.imports=[];
+  for(const [index,spec] of specs.entries()){
+    const source=donors[index],tag=source.inspection.tags.find(row=>row.class===spec.kind&&normalize(row.path)===spec.path);
+    expect(tag,'Native donor '+spec.map+' '+spec.path).toBeTruthy();
+    await library.getByRole('combobox',{name:'Asset library map',exact:true}).selectOption(source.project.id);
+    await library.getByRole('combobox',{name:'Asset library type',exact:true}).selectOption(spec.kind);
+    await library.getByRole('searchbox',{name:'Search loaded assets',exact:true}).fill(spec.path.replaceAll('/','\\'));
+    const name=spec.path.split('/').at(-1),add=library.getByRole('button',{name:'Add '+name+' at view',exact:true});
+    await expect(add).toBeEnabled({timeout:90000});
+    const texturedPreview=await add.locator('..').getByAltText('Actual textured Halo model: '+name).isVisible();
+    const model=await call('preview_owned_object_model',{projectId:source.project.id,tagId:tag.id,sourceSha256:source.inspection.sha256});
+    expect(model.mesh.indices.length).toBeGreaterThan(0);
+    expect(model.mesh.materialRanges.length).toBeGreaterThan(0);
+    const started=Date.now();
+    await add.click();
+    await expect.poll(async()=>{
+      const currentCount=(await models()).length;
+      if(currentCount===index){
+        const failed=(await call('bootstrap')).logs.findLast(row=>row.projectId===id&&row.phase==='asset-import-failed'&&Date.parse(row.timestamp)>=started);
+        if(failed)throw Error(failed.message);
+      }
+      return currentCount;
+    },{timeout:120000}).toBe(index+1);
+    const placed=(await models()).at(-1);
+    const binding=(await current()).nativeAssetImports.find(row=>row.sourceProjectId===source.project.id&&row.tagId===tag.id);
+    expect(binding.sourceSha256).toBe(source.inspection.sha256);
+    expect(binding.fileCount).toBeGreaterThan(3);
+    const manifest=JSON.parse(await fs.readFile(path.join(root,'library','asset-imports',id,binding.id,'import.json'),'utf8'));
+    const extensions=[...new Set(manifest.files.map(file=>path.extname(file.path)))].sort();
+    expect(extensions).toEqual(expect.arrayContaining(['.gbxmodel','.bitmap']));
+    expect(extensions.some(extension=>extension.startsWith('.shader_'))).toBe(true);
+    if(spec.kind!=='weap')expect(extensions).toContain('.model_collision_geometry');
+    if(spec.kind!=='scen')expect(extensions).toEqual(expect.arrayContaining(['.model_animations','.sound']));
+    // Use separate ground-level positions near the Blood Gulch base so the shared build is usable in game.
+    await openDrawer(page,'Inspector');
+    const inspector=page.getByRole('region',{name:'Inspector panel',exact:true});
+    for(const [axis,value] of spec.position.entries()){
+      const field=inspector.getByRole('spinbutton',{name:new RegExp('^position (?:'+axis+'|'+'XYZ'[axis]+')$','i')});
+      await revealPagedControl(field);
+      await field.fill(String(value));
+      await field.press('Tab');
+      await expect.poll(async()=>(await models()).find(object=>object.id===placed.id)?.position[axis]).toBeCloseTo(value,5);
+    }
+    record.imports.push({map:spec.map,tag:tag.path,class:spec.kind,extension:spec.extension,binding,placementId:placed.id,dependencyFiles:manifest.files.length,extensions,texturedPreview,sourceTriangles:model.mesh.indices.length/3});
+  }
+
+  record.stage='edit and reopen the same project';
+  await library.getByRole('button',{name:'Close Asset library',exact:true}).click();
+  await openDrawer(page,'Inspector');
+  const inspector=page.getByRole('region',{name:'Inspector panel',exact:true});
+  const position=inspector.getByRole('spinbutton',{name:/^position (?:0|X)$/i});
+  await revealPagedControl(position);
+  const last=record.imports.at(-1).placementId;
+  const x=async()=>(await models()).find(object=>object.id===last)?.position[0];
+  const priorX=await x(),editedX=Math.round((priorX+1.25)*10000)/10000;
+  await position.fill(String(editedX));await position.press('Tab');
+  await expect.poll(x).toBeCloseTo(editedX,5);
+  await page.locator('.runtime-dock-heading').click();
+  await page.keyboard.press('Control+z');await expect.poll(x).toBeCloseTo(priorX,5);
+  await page.keyboard.press('Control+y');await expect.poll(x).toBeCloseTo(editedX,5);
+  const saved=await models();
+  await save(id);
+  page=await reopen();
+  await open(id);
+  expect((await models()).map(({id,position,sourceModel})=>({id,position,sourceModel}))).toEqual(saved.map(({id,position,sourceModel})=>({id,position,sourceModel})));
+  expect((await current()).nativeAssetImports).toHaveLength(3);
+  record.undoRedoSaveReopen=true;
+
+  record.stage='compile the one destination project';
+  await chooseTool(page,'Build & playtest');
+  await page.getByRole('button',{name:'Build for Chupathingy',exact:true}).click();
+  let build;
+  await expect.poll(async()=>{
+    build=(await call('project_build_history',{id})).builds[0];
+    if(['failed','blocked','cancelled'].includes(build?.status))throw Error(build.message);
+    const log=(await call('bootstrap')).logs.findLast(value=>value.projectId===id);
+    if(['failed','blocked'].includes(log?.phase))throw Error(log.message);
+    return build?.status;
+  },{timeout:300000,intervals:[1000,2500]}).toBe('validated');
+  expect(build.target).toBe('gbx-custom');
+  const built=await call('open_built_map',{projectId:id,buildId:build.id});
+  expect(built.inspection.sha256).toBe(await hash(build.output));
+  record.compiledSha256=built.inspection.sha256;
+  record.stage='read compiled models, collision, animation and audio';
+  const recovered=await scratch('asset-readback');
+  for(const entry of record.imports){
+    const candidate=built.inspection.tags.find(tag=>tag.class===entry.class&&normalize(tag.path)===normalize(entry.binding.nativePath));
+    expect(candidate,'Compiled native asset '+entry.tag).toBeTruthy();
+    const nativePath=entry.binding.nativePath+'.'+entry.extension;
+    const extracted=await run(tool('extract'),['-r','-s',nativePath,'-t',recovered,build.output],{windowsHide:true,timeout:60000});
+    expect(extracted.stdout+'\n'+extracted.stderr).not.toMatch(/Failed to extract|ERROR:/i);
+    const checked=await run(tool('dependency'),['-r','-t',recovered,nativePath],{windowsHide:true,timeout:30000});
+    const dependencies=checked.stdout.trim().split(/\r?\n/).filter(Boolean);
+    expect(dependencies.length).toBeGreaterThan(3);
+    expect(checked.stdout+'\n'+checked.stderr).not.toMatch(/\[BROKEN\]|ERROR:|Failed to/i);
+    const candidateArgs={projectId:built.project.id,tagId:candidate.id,sourceSha256:built.inspection.sha256};
+    const model=await call('preview_owned_object_model',candidateArgs);
+    expect(model.mesh.indices.length).toBeGreaterThan(0);
+    expect(model.mesh.materialRanges.length).toBeGreaterThan(0);
+    entry.compiledTriangles=model.mesh.indices.length/3;
+    entry.compiledMaterialRanges=model.mesh.materialRanges.length;
+    const collision=await call('preview_owned_object_collision',candidateArgs);
+    expect(collision.indices.length).toBeGreaterThan(0);
+    entry.collisionTriangles=collision.indices.length/3;
+    if(entry.class!=='weap'){
+      const placement=saved.find(object=>object.id===entry.placementId);
+      const compiled=built.inspection.objects.find(object=>object.tagId===candidate.id);
+      expect(compiled).toBeTruthy();
+      compiled.position.forEach((value,axis)=>expect(value).toBeCloseTo(placement.position[axis],4));
+    }
+    if(entry.class!=='scen'){
+      const graph=await run(tool('edit'),['-t',recovered,'-G','animation_graph',nativePath],{windowsHide:true,timeout:15000});
+      const animation=built.inspection.tags.find(tag=>tag.class==='antr'&&normalize(tag.path)+'.model_animations'===normalize(graph.stdout.trim()));
+      expect(animation,'Compiled animation graph for '+entry.tag).toBeTruthy();
+      const checked=await run(tool('edit'),['-t',recovered,'-C','animations',normalize(animation.path)+'.model_animations'],{windowsHide:true,timeout:15000});
+      entry.animationClips=Number(checked.stdout.trim());
+      expect(entry.animationClips).toBeGreaterThan(0);
+    }
+    entry.compiledTagId=candidate.id;
+    entry.compiledDependencies=dependencies.length;
+  }
+  const vehicle=record.imports.find(entry=>entry.class==='vehi');
+  const audioPath='gs_assets_'+vehicle.binding.id.replaceAll('-','')+'/sound/sfx/vehicles/ghost_in';
+  const sound=built.inspection.tags.find(tag=>tag.class==='snd!'&&normalize(tag.path)===audioPath);
+  expect(sound,'The compiled Ghost sound dependency').toBeTruthy();
+  const audio=await call('inspect_sound',{projectId:built.project.id,tagId:sound.id});
+  const sample=audio.permutations.find(value=>value.available&&value.chainStart!==false);
+  expect(sample).toBeTruthy();
+  const payload=await call('preview_sound',{projectId:built.project.id,tagId:sound.id,pitchRange:sample.pitchRange,permutation:sample.permutation});
+  expect(payload.sourceSha256).toBe(built.inspection.sha256);
+  expect(crypto.createHash('sha256').update(Buffer.from(payload.bytes)).digest('hex')).toBe(payload.sha256);
+  const decoded=await page.evaluate(async bytes=>{
+    const context=new OfflineAudioContext(1,48000,48000);
+    const sample=await context.decodeAudioData(Uint8Array.from(bytes).buffer);
+    return {frames:sample.length,hasSignal:sample.getChannelData(0).some(value=>Math.abs(value)>0.00001)};
+  },payload.bytes);
+  expect(decoded.hasSignal).toBe(true);
+  const crc=await run(tool('info'),['-T','crc32_mismatched',build.output],{windowsHide:true,timeout:15000});
+  expect(crc.stdout.trim()).toBe('0');
+  expect(await Promise.all(originals.map(hash))).toEqual(before);
+  Object.assign(record,{stage:'native build verified',projectId:id,positions:saved.map(({id,position})=>({id,position})),originalsUnchanged:true,audio:{tag:sound.path,sha256:payload.sha256,...decoded}});
+  return {projectId:id,build,cache};
+}

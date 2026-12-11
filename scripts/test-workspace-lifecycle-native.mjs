@@ -15,6 +15,7 @@ if(!source||!destination)throw Error('Use: test-workspace-lifecycle-native <embe
 const root=path.resolve(destination),expect=assertion.configure({timeout:45000});
 const detachMethod=process.env.SPARK_LIFECYCLE_DETACH_METHOD??'pointer';
 if(!['pointer','button'].includes(detachMethod))throw Error('Detach method must be pointer or button');
+const assetReuse=process.env.SPARK_LIFECYCLE_ASSET_REUSE==='1';
 const hudOnly=process.env.SPARK_LIFECYCLE_HUD==='1';
 const hudSourceTags=process.env.SPARK_LIFECYCLE_HUD_TAGS;
 const nativeOnly=process.env.SPARK_LIFECYCLE_NATIVE_ONLY==='1';
@@ -56,10 +57,10 @@ if(nativeOnly&&!nativeMap)throw Error('Native-only acceptance requires an owned 
 const inputInfo=nativeMap&&nativeMap!=='-'?await fs.stat(path.resolve(nativeMap)):null;
 if(inputInfo&&!inputInfo.isFile())throw Error('Native acceptance input must be an existing owned cache');
 if((previewOnly||contextOnly)&&(!inputInfo||inputInfo.size>128*1024*1024))throw Error('The small native preview/context test requires a cache within128MiB; use the full reserved native workflow for larger fixtures');
-const reservationBytes=hudSourceTags?2*1024**3:hudOnly?1024**3:rebuildOnly?4*1024**3:(previewOnly||contextOnly||geometryOnly&&process.env.SPARK_GEOMETRY_HANDOFF_ONLY==='1')?1024**3:logicOnly?2*1024**3:4*1024**3;
+const reservationBytes=assetReuse||hudSourceTags?2*1024**3:hudOnly?1024**3:rebuildOnly?4*1024**3:(previewOnly||contextOnly||geometryOnly&&process.env.SPARK_GEOMETRY_HANDOFF_ONLY==='1')?1024**3:logicOnly?2*1024**3:4*1024**3;
 await fs.mkdir(await assertQaOutputPath(root,{reservationBytes}));
 const app=path.join(root,'application','GuiltySpark-workspace-lifecycle.exe');
-const report={schemaVersion:1,appSha256:crypto.createHash('sha256').update(await fs.readFile(path.resolve(source))).digest('hex'),mockedIpc:false,detachMethod,scope:hudSourceTags?'native-hud-source':hudOnly?'native-hud-layout':walkthroughOnly?'native-guided-walkthrough':process.env.SPARK_LIFECYCLE_PROJECT_SWITCH==='1'?'native-project-switching':launchOnly?'native-layout-only':geometryOnly?'native-geometry-roundtrip':logicOnly?'native-logic-roundtrip':contextOnly?'native-asset-contexts':previewOnly?'native-source-preview':nativeOnly?'native-edit-only':'workspace-lifecycle',physicalMonitorDisconnectTested:false,physicalSecondaryMonitorTransferTested:false,cases:[],errors:[],complete:false};
+const report={schemaVersion:1,appSha256:crypto.createHash('sha256').update(await fs.readFile(path.resolve(source))).digest('hex'),mockedIpc:false,detachMethod,scope:assetReuse?'native-three-map-assets':hudSourceTags?'native-hud-source':hudOnly?'native-hud-layout':walkthroughOnly?'native-guided-walkthrough':process.env.SPARK_LIFECYCLE_PROJECT_SWITCH==='1'?'native-project-switching':launchOnly?'native-layout-only':geometryOnly?'native-geometry-roundtrip':logicOnly?'native-logic-roundtrip':contextOnly?'native-asset-contexts':previewOnly?'native-source-preview':nativeOnly?'native-edit-only':'workspace-lifecycle',physicalMonitorDisconnectTested:false,physicalSecondaryMonitorTransferTested:false,cases:[],errors:[],complete:false};
 const finishStorage=await beginQaStorage(root,{workflow:geometryOnly?'native-geometry-roundtrip':logicOnly?'native-logic-roundtrip':contextOnly?'native-asset-contexts':previewOnly?'native-source-preview':repeatedEdits?`native-${editCount}-edits`:nativeOnly?'native-edit-export':'workspace-lifecycle',appSha256:report.appSha256,reservationBytes});
 await finishStorage.createScratch('application');
 await fs.copyFile(path.resolve(source),app,fs.constants.COPYFILE_EXCL);
@@ -78,7 +79,7 @@ process.once('SIGINT',interrupt);process.once('SIGTERM',interrupt);
 let child,browser,main,debugPort;
 const invoke=(page,command,args={})=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
 const pages=()=>browser.contexts().flatMap(context=>context.pages()).filter(page=>page.url().includes('tauri.localhost'));
-async function launchNative(){
+async function launchNative(library='library',profile='webview'){
   const started=performance.now();
   if(!report.applicationIcon){
     const readback=await runOwned('pwsh.exe',['-NoProfile','-File',path.resolve('scripts/verify-app-icon.ps1'),'-Executable',app,'-ExpectedIco',path.resolve('src-tauri/icons/icon.ico'),'-OutputPng',path.join(root,'application-icon.png')],{windowsHide:true,timeout:30000});
@@ -86,7 +87,7 @@ async function launchNative(){
   }
   const server=net.createServer();await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const port=server.address().port;await new Promise(resolve=>server.close(resolve));
   debugPort=port;
-  child=spawn(app,[],{windowsHide:true,stdio:'ignore',env:{...process.env,GUILTY_SPARK_DATA_DIR:path.join(root,'library'),WEBVIEW2_USER_DATA_FOLDER:path.join(root,'webview'),WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:`--remote-debugging-port=${port}`}});
+  child=spawn(app,[],{windowsHide:true,stdio:'ignore',env:{...process.env,GUILTY_SPARK_DATA_DIR:path.join(root,library),WEBVIEW2_USER_DATA_FOLDER:path.join(root,profile),WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:`--remote-debugging-port=${port}`}});
   await finishStorage.trackProcess(child);
   await expect.poll(()=>fetch(`http://127.0.0.1:${port}/json/version`).then(r=>r.ok,()=>false)).toBe(true);browser=await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
   try{await expect.poll(()=>pages().length).toBeGreaterThan(0);}
@@ -862,7 +863,101 @@ try{
 
 
 
-  if(hudSourceTags){
+
+  if(assetReuse){
+    if(!launchOnly||!nativeMap||!invaderDirectory||!process.env.SPARK_LOGIC_TAGS||!process.env.SPARK_QA_SHARED_MAP_FORERUNNER)
+      throw Error('Three-map acceptance requires the owned CE source profile, the Invader directory and the reviewed Forerunner runtime');
+    const {nativeThreeMapAssetReuse}=await import('./native-logic-roundtrip.mjs');
+    const hash=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
+    const reopen=async(library='library',profile='webview')=>{
+      await close(main,'save');await waitForQaExit(child);await browser.close();
+      await launchNative(library,profile);
+      return main;
+    };
+    const tags=await assertQaOutputPath(path.resolve(process.env.SPARK_LOGIC_TAGS),{reservationBytes:0});
+    report.threeMap={stage:'open the disposable destination'};
+    const authored=await nativeThreeMapAssetReuse({page:main,root,tags,cache:path.resolve(nativeMap),invader:path.resolve(invaderDirectory),call:(command,args)=>invoke(main,command,args),record:report.threeMap,expect,run:runOwned,scratch:finishStorage.createScratch,reopen});
+    step('Three donor maps passed native placement and CE compilation',report.threeMap);
+
+    report.threeMap.stage='share the validated build';
+    await chooseTool(main,'Map library');
+    await main.locator('.map-card[data-project-id="'+authored.projectId+'"]').click();
+    await chooseTool(main,'Online');
+    await main.getByRole('button',{name:'Browse games',exact:true}).click();
+    await main.getByRole('button',{name:'Share this project’s build',exact:true}).click();
+    const share=main.locator('section.map-export');
+    const exportRuntime=share.getByRole('combobox',{name:'Map export runtime',exact:true});
+    await exportRuntime.selectOption('openCe');
+    await share.getByRole('button',{name:'Create mod ZIP',exact:true}).click();
+    const result=share.locator('code').filter({hasText:/\.zip$/});
+    await expect(result).toBeVisible({timeout:120000});
+    const zip=(await result.innerText()).trim();
+    const archiveSha=await hash(zip);
+    await finishStorage.createScratch('guest-library');await finishStorage.createScratch('guest-webview');
+    await reopen('guest-library','guest-webview');
+    const guestBoot=await invoke(main,'bootstrap');
+    await invoke(main,'save_settings',{settings:{...guestBoot.settings,onboardingCompleted:true,preferredHalo:'openCe'}});
+    const [received]=await invoke(main,'import_paths',{paths:[zip]});
+    expect(received.project.id).not.toBe(authored.projectId);
+    expect(received.inspection.sha256).toBe(authored.build.sha256);
+    expect(received.inspection.header.version).toBe(609);
+    const delivery=await finishStorage.createScratch('verified-share');
+    const retained=path.join(delivery,path.basename(zip));
+    await fs.copyFile(zip,retained,fs.constants.COPYFILE_EXCL);
+    expect(await hash(retained)).toBe(archiveSha);
+    await finishStorage.retain(retained,'Owner-requested local ZIP of the validated three-donor CE authoring project');
+    Object.assign(report.threeMap,{archive:retained,archiveSha256:archiveSha,recipientHashMatched:true});
+
+    report.threeMap.stage='install the recipient ZIP in a private runtime';
+    const runtime=await finishStorage.createScratch('asset-runtime');
+    const engine=path.resolve(process.env.SPARK_QA_SHARED_MAP_FORERUNNER),runtimeInputs=['halo.exe','SDL3.dll','maps/ui.map'];
+    await fs.mkdir(path.join(runtime,'maps'));
+    const inputHashes=await Promise.all(runtimeInputs.map(file=>hash(path.join(engine,file))));
+    for(const [index,file] of runtimeInputs.entries()){
+      await fs.copyFile(path.join(engine,file),path.join(runtime,file),fs.constants.COPYFILE_EXCL);
+      expect(await hash(path.join(runtime,file))).toBe(inputHashes[index]);
+    }
+    const ce=path.dirname(path.dirname(authored.cache));
+    const ceRegistration={id:'three-map-ce-banks',runtimeId:'haloCustomEdition',root:ce,executable:path.join(ce,'haloce.exe'),dataRoot:ce,version:null,networkVersion:null};
+    const runtimeRegistration={id:'three-map-forerunner',runtimeId:'openCe',root:runtime,executable:path.join(runtime,'halo.exe'),dataRoot:runtime,version:null,networkVersion:null};
+    await invoke(main,'register_runtime',{registration:ceRegistration});
+    await invoke(main,'register_runtime',{registration:runtimeRegistration});
+    const companion=await invoke(main,'inspect_companion_runtime',{registrationId:runtimeRegistration.id,expectedExecutableSha256:inputHashes[0]});
+    await invoke(main,'register_runtime',{registration:{...runtimeRegistration,reviewedCompanion:{executableSha256:companion.executableSha256,dependencySha256:companion.dependencySha256,capabilities:companion.capabilities}}});
+    const installArgs={runtimeId:'openCe',projectId:received.project.id,expectedSha256:authored.build.sha256,launch:false};
+    await invoke(main,'install_shared_multiplayer_map',installArgs);
+    const basename=received.inspection.header.name;
+    const installed=path.join(runtime,'maps_ce',basename+'.map');
+    expect(await hash(installed)).toBe(authored.build.sha256);
+    expect((await invoke(main,'install_shared_multiplayer_map',installArgs)).reused).toBe(true);
+    const captures=path.join(runtime,'captures'),saves=path.join(runtime,'saves');
+    await fs.mkdir(captures);await fs.mkdir(saves);
+    report.threeMap.stage='render and simulate the received map in Forerunner';
+    const env={...Object.fromEntries(Object.entries(process.env).filter(([key])=>!key.startsWith('HALO_'))),
+      HALO_DATA_ROOT:runtime,HALO_SAVE_ROOT:saves,HALO_HIDDEN_WINDOW:'1',HALO_EXIT_AFTER:'28',
+      HALO_NULL_RENDERER:'0',HALO_MAX_FPS:'30',HALO_NO_VSYNC:'1',HALO_NO_AUDIO:'1',
+      HALO_DISPLAY_MODE:'windowed',HALO_WINDOW_SIZE:'640x480',HALO_FULLSCREEN:'0',
+      HALO_MAP_TORRENTS:'0',HALO_MAP_DHT:'0',HALO_USAGE_STATS:'0',HALO_NET_REPORT_GAMES:'0',
+      HALO_NET_REPORT_HOSTED:'0',HALO_NET_REPORT_EVENTS:'0',HALO_NET_PROTOCOL:'opence',HALO_NET_ONLINE:'0',
+      HALO_NET_PUBLIC_LOBBY:'0',HALO_NET_ALLOW_UPNP:'0',HALO_NET_ADDRESS:'127.0.0.236',HALO_NET_BROADCAST:'127.0.0.237',
+      HALO_NET_JOIN_FROM_CLIPBOARD:'0',HALO_UPDATE_ANSWER:'never',HALO_CRASH_REPORTS:'no',
+      HALO_NETWORK_TEST:'local:'+basename+'@ce:slayer',HALO_NETWORK_TEST_START:'4',HALO_VIRTUAL_GAMEPADS:'1',
+      HALO_TEST_INPUT:'bot:7',HALO_SCREENSHOT_DIR:captures,HALO_SCREENSHOT_EVERY:'90',HALO_SCREENSHOT_LIMIT:'6'};
+    const play=await runOwned(runtimeRegistration.executable,[],{cwd:runtime,env,windowsHide:true,maxBuffer:4*1024**2,timeout:60000});
+    const log=await fs.readFile(path.join(saves,'logs','debug.txt'),'utf8').catch(()=>play.stdout);
+    const ticks=log.split(/\r?\n/).filter(line=>/network test: tick .+player 0:/.test(line));
+    expect(ticks.length).toBeGreaterThan(2);
+    const frames=(await fs.readdir(captures)).filter(file=>/\.(bmp|png)$/i.test(file)).sort();
+    expect(frames.length).toBeGreaterThan(1);
+    const frame=path.join(root,'three-map-forerunner-'+frames.at(-1));
+    await fs.copyFile(path.join(captures,frames.at(-1)),frame,fs.constants.COPYFILE_EXCL);
+    expect(await hash(installed)).toBe(authored.build.sha256);
+    expect(await Promise.all(runtimeInputs.map(file=>hash(path.join(engine,file))))).toEqual(inputHashes);
+    Object.assign(report.threeMap,{stage:'verified',runtimeSha256:inputHashes[0],localSimulationTicks:ticks.slice(-3),frame,frameSha256:await hash(frame)});
+    step('The verified ZIP imports in a fresh Spark library and its exact CE cache runs in an offline Forerunner match',report.threeMap);
+  }
+
+  else if(hudSourceTags){
     if(!hudOnly||!launchOnly||!nativeMap||!invaderDirectory)throw Error('Native HUD source acceptance requires an owned CE cache, prepared tags and Invader');
     const tags=await assertQaOutputPath(path.resolve(hudSourceTags),{reservationBytes:0});
     const map=path.resolve(nativeMap),hash=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
