@@ -1588,7 +1588,7 @@ export default function App() {
           throw Error('Return to the editing window for this map before starting the VR playtest.');
         return historyRef.current.current;
       };
-      const project=checkCurrent();
+      checkCurrent();
       update('Checking Forerunner VR…');
       const profile=(await call<RuntimeRegistration[]>('list_runtime_registrations')).find(item=>item.runtimeId==='openCe');
       if(!profile)throw Error('Connect and review the Forerunner Windows64 OpenXR build in Settings & tools.');
@@ -1598,12 +1598,16 @@ export default function App() {
       checkCurrent();
       update('Saving and compiling this map…');
       await save(true,projectId);
+      const project=checkCurrent();
+      const workingSource=await call<{expectedBuildId:string;expectedSourceDirectory:string}|null>('runtime_rebuild_check_vr',{projectId,...expected});
       checkCurrent();
       const terminal=new Map<string,JobEvent>();
       unsubscribe=await listen<JobEvent>('spark:job',({payload})=>{
         if(payload.projectId===projectId&&payload.progress===100)terminal.set(payload.jobId,payload);
       });
-      const jobId=await call<string>(project.quickForge?'quickforge_build':'start_build',project.quickForge?{projectId}:{id:projectId});
+      const jobId=workingSource
+        ? await call<string>('build_working_tags',{projectId,...workingSource})
+        : await call<string>(project.quickForge?'quickforge_build':'start_build',project.quickForge?{projectId}:{id:projectId});
       setActiveJob(jobId);
       const deadline=Date.now()+20*60_000;
       for(;;){

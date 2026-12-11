@@ -286,17 +286,41 @@ fn require_forerunner_vr(reg:&runtime::RuntimeRegistration,sha:&str)->Reply<()> 
     Ok(())
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct VrWorkingSource {
+    expected_build_id: String,
+    expected_source_directory: PathBuf,
+}
+
 #[tauri::command]
-pub(crate) async fn runtime_rebuild_check_vr(app:tauri::AppHandle,expected_registration:runtime::RuntimeRegistration,expected_executable_sha256:String,project_id:Option<String>,vr_build_id:Option<String>)->Reply<()> {
-    tauri::async_runtime::spawn_blocking(move|| {
-        let state=app.state::<AppState>();
-        let reg=forerunner_registration(&state,Some(&expected_registration),Some(&expected_executable_sha256))?;
-        require_forerunner_vr(&reg,&expected_executable_sha256)?;
-        if let (Some(project_id),Some(build_id))=(project_id,vr_build_id){
-            let project=lock(&state.library)?.get(&project_id).map_err(error)?;
-            checked_build_for(&state,&project,Some(&build_id),0)?;
+pub(crate) async fn runtime_rebuild_check_vr(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    expected_registration: runtime::RuntimeRegistration,
+    expected_executable_sha256: String,
+    project_id: Option<String>,
+    vr_build_id: Option<String>,
+) -> Reply<Option<VrWorkingSource>> {
+    let owner = window.label().to_owned();
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let reg = forerunner_registration(&state, Some(&expected_registration), Some(&expected_executable_sha256))?;
+        require_forerunner_vr(&reg, &expected_executable_sha256)?;
+        let Some(project_id) = project_id else { return Ok(None); };
+        check_document_owner(&state, &project_id, &owner)?;
+        let project = lock(&state.library)?.get(&project_id).map_err(error)?;
+        if let Some(build_id) = vr_build_id {
+            checked_build_for(&state, &project, Some(&build_id), 0)?;
+        } else if baboon_native::has_accepted_source(&state, &project_id)? {
+            let (parent, tags) = runtime_workbench::native_operation_source(&state, &project)?;
+            checked_build_for(&state, &project, Some(&parent.id), 0)?;
+            return Ok(Some(VrWorkingSource {
+                expected_build_id: parent.id,
+                expected_source_directory: tags,
+            }));
         }
-        Ok(())
+        Ok(None)
     }).await.map_err(error)?
 }
 

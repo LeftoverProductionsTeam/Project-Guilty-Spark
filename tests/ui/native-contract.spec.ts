@@ -3668,6 +3668,56 @@ test('VR map editing checks headset availability and returns to the source viewp
   await expect(page.getByTestId('viewport').locator('canvas')).toBeVisible();
 });
 
+for(const hasWorkingTags of [false,true])test('Forerunner VR compiles the selected '+(hasWorkingTags?'working tags':'ordinary source'),async({page})=>{
+  await mockDesktop(page);
+  await page.evaluate(hasWorkingTags=>{
+    const w=window as any, mock=w.__sparkMock, invoke=w.__TAURI_INTERNALS__.invoke;
+    const project=mock.projects.a;
+    project.inspection.header.scenarioType=0;
+    project.inspection.header.version=609;
+    const profile={id:'test-forerunner-vr',runtimeId:'openCe',root:'D:/owned/Forerunner',
+      executable:'D:/owned/Forerunner/halo.exe',dataRoot:'D:/owned/Halo',version:null,networkVersion:null};
+    const digest='a'.repeat(64);
+    const source={expectedBuildId:'native-parent',expectedSourceDirectory:'owned/native/current/tags'};
+    const chosen=hasWorkingTags?'build_working_tags':'start_build';
+    const trace=w.__vrBuildTrace={source,requests:[],launch:null,saved:false};
+    w.__TAURI_INTERNALS__.invoke=async(command:string,args:any={})=>{
+      if(command==='list_runtime_registrations')return[profile];
+      if(command==='inspect_runtime_launch')return{executableSha256:digest};
+      if(command==='runtime_rebuild_check_vr'){
+        trace.requests.push({command,args:structuredClone(args)});
+        return args.projectId&& !args.vrBuildId&&hasWorkingTags?source:null;
+      }
+      if(command==='start_build'||command==='build_working_tags'){
+        trace.requests.push({command,args:structuredClone(args)});
+        if(command!==chosen)throw Error('Wrong source compiler');
+        trace.saved=Boolean(mock.saved);
+        project.project.builds=[{id:'reviewed-vr-build',status:'validated',sha256:'b'.repeat(64),target:'gbx-custom'}];
+        return 'reviewed-vr-build';
+      }
+      if(command==='runtime_rebuild_start'){
+        trace.launch=structuredClone(args);
+        return {detail:'Verified build handed to Forerunner'};
+      }
+      return invoke(command,args);
+    };
+  },hasWorkingTags);
+  await openFixture(page);
+  await chooseTool(page,'Level editor');
+  await page.getByLabel('VR setup',{exact:true}).click();
+  const play=page.getByRole('button',{name:'Build & play in Forerunner VR',exact:true});
+  await expect(play).toBeEnabled();
+  await play.click();
+  await expect(page.locator('.viewport-vr-help [role="status"]')).toHaveText('Verified build handed to Forerunner');
+  const trace=await page.evaluate(()=>(window as any).__vrBuildTrace);
+  expect(trace.saved).toBe(true);
+  expect(trace.requests.filter((item:any)=>item.command!=='runtime_rebuild_check_vr')).toEqual([
+    hasWorkingTags?{command:'build_working_tags',args:{projectId:'a',...trace.source}}:{command:'start_build',args:{id:'a'}},
+  ]);
+  expect(trace.requests.at(-1).args.vrBuildId).toBe('reviewed-vr-build');
+  expect(trace.launch).toMatchObject({projectId:'a',vrBuildId:'reviewed-vr-build',runtimeId:'openCe'});
+});
+
 test('numeric-field Ctrl+Z and both redo shortcuts survive RAM synchronization; history limit persists',async({page})=>{
   await mockDesktop(page);await openFixture(page);
   const field=(await pagedControl(page,'spinbutton','Velocity'));await field.fill('24');await field.press('Tab');

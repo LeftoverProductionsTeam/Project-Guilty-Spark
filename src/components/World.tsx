@@ -911,6 +911,7 @@ export default function World({
   const [xrAvailability,setXrAvailability]=useState<'checking'|'unsupported'|'disconnected'|'ready'|'error'>('checking');
   const [xrProbe,setXrProbe]=useState(0);
   const [xrOpening,setXrOpening]=useState(false);
+  const [xrTesting,setXrTesting]=useState(false);
   const [xrError,setXrError]=useState('');
   const xrAvailable=xrAvailability==='ready';
   const [xrActive,setXrActive]=useState(false);
@@ -2484,6 +2485,14 @@ export default function World({
                 <p role="status">{xrOpening?'Waiting for the headset. Check for an approval prompt.':xrError||vrStatus}</p>
                 <button type="button" className="small-button" disabled={xrActive||xrOpening||xrAvailability==='checking'}
                   onClick={()=>{setXrError('');setXrProbe(value=>value+1);}}>Check headset</button>
+                {inspection?.header.scenarioType===0&&onImmersivePlaytest&&!xrActive&&(
+                  <button type="button" className="small-button" disabled={!vrMayEdit()||xrOpening||xrTesting}
+                    onClick={()=>{
+                      setXrTesting(true);
+                      void onImmersivePlaytest(async()=>{},setXrError,new AbortController().signal)
+                        .catch(error=>setXrError(String(error))).finally(()=>setXrTesting(false));
+                    }}>Build &amp; play in Forerunner VR</button>
+                )}
               </div>
             </details>
           </div>}
