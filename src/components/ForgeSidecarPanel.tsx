@@ -83,7 +83,7 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
     + objectives.length - hiddenObjectives.length;
   const [live, setLive] = useState<{id: string; mode: 'local' | 'lan' | 'campaign'} | null>(null);
   const campaign = live?.mode === 'campaign';
-  const campaignOwned = useRef(false);
+  const liveOwned = useRef(false);
   const [campaignDraft, setCampaignDraft] = useState<Vec3|null>(null);
   const [campaignHistory, setCampaignHistory] = useState<CampaignHistory>({past:[],future:[]});
   const mounted = useRef(false);
@@ -92,11 +92,20 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
     return () => {
       mounted.current = false;
       onCampaignPreview(null);
-      if (campaignOwned.current) void call('exchange_forge_live', {projectId:project.id,stop:true}).catch(() => {});
+      if (liveOwned.current) {
+        liveOwned.current = false;
+        void call('exchange_forge_live', {projectId:project.id,stop:true}).catch(() => {});
+      }
     };
   }, [project.id,onCampaignPreview]);
   const [liveBusy, setLiveBusy] = useState(false);
   const [liveStatus, setLiveStatus] = useState('');
+  const [readbackPaused, setReadbackPaused] = useState(false);
+  const readPaused = useRef(false);
+  function setReadPaused(paused: boolean) {
+    readPaused.current = paused;
+    setReadbackPaused(paused);
+  }
   const [observed, setObserved] = useState<number[] | null>(null);
   const nativeState = observed && readHmv(observed, map, campaign);
   const nativeCopy = nativeState && nativeState.objectRecords[0];
@@ -133,6 +142,11 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
         if (!active) return;
         if (bytes) {
           const snapshot = readHmv(bytes, map, campaign);
+          if (snapshot.objectRecords.length !== 1) throw Error('Expected one linked placement.');
+          if (readPaused.current) {
+            setReadPaused(false);
+            setLiveStatus('Forerunner readback restored.');
+          }
           setObserved(previous => previous?.length === bytes.length && previous.every((byte,index)=>byte===bytes[index]) ? previous : bytes);
           if (!received.current) {
             received.current = true;
@@ -167,16 +181,14 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
             pending.current = null;
             setLiveStatus(campaign ? 'The host kept the last position. Check clearance and keep the campaign running.' : 'Forerunner kept the last position. Check clearance and keep the Forge session open.');
           }
+        } else if (received.current && !readPaused.current) {
+          setReadPaused(true);
+          setLiveStatus('Forerunner readback paused. Waiting for the linked placement.');
         }
       } catch (reason) {
         if (active) {
-          setLiveStatus(String(reason));
-          if (campaign) {
-            onCampaignPreview(null);
-            void gameRequest({stop:true}).then(()=>{campaignOwned.current=false;}).catch(()=>{});
-          }
-          setLive(null);
-          setObserved(null);
+          setReadPaused(true);
+          setLiveStatus('Forerunner readback paused. '+String(reason));
         }
       } finally {
         reading = false;
@@ -186,10 +198,15 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
       active = false;
       window.clearInterval(timer);
     };
-  }, [live, campaign, map, project.id, onCampaignPreview]);
+  }, [live, campaign, map, project.id]);
 
   useEffect(() => {
-    if (!live || !activeSelection || !selected || !observed || !nativeCopy || !nativeState || pending.current) return;
+    if (!live || !activeSelection || !selected) return;
+    if (readbackPaused) {
+      lastPosition.current = selected.position;
+      return;
+    }
+    if (!observed || !nativeCopy || !nativeState || pending.current) return;
     const previous = lastPosition.current;
     if (!previous || isPose(previous, selected.position)) return;
     lastPosition.current = selected.position;
@@ -216,10 +233,10 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
         setLiveStatus(String(reason));
       }
     });
-  }, [live, activeSelection, selected, observed, map]);
+  }, [live, activeSelection, selected, observed, map, readbackPaused]);
 
   function sendCampaignPosition(position: Vec3, action: 'move' | 'undo' | 'redo' = 'move', entry?: CampaignMove) {
-    if (!campaign || !observed || !nativeCopy || !nativeState || pending.current) return;
+    if (!campaign || readPaused.current || !observed || !nativeCopy || !nativeState || pending.current) return;
     if (isPose(position,nativeCopy.position)) return;
     const expected = action === 'undo' ? entry?.after : action === 'redo' ? entry?.before : nativeCopy.position;
     if (!expected || !isPose(expected,nativeCopy.position)) {
@@ -283,7 +300,7 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
   const canKeepCampaignPosition = campaignSource && nativeCopy && !isPose(campaignSource.position,nativeCopy.position);
 
   function keepCampaignPosition() {
-    if (!campaignSource || !nativeCopy || !canKeepCampaignPosition || pending.current) return;
+    if (!campaignSource || readPaused.current || !nativeCopy || !canKeepCampaignPosition || pending.current) return;
     const placement = {...campaignSource,position:nativeCopy.position};
     try {
       validateSceneTransform(placement);
@@ -309,12 +326,13 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
         await gameRequest({stop:true});
         return;
       }
-      campaignOwned.current = true;
+      liveOwned.current = true;
       onCampaignPreview({
         objectId:selected.id,position:selected.position,rotation:selected.rotation,
         move:()=>setLiveStatus('Wait for the host to report the scenery position.'),
       });
       received.current = false;
+      setReadPaused(false);
       campaignRevision.current = null;
       pending.current = null;
       setObserved(null);
@@ -340,12 +358,19 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
       if (layout.recordsCount !== 1 || layout.objectRecords.length !== 1 || record.group !== placementClass
         || record.properties.physics !== 'fixed') throw Error('Live Link needs one fixed placement from this map.');
       const profile = await verifyForerunnerLivePlacement(mode);
-      if (current.current.project !== project || current.current.selected?.id !== selected.id) {
+      if (!mounted.current || current.current.project !== project || current.current.selected?.id !== selected.id) {
         throw Error('The placement changed. Start Live Link again with the current layout.');
       }
       await call('start_forge_live', {projectId:project.id, registrationId:profile.id, layout:Array.from(bytes)});
+      if (!mounted.current) {
+        await gameRequest({stop:true});
+        return;
+      }
+      liveOwned.current = true;
+      pending.current = null;
       lastPosition.current = selected.position;
       received.current = false;
+      setReadPaused(false);
       setObserved(null);
       setLive({id:selected.id,mode});
       setLiveStatus(mode === 'lan'
@@ -361,11 +386,10 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
   async function stopLive() {
     try {
       await gameRequest({stop:true});
-      if (campaign) {
-        campaignOwned.current = false;
-        onCampaignPreview(null);
-      }
+      liveOwned.current = false;
+      if (campaign) onCampaignPreview(null);
       pending.current = null;
+      setReadPaused(false);
       setObserved(null);
       setLive(null);
       setLiveStatus('Forerunner Live Link ended.');
@@ -375,7 +399,7 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
   }
 
   function readGamePosition() {
-    if (!activeSelection || !selected || !nativeCopy || pending.current ||
+    if (!activeSelection || readPaused.current || !selected || !nativeCopy || pending.current ||
       selected.sourceModel?.path.replaceAll('\\','/').toLowerCase() !== nativeCopy.path.replaceAll('\\','/').toLowerCase()) return;
     lastPosition.current = nativeCopy.position;
     edit({...project, scene:project.scene.map(item => item.id===selected.id ? {...item,position:nativeCopy.position} : item)}, 'Read Forerunner position');
@@ -401,19 +425,19 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
       </div>
       {campaign ? <>
         <button type="button" onClick={()=>void stopLive()}>Stop Live Link</button>
-        <button type="button" disabled={!!pending.current||!undo} aria-keyshortcuts="Control+Z Meta+Z" onClick={()=>campaignHistoryAction('undo')}>Undo campaign move</button>
-        <button type="button" disabled={!!pending.current||!redo} aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z" onClick={()=>campaignHistoryAction('redo')}>Redo campaign move</button>
+        <button type="button" disabled={readbackPaused||!!pending.current||!undo} aria-keyshortcuts="Control+Z Meta+Z" onClick={()=>campaignHistoryAction('undo')}>Undo campaign move</button>
+        <button type="button" disabled={readbackPaused||!!pending.current||!redo} aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z" onClick={()=>campaignHistoryAction('redo')}>Redo campaign move</button>
         {nativeCopy && <small>Game position {nativeCopy.position.map(value=>value.toFixed(3)).join(', ')}</small>}
         {nativeCopy && campaignDraft && campaignSource && <>
           <small>Project position {campaignSource.position.map(value=>value.toFixed(3)).join(', ')}</small>
-          <button type="button" disabled={!!pending.current||!canKeepCampaignPosition} onClick={keepCampaignPosition}>
+          <button type="button" disabled={readbackPaused||!!pending.current||!canKeepCampaignPosition} onClick={keepCampaignPosition}>
             Keep game position in project
           </button>
           <div className="vector-fields">{(['X','Y','Z'] as const).map((axis,index)=>
             <NumberField key={axis} label={'Campaign position '+axis} value={campaignDraft[index]}
               onCommit={value=>setCampaignDraft(previous=>previous ? previous.map((coordinate,i)=>i===index?value:coordinate) as Vec3 : null)}/>
           )}</div>
-          <button type="button" disabled={!!pending.current} onClick={()=>sendCampaignPosition(campaignDraft)}>
+          <button type="button" disabled={readbackPaused||!!pending.current} onClick={()=>sendCampaignPosition(campaignDraft)}>
             Apply campaign position
           </button>
         </>}
@@ -422,7 +446,7 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
     </section>;
   }
 
-  if (!compatible && !layout) return <p className="subtle">Select named scenery to use Campaign Live Link.</p>;
+  if (!compatible && !layout && !live) return <p className="subtle">Select named scenery to use Campaign Live Link.</p>;
 
   async function open(file: File, replaceCurrent: boolean) {
     const request = ++ticket.current;
@@ -565,7 +589,7 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
       </button>
         : <>
           <button type="button" onClick={()=>void stopLive()}>Stop Live Link</button>
-          {nativeCopy && <button type="button" disabled={!activeSelection || !!pending.current} onClick={readGamePosition}>Read game position</button>}
+          {nativeCopy && <button type="button" disabled={!activeSelection || readbackPaused || !!pending.current} onClick={readGamePosition}>Read game position</button>}
         </>}
       {nativeCopy && <small>Game position {nativeCopy.position.map(value=>value.toFixed(2)).join(', ')}</small>}
       {liveStatus && <p role="status">{liveStatus}</p>}

@@ -3528,12 +3528,12 @@ fn exchange_forge_live(
     let state = app.state::<AppState>();
     check_document_owner(&state, &project_id, window.label())?;
     let mut live = lock(&state.forge_live)?;
-    let session = live.as_mut().filter(|item| item.project_id == project_id)
-        .ok_or("This project has no active Forerunner Live Link session.")?;
-    if stop.unwrap_or(false) {
+    if stop.unwrap_or(false) && live.as_ref().is_none_or(|session| session.project_id == project_id) {
         live.take();
         return Ok(None);
     }
+    let session = live.as_mut().filter(|item| item.project_id == project_id)
+        .ok_or("This project has no active Forerunner Live Link session.")?;
     if session.child.try_wait().map_err(error)?.is_some() {
         live.take();
         return Err("The linked Forerunner session has ended.".into());

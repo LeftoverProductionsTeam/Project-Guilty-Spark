@@ -9643,6 +9643,7 @@ test('campaign Live Link binds one authored scenery and waits for host readback'
       external:false,dataOffset:100,fields:[],references:[]});
     let at=0,started=false;
     mock.campaignWrites=[];
+    mock.campaignReadPaused=false;
     mock.reportCampaignCheckpoint=()=>{at=4;};
     const sha='a'.repeat(64);
     const registration={id:'campaign-forerunner',runtimeId:'openCe',reviewedCompanion:{executableSha256:sha,
@@ -9659,6 +9660,7 @@ test('campaign Live Link binds one authored scenery and waits for host readback'
           mock.campaignWrites.push(new DataView(Uint8Array.from(args.layout).buffer).getFloat32(offset,true));
           at++;
         }
+        if(mock.campaignReadPaused) throw Error('Native readback temporarily unavailable');
         return started?snapshots[at]:null;
       }
       return invoke(command,args);
@@ -9692,6 +9694,18 @@ test('campaign Live Link binds one authored scenery and waits for host readback'
   expect(await page.evaluate(()=>(window as any).__sparkMock.campaignWrites)).toEqual([6,4,6]);
   expect(await page.evaluate(()=>(window as any).__sparkMock.projects.a.project.scene[0].position)).toEqual([4,2,3]);
   await expect(panel).toContainText('Project position 4.000, 2.000, 3.000');
+  await page.evaluate(()=>(window as any).__sparkMock.campaignReadPaused=true);
+  await expect(panel).toContainText('Forerunner readback paused');
+  await expect(panel).toContainText('Game position 6.000, 2.000, 3.000');
+  await expect(panel.getByRole('button',{name:'Stop Live Link',exact:true})).toBeEnabled();
+  await expect(panel.getByRole('button',{name:'Undo campaign move',exact:true})).toBeDisabled();
+  await expect(panel.getByRole('button',{name:'Apply campaign position',exact:true})).toBeDisabled();
+  await expect(keep).toBeDisabled();
+  await x.focus();await page.keyboard.press('Control+z');
+  expect(await page.evaluate(()=>(window as any).__sparkMock.campaignWrites)).toEqual([6,4,6]);
+  await page.evaluate(()=>(window as any).__sparkMock.campaignReadPaused=false);
+  await expect(panel).toContainText('Forerunner readback restored');
+  await expect(panel.getByRole('button',{name:'Undo campaign move',exact:true})).toBeEnabled();
   await keep.click();
   await expect(panel).toContainText('Project position 6.000, 2.000, 3.000');
   await expect(revisions).toContainText('Unsaved changes');
