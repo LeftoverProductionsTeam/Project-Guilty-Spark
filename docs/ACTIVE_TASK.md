@@ -1,33 +1,35 @@
 # Active engineering checkpoint
 
-Task: Keep shared-map setup bound to the multiplayer map the player successfully opened.
+Task: Show recipients the attribution from the preserved ZIP tied to their map.
 Status: accepted
-Starting revision: Spark c162ad37 and Forerunner 8d9fbadd37.
-Latest verified revision: The new recipient regression and four adjacent browser flows passed. TypeScript and the production frontend build passed.
-Next action: Verify a two-player invitation on the same privately shared cache through the existing runtime handoff. Until two licensed participants and a privately usable matched package are available, advance recipient access to the attribution already included in Spark share ZIPs.
+Starting revision: Spark e3661389 and Forerunner 8d9fbadd37.
+Latest verified revision: Native archive round trip, focused Play browser workflow, TypeScript, production frontend and Windows desktop cargo check passed.
+Next action: Find a privately shareable matched package and verify host and guest reach the same native match through the existing invitation handoff. Continue independent dependency notices and safe update work while that gate is unavailable.
 
 ## Acceptance
 
-Open a multiplayer ZIP in Play. Reject a campaign or partially imported replacement without leaving the previous map available to launch. Open the intended replacement, then pass only its reviewed source hash to the native installer. Scope the ready message to the selected runtime.
+Open a shared map and view the sender’s credits from its preserved ZIP. Map and archive hashes must match, credit text must match its recorded checksum, and rejecting a replacement must clear the previous map and its credits.
 
 ## Verified milestones
 
-- The browser regression reproduced a failed replacement leaving an enabled setup button. The fixed workflow clears that selection, reports a partial import, and sends only the successfully selected map hash and runtime to native setup. Four adjacent server, invitation and local/direct map setup checks passed.
-- Retained native evidence is Spark 201e400a: desktop ae7dfc43 packaged Relay Foundry 7bd16e1c, imported ZIP 107798ca in a separate library, installed the same map bytes and started exact Forerunner eb0f19f8. This turn used the desktop IPC fixture for the selection change.
-- Forerunner 8d9fbadd37 confirms an occupied upper Carousel Ghost round trip on private derivative 99627c1f / d2e0cb3a. It remains separate from exact 36d29660 Warthog and lower-ramp acceptance.
+- The native archive test wrote a ZIP with Spark’s share writer, imported it and recovered the exact credits for the matching map. Different map hashes or folders yielded no result. A different archive hash was refused. Both ZIPs stayed byte-identical.
+- The focused Play test verified the reviewed map identity through the credits request and existing native installer calls, sender text display, rejected replacements and clearing readiness on runtime change. The Windows desktop command compiled. No new packaged desktop or game run was used for this visibility change.
+- Spark 201e400a retains actual desktop ZIP install and Forerunner startup evidence for Relay Foundry 7bd16e1c. Forerunner 989b173017 separately verified private LAN door traversal on that cache. The logs establish paired gameplay on the same artifact through a LAN launch. End-to-end invitation acceptance remains open.
 
 ## Changed work
 
-- src/components/PlayAndServers.tsx clears rejected imports and binds setup feedback to its runtime. tests/ui/native-contract.spec.ts covers the recipient path. docs/MASTER_FEATURE_LEDGER.md retains the native evidence, current open distribution gates and the latest traversal handoff.
+- crates/spark-core/src/archive.rs and crates/spark-core/tests/archive.rs read and verify bounded, map-matched credits using the existing ZIP format. src-tauri/src/storage_native.rs and src-tauri/src/app.rs resolve them from the exact preserved library archive.
+- src/components/PlayAndServers.tsx and src/runtimeWorkbench.css show opt-in plain-text credits. tests/ui/native-contract.spec.ts exercises the recipient workflow. docs/MASTER_FEATURE_LEDGER.md records the scoped result.
 
 ## Failures and blockers
 
-- The native ZIP handoff did not establish a two-player match through an invitation. The prior trace found LAN ports 5150/5151 in use. Exact current matched package availability and two licensed participants still need confirmation. Publisher-specific acquisition, public redistribution and physical collaboration retain their own gates.
+- The exact paired Relay Foundry ZIP and cache were absent from the checked evidence folders. Its logs and earlier acceptance remain available. A private matched package and two admitted native participants are needed for the invitation gate.
+- Reading sender attribution leaves existing permission records intact. Carrying dependency credits through re-export, rights verification, publisher routes and physical collaboration remain open.
 
 ## Operations and safe checkpoint
 
-Temporary frontend output was disposed. The existing native archive and installation safeguards, project files, original assets and verified releases were preserved.
+Temporary test and build output was disposed. Original assets, Forerunner source and releases stayed intact.
 
 ## Deferred requests
 
-Keep all open interface, Level Editor, campaign, asset, rendering, Machinima, conversion, Forge/LiveLink/SparkLink, flagship map and distribution requirements in the existing master ledger and directive records. The focused acceptance above advances one requirement.
+The existing master ledger and directive records retain the open native gates across the interface, authoring, conversion, flagship maps, collaboration and distribution. Forerunner 8d9fbadd37 accepted the upper Carousel Ghost LAN derivative only. Exact Warthog and lower-ramp requirements remain open.

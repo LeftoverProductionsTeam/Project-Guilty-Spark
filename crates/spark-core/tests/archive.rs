@@ -276,3 +276,41 @@ fn ten_independent_archive_imports_preserve_sources_and_reject_partial_archives(
     let after=storage::measure(&library.root).unwrap();assert!(after.logical_bytes-before.logical_bytes<4*1024*1024);
     assert_eq!(fs::read_dir(library.root.join("archives")).unwrap().count(),10);assert_eq!(library.list().unwrap().len(),10);
 }
+
+#[test]
+fn reads_only_hash_bound_credits_from_the_preserved_zip() {
+    use spark_core::{build, runtime::RuntimeId, storage::{Limits, Store}};
+    let temp = tempfile::tempdir().unwrap();
+    let map = common::fixture(6);
+    let output = temp.path().join("bloodgulch.map");
+    fs::write(&output, &map).unwrap();
+    let sha = maps::hash_file(&output).unwrap();
+    let export = build::MapExport {
+        project_id: "test-project".into(),
+        build_id: "test-build".into(),
+        project_fingerprint: "test-revision".into(),
+        output,
+        sha256: sha.clone(),
+        bytes: map.len() as u64,
+        cache_version: 6,
+        runtime_id: RuntimeId::HaloPcTrial,
+        reused: false,
+    };
+    let credits = format!("Credits for bloodgulch.map\nMap SHA-256: {sha}\nCreator: Example Team\nRecorded permissions: Contact the authors\n");
+    let credit_file = build::write_map_export_credits(&export, &credits).unwrap();
+    let mode = temp.path().join("bloodgulch-mode.json");
+    fs::write(&mode, "{}").unwrap();
+    let store = Store::open(&temp.path().join("storage")).unwrap();
+    store.set_limits(&Limits { minimum_free_bytes: 0, ..Limits::default() }).unwrap();
+    let file = archive::write_share_zip(&store, &export, &credit_file, &mode).unwrap();
+    let bytes = fs::read(&file).unwrap();
+    let imported = archive::import_archive(&file, temp.path()).unwrap();
+    let restored = archive::shared_map_credits(&imported.preserved_path, &imported.sha256, "bloodgulch.map", &sha).unwrap();
+    assert_eq!(restored.as_deref(), Some(credits.as_str()));
+    assert!(archive::shared_map_credits(&imported.preserved_path, &imported.sha256, "other/bloodgulch.map", &sha).unwrap().is_none());
+    assert!(archive::shared_map_credits(&imported.preserved_path, &imported.sha256, "bloodgulch.map", &"f".repeat(64)).unwrap().is_none());
+    assert!(archive::shared_map_credits(&imported.preserved_path, &"f".repeat(64), "bloodgulch.map", &sha).is_err());
+    assert_eq!(fs::read(&file).unwrap(), bytes);
+    assert_eq!(fs::read(&imported.preserved_path).unwrap(), bytes);
+    allow_windows_temp_cleanup(&imported.preserved_path);
+}

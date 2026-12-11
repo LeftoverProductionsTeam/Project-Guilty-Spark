@@ -149,6 +149,33 @@ fn map_export_credits(library: &Library, project: &Project, export: &build::MapE
     lines.join("\n")
 }
 
+#[tauri::command]
+pub(super) async fn storage_read_package_credits(
+    app: tauri::AppHandle, project_id: String, expected_sha256: String,
+) -> Reply<Option<String>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let (source, imported) = {
+            let library = lock(&state.library)?;
+            let source = library.get(&project_id).map_err(error)?.source.ok_or("Open the imported map first")?;
+            if source.sha256 != expected_sha256 { return Err("The selected map changed after review".into()); }
+            let Some(origin) = &source.archive else { return Ok(None); };
+            let imported: Option<archive::ImportedArchive> = library.setting(&format!("archive:{}", origin.sha256)).map_err(error)?;
+            (source, imported.ok_or("The preserved ZIP record is unavailable")?)
+        };
+        let origin = source.archive.as_ref().ok_or("The preserved ZIP record is unavailable")?;
+        core::reject_links(&imported.preserved_path).map_err(error)?;
+        let path = fs::canonicalize(&imported.preserved_path).map_err(error)?;
+        let root = fs::canonicalize(state.root.join("archives")).map_err(error)?;
+        if !path.starts_with(root) || imported.sha256 != origin.sha256
+            || !imported.inventory.entries.iter().any(|entry| entry.name == origin.entry_path
+                && entry.sha256.as_deref() == Some(source.sha256.as_str())) {
+            return Err("The preserved ZIP does not match this map".into());
+        }
+        archive::shared_map_credits(&path, &origin.sha256, &origin.entry_path, &source.sha256).map_err(error)
+    }).await.map_err(error)?
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct MapExportOptions {

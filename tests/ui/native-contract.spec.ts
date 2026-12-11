@@ -2317,6 +2317,7 @@ test('Shared map setup clears a rejected replacement and installs only the revie
       if (command === 'import_dialog') {
         const item = structuredClone(w.__sparkMock.projects.a);
         item.project.title = 'Shared Foundry';
+        item.project.source.archive = { sha256: 'c'.repeat(64), entryPath: 'shared_foundry.map' };
         item.inspection.header.name = 'shared_foundry';
         item.inspection.header.scenarioType = 1;
         item.inspection.sha256 = 'b'.repeat(64);
@@ -2332,6 +2333,10 @@ test('Shared map setup clears a rejected replacement and installs only the revie
           };
         }
         return { projects: [item], failures: [] };
+      }
+      if (command === 'storage_read_package_credits') {
+        w.__sparkMock.calls.push({ command, args });
+        return 'Creator: Example Team\nRecorded permissions: Contact the authors';
       }
       if (command === 'install_shared_multiplayer_map') {
         w.__sparkMock.calls.push({ command, args });
@@ -2350,10 +2355,17 @@ test('Shared map setup clears a rejected replacement and installs only the revie
   await expect(panel.getByText('Shared Foundry', { exact: true })).toBeVisible();
   await panel.getByRole('combobox', { name: 'Shared map runtime' }).selectOption('openCe');
   await expect(setup).toBeEnabled();
+  await panel.getByRole('button', { name: 'View package credits' }).click();
+  await expect(panel.getByText('Creator: Example Team', { exact: false })).toBeVisible();
+  await expect(panel.getByText('Recorded permissions: Contact the authors', { exact: false })).toBeVisible();
+  const reads = await page.evaluate(() => (window as any).__sparkMock.calls
+    .filter((entry: any) => entry.command === 'storage_read_package_credits').map((entry: any) => entry.args));
+  expect(reads).toEqual([{ projectId: 'a', expectedSha256: 'b'.repeat(64) }]);
 
   await open.click();
   await expect(panel.getByText('Choose a ZIP or map containing one playable multiplayer level.', { exact: false })).toBeVisible();
   await expect(setup).toHaveCount(0);
+  await expect(panel.getByText('Creator: Example Team', { exact: false })).toHaveCount(0);
   await open.click();
   await expect(setup).toHaveCount(0);
   await open.click();

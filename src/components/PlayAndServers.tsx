@@ -265,6 +265,10 @@ export default function PlayAndServers({
           <button disabled={!nativeMultiplayer || shareBusy} onClick={() => void prepareSharedMap(false)}>Set up for invitation</button>
           <button disabled={!nativeMultiplayer || shareBusy} onClick={() => void prepareSharedMap(true)}>Set up &amp; open game</button>
         </div>}
+        {sharedMap?.project.source?.archive && sharedMap.inspection && (
+          <SharedMapCredits key={sharedMap.project.id + sharedMap.project.source.archive.sha256}
+            projectId={sharedMap.project.id} sha256={sharedMap.inspection.sha256} />
+        )}
         {shareStatus?.runtime === runtime && <Notice tone="info">{shareStatus.message}</Notice>}
         {shareError && <Notice>{shareError}</Notice>}
       </details>
@@ -534,6 +538,35 @@ export default function PlayAndServers({
           </Notice>
         </section>
       )}
+    </div>
+  );
+}
+
+function SharedMapCredits({ projectId, sha256 }: { projectId: string; sha256: string }) {
+  const [open, setOpen] = useState(false);
+  const [credits, setCredits] = useState<string | null>();
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (!open || credits !== undefined || error) return;
+    let active = true;
+    void call<string | null>('storage_read_package_credits', { projectId, expectedSha256: sha256 })
+      .then((text) => { if (active) setCredits(text); })
+      .catch((reason) => { if (active) setError(String(reason)); });
+    return () => { active = false; };
+  }, [open, credits, error, projectId, sha256]);
+  return (
+    <div className="shared-map-credits">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? 'Hide package credits' : 'View package credits'}
+      </button>
+      {open && (error ? <Notice tone="error">{error}</Notice> : credits ? (
+        <div>
+          <small>Credits from the preserved ZIP. Permissions are reported by the sender.</small>
+          <pre>{credits}</pre>
+        </div>
+      ) : (
+        <p role="status">{credits === null ? 'No matching Spark credits in the preserved ZIP.' : 'Reading package credits…'}</p>
+      ))}
     </div>
   );
 }

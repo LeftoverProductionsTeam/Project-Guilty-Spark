@@ -4388,6 +4388,7 @@ pub fn run() {
             storage_native::storage_cleanup,
             storage_native::storage_recover_accounting,
             storage_native::storage_mod_locations,
+            storage_native::storage_read_package_credits,
             storage_native::storage_map_export_options,
             storage_native::storage_export_map,
             storage_native::storage_choose_mod_location,

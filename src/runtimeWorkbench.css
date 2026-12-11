@@ -297,3 +297,11 @@
 
 .native-transport-crew { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); gap:var(--gs-ui-gap); margin:var(--gs-ui-gap) 0; align-items:end; }
 .native-transport-crew > p { grid-column:1 / -1; margin:0; }
+
+.shared-map-credits pre {
+  max-block-size: 12rem;
+  overflow: auto;
+  margin: 5px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
