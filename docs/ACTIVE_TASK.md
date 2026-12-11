@@ -1,34 +1,34 @@
 # Active engineering checkpoint
 
-Task: Complete the Enhanced Zombie Apocalypse handoff with native original weapons, resupply, score and restart.
-Status: accepted
-Starting revision: Spark d8987541 and Forerunner dcf175342c.
-Latest verified revision: MCC13 4f916e2b / 710d7ada on Win64 f0b51b57. Both clients verified the native checkpoints and two-wave Victory at 400.
-Next action: Resume the corrected Ice Fields vehicle route on 36d29660. Resolve the unavailable authored Warthog before claiming any occupied LAN crossing.
+Task: Verify stock Ice Fields vehicle availability and the occupied LAN transition.
+Status: automated acceptance incomplete
+Starting revision: Spark 5d600bf7 and Forerunner 852a5cd786.
+Latest verified revision: Exact 36d29660 / 6325113e retains 26 native floor checks and earlier foot passage. Warthog row 164 has valid Slayer flags and resolves to BSP 11.
+Next action: Commit Deploy from an ordinary upper-side approach and inspect the stock Ice Fields draw. Test an eligible driver through 11↔10 while the second LAN client remains in its own BSP.
 
 ## Acceptance
 
-Original-pistol firing and repaired melee output passed. Native Build and Invader confirmed the exact original pistol, shotgun, and two full pistol pickups released after wave one. Both LAN clients matched independent ammunition gains, Victory score 400 and the fresh round after normal restart.
+Prove stock vehicle issuance, ordinary boarding and both occupied crossings with the same vehicle and seat. Verify independent peer residency on the exact route.
 
 ## Verified milestones
 
-- Windows authoring passed Undo/Redo, Save/reopen and native compile with the three original-weapon placements.
-- Private evidence matches authored, resupply and victory readback SHA-256 prefixes 2e83b839, 78c7db80 and 81163a09.
+- Enhanced Zombie Apocalypse 4f916e2b / 710d7ada closed authoring, native resupply, two-wave Victory at 400 and restart. Keep the classic map and verified releases preserved.
+- Exact Warthog row 164 is at (1321.421, 571.413, -15.922). Its native Slayer default and allowed flags are set and the existing BSP-owner probe returned only Ice Fields.
+- Forerunner f0b51b57 admitted the exact Extraction pair. The east spawn reached the upper approach at z -14.350. The tested attempts remained in phase 0.
 
 ## Changed work
 
-- crates/spark-core/src/native_logic.rs, crates/spark-core/src/forge_build.rs, src/components/LogicEvents.tsx and scripts/test-firefight-native.mjs.
-- The existing Spark ledger and Zombie evidence, plus the Forerunner integration contract and test ledger.
+- Record the focused vehicle preflight in docs/MEGAWORLD_SEAM_ROUTES_20261108.md and the existing Forerunner contract.
 
 ## Failures and blockers
 
-- Fixed duplicated pickup defaults in the editor and empty released weapons in the native compiler path. Runtime evidence covers two independent processes on one machine.
-- Legacy parity, additional modes and packaging remain separate.
+- The old missing-Warthog observation does not prove placement failure. The authored pool draws at committed Deploy, and the current tests did not trigger that transition.
+- An occupied round trip and independent LAN residency on this exact route remain unverified.
 
 ## Operations and safe checkpoint
 
-Artifacts are in D:/Spark Private Playtests. The original classic cache and verified releases were preserved. Verified build and playtest scratch retired through the existing storage policy.
+The exact map and mode stayed in the existing private handoff folder. The native BSP-owner probe and ordinary runtime scratch retired through the bounded QA owner.
 
 ## Deferred requests
 
-Continue the native MegaWorld vehicle gate from its existing matched pair. Covenant transport and second-flight Extraction gates retain their own records.
+Keep Covenant occupied transport and the combined Extraction second-flight acceptance separate.

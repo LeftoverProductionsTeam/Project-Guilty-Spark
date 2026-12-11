@@ -856,3 +856,20 @@ Installed Timberline `0b07627d` passed 25 of 26 native floor checks. The Ice Fie
 Private replay `megaworld_ice_fields_corridor_trial` in `D:/Spark Private Playtests` has cache SHA-256 `36d296601915d2b5fb692a380fc6ac7f901c336f5bd39645b80fa54b6debaf84` and mode SHA-256 `6325113efc4d63653d30e02c7ace1bcf6f607e27e6732687a64113908bcf197b`. Invader verified CRC `BC37A811`, zero protection flags and zero stubs. Native readback passed all 26 directions across the retained 14 BSPs and 13 reciprocal links. Maximum rises at the repaired mouth were −0.000072 for 11→10 and −0.000176 for 10→11. Both Carousel landings reported zero.
 
 Forerunner Win64 `ad6960b2` loaded the exact cache in private local Extraction. The Covenant player walked 11→10 at tick 1006 and 10→11 at tick 3149 with the same biped and full health and shields. The initial approach was staged within BSP 11. Both transfers used ordinary movement. The adjacent runtime receipt has SHA-256 `2aad6aecd00725ee869631015a97e50f0090471a10b4ecaa33aa587fbac9c056`. Occupied vehicle passage and an independently resident peer remain open for this seam.
+
+The focused stock-vehicle preflight on the same cache read Warthog row
+164 at (1321.421, 571.413, -15.922). Its native Slayer default and allowed
+flags are both set, and the ordinary placement probe (including the
+runtime’s +0.05 z check) resolves to Ice Fields BSP 11. Row 164 is a
+candidate in the authored Extraction pool. Forerunner draws that pool on
+committed Deploy, then issues selected rows for the active BSP. A settled
+pre-deployment player therefore cannot establish whether row 164 draws,
+boards or crosses the connection.
+
+Win64 f0b51b57 admitted the exact map through the normal Extraction lobby.
+The west-side approach dropped from the upper to the lower floor. The
+east-side approach remained at z -14.350 past (1318.743, 575.955), but
+the tested Action attempts did not commit Deploy. Both probes stayed in
+phase 0. Resolve the normal Deploy approach and observe the stock draw
+before editing vehicle position or collision. Use a legal driver and an
+independent LAN peer for the occupied round trip.
