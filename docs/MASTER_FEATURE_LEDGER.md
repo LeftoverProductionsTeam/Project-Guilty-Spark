@@ -2,6 +2,14 @@
 
 Original Master Engineering Prompts #04–#28 remain in scope alongside Product Completion V3. Preserve all 475 CSV requirement IDs. Later directives add to the open workflow and acceptance requirements below. Current priorities and capability classifications belong to the active checkpoint. The engineering contract defines the review required before new implementation. Continue independent implementation while another workflow awaits native or human acceptance.
 
+## Final Product Completion acceptance
+
+The CSV and directive table carry a final acceptance classification for every existing row. The review retains all 475 requirement identities, 34 directive rows and historical evidence. **Verified** applies to the exact named requirement with its recorded evidence. **Incomplete** retains unfinished implementation or acceptance. **Blocked** has a concrete dependency in the existing evidence, including required hardware, approval or missing exact source. **Explicitly deferred by owner** requires an owner decision for that exact scope.
+
+The initial classification is 17 verified, 453 incomplete and 5 blocked requirement rows. Directive rows are 4 verified, 26 incomplete and 4 blocked. The existing optional Black Echo currency and vehicle-purchase deferral remains in the pending directive history. It has no standalone CSV ID. No active requirement or whole directive was deferred by this review.
+
+Forerunner c186150c27 accepted two rendered Elite colors on exact Be Native bce7a0a3 / fc76140a in private native LAN. Body identities and sampled movement agreed. Lobby readback, reconnect and campaign transitions remain open. The published Windows preview, local Latest, and current final acceptance artifacts each retain their own build identity.
+
 ## Master prompt audit — 3 December 2026
 
 Compared the supplied ZIP (SHA-256 `de9ac277d97942a8d9cf454ab5f32a7b250c70bcc4b9e4ebb599cf4c810a4896`) with the repository. All 25 numbered prompts match their archived hashes and checked-in text. The [475 requirement records](MASTER_FEATURE_LEDGER.csv) retain the detailed history. Each row below gives the current working baseline and a material gap, without treating an old receipt or a code entry point as acceptance.

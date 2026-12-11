@@ -1,32 +1,31 @@
 # Active engineering checkpoint
 
-Task: Connect Online sharing directly to the current validated map export.
-Status: accepted
-Starting revision: Spark e77d3dd9 and Forerunner 54ca58ecde.
-Latest verified revision: Six focused browser workflows, TypeScript, the production frontend build and the Windows native readiness test passed.
-Next action: Complete a real three-map asset reuse and native compile/readback using the existing CE-to-MCC inputs. Carry the exact validated result through the private Forerunner and ZIP handoff.
+Task: Run final Product Completion acceptance on a clean local Windows release source.
+Status: active
+Starting revision: Spark 9a70c24a and Forerunner c186150c27.
+Latest verified revision: All 475 existing requirement rows and 34 directive rows carry a scoped final acceptance classification.
+Next action: Run the existing committed-source Windows release gates, NSIS build, isolated native startup and owned Halo creator acceptance. Keep the current Latest.
 
 ## Acceptance
 
-Use Share this project’s build after opening an existing map or a saved QuickForge project. The current verified build opens in the existing ZIP controls. Stale and unsaved revisions require a build. The same export action preserves the native receipt checks.
+Preserve original rows and assets. The exact local candidate must pass the existing release and installer checks, with representative native Halo workflows and blockers recorded. Leave publication to the owner.
 
 ## Verified milestones
 
-- The failing imported-map repro now opens the ZIP export directly. Browser checks also cover the QuickForge export and stale receipt rejection. In the native readiness test all four CE/MCC build and launch-target combinations preserve the current verified export ID while the launch format requirement stays enforced.
-- Existing scoped native CE/MCC cross-map asset, Relay Foundry build and private ZIP acceptance are preserved in the master ledger. A browser repro showed the share action could return to Portability Lab with no ZIP controls.
+- Final columns preserve existing historical evidence. Forerunner’s latest two-peer Elite appearance evidence is recorded separately from lobby, reconnect and campaign transitions.
 
 ## Changed work
 
-- src/App.tsx, src/components/Runtimes.tsx, src/components/Build.tsx and src/components/QuickForge.tsx connect Online sharing to MapExport. src/types.ts and src-tauri/src/app.rs expose the existing verified build before applying launch-format restrictions. tests/ui/native-contract.spec.ts covers three sharing cases.
+- MASTER_FEATURE_LEDGER.csv and DIRECTIVE_LEDGER.md receive final acceptance classifications. MASTER_FEATURE_LEDGER.md summarizes the review and the latest Forerunner evidence. The existing ledger generator preserves its final classification column.
 
 ## Failures and blockers
 
-- This acceptance covers the sharing handoff and real Windows receipt selection using fixtures. A freshly compiled playable project, invitation match, and Linux AppImage/DEB and Apple Silicon package checks were not part of this pass.
+- The complete creator chain, physical gameplay/peer cases and remaining platform coverage stay open at their recorded gates.
 
 ## Operations and safe checkpoint
 
-The existing disposable storage wrapper owns the verification outputs. Latest remains on SHA-256 d2397b8ee182a7b660f254ec4d63d8b809cd3307207ecee8cc6c4826cafe7def. No original assets or previous receipts were modified.
+Build and tests use the existing external QA ownership policy. Existing Latest and original assets are protected. No publication or remote writes are part of this run.
 
 ## Deferred requests
 
-Keep authored boarding, Spirit contact, full-width vehicle crossings, native cinematic, collaborative editing, cross-version and platform gates open in the existing master ledger.
+Retain all prior directives. The existing optional Black Echo currency and vehicle-purchase deferral remains scoped to that work.

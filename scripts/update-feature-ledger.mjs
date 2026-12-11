@@ -34,7 +34,13 @@ const csvQuote=value=>'"'+String(value??'').replaceAll('"','""')+'"';
 async function reconcileCurrent(){
  const originalText=await fs.readFile(ledgerPath,'utf8'),table=parseCsv(originalText),headers=table.shift();
  if(table.length!==475||new Set(table.map(row=>row[0])).size!==475)throw Error('Preserve all475 distinct requirement IDs before integration');
- if(headers.length!==19&&headers.slice(19).join('|')!==traceHeaders.join('|'))throw Error('Unreviewed CSV columns; refuse to discard them');
+ const finalHeader='Final acceptance';
+ const retainFinal=headers.at(-1)===finalHeader;
+ const reviewEnd=retainFinal?headers.length-1:headers.length;
+ if(reviewEnd!==19&&headers.slice(19,reviewEnd).join('|')!==traceHeaders.join('|'))throw Error('Unreviewed CSV columns; refuse to discard them');
+ const acceptance=new Map(table.map(row=>[row[0],row.at(-1)]));
+ const allowed=new Set(['Verified','Incomplete','Blocked','Explicitly deferred by owner']);
+ if(retainFinal&&table.some(row=>row.length!==headers.length||!allowed.has(acceptance.get(row[0]))))throw Error('Missing or invalid final acceptance classification');
  const identity=rows=>crypto.createHash('sha256').update(JSON.stringify(rows.map(row=>row.slice(0,4)))).digest('hex');
  const originalIdentity=identity(table),before=table.map(row=>row.slice(0,19));
  const manifest=JSON.parse(await fs.readFile('docs/Master Engineering Prompts/MANIFEST.json','utf8'));
@@ -87,7 +93,9 @@ async function reconcileCurrent(){
  });
  if(identity(out)!==originalIdentity||out.some((row,index)=>JSON.stringify(row.slice(0,19))!==JSON.stringify(before[index])))throw Error('Integration changed an original requirement or evidence field');
  const result={requirements:out.length,numberedPrompts:manifest.length,identitySha256:originalIdentity,withNativeCommandPaths:reviews.filter(row=>row.commands>0).length,researchRows:reviews.filter(row=>row.family==='research').map(row=>row.id),unresolvedHistoricalOwners:reviews.filter(row=>row.missing.length),nativeGameplayNewlyAccepted:false};
- const serialized=[...headers.slice(0,19),...traceHeaders];const csv=[serialized,...out].map(row=>row.map(csvQuote).join(',')).join('\n')+'\n';
+ const serialized=[...headers.slice(0,19),...traceHeaders,...(retainFinal?[finalHeader]:[])];
+ const reviewed=retainFinal?out.map(row=>[...row,acceptance.get(row[0])]):out;
+ const csv=[serialized,...reviewed].map(row=>row.map(csvQuote).join(',')).join('\n')+'\n';
  if(process.argv.includes('--check')){if(originalText!==csv)throw Error('Feature workflow cross-reference is stale. Reconcile the current ledger before accepting this check.');}
  else if(originalText!==csv)await fs.writeFile(ledgerPath,csv);
  const htmlArgument=process.argv.find(argument=>argument.startsWith('--html='));
