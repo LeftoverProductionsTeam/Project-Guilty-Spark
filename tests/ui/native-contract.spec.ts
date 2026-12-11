@@ -588,7 +588,10 @@ async function mockDesktop(page: Page, preferredHalo: 'mccSteam' | null = 'mccSt
           const assembly=args.draft??projects[args.projectId].project.bspAssembly;
           if(!assembly)throw new Error('No connection to preview');
           const report={inputTriangles:24,outputTriangles:36,generatedUvFaces:0,walkSamples:42,portalCount:2,donorScenery:assembly.includeDonorScenery?3:0,warnings:['Synthetic clearance only; no game was run.']};
-          if(w.__sparkMock.deferBspPreview) return new Promise((resolve,reject)=>{w.__sparkMock.finishBspPreview=(success=true)=>success?resolve(report):reject(new Error('Synthetic stale clearance failure'));});
+          if(w.__sparkMock.deferBspPreview) {
+            if(w.__sparkMock.deferBspPreview==='once')w.__sparkMock.deferBspPreview=false;
+            return new Promise((resolve,reject)=>{w.__sparkMock.finishBspPreview=(success=true)=>success?resolve(report):reject(new Error('Synthetic stale clearance failure'));});
+          }
           return report;
         }
         if (command === 'save_project' || command === 'update_project') {
@@ -1187,6 +1190,8 @@ test('map audio preferences survive tag drawers, fullscreen and map switches ind
  await openViewMenu(page);
  const volume=page.getByRole('slider',{name:'Map sound volume',exact:true});await expect(volume).toHaveValue('0.35');
  await volume.fill('0.61');await page.getByRole('button',{name:'Mute map sounds',exact:true}).click();await expect(page.getByRole('button',{name:'Unmute map sounds',exact:true})).toHaveAttribute('aria-pressed','true');
+ await page.keyboard.press('Escape');
+ await expect(page.locator('.gs-view-menu')).not.toHaveAttribute('open','');
  await openDrawer(page,'Inspector');await page.getByRole('tab',{name:'Shared tag',exact:true}).click();await expect(page.getByRole('tabpanel',{name:'Shared tag',exact:true})).toBeVisible();await page.getByRole('button',{name:'Close Inspector',exact:true}).click();await openViewMenu(page);await expect(volume).toHaveValue('0.61');
  await page.keyboard.press('F11');await expect(volume).toBeInViewport();await expect(page.getByRole('button',{name:'Unmute map sounds',exact:true})).toBeInViewport();await page.keyboard.press('Escape');await expect(page.getByLabel('View and window options',{exact:true})).toBeFocused();await page.keyboard.press('Escape');
  await page.getByRole('button',{name:'Toggle workspace navigation',exact:true}).click();await chooseTool(page,'Map library');await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic candidate',exact:true})}).click();
@@ -4063,7 +4068,11 @@ test('donor scenery participates in undo and changing a BSP transform clears sta
   await (await constructionControl(page,'button','Apply connection')).click();
   await page.keyboard.press('Control+z');
   await expect(scenery).toBeChecked();
-  await page.evaluate(() => { (window as any).__sparkMock.deferBspPreview = true; });
+  await page.evaluate(() => {
+    const mock=(window as any).__sparkMock;
+    delete mock.finishBspPreview;
+    mock.deferBspPreview='once';
+  });
   await (await constructionControl(page,'button','Preview joined seam & clearance')).click();
   await page.waitForFunction(() => !!(window as any).__sparkMock.finishBspPreview);
   await (await constructionControl(page,'spinbutton','Section position X')).fill('22');
@@ -4075,8 +4084,11 @@ test('donor scenery participates in undo and changing a BSP transform clears sta
   await expect(checked).toHaveCount(0);
   await (await constructionControl(page,'button','Preview draft & triangles')).click();
   await (await constructionControl(page,'button','Apply connection')).click();
-  await page.evaluate(() => { (window as any).__sparkMock.deferBspPreview = true; });
-  await page.evaluate(() => { delete (window as any).__sparkMock.finishBspPreview; });
+  await page.evaluate(() => {
+    const mock=(window as any).__sparkMock;
+    delete mock.finishBspPreview;
+    mock.deferBspPreview='once';
+  });
   await (await constructionControl(page,'button','Preview joined seam & clearance')).click();
   await page.waitForFunction(() => !!(window as any).__sparkMock.finishBspPreview);
   await (await constructionControl(page,'spinbutton','Section position X')).fill('23');
@@ -7136,7 +7148,10 @@ test('native Extraction terminal review names the real loadout action and opens 
 
 test('recovered mission terminals move the actual model through native source review without modifying the cache scene',async({page})=>{
  await mockRecoveredMissionAreas(page,true);const row=page.locator('.studio-mission-record').first();await row.getByRole('combobox',{name:'Mission trigger 1',exact:true}).selectOption('deviceActivated');const controls=page.locator('.studio-native-areas');if(await controls.getAttribute('open')===null)await controls.locator(':scope > summary').click();await controls.getByRole('button',{name:'Read native controls',exact:true}).click();await row.getByRole('combobox',{name:'Mission terminal 1',exact:true}).selectOption('terminal');await page.keyboard.press('Control+s');await row.getByRole('button',{name:'Select objective terminal in Level Editor',exact:true}).click();await expect(page.getByRole('button',{name:'Frame native device',exact:true})).toBeEnabled();await expect(page.getByRole('button',{name:'Scale (R)',exact:true})).toBeDisabled();await expect(page.locator('.viewport-object-actions:visible')).toHaveCount(1);for(const width of [800,1280]){await page.setViewportSize({width,height:800});const bar=page.locator('.native-device-actions');expect(await bar.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);await expect(bar.getByRole('button',{name:'Object tags',exact:true})).toBeVisible();await expect(bar.getByRole('button',{name:'Transform',exact:true})).toBeVisible();}
- const canvas=page.locator('canvas[data-gs-gizmo]');await expect.poll(()=>canvas.getAttribute('data-gs-gizmo').then(s=>s?JSON.parse(s).mode:null)).toBe('translate');const h=await canvas.evaluate(e=>{const r=e.getBoundingClientRect(),g=JSON.parse((e as HTMLElement).dataset.gsGizmo!);return{x:r.x+(g.handles.X[0]+1)*r.width/2,y:r.y+(1-g.handles.X[1])*r.height/2,dx:(g.handles.X[0]-g.origin[0])*r.width/2,dy:-(g.handles.X[1]-g.origin[1])*r.height/2};});const n=Math.hypot(h.dx,h.dy);expect(n).toBeGreaterThan(1);await page.mouse.move(h.x,h.y);await page.mouse.down();await page.mouse.move(h.x+h.dx/n*40,h.y+h.dy/n*40,{steps:10});await page.mouse.up();
+ await page.getByRole('button',{name:'Frame native device',exact:true}).click();
+ const canvas=page.locator('canvas[data-gs-gizmo]');await expect.poll(()=>canvas.getAttribute('data-gs-gizmo').then(s=>s?JSON.parse(s).mode:null)).toBe('translate');
+ const handle=()=>canvas.evaluate(e=>{const r=e.getBoundingClientRect(),g=JSON.parse((e as HTMLElement).dataset.gsGizmo!);const x=r.x+(g.handles.X[0]+1)*r.width/2,y=r.y+(1-g.handles.X[1])*r.height/2;return document.elementFromPoint(x,y)===e?{x,y,dx:(g.handles.X[0]-g.origin[0])*r.width/2,dy:-(g.handles.X[1]-g.origin[1])*r.height/2}:null;});
+ await expect.poll(handle).not.toBeNull();const h=(await handle())!;const n=Math.hypot(h.dx,h.dy);expect(n).toBeGreaterThan(1);await page.mouse.move(h.x,h.y);await page.mouse.down();await page.mouse.move(h.x+h.dx/n*40,h.y+h.dy/n*40,{steps:10});await page.mouse.up();
  await page.getByRole('button',{name:'Review device source',exact:true}).click();const form=page.locator('.native-device-placements:visible');await expect(form.getByRole('spinbutton',{name:'Device position X',exact:true})).toBeFocused();await expect(form.getByRole('spinbutton',{name:'Device position X',exact:true})).not.toHaveValue('1');expect(await page.evaluate(()=>(window as any).__sparkMock.projects.a.project.scene[0].position)).toEqual([1,2,3]);
 });
 
@@ -10160,6 +10175,7 @@ test('End grounds a pickup on the visible BSP instead of another region above it
   await openDrawer(page,'Objects');
   const pickup=page.getByRole('button',{name:'Floating test pickup',exact:true,includeHidden:true});
   await revealPagedControl(pickup);await pickup.click();
+  await expect(page.getByTestId('viewport').locator('canvas')).toHaveAttribute('data-gs-gizmo',/"mode":"translate"/);
   await page.getByRole('group',{name:'Selected object actions',exact:true}).getByRole('button',{name:'Transform',exact:true}).press('End');
   const height=()=>page.evaluate(()=>(window as any).__sparkMock.staged?.scene[0].position[2]);
   await expect.poll(height).toBeCloseTo(0.0001,4);
