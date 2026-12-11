@@ -1,34 +1,33 @@
 # Active engineering checkpoint
 
-Task: Bind native lighting bake to the saved revision of the originating map.
+Task: Preserve timed dialogue and effect audio when a Machinima preview loops.
 Status: accepted
-Starting revision: Spark 98394a69 and Forerunner 6ac44367fd.
-Latest verified revision: Six lighting workflow browser tests and two WebGL checks passed, plus three unit tests, environment validation, TypeScript and the production frontend build.
-Next action: Run the updated tab-switch workflow with an owned native lighting fixture, then compare the resulting verified cache in Forerunner’s existing lighting modes.
+Starting revision: Spark 38f4dfc8 and Forerunner fe1a3dfd61.
+Latest verified revision: Five focused browser workflows, 26 unit tests, TypeScript and the production frontend build passed.
+Next action: Connect and verify one owned native dialogue cue against a compiled campaign camera sequence in Forerunner, using the existing native mission sound import and HaloScript path.
 
 ## Acceptance
 
-Set lighting and radiosity quality in QuickForge or World. Bake through the existing native build after acknowledged Save. A different active tab must never be built in its place. A failed Save or a newer edit during Save must prevent that bake.
+Enable Loop playback for an existing named camera take. After Undo/Redo and Save/reopen, start midway. Earlier dialogue and effects play at their own times after the first wrap. Cues outside the take stay unloaded. A camera recording retains its single pass from the first key.
 
 ## Verified milestones
 
-- The new browser regression reproduced a QuickForge build targeting the second map after a delayed Save. The fix builds the first saved map with its selected sky and Final radiosity. Undo during Save cancels the build.
-- World’s eligible CE route saves the edited ambient strength and Draft recipe before requesting the existing build. Preview-only and Save failure guards pass. WebGL source-sky lighting and authored texture mip levels pass.
-- The [retained native lighting acceptance](NATIVE_LIGHTING_20261108.md) records CE Draft and Final cache compilation, standard sky and BSP readback, and scoped Chupathingy load. Forerunner’s integration contract continues to consume native BSP/lightmap data. Its tracing modes are runtime-specific.
+- The regression reproduced repeated later effects and missing opening dialogue. The fixed browser test decodes two WAVs through the project sound path and verifies actual Web Audio starts in order after the saved take is reopened. Two clips inside the take are read. The earlier cue outside the selected range is never requested.
+- The existing marker, dialogue, single-pass capture and Forerunner HREC import browser workflows passed. The retained native camera/flash and first-person restoration proof is MCC13 480df45e on Forerunner eb0f19f8. It remains separate from the editor’s timed voice and animation recording evidence.
 
 ## Changed work
 
-- App.tsx, QuickForge.tsx and World.tsx share the project-bound Save and lighting-build handoff. native-contract.spec.ts exercises tab switches, Undo during Save and the World path. ACTIVE_TASK.md and MASTER_FEATURE_LEDGER.md record the exact scope.
+- MachinimaRig.tsx passes the loop count from the existing viewport clock. MachinimaWorkspace.tsx preloads the selected take’s cues when looping. machinima.ts skips elapsed cues on the first pass and restores the full cue list when the next loop starts.
+- machinima.test.ts and native-contract.spec.ts cover cue boundaries, Save/reopen, Undo/Redo and Web Audio playback. ACTIVE_TASK.md and MASTER_FEATURE_LEDGER.md record acceptance.
 
 ## Failures and blockers
 
-- Browser coverage uses mocked build IPC. No new native cache or Forerunner visual comparison was produced. The direct-light GPU draft remains a preview and Aether export. Unsupported tracing controls were not added.
-- At the browser fixture size, the QuickForge toolbar can intercept pointer clicks on BSP Workshop. The focused workflow used the existing keyboard activation.
+- This fix applies to editor preview. Native timing for voice and biped animation cues, broader scripted character and vehicle performances, and live game capture remain open. No new native cache or Forerunner playback was needed to verify this editor clock.
 
 ## Operations and safe checkpoint
 
-Build and browser output was disposable. Original assets, native writer and validator paths, and previous releases were preserved.
+Output was disposable. Original audio, animations, maps, runtime code and releases were preserved.
 
 ## Deferred requests
 
-Continue the existing editor-to-Forerunner Forge layout trial, three-map asset native compile, campaign opening and first objective, and exact MegaWorld crossing gates when resuming those objectives.
+Keep the prior native lighting tab-switch retest, Forge HMV handoff, three-map asset compile, full campaign opening and exact MegaWorld crossing gates in the existing ledger.

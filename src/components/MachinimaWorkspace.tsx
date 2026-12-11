@@ -218,7 +218,7 @@ export default function MachinimaWorkspace({
   const [preparingTake, setPreparingTake] = useState(false);
   const takePreparation = useRef<AbortController | null>(null);
   const audioRehearsal = useRef<AbortController | null>(null);
-  const playCues = useRef<((time: number) => void) | null>(null);
+  const playCues = useRef<ReturnType<typeof playTakeSounds> | null>(null);
   const [takeCapture, setTakeCapture] = useState<{ shots: CameraShot[]; settings: MachinimaSettings; cues: ActorPoseCue[]; animationCues: ActorAnimationCue[]; dialogue: DialogueCue[]; effects: EffectCue[]; rangeStart: number; audio?: DirectorAudio } | null>(null);
   const waitingForTakeFrame = useRef(false);
   const bridge = useRef<DirectorBridge>({ pose: null, canvas: null }),
@@ -591,7 +591,9 @@ export default function MachinimaWorkspace({
   async function playTake() {
     stopCueRehearsal();
     const start = time >= duration ? 0 : time;
-    const cues = takeSounds(dialogue, effects, rangeStart + start, rangeStart + duration);
+    const firstPassStart = rangeStart + start;
+    const cueRangeStart = settings.loopPlayback ? rangeStart : firstPassStart;
+    const cues = takeSounds(dialogue, effects, cueRangeStart, rangeStart + duration);
     if (cues.length) {
       const controller = new AbortController();
       audioRehearsal.current = controller;
@@ -599,7 +601,7 @@ export default function MachinimaWorkspace({
       try {
         const audio = await prepareTakeMix(cues, controller.signal, false, true);
         if (controller.signal.aborted) return;
-        useCueClock(cues, rangeStart + start, audio);
+        useCueClock(cues, firstPassStart, audio);
         setMessage('');
       } catch (error) {
         if (controller.signal.aborted) return;
@@ -650,7 +652,7 @@ export default function MachinimaWorkspace({
       if (takeCapture.audio) {
         const start = takeCapture.rangeStart;
         useCueClock(takeSounds(takeCapture.dialogue, takeCapture.effects, start, start + duration), start, takeCapture.audio);
-        playCues.current?.(start);
+        playCues.current?.(start, 0);
       }
       setTransport(old => ({ ...old, time: 0, playing: true, preview: true, seek: old.seek + 1 }));
     } catch (problem) {
@@ -666,9 +668,9 @@ export default function MachinimaWorkspace({
       shots={playShots}
       settings={takeCapture?.settings ?? settings}
       onFrameRendered={takeCapture ? startAfterFirstFrame : undefined}
-      onAnimationTime={atMs => {
+      onAnimationTime={(atMs, loop) => {
         sceneFrameTime.current = atMs === null ? null : (takeCapture?.rangeStart ?? rangeStart) + atMs;
-        if (playing && sceneFrameTime.current !== null) playCues.current?.(sceneFrameTime.current);
+        if (playing && sceneFrameTime.current !== null) playCues.current?.(sceneFrameTime.current, loop);
       }}
       onActorPoseTime={atMs => rehearsalActor.current?.applyPose(atMs === null ? null : actorPoseAt(actorCues, (takeCapture?.rangeStart ?? rangeStart) + atMs))}
       transport={transport}

@@ -64,7 +64,7 @@ export default function MachinimaRig({
   onTick: (time: number, ended: boolean) => void;
   onFrameRendered?: (canvas: HTMLCanvasElement, time: number) => void;
   onActorPoseTime?: (time: number | null) => void;
-  onAnimationTime?: (time: number | null) => void;
+  onAnimationTime?: (time: number | null, loop: number) => void;
   renderProfile?:RenderFeatures|null;
 }) {
   const { camera, scene, gl, size, viewport } = useThree();
@@ -103,10 +103,12 @@ export default function MachinimaRig({
     const now = performance.now(),
       duration = takeDuration(shots),
       elapsed = clock.current.time + (transport.playing ? (now - clock.current.stamp) * settings.speed : 0);
-    const time = transport.playing && settings.loopPlayback && duration > 0 ? elapsed % duration : Math.min(elapsed, duration),
-      ended = transport.playing && !settings.loopPlayback && elapsed >= duration;
+    const looping = transport.playing && settings.loopPlayback && duration > 0;
+    const loop = looping ? Math.floor(elapsed / duration) : 0;
+    const time = looping ? elapsed % duration : Math.min(elapsed, duration);
+    const ended = transport.playing && !settings.loopPlayback && elapsed >= duration;
     lockedFrame.current = { now, time, ended };
-    onAnimationTime?.(transport.preview ? time : null);
+    onAnimationTime?.(transport.preview ? time : null, loop);
   }, -1);
   useFrame(() => {
     if (!active) return;

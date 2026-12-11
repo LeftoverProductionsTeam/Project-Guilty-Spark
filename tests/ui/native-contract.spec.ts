@@ -10426,6 +10426,89 @@ test('Machinima records the selected take once from its first key',async({page})
   expect(await page.evaluate(()=>(window as any).__takeDownload)).toMatch(/^spark-viewport-.*\.webm$/);
 });
 
+test('looping a saved camera take restores sounds before the starting playhead', async ({page}) => {
+  const {createEmitter,emptySoundScene}=await import('../../src/spatialAudio');
+  const {DEFAULT_MACHINIMA}=await import('../../src/machinima');
+  const early={...createEmitter(501,'Opening line'),event:'manual',bus:'dialogue',loop:false,spatial:false};
+  const late={...createEmitter(502,'Closing effect'),event:'manual',bus:'effects',loop:false,spatial:false};
+  const outside={...createEmitter(503,'Unrelated shot'),event:'manual',loop:false};
+  await mockDesktop(page);
+  await page.evaluate(async ({mix,early,late,outside,settings})=>{
+    const w=window as any, project=w.__sparkMock.projects.a.project;
+    const shot={id:'outside',name:'Outside',durationMs:1000,cameraPosition:[0,-3,1],lookAt:[0,1,1],fov:60,subtitle:''};
+    project.studio={schemaVersion:1,missions:[],playtests:[],shots:[shot,{...shot,id:'selected',name:'Selected',durationMs:2000}],
+      server:{name:'Test',runtime:'mcc',maxPlayers:1,publicListing:false,rotation:[],gameTypes:[]},
+      machinima:settings,
+      cameraTakes:[{id:'take',name:'Looped scene',firstShotId:'selected',lastShotId:'selected'}],
+      cameraMarkers:[{id:'resume',label:'Resume point',atMs:2000}],
+      dialogueCues:[{id:'outside',startMs:50,endMs:500,text:'Outside',soundEmitterId:outside.id},
+        {id:'early',startMs:1150,endMs:1500,text:'Opening line',soundEmitterId:early.id}],
+      effectCues:[{id:'late',atMs:2600,durationMs:100,kind:'flash',soundEmitterId:late.id}],
+    };
+    project.audioPreview=mix;
+    const makeClip=async (durationSeconds:number)=>{
+      const sampleRate=22050,frames=sampleRate*durationSeconds;
+      const bytes=new Uint8Array(44+frames*2),view=new DataView(bytes.buffer);
+      const text=(at:number,value:string)=>bytes.set(new TextEncoder().encode(value),at);
+      text(0,'RIFF');view.setUint32(4,bytes.length-8,true);text(8,'WAVEfmt ');
+      view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);
+      view.setUint32(24,sampleRate,true);view.setUint32(28,sampleRate*2,true);
+      view.setUint16(32,2,true);view.setUint16(34,16,true);text(36,'data');view.setUint32(40,frames*2,true);
+      for(let frame=0;frame<frames;frame++)view.setInt16(44+frame*2,Math.round(4000*Math.sin(2*Math.PI*440*frame/sampleRate)),true);
+      const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),byte=>byte.toString(16).padStart(2,'0')).join('');
+      return {bytes:Array.from(bytes),sha256,durationSeconds};
+    };
+    const clips=new Map([[early.tagId,await makeClip(.1)],[late.tagId,await makeClip(.2)]]);
+    const original=w.__TAURI_INTERNALS__.invoke, pin='a'.repeat(64);
+    w.__takeSoundReads=[];
+    w.__takeSoundStarts=[];
+    const start=AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start=function(...args:Parameters<AudioBufferSourceNode['start']>){
+      if(this.buffer)w.__takeSoundStarts.push(Math.round(this.buffer.duration*1000));
+      return start.apply(this,args);
+    };
+    w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
+      const clip=clips.get(args?.tagId);
+      if(command==='inspect_sound'&&clip){
+        w.__takeSoundReads.push(args.tagId);
+        return {tagId:args.tagId,tagPath:'sound/scene',sourceSha256:pin,warnings:[],permutations:[{pitchRange:0,permutation:0,
+          format:'PCM',channels:1,sampleRate:22050,available:true,embedded:true,byteLength:clip.bytes.length-44,
+          sha256:clip.sha256,durationSeconds:clip.durationSeconds}]};
+      }
+      if(command==='preview_sound'&&clip)return {...clip,name:'Scene audio',mime:'audio/wav',sourceSha256:pin,sourceSampleSha256:clip.sha256};
+      return original(command,args);
+    };
+  },{mix:{...emptySoundScene(),emitters:[early,late,outside]},early,late,outside,settings:DEFAULT_MACHINIMA});
+  await openFixture(page);
+  await chooseTool(page,'Machinima');
+  await openDrawer(page,'Lens & composition');
+  const loop=page.getByRole('checkbox',{name:'Loop playback',exact:true});
+  await revealPagedControl(loop);
+  await expect(loop).not.toBeChecked();
+  await loop.check();
+  await page.keyboard.press('Control+z');
+  await expect(loop).not.toBeChecked();
+  await page.keyboard.press('Control+y');
+  await expect(loop).toBeChecked();
+  await page.keyboard.press('Control+s');
+  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.studio?.machinima?.loopPlayback)).toBe(true);
+  await page.getByRole('button',{name:'Close map Synthetic baseline',exact:true}).click();
+  await chooseTool(page,'Map library');
+  await openFixture(page);
+  await chooseTool(page,'Machinima');
+  await openDrawer(page,'Camera keys');
+  const takes=page.locator('.director-named-takes:visible');
+  await revealPagedControl(takes.locator('summary'));
+  await takes.locator('summary').click();
+  await takes.getByLabel('Preview range').selectOption('take');
+  await page.getByRole('button',{name:'Go to marker Resume point',exact:true}).click();
+  await expect(page.locator('.director-transport output')).toHaveText('1.00 / 2.00 s');
+  await page.getByRole('button',{name:'Play camera take',exact:true}).click();
+  await expect.poll(()=>page.evaluate(()=>(window as any).__takeSoundStarts.slice(0,3))).toEqual([200,100,200]);
+  await page.getByRole('button',{name:'Stop camera take',exact:true}).click();
+  expect(await page.evaluate(()=>(window as any).__takeSoundReads)).toEqual([501,502]);
+});
+
 test('Machinima dialogue follows the playhead and edits follow project Undo', async ({page}) => {
   await mockDesktop(page);
   await page.evaluate(() => {

@@ -153,15 +153,17 @@ export function takeSounds(dialogue: readonly DialogueCue[], effects: readonly E
 export function playTakeSounds(
   cues: ReturnType<typeof takeSounds>, start: number, play: (id: string) => void,
 ) {
-  let next = 0;
-  let previous = start;
-  return (time: number) => {
-    if (time < previous) next = 0;
+  // The first pass may start mid-take. Later laps begin at the take boundary.
+  const first = cues.findIndex(cue => cue.atMs >= start);
+  let next = first === -1 ? cues.length : first;
+  let previousLoop = 0;
+  return (time: number, loop: number) => {
+    if (loop !== previousLoop) next = 0;
     while (next < cues.length && cues[next].atMs <= time) {
       play(cues[next].emitterId);
       next++;
     }
-    previous = time;
+    previousLoop = loop;
   };
 }
 
