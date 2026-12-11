@@ -3,7 +3,7 @@ import {emptyCreatorStudio,exportStudioEvidence} from '../creatorStudio';
 import MissionSourceReview from './MissionSourceReview';
 import {missionExtractionFields} from '../nativeLogic';
 import {appendNativeCameraShot,nativeCinematicSource,nativeCinematicPrefix,nativeCinematicTakeKey} from '../nativeCinematic';
-import {PREFERRED_RUNTIME} from '../runtimeWorkbench';
+import { OPEN_CAMPAIGN_SOURCE, PREFERRED_RUNTIME, type CampaignSourceRequest } from '../runtimeWorkbench';
 import {beginProjectMutation} from '../projectMutation';
 import {createLatestRefresh} from '../latestRefresh';
 import { useCallback, useEffect, useRef, useState, useMemo } from 'react';
@@ -223,6 +223,9 @@ export default function RuntimeDock({
   }
   const latestTransport=useRef(transport);latestTransport.current=transport;
   const [recoveredMissionOpen,setRecoveredMissionOpen]=useState(false);
+  const [transportOpen,setTransportOpen]=useState(false);
+  const [cinematicOpen,setCinematicOpen]=useState(false);
+  const [campaignSourceRequest,setCampaignSourceRequest]=useState<CampaignSourceRequest|null>(null);
   const [recoveredActivation,setRecoveredActivation]=useMapState<'manual'|'startup'>(id,'native-mission-startup',()=>readMapSession<unknown>(id,'sourceScripts.missionActivation','manual')==='startup'?'startup':'manual');
   const [missionModule,setMissionModule]=useMapState<string>(id,'sourceScripts.missionModule','');
   const pickedMissionModule=modules?.modules.find(module=>module.filename===missionModule);
@@ -235,8 +238,23 @@ export default function RuntimeDock({
   const [recoveredMissionPlan,setRecoveredMissionPlan]=useState<{key:string;tagIdentity:string;content:string;studioKey:string;activation:'manual'|'startup'}|null>(null);
   const recoveredStudioKey=useMemo(()=>JSON.stringify({missions:project?.studio?.missions??[],shots:project?.studio?.shots??[]}),[project?.studio?.missions,project?.studio?.shots]);
   useEffect(()=>{
-    const open=(event:Event)=>{const detail=(event as CustomEvent<{projectId:string;activation:'manual'|'startup'}>).detail;if(detail?.projectId!==project?.id)return;setDetails(true);setScriptsOpen(true);setRecoveredMissionOpen(true);setRecoveredActivation(detail.activation);};
-    window.addEventListener('guilty-spark-open-native-mission',open);return()=>window.removeEventListener('guilty-spark-open-native-mission',open);
+    const open=(event:Event)=>{
+      const detail=(event as CustomEvent<CampaignSourceRequest>).detail;
+      if(!detail||detail.projectId!==project?.id)return;
+      setDetails(true);
+      setScriptsOpen(true);
+      setCampaignSourceRequest(detail);
+      switch(detail.section){
+        case 'mission':
+          setRecoveredMissionOpen(true);
+          setRecoveredActivation(detail.activation);
+          break;
+        case 'transport': setTransportOpen(true); break;
+        case 'cinematic': setCinematicOpen(true); break;
+      }
+    };
+    window.addEventListener(OPEN_CAMPAIGN_SOURCE,open);
+    return()=>window.removeEventListener(OPEN_CAMPAIGN_SOURCE,open);
   },[project?.id]);
   const nativeCameras=modules?.cameraReview;
   const missionSourceKind=nativeMissionSourceKind(report?.workingSource?.target,nativeCameras?.scenarioType,nativeCameras?.triggerVolumes??[]);
@@ -392,11 +410,23 @@ export default function RuntimeDock({
       if (prior?.isConnected) prior.focus();
     };
   }, [details, !!plan]);
+  const campaignSourceSection=campaignSourceRequest?.projectId===project?.id?campaignSourceRequest?.section:undefined;
+  const needsCampaignBuild=!!campaignSourceSection&&!!report&&!workingSourceAvailable;
+  const campaignBuildButton=useRef<HTMLButtonElement>(null);
   useEffect(()=>{
-    if(!details||!scriptsOpen)return;
-    const frame=requestAnimationFrame(()=>{const target=recoveredMissionOpen?scriptEditor.current?.querySelector<HTMLElement>('.native-recovered-mission-source button:not([disabled])'):scriptEditor.current?.querySelector<HTMLInputElement>('input[type="file"]');target?.focus();});
+    if(!details){setCampaignSourceRequest(null);return;}
+    if(!scriptsOpen)return;
+    const frame=requestAnimationFrame(()=>{
+      if(needsCampaignBuild){campaignBuildButton.current?.focus();return;}
+      const section=campaignSourceSection??(recoveredMissionOpen?'mission':undefined);
+      if(!section){scriptEditor.current?.querySelector<HTMLInputElement>('input[type="file"]')?.focus();return;}
+      const selector={mission:'.native-recovered-mission-source',transport:'.native-transport-source',cinematic:'.native-cinematic-source'}[section];
+      const panel=scriptEditor.current?.querySelector(selector);
+      const control=panel?.querySelector<HTMLElement>('button:not([disabled])')??panel?.querySelector('summary');
+      control?.focus();
+    });
     return()=>cancelAnimationFrame(frame);
-  },[details,scriptsOpen,recoveredMissionOpen,report?.workingSource?.buildId]);
+  },[details,scriptsOpen,recoveredMissionOpen,campaignSourceSection,campaignSourceRequest,needsCampaignBuild,report?.workingSource?.buildId]);
   const reportRefresh=useRef<ReturnType<typeof createLatestRefresh<{runtimeId:RuntimeId;projectId:string|null},RuntimeWorkbenchReport>>|null>(null);
   useEffect(()=>{
     // Source admission hashes native inputs. Reuse the shared trailing-refresh
@@ -1071,6 +1101,10 @@ export default function RuntimeDock({
               Use the desktop app to inspect the installed runtime, tools and owned content.
             </Notice>
           )}
+          {needsCampaignBuild&&<Notice tone="info">
+            <span>Build this map to open its editable campaign source.</span>{' '}
+            <button type="button" ref={campaignBuildButton} onClick={()=>{setDetails(false);onNavigate('build');}}>Open Build &amp; playtest</button>
+          </Notice>}
           {sourceLink&&<Notice tone="info">Edit source opens {sourceLink.title} with its retained document history. {sourceLink.authoringChanged?'The authoring revision has changed since this build. ':''}Current native source may also contain later tool edits. This compiled inspection remains a separate map.</Notice>}
           {sourceError&&<Notice>Editable source: {sourceError}. Use File → Open saved project for manual selection; this cache is not reconstructed source.</Notice>}
           {error && <div ref={errorNotice} role="alert"><Notice>{error}</Notice></div>}
@@ -1235,7 +1269,7 @@ export default function RuntimeDock({
           {project&&report?.workingSource&&workingSourceAvailable&&<details ref={scriptEditor} open={scriptsOpen} onToggle={event=>setScriptsOpen(event.currentTarget.open)} className="native-script-attachment">
             <summary>Edit or attach scenario HaloScript</summary>
             <p className="subtle">Choose a recovered scenario module or new UTF8 .hsc file, up to 1 MiB. You can edit AI and cutscene script bodies here. Revising an existing module requires its exact original file and explicit revision selection; writes occur only in a separate build candidate. Original source must be fully recovered, and existing native script/global identities remain protected. This control retains original native script/global identities; global-source files and structural identity changes need further native editing support. Draft edits use project Undo/Redo and Save; reopening restores the draft, which must be reviewed again before compilation. Saving a draft does not change native source or the running game. Successful builds retain the revised module; Project Undo changes drafts, not compiled source revisions.</p>
-            <details className="native-transport-source"><summary>Forerunner dropship controller</summary>
+            <details className="native-transport-source" open={transportOpen} onToggle={event=>setTransportOpen(event.currentTarget.open)}><summary>Forerunner dropship controller</summary>
               <p className="subtle">Author native insertion and evacuation using existing named aircraft, pilot AI, command lists and pad volumes. Spark prepares an ordinary .hsc module in the same project draft; Forerunner owns deployment, physical boarding and durable banking. No mandatory raid timer.</p>
               <button disabled={!native||busy||working||moduleBusy||dirty} onClick={()=>void listScriptModules(true,true)}>Read native transport source</button>
               {nativeTransportDraft&&<div className="button-row"><button type="button" disabled={busy||working||moduleBusy} onClick={()=>{try{setTransport(readNativeTransportSource(selectedScript!.content));}catch(problem){setError(String(problem));}}}>Load transport configuration from draft</button><button type="button" disabled={busy||working||moduleBusy} onClick={()=>{if(selectedScript)keepScriptDraft({...selectedScript,content:selectedScript.content.slice(nativeTransportPrefix.length),reviewed:false});}}>Use transport draft as manual HaloScript</button></div>}
@@ -1363,7 +1397,7 @@ export default function RuntimeDock({
               {nativeRecoveredMissionDraft&&<button type="button" disabled={busy||working||moduleBusy} onClick={()=>{if(selectedScript){const end=selectedScript.content.indexOf('\n',recoveredMissionPrefix.length);keepScriptDraft({...selectedScript,content:selectedScript.content.slice(end+1),reviewed:false});setRecoveredMissionPlan(null);}}}>Use mission draft as manual HaloScript</button>}
               {nativeRecoveredMissionDraft&&!currentRecoveredMissionIdentity&&<small>Mission or source review is stale. Read source and prepare again before compiling.</small>}
             </details>}
-            <details className="native-cinematic-source"><summary>Timed cinematic · existing cameras</summary>
+            <details className="native-cinematic-source" open={cinematicOpen} onToggle={event=>setCinematicOpen(event.currentTarget.open)}><summary>Timed cinematic · existing cameras</summary>
               <p className="subtle">Use native camera names and poses with the saved Machinima timeline. Source review pins the complete tag library. Choose manual invocation or a native trigger area below.</p>
               <button disabled={!native||busy||working||moduleBusy||dirty} onClick={()=>void listScriptModules(true)}>Read native cameras &amp; modules</button>
               {nativeCameras&&<><label>Existing native camera<select aria-label="Existing cinematic camera" value={takeCamera?.index??''} disabled={busy||working||moduleBusy} onChange={e=>setCinematicCamera(e.target.value)}>{nativeCameras.cameras.map(p=><option key={p.index} value={p.index}>{p.index} · {p.name||'Unnamed camera'}</option>)}</select></label>

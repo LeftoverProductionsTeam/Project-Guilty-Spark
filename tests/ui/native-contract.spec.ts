@@ -6538,6 +6538,22 @@ async function mockCampaignHud(page:Page){
   await openFixture(page);
 }
 
+test('mission transport setup guides maps without working native source to Build',async({page})=>{
+  await mockDesktop(page);
+  await openFixture(page);
+  await chooseTool(page,'Creator Studio');
+  await page.getByRole('tab',{name:'Mission director',exact:true}).click();
+  const entry=page.getByRole('button',{name:'Set up insertion and evacuation',exact:true});
+  await entry.click();
+  const details=page.getByRole('dialog',{name:/ · runtime & tools$/});
+  await expect(details.getByText('Build this map to open its editable campaign source.',{exact:true})).toBeVisible();
+  const build=details.getByRole('button',{name:'Open Build & playtest',exact:true});
+  await expect(build).toBeFocused();
+  await build.click();
+  await expect(details).toHaveCount(0);
+  await expect(page.getByRole('heading',{name:'Build & playtest',exact:true})).toBeVisible();
+});
+
 test('campaign HUD review builds the saved script and preserves draft history',async({page})=>{
   await mockCampaignHud(page);
   await chooseTool(page,'Creator Studio');await openMissionBeats(page);const completion=page.getByText('Native objective & completion',{exact:true});await revealPagedControl(completion);await completion.click();
@@ -6659,7 +6675,12 @@ test('existing-camera cinematic uses saved timeline, source identity and explici
  await mockCampaignHud(page);page.on('dialog',dialog=>dialog.accept());
  await page.evaluate(()=>{const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
   if(command==='working_script_sources')return{projectId:'a',buildId:'owned-ce-source',tagsDirectory:'owned/tags',projectFingerprint:'c'.repeat(64),sourceSha256:'d'.repeat(64),modules:[],...(args.includeCameras?{cameraReview:{tagIdentity:'e'.repeat(64),scriptNames:['original'],cameras:[{index:0,name:'intro_a',position:[1,2,3],orientationRadians:[0,0,0],fovRadians:Math.PI/3},{index:1,name:'intro_b',position:[4,5,6],orientationRadians:[.5,.1,0],fovRadians:Math.PI/3}]}}:{})};return invoke(command,args);};});
- await page.getByRole('button',{name:'Runtime and tool details',exact:true}).click();let editor=page.locator('.native-script-attachment');await revealPagedControl(editor.locator('> summary'));await editor.locator('> summary').click();const take=editor.locator('.native-cinematic-source');await revealPagedControl(take.locator('> summary'));await take.locator('> summary').click();
+ await chooseTool(page,'Creator Studio');
+ await page.getByRole('tab',{name:'Cinematic timeline',exact:true}).click();
+ await page.getByRole('button',{name:'Use native cameras',exact:true}).click();
+ let editor=page.locator('.native-script-attachment');
+ const take=editor.locator('.native-cinematic-source');
+ await expect(take.getByRole('button',{name:'Read native cameras & modules',exact:true})).toBeFocused();
  await take.getByRole('button',{name:'Read native cameras & modules',exact:true}).click();await take.getByRole('button',{name:'Add native camera to take',exact:true}).click();await take.getByRole('combobox',{name:'Existing cinematic camera',exact:true}).selectOption('1');await take.getByRole('button',{name:'Add native camera to take',exact:true}).click();await page.keyboard.press('Control+s');
  await take.getByRole('button',{name:'Edit take timing in Machinima',exact:true}).click();await expect(page.locator('[role=dialog].runtime-details-dialog')).toHaveCount(0);await page.getByRole('button',{name:'intro_b',exact:true}).click();await openDrawer(page,'Lens & composition');const duration=page.getByRole('spinbutton',{name:'Key duration (seconds)',exact:true});await revealPagedControl(duration);await duration.fill('3');await duration.press('Tab');await page.keyboard.press('Control+s');
  await page.getByRole('button',{name:'Runtime and tool details',exact:true}).click();editor=page.locator('.native-script-attachment');const restoredTake=editor.locator('.native-cinematic-source');if(await restoredTake.getAttribute('open')===null)await restoredTake.locator('> summary').click();const prepare=editor.getByRole('button',{name:'Prepare timed cinematic source',exact:true});await revealPagedControl(prepare);await prepare.click();await page.keyboard.press('Control+s');const review=editor.getByRole('checkbox',{name:'I reviewed this source and its native scenario references.',exact:true});await revealPagedControl(review);await review.check();const build=editor.getByRole('button',{name:'Attach source & compile',exact:true});await expect(build).toBeEnabled();await build.click();const args=await page.evaluate(()=>(window as any).__sparkMock.hudBuilds.at(-1));expect(args.expectedTagIdentity).toBe('e'.repeat(64));expect(args.scriptAttachment.filename).toBe('gs_cinematic.hsc');expect(args.scriptAttachment.content).toContain('(camera_set intro_a 0)');expect(args.scriptAttachment.content).toContain('(camera_set intro_b 90)');
@@ -7511,9 +7532,15 @@ test('Forerunner '+faction+' dropship authoring retains draft history and enters
   if(command==='working_script_sources')return{projectId:'a',buildId:'owned-ce-source',tagsDirectory:'owned/tags',projectFingerprint:'c'.repeat(64),sourceSha256:'d'.repeat(64),modules:[],transportReview:{vehicles:[{name:'extraction_'+role,tagPath:'vehicles/'+role+'/'+role,pilotSeats:w.__missingTransportSeat?[]:[seat],flight:w.__missingFlight?undefined:{throttle:w.__disabledFlight?0:0.65,avoidanceDistance:4,pathfindingRadius:1.8},flightIssue:w.__unsupportedFlight?'Not a native human-plane':undefined,seats:w.__missingTransportSeat?['P-passenger']:[seat,...(withCrew?[crewSeat,...(w.__ambiguousCrewSeat?[crewSeat+'x']:[])]:[]),...(w.__fullCrewSeats?[]:['P-passenger',...(role==='spirit'?['gunseat']:[])]),...(w.__changedOccupancySeats?['added seat']:[])]}],groups:w.__missingTransportSignal?['extraction_'+role+'_boarded','extraction_'+role+'_called']:['extraction_'+role+'_boarded','extraction_'+role+'_called','extraction_'+role+'_landed'],routes:['field_route','hub_route'],pilots:['pilot',...(withCrew?[crewGroup]:[])],protectedGroups:w.__protectedCrew?[crewGroup]:[],scriptCreatedPilots:w.__automaticPilot?[]:['pilot',...(withCrew&&!w.__automaticCrew?[crewGroup]:[])],pilotBindings:w.__missingPilotGraph?[]:[{aircraft:'extraction_'+role,pilot:'pilot',actors:['actors/'+role+'_pilot'],animationGraphs:['rig/'+role+'_pilot.model_animations'],seats:w.__incompatiblePilot?[]:[seat],issue:w.__incompatiblePilot?'Pilot animation graph lacks a unique exact driver label':null},...(withCrew?[{aircraft:'extraction_'+role,pilot:crewGroup,actors:['actors/aircrew'],animationGraphs:['rig/aircrew.model_animations'],seats:[],issue:'Crew is not a driver',crewSeats:w.__missingCrewGraph?[]:[crewSeat],crewIssue:w.__missingCrewGraph?'Crew animation has no compatible non-driver seat':null}]:[])],flightRoutes:w.__missingFlightRoutes?undefined:[{name:'field_route',points:2,commands:2,finalPosition:[2,3,1],arrivalVolumes:w.__customWrongShared?['custom_field']:w.__overlapSharedArea?['extraction_zone','extraction_return']:w.__wrongFlightPad?['extraction_return']:['extraction_zone','custom_field'],issue:w.__invalidFlightRoute?'Route must end with a go-to Stop at point':null},{name:'hub_route',points:2,commands:2,finalPosition:[0,0,1],arrivalVolumes:['extraction_return'],issue:null}]},cameraReview:{tagIdentity:'e'.repeat(64),scenarioType:0,triggerVolumes:w.__missingTransportPad?['extraction_return']:['extraction_return','extraction_zone','custom_field'],scriptNames:['original'],cameras:w.__missingRelativeCamera?[]:[{index:0,name:'tf_insertion',position:[-8,0,2],orientationRadians:[0,0,0],fovRadians:Math.PI/3},{index:1,name:'tf_departure',position:[-10,0,4],orientationRadians:[0,0,0],fovRadians:Math.PI/3}]}};
   return invoke(command,args);
  };},{role,seat,crewSeat,withCrew,crewGroup});
- await page.getByRole('button',{name:'Runtime and tool details',exact:true}).click();const editor=page.locator('.native-script-attachment');await revealPagedControl(editor.locator('> summary'));await editor.locator('> summary').click();
- const transport=editor.locator('.native-transport-source');await revealPagedControl(transport.locator('> summary'));await transport.locator('> summary').click();
- const read=transport.getByRole('button',{name:'Read native transport source',exact:true});await read.click();
+ await chooseTool(page,'Creator Studio');
+ await page.getByRole('tab',{name:'Mission director',exact:true}).click();
+ const entry=page.getByRole('button',{name:'Set up insertion and evacuation',exact:true});
+ await entry.click();
+ const editor=page.locator('.native-script-attachment');
+ const transport=editor.locator('.native-transport-source');
+ const read=transport.getByRole('button',{name:'Read native transport source',exact:true});
+ await expect(read).toBeFocused();
+ await read.click();
  await revealPagedControl(transport.getByRole('combobox',{name:'Transport faction',exact:true}));await transport.getByRole('combobox',{name:'Transport faction',exact:true}).selectOption(faction);
 
  for(const[label,value]of [['Pilot encounter / squad','pilot'],['Pilot native seat label',seat],['Insertion command list','field_route'],['Return command list','hub_route']]){const field=transport.getByRole('combobox',{name:label,exact:true});await revealPagedControl(field);await field.selectOption(value);}

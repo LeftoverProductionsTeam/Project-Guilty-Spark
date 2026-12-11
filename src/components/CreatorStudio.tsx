@@ -28,6 +28,7 @@ import { inspectScenarioBindings } from '../scenarioBindings';
 import MultiplayerWorkbench from './MultiplayerWorkbench';
 import {makeFiveModeTestPlan, seedFiveModePlaytests} from '../haloModeTestPlan';
 import {forgeTargets} from '../forge';
+import { OPEN_CAMPAIGN_SOURCE, type CampaignSourceRequest } from '../runtimeWorkbench';
 import PowerupStudio from './PowerupStudio';
 import {NATIVE_AI_START_VIEW} from '../nativeAiStart';
 import type {NativeAiStartView} from '../nativeAiStart';
@@ -213,7 +214,7 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
     try {
       if(!input.quickForge||input.quickForge.native){
         if(!native)throw Error('Open the desktop app to read recovered native mission source.');
-        window.dispatchEvent(new CustomEvent('guilty-spark-open-native-mission',{detail:{projectId:input.id,activation}}));notify('Recovered mission source review opened in Runtime & Tools. Save changes, read source and prepare its reviewed draft there.','info');return;
+        window.dispatchEvent(new CustomEvent<CampaignSourceRequest>(OPEN_CAMPAIGN_SOURCE, {detail:{projectId:input.id,section:'mission',activation}}));notify('Recovered mission source review opened in Runtime & Tools. Save changes, read source and prepare its reviewed draft there.','info');return;
       }
       const candidate=await attachNativeCampaignMission(input,activation,missionCinematic);
       if(activeProject.current!==input.id||latestProject.current.id!==input.id||
@@ -280,6 +281,9 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
     writeMapSession(project.id,'forge.sourceSurface',null);writeMapSession(project.id,'forge.workshopSelection',null);
     writeMapSession(project.id,'forge.mode','translate');writeMapSession(project.id,'forge.frame',readMapSession<number>(project.id,'forge.frame',0)+1);
     writeMapSession(project.id,'forge.bspWorkshop',false);writeMapSession(project.id,'forge.cameraMode','orbit');onLevelEditor();
+  }
+  function openCampaignSource(section: 'transport' | 'cinematic') {
+    window.dispatchEvent(new CustomEvent<CampaignSourceRequest>(OPEN_CAMPAIGN_SOURCE, {detail:{projectId:project.id,section}}));
   }
   function openCampaignTool(tool:NativeScenarioTool) {
     writeMapSession(project.id,'scenario.tool',tool);
@@ -390,6 +394,7 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
         {recoveredSource&&<><button type="button" onClick={()=>openCampaignTool('areas')}>Mission areas</button>
           <button type="button" onClick={()=>openCampaignTool('encounters')}>AI encounters</button>
           <button type="button" onClick={()=>openCampaignTool('flights')}>Insertion flight paths</button></>}
+        {native&&recoveredSource&&<button type="button" onClick={()=>openCampaignSource('transport')}>Set up insertion and evacuation</button>}
         <button type="button" onClick={()=>setPane('cinematic')}>Edit campaign scenes</button>
         <button type="button" onClick={onBuild}>Build &amp; playtest</button>
       </div>
@@ -680,7 +685,7 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
         <button className="primary" type="button" disabled={studio.shots.length >= 256} onClick={() => change({ ...studio,
           shots: [...studio.shots, { id: freshId(), name: `Shot ${studio.shots.length + 1}`, durationMs: 3000,
             cameraPosition: [0, -8, 3], lookAt: [0, 0, 1], fov: 60, subtitle: '' }] }, 'Add cinematic shot')}><Plus size={15}/> Add shot</button></div>
-      <div className="analysis-actions">{onMachinima&&<button type="button" onClick={onMachinima} title="Edit the same saved shots in the visual Machinima workspace. Use Mission director to include these shots as a native intro; in-game recording takes remain separate."><Camera size={15}/>Edit cameras visually</button>}<button type="button" onClick={()=>exportScript('cinematic')}><Download size={15}/> Export cinematic .hsc</button><button type="button" onClick={()=>exportScript('cinematic',true)}>Export required camera points</button></div>
+      <div className="analysis-actions">{onMachinima&&<button type="button" onClick={onMachinima} title="Edit the same saved shots in the visual Machinima workspace. Use Mission director to include these shots as a native intro; in-game recording takes remain separate."><Camera size={15}/>Edit cameras visually</button>}{native&&recoveredSource&&<button type="button" onClick={()=>openCampaignSource('cinematic')}>Use native cameras</button>}<button type="button" onClick={()=>exportScript('cinematic')}><Download size={15}/> Export cinematic .hsc</button><button type="button" onClick={()=>exportScript('cinematic',true)}>Export required camera points</button></div>
       {studio.shots.length === 0 && <p className="studio-empty">No camera shots yet. Create a timeline for your mission's intro or ending.</p>}
       {studio.shots.map((shot, i) => <div className="studio-record" key={shot.id}>
         <div className="studio-record-heading"><strong>{String(i + 1).padStart(2, '0')} · {shot.name || 'Untitled shot'}</strong><Pill>{(shot.durationMs / 1000).toFixed(1)}s</Pill>

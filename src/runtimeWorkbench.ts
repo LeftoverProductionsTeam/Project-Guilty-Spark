@@ -133,6 +133,12 @@ export interface RuntimeCapability {
   nextAction: string;
   evidence: { target: string; procedure: string; result: string; location: string }[];
 }
+export const OPEN_CAMPAIGN_SOURCE = 'guilty-spark-open-campaign-source';
+export type CampaignSourceRequest = { projectId: string } & (
+  | { section: 'mission'; activation: 'manual' | 'startup' }
+  | { section: 'transport' | 'cinematic' }
+);
+
 export interface RuntimeWorkbenchReport {
   report: {
     schemaVersion: number;
