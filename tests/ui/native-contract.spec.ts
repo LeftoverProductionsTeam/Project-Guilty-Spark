@@ -8877,6 +8877,70 @@ test('Forge converts a Forerunner text layout on the exact Xbox base by keyboard
   }]);
 });
 
+test('pasting a Forge placement preserves its layout settings through Save and export', async ({page}) => {
+  await mockDesktop(page);
+  await page.evaluate(() => {
+    const open = (window as any).__sparkMock.projects.a;
+    open.project.source.cacheVersion = 5;
+    open.inspection.header.version = 5;
+    open.inspection.header.crc32 = 123456;
+    open.project.scene = [{id:'stock-weapon',name:'Stock weapon',kind:'Weapon',tagId:1,
+      position:[4,2,3],rotation:[0.5,0,0],scale:[1,1,1],visible:true,sourceOffset:8,rotationOffset:20,assetId:null}];
+    open.inspection.objects = structuredClone(open.project.scene);
+  });
+  await openFixture(page);
+  await chooseTool(page,'Level editor');
+  const panel=page.locator('.forge-sidecar-panel');
+  const openLayout=page.getByRole('button',{name:'Forge layouts',exact:true});
+  const stock=page.locator('.hierarchy').getByRole('button',{name:'Stock weapon',exact:true});
+  await stock.click();
+  await openLayout.click();
+  await panel.getByRole('button',{name:'Create HMV from selected object',exact:true}).click();
+  await openLayout.click();
+  const settings=panel.getByRole('group',{name:'Placement properties'});
+  await settings.getByLabel('Team').selectOption('1');
+  await settings.getByLabel('Physics').selectOption('fixed');
+  await settings.getByLabel('Physics').blur();
+  await page.keyboard.press('Control+c');
+  await stock.click();
+  await page.keyboard.press('Control+v');
+  await openLayout.click();
+  await expect(panel.getByRole('status')).toContainText('2 editable placements');
+  await expect(settings.getByLabel('Physics')).toHaveValue('fixed');
+  await page.keyboard.press('Control+z');
+  await expect(panel.getByRole('status')).toContainText('1 editable placements');
+  await page.keyboard.press('Control+y');
+  await expect(panel.getByRole('status')).toContainText('2 editable placements');
+  await page.keyboard.press('Control+s');
+  const saved=()=>page.evaluate(()=>(window as any).__sparkMock.projects.a.project);
+  await expect.poll(async ()=>(await saved()).forgeSidecar?.recordKeys.length).toBe(2);
+  const revised=await saved();
+  expect(revised.scene.map((object:any)=>object.position)).toEqual([[4,2,3],[5,2,3],[6,2,3]]);
+  expect(revised.scene[0].id).toBe('stock-weapon');
+  expect(new Set(revised.forgeSidecar.recordKeys).size).toBe(2);
+  await page.getByRole('button',{name:'Close map Synthetic baseline',exact:true}).click();
+  await chooseTool(page,'Map library');
+  await openFixture(page);
+  await chooseTool(page,'Level editor');
+  await openLayout.click();
+  const exported=page.waitForEvent('download');
+  await panel.getByRole('button',{name:'Export Forge layout copy',exact:true}).click();
+  const file=await exported;
+  const {readFile}=await import('node:fs/promises');
+  const {readHmv}=await import('../../src/forgeHmv');
+  const layout=readHmv(Array.from(await readFile((await file.path())!)), {header:{name:'test',version:5,scenarioType:1,crc32:123456}});
+  expect(layout.objectRecords.map(({position,rotation,properties,path})=>({position,rotation,properties,path}))).toEqual(
+    [5,6].map(x=>({position:[x,2,3],rotation:[0.5,-0,0],properties:{team:1,physics:'fixed',placeAtStart:true,respawnSeconds:0},path:'weapons\\test'})),
+  );
+  await panel.getByRole('button',{name:'Remove layout from project',exact:true}).click();
+  await expect(panel.getByRole('button',{name:'Create HMV from selected object',exact:true})).toBeVisible();
+  await page.keyboard.press('Control+v');
+  await expect(page.getByText(/Open the original Forge layout before pasting this placement/)).toBeVisible();
+  await page.keyboard.press('Control+s');
+  await expect.poll(async ()=>(await saved()).forgeSidecar).toBeNull();
+  expect((await saved()).scene.map((object:any)=>object.id)).toEqual(['stock-weapon']);
+});
+
 test('Spark creates and authors HMV placements from a selected base-map object', async ({page}) => {
   await mockDesktop(page);
   await page.evaluate(() => {

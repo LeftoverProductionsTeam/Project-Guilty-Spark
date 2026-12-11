@@ -2247,7 +2247,7 @@ export default function World({
   function duplicateHmv(object: SceneObject, offsetX: number) {
     if (!inspection) return;
     try {
-      const result = addHmvPlacement(project, inspection, object, offsetX);
+      const result = addHmvPlacement(projectValue.current, inspection, object, offsetX);
       if(edit(result.project, `Duplicate ${object.name} in Forge layout`)===false)return false;
       setSelected(result.selectedId);
       return true;
@@ -2301,6 +2301,12 @@ export default function World({
     try{
       const position=[copied.object.position[0]+1,copied.object.position[1],copied.object.position[2]] as Vec3;
       if(copied.sourceProjectId===project.id){
+        const inForgeLayout=isHmvPlacement(projectValue.current,copied.object);
+        if(copied.forgePlacement===true||inForgeLayout){
+          if(!inspection||!inForgeLayout)throw Error('Open the original Forge layout before pasting this placement.');
+          duplicateHmv(copied.object,1);
+          return;
+        }
         const object=cloneSceneObject(copied.object);
         object.position=position;
         if(edit({...projectValue.current,scene:[...projectValue.current.scene,object]},'Paste '+copied.object.name)!==false) setSelected(object.id);
@@ -2328,7 +2334,10 @@ export default function World({
           const item=chosen.sourceModel ? undefined : catalog.find(item=>
             item.kind==='model'&&item.asset.tagId===chosen.tagId&&item.sourceId===project.id,
           );
-          copySceneObject({version:1,sourceProjectId:project.id,object:chosen,asset:item?.kind==='model'?item.asset:undefined});
+          copySceneObject({
+            version:1,sourceProjectId:project.id,object:chosen,asset:item?.kind==='model'?item.asset:undefined,
+            ...(isHmvPlacement(project,chosen)?{forgePlacement:true}:{}),
+          });
           notify('Asset copied. Ctrl+V pastes it into the active map.');
         }
         if(e.key.toLowerCase()==='v'&&!assetBusy){e.preventDefault();void pasteSelection();}

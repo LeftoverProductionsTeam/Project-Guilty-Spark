@@ -1,7 +1,13 @@
 import type {SceneObject} from './types';
 import type {ForgeModel} from './forge';
 import {validateSceneTransform} from './sourcePreflight';
-export interface SceneClipboard {version:1;sourceProjectId:string;object:SceneObject;asset?:ForgeModel}
+export interface SceneClipboard {
+  version: 1;
+  sourceProjectId: string;
+  object: SceneObject;
+  asset?: ForgeModel;
+  forgePlacement?: true;
+}
 const key='guilty-spark:scene-clipboard-v1';
 let fallback:SceneClipboard|null=null;
 export function copySceneObject(value:SceneClipboard){
