@@ -36,25 +36,30 @@ export default function PlayAndServers({
 }) {
   const [sharedMap, setSharedMap] = useState<OpenProject | null>(null);
   const [shareBusy, setShareBusy] = useState(false);
-  const [shareStatus, setShareStatus] = useState('');
+  const [shareStatus, setShareStatus] = useState<{ runtime: RuntimeId; message: string } | null>(null);
   const [shareError, setShareError] = useState('');
   const nativeMultiplayer = runtime === 'openCe' || runtime === 'chupathingyCe';
 
   async function openSharedMap(useOpen = false) {
     setShareBusy(true);
     setShareError('');
-    setShareStatus('');
+    setShareStatus(null);
     try {
-      const report = useOpen && project
+      const report: ImportReport = useOpen && project
         ? { projects: [await call<OpenProject>('open_project', { id: project.id })], failures: [] }
         : await call<ImportReport>('import_dialog', { includeReport: true });
-      if (!report.projects.length && !report.failures.length) return;
+      if (report.failures.length) throw Error(report.failures[0].message);
+      if (report.libraryProjectIds?.length) {
+        throw Error('Your files are in the Map library. Open the intended map there, then choose Use open map.');
+      }
+      if (!report.projects.length) return;
       const [item] = report.projects;
       if (report.projects.length !== 1 || item?.inspection?.header.scenarioType !== 1) {
-        throw Error(report.failures[0]?.message ?? 'Choose a ZIP or map containing one playable multiplayer level.');
+        throw Error('Choose a ZIP or map containing one playable multiplayer level.');
       }
       setSharedMap(item);
     } catch (reason) {
+      setSharedMap(null);
       setShareError(String(reason));
     } finally {
       setShareBusy(false);
@@ -66,14 +71,17 @@ export default function PlayAndServers({
     const { project, inspection } = sharedMap;
     setShareBusy(true);
     setShareError('');
-    setShareStatus('');
+    setShareStatus(null);
     try {
       await call('install_shared_multiplayer_map', {
         projectId: project.id, expectedSha256: inspection.sha256, runtimeId: runtime, launch,
       });
-      setShareStatus(launch
-        ? `Opened the game. Choose ${inspection.header.name} in Multiplayer.`
-        : `${inspection.header.name} is ready. Use your friend’s game invitation below.`);
+      setShareStatus({
+        runtime,
+        message: launch
+          ? `Opened the game. Choose ${inspection.header.name} in Multiplayer.`
+          : `${inspection.header.name} is ready. Use your friend’s game invitation below.`,
+      });
     } catch (reason) {
       setShareError(String(reason));
     } finally {
@@ -257,7 +265,7 @@ export default function PlayAndServers({
           <button disabled={!nativeMultiplayer || shareBusy} onClick={() => void prepareSharedMap(false)}>Set up for invitation</button>
           <button disabled={!nativeMultiplayer || shareBusy} onClick={() => void prepareSharedMap(true)}>Set up &amp; open game</button>
         </div>}
-        {shareStatus && <Notice tone="info">{shareStatus}</Notice>}
+        {shareStatus?.runtime === runtime && <Notice tone="info">{shareStatus.message}</Notice>}
         {shareError && <Notice>{shareError}</Notice>}
       </details>
       <details className="compact-invitation"><summary>Join by invitation</summary><InvitationJoin

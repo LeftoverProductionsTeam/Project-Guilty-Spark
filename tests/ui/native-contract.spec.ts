@@ -2305,6 +2305,72 @@ test('dependency setup offers a reviewed official install action without launchi
   await expect(page.getByRole('region',{name:'Dependencies and setup'}).getByRole('status')).toContainText('Synthetic Steam UI handoff');
 });
 
+test('Shared map setup clears a rejected replacement and installs only the reviewed ZIP', async ({ page }) => {
+  await mockDesktop(page);
+  await openFixture(page);
+  await includeCommunityRuntime(page);
+  await page.evaluate(() => {
+    const w = window as any;
+    const invoke = w.__TAURI_INTERNALS__.invoke;
+    let importAttempt = 0;
+    w.__TAURI_INTERNALS__.invoke = async (command: string, args: any) => {
+      if (command === 'import_dialog') {
+        const item = structuredClone(w.__sparkMock.projects.a);
+        item.project.title = 'Shared Foundry';
+        item.inspection.header.name = 'shared_foundry';
+        item.inspection.header.scenarioType = 1;
+        item.inspection.sha256 = 'b'.repeat(64);
+        importAttempt++;
+        if (importAttempt === 2) {
+          item.inspection.header.scenarioType = 0;
+        } else if (importAttempt === 3) {
+          return { projects: [], failures: [] };
+        } else if (importAttempt === 4) {
+          return {
+            projects: [item],
+            failures: [{ path: 'intended.zip', message: 'The intended ZIP could not be read.' }],
+          };
+        }
+        return { projects: [item], failures: [] };
+      }
+      if (command === 'install_shared_multiplayer_map') {
+        w.__sparkMock.calls.push({ command, args });
+        return { relativePath: 'maps_ce/shared_foundry.map', sha256: args.expectedSha256, reused: false };
+      }
+      return invoke(command, args);
+    };
+  });
+  await chooseTool(page, 'Online');
+  await page.getByRole('button', { name: 'Browse games', exact: true }).click();
+  const panel = page.locator('details.compact-invitation').filter({ hasText: 'Shared map' });
+  await panel.getByText('Shared map', { exact: true }).click();
+  const open = panel.getByRole('button', { name: 'Open shared mod', exact: true });
+  const setup = panel.getByRole('button', { name: 'Set up for invitation', exact: true });
+  await open.click();
+  await expect(panel.getByText('Shared Foundry', { exact: true })).toBeVisible();
+  await panel.getByRole('combobox', { name: 'Shared map runtime' }).selectOption('openCe');
+  await expect(setup).toBeEnabled();
+
+  await open.click();
+  await expect(panel.getByText('Choose a ZIP or map containing one playable multiplayer level.', { exact: false })).toBeVisible();
+  await expect(setup).toHaveCount(0);
+  await open.click();
+  await expect(setup).toHaveCount(0);
+  await open.click();
+  await expect(panel.getByText('The intended ZIP could not be read.', { exact: false })).toBeVisible();
+  await expect(setup).toHaveCount(0);
+
+  await open.click();
+  await expect(panel.getByText('Shared Foundry', { exact: true })).toBeVisible();
+  await setup.click();
+  await expect(panel.getByText('shared_foundry is ready.', { exact: false })).toBeVisible();
+  await panel.getByRole('combobox', { name: 'Shared map runtime' }).selectOption('chupathingyCe');
+  await expect(panel.getByText('shared_foundry is ready.', { exact: false })).toHaveCount(0);
+  const installs = await page.evaluate(() => (window as any).__sparkMock.calls
+    .filter((entry: any) => entry.command === 'install_shared_multiplayer_map').map((entry: any) => entry.args));
+  expect(installs).toEqual([{ projectId: 'a', expectedSha256: 'b'.repeat(64), runtimeId: 'openCe', launch: false }]);
+});
+
 test('an MCC invitation check explains the missing foreign protocol bridge and never offers a false join',async({page})=>{
   await mockDesktop(page);await openFixture(page);
   await page.evaluate(()=>{const w=window as any,original=w.__TAURI_INTERNALS__.invoke;w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
