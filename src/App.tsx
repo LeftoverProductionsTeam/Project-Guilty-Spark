@@ -277,6 +277,7 @@ export default function App() {
   const [closing, setClosing] = useState(false);
   const closingRef = useRef(false);
   const saveQueues = useRef(new Map<string, Promise<void>>());
+  const pendingTextureConnections = useRef(new Map<string, Promise<void>>());
   const libraryRefresh = useRef<ReturnType<typeof createLatestRefresh<void,Bootstrap>> | null>(null);
   const current = history.current;
   const unsaved=history.dirty||!!data.entries.find(entry=>entry.id===current?.id)?.sessionOnly;
@@ -608,7 +609,19 @@ export default function App() {
       if(attached){setWindowWriters(old=>({...old,[open.project.id]:attached.status.writable}));if(attached.history)dispatchDocument({type:'window-history',id:open.project.id,history:attached.history});}
       if(native&&(!attached||attached.status.writable)&&open.project.source){const version=open.project.source.cacheVersion;
         const command=[6,7,609].includes(version)?'auto_connect_classic_textures':version===13&&(!open.project.source.resourceSha256?.['mcc-textures']||!open.project.source.resourceSha256?.['mcc-shared-bitmaps.map'])?'connect_mcc_texture_resources':null;
-        if(command)void call<OpenProject|null>(command,{projectId:open.project.id}).then(result=>{if(result)dispatchDocument({type:'resources',project:result.project,inspection:result.inspection});}).catch(e=>{if(version===13)notice('MCC texture resources: '+String(e),'error');});
+        const projectId = open.project.id;
+        if (command && !pendingTextureConnections.current.has(projectId)) {
+          const connection = call<OpenProject | null>(command, { projectId }).then(result => {
+            if (result) dispatchDocument({ type: 'resources', project: result.project, inspection: result.inspection });
+          }).catch(error => {
+            if (version === 13) notice('MCC texture resources: ' + String(error), 'error');
+          }).finally(() => {
+            if (pendingTextureConnections.current.get(projectId) === connection) {
+              pendingTextureConnections.current.delete(projectId);
+            }
+          });
+          pendingTextureConnections.current.set(projectId, connection);
+        }
       }
       if (open.inspection) {
         try {
@@ -1906,6 +1919,11 @@ export default function App() {
             dirty={history.dirty}
             epoch={epoch+(activeMap?.savedRevision??0)}
             onStart={() => void startBuild()}
+            onValidateExisting={async spatialEdit => {
+              const id = current.id;
+              await pendingTextureConnections.current.get(id);
+              return call<string>('validate_existing', { id, ...(spatialEdit ? { spatialEdit: true } : {}) });
+            }}
             onAction={action}
             onSettings={openDependencySetup}
             onResources={() =>

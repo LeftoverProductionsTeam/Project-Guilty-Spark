@@ -3210,20 +3210,20 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                     <option value="final">Final</option>
                   </select>
                 </label>
-                <HeaderRuntime label="Play / host engine" ariaLabel="QuickForge play and host runtime"
+                <HeaderRuntime label="Play / host" ariaLabel="QuickForge play and host runtime"
                   className="forge-play-runtime" value={playRuntime} onChange={setPlayRuntime} onSetupFlavor={props.onSetupFlavor}/>
               </div>
               <div className="analysis-actions">
-                <button className="small-button" onClick={() => {
+                <button className="small-button" aria-label="Configure build tools" onClick={() => {
                   if (!activeBuildTarget) { props.onSettings(); return; }
                   writeMapSession(project.id, 'tools.open', true);
                   writeMapSession(project.id, 'tools.targetsOpen', true);
                   revealPanel('project-setup');
                 }}>
-                  Configure build tools
+                  Build tools
                 </button>
-                <button className="small-button" onClick={props.onRuntimes}>
-                  Runtime &amp; host options
+                <button className="small-button" aria-label="Runtime & host options" onClick={props.onRuntimes}>
+                  Runtime &amp; host
                 </button>
                 {props.activeJob && (
                   <button

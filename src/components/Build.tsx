@@ -36,6 +36,7 @@ export default function Build({
   dirty,
   epoch,
   onStart,
+  onValidateExisting,
   onAction,
   onSettings,
   onRefresh,
@@ -53,6 +54,7 @@ export default function Build({
   dirty: boolean;
   epoch: number;
   onStart: () => void;
+  onValidateExisting: (spatialEdit?: boolean) => Promise<string>;
   onAction: (f: () => Promise<unknown>, success?: string) => Promise<void>;
   onSettings: () => void;
   onRefresh: () => void;
@@ -68,6 +70,7 @@ export default function Build({
   const [template, setTemplate] = useState<TemplateReport | null>(null);
   const [issues, setIssues] = useState<string[]>([]);
   const [checking, setChecking] = useState(true);
+  const [validatingCache, setValidatingCache] = useState(false);
   const [preparing,setPreparing]=useState(false);
   const [view,setView]=useMapState<'build'|'portability'>(project.id,'build.view','build');
   const [inputsOpen,setInputsOpen]=useMapState(project.id,'build.inputsOpen',false),
@@ -76,6 +79,20 @@ export default function Build({
   const [reportOpen, setReportOpen] = useState(false);
   const [outputOpen, setOutputOpen] = useState(false);
   useEffect(() => { if (activeJob) setOutputOpen(true); }, [activeJob]);
+  async function validateCache(spatialEdit = false) {
+    if (validatingCache) return;
+    setValidatingCache(true);
+    try {
+      await onAction(async () => {
+        if (spatialEdit && dirty) await onSave(true);
+        const message = await onValidateExisting(spatialEdit);
+        if (spatialEdit) onRefresh();
+        return message;
+      }, spatialEdit ? undefined : 'Existing cache checked and copied unchanged. No compilation or conversion was performed.');
+    } finally {
+      setValidatingCache(false);
+    }
+  }
   const target=project.buildTargets?.find(t=>t.id===project.activeBuildTarget);
   const ceTarget=target?.builder==='invader-ce'&&['haloCustomEdition','chupathingyCe'].includes(target.runtimeId);
   type Audit = [PromiseSettledResult<CompatibilityReport>,PromiseSettledResult<Readiness>,PromiseSettledResult<TemplateReport|null>];
@@ -290,13 +307,8 @@ export default function Build({
           {isReviewedCeSpatialSource(project.source) && <section className="surface build-existing-cache">
             <h3>CE spatial copy</h3>
             <p className="subtle">Applies position edits and the saved whole-map offset to a separate native cache.</p>
-            <button disabled={!native || !!activeJob} onClick={() => void onAction(async () => {
-              if (dirty) await onSave(true);
-              const message = await call("validate_existing", { id: project.id, spatialEdit: true });
-              onRefresh();
-              return message;
-            })}>
-              <FileCheck2 size={14} />{dirty ? "Save & build CE spatial copy" : "Build CE spatial copy"}
+            <button disabled={!native || !!activeJob || validatingCache} onClick={() => void validateCache(true)}>
+              <FileCheck2 size={14} />{validatingCache ? 'Validating cache…' : dirty ? 'Save & build CE spatial copy' : 'Build CE spatial copy'}
             </button>
           </section>}
           {[13,609].includes(project.source?.cacheVersion??0) && !project.ceWorldTranslation && !project.quickForge && !project.firefight && !project.assets.length && !project.nativeAssetImports?.length && !project.nativeLighting && !project.bspAssembly && !project.animationAssignments?.length && !project.powerups?.length && !project.tagDuplicates?.length && !project.tagRenames?.length && !project.studio?.engineMachinima?.enabled && (!project.conversionProfile || project.conversionProfile === 'faithful') && (
@@ -308,16 +320,11 @@ export default function Build({
                   : 'Invader checks the original MCC cache before Spark creates an exact export copy.'}
               </p>
               <button
-                disabled={dirty || !!activeJob || project.tagEdits.length > 0}
-                onClick={() =>
-                  void onAction(
-                    () => call('validate_existing', { id: project.id }),
-                    'Existing cache checked and copied unchanged. No compilation or conversion was performed.',
-                  )
-                }
+                disabled={dirty || !!activeJob || validatingCache || project.tagEdits.length > 0}
+                onClick={() => void validateCache()}
               >
                 <FileCheck2 size={14} />
-                Validate existing {project.source?.cacheVersion===609?'CE':'MCC'} cache
+                {validatingCache ? 'Validating cache…' : project.source?.cacheVersion === 609 ? 'Validate existing CE cache' : 'Validate existing MCC cache'}
               </button>
             </details>
           )}

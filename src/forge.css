@@ -84,8 +84,9 @@
 .forge-build-toolbar { display:flex; align-items:flex-end; flex-wrap:wrap; gap:var(--gs-ui-gap); min-width:0; }
 .forge-build-toolbar > .gs-build-targets { min-width:0; max-width:100%; align-self:flex-start; }
 .forge-build-toolbar > .gs-build-targets:not([open]) { padding:5px var(--gs-ui-gap); border-radius:5px; font-size:11px; }
+.forge-build-toolbar > .gs-build-targets:not([open]) > summary { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .forge-build-toolbar > .gs-build-targets[open] { flex-basis:100%; }
-.forge-build-toolbar .forge-build-config { flex:1 1 310px; max-width:560px; }
+.forge-build-toolbar .forge-build-config { flex:1 1 220px; max-width:560px; }
 .forge-build-panel .forge-build-toolbar > .analysis-actions { margin:0; flex-wrap:wrap; }
 .forge-build-details { min-width:0; font-size:11px; }
 .forge-build-details > summary, .forge-build-diagnostics > summary { padding:4px 0; cursor:pointer; }

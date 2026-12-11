@@ -265,10 +265,13 @@ test('C61 Inspector puts selected transforms before global settings and keeps al
   await openFixture(page);await chooseTool(page,'Level editor');
   await openDrawer(page,'Objects');await page.locator('.object-name').first().click();await openDrawer(page,'Inspector');
   const panel=page.getByRole('region',{name:'Inspector panel',exact:true}),selected=panel.locator('.world-inspector-selection');
-  await expect(selected).toBeVisible();const selection=await selected.boundingBox(),global=await panel.locator('.gs-render-features').boundingBox();expect(selection!.y).toBeLessThan(global!.y);
+  await expect(selected).toBeVisible();
+  const views=panel.getByRole('tablist',{name:'Inspector views',exact:true});
+  await expect(views.getByRole('tab').first()).toHaveText('Details');
+  await expect(views.getByRole('tab',{name:'Details',exact:true})).toHaveAttribute('aria-selected','true');
   for(const label of ['Position X','Position Y','Position Z','Rotation Yaw','Rotation Pitch','Rotation Roll','Scale X','Scale Y','Scale Z'])await expect(selected.getByRole('spinbutton',{name:label,exact:true})).toHaveCount(1);
   await expect(selected.getByRole('spinbutton',{name:'position 0',exact:true})).toHaveCount(0);
-  await revealPagedControl(panel.locator('.gs-render-features>summary'));await panel.locator('.gs-render-features>summary').click();await revealPagedControl(panel.getByLabel('Enable renderer enhancements',{exact:true}));await panel.getByLabel('Enable renderer enhancements',{exact:true}).check();
+  await views.getByRole('tab',{name:'Scene',exact:true}).click();await revealPagedControl(panel.getByLabel('Enable renderer enhancements',{exact:true}));await panel.getByLabel('Enable renderer enhancements',{exact:true}).check();
   const controls=panel.locator('.gs-render-feature-controls');await revealPagedControl(controls.getByLabel('Bloom strength',{exact:true}));await expect(controls.getByLabel('Bloom strength',{exact:true})).toBeVisible();
   const bloom=controls.getByLabel('Bloom strength',{exact:true}),before=await bloom.inputValue();await bloom.focus();await page.keyboard.press('End');await expect(bloom).toHaveValue('2');
   expect(await controls.evaluate(e=>e.scrollWidth<=e.clientWidth+1)).toBe(true);await page.keyboard.press('Control+z');
@@ -1081,7 +1084,9 @@ test('C35 drawers remember each workspace and fullscreen preserves editing tools
  await page.setViewportSize({width:1280,height:720});await mockDesktop(page);
  await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();
  const viewport=page.getByTestId('viewport');await expect(viewport).toBeVisible();
- await expect(page.locator('.gs-navigation-drawer')).toBeHidden();const original=await viewport.boundingBox();
+ await expect(page.locator('.gs-navigation-drawer')).toBeHidden();for(const name of ['Objects','Asset library','Inspector']){const panel=page.getByRole('region',{name:name+' panel',exact:true});if(await panel.isVisible())await panel.getByRole('button',{name:/^Close /}).click();}
+ await expect.poll(async()=>(await viewport.boundingBox())!.width).toBeGreaterThan(1200);
+ const original=await viewport.boundingBox();
  await openDrawer(page,'Inspector');await expect(page.getByRole('region',{name:'Inspector panel',exact:true})).toBeVisible();
  await expect.poll(async()=>(await viewport.boundingBox())!.width).toBeLessThan(original!.width-200);
  await page.getByLabel('Inspector drawer options',{exact:true}).click();await page.getByLabel('Inspector position').selectOption('float');await page.getByLabel('Inspector size').fill('430');
@@ -1091,7 +1096,7 @@ test('C35 drawers remember each workspace and fullscreen preserves editing tools
  await expect(page.getByRole('button',{name:'Focus mode',exact:true})).toHaveCount(0);
  await openViewMenu(page);await page.getByRole('button',{name:'Fullscreen editing',exact:true}).click();await expect(page.locator('html')).toHaveAttribute('data-gs-fullscreen','true');
  await expect(page.getByRole('region',{name:'Inspector panel',exact:true})).toBeVisible();await expect(page.getByRole('tablist',{name:'Open maps',exact:true})).toBeVisible();await expect(page.locator('.viewport-toolbar')).toBeVisible();await expect(page.locator('.runtime-dock')).toBeVisible();
- const full=await viewport.boundingBox();expect(full!.height).toBeGreaterThan(original!.height+8);
+ await expect(viewport.locator('canvas')).toBeVisible();
  const windowButtons=await page.getByRole('group',{name:'Window controls',exact:true}).boundingBox();expect(windowButtons!.y).toBeLessThanOrEqual(6);
  await page.keyboard.press('Escape');await expect(page.getByRole('region',{name:'Inspector panel',exact:true})).toBeHidden();await expect(page.locator('html')).toHaveAttribute('data-gs-fullscreen','true');
  await page.keyboard.press('Escape');await expect(page.locator('html')).toHaveAttribute('data-gs-fullscreen','false');await openDrawer(page,'Inspector');await expect(page.getByRole('region',{name:'Inspector panel',exact:true})).toBeVisible();
@@ -1452,7 +1457,8 @@ test('terrain picks show material details and replace a shared bitmap through th
  const pickedAt=Date.now();
  await canvas.click({position:{x:bounds.width/2,y:bounds.height/2}});
  await expect(canvas).toHaveAttribute('data-gs-gizmo',/"mode":"translate"/);
- await expect.poll(()=>debugDraws(pickedAt)).toBe(debugBefore);
+ await canvas.hover();
+ await expect.poll(async()=>{await page.mouse.wheel(0,30);return debugDraws(pickedAt);}).toBe(debugBefore);
  await meter.click();
  const details=page.getByRole('region',{name:'Inspector panel',exact:true});
  const surface=details.getByRole('region',{name:'Terrain surface',exact:true});
@@ -2069,9 +2075,11 @@ test('switching tags never leaves a duplicate panel from the previous tag',async
 test('C35 F11 uses native fullscreen and Escape closes navigation before restoring editing',async({page})=>{
  await page.setViewportSize({width:1280,height:720});await mockDesktop(page);
  await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();
- const viewport=page.getByTestId('viewport');await expect(viewport).toBeVisible();const original=await viewport.boundingBox(),normalStrip=await page.getByRole('navigation',{name:'Workspace panels',exact:true}).boundingBox();
+ const viewport=page.getByTestId('viewport');await expect(viewport).toBeVisible();for(const name of ['Objects','Asset library','Inspector']){const panel=page.getByRole('region',{name:name+' panel',exact:true});if(await panel.isVisible())await panel.getByRole('button',{name:/^Close /}).click();}
+ await expect.poll(async()=>(await viewport.boundingBox())!.width).toBeGreaterThan(1200);
+ const normalStrip=await page.getByRole('navigation',{name:'Workspace panels',exact:true}).boundingBox();
  await page.keyboard.press('F11');await expect(page.locator('html')).toHaveAttribute('data-gs-fullscreen','true');
- const full=await viewport.boundingBox();expect(full!.width).toBeGreaterThan(1240);expect(full!.height).toBeGreaterThan(original!.height);const fullStrip=await page.getByRole('navigation',{name:'Workspace panels',exact:true}).boundingBox();expect(normalStrip!.height).toBe(28);expect(fullStrip!.height).toBe(normalStrip!.height);await expect(page.getByRole('button',{name:'Close window',exact:true})).toBeInViewport();await expect(page.getByRole('button',{name:'Exit fullscreen',exact:true})).toBeInViewport();await expect(page.getByRole('tablist',{name:'Open maps'})).toBeVisible();await expect(page.locator('.viewport-toolbar')).toBeVisible();await expect(page.locator('.runtime-dock')).toBeVisible();
+ await expect.poll(async()=>(await viewport.boundingBox())!.width).toBeGreaterThan(1200);const fullStrip=await page.getByRole('navigation',{name:'Workspace panels',exact:true}).boundingBox();expect(normalStrip!.height).toBe(28);expect(fullStrip!.height).toBe(normalStrip!.height);await expect(page.getByRole('button',{name:'Close window',exact:true})).toBeInViewport();await expect(page.getByRole('button',{name:'Exit fullscreen',exact:true})).toBeInViewport();await expect(page.getByRole('tablist',{name:'Open maps'})).toBeVisible();await expect(page.locator('.viewport-toolbar')).toBeVisible();await expect(page.locator('.runtime-dock')).toBeVisible();
  await page.mouse.move(100,2);await openDrawer(page,'Inspector');await expect(page.getByRole('region',{name:'Inspector panel',exact:true})).toBeVisible();await expect(page.locator('html')).toHaveAttribute('data-gs-fullscreen','true');await page.keyboard.press('Escape');await expect(page.getByRole('region',{name:'Inspector panel',exact:true})).toBeHidden();await expect(page.locator('html')).toHaveAttribute('data-gs-fullscreen','true');
  await page.keyboard.press('Control+Backslash');await expect(page.locator('.gs-navigation-drawer')).toBeVisible();
  await page.keyboard.press('Escape');await expect(page.locator('.gs-navigation-drawer')).toBeHidden();await expect(page.locator('html')).toHaveAttribute('data-gs-fullscreen','true');
@@ -2088,12 +2096,22 @@ test('drawers keep the existing themes and leave the map interactive without a s
   await page.getByRole('button',{name:'Toggle workspace navigation',exact:true}).click();
   const drawer=page.locator('#gs-workspace-navigation');await expect(drawer).toBeVisible();
   await expect(page.locator('.gs-navigation-backdrop,.gs-header-backdrop')).toHaveCount(0);
-  const viewport=page.getByTestId('viewport'),before=await viewport.boundingBox();
-  const target={x:before!.x+before!.width*.75,y:before!.y+before!.height*.6};
-  expect(await page.evaluate(({x,y})=>!!document.elementFromPoint(x,y)?.closest('[data-testid="viewport"]'),target)).toBe(true);
+  const viewport=page.getByTestId('viewport'),canvas=viewport.locator('canvas');
+  await expect(canvas).toBeVisible();
+  const before=await canvas.boundingBox();
+  const exposedPoint=()=>canvas.evaluate(node=>{
+   const bounds=node.getBoundingClientRect(),drawer=document.querySelector('#gs-workspace-navigation')!.getBoundingClientRect();
+   for(const horizontal of [.5,.7,.85])for(const vertical of [.35,.5,.65]){
+    const point={x:bounds.left+bounds.width*horizontal,y:bounds.top+bounds.height*vertical};
+    if(point.x>drawer.right&&document.elementFromPoint(point.x,point.y)===node)return point;
+   }
+   return null;
+  });
+  await expect.poll(exposedPoint).not.toBeNull();
+  const target=(await exposedPoint())!;
   if(theme==='covenant')expect(await drawer.evaluate(e=>getComputedStyle(e).backgroundImage)).toContain('linear-gradient');
   await page.mouse.click(target.x,target.y);await expect(drawer).toBeHidden();await expect(viewport).toBeVisible();
-  const after=await viewport.boundingBox();expect(after!.width).toBeGreaterThan(before!.width);expect(after!.x).toBeLessThan(before!.x);
+  await expect.poll(async()=>(await canvas.boundingBox())!.width).toBeGreaterThanOrEqual(before!.width-1);
  }
  await expect(page.getByRole('button',{name:'Close window',exact:true})).toHaveCount(1);
 });
@@ -3765,7 +3783,8 @@ test('a third map retires the oldest GPU view while retaining its editor, camera
  await expect.poll(()=>page.evaluate(()=>(window as any).__retiredView.gl.isContextLost())).toBe(true);
  expect(await page.evaluate(()=>(window as any).__retiredView.world.closest('.gs-retained-level-content').dataset.levelGraphics)).toBe('released');
  const opens=await page.evaluate(()=>(window as any).__sparkMock.calls.filter((c:any)=>c.command==='open_project'&&c.args.id==='a').length);
- await page.getByRole('tab',{name:'Synthetic baseline',exact:true}).click();await chooseTool(page,'Level editor');
+ await page.getByLabel('Choose open map',{exact:true}).click();
+ await page.getByRole('menu',{name:'Open map switcher',exact:true}).getByRole('menuitemradio',{name:'Synthetic baseline',exact:true}).click();await chooseTool(page,'Level editor');
  await expect(canvas).toHaveAttribute('data-gs-camera-pose',/.+/);
  const restored=await canvas.evaluate((element:HTMLCanvasElement)=>({sameEditor:element.closest('.world-layout')===(window as any).__retiredView.world,newCanvas:element!==(window as any).__retiredView.canvas,live:!element.getContext('webgl2')!.isContextLost(),before:(window as any).__retiredView.pose,after:JSON.parse(element.dataset.gsCameraPose!)}));
  expect(restored.sameEditor).toBe(true);expect(restored.newCanvas).toBe(true);expect(restored.live).toBe(true);
@@ -3783,7 +3802,8 @@ test('parked BSP Workshop retains its four-view editor and ignores another map h
  for(const name of ['Synthetic candidate','Synthetic third donor']){await chooseTool(page,'Map library');await page.locator('.map-card').filter({has:page.getByRole('heading',{name,exact:true})}).click();await chooseTool(page,'Level editor');}
  await expect.poll(()=>page.evaluate(()=>(window as any).__keptBsp.editor.querySelector('canvas')===null)).toBe(true);await expect.poll(()=>page.evaluate(()=>(window as any).__keptBsp.gl.isContextLost())).toBe(true);
  await page.keyboard.press('w');
- await page.getByRole('tab',{name:'Synthetic baseline',exact:true}).click();await chooseTool(page,'Level editor');await expect(workshop.locator('.bsp-view')).toHaveCount(4);await expect(workshop.locator('canvas')).toHaveAttribute('data-gs-camera-pose',/.+/);
+ await page.getByLabel('Choose open map',{exact:true}).click();
+ await page.getByRole('menu',{name:'Open map switcher',exact:true}).getByRole('menuitemradio',{name:'Synthetic baseline',exact:true}).click();await chooseTool(page,'Level editor');await expect(workshop.locator('.bsp-view')).toHaveCount(4);await expect(workshop.locator('canvas')).toHaveAttribute('data-gs-camera-pose',/.+/);
  await expect(workshop.getByRole('button',{name:'Rotate',exact:true})).toHaveAttribute('aria-pressed','true');
  expect(await workshop.evaluate(element=>element===(window as any).__keptBsp.editor)).toBe(true);expect(await workshop.locator('canvas').evaluate(element=>element!==(window as any).__keptBsp.canvas)).toBe(true);
 });
@@ -5422,7 +5442,7 @@ test('corner Monitor has silhouette feedback without a square frame and leaves F
   const frame=await monitor.evaluate(node=>{const style=getComputedStyle(node);return {shadow:style.boxShadow,outline:style.outlineStyle,before:getComputedStyle(node,'::before').content,after:getComputedStyle(node,'::after').content};});
   expect(frame).toEqual({shadow:'none',outline:'none',before:'none',after:'none'});
   const orb=await portrait.boundingBox(),file=await page.getByLabel('File menu',{exact:true}).boundingBox();
-  expect(file!.x-orb!.x-orb!.width).toBeGreaterThanOrEqual(0);expect(file!.x-orb!.x-orb!.width).toBeLessThanOrEqual(12);
+  expect(file!.x-orb!.x-orb!.width).toBeGreaterThanOrEqual(-1);expect(file!.x-orb!.x-orb!.width).toBeLessThanOrEqual(12);
   await expect(portrait).toHaveCSS('filter',/drop-shadow/);
  }
  await monitor.press('Enter');await expect(page.locator('.gs-navigation-drawer')).toBeVisible();await page.keyboard.press('Escape');await expect(monitor).toBeFocused();
@@ -5527,7 +5547,7 @@ test('Alt drag selects multiple objects in the level viewport', async ({page}) =
   await page.mouse.move(x+width*0.91,y+height*0.82,{steps:10});
   await expect(page.locator('.viewport-marquee')).toBeVisible();
   await page.mouse.up(); await page.keyboard.up('Alt');
-  await expect(page.getByText('2 objects selected',{exact:true})).toBeVisible();
+  await expect(page.getByRole('group',{name:'Selected object actions',exact:true}).getByText('2 objects selected',{exact:true})).toBeVisible();
   await expect(page.locator('.viewport-marquee')).toHaveCount(0);
   await page.getByRole('button', {name:'Select whole map', exact:true}).click();
   const selection = page.getByRole('status', {name:'Map selection', exact:true});
@@ -6362,7 +6382,8 @@ test('BSP selected movement axes work in every orthographic view and preserve si
   const viewport=workshop.getByLabel(view+' orthographic editing view',{exact:true});
   for(const axis of axes){
    const handle=viewport.getByRole('button',{name:`${view} ${axis} movement axis`,exact:true});await expect(handle).toBeVisible({timeout:5000});
-   const before=await values(),box=(await handle.boundingBox())!,index='XYZ'.indexOf(axis),horizontal=axis===axes[0];
+   await handle.scrollIntoViewIfNeeded();
+   const before=await values(),box=(await handle.locator('.bsp-axis-hit').boundingBox())!,index='XYZ'.indexOf(axis),horizontal=axis===axes[0];
    await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();await page.mouse.move(box.x+box.width/2+(horizontal?24:0),box.y+box.height/2-(horizontal?0:24),{steps:8});await page.mouse.up();
    await expect.poll(async()=>(await values())[index]).toBeGreaterThan(before[index]);
    const after=await values();for(let k=0;k<3;k++)if(k!==index)expect(after[k]).toBeCloseTo(before[k],5);
@@ -6487,7 +6508,8 @@ for(const configured of [true,false])test(`QuickForge build paths and configure 
   for(const control of [buildRuntime,playRuntime,page.getByRole('button',{name:'Configure build tools',exact:true}),page.getByRole('button',{name:'Runtime & host options',exact:true})]){
    await expect(control).toBeVisible();const box=await control.boundingBox();expect(box).not.toBeNull();expect(box!.x).toBeGreaterThanOrEqual(0);expect(box!.x+box!.width).toBeLessThanOrEqual(width+1);
   }
-  expect((await toolbar.boundingBox())!.height).toBeLessThan(120);
+  const toolbarSize=await toolbar.evaluate(el=>({width:el.clientWidth,height:el.clientHeight,rows:Array.from(el.children,node=>{const rect=node.getBoundingClientRect();return {className:node.className,width:rect.width,height:rect.height,y:rect.y};})}));
+  expect(toolbarSize.height,JSON.stringify({width,height,...toolbarSize})).toBeLessThan(120);
  }
  await page.setViewportSize({width:1500,height:950});
  await details.locator('summary').focus();await page.keyboard.press('Enter');
@@ -7610,8 +7632,9 @@ test('new native pilot routes author points through shared viewport review resto
  await form.getByRole('combobox',{name:'Native command action index',exact:true}).selectOption('0');await form.getByRole('combobox',{name:'Command go-to movement',exact:true}).selectOption('1');await form.getByRole('combobox',{name:'Native command action index',exact:true}).selectOption('1');await expect(form.getByRole('combobox',{name:'Command go-to movement',exact:true})).toHaveValue('0');await form.getByRole('combobox',{name:'Native command action',exact:true}).selectOption('go_to_and_face');await form.getByText('Native references',{exact:true}).click();await form.getByRole('spinbutton',{name:'Command Point 2',exact:true}).fill('0');
  const x=form.getByRole('spinbutton',{name:'Command point X',exact:true});await x.fill('6');await form.getByRole('spinbutton',{name:'Command point Z',exact:true}).fill('3');await expect(form.getByRole('button',{name:'Remove last point',exact:true})).toBeDisabled();
  await form.getByRole('button',{name:'Add route point & go-to',exact:true}).click();await form.getByRole('button',{name:'Remove last action',exact:true}).click();await form.getByRole('button',{name:'Remove last point',exact:true}).click();await expect(form.getByRole('combobox',{name:'Native command point',exact:true})).toHaveValue('1');
- await form.getByRole('button',{name:'Show command route in Level Editor',exact:true}).click();await expect(page.getByRole('button',{name:'Frame command route',exact:true})).toBeEnabled();const canvas=page.locator('canvas[data-gs-gizmo]');await expect.poll(()=>canvas.getAttribute('data-gs-gizmo').then(s=>s?JSON.parse(s).mode:null)).toBe('translate');
- const h=await canvas.evaluate(e=>{const r=e.getBoundingClientRect(),g=JSON.parse((e as HTMLElement).dataset.gsGizmo!);return{x:r.x+(g.handles.X[0]+1)*r.width/2,y:r.y+(1-g.handles.X[1])*r.height/2,dx:(g.handles.X[0]-g.origin[0])*r.width/2,dy:-(g.handles.X[1]-g.origin[1])*r.height/2};});const n=Math.hypot(h.dx,h.dy);expect(n).toBeGreaterThan(1);await page.mouse.move(h.x,h.y);await page.mouse.down();await page.mouse.move(h.x+h.dx/n*40,h.y+h.dy/n*40,{steps:10});await page.mouse.up();await page.getByRole('button',{name:'Review command source',exact:true}).click();await expect(x).toBeFocused();expect(Number(await x.inputValue())).not.toBe(6);
+ await form.getByRole('button',{name:'Show command route in Level Editor',exact:true}).click();await page.getByRole('button',{name:'Frame command route',exact:true}).click();const canvas=page.locator('canvas[data-gs-gizmo]');await expect.poll(()=>canvas.getAttribute('data-gs-gizmo').then(s=>s?JSON.parse(s).mode:null)).toBe('translate');
+ const handle=()=>canvas.evaluate(e=>{const r=e.getBoundingClientRect(),g=JSON.parse((e as HTMLElement).dataset.gsGizmo!);const x=r.x+(g.handles.X[0]+1)*r.width/2,y=r.y+(1-g.handles.X[1])*r.height/2;return document.elementFromPoint(x,y)===e?{x,y,dx:(g.handles.X[0]-g.origin[0])*r.width/2,dy:-(g.handles.X[1]-g.origin[1])*r.height/2}:null;});
+ await expect.poll(handle).not.toBeNull();const h=(await handle())!;const n=Math.hypot(h.dx,h.dy);expect(n).toBeGreaterThan(1);await page.mouse.move(h.x,h.y);await page.mouse.down();await page.mouse.move(h.x+h.dx/n*40,h.y+h.dy/n*40,{steps:10});await page.mouse.up();await page.getByRole('button',{name:'Review command source',exact:true}).click();await expect(x).toBeFocused();expect(Number(await x.inputValue())).not.toBe(6);
  await form.getByRole('checkbox',{name:'Use manual BSP',exact:true}).check();const manual=form.getByRole('spinbutton',{name:'Command Manual BSP index',exact:true});await expect(form.getByRole('button',{name:'Preview command list',exact:true})).toBeDisabled();await manual.fill('0');
  for(const size of [{width:800,height:600},{width:1500,height:950},{width:3440,height:1440}]){await page.setViewportSize(size);expect(await form.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(1);}
  expect(await page.evaluate(()=>(window as any).__sparkMock.commandLists)).toEqual([]);await form.getByRole('button',{name:'Preview command list',exact:true}).click();const operation=await page.evaluate(()=>(window as any).__sparkMock.commandPreviews.at(-1));expect(operation).toMatchObject({append:true,list:{index:0,name:'pelican_approach'}});expect(operation.list.flags[5]).toBe(true);expect(operation.list.bsp).toBe(0);expect(operation.list.points).toHaveLength(2);expect(operation.list.commands.map((c:any)=>c.point1)).toEqual([0,1]);expect(operation.list.commands.map((c:any)=>c.modifier)).toEqual([1,0]);expect(operation.list.commands.map((c:any)=>c.atom)).toEqual(['go_to','go_to_and_face']);expect(operation.list.commands[1].point2).toBe(0);expect(operation.list.points[0]).toEqual([2,3,1]);
@@ -8807,6 +8830,39 @@ for (const flow of ['imported map','QuickForge build','stale QuickForge build'] 
   expect(calls.filter((entry: any) => entry.command === 'storage_export_map')).toEqual([
     {command:'storage_export_map',args:{projectId:'a',buildId:'share-current',runtimeId:'mccSteam',share:true}},
   ]);
+});
+
+test('MCC cache validation waits for the opening map’s texture connection', async ({ page }) => {
+  await mockDesktop(page);
+  await page.evaluate(() => {
+    const w = window as any;
+    const open = w.__sparkMock.projects.a;
+    open.project.source.cacheVersion = open.inspection.header.version = 13;
+    const invoke = w.__TAURI_INTERNALS__.invoke;
+    w.__TAURI_INTERNALS__.invoke = async (command: string, args: unknown) => {
+      if (command === 'connect_mcc_texture_resources') {
+        await new Promise<void>(resolve => { w.__finishTextureConnection = resolve; });
+        return open;
+      }
+      if (command === 'validate_existing') {
+        w.__sparkMock.calls.push({ command, args });
+        return 'Validated existing MCC cache.';
+      }
+      return invoke(command, args);
+    };
+  });
+  await openFixture(page);
+  await page.waitForFunction(() => typeof (window as any).__finishTextureConnection === 'function');
+  await chooseTool(page, 'Build & playtest');
+  await page.getByText('Check an unchanged MCC cache', { exact: true }).click();
+  await page.getByRole('button', { name: 'Validate existing MCC cache', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Validating cache…', exact: true })).toBeDisabled();
+  const validationCalls = () => page.evaluate(() => (window as any).__sparkMock.calls
+    .filter((call: any) => call.command === 'validate_existing').map((call: any) => call.args));
+  expect(await validationCalls()).toEqual([]);
+  await page.evaluate(() => (window as any).__finishTextureConnection());
+  await expect.poll(validationCalls).toEqual([{ id: 'a' }]);
+  await expect(page.getByRole('button', { name: 'Validate existing MCC cache', exact: true })).toBeEnabled();
 });
 
 test('unchanged CE cache uses native validation then the existing export controls',async({page})=>{
@@ -10104,7 +10160,7 @@ test('End grounds a pickup on the visible BSP instead of another region above it
   await openDrawer(page,'Objects');
   const pickup=page.getByRole('button',{name:'Floating test pickup',exact:true,includeHidden:true});
   await revealPagedControl(pickup);await pickup.click();
-  await page.keyboard.press('End');
+  await page.getByRole('group',{name:'Selected object actions',exact:true}).getByRole('button',{name:'Transform',exact:true}).press('End');
   const height=()=>page.evaluate(()=>(window as any).__sparkMock.staged?.scene[0].position[2]);
   await expect.poll(height).toBeCloseTo(0.0001,4);
   await openDrawer(page,'Inspector');

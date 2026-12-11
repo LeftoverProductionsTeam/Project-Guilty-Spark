@@ -10,8 +10,9 @@ test('combined-world visibility zones persist per map and draw real portal handl
     const module = await import('/tests/ui/fixtures/visibilityZones.tsx');
     module.mount();
   });
-  const panel = page.locator('.gs-visibility-zones');
-  await panel.locator('summary').click();
+  const inspector = page.getByRole('region', { name: 'Inspector panel', exact: true });
+  await inspector.getByRole('tab', { name: 'Scene', exact: true }).click();
+  const panel = inspector.locator('.gs-visibility-zones');
   await panel.getByRole('button', { name: 'Add tunnel zone', exact: true }).click();
   await expect(panel.getByLabel('Visibility entrance percent')).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Check portal source' })).toBeDisabled();
@@ -55,7 +56,7 @@ test('combined-world visibility zones persist per map and draw real portal handl
     .visibilityZones[0].start;
   await page.screenshot({ path: testInfo.outputPath('visibility-zones-browser.png') });
   await page.getByRole('button', { name: 'Switch synthetic map' }).click();
-  await panel.locator('summary').click();
+  await inspector.getByRole('tab', { name: 'Scene', exact: true }).click();
   await panel.getByRole('button', { name: 'Add planning box' }).click();
   await expect(panel.getByText(/Editor-only bounds/)).toBeVisible();
   const second = JSON.parse((await page.getByTestId('zone-project').textContent()) ?? '{}');

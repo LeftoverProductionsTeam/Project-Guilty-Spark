@@ -522,11 +522,18 @@ async function sharedMapRoundTrip(){
  await check.getByRole('button',{name:'Validate existing MCC cache',exact:true}).click();
  await expect.poll(async()=>(await call('open_project',{id:original.project.id})).project.builds.at(-1)?.status,
    {timeout:120000}).toBe('validated');
- const history=page.locator('summary').filter({hasText:/^Build history/});
- if(await history.evaluate(el=>!el.parentElement.open))await history.click();
- const share=page.locator('.map-export').first();
- await share.locator('summary').click();
- await share.getByRole('button',{name:'Create mod ZIP',exact:true}).click();
+ await chooseTool(page,'Online');
+ await page.getByRole('button',{name:'Browse games',exact:true}).click();
+ await page.getByRole('button',{name:'Share this project’s build',exact:true}).click();
+ const share=page.locator('section.map-export');
+ const create=share.getByRole('button',{name:'Create mod ZIP',exact:true});
+ await expect(create).toBeEnabled({timeout:15000}).catch(async error=>{
+   const options=await call('storage_map_export_options',{projectId:original.project.id,
+     buildId:(await call('open_project',{id:original.project.id})).project.builds.at(-1).id})
+     .catch(reason=>({error:String(reason)}));
+   throw Error('Validated shared-map export unavailable: '+JSON.stringify(options),{cause:error});
+ });
+ await create.click();
  const zip=share.locator('code').filter({hasText:/\.zip$/});
  await expect(zip).toBeVisible({timeout:120000});
  const file=await zip.innerText();
@@ -574,6 +581,8 @@ async function sharedMapRoundTrip(){
  const duplicate=await call('install_shared_multiplayer_map',{runtimeId:'openCe',projectId:received.project.id,expectedSha256:expected,launch:false});
  expect(duplicate.reused).toBe(true);
  expect(await hash(map)).toBe(expected);
+ report.cases.push({name:'Desktop Share ZIP is imported into a separate guest library and prepared for the reviewed Forerunner client through Play',passed:true,
+   cacheSha256:expected,archiveSha256:await hash(file),runtimeSha256:identity.executableSha256,reuseVerified:true});
  if(process.env.SPARK_QA_SHARED_MAP_LAUNCH==='1'){
    const play=process.env.SPARK_QA_SHARED_MAP_MATCH==='1';
    if(play){
@@ -605,8 +614,6 @@ async function sharedMapRoundTrip(){
      report.gameplayAccepted=true;
    }
  }
- report.cases.push({name:'Desktop Share ZIP is imported into a separate guest library and prepared for the reviewed Forerunner client through Play',passed:true,
-   cacheSha256:expected,archiveSha256:await hash(file),runtimeSha256:identity.executableSha256,reuseVerified:true});
 }
 
 async function presentationPacks(){
