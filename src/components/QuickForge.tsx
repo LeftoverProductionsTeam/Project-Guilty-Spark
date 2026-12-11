@@ -99,7 +99,7 @@ import type {
 } from '../forge';
 import { HelpTip, IconButton, Notice, NumberField, PageTitle, Pill } from './ui';
 import ForgeViewport from './ForgeViewport';
-import ImmersiveMapEditor from './ImmersiveMapEditor';
+import ImmersiveMapEditor,{TrackedReloadOption} from './ImmersiveMapEditor';
 import type {ImmersiveControl,ImmersivePlaytest} from './ImmersiveMapEditor';
 import CampaignEncounters from './CampaignEncounters';
 import BspWorkshop from './BspWorkshop';
@@ -1879,13 +1879,15 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                         setXrMessage(String(error));notify(String(error),'error');
                       }).finally(()=>setXrOpening(false));
                     }}>{xrOpening?'Cancel VR request':xrActive?'Exit VR editing':'Enter VR editing'}</button>
-                  {vrCanPlay&&!xrActive&&<button type="button" className="small-button"
+                  {vrCanPlay&&!xrActive&&<>
+                    <TrackedReloadOption projectId={project.id} disabled={!xrEditable||xrOpening||xrTesting||!!props.activeJob}/>
+                    <button type="button" className="small-button"
                     disabled={!xrEditable||xrOpening||xrTesting||!!props.activeJob}
                     onClick={()=>{
                       setXrTesting(true);
                       void props.onImmersivePlaytest?.(async()=>{},setXrMessage,new AbortController().signal)
                         .catch(error=>setXrMessage(String(error))).finally(()=>setXrTesting(false));
-                    }}>Build &amp; play in Forerunner VR</button>}
+                    }}>Build &amp; play in Forerunner VR</button></>}
                   {xrMessage&&<span role="status">{xrMessage}</span>}
                 </>}
                 <span

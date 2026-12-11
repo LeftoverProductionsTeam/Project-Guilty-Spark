@@ -123,6 +123,7 @@ struct Stage {
     forerunner_extraction:bool,
     forerunner_startup:Option<String>,
     forerunner_vr:bool,
+    vr_manual_reload:bool,
 }
 impl Drop for Stage {
     fn drop(&mut self) {
@@ -261,8 +262,9 @@ fn forerunner_registration(state:&AppState,expected:Option<&runtime::RuntimeRegi
     }
     Ok(reg)
 }
+const VR_RELOAD_FEATURE:&str="vr.weapon_reload_marker.v1";
 const REVIEWED_OPENXR_LOADER:&str="66946ea6e9cc2649e299ec412521c5eafe56c635d05055097fe4db81e11932df";
-fn require_forerunner_vr(reg:&runtime::RuntimeRegistration,sha:&str)->Reply<()> {
+fn require_forerunner_vr(reg:&runtime::RuntimeRegistration,sha:&str,manual_reload:bool)->Reply<()> {
     let review=reg.reviewed_companion.as_ref().ok_or(
         "Review and save the OpenXR-enabled Forerunner Windows64 profile before starting a VR playtest",
     )?;
@@ -277,6 +279,9 @@ fn require_forerunner_vr(reg:&runtime::RuntimeRegistration,sha:&str)->Reply<()> 
     };
     if capabilities.profile_machine().map_err(error)?!=0x8664 || !vr_capable || capabilities.startup_map.is_none() {
         return Err("This reviewed Forerunner build cannot start a staged CE solo map in VR. Select the OpenXR-enabled Windows64 build in Runtime folders".into());
+    }
+    if manual_reload && !capabilities.native_features.iter().any(|feature|feature==VR_RELOAD_FEATURE) {
+        return Err("Testing physical reload needs a Forerunner build that supports authored reload points. Review a compatible OpenXR build in Runtime folders.".into());
     }
     let loader=reg.executable.parent().ok_or("Missing Forerunner folder")?.join("openxr_loader.dll");
     core::reject_links(&loader).map_err(error)?;
@@ -301,12 +306,13 @@ pub(crate) async fn runtime_rebuild_check_vr(
     expected_executable_sha256: String,
     project_id: Option<String>,
     vr_build_id: Option<String>,
+    vr_manual_reload: Option<bool>,
 ) -> Reply<Option<VrWorkingSource>> {
     let owner = window.label().to_owned();
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let reg = forerunner_registration(&state, Some(&expected_registration), Some(&expected_executable_sha256))?;
-        require_forerunner_vr(&reg, &expected_executable_sha256)?;
+        require_forerunner_vr(&reg, &expected_executable_sha256, vr_manual_reload.unwrap_or(false))?;
         let Some(project_id) = project_id else { return Ok(None); };
         check_document_owner(&state, &project_id, &owner)?;
         let project = lock(&state.library)?.get(&project_id).map_err(error)?;
@@ -353,7 +359,7 @@ fn stage_forerunner(state:&AppState,reg:&runtime::RuntimeRegistration,build:Buil
     fs::create_dir_all(&root).map_err(error)?;lease.mark_owned().map_err(error)?;
     let budget=store.tool_budget(&root).map_err(error)?.ok_or("Missing playtest storage owner")?;
     let name=executable.file_name().and_then(|n|n.to_str()).ok_or("Invalid Forerunner executable name")?.to_owned();
-    let mut result=Stage{forerunner_startup:startup,forerunner_vr:vr,forerunner_extraction:false,root,lease:Some(lease),budget,build:build.clone(),map,ce_resource_sha256:Default::default(),executable_name:name.clone(),staged_sha256:Default::default()};
+    let mut result=Stage{forerunner_startup:startup,forerunner_vr:vr,vr_manual_reload:false,forerunner_extraction:false,root,lease:Some(lease),budget,build:build.clone(),map,ce_resource_sha256:Default::default(),executable_name:name.clone(),staged_sha256:Default::default()};
     prepare_runtime_roots(&result.root)?;let mut total=0;
     for(source,relative,sha)in[(executable.to_path_buf(),format!("engine/{name}"),executable_sha.to_owned()),(library,"engine/SDL3.dll".into(),library_sha)]{
         copy_pin(&source,&result.root.join(&relative),&sha,&mut total)?;result.staged_sha256.insert(relative,sha);
@@ -429,6 +435,7 @@ fn forerunner_command(state:&AppState,reg:&runtime::RuntimeRegistration,stage:&S
     apply_forerunner_startup(&mut command,startup)?;
     if stage.forerunner_vr {
         command.arg("--vr").env("HALO_WORLD_TRACING","off").env("HALO_HDR","false");
+        if stage.vr_manual_reload { command.env("HALO_VR_MANUAL_RELOAD","true"); }
     }
     command.env("HALO_EXTRACTION",if stage.forerunner_extraction{"true"}else{"false"});
     if vehicle_test {
@@ -455,7 +462,7 @@ fn stage(state: &AppState, reg: &runtime::RuntimeRegistration, build: BuildRecor
     fs::create_dir_all(&root).map_err(error)?;
     lease.mark_owned().map_err(error)?;
     let budget = store.tool_budget(&root).map_err(error)?.ok_or("Missing playtest storage owner")?;
-    let mut result = Stage { forerunner_startup:None,forerunner_vr:false,forerunner_extraction:false, root, lease: Some(lease), budget, build: build.clone(), map: header.name.clone(), ce_resource_sha256: Default::default(), executable_name: String::new(), staged_sha256: Default::default() };
+    let mut result = Stage { forerunner_startup:None,forerunner_vr:false,vr_manual_reload:false,forerunner_extraction:false, root, lease: Some(lease), budget, build: build.clone(), map: header.name.clone(), ce_resource_sha256: Default::default(), executable_name: String::new(), staged_sha256: Default::default() };
     prepare_runtime_roots(&result.root)?;
     let mut total = 0;
     let engine_source=installed.executable.as_deref().and_then(Path::parent).ok_or("Runtime executable has no package folder")?;
@@ -729,7 +736,7 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
 }
 
 #[tauri::command]
-pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::WebviewWindow, project_id: String, confirmed_restart: bool, runtime_id:Option<runtime::RuntimeId>, expected_registration:Option<runtime::RuntimeRegistration>, expected_executable_sha256:Option<String>, vehicle_build_id: Option<String>, vr_build_id:Option<String>) -> Reply<View> {
+pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::WebviewWindow, project_id: String, confirmed_restart: bool, runtime_id:Option<runtime::RuntimeId>, expected_registration:Option<runtime::RuntimeRegistration>, expected_executable_sha256:Option<String>, vehicle_build_id: Option<String>, vr_build_id:Option<String>, vr_manual_reload:Option<bool>) -> Reply<View> {
     let owner=window.label().to_owned();
     tauri::async_runtime::spawn_blocking(move||{
         if !confirmed_restart { return Err("Confirm the window-owned private playtest before starting".into()); }
@@ -739,11 +746,15 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
         let project=lock(&state.library)?.get(&project_id).map_err(error)?;
         let mission_extraction=project.studio.as_ref().is_some_and(|studio|studio.missions.iter().any(|beat|beat.trigger=="forerunnerExtractionSettled"));
         if mission_extraction&&runtime_id!=runtime::RuntimeId::OpenCe{return Err("This saved mission requires Forerunner native settled extraction; another engine cannot complete its objective".into());}
+        let manual_reload = vr_manual_reload.unwrap_or(false);
+        if manual_reload && vr_build_id.is_none() {
+            return Err("Physical reload is only available during a Forerunner VR playtest".into());
+        }
         if vr_build_id.is_some() {
             if runtime_id!=runtime::RuntimeId::OpenCe || vehicle_build_id.is_some() {
                 return Err("Forerunner VR requires a private CE solo playtest".into());
             }
-            require_forerunner_vr(&reg,expected_executable_sha256.as_deref().unwrap_or_default())?;
+            require_forerunner_vr(&reg,expected_executable_sha256.as_deref().unwrap_or_default(),manual_reload)?;
         }
         let vehicle_test = vehicle_build_id.is_some();
         let (build, compiled_extraction, required_native_features) = if let Some(id) = vehicle_build_id {
@@ -774,6 +785,7 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
         let session=Arc::new(Session{view:Mutex::new(view),pending:Mutex::new(None),stopping:AtomicBool::new(false)});
         workbench.rebuilds.insert(owner.clone(),session.clone());drop(workbench);
         let result=(||{let mut staged=stage(&state,&reg,build,vr_build_id.is_some())?;staged.forerunner_extraction=compiled_extraction;
+            staged.vr_manual_reload=manual_reload;
             if vehicle_test { seal_vehicle_mode(&mut staged, &project)?; }
             if runtime_id == runtime::RuntimeId::OpenCe && !vehicle_test {
                 let profile = lock(&state.library)?.setting::<Option<PlaytestProfile>>(&playtest_profile_key(&reg)).map_err(error)?;

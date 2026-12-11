@@ -7,6 +7,13 @@ import {
 import type {Object3D,XRTargetRaySpace} from 'three';
 import type {SceneObject,Vec3} from '../types';
 
+import {useMapState,VR_TRACKED_RELOAD} from '../mapSession';
+
+export function TrackedReloadOption({projectId,disabled}:{projectId:string;disabled:boolean}){
+  const [enabled,setEnabled]=useMapState(projectId,VR_TRACKED_RELOAD,false);
+  return <label><input type="checkbox" disabled={disabled} checked={enabled} onChange={event=>setEnabled(event.target.checked)}/> Test physical reload</label>;
+}
+
 export type ImmersivePlaytest=(releaseHeadset:()=>Promise<void>, update:(status:string)=>void, signal:AbortSignal)=>Promise<void>;
 export type ImmersiveObject=Pick<SceneObject,'id'|'name'|'position'|'rotation'|'visible'>;
 export type ImmersiveControl = {toggle:()=>Promise<void>; stop:()=>Promise<void>};

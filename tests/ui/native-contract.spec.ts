@@ -3707,6 +3707,9 @@ for(const hasWorkingTags of [false,true])test('Forerunner VR compiles the select
   await page.getByLabel('VR setup',{exact:true}).click();
   const play=page.getByRole('button',{name:'Build & play in Forerunner VR',exact:true});
   await expect(play).toBeEnabled();
+  const physicalReload=page.getByRole('checkbox',{name:'Test physical reload',exact:true});
+  await expect(physicalReload).not.toBeChecked();
+  if(hasWorkingTags)await physicalReload.check();
   await play.click();
   await expect(page.locator('.viewport-vr-help [role="status"]')).toHaveText('Verified build handed to Forerunner');
   const trace=await page.evaluate(()=>(window as any).__vrBuildTrace);
@@ -3715,7 +3718,8 @@ for(const hasWorkingTags of [false,true])test('Forerunner VR compiles the select
     hasWorkingTags?{command:'build_working_tags',args:{projectId:'a',...trace.source}}:{command:'start_build',args:{id:'a'}},
   ]);
   expect(trace.requests.at(-1).args.vrBuildId).toBe('reviewed-vr-build');
-  expect(trace.launch).toMatchObject({projectId:'a',vrBuildId:'reviewed-vr-build',runtimeId:'openCe'});
+  expect(trace.requests.filter((item:any)=>item.command==='runtime_rebuild_check_vr').map((item:any)=>item.args.vrManualReload)).toEqual(Array(3).fill(hasWorkingTags));
+  expect(trace.launch).toMatchObject({projectId:'a',vrBuildId:'reviewed-vr-build',runtimeId:'openCe',vrManualReload:hasWorkingTags});
 });
 
 test('numeric-field Ctrl+Z and both redo shortcuts survive RAM synchronization; history limit persists',async({page})=>{
