@@ -728,7 +728,7 @@ mod tests {
         bytes[0xb80..0xba0].fill(0);bytes[0xb80..0xb84].copy_from_slice(b"one\0");
         std::fs::write(&path,&bytes).unwrap();let hash=crate::hex_bytes(Sha256::digest(&bytes));
         let source=crate::project::Source{original_path:path.clone(),preserved_path:path.clone(),sha256:hash.clone(),cache_version:13,engine:"Halo MCC — Halo 1".into(),scenario_path:"test".into(),archive:None,resource_directory:None,resource_sha256:Default::default(),audio_resources:Some(bank)};
-        let inspection=maps::MapInspection{authored_object_names:Default::default(),header:maps::parse_header(&bytes,bytes.len()as u64).unwrap(),tag_checksum:None,sha256:hash.clone(),
+        let inspection=maps::MapInspection{authored_object_names:Default::default(),trigger_volumes:vec![],header:maps::parse_header(&bytes,bytes.len()as u64).unwrap(),tag_checksum:None,sha256:hash.clone(),
             tags:vec![maps::Tag{id:0x1234,index:0,class:"snd!".into(),path:"sound/sfx/test".into(),data_offset:Some(0x980),external:false,fields:vec![],references:vec![],primary_bitmap_status:None,shader_preview:None}],
             objects:vec![],decals:vec![],mesh:Default::default(),render_mesh:None,model_meshes:Default::default(),player_starting_profiles:None,encounters:vec![],scripts:vec![],resources:vec![],diagnostics:vec![],scenario_path:"test".into()};
         let (input,report)=mcc_extraction_input(&source,&inspection,0x1234).unwrap().unwrap();

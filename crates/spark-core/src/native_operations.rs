@@ -2386,7 +2386,7 @@ mod tests {
         let squad=EncounterSquad{major_upgrade:None,automatic_migration:None,name:"squad_a".into(),actor_palette_index:-1,actor_variant_tag_id:None,normal_count:1,insane_count:1,
             initial_state:2,return_state:2,firing_groups:None,move_positions:None,starting_locations:vec![AiStartingLocation{position:[1.0,2.0,3.0],facing:std::f32::consts::FRAC_PI_2,flags:0,
                 initial_state:2,return_state:2,actor_palette_index:-1,actor_variant_tag_id:None,command_list:-1}]};
-        let mut map=MapInspection{authored_object_names:Default::default(),player_starting_profiles:None,header:MapHeader{version:609,engine:"unit fixture".into(),name:"unit".into(),
+        let mut map=MapInspection{authored_object_names:Default::default(),trigger_volumes:vec![],player_starting_profiles:None,header:MapHeader{version:609,engine:"unit fixture".into(),name:"unit".into(),
             build:String::new(),scenario_type:0,file_size:0,declared_size:0,tag_offset:0,tag_size:0,crc32:0,flags:0,demo_layout:false,
             compressed:false,extended:false,legacy_tag_size_repair:false},tag_checksum:None,sha256:"b".repeat(64),tags:vec![],objects:vec![],decals:vec![],
             mesh:MeshData::default(),render_mesh:None,model_meshes:Default::default(),encounters:vec![Encounter{name:"original".into(),squads:vec!["squad_a".into()],

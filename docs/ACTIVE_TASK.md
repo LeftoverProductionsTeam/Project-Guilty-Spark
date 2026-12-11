@@ -1,34 +1,34 @@
 # Active engineering checkpoint
 
-Task: Verify stock Ice Fields vehicle availability and the occupied LAN transition.
+Task: Verify the Ice Fields–Carousel vehicle crossing and repair the full-width Death Island approach.
 Status: automated acceptance incomplete
-Starting revision: Spark 5d600bf7 and Forerunner 852a5cd786.
-Latest verified revision: Exact 36d29660 / 6325113e retains 26 native floor checks and earlier foot passage. Warthog row 164 has valid Slayer flags and resolves to BSP 11.
-Next action: Commit Deploy from an ordinary upper-side approach and inspect the stock Ice Fields draw. Test an eligible driver through 11↔10 while the second LAN client remains in its own BSP.
+Starting revision: Spark 06d5baac and Forerunner 11b009d40b.
+Latest verified revision: Ice Fields 36d29660 / 6325113e retains 26 native switch-floor checks and the local 11↔10 infantry pass. Death Island abc29c35 retains its separate center-lane Warthog round trip.
+Next action: Prove normal boarding and 11↔10↔3 driving with an independent LAN peer using a valid native start. For Death Island, measure the steep face that joins the two sampled aprons and grade only that transition before a candidate build.
 
 ## Acceptance
 
-Prove stock vehicle issuance, ordinary boarding and both occupied crossings with the same vehicle and seat. Verify independent peer residency on the exact route.
+Use ordinary infantry and vehicle controls on the intended usable width. Compare native cache, route widths, BSP identity and vehicle seats on both clients. Keep original geometry, lighting, materials and cluster behavior wherever possible.
 
 ## Verified milestones
 
-- Enhanced Zombie Apocalypse 4f916e2b / 710d7ada closed authoring, native resupply, two-wave Victory at 400 and restart. Keep the classic map and verified releases preserved.
-- Exact Warthog row 164 is at (1321.421, 571.413, -15.922). Its native Slayer default and allowed flags are set and the existing BSP-owner probe returned only Ice Fields.
-- Forerunner f0b51b57 admitted the exact Extraction pair. The east spawn reached the upper approach at z -14.350. The tested attempts remained in phase 0.
+- Exact Ice Fields stock Warthog row 164 resolves to BSP 11. A placement-only Team Slayer diagnostic kept the route bytes intact and spawned the staged stock Warthog. The guest received no playable spawn in BSP 11 on this path. The native Extraction draw remains gated on Deploy.
+- On the existing 6-unit Death Island cache, switch 3→0 loses shared floor near (−204.226, 493.204) and switch 3→4 rises by up to 0.211 across the island approach.
+- The existing full-width road profile now runs for straight bridges authored outside Atlas. A westward base alignment and two grounded scenery moves clear the initial overlap blockers. The resulting full-width triangle still exceeds the 25% vehicle grade near (−209.759, 488.636, −23.882). Alternate island offsets hit pickup 16. These were disposable source trials.
 
 ## Changed work
 
-- Record the focused vehicle preflight in docs/MEGAWORLD_SEAM_ROUTES_20261108.md and the existing Forerunner contract.
+- Reuse the existing terrain-matched landings and compiled readback for straight intact bridges. Try both diagonals on twisted apron faces while retaining sampled vertices and the existing 25% grade bound. All 63 focused BSP assembly tests passed. Refresh seven native map test fixtures for the existing trigger-volume field.
 
 ## Failures and blockers
 
-- The old missing-Warthog observation does not prove placement failure. The authored pool draws at committed Deploy, and the current tests did not trigger that transition.
-- An occupied round trip and independent LAN residency on this exact route remain unverified.
+- A placement-only LAN test is not enough to prove the Ice Fields run. Resolve the valid start or Extraction Deploy prerequisite before judging physical clearance.
+- The merged Sidewinder–Timberland road remains open. Preserve the accepted standalone CE road and inspect only the shared native terrain around its connection.
 
 ## Operations and safe checkpoint
 
-The exact map and mode stayed in the existing private handoff folder. The native BSP-owner probe and ordinary runtime scratch retired through the bounded QA owner.
+Keep the pinned bff59561 bridge, abc29c35 center-lane result and exact Ice Fields pair. Native evidence is in MEGAWORLD_SEAM_ROUTES_20261108.md and Forerunner’s SPARK_INTEGRATION_CONTRACT.md. No replacement cache reached native compilation.
 
 ## Deferred requests
 
-Keep Covenant occupied transport and the combined Extraction second-flight acceptance separate.
+Return to authored aircraft routes and faction terminals after regional traversal acceptance.

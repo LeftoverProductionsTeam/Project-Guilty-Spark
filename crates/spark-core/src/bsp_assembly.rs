@@ -3030,7 +3030,7 @@ fn generate_preserved_connector_for_slots(
             .map_err(|error| SparkError::Invalid(format!("Rebuilt ground landing: {error}")))?,
         None => crate::bsp_clearance::RouteChecker::for_part(&base_collision, plan.base_bsp_index)?,
     };
-    let base_road = uses_atlas_road_landing(plan).then(||
+    let base_road = uses_profiled_road_landing(plan).then(||
         atlas_road_landing(&base_checker, &review, start, base_forward, [0.; 3], base_span, false))
         .transpose().map_err(|error| SparkError::Invalid(format!("Retained connector landing: {error}")))?;
     let base_landing = match base_road {
@@ -3045,7 +3045,7 @@ fn generate_preserved_connector_for_slots(
             .map_err(|error| SparkError::Invalid(format!("Rebuilt donor landing: {error}")))?, [0.; 3]),
         None => (crate::bsp_clearance::RouteChecker::for_part(donor_collision, donor_index)?, stock_shift),
     };
-    let donor_road = uses_atlas_road_landing(plan).then(||
+    let donor_road = uses_profiled_road_landing(plan).then(||
         atlas_road_landing(&checker, &review, end, donor_forward, donor_clearance_shift, donor_span, true))
         .transpose().map_err(|error| SparkError::Invalid(format!("Donor connector landing: {error}")))?;
     let donor_landing = match donor_road {
@@ -4520,7 +4520,7 @@ fn verify_intact_neighborhood(
         let retained = box_for((&base.mesh, collision), slot, [0.; 3])?;
         // A conforming Atlas road may span an ordinary compact seam gap.
         // Unrelated native regions still need the full placement buffer.
-        let separation = if slot == plan.base_bsp_index && uses_atlas_road_landing(plan) { 1.6 } else { 8. };
+        let separation = if slot == plan.base_bsp_index && plan.open_road && plan.atlas_from_region_id.is_some() { 1.6 } else { 8. };
         if !separated_bounds(donor_bounds, retained, separation) {
             // A long bent corridor can enclose empty space in its outer bounds.
             // For enclosed routes, prove the original clearance with both
@@ -4705,12 +4705,27 @@ fn profiled_road_solid(rows: &[Vec<V>], height: f64, sky: Option<usize>, cancel:
         .fold(f64::NEG_INFINITY, f64::max) + height);
     let roof = |[x, y, z]: V| [x, y, sky_height.unwrap_or(z + height)];
     let mut quad = |corners: [V; 4], material: usize, floor: bool| -> Result<()> {
-        for [a, b, c] in [[0, 1, 2], [0, 2, 3]] {
+        let mut split = [[0, 1, 2], [0, 2, 3]];
+        if floor {
+            let driveable = |[a, b, c]: [usize; 3]| {
+                let n = normal(corners[a], corners[b], corners[c]);
+                n[2] < 0. && n[0].hypot(n[1]) <= -n[2] * 0.25 + 1e-6
+            };
+            if !split.into_iter().all(driveable) {
+                // A sampled apron quad can twist over uneven terrain. Preserve
+                // every sampled vertex and try the other diagonal before rejecting it.
+                split = [[0, 1, 3], [1, 2, 3]];
+                if !split.into_iter().all(driveable) {
+                    let [x, y, z] = corners[0];
+                    return invalid(format!(
+                        "A road apron near ({x:.3}, {y:.3}, {z:.3}) exceeds the 25% vehicle grade"
+                    ));
+                }
+            }
+        }
+        for [a, b, c] in split {
             let triangle = [corners[a], corners[b], corners[c]];
             let n = normal(triangle[0], triangle[1], triangle[2]);
-            if floor && (n[2] >= 0. || n[0].hypot(n[1]) > -n[2] * 0.25 + 1e-6) {
-                return invalid("A triangulated road apron face exceeds the 25% vehicle grade");
-            }
             let first = gl.num_vert() as u64;
             for point in triangle {
                 gl.vert_properties.extend(point);
@@ -5106,8 +5121,9 @@ impl AtlasRoadLanding {
     }
 }
 
-fn uses_atlas_road_landing(plan: &BspAssembly) -> bool {
-    plan.open_road && plan.atlas_from_region_id.is_some()
+fn uses_profiled_road_landing(plan: &BspAssembly) -> bool {
+    // Straight intact bridges use the same terrain-matched landings as Atlas roads.
+    plan.open_road && (plan.atlas_from_region_id.is_some() || plan.tunnel_points.len() == 2)
 }
 
 fn atlas_road_sections(landings: [AtlasRoadLanding; 2], width: f64) -> Result<(Vec<V>, Vec<V>)> {
@@ -5478,7 +5494,7 @@ fn verify_bound_intact_connector(
             [region.verify(&route)?, region.verify_return(&route)?]
         };
         samples.push(both);
-        if uses_atlas_road_landing(plan) {
+        if uses_profiled_road_landing(plan) {
             let donor_side = slot == donor_slot;
             let center = if donor_side { *plan.tunnel_points.last().unwrap() } else { plan.tunnel_points[0] };
             let forward = horizontal_direction(&overlap);
@@ -5501,7 +5517,7 @@ fn verify_bound_intact_connector(
         let delta = original.into_iter().zip(added).map(|(a,b)| (a-b).abs()).fold(0., f64::max);
         max_delta = max_delta.max(delta);
     }
-    if !uses_atlas_road_landing(plan) && max_delta > 0.02 { return invalid("Compiled intact connector landing floors are misaligned"); }
+    if !uses_profiled_road_landing(plan) && max_delta > 0.02 { return invalid("Compiled intact connector landing floors are misaligned"); }
     let path = &plan.tunnel_points;
     let end = *path.last().unwrap();
     let donor_forward = horizontal_direction(&path[path.len() - 2..]);
@@ -7358,7 +7374,7 @@ mod tests {
     }
 
     #[test]
-    fn preserved_atlas_road_matches_a_sloped_stock_landing_across_its_full_width() {
+    fn preserved_standalone_road_matches_a_sloped_stock_landing_across_its_full_width() {
         let point = |x: f32, y: f32| [x, y, -0.238 * x + 0.027 * y];
         let mesh = MeshData {
             positions: [point(-4., -3.1), point(4., -3.1), point(4., 3.1), point(-4., 3.1)].concat(),
@@ -7369,6 +7385,8 @@ mod tests {
         let mut review = dual_route_plan();
         review.open_road = true;
         review.tunnel_width = 6.;
+        assert!(review.atlas_from_region_id.is_none());
+        assert!(uses_profiled_road_landing(&review));
         let landing = atlas_road_landing(&checker, &review, [0.; 3], [1., 0., 0.], [0.; 3], 2.3, false).unwrap();
         assert!((landing.grade + 0.238).abs() < 1e-6);
         assert!((landing.at(0., 3.)[2] - 0.081).abs() < 1e-6);
@@ -7390,6 +7408,21 @@ mod tests {
         let narrow = MeshData { positions: [point(-4., -2.9), point(4., -2.9), point(4., 2.9), point(-4., 2.9)].concat(), indices: mesh.indices, ..Default::default() };
         let narrow = crate::bsp_clearance::RouteChecker::new(&narrow).unwrap();
         assert!(atlas_road_landing(&narrow, &review, [0.; 3], [1., 0., 0.], [0.; 3], 2.3, false).is_err());
+    }
+
+    #[test]
+    fn twisted_apron_uses_the_diagonal_within_the_vehicle_grade() {
+        let rows = [
+            vec![[0., 0., 0.], [0., 1., 0.]],
+            vec![[1., 0., 0.2], [1., 1., 0.]],
+        ];
+        assert!(profiled_road_solid(&rows, 4., Some(1), &AtomicBool::new(false)).is_ok());
+
+        let steep = [
+            vec![[0., 0., 0.], [0., 1., 0.]],
+            vec![[1., 0., 0.35], [1., 1., 0.]],
+        ];
+        assert!(profiled_road_solid(&steep, 4., Some(1), &AtomicBool::new(false)).is_err());
     }
 
     #[test]
@@ -8142,7 +8175,7 @@ mod tests {
 #[cfg(test)] mod viewport_source_tests {
  use super::*;
  fn inspected(id:u32)->MapInspection{
-  MapInspection{authored_object_names:Default::default(),header:maps::MapHeader{version:609,engine:"fixture".into(),name:"fixture".into(),build:"fixture".into(),scenario_type:1,file_size:2048,declared_size:2048,tag_offset:0,tag_size:0,crc32:0,flags:0,demo_layout:false,compressed:false,extended:false,legacy_tag_size_repair:false},sha256:format!("{id:064x}"),tag_checksum:None,tags:vec![maps::Tag{id,index:0,class:"senv".into(),path:"native/floor".into(),data_offset:None,external:false,fields:vec![],references:vec![],primary_bitmap_status:None,shader_preview:None}],objects:vec![],decals:vec![],mesh:MeshData::default(),render_mesh:None,model_meshes:Default::default(),player_starting_profiles:None,encounters:vec![],scripts:vec![],resources:vec![],diagnostics:vec![],scenario_path:"fixture".into()}
+  MapInspection{authored_object_names:Default::default(),trigger_volumes:vec![],header:maps::MapHeader{version:609,engine:"fixture".into(),name:"fixture".into(),build:"fixture".into(),scenario_type:1,file_size:2048,declared_size:2048,tag_offset:0,tag_size:0,crc32:0,flags:0,demo_layout:false,compressed:false,extended:false,legacy_tag_size_repair:false},sha256:format!("{id:064x}"),tag_checksum:None,tags:vec![maps::Tag{id,index:0,class:"senv".into(),path:"native/floor".into(),data_offset:None,external:false,fields:vec![],references:vec![],primary_bitmap_status:None,shader_preview:None}],objects:vec![],decals:vec![],mesh:MeshData::default(),render_mesh:None,model_meshes:Default::default(),player_starting_profiles:None,encounters:vec![],scripts:vec![],resources:vec![],diagnostics:vec![],scenario_path:"fixture".into()}
  }
 
  #[test]

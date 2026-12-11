@@ -873,3 +873,13 @@ the tested Action attempts did not commit Deploy. Both probes stayed in
 phase 0. Resolve the normal Deploy approach and observe the stock draw
 before editing vehicle position or collision. Use a legal driver and an
 independent LAN peer for the occupied round trip.
+
+### Full-width road acceptance follow-up
+
+The 36d29660 placement-only Team Slayer test kept all native BSP and switch bytes. The staged stock Warthog spawned in both-peer Win64 f0b51b57, but the test guest did not receive a live initial biped in BSP 11. This launch verified vehicle creation only. The next occupied proof needs a valid regional start or ordinary Extraction Deploy.
+
+The bff59561 6-unit bridge’s base return loses shared floor near (−204.226, 493.204). Its island entry climbs up to 0.211 across the existing switch volume. The native suggestion found only 1.8 units of flat overlap on the base return and no nearby island-entry fit. Keep the existing center-lane LAN acceptance on abc29c35.
+
+Straight intact bridges now share the existing terrain-matched Atlas apron path. Both triangulations of a twisted face are tried within the same 25% vehicle-grade limit. All 63 focused assembly tests passed. On the retained Death Island recipe a westward base adjustment plus the grounded trial tree and boulder offsets reached the grade check. The candidate fails near (−209.759, 488.636, −23.882). Moving the island approach farther north also reaches stock pickup 16. Grade the transition locally before compilation. Original maps and the accepted center-lane candidate remain preserved.
+
+The standalone Sidewinder road’s prior player and vehicle proof still applies to its CE caches. The integrated Timberland slot needs its own terrain and gameplay check because it also anchors the existing region links.
