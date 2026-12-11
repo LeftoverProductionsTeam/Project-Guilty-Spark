@@ -1,33 +1,34 @@
 # Active engineering checkpoint
 
-Task: Preserve Forge layout placements through viewport copy and paste.
+Task: Bind native lighting bake to the saved revision of the originating map.
 Status: accepted
-Starting revision: Spark ceb9bf0d and Forerunner 6ac44367fd.
-Latest verified revision: Four focused browser workflows, 28 unit tests, TypeScript and the production frontend build passed.
-Next action: Load a two-placement HMV authored through viewport paste on an owned exact base map. Use one approved Forerunner desktop session with a LAN guest to connect the separate launch, game readback, Undo/Redo and saved-layout return receipts.
+Starting revision: Spark 98394a69 and Forerunner 6ac44367fd.
+Latest verified revision: Six lighting workflow browser tests and two WebGL checks passed, plus three unit tests, environment validation, TypeScript and the production frontend build.
+Next action: Run the updated tab-switch workflow with an owned native lighting fixture, then compare the resulting verified cache in Forerunner’s existing lighting modes.
 
 ## Acceptance
 
-Copy an existing Forge HMV placement in the viewport and paste in the same project. The new placement keeps its native settings, receives a new record identity, supports Undo/Redo, and survives Save/reopen and HMV export.
+Set lighting and radiosity quality in QuickForge or World. Bake through the existing native build after acknowledged Save. A different active tab must never be built in its place. A failed Save or a newer edit during Save must prevent that bake.
 
 ## Verified milestones
 
-- The regression reproduced a visible clone missing from HMV before the fix. The browser test reopens the saved project and reads back two exported records with distinct positions and matching native tag, rotation, team and Fixed physics. Pasting after layout removal reports the missing layout and creates no orphan scene object.
-- Existing HMV authoring, imported-model clipboard transfer into a third map and Campaign Live Link passed their focused browser regressions. Forerunner TEST_EVIDENCE retains real private LAN movement/Undo/Redo and byte-identical saved HMV handoff separately from reviewed desktop launch and stop.
+- The new browser regression reproduced a QuickForge build targeting the second map after a delayed Save. The fix builds the first saved map with its selected sky and Final radiosity. Undo during Save cancels the build.
+- World’s eligible CE route saves the edited ambient strength and Draft recipe before requesting the existing build. Preview-only and Save failure guards pass. WebGL source-sky lighting and authored texture mip levels pass.
+- The [retained native lighting acceptance](NATIVE_LIGHTING_20261108.md) records CE Draft and Final cache compilation, standard sky and BSP readback, and scoped Chupathingy load. Forerunner’s integration contract continues to consume native BSP/lightmap data. Its tracing modes are runtime-specific.
 
 ## Changed work
 
-- World.tsx and sceneClipboard.ts use the existing HMV duplicate writer for same-project paste. The clipboard retains its version and records whether its source was an HMV placement.
-- native-contract.spec.ts, ACTIVE_TASK.md and MASTER_FEATURE_LEDGER.md record the regression and exact evidence.
+- App.tsx, QuickForge.tsx and World.tsx share the project-bound Save and lighting-build handoff. native-contract.spec.ts exercises tab switches, Undo during Save and the World path. ACTIVE_TASK.md and MASTER_FEATURE_LEDGER.md record the exact scope.
 
 ## Failures and blockers
 
-- The exported two-placement browser fixture was decoded in Spark. Loading an actual newly authored copy in Forerunner remains open. Gameplay tag/material edits and physical two-computer SparkLink collaboration remain separate requirements.
+- Browser coverage uses mocked build IPC. No new native cache or Forerunner visual comparison was produced. The direct-light GPU draft remains a preview and Aether export. Unsupported tracing controls were not added.
+- At the browser fixture size, the QuickForge toolbar can intercept pointer clicks on BSP Workshop. The focused workflow used the existing keyboard activation.
 
 ## Operations and safe checkpoint
 
-Focused browser, unit and frontend build output was disposable. Original maps, Forge format, native pipeline and releases were preserved.
+Build and browser output was disposable. Original assets, native writer and validator paths, and previous releases were preserved.
 
 ## Deferred requests
 
-The campaign opening and first objective still need a playable Forerunner cache. The third-map clipboard transfer still needs native compilation and game load. Existing MegaWorld crossing gates remain in the seam report.
+Continue the existing editor-to-Forerunner Forge layout trial, three-map asset native compile, campaign opening and first objective, and exact MegaWorld crossing gates when resuming those objectives.

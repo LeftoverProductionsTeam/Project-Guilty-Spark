@@ -824,6 +824,7 @@ export default function World({
   onResourcesConnected,
   onBeforeResources,
   onBakeBuild,
+  onBakeLighting,
   selectedId,
   onSelectObject,
   viewportChildren,
@@ -858,6 +859,7 @@ export default function World({
   onResourcesConnected?: (open: OpenProject) => Promise<void>;
   onBeforeResources?: (persist?:boolean) => Promise<void>;
   onBakeBuild?:()=>Promise<void>;
+  onBakeLighting?:(projectId:string,lighting:import('../environment').NativeLighting)=>Promise<void>;
   selectedId?: string | null;
   onSelectObject?: (id: string | null) => void;
   viewportChildren?: React.ReactNode;
@@ -3182,11 +3184,9 @@ export default function World({
               skyPath={nativeSky?.skyPath}
               bakedQuality={project.nativeLighting?.quality}
               bakeDisabled={!native?'Native baking requires the desktop application.':!nativeSky?.skyPath||nativeSky.skyReferenceCount!==1?'Choose a supported map with one scenario sky.':!project.bspAssembly&&![13,609].includes(inspection?.header.version??0)?'Stock baking supports standard MCC and Custom Edition maps.':hasBspEdits?'Build the geometry edits before relighting the stock BSP.':undefined}
-              onBake={onBakeBuild?async quality=>{
+              onBake={onBakeLighting?async quality=>{
                 if(!nativeSky?.skyPath||nativeSky.skyReferenceCount!==1)throw Error('A native bake needs one source sky.');
-                edit({...project,nativeLighting:{skyPath:nativeSky.skyPath,environment:structuredClone(environment),quality}},'Apply native sky lighting and bake');
-                await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
-                await onBeforeResources?.(true);await onBakeBuild();
+                await onBakeLighting(project.id,{skyPath:nativeSky.skyPath,environment:structuredClone(environment),quality});
               }:undefined}
               onChange={(next) => {
                 edit({ ...project, worldEnvironment: next }, 'Change world lighting and fog');

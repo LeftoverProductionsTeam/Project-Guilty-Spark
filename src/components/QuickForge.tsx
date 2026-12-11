@@ -210,6 +210,7 @@ interface Props {
   onCreate: (title: string, template: string, target: RuntimeId) => Promise<void>;
   onSave: (persist?:boolean) => Promise<void>;
   onBuild: () => Promise<void>;
+  onBakeLighting: (projectId: string, lighting: import('../environment').NativeLighting) => Promise<void>;
   onImmersivePlaytest?:ImmersivePlaytest;
   onImmersiveHistory?:(kind:'undo'|'redo')=>void;
   immersiveWritable?:boolean;
@@ -957,9 +958,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   async function bakeLighting(quality:'draft'|'final') {
     if(studioRole==='viewer')throw Error('Only the editing participant can bake native lighting.');
     if(!doc.skyPath)throw Error('Select an existing native sky tag before baking.');
-    commit({...doc,nativeLighting:{skyPath:doc.skyPath,environment:environmentValue(doc.environment),quality},buildQuality:quality},'Apply native sky lighting and bake');
-    await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
-    await props.onSave(true);await props.onBuild();
+    await props.onBakeLighting(project.id,{skyPath:doc.skyPath,environment:environmentValue(doc.environment),quality});
   }
   function selectMeshDiagnosticTriangle(triangles: number[]) {
     const triangle = triangles[0];

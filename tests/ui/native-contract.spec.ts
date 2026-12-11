@@ -5710,30 +5710,45 @@ test('Start here keeps six compact runtime choices reachable at narrow and ultra
 });
 
 
-test('native lighting preview cannot masquerade as a bake without editable BSP source',async({page})=>{
+for (const canBake of [false,true]) test(canBake?'World native lighting bake saves the supported map before compiling':'native lighting preview cannot masquerade as a bake without editable BSP source',async({page})=>{
  await mockDesktop(page);
- await page.evaluate(()=>{
+ await page.evaluate(canBake=>{
   const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;
-  w.__TAURI_INTERNALS__.invoke=(command:string,args:any)=>command==='inspect_source_appearance'?Promise.resolve({sourceSha256:'a'.repeat(64),skyTagId:91,skyPath:'sky/synthetic',environment:{previewEnabled:true,skyColor:[.1,.1,.1],ambientColor:[.6,.6,.6],ambientIntensity:.5,sunColor:[1,1,1],sunIntensity:1,sunAzimuth:-35,sunElevation:50,fogEnabled:false,fogColor:[.3,.4,.5],fogNear:25,fogFar:180},fogMaximumDensity:1,fogStartDistance:0,fogOpaqueDistance:0,skyMesh:null,warnings:[]}):invoke(command,args);
- });
+  if(canBake){
+    w.__sparkMock.projects.a.project.source.cacheVersion=609;
+    w.__sparkMock.projects.a.inspection.header.version=609;
+  }
+  w.__TAURI_INTERNALS__.invoke=(command:string,args:any)=>command==='inspect_source_appearance'?Promise.resolve({sourceSha256:'a'.repeat(64),skyTagId:91,skyPath:'sky/synthetic',skyReferenceCount:canBake?1:0,environment:{previewEnabled:true,skyColor:[.1,.1,.1],ambientColor:[.6,.6,.6],ambientIntensity:.5,sunColor:[1,1,1],sunIntensity:1,sunAzimuth:-35,sunElevation:50,fogEnabled:false,fogColor:[.3,.4,.5],fogNear:25,fogFar:180},fogMaximumDensity:1,fogStartDistance:0,fogOpaqueDistance:0,skyMesh:null,warnings:[]}):command==='start_build'?Promise.resolve(w.__sparkMock.calls.push({command,args})).then(()=>'synthetic-world-bake'):invoke(command,args);
+ },canBake);
  await openFixture(page);await chooseTool(page,'Level editor');await openDrawer(page,'Inspector');
  await page.getByRole('tab',{name:'Scene',exact:true}).click();
  const panel=page.locator('.gs-world-environment-panel');
  await expect(panel.locator(':scope > summary')).toHaveCount(0);
  const bake=panel.getByRole('button',{name:'Bake lighting & rebuild',exact:true,includeHidden:true});await revealPagedControl(bake);
- await expect(bake).toBeDisabled();await expect(panel).toContainText('Choose a supported map with one scenario sky.');
+ if(canBake)await expect(bake).toBeEnabled();
+ else {await expect(bake).toBeDisabled();await expect(panel).toContainText('Choose a supported map with one scenario sky.');}
  const ambient=panel.getByRole('spinbutton',{name:'Ambient brightness',exact:true,includeHidden:true});await revealPagedControl(ambient);await ambient.fill('0.55');await ambient.press('Tab');
  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.projects.a.project.worldEnvironment?.ambientIntensity)).toBe(.55);
  expect(await page.evaluate(()=>(window as any).__sparkMock.projects.a.project.nativeLighting??null)).toBeNull();
  expect(await page.evaluate(()=>(window as any).__sparkMock.projects.a.project.source.sha256)).toBe('a'.repeat(64));
- expect(await page.evaluate(()=>(window as any).__sparkMock.calls.some((c:any)=>['quickforge_build','start_build'].includes(c.command)))).toBe(false);
+ if(!canBake){
+  expect(await page.evaluate(()=>(window as any).__sparkMock.calls.some((c:any)=>['quickforge_build','start_build'].includes(c.command)))).toBe(false);
+  return;
+ }
+ await revealPagedControl(bake);await bake.click();
+ await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.calls.filter((c:any)=>c.command==='start_build').map((c:any)=>c.args.id))).toEqual(['a']);
+ const log=await page.evaluate(()=>(window as any).__sparkMock.calls);
+ const saved=log.findIndex((c:any)=>c.command==='save_project'&&c.args.project.nativeLighting);
+ expect(saved).toBeGreaterThanOrEqual(0);
+ expect(saved).toBeLessThan(log.findIndex((c:any)=>c.command==='start_build'));
+ expect(log[saved].args.project.nativeLighting).toMatchObject({skyPath:'sky/synthetic',quality:'draft',environment:{ambientIntensity:.55}});
 });
 
 
 for(const failSave of [false,true])test(`native lighting bake ${failSave?'stops when explicit Save fails':'acknowledges the source before compiling'}`,async({page})=>{
  await page.addInitScript(()=>localStorage.setItem('spark-test-forge',JSON.stringify({schemaVersion:1,name:'Synthetic lighting source',template:'customBlank',runtimeId:'mccSteam',gameMode:'slayer',skyPath:'sky/synthetic',buildQuality:'draft',geometry:[],materials:[{id:'metal',name:'Metal',shaderPath:'levels/test/metal',color:[.5,.5,.5]}],spawns:[],objectives:[],placements:[]})));
  await mockDesktop(page);await openFixture(page);await chooseTool(page,'Level editor');
- await page.getByRole('button',{name:'BSP Workshop',exact:true}).click();await page.getByRole('button',{name:'Two rooms + corridor + ramp',exact:true}).click();
+ await page.getByRole('button',{name:'BSP Workshop',exact:true}).press('Enter');await page.getByRole('button',{name:'Two rooms + corridor + ramp',exact:true}).click();
  const fields=page.locator('.bsp-source-fields'),materials=fields.locator('details').filter({has:page.locator('summary',{hasText:'Halo material paths & player starts'})});
  await materials.locator(':scope > summary').click();
  const lighting=fields.locator('.gs-native-bsp-lighting');await lighting.locator(':scope > summary').click();
@@ -5747,6 +5762,67 @@ for(const failSave of [false,true])test(`native lighting bake ${failSave?'stops 
   expect(saved).toBeGreaterThanOrEqual(0);expect(saved).toBeLessThan(build);expect(calls[saved].args.project.quickForge.nativeLighting).toMatchObject({skyPath:'sky/synthetic',quality:'final'});
   await expect(page.getByRole('tab',{name:'Synthetic baseline',exact:true})).not.toHaveAttribute('aria-description','Unsaved changes');
  }
+});
+
+for (const change of ['switch tabs','undo lighting'] as const) test('native lighting bake remains bound to its saved revision when creators '+change,async({page})=>{
+  await page.addInitScript(()=>localStorage.setItem('spark-test-forge',JSON.stringify({
+    schemaVersion:1,name:'Lighting owner',template:'customBlank',runtimeId:'mccSteam',gameMode:'slayer',
+    skyPath:'sky/owner',buildQuality:'draft',geometry:[],materials:[{id:'metal',name:'Metal',shaderPath:'levels/test/metal',color:[.5,.5,.5]}],spawns:[],objectives:[],placements:[],
+  })));
+  await mockDesktop(page);
+  await page.evaluate(()=>{
+    const w=window as any,mock=w.__sparkMock,invoke=w.__TAURI_INTERNALS__.invoke;
+    mock.projects.b.project.quickForge={...structuredClone(mock.projects.a.project.quickForge),name:'Other lighting map',skyPath:'sky/other'};
+    w.__TAURI_INTERNALS__.invoke=async(command:string,args:any={})=>{
+      if(command==='save_project'&&args.project.id==='a'&&args.project.quickForge?.nativeLighting){
+        await new Promise<void>(resolve=>{mock.finishLightingSave=resolve;});
+      }
+      if(command==='quickforge_build'){mock.calls.push({command,args});return 'synthetic-lighting-job';}
+      return invoke(command,args);
+    };
+  });
+  const openMap=async(name:string)=>{
+    await chooseTool(page,'Map library');
+    await page.locator('.map-card').filter({has:page.getByRole('heading',{name,exact:true})}).click();
+    await expect(page.getByRole('tab',{name,exact:true})).toHaveAttribute('aria-selected','true');
+  };
+  await openMap('Synthetic candidate');
+  await openMap('Synthetic baseline');
+  await chooseTool(page,'Level editor');
+  const workshop=page.getByRole('button',{name:'BSP Workshop',exact:true});
+  await expect(workshop).toBeVisible();
+  await workshop.press('Enter');
+  await page.getByRole('button',{name:'Two rooms + corridor + ramp',exact:true}).click();
+  const fields=page.locator('.bsp-source-fields');
+  await fields.getByText('Halo material paths & player starts',{exact:true}).click();
+  const lighting=fields.locator('.gs-native-bsp-lighting');
+  await lighting.locator(':scope > summary').click();
+  const quality=lighting.getByRole('combobox',{name:'Native lighting bake quality',exact:true,includeHidden:true});
+  await revealPagedControl(quality);
+  await quality.selectOption('final');
+  const bake=lighting.getByRole('button',{name:'Bake lighting & rebuild',exact:true,includeHidden:true});
+  await revealPagedControl(bake);
+  await bake.click();
+  await expect.poll(()=>page.evaluate(()=>typeof (window as any).__sparkMock.finishLightingSave)).toBe('function');
+  const other=page.getByRole('tab',{name:'Synthetic candidate',exact:true});
+  if(change==='switch tabs'){
+    await other.click();
+    await expect(other).toHaveAttribute('aria-selected','true');
+  }else{
+    await page.keyboard.press('Control+z');
+  }
+  await page.evaluate(()=>(window as any).__sparkMock.finishLightingSave());
+  if(change==='undo lighting'){
+    await expect(lighting).toContainText('The map changed while saving. Confirm its lighting settings and bake again.');
+    expect(await page.evaluate(()=>(window as any).__sparkMock.calls.some((call:any)=>call.command==='quickforge_build'))).toBe(false);
+    return;
+  }
+  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.calls
+    .filter((call:any)=>call.command==='quickforge_build').map((call:any)=>call.args.projectId))).toEqual(['a']);
+  const projects=await page.evaluate(()=>(window as any).__sparkMock.projects);
+  expect(projects.a.project.quickForge.nativeLighting).toMatchObject({skyPath:'sky/owner',quality:'final'});
+  expect(projects.b.project.quickForge.nativeLighting).toBeUndefined();
+  await expect(other).toHaveAttribute('aria-selected','true');
 });
 
 test('private dedicated controls install a server separately and retain typed session ownership',async({page})=>{
