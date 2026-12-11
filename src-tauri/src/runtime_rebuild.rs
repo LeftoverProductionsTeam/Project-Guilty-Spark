@@ -269,9 +269,10 @@ fn require_forerunner_vr(reg:&runtime::RuntimeRegistration,sha:&str,manual_reloa
         "Review and save the OpenXR-enabled Forerunner Windows64 profile before starting a VR playtest",
     )?;
     let capabilities=&review.capabilities;
-    // Existing Windows64 OpenXR builds predate explicit VR discovery. Check
-    // their compiled setting and session backend in the reviewed binary only.
-    let vr_capable=if capabilities.process_entrypoints.iter().any(|entry|entry=="--vr") {true} else {
+    // Forerunner advertises authored reload only in an OpenXR build. Older
+    // builds without discovery still use the reviewed binary check below.
+    let authored_reload = capabilities.native_features.iter().any(|feature|feature==VR_RELOAD_FEATURE);
+    let vr_capable=if authored_reload || capabilities.process_entrypoints.iter().any(|entry|entry=="--vr") {true} else {
         let bytes=bounded_read(&reg.executable,128*1024*1024)?;
         core::hex_bytes(sha2::Sha256::digest(&bytes))==sha &&
             [b"Windows64 OpenXR/Vulkan mode".as_slice(),b"OpenXR: Vulkan session and Touch/Index action sets created".as_slice()]
@@ -280,7 +281,7 @@ fn require_forerunner_vr(reg:&runtime::RuntimeRegistration,sha:&str,manual_reloa
     if capabilities.profile_machine().map_err(error)?!=0x8664 || !vr_capable || capabilities.startup_map.is_none() {
         return Err("This reviewed Forerunner build cannot start a staged CE solo map in VR. Select the OpenXR-enabled Windows64 build in Runtime folders".into());
     }
-    if manual_reload && !capabilities.native_features.iter().any(|feature|feature==VR_RELOAD_FEATURE) {
+    if manual_reload && !authored_reload {
         return Err("Testing physical reload needs a Forerunner build that supports authored reload points. Review a compatible OpenXR build in Runtime folders.".into());
     }
     let loader=reg.executable.parent().ok_or("Missing Forerunner folder")?.join("openxr_loader.dll");

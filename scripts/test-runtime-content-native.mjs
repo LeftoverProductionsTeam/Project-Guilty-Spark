@@ -428,8 +428,8 @@ async function verifyVrCampaignAndRuntime(){
   const profiles=await call('list_runtime_registrations');
   return {expectedRegistration:profiles.find(profile=>profile.id===registration.id),expectedExecutableSha256:executableSha256};
  };
- const flat=await configure(path.join(forerunner,'Latest'));
- await expect(call('runtime_rebuild_check_vr',flat)).rejects.toThrow(/cannot start a staged CE solo map in VR/);
+ const prior=await configure(path.join(forerunner,'Latest'));
+ await expect(call('runtime_rebuild_check_vr',{...prior,vrManualReload:true})).rejects.toThrow(/cannot start a staged CE solo map in VR|needs a Forerunner build that supports authored reload points/);
  const ready=await configure(path.join(forerunner,'build','windows64'));
  await call('runtime_rebuild_check_vr',{...ready,vrManualReload:true});
  const created=await call('create_quickforge_project',{title:'VR Campaign Desktop Check',template:'vrCampaign',target:'haloCustomEdition'});
@@ -446,7 +446,7 @@ async function verifyVrCampaignAndRuntime(){
  report.vr.authoredTemplate='vrCampaign';
  report.vr.staleBuildRefused=true;
  await expect(call('runtime_rebuild_check_vr',{...ready,projectId:created.project.id,vrBuildId:'missing-build'})).rejects.toBeTruthy();
- report.cases.push({name:'Windows VR Campaign editor opens and accepts the reviewed OpenXR Forerunner while refusing its flat-screen build and missing map builds',passed:true});
+ report.cases.push({name:'Windows VR Campaign editor opens and accepts the reviewed OpenXR Forerunner while refusing physical reload on the previous build and rejecting missing map builds',passed:true});
  if(process.env.SPARK_QA_VR_LAUNCH_COMPILED!=='1')return;
  const sourceMap=path.join(forerunner,'Latest','maps_ce','be_native.map');
  const sourceSha=await hash(sourceMap);
