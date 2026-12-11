@@ -20,6 +20,12 @@ The save plan can choose **Build working tags** for an accepted native revision,
 
 An external file with a valid payload CRC can still be semantically invalid. Spark keeps the stable-save, bounded content-audit, parser and reconciliation checks. Reports distinguish actual writer evidence from a known tool launch association. A valid serializer normalization is not automatically labeled corruption. [Native integrity and recovery](CONTINUATION_40_ENGINEERING.md), [tool behavior findings](COMPATIBLE_TOOLS.md).
 
+### Duplicate a HUD element
+
+On a map with a validated working-tag build, choose the HUD tag in **Tag editor → Properties → In-game HUD**. Select an existing element and choose **Duplicate element…**. A nested row offers **Duplicate parent element…** because the native copy includes the parent and its children.
+
+Review the copy, then choose **Accept as new source revision**. **Restore before-edit tag** takes you back to the preceding source. Save and use **Runtime & Tools → Build CE working tag edits** on a CE source project. Open the compiled map to inspect the new element.
+
 ## Visual map edits
 
 Select an object in the map or Objects drawer. Drag the rendered transform gizmo, or enter coordinates in Transform. Object tags opens in a drawer without replacing the viewport. Tag changes and dependency navigation use the same project as the full Tag editor.

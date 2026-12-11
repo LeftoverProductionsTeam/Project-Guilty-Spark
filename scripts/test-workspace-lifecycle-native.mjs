@@ -16,6 +16,7 @@ const root=path.resolve(destination),expect=assertion.configure({timeout:45000})
 const detachMethod=process.env.SPARK_LIFECYCLE_DETACH_METHOD??'pointer';
 if(!['pointer','button'].includes(detachMethod))throw Error('Detach method must be pointer or button');
 const hudOnly=process.env.SPARK_LIFECYCLE_HUD==='1';
+const hudSourceTags=process.env.SPARK_LIFECYCLE_HUD_TAGS;
 const nativeOnly=process.env.SPARK_LIFECYCLE_NATIVE_ONLY==='1';
 const walkthroughOnly=process.env.SPARK_LIFECYCLE_WALKTHROUGH==='1';
 const launchOnly=walkthroughOnly||process.env.SPARK_LIFECYCLE_LAUNCH_ONLY==='1'||process.env.SPARK_LIFECYCLE_PROJECT_SWITCH==='1';
@@ -55,10 +56,10 @@ if(nativeOnly&&!nativeMap)throw Error('Native-only acceptance requires an owned 
 const inputInfo=nativeMap&&nativeMap!=='-'?await fs.stat(path.resolve(nativeMap)):null;
 if(inputInfo&&!inputInfo.isFile())throw Error('Native acceptance input must be an existing owned cache');
 if((previewOnly||contextOnly)&&(!inputInfo||inputInfo.size>128*1024*1024))throw Error('The small native preview/context test requires a cache within128MiB; use the full reserved native workflow for larger fixtures');
-const reservationBytes=hudOnly?1024**3:rebuildOnly?4*1024**3:(previewOnly||contextOnly||geometryOnly&&process.env.SPARK_GEOMETRY_HANDOFF_ONLY==='1')?1024**3:logicOnly?2*1024**3:4*1024**3;
+const reservationBytes=hudSourceTags?2*1024**3:hudOnly?1024**3:rebuildOnly?4*1024**3:(previewOnly||contextOnly||geometryOnly&&process.env.SPARK_GEOMETRY_HANDOFF_ONLY==='1')?1024**3:logicOnly?2*1024**3:4*1024**3;
 await fs.mkdir(await assertQaOutputPath(root,{reservationBytes}));
 const app=path.join(root,'application','GuiltySpark-workspace-lifecycle.exe');
-const report={schemaVersion:1,appSha256:crypto.createHash('sha256').update(await fs.readFile(path.resolve(source))).digest('hex'),mockedIpc:false,detachMethod,scope:hudOnly?'native-hud-layout':walkthroughOnly?'native-guided-walkthrough':process.env.SPARK_LIFECYCLE_PROJECT_SWITCH==='1'?'native-project-switching':launchOnly?'native-layout-only':geometryOnly?'native-geometry-roundtrip':logicOnly?'native-logic-roundtrip':contextOnly?'native-asset-contexts':previewOnly?'native-source-preview':nativeOnly?'native-edit-only':'workspace-lifecycle',physicalMonitorDisconnectTested:false,physicalSecondaryMonitorTransferTested:false,cases:[],errors:[],complete:false};
+const report={schemaVersion:1,appSha256:crypto.createHash('sha256').update(await fs.readFile(path.resolve(source))).digest('hex'),mockedIpc:false,detachMethod,scope:hudSourceTags?'native-hud-source':hudOnly?'native-hud-layout':walkthroughOnly?'native-guided-walkthrough':process.env.SPARK_LIFECYCLE_PROJECT_SWITCH==='1'?'native-project-switching':launchOnly?'native-layout-only':geometryOnly?'native-geometry-roundtrip':logicOnly?'native-logic-roundtrip':contextOnly?'native-asset-contexts':previewOnly?'native-source-preview':nativeOnly?'native-edit-only':'workspace-lifecycle',physicalMonitorDisconnectTested:false,physicalSecondaryMonitorTransferTested:false,cases:[],errors:[],complete:false};
 const finishStorage=await beginQaStorage(root,{workflow:geometryOnly?'native-geometry-roundtrip':logicOnly?'native-logic-roundtrip':contextOnly?'native-asset-contexts':previewOnly?'native-source-preview':repeatedEdits?`native-${editCount}-edits`:nativeOnly?'native-edit-export':'workspace-lifecycle',appSha256:report.appSha256,reservationBytes});
 await finishStorage.createScratch('application');
 await fs.copyFile(path.resolve(source),app,fs.constants.COPYFILE_EXCL);
@@ -860,7 +861,116 @@ try{
   if(launchOnly){expect(path.resolve(boot.dataDirectory)).toBe(path.join(root,'library'));await expect(main.locator('#root')).not.toBeEmpty();step('Actual embedded app starts with its isolated library and no mocked IPC',{url:main.url()});}
 
 
-  if(hudOnly){
+
+  if(hudSourceTags){
+    if(!hudOnly||!launchOnly||!nativeMap||!invaderDirectory)throw Error('Native HUD source acceptance requires an owned CE cache, prepared tags and Invader');
+    const tags=await assertQaOutputPath(path.resolve(hudSourceTags),{reservationBytes:0});
+    const map=path.resolve(nativeMap),hash=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
+    const originalSha=await hash(map);
+    const [opened]=await invoke(main,'import_paths',{paths:[map]});
+    expect(opened.inspection.header.version).toBe(609);
+    const tag=opened.inspection.tags.find(row=>row.class==='wphi'&&row.path.replaceAll('\\','/')==='weapons/pistol/pistol');
+    expect(tag).toBeTruthy();
+    const project=opened.project, target=crypto.randomUUID(), tagName='weapons/pistol/pistol.weapon_hud_interface';
+    const hashTag=()=>hash(path.join(tags,tagName)),originalTagSha=await hashTag();
+    project.activeBuildTarget=null;
+    project.buildTargets=[{id:target,name:'CE HUD source',runtimeId:'chupathingyCe',builder:'invader-ce',hekDirectory:null,hekFlavor:null,tagsDirectory:tags,invaderDirectory:path.resolve(invaderDirectory),ceCompatibleTagset:true,openSauce:false}];
+    await invoke(main,'save_project',{project});
+    const openProject=async()=>{
+      await chooseTool(main,'Map library');
+      await main.locator('.map-card[data-project-id="'+project.id+'"]').click();
+    };
+    const read=()=>invoke(main,'open_project',{id:project.id});
+    const buildAfter=async previous=>{
+      let result;
+      await expect.poll(async()=>{
+        result=(await invoke(main,'project_build_history',{id:project.id})).builds.find(row=>!previous.includes(row.id));
+        if(result&&['failed','blocked','cancelled'].includes(result.status))throw Error(result.message);
+        const issue=(await invoke(main,'bootstrap')).logs.filter(row=>row.projectId===project.id&&!previous.includes(row.jobId)).at(-1);
+        if(issue&&['failed','blocked'].includes(issue.phase))throw Error(issue.message);
+        return result?.status;
+      },{timeout:180000,intervals:[1000,2000]}).toBe('validated');
+      return result;
+    };
+    report.hudSource={stage:'initial CE source build',originalSha,tagPath:tag.path,originalTagSha};
+    await main.reload();
+    await openProject();
+    await chooseTool(main,'Build & playtest');
+    const inputs=main.locator('.build-conversion'),targets=inputs.locator('.gs-build-targets');
+    if(await inputs.getAttribute('open')===null)await inputs.locator(':scope > summary').click();
+    if(await targets.getAttribute('open')===null)await targets.locator(':scope > summary').click();
+    await targets.getByRole('button',{name:'Use this target',exact:true}).click();
+    await main.keyboard.press('Control+s');
+    await expect.poll(async()=>(await read()).project.activeBuildTarget).toBe(target);
+    await main.getByRole('button',{name:'Build for Chupathingy',exact:true}).click();
+    const parent=await buildAfter([]);
+    expect(parent.target).toBe('gbx-custom');
+    report.hudSource.parent={id:parent.id,sha256:parent.sha256};
+    const openPistolHud=async()=>{
+      await chooseTool(main,'Tag editor');
+      await main.getByRole('combobox',{name:'Filter tag class',exact:true}).selectOption('wphi');
+      await main.getByRole('textbox',{name:'Search tags',exact:true}).fill(tag.path);
+      await main.locator('.tag-row').click();
+    };
+    const context=()=>invoke(main,'native_tag_context',{projectId:project.id,tagId:tag.id});
+    const count=async()=>(await context()).hudArrays.find(row=>row.name==='static_elements')?.count;
+    report.hudSource.stage='duplicate through the Tag editor';
+    await openPistolHud();
+    await main.getByRole('tab',{name:'Properties',exact:true}).click();
+    const hud=main.getByRole('region',{name:'In-game HUD editor',exact:true});
+    await hud.getByRole('combobox',{name:'HUD element'}).selectOption('hud:static_elements[0]');
+    await hud.getByRole('button',{name:'Duplicate element…',exact:true}).click();
+    const before=await context();
+    expect(before.canDuplicateHud,before.hudStructureIssue??'Pistol HUD recipe availability').toBe(true);
+    const originalCount=await count();
+    expect(originalCount).toBe(1);
+    const panel=main.getByRole('tabpanel',{name:'Native Output',exact:true});
+    await expect(panel.getByRole('combobox',{name:'Native HUD element group'})).toHaveValue('static_elements');
+    await expect(panel.getByRole('combobox',{name:'Native HUD source element'})).toHaveValue('0');
+    await panel.getByRole('button',{name:'Preview HUD duplicate',exact:true}).click();
+    const preview=panel.getByRole('region',{name:'Native edit preview',exact:true});
+    await expect(preview).toContainText('exact exposed copy appended at 1');
+    await expect.poll(count).toBe(originalCount);
+    const accept=preview.getByRole('button',{name:'Accept as new source revision',exact:true});
+    await accept.click();
+    await expect.poll(count).toBe(2);
+    await preview.getByRole('button',{name:'Restore before-edit tag',exact:true}).click();
+    await expect.poll(count).toBe(originalCount);
+    expect((await context()).tagSha256).toBe(before.tagSha256);
+    await accept.click();
+    await expect.poll(count).toBe(2);
+    const accepted=await context();
+    await main.keyboard.press('Control+s');
+    await main.reload();
+    await openProject();
+    await expect.poll(count).toBe(2);
+    expect((await context()).tagSha256).toBe(accepted.tagSha256);
+    report.hudSource.stage='compile accepted working tags';
+    report.hudSource.acceptedSha=accepted.tagSha256;
+    await main.locator('.runtime-dock').getByRole('button',{name:'Runtime and tool details',exact:true}).click();
+    const compile=main.getByRole('button',{name:'Build CE working tag edits',exact:true});
+    await expect(compile).toBeEnabled();
+    await compile.click();
+    const built=await buildAfter([parent.id]);
+    const receipt=JSON.parse(await fs.readFile(path.join(root,'library','jobs',built.id,'working-tags-receipt.json'),'utf8'));
+    expect(receipt.hudReadbackTargets).toEqual([{class:'wphi',tag:tagName}]);
+    const compiled=await invoke(main,'open_built_map',{projectId:project.id,buildId:built.id});
+    expect(compiled.inspection.sha256).toBe(built.sha256);
+    const compiledTag=compiled.inspection.tags.find(row=>row.class===tag.class&&row.path===tag.path);
+    expect(compiledTag.fields.some(field=>field.key==='hud:static_elements[1].anchor_offset.x')).toBe(true);
+    const readback=await finishStorage.createScratch('hud-readback');
+    const invader=path.resolve(invaderDirectory);
+    await runOwned(path.join(invader,'invader-extract.exe'),['-t',readback,'-s',tagName,built.output],{windowsHide:true,timeout:30000});
+    const copy=await runOwned(path.join(invader,'invader-edit.exe'),['-t',readback,'-C','static_elements',tagName],{windowsHide:true,timeout:15000});
+    expect(copy.stdout.trim()).toBe('2');
+    expect(await hash(map)).toBe(originalSha);
+    expect(await hashTag()).toBe(originalTagSha);
+    expect(await hash(parent.output)).toBe(parent.sha256);
+    Object.assign(report.hudSource,{stage:'verified',compiledSha256:built.sha256,previewAcceptRestore:true,reopened:true,compiledCount:2,originalsUnchanged:true});
+    step('The visual HUD opens the native preview, restores and saves the source revision, then compiles and independently reads back the new element',report.hudSource);
+  }
+
+  else if(hudOnly){
     if(!launchOnly||!nativeMap||nativeMap==='-')throw Error('Native HUD acceptance needs launch-only mode and an owned cache');
     const digest=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
     const sourceHash=digest(await fs.readFile(path.resolve(nativeMap)));
