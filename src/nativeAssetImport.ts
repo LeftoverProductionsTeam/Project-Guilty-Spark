@@ -1,12 +1,11 @@
 import { isSoloSurvivalMode } from './firefight';
 import {useEffect, useRef} from 'react';
 import { call, native } from './api';
-import type { ForgeAsset } from './forge';
 import type { ViewportAsset } from './viewportAssets';
 import type { NativeAssetImport, OpenProject, Project } from './types';
 export async function prepareAssetImport(
   project: Project,
-  asset: Omit<ForgeAsset, 'class'> & { class: string },
+  asset: { sourceProjectId: string; sourceSha256: string; tagId: number; class: string; path: string },
   repairLegacyPistolSound = false,
 ): Promise<NativeAssetImport> {
   if (!native)
@@ -114,8 +113,7 @@ export async function prepareFirefightImports(
   for (const tag of tags) {
     current();
     const binding = await prepareAssetImport(project, {
-      key:'firefight:'+sourceProjectId+':'+tag.id,name:tag.path,path:tag.path,class:tag.class,
-      sourceProjectId,sourceSha256:inspection.sha256,tagId:tag.id,cacheVersion:inspection.header.version,
+      path:tag.path,class:tag.class,sourceProjectId,sourceSha256:inspection.sha256,tagId:tag.id,
     }, repairLegacyPistolSound && tag.class==='weap' && key(tag.path)==='mgm/fonzie/sparky/tags/weapons/pistol');
     current();
     bindings.push(binding);
@@ -126,14 +124,11 @@ export async function prepareFirefightImports(
 export async function prepareSoundImport(project: Project, item: ViewportAsset) {
   if (item.kind !== 'sound') return null;
   return prepareAssetImport(project, {
-    key: item.key,
-    name: item.name,
     path: item.path,
     sourceProjectId: item.sourceId,
     sourceSha256: item.sourceSha256,
     tagId: item.tagId,
     class: item.looping ? 'lsnd' : 'snd!',
-    cacheVersion: 0,
   });
 }
 
@@ -149,8 +144,8 @@ export async function prepareCampaignActor(project:Project,source:OpenProject,ta
   throw Error('Reopen the exact source map before including its actor.');
  const tag=inspection.tags.find(tag=>tag.id===tagId&&tag.class==='actv');
  if(!tag)throw Error('Choose an actor variant from this preserved map.');
- return prepareAssetImport(project,{key:'campaign:'+source.project.id+':'+tag.id,name:tag.path,path:tag.path,class:tag.class,
-  tagId:tag.id,sourceProjectId:source.project.id,sourceSha256:inspection.sha256,cacheVersion:inspection.header.version});
+ return prepareAssetImport(project,{path:tag.path,class:tag.class,
+  tagId:tag.id,sourceProjectId:source.project.id,sourceSha256:inspection.sha256});
 }
 
 /** An async import belongs to one uninterrupted destination view. Leaving and

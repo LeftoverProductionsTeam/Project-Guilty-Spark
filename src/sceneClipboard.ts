@@ -1,7 +1,7 @@
 import type {SceneObject} from './types';
-import type {ForgeAsset} from './forge';
+import type {ForgeModel} from './forge';
 import {validateSceneTransform} from './sourcePreflight';
-export interface SceneClipboard {version:1;sourceProjectId:string;object:SceneObject;asset?:ForgeAsset}
+export interface SceneClipboard {version:1;sourceProjectId:string;object:SceneObject;asset?:ForgeModel}
 const key='guilty-spark:scene-clipboard-v1';
 let fallback:SceneClipboard|null=null;
 export function copySceneObject(value:SceneClipboard){
@@ -17,6 +17,18 @@ export function readSceneObject():SceneClipboard|null{
   try{validateSceneTransform(item.object);}catch{return null;}
   if(item.asset&&(!item.asset.sourceProjectId||!/^[a-f0-9]{64}$/i.test(item.asset.sourceSha256??'')||!Number.isSafeInteger(item.asset.tagId)))return null;
   return structuredClone(item);
+}
+export function clipboardModel(copied:SceneClipboard):ForgeModel|undefined {
+  const source = copied.object.sourceModel;
+  if (!source) return copied.asset;
+  return {
+    name: copied.object.name,
+    sourceProjectId: source.projectId,
+    sourceSha256: source.sourceSha256,
+    tagId: source.tagId,
+    path: source.path,
+    class: source.class,
+  };
 }
 export function cloneSceneObject(object:SceneObject):SceneObject{
   validateSceneTransform(object);

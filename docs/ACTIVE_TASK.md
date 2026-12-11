@@ -1,34 +1,34 @@
 # Active engineering checkpoint
 
-Task: Keep the Asset Library usable when a remembered donor source is unavailable.
-Status: accepted
-Starting revision: Spark 12f764d7 and Forerunner ad97b79236.
-Latest verified revision: The focused UI run passed fallback, placement from a loaded map, and automatic restoration when the donor is loaded.
-Next action: Resume the next existing authoring acceptance gap after this Asset Library fix. Keep the exact-map traversal gates open.
+Task: Reuse an already imported level object in a third map.
+Status: automated acceptance incomplete
+Starting revision: Spark 0b021366 and Forerunner 6ac44367fd.
+Latest verified revision: Six focused browser tests passed. The three-map test covers donor-closed copy and paste, edited transform, project-local undo and redo, and Save/reopen. TypeScript, 16 focused unit tests, and the production frontend build passed.
+Next action: Compile the destination of a real three-map transfer and inspect the compiled placement and recursive dependencies. Record game loading separately.
 
 ## Acceptance
 
-Reopen an editor with an unavailable saved donor filter. Confirm that loaded assets can still be found and placed, and that the remembered donor becomes active after it loads.
+Import and place a model, edit its transform, close the original donor tab, and use Ctrl+C/Ctrl+V to place it in another preserved map. Verify the exact donor hash, new instance identity, history, Save/reopen and native map build and load.
 
 ## Verified milestones
 
-- Death Island bff59561 full-width trial requires terrain reconstruction or a newly proven landing. The center-lane LAN result on abc29c35 stands.
-- Exact Ice Fields 36d29660 has 26 native landing checks and infantry passage. Occupied LAN acceptance still needs a valid regional player.
-- Forerunner ad97b792 verified Defeat and normal restart on the accepted Enhanced Zombie resupply hash pair.
+- The new regression failed at paste before the fix. It now confirms the destination requests the original donor ID, hash and tag, saves a single native import receipt, preserves the edited transform plus the existing paste offset, and leaves the intermediate map intact.
+- Prior real CE609-to-MCC13 scenery and Warthog compilation and readback remain documented in [creator workflows](CREATOR_WORKFLOWS_20261107.md).
 
 ## Changed work
 
-- The desktop and immersive Asset Library resolve the saved source against the loaded catalog. The UI uses All loaded sources while the donor is absent and restores that donor automatically when available.
-- Four focused browser tests and TypeScript passed. The new regression reproduced the empty library before the fix. Production native dependency and placement code was reused.
+- World.tsx and sceneClipboard.ts recover the placed model from its original donor reference. forge.ts and viewportAssets.ts use the placement identity without requiring preview metadata.
+- nativeAssetImport.ts, nativeSoundPlacement.ts and NativeTagOperations.tsx pass the existing recursive importer only the source identity it consumes. native-contract.spec.ts exercises the three-map regression. This checkpoint and MASTER_FEATURE_LEDGER.md record acceptance.
 
 ## Failures and blockers
 
-- The Death Island stock edge near (−86.069, 18.774, 93.143) is 27.0% across the lane. The 25% limit stands. A taper with fixed landings cannot resolve it.
+- The existing real native harness verifies two independent imports. It does not exercise this three-map clipboard path, which still needs its own native compile and game load. Preserved-map native compilation still requires visible, unit-scale additions.
+- Four continuity checks passed. The unchanged policy-wording assertion in active-task.test.mjs fails on the starting revision.
 
 ## Operations and safe checkpoint
 
-The bridge trial remained disposable. No replacement cache reached native compilation. Original maps and accepted releases retain their hashes. The Asset Library fix was verified in the browser-driven desktop fixture. A packaged desktop run and headset check remain separate.
+Browser and production web verification used disposable storage. Original maps and releases were untouched. No packaged app or native map was promoted.
 
 ## Deferred requests
 
-Retain the Ice Fields playable spawn, full-width Death Island landing, merged Timberland road and dependent aircraft acceptance gates in the existing seam report.
+Preserve existing shared-tag and terrain acceptance gates. Death Island bff59561 needs a new landing or local terrain reconstruction at the measured 27.0% stock edge. Ice Fields 36d29660 needs a playable regional guest for the occupied crossing. The exact-map evidence remains in the existing seam report.

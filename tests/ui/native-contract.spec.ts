@@ -1671,6 +1671,74 @@ test('cross-map model placement opens source tags and keeps undo and save in tha
  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.id)).toBe('b');await expect(page.getByRole('tab',{name:'Synthetic baseline',exact:true})).toHaveAttribute('aria-selected','true');
 });
 
+test('pastes an imported object into a third map using its original donor', async ({page}) => {
+  await mockDesktop(page);
+  const selectMap = async (name: string) => {
+    await chooseTool(page,'Map library');
+    await page.locator('.map-card').filter({has:page.getByRole('heading',{name,exact:true})}).click();
+    await expect(page.getByRole('tab',{name,exact:true})).toHaveAttribute('aria-selected','true');
+  };
+  await selectMap('Synthetic candidate');
+  await selectMap('Synthetic baseline');
+  await openDrawer(page,'Asset library');
+  const library=page.getByRole('region',{name:'Asset library panel',exact:true});
+  await library.getByLabel('Asset library map',{exact:true}).selectOption('b');
+  const add=library.getByRole('button',{name:'Add test at view',exact:true,includeHidden:true});
+  await revealPagedControl(add);
+  await add.click();
+  const selection=page.locator('.viewport-object-actions strong');
+  await expect(selection).toHaveText('test');
+  await page.getByRole('button',{name:'Close Asset library',exact:true}).click();
+  await page.getByRole('button',{name:'Close map Synthetic candidate',exact:true}).click();
+  await page.locator('.viewport-object-actions').getByRole('button',{name:'Transform',exact:true}).click();
+  const inspector=page.getByRole('region',{name:'Inspector panel',exact:true});
+  const x=inspector.getByRole('spinbutton',{name:'Position X',exact:true});
+  await x.fill('4');
+  await x.press('Tab');
+  const yaw=inspector.getByRole('spinbutton',{name:'Rotation Yaw',exact:true});
+  await yaw.fill('45');
+  await yaw.press('Tab');
+  await page.getByRole('button',{name:'Close Inspector',exact:true}).click();
+  await page.keyboard.press('Control+s');
+  const source=()=>page.evaluate(()=>(window as any).__sparkMock.projects.a.project.scene[0]);
+  await expect.poll(async()=>(await source())?.position[0]).toBe(4);
+  const original=await source();
+  expect(original.rotation[0]).toBeCloseTo(Math.PI/4);
+  expect(original.sourceModel.projectId).toBe('b');
+  expect(original.tagId).toBeNull();
+  await page.keyboard.press('Control+c');
+  await selectMap('Synthetic third donor');
+  await expect(page.getByRole('tab',{name:'Synthetic candidate',exact:true})).toHaveCount(0);
+  await page.keyboard.press('Control+v');
+  await expect(selection).toHaveText('test');
+  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.calls
+    .filter(({command}:any)=>command==='prepare_native_asset_import')
+    .map(({args}:any)=>[args.projectId,args.sourceProjectId,args.sourceSha256,args.tagId])))
+    .toEqual([['a','b','b'.repeat(64),1],['c','b','b'.repeat(64),1]]);
+  const target=()=>page.evaluate(()=>(window as any).__sparkMock.projects.c.project);
+  await page.keyboard.press('Control+s');
+  await expect.poll(async()=>(await target()).scene.length).toBe(1);
+  const pasted=await target();
+  expect(pasted.scene[0]).toMatchObject({position:[5,...original.position.slice(1)],rotation:original.rotation,scale:original.scale,sourceModel:original.sourceModel,tagId:null});
+  expect(pasted.scene[0].id).not.toBe(original.id);
+  expect(pasted.nativeAssetImports).toHaveLength(1);
+  await page.keyboard.press('Control+z');
+  await expect(selection).toHaveCount(0);
+  await page.keyboard.press('Control+s');
+  await expect.poll(async()=>(await target()).scene).toEqual([]);
+  expect((await target()).nativeAssetImports??[]).toEqual([]);
+  await page.keyboard.press('Control+y');
+  await page.keyboard.press('Control+s');
+  await expect.poll(async()=>(await target()).scene).toEqual(pasted.scene);
+  expect((await target()).nativeAssetImports).toEqual(pasted.nativeAssetImports);
+  expect(await source()).toEqual(original);
+  await page.getByRole('button',{name:'Close map Synthetic third donor',exact:true}).click();
+  await selectMap('Synthetic third donor');
+  await openDrawer(page,'Objects');
+  await page.getByRole('region',{name:'Objects panel',exact:true}).getByRole('button',{name:'test',exact:true}).click();
+  await expect(selection).toHaveText('test');
+});
+
 test('Ctrl+S commits a focused donor-tag draft into its own project without changing the active map',async({page})=>{
  await mockDesktop(page);await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic candidate',exact:true})}).click();
  await chooseTool(page,'Map library');await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();

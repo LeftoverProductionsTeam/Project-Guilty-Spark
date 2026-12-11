@@ -1,7 +1,7 @@
 import type { MapDocument } from './mapDocuments';
 import type { Asset, Project, SceneObject, Vec3, MapInspection } from './types';
 import { catalogAssets, placeAsset, pointInsideForgeRoom } from './forge';
-import type { ForgeAsset, ForgePlacement } from './forge';
+import type { ForgeAsset, ForgeModel, ForgePlacement } from './forge';
 import { isHmvPlacementGroup } from './forgeHmv';
 import { call } from './api';
 import { profileStart, profileEnd } from './profiling.ts';
@@ -131,7 +131,7 @@ export function sourcePlacement(object: SceneObject): ForgePlacement | null {
 }
 export function placeLibraryModel(
   project: Project,
-  asset: ForgeAsset,
+  asset: ForgeModel,
   position: Vec3,
   replaceId?: string | null,
 ): { project: Project; selectedId: string } {

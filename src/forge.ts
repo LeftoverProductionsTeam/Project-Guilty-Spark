@@ -155,16 +155,18 @@ export type ForgeNode =
   | { type: 'placement'; value: ForgePlacement }
   | { type: 'spawn'; value: ForgeSpawn }
   | { type: 'objective'; value: ForgeObjective };
-export interface ForgeAsset {
-  /** Optional exact native model variation for preview only. */
-  modelVariant?: string;
+export interface ForgeModel {
   tagId: number;
-  key: string;
   name: string;
   path: string;
   class: ForgePlacement['tagClass'];
   sourceProjectId: string;
   sourceSha256: string;
+}
+export interface ForgeAsset extends ForgeModel {
+  /** Optional exact native model variation for preview only. */
+  modelVariant?: string;
+  key: string;
   cacheVersion: number;
 }
 export const forgeModes: Record<ForgeMode, string> = {
@@ -395,7 +397,7 @@ export function catalogAssets(open: OpenProject): ForgeAsset[] {
       cacheVersion: open.inspection!.header.version,
     }));
 }
-export function placeAsset(asset: ForgeAsset, position: Vec3): ForgePlacement {
+export function placeAsset(asset: ForgeModel, position: Vec3): ForgePlacement {
   return {
     tagId: asset.tagId,
     id: crypto.randomUUID(),

@@ -30,14 +30,11 @@ export async function prepareNativeSound(project: Project, emitter: SoundEmitter
   const tag = open.inspection!.tags.find((t) => t.id === emitter.loopingSource!.tagId && t.class === 'lsnd');
   if (!tag) throw Error('The original looping sound is unavailable in its preserved map.');
   const binding = await prepareAssetImport(project, {
-    key: `native-audio:${id}:${tag.id}`,
-    name: emitter.name,
     path: tag.path,
     class: 'lsnd',
     tagId: tag.id,
     sourceProjectId: id,
     sourceSha256: hash,
-    cacheVersion: open.inspection!.header.version,
   });
   return { binding, emitter: { ...emitter, sourceProjectId: id, sourceSha256: hash, nativePlacement: true } };
 }
@@ -127,6 +124,6 @@ export async function prepareMissionSound(project:Project,selection:SoundEmitter
     'The saved sound path is missing or ambiguous in this campaign. Choose its real native sound from Map sounds; no substitute was imported.':
     'The selected source has no unique matching native one-shot sound tag.');
   const tag=tags[0];
-  return prepareAssetImport(project,{key:'mission-audio:'+id+':'+tag.id,name:recovered?tag.path:selection.name,path:tag.path,class:tag.class,
-    sourceProjectId:id,sourceSha256:hash,tagId:tag.id,cacheVersion:open.inspection.header.version});
+  return prepareAssetImport(project,{path:tag.path,class:tag.class,
+    sourceProjectId:id,sourceSha256:hash,tagId:tag.id});
 }

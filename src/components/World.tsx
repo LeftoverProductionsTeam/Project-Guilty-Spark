@@ -26,7 +26,7 @@ import {assemblyBounds} from '../assemblyViewport';
 import type {AssemblyViewportSource} from '../assemblyViewport';
 import { useReflectionTextures } from '../useReflectionTextures';
 import {texturePreviewBudget} from '../resourceBudgets';
-import {copySceneObject,readSceneObject,cloneSceneObject} from '../sceneClipboard';
+import {copySceneObject,readSceneObject,clipboardModel,cloneSceneObject} from '../sceneClipboard';
 import { textureResourceScope,bitmapResourceSha256 } from '../textureResourceScope';
 import {fillRuntimeTexturePreviews} from '../runtimeTexturePreview';
 import { useAssetLibrarySources } from '../useAssetLibrarySources';
@@ -2300,13 +2300,22 @@ export default function World({
     const valid=beginAssetImport();
     try{
       const position=[copied.object.position[0]+1,copied.object.position[1],copied.object.position[2]] as Vec3;
-      if(copied.sourceProjectId===project.id){const object=cloneSceneObject(copied.object);object.position=position;edit({...projectValue.current,scene:[...projectValue.current.scene,object]},'Paste '+copied.object.name);setSelected(object.id);return;}
-      if(!copied.asset)throw Error('This object has no transferable native model. Copy it from its source map’s asset library.');
-      setAssetBusy(true);const binding=await prepareAssetImport(projectValue.current,copied.asset);
+      if(copied.sourceProjectId===project.id){
+        const object=cloneSceneObject(copied.object);
+        object.position=position;
+        if(edit({...projectValue.current,scene:[...projectValue.current.scene,object]},'Paste '+copied.object.name)!==false) setSelected(object.id);
+        return;
+      }
+      const asset=clipboardModel(copied);
+      if(!asset)throw Error('This object has no transferable native model. Copy it from its source map’s asset library.');
+      setAssetBusy(true);
+      const binding=await prepareAssetImport(projectValue.current,asset);
       if(!valid())return;
-      const placed=placeLibraryModel(attachAssetImport(projectValue.current,binding),copied.asset,position);
-      const object=placed.project.scene.find(o=>o.id===placed.selectedId)!;object.rotation=[...copied.object.rotation];object.scale=[...copied.object.scale];
-      edit(placed.project,'Paste imported '+copied.object.name);setSelected(placed.selectedId);
+      const placed=placeLibraryModel(attachAssetImport(projectValue.current,binding),asset,position);
+      const object=placed.project.scene.find(o=>o.id===placed.selectedId)!;
+      object.rotation=[...copied.object.rotation];
+      object.scale=[...copied.object.scale];
+      if(edit(placed.project,'Paste imported '+copied.object.name)!==false) setSelected(placed.selectedId);
     }catch(reason){if(valid())notify(String(reason));}finally{if(valid())setAssetBusy(false);}
   }
   useEffect(() => {
@@ -2314,7 +2323,14 @@ export default function World({
       if(!activity.active)return;
       if ((e.target as HTMLElement).closest('input,textarea,select,[contenteditable="true"]') || document.querySelector('canvas[data-gs-fly-active="true"]')) return;
       if(e.ctrlKey||e.metaKey){
-        if(e.key.toLowerCase()==='c'&&chosen){e.preventDefault();const item=catalog.find(item=>item.kind==='model'&&item.asset.tagId===chosen.tagId&&item.sourceId===(chosen.sourceModel?.projectId??project.id));copySceneObject({version:1,sourceProjectId:project.id,object:chosen,asset:item?.kind==='model'?item.asset:undefined});notify('Asset copied. Ctrl+V pastes it into the active map.');}
+        if(e.key.toLowerCase()==='c'&&chosen){
+          e.preventDefault();
+          const item=chosen.sourceModel ? undefined : catalog.find(item=>
+            item.kind==='model'&&item.asset.tagId===chosen.tagId&&item.sourceId===project.id,
+          );
+          copySceneObject({version:1,sourceProjectId:project.id,object:chosen,asset:item?.kind==='model'?item.asset:undefined});
+          notify('Asset copied. Ctrl+V pastes it into the active map.');
+        }
         if(e.key.toLowerCase()==='v'&&!assetBusy){e.preventDefault();void pasteSelection();}
         return;
       }

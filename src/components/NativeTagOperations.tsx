@@ -309,7 +309,7 @@ export default function NativeTagOperations({
     }
     void perform(async current=>{
       const queryProject=pendingActor?{...project,nativeAssetImports:[...(project.nativeAssetImports??[]).filter(binding=>binding.id!==pendingActor.id),pendingActor]}:project;
-      const binding=await prepareAssetImport(queryProject,{key:'native-actor:'+origin.project.id+':'+tag.id,name:tag.path,path:tag.path,class:tag.class,tagId:tag.id,sourceProjectId:origin.project.id,sourceSha256:origin.inspection!.sha256,cacheVersion:origin.inspection!.header.version});
+      const binding=await prepareAssetImport(queryProject,{path:tag.path,class:tag.class,tagId:tag.id,sourceProjectId:origin.project.id,sourceSha256:origin.inspection!.sha256});
       if(current!==generation.current||actorSourceRef.current!==origin)return;
       setActorImport(binding);setActorPath(binding.nativePath);setPreview(null);setAccepted(null);
     });
