@@ -1,35 +1,42 @@
 # Active engineering checkpoint
 
-Task: Exercise the existing creator and platform acceptance gates on the sealed release candidate.
-Status: active
-Starting revision: c6d23081. Windows x64 v1.0.0-preview.6 is sealed at a92931b1.
-Latest verified revision: Sealed portable 7fa9cf16 and installed executable e4b1d31f start in isolated profiles. Sealed native authoring compiled checked MCC cache b3c9c1f6.
-Next action: Run the guided creator, Share ZIP and private Forerunner match on the repaired desktop before preparing a new seal.
+Task: Complete representative creator, installer and startup acceptance for private Windows owner review.
+Status: awaiting human verification
+Starting revision: c6d23081. The prior sealed Windows candidate is preview.6 at a92931b1.
+Latest verified revision: Windows x64 v1.0.0-preview.8 at 917c548f. Portable 16ca38b6, installed 43833b66, native arena 08bf37bf and Share ZIP a9e43610.
+Next action: Review the sealed Windows candidate with the owner. Continue the exact clean Windows upgrade, native Linux package, Apple Silicon and remaining runtime interaction gates as their test environments become available.
 
 ## Acceptance
 
-Verify project creation, native asset placement and logic, history and persistence, actual compilation, recipient installation and gameplay. Keep exact candidate and platform evidence separate.
+The private optimized candidate supports the representative creator path from an owned Halo map and new project through visual editing, asset reuse, native logic, Save and reopen, compilation, Share ZIP and a real local Forerunner match.
 
 ## Verified milestones
 
-- Sealed portable and installed WebView2 startup reached Start here in about 0.85 seconds on the development host. Exact NSIS install, payload verification and uninstall passed.
-- On sealed preview.6, the creator used the New Map dialog, edited rooms and spawns, placed a real Halo door and authored its trigger. Undo, Redo, Save and reopen passed. MCC Tool built b3c9c1f6 with the linked machine and two compiled scripts. The original b40 cache stayed unchanged.
+- All nine Windows release gates passed, including 489 browser checks and 1,261 Rust tests. Cargo reported 73 ignored or opt-in tests. Package verification passed for installer, portable and source archives.
+- Local Windows NSIS installation, exact three-byte Tauri marker comparison, portable and installed WebView2 startup and uninstall passed. Both isolated apps reached Start here in under one second. The deliberately mismatched payload still failed verification and the tester removed only its owned payload, shortcuts and registration.
+- On the packaged preview.8 executable, the New Map dialog created Owner Review Arena. The creator edited rooms and starts, searched for and placed a native door from owned MCC b40, and added an Enter → Open trigger. Thirty-five native dependencies were copied and read back. Undo, Redo, Save and reopen passed.
+- MCC Tool built cache 08bf37bf. Independent Invader readback found CRC mismatch zero, the authored 6 × 3 × 3 trigger, the manual device flag and both compiled scripts. Share ZIP a9e43610 reopened in a fresh library with the same cache hash.
+- Forerunner 999178dd loaded the exact cache produced by the preview.8 executable in a private rendered Slayer match on protocol 44 and recorded four distinct player positions. The original b40 cache is unchanged.
 
 ## Changed work
 
-- Asset Library now puts placement recovery guidance above the grid. The real desktop harness exercises both the old disclosure and visible guidance.
-- QuickForge uses the native build review for the saved revision when opening Share. The receipt's generated source hash can differ after binding native dependencies.
+- `QuickForge.tsx` keeps Share available for the saved revision that passed native review. Compiler preparation can change the generated source hash.
+- `ViewportAssetLibrary.tsx` and `viewportAssets.css` keep placement recovery instructions visible above the grid. Existing browser and native authoring tests cover the controls.
+- `install-windows.ps1` verifies quoted registration paths and removes the test installation after a payload rejection. Both rejection and normal cleanup were exercised. Source commits are d7fdd38b and ee451b03.
+- The waypoint browser check now frames the selected point and waits for its live X handle. Test-only commit 917c548f reused the byte-identical optimized application and installer.
 
 ## Failures and blockers
 
-- Sealed preview.6 reported Rebuild required after a verified current compile when the editor compared its editable document hash to the prepared build source hash. The sealed candidate also hid placement recovery guidance.
-- Ubuntu WSL2 has GTK, WebKitGTK and pinned pnpm and Tauri driver preflight. The local exact-source bundle attempt stopped at dependency-store symlinks under owned storage. Its scratch was recovered. No Linux package was produced. Official Ubuntu 22.04, clean Windows upgrades and Apple Silicon remain external.
+- Preview.6 falsely required rebuilding after a current verified native compile. The repaired candidate passed the same Share workflow. Preview.7 remained unsealed after the waypoint drag check failed in two full browser runs. Preview.8 retained the same application bytes and passed after fixing the test's wait for the active viewport handle.
+- Clean-machine installation and upgrades still need a clean Windows image. WSL2 verified pinned pnpm and Tauri driver availability, but Windows-backed dependency staging stopped at pnpm links and a directory rename denial. The native Linux runner still needs exact AppImage and Debian startup. Apple Silicon and hardware acceptance remain open.
+- The door trigger compiled and passed readback. The gameplay probes established map loading and movement but did not demonstrate the full enter-and-open interaction. The exact-candidate two-peer and human-play gates remain open.
 
 ## Operations and safe checkpoint
 
-- The private sealed bundle is GuiltySpark-OwnerReview-a92931b1. Fresh Windows receipts are in Spark-Sealed-Windows-Z1W5VB. Sealed creator and share failure are in Spark-Sealed-Creator-cp0JXq in Windows temporary storage.
-- Local master and protected Latest remain separate. Keep the sealed package intact.
+- The private bundle is in Windows temp `GuiltySpark-OwnerReview-917c548f-3YkO1m/windows-x64`. Its parent contains the release gate, startup and installer receipts. The preview.6 bundle remains preserved.
+- `Spark-Optimized-Creator-9JN7AO/receipt.json` binds the creator and Share ZIP result to the identical preview.7 and preview.8 executable. `Spark-Optimized-Local-Match-bcqYqP/receipt.json` binds the private native match. `Spark-Installer-Cleanup-Acceptance-CuVLTX/receipt.json` records both installer cleanup outcomes.
+- Original assets and Latest retain their identities. The review bundle is local and contains no Halo assets. The privately verified map and ZIP are outside the release bundle.
 
 ## Deferred requests
 
-Carry forward owner deferrals and separate hardware and external acceptance gates.
+Carry forward existing owner deferrals and the current classifications for historical and hardware-dependent requirements.
