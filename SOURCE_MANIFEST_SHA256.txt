@@ -2399,7 +2399,7 @@ b7a9e37c3bc9c91d021f94f86c14d7d723dfcf5bf1ff3f8a4aeeba1c5f049544  tests/ui/halo-
 1e2cf727f2b1eb5961b7ce4f1a88e17feee8d179fb754e3e2817cdc749b9856d  tests/ui/learning-workflows.spec.ts
 0e3adbeea2f8a694fb1968be4738a034bffde5eccff98e1495a40bb779031b72  tests/ui/looping-audio.spec.ts
 0efae92a7383be31debbe884507fbafb0f4e99dcb041aaacc48261ad821c3ded  tests/ui/map-download.spec.ts
-c34993325c96e9deff720d7abc590653538dd67ed00a6c79beb528bcd82b3afd  tests/ui/native-contract.spec.ts
+4bfe848b877d1f6e3e9f40bbfd6fbcac481138f42e0e777f3cac8e67058920b3  tests/ui/native-contract.spec.ts
 5981e2dd9700f93cc4c1927d8ab5bbc9f8b9666c532b5543dcef3a4d5ecd9dbf  tests/ui/render-alpha.spec.ts
 6f045ad096717aab177a4b9ebfcdf2d41b3006cae151b9f3203d16057a190206  tests/ui/smart-edit.spec.ts
 a65d67f17fa44290baed527285a4e8e6102a518533785ba66da8d5e98e824a49  tests/ui/spark-flow.spec.ts

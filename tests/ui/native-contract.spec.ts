@@ -7550,10 +7550,23 @@ test('native command route points move visually and return to exact reviewed sou
  await page.screenshot({path:testInfo.outputPath('command-route-before-pick.png')});await page.mouse.click(markerScreen.x,markerScreen.y);
  await expect(page.locator('.viewport-object-actions:visible')).toContainText('Point 0');await page.getByRole('button',{name:'Review command source',exact:true}).click();await expect(form.getByRole('combobox',{name:'Native command point',exact:true})).toHaveValue('0');
  await form.getByRole('combobox',{name:'Native command point',exact:true}).selectOption('1');await form.getByRole('button',{name:'Show command route in Level Editor',exact:true}).click();
- console.log('Command gizmo before source-readback admission',await canvas.getAttribute('data-gs-gizmo').then(value=>value?JSON.parse(value).objectWorldOrigin:null));
+ await page.getByRole('button',{name:'Frame command point',exact:true}).click();
  await expect.poll(()=>canvas.getAttribute('data-gs-gizmo').then(value=>value?JSON.parse(value).objectWorldOrigin:null)).toEqual([4,5,3]);
- const h=await canvas.evaluate(e=>{const r=e.getBoundingClientRect(),g=JSON.parse((e as HTMLElement).dataset.gsGizmo!);return{x:r.x+(g.handles.X[0]+1)*r.width/2,y:r.y+(1-g.handles.X[1])*r.height/2,dx:(g.handles.X[0]-g.origin[0])*r.width/2,dy:-(g.handles.X[1]-g.origin[1])*r.height/2};});const n=Math.hypot(h.dx,h.dy);expect(n).toBeGreaterThan(1);
- await page.mouse.move(h.x,h.y);await page.mouse.down();await page.mouse.move(h.x+h.dx/n*40,h.y+h.dy/n*40,{steps:10});await page.mouse.up();
+ const handle=()=>canvas.evaluate(e=>{
+   const r=e.getBoundingClientRect(),{gsGizmo,gsCamera}=(e as HTMLElement).dataset;
+   if(!gsGizmo||!gsCamera)return null;
+   const g=JSON.parse(gsGizmo),target=JSON.parse(gsCamera).target;
+   if(!g.handles.X||!target||Math.hypot(target[0]-4,target[1]-5,target[2]-3.3)>.01||g.viewportCamera!==g.controlCamera)return null;
+   const x=r.x+(g.handles.X[0]+1)*r.width/2,y=r.y+(1-g.handles.X[1])*r.height/2;
+   if(document.elementFromPoint(x,y)!==e)return null;
+   return {x,y,dx:(g.handles.X[0]-g.origin[0])*r.width/2,dy:-(g.handles.X[1]-g.origin[1])*r.height/2};
+ });
+ await expect.poll(handle).not.toBeNull();
+ const h=(await handle())!,n=Math.hypot(h.dx,h.dy);expect(n).toBeGreaterThan(1);
+ await page.mouse.move(h.x,h.y);
+ await expect(canvas).toHaveAttribute('data-gs-gizmo',/"axis":"X"/);
+ await page.mouse.down();await page.mouse.move(h.x+h.dx/n*40,h.y+h.dy/n*40,{steps:10});await page.mouse.up();
+ await expect.poll(()=>canvas.getAttribute('data-gs-gizmo').then(value=>value?JSON.parse(value).objectWorldOrigin[0]:4)).not.toBe(4);
  await page.getByRole('button',{name:'Lock command handles',exact:true}).click();await expect(page.getByRole('button',{name:'Unlock command handles',exact:true})).toBeVisible();await page.getByRole('button',{name:'Unlock command handles',exact:true}).click();
  await page.getByRole('button',{name:'Review command source',exact:true}).click();
  await expect(form.getByRole('combobox',{name:'Native command source list',exact:true})).toHaveValue('1');await expect(form.getByRole('combobox',{name:'Native command point',exact:true})).toHaveValue('1');
