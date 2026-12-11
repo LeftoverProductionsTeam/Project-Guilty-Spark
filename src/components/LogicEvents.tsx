@@ -718,8 +718,12 @@ function RuleSequences({rules,logic,trigger,selectedVehicle,doors,pickups,select
         </div>
         <ol className="forge-sequence">
           {rule.actions.map((action,index)=>{
-            const availableActions=rule.event.kind==='waveCleared'&&pickups[0]
-              ? [...actions,{label:'Release weapon or supplies',action:{kind:'releaseSupplies',targetId:pickups[0].id} as const}]
+            const assignedPickups=new Set(rules.filter(other=>other.enabled||other.id===rule.id)
+              .flatMap(other=>other.actions.flatMap(step=>step!==action&&step.kind==='releaseSupplies'?[step.targetId]:[])));
+            const availablePickups=pickups.filter(pickup=>!assignedPickups.has(pickup.id)||
+              (action.kind==='releaseSupplies'&&pickup.id===action.targetId));
+            const availableActions=rule.event.kind==='waveCleared'&&availablePickups[0]
+              ? [...actions,{label:'Release weapon or supplies',action:{kind:'releaseSupplies',targetId:availablePickups[0].id} as const}]
               : actions;
             const key=actionKey(action);
             const choices=action.kind==='aiPlace'?inactiveGroups:groups;
@@ -752,7 +756,7 @@ function RuleSequences({rules,logic,trigger,selectedVehicle,doors,pickups,select
                 <label title="This placed weapon or equipment appears at its viewport position after the wave.">Pickup<select
                   aria-label="Supply pickup" value={action.targetId} onChange={e=>updateAction(index,{...action,targetId:e.target.value})}>
                   {!pickups.some(p=>p.id===action.targetId)&&<option value={action.targetId}>Missing placement</option>}
-                  {pickups.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+                  {availablePickups.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
                 </select></label>
                 <button title="Select pickup in viewport" onClick={()=>onSelect(action.targetId)}>Select</button>
               </div>}

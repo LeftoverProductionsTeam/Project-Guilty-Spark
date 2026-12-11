@@ -804,6 +804,56 @@ pub fn validate_compiled_extraction_layout(map: &crate::maps::MapInspection, rea
     Ok(faction_zones)
 }
 
+/// Scenario-placed weapons use the scenario ammo fields, overriding the tag’s
+/// default loadout even when the weapon is created later by HaloScript.
+pub(crate) fn prepare_supply_ammunition(
+    doc: &QuickForgeDocument,
+    scenario: &str,
+    stage: &std::path::Path,
+    workspace: &std::path::Path,
+    editor: &std::path::Path,
+    runner: &crate::build::Runner<'_>,
+) -> Result<()> {
+    let Some(logic) = effective_logic(doc) else { return Ok(()); };
+    let supplies: BTreeSet<_> = supply_ids(&logic).collect();
+    let read = |field: &str, tag: &str, option: &str| {
+        let args = vec!["-t".into(), stage.to_string_lossy().into_owned(), option.into(), field.into(), tag.into()];
+        let value = runner.run(editor, &args, workspace, "logic-supply-ammo-read", 70)?;
+        value.trim().parse::<i16>().ok().filter(|value| *value >= 0).ok_or_else(|| {
+            crate::SparkError::Invalid(format!("Invalid native {field} in {tag}"))
+        })
+    };
+    let mut magazines = std::collections::BTreeMap::new();
+    let mut writes = Vec::new();
+    for (row, placement) in doc.placements.iter().filter(|placement| placement.tag_class == "weap").enumerate() {
+        if !supplies.contains(placement.id.as_str()) { continue; }
+        let weapon = format!("{}.weapon", placement.tag_path.replace('\\', "/"));
+        let (loaded, reserved) = if let Some(&ammo) = magazines.get(&weapon) {
+            ammo
+        } else {
+            crate::reject_links(&stage.join(crate::safe_relative(&weapon)?))?;
+            if read("magazines", &weapon, "-C")? == 0 { continue; }
+            let initial = read("magazines[0].rounds_total_initial", &weapon, "-G")?;
+            let reserve_limit = read("magazines[0].rounds_reserved_maximum", &weapon, "-G")?;
+            let loaded = initial.min(read("magazines[0].rounds_loaded_maximum", &weapon, "-G")?);
+            let ammo = (loaded, (initial - loaded).min(reserve_limit));
+            magazines.insert(weapon, ammo);
+            ammo
+        };
+        writes.push((row, loaded, reserved));
+    }
+    for batch in writes.chunks(48) {
+        let mut args = vec!["-t".into(), stage.to_string_lossy().into_owned()];
+        for &(row, loaded, reserved) in batch {
+            set(&mut args, format!("weapons[{row}].rounds_loaded"), loaded.to_string());
+            set(&mut args, format!("weapons[{row}].rounds_reserved"), reserved.to_string());
+        }
+        args.push(format!("{scenario}.scenario"));
+        runner.run(editor, &args, workspace, "logic-supply-ammo", 70)?;
+    }
+    Ok(())
+}
+
 pub fn scenario_commands(doc: &QuickForgeDocument, scenario: &str) -> Result<Vec<ForgeCommand>> {
     validate(doc)?;
     let effective=effective_logic(doc);

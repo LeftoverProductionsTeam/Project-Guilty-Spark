@@ -305,3 +305,36 @@ recorded pistol_melee_2 at audio frame 576480 and pain2 at frame 583200.
 The 48 kHz final device-bound mix captured the impact at peak 0.361.
 The private melee WAV excerpt and readback are beside the map.
 Readback SHA-256 is 46e5952e19e7b7d7270a5a013298dae047f5e4d79c249115261c3b14bbc5581a.
+
+### Enhanced playable handoff with native resupply
+
+Creator Studio uses the existing Firefight rules and Logic / Events. On
+wave-one clear, one sequence releases two original pistols for ammunition
+and the original shotgun. The Asset Library’s normal replacement action
+retains each placement ID and the existing release connection. The native
+builder fills the released weapons from their staged magazine definitions.
+The scenario’s starting profile equips the original pistol with 12 loaded,
+72 in reserve and two frag grenades. The two native Standard encounters
+contain one and two zombies, with no carrier placements.
+
+Windows desktop passed native import, placement replacement, Undo/Redo,
+Save, full editor reopen, H1A Build and independent Invader readback.
+The verified handoff in D:/Spark Private Playtests is
+zombie_apocalypse_enhanced_kit.map with SHA-256 4f916e2bb1b63189ac8d063f3cb31a6a6ea9426159de66dc36bca730a26f56bf
+and matching mode SHA-256 710d7ada82655b1e1c418c2d7bce9d347167b6e2c8887459b0b2ad323d561398.
+Authored readback SHA-256 is 2e83b8399bd057b79fbd9ee41aca36bdba9d29447a7d1d44df97bff9417542fc.
+
+Forerunner Win64 f0b51b57 used two independent local LAN processes with
+the authored counts fixed. One playback showed the wave-one release, both
+pistol pickups consumed once, each collector’s 83 to 191 total rounds
+and the guest equipping the original shotgun. Native resupply readback
+SHA-256 is 78c7db800a0cc3468048783886fbc394cbd3680844e8c599fff8e5765ce6db10.
+A separate playback of the same pair matched all three native deaths
+at ticks 360, 495 and 585. Both displayed Victory and team score 400.
+Ordinary Restart Level restored the initial loadout, hidden pickups and
+first-wave objective. Victory and restart receipt SHA-256 is 81163a09b098cd281ff7d3a9567656c7c028b9c09652ed6e7d324d331576debf.
+
+The classic Zombie Apocalypse cache remains a separate preserved target.
+The exact Enhanced acceptance uses fixed authored counts, with the
+Forerunner director disabled. Physical remote-machine play, legacy
+parity, alternate rules and packaging retain their existing gates.

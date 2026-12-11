@@ -651,6 +651,7 @@ pub fn run_prepared_job(
             operation.verify_readback(&stage,"scnr",&tag,&before,&values.join("\n"))?;
             project::atomic_write(&workspace.join("campaign-encounter-review.json"),&serde_json::to_vec_pretty(&changes)?,false)?;
         }
+        crate::native_logic::prepare_supply_ammunition(document,&sources.scenario_path,&stage,workspace,&invader(tools,"invader-edit").unwrap(),&runner)?;
         let output_dir=directory.join("output");fs::create_dir(&output_dir)?;
         crate::powerups::prepare(project,&sources.scenario_path,workspace,&stage,&invader(tools,"invader-edit").unwrap(),&runner)?;
         crate::native_audio::prepare(project,&sources.scenario_path,workspace,&stage,&invader(tools,"invader-edit").unwrap(),&runner)?;

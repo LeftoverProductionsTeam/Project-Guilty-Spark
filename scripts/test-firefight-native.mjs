@@ -25,7 +25,11 @@ const originalZombieActor='mgm/fonzie/sparky/tags/zombies/zombie';
 const originalPistolReview=process.env.SPARK_NATIVE_ZOMBIE_PISTOL_REVIEW==='1';
 if(originalPistolReview&&!enhancedZombieReview)throw Error('The pistol review needs the preserved Zombie source');
 const originalPistol='mgm/fonzie/sparky/tags/weapons/pistol';
-const enhancedTitle=originalPistolReview?'Zombie Apocalypse Enhanced Original Pistol':'Zombie Apocalypse Enhanced';
+const enhancedResupplyReview=process.env.SPARK_NATIVE_ZOMBIE_RESUPPLY_REVIEW==='1';
+if(enhancedResupplyReview&&!originalPistolReview)throw Error('Enhanced resupply needs the reviewed original pistol');
+const originalShotgun='mgm/fonzie/sparky/tags/weapons/shotgun';
+const supplyReview=zombieModeReview||enhancedResupplyReview;
+const enhancedTitle=enhancedResupplyReview?'Zombie Apocalypse Enhanced Kit':originalPistolReview?'Zombie Apocalypse Enhanced Original Pistol':'Zombie Apocalypse Enhanced';
 const nativeRoundHud=creatorModeReview||process.env.SPARK_NATIVE_FIREFIGHT_HUD==='1';
 const nativeRoundFacing=process.env.SPARK_NATIVE_FIREFIGHT_FACING==='1'?-135:null;
 const ceMissionReview=process.env.SPARK_NATIVE_CE_MISSION_REVIEW==='1';
@@ -121,7 +125,8 @@ const report={scope:snapshotRestore?'native-project-snapshot-restore':recoveryFa
 let browser,page,child,call,ceScenario;
 try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
  // Legacy Invader resolves the SDK's longest Unicode tag paths within MAX_PATH.
- const fixtureRoot=creatorModeReview?path.join(context.directory,'src'):path.join(output,'native-fixture');await fs.mkdir(fixtureRoot);
+ const fixtureRoot=creatorModeReview&&!process.env.SPARK_BASELINE_PREPARED_TAGS
+   ?path.join(context.directory,'src'):path.join(output,'native-fixture');await fs.mkdir(fixtureRoot);
  const exercise=async ({root:sourceRoot,run,tags})=>{
    const resumeFile=ceMissionReview?process.env.SPARK_NATIVE_CE_MISSION_RESUME:process.env.SPARK_NATIVE_AI_START_RESUME;
    let prior;
@@ -695,13 +700,17 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    p.firefight={schemaVersion:1,title:'Native solo round',sourceSha256:null,seed:1,playerCount:2,teamLives:5,allowRevives:false,rounds:1,endless:false,preparationMs:1000,countdownMs:1000,intermissionMs:1000,spawnIntervalMs:500,spawnTimeoutMs:5000,stuckTimeoutMs:60000,maxSpawnAttempts:3,maxAlive:4,maxTotalPerWave:4,difficultyStepPercent:25,extraPlayerCountPercent:50,startingEquipment:[],replenishAmmoEachWave:false,supplyDropTags:[],
     enemies:[{id:'grunt',name:'Grunt',actorVariantPath:'characters/grunt/grunt minor plasma pistol',points:100}],spawnZones:[{id:'enemy-zone',position:[4,3,0.1],radius:2,enabled:true}],
     waves:[{id:'first',name:'First wave',boss:false,scoreMultiplierMilli:1000,groups:[{enemyId:'grunt',count:1}]},{id:'second',name:'Second wave',boss:false,scoreMultiplierMilli:1000,groups:[{enemyId:'grunt',count:2}]}]};
-   if(zombieModeReview){
+   if(supplyReview){
     const fixture=JSON.parse(await fs.readFile(new URL('../docs/fixtures/source-only-native-door.json',import.meta.url),'utf8')).quickForge;
     const [door]=fixture.placements;
     const {tagId,sourceProjectId,sourceSha256,...placement}=door;
     p.quickForge.placements=[
-      {...placement,name:'Supply barricade',position:[-3,-4,0.1],rotation:[0,0,0]},
-      {...placement,id:crypto.randomUUID(),name:'Supply shotgun',tagClass:'weap',tagPath:'weapons/shotgun/shotgun',position:[-3.9,-4,0.2],rotation:[0,0,0]},
+      ...(zombieModeReview?[{...placement,name:'Supply barricade',position:[-3,-4,0.1],rotation:[0,0,0]}]:[]),
+      {...placement,id:crypto.randomUUID(),name:'Supply shotgun',tagClass:'weap',tagPath:'weapons/shotgun/shotgun',position:enhancedResupplyReview?[-2.9,-3,0.2]:[-3.9,-4,0.2],rotation:[0,0,0]},
+      ...(enhancedResupplyReview?[
+       {...placement,id:crypto.randomUUID(),name:'Pistol ammo south',tagClass:'weap',tagPath:'weapons/pistol/pistol',position:[-3.9,-4,0.2],rotation:[0,0,0]},
+       {...placement,id:crypto.randomUUID(),name:'Pistol ammo west',tagClass:'weap',tagPath:'weapons/pistol/pistol',position:[-5,-2,0.2],rotation:[0,0,0]},
+      ]:[]),
     ];
    }
    const seed=path.join(output,'authored-round.gsproject');await fs.writeFile(seed,JSON.stringify(p),{flag:'wx'});
@@ -740,15 +749,21 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     await multiplier.fill('150');await multiplier.press('Tab');
     await expect.poll(async()=>(await state(id)).project.firefight.waves[1].scoreMultiplierMilli).toBe(1500);
     p.firefight.title=originalZombie?enhancedTitle:'Relay Sweep';p.firefight.waves[0].name='First contact';p.firefight.waves[1].scoreMultiplierMilli=1500;
-    if(zombieModeReview){
+    if(supplyReview){
      await panel.getByRole('tab',{name:'Logic / Events',exact:true}).click();
      await panel.getByRole('button',{name:'Add sequence',exact:true}).click();
      const sequence=panel.getByRole('region',{name:'Logic connection New sequence',exact:true});
      await sequence.getByLabel('Logic event',{exact:true}).selectOption('waveCleared');
-     await sequence.getByLabel('Sequence step 1',{exact:true}).selectOption('devicePosition:1');
-     await sequence.getByRole('button',{name:'Add step',exact:true}).click();
-     await sequence.getByLabel('Sequence step 2',{exact:true}).selectOption('releaseSupplies');
-     await expect(sequence.getByLabel('Supply pickup',{exact:true})).toHaveValue(p.quickForge.placements[1].id);
+     if(zombieModeReview){
+      await sequence.getByLabel('Sequence step 1',{exact:true}).selectOption('devicePosition:1');
+      await sequence.getByRole('button',{name:'Add step',exact:true}).click();
+     }
+     const supplies=p.quickForge.placements.filter(placement=>placement.tagClass==='weap');
+     for(const [index,supply] of supplies.entries()){
+      if(index)await sequence.getByRole('button',{name:'Add step',exact:true}).click();
+      await sequence.getByLabel('Sequence step '+(index+(zombieModeReview?2:1)),{exact:true}).selectOption('releaseSupplies');
+      await sequence.getByLabel('Supply pickup',{exact:true}).nth(index).selectOption(supply.id);
+     }
      await panel.getByRole('tab',{name:'Rules',exact:true}).click();
     }
     await panel.getByRole('button',{name:'Save mode',exact:true}).click();
@@ -789,6 +804,41 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     await importWeapons.focus();await page.keyboard.press('Control+y');
     await expect.poll(imports).toEqual(bindings);
     report.originalZombie.bindings=bindings;
+   }
+   if(enhancedResupplyReview){
+    // The Asset Library lists open source maps. The actor-source selector also
+    // supports stored maps, so explicitly open the same preserved source here.
+    await chooseTool(page,'Map library');
+    await open(originalZombie.project.title);
+    await chooseTool(page,'Map library');
+    await open(title);
+    await chooseTool(page,'Level editor');
+    const outliner=page.getByRole('complementary',{name:'World Outliner',exact:true});
+    await openDrawer(page,'Asset library');
+    const assets=page.getByRole('region',{name:'Asset library panel',exact:true});
+    await assets.getByRole('combobox',{name:'Asset library map',exact:true}).selectOption(originalZombie.project.id);
+    await assets.getByRole('combobox',{name:'Asset library type',exact:true}).selectOption('weap');
+    for(const [index,placement] of p.quickForge.placements.entries()){
+     const [weapon,originalPath]=index?['pistol',originalPistol]:['shotgun',originalShotgun];
+     await outliner.getByRole('searchbox',{name:'Search scene objects',exact:true}).fill(placement.name);
+     await outliner.getByRole('button',{name:placement.name,exact:true}).click();
+     await assets.getByPlaceholder('Search assets…').fill(weapon);
+     await assets.getByRole('button',{name:'Replace selected with '+weapon,exact:true}).click();
+     const supplyPath=async()=>(await state(id)).project.quickForge.placements.find(item=>item.id===placement.id).tagPath.replaceAll('\\','/');
+     await expect.poll(supplyPath,{timeout:180000}).toBe(originalPath);
+     if(index===0){
+      await page.keyboard.press('Control+z');
+      await expect.poll(supplyPath).toBe('weapons/shotgun/shotgun');
+      await page.keyboard.press('Control+y');
+      await expect.poll(supplyPath).toBe(originalPath);
+     }
+    }
+    report.originalZombie.bindings=(await state(id)).project.nativeAssetImports;
+    expect(report.originalZombie.bindings.filter(binding=>binding.tagClass==='weap').map(binding=>binding.tagPath.replaceAll('\\','/'))).toEqual([originalPistol,originalShotgun]);
+    await chooseTool(page,'Creator Studio');
+    await page.getByRole('tab',{name:'Game modes',exact:true}).click();
+    const loadout=page.getByText('Player loadout',{exact:true});
+    if(await loadout.evaluate(element=>!element.parentElement.open))await loadout.click();
    }
    const reserve=page.getByRole('spinbutton',{name:'Primary rounds reserved',exact:true});
    await reserve.fill('72');await reserve.press('Tab');
@@ -831,10 +881,13 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    await chooseTool(page,'Map library');await open(title);
    await expect.poll(source).toBe(expected);const rules=(await state(id)).project.firefight;expect(rules.playerCount).toBe(1);expect(rules.teamLives).toBe(1);expect(rules.waves).toEqual(originalZombie?savedRules.waves:p.firefight.waves);const initialZones=originalZombie?savedRules.spawnZones:p.firefight.spawnZones;expect(rules.spawnZones).toEqual(nativeRoundFacing===null?initialZones:[{...initialZones[0],facingDegrees:nativeRoundFacing}]);
    if(nativeRoundHud)expect(rules.nativeHudMessages).toBe(true);
-   if(zombieModeReview){
+   if(supplyReview){
     const [connection]=(await state(id)).project.quickForge.logic.rules;
     expect(connection.event).toEqual({kind:'waveCleared',wave:1});
-    expect(connection.actions).toEqual([{kind:'devicePosition',targetId:p.quickForge.placements[0].id,value:1},{kind:'releaseSupplies',targetId:p.quickForge.placements[1].id}]);
+    expect(connection.actions).toEqual([
+     ...(zombieModeReview?[{kind:'devicePosition',targetId:p.quickForge.placements[0].id,value:1}]:[]),
+     ...p.quickForge.placements.filter(placement=>placement.tagClass==='weap').map(placement=>({kind:'releaseSupplies',targetId:placement.id})),
+    ]);
     report.survivalConnection={saveReopen:true,connection};
    }
    report.savedRestart=true;report.savedProjectReopenedThroughLibrary=true;
@@ -886,17 +939,36 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    }
    // Report the standard singleplayer loadout independently of successful
    // encounter compilation. An empty profile is not a playable round.
-   if(zombieModeReview){
-    const [rule]=report.survivalConnection.connection.actions;
-    expect(rule.kind).toBe('devicePosition');
-    const name=(await field('object_names[*].name')).split(/\r?\n/);
-    expect(name).toHaveLength(2);
-    expect(name[1]).toMatch(/^gs_supply_/);
-    expect(await field('weapons[0].name')).toBe('1');
-    expect(await field('weapons[0].not_placed.automatically')).toBe('1');
-    expect(await field('machines[0].machine_flags.does_not_operate_automatically')).toBe('1');
+   if(supplyReview){
+    const names=(await field('object_names[*].name')).split(/\r?\n/);
+    const placed=p.quickForge.placements.filter(placement=>placement.tagClass==='weap');
+    expect(names).toHaveLength(zombieModeReview?2:placed.length);
+    expect(Number(await field('weapons','-C'))).toBe(placed.length);
+    if(zombieModeReview)expect(await field('machines[0].machine_flags.does_not_operate_automatically')).toBe('1');
+    const pickups=[];
+    for(const [index,expectedPickup] of placed.entries()){
+     const row='weapons['+index+']';
+     const name=names[Number(await field(row+'.name'))];
+     expect(name).toMatch(/^gs_supply_/);
+     expect(await field(row+'.not_placed.automatically')).toBe('1');
+     const paletteIndex=Number(await field(row+'.type'));
+     const tag=(await field('weapon_palette['+paletteIndex+'].name')).replaceAll('\\','/');
+     const position=(await field(row+'.position')).split(',').map(Number);
+     expectedPickup.position.forEach((coordinate,axis)=>expect(position[axis]).toBeCloseTo(coordinate,4));
+     if(enhancedResupplyReview){
+      const expectedPath=index?originalPistol:originalShotgun;
+      const binding=report.originalZombie.bindings.find(item=>item.tagPath.replaceAll('\\','/')===expectedPath);
+      expect(tag).toBe(binding.nativePath.replaceAll('\\','/')+'.weapon');
+     }
+     const ammunition={loaded:Number(await field(row+'.rounds_loaded')),reserved:Number(await field(row+'.rounds_reserved'))};
+     if(enhancedResupplyReview){
+      expect(ammunition.loaded).toBeGreaterThan(0);
+      expect(ammunition.reserved).toBeGreaterThanOrEqual(0);
+     }
+     pickups.push({name,tag,position,startsHidden:true,ammunition});
+    }
     expect(text).toMatch(/gs_evt_/);
-    Object.assign(report.survivalConnection,{nativeReadback:true,supplyName:name[1]});
+    Object.assign(report.survivalConnection,{nativeReadback:true,supplyName:pickups[0].name,pickups});
    }
    const profileCount=Number(await field('player_starting_profile','-C'));
    expect(Number.isSafeInteger(profileCount)&&profileCount>=0&&profileCount<=256).toBe(true);
@@ -956,7 +1028,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     if(handoff){
      const destination=await fs.realpath(handoff);
      for(const file of [modeFiles.output,modeFiles.modeMetadata])await fs.copyFile(file,path.join(destination,path.basename(file)),1);
-     if(originalZombie)await fs.writeFile(path.join(destination,report.modeExport.mode.fileName.replace(/\.map$/,'-authoring-readback.json')),JSON.stringify({originalZombie:report.originalZombie,preparation:report.preparation,modeExport:report.modeExport,playerLoadout:report.playerLoadout,independentReadback:report.independentReadback},null,2)+'\n',{flag:'wx'});
+     if(originalZombie)await fs.writeFile(path.join(destination,report.modeExport.mode.fileName.replace(/\.map$/,'-authoring-readback.json')),JSON.stringify({originalZombie:report.originalZombie,preparation:report.preparation,modeExport:report.modeExport,playerLoadout:report.playerLoadout,independentReadback:report.independentReadback,...(enhancedResupplyReview?{resupply:report.survivalConnection}:{})},null,2)+'\n',{flag:'wx'});
      console.log('CREATOR_MODE_HANDOFF',JSON.stringify({destination,fileName:report.modeExport.mode.fileName,...report.modeExport}));
     }
    }
