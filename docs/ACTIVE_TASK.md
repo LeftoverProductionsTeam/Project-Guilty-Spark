@@ -1,39 +1,38 @@
 # Active engineering checkpoint
 
-Task: Complete native CE digit, counter, font and crosshair authoring acceptance.
-Status: accepted
-Starting revision: 2300a97ea1.
-Latest verified revision: Windows 42eaa866, CE609 cache de3f9b8b, rendered on Forerunner 999178dd.
-Next action: Verify gameplay-triggered warning timing and review broader HUD structure and edition support in the existing native authoring paths.
+Task: Correct MegaWorld occupied Spirit departure and outstanding traversal and lighting defects.
+Status: active
+Starting revision: 2401083f.
+Latest verified revision: Spirit 43877414 passed native validation and loaded in Forerunner 999178dd.
+Next action: Replay occupied departure from seats 1 and 2 with contact tracing, and finish the exact BSP 10 production lightmap bake and readback.
 
 ## Acceptance
 
-Use the source map’s digit atlas and font glyphs in the existing HUD canvas. Verify edited digit spacing, ammunition digits and resident font line spacing through native CE compile and independent readback. Preserve reviewed crosshair source revisions and render the edited M6D reticle in Forerunner.
+Use exact runtime contact evidence, retain accepted geometry and routes, and validate new native cache and mode hashes for Forerunner. Death Island needs full-width landings. Ice Fields needs an occupied Spartan-driven Warthog crossing with an independently resident peer. Lower Carousel needs a direct supported vehicle return. The same connector and mouth lighting views must be legible through the native renderer.
 
 ## Verified milestones
 
-- Windows 795ad888 rendered Master Rounds numbers under its bitmap layers, including Normal, Warning flash and Disabled previews. The CE digit atlas spacing survived Undo, Redo, Save and reopening. Stock Small UI glyphs rendered from the pinned loc.map. Receipt: %TEMP%/Spark-HudCounters-Acceptance-bec9b22a/acceptance.json.
-- Crosshair removal passed Preview, Accept, Restore, Save, reopen and native compile on the two-layer fixture. Invader recovered the original one-layer pistol tag 90d46344 exactly, with zero CRC mismatch. Native adjacent swap exchanged offsets (0,0) and (12,3) and kept two layers. Receipt: %TEMP%/Spark-HudRemove-Acceptance-5a27f609/acceptance.json.
-- Windows 42eaa866 compiled digit spacing 9→11, counter digits 3→4 and the resident font’s line spacing 3→5 from the ordinary CE HUD editing controls. Spark matched 213 exposed fields and Invader independently read all three edits. Exact output de3f9b8b has CRC 0x4059826F and no external tags.
-- Forerunner 999178dd rendered the exact M6D reticle on both fa834ca0 and de3f9b8b. The latter shows reserve ammo 0048. Receipts, binaries and frames are identified in the existing runtime integration record. Ten HUD unit tests, a focused browser history/duplicate test, Rust structure review and TypeScript passed.
+- Forerunner contact owner e6800411 matches scenery row 820 on f5dd39a9. The private boulder correction 43877414 and its c134a88f mode passed Invader. The smoke run loaded 11,759 tags and started the native scenario. Only the boulder position and CRC changed.
+- The lower Carousel failure line falls 1.700 units between adjacent 0.509-unit probe sections. The existing upper switches remain at zero rise across 153 samples in each direction.
+- Prior exact acceptance remains in the master ledger and route report. The Death Island private center lane passed both ways. Ice Fields infantry and the occupied upper Ghost loop retain their exact attestations.
 
 ## Changed work
 
-- `src/nativeHudSchema.json`, `src/nativeHud.ts`, `src/components/HudEditor.tsx`, `src/components/useHudArtworks.ts` and `src/nativePreviewResources.ts` expose and compose the native atlas, counters, warning samples and glyphs.
-- `crates/spark-core/src/maps.rs`, `crates/spark-core/src/ui_tags.rs`, `crates/spark-core/src/resource_map.rs`, `crates/spark-core/src/build.rs` and `src-tauri/src/app.rs` resolve native bindings, verify resources and compile admitted CE scalars.
-- `crates/spark-core/src/native_operations.rs`, `src-tauri/src/native_operations_native.rs`, `src/nativeOperations.ts` and `src/components/NativeTagOperations.tsx` reuse the reviewed structural edit workflow for crosshair moves and removal.
-- `scripts/test-workspace-lifecycle-native.mjs` and `src/nativeHud.test.ts` cover the increment. The master ledger, creator guide and existing runtime handoff record the checked scope.
+- `scripts/megaworld-compact-clearance.mjs` replays the hash-pinned scenery relocation.
+- Passenger authoring, route evidence, the existing integration handoff and master ledger record the exact scope.
 
 ## Failures and blockers
 
-- A stock glyph probe found signed blank bitmap extents. The corrected reader keeps the space advance and the exact pinned font now renders. Gameplay-triggered warning timing, additional cache editions, and wider structural operations remain open.
-- Previous MegaWorld, boarding, platform and independent-player gates remain recorded at 2300a97e and fee004c549.
+- Spirit BSP 11 faces 152, 153, 559 and 3114 still need paired occupied replay confirmation after the boulder move. The old seat 2 trace lacks matched contact ownership.
+- Death Island's retained full-width trial reaches a 27.0% stock cross slope against the existing 25% vehicle limit. Fit a verified local landing without disturbing the accepted center lane.
+- The last Warthog test spawned the stock vehicle but lacked a live regional Spartan driver. Use a legal start while another peer holds BSP 0.
+- The lower Carousel needs actual hull clearance at the measured deck edge. Preserve the verified upper path.
 
 ## Operations and safe checkpoint
 
-- %TEMP%/Spark-HudScalars-Acceptance-5fa5e030 contains the CE output, acceptance receipt and Forerunner frame. The source fixture fa834ca0 is unchanged.
-- Sealed preview.8 remains under %TEMP%/GuiltySpark-OwnerReview-917c548f-3YkO1m/windows-x64. Its payload hashes match and Latest retains d2397b8e.
+- The private Spirit map, mode and readback are staged at %TEMP%/Spark-MegaWorld-Spirit-Departure-v1QEsS. See the existing runtime integration handoff for SHA-256 pins.
+- Retain the original f5dd39a9 and 36d29660 pairs. Spark preview.8, Latest and the installed Forerunner releases were not build targets.
 
 ## Deferred requests
 
-Existing owner deferrals and historical acceptance classifications are retained.
+Existing owner deferrals and earlier HUD and platform acceptance classifications are preserved in the master ledger and 2401083f.

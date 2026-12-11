@@ -58,6 +58,11 @@ recipes['--spirit-handoff-south-pad'] = {
   fileName: 'megaworld_19_spirit_handoff_south_pad.map',
   spiritPadY: 575.4,
 };
+recipes['--spirit-departure-boulder'] = {
+  parentSha256: 'f5dd39a9ad175fb14e56c6ef44fb0b6a6a137f6502627c92c1050b8feeecf938',
+  modeSha256: 'f10f05bd18c258b567197a9c32d8ccb20cd09cab9113fa9f483ee81ce92e8ae3',
+  fileName: 'megaworld_19_spirit_departure_boulder.map',
+};
 const timberlinePilotOnly = option === '--timberline-pilot';
 const timberline = option === '--timberline-airlift' || timberlinePilotOnly;
 const gradeIceFields = option === '--timberline-ice-fields-grade';
@@ -118,6 +123,21 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
 
   const repaired = Buffer.from(parent);
   const allowed = new Set([100, 101, 102, 103]);
+  const replaceFloats = (row, start, expected, values) => {
+    const original = [], position = [];
+    for (let index = 0; index < values.length; index++) {
+      const offset = start + index * 4;
+      const value = row.readFloatLE(offset);
+      assert.equal(value, Math.fround(expected[index]));
+      original.push(value);
+      row.writeFloatLE(values[index], offset);
+      position.push(row.readFloatLE(offset));
+      for (let byte = 0; byte < 4; byte++) {
+        allowed.add(row.byteOffset - repaired.byteOffset + offset + byte);
+      }
+    }
+    return {original, position};
+  };
   let repairs;
   if (passengerHold) {
     assert.equal(mode.extractionPools.length, 19);
@@ -176,6 +196,25 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
       }
     }
     repairs = {landings, physicalRoutes: connectedNativeSlots(repaired, mode.extractionPools)};
+  } else if (option === '--spirit-departure-boulder') {
+    const read = compiledScenario(repaired);
+    const sceneryRow = 820;
+    const row = read(0x210, 72)[sceneryRow];
+    const paletteIndex = row.readUInt16LE(0);
+    assert.equal(paletteIndex, 111);
+    const palette = read(0x21c, 48)[paletteIndex];
+    assert.equal(palette.toString('ascii', 0, 4), 'necs');
+    assert.equal(palette.readUInt32LE(12), 0xe5850411);
+    assert.equal(row.readUInt16LE(32), 1 << 11);
+
+    const origin = [1330.032470703125, 554.96533203125, -15.253643989562988];
+    // Preserve floor-relative height on the surveyed east shoulder of BSP 11.
+    const oldGround = -15.264960289001465;
+    const newGround = -14.868205070495605;
+    const placement = replaceFloats(row, 8, origin, [1337, 551, newGround + origin[2] - oldGround]);
+    repairs = {spirit: {departureBoulder: {sceneryRow, bsp: 11, oldGround, newGround,
+      tagPath: 'gsbsp_3a6bc6b4_1/levels/test/icefields/scenery/mp_boulder_snow_large_00/mp_boulder_snow_large_00',
+      runtimeContactOwner: 'e6800411', contactTicks: [14070, 14280], ...placement}}};
   } else if (spiritTransit) {
     const read = compiledScenario(repaired);
     const controls = read(0x2ac, 64);
@@ -185,22 +224,6 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
     const name = row => row.toString('ascii', 0, 32).split('\0', 1)[0];
     assert.equal(name(names[gear.readInt16LE(2)]), 'extraction_covenant');
     assert.equal(name(names[deploy.readInt16LE(2)]), 'extraction_covenant_deploy');
-
-    const replaceFloats = (row, start, expected, values) => {
-      const original = [], position = [];
-      for (let index = 0; index < values.length; index++) {
-        const offset = start + index * 4;
-        const value = row.readFloatLE(offset);
-        assert.equal(value, Math.fround(expected[index]));
-        original.push(value);
-        row.writeFloatLE(values[index], offset);
-        position.push(row.readFloatLE(offset));
-        for (let byte = 0; byte < 4; byte++) {
-          allowed.add(row.byteOffset - repaired.byteOffset + offset + byte);
-        }
-      }
-      return {original, position};
-    };
 
     // Use the surveyed upper east walkway for Gear and both northern starts.
     const gearPosition = replaceFloats(gear, 8, [1316.05, 576.25, -15.55087, 6.2831853],
