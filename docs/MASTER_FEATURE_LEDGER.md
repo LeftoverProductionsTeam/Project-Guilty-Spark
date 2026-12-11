@@ -10,6 +10,8 @@ The initial classification is 17 verified, 453 incomplete and 5 blocked requirem
 
 Forerunner c186150c27 accepted two rendered Elite colors on exact Be Native bce7a0a3 / fc76140a in private native LAN. Body identities and sampled movement agreed. Lobby readback, reconnect and campaign transitions remain open. The published Windows preview, local Latest, and current final acceptance artifacts each retain their own build identity.
 
+Windows x64 v1.0.0-preview.6 passed all nine release gates on a92931b1, including 488 browser checks, and is sealed for private owner review. The [active checkpoint](ACTIVE_TASK.md) identifies the native creator evidence, installer results and remaining gameplay and platform gates. The per-requirement classifications continue to apply.
+
 ## Master prompt audit — 3 December 2026
 
 Compared the supplied ZIP (SHA-256 `de9ac277d97942a8d9cf454ab5f32a7b250c70bcc4b9e4ebb599cf4c810a4896`) with the repository. All 25 numbered prompts match their archived hashes and checked-in text. The [475 requirement records](MASTER_FEATURE_LEDGER.csv) retain the detailed history. Each row below gives the current working baseline and a material gap, without treating an old receipt or a code entry point as acceptance.
