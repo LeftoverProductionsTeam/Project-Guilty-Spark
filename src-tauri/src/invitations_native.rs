@@ -13,6 +13,10 @@ struct ClientIdentity {
     content: String,
     data_root: Option<PathBuf>,
 }
+struct InspectedClient {
+    identity: ClientIdentity,
+    registered_launch: Option<(runtime::RuntimeRegistration, runtime::LaunchPlan)>,
+}
 struct Ticket {
     owner: String,
     invitation: Invitation,
@@ -46,17 +50,20 @@ fn runtime_id(client: InvitationClient) -> Option<runtime::RuntimeId> {
         InvitationClient::WebOpenCe => None,
     }
 }
-fn native_identity(state: &AppState, client: InvitationClient) -> Reply<Option<ClientIdentity>> {
+fn inspect_client(state: &AppState, client: InvitationClient) -> Reply<Option<InspectedClient>> {
     match client {
         InvitationClient::WebOpenCe => {
             #[cfg(windows)]
             {
                 let (executable, sha256, _) = dependency_install::browser_executable()?;
-                Ok(Some(ClientIdentity {
-                    executable,
-                    sha256,
-                    content: "official-opence-web".into(),
-                    data_root: None,
+                Ok(Some(InspectedClient {
+                    identity: ClientIdentity {
+                        executable,
+                        sha256,
+                        content: "official-opence-web".into(),
+                        data_root: None,
+                    },
+                    registered_launch: None,
                 }))
             }
             #[cfg(not(windows))]
@@ -71,11 +78,14 @@ fn native_identity(state: &AppState, client: InvitationClient) -> Reply<Option<C
                 .steam_executable
                 .ok_or("Steam is not installed or its executable could not be validated")?;
             core::reject_links(&exe).map_err(error)?;
-            Ok(Some(ClientIdentity {
-                executable: exe.clone(),
-                sha256: maps::hash_file(&exe).map_err(error)?,
-                content: "steam-976730".into(),
-                data_root: None,
+            Ok(Some(InspectedClient {
+                identity: ClientIdentity {
+                    sha256: maps::hash_file(&exe).map_err(error)?,
+                    executable: exe,
+                    content: "steam-976730".into(),
+                    data_root: None,
+                },
+                registered_launch: None,
             }))
         }
         InvitationClient::ChupathingyCe | InvitationClient::OpenCe => {
@@ -98,11 +108,14 @@ fn native_identity(state: &AppState, client: InvitationClient) -> Reply<Option<C
             if maps::hash_file(&plan.executable).map_err(error)? != hash {
                 return Err("The runtime changed during inspection; check it again".into());
             }
-            Ok(Some(ClientIdentity {
-                executable: plan.executable,
-                sha256: hash,
-                content,
-                data_root: Some(data_root),
+            Ok(Some(InspectedClient {
+                identity: ClientIdentity {
+                    executable: plan.executable.clone(),
+                    sha256: hash,
+                    content,
+                    data_root: Some(data_root),
+                },
+                registered_launch: Some((registration, plan)),
             }))
         }
     }
@@ -122,8 +135,8 @@ pub(super) async fn invitation_prepare(
         let state = app.state::<AppState>();
         let mut identity = None;
         if route.can_handoff {
-            match native_identity(&state, client) {
-                Ok(value) => identity = value,
+            match inspect_client(&state, client) {
+                Ok(value) => identity = value.map(|client| client.identity),
                 Err(reason) => {
                     route.can_handoff = false;
                     route.requirements.insert(0, reason);
@@ -185,20 +198,32 @@ pub(super) async fn invitation_handoff(
         if !confirmed{return Err("Review the invitation route and exact client before confirming the handoff".into());}
         let state=app.state::<AppState>();let ticket={let mut invitations=lock(&state.invitations)?;if invitations.tickets.get(&preview_id).is_some_and(|ticket|ticket.owner!=owner){return Err("This invitation preview belongs to another window".into());}invitations.tickets.remove(&preview_id).ok_or("The invitation preview expired or was already used")?};
         if ticket.owner!=owner || ticket.created.elapsed()>=Duration::from_secs(90){return Err("This preview belongs to another window or expired; inspect the invitation again".into());}
-        let identity=native_identity(&state,ticket.client)?;
-        if identity!=ticket.identity{return Err("The inspected client or content changed after preview; inspect the invitation again".into());}
+        let inspected=inspect_client(&state,ticket.client)?;
+        if inspected.as_ref().map(|client| &client.identity)!=ticket.identity.as_ref(){return Err("The inspected client or content changed after preview; inspect the invitation again".into());}
         let argument=ticket.invitation.argument(ticket.client).map_err(error)?;
         if ticket.client!=InvitationClient::WebOpenCe {
-            let identity=identity.ok_or("The inspected native client identity is missing")?;
-            let mut command=steam::command(identity.executable.to_string_lossy().as_ref());
-            if let Some(parent)=identity.executable.parent(){command.current_dir(parent);}
-            if let Some(data_root)=identity.data_root{runtime_workbench::community_data_environment(&mut command,runtime_id(ticket.client).ok_or("Unknown community client")?,&data_root);}
+            let client=inspected.ok_or("The inspected native client identity is missing")?;
+            let mut command=if let Some((registration,plan))=client.registered_launch {
+                // Use the same configuration, profile paths and companion checks
+                // as shared-map setup and an ordinary registered game launch.
+                let mut command=registered_runtime_command(&state,&registration,&plan)?;
+                if plan.environment.is_empty() {
+                    let data_root=client.identity.data_root.as_deref().ok_or("The inspected community content folder is missing")?;
+                    runtime_workbench::community_data_environment(&mut command,registration.runtime_id,data_root);
+                }
+                command
+            } else {
+                let executable=client.identity.executable;
+                let mut command=steam::command(executable.to_string_lossy().as_ref());
+                if let Some(parent)=executable.parent(){command.current_dir(parent);}
+                command
+            };
             let child=command.arg(&argument).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|_|"The inspected client could not start; no game connection is confirmed".to_string())?;
             Ok(Handoff{status:"nativeHandoffUnobserved".into(),detail:"Invitation passed to the inspected client. Lobby membership, Halo title, mod identity and gameplay must be verified by that game; Spark has no authenticated connection acknowledgement for this route.".into(),process_id:Some(child.id())})
         }else{
             // The URI is constructed by the strict fixed-origin parser, never a
             // caller-provided executable, scheme, broker or shell command.
-            #[cfg(windows)]let mut command=steam::command(identity.as_ref().ok_or("The reviewed Windows browser opener is missing")?.executable.to_string_lossy().as_ref());
+            #[cfg(windows)]let mut command=steam::command(inspected.as_ref().ok_or("The reviewed Windows browser opener is missing")?.identity.executable.to_string_lossy().as_ref());
             #[cfg(target_os="macos")]let mut command=std::process::Command::new("/usr/bin/open");
             #[cfg(all(not(windows),not(target_os="macos")))]let mut command=std::process::Command::new("/usr/bin/xdg-open");
             command.arg(&argument).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|_|"The default browser could not open the official web client".to_string())?;

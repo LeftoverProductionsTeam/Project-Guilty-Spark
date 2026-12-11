@@ -1,38 +1,38 @@
 # Active engineering checkpoint
 
-Task: Verify native Alpine CE-to-MCC conversion, gameplay and portability.
-Status: technically blocked
-Starting revision: 304511b2
-Latest verified revision: Alpine MCC13 db41f216 in Forerunner 999178dd and attributed Spark ZIP 23ddfb7a.
-Next action: Obtain the matching Excession multiplayer template and locally install Alpine for anti-cheat-disabled MCC gameplay. Continue independent work while the template is unavailable.
+Task: Verify creator distribution, native invitation join and SparkLink recovery.
+Status: accepted
+Starting revision: 7b8f680a
+Latest verified revision: Creator arena MCC13 63afc96b, Spark ZIP 4bfcb512 and reviewed invitation desktop 7249e07b.
+Next action: Return to the next existing acceptance requirement. Run public provider and separate physical-player checks only when those environments are available.
 
 ## Acceptance
 
-Windows native compilation, recursive inspection, Forerunner local Slayer and the Spark share ZIP passed on the same Alpine cache hash. Retail MCC installation/playtesting and remaining platform gates stay open.
+Two isolated creators edited and compiled one new arena. The recipient approved its native package and joined the real host through a live private invite. Both native players entered the exact map and moved.
 
 ## Verified milestones
 
-- CE preview and conversion now read Alpine’s 44 embedded samples with the observed flag. The focused Rust regression passed.
-- Invader extracted all source and target tags and found the same 1,658 recursive scenario identities. Native geometry, placement and animation, bitmap and audio tag counts match. The selected UI dependency root and nine compiler-normalized sound distances are reported separately.
-- Forerunner spawned one player and recorded movement, firing, grenades, textured terrain, HUD and 220 mixer events. The exact ZIP passed fresh import, Save and reopen.
-- Ubuntu WSL2 read six owned Xbox, Demo, CE, MCC and Forerunner samples and passed five native portability tests.
+- SparkLink refused a same-spawn conflict, retained the draft across process restart and applied the reviewed edit once despite an operation replay. The owner saved both changes.
+- The native MCC13 arena has zero stub tags and external bitmap or sound references. The ZIP carries attribution and permissions. Fresh import, Save and native install verified the cache hash.
+- The existing cache survived a same-path install refusal. An identical install reused the bytes. Stale source/export and requested-hash controls stayed active.
+- The rebuilt desktop used the reviewed recipient profile. Two Forerunner processes verified the arena and entered Slayer. They matched 26 two-player samples. Two focused browser tests passed.
 
 ## Changed work
 
-- `crates/spark-core/src/audio.rs`, `maps.rs` and `examples/qa_convert.rs` share sample interpretation and register the verified QA build through existing library history.
-- Existing Alpine, portability and master ledger records, this checkpoint and source checksum manifests record the scoped result.
+- `src-tauri/src/invitations_native.rs` routes reviewed community invitations through existing registered-runtime launch checks and profile setup.
+- Existing community, SparkLink and master ledger records, the Forerunner integration contract and source checksums record acceptance.
 
 ## Failures and blockers
 
-- Official retail MCC deployment needs an Excession template for levels\alpine\alpine and an anti-cheat-disabled local gameplay pass. No matching package template was available.
-- Owned retail PC v7 input, native macOS host/toolchain and remaining clean Linux desktop/AppImage evidence were unavailable. Spark does not compile PC, Demo, Xbox or legacy Mac outputs.
+- The installed app skipped the registered profile. A same-user Windows run also forwarded the invite to the already-open Windows host. The passing run used independent Windows and WSL2 game processes.
+- Public listings, public distribution, separate physical machines and unscripted human gameplay remain open. The original input/output rights are preserved.
 
 ## Operations and safe checkpoint
 
-- Windows temp `GuiltySpark-Alpine-97ef5327-8e0/handoff/alpine.map` and `acceptance.json` identify the native cache and matching classic source bank hashes.
-- Windows temp `GuiltySpark-Alpine-Relink-0cbf61a4-e33/recursive-readback.json` and `GuiltySpark-Alpine-Forerunner-90cb3e5e-248/receipt.json` retain native readback and in-game traces. The runtime folder also contains the captured frame.
-- Windows temp `GuiltySpark-Alpine-Package-b303c579-f26/handoff/Alpine-1.0.0-MCC-private.zip` and `GuiltySpark-Alpine-Package-921e82ea-d88/receipt.json` identify the attributed package and fresh-library reopen. The source cache and both Latest builds kept their hashes.
+- Retain the private authored ZIP and compiler receipt in `%TEMP%/Spark-Distribution-Create-2062784b-0c`.
+- `%TEMP%/Spark-Distribution-Invite-3c943108-8/match-readback.json` establishes the two-player result from native logs. `%TEMP%/Spark-Distribution-Recovery-5047941d-e8/receipt.json` records durable conflict recovery.
+- Latest remains on the previous verified release. The candidate desktop ran privately and compilation output was disposed.
 
 ## Deferred requests
 
-Carry existing owner deferrals and cross-project acceptance gates forward.
+Carry the existing Alpine retail MCC gate, native platform gates and owner deferrals forward.
