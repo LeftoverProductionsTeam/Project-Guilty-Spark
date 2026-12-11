@@ -88,6 +88,8 @@ export default function ViewportAssetLibrary({
       ),
     [assets, activeSource, kind, query],
   );
+  const displayed = shown.slice(0, 150);
+  const blockedItem = blockedAsset && displayed.find(item => item.key === blockedAsset.key);
   return (
     <div className="viewport-asset-library" aria-busy={unavailable}
       style={{'--asset-preview-size': `${previewSize}px`} as CSSProperties}>
@@ -145,8 +147,12 @@ export default function ViewportAssetLibrary({
       {materialTools}
       {scenarioTools}
       {kind==='doors'&&<p className="subtle">Drag a door preview onto the map, then drop a Trigger volume nearby. Select either to connect an action in the Inspector.</p>}
+      {blockedAsset && blockedItem && <div className="asset-placement-unavailable" role="status">
+        <small><strong>{blockedItem.name}</strong> · {blockedAsset.reason}</small>
+        <button type="button" disabled={unavailable} onClick={retryAsset} aria-label={`Retry placing ${blockedItem.name}`}>Retry</button>
+      </div>}
       <div className="viewport-asset-list">
-        {shown.slice(0, 150).map((item) => {
+        {displayed.map((item) => {
           const block = blockedAsset?.key === item.key ? blockedAsset : null;
           const disabled = unavailable || !!block;
           return (
@@ -188,13 +194,6 @@ export default function ViewportAssetLibrary({
               >
                 <strong>{item.name}</strong>
               </button>
-              {block && <div className="asset-placement-unavailable" role="status" title={block.reason}>
-                <details>
-                  <summary>Placement unavailable</summary>
-                  <small>{block.reason}</small>
-                </details>
-                <button type="button" disabled={unavailable} onClick={retryAsset} aria-label={`Retry placing ${item.name}`}>Retry</button>
-              </div>}
             </article>
           );
         })}

@@ -1,38 +1,35 @@
 # Active engineering checkpoint
 
-Task: Complete CE shield and health state preview inside the native HUD editor.
-Status: accepted
-Starting revision: 4ab8b957 continues the ca3b2197 classifications.
-Latest verified revision: Windows HUD candidate 2b41395b on owned CE Blood Gulch 81764a45. Forerunner reference 999178dd.
-Next action: Extend the same source-based composition to native weapon meters, then verify existing clipboard asset reuse through native compilation and interaction where the source closure permits it.
+Task: Exercise the existing creator and platform acceptance gates on the sealed release candidate.
+Status: active
+Starting revision: c6d23081. Windows x64 v1.0.0-preview.6 is sealed at a92931b1.
+Latest verified revision: Sealed portable 7fa9cf16 and installed executable e4b1d31f start in isolated profiles. Sealed native authoring compiled checked MCC cache b3c9c1f6.
+Next action: Run the guided creator, Share ZIP and private Forerunner match on the repaired desktop before preparing a new seal.
 
 ## Acceptance
 
-The existing Tag editor canvas previews the selected CE shield or health meter using native bitmap mask and fill channels, tag colors and supported flash behavior. Preview controls leave the project draft unchanged.
+Verify project creation, native asset placement and logic, history and persistence, actual compilation, recipient installation and gameplay. Keep exact candidate and platform evidence separate.
 
 ## Verified milestones
 
-- Five focused HUD tests and TypeScript passed. One Windows desktop build passed.
-- On owned CE Blood Gulch, the Windows editor rendered distinct full, half, empty and flash shield states and full and depleted health states. Original composite and per-element views worked at 640 × 480 and 1280 × 720. A layout edit passed Undo, Redo, Save and reopen.
-- On the same unmodified CE cache, Forerunner local Slayer rendered the stock HUD as its test vitality changed. In the sampled shield row, blue pixels decreased from 44 to 24 to 11. The game run supplies a native behavior reference.
-- Prior three-donor import and creator-to-player acceptance retain their existing scopes. Original caches, CE banks and Spark Latest retain their hashes.
+- Sealed portable and installed WebView2 startup reached Start here in about 0.85 seconds on the development host. Exact NSIS install, payload verification and uninstall passed.
+- On sealed preview.6, the creator used the New Map dialog, edited rooms and spawns, placed a real Halo door and authored its trigger. Undo, Redo, Save and reopen passed. MCC Tool built b3c9c1f6 with the linked machine and two compiled scripts. The original b40 cache stayed unchanged.
 
 ## Changed work
 
-- `src/nativeHud.ts`, `src/components/HudEditor.tsx`, `src/nativeHud.test.ts` and `scripts/test-workspace-lifecycle-native.mjs`.
-- Existing creator guide, master ledger summary, checkpoint and source checksum manifests. The existing final classifications were retained.
+- Asset Library now puts placement recovery guidance above the grid. The real desktop harness exercises both the old disclosure and visible guidance.
+- QuickForge uses the native build review for the saved revision when opening Share. The receipt's generated source hash can differ after binding native dependencies.
 
 ## Failures and blockers
 
-- Stateful weapon meters, native text and number layers, broader structural editing, pixel parity and additional editions remain open.
-- The Death Island rocket donor lacks two native effects in the available source closure. The verified pistol path stays available. Three-map clipboard native compilation and asset interaction remain separate acceptance.
-- Forerunner traced hull contact on the Spirit’s p0 approach and completed one occupied host return. p5 and the stalled seat-2 route still need grounded clearance evidence. Black Echo’s normal insertion and authored replay remain gameplay gates. Extended boarding needs an admissible seat graph and runtime support.
+- Sealed preview.6 reported Rebuild required after a verified current compile when the editor compared its editable document hash to the prepared build source hash. The sealed candidate also hid placement recovery guidance.
+- Ubuntu WSL2 has GTK, WebKitGTK and pinned pnpm and Tauri driver preflight. The local exact-source bundle attempt stopped at dependency-store symlinks under owned storage. Its scratch was recovered. No Linux package was produced. Official Ubuntu 22.04, clean Windows upgrades and Apple Silicon remain external.
 
 ## Operations and safe checkpoint
 
-- Windows temp `Spark-HUD-Meter-Editor-46706ae854/acceptance.json` identifies the editor result; `Spark-HUD-Meter-Game-3641b661-16/receipt.json` identifies the separate stock game reference and captures.
-- Local master and protected Latest remain maintained separately. No runtime source changed.
+- The private sealed bundle is GuiltySpark-OwnerReview-a92931b1. Fresh Windows receipts are in Spark-Sealed-Windows-Z1W5VB. Sealed creator and share failure are in Spark-Sealed-Creator-cp0JXq in Windows temporary storage.
+- Local master and protected Latest remain separate. Keep the sealed package intact.
 
 ## Deferred requests
 
-Carry forward existing owner deferrals and external acceptance gates.
+Carry forward owner deferrals and separate hardware and external acceptance gates.

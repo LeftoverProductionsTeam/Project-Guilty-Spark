@@ -4472,9 +4472,8 @@ test('failed native dependency preparation leaves no placement and permits a del
  await chooseTool(page,'Map library');await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();
  await openDrawer(page,'Asset library');const library=page.getByRole('region',{name:'Asset library panel',exact:true});await library.getByLabel('Asset library map',{exact:true}).selectOption('b');
  await page.evaluate(()=>{const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;let fail=true;w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{if(command==='prepare_native_asset_import'&&fail){fail=false;throw Error('Native donor dependencies missing: bitmaps.map');}return invoke(command,args);};});
- const button=library.getByRole('button',{name:'Add test at view',exact:true});await button.click();await expect(library.getByRole('status',{name:'Error: Native donor dependencies missing: bitmaps.map',exact:true})).toBeVisible();
- await library.getByText('Placement unavailable',{exact:true}).click();
- await expect(library.getByText('Error: Native donor dependencies missing: bitmaps.map',{exact:true})).toBeVisible();
+ const button=library.getByRole('button',{name:'Add test at view',exact:true});await button.click();
+ await expect(library.getByRole('status').filter({hasText:'Error: Native donor dependencies missing: bitmaps.map'})).toBeVisible();
  await expect(page.locator('.viewport-object-actions')).toHaveCount(0);await expect(button).toBeDisabled();await library.getByRole('button',{name:'Retry placing test',exact:true}).click();await expect(button).toBeEnabled();await button.click();await expect(page.locator('.viewport-object-actions strong')).toHaveText('test');
 });
 
@@ -8801,7 +8800,8 @@ for (const flow of ['imported map','QuickForge build','stale QuickForge build'] 
       if (command === 'quickforge_build_report') {
         return {schemaVersion:1,current:flow !== 'stale QuickForge build',status:'validated',build:current,
           jobId:current.id,projectId:project.id,projectFingerprint:'test-revision',durationMs:10,
-          sources:null,blockers:[],warnings:[],toolIdentities:{}};
+          sources:{sourceSha256:'b'.repeat(64),dependencies:[],commands:[]},
+          blockers:[],warnings:[],toolIdentities:{}};
       }
       if (command === 'storage_map_export_options') {
         w.__sparkMock.calls.push({command,args});
@@ -8826,6 +8826,8 @@ for (const flow of ['imported map','QuickForge build','stale QuickForge build'] 
   await page.getByRole('button',{name:'Browse games',exact:true}).click();
   await page.getByRole('button',{name:'Share this project’s build',exact:true}).click();
   const create = page.getByRole('button',{name:'Create mod ZIP',exact:true});
+  if (flow !== 'imported map')
+    await expect(page.locator('.forge-build-summary')).toContainText('0 vertices · 0 triangles');
   if (flow === 'stale QuickForge build') {
     await expect(page.getByText('Rebuild required',{exact:true})).toBeVisible();
     await expect(page.getByText('Save and build this map to create a mod ZIP.',{exact:true})).toBeVisible();

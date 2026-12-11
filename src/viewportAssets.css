@@ -239,4 +239,4 @@
   gap: 5px;
   padding: 5px;
 }
-.asset-placement-unavailable details { min-width:0; overflow-wrap:anywhere; }
+.asset-placement-unavailable small { min-width: 0; overflow-wrap: anywhere; }

@@ -807,11 +807,12 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     wrlBrushMatch.value,
   ]);
 
-  const [receipt, setReceipt] = useState<QuickForgeBuildReceipt | null>(null),
+  const [buildReview, setBuildReview] = useState<{ epoch: number; receipt: QuickForgeBuildReceipt } | null>(null),
     [buildError, setBuildError] = useState(''),
     [receiptError, setReceiptError] = useState(''),
     [exporting, setExporting] = useState(false),
     [expandedBuild, setExpandedBuild] = useState(false);
+  const receipt = buildReview?.receipt ?? null;
   const buildPanel = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!props.shareBuild) return;
@@ -934,10 +935,13 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     let alive = true;
     call<QuickForgeBuildReceipt | null>('quickforge_build_report', { projectId: project.id })
       .then((value) => {
-        if (alive) { setReceipt(value); setReceiptError(''); }
+        if (alive) {
+          setBuildReview(value ? { epoch: props.epoch, receipt: value } : null);
+          setReceiptError('');
+        }
       })
       .catch((e) => {
-        if (alive) { setReceipt(null); setReceiptError(String(e)); }
+        if (alive) { setBuildReview(null); setReceiptError(String(e)); }
       });
     return () => {
       alive = false;
@@ -1485,7 +1489,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       await props.onSave();
       if (latestProject.current.quickForge !== expectedDoc)
         throw new Error('QuickForge changed while saving; rerun preflight before exporting.');
-      setReceipt(await call<QuickForgeBuildReceipt>('quickforge_export', { projectId: project.id, expectedProject: project }));
+      const exported = await call<QuickForgeBuildReceipt>('quickforge_export', { projectId: project.id, expectedProject: project });
+      setBuildReview({ epoch: props.epoch, receipt: exported });
     } catch (e) {
       setBuildError(String(e));
     } finally {
@@ -1501,12 +1506,16 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   const projectLogs = props.logs.filter((log) => log.projectId === project.id),
     lastLog = projectLogs.at(-1);
   const staleReceipt =
-    !!receipt &&
+    !!buildReview &&
     (props.dirty ||
-      receipt.current === false ||
-      (!!receipt.sources &&
+      buildReview.epoch !== props.epoch ||
+      buildReview.receipt.current === false ||
+      // The native review checks the saved project and output together. Compiler
+      // preparation can change the source hash without changing the saved project.
+      (buildReview.receipt.current !== true &&
+        !!buildReview.receipt.sources &&
         !!report &&
-        (receipt.sourceDocumentSha256 ?? receipt.sources.sourceSha256) !== report.sourceSha256));
+        (buildReview.receipt.sourceDocumentSha256 ?? buildReview.receipt.sources.sourceSha256) !== report.sourceSha256));
   const editableGeometryCurrent = !!snapshot && forgeGeometryKey(snapshot.document) === forgeGeometryKey(doc);
   const sourceSurface = editableGeometryCurrent ? workshopSurfaceSelection(doc.workshop, surfaceSelection) : null;
   const sourceBrush = doc.workshop?.brushes.find(b => b.id === sourceSurface?.brushId);

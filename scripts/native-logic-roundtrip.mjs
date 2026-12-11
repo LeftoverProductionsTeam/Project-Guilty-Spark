@@ -136,6 +136,7 @@ export async function nativeLogicRoundTrip({page,root,kit,tags,invader,cache,cal
  }
  await chooseTool(page,'Map library');await page.locator(`.map-card[data-project-id="${created.project.id}"]`).click();await chooseTool(page,'Level editor');
  await openDrawer(page,'Asset library');const assets=page.getByRole('region',{name:'Asset library panel',exact:true});
+ await assets.getByRole('searchbox',{name:'Search loaded assets',exact:true}).fill('door small');
  await assets.getByRole('combobox',{name:'Asset library map',exact:true}).selectOption(source.project.id);
  await assets.getByRole('combobox',{name:'Asset library type',exact:true}).selectOption('doors');
  const paletteDoor=assets.getByRole('button',{name:'Add door small at view',exact:true});
@@ -143,18 +144,16 @@ export async function nativeLogicRoundTrip({page,root,kit,tags,invader,cache,cal
  // observed clear floor point instead of treating a refused origin click as a placement.
  receipt.nativeAssetPointerDrop=await dragTo(paletteDoor,[6,2,0.05]);
  if(verifyEditedAsset){
-   const unchangedDraft=page.getByText(/This source has tag changes that are not in its native map yet/);
-   const blocked=assets.getByRole('status').filter({hasText:'Unavailable to place'});
-   const inlineSupported=goldenTitle&&await page.evaluate(()=>Array.from(document.styleSheets).some(sheet=>{
-     try{return Array.from(sheet.cssRules).some(rule=>rule.cssText.startsWith('.viewport-asset-drop-target'));}
-     catch{return false;}
-   }));
-   if(inlineSupported){
-     await expect(blocked).toHaveAttribute('title',/This source has tag changes that are not in its native map yet/);
+   const guidance=/This source has tag changes that are not in its native map yet/;
+   const blocked=assets.locator('.asset-placement-unavailable');
+   await expect(blocked.or(page.getByText(guidance)).first()).toBeVisible();
+   if(await blocked.isVisible()){
+     const summary=blocked.locator('summary');
+     if(await summary.isVisible())await summary.click();
+     await expect(blocked.getByText(guidance)).toBeVisible();
      await expect(paletteDoor).toBeDisabled();
-     await expect(unchangedDraft).toHaveCount(0);
-     receipt.blockedAssetShownOnCard=true;
-   }else await expect(unchangedDraft).toBeVisible();
+     receipt.blockedAssetGuidanceShown=true;
+   }
    expect((await state()).placements).toHaveLength(0);
    const bindings=(await call('open_project',{id:created.project.id})).project.nativeAssetImports??[];
    expect(bindings.filter(binding=>binding.tagClass==='mach')).toEqual([]);
@@ -179,7 +178,7 @@ export async function nativeLogicRoundTrip({page,root,kit,tags,invader,cache,cal
    await openDrawer(page,'Asset library');await assets.getByRole('combobox',{name:'Asset library map',exact:true}).selectOption(source.project.id);await assets.getByRole('combobox',{name:'Asset library type',exact:true}).selectOption('doors');
    const doorPreview=assets.getByRole('img',{name:'Actual textured Halo model: door small',exact:true});
    await paletteDoor.scrollIntoViewIfNeeded();
-   receipt.validatedNativeAssetPointerDrop=await dragTo(goldenTitle?doorPreview:paletteDoor,[6,2,0.05],receipt.blockedAssetShownOnCard);
+   receipt.validatedNativeAssetPointerDrop=await dragTo(goldenTitle?doorPreview:paletteDoor,[6,2,0.05],receipt.blockedAssetGuidanceShown);
  }
  await expect.poll(async()=>{
    if(goldenTitle){const failure=(await call('bootstrap')).logs.findLast(log=>log.projectId===created.project.id&&log.phase==='asset-import-failed');if(failure)throw Error(failure.message);}
