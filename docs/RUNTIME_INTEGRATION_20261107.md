@@ -3593,3 +3593,15 @@ Tag Editor now opens the referenced GBX model for vehicle seats, body holster so
 The reviewed CE609 Blood Gulch derivative `de3f9b8b` supplied the isolated build input. The build compiled and re-extracted an M6D `weapon_holster`, a Spartan `weapon_hip`, an adjusted Warthog `driver` marker, and `cap_metal` emission of power 1.5 and RGB (0.15, 0.60, 0.90). CRC validation passed. This proves native serialization of the fields. Custom holster visualization, occupied seat clearance and headset alignment remain runtime checks.
 
 OpenSauce occupied-seat boarding still needs its compatible extension loader and powered-seat/keyframe fixture. Forerunner’s native inventory supports world pickup and switching. Free dual wield and allied exchanges remain upstream gaps. VR holster draw uses native weapon type and animation label. First-person holster rendering, manual reload and authored support-hand sockets have no current Forerunner authoring contract. [Creator controls](SMART_EDIT_WORKFLOWS.md#seat-weapon-and-holster-markers)
+
+## Closed-donor clipboard transfer
+
+In Windows Spark, the Death Island pistol was imported into Timberland, copied and pasted into Blood Gulch after closing Death Island. The Timberland granite boulder and Sidewinder Ghost were placed from the Asset Library. The pasted pistol retained the Death Island source hash, the original rotation and the usual one-unit paste offset. Undo removed its placement and destination binding. Redo restored both. Save and a full Spark restart restored the three placements and imports.
+
+The CE609 cache passed Invader CRC, model, material, collision and animation readback. The compiled pistol had 251 recursive dependencies, 36 collision triangles and one animation clip. The Ghost sound decoded with signal. The new recipient library installed the exact validated cache from the ZIP in a private Forerunner Slayer match. Forerunner recorded the pasted pistol at rest at (104.75, -162.16, 0.04) at tick 60 and live player activity through tick 540. Pickup, firing and vehicle operation were outside this check. Original maps and native runtime inputs matched their initial hashes.
+
+- CE609 cache SHA-256 `8e3c52f67aac0b2ff607895f31e648b3a7ae3613b73fd695c7d8e2f152004201`
+- ZIP SHA-256 `68128e75888121a247c3288b2182a7f191b8c87cfa349e4aa6f01be43a2379a1`
+- Embedded Windows Spark SHA-256 `42eaa86697d9efabeeaf49906a59a7e8810a6fd872a6af2aa1ea939b5a7c0082`
+- Forerunner SHA-256 `999178dd5ece3ddbe4f3caf43a98dd389a38da2afdc727466aef54fdffe092f3`
+- Owned receipt and ZIP under `%TEMP%/Spark-ClosedDonor-8NXRPY/acceptance`

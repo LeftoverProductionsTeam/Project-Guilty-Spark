@@ -947,11 +947,15 @@ try{
       HALO_NET_PUBLIC_LOBBY:'0',HALO_NET_ALLOW_UPNP:'0',HALO_NET_ADDRESS:'127.0.0.236',HALO_NET_BROADCAST:'127.0.0.237',
       HALO_NET_JOIN_FROM_CLIPBOARD:'0',HALO_UPDATE_ANSWER:'never',HALO_CRASH_REPORTS:'no',
       HALO_NETWORK_TEST:'local:'+basename+'@ce:slayer',HALO_NETWORK_TEST_START:'4',HALO_VIRTUAL_GAMEPADS:'1',
-      HALO_TEST_INPUT:'bot:7',HALO_SCREENSHOT_DIR:captures,HALO_SCREENSHOT_EVERY:'90',HALO_SCREENSHOT_LIMIT:'6'};
+      HALO_TEST_INPUT:'bot:7',HALO_NETWORK_TEST_ITEMS:'2',HALO_SCREENSHOT_DIR:captures,HALO_SCREENSHOT_EVERY:'90',HALO_SCREENSHOT_LIMIT:'6'};
     const play=await runOwned(runtimeRegistration.executable,[],{cwd:runtime,env,windowsHide:true,maxBuffer:4*1024**2,timeout:60000});
     const log=await fs.readFile(path.join(saves,'logs','debug.txt'),'utf8').catch(()=>play.stdout);
     const ticks=log.split(/\r?\n/).filter(line=>/network test: tick .+player 0:/.test(line));
     expect(ticks.length).toBeGreaterThan(2);
+    const pistolPath=report.threeMap.imports.find(entry=>entry.class==='weap').binding.nativePath.replaceAll('\\','/').toLowerCase();
+    const pistolInPlay=log.split(/\r?\n/).find(line=>line.includes('network test: item ')&&line.replaceAll('\\','/').toLowerCase().endsWith(' '+pistolPath));
+    expect(pistolInPlay,'Forerunner spawned the exact pistol imported through the clipboard').toBeTruthy();
+    report.threeMap.clipboardPistolInPlay=pistolInPlay.trim();
     const frames=(await fs.readdir(captures)).filter(file=>/\.(bmp|png)$/i.test(file)).sort();
     expect(frames.length).toBeGreaterThan(1);
     const frame=path.join(root,'three-map-forerunner-'+frames.at(-1));

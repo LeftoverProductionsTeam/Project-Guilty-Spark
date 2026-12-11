@@ -879,6 +879,38 @@ export async function nativeThreeMapAssetReuse({page,root,tags,invader,cache,cal
     await call('connect_halo_textures',{projectId:source.project.id,mode:'path',path:maps});
     await open(source.project.id);await save(source.project.id);
   }
+  async function placeFromLibrary(spec, source, tag) {
+    await openDrawer(page,'Asset library');
+    const library=page.getByRole('region',{name:'Asset library panel',exact:true});
+    await library.getByRole('combobox',{name:'Asset library map',exact:true}).selectOption(source.project.id);
+    await library.getByRole('combobox',{name:'Asset library type',exact:true}).selectOption(spec.kind);
+    await library.getByRole('searchbox',{name:'Search loaded assets',exact:true}).fill(tag.path);
+    const name=spec.path.split('/').at(-1);
+    const add=library.getByRole('button',{name:'Add '+name+' at view',exact:true});
+    await expect(add).toBeEnabled({timeout:90000});
+    const texturedPreview=await add.locator('..').getByAltText('Actual textured Halo model: '+name).isVisible();
+    await add.click();
+    await expect(page.locator('.viewport-object-actions strong')).toHaveText(name,{timeout:120000});
+    return texturedPreview;
+  }
+
+  // Copy from an intermediate map and close the original donor before pasting.
+  const pistolSpec=specs.at(-1),pistolDonor=donors.at(-1),intermediate=donors[0];
+  const pistolTag=pistolDonor.inspection.tags.find(row=>row.class===pistolSpec.kind&&normalize(row.path)===pistolSpec.path);
+  expect(pistolTag).toBeTruthy();
+  record.stage='copy the imported pistol and close its original donor tab';
+  await open(intermediate.project.id);
+  await chooseTool(page,'Level editor');
+  const pistolPreview=await placeFromLibrary(pistolSpec,pistolDonor,pistolTag);
+  await page.getByRole('button',{name:'Close Asset library',exact:true}).click();
+  await page.keyboard.press('Control+c');
+  await save(intermediate.project.id);
+  await expect.poll(async()=>(await call('open_project',{id:intermediate.project.id})).project.nativeAssetImports.length).toBe(1);
+  await open(pistolDonor.project.id);
+  await page.getByRole('button',{name:'Close map '+pistolDonor.project.title,exact:true}).click();
+  await expect(page.locator('.map-tab[data-map-tab-id="'+pistolDonor.project.id+'"]')).toHaveCount(0);
+
+
   await open(id);
   await chooseTool(page,'Build & playtest');
   const inputs=page.locator('.build-conversion'),targets=inputs.locator('.gs-build-targets');
@@ -896,17 +928,19 @@ export async function nativeThreeMapAssetReuse({page,root,tags,invader,cache,cal
   for(const [index,spec] of specs.entries()){
     const source=donors[index],tag=source.inspection.tags.find(row=>row.class===spec.kind&&normalize(row.path)===spec.path);
     expect(tag,'Native donor '+spec.map+' '+spec.path).toBeTruthy();
-    await library.getByRole('combobox',{name:'Asset library map',exact:true}).selectOption(source.project.id);
-    await library.getByRole('combobox',{name:'Asset library type',exact:true}).selectOption(spec.kind);
-    await library.getByRole('searchbox',{name:'Search loaded assets',exact:true}).fill(spec.path.replaceAll('/','\\'));
-    const name=spec.path.split('/').at(-1),add=library.getByRole('button',{name:'Add '+name+' at view',exact:true});
-    await expect(add).toBeEnabled({timeout:90000});
-    const texturedPreview=await add.locator('..').getByAltText('Actual textured Halo model: '+name).isVisible();
+    const viaClipboard=spec===pistolSpec;
     const model=await call('preview_owned_object_model',{projectId:source.project.id,tagId:tag.id,sourceSha256:source.inspection.sha256});
     expect(model.mesh.indices.length).toBeGreaterThan(0);
     expect(model.mesh.materialRanges.length).toBeGreaterThan(0);
     const started=Date.now();
-    await add.click();
+    let texturedPreview=pistolPreview;
+    if(viaClipboard){
+      await library.getByRole('button',{name:'Close Asset library',exact:true}).click();
+      await expect(page.locator('.map-tab[data-map-tab-id="'+source.project.id+'"]')).toHaveCount(0);
+      await page.keyboard.press('Control+v');
+    }else{
+      texturedPreview=await placeFromLibrary(spec,source,tag);
+    }
     await expect.poll(async()=>{
       const currentCount=(await models()).length;
       if(currentCount===index){
@@ -919,6 +953,21 @@ export async function nativeThreeMapAssetReuse({page,root,tags,invader,cache,cal
     const binding=(await current()).nativeAssetImports.find(row=>row.sourceProjectId===source.project.id&&row.tagId===tag.id);
     expect(binding.sourceSha256).toBe(source.inspection.sha256);
     expect(binding.fileCount).toBeGreaterThan(3);
+    if(viaClipboard){
+      expect(placed.sourceModel.projectId).toBe(pistolDonor.project.id);
+      const intermediateMap=await call('open_project',{id:intermediate.project.id});
+      const copied=intermediateMap.project.scene.find(object=>object.sourceModel?.projectId===source.project.id);
+      expect(placed.id).not.toBe(copied.id);
+      expect(placed.position[0]).toBeCloseTo(copied.position[0]+1,4);
+      expect(placed.rotation).toEqual(copied.rotation);
+      await page.keyboard.press('Control+z');
+      await expect.poll(async()=>(await models()).length).toBe(index);
+      await expect.poll(async()=>(await current()).nativeAssetImports.length).toBe(index);
+      await page.keyboard.press('Control+y');
+      await expect.poll(async()=>(await models()).at(-1)?.id).toBe(placed.id);
+      await expect.poll(async()=>(await current()).nativeAssetImports.at(-1)?.id).toBe(binding.id);
+      record.closedDonorClipboard=true;
+    }
     const manifest=JSON.parse(await fs.readFile(path.join(root,'library','asset-imports',id,binding.id,'import.json'),'utf8'));
     const extensions=[...new Set(manifest.files.map(file=>path.extname(file.path)))].sort();
     expect(extensions).toEqual(expect.arrayContaining(['.gbxmodel','.bitmap']));
@@ -939,7 +988,6 @@ export async function nativeThreeMapAssetReuse({page,root,tags,invader,cache,cal
   }
 
   record.stage='edit and reopen the same project';
-  await library.getByRole('button',{name:'Close Asset library',exact:true}).click();
   await openDrawer(page,'Inspector');
   const inspector=page.getByRole('region',{name:'Inspector panel',exact:true});
   const position=inspector.getByRole('spinbutton',{name:/^position (?:0|X)$/i});
