@@ -36,6 +36,18 @@ export function nativeHudLayers(tag:Tag):HudLayer[] {
   }
   return layers;
 }
+export interface HudDuplicateSource { array: string; index: number; }
+
+export function nativeHudDuplicateSource(tag: Tag, layer: HudLayer | undefined): HudDuplicateSource | undefined {
+  const match = layer?.id.match(/^hud:([a-z_]+)\[(\d+)\](?:\.|$)/);
+  if (!match) return;
+  const [, array, index] = match;
+  const root = schema.structs[schema.roots[tag.class]];
+  if (root?.fields.some(field => field.name === array && field.type === 'TagReflexive')) {
+    return { array, index: Number(index) };
+  }
+}
+
 export const HUD_ANCHORS=[[0,0],[1,0],[0,1],[1,1],[.5,.5],[.5,0],[.5,1],[0,.5],[1,.5]] as const;
 
 /** Base artwork may belong to the enclosing crosshair/overlay element. */

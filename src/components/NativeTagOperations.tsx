@@ -13,6 +13,7 @@ import type {NativeVolumeView} from '../nativeTriggerVolume';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { call, native } from '../api';
 import type { Project, OpenProject, NativeAssetImport, Vec3 } from '../types';
+import type { HudDuplicateSource } from '../nativeHud';
 import AssetSourceBrowser from './AssetSourceBrowser';
 import {prepareAssetImport} from '../nativeAssetImport';
 import {
@@ -130,6 +131,7 @@ export default function NativeTagOperations({
   onEncounterMarkers,
   label,
   inline = false,
+  hudReview,
 }: {
   project: Project;
   tagId?: number;
@@ -142,6 +144,7 @@ export default function NativeTagOperations({
   onEncounterMarkers?:(points:Vec3[])=>void;
   label?:string;
   inline?: boolean;
+  hudReview?: HudDuplicateSource;
 }) {
   const [expanded, setExpanded] = useState(viewportAi || inline),
     [busy, setBusy] = useState(false),
@@ -189,7 +192,25 @@ export default function NativeTagOperations({
   const tacticalIssue=context?.combatEditIssue??squadEditIssue;
   const tacticalBlocked=busy||dirty||!!tacticalIssue;
   const tacticalLabel=(s:string)=>s.replace(/[A-Z]/g,c=>' '+c.toLowerCase()).replace(/^./,c=>c.toUpperCase());
-  const [hudArray,setHudArray]=useState(''),[hudIndex,setHudIndex]=useState('0');
+  const [hudDraft,setHudDraft]=useState<{review:HudDuplicateSource|undefined;array:string;index:string}|null>(null);
+  const selectedHudDraft=hudDraft?.review===hudReview?hudDraft:null;
+  const hudArray=selectedHudDraft?.array??hudReview?.array??
+    context?.hudArrays?.find(array=>array.count!=null&&array.count>0&&array.count<array.maximum)?.name??context?.hudArrays?.[0]?.name??'';
+  const hudIndex=selectedHudDraft?.index??String(hudReview?.index??0);
+  function changeHudDraft(array:string,index:string){
+    setHudDraft({review:hudReview,array,index});
+    if(!accepted)setPreview(null);
+  }
+  const hudStructure=useRef<HTMLDetailsElement>(null);
+  const openedHudReview=useRef<HudDuplicateSource | undefined>(undefined);
+  useEffect(()=>{if(hudReview)setExpanded(true);},[hudReview]);
+  useEffect(()=>{
+    if(!hudReview||!context||!hudStructure.current||openedHudReview.current===hudReview||busy)return;
+    openedHudReview.current=hudReview;
+    if(!accepted)setPreview(null);
+    hudStructure.current.open=true;
+    hudStructure.current.querySelector('summary')?.focus();
+  },[hudReview,context,busy,accepted]);
   const hudGroup=context?.hudArrays?.find(array=>array.name===hudArray);
   const canDuplicateHudDraft=!!context?.canDuplicateHud&&/^[a-f0-9]{64}$/i.test(context.tagSha256??'')&&hudIndex.trim()!==''&&!!hudGroup&&hudGroup.count!=null&&hudGroup.count>0&&hudGroup.count<hudGroup.maximum&&Number.isInteger(Number(hudIndex))&&Number(hudIndex)>=0&&Number(hudIndex)<hudGroup.count;
   const [showEncounterMarkers,setShowEncounterMarkers]=useState(false);
@@ -261,8 +282,6 @@ export default function NativeTagOperations({
       setContext(result);
       setSquadKey(key=>result.scenarioSquads?.some(row=>`${row.encounter}:${row.squad}`===key)?key:result.scenarioSquads?.[0]?`${result.scenarioSquads[0].encounter}:${result.scenarioSquads[0].squad}`:'');
       setRadius(result.boundingRadius?.toString() ?? '');
-      setHudArray(previous=>result.hudArrays?.some(array=>array.name===previous)?previous:result.hudArrays?.find(array=>array.count!=null&&array.count>0&&array.count<array.maximum)?.name??result.hudArrays?.[0]?.name??'');
-      setHudIndex('0');
     } catch (e) {
       if (current === generation.current) {
         setContext(null);
@@ -278,7 +297,7 @@ export default function NativeTagOperations({
     setDependencies(null);
     setError('');
     setBusy(false);
-    setEncounterQueue([]);setHudArray('');setHudIndex('0');setSquadKey('');
+    setEncounterQueue([]);setHudDraft(null);setSquadKey('');
     setEncounterName('gs_source_actor');setActorPath('');setActorPosition(['0','0','0']);setStartActive(false);setActorCount('1');setActorSpacing('0.75');
     return () => {
       generation.current++;
@@ -499,14 +518,16 @@ export default function NativeTagOperations({
           {context.class==='scnr'&&<NativeStartingPositions kind="player" context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal} onLevelEditor={project.quickForge?undefined:onLevelEditor}/>}
           {context.class==='scnr'&&<NativeStartingPositions inViewport={viewportAi} context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal} onLevelEditor={onLevelEditor}/>}
           {context.class==='scnr'&&<NativeStartingPositions kind="firing" context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal} onLevelEditor={onLevelEditor}/>}
-          {!!context.hudArrays?.length&&<details className="native-hud-structure">
+          {!!context.hudArrays?.length&&<details className="native-hud-structure" ref={hudStructure}>
             <summary>Duplicate native HUD element</summary>
             <p className="subtle">Append a copy of an existing element without moving original indices. Preview checks the copied fields and current dependencies. Accept the source revision, use Build working tag edits, then open the compiled HUD to edit its new layout. Your original tags stay unchanged.</p>
             <div className="native-field-edit">
-              <label>Element group<select aria-label="Native HUD element group" value={hudArray} disabled={busy||dirty} onChange={event=>{setHudArray(event.target.value);setHudIndex('0');if(!accepted)setPreview(null);}}>
+              <label>Element group<select aria-label="Native HUD element group" value={hudArray} disabled={busy||dirty} onChange={event=>changeHudDraft(event.target.value,'0')}>
+                {hudArray&&!hudGroup&&<option value={hudArray} disabled>Requested group is missing</option>}
                 <option value="">Choose a native group…</option>{context.hudArrays.map(array=><option key={array.name} value={array.name} disabled={array.count==null}>{array.label} · {array.count??'unavailable'} / {array.maximum}</option>)}
               </select></label>
-              <label>Copy element<select aria-label="Native HUD source element" value={hudIndex} disabled={busy||dirty||!hudGroup?.count} onChange={event=>{setHudIndex(event.target.value);if(!accepted)setPreview(null);}}>
+              <label>Copy element<select aria-label="Native HUD source element" value={hudIndex} disabled={busy||dirty||!hudGroup?.count} onChange={event=>changeHudDraft(hudArray,event.target.value)}>
+                {!!hudGroup?.count&&Number(hudIndex)>=hudGroup.count&&<option value={hudIndex} disabled>Element {Number(hudIndex)+1} is missing</option>}
                 {hudGroup?.count?Array.from({length:hudGroup.count},(_,index)=><option key={index} value={index}>Element {index+1}</option>):<option value="0">No source element</option>}
               </select></label>
               <button type="button" disabled={busy||dirty||!canDuplicateHudDraft} onClick={()=>makePreview({kind:'hudDuplicate',array:hudArray,index:Number(hudIndex),sourceSha256:context.tagSha256!})}>Preview HUD duplicate</button>

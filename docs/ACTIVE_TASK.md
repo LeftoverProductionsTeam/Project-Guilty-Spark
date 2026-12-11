@@ -1,34 +1,39 @@
 # Active engineering checkpoint
 
-Task: Final Product Completion acceptance on local master.
-Status: Windows x64 v1.0.0-preview.6 is sealed for owner review. Product Completion remains active.
-Candidate source: a92931b1b577111782d01bf86e25e882b1bfaa77.
-Candidate executable SHA-256: 7fa9cf16a226ab2602b9576582b9863eacbd1f8a0a078472a32303bcd0ece42c.
-Review bundle: GuiltySpark-OwnerReview-a92931b1/windows-x64 in the Windows temporary directory.
-Next action: Resolve the exact Forerunner stock MCC sound-bank dependency, then verify match entry and a peer invitation using the existing handoff.
+Task: In-game HUD editing acceptance and historical requirement reconciliation.
+Status: implementation incomplete
+Starting revision: cf7ac90a
+Latest verified revision: cf7ac90a plus the current HUD source patch. Exact Windows HUD application SHA-256 8cf61cdd44fe40b8ee4bf7e6adf4212fdd0103e35025ea2da25e72eb323aceae.
+Next action: Run the existing Spark Preview → Accept/Restore → Build working tag edits route on a prepared HUD source project, then compare game-state previews with the native draw behavior.
 
-## Verified
+## Acceptance
 
-- Classified all 475 requirements and 34 directives in the existing ledgers. Exact prior evidence and owner deferrals remain intact.
-- All nine release gates passed on the clean candidate commit, including 488 browser checks and 1,260 Rust tests. Cargo reported 73 opt-in or ignored tests. The optimized NSIS build, portable and installed WebView2 startup, isolated install, and owned uninstall passed. Package verification checked the installer, portable and source ZIP identities.
-- Native workflows ran on f9f1b0e7, executable e2491b5a. The application source and build inputs match a92931b1. The later changes affect browser test readiness, documentation and source manifests.
-- First-run on owned CE Blood Gulch produced a byte-identical validated cache. Owned MCC Blood Gulch passed a pistol tag edit, Undo/Redo, Save, export and independent Invader readback. Original map hashes matched.
-- The Workshop authored a doorway, arched passage and cavern. The project saved, reopened and compiled using MCC Tool. Cache a45ec56f reopened with a matching Invader CRC, 12 clear seam rays and 99 supporting floor samples.
-- The Share ZIP of MCC Blood Gulch 1b712ba7 reached a clean Forerunner guest profile, verified the installed map hash and reuse, and reached the menu on runtime 999178dd. Independent match-entry evidence found a missing matching MCC sounds.map.
+Verify original bitmap layers, resolution and aspect previews, HUD edits and history, Save and reopening, reviewed structure, native compile and in-game playback. Threshold, meter, font, zoom and multiplayer behavior need their own native evidence.
+
+## Verified milestones
+
+Windows x64 preview.6 on a92931b1 passed all nine release gates. The prior checkpoint in cf7ac90a records native creator, install and release evidence. Latest remains d2397b8ee182a7b660f254ec4d63d8b809cd3307207ecee8cc6c4826cafe7def.
+- Native Windows HUD check drew seven source layers. 640 × 480 composite had 3,470 visible pixels versus 266 for the selected layer. Selected artwork remained visible at 1280 × 720. Shield X changed from −7 to 3 and survived Undo, Redo, Save and reopen. Receipt: GuiltySpark-HudAcceptance-39aca70c-4d4/acceptance.json in Windows temp.
+- Isolated Invader compile reproduced shield X = 3 and appended one pistol static element, then validated the checksum and re-extracted both edits. CE609 cache hash 6ebd1d391c22f889201754b1f51650a0f4a186c323c4f557cbee99eb947bba63. The three known CE recovery tags matched all before and after hashes. Receipt: GuiltySpark-HudNative-e994b9f9-b59/hud-native-readback.json.
+- Browser selected-row/history test and TypeScript passed. The 475-ID generator check retains all final classifications.
+- Forerunner 999178dd ran the exact compiled cache in an isolated local CE Slayer match with OpenCE protocol and a virtual controller. Local player simulation and offline OpenGL captures passed. Frame 00450 SHA-256 361d222867a11d4ee9f46c45f02111f7690113553c3fb172fd167804a94d5b0f visibly includes HUD corners, reticle, motion tracker and score prompt. Receipt and frames: GuiltySpark-HudNative-7a9efa3d-49d in Windows temp. Original map and runtime inputs matched their hashes.
 
 ## Changed work
 
-- The master and directive ledgers and their existing generator retain final classifications.
-- Terrain and onboarding checks follow the current editor and load correctly standalone. The Workshop toolbar remains reachable in short windows.
-- Cache validation waits for the opening map’s texture binding. Native route controls use the viewport status bar. QuickForge and native scenario controls fit the compact layout.
-- Focused browser coverage follows current Inspector tabs, map switching, viewport handles and stale native review behavior. The four previously intermittent cases passed three focused iterations and the full candidate run.
+Selected HUD array elements open the existing reviewed native duplicate tools. HUD view preferences use shorter keys and read compatible previous values.
 
-## Open acceptance
+- Editor code: src/components/HudEditor.tsx, src/components/Tags.tsx, src/components/NativeTagOperations.tsx, src/nativeHud.ts.
+- Focused checks: scripts/test-workspace-lifecycle-native.mjs, tests/ui/native-contract.spec.ts.
+- Records: docs/ACTIVE_TASK.md, docs/MASTER_FEATURE_LEDGER.md, docs/MASTER_FEATURE_LEDGER.csv, docs/DIRECTIVE_LEDGER.md and both source manifests.
 
-- Stock MCC gameplay in Forerunner requires the matching sound bank. Live peer invitations, clean-machine Windows upgrades, exact Linux packages and Apple Silicon remain open. Ubuntu WSL2 has GTK and WebKitGTK. pnpm and the required Tauri driver were unavailable there.
-- An earlier isolated NSIS run left its test registration and shortcuts. They were backed up and removed by exact target. Independent retest and final candidate uninstall passed.
-- Native creator and installer-retest receipts are in GuiltySpark-OwnerReview-75417328b6d7. Exact Windows release receipts and packages are in GuiltySpark-OwnerReview-a92931b1.
+## Failures and blockers
 
-## Safeguards
+The baseline on Latest c280a309d drew seven original unit HUD bitmap layers on owned Blood Gulch. Selecting one layer failed because the preference key exceeded the map session write limit. Baseline receipt in the Windows temp directory at GuiltySpark-HudAcceptance-6ad42bbb8c49.
 
-Builds and tests used owned storage. Source maps and prior releases are preserved. Latest remains SHA-256 d2397b8ee182a7b660f254ec4d63d8b809cd3307207ecee8cc6c4826cafe7def. The reviewed bundle contains no Halo content. All release work is local.
+## Operations and safe checkpoint
+
+Local master. QA uses isolated copies and the existing storage wrapper. Independent native compilation, readback and local rendering passed. Spark’s structural accept/build route, general insertion and removal, stateful meter/flash/tint/font/zoom composition, resolution parity with the game, physical input and other editions remain open.
+
+## Deferred requests
+
+Existing owner deferrals in the directive ledger remain in effect. Stock MCC gameplay in Forerunner still requires its matching sound bank. Live peer invitations, clean-machine upgrades, Linux and Apple Silicon remain independent open gates.

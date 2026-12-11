@@ -5,7 +5,7 @@ import { catalogAssets } from '../forge';
 import TagFields from './TagFields';
 import {isReflectionField} from '../nativeShaderTextures';
 import HudEditor from './HudEditor';
-import {isNativeHud} from '../nativeHud';
+import {isNativeHud,type HudDuplicateSource} from '../nativeHud';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowDownToLine, ArrowRight, ChevronRight, FileCode2, GitBranch, RotateCcw, Search, Sparkles } from 'lucide-react';
 import type { LibraryEntry, MapInspection, Project, Tag, TagField } from '../types';
@@ -87,6 +87,7 @@ export default function Tags({
   const [contexts,setContexts] = useMapState<Record<string,TagContext>>(project.id,'tags.contexts',{});
   const [relatedSelection,setRelatedSelection] = useMapState<Record<string,number|string>>(project.id,'tags.context-selection',{});
   const [openedContexts,setOpenedContexts] = useState<Record<string,true>>({});
+  const [hudReview,setHudReview]=useState<{key:string;source:HudDuplicateSource}|null>(null);
   const [previewMaterials,setPreviewMaterials] = useState<{key:string;ids:number[]}|null>(null);
   const [extractingTag,setExtractingTag] = useState<number|null>(null);
   const [exchangeJobs,setExchangeJobs] = useState<{
@@ -167,6 +168,7 @@ export default function Tags({
   ]:[]);
   const contextKey = `${inspection?.sha256}:${selectedTag?.id}`;
   const context = isTagContext(contexts[contextKey]) ? contexts[contextKey] : selectedTag ? defaultTagContext(selectedTag) : 'Properties';
+  const hudReviewKey = project.id+":"+contextKey;
   const chooseContext = (value: TagContext) => setContexts(previous => ({...previous,[contextKey]:value}));
   useEffect(()=>{setOpenedContexts(previous=>({...previous,[`${contextKey}:${context}`]:true}));},[contextKey,context]);
   const openedContext = (value:TagContext) => context===value||!!openedContexts[`${contextKey}:${value}`];
@@ -545,7 +547,8 @@ export default function Tags({
               </div>
               {ownBitmapField && context==='Properties' && <MaterialBitmapSwap key={selectedTag.id} project={project} shader={selectedTag} field={ownBitmapField} tags={tags} change={(field,value)=>change(selectedTag,field,value)} />}
               {isNativeHud(selectedTag)?<HudEditor key={project.id+':'+inspection.sha256+':'+selectedTag.id}
-                project={project} tag={selectedTag} tags={tags} advanced={advanced} edit={edit} notify={notify} onNavigate={navigateToTag}/>:<TagFields
+                project={project} tag={selectedTag} tags={tags} advanced={advanced} edit={edit} notify={notify} onNavigate={navigateToTag}
+                onDuplicate={native?source=>{setHudReview({key:hudReviewKey,source});chooseContext('Native Output');}:undefined}/>:<TagFields
                 project={project} tag={selectedTag} tags={tags} advanced={advanced} hideMaterialBitmap
                 change={(field, value) => change(selectedTag, field, value)} onNavigate={navigateToTag}/>}
               <SmartEditPanel project={project} onSave={onSave} onSelectMap={onSelectMap} notify={notify}/>
@@ -746,7 +749,8 @@ export default function Tags({
               </details>
             <div className="tag-native-tools">
             <BaboonTools project={project} tagId={selectedTag.id} dirty={hasUnsavedChanges} onApplyProjectFields={applyNativeFields} />
-            <NativeTagOperations project={project} tagId={selectedTag.id} dirty={hasUnsavedChanges} onLevelEditor={onLevelEditor} />
+            <NativeTagOperations project={project} tagId={selectedTag.id} dirty={hasUnsavedChanges} onLevelEditor={onLevelEditor}
+              hudReview={hudReview?.key===hudReviewKey?hudReview.source:undefined} />
             <TagDuplicatePanel
               key={`duplicate:${project.id}:${selectedTag.id}`}
               project={project}

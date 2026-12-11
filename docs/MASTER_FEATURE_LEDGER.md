@@ -12,6 +12,10 @@ Forerunner c186150c27 accepted two rendered Elite colors on exact Be Native bce7
 
 Windows x64 v1.0.0-preview.6 passed all nine release gates on a92931b1, including 488 browser checks, and is sealed for private owner review. The [active checkpoint](ACTIVE_TASK.md) identifies the native creator evidence, installer results and remaining gameplay and platform gates. The per-requirement classifications continue to apply.
 
+The current reconciliation checked every historical ID, all 25 numbered source prompts and all 34 directive rows. The workflow references were refreshed against current source. The 475 original requirement identities and their acceptance classifications are unchanged. The existing verified, incomplete, blocked and owner-deferred scopes still apply.
+
+The HUD editor now keeps its selected element, reference size and bitmap view under the shared workspace storage limit. Tags → Properties → In-game HUD opens the existing native duplicate review on the selected supported element. Owned CE Blood Gulch rendered the original source layers at 640 × 480 and the selected shield art at 1280 × 720. A shield offset survived Undo, Redo, Save and reopen. The independent Invader fixture reproduced that offset and a pistol HUD array append after the existing hash-checked CE source recovery. Forerunner 999178dd rendered the exact CE fixture in a local Slayer match. The app’s own structural accept/rebuild path and native stateful preview parity remain open. The [active checkpoint](ACTIVE_TASK.md) links the exact receipts and scopes.
+
 ## Master prompt audit — 3 December 2026
 
 Compared the supplied ZIP (SHA-256 `de9ac277d97942a8d9cf454ab5f32a7b250c70bcc4b9e4ebb599cf4c810a4896`) with the repository. All 25 numbered prompts match their archived hashes and checked-in text. The [475 requirement records](MASTER_FEATURE_LEDGER.csv) retain the detailed history. Each row below gives the current working baseline and a material gap, without treating an old receipt or a code entry point as acceptance.

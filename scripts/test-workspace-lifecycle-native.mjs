@@ -15,6 +15,7 @@ if(!source||!destination)throw Error('Use: test-workspace-lifecycle-native <embe
 const root=path.resolve(destination),expect=assertion.configure({timeout:45000});
 const detachMethod=process.env.SPARK_LIFECYCLE_DETACH_METHOD??'pointer';
 if(!['pointer','button'].includes(detachMethod))throw Error('Detach method must be pointer or button');
+const hudOnly=process.env.SPARK_LIFECYCLE_HUD==='1';
 const nativeOnly=process.env.SPARK_LIFECYCLE_NATIVE_ONLY==='1';
 const walkthroughOnly=process.env.SPARK_LIFECYCLE_WALKTHROUGH==='1';
 const launchOnly=walkthroughOnly||process.env.SPARK_LIFECYCLE_LAUNCH_ONLY==='1'||process.env.SPARK_LIFECYCLE_PROJECT_SWITCH==='1';
@@ -54,10 +55,10 @@ if(nativeOnly&&!nativeMap)throw Error('Native-only acceptance requires an owned 
 const inputInfo=nativeMap&&nativeMap!=='-'?await fs.stat(path.resolve(nativeMap)):null;
 if(inputInfo&&!inputInfo.isFile())throw Error('Native acceptance input must be an existing owned cache');
 if((previewOnly||contextOnly)&&(!inputInfo||inputInfo.size>128*1024*1024))throw Error('The small native preview/context test requires a cache within128MiB; use the full reserved native workflow for larger fixtures');
-const reservationBytes=rebuildOnly?4*1024**3:(previewOnly||contextOnly||geometryOnly&&process.env.SPARK_GEOMETRY_HANDOFF_ONLY==='1')?1024**3:logicOnly?2*1024**3:4*1024**3;
+const reservationBytes=hudOnly?1024**3:rebuildOnly?4*1024**3:(previewOnly||contextOnly||geometryOnly&&process.env.SPARK_GEOMETRY_HANDOFF_ONLY==='1')?1024**3:logicOnly?2*1024**3:4*1024**3;
 await fs.mkdir(await assertQaOutputPath(root,{reservationBytes}));
 const app=path.join(root,'application','GuiltySpark-workspace-lifecycle.exe');
-const report={schemaVersion:1,appSha256:crypto.createHash('sha256').update(await fs.readFile(path.resolve(source))).digest('hex'),mockedIpc:false,detachMethod,scope:walkthroughOnly?'native-guided-walkthrough':process.env.SPARK_LIFECYCLE_PROJECT_SWITCH==='1'?'native-project-switching':launchOnly?'native-layout-only':geometryOnly?'native-geometry-roundtrip':logicOnly?'native-logic-roundtrip':contextOnly?'native-asset-contexts':previewOnly?'native-source-preview':nativeOnly?'native-edit-only':'workspace-lifecycle',physicalMonitorDisconnectTested:false,physicalSecondaryMonitorTransferTested:false,cases:[],errors:[],complete:false};
+const report={schemaVersion:1,appSha256:crypto.createHash('sha256').update(await fs.readFile(path.resolve(source))).digest('hex'),mockedIpc:false,detachMethod,scope:hudOnly?'native-hud-layout':walkthroughOnly?'native-guided-walkthrough':process.env.SPARK_LIFECYCLE_PROJECT_SWITCH==='1'?'native-project-switching':launchOnly?'native-layout-only':geometryOnly?'native-geometry-roundtrip':logicOnly?'native-logic-roundtrip':contextOnly?'native-asset-contexts':previewOnly?'native-source-preview':nativeOnly?'native-edit-only':'workspace-lifecycle',physicalMonitorDisconnectTested:false,physicalSecondaryMonitorTransferTested:false,cases:[],errors:[],complete:false};
 const finishStorage=await beginQaStorage(root,{workflow:geometryOnly?'native-geometry-roundtrip':logicOnly?'native-logic-roundtrip':contextOnly?'native-asset-contexts':previewOnly?'native-source-preview':repeatedEdits?`native-${editCount}-edits`:nativeOnly?'native-edit-export':'workspace-lifecycle',appSha256:report.appSha256,reservationBytes});
 await finishStorage.createScratch('application');
 await fs.copyFile(path.resolve(source),app,fs.constants.COPYFILE_EXCL);
@@ -858,6 +859,70 @@ try{
   const boot=await invoke(main,'bootstrap');await invoke(main,'save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false}});
   if(launchOnly){expect(path.resolve(boot.dataDirectory)).toBe(path.join(root,'library'));await expect(main.locator('#root')).not.toBeEmpty();step('Actual embedded app starts with its isolated library and no mocked IPC',{url:main.url()});}
 
+
+  if(hudOnly){
+    if(!launchOnly||!nativeMap||nativeMap==='-')throw Error('Native HUD acceptance needs launch-only mode and an owned cache');
+    const digest=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
+    const sourceHash=digest(await fs.readFile(path.resolve(nativeMap)));
+    const [opened]=await invoke(main,'import_paths',{paths:[path.resolve(nativeMap)]});
+    const tag=opened.inspection.tags.find(candidate=>candidate.class==='unhi'&&/[\\/]cyborg_mp$/i.test(candidate.path)&&candidate.fields.some(field=>field.key==='hud:shield_panel_background_anchor_offset.x'));
+    expect(tag,'Owned unit HUD with shield panel placement').toBeTruthy();
+    const openHud=async()=>{
+      await chooseTool(main,'Map library');
+      await main.locator('.map-card[data-project-id="'+opened.project.id+'"]').click();
+      await chooseTool(main,'Tag editor');
+      await main.getByRole('combobox',{name:'Filter tag class',exact:true}).selectOption('unhi');
+      await main.getByRole('textbox',{name:'Search tags',exact:true}).fill(tag.path);
+      await main.locator('.tag-row').click();
+      await main.getByRole('tab',{name:'Properties',exact:true}).click();
+      return main.getByRole('region',{name:'In-game HUD editor',exact:true});
+    };
+    const hud=await openHud(),reference=hud.getByRole('combobox',{name:'HUD reference viewport',exact:true});
+    const composition=hud.getByRole('combobox',{name:'HUD artwork composition',exact:true}),elements=hud.getByRole('combobox',{name:'HUD element',exact:true});
+    const pixels=hud.locator('.hud-artwork-canvas'),layer=hud.getByRole('button',{name:'Move shield panel background artwork',exact:true});
+    const snapshot=()=>pixels.evaluate(async canvas=>{
+      const data=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+      let visible=0;
+      for(let offset=3;offset<data.length;offset+=4)if(data[offset])visible++;
+      return {width:canvas.width,height:canvas.height,visible,sha256:Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),byte=>byte.toString(16).padStart(2,'0')).join('')};
+    });
+    await expect(layer).toBeVisible({timeout:90000});
+    await expect.poll(()=>hud.locator('.hud-artwork-selection').count()).toBeGreaterThan(1);
+    const all=await snapshot();
+    await elements.selectOption('hud:shield_panel_background');
+    await composition.selectOption('selected');
+    await expect(hud.locator('.hud-artwork-selection')).toHaveCount(1);
+    const selected=await snapshot();
+    expect(selected.visible).toBeGreaterThan(0);
+    expect(all.visible).toBeGreaterThan(selected.visible);
+    expect([all.width,all.height]).toEqual([640,480]);
+    await reference.selectOption('1280x720');
+    await expect(pixels).toHaveAttribute('width','1280');
+    await expect(pixels).toHaveAttribute('height','720');
+    const widescreen=await snapshot();
+    expect(widescreen.visible).toBeGreaterThan(0);
+    const originalX=Number(await layer.getAttribute('x'));
+    await layer.focus();
+    await layer.press('Shift+ArrowLeft');
+    await expect.poll(async()=>Number(await layer.getAttribute('x'))).toBe(originalX-10);
+    await main.keyboard.press('Control+z');
+    await expect.poll(async()=>Number(await layer.getAttribute('x'))).toBe(originalX);
+    await main.keyboard.press('Control+y');
+    await expect.poll(async()=>Number(await layer.getAttribute('x'))).toBe(originalX-10);
+    const key='hud:shield_panel_background_anchor_offset.x',initial=tag.fields.find(field=>field.key===key).value;
+    await main.keyboard.press('Control+s');
+    const savedValue=async()=>(await invoke(main,'open_project',{id:opened.project.id})).project.tagEdits.find(edit=>edit.tagId===tag.id&&edit.fieldKey===key)?.value;
+    await expect.poll(savedValue).toBeDefined();
+    const saved=await savedValue();
+    expect(Math.abs(saved-initial)).toBe(10);
+    await main.screenshot({path:path.join(root,'native-hud-widescreen.png')});
+    await main.reload();
+    await openHud();
+    expect(await savedValue()).toBe(saved);
+    expect(digest(await fs.readFile(path.resolve(nativeMap)))).toBe(sourceHash);
+    report.hud={sourceHash,tagPath:tag.path,all,selected,widescreen,field:key,initial,saved,undoRedoSaveReopen:true,gameplayVerified:false};
+    step('Owned native HUD draws layer pixels at two aspect ratios and preserves a layout edit through Undo, Redo and reopening',report.hud);
+  }
   if(walkthroughOnly){
     await createMultiplayerMap(main,'H05 guided workflow','haloCustomEdition');
     await main.keyboard.press('Control+s');

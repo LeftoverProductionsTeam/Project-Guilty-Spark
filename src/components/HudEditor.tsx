@@ -3,9 +3,9 @@ import type {KeyboardEvent,PointerEvent} from 'react';
 import type {Project,Tag,TagField} from '../types';
 import type {DdsImage} from '../haloDds';
 import {fieldValue,setTagValue,shortPath} from '../editor';
-import {ceHudArtworkScale,hudAnchorBasis,nativeHudAnchor,nativeHudArtwork,nativeHudDefinition,nativeHudLayers} from '../nativeHud';
-import type {HudLayer} from '../nativeHud';
-import {useMapState} from '../mapSession';
+import {ceHudArtworkScale,hudAnchorBasis,nativeHudAnchor,nativeHudArtwork,nativeHudDefinition,nativeHudDuplicateSource,nativeHudLayers} from '../nativeHud';
+import type {HudDuplicateSource,HudLayer} from '../nativeHud';
+import {readMapSession,useMapState} from '../mapSession';
 import {NumberField} from './ui';
 import TagFields from './TagFields';
 import BitmapPreview from './BitmapPreview';
@@ -13,19 +13,23 @@ import {useHudArtworks} from './useHudArtworks';
 
 /** In-game HUD authoring inside Tags. All commits use the existing project history.
  * Source artwork shares the existing bounded bitmap reader; game-state composition is separate. */
-export default function HudEditor({project,tag,tags,advanced,edit,notify,onNavigate}:{
+export default function HudEditor({project,tag,tags,advanced,edit,notify,onNavigate,onDuplicate}:{
   project:Project;tag:Tag;tags:Tag[];advanced:boolean;edit:(project:Project,description:string)=>void;
   notify:(message:string)=>void;onNavigate:(id:number)=>void;
+  onDuplicate?:(source:HudDuplicateSource)=>void;
 }) {
   const layers=useMemo(()=>nativeHudLayers(tag),[tag]);
-  const stateKey='hud:'+project.source?.sha256+':'+tag.id;
-  const [selection,setSelection]=useMapState(project.id,stateKey+':selection',layers[0]?.id??'');
-  const [size,setSize]=useMapState(project.id,stateKey+':canvas','640x480');
-  const [split,setSplit]=useMapState(project.id,stateKey+':split',false);
+  const sourceHash=project.source?.sha256;
+  const stateKey='hud:'+(sourceHash?.slice(0,32)??'source')+':'+tag.id;
+  const legacyKey='hud:'+sourceHash+':'+tag.id;
+  const previous=<T,>(key:string,fallback:T)=>readMapSession(project.id,legacyKey+':'+key,fallback);
+  const [selection,setSelection]=useMapState(project.id,stateKey+':selection',previous('selection',layers[0]?.id??''));
+  const [size,setSize]=useMapState(project.id,stateKey+':canvas',previous('canvas','640x480'));
+  const [split,setSplit]=useMapState(project.id,stateKey+':split',previous('split',false));
   const [query,setQuery]=useState('');
-  const [showArtwork,setShowArtwork]=useMapState(project.id,stateKey+':artwork',true);
-  const [allElements,setAllElements]=useMapState(project.id,stateKey+':allElements',true);
-  const [ceScale,setCeScale]=useMapState(project.id,stateKey+':ceScale',true);
+  const [showArtwork,setShowArtwork]=useMapState(project.id,stateKey+':artwork',previous('artwork',true));
+  const [allElements,setAllElements]=useMapState(project.id,stateKey+':allElements',previous('allElements',true));
+  const [ceScale,setCeScale]=useMapState(project.id,stateKey+':ceScale',previous('ceScale',true));
   const canPreviewCeScale=project.source?.cacheVersion===609&&['unhi','wphi','grhi'].includes(tag.class);
   const artworkCanvas=useRef<HTMLCanvasElement>(null),atlasCanvases=useRef(new Map<DdsImage,HTMLCanvasElement>());
   const [previewBitmap,setPreviewBitmap]=useState<number|null>(null);
@@ -33,6 +37,7 @@ export default function HudEditor({project,tag,tags,advanced,edit,notify,onNavig
   const svg=useRef<SVGSVGElement>(null),latest=useRef(project);latest.current=project;
   const drag=useRef<{project:Project;layer:HudLayer;pointer:number;startX:number;startY:number;x:number;y:number;signX:number;signY:number}|null>(null);
   const chosen=layers.find(layer=>layer.id===selection)??layers[0];
+  const duplicateSource=onDuplicate?nativeHudDuplicateSource(tag,chosen):undefined;
   const [width,height]=({'640x480':[640,480],'854x480':[854,480],'1280x720':[1280,720]} as Record<string,number[]>)[size]??[640,480];
   const canvasHeight=split?height/2:height;
   const value=(field:TagField|undefined,fallback=0)=>field?fieldValue(project,tag,field):fallback;
@@ -173,7 +178,7 @@ export default function HudEditor({project,tag,tags,advanced,edit,notify,onNavig
     {showArtwork&&drawn.length<composition.layers.length&&<p role="status">Some elements exceed the reference view’s display extent; their native values are unchanged.</p>}
     {showArtwork&&chosen?.x&&chosen.y&&!placed.find(item=>item.layer.id===chosen.id)?.supported&&<p className="subtle">This element has no admitted bitmap/sequence/anchor/scale combination. Its native properties remain editable; no placeholder artwork is substituted.</p>}
     {!layers.length&&<p role="status">This source has no admitted HUD layout fields. Native Output provides the compatible external tag-editor route; unsupported layouts are not guessed.</p>}
-    {chosen&&<><div className="hud-field-heading"><h3>{chosen.label}</h3><button className="small-button" disabled={!chosen.fields.some(field=>value(field)!==field.value)} onClick={()=>{cancelDrag();commit(chosen.fields.filter(field=>value(field)!==field.value).map((field):[TagField,number]=>[field,field.value]),"Reset HUD "+chosen.label);}}>Reset element</button><input aria-label="Search HUD element properties" placeholder="Find a property…" value={query} onChange={event=>setQuery(event.target.value)}/></div>
+    {chosen&&<><div className="hud-field-heading"><h3>{chosen.label}</h3>{duplicateSource&&<button type="button" className="small-button" onClick={()=>onDuplicate?.(duplicateSource)}>{chosen.id.includes(".")?"Duplicate parent element…":"Duplicate element…"}</button>}<button className="small-button" disabled={!chosen.fields.some(field=>value(field)!==field.value)} onClick={()=>{cancelDrag();commit(chosen.fields.filter(field=>value(field)!==field.value).map((field):[TagField,number]=>[field,field.value]),"Reset HUD "+chosen.label);}}>Reset element</button><input aria-label="Search HUD element properties" placeholder="Find a property…" value={query} onChange={event=>setQuery(event.target.value)}/></div>
       <div className="hud-native-fields">{visibleFields.map(field=>{
         const definition=nativeHudDefinition(tag,field),n=value(field);
         const caption=field.label+(advanced?' · 0x'+field.offset.toString(16).toUpperCase():'');

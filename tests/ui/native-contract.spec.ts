@@ -9006,6 +9006,69 @@ test('Object Tags edits native terminal behavior through reviewed source without
 });
 
 
+
+test('HUD layout history and a selected row reach the reviewed native duplicate workflow', async ({page}) => {
+  await mockDesktop(page);
+  await page.evaluate(() => {
+    const w=window as any, mock=w.__sparkMock, invoke=w.__TAURI_INTERNALS__.invoke;
+    const inspection=mock.projects.a.inspection;
+    const original=inspection.tags[0];
+    const field=(key:string,label:string,value:number,offset:number)=>({key:'hud:'+key,label,value,offset,kind:'i16',min:-32768,max:32767});
+    inspection.tags.push({...original,id:77,class:'wphi',path:'ui/test_hud',references:[],fields:[
+      field('anchor','Anchor',1,100),
+      field('static_elements[0].anchor_offset.x','First X',40,102),
+      field('static_elements[0].anchor_offset.y','First Y',20,104),
+      field('static_elements[1].anchor_offset.x','Second X',60,106),
+      field('static_elements[1].anchor_offset.y','Second Y',30,108),
+    ]});
+    w.__TAURI_INTERNALS__.invoke=async(command:string,args:any={})=>{
+      if(command==='native_tag_context'&&args.tagId===77)return {projectId:args.projectId,buildId:'hud-parent',class:'wphi',
+        tag:'ui/test_hud.weapon_hud_interface',tagSha256:'a'.repeat(64),canDuplicateHud:true,history:[],
+        hudArrays:[{name:'static_elements',label:'Static elements',count:2,maximum:16}]};
+      if(command==='native_operation_preview'&&args.operation.kind==='hudDuplicate'){
+        mock.hudDuplicateRequest=structuredClone(args.operation);
+        return {id:'hud-copy',tag:'ui/test_hud.weapon_hud_interface',toolId:'synthetic-invader',
+          beforeSha256:'a'.repeat(64),afterSha256:'b'.repeat(64),changedBytes:84,
+          fieldChanges:[{before:'2 elements',after:'3 elements'}],detail:'Reviewed HUD copy',currentState:'before'};
+      }
+      return invoke(command,args);
+    };
+  });
+  await openFixture(page);
+  await page.getByRole('textbox',{name:'Search tags',exact:true}).fill('ui/test_hud');
+  await page.locator('.tag-row').click();
+  const editor=page.getByRole('region',{name:'In-game HUD editor',exact:true});
+  await editor.getByRole('combobox',{name:'HUD element',exact:true}).selectOption('hud:static_elements[1]');
+  const marker=editor.getByRole('button',{name:'Move static elements 2',exact:true});
+  const position=()=>marker.getAttribute('transform');
+  expect(await position()).toBe('translate(580 30)');
+  await editor.getByRole('combobox',{name:'HUD reference viewport',exact:true}).selectOption('1280x720');
+  expect(await position()).toBe('translate(1220 30)');
+  await marker.focus();
+  await marker.press('Shift+ArrowRight');
+  await expect(marker).toHaveAttribute('transform','translate(1230 30)');
+  await page.keyboard.press('Control+z');
+  await expect(marker).toHaveAttribute('transform','translate(1220 30)');
+  await page.keyboard.press('Control+y');
+  await expect(marker).toHaveAttribute('transform','translate(1230 30)');
+  await expect(editor.getByRole('combobox',{name:'HUD element',exact:true})).toHaveValue('hud:static_elements[1]');
+  await editor.getByRole('button',{name:'Duplicate element…',exact:true}).click();
+  const nativePanel=page.getByRole('tabpanel',{name:'Native Output',exact:true});
+  const duplicate=nativePanel.locator('.native-hud-structure');
+  await expect(duplicate.locator('summary')).toBeFocused();
+  await expect(duplicate.getByRole('combobox',{name:'Native HUD element group'})).toHaveValue('static_elements');
+  await expect(duplicate.getByRole('combobox',{name:'Native HUD source element'})).toHaveValue('1');
+  const preview=duplicate.getByRole('button',{name:'Preview HUD duplicate',exact:true});
+  await expect(preview).toBeDisabled();
+  await page.keyboard.press('Control+s');
+  await expect(preview).toBeEnabled();
+  await revealPagedControl(preview);
+  await preview.click();
+  await expect(nativePanel.getByRole('region',{name:'Native edit preview',exact:true})).toBeVisible();
+  expect(await page.evaluate(()=>(window as any).__sparkMock.hudDuplicateRequest)).toEqual(
+    {kind:'hudDuplicate',array:'static_elements',index:1,sourceSha256:'a'.repeat(64)});
+});
+
 test('machine type and transition timing use the reviewed native source workflow', async ({page}) => {
   await mockDesktop(page);
   await page.evaluate(() => {
