@@ -201,6 +201,16 @@ fn edition_preflight_detects_real_class_hazards_without_equating_cache_versions(
     )
     .is_err());
     inspection.header.extended = true;
+    let open_sauce = portability::assess(
+        &project,
+        &inspection,
+        &["halo1-ce-open-sauce".into()],
+        &Toolchain::default(),
+    ).unwrap();
+    let target = &open_sauce.targets[0];
+    assert!(!target.conversion_available);
+    assert!(target.findings.iter().any(|finding|
+        finding.code == "OPENSAUCE_TOOLCHAIN" && finding.severity == "blocker"));
     assert!(
         portability::assess(&project, &inspection, &targets, &Toolchain::default())
             .unwrap()

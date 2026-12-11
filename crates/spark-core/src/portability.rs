@@ -117,14 +117,15 @@ pub fn target_findings(
     } else if gearbox && !generic.is_empty() {
         findings.push(finding("GENERIC_SHADER_EXTENSION","review","Verify this extension’s shader support","The stock Gearbox renderer does not support this generic shader. The selected extension needs its own exact build evidence; Spark does not assume stock restrictions or extension support are universal.","Check the selected extension’s renderer and test the source shader before substituting any tag.",GENERIC,generic));
     }
-    if inspection.header.extended
-        && !profile
-            .target
-            .extension_ids
-            .iter()
-            .any(|id| id == "openSauce")
-    {
-        findings.push(finding("ENGINE_EXTENSIONS","blocker","Source requires engine extensions","The source cache has an OpenSauce header. Ordinary cache-version agreement does not preserve its extension tags or behavior.","Keep an OpenSauce target or review every unsupported extension before preparing a separate conversion.",PORTING,vec![]));
+    if inspection.header.extended {
+        if profile.target.extension_ids.iter().any(|id| id == "openSauce") {
+            findings.push(finding("OPENSAUCE_TOOLCHAIN", "blocker", "OpenSauce needs a verified toolchain",
+                "This map declares OpenSauce extensions. Spark can inspect the preserved cache, but has no verified OpenSauce build or playback pipeline for its extension data.",
+                "Keep the original cache and its matching resources. Use a reviewed OpenSauce toolchain and compatible runtime to verify a separate working copy.",
+                PORTING, vec![]));
+        } else {
+            findings.push(finding("ENGINE_EXTENSIONS","blocker","Source requires engine extensions","The source cache has an OpenSauce header. Ordinary cache-version agreement does not preserve its extension tags or behavior.","Keep an OpenSauce target or review every unsupported extension before preparing a separate conversion.",PORTING,vec![]));
+        }
     }
     if inspection.header.version == 13 && !mcc {
         findings.push(finding("H1A_FIELDS","review","MCC fields and limits need review","H1A-specific fields, flags, scripts and higher limits are not automatically portable to earlier engines. Spark has not audited every field of this tagset.","Compare native extracted tags against the target schemas; compile scripts with the target tools.",PORTING,vec![]));

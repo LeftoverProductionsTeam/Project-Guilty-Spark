@@ -1,23 +1,24 @@
 # Active engineering checkpoint
 
-Task: Reconcile the Forerunner boarding fixture and read back the Spirit occupied departure.
-Status: technically blocked
-Starting revision: Spark bbc3870a and Forerunner 54ca58ecde.
-Latest verified revision: Existing Invader and Spark collision reader verified the exact f5dd39a9 / f10f05bd1 south-pad pair and command 2 trace without changing either file.
-Next action: Resume boarding when an owned compatible extension cache or reviewed source and toolchain arrive. Resume the Spirit route after collecting the physics contact identity and steering target on command 2. Advance the independent conversion preflight meanwhile.
+Task: Show the OpenSauce toolchain requirement while the boarding fixture is pending.
+Status: accepted
+Starting revision: Spark 1342e5b0 and Forerunner 54ca58ecde.
+Latest verified revision: All five focused Rust portability tests passed, including the matching OpenSauce target.
+Next action: Use Forerunner’s next exact Spirit contact trace or reviewed boarding source when available. Continue independent native cinematic, HUD, conversion and community gates in the existing ledger.
 
 ## Acceptance
 
-Deliver a small CE609 boarding fixture with intact extension declaration, resources, native graph, powered target seat, boarding seat and transfer/ejection keyframes. For the Spirit retain the exact south-pad pair and confirm the obstruction or steering failure before route changes.
+An extended cache must show the missing verified OpenSauce toolchain even when its selected profile names OpenSauce. Preserve existing standard profiles and extension conversion guards.
 
 ## Verified milestones
 
+- The existing Portability Lab now reports a blocker on an OpenSauce-marked source reviewed against a matching named profile. It still reports conversion unavailable. The focused native tests passed.
 - The occupied-seat sequence exists upstream. The loaded tools and managed inputs have no reviewed OpenSauce boarding cache or matching source. Forerunner still rejects memory-upgrade and mod-data declarations. Ordinary native entry and ragdoll acceptance stand.
 - The existing Spirit handoff pair matches SHA-256 and native CRC. Native BSP and trace findings are in MEGAWORLD_PASSENGER_AUTHORING.md. The static rays alone leave the physical contact unresolved.
 
 ## Changed work
 
-- MEGAWORLD_PASSENGER_AUTHORING.md, ACTIVE_TASK.md and MASTER_FEATURE_LEDGER.md record the exact readback and remaining inputs. No native field or map bytes changed.
+- crates/spark-core/src/portability.rs and crates/spark-core/tests/portability.rs cover the named extension target. ACTIVE_TASK.md and MASTER_FEATURE_LEDGER.md retain the open handoffs. Exact Spirit evidence is in MEGAWORLD_PASSENGER_AUTHORING.md and commit 1342e5b0.
 
 ## Failures and blockers
 
