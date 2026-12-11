@@ -1,32 +1,31 @@
 # Active engineering checkpoint
 
-Task: Verify whole-timeline native camera playback timing.
-Status: accepted
-Starting revision: c963a061.
-Latest verified revision: MCC13 Blood Gulch 018d93a9 in Forerunner 999178dd.
-Next action: Use the exact Forerunner seat-2 apron exit and east approach evidence to review foot support to the upper Covenant Deploy on 43877414.
+Task: Review the occupied Spirit exit route to upper Covenant Deploy.
+Status: awaiting human verification
+Starting revision: e8bea184.
+Latest verified revision: Native floor and upper Deploy route sampled on Spirit 43877414.
+Next action: Verify the doorway jog and same-player gear reissue and second boarding in the existing Forerunner paired runtime workflow.
 
 ## Acceptance
 
-Whole timelines and matching named takes now share outgoing-key durations, cut timing and the final hold. Fixed camera selection is unchanged.
+Keep seat-2 exit, bank and the southern pad. Confirm the biped follows the sampled upper walkway route to Deploy, takes the reissued gear and boards again in the same match.
 
 ## Verified milestones
 
-- Four focused Rust tests passed. The existing owned CE Blood Gulch fixture compiled the whole timeline to MCC13 through Invader.
-- Forerunner recorded four intermediate positions at ticks 120–210 during the first interval. The camera held the final key through tick 900 and returned to the player by tick 930. The original cache SHA remained 81764a45.
-- Verified Share ZIP attribution and native LiveLink process recovery are in c963a061 and d7e567d2.
+- Control 3 is the upper Deploy at (1318.550, 575.600, −14.245). The direct line from the east approach loses native membership. The route that moves north to y 576.800 and then west has BSP 11 floor and adjacent sample clearance.
+- Previous verified LiveLink process recovery, Share ZIP attribution and whole-timeline camera timing are d7e567d2, c963a061 and e8bea184.
 
 ## Changed work
 
-crates/spark-core/src/engine_machinima.rs reuses one native sequence generator for named takes and whole timelines. Its compiler fixture exports the exact authored poses for runtime verification.
+docs/MEGAWORLD_PASSENGER_AUTHORING.md records the exact existing map and route handoff. The test used the existing compiled native BSP reader.
 
 ## Failures and blockers
 
-The initial runtime assertion expected script print markers in the game log. The markers were absent. The independently checked native pose samples establish transition, hold and return to the player. HUD state and timed native actor and dialogue cues remain separate.
+The grid samples do not establish live biped movement or interaction. Combined UNSC native wait is isolated in d872177c / 61599676. The paired control 386 call passed before patrol fire killed both players. The protected waiting route remains open. Black Echo b96bcf29 remains the controlled restore witness.
 
 ## Operations and safe checkpoint
 
-Owned test outputs retired. Timing receipt is in %TEMP%/Spark-WholeTake-XvmxTg/verified-playback.json. Original assets, Latest and sealed preview.8 were preserved.
+Owned survey output retired. Compact geometry receipts are in %TEMP%/Spark-Spirit-Foot-Survey-i6a1kh. Original assets, Latest and sealed preview.8 were preserved.
 
 ## Deferred requests
 

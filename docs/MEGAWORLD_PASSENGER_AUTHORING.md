@@ -54,3 +54,19 @@ On the same f5dd39a9 cache, Forerunner 14243282 logged the Spirit's gun and rear
 Replay `megaworld-compact-clearance.mjs --spirit-departure-boulder` on the pinned south-pad pair. It moves native scenery row 820 to (1337, 551, −14.85689) on the surveyed east shoulder of BSP 11. The new footprint has five native ground samples within 0.171 units of each other and the placement keeps its original height above ground. Nine coordinate bytes and four CRC bytes changed. The native scenery tag and BSP mask, all geometry and lightmaps, both factions' authored commands, and the landing volume remain byte-identical. The next test is occupied departure on the new cache with the contact trace enabled for both seats, followed by landing and a single bank. [Exact cache and receipt](RUNTIME_INTEGRATION_20261107.md#megaworld-spirit-departure-contact-handoff)
 
 Invader independently read the snow boulder's original native collision-model reference and a 1.34479-unit bounding radius. The new position clears all 14 previously logged boulder-contact spheres by at least 4.959 units using that native bound. This measures the recorded poses. The revised occupied run still needs a fresh contact trace.
+
+## Spirit seat-2 exit to upper Deploy
+
+Use the existing Spirit cache `438774142158a29bfc3831878c4749ffae6c39b47986f73dc4368b77cf779084` with mode receipt `c134a88fa3cd280772ef648cd10842544079f1e18928c93262ef142cd983c5d9` from the Forerunner integration contract. This pair already banked one occupied seat-2 return. The compiled upper Deploy is control 3, `extraction_covenant_deploy`, at (1318.550, 575.600, −14.245). Control 1 is the Covenant terminal near (1318.800, 577.120, −14.245).
+
+The direct line from the recorded east approach leaves native BSP 11 near (1319.369, 575.930) and has no floor hit at (1319.164, 575.848). A separate 0.2-unit native BSP grid found floor and sampled clearance along this route.
+
+1. Start at the recorded east approach near (1320.600, 576.400, −14.470).
+2. Move west to (1319.800, 576.400), north to y 576.600, west to x 1319.600, then north to y 576.800.
+3. Cross west to (1318.800, 576.800), then head south to (1318.800, 576.000). The upper walkway floor after the approach is −14.350.
+
+The route samples tested BSP membership at z −14.150 and −13.640 and adjacent samples 0.2 units away. The outstanding game check is the live biped crossing, gear reissue and second boarding in the same match. Use the existing southern pad, aircraft routes and settlement checks.
+
+The compiled control and floor survey plus the grid are in `%TEMP%/Spark-Spirit-Foot-Survey-i6a1kh`. The grid receipt SHA-256 is `4aa886090f9ea72b43bd5fa715c2c6ad2f2cf238092646d7c6787ff16286cff1`. No newer Spark Spirit export was used.
+
+The known combined UNSC native-wait derivative is `d872177c1b83228f83d66995d6ca9ffe0c3d916003c93ecca4c70489d1e1447a` / `615996768aeee26573e03a47fbe7b634dd9282cd09e62f7e8dddfef4dee4afb4`. Control 386 and empty home were observed on scoped runs. Both players were lost to patrol fire while waiting for recall in the paired run. A protected approach and a survivable wait remain open.
