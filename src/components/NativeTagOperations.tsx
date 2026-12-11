@@ -1,4 +1,5 @@
 import NativeVehicleFlight from './NativeVehicleFlight';
+import NativeModelMarkers from './NativeModelMarkers';
 import NativeTransportAppend from './NativeTransportAppend';
 import NativeFactionKits from './NativeFactionKits';
 import NativeCommandLists from './NativeCommandLists';
@@ -42,6 +43,34 @@ import {useMapState} from '../mapSession';
 import {NATIVE_AI_START_VIEW,nativeAiStartMatches} from '../nativeAiStart';
 import type {NativeAiStartView} from '../nativeAiStart';
 
+function NativeLightEmission({ context, blocked, onPreview, onDraftChange }: {
+  context: NativeTagContext;
+  blocked: boolean;
+  onPreview: (operation: NativeOperation) => void;
+  onDraftChange: () => void;
+}) {
+  const source = context.materialEmission;
+  const [values, setValues] = useState(() => source ? [source.power, ...source.color].map(String) : []);
+  if (!source) return null;
+  const [power, red, green, blue] = values.map(Number);
+  const valid = values.every(value => value.trim() !== '' && Number.isFinite(Math.fround(Number(value))) && Number(value) >= 0);
+  const changed = power !== source.power || [red, green, blue].some((value, index) => value !== source.color[index]);
+  return <fieldset disabled={blocked || !!context.editIssue} className="native-control-settings">
+    <legend>Material light emission</legend>
+    <p className="subtle">Changes the shared environment shader. Use lightmapping to update baked lighting.</p>
+    <div className="studio-fields">
+      {['Power', 'Red', 'Green', 'Blue'].map((label, index) => <label key={label}>{label}
+        <input type="number" min={0} step="any" value={values[index]} onChange={event => {
+          setValues(values.map((value, slot) => slot === index ? event.target.value : value)); onDraftChange();
+        }}/>
+      </label>)}
+    </div>
+    <button type="button" disabled={!valid || !changed || !context.tagSha256} onClick={() => {
+      if (!context.tagSha256) return;
+      onPreview({ kind: 'materialEmission', sourceSha256: context.tagSha256, emission: { power, color: [red, green, blue] } });
+    }}>Preview emission change</button>
+  </fieldset>;
+}
 
 const machineTimes = [
   ['powerTransitionTime', 'Power transition'],
@@ -132,6 +161,7 @@ export default function NativeTagOperations({
   label,
   inline = false,
   hudReview,
+  openReview = false,
 }: {
   project: Project;
   tagId?: number;
@@ -145,10 +175,12 @@ export default function NativeTagOperations({
   label?:string;
   inline?: boolean;
   hudReview?: HudDuplicateSource;
+  openReview?: boolean;
 }) {
   const [expanded, setExpanded] = useState(viewportAi || inline),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
+  useEffect(() => { if (openReview) setExpanded(true); }, [openReview, tagId]);
   const [context, setContext] = useState<NativeTagContext | null>(null),
     [radius, setRadius] = useState('');
   const [control,setControl]=useState({controlType:'toggle_switch',trigger:'touched_by_player',callValue:'0',automaticActivationRadius:'0',delaySeconds:'0'});
@@ -497,6 +529,8 @@ export default function NativeTagOperations({
             {!!context.scenarioSquads?.length&&<NativeSquadScaling context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           </details>}
           {context.class==='vehi'&&<NativeVehicleFlight context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
+          {context.class==='mod2'&&<NativeModelMarkers key={context.tagSha256} context={context} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
+          {context.materialEmission&&<NativeLightEmission key={context.tagSha256} context={context} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {context.class==='vehi'&&<details className="native-vehicle-seats"><summary>Native vehicle seats</summary><p className="subtle">Read-only native seat labels, in source order. In Campaign source, Logic / Events → AI vehicle seating uses a case-sensitive part of a label. Each matching row is one seat; duplicate labels are separate seats. Build verifies capacity. Actual occupancy, AI driving and animations require gameplay testing.</p>{context.vehicleSeatIssue&&<Notice>{context.vehicleSeatIssue}</Notice>}{context.vehicleSeats&&<><ol>{context.vehicleSeats.map((label,index)=><li key={index}><code>{label||'(unnamed seat)'}</code></li>)}</ol>{!context.vehicleSeats.length&&<p>This vehicle has no native seats.</p>}</>}</details>}
           {context.class==='scnr'&&<NativeFactionKits context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {context.class==='scnr'&&<NativeTransportAppend context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}

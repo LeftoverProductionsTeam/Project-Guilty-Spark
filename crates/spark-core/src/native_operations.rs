@@ -7,6 +7,50 @@ use std::path::Path;
 #[path="native_command_lists.rs"] mod command_lists;
 #[path="native_transport.rs"] mod transport;
 #[path="native_factions.rs"] mod factions;
+#[path="native_model_markers.rs"] mod model_markers;
+pub use model_markers::{ModelMarkerEdit, ModelMarkerSource, native_model_marker_source};
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MaterialEmission {
+    pub power: f32,
+    pub color: [f32; 3],
+}
+
+impl MaterialEmission {
+    fn validate(&self) -> Result<()> {
+        if self.power.is_finite() && self.power >= 0.
+            && self.color.iter().all(|value| value.is_finite() && *value >= 0.)
+        { Ok(()) } else { invalid("Native light emission requires finite nonnegative power and RGB") }
+    }
+}
+
+pub fn native_material_emission(fields: &str) -> Result<MaterialEmission> {
+    let emission = MaterialEmission {
+        power: number(fields, "power")? as f32,
+        color: model_markers::native_vector(fields, "color_of_emitted_light")?,
+    };
+    emission.validate()?;
+    Ok(emission)
+}
+
+fn reviewed_emission(before: &str, after: &str, requested: &MaterialEmission) -> Result<Vec<FieldDifference>> {
+    let actual = native_material_emission(after)?;
+    let close = |a: f32, b: f32| (a - b).abs() <= 0.000001 * a.abs().max(1.);
+    if !close(actual.power, requested.power)
+        || !actual.color.into_iter().zip(requested.color).all(|(a, b)| close(a, b))
+        || before.lines().count() != after.lines().count()
+    { return invalid("Native shader emission readback differs from the reviewed change"); }
+    let mut changes = Vec::new();
+    for (old, new) in before.lines().zip(after.lines()).filter(|(old, new)| old != new) {
+        if !["power (", "color_of_emitted_light ("].iter().any(|prefix| old.starts_with(prefix) && new.starts_with(prefix)) {
+            return invalid("Native shader emission changed an unrelated field");
+        }
+        changes.push(FieldDifference { before: old.into(), after: new.into() });
+    }
+    if changes.is_empty() { return invalid("Native shader already has this emission"); }
+    Ok(changes)
+}
 pub(crate) use factions::{ExtractionSupplyReceiptOffer, GROUND_CALL_CONTROLS, GROUND_CALL_ZONES};
 pub use factions::{compile_extraction_supply, extraction_supply_routes, validate_extraction_supply, ExtractionSupplyRoute, ExtractionSupplyStore};
 pub use factions::{faction_service_owner,needs_faction_control_readback,NativeFactionService,NativeFactionBody,NativeFactionBodyBinding,NativeFactionKit,NativeFactionSnapshot,NativeSquadTerminal,NativeSquadTerminalSnapshot};
@@ -261,6 +305,8 @@ pub enum Operation {
     EncounterSquadBehavior {encounter:u16,squad:u16,#[serde(rename="encounterName")] encounter_name:String,#[serde(rename="squadName")] squad_name:String,behavior:ScenarioSquadBehavior,#[serde(rename="sourceSha256")] source_sha256:String},
     EncounterFiringPosition {encounter:u16,point:u16,#[serde(rename="encounterName")] encounter_name:String,position:[f32;3],group:String,#[serde(rename="sourceSha256")] source_sha256:String},
     EncounterSquadFiringGroups {encounter:u16,squad:u16,#[serde(rename="encounterName")] encounter_name:String,#[serde(rename="squadName")] squad_name:String,groups:FiringGroups,#[serde(rename="sourceSha256")] source_sha256:String},
+    MaterialEmission { emission: MaterialEmission, #[serde(rename="sourceSha256")] source_sha256: String },
+    ModelMarker { marker: ModelMarkerEdit, #[serde(rename="sourceSha256")] source_sha256: String },
     BoundingRadius { value: f64 },
     HudDuplicate { array:String,index:u16,#[serde(rename="sourceSha256")] source_sha256:String,
         #[serde(default,skip_serializing_if="HudLayerChange::is_duplicate")] change:HudLayerChange },
@@ -401,7 +447,7 @@ fn actor_spacing()->f32{0.75}
 impl Operation {
     /// One exhaustive source binding for preview, retained reviews and readback.
     pub fn expected_source_sha256(&self)->Option<&str>{match self{
-        Self::MachineSettings{source_sha256,..}|Self::ControlSettings{source_sha256,..}|Self::SquadTerminals{source_sha256,..}|Self::FactionKits{source_sha256,..}|Self::FactionService{source_sha256,..}|Self::FactionBody{source_sha256,..}|Self::VehicleFlight{source_sha256,..}|Self::AppendTransport{source_sha256,..}|Self::CommandList{source_sha256,..}|Self::PlayerStartPosition{source_sha256,..}|Self::DevicePlacement{source_sha256,..}|Self::DeviceGroupAppend{source_sha256,..}|Self::DeviceGroupSettings{source_sha256,..}|Self::TriggerVolume{source_sha256,..}|Self::CutsceneFlag{source_sha256,..}|Self::CutsceneCamera{source_sha256,..}|Self::HudDuplicate{source_sha256,..}|Self::EncounterSquadCounts{source_sha256,..}|Self::EncounterSquadCountsBatch{source_sha256,..}|Self::EncounterStartPosition{source_sha256,..}|Self::EncounterSquadPatrol{source_sha256,..}|Self::EncounterSquadBehavior{source_sha256,..}|Self::EncounterFiringPosition{source_sha256,..}|Self::EncounterSquadFiringGroups{source_sha256,..}=>Some(source_sha256),
+        Self::MaterialEmission{source_sha256,..}|Self::ModelMarker{source_sha256,..}|Self::MachineSettings{source_sha256,..}|Self::ControlSettings{source_sha256,..}|Self::SquadTerminals{source_sha256,..}|Self::FactionKits{source_sha256,..}|Self::FactionService{source_sha256,..}|Self::FactionBody{source_sha256,..}|Self::VehicleFlight{source_sha256,..}|Self::AppendTransport{source_sha256,..}|Self::CommandList{source_sha256,..}|Self::PlayerStartPosition{source_sha256,..}|Self::DevicePlacement{source_sha256,..}|Self::DeviceGroupAppend{source_sha256,..}|Self::DeviceGroupSettings{source_sha256,..}|Self::TriggerVolume{source_sha256,..}|Self::CutsceneFlag{source_sha256,..}|Self::CutsceneCamera{source_sha256,..}|Self::HudDuplicate{source_sha256,..}|Self::EncounterSquadCounts{source_sha256,..}|Self::EncounterSquadCountsBatch{source_sha256,..}|Self::EncounterStartPosition{source_sha256,..}|Self::EncounterSquadPatrol{source_sha256,..}|Self::EncounterSquadBehavior{source_sha256,..}|Self::EncounterFiringPosition{source_sha256,..}|Self::EncounterSquadFiringGroups{source_sha256,..}=>Some(source_sha256),
         Self::Dependencies|Self::AppendEncounter{..}|Self::AppendEncounters{..}|Self::BoundingRadius{..}|Self::LensFlareScaleRepair=>None,
     }}
     pub fn is_vehicle_flight(&self)->bool{matches!(self,Self::VehicleFlight{..})}
@@ -452,12 +498,14 @@ impl Operation {
     pub fn tool_id(&self) -> &'static str {
         match self {
             Self::Dependencies => "invaderDependency",
+            Self::MaterialEmission { .. } | Self::ModelMarker { .. } => "invaderNative",
             Self::MachineSettings { .. } | Self::ControlSettings { .. } | Self::SquadTerminals { .. } | Self::FactionKits { .. } | Self::FactionService { .. } | Self::FactionBody { .. } | Self::VehicleFlight { .. } | Self::AppendTransport { .. } | Self::CommandList { .. } | Self::PlayerStartPosition { .. } | Self::DevicePlacement { .. } | Self::DeviceGroupAppend { .. } | Self::DeviceGroupSettings { .. } | Self::TriggerVolume { .. } | Self::CutsceneFlag { .. } | Self::CutsceneCamera { .. } | Self::EncounterSquadPatrol { .. } | Self::EncounterSquadBehavior { .. } | Self::EncounterFiringPosition { .. } | Self::EncounterSquadFiringGroups { .. } | Self::EncounterStartPosition { .. } | Self::EncounterSquadCounts { .. } | Self::EncounterSquadCountsBatch { .. } | Self::HudDuplicate { .. } | Self::BoundingRadius { .. } | Self::AppendEncounter { .. } | Self::AppendEncounters { .. } => "invaderNative",
             Self::LensFlareScaleRepair => "invaderRepair",
         }
     }
     pub fn field(&self) -> Option<&'static str> {
         match self {
+            Self::MaterialEmission { .. } | Self::ModelMarker { .. } => None,
             Self::Dependencies | Self::MachineSettings { .. } | Self::ControlSettings { .. } | Self::SquadTerminals { .. } | Self::FactionKits { .. } | Self::FactionService { .. } | Self::FactionBody { .. } | Self::VehicleFlight { .. } | Self::AppendTransport { .. } | Self::CommandList { .. } | Self::PlayerStartPosition { .. } | Self::DevicePlacement { .. } | Self::DeviceGroupAppend { .. } | Self::DeviceGroupSettings { .. } | Self::TriggerVolume { .. } | Self::CutsceneFlag { .. } | Self::CutsceneCamera { .. } | Self::EncounterSquadPatrol { .. } | Self::EncounterSquadBehavior { .. } | Self::EncounterFiringPosition { .. } | Self::EncounterSquadFiringGroups { .. } | Self::EncounterStartPosition { .. } | Self::EncounterSquadCounts { .. } | Self::EncounterSquadCountsBatch { .. } | Self::HudDuplicate { .. } | Self::AppendEncounter { .. } | Self::AppendEncounters { .. } => None,
             Self::BoundingRadius { .. } => Some("bounding_radius"),
             Self::LensFlareScaleRepair => Some("rotation_function_scale"),
@@ -465,6 +513,7 @@ impl Operation {
     }
     pub fn target(&self) -> Option<f64> {
         match self {
+            Self::MaterialEmission { .. } | Self::ModelMarker { .. } => None,
             Self::Dependencies | Self::MachineSettings { .. } | Self::ControlSettings { .. } | Self::SquadTerminals { .. } | Self::FactionKits { .. } | Self::FactionService { .. } | Self::FactionBody { .. } | Self::VehicleFlight { .. } | Self::AppendTransport { .. } | Self::CommandList { .. } | Self::PlayerStartPosition { .. } | Self::DevicePlacement { .. } | Self::DeviceGroupAppend { .. } | Self::DeviceGroupSettings { .. } | Self::TriggerVolume { .. } | Self::CutsceneFlag { .. } | Self::CutsceneCamera { .. } | Self::EncounterSquadPatrol { .. } | Self::EncounterSquadBehavior { .. } | Self::EncounterFiringPosition { .. } | Self::EncounterSquadFiringGroups { .. } | Self::EncounterStartPosition { .. } | Self::EncounterSquadCounts { .. } | Self::EncounterSquadCountsBatch { .. } | Self::HudDuplicate { .. } | Self::AppendEncounter { .. } | Self::AppendEncounters { .. } => None,
             Self::BoundingRadius { value } => Some(*value),
             Self::LensFlareScaleRepair => Some(0.0),
@@ -476,6 +525,22 @@ impl Operation {
             return invalid("Native tag path is too long or begins with a command option");
         }
         match self {
+            Self::MaterialEmission { emission, source_sha256 } => {
+                if class != "senv" || !tag.ends_with(".shader_environment") || source_sha256.len() != 64
+                    || !source_sha256.bytes().all(|byte| byte.is_ascii_hexdigit())
+                {
+                    return invalid("Emission editing requires its exact native environment shader source");
+                }
+                emission.validate()?;
+            }
+            Self::ModelMarker { marker, source_sha256 } => {
+                if class != "mod2" || !tag.ends_with(".gbxmodel") || source_sha256.len() != 64
+                    || !source_sha256.bytes().all(|byte| byte.is_ascii_hexdigit())
+                {
+                    return invalid("Marker edits require their exact native GBX model source");
+                }
+                marker.validate()?;
+            }
             Self::VehicleFlight{tuning,source_sha256}=>{if class!="vehi"||source_sha256.len()!=64||!source_sha256.bytes().all(|c|c.is_ascii_hexdigit()){return invalid("Vehicle flight editing needs an exact native vehicle source hash");}tuning.validate()?;}
             Self::SquadTerminals{terminals,source_sha256}=>{if class!="scnr"||source_sha256.len()!=64||!source_sha256.bytes().all(|b|b.is_ascii_hexdigit()){return invalid("Squad terminals need a reviewed scenario source hash");}factions::validate_squad_batch(terminals)?;},
             Self::FactionService{service,source_sha256}=>{
@@ -621,6 +686,11 @@ impl Operation {
             Self::ControlSettings{settings,..}=>{for(key,value)in settings.values(){args.extend(["-S".into(),key.into(),value]);}}
             Self::SquadTerminals{..}|Self::FactionKits{..}|Self::FactionService{..}|Self::FactionBody{..}|Self::VehicleFlight{..}|Self::AppendTransport{..}|Self::CommandList{..}|Self::PlayerStartPosition{..}|Self::DevicePlacement{..}|Self::DeviceGroupAppend{..}|Self::DeviceGroupSettings{..}|Self::TriggerVolume{..}|Self::CutsceneFlag{..}|Self::CutsceneCamera{..}|Self::EncounterSquadPatrol{..}|Self::EncounterSquadBehavior{..}|Self::EncounterFiringPosition{..}|Self::EncounterSquadFiringGroups{..}|Self::EncounterStartPosition{..}|Self::EncounterSquadCounts{..}|Self::EncounterSquadCountsBatch{..}=>return invalid("This native edit requires the original scenario or asset field inventory"),
             Self::HudDuplicate{..}=>return invalid("HUD duplication requires the original native array inventory"),
+            Self::ModelMarker { .. } => return invalid("Marker editing requires the original model field inventory"),
+            Self::MaterialEmission { emission, .. } => {
+                let color = emission.color.map(|value| value.to_string()).join(",");
+                args.extend(["-S".into(), "power".into(), emission.power.to_string(), "-S".into(), "color_of_emitted_light".into(), color]);
+            }
             Self::AppendEncounter { .. } | Self::AppendEncounters { .. } => return invalid("Encounter append needs the original scenario array inventory"),
             Self::BoundingRadius { value } => {
                 args.extend(["-S".into(), "bounding_radius".into(), value.to_string()])
@@ -768,6 +838,9 @@ pub fn verify_encounter_revision_base(expected:&str,actual:&str)->Result<()> {
 impl Operation {
     pub fn arguments_with_fields(&self,tags:&Path,class:&str,tag:&str,before:&str)->Result<Vec<String>> {
         self.validate(class,tag)?;
+        if let Self::ModelMarker { marker, .. } = self {
+            return marker.arguments(before, vec!["-t".into(), tags.to_string_lossy().into_owned()], tag);
+        }
         if let Self::VehicleFlight{tuning,..}=self{return transport::flight_arguments(tags,tag,before,tuning);}
         if let Self::SquadTerminals{terminals,..}=self{return factions::squad_arguments(tags,tag,before,terminals);}
         if let Self::FactionService{service,..}=self{return factions::service_arguments(tags,tag,before,service);}
@@ -1213,6 +1286,8 @@ pub fn reviewed_difference(
     after: &str,
     operation: &Operation,
 ) -> Result<Vec<FieldDifference>> {
+    if let Operation::ModelMarker { marker, .. } = operation { return model_markers::reviewed(before, after, marker); }
+    if let Operation::MaterialEmission { emission, .. } = operation { return reviewed_emission(before, after, emission); }
     if let Operation::VehicleFlight{tuning,..}=operation{return transport::reviewed_flight(before,after,tuning);}
     if let Operation::SquadTerminals{terminals,..}=operation{return factions::reviewed_squads(before,after,terminals);}
     if let Operation::FactionService{service,..}=operation{return factions::review_service(before,after,service);}

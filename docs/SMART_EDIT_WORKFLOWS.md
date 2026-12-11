@@ -67,3 +67,13 @@ Direct copies need the separately installed reviewed Invader 0.55.0 CRC/info exe
 Source routes also need the matching legal editing kit and complete editable tags. For MCC: Steam → Library → include Tools → **Halo: CE Mod Tools - MCC**. Configure it in Dependencies & setup; keep stock/SDK inputs preserved. A CE target is not an MCC cache writer, and a runtime name does not establish conversion support.
 
 The route report tells you what is missing and which existing workflow applies. It never substitutes a placeholder model, strips an unknown field or labels a source export as a playable map. [Exact operation matrix](COMPATIBILITY_MATRIX.md).
+
+## Seat, weapon and holster markers
+
+With working source selected, open the vehicle, biped or weapon in **Tag Editor → Properties** and use its model marker button. Choose the model permutation and marker, then set its attachment node, local offset and rotation. Existing native driver, passenger, gunner, muzzle, ejection and stock left-hand grip markers can be moved. Keep the vehicle seat label and matching animation graph when adjusting a seat anchor.
+
+For a holstered weapon, add the hip or back socket to the body and the weapon mount to the world weapon model. Forerunner selects hip or back from the weapon’s native animation label and type. First-person weapon marker editing uses the referenced first-person model. Forerunner’s VR draw reach depends on the native weapon classification and the player’s runtime controls.
+
+Use **Preview marker change → Accept → Save → Build working tag edits**. The native review’s **Restore** action recovers the preceding source revision. The same workflow applies to **Edit material light emission** on an environment shader. Set power and RGB, preview the change, then build. Re-bake lightmaps when changing baked illumination.
+
+Use **Edit biped animations** on a biped’s Animation tab to open the existing clip and graph editor with that biped selected. Equipment’s existing acceleration scale controls how it responds to damage impulses. For dropped equipment, keep its matching collision and physics tags with the item. Inspect authored seats, pickup behavior, animation and holster placement in the target runtime after building.

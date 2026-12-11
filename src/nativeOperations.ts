@@ -103,7 +103,18 @@ export interface NativeMachineSettings {
   depoweredPositionAccelerationTime: number;
 }
 export interface NativeControlSettings {controlType:string;trigger:string;callValue:number;automaticActivationRadius:number;delaySeconds:number}
+export interface NativeModelMarker {
+  region: number;
+  permutation: number;
+  name: string;
+  node: number;
+  translation: [number, number, number];
+  rotation: [number, number, number, number];
+}
+
 export type NativeOperation =
+  | { kind: 'modelMarker'; marker: NativeModelMarker; sourceSha256: string }
+  | { kind: 'materialEmission'; emission: { power: number; color: [number, number, number] }; sourceSha256: string }
   | {kind:'machineSettings';settings:NativeMachineSettings;sourceSha256:string}
   | {kind:'controlSettings';settings:NativeControlSettings;sourceSha256:string}
   | {kind:'playerStartPosition';index:number;copyFrom?:number;position:[number,number,number];facingRadians:number;sourceSha256:string}
@@ -157,6 +168,12 @@ export interface NativeTagContext {
   commandListIssue?:string|null;
   vehicleSeats?:string[]|null;
   vehicleSeatIssue?:string|null;
+  modelMarkers?: {
+    nodes: string[];
+    groups: { region: number; permutation: number; label: string; markers: NativeModelMarker[] }[];
+  } | null;
+  modelMarkerIssue?: string | null;
+  materialEmission?: { power: number; color: [number, number, number] } | null;
   commandSource?:NativeCommandSource|null;
   commandSourceIssue?:string|null;
   protectedCommandLists?:number[];

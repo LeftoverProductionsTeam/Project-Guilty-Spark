@@ -9084,6 +9084,69 @@ test('HUD layout history and a selected row reach the reviewed native duplicate 
     {kind:'hudDuplicate',array:'static_elements',index:1,sourceSha256:'a'.repeat(64)});
 });
 
+test('seat anchors and material emission open the reviewed native tag controls', async ({page}) => {
+  await mockDesktop(page);
+  await page.evaluate(() => {
+    const w = window as any, mock = w.__sparkMock, invoke = w.__TAURI_INTERNALS__.invoke;
+    const tags = mock.projects.a.inspection.tags;
+    const original = tags[0];
+    tags.push(
+      {...original,id:70,class:'vehi',path:'vehicles/test-seat',references:[{label:'Model',targetId:71,offset:40,targetClass:'mod2'}],fields:[]},
+      {...original,id:71,class:'mod2',path:'vehicles/test-marker-model',references:[],fields:[]},
+      {...original,id:72,class:'senv',path:'shaders/test-emission',references:[],fields:[]},
+    );
+    mock.authoringReviews = [];
+    w.__TAURI_INTERNALS__.invoke = async (command: string, args: any = {}) => {
+      if (command === 'native_tag_context' && (args.tagId === 71 || args.tagId === 72)) {
+        const model = args.tagId === 71;
+        return {projectId:args.projectId,buildId:'native-authoring-fixture',class:model?'mod2':'senv',
+          tag:model?'vehicles/test-marker-model.gbxmodel':'shaders/test-emission.shader_environment',
+          tagSha256:'a'.repeat(64),boundingRadius:null,lensFlareScale:null,canEdit:false,canRepair:false,history:[],
+          modelMarkers:model?{nodes:['frame body'],groups:[{region:1,permutation:0,label:'chassis / default',
+            markers:[{region:1,permutation:0,name:'driver',node:0,translation:[0,0,0],rotation:[0,0,0,1]}]}]}:null,
+          materialEmission:model?null:{power:0,color:[0,0,0]}};
+      }
+      if (command === 'native_operation_preview' && ['modelMarker','materialEmission'].includes(args.operation.kind)) {
+        mock.authoringReviews.push(structuredClone(args.operation));
+        return {id:'authoring-review',tag:'reviewed tag',toolId:'synthetic-invader',beforeSha256:'a'.repeat(64),
+          afterSha256:'b'.repeat(64),changedBytes:16,fieldChanges:[{before:'before',after:'after'}],currentState:'before',detail:'Synthetic native review'};
+      }
+      return invoke(command,args);
+    };
+  });
+  await openFixture(page);
+  const search = page.getByRole('textbox',{name:'Search tags',exact:true});
+  await search.fill('vehicles/test-seat');
+  await page.locator('.tag-row').click();
+  await page.getByRole('tab',{name:'Properties',exact:true}).click();
+  await page.getByRole('button',{name:'Edit seat anchors',exact:true}).click();
+  const panel = page.getByRole('tabpanel',{name:'Native Output',exact:true}).locator('.native-tag-operations');
+  const marker = panel.getByRole('combobox',{name:'Model marker',exact:true});
+  await revealPagedControl(marker);
+  await marker.selectOption('driver');
+  const offset = panel.getByRole('spinbutton',{name:'Offset X',exact:true});
+  await revealPagedControl(offset);
+  await offset.fill('0.15');
+  const preview = panel.getByRole('button',{name:'Preview marker change',exact:true});
+  await revealPagedControl(preview);
+  await preview.click();
+  await expect(panel.getByRole('region',{name:'Native edit preview',exact:true})).toContainText('Synthetic native review');
+  await search.fill('shaders/test-emission');
+  await page.locator('.tag-row').click();
+  await page.getByRole('tab',{name:'Properties',exact:true}).click();
+  await page.getByRole('button',{name:'Edit material light emission',exact:true}).click();
+  const power = panel.getByRole('spinbutton',{name:'Power',exact:true});
+  await revealPagedControl(power);
+  await power.fill('1.5');
+  const emission = panel.getByRole('button',{name:'Preview emission change',exact:true});
+  await revealPagedControl(emission);
+  await emission.click();
+  expect(await page.evaluate(()=>(window as any).__sparkMock.authoringReviews)).toEqual([
+    {kind:'modelMarker',sourceSha256:'a'.repeat(64),marker:{region:1,permutation:0,name:'driver',node:0,translation:[0.15,0,0],rotation:[0,0,0,1]}},
+    {kind:'materialEmission',sourceSha256:'a'.repeat(64),emission:{power:1.5,color:[0,0,0]}},
+  ]);
+});
+
 test('machine type and transition timing use the reviewed native source workflow', async ({page}) => {
   await mockDesktop(page);
   await page.evaluate(() => {

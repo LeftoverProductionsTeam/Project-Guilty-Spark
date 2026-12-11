@@ -1876,6 +1876,11 @@ export default function App() {
             onBuild={()=>setWorkspace('build')}
             onImportSound={()=>importTagSound(current.id)}
             onLevelEditor={()=>setWorkspace('quickforge')}
+            onBipedAnimations={tagId => {
+              writeMapSession(current.id, 'animation.target', tagId);
+              setDockedDirectorProject(null);
+              setWorkspace('machinima');
+            }}
             onNativeEditor={()=>window.dispatchEvent(new CustomEvent('guilty-spark-runtime-tool',{detail:{projectId:current.id,actionId:'editTags'}}))}
             onSelectMap={(id) => { void openProject(id, 'tags'); }} edit={edit} notify={notice}
             focusTagId={documents.activeId===current.id?focusTagId:null} onFocusHandled={()=>writeMapSession(current.id,'tags.focus',null)}

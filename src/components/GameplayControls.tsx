@@ -37,9 +37,7 @@ export default function GameplayControls({
       <NativeSprintControls/>
       <NativeCameraControls/>
       <Notice tone="info">
-        Control presets are saved with each map. The native sprint controller above changes the connected
-        player's movement speed; animation acceptance is still pending. Dual wield and sword lunge need additional engine hooks and first-person assets. Changing a
-        preset does not enable them in the running game.
+        Sprint presets are saved with each map. The native sprint controller changes the connected player's movement speed. Sprint animation acceptance is still pending.
       </Notice>
       {project ? (
         <>
@@ -61,7 +59,7 @@ export default function GameplayControls({
                 onChange={(e) => update('sprintKey', e.target.value)}
               >
                 {GAMEPLAY_KEYS.map((key) => (
-                  <option disabled={key === config.dualWieldKey} key={key} value={key}>
+                  <option key={key} value={key}>
                     {key}
                   </option>
                 ))}
@@ -75,68 +73,9 @@ export default function GameplayControls({
               step={0.05}
               onCommit={(value) => update('sprintMultiplier', Math.max(1.05, Math.min(2, value)))}
             />
-            <p>Hold to sprint. The control contract stops sprint on firing, reloading or dual wielding.</p>
+            <p>Hold to sprint. The control contract stops sprint on firing or reloading.</p>
           </fieldset>
-          <fieldset>
-            <legend>Dual-wield preset</legend>
-            <label>
-              <input
-                type="checkbox"
-                checked={config.dualWield}
-                onChange={(e) => update('dualWield', e.target.checked)}
-              />
-              Request dual wield support
-            </label>
-            <label>
-              Dual-wield hotkey
-              <select
-                aria-label="Dual-wield hotkey"
-                value={config.dualWieldKey}
-                onChange={(e) => update('dualWieldKey', e.target.value)}
-              >
-                {GAMEPLAY_KEYS.map((key) => (
-                  <option disabled={key === config.sprintKey} key={key} value={key}>
-                    {key}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <dl className="gameplay-bindings">
-              <div>
-                <dt>Left mouse button</dt>
-                <dd>Left gun · independent primary trigger</dd>
-              </div>
-              <div>
-                <dt>Right mouse button</dt>
-                <dd>Right gun · independent secondary trigger</dd>
-              </div>
-              <div>
-                <dt>Both mouse buttons</dt>
-                <dd>Fire both guns together</dd>
-              </div>
-            </dl>
-            <p>
-              While dual wielding, right click belongs to the right gun. Reload stops both triggers; zoom and
-              grenade throw are suppressed. A paired first-person model, muzzle markers, independent magazines
-              and matching animations are required.
-            </p>
-          </fieldset>
-          <fieldset>
-            <legend>Energy sword preset</legend>
-            <label>
-              <input
-                type="checkbox"
-                checked={config.swordLunge}
-                onChange={(e) => update('swordLunge', e.target.checked)}
-              />
-              Request red-reticle sword lunge
-            </label>
-            <p>
-              Lunge must require a live hostile target, red reticle, clear line of sight and a clear collision
-              path. The stock Halo 1 sword has no usable first-person model/animation pair; an in-game sword
-              is not enabled by this preset.
-            </p>
-          </fieldset>
+          <p>Forerunner supports native weapon pickup and switching. Free dual wield and player sword lunge await runtime support.</p>
         </>
       ) : (
         <p>Open a map to keep its own gameplay control preset.</p>

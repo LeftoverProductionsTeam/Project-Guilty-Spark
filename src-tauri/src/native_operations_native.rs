@@ -267,6 +267,9 @@ pub(super) struct Context {
     camera_edit_issue:Option<String>,
     command_source:Option<recipes::NativeCommandSource>,command_source_issue:Option<String>,protected_command_lists:Vec<u16>,
     vehicle_seats:Option<Vec<String>>,vehicle_seat_issue:Option<String>,
+    model_markers:Option<recipes::ModelMarkerSource>,
+    model_marker_issue:Option<String>,
+    material_emission: Option<recipes::MaterialEmission>,
     scenario_command_lists:Vec<recipes::ScenarioCommandListChoice>,
     command_list_issue:Option<String>,
     start_edit_issue:Option<String>,
@@ -979,6 +982,15 @@ pub(super) async fn native_tag_context(
         let(scenario_combat,mut combat_edit_issue)=if source.class=="scnr"{match recipes::scenario_combat_choices(&values){Ok(rows)=>(rows,None),Err(issue)=>(vec![],Some(error(issue)))}}else{(vec![],None)};
         let(vehicle_seats,vehicle_seat_issue)=if source.class=="vehi"{match recipes::native_vehicle_seats(&values){Ok(rows)=>(Some(rows),None),Err(issue)=>(None,Some(error(issue)))}}else{(None,None)};
         let(vehicle_flight,vehicle_flight_issue)=if source.class=="vehi"{match require_flight_transport(&state,&source).and_then(|_|recipes::native_vehicle_flight(&values).map_err(error)){Ok(value)=>(Some(value),None),Err(issue)=>(None,Some(issue))}}else{(None,None)};
+        let (model_markers, model_marker_issue) = if source.class == "mod2" {
+            match recipes::native_model_marker_source(&values) {
+                Ok(markers) => (Some(markers), executable(&state, &source.project, "invaderNative").err()),
+                Err(issue) => (None, Some(error(issue))),
+            }
+        } else { (None, None) };
+        let material_emission = if source.class == "senv" {
+            recipes::native_material_emission(&values).ok()
+        } else { None };
         let radius = recipes::number(&values, "bounding_radius").ok();
         let flare = recipes::number(&values, "rotation_function_scale").ok();
         let edit_issue = executable(&state, &source.project, "invaderNative").err();
@@ -1047,6 +1059,9 @@ pub(super) async fn native_tag_context(
             can_append_faction_kits,can_append_squad_terminals,regional_faction_source,control_sources,weapon_sources,biped_sources,faction_kits,faction_body_issue,can_append_transport:can_append_squad_terminals||regional_faction_source&&can_append_faction_kits,vehicle_sources,can_append_encounter,
             vehicle_flight,vehicle_flight_issue,
             control_settings,control_settings_issue,control_requires_player_activation,machine_settings,machine_settings_issue,
+            model_markers,
+            model_marker_issue,
+            material_emission,
             bounding_radius: radius,
             lens_flare_scale: flare,
             can_edit: radius.is_some() && edit_issue.is_none(),

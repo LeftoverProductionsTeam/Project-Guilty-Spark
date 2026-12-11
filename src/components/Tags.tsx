@@ -54,6 +54,7 @@ export default function Tags({
   onResources,
   onNativeEditor,
   onLevelEditor,
+  onBipedAnimations,
   onBuild,
   hasUnsavedChanges = false,
   onSave,
@@ -71,6 +72,7 @@ export default function Tags({
   onResources?: () => void;
   onNativeEditor?: () => void;
   onLevelEditor?: () => void;
+  onBipedAnimations?: (tagId: number) => void;
   onBuild?: () => void;
   hasUnsavedChanges?: boolean;
   onSave?: () => Promise<void>;
@@ -216,6 +218,8 @@ export default function Tags({
     ? selectedTag.references.find(reference => reference.label === 'First-person model') : undefined;
   const firstPersonModel = firstPersonReference
     ? tags.find(tag => tag.id === firstPersonReference.targetId && tag.class === 'mod2' && !tag.external) : undefined;
+  const markerModelId = selectedTag?.references.find(reference => reference.label === 'Model')?.targetId;
+  const markerModel = tags.find(tag => tag.id === markerModelId && tag.class === 'mod2' && !tag.external);
   const firstPersonGraph = selectedTag?.references.some(reference =>
     reference.label === 'First-person animation graph' &&
     tags.some(tag => tag.id === reference.targetId && tag.class === 'antr' && !tag.external));
@@ -256,7 +260,7 @@ export default function Tags({
   const grouped=useMemo(()=>{const groups=new Map<string,Tag[]>();for(const tag of shown){const group=groups.get(tag.class)??[];group.push(tag);groups.set(tag.class,group);}return [...groups].sort(([a],[b])=>a.localeCompare(b));},[shown]);
   // Referenced tags are often outside the active class/search filters.
   // Make the destination visible in the left browser, not just the inspector.
-  function navigateToTag(id: number) {
+  function navigateToTag(id: number, nextContext?: TagContext) {
     const tag = tags.find((candidate) => candidate.id === id);
     if (!tag) return;
     setQuery('');
@@ -265,6 +269,7 @@ export default function Tags({
     // target behind the default pagination limit.
     setExpanded(old=>({...old,[tag.class]:true}));
     setSelected(id);
+    if (nextContext) setContexts(old => ({ ...old, [`${inspection?.sha256}:${id}`]: nextContext }));
     setExtractionReceipt(null);
   }
   function change(tag: Tag, field: TagField, value: number) {
@@ -333,6 +338,8 @@ export default function Tags({
       </div>
       <div className="tag-context-panel" role="tabpanel" id="tag-panel-Animation" aria-labelledby="tag-context-Animation" hidden={context!=='Animation'}>
         <h3>Native animation</h3>
+        {selectedTag.class === 'bipd' && onBipedAnimations && <button type="button"
+          onClick={() => onBipedAnimations(selectedTag.id)}>Edit biped animations</button>}
         {related.animations.map(tag=><button className="tag-related-link" key={tag.id} onClick={()=>navigateToTag(tag.id)}>{shortPath(tag.path)} <Pill>{tag.class}</Pill></button>)}
         {firstPersonModel && <label className="tag-context-pick">Model view
           <select aria-label="Animation model view" value={firstPersonView ? 'first-person' : 'world'}
@@ -545,6 +552,12 @@ export default function Tags({
                   Show offsets
                 </label>
               </div>
+              {native && markerModel && ['vehi', 'bipd', 'weap'].includes(selectedTag.class) && <button type="button"
+                onClick={() => navigateToTag(markerModel.id, 'Native Output')}>
+                {selectedTag.class === 'vehi' ? 'Edit seat anchors' : selectedTag.class === 'bipd' ? 'Edit body holster sockets' : 'Edit world weapon markers'}
+              </button>}
+              {native && firstPersonModel && <button type="button" onClick={() => navigateToTag(firstPersonModel.id, 'Native Output')}>Edit first-person weapon markers</button>}
+              {native && selectedTag.class === 'senv' && <button type="button" onClick={() => chooseContext('Native Output')}>Edit material light emission</button>}
               {ownBitmapField && context==='Properties' && <MaterialBitmapSwap key={selectedTag.id} project={project} shader={selectedTag} field={ownBitmapField} tags={tags} change={(field,value)=>change(selectedTag,field,value)} />}
               {isNativeHud(selectedTag)?<HudEditor key={project.id+':'+inspection.sha256+':'+selectedTag.id}
                 project={project} tag={selectedTag} tags={tags} advanced={advanced} edit={edit} notify={notify} onNavigate={navigateToTag}
@@ -750,6 +763,7 @@ export default function Tags({
             <div className="tag-native-tools">
             <BaboonTools project={project} tagId={selectedTag.id} dirty={hasUnsavedChanges} onApplyProjectFields={applyNativeFields} />
             <NativeTagOperations project={project} tagId={selectedTag.id} dirty={hasUnsavedChanges} onLevelEditor={onLevelEditor}
+              openReview={context === 'Native Output' && ['mod2', 'senv'].includes(selectedTag.class)}
               hudReview={hudReview?.key===hudReviewKey?hudReview.source:undefined} />
             <TagDuplicatePanel
               key={`duplicate:${project.id}:${selectedTag.id}`}
