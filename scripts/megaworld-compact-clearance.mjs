@@ -5,7 +5,7 @@ import {constants} from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {withDevelopmentWorkspace} from './native-qa-storage.mjs';
-import {compiledScenario, repairPassengerHoldLoops, repairTimberlinePilotIdle} from './megaworld-boarding-structure.mjs';
+import {compiledScenario, repairPassengerHoldLoops, repairTimberlinePilotIdle, gradeTimberlineIceFieldsMouth} from './megaworld-boarding-structure.mjs';
 
 // Replay the reviewed repairs on the exact compact cache. These are compiled
 // cache offsets, so each repair is tied to its reviewed input.
@@ -32,6 +32,11 @@ const recipes = {
   '--patrol-passenger-hold': { parentSha256: 'da29fc89a9926bcf1fa9fbbc7ecea3ba4fc2bf0ec463a07c66151348d96f5a4c',
     modeSha256: 'c69e452aff9f8588b4a164696efdb7c899f51eac04478bdc4ba830c9b3df00b7',
     fileName: 'megaworld_19_patrol_passenger_hold.map', passengerHold: true },
+  '--timberline-ice-fields-grade': {
+    parentSha256: '0b07627da1f58c074f68dc7ed90ff1cfb15175e417362d8ca91a311b19ee288c',
+    modeSha256: '0e360646f64d0741db2d11eed55abf223a6a95fb838adf67d69b9ca517d8a420',
+    fileName: 'megaworld_ice_fields_corridor_trial.map',
+  },
   '--timberline-airlift': { parentSha256: '2c4e91df29b11855bc7212a62410e69a431cf9d3410f92f29a3e27cf48725ec9',
     modeSha256: '104df2e1057b1628b0fc91b0360469ac08a65a68391a1eeb1a1dcf735e870ade',
     fileName: 'megaworld_19_playtest.map' },
@@ -55,8 +60,9 @@ recipes['--spirit-handoff-south-pad'] = {
 };
 const timberlinePilotOnly = option === '--timberline-pilot';
 const timberline = option === '--timberline-airlift' || timberlinePilotOnly;
+const gradeIceFields = option === '--timberline-ice-fields-grade';
 const reviewReturn = option === '--ice-fields-return' || option === '--timberline-airlift';
-assert.ok(Object.hasOwn(recipes,option) && args.length === (reviewReturn ? 3 : 2),
+assert.ok(Object.hasOwn(recipes,option) && args.length === (reviewReturn || gradeIceFields ? 3 : 2),
   'Pass a supported repair option, its reviewed input map and an existing private handoff folder.');
 const {parentSha256, modeSha256, fileName, passengerHold, spiritTransit, spiritPadY} = recipes[option];
 const [parentPath, destination, floorReader] = args.map(value => path.resolve(value));
@@ -119,6 +125,9 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
     for (const {offset} of holds) { allowed.add(offset); allowed.add(offset + 1); }
     repairs = {passengerHold: holds};
     if (option === '--extraction-connected') repairs.physicalRoutes = connectedNativeSlots(repaired, mode.extractionPools);
+  } else if (gradeIceFields) {
+    repairs = {iceFieldsLanding: gradeTimberlineIceFieldsMouth(repaired, allowed),
+      physicalRoutes: connectedNativeSlots(repaired, mode.extractionPools)};
   } else if (reviewReturn) {
     const name = 'bsp11,10';
     const review = readFloors('--suggest-native-switch-floor', parentPath, name);
@@ -325,7 +334,7 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
       repairs.pelicanPilot.animation);
   }
   const mapSha256 = hash(sealed);
-  if (reviewReturn) {
+  if (reviewReturn || gradeIceFields) {
     const review = readFloors('--review-native-switch-floors', staged);
     assert.equal(review.cacheSha256, mapSha256);
     assert.equal(review.landings.length, 2 * repairs.physicalRoutes.bidirectional);

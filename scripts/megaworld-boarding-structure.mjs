@@ -334,6 +334,113 @@ export function compiledScenario(buffer) {
   return (offset, stride, parent = tag) => readRows(parent, offset, stride);
 }
 
+/** Grade the reviewed Ice Fields mouth while retaining both native partitions. */
+export function gradeTimberlineIceFieldsMouth(buffer, allowed) {
+  const read = compiledScenario(buffer);
+  const slot = read(0x5a4, 32)[10];
+  const begin = slot.readUInt32LE(0), size = slot.readUInt32LE(4), address = slot.readUInt32LE(8);
+  const pool = buffer.readUInt32LE(begin + 8), poolSize = buffer.readUInt32LE(begin + 4);
+  assert.ok(pool >= 2048 && pool + poolSize <= begin && begin + size <= buffer.length);
+
+  const pointer = (value, length) => {
+    const at = begin + value - address;
+    assert.ok(at >= begin && at + length <= begin + size);
+    return at;
+  };
+  const rows = (at, stride) => {
+    const count = buffer.readUInt32LE(at);
+    if (!count) return [];
+    assert.ok(count <= 8192);
+    const base = pointer(buffer.readUInt32LE(at + 4), count * stride);
+    return Array.from({length:count}, (_, i) => base + stride * i);
+  };
+  const root = pointer(buffer.readUInt32LE(begin), 648);
+  const [tree] = rows(root + 0xb0, 96);
+  const vertices = rows(tree + 84, 16), planes = rows(tree + 12, 16);
+  assert.equal(vertices.length, 16);
+  assert.equal(planes.length, 10);
+  assert.equal(rows(root + 0x154, 64).length, 0);
+  assert.ok(rows(root + 0x24c, 64).every(detail => rows(detail, 32).length === 0));
+
+  const volume = read(0x360, 96).find(row => row.toString('ascii', 4, 36).split('\0')[0] === 'bsp11,10');
+  assert.ok(volume);
+  const relative = row => row.byteOffset - buffer.byteOffset;
+  const xyz = at => [0, 4, 8].map(i => buffer.readFloatLE(at + i));
+  const dot = (a, b) => a.reduce((total, value, i) => total + value*b[i], 0);
+  const corner = xyz(relative(volume) + 72), forward = xyz(relative(volume) + 48);
+  const station = point => dot([point[0] - corner[0], point[1] - corner[1], 0], forward);
+  const midpoint = (a, b) => (station(xyz(vertices[a])) + station(xyz(vertices[b]))) / 2;
+  const nearJoin = midpoint(3, 7), farJoin = midpoint(4, 5);
+  const shortGrade = 0.017, mouthOffset = -0.0406, shift = -0.22;
+  const atJoin = shortGrade * nearJoin + mouthOffset;
+  const rampCorrection = atJoin / (nearJoin - farJoin);
+  const delta = s => s <= farJoin + 0.00015 ? 0
+    : s < nearJoin ? rampCorrection * (s - farJoin) : shortGrade * s + mouthOffset;
+  const put = (at, value) => {
+    assert.ok(Number.isFinite(value));
+    buffer.writeFloatLE(value, at);
+    for (let byte = 0; byte < 4; byte++) allowed.add(at + byte);
+  };
+
+  for (const vertex of vertices) {
+    const point = xyz(vertex);
+    put(vertex + 8, point[2] + delta(station(point)));
+  }
+  for (const index of [0, 1, 4, 5]) {
+    const plane = planes[index], [x, y, z] = xyz(plane);
+    const ramp = index < 2;
+    const k = ramp ? rampCorrection : shortGrade;
+    const normal = [x - k * forward[0] * z, y - k * forward[1] * z, z];
+    const distance = buffer.readFloatLE(plane + 12)
+      + ((ramp ? 0 : mouthOffset) - k * (dot(corner, forward) + (ramp ? farJoin : 0))) * z;
+    const length = Math.hypot(...normal);
+    [...normal, distance].forEach((value, i) => put(plane + i*4, value/length));
+  }
+
+  // These four native 2D cuts split along unchanged horizontal coordinates.
+  const cuts = rows(tree + 48, 20);
+  assert.deepEqual(cuts.map(at => xyz(at).slice(0, 2)), [[0,-1],[-1,0],[0,1],[1,0]]);
+
+  let renderVertices = 0;
+  for (const page of rows(root + 0x104, 32)) for (const material of rows(page + 20, 256)) {
+    const start = buffer.readUInt32LE(material + 184), count = buffer.readUInt32LE(material + 180);
+    assert.equal(buffer.readUInt16LE(material + 176), 0);
+    assert.ok(start + count * 76 <= poolSize);
+    for (let i = 0; i < count; i++) {
+      const vertex = pool + start + i*56, point = xyz(vertex), s = station(point);
+      if (s <= farJoin + 0.00015) continue;
+      put(vertex + 8, point[2] + delta(s));
+      const normal = xyz(vertex + 12);
+      const flatMouth = Math.abs(s - nearJoin) <= 0.00015
+        && Math.abs(normal[2]) > 0.9 && Math.hypot(normal[0], normal[1]) < 1e-5;
+      const k = s > nearJoin + 0.00015 || flatMouth ? shortGrade : rampCorrection;
+      for (const field of [12, 24, 36]) {
+        const value = xyz(vertex + field);
+        const vector = field === 12
+          ? [value[0] - k*forward[0]*value[2], value[1] - k*forward[1]*value[2], value[2]]
+          : [value[0], value[1], value[2] + k*dot(value, forward)];
+        const length = Math.hypot(...vector);
+        if (length > 0.01) vector.forEach((n, axis) => put(vertex + field + axis*4, n/length));
+      }
+      renderVertices++;
+    }
+  }
+
+  const expandBounds = at => {
+    const from = station([buffer.readFloatLE(at), buffer.readFloatLE(at + 8)]);
+    const to = station([buffer.readFloatLE(at + 4), buffer.readFloatLE(at + 12)]);
+    const changes = [0, delta(from), delta(to)];
+    if (from < nearJoin && to > nearJoin) changes.push(atJoin);
+    put(at + 16, buffer.readFloatLE(at + 16) + Math.min(...changes));
+    put(at + 20, buffer.readFloatLE(at + 20) + Math.max(...changes));
+  };
+  expandBounds(root + 0xc8);
+  for (const cluster of rows(root + 0x134, 104))
+    for (const part of rows(cluster + 52, 36)) expandBounds(part);
+  for (let i = 0; i < 2; i++) put(relative(volume) + 72 + i*4, corner[i] + shift*forward[i]);
+  return {slot:10, shortGrade, mouthOffset, rampCorrection, renderVertices, returnSwitch:'bsp11,10', shift};
+}
+
 // Invader's ModelAnimations layout at 696830ff. Resolve the same stock
 // chair idle as the loose-tag Timberline authoring recipe without rebuilding
 // unrelated tags, compiled scripts, BSPs or maps.
