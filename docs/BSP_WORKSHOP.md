@@ -89,3 +89,11 @@ The [integration follow-through](WORKBENCH_INTEGRATION.md) adds shared object/ge
 On Windows, `qa_bsp_workshop_playtest <acceptance.json> <H1A kit>` verifies source/build identities and runs Standalone until the game is closed. A running helper should be copied outside the Cargo output before launching another compilation, because Windows locks its executable. A successful launch or exit does not record a walkthrough pass.
 
 Technical references: [JMS](https://c20.reclaimers.net/general/source-data/jms/), [Halo materials](https://c20.reclaimers.net/h1/source-data/h1-materials/), [portals](https://c20.reclaimers.net/h1/guides/levels/portals-and-clusters/), [box-level workflow](https://c20.reclaimers.net/h1/guides/levels/box-level/), [Standalone boundaries](https://c20.reclaimers.net/h1/h1-ek/h1-standalone-build/), [Hammer++ inspiration](https://ficool2.github.io/HammerPlusPlus-Website/features.html).
+
+## Forerunner traversal
+
+MCC13 `a45ec56fe48d3501ac196e310e2c985a87aa451bbd20fcba21340a0e48f9c43d` rebuilt the existing combined doorway, tunnel and cavern from the Windows editor using the installed H1A tools and owned SDK tags. Save/reopen, Invader CRC, 12 bidirectional seam rays and 99 floor samples passed.
+
+Forerunner `999178dd5ece3ddbe4f3caf43a98dd389a38da2afdc727466aef54fdffe092f3` ran the exact cache in an isolated Slayer match. The player used ordinary movement keys from a native spawn and crossed the cavern entrance at tick 270, the doorway at tick 1620 and the arched tunnel at tick 2250. Crossing samples stayed at floor height with full health and shields. The last sample was inside the tunnel at (0.596, 10, 0) at tick 2340. This covers infantry on that layout. Wider vehicle, co-op and stock donor BSP edits have separate acceptance gates.
+
+The native build receipt and cache are in `%TEMP%/Spark-Workshop-Traverse-uIPIpn/acceptance`. The walk receipt is in `%TEMP%/Spark-Workshop-Traverse-uIPIpn/forerunner-3acc6284/walk.json`.

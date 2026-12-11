@@ -310,6 +310,14 @@ async function verifyWorkshopPassage(){
   const check=await promisify(execFile)(info,['-T','crc32_mismatched',build.build.output],{windowsHide:true,timeout:15000});
   expect(check.stdout.trim()).toBe('0');
   report.compiledCavernSha256=build.build.sha256;
+  if(process.env.SPARK_QA_BSP_RETAIN==='1'){
+   const delivery=await finish.createScratch('workshop-playtest');
+   const output=path.join(delivery,path.basename(build.build.output));
+   await fs.copyFile(build.build.output,output,fs.constants.COPYFILE_EXCL);
+   expect(await hash(output)).toBe(build.build.sha256);
+   await finish.retain(output,'Validated native Workshop cache for the separate traversal check');
+   report.compiledWorkshop={output,spawns:document.spawns,routes};
+  }
   report.cases.push({name:'Windows Build, independent Invader cache CRC and reopened MCC cavern cache',passed:true});
  }
 }
