@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blendCeMeterTexel, ceHudArtworkScale, ceUnitMeterPreview, nativeHudLayers } from './nativeHud';
+import { blendCeMeterTexel, ceHudArtworkScale, ceUnitMeterPreview, ceWeaponMeterPreview, nativeHudLayers } from './nativeHud';
 import type { Project, Tag, TagField } from './types';
 
 describe('CE HUD artwork preview scale', () => {
@@ -70,5 +70,70 @@ describe('CE unit meter reference shading', () => {
     expect(shade([8, 8, 1, 255], ceUnitMeterPreview(project, tag, layer, 45, false)!)).toEqual([224, 128, 16, 255]);
     project.source!.cacheVersion = 13;
     expect(ceUnitMeterPreview(project, tag, layer, 45, false)).toBeUndefined();
+  });
+});
+
+describe('CE weapon meter reference shading', () => {
+  const prefix = 'hud:meter_elements[0].';
+  function fixture(state: number, flags = 0) {
+    const values = {
+      'anchor_offset.x': 1, 'anchor_offset.y': 1,
+      state_attached_to: state, flags, minimum_meter_value: 10,
+      alpha_multiplier: 4, alpha_bias: 2, value_scale: 99,
+      color_at_meter_minimum: 0x204080, color_at_meter_maximum: 0x4080ff,
+      flash_color: 0xf08000, empty_color: 0xff101010, opacity: 0, translucency: 0,
+    };
+    const fields = Object.entries(values).map(([key, value]) => ({ key: prefix + key, value } as TagField));
+    const tag = { id: 7, class: 'wphi', fields } as Tag;
+    const project = { source: { cacheVersion: 609 }, tagEdits: [] } as unknown as Project;
+    return { project, tag, layer: nativeHudLayers(tag)[0] };
+  }
+
+  it('uses raw ammo, multiplier, bias and minimum without the unit value scale', () => {
+    const { project, tag, layer } = fixture(1);
+    const meterAt = (sample: number) => ceWeaponMeterPreview(project, tag, layer, sample, false);
+    expect(meterAt(0)?.current).toBe(10 / 255);
+    expect(meterAt(12)).toMatchObject({ input: { label: 'Loaded ammo', max: 255 }, current: 50 / 255, previous: 50 / 255 });
+    expect(meterAt(255)?.current).toBe(1);
+    project.tagEdits = [{ tagId: tag.id, fieldKey: prefix + 'alpha_multiplier', value: 1 }];
+    expect(meterAt(12)?.current).toBe(14 / 255);
+    project.source!.cacheVersion = 13;
+    expect(meterAt(12)).toBeUndefined();
+  });
+
+  it('uses native heat and charge ranges and leaves number-only states out of the preview', () => {
+    const { project, tag, layer } = fixture(2);
+    const meterAt = (sample: number) => ceWeaponMeterPreview(project, tag, layer, sample, false);
+    expect(meterAt(200)).toMatchObject({ input: { label: 'Heat', max: 255 }, sampleValue: 200 });
+    const fieldKey = prefix + 'state_attached_to';
+    project.tagEdits = [{ tagId: tag.id, fieldKey, value: 3 }];
+    expect(meterAt(200)).toMatchObject({ input: { max: 100 }, sampleValue: 100 });
+    for (const state of [6, 7]) {
+      project.tagEdits = [{ tagId: tag.id, fieldKey, value: state }];
+      expect(meterAt(200)).toBeUndefined();
+    }
+  });
+
+  it('uses the same mask for both flash thresholds and the fixed weapon color reference', () => {
+    const { project, tag, layer } = fixture(1);
+    const meterAt = (flash: boolean) => ceWeaponMeterPreview(project, tag, layer, 24, flash)!;
+    const normal = meterAt(false);
+    const flash = meterAt(true);
+    expect(flash).toMatchObject({ current: normal.current, previous: normal.current, flash: [240, 128, 0] });
+    for (const order of [80, 180]) {
+      const pixel = (meter: typeof flash) => {
+        const result = new Uint8ClampedArray([16, 16, 16, 255]);
+        blendCeMeterTexel(result, 0, new Uint8Array([255, 0, 0, order]), 0, meter);
+        return [...result];
+      };
+      if (order < 100) expect(pixel(flash)).not.toEqual(pixel(normal));
+      else expect(pixel(flash)).toEqual(pixel(normal));
+    }
+    const fieldKey = prefix + 'flags';
+    project.tagEdits = [{ tagId: tag.id, fieldKey, value: 1 | 2 }];
+    expect(meterAt(true).minimum).toEqual([32, 64, 128]);
+    project.tagEdits = [{ tagId: tag.id, fieldKey, value: 1 | 2 | 16 | 32 }];
+    expect(meterAt(true)).toMatchObject({ minimum: [64, 128, 255], maximum: [64, 128, 255], pcChannels: false });
+    expect(meterAt(false).minimum).toEqual([32, 64, 128]);
   });
 });

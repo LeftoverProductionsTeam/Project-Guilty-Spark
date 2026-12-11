@@ -112,28 +112,45 @@ const unitInterval = (n: number) => Math.min(1, Math.max(0, n));
 const byte = (n: number) => n & 255;
 const rgb = (n: number): MeterRgb => [byte(n >>> 16), byte(n >>> 8), byte(n)];
 
+function ceMeterValues(project: Project, tag: Tag, layer: HudLayer, required: string[] = []) {
+  const values = new Map(layer.fields.map(field => [
+    field.key.slice(layer.prefix!.length), fieldValue(project, tag, field),
+  ]));
+  const keys = ['color_at_meter_minimum', 'color_at_meter_maximum', 'flash_color', 'empty_color',
+    'flags', 'minimum_meter_value', 'alpha_multiplier', 'alpha_bias', 'opacity', 'translucency', ...required];
+  if (!keys.every(key => Number.isFinite(values.get(key)))) return;
+
+  const value = (key: string) => values.get(key)!;
+  const flags = byte(value('flags'));
+  const threshold = (nativeValue: number) => {
+    const adjusted = unitInterval((nativeValue * byte(value('alpha_multiplier')) + byte(value('alpha_bias'))) / 255);
+    return Math.max(byte(value('minimum_meter_value')) / 255, adjusted);
+  };
+  const artwork = {
+    pcChannels: (flags & 32) === 0,
+    empty: rgb(value('empty_color')),
+    emptyAlpha: byte(value('empty_color') >>> 24) / 255,
+    opacity: unitInterval(value('opacity')),
+    translucency: unitInterval(value('translucency')),
+    minAlpha: unitInterval(values.get('min_alpha') ?? 0),
+  };
+  return { value, flags, threshold, artwork };
+}
+
 /** Reference state for the two primary CE unit meters, using the edited native fields. */
 export function ceUnitMeterPreview(project: Project, tag: Tag, layer: HudLayer | undefined, percent: number, flash: boolean) {
   if (project.source?.cacheVersion !== 609 || tag.class !== 'unhi' || !layer?.prefix) return;
-  const prefix = layer.prefix;
   const shield = layer.id === 'hud:shield_panel_meter';
   if (!shield && layer.id !== 'hud:health_panel_meter') return;
 
-  const values = new Map(layer.fields.map(field => [
-    field.key.slice(prefix.length), fieldValue(project, tag, field),
-  ]));
-  const required = ['color_at_meter_minimum', 'color_at_meter_maximum', 'flash_color', 'empty_color',
-    'flags', 'minimum_meter_value', 'alpha_multiplier', 'alpha_bias', 'value_scale', 'opacity', 'translucency'];
-  if (!required.every(key => Number.isFinite(values.get(key)))) return;
-  const value = (key: string) => values.get(key)!;
-  const flags = byte(value('flags'));
+  const meter = ceMeterValues(project, tag, layer, ['value_scale']);
+  if (!meter) return;
+  const { value, flags, artwork } = meter;
   const fill = unitInterval(percent / 100);
   const scale = value('value_scale') || (shield ? 255 : 8);
   const threshold = (level: number) => {
     const nativeValue = (shield ? Math.round : Math.trunc)(scale * level);
-    const raw = Math.min(255, Math.max(0, nativeValue));
-    const adjusted = unitInterval((raw * byte(value('alpha_multiplier')) + byte(value('alpha_bias'))) / 255);
-    return Math.max(byte(value('minimum_meter_value')) / 255, adjusted);
+    return meter.threshold(Math.min(255, Math.max(0, nativeValue)));
   };
 
   let minimum = rgb(value('color_at_meter_minimum'));
@@ -158,16 +175,55 @@ export function ceUnitMeterPreview(project: Project, tag: Tag, layer: HudLayer |
   return {
     shown: !shield || fill > 0 || damageBand,
     flashes: shield || stateColor,
-    pcChannels: (flags & 32) === 0,
+    ...artwork,
     current: threshold(fill),
     previous: threshold(damageBand ? 1 : fill),
     minimum, maximum,
     flash: damageBand ? rgb(value('flash_color')) : undefined,
-    empty: rgb(value('empty_color')),
-    emptyAlpha: byte(value('empty_color') >>> 24) / 255,
-    opacity: unitInterval(value('opacity')),
-    translucency: unitInterval(value('translucency')),
-    minAlpha: unitInterval(values.get('min_alpha') ?? 0),
+  };
+}
+
+const weaponMeterInputs = [
+  { label: 'Reserve ammo', max: 255 },
+  { label: 'Loaded ammo', max: 255 },
+  { label: 'Heat', max: 255 },
+  { label: 'Weapon charge (%)', max: 100 },
+  { label: 'Secondary reserve ammo', max: 255 },
+  { label: 'Secondary loaded ammo', max: 255 },
+];
+
+/** CE weapon meters pass one native byte for both fill thresholds and use a
+ * fixed zero color reference. The two target measurements feed numbers only. */
+export function ceWeaponMeterPreview(project: Project, tag: Tag, layer: HudLayer | undefined, sample: number, flash: boolean) {
+  if (project.source?.cacheVersion !== 609 || tag.class !== 'wphi' || !layer?.prefix
+    || !/^hud:meter_elements\[\d+\]$/.test(layer.id)) return;
+
+  const meter = ceMeterValues(project, tag, layer, ['state_attached_to']);
+  if (!meter) return;
+  const { value, flags, artwork } = meter;
+  const input = weaponMeterInputs[value('state_attached_to')];
+  if (!input) return;
+
+  const sampleValue = Math.max(0, Math.min(input.max, Math.trunc(sample)));
+  const threshold = meter.threshold(sampleValue);
+  const stateColor = (flags & 1) !== 0;
+  let minimum = rgb(value('color_at_meter_minimum'));
+  let maximum = rgb(value('color_at_meter_maximum'));
+  if (stateColor) {
+    if (flash && (!(flags & 2) || (flags & 16))) minimum = maximum;
+    maximum = minimum;
+  }
+  return {
+    ...artwork,
+    input,
+    sampleValue,
+    shown: true,
+    flashes: stateColor || (value('flash_color') & 0xffffff) !== 0,
+    current: threshold,
+    previous: threshold,
+    minimum,
+    maximum,
+    flash: flash && !stateColor ? rgb(value('flash_color')) : undefined,
   };
 }
 

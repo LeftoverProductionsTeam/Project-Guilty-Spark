@@ -26,9 +26,9 @@ On a map with a validated working-tag build, choose the HUD tag in **Tag editor 
 
 Review the copy, then choose **Accept as new source revision**. **Restore before-edit tag** takes you back to the preceding source. Save and use **Runtime & Tools → Build CE working tag edits** on a CE source project. Open the compiled map to inspect the new element.
 
-### Preview a CE shield or health meter
+### Preview a CE HUD meter
 
-In **Tag editor → Properties → In-game HUD**, select the shield or health meter and enable **Preview meter state**. Move **Fill** to inspect its native bitmap mask and authored colors. **Show flash phase** is available where the meter supports it. Adjust the meter properties below the canvas to edit the tag. The fill slider and flash checkbox only change the preview.
+In **Tag editor → Properties → In-game HUD**, select the shield or health meter and enable **Preview meter state**. Move **Fill** to inspect its native bitmap mask and authored colors. For a CE weapon HUD, select a meter element and adjust the sample for that meter, such as **Loaded ammo** or **Heat**. **Show flash phase** is available where the meter supports it. Adjust the meter properties below the canvas to edit the tag. The fill slider and flash checkbox only change the preview.
 
 Use **Original bitmap** to inspect the source image. The preview uses the selected element and the reference viewport, while a playtest shows timing and visibility in the game.
 

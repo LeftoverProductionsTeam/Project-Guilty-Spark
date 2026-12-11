@@ -3,7 +3,7 @@ import type {KeyboardEvent,PointerEvent} from 'react';
 import type {Project,Tag,TagField} from '../types';
 import type {DdsImage} from '../haloDds';
 import {fieldValue,setTagValue,shortPath} from '../editor';
-import {blendCeMeterTexel,ceHudArtworkScale,ceUnitMeterPreview,hudAnchorBasis,nativeHudAnchor,nativeHudArtwork,nativeHudDefinition,nativeHudDuplicateSource,nativeHudLayers} from '../nativeHud';
+import {blendCeMeterTexel,ceHudArtworkScale,ceUnitMeterPreview,ceWeaponMeterPreview,hudAnchorBasis,nativeHudAnchor,nativeHudArtwork,nativeHudDefinition,nativeHudDuplicateSource,nativeHudLayers} from '../nativeHud';
 import type {HudDuplicateSource,HudLayer} from '../nativeHud';
 import {readMapSession,useMapState} from '../mapSession';
 import {NumberField} from './ui';
@@ -32,6 +32,7 @@ export default function HudEditor({project,tag,tags,advanced,edit,notify,onNavig
   const [ceScale,setCeScale]=useMapState(project.id,stateKey+':ceScale',previous('ceScale',true));
   const [previewMeter,setPreviewMeter]=useState(false);
   const [meterFill,setMeterFill]=useState(100);
+  const [weaponMeterValue,setWeaponMeterValue]=useState(12);
   const [meterFlash,setMeterFlash]=useState(false);
   const canPreviewCeScale=project.source?.cacheVersion===609&&['unhi','wphi','grhi'].includes(tag.class);
   const artworkCanvas=useRef<HTMLCanvasElement>(null),atlasCanvases=useRef(new Map<DdsImage,HTMLCanvasElement>());
@@ -122,7 +123,8 @@ export default function HudEditor({project,tag,tags,advanced,edit,notify,onNavig
     return [{...item,art,scaleX,scaleY,left:x-normalized[0]*w,top:y-normalized[1]*h,width:w,height:h}];
   });
   const selectedArtwork=drawn.find(item=>item.layer.id===chosen?.id);
-  const meter=ceUnitMeterPreview(project,tag,chosen,meterFill,meterFlash);
+  const weaponMeter=ceWeaponMeterPreview(project,tag,chosen,weaponMeterValue,meterFlash);
+  const meter=weaponMeter??ceUnitMeterPreview(project,tag,chosen,meterFill,meterFlash);
   const meterDraw=previewMeter&&meter?selectedArtwork:undefined;
   const dimensions=(w:number,h:number)=>`${Math.abs(w).toFixed(1)} × ${Math.abs(h).toFixed(1)}`;
   useLayoutEffect(()=>{
@@ -191,12 +193,13 @@ export default function HudEditor({project,tag,tags,advanced,edit,notify,onNavig
     {showArtwork&&meter&&<div className="hud-editor-toolbar" role="group" aria-label="Meter preview">
       <label className="checkbox-label"><input type="checkbox" checked={previewMeter} onChange={event=>setPreviewMeter(event.target.checked)}/> Preview meter state</label>
       {previewMeter&&<>
-        <label>Fill <input type="range" aria-label="Meter fill" min={0} max={100} value={meterFill} onChange={event=>setMeterFill(Number(event.target.value))}/><output>{meterFill}%</output></label>
+        {weaponMeter?<label>{weaponMeter.input.label} <input type="range" aria-label={weaponMeter.input.label} min={0} max={weaponMeter.input.max} value={weaponMeter.sampleValue} onChange={event=>setWeaponMeterValue(Number(event.target.value))}/><output>{weaponMeter.sampleValue}</output></label>:
+          <label>Fill <input type="range" aria-label="Meter fill" min={0} max={100} value={meterFill} onChange={event=>setMeterFill(Number(event.target.value))}/><output>{meterFill}%</output></label>}
         {meter.flashes&&<label className="checkbox-label"><input type="checkbox" checked={meterFlash} onChange={event=>setMeterFlash(event.target.checked)}/> Show flash phase</label>}
       </>}
     </div>}
     <p className="subtle">Drag artwork or an anchor; arrow keys move it (Shift: 10 units). Each completed move is one Undo action.</p>
-    <details className="hud-reference-notes"><summary>About this reference view</summary><p className="subtle">Corner offsets increase inward. Artwork uses this tag’s native bitmap sequences and scales. Select a CE shield or health meter to preview its fill and colors. The fill and flash controls affect preview only. Reference size and Half-height reference leave source units unchanged.</p></details>
+    <details className="hud-reference-notes"><summary>About this reference view</summary><p className="subtle">Corner offsets increase inward. Artwork uses this tag’s native bitmap sequences and scales. Select a supported CE meter to preview its fill and colors. Preview controls leave the tag unchanged. Reference size and Half-height reference leave source units unchanged.</p></details>
     <svg ref={svg} className="hud-layout-canvas" viewBox={'0 0 '+width+' '+canvasHeight} role="group" aria-label="HUD anchor layout"
       onPointerMove={move} onPointerUp={event=>finish(event)} onPointerCancel={event=>finish(event,true)}
       onLostPointerCapture={event=>{if(drag.current?.pointer===event.pointerId){drag.current=null;setGhost(null);}}}
