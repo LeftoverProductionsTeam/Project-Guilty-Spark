@@ -6,6 +6,19 @@ use sha2::{Digest, Sha256};
 use std::path::Path;
 
 pub const MAX_PREVIEW_BYTES: usize = 16 * 1024 * 1024;
+
+pub(crate) fn native_sound_sample_external(version: u32, flags: u32) -> Result<bool> {
+    match flags {
+        0 => Ok(false),
+        1 => Ok(true),
+        // CE609 caches such as Alpine use this value on some embedded samples.
+        // Invader reads the low bit for resource-map selection. Keep all other
+        // unreviewed flag values outside the supported layout.
+        0x0100_0000 if version == 609 => Ok(false),
+        _ => invalid("Unsupported sound raw-data flags"),
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SoundPermutation {
@@ -119,14 +132,10 @@ pub fn external_sample_sources(path: &Path, expected_sha256: &str, count_limit: 
             if permutations == 0 { continue; }
             let table = pointer(r.u32(at + 64)?, permutations * 124)?;
             for permutation in 0..permutations {
-                match r.u32(table + permutation * 124 + 68)? {
-                    0 => (),
-                    1 => {
-                        external.push(id);
-                        if external.len() == count_limit { break 'tags; }
-                        continue 'tags;
-                    }
-                    _ => return invalid("Unsupported sound raw-data flags"),
+                if native_sound_sample_external(header.version, r.u32(table + permutation * 124 + 68)?)? {
+                    external.push(id);
+                    if external.len() == count_limit { break 'tags; }
+                    continue 'tags;
                 }
             }
         }
@@ -270,7 +279,7 @@ fn sound_data_snapshot(header:maps::MapHeader,bytes:std::sync::Arc<[u8]>,sha256:
             let codec = structures.u16(perm + 40)?;
             let next = structures.u16(perm + 42)?;
             let length = structures.u32(perm + 64)? as usize;
-            let flags = structures.u32(perm + 68)?;
+            let external_sample = native_sound_sample_external(header.version, structures.u32(perm + 68)?);
             let offset = structures.u32(perm + 72)? as usize;
             let mut item = SoundPermutation {
                 pitch_range,
@@ -289,15 +298,15 @@ fn sound_data_snapshot(header:maps::MapHeader,bytes:std::sync::Arc<[u8]>,sha256:
                 channels,
                 sample_rate,
                 byte_length: length,
-                embedded: flags == 0,
+                embedded: external_sample.as_ref().is_ok_and(|value| !*value),
                 available: false,
                 sha256: None,
                 duration_seconds: None,
                 reason: None,
             };
             let validation = (|| -> Result<(String, f64)> {
-                if flags>1{return invalid("Unsupported sound raw-data flags");}
-                if indexed&&flags!=1{return invalid("Indexed CE sample must belong to its exact shared sample entry");}
+                let external_sample = external_sample?;
+                if indexed&&!external_sample{return invalid("Indexed CE sample must belong to its exact shared sample entry");}
                 if length == 0 || length > MAX_PREVIEW_BYTES {
                     return invalid("Audio preview must be between 1 byte and 16 MiB");
                 }
@@ -307,11 +316,11 @@ fn sound_data_snapshot(header:maps::MapHeader,bytes:std::sync::Arc<[u8]>,sha256:
                         "This sound exceeds the 64 MiB aggregate preview inspection budget",
                     );
                 }
-                if flags==0&&offset < 2048 {
+                if !external_sample&&offset < 2048 {
                     return invalid("Audio sample range overlaps the cache header");
                 }
                 let owned;
-                let samples=if flags==1 {
+                let samples=if external_sample {
                     if header.version==13&&audio.is_some_and(|binding|binding.kind=="mccClassicAdpcm") {
                         if codec!=1{return invalid("This MCC bank binding supports classic Xbox ADPCM; other bank codecs require a separate decoder");}
                         let bank=mcc_bank.get_or_insert_with(||crate::mcc_audio::Bank::open(audio.unwrap())).as_mut().map_err(|reason|SparkError::Invalid(format!("Pinned MCC sound bank: {reason}")))?;
@@ -327,7 +336,7 @@ fn sound_data_snapshot(header:maps::MapHeader,bytes:std::sync::Arc<[u8]>,sha256:
                     let (actual_channels,actual_rate,duration)=validate_vorbis(samples)?;
                     if actual_channels!=channels||actual_rate!=sample_rate{return invalid("Vorbis identification disagrees with the sound tag's rate or channels");}duration
                 }else{crate::audio_pcm::frame_count(samples,codec,channels)? as f64/sample_rate as f64};
-                if flags==1{external.insert(ranges.len(),samples.to_vec());}
+                if external_sample{external.insert(ranges.len(),samples.to_vec());}
                 Ok((crate::hex_bytes(Sha256::digest(samples)), duration))
             })();
             match validation {
@@ -752,6 +761,23 @@ mod tests {
         assert_eq!(preview.mime,"audio/wav");assert_eq!(preview.bytes.len(),172);assert_eq!(preview.source_sha256,hash);
         assert_eq!(&preview.bytes[44..46],&1000i16.to_le_bytes());assert_eq!(std::fs::read(&path).unwrap(),bytes);
         assert!(preview_sound(&path,&"f".repeat(64),0x1234,0,0).is_err());
+    }
+    #[test]
+    fn ce_embedded_high_flag_preserves_sample_bytes_and_resource_classification() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("source.map");
+        let mut bytes = sound_fixture(false);
+        bytes[4..8].copy_from_slice(&609u32.to_le_bytes());
+        bytes[0xbc4..0xbc8].copy_from_slice(&0x0100_0000u32.to_le_bytes());
+        std::fs::write(&path, &bytes).unwrap();
+        let hash = maps::hash_file(&path).unwrap();
+        assert!(!requires_external_samples(&path, &hash).unwrap());
+        let preview = preview_sound(&path, &hash, 0x1234, 0, 0).unwrap();
+        assert_eq!(&preview.bytes[44..46], &1000i16.to_le_bytes());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        assert!(native_sound_sample_external(7, 0x0100_0000).is_err());
+        assert!(native_sound_sample_external(609, 0x0100_0001).is_err());
+        assert!(native_sound_sample_external(609, 1).unwrap());
     }
     #[test]fn dialogue_batch_preserves_exact_permutation_data_and_rejects_stale_or_duplicate_requests(){
         let dir=tempfile::tempdir().unwrap();let path=dir.path().join("source.map");let bytes=sound_fixture(false);std::fs::write(&path,&bytes).unwrap();let hash=maps::hash_file(&path).unwrap();

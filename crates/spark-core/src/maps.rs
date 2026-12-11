@@ -1476,7 +1476,7 @@ pub(crate) fn inspect_snapshot(path:&Path,resource_directory:Option<&Path>,mut h
     let mut raw_resources = std::collections::BTreeSet::new();
     if matches!(header.version,6|7|609|13) {
         for tag in tags.iter().filter(|t|matches!(t.class.as_str(),"bitm"|"snd!")) {
-            match external_raw_resource(&r,&space,tag) {
+            match external_raw_resource(&r,&space,tag,header.version) {
                 Ok(Some(name))=>{raw_resources.insert(name);},
                 Ok(None)=>(),
                 Err(problem)=>{
@@ -1530,7 +1530,7 @@ pub(crate) fn inspect_snapshot(path:&Path,resource_directory:Option<&Path>,mut h
         scenario_path,
     })
 }
-fn external_raw_resource(r:&Reader,space:&Space,tag:&Tag)->Result<Option<&'static str>> {
+fn external_raw_resource(r:&Reader,space:&Space,tag:&Tag,version:u32)->Result<Option<&'static str>> {
     let resource=if tag.class=="bitm"{"bitmaps.map"}else{"sounds.map"};
     if tag.external{return Ok(Some(resource));}
     let at=tag.data_offset.ok_or_else(||SparkError::Invalid("Native resource tag has no resident body".into()))? as usize;
@@ -1549,7 +1549,11 @@ fn external_raw_resource(r:&Reader,space:&Space,tag:&Tag)->Result<Option<&'stati
         for index in 0..count {
             let (samples,n)=space.block(r,pitches+index*72+60,124,256)?;
             total+=n;if total>2048{return invalid("Sound permutation budget exceeded");}
-            for sample in 0..n {match r.u32(samples+sample*124+68)?{0=>(),1=>return Ok(Some(resource)),_=>return invalid("Unknown native sound raw-data flags")}}
+            for sample in 0..n {
+                if crate::audio::native_sound_sample_external(version,r.u32(samples+sample*124+68)?)? {
+                    return Ok(Some(resource));
+                }
+            }
         }
     }
     Ok(None)

@@ -46,9 +46,13 @@ fn main() -> spark_core::Result<()> {
             }
         },
     )?;
-    println!("{}", serde_json::to_string_pretty(&record)?);
     if record.status != "validated" {
+        println!("{}", serde_json::to_string_pretty(&record)?);
         std::process::exit(1);
     }
+    // Expose the verified job through the same saved build history used by
+    // the desktop packaging and reopen paths.
+    lib.record_build(&p.id, &record)?;
+    println!("{}", serde_json::to_string_pretty(&record)?);
     Ok(())
 }
