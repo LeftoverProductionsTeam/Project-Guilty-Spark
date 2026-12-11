@@ -42,6 +42,7 @@ export default function Build({
   onResources,
   onOpenCompiled,
   onReviewGeometry,
+  shareBuild,
   onSave,
   edit,
 }: {
@@ -58,6 +59,7 @@ export default function Build({
   onResources: () => void;
   onOpenCompiled: (buildId:string) => void;
   onReviewGeometry: () => void;
+  shareBuild?: boolean;
   onSave:(persist?:boolean)=>Promise<void>;
   edit:(project:Project,description:string)=>void;
 }) {
@@ -130,6 +132,9 @@ export default function Build({
     : ceTarget ? project.builds.find(b=>b.status==='validated'&&['gbx-custom','ce-existing','ce-spatial'].includes(b.target)&&b.id===readiness?.currentValidatedBuildId) : project.builds.find((b) => b.id === readiness?.currentValidatedBuildId);
   const spatial = dirty || checking ? undefined : project.builds.find(build => build.target === 'ce-spatial' && build.id === readiness?.currentSpatialBuildId);
   const openable = spatial ?? validated;
+  const shareable = shareBuild && !dirty && !checking
+    ? project.builds.find((build) => build.id === readiness?.currentExportBuildId && build.status === 'validated' && build.output)
+    : undefined;
   const canInstallPackage = !!validated && validated.target !== 'ce-spatial' && !!template?.valid && !activeJob && !dirty;
   const canLaunch = !!readiness?.launchReady && !dirty && !activeJob;
   const steps = [
@@ -160,6 +165,12 @@ export default function Build({
         <div className="build-workflow-tabs" role="tablist" aria-label="Build workflows"><button role="tab" aria-selected={view==='build'} onClick={()=>setView('build')}>Build</button><button role="tab" aria-selected={view==='portability'} onClick={()=>setView('portability')}>Portability Lab</button></div>
         <SmartEditPanel project={project} onSave={onSave} notify={message=>{void onAction(async()=>{onRefresh();return message;},message);}}/>
       </div>
+      {view === 'build' && shareBuild && (shareable ? (
+        <MapExport projectId={project.id} buildId={shareable.id} inline
+          runtimeId={shareable.target.startsWith('mcc') ? 'mccSteam' : 'haloCustomEdition'} />
+      ) : (
+        <Notice tone="info">{checking ? 'Checking for a validated build…' : 'Save and build this map to create a mod ZIP.'}</Notice>
+      ))}
       {view==='portability'&&<Suspense fallback={<p role="status">Loading Portability Lab…</p>}><PortabilityLab project={project} dirty={dirty} onSave={onSave} onBuild={()=>setView('build')} onSettings={onSettings}/></Suspense>}
       {view==='build'&&canReviewGeometry&&<section className="build-next-step" aria-label="Native geometry failure">
         <strong>Halo Tool found a geometry problem</strong>
@@ -351,7 +362,7 @@ export default function Build({
                       </small>
                       <p>{b.message}</p>
                       {b.output && <code>{b.output}</code>}
-                      {b.status==='validated'&&b.output&&<MapExport projectId={project.id} buildId={b.id} runtimeId={b.target.startsWith('mcc')?'mccSteam':project.quickForge?.runtimeId??'haloCustomEdition'} onSave={onSave} onReview={()=>{writeMapSession(project.id,'portability.compare-build',b.id);setView('portability');}}/>}
+                      {b.status==='validated'&&b.output&&b.id!==shareable?.id&&<MapExport projectId={project.id} buildId={b.id} runtimeId={b.target.startsWith('mcc')?'mccSteam':project.quickForge?.runtimeId??'haloCustomEdition'} onSave={onSave} onReview={()=>{writeMapSession(project.id,'portability.compare-build',b.id);setView('portability');}}/>}
                     </div>
                     <Pill tone={b.status === 'validated' ? 'green' : 'amber'}>{b.status}</Pill>
                   </div>

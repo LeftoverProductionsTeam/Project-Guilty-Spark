@@ -8740,6 +8740,75 @@ test('Regional warfare opens the matching native authoring controls', async ({pa
  await expect(authoring.locator('.native-command-lists > summary')).toBeFocused();
 });
 
+for (const flow of ['imported map','QuickForge build','stale QuickForge build'] as const)
+  test('Share opens the current ZIP controls directly: '+flow, async ({page}) => {
+  await mockDesktop(page);
+  await page.evaluate((flow) => {
+    const w = window as any;
+    const open = w.__sparkMock.projects.a;
+    const project = open.project;
+    if (flow !== 'imported map') {
+      project.source = null;
+      open.inspection = null;
+      project.quickForge = {schemaVersion:1,name:project.title,template:'customBlank',runtimeId:'mccSteam',
+        gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[],materials:[],placements:[],spawns:[],objectives:[]};
+    }
+    const current = {id:'share-current',status:'validated',target:'mcc-cea',timestamp:'2026-12-11',output:'Current/test.map',sha256:'a'.repeat(64),message:'Current validated cache'};
+    project.builds = [current, {...current,id:'share-older',output:'Older/test.map'}];
+    const invoke = w.__TAURI_INTERNALS__.invoke;
+    w.__TAURI_INTERNALS__.invoke = async (command: string, args: any) => {
+      if (command === 'launch_readiness') {
+        return {currentExportBuildId:current.id, currentBuildMessage:'Current validated cache'};
+      }
+      if (command === 'quickforge_build_report') {
+        return {schemaVersion:1,current:flow !== 'stale QuickForge build',status:'validated',build:current,
+          jobId:current.id,projectId:project.id,projectFingerprint:'test-revision',durationMs:10,
+          sources:null,blockers:[],warnings:[],toolIdentities:{}};
+      }
+      if (command === 'storage_map_export_options') {
+        w.__sparkMock.calls.push({command,args});
+        return {cacheVersion:13,runtimes:['mccSteam','openCe']};
+      }
+      if (command === 'storage_export_map') {
+        w.__sparkMock.calls.push({command,args});
+        return {shareZip:'Mods/test-share.zip',output:'Mods/test.map',sha256:current.sha256,bytes:128,cacheVersion:13,runtimeId:args.runtimeId,reused:false};
+      }
+      return invoke(command,args);
+    };
+  },flow);
+  if (flow === 'imported map') {
+    await openFixture(page);
+    await chooseTool(page,'Build & playtest');
+    await page.getByRole('tab',{name:'Portability Lab',exact:true}).click();
+  } else {
+    await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();
+    await expect(page.getByRole('tab',{name:'Synthetic baseline',exact:true})).toHaveAttribute('aria-selected','true');
+  }
+  await chooseTool(page,'Online');
+  await page.getByRole('button',{name:'Browse games',exact:true}).click();
+  await page.getByRole('button',{name:'Share this project’s build',exact:true}).click();
+  const create = page.getByRole('button',{name:'Create mod ZIP',exact:true});
+  if (flow === 'stale QuickForge build') {
+    await expect(page.getByText('Rebuild required',{exact:true})).toBeVisible();
+    await expect(page.getByText('Save and build this map to create a mod ZIP.',{exact:true})).toBeVisible();
+    await expect(create).toHaveCount(0);
+    return;
+  }
+  await expect(create).toBeEnabled();
+  if (flow === 'imported map')
+    await expect(page.getByRole('tab',{name:'Build',exact:true})).toHaveAttribute('aria-selected','true');
+  await create.click();
+  await expect(page.getByText('Mods/test-share.zip',{exact:true})).toBeVisible();
+  const calls = await page.evaluate(() => (window as any).__sparkMock.calls
+    .filter((entry: any) => ['storage_map_export_options','storage_export_map'].includes(entry.command)));
+  const checks = calls.filter((entry: any) => entry.command === 'storage_map_export_options');
+  expect(checks.length).toBeGreaterThan(0);
+  for (const check of checks) expect(check.args).toEqual({projectId:'a',buildId:'share-current'});
+  expect(calls.filter((entry: any) => entry.command === 'storage_export_map')).toEqual([
+    {command:'storage_export_map',args:{projectId:'a',buildId:'share-current',runtimeId:'mccSteam',share:true}},
+  ]);
+});
+
 test('unchanged CE cache uses native validation then the existing export controls',async({page})=>{
  await mockDesktop(page);
  await page.evaluate(()=>{

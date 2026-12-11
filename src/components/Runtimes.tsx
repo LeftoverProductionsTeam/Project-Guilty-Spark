@@ -99,7 +99,7 @@ export default function Runtimes({
   settings: Settings;
   onSettings: () => void;
   onSetupFlavor?: (flavor: OpenCeFlavor) => void;
-  onOpenWorkspace: (target: 'tags' | 'build' | 'quickforge' | 'creator' | 'assets' | 'map-finder') => void;
+  onOpenWorkspace: (target: 'tags' | 'build' | 'quickforge' | 'creator' | 'assets' | 'map-finder', intent?: 'share') => void;
   onCollaborate:()=>void;
   edit:(project:Project,description:string)=>void;
 }) {
@@ -173,7 +173,7 @@ export default function Runtimes({
       )}
       </div>
       {tab==='gameplay'&&<GameplayControls key={project?.id??'global'} project={project} edit={edit} onEditor={()=>onOpenWorkspace('quickforge')}/>}
-      {(tab==='servers'||tab==='choose')&&<PlayAndServers project={project} runtime={selected} onRuntime={setSelected} onSetup={()=>setTab('runtime')} onSettings={onSettings} onHost={()=>setTab('hosting')} onFriends={()=>setTab('friends')} onBrowseMaps={()=>onOpenWorkspace('map-finder')} onShare={()=>onOpenWorkspace('build')}/>}
+      {(tab==='servers'||tab==='choose')&&<PlayAndServers project={project} runtime={selected} onRuntime={setSelected} onSetup={()=>setTab('runtime')} onSettings={onSettings} onHost={()=>setTab('hosting')} onFriends={()=>setTab('friends')} onBrowseMaps={()=>onOpenWorkspace('map-finder')} onShare={()=>onOpenWorkspace('build', 'share')}/>}
       {tab==='collaborate'&&<section className="analysis-card online-collaborate" aria-label="Collaborate on source">
         <h2>SparkLink · create together</h2>
         <p>Share editable source, native tags and BSP brushes using a private LAN/VPN invitation. Each creator keeps a separate project copy, camera and recoverable edits.</p>

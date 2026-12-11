@@ -202,6 +202,7 @@ type PaletteItem =
 const dragType = 'application/x-guiltyspark-forge';
 interface Props {
   library?: ViewportLibraryControls;
+  shareBuild?: boolean;
   project: Project | null;
   data: Bootstrap;
   edit: (project: Project, description: string) => void;
@@ -811,6 +812,12 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     [receiptError, setReceiptError] = useState(''),
     [exporting, setExporting] = useState(false),
     [expandedBuild, setExpandedBuild] = useState(false);
+  const buildPanel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!props.shareBuild) return;
+    setExpandedBuild(true);
+    buildPanel.current?.scrollIntoView({block: 'start'});
+  }, [props.shareBuild]);
   const latestProject = useRef(project);
   latestProject.current = project;
   const needsDefaultBindings=doc.materials.some(material=>!material.shaderPath&&!material.name.startsWith('+'));
@@ -3085,7 +3092,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
           </>
         )}
       </div>
-      <section className={`forge-build-panel ${expandedBuild ? 'expanded' : ''}`}>
+      <section ref={buildPanel} className={`forge-build-panel ${expandedBuild ? 'expanded' : ''}`}>
         <div className="forge-build-heading">
           <button className="forge-build-summary" aria-expanded={expandedBuild} onClick={() => setExpandedBuild(!expandedBuild)}>
             <Hammer size={17} />
@@ -3232,8 +3239,12 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                 )}
               </div>
             </div>
-            {receipt?.status === 'validated' && receipt.build?.id && !staleReceipt &&
-              <MapExport projectId={project.id} buildId={receipt.build.id} runtimeId={buildRuntime} onSave={props.onSave} />}
+            {receipt?.status === 'validated' && receipt.build?.id && !staleReceipt ? (
+              <MapExport projectId={project.id} buildId={receipt.build.id} runtimeId={buildRuntime}
+                onSave={props.shareBuild ? undefined : props.onSave} inline={props.shareBuild} />
+            ) : props.shareBuild ? (
+              <Notice tone="info">Save and build this map to create a mod ZIP.</Notice>
+            ) : null}
             <details className="forge-build-details">
               <summary>Build details</summary>
               <div className="forge-hint" role="group" aria-label="Build tool paths">

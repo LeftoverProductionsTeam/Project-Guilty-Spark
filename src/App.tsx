@@ -204,6 +204,7 @@ export default function App() {
   const visitedWorkspaces=useRef(new Map<string,{workspace:Workspace;projectId:string|null}>());
   const visitedHome=useRef(false);
   const [workspace, setWorkspaceState] = useState<Workspace>(()=>requestedWorkspace()??firstVisitWorkspace());
+  const [shareBuildProjectId, setShareBuildProjectId] = useState<string | null>(null);
   const [learningSection,setLearningSection]=useState<LearningSection>(initialLearningSection);
   useEffect(()=>writeMapSession('global','learning.section',learningSection),[learningSection]);
   const [sharedHistory,setSharedHistory]=useState<Record<string,{undo:boolean;redo:boolean}>>({});
@@ -217,7 +218,7 @@ export default function App() {
   const [settingsTab,setSettingsTabState]=useState<WorkflowRoute['settingsTab']>(()=>{const section=new URLSearchParams(location.search).get('section');return section==='dependencies'||section==='interface'||section==='storage'?section:'tools';});
   const workspaceRef=useRef(workspace),workspaceNavigation=useRef(0);
   workspaceRef.current=workspace;
-  const setWorkspace=useCallback((next:Workspace)=>{workspaceNavigation.current++;if(next==='how-to'||next==='academy'){setLearningSection(next==='academy'?'academy':'guides');next='learning';}if(next===workspaceRef.current)return;window.dispatchEvent(new Event('gs:save-viewport-context'));workspaceRef.current=next;setWorkspaceState(next);},[]);
+  const setWorkspace=useCallback((next:Workspace)=>{setShareBuildProjectId(null);workspaceNavigation.current++;if(next==='how-to'||next==='academy'){setLearningSection(next==='academy'?'academy':'guides');next='learning';}if(next===workspaceRef.current)return;window.dispatchEvent(new Event('gs:save-viewport-context'));workspaceRef.current=next;setWorkspaceState(next);},[]);
   const setSettingsTab=useCallback((next:WorkflowRoute['settingsTab'])=>setSettingsTabState(next),[]);
   const bootRouteHandled=useRef(false);
   useEffect(()=>{if(!ready||bootRouteHandled.current)return;bootRouteHandled.current=true;if(data.settings.onboardingCompleted){markFirstVisitSeen();if(workspace==='get-started'&&!requestedWorkspace())setWorkspace('library');}},[ready,data.settings.onboardingCompleted]);
@@ -1843,7 +1844,13 @@ export default function App() {
           }} />
       );
     if (workspace === 'runtimes')
-      return <Runtimes project={current} dirty={history.dirty} onSave={() => save(true)} settings={data.settings} onSettings={openDependencySetup} onSetupFlavor={openCommunityFlavorSetup} onOpenWorkspace={setWorkspace} onCollaborate={()=>{setStudioGuide(true);requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent('guilty-spark-reveal-drawer',{detail:{id:'co-edit-setup'}})));}} edit={edit} />;
+      return <Runtimes project={current} dirty={history.dirty} onSave={() => save(true)} settings={data.settings} onSettings={openDependencySetup} onSetupFlavor={openCommunityFlavorSetup} onOpenWorkspace={(target, intent) => {
+          setWorkspace(target);
+          if (target === 'build' && intent === 'share' && current) {
+            writeMapSession(current.id, 'build.view', 'build');
+            setShareBuildProjectId(current.id);
+          }
+        }} onCollaborate={()=>{setStudioGuide(true);requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent('guilty-spark-reveal-drawer',{detail:{id:'co-edit-setup'}})));}} edit={edit} />;
     if (!current) return commonEmpty;
     switch (workspace) {
       case 'firefight': return <Firefight key={current.id} project={current} entries={data.entries} edit={edit} onSave={!activeJob&&windowWriters[current.id]!==false?()=>save(false,current.id):undefined} />;
@@ -1884,9 +1891,10 @@ export default function App() {
         return <Preservation key={current.id} project={current} inspection={inspection} edit={edit} readOnly={windowWriters[current.id]===false}
           onBeforeSave={()=>save(false,current.id)} onRestore={(snapshotId,sha256)=>restoreSnapshot(current.id,snapshotId,sha256)} />;
       case 'build':
-        return current.quickForge ? <QuickForge key={current.id} project={current} data={data} edit={edit} onDefaultMaterials={materials=>materialDefaults(current!.id,materials)} onSharedDocument={document=>dispatch({type:'forge-remote',projectId:current!.id,document})} onCreate={createQuickForge} onSave={persist=>save(persist===true,current.id)} onBuild={buildQuickForge} onBakeLighting={bakeProjectLighting} immersiveWritable={!native||windowWriters[current.id]===true} onImmersiveHistory={kind=>applyHistory(kind,current.id)} onImmersivePlaytest={(...args)=>immersivePlaytest(current.id,...args)} onSetupFlavor={openCommunityFlavorSetup} onRuntimes={() => setWorkspace('runtimes')} onReviewAiStart={()=>reviewAiStart(current.id)} onReviewTrigger={()=>reviewAiStart(current.id,'world.trigger-volume')} onSettings={() => setWorkspace('settings')} notify={notice} logs={logs} activeJob={activeJob} epoch={epoch+(activeMap?.savedRevision??0)} dirty={history.dirty} /> : current.source ? (
+        return current.quickForge ? <QuickForge key={current.id} project={current} shareBuild={shareBuildProjectId === current.id} data={data} edit={edit} onDefaultMaterials={materials=>materialDefaults(current!.id,materials)} onSharedDocument={document=>dispatch({type:'forge-remote',projectId:current!.id,document})} onCreate={createQuickForge} onSave={persist=>save(persist===true,current.id)} onBuild={buildQuickForge} onBakeLighting={bakeProjectLighting} immersiveWritable={!native||windowWriters[current.id]===true} onImmersiveHistory={kind=>applyHistory(kind,current.id)} onImmersivePlaytest={(...args)=>immersivePlaytest(current.id,...args)} onSetupFlavor={openCommunityFlavorSetup} onRuntimes={() => setWorkspace('runtimes')} onReviewAiStart={()=>reviewAiStart(current.id)} onReviewTrigger={()=>reviewAiStart(current.id,'world.trigger-volume')} onSettings={() => setWorkspace('settings')} notify={notice} logs={logs} activeJob={activeJob} epoch={epoch+(activeMap?.savedRevision??0)} dirty={history.dirty} /> : current.source ? (
           <Build
             key={current.id}
+            shareBuild={shareBuildProjectId === current.id}
             edit={edit}
             onSave={persist=>save(persist===true,current.id)}
             onReviewGeometry={() => setWorkspace('quickforge')}

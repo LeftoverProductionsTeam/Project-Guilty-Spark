@@ -416,6 +416,7 @@ export interface Readiness {
   launchReady: boolean;
   message: string;
   currentSpatialBuildId?: string | null;
+  currentExportBuildId?: string | null;
   currentValidatedBuildId: string | null;
   currentBuildMessage: string;
 }
