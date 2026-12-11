@@ -1,31 +1,34 @@
+
 # Active engineering checkpoint
 
-Task: Review the occupied Spirit exit route to upper Covenant Deploy.
-Status: awaiting human verification
-Starting revision: e8bea184.
-Latest verified revision: Native floor and upper Deploy route sampled on Spirit 43877414.
-Next action: Verify the doorway jog and same-player gear reissue and second boarding in the existing Forerunner paired runtime workflow.
+Task: Connect the existing first-person weapon marker editor to Forerunner VR reload.
+Status: automated acceptance incomplete
+Starting revision: 9ee424c3.
+Latest verified revision: Forerunner Windows64 advertises VR reload marker v1, with 21 tracked-input harness cases passing. Spark static weapon HUD removal passed native Windows Save, reopen and CE compilation.
+Next action: Author and compile the M6D reload point through Spark’s ordinary native review, then load the exact cache in both standard and tracked-input acceptance.
 
 ## Acceptance
 
-Keep seat-2 exit, bank and the southern pad. Confirm the biped follows the sampled upper walkway route to Deploy, takes the reissued gear and boards again in the same match.
+Edit the reload point from the weapon’s first-person model, use Preview, Accept and Restore, Save and reopen, then build for CE and independently read back the authored native marker. Verify stock fallback, exact marker consumption by the existing Forerunner gesture and ordinary desktop play. Report headset tests separately.
 
 ## Verified milestones
 
-- Control 3 is the upper Deploy at (1318.550, 575.600, −14.245). The direct line from the east approach loses native membership. The route that moves north to y 576.800 and then west has BSP 11 floor and adjacent sample clearance.
-- Previous verified LiveLink process recovery, Share ZIP attribution and whole-timeline camera timing are d7e567d2, c963a061 and e8bea184.
+- The default reload stays on the existing GoatH1-derived magazine-node path. The connected test uses an authored point, requests reload at that point and rejects the old location.
+- Windows CE609 stock Blood Gulch static weapon HUD removal produced a81f4f3c. Preview, Restore, Save, reopen, full tag hash and independent zero-CRC/readback passed.
+- Ubuntu x64 compiled and started the embedded desktop. Real native IPC validated a byte-identical CE Blood Gulch map. Package installation and clean native Linux remain open.
+- Spirit 43877414 already banked once with seat 2 occupied. Later attempts began outside the surveyed doorway jog. Repeat from the actual seat-2 exit. Other aircraft and Black Echo gates remain in the existing handoff.
 
 ## Changed work
 
-docs/MEGAWORLD_PASSENGER_AUTHORING.md records the exact existing map and route handoff. The test used the existing compiled native BSP reader.
+Spark reuses the native model marker editor, Invader review and existing build pipeline. Forerunner resolves the optional point on the animated first-person model and uses its existing reload gesture. The authoritative runtime capability is in SPARK_INTEGRATION_CONTRACT.md.
 
 ## Failures and blockers
 
-The grid samples do not establish live biped movement or interaction. Combined UNSC native wait is isolated in d872177c / 61599676. The paired control 386 call passed before patrol fire killed both players. The protected waiting route remains open. Black Echo b96bcf29 remains the controlled restore witness.
+Physical OpenXR and multiplayer acceptance require the supported headset and peers. Linux packaging and clean native hosts remain separate. Higher-level VR vehicle and equipment interactions retain their actual implementation and acceptance status.
 
 ## Operations and safe checkpoint
 
-Owned survey output retired. Compact geometry receipts are in %TEMP%/Spark-Spirit-Foot-Survey-i6a1kh. Original assets, Latest and sealed preview.8 were preserved.
+Use the owned CE Blood Gulch fixture in the existing native test harness. Preserve the source cache, stock assets, Latest and sealed preview.8. No external publication.
 
 ## Deferred requests
 

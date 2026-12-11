@@ -67,6 +67,8 @@ The direct line from the recorded east approach leaves native BSP 11 near (1319.
 
 The route samples tested BSP membership at z −14.150 and −13.640 and adjacent samples 0.2 units away. The outstanding game check is the live biped crossing, gear reissue and second boarding in the same match. Use the existing southern pad, aircraft routes and settlement checks.
 
+Forerunner subsequently admitted both factions into the unchanged pair in private LAN. A west-spawn attempt fell from z −14.350 to −15.650 near (1317.429, 575.266). Another attempt stopped before following the route. Repeat from the actual seat-2 exit and use control 3 after the surveyed east approach. Keep the original one-bank acceptance.
+
 The compiled control and floor survey plus the grid are in `%TEMP%/Spark-Spirit-Foot-Survey-i6a1kh`. The grid receipt SHA-256 is `4aa886090f9ea72b43bd5fa715c2c6ad2f2cf238092646d7c6787ff16286cff1`. No newer Spark Spirit export was used.
 
 The known combined UNSC native-wait derivative is `d872177c1b83228f83d66995d6ca9ffe0c3d916003c93ecca4c70489d1e1447a` / `615996768aeee26573e03a47fbe7b634dd9282cd09e62f7e8dddfef4dee4afb4`. Control 386 and empty home were observed on scoped runs. Both players were lost to patrol fire while waiting for recall in the paired run. A protected approach and a survivable wait remain open.
