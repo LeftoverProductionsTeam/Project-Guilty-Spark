@@ -7,6 +7,7 @@ import type { AssetSourceInventory } from '../assetSources';
 import { native } from '../api';
 import type { CSSProperties, PointerEvent, ReactNode } from 'react';
 import { useMapState } from '../mapSession';
+import { resolveViewportAssetSource } from '../viewportAssets';
 import type { ViewportAsset } from '../viewportAssets';
 import type { MapDocument } from '../mapDocuments';
 import type { Vec3 } from '../types';
@@ -73,18 +74,19 @@ export default function ViewportAssetLibrary({
     () => [...new Map(assets.map((item) => [item.sourceId, item.sourceTitle+(item.sourceEdition ? ' · '+item.sourceEdition : '')])).entries()],
     [assets],
   );
+  const activeSource = resolveViewportAssetSource(assets, source);
   const shown = useMemo(
     () =>
       assets.filter(
         (item) =>
-          (source === 'all' || item.sourceId === source) &&
+          (activeSource === 'all' || item.sourceId === activeSource) &&
           (kind === 'all' ||
             (kind === 'models' ? item.kind === 'model' || item.kind === 'mesh' :
              kind === 'sounds' ? item.kind === 'sound' || item.kind === 'customSound' :
              item.kind === 'model' && (kind === 'doors' ? ['mach','ctrl'].includes(item.asset.class) : item.asset.class === kind))) &&
           `${item.name} ${item.path}`.toLowerCase().includes(query.toLowerCase()),
       ),
-    [assets, source, kind, query],
+    [assets, activeSource, kind, query],
   );
   return (
     <div className="viewport-asset-library" aria-busy={unavailable}
@@ -94,7 +96,7 @@ export default function ViewportAssetLibrary({
           onChange={event => setQuery(event.target.value)} placeholder="Search assets…" />
         <select
           aria-label="Asset library map"
-          value={source}
+          value={activeSource}
           disabled={unavailable}
           onFocus={() => void refreshSources()}
           onChange={(event) => void chooseSource(event.target.value)}

@@ -142,7 +142,7 @@ import { addHmvPlacement, isHmvPlacement, removeHmvPlacement } from '../forgeSid
 import ViewportTags from './ViewportTags';
 import ViewportAssetLibrary from './ViewportAssetLibrary';
 import type {ViewportLibraryControls} from './ViewportAssetLibrary';
-import {viewportAssetCatalog,sourcePlacement,placeLibraryModel,librarySoundEmitters} from '../viewportAssets';
+import {viewportAssetCatalog,resolveViewportAssetSource,sourcePlacement,placeLibraryModel,librarySoundEmitters} from '../viewportAssets';
 import type {ViewportAsset} from '../viewportAssets';
 import {useOwnedForgeModels,forgeModelKey} from '../useOwnedForgeModels';
 import type {OwnedModelView} from '../useOwnedForgeModels';
@@ -970,8 +970,11 @@ export default function World({
   const catalog = useMemo(() => viewportAssetCatalog(librarySources), [librarySources]);
   const [xrLibraryQuery]=useMapState(project.id,'viewport.library.query','');
   const [xrLibrarySource]=useMapState(project.id,'viewport.library.source','all');
-  const xrAssets=useMemo(()=>catalog.filter(item=>(item.kind==='model'||item.kind==='mesh')&&
-    (xrLibrarySource==='all'||item.sourceId===xrLibrarySource)&&`${item.name} ${item.path}`.toLowerCase().includes(xrLibraryQuery.toLowerCase())),[catalog,xrLibraryQuery,xrLibrarySource]);
+  const xrAssets=useMemo(()=>{
+    const activeSource=resolveViewportAssetSource(catalog,xrLibrarySource);
+    return catalog.filter(item=>(item.kind==='model'||item.kind==='mesh')&&
+      (activeSource==='all'||item.sourceId===activeSource)&&`${item.name} ${item.path}`.toLowerCase().includes(xrLibraryQuery.toLowerCase()));
+  },[catalog,xrLibraryQuery,xrLibrarySource]);
   useEffect(()=>{if((xrActive||xrOpening)&&(!activity.active||!immersiveWritable))void xrControl?.stop().catch(error=>notify(String(error)));},[xrActive,xrOpening,activity.active,immersiveWritable,xrControl,notify]);
   const viewportElement=useRef<HTMLDivElement|null>(null),dropPoint=useRef<((x:number,y:number,bspOnly?:boolean)=>Vec3|null)|null>(null),projectValue=useRef(project),alive=useRef(true);
   projectValue.current=project;

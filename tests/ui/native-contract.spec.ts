@@ -1564,6 +1564,42 @@ test('Asset Library has a compact toolbar and remembers preview size through pla
  await expect(size).toHaveValue('72');
 });
 
+test('Asset Library falls back while its saved donor is unavailable', async ({page}) => {
+  await page.addInitScript(() => localStorage.setItem('guilty-spark-map-session-v1:a', JSON.stringify({
+    'viewport.library.source': 'remembered-donor',
+    'viewport.library.query': 'test',
+  })));
+  await mockDesktop(page);
+  await page.locator('.map-card').filter({has: page.getByRole('heading', {name: 'Synthetic baseline', exact: true})}).click();
+  await openDrawer(page, 'Asset library');
+  const library = page.getByRole('region', {name: 'Asset library panel', exact: true});
+  const source = library.getByLabel('Asset library map', {exact: true});
+  const asset = library.getByRole('button', {name: 'Add test at view', exact: true});
+  const add = asset.and(library.locator('button[title*="Synthetic baseline"]'));
+  await expect(source.locator('option[value="remembered-donor"]')).toHaveCount(0);
+  await expect(source).toHaveValue('all');
+  await expect(add).toHaveAttribute('title', /Synthetic baseline/);
+  await revealPagedControl(add);
+  await add.click();
+  await expect(page.locator('.viewport-object-actions strong')).toHaveText('test');
+
+  await page.evaluate(async () => {
+    const w = window as any, invoke = w.__TAURI_INTERNALS__.invoke;
+    w.__TAURI_INTERNALS__.invoke = async (command: string, args: any) => {
+      if (command !== 'open_asset_source') return invoke(command, args);
+      const donor = structuredClone(w.__sparkMock.projects.b);
+      donor.project.id = 'remembered-donor';
+      donor.project.title = 'Remembered donor';
+      return [donor];
+    };
+    const assetSources = '/src/assetSources.ts';
+    const {loadAssetSource} = await import(assetSources);
+    await loadAssetSource('remembered-donor');
+  });
+  await expect(source).toHaveValue('remembered-donor');
+  await expect(asset).toHaveAttribute('title', /Remembered donor/);
+});
+
 test('Asset Library respects a saved closed floating placement and an occupied dock',async({page})=>{
  await page.addInitScript(()=>localStorage.setItem('guilty-spark-map-session-v1:a:window:main',JSON.stringify({'layout.level':{version:1,focus:false,panels:{'asset-library':{open:false,dock:'float',width:480,height:500,x:100,y:70,pinned:false},objects:{open:true,dock:'left',width:280,height:420,x:60,y:40,pinned:false}}}})));
  await mockDesktop(page);await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();

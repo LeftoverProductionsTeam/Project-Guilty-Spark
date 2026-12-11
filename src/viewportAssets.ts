@@ -43,6 +43,11 @@ export type ViewportAsset =
       sourceSha256: string;
       looping: boolean;
     };
+/** Fall back to loaded assets without overwriting the remembered donor. */
+export function resolveViewportAssetSource(assets: readonly ViewportAsset[], source: string): string {
+  return source === 'all' || assets.some(asset => asset.sourceId === source) ? source : 'all';
+}
+
 export function viewportAssetCatalog(
   documents: { history: { current: Project | null }; inspection: MapInspection | null }[],
 ): ViewportAsset[] {
