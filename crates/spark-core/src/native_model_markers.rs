@@ -8,6 +8,8 @@ const SOCKETS: [&str; 3] = ["weapon_hip", "weapon_back", "weapon_holster"];
 const WEAPON_MARKERS: [&str; 5] = ["primary trigger", "secondary trigger", "primary ejection", "left hand cyborg", "left hand marine"];
 const SEAT_MARKERS: [&str; 3] = ["driver", "passenger", "gunner"];
 const MAX_MARKERS: usize = 256;
+// Optional native first-person point in the Forerunner VR content contract v1.
+const RELOAD_MARKER: &str = "vr_reload";
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -21,10 +23,15 @@ pub struct ModelMarkerEdit {
 }
 
 impl ModelMarkerEdit {
+    pub fn is_vr_reload(&self) -> bool {
+        self.name == RELOAD_MARKER
+    }
+
     pub(super) fn validate(&self) -> Result<()> {
         let length = self.rotation.iter().map(|value| value * value).sum::<f32>();
+        let offset_limit = if self.name == RELOAD_MARKER { 1. } else { 256. };
         if !supported(&self.name) || self.region >= 64 || self.permutation >= 64 || self.node >= 256
-            || self.translation.iter().any(|value| !value.is_finite() || value.abs() > 256.)
+            || self.translation.iter().any(|value| !value.is_finite() || value.abs() > offset_limit)
             || !length.is_finite() || (length - 1.).abs() > 0.0001
         {
             return invalid("Choose a supported native marker, an existing node, finite XYZ and a unit rotation quaternion");
@@ -93,8 +100,15 @@ impl Model {
         if edit.node >= self.nodes.len() {
             return invalid("The marker node is not in the reviewed model");
         }
-        self.groups.iter().find(|group| group.region == edit.region && group.permutation == edit.permutation)
-            .ok_or_else(|| SparkError::Invalid("The reviewed marker permutation is missing".into()))
+        let group = self.groups.iter().find(|group| group.region == edit.region && group.permutation == edit.permutation)
+            .ok_or_else(|| SparkError::Invalid("The reviewed marker permutation is missing".into()))?;
+        if edit.name == RELOAD_MARKER && self.groups.iter().any(|other| {
+            (other.region, other.permutation) != (group.region, group.permutation)
+                && other.names.iter().any(|name| name.eq_ignore_ascii_case(RELOAD_MARKER))
+        }) {
+            return invalid("The first-person model can have only one VR reload point");
+        }
+        Ok(group)
     }
 }
 
@@ -104,8 +118,8 @@ impl MarkerGroup {
             .map(|(index, _)| index).collect::<Vec<_>>();
         match matches.as_slice() {
             [index] => Ok(*index),
-            [] if SOCKETS.contains(&edit.name.as_str()) && self.rows.len() < MAX_MARKERS => Ok(self.rows.len()),
-            _ => invalid("Choose an unambiguous existing marker or a supported empty holster socket"),
+            [] if (SOCKETS.contains(&edit.name.as_str()) || edit.name == RELOAD_MARKER) && self.rows.len() < MAX_MARKERS => Ok(self.rows.len()),
+            _ => invalid("Choose an unambiguous marker or a supported empty socket"),
         }
     }
 
@@ -121,7 +135,7 @@ impl MarkerGroup {
 }
 
 fn supported(name: &str) -> bool {
-    SOCKETS.contains(&name) || WEAPON_MARKERS.contains(&name) || SEAT_MARKERS.contains(&name)
+    SOCKETS.contains(&name) || WEAPON_MARKERS.contains(&name) || SEAT_MARKERS.contains(&name) || name == RELOAD_MARKER
 }
 
 fn csv<const N: usize>(values: [f32; N]) -> String {

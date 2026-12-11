@@ -2096,6 +2096,17 @@ fn read_fields(
         if version == 13 {
             reference(r, tag, at + 0x45c, "First-person model", Some("mod2"), ids)?;
             reference(r, tag, at + 0x46c, "First-person animation graph", None, ids)?;
+        } else if version == 609 {
+            // The CE weapon uses the same native dependency locations. Expose
+            // verified links for navigation without enabling cache pointer edits.
+            for (offset, class, label) in [
+                (0x45c, "mod2", "First-person model"),
+                (0x46c, "antr", "First-person animation graph"),
+            ] {
+                if r.fourcc(at + offset)? == class {
+                    reference(r, tag, at + offset, label, None, ids)?;
+                }
+            }
         }
         numeric(
             r,

@@ -74,6 +74,8 @@ With working source selected, open the vehicle, biped or weapon in **Tag Editor 
 
 For a holstered weapon, add the hip or back socket to the body and the weapon mount to the world weapon model. Forerunner selects hip or back from the weapon’s native animation label and type. First-person weapon marker editing uses the referenced first-person model. Forerunner’s VR draw reach depends on the native weapon classification and the player’s runtime controls.
 
+To place a tracked reload point, open the weapon and choose **Edit first-person weapon markers → VR reload point**. Spark suggests the magazine node when the model has one. Set the offset from that node in native Halo units. **Reset draft** restores the current values. Forerunner builds that advertise the reload-point capability use this optional point when manual VR reload is enabled. Stock models use the default magazine location.
+
 Use **Preview marker change → Accept → Save → Build working tag edits**. The native review’s **Restore** action recovers the preceding source revision. The same workflow applies to **Edit material light emission** on an environment shader. Set power and RGB, preview the change, then build. Re-bake lightmaps when changing baked illumination.
 
 Use **Edit biped animations** on a biped’s Animation tab to open the existing clip and graph editor with that biped selected. Equipment’s existing acceleration scale controls how it responds to damage impulses. For dropped equipment, keep its matching collision and physics tags with the item. Inspect authored seats, pickup behavior, animation and holster placement in the target runtime after building.

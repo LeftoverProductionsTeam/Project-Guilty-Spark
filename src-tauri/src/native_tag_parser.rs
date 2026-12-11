@@ -51,9 +51,20 @@ pub(super) fn fields(
 ) -> Reply<(bool, String, bool)> {
     read_keys(executable,tags,relative,&["-L".into()])
 }
-/// Internal source review needs complete values, including recovered scenario scripts.
-/// Keep the UI preview at 512 KiB and full-field integrity hashing at 64 MiB.
-pub(super) fn review_fields(executable:&Path,tags:&Path,relative:&str)->Reply<(bool,String,bool)>{if relative.ends_with(".scenario"){read_keys_bounded(executable,tags,relative,&["-L".into()],false,MAX_REVIEW_FIELDS)}else{fields(executable,tags,relative)}}
+/// Internal source review compares the complete native listing. UI previews
+/// and other tag classes retain the ordinary 512 KiB text limit.
+pub(super) fn review_fields(executable: &Path, tags: &Path, relative: &str) -> Reply<(bool, String, bool)> {
+    let limit = if relative.ends_with(".scenario") {
+        MAX_REVIEW_FIELDS
+    } else if relative.ends_with(".gbxmodel") {
+        // The M6D first-person model emits about 3.45 MB, primarily vertices.
+        // Keep every field available for the unrelated-field preservation check.
+        8 * 1024 * 1024
+    } else {
+        return fields(executable, tags, relative);
+    };
+    read_keys_bounded(executable, tags, relative, &["-L".into()], false, limit)
+}
 /// Read only the real seat table, not megabytes of unrelated animation frames.
 pub(super) fn animation_seats(executable:&Path,tags:&Path,relative:&str)->Reply<Vec<String>>{
     if !relative.ends_with(".model_animations"){return Err("Pilot seat review requires a native animation graph".into());}

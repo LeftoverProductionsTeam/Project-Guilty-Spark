@@ -45,6 +45,19 @@ export interface AnimationPreview {
   time: number;
   rootMotion: boolean;
 }
+export function modelBindPoint(rig: ModelRig, node: number, name: string, local: [number, number, number]): Vector3 | null {
+  if (rig.nodes[node]?.name.toLowerCase() !== name.toLowerCase()) return null;
+  const point = new Vector3(...local), quaternion = new Quaternion(), translation = new Vector3();
+  let steps = 0;
+  while (node !== -1) {
+    const bone = rig.nodes[node];
+    if (!bone || ++steps > rig.nodes.length) return null;
+    point.applyQuaternion(quaternion.fromArray(bone.rotation).normalize()).add(translation.fromArray(bone.position));
+    node = bone.parent;
+  }
+  return point.toArray().every(Number.isFinite) ? point : null;
+}
+
 export function animationMapping(clip: AnimationClip, rig: ModelRig): number[] {
   if (!rig.nodes.length || rig.nodes.length > 64 || clip.nodes.length !== rig.nodes.length)
     throw Error('Animation and biped have different skeleton sizes. Export using this biped’s rig.');

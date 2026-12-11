@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { animationDeformer, animationMapping } from './animation';
+import { animationDeformer, animationMapping, modelBindPoint } from './animation';
 import type { AnimationClip } from './animation';
 import type { MeshData } from './types';
 const mesh = (): MeshData => ({
@@ -32,6 +32,19 @@ const clip = (): AnimationClip => ({
     0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 0, 1,
   ],
 });
+it('projects a marker through the native node hierarchy and rejects an unrelated or cyclic rig', () => {
+  const rig = mesh().rig!;
+  rig.nodes[0].position = [0, 2, 0];
+  rig.nodes[0].rotation = [0, 0, Math.SQRT1_2, Math.SQRT1_2];
+  const point = modelBindPoint(rig, 1, 'arm', [0.25, 0, 0.5]);
+  expect(point?.x).toBeCloseTo(0);
+  expect(point?.y).toBeCloseTo(3.25);
+  expect(point?.z).toBeCloseTo(0.5);
+  expect(modelBindPoint(rig, 1, 'wrong node', [0, 0, 0])).toBeNull();
+  rig.nodes[0].parent = 1;
+  expect(modelBindPoint(rig, 1, 'arm', [0, 0, 0])).toBeNull();
+});
+
 describe('Actual skeletal animation deformation', () => {
   it('preserves bind pose and rotates only vertices weighted to the animated joint', () => {
     const m = mesh(),

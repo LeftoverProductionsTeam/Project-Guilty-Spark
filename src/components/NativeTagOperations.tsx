@@ -1,5 +1,5 @@
 import NativeVehicleFlight from './NativeVehicleFlight';
-import NativeModelMarkers from './NativeModelMarkers';
+import NativeModelMarkers, { type ReloadPointPreview } from './NativeModelMarkers';
 import NativeTransportAppend from './NativeTransportAppend';
 import NativeFactionKits from './NativeFactionKits';
 import NativeCommandLists from './NativeCommandLists';
@@ -162,6 +162,8 @@ export default function NativeTagOperations({
   inline = false,
   hudReview,
   openReview = false,
+  firstPersonWeaponModel = false,
+  onReloadPointPreview,
 }: {
   project: Project;
   tagId?: number;
@@ -176,6 +178,8 @@ export default function NativeTagOperations({
   inline?: boolean;
   hudReview?: HudDuplicateSource;
   openReview?: boolean;
+  firstPersonWeaponModel?: boolean;
+  onReloadPointPreview?: (point: ReloadPointPreview | null) => void;
 }) {
   const [expanded, setExpanded] = useState(viewportAi || inline),
     [busy, setBusy] = useState(false),
@@ -529,7 +533,7 @@ export default function NativeTagOperations({
             {!!context.scenarioSquads?.length&&<NativeSquadScaling context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           </details>}
           {context.class==='vehi'&&<NativeVehicleFlight context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
-          {context.class==='mod2'&&<NativeModelMarkers key={context.tagSha256} context={context} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
+          {context.class==='mod2'&&<NativeModelMarkers key={context.tagSha256} context={context} firstPersonWeaponModel={firstPersonWeaponModel} onReloadPointPreview={onReloadPointPreview} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {context.materialEmission&&<NativeLightEmission key={context.tagSha256} context={context} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {context.class==='vehi'&&<details className="native-vehicle-seats"><summary>Native vehicle seats</summary><p className="subtle">Read-only native seat labels, in source order. In Campaign source, Logic / Events → AI vehicle seating uses a case-sensitive part of a label. Each matching row is one seat; duplicate labels are separate seats. Build verifies capacity. Actual occupancy, AI driving and animations require gameplay testing.</p>{context.vehicleSeatIssue&&<Notice>{context.vehicleSeatIssue}</Notice>}{context.vehicleSeats&&<><ol>{context.vehicleSeats.map((label,index)=><li key={index}><code>{label||'(unnamed seat)'}</code></li>)}</ol>{!context.vehicleSeats.length&&<p>This vehicle has no native seats.</p>}</>}</details>}
           {context.class==='scnr'&&<NativeFactionKits context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}

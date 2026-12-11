@@ -9090,7 +9090,7 @@ test('HUD layout history and a selected row reach the reviewed native duplicate 
     {kind:'hudDuplicate',array:'static_elements',index:1,sourceSha256:'a'.repeat(64),change:'moveEarlier'});
 });
 
-test('seat anchors and material emission open the reviewed native tag controls', async ({page}) => {
+test('seat anchors, material emission and VR reload open the reviewed native tag controls', async ({page}) => {
   await mockDesktop(page);
   await page.evaluate(() => {
     const w = window as any, mock = w.__sparkMock, invoke = w.__TAURI_INTERNALS__.invoke;
@@ -9100,9 +9100,24 @@ test('seat anchors and material emission open the reviewed native tag controls',
       {...original,id:70,class:'vehi',path:'vehicles/test-seat',references:[{label:'Model',targetId:71,offset:40,targetClass:'mod2'}],fields:[]},
       {...original,id:71,class:'mod2',path:'vehicles/test-marker-model',references:[],fields:[]},
       {...original,id:72,class:'senv',path:'shaders/test-emission',references:[],fields:[]},
+      {...original,id:73,class:'weap',path:'weapons/test-reload',references:[{label:'First-person model',targetId:74,offset:40,targetClass:'mod2'}],fields:[]},
+      {...original,id:74,class:'mod2',path:'weapons/test-first-person',references:[],fields:[]},
     );
     mock.authoringReviews = [];
     w.__TAURI_INTERNALS__.invoke = async (command: string, args: any = {}) => {
+      if (command === 'preview_owned_object_model' && args.tagId === 74) return {
+        sourceSha256:args.sourceSha256,objectTagId:74,modelTagId:74,resourceSha256:null,tags:[],
+        mesh:{label:'Test first-person model',source:'halo-model-untextured',positions:[0,0,0,1,0,0,0,1,0],
+          indices:[0,1,2],materialRanges:[],rig:{checksum:1,indices:[0,0,1,0,0,1],weights:[1,0,1,0,1,0],nodes:[
+            {name:'frame',parent:-1,position:[0,0,0],rotation:[0,0,0,1]},
+            {name:'frame magazine',parent:0,position:[0.2,0.1,0],rotation:[0,0,0,1]},
+          ]}},
+      };
+      if (command === 'native_tag_context' && args.tagId === 74) return {
+        projectId:args.projectId,buildId:'native-authoring-fixture',class:'mod2',tag:'weapons/test-first-person.gbxmodel',
+        tagSha256:'a'.repeat(64),history:[],
+        modelMarkers:{nodes:['frame','frame magazine'],groups:[{region:0,permutation:0,label:'body / default',markers:[]}]},
+      };
       if (command === 'native_tag_context' && (args.tagId === 71 || args.tagId === 72)) {
         const model = args.tagId === 71;
         return {projectId:args.projectId,buildId:'native-authoring-fixture',class:model?'mod2':'senv',
@@ -9129,6 +9144,7 @@ test('seat anchors and material emission open the reviewed native tag controls',
   const panel = page.getByRole('tabpanel',{name:'Native Output',exact:true}).locator('.native-tag-operations');
   const marker = panel.getByRole('combobox',{name:'Model marker',exact:true});
   await revealPagedControl(marker);
+  await expect(marker.locator('option[value="vr_reload"]')).toHaveCount(0);
   await marker.selectOption('driver');
   const offset = panel.getByRole('spinbutton',{name:'Offset X',exact:true});
   await revealPagedControl(offset);
@@ -9147,9 +9163,33 @@ test('seat anchors and material emission open the reviewed native tag controls',
   const emission = panel.getByRole('button',{name:'Preview emission change',exact:true});
   await revealPagedControl(emission);
   await emission.click();
+  await search.fill('weapons/test-reload');
+  await page.locator('.tag-row').click();
+  await page.getByRole('tab',{name:'Properties',exact:true}).click();
+  await page.getByRole('button',{name:'Edit first-person weapon markers',exact:true}).click();
+  await expect(panel.getByText(/VR reload uses the stock magazine location/)).toBeVisible();
+  await revealPagedControl(marker);
+  await marker.selectOption('vr_reload');
+  const modelCanvas=page.getByRole('region',{name:'Actual model preview'}).locator('canvas');
+  await expect(modelCanvas).toHaveAttribute('data-reload-point','frame magazine');
+  await expect(panel.getByRole('combobox',{name:'Attachment node'})).toHaveValue('1');
+  await expect(panel.getByRole('spinbutton',{name:'Rotation X (°)',exact:true})).toHaveCount(0);
+  await revealPagedControl(offset);
+  await offset.fill('2');
+  await expect(modelCanvas).not.toHaveAttribute('data-reload-point','frame magazine');
+  await expect(preview).toBeDisabled();
+  const reset=panel.getByRole('button',{name:'Reset draft'});
+  await revealPagedControl(reset);
+  await reset.click();
+  await expect(offset).toHaveValue('0');
+  await revealPagedControl(offset);
+  await offset.fill('0.1');
+  await revealPagedControl(preview);
+  await preview.click();
   expect(await page.evaluate(()=>(window as any).__sparkMock.authoringReviews)).toEqual([
     {kind:'modelMarker',sourceSha256:'a'.repeat(64),marker:{region:1,permutation:0,name:'driver',node:0,translation:[0.15,0,0],rotation:[0,0,0,1]}},
     {kind:'materialEmission',sourceSha256:'a'.repeat(64),emission:{power:1.5,color:[0,0,0]}},
+    {kind:'modelMarker',sourceSha256:'a'.repeat(64),marker:{region:0,permutation:0,name:'vr_reload',node:1,translation:[0.1,0,0],rotation:[0,0,0,1]}},
   ]);
 });
 

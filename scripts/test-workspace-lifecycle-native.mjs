@@ -20,6 +20,7 @@ const weaponHudOnly=process.env.SPARK_LIFECYCLE_HUD_WEAPON==='1';
 const counterHudOnly=process.env.SPARK_LIFECYCLE_HUD_COUNTER==='1';
 const hudOnly=counterHudOnly||weaponHudOnly||process.env.SPARK_LIFECYCLE_HUD==='1';
 const hudSourceTags=process.env.SPARK_LIFECYCLE_HUD_TAGS;
+const vrReloadMarker=process.env.SPARK_LIFECYCLE_VR_RELOAD_MARKER==='1';
 const hudCrosshair=process.env.SPARK_LIFECYCLE_HUD_CROSSHAIR==='1';
 const hudRemove=process.env.SPARK_LIFECYCLE_HUD_CROSSHAIR_REMOVE==='1'||process.env.SPARK_LIFECYCLE_HUD_STATIC_REMOVE==='1';
 const hudScalars=process.env.SPARK_LIFECYCLE_HUD_SCALARS==='1';
@@ -967,7 +968,7 @@ try{
   }
 
   else if(hudSourceTags){
-    if(!hudOnly||!launchOnly||!nativeMap||!invaderDirectory)throw Error('Native HUD source acceptance requires an owned CE cache, prepared tags and Invader');
+    if((!hudOnly&&!vrReloadMarker)||!launchOnly||!nativeMap||!invaderDirectory)throw Error('Native tag acceptance requires an owned CE cache, prepared tags and Invader');
     const tags=await assertQaOutputPath(path.resolve(hudSourceTags),{reservationBytes:0});
     const map=path.resolve(nativeMap),hash=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
     const originalSha=await hash(map);
@@ -996,6 +997,13 @@ try{
       },{timeout:180000,intervals:[1000,2000]}).toBe('validated');
       return result;
     };
+    const buildReviewedTags=async parent=>{
+      await main.locator('.runtime-dock').getByRole('button',{name:'Runtime and tool details',exact:true}).click();
+      const compile=main.getByRole('button',{name:'Build CE working tag edits',exact:true});
+      await expect(compile).toBeEnabled();
+      await compile.click();
+      return buildAfter([parent.id]);
+    };
     report.hudSource={stage:'initial CE source build',originalSha,tagPath:tag.path,originalTagSha};
     await main.reload();
     await openProject();
@@ -1006,7 +1014,78 @@ try{
     await targets.getByRole('button',{name:'Use this target',exact:true}).click();
     await main.keyboard.press('Control+s');
     await expect.poll(async()=>(await read()).project.activeBuildTarget).toBe(target);
-    if(hudScalars){
+    if(vrReloadMarker){
+      await main.getByRole('button',{name:'Build for Chupathingy',exact:true}).click();
+      const parent=await buildAfter([]);
+      const weapon=opened.inspection.tags.find(row=>row.class==='weap'&&row.path===tag.path);
+      const modelId=weapon.references.find(reference=>reference.label==='First-person model').targetId;
+      const model=opened.inspection.tags.find(row=>row.id===modelId);
+      const modelFile=model.path.replaceAll('\\','/')+'.gbxmodel';
+      const modelHash=await hash(path.join(tags,modelFile));
+      const markerContext=()=>invoke(main,'native_tag_context',{projectId:project.id,tagId:modelId});
+      const markerCount=async()=>(await markerContext()).modelMarkers.groups
+        .flatMap(group=>group.markers).filter(marker=>marker.name==='vr_reload').length;
+      report.vrReload={stage:'author reload point',originalSha,parentSha:parent.sha256,modelFile,modelHash};
+      await chooseTool(main,'Tag editor');
+      await main.getByRole('combobox',{name:'Filter tag class',exact:true}).selectOption('weap');
+      await main.getByRole('textbox',{name:'Search tags',exact:true}).fill(weapon.path);
+      await main.locator('.tag-row').click();
+      await main.getByRole('tab',{name:'Properties',exact:true}).click();
+      await main.getByRole('button',{name:'Edit first-person weapon markers',exact:true}).click();
+      const panel=main.getByRole('tabpanel',{name:'Native Output',exact:true}).locator('.native-tag-operations');
+      const marker=panel.getByRole('combobox',{name:'Model marker',exact:true});
+      await revealPagedControl(marker);
+      await marker.selectOption('vr_reload');
+      const node=panel.getByRole('combobox',{name:'Attachment node'});
+      const nodeIndex=await node.inputValue();
+      expect(nodeIndex).not.toBe('');
+      const selectedNodeName=await node.locator('option:checked').innerText();
+      const modelCanvas=main.getByRole('region',{name:'Actual model preview'}).locator('canvas');
+      await expect(modelCanvas).toHaveAttribute('data-reload-point',selectedNodeName);
+      const offset=panel.getByRole('spinbutton',{name:'Offset Z',exact:true});
+      await revealPagedControl(offset);
+      await offset.fill('0.04');
+      const previewButton=panel.getByRole('button',{name:'Preview marker change',exact:true});
+      await revealPagedControl(previewButton);
+      await previewButton.click();
+      const preview=panel.getByRole('region',{name:'Native edit preview',exact:true});
+      await expect(preview).toContainText('vr_reload');
+      const accept=preview.getByRole('button',{name:'Accept as new source revision',exact:true});
+      await accept.click();
+      await expect.poll(markerCount).toBe(1);
+      await preview.getByRole('button',{name:'Restore before-edit tag',exact:true}).click();
+      await expect.poll(markerCount).toBe(0);
+      await accept.click();
+      await expect.poll(markerCount).toBe(1);
+      await main.keyboard.press('Control+s');
+      await main.reload();
+      await openProject();
+      await expect.poll(markerCount).toBe(1);
+      report.vrReload.stage='compile and independently read back the marker';
+      const revised=(await markerContext()).modelMarkers.groups.flatMap(group=>group.markers).find(row=>row.name==='vr_reload');
+      expect(revised.translation).toEqual([0,0,0.04]);
+      expect(revised.node).toBe(Number(nodeIndex));
+      const built=await buildReviewedTags(parent);
+      const readback=await finishStorage.createScratch('vr-marker-readback');
+      const invader=path.resolve(invaderDirectory);
+      await runOwned(path.join(invader,'invader-extract.exe'),['-t',readback,'-s',modelFile,built.output],{windowsHide:true,timeout:30000});
+      const compiled=await runOwned(path.join(invader,'invader-edit.exe'),['-t',readback,'-L',modelFile],{windowsHide:true,timeout:15000,maxBuffer:8*1024**2});
+      const lines=compiled.stdout.split(/\r?\n/);
+      const names=lines.filter(line=>line.includes('name (vr_reload)'));
+      expect(names).toHaveLength(1);
+      const markerFields=lines.slice(lines.indexOf(names[0])+1,lines.indexOf(names[0])+5).join('\n');
+      expect(Number(markerFields.match(/node_index \((-?\d+)\)/)?.[1])).toBe(revised.node);
+      const offsetReadback=markerFields.match(/translation \(([^)]+)\)/)?.[1]?.split(',').map(Number);
+      expect(offsetReadback).toHaveLength(3);
+      revised.translation.forEach((axis,index)=>expect(offsetReadback[index]).toBeCloseTo(axis,6));
+      const crc=await runOwned(path.join(invader,'invader-info.exe'),['-T','crc32_mismatched',built.output],{windowsHide:true,timeout:15000});
+      expect(crc.stdout.trim()).toBe('0');
+      expect(await hash(path.join(tags,modelFile))).toBe(modelHash);
+      expect(await hash(map)).toBe(originalSha);
+      await finishStorage.retain(built.output,'Verified Spark-authored M6D VR reload point, pending physical acceptance');
+      Object.assign(report.vrReload,{stage:'verified',revised,compiledSha256:built.sha256,retainedOutput:built.output});
+      step('The native VR reload point survived preview, Restore, Save, reopen, CE compilation and independent readback',report.vrReload);
+    }else if(hudScalars){
       const expected=[
         {class:'hud#',tagPath:'ui/hud/counter',fieldKey:'hud:screen_digit_width',increment:2},
         {class:'wphi',tagPath:'ui/hud/master rounds',fieldKey:'hud:number_elements[0].maximum_number_of_digits',increment:1,layer:'hud:number_elements[0]'},
@@ -1104,11 +1183,7 @@ try{
       expect((await context()).tagSha256).toBe(accepted.tagSha256);
       report.hudSource.stage='compile accepted working tags';
       report.hudSource.acceptedSha=accepted.tagSha256;
-      await main.locator('.runtime-dock').getByRole('button',{name:'Runtime and tool details',exact:true}).click();
-      const compile=main.getByRole('button',{name:'Build CE working tag edits',exact:true});
-      await expect(compile).toBeEnabled();
-      await compile.click();
-      const built=await buildAfter([parent.id]);
+      const built=await buildReviewedTags(parent);
       const receipt=JSON.parse(await fs.readFile(path.join(root,'library','jobs',built.id,'working-tags-receipt.json'),'utf8'));
       expect(receipt.hudReadbackTargets).toEqual([{class:'wphi',tag:tagName}]);
       const compiled=await invoke(main,'open_built_map',{projectId:project.id,buildId:built.id});
