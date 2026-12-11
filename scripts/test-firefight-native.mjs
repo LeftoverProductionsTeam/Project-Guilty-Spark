@@ -33,6 +33,8 @@ const enhancedTitle=enhancedResupplyReview?'Zombie Apocalypse Enhanced Kit':orig
 const nativeRoundHud=creatorModeReview||process.env.SPARK_NATIVE_FIREFIGHT_HUD==='1';
 const nativeRoundFacing=process.env.SPARK_NATIVE_FIREFIGHT_FACING==='1'?-135:null;
 const ceMissionReview=process.env.SPARK_NATIVE_CE_MISSION_REVIEW==='1';
+const ceMissionRecoveryBuild=process.env.SPARK_NATIVE_CE_MISSION_RECOVERY_BUILD==='1';
+if(ceMissionRecoveryBuild&&!ceMissionReview)throw Error('Script recovery build needs the owned CE mission source workflow');
 const ceMissionHudReview=process.env.SPARK_NATIVE_CE_MISSION_HUD_REVIEW==='1';
 const ceCampaignTimelineReview=process.env.SPARK_NATIVE_CE_CAMPAIGN_TIMELINE_REVIEW==='1';
 if(ceCampaignTimelineReview&&!ceMissionReview)throw Error('Campaign timeline review requires the owned CE campaign source workflow');
@@ -247,6 +249,15 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     await chooseTool(page,'Build & playtest');const inputs=page.locator('.build-conversion');if(await inputs.getAttribute('open')===null)await inputs.locator(':scope > summary').click();const targets=inputs.locator('.gs-build-targets');if(await targets.getAttribute('open')===null)await targets.locator(':scope > summary').click();await targets.getByRole('button',{name:'Use this target',exact:true}).click();await save(fork.id);
     expect((await state(fork.id)).project.activeBuildTarget).toBe(target);
     await page.getByRole('button',{name:'Build for Chupathingy',exact:true}).click();parent=await waitBuild([]);expect(parent.target).toBe('gbx-custom');record.parent=parent;
+    if(ceMissionRecoveryBuild){
+     const manifest=JSON.parse(await fs.readFile(path.join(library,'jobs',parent.id,'conversion-manifest.json'),'utf8'));
+     expect(manifest.recoveredScriptModules).toBeGreaterThan(0);
+     const built=await call('open_built_map',{projectId:fork.id,buildId:parent.id});
+     expect(built.inspection.scripts.map(({name,scriptType,returnType})=>({name,scriptType,returnType}))).toEqual(imported.inspection.scripts.map(({name,scriptType,returnType})=>({name,scriptType,returnType})));
+     expect(await hash(source)).toBe(originalSha);
+     Object.assign(record,{stage:'passed',complete:true,outputSha256:await hash(parent.output),recoveredScriptModules:manifest.recoveredScriptModules});
+     await close();return;
+    }
     if(ceCampaignTimelineReview){
      record.stage='author campaign timeline';
      await chooseTool(page,'Creator Studio');await openMissionBeats(page);
@@ -429,7 +440,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
       const receiptPath=path.join(library,'jobs',built.id,'working-tags-receipt.json'),receipt=JSON.parse(await fs.readFile(receiptPath,'utf8'));
       expect(receipt.scenarioSquadReadback.cameras).toEqual(originalCameras);
       const readback=path.join(output,'cinematic-readback-'+label);await fs.mkdir(readback);await run(path.join(invader,'invader-extract.exe'),['-t',readback,'-s',scenario+'.scenario',built.output]);
-      const data=path.join(readback,'data');await fs.mkdir(data);await run(path.join(invader,'invader-recover.exe'),['-t',readback,'-d',data,'-b',scenario+'.scenario']);
+      const data=path.join(readback,'data');await fs.mkdir(data);await run(path.join(invader,'invader-recover.exe'),['-t',readback,'-d',data,scenario+'.scenario']);
       const hsc=path.join(data,path.posix.dirname(scenario),'scripts/extracted.hsc'),compiled=await fs.readFile(hsc,'utf8');expect(compiled).toContain('(camera_set '+points[1].name+' '+ticks+')');expect(compiled).toContain('(player_enable_input 1)');expect(compiled).toContain('(script static void gs_cinematic');expect(compiled).toContain('(script dormant forerunner_extraction_complete');expect(compiled).toContain('(unit_has_weapon');
       if(ceCinematicTriggerReview&&label!=='first'){const controller=compiled.slice(compiled.indexOf('(script startup gs_cinematic_start'));expect(controller.startsWith('(script startup gs_cinematic_start')).toBe(true);if(label==='disabled'){expect(controller).toContain('(sleep_until 0 15)');expect(controller).not.toContain('(gs_cinematic)');expect(controller).not.toContain('(volume_test_objects');}else{expect(controller).toContain('(volume_test_objects be_containment (players))');expect(controller).toContain('(gs_cinematic)');}}
       const read=async key=>(await run(path.join(invader,'invader-edit.exe'),['-t',readback,'-G',key,scenario+'.scenario'])).stdout.trim();
@@ -491,7 +502,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
      for(const [i,point]of p.source.points.entries()){const prefix=key+'['+i+']',position=(await field(prefix+'.position')).split(',').map(Number),wait=(await field(prefix+'.time')).split(',').map(Number);point.position.forEach((v,j)=>expect(position[j]).toBeCloseTo(v,4));expect(Number(await field(prefix+'.weight'))).toBeCloseTo(point.weight,5);wait.forEach((v,j)=>expect(v).toBeCloseTo(point.waitSeconds[j],5));expect(Number(await field(prefix+'.facing'))).toBeCloseTo(point.facingRadians*180/Math.PI,3);const animation=Number(await field(prefix+'.animation'));expect(animation>32767?animation-65536:animation).toBe(point.animation);expect(Number(await field(prefix+'.sequence_id'))).toBe(point.sequenceId);}
      const receipt=JSON.parse(await fs.readFile(path.join(library,'jobs',built.id,'working-tags-receipt.json'),'utf8'));expect(receipt.scenarioSquadReadback.combat.some(op=>op.kind==='encounterSquadPatrol')).toBe(true);p.compiledIndependentReadback=true;
     }
-    const recovered=path.join(readback,'data');await fs.mkdir(recovered);await run(path.join(invader,'invader-recover.exe'),['-t',readback,'-d',recovered,'-b',scenario+'.scenario']);const compiledSource=await fs.readFile(path.join(recovered,path.posix.dirname(scenario),'scripts/extracted.hsc'),'utf8');expect(compiledSource).toMatch(/\(sleep 90\)\s*\(ai_place be_defense\)/);expect(compiledSource).toContain('(unit_has_weapon');expect(compiledSource).toContain('(script dormant forerunner_extraction_complete');
+    const recovered=path.join(readback,'data');await fs.mkdir(recovered);await run(path.join(invader,'invader-recover.exe'),['-t',readback,'-d',recovered,scenario+'.scenario']);const compiledSource=await fs.readFile(path.join(recovered,path.posix.dirname(scenario),'scripts/extracted.hsc'),'utf8');expect(compiledSource).toMatch(/\(sleep 90\)\s*\(ai_place be_defense\)/);expect(compiledSource).toContain('(unit_has_weapon');expect(compiledSource).toContain('(script dormant forerunner_extraction_complete');
     if(ceMissionHudReview){
      const receipt=JSON.parse(await fs.readFile(path.join(library,'jobs',built.id,'working-tags-receipt.json'),'utf8')),hud=receipt.generatedMissionHud;expect(hud.messages).toHaveLength(7);expect(hud.ownedNames).toEqual(record.hud.messages.map(row=>row.name));
      await run(path.join(invader,'invader-extract.exe'),['-t',readback,'-s','gs_hud*',built.output]);const nativeHud=path.join(readback,hud.tagPath+'.hud_message_text');expect(await hash(nativeHud)).toBe(hud.tagSha256);

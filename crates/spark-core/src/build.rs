@@ -1280,7 +1280,7 @@ fn run_ce_source_build(project:&Project,inspection:&MapInspection,tools:&Toolcha
             let names=runner.run(&executables["invader-edit"].0,&["-t".into(),tags.to_string_lossy().into(),"-G".into(),"source_files[*].name".into(),scenario.clone()],&dir,"recovery-readback",24)?;
             crate::source_recovery::validate_output_names(&names)?;
             if names.lines().count()!=modules{return invalid("Native module names differ from their array count");}
-            runner.run(&executables["invader-recover"].0,&["-t".into(),tags.to_string_lossy().into(),"-d".into(),data.to_string_lossy().into(),"-b".into(),scenario.clone()],&dir,"recovery-data",27)?;
+            runner.run(&executables["invader-recover"].0,&["-t".into(),tags.to_string_lossy().into(),"-d".into(),data.to_string_lossy().into(),scenario.clone()],&dir,"recovery-data",27)?;
             let files=crate::working_tags::script_source_inventory(Some(&data),&cancel)?.0;
             if files.len()!=modules{return invalid("Recovered HaloScript modules are incomplete; no native source build was accepted");}
         }
