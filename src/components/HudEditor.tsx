@@ -3,7 +3,7 @@ import type {KeyboardEvent,PointerEvent} from 'react';
 import type {Project,Tag,TagField} from '../types';
 import type {DdsImage} from '../haloDds';
 import {fieldValue,setTagValue,shortPath} from '../editor';
-import {ceHudArtworkScale,hudAnchorBasis,nativeHudAnchor,nativeHudArtwork,nativeHudDefinition,nativeHudDuplicateSource,nativeHudLayers} from '../nativeHud';
+import {blendCeMeterTexel,ceHudArtworkScale,ceUnitMeterPreview,hudAnchorBasis,nativeHudAnchor,nativeHudArtwork,nativeHudDefinition,nativeHudDuplicateSource,nativeHudLayers} from '../nativeHud';
 import type {HudDuplicateSource,HudLayer} from '../nativeHud';
 import {readMapSession,useMapState} from '../mapSession';
 import {NumberField} from './ui';
@@ -11,8 +11,8 @@ import TagFields from './TagFields';
 import BitmapPreview from './BitmapPreview';
 import {useHudArtworks} from './useHudArtworks';
 
-/** In-game HUD authoring inside Tags. All commits use the existing project history.
- * Source artwork shares the existing bounded bitmap reader; game-state composition is separate. */
+/** In-game HUD authoring inside Tags. All tag edits use the existing history
+ * and source artwork uses the bounded bitmap reader. */
 export default function HudEditor({project,tag,tags,advanced,edit,notify,onNavigate,onDuplicate}:{
   project:Project;tag:Tag;tags:Tag[];advanced:boolean;edit:(project:Project,description:string)=>void;
   notify:(message:string)=>void;onNavigate:(id:number)=>void;
@@ -30,6 +30,9 @@ export default function HudEditor({project,tag,tags,advanced,edit,notify,onNavig
   const [showArtwork,setShowArtwork]=useMapState(project.id,stateKey+':artwork',previous('artwork',true));
   const [allElements,setAllElements]=useMapState(project.id,stateKey+':allElements',previous('allElements',true));
   const [ceScale,setCeScale]=useMapState(project.id,stateKey+':ceScale',previous('ceScale',true));
+  const [previewMeter,setPreviewMeter]=useState(false);
+  const [meterFill,setMeterFill]=useState(100);
+  const [meterFlash,setMeterFlash]=useState(false);
   const canPreviewCeScale=project.source?.cacheVersion===609&&['unhi','wphi','grhi'].includes(tag.class);
   const artworkCanvas=useRef<HTMLCanvasElement>(null),atlasCanvases=useRef(new Map<DdsImage,HTMLCanvasElement>());
   const [previewBitmap,setPreviewBitmap]=useState<number|null>(null);
@@ -119,14 +122,48 @@ export default function HudEditor({project,tag,tags,advanced,edit,notify,onNavig
     return [{...item,art,scaleX,scaleY,left:x-normalized[0]*w,top:y-normalized[1]*h,width:w,height:h}];
   });
   const selectedArtwork=drawn.find(item=>item.layer.id===chosen?.id);
+  const meter=ceUnitMeterPreview(project,tag,chosen,meterFill,meterFlash);
+  const meterDraw=previewMeter&&meter?selectedArtwork:undefined;
   const dimensions=(w:number,h:number)=>`${Math.abs(w).toFixed(1)} × ${Math.abs(h).toFixed(1)}`;
   useLayoutEffect(()=>{
     const context=artworkCanvas.current?.getContext('2d');if(!context)return;
     context.clearRect(0,0,width,canvasHeight);
+    const layers=[...drawn];
+    if(meterDraw&&meter){
+      // The native meter blends with the layers behind it, and the unit
+      // panel frame is drawn above it. Use the existing reference backdrop.
+      const backdrop=svg.current?.querySelector('.hud-canvas-background');
+      context.fillStyle=backdrop?getComputedStyle(backdrop).fill:'#1c2832';
+      context.fillRect(0,0,width,canvasHeight);
+      const frame=layers.findIndex(item=>item.layer.id===meterDraw.layer.id.replace(/_meter$/,'_background'));
+      const index=layers.indexOf(meterDraw);
+      if(frame>=0&&frame<index){layers.splice(index,1);layers.splice(frame,0,meterDraw);}
+    }
     const used=new Set(drawn.map(item=>item.art.image));
     for(const [image,canvas] of atlasCanvases.current)if(!used.has(image)){canvas.width=0;canvas.height=0;atlasCanvases.current.delete(image);}
-    for(const item of drawn){
+    for(const item of layers){
       const {image,frame}=item.art;
+      if(item===meterDraw&&meter){
+        if(!meter.shown||!item.width||!item.height)continue;
+        const startX=Math.max(0,Math.ceil(Math.min(item.left,item.left+item.width)-0.5));
+        const endX=Math.min(width,Math.ceil(Math.max(item.left,item.left+item.width)-0.5));
+        const startY=Math.max(0,Math.ceil(Math.min(item.top,item.top+item.height)-0.5));
+        const endY=Math.min(canvasHeight,Math.ceil(Math.max(item.top,item.top+item.height)-0.5));
+        if(endX<=startX||endY<=startY)continue;
+        const [u,v,w,h]=frame.crop;
+        const area=context.getImageData(startX,startY,endX-startX,endY-startY);
+        const texelX=(x:number)=>Math.max(0,Math.min(image.width-1,Math.floor((u+w*(x+0.5-item.left)/item.width)*image.width)));
+        const texelY=(y:number)=>Math.max(0,Math.min(image.height-1,Math.floor((v+h*(y+0.5-item.top)/item.height)*image.height)));
+        const columns=Array.from({length:area.width},(_,x)=>4*texelX(x+startX));
+        for(let y=0;y<area.height;y++){
+          const row=4*image.width*texelY(y+startY);
+          for(let x=0;x<area.width;x++){
+            blendCeMeterTexel(area.data,4*(y*area.width+x),image.pixels,row+columns[x],meter);
+          }
+        }
+        context.putImageData(area,startX,startY);
+        continue;
+      }
       let atlas=atlasCanvases.current.get(image);
       if(!atlas){
         atlas=document.createElement('canvas');atlas.width=image.width;atlas.height=image.height;
@@ -140,7 +177,7 @@ export default function HudEditor({project,tag,tags,advanced,edit,notify,onNavig
       context.save();context.translate(item.left,item.top);context.scale(item.scaleX,item.scaleY);
       context.drawImage(atlas,u*image.width,v*image.height,w*image.width,h*image.height,0,0,frame.width,frame.height);context.restore();
     }
-  },[drawn,width,canvasHeight]);
+  },[drawn,width,canvasHeight,meter,meterDraw]);
   useLayoutEffect(()=>()=>{for(const canvas of atlasCanvases.current.values()){canvas.width=0;canvas.height=0;}atlasCanvases.current.clear();},[]);
   return <section className="native-hud-editor" aria-label="In-game HUD editor">
     <div className="hud-editor-toolbar"><strong>In-game HUD</strong>
@@ -151,8 +188,15 @@ export default function HudEditor({project,tag,tags,advanced,edit,notify,onNavig
       </select></label><label className="checkbox-label"><input type="checkbox" checked={split} onChange={event=>{cancelDrag();setSplit(event.target.checked);}}/> Half-height reference</label><label className="checkbox-label"><input type="checkbox" checked={showArtwork} onChange={event=>setShowArtwork(event.target.checked)}/> Source artwork</label><label>View <select aria-label="HUD artwork composition" value={allElements?'all':'selected'} onChange={event=>setAllElements(event.target.value==='all')}><option value="all">All bitmap elements</option><option value="selected">Selected element</option></select></label>
     </div>
     {canPreviewCeScale&&<label className="checkbox-label"><input type="checkbox" checked={ceScale} onChange={event=>setCeScale(event.target.checked)}/> Preview CE artwork scale</label>}
+    {showArtwork&&meter&&<div className="hud-editor-toolbar" role="group" aria-label="Meter preview">
+      <label className="checkbox-label"><input type="checkbox" checked={previewMeter} onChange={event=>setPreviewMeter(event.target.checked)}/> Preview meter state</label>
+      {previewMeter&&<>
+        <label>Fill <input type="range" aria-label="Meter fill" min={0} max={100} value={meterFill} onChange={event=>setMeterFill(Number(event.target.value))}/><output>{meterFill}%</output></label>
+        {meter.flashes&&<label className="checkbox-label"><input type="checkbox" checked={meterFlash} onChange={event=>setMeterFlash(event.target.checked)}/> Show flash phase</label>}
+      </>}
+    </div>}
     <p className="subtle">Drag artwork or an anchor; arrow keys move it (Shift: 10 units). Each completed move is one Undo action.</p>
-    <details className="hud-reference-notes"><summary>About this reference view</summary><p className="subtle">Corner offsets increase inward. Artwork uses this tag’s native bitmap sequences and scales; other elements use their first real frame. Reference size and Half-height reference leave source units unchanged. CE artwork scale accounts for the native bitmap and placement size flags on compatible CE maps. Runtime overrides, visibility, draw order, tint, meter fill, text, safe areas, zoom and split-screen scaling are outside this reference view.</p></details>
+    <details className="hud-reference-notes"><summary>About this reference view</summary><p className="subtle">Corner offsets increase inward. Artwork uses this tag’s native bitmap sequences and scales. Select a CE shield or health meter to preview its fill and colors. The fill and flash controls affect preview only. Reference size and Half-height reference leave source units unchanged.</p></details>
     <svg ref={svg} className="hud-layout-canvas" viewBox={'0 0 '+width+' '+canvasHeight} role="group" aria-label="HUD anchor layout"
       onPointerMove={move} onPointerUp={event=>finish(event)} onPointerCancel={event=>finish(event,true)}
       onLostPointerCapture={event=>{if(drag.current?.pointer===event.pointerId){drag.current=null;setGhost(null);}}}
@@ -189,8 +233,8 @@ export default function HudEditor({project,tag,tags,advanced,edit,notify,onNavig
         return <TagFields key={field.key} project={project} tag={{...tag,fields:[field]}} tags={tags} advanced={advanced} change={(_,next)=>change(next)}/>;
       })}</div>
       {!visibleFields.length&&<p className="subtle">No matching properties in this element.</p>}
-      {bitmap&&<details key={bitmap.id} className="hud-bitmap-source" open={previewBitmap===bitmap.id} onToggle={event=>setPreviewBitmap(event.currentTarget.open?bitmap.id:null)}><summary>Original bitmap · {shortPath(bitmap.path)}</summary>{previewBitmap===bitmap.id&&<BitmapPreview project={project} tagId={bitmap.id} hudSequence={artworkSequence?{index:value(artworkSequence),onSelect:index=>commit([[artworkSequence,index]],'HUD: '+artworkSequence.label)}:undefined}/>}<button onClick={()=>onNavigate(bitmap.id)}>Open bitmap tag</button><p className="subtle">Choose a native sequence to edit this element; frame arrows and Full atlas only change inspection. Original sprite bounds and registration come from this source. HUD tint, meter fill, flashing and fonts still need native composition.</p></details>}
+      {bitmap&&<details key={bitmap.id} className="hud-bitmap-source" open={previewBitmap===bitmap.id} onToggle={event=>setPreviewBitmap(event.currentTarget.open?bitmap.id:null)}><summary>Original bitmap · {shortPath(bitmap.path)}</summary>{previewBitmap===bitmap.id&&<BitmapPreview project={project} tagId={bitmap.id} hudSequence={artworkSequence?{index:value(artworkSequence),onSelect:index=>commit([[artworkSequence,index]],'HUD: '+artworkSequence.label)}:undefined}/>}<button onClick={()=>onNavigate(bitmap.id)}>Open bitmap tag</button><p className="subtle">Selecting a native sequence edits this element. Frame arrows and Full atlas change the reference view.</p></details>}
     </>}
-    <p className="subtle">Edits belong to this map’s project. Save preserves the draft; use Native Output and the reviewed native build route for a rebuilt map. Bitmap layers and Original bitmap share the same source-checked reader and bounded cache. This tag’s raw-artwork composition is not a game-state preview: native visibility, tint, meter/font rendering, insertion/removal and HUD gameplay acceptance remain incomplete.</p>
+    <p className="subtle">Save preserves HUD edits in this project. Use Native Output and the reviewed native build route to playtest them.</p>
   </section>;
 }

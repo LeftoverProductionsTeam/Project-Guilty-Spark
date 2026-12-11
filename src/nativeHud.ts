@@ -106,3 +106,89 @@ export function hudAnchorBasis(anchor:number,width:number,height:number){
   const signY=anchor===2||anchor===3||anchor===6?-1:1;
   return {origin:[normalized[0]*width,normalized[1]*height] as [number,number],sign:[signX,signY] as [number,number],normalized};
 }
+
+type MeterRgb = [number, number, number];
+const unitInterval = (n: number) => Math.min(1, Math.max(0, n));
+const byte = (n: number) => n & 255;
+const rgb = (n: number): MeterRgb => [byte(n >>> 16), byte(n >>> 8), byte(n)];
+
+/** Reference state for the two primary CE unit meters, using the edited native fields. */
+export function ceUnitMeterPreview(project: Project, tag: Tag, layer: HudLayer | undefined, percent: number, flash: boolean) {
+  if (project.source?.cacheVersion !== 609 || tag.class !== 'unhi' || !layer?.prefix) return;
+  const prefix = layer.prefix;
+  const shield = layer.id === 'hud:shield_panel_meter';
+  if (!shield && layer.id !== 'hud:health_panel_meter') return;
+
+  const values = new Map(layer.fields.map(field => [
+    field.key.slice(prefix.length), fieldValue(project, tag, field),
+  ]));
+  const required = ['color_at_meter_minimum', 'color_at_meter_maximum', 'flash_color', 'empty_color',
+    'flags', 'minimum_meter_value', 'alpha_multiplier', 'alpha_bias', 'value_scale', 'opacity', 'translucency'];
+  if (!required.every(key => Number.isFinite(values.get(key)))) return;
+  const value = (key: string) => values.get(key)!;
+  const flags = byte(value('flags'));
+  const fill = unitInterval(percent / 100);
+  const scale = value('value_scale') || (shield ? 255 : 8);
+  const threshold = (level: number) => {
+    const nativeValue = (shield ? Math.round : Math.trunc)(scale * level);
+    const raw = Math.min(255, Math.max(0, nativeValue));
+    const adjusted = unitInterval((raw * byte(value('alpha_multiplier')) + byte(value('alpha_bias'))) / 255);
+    return Math.max(byte(value('minimum_meter_value')) / 255, adjusted);
+  };
+
+  let minimum = rgb(value('color_at_meter_minimum'));
+  let maximum = rgb(value('color_at_meter_maximum'));
+  if (!shield) {
+    const low = value('min_color_health_fraction_cutoff');
+    const high = value('max_color_health_fraction_cutoff');
+    const middle = value('medium_health_left_color');
+    if (![low, high, middle].every(Number.isFinite)) return;
+    minimum = maximum = fill >= high ? maximum : fill <= low ? minimum : rgb(middle);
+  }
+
+  const stateColor = (flags & 1) !== 0;
+  const damageBand = shield && flash && !stateColor && fill < 1;
+  if (stateColor) {
+    if (flash && (flags & 2)) {
+      const fraction = (flags & 16) ? 1 - fill : fill;
+      minimum = minimum.map((channel, index) => Math.round(channel + (maximum[index] - channel) * fraction)) as MeterRgb;
+    } else if (flash) minimum = maximum;
+    maximum = minimum;
+  }
+  return {
+    shown: !shield || fill > 0 || damageBand,
+    flashes: shield || stateColor,
+    pcChannels: (flags & 32) === 0,
+    current: threshold(fill),
+    previous: threshold(damageBand ? 1 : fill),
+    minimum, maximum,
+    flash: damageBand ? rgb(value('flash_color')) : undefined,
+    empty: rgb(value('empty_color')),
+    emptyAlpha: byte(value('empty_color') >>> 24) / 255,
+    opacity: unitInterval(value('opacity')),
+    translucency: unitInterval(value('translucency')),
+    minAlpha: unitInterval(values.get('min_alpha') ?? 0),
+  };
+}
+
+/** CE stores meter shape in red and fill order in alpha. Xbox shading swaps
+ * those roles. The native gradient follows the fill-order texel, not screen X. */
+export function blendCeMeterTexel(
+  result: Uint8ClampedArray, at: number, artwork: Uint8Array, texel: number,
+  meter: NonNullable<ReturnType<typeof ceUnitMeterPreview>>,
+) {
+  const shape = artwork[texel + (meter.pcChannels ? 0 : 3)] / 255;
+  if (shape === 0 || shape < meter.minAlpha) return;
+  const order = artwork[texel + (meter.pcChannels ? 3 : 2)] / 255;
+  const empty = order >= meter.previous;
+  const gradient = unitInterval(order * (8 * 32 / 255));
+  const edge = meter.flash ? 1 - unitInterval(8 * (meter.current - order)) : 0;
+  const darkening = (empty ? meter.emptyAlpha : 1 - meter.translucency) * unitInterval(4 * shape);
+  const intensity = shape * (1 - meter.opacity);
+  for (let channel = 0; channel < 3; channel++) {
+    const min = meter.minimum[channel];
+    const color = empty ? meter.empty[channel] :
+      Math.min(255, min + (meter.maximum[channel] - min) * gradient + (meter.flash?.[channel] ?? 0) * edge);
+    result[at + channel] = result[at + channel] * (1 - darkening) + intensity * color;
+  }
+}

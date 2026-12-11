@@ -1101,6 +1101,35 @@ try{
     expect(selected.visible).toBeGreaterThan(0);
     expect(all.visible).toBeGreaterThan(selected.visible);
     expect([all.width,all.height]).toEqual([640,480]);
+    await elements.selectOption('hud:shield_panel_meter');
+    await expect(hud.getByRole('button',{name:'Move shield panel meter artwork',exact:true})).toBeVisible();
+    const meterMode=hud.getByRole('checkbox',{name:'Preview meter state',exact:true});
+    const fill=hud.getByRole('slider',{name:'Meter fill',exact:true});
+    await meterMode.check();
+    const full=await snapshot();
+    await fill.press('Home');
+    const empty=await snapshot();
+    expect(empty.sha256).not.toBe(full.sha256);
+    for(let step=0;step<5;step++)await fill.press('PageUp');
+    await expect(fill).toHaveValue('50');
+    const half=await snapshot();
+    expect(half.sha256).not.toBe(empty.sha256);
+    expect(half.sha256).not.toBe(full.sha256);
+    await hud.getByRole('checkbox',{name:'Show flash phase',exact:true}).check();
+    const flash=await snapshot();
+    expect(flash.sha256).not.toBe(half.sha256);
+    await hud.getByRole('checkbox',{name:'Show flash phase',exact:true}).uncheck();
+    await elements.selectOption('hud:health_panel_meter');
+    await expect(hud.getByRole('button',{name:'Move health panel meter artwork',exact:true})).toBeVisible();
+    await fill.press('End');
+    const healthy=await snapshot();
+    await fill.press('Home');
+    const depleted=await snapshot();
+    expect(depleted.sha256).not.toBe(healthy.sha256);
+    expect((await invoke(main,'open_project',{id:opened.project.id})).project.tagEdits).toEqual([]);
+    await meterMode.uncheck();
+    await elements.selectOption('hud:shield_panel_background');
+    await expect(layer).toBeVisible();
     await reference.selectOption('1280x720');
     await expect(pixels).toHaveAttribute('width','1280');
     await expect(pixels).toHaveAttribute('height','720');
@@ -1125,7 +1154,7 @@ try{
     await openHud();
     expect(await savedValue()).toBe(saved);
     expect(digest(await fs.readFile(path.resolve(nativeMap)))).toBe(sourceHash);
-    report.hud={sourceHash,tagPath:tag.path,all,selected,widescreen,field:key,initial,saved,undoRedoSaveReopen:true,gameplayVerified:false};
+    report.hud={sourceHash,tagPath:tag.path,all,selected,widescreen,meter:{full,empty,half,flash,healthy,depleted,previewDidNotEditTag:true},field:key,initial,saved,undoRedoSaveReopen:true,gameplayVerified:false};
     step('Owned native HUD draws layer pixels at two aspect ratios and preserves a layout edit through Undo, Redo and reopening',report.hud);
   }
   if(walkthroughOnly){
