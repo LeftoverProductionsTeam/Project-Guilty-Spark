@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blendCeMeterTexel, ceHudArtworkScale, ceUnitMeterPreview, ceWeaponMeterPreview, nativeHudLayers } from './nativeHud';
+import { blendCeMeterTexel, ceHudArtworkScale, ceUnitMeterPreview, ceWeaponMeterPreview, nativeHudDuplicateSource, nativeHudLayers } from './nativeHud';
 import type { Project, Tag, TagField } from './types';
 
 describe('CE HUD artwork preview scale', () => {
@@ -71,6 +71,14 @@ describe('CE unit meter reference shading', () => {
     project.source!.cacheVersion = 13;
     expect(ceUnitMeterPreview(project, tag, layer, 45, false)).toBeUndefined();
   });
+});
+
+it('addresses an individual native crosshair layer and retains root HUD groups', () => {
+  const tag = { class: 'wphi' } as Tag;
+  const source = (id: string) => nativeHudDuplicateSource(tag, { id, label: '', fields: [] });
+  expect(source('hud:crosshairs[2].crosshair_overlays[1]')).toEqual({ array: 'crosshairs[2].crosshair_overlays', index: 1 });
+  expect(source('hud:crosshairs[2]')).toEqual({ array: 'crosshairs', index: 2 });
+  expect(source('hud:static_elements[0]')).toEqual({ array: 'static_elements', index: 0 });
 });
 
 describe('CE weapon meter reference shading', () => {

@@ -22,6 +22,7 @@ use std::{
 mod decals;
 #[path = "ui_tags.rs"]
 mod ui_tags;
+pub(crate) use ui_tags::hud_crosshair_array_limits;
 pub use ui_tags::{verify_hud_edits,HudEditReadback,HudTagReadback,hud_root_arrays,HudRootArray};
 #[path = "shader_transparent.rs"]
 mod shader_transparent;

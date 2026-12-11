@@ -22,7 +22,7 @@ An external file with a valid payload CRC can still be semantically invalid. Spa
 
 ### Duplicate a HUD element
 
-On a map with a validated working-tag build, choose the HUD tag in **Tag editor → Properties → In-game HUD**. Select an existing element and choose **Duplicate element…**. A nested row offers **Duplicate parent element…** because the native copy includes the parent and its children.
+On a map with a validated working-tag build, choose the HUD tag in **Tag editor → Properties → In-game HUD**. Select an existing element and choose **Duplicate element…**. For a weapon crosshair layer, choose **Duplicate crosshair layer…** to add a copy within the same crosshair group. Other supported nested rows can copy the parent and its children with **Duplicate parent element…**.
 
 Review the copy, then choose **Accept as new source revision**. **Restore before-edit tag** takes you back to the preceding source. Save and use **Runtime & Tools → Build CE working tag edits** on a CE source project. Open the compiled map to inspect the new element.
 

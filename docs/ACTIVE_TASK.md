@@ -1,36 +1,39 @@
 # Active engineering checkpoint
 
-Task: Verify CE weapon meter preview in the existing visual HUD editor.
+Task: Verify CE weapon meter preview and native crosshair layer duplication.
 Status: accepted
 Starting revision: fee004c549.
-Latest verified revision: Windows development executable 1bd40ac2, owned Blood Gulch cache 81764a45.
-Next action: Extend the existing native HUD structure review to selected child layers where the native tool can copy and independently verify them.
+Latest verified revision: Weapon meter source f2f4df6c. Crosshair Windows executable 9742d773 and CE609 cache fa834ca0. Forerunner 999178dd loaded the exact cache.
+Next action: Expose the native HUD digit atlas and number placement conventions in the existing canvas, then extend font and structural editing from verified tag descriptors.
 
 ## Acceptance
 
-The Tags property canvas reads existing CE weapon meter fields and original bitmap art. Changing the preview sample updates the canvas and leaves the tag and original cache unchanged.
+CE weapon meter samples redraw their original bitmap without editing the tag. Duplicating a crosshair layer through ordinary Tag editor controls appends one child to its existing native group. The reviewed tag survives Restore, Save, reopen and native compilation.
 
 ## Verified milestones
 
-- Eight focused HUD tests and TypeScript passed. The isolated Windows build displayed the native Heat meter from `ui/hud/master plasma` in Blood Gulch. Original artwork drew 1,545 pixels at 640 × 480. Samples at 0 and 255 produced distinct canvas hashes. Save left the tag edit list empty and the original cache hash matched.
-- The existing Forerunner weapon-state and meter shading code supplied the byte input, threshold and color semantics. The test exercised the Spark reference canvas. Fonts, on-target playback fidelity and wider HUD structure remain open.
+- Blood Gulch 81764a45 displayed the original Master Plasma Heat meter at reference size. Samples at 0 and 255 had distinct canvas hashes. Save left the tag edit list empty.
+- The Windows Pistol HUD preview, Accept, Restore, reapply, Save, reopen and native Build passed. The aim group has two layers. The other crosshair types remain present, and independently extracted tag 75924292 exactly matches the accepted source. Invader reports zero CRC mismatch and external tags.
+- Forerunner 999178dd rendered a local Slayer match on exact fa834ca0. Player simulation sampled ticks 330, 360 and 390. The final frame shows the active plasma-pistol HUD. A visual comparison of the changed human pistol reticle remains open.
+- Nine focused HUD tests, the Rust nested-layer acceptance test, TypeScript and isolated Windows development builds passed.
 
 ## Changed work
 
-- `src/nativeHud.ts` and `src/components/HudEditor.tsx` share reference shading between unit and weapon meters. The selected CE weapon meter exposes its native ammo, heat or charge sample.
-- `src/nativeHud.test.ts` and `scripts/test-workspace-lifecycle-native.mjs` cover the native value semantics and real Windows canvas. Creator instructions and acceptance scope are in the existing workflow guide and master ledger.
+- f2f4df6c added CE weapon meter color, fill and flash preview to the existing visual HUD editor.
+- `crates/spark-core/src/maps.rs`, `crates/spark-core/src/ui_tags.rs` and `crates/spark-core/src/native_operations.rs` admit the checked crosshair child group and verify it with the existing Invader copy and compiled HUD comparison.
+- `src/nativeHud.ts`, `src/components/HudEditor.tsx`, `src/nativeHud.test.ts` and `scripts/test-workspace-lifecycle-native.mjs` address and exercise the exact selected child. The existing master ledger, creator guide and runtime handoff record the verified scope.
 
 ## Failures and blockers
 
-- The default desktop build reservation exceeded the current QA budget. The supported 8 GiB development workspace completed the build and disposed its compiler output. The flash unit test now samples the meter edge.
-- Forerunner's latest Spirit departure stall on cache f5dd39a9 still needs a matched hull-contact and command trace. Ice Fields–Carousel Warthog traversal needs a valid regional start or ordinary deployment plus the independent player. Death Island needs local shoreline reconstruction for the 25% full-width grade limit. The verified Ice Fields floor-lighting and ladder evidence is retained. Timberline lower-ramp lighting still needs exact-source acceptance.
+- The stock CE fixture requires the three previously reviewed exact corrections in a disposable tree. The native rerun used the installed Invader Bludgeon. The Forerunner test used a 2 GiB workspace because the staged UI payload exceeded the first 1 GiB reservation. Both runs disposed their temporary outputs.
+- The Spirit f5dd39a9 seat-2 stall still needs a matched hull-contact and command trace. Extended boarding still needs a compatible OpenSauce cache admission and an exact rig, powered-seat mapping and authored ejection/transfer keyframes. Keep those runtime requirements separate.
+- Ice Fields–Carousel Warthog traversal needs a valid regional start or deployment and the independent player. Death Island needs local terrain reconstruction for the 25% full-width grade limit. The Ice Fields floor-lighting and ladder gates remain accepted. Timberline's lower-ramp lighting and general imported BSP topology editing remain open.
 
 ## Operations and safe checkpoint
 
-- `%TEMP%/Spark-HudWeapon-Acceptance-1fe971b6/acceptance.json` records the Windows check. The development executable is 1bd40ac293ef85eebc52870409353bdf805d70a3005bcd249960e37200b5fae0.
-- The sealed preview.8 bundle remains in `%TEMP%/GuiltySpark-OwnerReview-917c548f-3YkO1m/windows-x64`. Its four payloads match their recorded digests. Latest remains d2397b8e. Owner review and external platform, hardware and runtime gates are recorded at fee004c549.
-- This increment changes the editor preview. Validated native content handoffs retain their previous revisions.
+- The verified fixture and receipts are under `%TEMP%/Spark-HudCrosshair-Acceptance-09fdd6dd`. The existing [integration record](RUNTIME_INTEGRATION_20261107.md#ce-crosshair-layer-handoff) gives the exact map path and hashes.
+- Sealed preview.8 remains under `%TEMP%/GuiltySpark-OwnerReview-917c548f-3YkO1m/windows-x64`. All four payloads match their recorded digests. Latest remains d2397b8e. Owner review and platform, hardware and runtime gates are recorded at fee004c549.
 
 ## Deferred requests
 
-Return to the external and human verification gates when their required evidence or environment is available. Existing owner deferrals remain in the master ledger.
+The existing owner deferrals and open historical acceptance gates remain in the master ledger.

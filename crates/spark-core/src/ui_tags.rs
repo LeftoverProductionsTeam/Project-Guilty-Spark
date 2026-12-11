@@ -388,12 +388,30 @@ pub fn hud_root_arrays(class:&str)->Result<Vec<HudRootArray>> {
     let mut arrays=vec![];
     for field in &definition.fields {
         if field.kind!="TagReflexive"{continue;}
-        let maximum=field.maximum.ok_or_else(||SparkError::Invalid("Native HUD array capacity is unavailable".into()))?;
-        if !maximum.is_finite()||maximum.fract()!=0.||!(1.0..=4096.0).contains(&maximum)||
-            field.name.is_empty()||!field.name.bytes().all(|b|b.is_ascii_lowercase()||b==b'_') {
-            return invalid("Native HUD array descriptor cannot address a bounded tool operation");
-        }
-        arrays.push(HudRootArray{name:field.name.clone(),label:field.label.clone(),maximum:maximum as usize});
+        arrays.push(HudRootArray{name:field.name.clone(),label:field.label.clone(),maximum:hud_array_capacity(field)?});
     }
     Ok(arrays)
+}
+
+fn hud_array_capacity(field: &HudField) -> Result<usize> {
+    let maximum = field.maximum.ok_or_else(|| SparkError::Invalid("Native HUD array capacity is unavailable".into()))?;
+    if !maximum.is_finite() || maximum.fract() != 0. || !(1.0..=4096.0).contains(&maximum)
+        || field.name.is_empty() || !field.name.bytes().all(|b| b.is_ascii_lowercase() || b == b'_') {
+        return invalid("Native HUD array descriptor cannot address a bounded tool operation");
+    }
+    Ok(maximum as usize)
+}
+
+/// Only the verified crosshair-child operation needs a non-root descriptor.
+pub(crate) fn hud_crosshair_array_limits() -> Result<(usize, usize)> {
+    let schema = hud_schema()?;
+    let crosshairs = schema.roots.get("wphi")
+        .and_then(|root| schema.structs.get(root))
+        .and_then(|root| root.fields.iter().find(|field| field.name == "crosshairs" && field.kind == "TagReflexive"))
+        .ok_or_else(|| SparkError::Invalid("Native crosshair array is unavailable".into()))?;
+    let overlays = crosshairs.child.as_ref()
+        .and_then(|child| schema.structs.get(child))
+        .and_then(|child| child.fields.iter().find(|field| field.name == "crosshair_overlays" && field.kind == "TagReflexive"))
+        .ok_or_else(|| SparkError::Invalid("Native crosshair layer array is unavailable".into()))?;
+    Ok((hud_array_capacity(crosshairs)?, hud_array_capacity(overlays)?))
 }

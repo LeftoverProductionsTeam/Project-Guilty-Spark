@@ -890,7 +890,8 @@ impl Operation {
             args.push(tag.into());return Ok(args);
         }
         if let Self::HudDuplicate{array,index,..}=self {
-            let listing=array_listing(before,array)?;let _=array_items(&listing,array)?;
+            let (listing, element_name) = hud_operation_array(before, array)?;
+            let _ = array_items(&listing, element_name)?;
             if usize::from(*index)>=listing.count||listing.count>=hud_array_limit(class,array)? {return invalid("Native HUD element is missing or the array has no remaining capacity");}
             return Ok(vec!["-t".into(),tags.to_string_lossy().into_owned(),"-c".into(),format!("{array}[{index}]"),"end".into(),tag.into()]);
         }
@@ -1319,18 +1320,66 @@ pub struct HudArrayChoice {
 }
 /// Inventory from the current loose tag's actual native-tool listing.
 pub fn hud_array_choices(class:&str,fields:&str)->Result<Vec<HudArrayChoice>> {
-    crate::maps::hud_root_arrays(class)?.into_iter().map(|array|{
-        let (count,issue)=match array_listing(fields,&array.name) {
-            Ok(listing) if listing.count<=array.maximum=>(Some(listing.count),None),
-            Ok(_)=>(None,Some("Native array exceeds its admitted capacity".into())),
-            Err(problem)=>(None,Some(problem.to_string())),
+    let choice = |name: String, label, maximum| {
+        let (count, issue) = match hud_operation_array(fields, &name) {
+            Ok((listing, element_name)) if listing.count <= maximum => match array_items(&listing, element_name) {
+                Ok(_) => (Some(listing.count), None),
+                Err(problem) => (None, Some(problem.to_string())),
+            },
+            Ok(_) => (None, Some("Native array exceeds its admitted capacity".into())),
+            Err(problem) => (None, Some(problem.to_string())),
         };
-        Ok(HudArrayChoice{name:array.name,label:array.label,maximum:array.maximum,count,issue})
-    }).collect()
+        HudArrayChoice { name, label, maximum, count, issue }
+    };
+    let mut choices: Vec<_> = crate::maps::hud_root_arrays(class)?.into_iter()
+        .map(|array| choice(array.name, array.label, array.maximum)).collect();
+    if class == "wphi" {
+        let (parent_maximum, maximum) = crate::maps::hud_crosshair_array_limits()?;
+        if let Ok(parent) = array_listing(fields, "crosshairs") {
+            if parent.count <= parent_maximum && array_items(&parent, "crosshairs").is_ok() {
+                choices.extend((0..parent.count).map(|index| choice(
+                    format!("crosshairs[{index}].crosshair_overlays"),
+                    format!("Crosshair {} layers", index + 1),
+                    maximum,
+                )));
+            }
+        }
+    }
+    Ok(choices)
+}
+fn crosshair_layer_parent(name: &str) -> Option<usize> {
+    let index = name.strip_prefix("crosshairs[")?.strip_suffix("].crosshair_overlays")?;
+    let value = index.parse::<usize>().ok()?;
+    (index == value.to_string()).then_some(value)
 }
 fn hud_array_limit(class:&str,name:&str)->Result<usize> {
+    if let Some(index) = crosshair_layer_parent(name) {
+        if class == "wphi" {
+            let (parent_maximum, maximum) = crate::maps::hud_crosshair_array_limits()?;
+            if index < parent_maximum { return Ok(maximum); }
+        }
+    }
     crate::maps::hud_root_arrays(class)?.into_iter().find(|array|array.name==name).map(|array|array.maximum)
-        .ok_or_else(||crate::SparkError::Invalid("Choose an admitted native HUD root array, not an arbitrary tool key".into()))
+        .ok_or_else(||crate::SparkError::Invalid("Choose an admitted native HUD element group".into()))
+}
+fn hud_operation_array<'a>(fields: &str, name: &'a str) -> Result<(ArrayListing, &'a str)> {
+    let Some(index) = crosshair_layer_parent(name) else {
+        return Ok((array_listing(fields, name)?, name));
+    };
+    let parent = array_listing(fields, "crosshairs")?;
+    let items = array_items(&parent, "crosshairs")?;
+    let item = items.get(index).ok_or_else(|| crate::SparkError::Invalid("Selected native crosshair is absent".into()))?;
+    let element_name = "crosshair_overlays";
+    let parent_indent = "        ";
+    let offset = parent.start + 1 + items[..index].iter().map(|item| item.len()).sum::<usize>();
+    let lines = item.iter().skip(1).map(|line| {
+        line.strip_prefix(parent_indent)
+            .ok_or_else(|| crate::SparkError::Invalid("Malformed crosshair field depth".into()))
+    }).collect::<Result<Vec<_>>>()?;
+    let mut listing = array_listing(&lines.join("\n"), element_name)?;
+    listing.start += offset + 1;
+    listing.end += offset + 1;
+    Ok((listing, element_name))
 }
 fn array_items<'a>(listing:&'a ArrayListing,name:&str)->Result<Vec<&'a [String]>> {
     let mut starts=vec![];
@@ -2009,14 +2058,16 @@ fn reviewed_squad_counts(before:&str,after:&str,operation:&Operation)->Result<Ve
 fn reviewed_hud_duplicate(before:&str,after:&str,operation:&Operation)->Result<Vec<FieldDifference>> {
     let Operation::HudDuplicate{array,index,..}=operation else{return invalid("Not a HUD duplication");};
     let old=before.replace("\r\n","\n");let new=after.replace("\r\n","\n");
-    let original=array_listing(&old,array)?;let result=array_listing(&new,array)?;
-    let old_items=array_items(&original,array)?;let new_items=array_items(&result,array)?;
+    let (original, element_name) = hud_operation_array(&old, array)?;
+    let (result, _) = hud_operation_array(&new, array)?;
+    let old_items = array_items(&original, element_name)?;
+    let new_items = array_items(&result, element_name)?;
     let copied=old_items.get(usize::from(*index)).ok_or_else(||crate::SparkError::Invalid("Selected native HUD element no longer exists".into()))?;
     if result.count!=original.count+1||!result.body.starts_with(&original.body) {
         return invalid("HUD duplication changed an original element or unexpected array count");
     }
     let appended=new_items.last().ok_or_else(||crate::SparkError::Invalid("Native HUD copy was not appended".into()))?;
-    // Root indices necessarily differ. Every exposed descendant value, nested
+    // The copy's index differs. Every exposed descendant value, nested
     // array/enum/flag and dependency must remain exactly the selected element.
     if copied.len()<2||copied.get(1..)!=appended.get(1..) {return invalid("Native HUD duplicate differs from its selected source element");}
     let rest=|text:&str,list:&ArrayListing|text.lines().enumerate().filter(|(index,_)|*index<list.start||*index>=list.end).map(|(_,line)|line.to_string()).collect::<Vec<_>>();
@@ -2122,6 +2173,44 @@ pub fn compare_hud_arrays(class:&str,source:&str,compiled:&str)->Result<Vec<HudA
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hud_crosshair_layer_review_checks_only_the_requested_child() {
+        let before = concat!(
+            "crosshairs[2] array\n",
+            " ├──crosshairs[0] struct\n",
+            " │   ├──crosshair_bitmap (pistol.bitmap) dependency\n",
+            " │   └──crosshair_overlays[1] array\n",
+            " │       └──crosshair_overlays[0] struct\n",
+            " │           └──sequence_index (3) index\n",
+            " └──crosshairs[1] struct\n",
+            "     └──crosshair_overlays[0] array\n",
+            "overlay_elements[0] array\n",
+        );
+        let after = before.replace(
+            "crosshair_overlays[1] array\n │       └──crosshair_overlays[0] struct\n │           └──sequence_index (3) index",
+            concat!(
+                "crosshair_overlays[2] array\n",
+                " │       ├──crosshair_overlays[0] struct\n",
+                " │       │   └──sequence_index (3) index\n",
+                " │       └──crosshair_overlays[1] struct\n",
+                " │           └──sequence_index (3) index",
+            ),
+        );
+        let array = "crosshairs[0].crosshair_overlays";
+        let operation = Operation::HudDuplicate { array: array.into(), index: 0, source_sha256: "f".repeat(64) };
+        let inventory = hud_array_choices("wphi", before).unwrap();
+        assert!(inventory.iter().any(|row| row.name == array && row.count == Some(1) && row.maximum == 16));
+        let differences = reviewed_hud_duplicate(before, &after, &operation).unwrap();
+        assert_eq!(differences.len(), 1);
+        assert!(reviewed_hud_duplicate(before, &after.replace("sequence_index (3)", "sequence_index (4)"), &operation).is_err());
+        assert!(reviewed_hud_duplicate(before, &after.replace("pistol.bitmap", "other.bitmap"), &operation).is_err());
+        assert!(hud_array_limit("unhi", array).is_err());
+        assert!(hud_array_limit("wphi", "crosshairs[19].crosshair_overlays").is_err());
+        assert!(hud_array_limit("wphi", "crosshairs[0].crosshair_overlays[*]").is_err());
+        assert!(hud_operation_array(before, "crosshairs[2].crosshair_overlays").is_err());
+    }
+
     #[test]
     #[ignore = "Requires the installed Invader editor and an owned disposable development workspace"]
     fn native_ai_start_coordinates_round_trip() {

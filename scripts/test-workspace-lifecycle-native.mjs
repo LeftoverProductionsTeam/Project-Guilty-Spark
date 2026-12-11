@@ -19,6 +19,7 @@ const assetReuse=process.env.SPARK_LIFECYCLE_ASSET_REUSE==='1';
 const weaponHudOnly=process.env.SPARK_LIFECYCLE_HUD_WEAPON==='1';
 const hudOnly=weaponHudOnly||process.env.SPARK_LIFECYCLE_HUD==='1';
 const hudSourceTags=process.env.SPARK_LIFECYCLE_HUD_TAGS;
+const hudCrosshair=process.env.SPARK_LIFECYCLE_HUD_CROSSHAIR==='1';
 const nativeOnly=process.env.SPARK_LIFECYCLE_NATIVE_ONLY==='1';
 const walkthroughOnly=process.env.SPARK_LIFECYCLE_WALKTHROUGH==='1';
 const launchOnly=walkthroughOnly||process.env.SPARK_LIFECYCLE_LAUNCH_ONLY==='1'||process.env.SPARK_LIFECYCLE_PROJECT_SWITCH==='1';
@@ -1009,19 +1010,20 @@ try{
       await main.locator('.tag-row').click();
     };
     const context=()=>invoke(main,'native_tag_context',{projectId:project.id,tagId:tag.id});
-    const count=async()=>(await context()).hudArrays.find(row=>row.name==='static_elements')?.count;
+    const array=hudCrosshair?'crosshairs[0].crosshair_overlays':'static_elements';
+    const count=async()=>(await context()).hudArrays.find(row=>row.name===array)?.count;
     report.hudSource.stage='duplicate through the Tag editor';
     await openPistolHud();
     await main.getByRole('tab',{name:'Properties',exact:true}).click();
     const hud=main.getByRole('region',{name:'In-game HUD editor',exact:true});
-    await hud.getByRole('combobox',{name:'HUD element'}).selectOption('hud:static_elements[0]');
-    await hud.getByRole('button',{name:'Duplicate element…',exact:true}).click();
+    await hud.getByRole('combobox',{name:'HUD element'}).selectOption('hud:'+array+'[0]');
+    await hud.getByRole('button',{name:hudCrosshair?'Duplicate crosshair layer…':'Duplicate element…',exact:true}).click();
     const before=await context();
     expect(before.canDuplicateHud,before.hudStructureIssue??'Pistol HUD recipe availability').toBe(true);
     const originalCount=await count();
     expect(originalCount).toBe(1);
     const panel=main.getByRole('tabpanel',{name:'Native Output',exact:true});
-    await expect(panel.getByRole('combobox',{name:'Native HUD element group'})).toHaveValue('static_elements');
+    await expect(panel.getByRole('combobox',{name:'Native HUD element group'})).toHaveValue(array);
     await expect(panel.getByRole('combobox',{name:'Native HUD source element'})).toHaveValue('0');
     await panel.getByRole('button',{name:'Preview HUD duplicate',exact:true}).click();
     const preview=panel.getByRole('region',{name:'Native edit preview',exact:true});
@@ -1053,16 +1055,29 @@ try{
     const compiled=await invoke(main,'open_built_map',{projectId:project.id,buildId:built.id});
     expect(compiled.inspection.sha256).toBe(built.sha256);
     const compiledTag=compiled.inspection.tags.find(row=>row.class===tag.class&&row.path===tag.path);
-    expect(compiledTag.fields.some(field=>field.key==='hud:static_elements[1].anchor_offset.x')).toBe(true);
+    expect(compiledTag.fields.some(field=>field.key==='hud:'+array+'[1].anchor_offset.x')).toBe(true);
+    if(hudCrosshair){
+      const beforeCrosshair=tag.fields.filter(field=>field.key.endsWith('.crosshair_type'));
+      const afterCrosshair=compiledTag.fields.filter(field=>field.key.endsWith('.crosshair_type'));
+      expect(afterCrosshair.map(field=>field.value)).toEqual(beforeCrosshair.map(field=>field.value));
+    }
     const readback=await finishStorage.createScratch('hud-readback');
     const invader=path.resolve(invaderDirectory);
     await runOwned(path.join(invader,'invader-extract.exe'),['-t',readback,'-s',tagName,built.output],{windowsHide:true,timeout:30000});
-    const copy=await runOwned(path.join(invader,'invader-edit.exe'),['-t',readback,'-C','static_elements',tagName],{windowsHide:true,timeout:15000});
+    const copy=await runOwned(path.join(invader,'invader-edit.exe'),['-t',readback,'-C',array,tagName],{windowsHide:true,timeout:15000});
     expect(copy.stdout.trim()).toBe('2');
     expect(await hash(map)).toBe(originalSha);
     expect(await hashTag()).toBe(originalTagSha);
     expect(await hash(parent.output)).toBe(parent.sha256);
-    Object.assign(report.hudSource,{stage:'verified',compiledSha256:built.sha256,previewAcceptRestore:true,reopened:true,compiledCount:2,originalsUnchanged:true});
+    if(hudCrosshair){
+      const compiledTagSha256=await hash(path.join(readback,tagName));
+      expect(compiledTagSha256).toBe(accepted.tagSha256);
+      const crc=await runOwned(path.join(invader,'invader-info.exe'),['-T','crc32_mismatched',built.output],{windowsHide:true,timeout:15000});
+      expect(crc.stdout.trim()).toBe('0');
+      await finishStorage.retain(built.output,'Independently verified CE crosshair-layer cache for the Forerunner HUD handoff');
+      Object.assign(report.hudSource,{compiledTagSha256,crcMismatch:0,retainedOutput:built.output});
+    }
+    Object.assign(report.hudSource,{stage:'verified',array,compiledSha256:built.sha256,previewAcceptRestore:true,reopened:true,compiledCount:2,originalsUnchanged:true});
     step('The visual HUD opens the native preview, restores and saves the source revision, then compiles and independently reads back the new element',report.hudSource);
   }
 

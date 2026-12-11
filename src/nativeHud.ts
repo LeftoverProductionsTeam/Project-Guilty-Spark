@@ -39,6 +39,8 @@ export function nativeHudLayers(tag:Tag):HudLayer[] {
 export interface HudDuplicateSource { array: string; index: number; }
 
 export function nativeHudDuplicateSource(tag: Tag, layer: HudLayer | undefined): HudDuplicateSource | undefined {
+  const overlay = tag.class === 'wphi' && layer?.id.match(/^hud:(crosshairs\[\d+\]\.crosshair_overlays)\[(\d+)\]$/);
+  if (overlay) return { array: overlay[1], index: Number(overlay[2]) };
   const match = layer?.id.match(/^hud:([a-z_]+)\[(\d+)\](?:\.|$)/);
   if (!match) return;
   const [, array, index] = match;
