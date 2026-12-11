@@ -1,32 +1,33 @@
 # Active engineering checkpoint
 
-Task: Keep native Forerunner Live Link recoverable when snapshot readback fails.
+Task: Preserve source and dependency credits when re-exporting a shared map.
 Status: accepted
-Starting revision: 5e408730.
-Latest verified revision: Private Windows Spark 30a1c289 with Forerunner 999178dd on stock Xbox Blood Gulch 50fe5240.
-Next action: Preserve verified upstream attribution when Spark re-exports an imported Share ZIP.
+Starting revision: d7e567d2.
+Latest verified revision: Windows Spark 3a73cf07 and re-share ZIP 862799e3 on CE609 8e3c52f6.
+Next action: Continue the remaining native authoring and runtime gates in the master ledger. Check which editor animation cues can use the existing native cinematic review.
 
 ## Acceptance
 
-Windows Spark staged a fixed one-Warthog HMV and launched the real reviewed Forerunner runtime. Forced loss of that owned process left Stop available. Stop cleared the ended session, a fresh process launched, and normal Stop retired it. The focused browser failure and recovery case verified that campaign readback retains the last pose and game history and blocks writes during the read gap.
+The Windows editor imported the exact three-donor recipient ZIP, validated the existing CE cache, then re-exported it through Online. A fresh recipient library verified the original 1,063 attribution bytes, including native donor credits and recorded permissions. The installed map identity remained 8e3c52f6.
 
 ## Verified milestones
 
-- TypeScript and two focused browser regressions passed. The embedded Win64 debug application built successfully. The fixture's original map hash stayed 50fe5240.
-- Prior native runtime-only host and guest position/Undo/Redo evidence and the separate candidate workflow remain scoped to their receipts.
+- Original ZIP 68128e75 and map hashes matched. The new ZIP is 862799e3. Forerunner already ran the same map bytes in the previous closed-donor acceptance.
+- LiveLink readback failure recovery, actual runtime process loss, Stop and relaunch passed in d7e567d2.
 
 ## Changed work
 
-- src/components/ForgeSidecarPanel.tsx preserves Live Link state during readback failure and guards live writes until a valid snapshot returns.
-- src-tauri/src/app.rs permits Stop after the owned runtime has already exited. tests/ui/native-contract.spec.ts reproduces the original disconnect and verifies recovery.
+- src-tauri/src/storage_native.rs reuses the existing hash-bound source ZIP attribution reader when exporting source maps and native dependencies.
+- crates/spark-core/src/archive.rs and crates/spark-core/src/build.rs share the same credits bound.
+- scripts/test-runtime-content-native.mjs runs the real Windows recipient round trip. The master ledger consolidates the owner checklist.
 
 ## Failures and blockers
 
-The native exercise covered real launch and recovery. Integrated peer movement and viewport acceptance remain open. Ordinary Black Echo LAN insertion needs a Delta-bound pair with profile sharing. The controlled rescue retry restored the Marine, but full rescue replay remains open.
+Integrated LiveLink gameplay, normal Black Echo LAN insertion and rescue after retry, and the other remaining authoring and release gates remain open. Preview.8 is the existing sealed review candidate.
 
 ## Operations and safe checkpoint
 
-The verified process receipt is in %TEMP%/Spark-LiveLink-Candidate-ubhHtK/native-e62a989e/receipt.json. Original assets, Latest and sealed preview.8 were preserved.
+Owned compiler and native runner output retired. The compact attribution receipt is in %TEMP%/Spark-CreditRoundTrip-W2pOfk/acceptance.json. Original ZIP, assets, Latest and sealed preview.8 were preserved.
 
 ## Deferred requests
 

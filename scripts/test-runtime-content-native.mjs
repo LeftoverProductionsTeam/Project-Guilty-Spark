@@ -21,13 +21,14 @@ const firstRunCe=process.env.SPARK_QA_FIRST_RUN_CE==='1';
 const stockCe='Halo Custom Edition/maps/bloodgulch.map';
 const dedicatedLifecycleOnly=process.env.SPARK_QA_DEDICATED_EMPTY_STATE==='1';
 const sharedMapFixture=process.env.SPARK_QA_SHARED_MAP;
+const reshareCredits=process.env.SPARK_QA_RESHARE_CREDITS;
 const forerunnerRoot=process.env.SPARK_QA_SHARED_MAP_FORERUNNER;
 if(!executable||!output||!runtimes)throw Error('Choose the exact QA application, fresh output and owned Runtimes folder');
 const root=await assertQaOutputPath(path.resolve(output));
 const hash=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
-const report={schemaVersion:1,scope:bspPassage?'Windows Workshop tunnel and cavern authoring':bumpMaps?'Windows native stock BSP bump textures':vrEditor?'Windows native WebXR and SteamVR readiness':firstRunCe?'Windows desktop first-run and unchanged native CE cache acceptance':'Actual desktop shared content; opt-in headless native engine startup is distinct from gameplay or joining',cases:[],errors:[],complete:false,gameplayAccepted:false,originalsUnchanged:false};
+const report={schemaVersion:1,scope:reshareCredits?'Windows Share ZIP attribution round trip':bspPassage?'Windows Workshop tunnel and cavern authoring':bumpMaps?'Windows native stock BSP bump textures':vrEditor?'Windows native WebXR and SteamVR readiness':firstRunCe?'Windows desktop first-run and unchanged native CE cache acceptance':'Actual desktop shared content; opt-in headless native engine startup is distinct from gameplay or joining',cases:[],errors:[],complete:false,gameplayAccepted:false,originalsUnchanged:false};
 const source=path.resolve(runtimes),shared=path.join(root,'shared-content');
-const originals=bspPassage?[]:bumpMaps?[bumpSource,'Halo Custom Edition/maps/bitmaps.map']:firstRunCe||vrEditor?[stockCe]:sharedMapFixture?['OpenCE/maps/ui.map'] : ['OpenCE/halo.exe','OpenCEFaber/halo.exe','Chupathingy/halo.exe','Chupathingy/chupathingy.exe','Halo Custom Edition/haloce.exe','Halo Custom Edition/maps/ui.map','Halo Custom Edition/maps/bitmaps.map','Halo Custom Edition/maps/sounds.map','Halo Custom Edition/maps/loc.map','OpenCE/maps/ui.map','OpenH1-Windows/halo.exe','OpenH1-Windows/openh1.assets','OpenH1-Linux-VR/bin/openh1'];
+const originals=bspPassage||reshareCredits?[]:bumpMaps?[bumpSource,'Halo Custom Edition/maps/bitmaps.map']:firstRunCe||vrEditor?[stockCe]:sharedMapFixture?['OpenCE/maps/ui.map'] : ['OpenCE/halo.exe','OpenCEFaber/halo.exe','Chupathingy/halo.exe','Chupathingy/chupathingy.exe','Halo Custom Edition/haloce.exe','Halo Custom Edition/maps/ui.map','Halo Custom Edition/maps/bitmaps.map','Halo Custom Edition/maps/sounds.map','Halo Custom Edition/maps/loc.map','OpenCE/maps/ui.map','OpenH1-Windows/halo.exe','OpenH1-Windows/openh1.assets','OpenH1-Linux-VR/bin/openh1'];
 const before=Object.fromEntries(await Promise.all(originals.map(async p=>[p,await hash(path.join(source,p))])));
 report.verifiedInputs=before;
 report.appSha256=await hash(path.resolve(executable));
@@ -41,7 +42,7 @@ const call=(command,args={})=>page.evaluate(({command,args})=>window.__TAURI_INT
 try{
 for(const name of ['application','library','webview','shared-content'])await finish.createScratch(name);
 await fs.copyFile(path.resolve(executable),app,fs.constants.COPYFILE_EXCL);expect(await hash(app)).toBe(report.appSha256);
-if(!firstRunCe&&!vrEditor&&!bumpMaps&&!bspPassage){
+if(!firstRunCe&&!vrEditor&&!bumpMaps&&!bspPassage&&!reshareCredits){
  await fs.mkdir(path.join(shared,'maps'));
  await fs.copyFile(path.join(source,'OpenCE/maps/ui.map'),path.join(shared,'maps/ui.map'),fs.constants.COPYFILE_EXCL);
 }
@@ -58,6 +59,8 @@ if(!firstRunCe&&!vrEditor&&!bumpMaps&&!bspPassage){
  }else if(vrEditor){
   await verifyVrEditor();
   if(vrForerunner)await verifyVrCampaignAndRuntime();
+ }else if(reshareCredits){
+  await shareCreditsRoundTrip();
  }else if(sharedMapFixture){
   if(!forerunnerRoot)throw Error('Select the installed Forerunner folder for shared-map acceptance');
   await sharedMapRoundTrip();
@@ -507,6 +510,53 @@ async function firstRunWithoutTools(){
  expect(await hash(original)).toBe(expected);
  expect((await call('bootstrap')).settings.invaderDirectory??null).toBeNull();
  report.cases.push({name:'First-run CE setup without specialist tools, stock cache import and native validated export copy',passed:true,sourceSha256:expected});
+}
+
+async function shareCreditsRoundTrip(){
+ const original=path.resolve(reshareCredits),originalZipSha256=await hash(original);
+ const host=await call('bootstrap');
+ await call('save_settings',{settings:{...host.settings,preferredHalo:'openCe'}});
+ const [imported]=await call('import_paths',{paths:[original]});
+ expect(imported.inspection.header.version).toBe(609);
+ const id=imported.project.id,mapSha256=imported.inspection.sha256;
+ const originalCredits=await call('storage_read_package_credits',{projectId:id,expectedSha256:mapSha256});
+ expect(originalCredits).toContain('Imported source SHA-256:');
+ await page.reload();
+ await chooseTool(page,'Map library');
+ await page.locator('.map-card[data-project-id="'+id+'"]').click();
+ await chooseTool(page,'Build & playtest');
+ const validate=page.locator('.build-existing-cache');
+ await validate.locator('summary').click();
+ await validate.getByRole('button',{name:'Validate existing CE cache',exact:true}).click();
+ let build;
+ await expect.poll(async()=>{
+  build=(await call('open_project',{id})).project.builds.at(-1);
+  return build?.status;
+ },{timeout:90000}).toBe('validated');
+ expect(build.sha256).toBe(mapSha256);
+ await chooseTool(page,'Online');
+ await page.getByRole('button',{name:'Browse games',exact:true}).click();
+ await page.getByRole('button',{name:'Share this project’s build',exact:true}).click();
+ const share=page.locator('section.map-export');
+ await share.getByRole('combobox',{name:'Map export runtime',exact:true}).selectOption('openCe');
+ await share.getByRole('button',{name:'Create mod ZIP',exact:true}).click();
+ const result=share.locator('code').filter({hasText:/\.zip$/});
+ await expect(result).toBeVisible({timeout:120000});
+ const exported=(await result.innerText()).trim(), exportedSha256=await hash(exported);
+
+ await call('close_application',{decision:'discard'}).catch(reason=>{if(!/closed/.test(String(reason)))throw reason;});
+ await waitForQaExit(child);await browser.close();
+ await finish.createScratch('guest-library');await finish.createScratch('guest-webview');
+ await startSpark('guest-library','guest-webview');
+ const [recipient]=await call('import_paths',{paths:[exported]});
+ expect(recipient.project.id).not.toBe(id);
+ expect(recipient.inspection.sha256).toBe(mapSha256);
+ const credits=await call('storage_read_package_credits',{projectId:recipient.project.id,expectedSha256:mapSha256});
+ expect(credits).toContain('Attribution from the preserved source ZIP');
+ expect(credits).toContain(originalCredits);
+ expect(await hash(original)).toBe(originalZipSha256);
+ report.reshareCredits={originalZipSha256,exportedSha256,mapSha256,originalCreditBytes:Buffer.byteLength(originalCredits),ownerCreditsPreserved:true};
+ report.cases.push({name:'A real Share ZIP re-export retains its original contributor and permission text in a fresh recipient library',passed:true});
 }
 
 async function sharedMapRoundTrip(){

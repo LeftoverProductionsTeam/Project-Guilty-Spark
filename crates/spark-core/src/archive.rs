@@ -362,6 +362,8 @@ pub fn inventory(path: &Path) -> Result<ArchiveInventory> {
     Ok(open_checked(path)?.1)
 }
 
+pub const SHARED_MAP_CREDITS_LIMIT: usize = 4 * 1024 * 1024;
+
 /// Read the publisher-supplied credits for this map from its preserved archive.
 pub fn shared_map_credits(path: &Path, archive_sha256: &str, map_entry: &str, map_sha256: &str) -> Result<Option<String>> {
     use sha2::{Digest, Sha256};
@@ -380,12 +382,12 @@ pub fn shared_map_credits(path: &Path, archive_sha256: &str, map_entry: &str, ma
     if candidates.next().is_some() {
         return invalid("Several credit records share this map’s folder");
     }
-    const MAX_CREDITS: u64 = 2 * 1024 * 1024;
-    if item.size > MAX_CREDITS {
+    let max_credits = SHARED_MAP_CREDITS_LIMIT as u64;
+    if item.size > max_credits {
         return invalid("Package credits exceed the supported size");
     }
     let mut text = String::new();
-    zip.by_index(index).map_err(zip_error)?.take(MAX_CREDITS + 1).read_to_string(&mut text)?;
+    zip.by_index(index).map_err(zip_error)?.take(max_credits + 1).read_to_string(&mut text)?;
     if text.len() as u64 != item.size || !crate::hex_bytes(Sha256::digest(text.as_bytes())).starts_with(hash) {
         return invalid("Package credits did not match their recorded checksum");
     }

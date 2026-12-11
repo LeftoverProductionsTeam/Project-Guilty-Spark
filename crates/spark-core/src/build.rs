@@ -137,7 +137,7 @@ pub fn export_map_copy_with_authoring(
 /// Append a credit record beside the verified export. A changed attribution
 /// gets its own file and cannot replace earlier credits or the map.
 pub fn write_map_export_credits(export: &MapExport, text: &str) -> Result<PathBuf> {
-    if text.len() > 4 * 1024 * 1024 {
+    if text.len() > crate::archive::SHARED_MAP_CREDITS_LIMIT {
         return invalid("Map export attribution exceeds its supported size");
     }
     let hash = crate::hex_bytes(Sha256::digest(text.as_bytes()));
