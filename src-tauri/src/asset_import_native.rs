@@ -71,6 +71,7 @@ pub(super) async fn prepare_native_asset_import(
     source_sha256: String,
     tag_id: u32,
     existing: Option<core::native_asset_imports::Binding>,
+    repair_legacy_pistol_sound: Option<bool>,
 ) -> Reply<core::native_asset_imports::Binding> {
     let owner = window.label().to_string();
     tauri::async_runtime::spawn_blocking(move||{
@@ -108,7 +109,7 @@ pub(super) async fn prepare_native_asset_import(
         let result:Reply<core::native_asset_imports::Binding>=(||{
             event(&app,JobEvent{job_id:id.clone(),project_id:project_id.clone(),phase:"asset-extract".into(),message:"Extracting the selected tag and its real recursive dependencies".into(),progress:5,severity:"info".into(),timestamp:chrono::Utc::now().to_rfc3339()});
             let receipt=tag_exchange::extract_selected_tag(&source,&inspection,&tools,&state.root,&extraction,tag_id,cancel.clone(),|mut e|{e.project_id=project_id.clone();e.job_id=id.clone();event(&app,e);}).map_err(error)?;
-            let binding=core::native_asset_imports::prepare(&target,&source,&inspection,&receipt,&tools,&state.root,&id,tag_id,&cancel,|e|event(&app,e)).map_err(error)?;
+            let binding=core::native_asset_imports::prepare_with_legacy_pistol_sound(&target,&source,&inspection,&receipt,&tools,&state.root,&id,tag_id,&cancel,repair_legacy_pistol_sound.unwrap_or(false),|e|event(&app,e)).map_err(error)?;
             core::native_asset_imports::require_native_source(&source_for_import(&state,&source_project_id)?).map_err(error)?;
             retain_source_reference(&state,&owner,&source,&inspection)?;
             check_document_owner(&state,&project_id,&owner)?;

@@ -10,8 +10,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     if let [mode, source, root, invader, bank] = args.as_slice() {
-        if mode == "--verify-pistol-extraction" {
-            return verify_pistol_extraction(Path::new(source), Path::new(root), Path::new(invader), Path::new(bank));
+        if matches!(mode.as_str(), "--verify-pistol-extraction" | "--verify-pistol-import") {
+            return verify_pistol_extraction(Path::new(source), Path::new(root), Path::new(invader), Path::new(bank), mode == "--verify-pistol-import");
         }
     }
     let path = Path::new(
@@ -105,7 +105,7 @@ fn verify_actor_edits(source: &Path, root: &Path, invader: &Path) -> Result<(), 
     Ok(())
 }
 
-fn verify_pistol_extraction(source: &Path, root: &Path, invader: &Path, bank: &Path) -> Result<(), Box<dyn std::error::Error>> {
+fn verify_pistol_extraction(source: &Path, root: &Path, invader: &Path, bank: &Path, import: bool) -> Result<(), Box<dyn std::error::Error>> {
     use spark_core::{build::Toolchain, tag_exchange};
     use std::sync::{Arc, atomic::AtomicBool};
     let root = root.canonicalize()?;
@@ -125,6 +125,16 @@ fn verify_pistol_extraction(source: &Path, root: &Path, invader: &Path, bank: &P
         .ok_or("Extracted pistol closure is missing the original melee effect")?;
     assert_eq!(maps::hash_file(source)?, inspection.sha256);
     println!("{}", serde_json::json!({"sourceSha256":inspection.sha256,"weapon":pistol.path,
-        "meleeSha256":melee.sha256,"tags":extraction.files.len(),"nativeExtractionVerified":true}));
+        "meleeSha256":melee.sha256,"tags":extraction.files.len(),"nativeExtractionVerified":true,"receipt":extraction.receipt_path}));
+    if import {
+        let target = spark_core::project::Project::new("Enhanced Zombie Apocalypse cross-map reuse");
+        let binding = spark_core::native_asset_imports::prepare_with_legacy_pistol_sound(&target, &original, &inspection, &extraction, &tools,
+            &root, &uuid::Uuid::new_v4().to_string(), pistol.id, &cancelled, true, |event| {
+                if event.severity == "error" || event.message.starts_with("Error") { eprintln!("{}: {}", event.phase, event.message); }
+            })?;
+        assert_eq!(binding.file_count, extraction.files.len());
+        assert_eq!(maps::hash_file(source)?, inspection.sha256);
+        println!("{}", serde_json::to_string(&binding)?);
+    }
     Ok(())
 }

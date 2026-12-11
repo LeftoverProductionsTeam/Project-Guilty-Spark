@@ -254,3 +254,34 @@ pinned MCC sound bank, Invader independently validated all 227 tag files
 in the portable closure. Its namespace rewrite still refused the melee
 tag when processing the full closure. Retain the verified kit pistol in
 the test arena until the original weapon passes native import readback.
+
+### Reuse the original pistol in a new map
+
+The restored source `a203742e` contains a cross-class melee sound link.
+Invader's refactor reports that `DamageEffect::sound` accepts a sound.
+The original pistol points to the fuel-rod explosion damage effect, whose
+own sound is `sound/dialog/flood/pain.sound`. The existing Classic CE
+recovery already identifies that sound and applies separate CE-only scalar
+limits. The MCC import uses the sound rebind without those scalar changes.
+
+In Creator Studio → Game modes, choose the restored map as the enemy source,
+select its pistol in Player loadout, and choose Import starting weapons. Spark
+offers **Import with repaired melee sound** for the reviewed source and tag.
+The explicit choice changes only the copied melee sound link and records the
+repair in the native import receipt. Invader verified all 227 copied tags
+and the namespaced sound reference. The restored source hash matched.
+
+Windows Creator Studio verified the repair choice, Undo/Redo, Save and
+full process reopen. The official H1A Tool compiled
+`zombie_apocalypse_enhanced_orig.map` (MCC13 `3de182c7`) with matching
+Firefight mode `ef1ce906`. The private authoring readback confirms the
+original pistol as starting gear, native melee damage of 400, lighten
+flash intensity 3, radius 4, duration 3 seconds, and the directly linked
+Flood pain sound. Invader reported a matching CRC and no protection.
+The earlier kit-pistol map remains the first enhanced encounter fixture.
+
+Forerunner Win64 `f0b51b57` loaded the exact repaired candidate from
+Authored Encounter and rendered the original pistol in first person.
+Its focused runtime receipt has SHA-256
+`55a8715f80b5112080c72e4e96d8338b61f2c814698efacc1a3fbd52d937c250`.
+Firing and audible melee playback are separate checks.

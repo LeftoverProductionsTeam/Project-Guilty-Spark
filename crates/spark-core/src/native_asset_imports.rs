@@ -76,6 +76,8 @@ struct Receipt {
     extraction_job_id: String,
     files: Vec<ExtractedFile>,
     tools: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    compatibility: Option<String>,
 }
 fn folder(root: &Path, target: &str, id: &str) -> Result<PathBuf> {
     for id in [target, id] {
@@ -284,6 +286,45 @@ fn copy_new(source: &Path, target: &Path, files: &[ExtractedFile]) -> Result<()>
     Ok(())
 }
 /// Copies extracted source before native refactoring. All tool recipes are local and fixed.
+const ZOMBIE_PISTOL_CACHE: &str = "a203742eb8fcf20bd88ef3aa71c6e5410df809858da2a98a0ef760ed8af1c285";
+const ZOMBIE_PISTOL_PATH: &str = "mgm/fonzie/sparky/tags/weapons/pistol";
+const PISTOL_MELEE: &str = "weapons/pistol/melee.damage_effect";
+const PISTOL_MELEE_BRIDGE: &str = "weapons/fuel rod gun/explosion.damage_effect";
+const PISTOL_MELEE_SOUND: &str = "sound/dialog/flood/pain.sound";
+const PISTOL_SOUND_REPAIR: &str =
+    "Connected the copied pistol melee effect directly to its original Flood pain sound.";
+
+fn pistol_sound_field(runner: &Runner<'_>, edit: &Path, directory: &Path, tag: &str) -> Result<String> {
+    let tags = fs::canonicalize(directory.join("tags"))?;
+    Ok(runner.run(edit, &["-t".into(), tags.to_string_lossy().into_owned(), "-G".into(), "sound".into(), tag.into()],
+        directory, "asset-compatibility", 73)?.trim().replace('\\', "/"))
+}
+
+fn repair_legacy_pistol_sound(runner: &Runner<'_>, edit: &Path, directory: &Path) -> Result<()> {
+    // The original CE recovery uses this same typed sound, but also caps flash
+    // and vibration for Invader's CE compiler. This copy keeps the MCC values.
+    let effect = directory.join("tags").join(PISTOL_MELEE);
+    if maps::hash_file(&effect)? != "bdb1283b28fd9d0c1071e4682c3c5e6665bcbd84d8440d60eb4fcc4246b12e6b"
+        || pistol_sound_field(runner, edit, directory, PISTOL_MELEE)? != PISTOL_MELEE_BRIDGE
+        || pistol_sound_field(runner, edit, directory, PISTOL_MELEE_BRIDGE)? != PISTOL_MELEE_SOUND
+    {
+        return invalid("The original pistol's reviewed melee and sound references differ.");
+    }
+    let list = || runner.run(edit, &["-t".into(), "tags".into(), "-L".into(), PISTOL_MELEE.into()],
+        directory, "asset-compatibility", 73);
+    let unchanged = |text: String| text.lines().filter(|line| !line.trim_start().starts_with("sound "))
+        .map(str::to_owned).collect::<Vec<_>>();
+    let before = unchanged(list()?);
+    runner.run(edit, &["-t".into(), "tags".into(), "-S".into(), "sound".into(), PISTOL_MELEE_SOUND.into(), PISTOL_MELEE.into()],
+        directory, "asset-compatibility", 73)?;
+    if pistol_sound_field(runner, edit, directory, PISTOL_MELEE)? != PISTOL_MELEE_SOUND ||
+        unchanged(list()?) != before
+    {
+        return invalid("The copied pistol's melee sound change failed native field readback.");
+    }
+    Ok(())
+}
+
 pub fn prepare(
     target: &Project,
     source: &Project,
@@ -294,6 +335,23 @@ pub fn prepare(
     id: &str,
     tag_id: u32,
     cancel: &std::sync::atomic::AtomicBool,
+    on_event: impl Fn(build::JobEvent) + Send + Sync,
+) -> Result<Binding> {
+    prepare_with_legacy_pistol_sound(target, source, inspection, extracted, tools, root, id, tag_id,
+        cancel, false, on_event)
+}
+
+pub fn prepare_with_legacy_pistol_sound(
+    target: &Project,
+    source: &Project,
+    inspection: &maps::MapInspection,
+    extracted: &TagExtractReceipt,
+    tools: &Toolchain,
+    root: &Path,
+    id: &str,
+    tag_id: u32,
+    cancel: &std::sync::atomic::AtomicBool,
+    repair_pistol_sound: bool,
     on_event: impl Fn(build::JobEvent) + Send + Sync,
 ) -> Result<Binding> {
     require_native_source(source)?;
@@ -309,6 +367,14 @@ pub fn prepare(
         .iter()
         .find(|t| t.id == tag_id)
         .ok_or_else(|| SparkError::Invalid("Import source tag is missing".into()))?;
+    let reviewed_pistol = inspection.sha256 == ZOMBIE_PISTOL_CACHE && tag.class == "weap"
+        && tag.path.replace('\\', "/").eq_ignore_ascii_case(ZOMBIE_PISTOL_PATH);
+    if repair_pistol_sound && !reviewed_pistol {
+        return invalid("This melee sound repair applies only to the reviewed original Zombie Apocalypse pistol.");
+    }
+    if reviewed_pistol && !repair_pistol_sound {
+        return invalid("The original Zombie Apocalypse pistol needs a melee sound repair. Choose Import with repaired melee sound in Firefight to use a compatible copy.");
+    }
     if !matches!(
         tag.class.as_str(),
         "scen" | "vehi" | "bipd" | "weap" | "eqip" | "itmc" | "mach" | "ctrl" | "snd!" | "lsnd" | "senv" | "actv"
@@ -368,6 +434,9 @@ pub fn prepare(
     ] {
         reject_links(path)?;
         identities.insert(name.into(), maps::hash_file(path)?);
+    }
+    if repair_pistol_sound {
+        repair_legacy_pistol_sound(&runner, &edit, &directory)?;
     }
     let original_native = format!("{prefix}/{}", tag.path.replace('\\', "/").to_ascii_lowercase());
     let native_path = native_path(id, &tag.path, &tag.class);
@@ -479,6 +548,12 @@ pub fn prepare(
             }
         }
     }
+    if repair_pistol_sound &&
+        pistol_sound_field(&runner, &edit, &directory, &format!("{prefix}/{PISTOL_MELEE}"))?
+            != format!("{prefix}/{PISTOL_MELEE_SOUND}")
+    {
+        return invalid("The repaired melee sound was lost during native import.");
+    }
     let relative = format!("{native_path}.{}", tag_exchange::extension(&tag.class)?);
     let fields = runner.run(
         &edit,
@@ -536,6 +611,7 @@ pub fn prepare(
         extraction_job_id: checked.job_id,
         files,
         tools: identities,
+        compatibility: repair_pistol_sound.then(|| PISTOL_SOUND_REPAIR.into()),
     };
     let bytes = serde_json::to_vec_pretty(&receipt)?;
     project::atomic_write(&directory.join("import.json"), &bytes, false)?;
@@ -998,6 +1074,7 @@ mod tests {
             extraction_job_id: uuid::Uuid::new_v4().to_string(),
             files: tag_exchange::inventory(&tags).unwrap().0,
             tools: BTreeMap::new(),
+            compatibility: None,
         };
         let receipt_file = directory.join("import.json");
         let bytes = serde_json::to_vec(&receipt).unwrap();

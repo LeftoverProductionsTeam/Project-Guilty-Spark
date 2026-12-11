@@ -22,6 +22,10 @@ const enhancedZombieReview=!!zombieActorSource;
 if(enhancedZombieReview&&zombieModeReview)throw Error('Run the legacy survival supply review separately');
 const creatorModeReview=enhancedZombieReview||zombieModeReview||process.env.SPARK_NATIVE_MODE_CREATOR==='1';
 const originalZombieActor='mgm/fonzie/sparky/tags/zombies/zombie';
+const originalPistolReview=process.env.SPARK_NATIVE_ZOMBIE_PISTOL_REVIEW==='1';
+if(originalPistolReview&&!enhancedZombieReview)throw Error('The pistol review needs the preserved Zombie source');
+const originalPistol='mgm/fonzie/sparky/tags/weapons/pistol';
+const enhancedTitle=originalPistolReview?'Zombie Apocalypse Enhanced Original Pistol':'Zombie Apocalypse Enhanced';
 const nativeRoundHud=creatorModeReview||process.env.SPARK_NATIVE_FIREFIGHT_HUD==='1';
 const nativeRoundFacing=process.env.SPARK_NATIVE_FIREFIGHT_FACING==='1'?-135:null;
 const ceMissionReview=process.env.SPARK_NATIVE_CE_MISSION_REVIEW==='1';
@@ -515,6 +519,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    const created=await call('create_quickforge_project',{title:'Native solo Firefight fixture',template:'customBlank',target:'mccSteam'});
    await page.reload();await open(created.project.title);
    await page.getByRole('button',{name:'BSP Workshop',exact:true}).click();
+   await expect.poll(async()=>(await state(created.project.id)).history?.head?.current).toBeTruthy();
    const beforeWorkshop=(await state(created.project.id)).history.head.current;
    await page.getByRole('button',{name:'Two rooms + corridor + ramp',exact:true}).click();await save(created.project.id,beforeWorkshop);
    const p=(await state(created.project.id)).project;
@@ -684,7 +689,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     }
     await page.screenshot({path:path.join(output,'workshop-save.png')});await close();return;
    }
-   p.title=enhancedZombieReview?'Zombie Apocalypse Enhanced':zombieModeReview?'Survival Supply Gate':creatorModeReview?'Relay Sweep':'Native solo Firefight acceptance';p.quickForge.name=p.title;p.quickForge.gameMode=creatorModeReview?'slayer':'firefight';
+   p.title=enhancedZombieReview?enhancedTitle:zombieModeReview?'Survival Supply Gate':creatorModeReview?'Relay Sweep':'Native solo Firefight acceptance';p.quickForge.name=p.title;p.quickForge.gameMode=creatorModeReview?'slayer':'firefight';
    p.quickForge.materials[0].shaderPath='levels/test/tutorial/shaders/example_tutorial_metal_floor';p.quickForge.skyPath='levels/test/bloodgulch/bloodgulch';
    p.quickForge.spawns=p.quickForge.spawns.slice(0,1);p.quickForge.spawns[0].position=[-5,-4,0.1];p.quickForge.placements=[];p.quickForge.objectives=[];
    p.firefight={schemaVersion:1,title:'Native solo round',sourceSha256:null,seed:1,playerCount:2,teamLives:5,allowRevives:false,rounds:1,endless:false,preparationMs:1000,countdownMs:1000,intermissionMs:1000,spawnIntervalMs:500,spawnTimeoutMs:5000,stuckTimeoutMs:60000,maxSpawnAttempts:3,maxAlive:4,maxTotalPerWave:4,difficultyStepPercent:25,extraPlayerCountPercent:50,startingEquipment:[],replenishAmmoEachWave:false,supplyDropTags:[],
@@ -729,12 +734,12 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
       await revealPagedControl(field);await field.fill(String(position));await field.press('Tab');
      }
     }
-    await titleField.fill(originalZombie?'Zombie Apocalypse Enhanced':'Relay Sweep');await titleField.press('Tab');
+    await titleField.fill(originalZombie?enhancedTitle:'Relay Sweep');await titleField.press('Tab');
     await panel.getByRole('textbox',{name:'Wave 1 name',exact:true}).fill('First contact');
     const multiplier=panel.getByRole('spinbutton',{name:'Wave 2 score multiplier (%)',exact:true});
     await multiplier.fill('150');await multiplier.press('Tab');
     await expect.poll(async()=>(await state(id)).project.firefight.waves[1].scoreMultiplierMilli).toBe(1500);
-    p.firefight.title=originalZombie?'Zombie Apocalypse Enhanced':'Relay Sweep';p.firefight.waves[0].name='First contact';p.firefight.waves[1].scoreMultiplierMilli=1500;
+    p.firefight.title=originalZombie?enhancedTitle:'Relay Sweep';p.firefight.waves[0].name='First contact';p.firefight.waves[1].scoreMultiplierMilli=1500;
     if(zombieModeReview){
      await panel.getByRole('tab',{name:'Logic / Events',exact:true}).click();
      await panel.getByRole('button',{name:'Add sequence',exact:true}).click();
@@ -767,6 +772,24 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    await page.getByRole('button',{name:'Use solo native rules',exact:true}).click();
    await expect.poll(async()=>(await state(id)).project.firefight.maxSpawnAttempts).toBe(1);
    await page.getByText('Player loadout',{exact:true}).click();
+   if(originalPistolReview){
+    const weapon=page.locator('label').filter({hasText:'Starting weapon from this map'}).locator('select');
+    await revealPagedControl(weapon);await weapon.selectOption(originalPistol);
+    const importWeapons=page.getByRole('button',{name:'Import starting weapons',exact:true});
+    await revealPagedControl(importWeapons);await importWeapons.click();
+    const repair=page.getByRole('button',{name:'Import with repaired melee sound',exact:true});
+    await expect(repair).toBeVisible({timeout:120000});
+    await revealPagedControl(repair);await repair.click();
+    const imports=async()=>(await state(id)).project.nativeAssetImports??[];
+    await expect.poll(async()=>(await imports()).length,{timeout:180000}).toBe(2);
+    const bindings=await imports();
+    expect(bindings.find(binding=>binding.tagClass==='weap').tagPath.replaceAll('\\','/')).toBe(originalPistol);
+    await importWeapons.focus();await page.keyboard.press('Control+z');
+    await expect.poll(async()=>(await imports()).length).toBe(1);
+    await importWeapons.focus();await page.keyboard.press('Control+y');
+    await expect.poll(imports).toEqual(bindings);
+    report.originalZombie.bindings=bindings;
+   }
    const reserve=page.getByRole('spinbutton',{name:'Primary rounds reserved',exact:true});
    await reserve.fill('72');await reserve.press('Tab');
    await expect.poll(async()=>(await state(id)).project.firefight.nativePlayerProfile.primaryReserved).toBe(72);
@@ -886,9 +909,21 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
      secondaryReserved:Number(await field(prefix+'.secondary_rounds_reserved'))});
    }
    report.playerLoadout={nativeReadback:true,profileCount,profiles:playerProfiles,gameplayVerified:false};
-   expect(profileCount).toBe(1);expect(playerProfiles[0]).toMatchObject({name:'gs_firefight_start',primaryWeapon:'weapons\\pistol\\pistol.weapon',primaryLoaded:12,primaryReserved:72,secondaryLoaded:0,secondaryReserved:0});
+   const expectedWeapon=originalPistolReview?report.originalZombie.bindings.find(binding=>binding.tagClass==='weap').nativePath.replaceAll('/','\\')+'.weapon':'weapons\\pistol\\pistol.weapon';
+   expect(profileCount).toBe(1);expect(playerProfiles[0]).toMatchObject({name:'gs_firefight_start',primaryWeapon:expectedWeapon,primaryLoaded:12,primaryReserved:72,secondaryLoaded:0,secondaryReserved:0});
    expect(Number(await field('player_starting_profile[0].starting_health_modifier'))).toBe(1);
    expect(Number(await field('player_starting_profile[0].starting_shield_modifier'))).toBe(1);
+   if(originalPistolReview){
+    const prefix=expectedWeapon.split('\\')[0];
+    const effect=prefix+'/weapons/pistol/melee.damage_effect';
+    const extracted=await run(path.join(invader,'invader-extract.exe'),['-s',effect,'-t',readback,map]);
+    expect(extracted.stdout+'\n'+extracted.stderr).not.toMatch(/ERROR:|Failed to extract/i);
+    const names=['type','maximum_intensity','damage_lower_bound','damage_upper_bound','radius','duration','sound'];
+    const result=await run(path.join(invader,'invader-edit.exe'),['-t',readback,...names.flatMap(name=>['-G',name]),effect]);
+    const values=result.stdout.trim().replaceAll('\\','/').split(/\r?\n/);
+    expect(values).toEqual(['lighten','3.000000','400.000000','400.000000,400.000000','4.000000,4.000000','3.000000',prefix+'/sound/dialog/flood/pain.sound']);
+    report.originalZombie.pistolReadback=Object.fromEntries(names.map((name,i)=>[name,values[i]]));
+   }
    const nativeCounts=[],nativePositions=[],nativeFacings=[];
    for(let i=0;i<2;i++){
     const prefix='encounters['+i+']';

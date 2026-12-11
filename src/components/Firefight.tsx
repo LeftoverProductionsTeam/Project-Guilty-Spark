@@ -198,7 +198,7 @@ export default function Firefight({
       edit({...latestProject.current,firefight:candidate},'Reconcile Firefight actor and loadout source');
     } catch(problem){setError(String(problem));}finally{release();setBusy(false);}
   }
-  async function includeSourceAssets(scope: 'enemies' | 'weapons' | 'all' = 'all') {
+  async function includeSourceAssets(scope: 'enemies' | 'weapons' | 'all' = 'all', repairLegacyPistolSound = false) {
     if(!config||!canIncludeAssets)return;
     const stillCurrent=()=>activeProject.current===project.id&&latestProject.current.id===project.id&&
       latestProject.current.firefight===config&&latestProject.current.quickForge?.runtimeId===project.quickForge?.runtimeId&&
@@ -206,7 +206,7 @@ export default function Firefight({
     const release=beginProjectMutation(project.id);
     setBusy(true);setError('');
     try {
-      const bindings=await prepareFirefightImports(project,sourceId,stillCurrent,scope);
+      const bindings=await prepareFirefightImports(project,sourceId,stillCurrent,scope,repairLegacyPistolSound);
       if(!stillCurrent())throw Error('The project or rules changed during asset preparation. No old plan was reapplied.');
       const next=bindings.reduce((current,binding)=>attachAssetImport(current,binding),latestProject.current);
       if(next!==latestProject.current)edit(next,scope==='enemies'?'Import wave enemies':scope==='weapons'?'Import starting weapons':'Include Firefight source actors and weapons');
@@ -309,7 +309,12 @@ export default function Firefight({
         </div>
         {sourceMatches&&missingWeapons.length>0&&<p className="subtle">Starting weapons outside this map are checked against the editing kit at build time.</p>}
       </section>}
-      {error && <Notice>{error}</Notice>}
+      {error && <Notice>{error}
+        {canIncludeAssets&&error.includes('Choose Import with repaired melee sound')&&
+          <div className="analysis-actions">
+            <button onClick={()=>void includeSourceAssets('weapons',true)}>Import with repaired melee sound</button>
+          </div>}
+      </Notice>}
       {catalog && (
         <>
           <div className="forge-panel-heading">

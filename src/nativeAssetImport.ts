@@ -7,6 +7,7 @@ import type { NativeAssetImport, OpenProject, Project } from './types';
 export async function prepareAssetImport(
   project: Project,
   asset: Omit<ForgeAsset, 'class'> & { class: string },
+  repairLegacyPistolSound = false,
 ): Promise<NativeAssetImport> {
   if (!native)
     throw Error('Recursive native tag imports require the desktop application and installed Invader tools.');
@@ -28,6 +29,7 @@ export async function prepareAssetImport(
       sourceSha256: asset.sourceSha256,
       tagId: asset.tagId,
       existing: existing ?? null,
+      ...(repairLegacyPistolSound ? { repairLegacyPistolSound } : {}),
     });
   const missingResources = /Extraction requires the source runtime resource|No complete compiler resource set was verified|This asset needs its original MCC classic ADPCM bank/;
   try { return await prepare(); }
@@ -64,6 +66,7 @@ export async function prepareFirefightImports(
   sourceProjectId: string,
   stillCurrent: () => boolean,
   scope: 'enemies' | 'weapons' | 'all' = 'all',
+  repairLegacyPistolSound = false,
 ): Promise<NativeAssetImport[]> {
   const config = project.firefight;
   const doc = project.quickForge;
@@ -113,7 +116,7 @@ export async function prepareFirefightImports(
     const binding = await prepareAssetImport(project, {
       key:'firefight:'+sourceProjectId+':'+tag.id,name:tag.path,path:tag.path,class:tag.class,
       sourceProjectId,sourceSha256:inspection.sha256,tagId:tag.id,cacheVersion:inspection.header.version,
-    });
+    }, repairLegacyPistolSound && tag.class==='weap' && key(tag.path)==='mgm/fonzie/sparky/tags/weapons/pistol');
     current();
     bindings.push(binding);
   }
