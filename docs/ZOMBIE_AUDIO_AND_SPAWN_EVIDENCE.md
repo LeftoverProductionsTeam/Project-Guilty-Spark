@@ -297,4 +297,11 @@ LAN clients saw the two authored waves, matched all three original zombie
 identities and deaths, displayed Victory and showed 400 team points.
 The Forerunner receipt has SHA-256
 857dc4ae2335b0e950720f666bcf02396c7bd5051617323d20dbd0c73aa67f06.
-Audible melee playback remains open.
+Ordinary melee on the same pair killed the original Standard zombie
+on both clients at the first dead sample, tick 375. The pistol’s loaded
+and reserve rounds stayed unchanged. Independently extracted native tags
+confirmed that pain2 belongs to the repaired Flood pain sound. Forerunner
+recorded pistol_melee_2 at audio frame 576480 and pain2 at frame 583200.
+The 48 kHz final device-bound mix captured the impact at peak 0.361.
+The private melee WAV excerpt and readback are beside the map.
+Readback SHA-256 is 46e5952e19e7b7d7270a5a013298dae047f5e4d79c249115261c3b14bbc5581a.
