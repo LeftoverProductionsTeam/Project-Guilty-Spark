@@ -2901,14 +2901,14 @@ test('Portability Lab compares explicit native targets and preserves the existin
   await page.evaluate(()=>{
     const w=window as any,original=w.__TAURI_INTERNALS__.invoke;
     const profiles=['halo1-mcc-steam','halo1-custom-edition'].map((id,index)=>({profileId:id,label:index?'Halo Custom Edition':'MCC Halo 1',cacheVersions:[index?609:13],implementedAdapter:true,target:{edition:index?'customEdition':'mccHalo1',platform:'windows',architecture:'x86',distribution:'synthetic',extensionIds:[]}}));
-    w.__sparkMock.projects.a.project.builds=[{id:'test-build',status:'validated',output:'synthetic.map',timestamp:'Synthetic fixture',target:'mcc-cea'}];
+    w.__sparkMock.projects.a.project.builds=[{id:'test-build',status:'validated',output:'synthetic.map',timestamp:'Synthetic fixture',target:'mcc-cea',sha256:'c'.repeat(64)}];
     w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
       if(['inspect_portability','verify_native_preservation','save_portability_report','compare_portability'].includes(command))w.__sparkMock.calls.push({command,args});
       if(command==='portability_profiles')return profiles;
       if(command==='inspect_portability')return {schemaVersion:1,projectId:args.projectId,sourceSha256:'a'.repeat(64),sourceEdition:'Synthetic CE fixture',sourceCacheVersion:609,sourceTags:4,auditedFields:2,limitations:['Synthetic contract; no gameplay proof.'],targets:args.targets.map((id:string)=>({profile:profiles.find(p=>p.profileId===id),cacheFamilyMatches:id==='halo1-custom-edition',compiler:'Synthetic compiler',conversionAvailable:id==='halo1-mcc-steam',buildPreflight:null,findings:id==='halo1-custom-edition'?[{code:'GENERIC_SHADER',severity:'blocker',title:'Requires a different shader for this target',detail:'Native generic shader is unsupported here.',nextAction:'Review a derived Chicago shader.',source:'https://c20.reclaimers.net/h1/tags/',tagIds:[2],affectedTags:1}]:[]}))};
       if(command==='verify_native_preservation')return {sourceSha256:'a'.repeat(64),derivedSha256:'a'.repeat(64),bytes:100,changedBytes:0,permittedRanges:[],untouchedBytesPreserved:true,byteIdentical:true,scope:'Derived extraction input only.'};
       if(command==='save_portability_report')return {json:'Synthetic/portability.json',markdown:'Synthetic/portability.md'};
-      if(command==='compare_portability')return {sourceCacheVersion:609,targetCacheVersion:13,unchangedAuditedFields:2,fieldChangeCount:0,unpairedAuditedFields:0,missingTagCount:0,addedTagCount:0,missingTags:[],addedTags:[],fieldChanges:[],contentCounts:[{label:'Collision triangles',source:16,target:16},{label:'Render triangles read',source:null,target:24}],missingScriptSignatureCount:1,missingScriptSignatures:['patrol (0 / 2)'],scope:'Inspected fields only; gameplay unverified.'};
+      if(command==='compare_portability')return {sourceSha256:'a'.repeat(64),targetSha256:'c'.repeat(64),sourceCacheVersion:609,targetCacheVersion:13,unchangedAuditedFields:2,fieldChangeCount:0,unpairedAuditedFields:0,missingTagCount:0,addedTagCount:0,missingTags:[],addedTags:[],fieldChanges:[],contentCounts:[{label:'Collision triangles',source:16,target:16},{label:'Render triangles read',source:null,target:24}],missingScriptSignatureCount:1,missingScriptSignatures:['patrol (0 / 2)'],scope:'Inspected fields only; gameplay unverified.'};
       return original(command,args);
     };
   });
@@ -2950,6 +2950,84 @@ test('leaving Portability Lab ignores a delayed source report and retains map ed
   await chooseTool(page,'Tag editor');await page.evaluate(()=>(window as any).__finishPortability());
   await expect(page.getByRole('spinbutton',{name:'Velocity',exact:true})).toHaveValue('42');
   await expect(page.getByText('Stale old-map report',{exact:false})).toHaveCount(0);
+});
+
+test('Portability Lab discards a delayed preflight after Undo changes the same map',async({page})=>{
+  await mockDesktop(page);
+  await page.evaluate(()=>{
+    const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;
+    w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
+      if(command==='portability_profiles')return [{profileId:'halo1-mcc-steam',label:'MCC Halo 1',target:{platform:'windows',architecture:'x86_64'}}];
+      if(command==='inspect_portability'){
+        const value=w.__sparkMock.projects[args.projectId].project.tagEdits[0]?.value??10;
+        const report={sourceEdition:'Portability for velocity '+value,sourceCacheVersion:609,sourceTags:1,auditedFields:1,targets:[],limitations:[]};
+        if(value===42)return new Promise(resolve=>{w.__finishPortability=()=>resolve(report);});
+        return report;
+      }
+      return invoke(command,args);
+    };
+  });
+  await openFixture(page);
+  const value=page.getByRole('spinbutton',{name:'Velocity',exact:true});
+  await value.fill('42');await value.press('Enter');
+  await chooseTool(page,'Build & playtest');
+  await page.getByRole('tab',{name:'Portability Lab',exact:true}).click();
+  const inspect=page.getByRole('button',{name:'Save & inspect portability',exact:true});
+  await inspect.click();
+  await expect.poll(()=>page.evaluate(()=>typeof (window as any).__finishPortability)).toBe('function');
+  await page.keyboard.press('Control+z');
+  await expect(page.getByRole('tab',{name:'Synthetic baseline',exact:true})).toHaveAttribute('aria-description','Unsaved changes');
+  await page.evaluate(()=>(window as any).__finishPortability());
+  await expect(inspect).toBeEnabled();
+  await expect(page.getByText('Portability for velocity 42',{exact:true})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Save JSON & readable report',exact:true})).toBeDisabled();
+  await inspect.click();
+  await expect(page.getByText('Portability for velocity 10',{exact:true})).toBeVisible();
+});
+
+test('Portability Lab compares and identifies only the selected validated output',async({page})=>{
+  await mockDesktop(page);
+  await page.evaluate(()=>{
+    const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;
+    w.__sparkMock.projects.a.project.builds=[
+      {id:'mcc',status:'validated',output:'synthetic-mcc.map',timestamp:'MCC conversion',target:'mcc-cea',sha256:'c'.repeat(64)},
+      {id:'ce',status:'validated',output:'synthetic-ce.map',timestamp:'CE conversion',target:'gbx-custom',sha256:'d'.repeat(64)},
+    ];
+    w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
+      if(command==='compare_portability'){
+        const mcc=args.buildId==='mcc';
+        const result={sourceSha256:'a'.repeat(64),targetSha256:(mcc?'c':w.__changedCache?'e':'d').repeat(64),
+          sourceCacheVersion:609,targetCacheVersion:mcc?13:609,sourceTags:1,targetTags:1,missingTagCount:0,addedTagCount:0,
+          missingTags:[],addedTags:[],fieldChanges:[],fieldChangeCount:0,unchangedAuditedFields:1,unpairedAuditedFields:0,
+          sourceObjects:0,targetObjects:0,scope:mcc?'MCC native readback fixture.':'CE native readback fixture.'};
+        if(mcc)return new Promise(resolve=>{w.__finishComparison=()=>resolve(result);});
+        return result;
+      }
+      if(command==='portability_profiles')return [];
+      return invoke(command,args);
+    };
+  });
+  await openFixture(page);
+  await chooseTool(page,'Build & playtest');
+  await page.getByRole('tab',{name:'Portability Lab',exact:true}).click();
+  const picker=page.getByRole('combobox',{name:'Portability comparison build',exact:true,includeHidden:true});
+  await revealPagedControl(picker);
+  const compare=page.getByRole('button',{name:'Compare semantic changes',exact:true,includeHidden:true});
+  await picker.selectOption('mcc');
+  await compare.click();
+  await expect.poll(()=>page.evaluate(()=>typeof (window as any).__finishComparison)).toBe('function');
+  await picker.selectOption('ce');
+  await page.evaluate(()=>(window as any).__finishComparison());
+  await expect(compare).toBeEnabled();
+  await expect(page.getByText('MCC native readback fixture.',{exact:true})).toHaveCount(0);
+  await compare.click();
+  await expect(page.getByText('CE native readback fixture.',{exact:true})).toBeVisible();
+  const target=page.getByText('gbx-custom · cache 609 · dddddddd',{exact:true});
+  await expect(target).toHaveAttribute('title','d'.repeat(64));
+  await page.evaluate(()=>(window as any).__changedCache=true);
+  await compare.click();
+  await expect(page.getByText(/Compared cache does not match the selected validated build/)).toBeVisible();
+  await expect(page.getByText('CE native readback fixture.',{exact:true})).toHaveCount(0);
 });
 
 test('downloaded maps can open directly in the MCC conversion flow',async({page})=>{

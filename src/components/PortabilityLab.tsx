@@ -32,8 +32,12 @@ export default function PortabilityLab({
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [exported, setExported] = useState<{ json: string; markdown: string } | null>(null);
-  const generation = useRef(0),
-    mounted = useRef(true);
+  const generation = useRef(0);
+  const mounted = useRef(true);
+  const currentProject = useRef(project);
+  const currentBuildId = useRef(buildId);
+  currentProject.current = project;
+  currentBuildId.current = buildId;
   useEffect(() => {
     mounted.current = true;
     let alive = true;
@@ -51,34 +55,32 @@ export default function PortabilityLab({
     };
   }, []);
   useEffect(() => {
+    generation.current++;
+    setBusy(false);
     setReport(null);
     setPreservation(null);
     setComparison(null);
     setExported(null);
-  }, [project.id, project.modifiedAt, dirty]);
-  useEffect(() => {
-    generation.current++;
-    setBusy(false);
-  }, [project.id]);
-  async function run(task: (request: number) => Promise<void>, persist = false) {
+    setError('');
+  }, [project]);
+  async function run(task: (current: () => boolean) => Promise<void>, persist = false) {
     if (busy) return;
     setBusy(true);
     setError('');
     const request = ++generation.current;
+    const current = () => mounted.current && request === generation.current && currentProject.current === project;
     try {
       await onSave(persist);
-      await task(request);
+      if (current()) await task(current);
     } catch (reason) {
-      if (mounted.current && request === generation.current) setError(String(reason));
+      if (current()) setError(String(reason));
     } finally {
-      if (mounted.current && request === generation.current) setBusy(false);
+      if (current()) setBusy(false);
     }
   }
-  function current(request: number) {
-    return mounted.current && request === generation.current;
-  }
   const activeTarget = project.buildTargets?.find(target => target.id === project.activeBuildTarget);
-  const builds = project.builds.filter((build) => build.status === 'validated' && build.output);
+  const builds = project.builds.filter((build) => build.status === 'validated' && build.output && build.sha256);
+  const selectedBuild = builds.find(build => build.id === buildId);
   return (
     <section className="portability-lab" aria-label="Portability Lab">
       <p>
@@ -122,12 +124,12 @@ export default function PortabilityLab({
         <button
           disabled={!native || busy || !targets.length}
           onClick={() =>
-            void run(async (request) => {
+            void run(async (current) => {
               const result = await call<PortabilityReport>('inspect_portability', {
                 projectId: project.id,
                 targets,
               });
-              if (current(request)) setReport(result);
+              if (current()) setReport(result);
             }, dirty)
           }
         >
@@ -136,11 +138,11 @@ export default function PortabilityLab({
         <button
           disabled={!native || busy}
           onClick={() =>
-            void run(async (request) => {
+            void run(async (current) => {
               const result = await call<NativePreservation>('verify_native_preservation', {
                 projectId: project.id,
               });
-              if (current(request)) setPreservation(result);
+              if (current()) setPreservation(result);
             })
           }
         >
@@ -149,12 +151,12 @@ export default function PortabilityLab({
         <button
           disabled={!native || busy || !report}
           onClick={() =>
-            void run(async (request) => {
+            void run(async (current) => {
               const result = await call<{ json: string; markdown: string }>('save_portability_report', {
                 projectId: project.id,
                 targets,
               });
-              if (current(request)) setExported(result);
+              if (current()) setExported(result);
             })
           }
         >
@@ -279,21 +281,36 @@ export default function PortabilityLab({
           </select>
         </label>
         <button
-          disabled={!native || busy || !builds.some((build) => build.id === buildId)}
+          disabled={!native || busy || !selectedBuild}
           onClick={() =>
-            void run(async (request) => {
-              const result = await call<PortabilityDiff>('compare_portability', {
-                projectId: project.id,
-                buildId,
-              });
-              if (current(request)) setComparison(result);
+            void run(async (current) => {
+              if (!selectedBuild || currentBuildId.current !== selectedBuild.id) return;
+              setComparison(null);
+              try {
+                const result = await call<PortabilityDiff>('compare_portability', {
+                  projectId: project.id,
+                  buildId: selectedBuild.id,
+                });
+                if (!current() || currentBuildId.current !== selectedBuild.id) return;
+                if (result.sourceSha256 !== project.source?.sha256 || result.targetSha256 !== selectedBuild.sha256) {
+                  throw Error('Compared cache does not match the selected validated build or its preserved source. Refresh checks and compare again.');
+                }
+                setComparison(result);
+              } catch (problem) {
+                if (currentBuildId.current === selectedBuild.id) throw problem;
+              }
             })
           }
         >
           Compare semantic changes
         </button>
-        {comparison && (
+        {comparison && selectedBuild && (
           <>
+            <p className="subtle">
+              <span title={comparison.sourceSha256}>Source cache {comparison.sourceCacheVersion} · {comparison.sourceSha256.slice(0, 8)}</span>
+              {' → '}
+              <span title={comparison.targetSha256}>{selectedBuild.target} · cache {comparison.targetCacheVersion} · {comparison.targetSha256.slice(0, 8)}</span>
+            </p>
             <p>
               {comparison.unchangedAuditedFields.toLocaleString()} unchanged inspected fields ·{' '}
               {comparison.fieldChangeCount} changed · {comparison.unpairedAuditedFields} unavailable in target

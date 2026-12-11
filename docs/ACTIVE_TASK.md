@@ -1,33 +1,32 @@
 # Active engineering checkpoint
 
-Task: Preserve timed dialogue and effect audio when a Machinima preview loops.
+Task: Tie Portability Lab results to the inspected map revision and validated output.
 Status: accepted
-Starting revision: Spark 38f4dfc8 and Forerunner fe1a3dfd61.
-Latest verified revision: Five focused browser workflows, 26 unit tests, TypeScript and the production frontend build passed.
-Next action: Connect and verify one owned native dialogue cue against a compiled campaign camera sequence in Forerunner, using the existing native mission sound import and HaloScript path.
+Starting revision: Spark a841a1ec and Forerunner fe1a3dfd61.
+Latest verified revision: Five focused browser workflows, TypeScript, production frontend build and read-only Invader checks passed within their stated scope.
+Next action: Recover the exact C35 Alpine CE609/MCC13 pair from its private archive and run the open MCC gameplay and package checks. Keep legacy compiler and other host-platform gates open.
 
 ## Acceptance
 
-Enable Loop playback for an existing named camera take. After Undo/Redo and Save/reopen, start midway. Earlier dialogue and effects play at their own times after the first wrap. Cues outside the take stay unloaded. A camera recording retains its single pass from the first key.
+Undo a saved edit while preflight is pending and confirm the superseded report cannot be viewed or exported. Change the selected build during comparison and confirm the result cannot appear under the new selection. Compare the selected build and show its source and output cache versions and hashes. Reject a result if either hash disagrees with the existing native records.
 
 ## Verified milestones
 
-- The regression reproduced repeated later effects and missing opening dialogue. The fixed browser test decodes two WAVs through the project sound path and verifies actual Web Audio starts in order after the saved take is reopened. Two clips inside the take are read. The earlier cue outside the selected range is never requested.
-- The existing marker, dialogue, single-pass capture and Forerunner HREC import browser workflows passed. The retained native camera/flash and first-person restoration proof is MCC13 480df45e on Forerunner eb0f19f8. It remains separate from the editor’s timed voice and animation recording evidence.
+- Two focused browser regressions reproduced stale results before the fix and passed after it. The current revision can be re-inspected, the matching selected build displays its hash, and a mismatched output is rejected. Existing audit, leave/reopen and MCC import entry flows pass in the desktop IPC fixture.
+- Read-only Invader inspection identified the exact preserved Zombie Apocalypse Demo source b38f3550, stock CE609 81764a45 and stock MCC13 1b712ba7. All three hashes stayed unchanged. Invader flags the Demo original CRC mismatch. The stock CE and MCC caches report matching CRCs.
 
 ## Changed work
 
-- MachinimaRig.tsx passes the loop count from the existing viewport clock. MachinimaWorkspace.tsx preloads the selected take’s cues when looping. machinima.ts skips elapsed cues on the first pass and restores the full cue list when the next loop starts.
-- machinima.test.ts and native-contract.spec.ts cover cue boundaries, Save/reopen, Undo/Redo and Web Audio playback. ACTIVE_TASK.md and MASTER_FEATURE_LEDGER.md record acceptance.
+- src/components/PortabilityLab.tsx scopes pending results to the authored project and selected output and checks native result hashes. tests/ui/native-contract.spec.ts exercises both races and rejects a mismatched output. docs/ACTIVE_TASK.md and docs/MASTER_FEATURE_LEDGER.md record scoped acceptance.
 
 ## Failures and blockers
 
-- This fix applies to editor preview. Native timing for voice and biped animation cues, broader scripted character and vehicle performances, and live game capture remain open. No new native cache or Forerunner playback was needed to verify this editor clock.
+- The exact retained converted outputs were unavailable at the documented local checkpoints. No new conversion, package, or gameplay was verified. The existing Demo-to-CE native and initial Forerunner evidence and Alpine CE-to-MCC compile/readback remain in the ledger. Matched gameplay and wider edition/platform coverage remain open.
 
 ## Operations and safe checkpoint
 
-Output was disposable. Original audio, animations, maps, runtime code and releases were preserved.
+Temporary frontend and browser output was disposed. Source maps, native compiler paths, Forerunner changes and releases were preserved.
 
 ## Deferred requests
 
-Keep the prior native lighting tab-switch retest, Forge HMV handoff, three-map asset compile, full campaign opening and exact MegaWorld crossing gates in the existing ledger.
+Retain the outstanding owned native dialogue, lighting retest, Forge HMV, three-map asset compile, full campaign opening and exact MegaWorld crossing gates in the existing ledger.
