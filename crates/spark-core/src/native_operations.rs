@@ -648,8 +648,8 @@ impl Operation {
             Self::HudDuplicate{array,index,source_sha256,change}=>{
                 if source_sha256.len()!=64||!source_sha256.bytes().all(|b|b.is_ascii_hexdigit()){return invalid("Refresh the current native HUD source identity before copying an element");}
                 let maximum=hud_array_limit(class,array)?;
-                if !change.is_duplicate() && crosshair_layer_parent(array).is_none() {
-                    return invalid("Remove and reorder currently apply to layers within a native crosshair");
+                if !change.is_duplicate() && !can_reorder_hud_layers(class, array) {
+                    return invalid("Choose a supported static weapon HUD or crosshair layer to remove or reorder");
                 }
                 if usize::from(*index)>=maximum{return invalid("Selected HUD element exceeds the native array capacity");}
             }
@@ -1428,6 +1428,7 @@ pub fn dependency_lines(output: &str) -> Result<Vec<Dependency>> {
 #[serde(rename_all="camelCase")]
 pub struct HudArrayChoice {
     pub name:String,pub label:String,pub maximum:usize,pub count:Option<usize>,pub issue:Option<String>,
+    pub can_reorder: bool,
 }
 /// Inventory from the current loose tag's actual native-tool listing.
 pub fn hud_array_choices(class:&str,fields:&str)->Result<Vec<HudArrayChoice>> {
@@ -1440,7 +1441,8 @@ pub fn hud_array_choices(class:&str,fields:&str)->Result<Vec<HudArrayChoice>> {
             Ok(_) => (None, Some("Native array exceeds its admitted capacity".into())),
             Err(problem) => (None, Some(problem.to_string())),
         };
-        HudArrayChoice { name, label, maximum, count, issue }
+        let can_reorder = can_reorder_hud_layers(class, &name);
+        HudArrayChoice { name, label, maximum, count, issue, can_reorder }
     };
     let mut choices: Vec<_> = crate::maps::hud_root_arrays(class)?.into_iter()
         .map(|array| choice(array.name, array.label, array.maximum)).collect();
@@ -1463,6 +1465,10 @@ fn crosshair_layer_parent(name: &str) -> Option<usize> {
     let value = index.parse::<usize>().ok()?;
     (index == value.to_string()).then_some(value)
 }
+fn can_reorder_hud_layers(class: &str, name: &str) -> bool {
+    class == "wphi" && (name == "static_elements" || crosshair_layer_parent(name).is_some())
+}
+
 fn hud_array_limit(class:&str,name:&str)->Result<usize> {
     if let Some(index) = crosshair_layer_parent(name) {
         if class == "wphi" {
@@ -2346,6 +2352,31 @@ mod tests {
         let source = after.replace("sequence_index (3) index\n │       └──crosshair_overlays[1] struct\n │           └──sequence_index (3)", "sequence_index (3) index\n │       └──crosshair_overlays[1] struct\n │           └──sequence_index (7)");
         let order = Operation::HudDuplicate { array: array.into(), index: 1, source_sha256: "f".repeat(64), change: HudLayerChange::MoveEarlier };
         assert!(reviewed_hud_duplicate(&source, &swapped, &order).is_ok());
+    }
+
+    #[test]
+    fn static_weapon_hud_layer_edits_preserve_other_fields() {
+        let fixture = |first, second| format!(
+            "static_elements[2] array\n    static_elements[0] struct\n        sequence_index ({first}) index\n    static_elements[1] struct\n        sequence_index ({second}) index\nnumber_elements[0] array"
+        );
+        let before = fixture(1, 4);
+        let tag = "weapons/pistol/pistol.weapon_hud_interface";
+        let operation = |array: &str, change| Operation::HudDuplicate {
+            array: array.into(),
+            index: 1,
+            source_sha256: "f".repeat(64),
+            change,
+        };
+        let move_earlier = operation("static_elements", HudLayerChange::MoveEarlier);
+        let args = move_earlier.arguments_with_fields(Path::new("tags"), "wphi", tag, &before).unwrap();
+        assert_eq!(&args[2..5], &["-M", "static_elements[1]", "0"]);
+        assert!(reviewed_hud_duplicate(&before, &fixture(4, 1), &move_earlier).is_ok());
+        assert!(reviewed_hud_duplicate(&before, &fixture(4, 9), &move_earlier).is_err());
+        let removed = "static_elements[1] array\n    static_elements[0] struct\n        sequence_index (1) index\nnumber_elements[0] array";
+        let remove = operation("static_elements", HudLayerChange::Remove);
+        assert!(reviewed_hud_duplicate(&before, removed, &remove).is_ok());
+        assert!(reviewed_hud_duplicate(&before, &removed.replace("number_elements[0]", "number_elements[1]"), &remove).is_err());
+        assert!(operation("number_elements", HudLayerChange::Remove).validate("wphi", tag).is_err());
     }
 
     #[test]

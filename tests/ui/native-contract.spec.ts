@@ -9039,7 +9039,7 @@ test('HUD layout history and a selected row reach the reviewed native duplicate 
     w.__TAURI_INTERNALS__.invoke=async(command:string,args:any={})=>{
       if(command==='native_tag_context'&&args.tagId===77)return {projectId:args.projectId,buildId:'hud-parent',class:'wphi',
         tag:'ui/test_hud.weapon_hud_interface',tagSha256:'a'.repeat(64),canDuplicateHud:true,history:[],
-        hudArrays:[{name:'static_elements',label:'Static elements',count:2,maximum:16}]};
+        hudArrays:[{name:'static_elements',label:'Static elements',count:2,maximum:16,canReorder:true}]};
       if(command==='native_operation_preview'&&args.operation.kind==='hudDuplicate'){
         mock.hudDuplicateRequest=structuredClone(args.operation);
         return {id:'hud-copy',tag:'ui/test_hud.weapon_hud_interface',toolId:'synthetic-invader',
@@ -9067,7 +9067,7 @@ test('HUD layout history and a selected row reach the reviewed native duplicate 
   await page.keyboard.press('Control+y');
   await expect(marker).toHaveAttribute('transform','translate(1230 30)');
   await expect(editor.getByRole('combobox',{name:'HUD element',exact:true})).toHaveValue('hud:static_elements[1]');
-  await editor.getByRole('button',{name:'Duplicate element…',exact:true}).click();
+  await editor.getByRole('button',{name:'Edit HUD layers…',exact:true}).click();
   const nativePanel=page.getByRole('tabpanel',{name:'Native Output',exact:true});
   const duplicate=nativePanel.locator('.native-hud-structure');
   await expect(duplicate.locator('summary')).toBeFocused();
@@ -9082,6 +9082,12 @@ test('HUD layout history and a selected row reach the reviewed native duplicate 
   await expect(nativePanel.getByRole('region',{name:'Native edit preview',exact:true})).toBeVisible();
   expect(await page.evaluate(()=>(window as any).__sparkMock.hudDuplicateRequest)).toEqual(
     {kind:'hudDuplicate',array:'static_elements',index:1,sourceSha256:'a'.repeat(64)});
+  await expect(duplicate.getByRole('button',{name:'Move layer later…'})).toBeDisabled();
+  const moveEarlier=duplicate.getByRole('button',{name:'Move layer earlier…'});
+  await revealPagedControl(moveEarlier);
+  await moveEarlier.click();
+  expect(await page.evaluate(()=>(window as any).__sparkMock.hudDuplicateRequest)).toEqual(
+    {kind:'hudDuplicate',array:'static_elements',index:1,sourceSha256:'a'.repeat(64),change:'moveEarlier'});
 });
 
 test('seat anchors and material emission open the reviewed native tag controls', async ({page}) => {

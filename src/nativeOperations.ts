@@ -182,7 +182,7 @@ export interface NativeTagContext {
   startEditIssue?:string|null;
   squadEditIssue?:string|null;
   protectedSquadEncounters?:string[];
-  hudArrays?:{name:string;label:string;count:number|null;maximum:number;issue:string|null}[];
+  hudArrays?:{name:string;label:string;count:number|null;maximum:number;issue:string|null;canReorder?:boolean}[];
   canDuplicateHud?:boolean;
   hudStructureIssue?:string|null;
   firefightPlan?:Extract<NativeOperation,{kind:'appendEncounters'}>|null;
