@@ -293,6 +293,8 @@
 
 .bsp-editor-switch {
   display: flex;
+  flex: none;
+  flex-wrap: wrap;
   gap: 2px;
   padding: 3px var(--gs-ui-gap);
   border-bottom: 1px solid var(--line, #344352);

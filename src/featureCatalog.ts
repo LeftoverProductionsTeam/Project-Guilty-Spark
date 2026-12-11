@@ -186,7 +186,7 @@ export const SPARK_FEATURES: readonly SparkFeature[] = [
     false,
     [
       'Choose your main Halo edition.',
-      'Connect the matching editing kit, or choose Configure tools later.',
+      'Connect the matching editing kit, or choose Skip tool setup.',
       'Finish setup to open How-to & Glossary. Change your choices in Start here.',
     ],
   ),

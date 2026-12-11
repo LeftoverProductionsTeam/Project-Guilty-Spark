@@ -3,7 +3,7 @@
  *  No direct writes into compiled Halo BSPs.
  */
 import type { ForgeBrush } from './forge';
-import { exactTerrainJoins, terrainEdgeIndex } from './terrainJoinAnalysis';
+import { exactTerrainJoins, terrainEdgeIndex } from './terrainJoinAnalysis.ts';
 export type SculptMode = 'raise' | 'lower' | 'flatten' | 'smooth';
 export function sculptTerrain(brush: ForgeBrush, gx: number, gy: number, radius: number, strength: number, mode: SculptMode): ForgeBrush {
   if (brush.kind !== 'terrain' || brush.locked) throw new Error('Select an unlocked source terrain tile');

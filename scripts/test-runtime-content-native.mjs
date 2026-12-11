@@ -479,7 +479,7 @@ async function firstRunWithoutTools(){
  await expect(setup.getByRole('button',{name:'Open a map…',exact:true})).toBeVisible();
  await setup.getByRole('button',{name:/^Halo Custom Edition/}).click();
  await setup.getByRole('button',{name:'Continue to tools',exact:true}).click();
- await setup.getByRole('button',{name:'Configure tools later',exact:true}).click();
+ await setup.getByRole('button',{name:'Skip tool setup',exact:true}).click();
  await expect.poll(async()=>(await call('bootstrap')).settings.onboardingCompleted).toBe(true);
  const [opened]=await call('import_paths',{paths:[original]});
  expect(opened.inspection.sha256).toBe(expected);
