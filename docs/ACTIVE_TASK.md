@@ -1,33 +1,32 @@
 # Active engineering checkpoint
 
-Task: Preserve source and dependency credits when re-exporting a shared map.
+Task: Verify whole-timeline native camera playback timing.
 Status: accepted
-Starting revision: d7e567d2.
-Latest verified revision: Windows Spark 3a73cf07 and re-share ZIP 862799e3 on CE609 8e3c52f6.
-Next action: Continue the remaining native authoring and runtime gates in the master ledger. Check which editor animation cues can use the existing native cinematic review.
+Starting revision: c963a061.
+Latest verified revision: MCC13 Blood Gulch 018d93a9 in Forerunner 999178dd.
+Next action: Use the exact Forerunner seat-2 apron exit and east approach evidence to review foot support to the upper Covenant Deploy on 43877414.
 
 ## Acceptance
 
-The Windows editor imported the exact three-donor recipient ZIP, validated the existing CE cache, then re-exported it through Online. A fresh recipient library verified the original 1,063 attribution bytes, including native donor credits and recorded permissions. The installed map identity remained 8e3c52f6.
+Whole timelines and matching named takes now share outgoing-key durations, cut timing and the final hold. Fixed camera selection is unchanged.
 
 ## Verified milestones
 
-- Original ZIP 68128e75 and map hashes matched. The new ZIP is 862799e3. Forerunner already ran the same map bytes in the previous closed-donor acceptance.
-- LiveLink readback failure recovery, actual runtime process loss, Stop and relaunch passed in d7e567d2.
+- Four focused Rust tests passed. The existing owned CE Blood Gulch fixture compiled the whole timeline to MCC13 through Invader.
+- Forerunner recorded four intermediate positions at ticks 120–210 during the first interval. The camera held the final key through tick 900 and returned to the player by tick 930. The original cache SHA remained 81764a45.
+- Verified Share ZIP attribution and native LiveLink process recovery are in c963a061 and d7e567d2.
 
 ## Changed work
 
-- src-tauri/src/storage_native.rs reuses the existing hash-bound source ZIP attribution reader when exporting source maps and native dependencies.
-- crates/spark-core/src/archive.rs and crates/spark-core/src/build.rs share the same credits bound.
-- scripts/test-runtime-content-native.mjs runs the real Windows recipient round trip. The master ledger consolidates the owner checklist.
+crates/spark-core/src/engine_machinima.rs reuses one native sequence generator for named takes and whole timelines. Its compiler fixture exports the exact authored poses for runtime verification.
 
 ## Failures and blockers
 
-Integrated LiveLink gameplay, normal Black Echo LAN insertion and rescue after retry, and the other remaining authoring and release gates remain open. Preview.8 is the existing sealed review candidate.
+The initial runtime assertion expected script print markers in the game log. The markers were absent. The independently checked native pose samples establish transition, hold and return to the player. HUD state and timed native actor and dialogue cues remain separate.
 
 ## Operations and safe checkpoint
 
-Owned compiler and native runner output retired. The compact attribution receipt is in %TEMP%/Spark-CreditRoundTrip-W2pOfk/acceptance.json. Original ZIP, assets, Latest and sealed preview.8 were preserved.
+Owned test outputs retired. Timing receipt is in %TEMP%/Spark-WholeTake-XvmxTg/verified-playback.json. Original assets, Latest and sealed preview.8 were preserved.
 
 ## Deferred requests
 

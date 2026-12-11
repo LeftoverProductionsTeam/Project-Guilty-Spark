@@ -115,8 +115,7 @@ pub fn script(names: &[String], shots: &[CameraShot], options: &EngineMachinima)
     {
         return invalid("Invalid engine camera binding");
     }
-    let scoped_sequence = options.playback == "sequence" && options.take_id.is_some();
-    let selected = if scoped_sequence {
+    let selected = if options.playback == "sequence" {
         0
     } else {
         options.camera_id.as_ref()
@@ -136,11 +135,6 @@ pub fn script(names: &[String], shots: &[CameraShot], options: &EngineMachinima)
             let duration =
                 ((shot.duration_ms as f64 * 30. / 1000.).round() as u32).clamp(1, 30000);
             let wait = format!("(sleep_until (not gs_mc_active) 1 {duration})");
-            if !scoped_sequence {
-                let blend = if i == 0 || shot.easing.as_deref() == Some("cut") { 0 } else { duration };
-                h.push_str(&format!("  (if gs_mc_active (begin (camera_set {} {blend}) {wait}))\n", names[i]));
-                continue;
-            }
             match names.get(i + 1) {
                 Some(next) if shot.easing.as_deref() == Some("cut") => {
                     h.push_str(&format!("  (if gs_mc_active {wait})\n  (if gs_mc_active (camera_set {next} 0))\n"));
@@ -643,12 +637,15 @@ mod tests {
             "cameraTakes": [{"id":"transmission","name":"Transmission","firstShotId":"first","lastShotId":"last"}],
             "effectCues": [{"id":"flash","atMs":16000,"durationMs":1000,"kind":"flash"}],
             "server": {"name":"Test","runtime":"mcc","maxPlayers":1,"publicListing":false,"rotation":[],"gameTypes":[]},
-            "engineMachinima": {"enabled":true,"playback":"sequence","takeId":"transmission","autoStart":true}
+            "engineMachinima": {"enabled":true,"playback":"sequence","autoStart":true}
         })).unwrap());
         let tag = format!("{scenario}.scenario");
         let original = runner.run(&tool("edit"), &["-t".into(), tag_dir.clone(), "-C".into(), "scripts".into(), tag],
             &workspace, "fixture-original-scripts", 0).unwrap().trim().parse().unwrap();
         prepare(&project, scenario, &workspace, &tool("edit"), &runner, original).unwrap();
+        let source = fs::read_to_string(workspace.join("data/levels/test/bloodgulch/scripts/gs_machinima.hsc")).unwrap();
+        assert!(source.lines().any(|line| line.contains("_cam_") && line.contains(" 300) (sleep_until (not gs_mc_active) 1 300)")));
+        fs::write(workspace.join("fixture-poses.json"), serde_json::to_vec(&project.studio.as_ref().unwrap().shots).unwrap()).unwrap();
         let output = workspace.join("spark_transmission.map");
         runner.run(&tool("build"), &["-g".into(), "mcc-cea".into(), "-t".into(), tag_dir,
             "-N".into(), "spark_transmission".into(), "-o".into(), output.to_string_lossy().into_owned(), scenario.into()],
@@ -696,6 +693,10 @@ mod tests {
         assert_eq!(shots.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["first", "second", "third"]);
         let names = shots.iter().map(|s| s.id.clone()).collect::<Vec<_>>();
         let script = script(&names, shots, &options).unwrap();
+        let mut whole = options.clone();
+        whole.take_id = None;
+        whole.camera_id = Some("third".into());
+        assert_eq!(super::script(&names, shots, &whole).unwrap(), script);
         assert!(script.contains("(camera_set first 0)"));
         assert!(script.contains("(sleep_until (not gs_mc_active) 1 30))\n  (if gs_mc_active (camera_set second 0))"));
         assert!(script.contains("(camera_set third 45) (sleep_until (not gs_mc_active) 1 45)"));
