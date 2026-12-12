@@ -3709,7 +3709,15 @@ for(const hasWorkingTags of [false,true])test('Forerunner VR compiles the select
   await expect(play).toBeEnabled();
   const physicalReload=page.getByRole('checkbox',{name:'Test physical reload',exact:true});
   await expect(physicalReload).not.toBeChecked();
-  if(hasWorkingTags)await physicalReload.check();
+  const twoHands=page.getByRole('checkbox',{name:'Test two-handed grips',exact:true});
+  const worldGrip=page.getByRole('checkbox',{name:'Test world grips',exact:true});
+  await expect(twoHands).not.toBeChecked();
+  await expect(worldGrip).not.toBeChecked();
+  if(hasWorkingTags){
+    await physicalReload.check();
+    await twoHands.check();
+    await worldGrip.check();
+  }
   await play.click();
   await expect(page.locator('.viewport-vr-help [role="status"]')).toHaveText('Verified build handed to Forerunner');
   const trace=await page.evaluate(()=>(window as any).__vrBuildTrace);
@@ -3718,8 +3726,11 @@ for(const hasWorkingTags of [false,true])test('Forerunner VR compiles the select
     hasWorkingTags?{command:'build_working_tags',args:{projectId:'a',...trace.source}}:{command:'start_build',args:{id:'a'}},
   ]);
   expect(trace.requests.at(-1).args.vrBuildId).toBe('reviewed-vr-build');
-  expect(trace.requests.filter((item:any)=>item.command==='runtime_rebuild_check_vr').map((item:any)=>item.args.vrManualReload)).toEqual(Array(3).fill(hasWorkingTags));
-  expect(trace.launch).toMatchObject({projectId:'a',vrBuildId:'reviewed-vr-build',runtimeId:'openCe',vrManualReload:hasWorkingTags});
+  const controls={vrManualReload:hasWorkingTags,vrTwoHands:hasWorkingTags,vrWorldGrip:hasWorkingTags};
+  const checks=trace.requests.filter((item:any)=>item.command==='runtime_rebuild_check_vr');
+  expect(checks).toHaveLength(3);
+  for(const check of checks)expect(check.args).toMatchObject(controls);
+  expect(trace.launch).toMatchObject({projectId:'a',vrBuildId:'reviewed-vr-build',runtimeId:'openCe',...controls});
 });
 
 test('numeric-field Ctrl+Z and both redo shortcuts survive RAM synchronization; history limit persists',async({page})=>{

@@ -5,7 +5,11 @@ import type { MapInspection, Project } from './types';
 const cache = new Map<string, Record<string, unknown>>(),
   unpersisted = new Map<string, Record<string, unknown>>(),
   listeners = new Map<string, Map<string, Set<() => void>>>();
-export const VR_TRACKED_RELOAD = 'vr.playtest.trackedReload';
+export const VR_PLAYTEST_CONTROLS = [
+  {argument:'vrManualReload',key:'vr.playtest.trackedReload',label:'Test physical reload'},
+  {argument:'vrTwoHands',key:'vr.playtest.twoHands',label:'Test two-handed grips'},
+  {argument:'vrWorldGrip',key:'vr.playtest.worldGrip',label:'Test world grips'},
+] as const;
 const prefix = 'guilty-spark-map-session-v1:';
 let viewWindow:string|null=null;
 /** Camera/selection/scroll are window-local. The last shared snapshot is still

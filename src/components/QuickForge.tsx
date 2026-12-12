@@ -99,7 +99,7 @@ import type {
 } from '../forge';
 import { HelpTip, IconButton, Notice, NumberField, PageTitle, Pill } from './ui';
 import ForgeViewport from './ForgeViewport';
-import ImmersiveMapEditor,{TrackedReloadOption} from './ImmersiveMapEditor';
+import ImmersiveMapEditor,{VrPlaytestOptions} from './ImmersiveMapEditor';
 import type {ImmersiveControl,ImmersivePlaytest} from './ImmersiveMapEditor';
 import CampaignEncounters from './CampaignEncounters';
 import BspWorkshop from './BspWorkshop';
@@ -1882,7 +1882,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                       }).finally(()=>setXrOpening(false));
                     }}>{xrOpening?'Cancel VR request':xrActive?'Exit VR editing':'Enter VR editing'}</button>
                   {vrCanPlay&&!xrActive&&<>
-                    <TrackedReloadOption projectId={project.id} disabled={!xrEditable||xrOpening||xrTesting||!!props.activeJob}/>
+                    <VrPlaytestOptions projectId={project.id} disabled={!xrEditable||xrOpening||xrTesting||!!props.activeJob}/>
                     <button type="button" className="small-button"
                     disabled={!xrEditable||xrOpening||xrTesting||!!props.activeJob}
                     onClick={()=>{

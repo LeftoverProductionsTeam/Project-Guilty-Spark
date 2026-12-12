@@ -431,7 +431,8 @@ async function verifyVrCampaignAndRuntime(){
  const prior=await configure(path.join(forerunner,'Latest'));
  await expect(call('runtime_rebuild_check_vr',{...prior,vrManualReload:true})).rejects.toThrow(/cannot start a staged CE solo map in VR|needs a Forerunner build that supports authored reload points/);
  const ready=await configure(path.join(forerunner,'build','windows64'));
- await call('runtime_rebuild_check_vr',{...ready,vrManualReload:true});
+ const controls={vrManualReload:true,vrTwoHands:true,vrWorldGrip:true};
+ await call('runtime_rebuild_check_vr',{...ready,...controls});
  const created=await call('create_quickforge_project',{title:'VR Campaign Desktop Check',template:'vrCampaign',target:'haloCustomEdition'});
  expect(created.project.quickForge.gameMode).toBe('campaign');
  expect(created.project.quickForge.spawns.every(spawn=>spawn.team===0&&spawn.gameModes.includes('campaign'))).toBe(true);
@@ -463,7 +464,7 @@ async function verifyVrCampaignAndRuntime(){
  const current=async()=>(await call('project_build_history',{id:opened.project.id})).builds.at(-1);
  await expect.poll(async()=>(await current())?.status,{timeout:45000}).toBe('validated');
  const build=await current();
- const request={projectId:opened.project.id,vrBuildId:build.id,...ready,vrManualReload:true};
+ const request={projectId:opened.project.id,vrBuildId:build.id,...ready,...controls};
  await call('runtime_rebuild_check_vr',request);
  const launched=await call('runtime_rebuild_start',{...request,runtimeId:'openCe',confirmedRestart:true});
  try{
@@ -471,7 +472,7 @@ async function verifyVrCampaignAndRuntime(){
   expect(launched.compiledSha256).toBe(sourceSha);
   expect(launched.engineSha256['engine/openxr_loader.dll']).toMatch(/^[a-f0-9]{64}$/);
   expect(launched.processId).toBeGreaterThan(0);
-  report.vr.privateLaunch={map:launched.startupMap,sha256:sourceSha,engineSha256:launched.engineSha256,manualReloadRequested:true};
+  report.vr.privateLaunch={map:launched.startupMap,sha256:sourceSha,engineSha256:launched.engineSha256,manualReloadRequested:true,controls};
   if(process.env.SPARK_QA_VR_WAIT_FOR_MAP==='1'){
    let observed;
    try{

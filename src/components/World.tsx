@@ -32,7 +32,7 @@ import {fillRuntimeTexturePreviews} from '../runtimeTexturePreview';
 import { useAssetLibrarySources } from '../useAssetLibrarySources';
 import { prepareAssetImport, attachAssetImport, prepareSoundImport, useAssetImportGuard } from '../nativeAssetImport';
 import Mesh from './HaloMesh';
-import ImmersiveMapEditor,{TrackedReloadOption} from './ImmersiveMapEditor';
+import ImmersiveMapEditor,{VrPlaytestOptions} from './ImmersiveMapEditor';
 import type {ImmersiveControl,ImmersivePlaytest} from './ImmersiveMapEditor';
 import {isChromaSubject} from '../chromaKey';
 import TransformControls from './HaloTransformControls';
@@ -2486,7 +2486,7 @@ export default function World({
                 <button type="button" className="small-button" disabled={xrActive||xrOpening||xrAvailability==='checking'}
                   onClick={()=>{setXrError('');setXrProbe(value=>value+1);}}>Check headset</button>
                 {inspection?.header.scenarioType===0&&onImmersivePlaytest&&!xrActive&&(<>
-                  <TrackedReloadOption projectId={project.id} disabled={!vrMayEdit()||xrOpening||xrTesting}/>
+                  <VrPlaytestOptions projectId={project.id} disabled={!vrMayEdit()||xrOpening||xrTesting}/>
                   <button type="button" className="small-button" disabled={!vrMayEdit()||xrOpening||xrTesting}
                     onClick={()=>{
                       setXrTesting(true);

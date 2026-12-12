@@ -111,7 +111,7 @@ import WorkspacePanels,{WorkspacePanel,closeOtherHeaderMenus,headerMenuKeyDown}f
 import NavigationSettings from'./components/NavigationSettings';
 import { assemblySignature, type BspAssembly } from './bspAssembly';
 import { BSP_STRUCTURE_WITNESS, parseHaloWrl, type BspStructureWitness } from './haloWrl';
-import {readMapSession,writeMapSession,useMapState,copyMapViewSession,configureMapViewWindow,rememberCompiledSource,VR_TRACKED_RELOAD} from './mapSession';
+import {readMapSession,writeMapSession,useMapState,copyMapViewSession,configureMapViewWindow,rememberCompiledSource,VR_PLAYTEST_CONTROLS} from './mapSession';
 import AssetTransfer,{transferTag} from './components/AssetTransfer';
 import type {TransferSelection} from './components/AssetTransfer';
 import {readHistoryLimit,saveHistoryLimit} from './historyPreferences';
@@ -1595,7 +1595,7 @@ export default function App() {
       if(!profile)throw Error('Connect and review the Forerunner Windows64 OpenXR build in Settings & tools.');
       const plan=await call<{executableSha256:string}>('inspect_runtime_launch',{registration:profile});
       const expected={expectedRegistration:profile,expectedExecutableSha256:plan.executableSha256,
-        vrManualReload:readMapSession<boolean>(projectId,VR_TRACKED_RELOAD,false)===true};
+        ...Object.fromEntries(VR_PLAYTEST_CONTROLS.map(control=>[control.argument,readMapSession<boolean>(projectId,control.key,false)===true]))};
       await call('runtime_rebuild_check_vr',expected);
       checkCurrent();
       update('Saving and compiling this map…');

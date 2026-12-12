@@ -1669,6 +1669,20 @@ small {
 .viewport-vr-help p {
   margin: 0 0 5px;
 }
+.vr-playtest-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.vr-playtest-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
 .viewport-toolbar select {
   font-size: 10px;
   padding: 5px var(--gs-ui-gap);

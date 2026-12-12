@@ -123,7 +123,7 @@ struct Stage {
     forerunner_extraction:bool,
     forerunner_startup:Option<String>,
     forerunner_vr:bool,
-    vr_manual_reload:bool,
+    vr_controls:VrPlaytestControls,
 }
 impl Drop for Stage {
     fn drop(&mut self) {
@@ -263,8 +263,28 @@ fn forerunner_registration(state:&AppState,expected:Option<&runtime::RuntimeRegi
     Ok(reg)
 }
 const VR_RELOAD_FEATURE:&str="vr.weapon_reload_marker.v1";
+#[derive(Default)]
+struct VrPlaytestControls {
+    manual_reload: bool,
+    two_hands: bool,
+    world_grip: bool,
+}
+impl VrPlaytestControls {
+    fn enabled(&self) -> bool {
+        self.manual_reload || self.two_hands || self.world_grip
+    }
+    fn apply(&self, command: &mut Command) {
+        for (name, enabled) in [
+            ("HALO_VR_MANUAL_RELOAD", self.manual_reload),
+            ("HALO_VR_TWO_HANDED", self.two_hands),
+            ("HALO_VR_WORLD_GRIP", self.world_grip),
+        ] {
+            command.env(name, if enabled { "true" } else { "false" });
+        }
+    }
+}
 const REVIEWED_OPENXR_LOADER:&str="66946ea6e9cc2649e299ec412521c5eafe56c635d05055097fe4db81e11932df";
-fn require_forerunner_vr(reg:&runtime::RuntimeRegistration,sha:&str,manual_reload:bool)->Reply<()> {
+fn require_forerunner_vr(reg:&runtime::RuntimeRegistration,sha:&str,controls:&VrPlaytestControls)->Reply<()> {
     let review=reg.reviewed_companion.as_ref().ok_or(
         "Review and save the OpenXR-enabled Forerunner Windows64 profile before starting a VR playtest",
     )?;
@@ -281,8 +301,14 @@ fn require_forerunner_vr(reg:&runtime::RuntimeRegistration,sha:&str,manual_reloa
     if capabilities.profile_machine().map_err(error)?!=0x8664 || !vr_capable || capabilities.startup_map.is_none() {
         return Err("This reviewed Forerunner build cannot start a staged CE solo map in VR. Select the OpenXR-enabled Windows64 build in Runtime folders".into());
     }
-    if manual_reload && !authored_reload {
-        return Err("Testing physical reload needs a Forerunner build that supports authored reload points. Review a compatible OpenXR build in Runtime folders.".into());
+    for (requested, feature, label) in [
+        (controls.manual_reload, VR_RELOAD_FEATURE, "authored reload points"),
+        (controls.two_hands, "vr.support_grip.v1", "authored two-handed grips"),
+        (controls.world_grip, "vr.world_grip.v1", "world grips"),
+    ] {
+        if requested && !capabilities.native_features.iter().any(|available| available == feature) {
+            return Err(format!("This test needs a Forerunner build that supports {label}. Review a compatible OpenXR build in Runtime folders."));
+        }
     }
     let loader=reg.executable.parent().ok_or("Missing Forerunner folder")?.join("openxr_loader.dll");
     core::reject_links(&loader).map_err(error)?;
@@ -308,12 +334,19 @@ pub(crate) async fn runtime_rebuild_check_vr(
     project_id: Option<String>,
     vr_build_id: Option<String>,
     vr_manual_reload: Option<bool>,
+    vr_two_hands: Option<bool>,
+    vr_world_grip: Option<bool>,
 ) -> Reply<Option<VrWorkingSource>> {
     let owner = window.label().to_owned();
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let reg = forerunner_registration(&state, Some(&expected_registration), Some(&expected_executable_sha256))?;
-        require_forerunner_vr(&reg, &expected_executable_sha256, vr_manual_reload.unwrap_or(false))?;
+        let controls = VrPlaytestControls {
+            manual_reload: vr_manual_reload.unwrap_or(false),
+            two_hands: vr_two_hands.unwrap_or(false),
+            world_grip: vr_world_grip.unwrap_or(false),
+        };
+        require_forerunner_vr(&reg, &expected_executable_sha256, &controls)?;
         let Some(project_id) = project_id else { return Ok(None); };
         check_document_owner(&state, &project_id, &owner)?;
         let project = lock(&state.library)?.get(&project_id).map_err(error)?;
@@ -360,7 +393,7 @@ fn stage_forerunner(state:&AppState,reg:&runtime::RuntimeRegistration,build:Buil
     fs::create_dir_all(&root).map_err(error)?;lease.mark_owned().map_err(error)?;
     let budget=store.tool_budget(&root).map_err(error)?.ok_or("Missing playtest storage owner")?;
     let name=executable.file_name().and_then(|n|n.to_str()).ok_or("Invalid Forerunner executable name")?.to_owned();
-    let mut result=Stage{forerunner_startup:startup,forerunner_vr:vr,vr_manual_reload:false,forerunner_extraction:false,root,lease:Some(lease),budget,build:build.clone(),map,ce_resource_sha256:Default::default(),executable_name:name.clone(),staged_sha256:Default::default()};
+    let mut result=Stage{forerunner_startup:startup,forerunner_vr:vr,vr_controls:VrPlaytestControls::default(),forerunner_extraction:false,root,lease:Some(lease),budget,build:build.clone(),map,ce_resource_sha256:Default::default(),executable_name:name.clone(),staged_sha256:Default::default()};
     prepare_runtime_roots(&result.root)?;let mut total=0;
     for(source,relative,sha)in[(executable.to_path_buf(),format!("engine/{name}"),executable_sha.to_owned()),(library,"engine/SDL3.dll".into(),library_sha)]{
         copy_pin(&source,&result.root.join(&relative),&sha,&mut total)?;result.staged_sha256.insert(relative,sha);
@@ -436,7 +469,7 @@ fn forerunner_command(state:&AppState,reg:&runtime::RuntimeRegistration,stage:&S
     apply_forerunner_startup(&mut command,startup)?;
     if stage.forerunner_vr {
         command.arg("--vr").env("HALO_WORLD_TRACING","off").env("HALO_HDR","false");
-        if stage.vr_manual_reload { command.env("HALO_VR_MANUAL_RELOAD","true"); }
+        stage.vr_controls.apply(&mut command);
     }
     command.env("HALO_EXTRACTION",if stage.forerunner_extraction{"true"}else{"false"});
     if vehicle_test {
@@ -463,7 +496,7 @@ fn stage(state: &AppState, reg: &runtime::RuntimeRegistration, build: BuildRecor
     fs::create_dir_all(&root).map_err(error)?;
     lease.mark_owned().map_err(error)?;
     let budget = store.tool_budget(&root).map_err(error)?.ok_or("Missing playtest storage owner")?;
-    let mut result = Stage { forerunner_startup:None,forerunner_vr:false,vr_manual_reload:false,forerunner_extraction:false, root, lease: Some(lease), budget, build: build.clone(), map: header.name.clone(), ce_resource_sha256: Default::default(), executable_name: String::new(), staged_sha256: Default::default() };
+    let mut result = Stage { forerunner_startup:None,forerunner_vr:false,vr_controls:VrPlaytestControls::default(),forerunner_extraction:false, root, lease: Some(lease), budget, build: build.clone(), map: header.name.clone(), ce_resource_sha256: Default::default(), executable_name: String::new(), staged_sha256: Default::default() };
     prepare_runtime_roots(&result.root)?;
     let mut total = 0;
     let engine_source=installed.executable.as_deref().and_then(Path::parent).ok_or("Runtime executable has no package folder")?;
@@ -737,7 +770,7 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
 }
 
 #[tauri::command]
-pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::WebviewWindow, project_id: String, confirmed_restart: bool, runtime_id:Option<runtime::RuntimeId>, expected_registration:Option<runtime::RuntimeRegistration>, expected_executable_sha256:Option<String>, vehicle_build_id: Option<String>, vr_build_id:Option<String>, vr_manual_reload:Option<bool>) -> Reply<View> {
+pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::WebviewWindow, project_id: String, confirmed_restart: bool, runtime_id:Option<runtime::RuntimeId>, expected_registration:Option<runtime::RuntimeRegistration>, expected_executable_sha256:Option<String>, vehicle_build_id: Option<String>, vr_build_id:Option<String>, vr_manual_reload:Option<bool>, vr_two_hands:Option<bool>, vr_world_grip:Option<bool>) -> Reply<View> {
     let owner=window.label().to_owned();
     tauri::async_runtime::spawn_blocking(move||{
         if !confirmed_restart { return Err("Confirm the window-owned private playtest before starting".into()); }
@@ -747,15 +780,19 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
         let project=lock(&state.library)?.get(&project_id).map_err(error)?;
         let mission_extraction=project.studio.as_ref().is_some_and(|studio|studio.missions.iter().any(|beat|beat.trigger=="forerunnerExtractionSettled"));
         if mission_extraction&&runtime_id!=runtime::RuntimeId::OpenCe{return Err("This saved mission requires Forerunner native settled extraction; another engine cannot complete its objective".into());}
-        let manual_reload = vr_manual_reload.unwrap_or(false);
-        if manual_reload && vr_build_id.is_none() {
-            return Err("Physical reload is only available during a Forerunner VR playtest".into());
+        let controls = VrPlaytestControls {
+            manual_reload: vr_manual_reload.unwrap_or(false),
+            two_hands: vr_two_hands.unwrap_or(false),
+            world_grip: vr_world_grip.unwrap_or(false),
+        };
+        if controls.enabled() && vr_build_id.is_none() {
+            return Err("Tracked test controls are only available during a Forerunner VR playtest".into());
         }
         if vr_build_id.is_some() {
             if runtime_id!=runtime::RuntimeId::OpenCe || vehicle_build_id.is_some() {
                 return Err("Forerunner VR requires a private CE solo playtest".into());
             }
-            require_forerunner_vr(&reg,expected_executable_sha256.as_deref().unwrap_or_default(),manual_reload)?;
+            require_forerunner_vr(&reg,expected_executable_sha256.as_deref().unwrap_or_default(),&controls)?;
         }
         let vehicle_test = vehicle_build_id.is_some();
         let (build, compiled_extraction, required_native_features) = if let Some(id) = vehicle_build_id {
@@ -786,7 +823,7 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
         let session=Arc::new(Session{view:Mutex::new(view),pending:Mutex::new(None),stopping:AtomicBool::new(false)});
         workbench.rebuilds.insert(owner.clone(),session.clone());drop(workbench);
         let result=(||{let mut staged=stage(&state,&reg,build,vr_build_id.is_some())?;staged.forerunner_extraction=compiled_extraction;
-            staged.vr_manual_reload=manual_reload;
+            staged.vr_controls=controls;
             if vehicle_test { seal_vehicle_mode(&mut staged, &project)?; }
             if runtime_id == runtime::RuntimeId::OpenCe && !vehicle_test {
                 let profile = lock(&state.library)?.setting::<Option<PlaytestProfile>>(&playtest_profile_key(&reg)).map_err(error)?;
@@ -918,6 +955,24 @@ mod tests {
         fs::write(first.join("z/lastprof.txt"), br"u:\UDATA\..\other\").unwrap();
         assert!(PlaytestProfile::read(&first).is_err());
         assert_eq!(PlaytestProfile::read(&next).unwrap().unwrap().player, original.player);
+    }
+
+    #[test]
+    fn vr_playtest_controls_set_the_private_process_preferences() {
+        let mut command = Command::new("halo");
+        command.env("HALO_VR_WORLD_GRIP", "true");
+        let controls = VrPlaytestControls {
+            manual_reload: true,
+            two_hands: true,
+            world_grip: false,
+        };
+        controls.apply(&mut command);
+        let environment: std::collections::BTreeMap<_, _> = command.get_envs()
+            .map(|(key, value)| (key.to_str().unwrap(), value.unwrap().to_str().unwrap()))
+            .collect();
+        assert_eq!(environment["HALO_VR_MANUAL_RELOAD"], "true");
+        assert_eq!(environment["HALO_VR_TWO_HANDED"], "true");
+        assert_eq!(environment["HALO_VR_WORLD_GRIP"], "false");
     }
 
     #[test]
