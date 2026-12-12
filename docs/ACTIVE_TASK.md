@@ -4,7 +4,7 @@ Task: Deliver one corrected 19-map MegaWorld Extraction candidate
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 87af9524 and 7ebcc435 cover persistent native discovery and placement eligibility. The earlier VR, creator, sharing and installer receipts remain scoped to their recorded builds.
-Next action: Use Forerunner’s reviewed field and nonphysical control contract to finish terminal consolidation. Run ordinary walk-up, use, faction missions, field dispatch and occupied returns on the exact integrated pair, and finish the regional terrain/lightmap and in-game HUD comparisons.
+Next action: Test the integrated build with both supported interaction options in Forerunner. Keep named anchors for scripts, complete the remaining nonphysical service and field supply bindings, finish regional terrain/lightmaps and in-game HUD, then verify faction missions and occupied returns on the exact pair.
 
 ## Acceptance
 
@@ -22,6 +22,9 @@ For the open VR requirement, open or create a map from a headset, author terrain
 - Chromium touch cancellation returned the viewport to idle and WebGL draw calls stopped. The parked Workshop and restored context retained their expected behaviors.
 
 ## Changed work
+
+- Forerunner 43cbf890c8 adds host-validated in-zone Action for ground and emergency aircraft evacuation. Spark’s separate opt-in `--field-evacuation-action` sets native bit 0x10 on rows 4, 5, 8 and 9 and retains the automatic control rows, activation volumes, device groups and BSP ownership. Tested in scratch eb5551cbdb9acd090496345585b4bbaaeba7a4f3bf4f2afb81c08ff17c3575ba alongside the four base bindings on the untouched integrated input. Invader independently matched all twelve flags. Only the eight requested bits and CRC changed. This is independent device readback. The combined environment replay plus field Action and native gameplay are still open. Forerunner prioritizes offered native interactions, uses Action for the aircraft when both are available and uses Crouch + Action for the ground route in that case. Existing field supply ordering, paid passenger travel and hiding the native anchor models remain open.
+
 
 - The same controlled replay compiled both wall mounts, four menu-only Deploy/Squad rows, all seven stock sky bindings and 70 stock HUD visual tags together. Scratch SHA-256 e2c20938c8b66995aea47f4588350dfe5deebf38c34f3d9cd8395f461816bc46. The full 11,677-tag baseline prefix survived with 54 appended tags. Invader verified no CRC mismatch, protection, stubs or external tags. The stock weapon background bitmap, unit meter bitmap and unprefixed Plasma Rifle HUD definition re-extracted byte-identical to the donor. The integrated shield and health sounds stayed bound. The first HUD trial dropped eight imported Plasma Rifle dependencies; the validated trial leaves that separate graph intact. Its artwork and full in-game HUD rendering remain open. This scratch artifact is authoring evidence without a playable handoff. No terrain rebake, field interface, new mission or occupied transport loop was verified on the compiled digest.
 

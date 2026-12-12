@@ -6,8 +6,10 @@ import {spawn} from 'node:child_process';
 import {withDevelopmentWorkspace} from './native-qa-storage.mjs';
 import {compiledScenario} from './megaworld-boarding-structure.mjs';
 // Replays native authoring on the pinned integrated input inside the shared QA workspace.
-const [input, stockDirectory, terminalMode] = process.argv.slice(2);
-assert.ok(!terminalMode || terminalMode === '--menu-only-deploy-and-squad', 'Unrecognized terminal option');
+const [input, stockDirectory, ...interactionOptions] = process.argv.slice(2);
+const menuOnlyBase = interactionOptions.includes('--menu-only-deploy-and-squad');
+const directFieldAction = interactionOptions.includes('--field-evacuation-action');
+assert.equal(interactionOptions.length, Number(menuOnlyBase) + Number(directFieldAction), 'Unrecognized or duplicate interaction option');
 assert.ok(input && /\.map$/iu.test(input) && stockDirectory, 'Pass the integrated .map and installed MCC classic map directory.');
 const parent = path.resolve(input);
 const stockRoot = path.resolve(stockDirectory);
@@ -114,7 +116,7 @@ await withDevelopmentWorkspace('integrated-stock-skies-and-base-mounts',async ct
  const fields = [];
  const baseMounts = fixture.mounts.filter(({row})=>row===0 || row===1);
  assert.equal(baseMounts.length,2);
- // Legacy services stay visible and active by default. Runtime 9467056c60 supports the private menu-only trial.
+ // Runtime 9467056c60 supports menu-only Deploy and Squad. Runtime 43cbf890c8 supports in-zone Action for field evacuation.
  for (const {row,name,position,yaw,guidance} of baseMounts) {
   const control=controls[row];
   assert.equal(anchor(names[control.readInt16LE(2)],0,32),name);
@@ -130,11 +132,17 @@ await withDevelopmentWorkspace('integrated-stock-skies-and-base-mounts',async ct
  }
  const menuBindings = new Map([[2,'extraction_unsc_deploy'],[3,'extraction_covenant_deploy'],
    [10,'extraction_squad_01'],[11,'extraction_squad_02']]);
+ const fieldBindings = new Map([[4,'extraction_unsc_ground_call'],[5,'extraction_cov_ground_call'],
+   [8,'extraction_pelican_activate'],[9,'extraction_spirit_activate']]);
+ const playerTargetDisabled = new Set([
+   ...(menuOnlyBase ? menuBindings.keys() : []),
+   ...(directFieldAction ? fieldBindings.keys() : []),
+ ]);
  const interactionFlag = row => `controls[${row}].device_flags.not_usable_from_any_side`;
- for (const [row,name] of menuBindings) {
+ for (const [row,name] of [...menuBindings, ...fieldBindings]) {
    assert.equal(anchor(names[controls[row].readInt16LE(2)],0,32),name);
    assert.equal(await get(overlay,scenario,interactionFlag(row)),'0');
-   if (terminalMode) fields.push('-S',interactionFlag(row),'1');
+   if (playerTargetDisabled.has(row)) fields.push('-S',interactionFlag(row),'1');
  }
  await edit(overlay,scenario,fields);
  await win('recover',['-t',overlay,'-d',data,'-O',scenario]);
@@ -219,7 +227,7 @@ await withDevelopmentWorkspace('integrated-stock-skies-and-base-mounts',async ct
  }
  assert.deepEqual(assigned,baselineSky);
  const compiledInteraction = await edit(readback,scenario,controls.flatMap((_,row)=>['-G',interactionFlag(row)]));
- assert.deepEqual(compiledInteraction.split(/\r?\n/),controls.map((_,row)=>terminalMode && menuBindings.has(row)?'1':'0'));
+ assert.deepEqual(compiledInteraction.split(/\r?\n/),controls.map((_,row)=>playerTargetDisabled.has(row)?'1':'0'));
  const hudReadback=path.join(own,'hud-readback');
  await fs.mkdir(hudReadback);
  const checks=[
@@ -232,5 +240,5 @@ await withDevelopmentWorkspace('integrated-stock-skies-and-base-mounts',async ct
    assert.equal(sha(await fs.readFile(path.join(hudReadback,name))),
      sha(await fs.readFile(path.join(hudExtract,name))), 'Compiled HUD source differs: '+name);
  }
- console.log(JSON.stringify({phase:'validated stock sky references, HUD tags and faction base mounts',sha256:sha(await fs.readFile(result)),baseMounts:baseMounts.map(m=>m.name),menuOnly:terminalMode?[...menuBindings.values()]:[],skies:donorSkies.map(([region,,,cluster,slot])=>({region,cluster,slot})),oldTags:order.length,tags:outputOrder.length}));
+ console.log(JSON.stringify({phase:'validated stock sky references, HUD tags and faction base mounts',sha256:sha(await fs.readFile(result)),baseMounts:baseMounts.map(m=>m.name),menuOnly:menuOnlyBase?[...menuBindings.values()]:[],fieldAction:directFieldAction?[...fieldBindings.values()]:[],skies:donorSkies.map(([region,,,cluster,slot])=>({region,cluster,slot})),oldTags:order.length,tags:outputOrder.length}));
 },{reservationBytes:2400*1024**2});
