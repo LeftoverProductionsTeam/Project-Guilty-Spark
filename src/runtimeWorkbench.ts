@@ -1,7 +1,7 @@
 import type { RuntimeId, RuntimeRegistration } from './types';
 import type { NativePlayerProfile } from './firefight';
 import type { NativeOperation } from './nativeOperations';
-import { nativeTransportAiRoute, nativeTransportLegs, nativeTransportRecording, type NativeTransportOptions } from './haloScript';
+import { nativeTransportAiRoute, nativeTransportLegHovers, nativeTransportLegs, nativeTransportRecording, type NativeTransportOptions } from './haloScript';
 
 const localForgeFeature = 'forge.hmv_local_devices.v1';
 const localForgePhysicsFeature = 'forge.hmv_local_physics.v1';
@@ -190,7 +190,7 @@ export interface NativeScriptAttachment { filename:string;content:string;sha256:
 export interface WorkingScriptSources {
   transportRecordings?: {name:string;version:number;ticks:number}[];
   missionReview?:{collectorAdvisories?:string[];objects?:import('./nativeOperations').NativeNamedObject[]|null;objectIssue?:string|null;flags?:import('./nativeOperations').NativeCutsceneFlag[];extractionSquads?:{terminal:import('./nativeOperations').NativeSquadTerminal}[];weapons?:import('./nativeOperations').NativeMissionWeapon[];encounters:{name:string;initiallyCreated:boolean}[];squads:import('./nativeOperations').NativeScenarioSquad[];devices:import('./nativeOperations').NativeDevicePlacement[];protectedEncounters:string[];escortRoutes?:{name:string;finalPosition:[number,number,number]|null;arrivalVolumes:string[];issue:string|null}[]|null};
-  transportReview?:{vehicles:{name:string;tagPath:string;seats:string[];pilotSeats?:string[];flight?:import('./nativeOperations').NativeVehicleFlight;flightIssue?:string}[];groups:string[];routes:string[];pilots:string[];scriptCreatedPilots?:string[];protectedGroups?:string[];pilotBindings?:{aircraft:string;pilot:string;actors:string[];animationGraphs:string[];seats:string[];issue:string|null;crewSeats?:string[];crewIssue?:string|null}[];flightRoutes?:{name:string;points:number;commands:number;finalPosition:[number,number,number]|null;arrivalVolumes:string[];issue:string|null}[]};
+  transportReview?:{vehicles:{name:string;tagPath:string;seats:string[];pilotSeats?:string[];flight?:import('./nativeOperations').NativeVehicleFlight;flightIssue?:string}[];groups:string[];routes:string[];pilots:string[];scriptCreatedPilots?:string[];protectedGroups?:string[];pilotBindings?:{aircraft:string;pilot:string;actors:string[];animationGraphs:string[];seats:string[];issue:string|null;crewSeats?:string[];crewIssue?:string|null}[];flightRoutes?:{name:string;points:number;commands:number;finalPosition:[number,number,number]|null;arrivalVolumes:string[];waitsAtEnd?:boolean;issue:string|null}[]};
   cameraReview?:{tagIdentity:string;cameras:import('./nativeOperations').NativeCameraPoint[];scriptNames:string[];triggerVolumes:string[];scenarioType:number};
   projectId:string;buildId:string;tagsDirectory:string;projectFingerprint:string;sourceSha256:string;
   modules:{filename:string;sha256:string;bytes:number;unavailable:string|null}[];
@@ -202,14 +202,10 @@ export function nativeTransportRecordingIssue(
   recordings: WorkingScriptSources['transportRecordings'],
 ): string | null {
   const legs = nativeTransportLegs(options);
-  if (options.hoverFieldTransfer) {
-    if (!options.recordings?.outbound || !options.returnAfterInsertion)
-      return 'Field hover requires an insertion recording and Return empty after insertion.';
-    if (legs.includes('recall') && !nativeTransportRecording(options, 'recall'))
-      return 'Choose a final hover recording for the dedicated recall, or reuse the recorded insertion.';
-  }
-  if (options.hoverHomeTransfer && legs.some(leg => (leg === 'inbound' || leg === 'emptyInbound') && !nativeTransportRecording(options, leg)))
-    return 'Choose a final hover recording for each return to the hub.';
+  if (options.hoverFieldTransfer && !options.returnAfterInsertion)
+    return 'Field hover requires Return empty after insertion.';
+  if (!options.holdParkedPilot && legs.some(leg => nativeTransportLegHovers(options,leg) && !nativeTransportRecording(options,leg)))
+    return 'AI hover requires a dedicated held pilot.';
   for (const leg of legs) {
     const recording = nativeTransportRecording(options, leg);
     if (!recording) continue;
@@ -257,14 +253,14 @@ export function nativeRegionalTransportIssue(options: NativeTransportOptions): s
     return 'Select the dedicated ' + role + ' return and field volumes required by private MegaWorld Extraction.';
   }
   if (!options.hoverFieldTransfer || !options.returnAfterInsertion ||
-      nativeTransportLegs(options).some(leg => !nativeTransportRecording(options, leg))) {
-    return 'Private MegaWorld Extraction requires recorded field hover, return recordings, and empty return before recall.';
+      (!options.hoverHomeTransfer && nativeTransportLegs(options).some(leg => !nativeTransportRecording(options, leg)))) {
+    return 'Private MegaWorld Extraction requires field hover and empty return before recall. For a native AI flight, also enable hub hover or use the recorded profile.';
   }
   return null;
 }
 
 export function nativeTransportRouteIssue(
-  options: Pick<NativeTransportOptions, 'faction' | 'outbound' | 'inbound' | 'hub' | 'field' | 'returnAfterInsertion' | 'emptyInbound' | 'recall' | 'recordings'>,
+  options: Pick<NativeTransportOptions, 'faction' | 'outbound' | 'inbound' | 'hub' | 'field' | 'returnAfterInsertion' | 'emptyInbound' | 'recall' | 'recordings' | 'hoverFieldTransfer' | 'hoverHomeTransfer'>,
   volumes: readonly string[],
   routes: NonNullable<WorkingScriptSources['transportReview']>['flightRoutes'],
 ): string | null {
@@ -296,6 +292,8 @@ export function nativeTransportRouteIssue(
     if (selected.length !== 1) return 'Choose a unique native flight route for ' + (pad || 'each pad') + '.';
     const [route] = selected;
     if (route.issue) return route.issue;
+    if (nativeTransportLegHovers(options,leg) && !route.waitsAtEnd)
+      return 'End route ' + name + ' with Wait for advance at the surveyed airborne stop.';
     if (!route.finalPosition || !route.arrivalVolumes.includes(pad)) {
       return 'Route ' + name + ' final aircraft-origin point is not verified inside pad ' + pad + '. Review its final point and the pad geometry; fixed or unreadable volumes cannot be certified by this profile.';
     }

@@ -1163,6 +1163,10 @@ export function nativeTransportAiRoute(options: Pick<NativeTransportOptions, 'ou
   return nativeTransportRecording(options, leg) ? undefined : leg === 'emptyInbound' ? options.emptyInbound ?? options.inbound : options[leg];
 }
 
+export function nativeTransportLegHovers(options: Pick<NativeTransportOptions,'hoverFieldTransfer'|'hoverHomeTransfer'>, leg: NativeTransportLeg): boolean {
+  return leg==='outbound'||leg==='recall' ? !!options.hoverFieldTransfer : !!options.hoverHomeTransfer;
+}
+
 const nativeSeatLabel=(seat:unknown):seat is string=>typeof seat==='string'&&seat.length>0&&seat.length<=31&&/^[\x20-\x21\x23-\x5b\x5d-\x7e]+$/.test(seat)&&!!seat.trim();
 
 export function validNativeTransportSeats(labels:unknown):labels is string[] {
@@ -1197,12 +1201,12 @@ function generateNativeTransport(options:NativeTransportOptions,legacyPreSeatHol
     }
     if (Object.keys(options.recordings).length && !options.holdParkedPilot) throw Error('Recorded flights require a dedicated held pilot.');
   }
-  if(options.hoverFieldTransfer&&(!options.recordings?.outbound||!nativeTransportRecording(options,recallLeg)||!options.returnAfterInsertion||!validNativeTransportSeats(options.occupancySeats)))
-    throw Error('Field hover requires a final field recording, empty return, and reviewed native seat labels.');
+  if(options.hoverFieldTransfer&&(!options.returnAfterInsertion||!validNativeTransportSeats(options.occupancySeats)))
+    throw Error('Field hover requires empty return and reviewed native seat labels.');
   if(options.emptyInbound!==undefined&&!options.returnAfterInsertion)throw Error('An empty return route requires Return empty after insertion.');
   if(options.recall!==undefined&&!options.returnAfterInsertion)throw Error('A dedicated recall route requires Return empty after insertion.');
-  if(options.hoverHomeTransfer&&legs.some(leg=>(leg==='inbound'||leg==='emptyInbound')&&!nativeTransportRecording(options,leg)))
-    throw Error('Hub hover requires a final recording for each return to the hub.');
+  const aiHover = legs.some(leg => nativeTransportLegHovers(options,leg) && !nativeTransportRecording(options,leg));
+  if(aiHover&&!options.holdParkedPilot)throw Error('AI hover requires a dedicated held pilot.');
   const routeFor = (leg: NativeTransportLeg) => nativeTransportAiRoute(options, leg);
   for (const leg of legs) if (!nativeTransportRecording(options, leg)) ensureName(routeFor(leg), 'Native flight command list');
   const outbound = routeFor('outbound'), inbound = routeFor('inbound'), emptyInbound = routeFor('emptyInbound');
@@ -1313,10 +1317,15 @@ function generateNativeTransport(options:NativeTransportOptions,legacyPreSeatHol
   };
   // A final grounded clip must release the aircraft so native contact can settle it.
   const holdAtArrival = (leg: NativeTransportLeg) =>
-    legacyFlightHold || (leg === 'outbound' || leg === 'recall' ? !!options.hoverFieldTransfer : !!options.hoverHomeTransfer);
+    legacyFlightHold || nativeTransportLegHovers(options,leg);
   const arriveAt=(volume:string,leg:NativeTransportLeg)=>{
     const recording = nativeTransportRecording(options, leg);
-    const finish = recording ? [...awaitPlayback, ...(recording.hover ? [clearHover, playRecording(recording.landing, holdAtArrival(leg)), ...awaitPlayback] : [])] : [];
+    const finish = recording
+      ? [...awaitPlayback, ...(recording.hover ? [clearHover, playRecording(recording.landing, holdAtArrival(leg)), ...awaitPlayback] : [])]
+      : nativeTransportLegHovers(options,leg)
+        ? ['  (sleep 1)',waitFor('(and '+health+' '+pilotSeated+' (volume_test_object '+volume+' '+craft+') (= (ai_command_list_status (ai_actors '+pilot+')) 2))'),
+          '  (vehicle_hover '+craft+' true)']
+        : [];
     return [...finish,waitFor(pad(volume)),...setPilotStandby(true)];
   };
   const boarded='(> (device_group_get '+craft+'_boarded) 0.5)',called='(> (device_group_get '+craft+'_called) 0.5)';
@@ -1332,10 +1341,12 @@ function generateNativeTransport(options:NativeTransportOptions,legacyPreSeatHol
     ...(!options.holdParkedPilot&&close?departureCue:[]),...afterCue,
     ...(recording
       ? [clearHover, playRecording(recording.hover ?? recording.landing, recording.hover ? legacyFlightHold || !(options.hoverFieldTransfer || options.hoverHomeTransfer) : holdAtArrival(leg))]
-      : [...(hasRecordedFlight ? [clearHover] : []),...setPilotStandby(false),'  (ai_command_list '+pilot+' '+routeFor(leg)+')']),
+      : [...(hasRecordedFlight||aiHover ? [clearHover] : []),...setPilotStandby(false),'  (ai_command_list '+pilot+' '+routeFor(leg)+')']),
   ];};
   const lines=[nativeTransportPrefix.trimEnd(),'; configuration: '+JSON.stringify(options),...heading('Native '+role+' insertion and evacuation'),
-    options.hoverHomeTransfer
+    aiHover
+      ? '; Forerunner only: native command arrival, airborne hold and durable crew callback.'
+      : options.hoverHomeTransfer
       ? '; Forerunner only: recorded hub hover transfer and durable crew callback.'
       : options.hoverFieldTransfer
       ? '; Forerunner only: recorded field hover transfer, grounded hub return and durable crew callback.'
@@ -1413,7 +1424,8 @@ function generateNativeTransport(options:NativeTransportOptions,legacyPreSeatHol
       ...crew.map(member=>'ai_encounter:'+member.group),'trigger_volume:'+hub,'trigger_volume:'+field,...['_boarded','_called','_landed'].map(suffix=>'device_group:'+craft+suffix),
       ...cues.filter((cue):cue is string=>!!cue).map(cue=>'script:'+cue),...[options.insertionCamera,options.departureCamera].filter(camera=>!!camera).map(camera=>'cutscene_camera_point:'+camera!.marker)],
     warnings:['Forerunner native transport groups and crew callbacks are required. Legacy engines do not drive these outputs.',
-      ...(options.hoverFieldTransfer?['Field boarding and exit require a reviewed runtime with extraction.hover_transfer.v1. The final field clip holds a hover; a cleared native transfer signal opens normal seats.'+(options.hoverHomeTransfer?'':' Return and banking still require the grounded hub.')]:[]),
+      ...(options.hoverFieldTransfer?['Field boarding and exit require a reviewed runtime with extraction.hover_transfer.v1. The final field stop holds a hover. The native transfer signal opens the passenger seats.'+(options.hoverHomeTransfer?'':' Return and banking still require the grounded hub.')]:[]),
+      ...(aiHover?['Airborne AI routes end in Wait for advance inside the matching pad. The native hover signal gates seats after arrival. Survey hull clearance and seat reach before playtesting.']:[]),
       ...(options.hoverHomeTransfer?['Hub boarding, return and banking require extraction.home_hover_transfer.v1. Place the starting aircraft clear of the floor at seat height inside the dedicated return volume. End each return in a steady, reachable hover.']:[]),
       ...(hasRecordedFlight&&!options.hoverFieldTransfer&&!options.hoverHomeTransfer?['Use a reviewed Forerunner build that gates arrival on recording cleanup, and author the final clip to end with ground contact. Playback time alone does not open boarding or settle gear.']:[]),
       ...(options.holdParkedPilot?['Only the dedicated pilot AI is paused, beginning after the pilot is seated and the first native landing is confirmed. AI-command flights resume the same pilot after the pad and boarding, empty-return or recall condition. Recorded flights leave the pilot held. Collision, landing, seat checks and settlement remain engine-owned.']:[]),

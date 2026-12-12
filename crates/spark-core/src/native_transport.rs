@@ -426,10 +426,17 @@ pub fn pilot_bindings(fields:&str,choices:&NativeTransportChoices,mut read:impl 
 /// A conservative native command profile; advanced programs keep the manual source path.
 #[derive(Clone,Debug,Serialize)]
 #[serde(rename_all="camelCase")]
-pub struct NativeMovementRoute {pub name:String,pub points:usize,pub commands:usize,pub final_position:Option<[f32;3]>,pub arrival_volumes:Vec<String>,pub issue:Option<String>}
+pub struct NativeMovementRoute {pub name:String,pub points:usize,pub commands:usize,pub final_position:Option<[f32;3]>,pub arrival_volumes:Vec<String>,pub waits_at_end:bool,pub issue:Option<String>}
 pub(crate) fn movement_route(route:&NativeCommandList,volumes:&[crate::maps::ScenarioLogicVolume],require_stop:bool)->NativeMovementRoute {
+ // Native status 2 is only produced by the Wait for advance variant.
+ let waits_at_end = require_stop && route.commands.last().is_some_and(|command| command.atom=="wait" && command.modifier==2);
  let check=||->Result<[f32;3]>{
-  let destinations=route.movement_destinations()?;
+  let destinations = if waits_at_end {
+   route.validate()?;
+   let mut approach=route.clone();
+   approach.commands.pop();
+   approach.movement_destinations()?
+  } else { route.movement_destinations()? };
   let (action, point)=destinations[destinations.len()-1];
   if require_stop&&route.commands[action].modifier!=0{return invalid(format!("Route {} must end with a go-to Stop at point; a keep-moving point or completed command is not a landing",route.name));}
   Ok(route.points[point])
@@ -437,7 +444,7 @@ pub(crate) fn movement_route(route:&NativeCommandList,volumes:&[crate::maps::Sce
  let (final_position,issue)=match check(){Ok(point)=>(Some(point),None),Err(issue)=>(None,Some(issue.to_string()))};
  let mut names=std::collections::BTreeMap::new();for volume in volumes{*names.entry(volume.name.as_str()).or_insert(0usize)+=1;}
  let arrival_volumes=final_position.map(|point|volumes.iter().filter(|v|names.get(v.name.as_str())==Some(&1)&&v.geometry.as_ref().is_some_and(|g|g.contains(point))).map(|v|v.name.clone()).collect()).unwrap_or_default();
- NativeMovementRoute{name:route.name.clone(),points:route.points.len(),commands:route.commands.len(),final_position,arrival_volumes,issue}
+ NativeMovementRoute{name:route.name.clone(),points:route.points.len(),commands:route.commands.len(),final_position,arrival_volumes,waits_at_end,issue}
 }
 
 #[cfg(test)]
@@ -473,6 +480,18 @@ mod tests{
   let route=NativeCommandList{index:0,name:"approach".into(),flags:[false;6],bsp:-1,points:vec![[2.,2.,8.],[2.,2.,1.]],commands:vec![command(0,1),command(1,0)]};
   let pad=crate::maps::ScenarioLogicVolume{name:"pad".into(),kind:1,geometry:Some(crate::maps::ScenarioLogicVolumeGeometry{forward:[0.,1.,0.],up:[0.,0.,1.],corner:[4.,0.,0.],dimensions:[4.;3]})};
   let ready=flight_route(&route,&[pad.clone()]);assert!(ready.issue.is_none());assert_eq!(ready.final_position,Some([2.,2.,1.]));assert_eq!(ready.arrival_volumes,vec!["pad"]);
+  let mut held=route.clone();
+  let mut wait=command(-1,2);wait.atom="wait".into();
+  held.commands.push(wait.clone());
+  let reviewed=flight_route(&held,&[pad.clone()]);
+  assert!(reviewed.waits_at_end&&reviewed.issue.is_none());
+  assert_eq!(reviewed.final_position,ready.final_position);
+  assert!(movement_route(&held,&[pad.clone()],false).issue.is_some());
+  let mut alerted=held.clone();
+  alerted.commands.last_mut().unwrap().modifier=0;
+  assert!(!flight_route(&alerted,&[pad.clone()]).waits_at_end);
+  held.commands.insert(0,wait);
+  assert!(flight_route(&held,&[pad.clone()]).issue.is_some());
   let mut ground=route.clone();ground.commands[1].modifier=1;
   assert_eq!(movement_route(&ground,&[pad.clone()],false).arrival_volumes,vec!["pad"]);
   assert!(flight_route(&ground,&[pad.clone()]).issue.is_some());
