@@ -90,7 +90,7 @@ export default function NativeDevicePlacements({context,busy,dirty,onPreview,onD
  {!pose&&<Notice>Use finite XYZ within ±1,000,000 and angles within ±360°.</Notice>}
  {original.class==='ctrl'&&<NativeControlGroundCheck context={context}
   selectionKey={JSON.stringify([original.index,pose?.rotationRadians.slice(1)])} tagPath={original.tagPath}
-  position={pose?.position??null} upright={upright} disabled={!!blocked}
+  position={pose?.position??null} upright={upright} wallYaw={pose?.rotationRadians[0]} disabled={!!blocked}
   onGround={point=>update({position:point.map(String) as [string,string,string]})}/>}
  <div className="button-row"><button disabled={!!blocked||!pose||!onLevelEditor} onClick={()=>{writeMapSession(context.projectId,'world.ai-start',null);writeMapSession(context.projectId,'world.cutscene-camera',null);writeMapSession(context.projectId,'world.trigger-volume',null);writeMapSession(context.projectId,'world.selection',deviceObjectId(original));update({active:true,focus:Date.now()});onLevelEditor?.();}}>{'Show '+label.toLowerCase()+' in Level Editor'}</button><button disabled={!!blocked||!pose||!changed} onClick={()=>pose&&onPreview({kind:'devicePlacement',device:pose,sourceSha256:context.tagSha256!})}>{'Preview '+label.toLowerCase()+' placement'}</button><button disabled={busy||!owns} onClick={()=>{setView(null);onDraftChange();}}>Reset placement draft</button></div>
  {!onLevelEditor&&<p className="subtle">Viewport manipulation needs an opened compiled native map. Generated source placements use Logic / Events in the BSP Workshop.</p>}</>}

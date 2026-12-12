@@ -2,7 +2,7 @@
 
 Task: Deliver one corrected 19-map MegaWorld Extraction candidate
 Status: implementation incomplete
-Starting revision: df4688f4 on local master. Earlier editor and VR requirements remain active.
+Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 87af9524 and 7ebcc435 cover persistent native discovery and placement eligibility. The earlier VR, creator, sharing and installer receipts remain scoped to their recorded builds.
 Next action: Review the portals and surface coverage around Blood Gulch cluster 17 on the integrated supply cache. Bind the stock sky to the reviewed region, then validate terrain, bake and the stock HUD family. Verify wall-mounted controls and both faction loops together.
 
@@ -22,6 +22,8 @@ For the open VR requirement, open or create a map from a headset, author terrain
 - Chromium touch cancellation returned the viewport to idle and WebGL draw calls stopped. The parked Workshop and restored context retained their expected behaviors.
 
 ## Changed work
+
+- Native wall mount authoring reuses the faction and device placement editors. It checks the visible model and native collision footprint against nine BSP wall samples, requires a same-BSP standing approach and applies only the checked draft position. The author sets the facing and still reviews the source revision before compiling. The focused Rust geometry case, two browser cases and Windows debug build passed. On e7d1e447 / bbf3f4f0 native readback found 12 Extraction controls. Three raised checks at the existing UNSC terminal, Covenant terminal and UNSC store XY and facing found no matching wall and standing approach. These are local rejections at the tested poses, with no map writes. Use surveyed wall locations inside each named hub, preserve waypoint and device bindings and validate normal Use before selecting a candidate. Forerunner’s contract has ordinary hub settlement, field emergency calls and supply delivery. Paid passenger rides still require route signals and an authoritative fare transaction. The existing supply flight is a cargo route.
 
 - Bitmap artwork import now accepts proportional PNG, JPEG and WebP for a supported working 2D tag. Windows 4b2a50938ed5 used the normal Inspector to convert a 512 × 512 JPEG to the Blood Gulch boulder’s 256 × 256 native bitmap, accept the review and build working tags. Compiled cache c80bb2b8ac87bb33ede01c9a8ba4d0112105b99ddffc5335303a035034a61b24 passed the native build checks. Re-extracted bitmap 6df1d673ddd108e2d250e771b86fc450cac0579e4cceb3fc858901a76bf5cc98 differed from the original and the original map hash matched. WebP and a fresh in-game render of this JPEG variant were not run. Native GPU bake and the corrected integrated 19-map candidate remain open.
 

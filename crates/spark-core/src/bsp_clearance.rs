@@ -601,6 +601,55 @@ impl RouteChecker {
         if !drop.is_finite()||!(0.5..=64.).contains(&drop)||point.iter().any(|v|!v.is_finite()||v.abs()>1e6){return None;}
         self.index.floor_in_range(point.map(f64::from),&mut vec![],f64::from(drop),0.).map(|z|z as f32)
     }
+    /// The author points the control's local +X into the room. Probe behind its
+    /// rear footprint and require a nearby standing position on the same side.
+    pub(crate) fn terminal_wall_position(
+        &self, origin: [f32; 3], yaw: f32, bounds: [[f32; 3]; 2],
+    ) -> Result<Option<([f32; 3], [f32; 3])>> {
+        let [min, max] = bounds;
+        let (sin, cos) = yaw.sin_cos();
+        let point = |depth: f32, lateral: f32, vertical: f32| {
+            [origin[0] + cos * depth - sin * lateral,
+             origin[1] + sin * depth + cos * lateral, origin[2] + vertical]
+        };
+        let mut scratch = Vec::new();
+        let mut budget = 200_000;
+        let mut nearest = f32::NEG_INFINITY;
+        let mut farthest = f32::INFINITY;
+        // Include the center and both ends of each axis. Interior samples
+        // reject narrow posts and many doorway/edge cases.
+        for lateral in [min[1], (min[1] + max[1]) / 2., max[1]] {
+            for vertical in [min[2], (min[2] + max[2]) / 2., max[2]] {
+                let Some(hit) = self.native_route_crossing(
+                    point(max[0] + 0.2, lateral, vertical),
+                    point(min[0] - 2., lateral, vertical), &mut scratch, &mut budget,
+                )? else { return Ok(None); };
+                let depth = max[0] + 0.2 - hit as f32 * (max[0] - min[0] + 2.2);
+                nearest = nearest.max(depth);
+                farthest = farthest.min(depth);
+                if nearest - farthest > 0.012 {
+                    return Ok(None);
+                }
+            }
+        }
+        let shift = nearest - min[0] + 0.004;
+        if !(-2.0..=0.05).contains(&shift) { return Ok(None); }
+        let mounted = point(shift, 0., 0.);
+        let mut approach = point(shift + max[0] + 0.46, (min[1] + max[1]) / 2., 0.3);
+        let Some(floor) = self.native_ground_z(approach, 2.) else { return Ok(None); };
+        approach[2] = floor;
+        let height = mounted[2] + (min[2] + max[2]) / 2. - floor;
+        if !(0.25..=1.25).contains(&height) || self.verify_start(approach.map(f64::from)).is_err() {
+            return Ok(None);
+        }
+        let mut eye = approach;
+        eye[2] += 0.60;
+        let face = point(shift + max[0], (min[1] + max[1]) / 2., (min[2] + max[2]) / 2.);
+        if self.native_route_crossing(eye, face, &mut scratch, &mut budget)?.is_some() {
+            return Ok(None);
+        }
+        Ok(Some((mounted, approach)))
+    }
     /// Earliest two-sided crossing of a collision triangle along a straight
     /// centerline. An endpoint on ground and coplanar travel are separate.
     pub(crate) fn native_route_crossing(
@@ -970,6 +1019,35 @@ mod tests {
         assert!(checker.connector_intrusion(&[[3., 0., 1.5], mouth[1]], 2., 1.6, [0.; 3]).is_none());
         let shifted = mouth.map(|point| add(point, [10., 0., 0.]));
         assert!((checker.connector_intrusion(&shifted, 2., 1.6, [10., 0., 0.]).unwrap()[0] - 12.).abs() < 1e-6);
+    }
+
+    #[test]
+    fn terminal_wall_requires_full_rear_support_and_clear_approach() {
+        let mut mesh = MeshData {
+            positions: vec![
+                0., -2., 0., 3., -2., 0., 3., 2., 0., 0., 2., 0.,
+                0., -2., 3., 0., 2., 3.,
+            ],
+            indices: vec![0, 1, 2, 0, 2, 3, 0, 3, 5, 0, 5, 4],
+            ..Default::default()
+        };
+        let bounds = [[-0.12, -0.25, -0.2], [0.22, 0.25, 0.2]];
+        let checker = RouteChecker::new(&mesh).unwrap();
+        let (position, approach) = checker.terminal_wall_position([0.75, 0., 0.85], 0., bounds)
+            .unwrap().expect("planar wall and unobstructed floor");
+        assert!((position[0] - 0.124).abs() < 1e-5);
+        assert!(approach[0] > position[0] && approach[2] == 0.);
+        for (origin, yaw) in [
+            ([0.75, 1.9, 0.85], 0.),
+            ([0.75, 0., 0.85], 0.25),
+            ([0.75, 0., 2.0], 0.),
+        ] {
+            assert!(checker.terminal_wall_position(origin, yaw, bounds).unwrap().is_none());
+        }
+        mesh.positions.extend([0.79, -0.5, 0., 0.79, 0.5, 0., 0.79, 0.5, 0.28, 0.79, -0.5, 0.28]);
+        mesh.indices.extend([6, 7, 8, 6, 8, 9]);
+        let blocked = RouteChecker::new(&mesh).unwrap();
+        assert!(blocked.terminal_wall_position([0.75, 0., 0.85], 0., bounds).unwrap().is_none());
     }
 
     #[test]

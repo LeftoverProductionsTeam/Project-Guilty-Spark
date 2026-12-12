@@ -76,7 +76,7 @@ export default function NativeFactionKits({context,busy,dirty,onPreview,onDraftC
    <div className="native-encounter-position">{draft.position.map((value,index)=><label key={index}>World {['X','Y','Z'][index]}<input aria-label={'Faction terminal '+['X','Y','Z'][index]} type="number" step="any" value={value} onChange={event=>update({position:draft.position.map((n,i)=>i===index?event.target.value:n) as Draft['position']})}/></label>)}</div>
    <div className="native-encounter-position">{draft.rotation.map((value,index)=><label key={index}>{['Yaw','Pitch','Roll'][index]} · degrees<input aria-label={'Faction terminal '+['yaw','pitch','roll'][index]} type="number" step="any" value={value} onChange={event=>update({rotation:draft.rotation.map((n,i)=>i===index?event.target.value:n) as Draft['rotation']})}/></label>)}</div>
    <NativeControlGroundCheck context={context} selectionKey={JSON.stringify([role,draft.rotation.slice(1)])}
-    tagPath={draft.control.trim()} position={groundPosition(draft)} upright={upright(draft)} disabled={blocked}
+    tagPath={draft.control.trim()} position={groundPosition(draft)} upright={upright(draft)} wallYaw={Number(draft.rotation[0])*Math.PI/180} disabled={blocked}
     onGround={point=>update({position:point.map(String) as Draft['position']})}/>
    </>}
    <label>Primary weapon<input aria-label="Faction primary weapon" list={id+'-weapons'} value={equipment.primaryWeapon} onChange={event=>profile({primaryWeapon:event.target.value})}/></label>
@@ -126,7 +126,7 @@ export default function NativeFactionKits({context,busy,dirty,onPreview,onDraftC
      <div className="native-encounter-position">{service.position.map((value,index)=><label key={index}>Service {['X','Y','Z'][index]}<input type="number" step="any" value={value} onChange={event=>setService({...service,position:service.position.map((item,i)=>i===index?event.target.value:item) as Draft['position']})}/></label>)}</div>
      <label>Service yaw · degrees<input type="number" min={-360} max={360} step="any" value={service.rotation[0]} onChange={event=>setService({...service,rotation:[event.target.value,'0','0']})}/></label>
      <NativeControlGroundCheck context={context} selectionKey={serviceName} tagPath={service.control}
-       position={groundPosition(service)} upright disabled={servicesBlocked}
+       position={groundPosition(service)} upright wallYaw={Number(service.rotation[0])*Math.PI/180} disabled={servicesBlocked}
        onGround={position=>setService({...service,position:position.map(String) as Draft['position']})}/>
      <button type="button" disabled={!validPose(service)||!hasSourceHash||!context.controlSources?.includes(service.control)}
        onClick={()=>{const position=groundPosition(service);if(position)onPreview({kind:'factionService',sourceSha256,service:{faction:service.faction,service:service.service,controlTagPath:service.control,position,rotationRadians:[Number(service.rotation[0])*Math.PI/180,0,0]}})}}>Preview faction service</button>
@@ -144,7 +144,7 @@ export default function NativeFactionKits({context,busy,dirty,onPreview,onDraftC
    <div className="native-encounter-position">{squad.position.map((value,index)=><label key={index}>World {['X','Y','Z'][index]}<input aria-label={'Squad terminal '+['X','Y','Z'][index]} type="number" step="any" value={value} onChange={event=>setSquad({...squad,position:squad.position.map((n,i)=>i===index?event.target.value:n) as Draft['position']})}/></label>)}</div>
    <div className="native-encounter-position">{squad.rotation.map((value,index)=><label key={index}>{['Yaw','Pitch','Roll'][index]} · degrees<input aria-label={'Squad terminal '+['yaw','pitch','roll'][index]} type="number" step="any" value={value} onChange={event=>setSquad({...squad,rotation:squad.rotation.map((n,i)=>i===index?event.target.value:n) as Draft['rotation']})}/></label>)}</div>
    <NativeControlGroundCheck context={context} selectionKey={JSON.stringify([squad.number,squad.faction,squad.rotation.slice(1)])}
-    tagPath={squad.control.trim()} position={groundPosition(squad)} upright={upright(squad)} disabled={squadBlocked||squadExists}
+    tagPath={squad.control.trim()} position={groundPosition(squad)} upright={upright(squad)} wallYaw={Number(squad.rotation[0])*Math.PI/180} disabled={squadBlocked||squadExists}
     onGround={point=>setSquad(current=>({...current,position:point.map(String) as Draft['position']}))}/>
    <label><input type="checkbox" checked={squad.readiness} onChange={event=>setSquad({...squad,readiness:event.target.checked})}/>Require this squad's objectives before extraction</label>
    <p className="subtle"><code>{squadName}</code>{squad.readiness&&<> · <code>{squadName}_ready</code> starts at zero. Extraction stays locked until reviewed mission HaloScript sets this group to exactly one after genuine objectives. The engine resets it for each operation.</>} Native append alone creates no mission controller.</p>

@@ -8358,6 +8358,36 @@ test('native control support uses the reviewed ground and mounting offset in the
  await expect(form.getByRole('button',{name:'Preview device placement',exact:true})).toBeEnabled();
 });
 
+test('native terminal wall review applies only the checked placement draft',async({page})=>{
+ await mockRecoveredMissionAreas(page,true);
+ await mockNativePointReview(page);
+ await chooseTool(page,'AI & scenario');
+ const operations=page.locator('.native-tag-operations');
+ await operations.locator(':scope > summary').click();
+ const form=operations.locator('.native-device-placements');
+ await form.locator(':scope > summary').click();
+ await form.getByText('Mount control on wall',{exact:true}).click();
+ const check=form.getByRole('button',{name:'Check control wall',exact:true});
+ const use=form.getByRole('button',{name:'Use wall position',exact:true});
+ await check.click();
+ await expect(use).toBeEnabled();
+ const yaw=form.getByRole('spinbutton',{name:'Device yaw',exact:true});
+ await yaw.fill('90');
+ await expect(use).toHaveCount(0);
+ await check.click();
+ await use.click();
+ await expect(form.getByRole('spinbutton',{name:'Device position X',exact:true})).toHaveValue('0.25');
+ await expect(yaw).toHaveValue('90');
+ await form.getByRole('button',{name:'Preview device placement',exact:true}).click();
+ const result=await page.evaluate(()=>{
+  const mock=(window as any).__sparkMock;
+  return {position:mock.nativeDevices[0].position,draft:mock.placementPreviews.at(-1).device.position,yaw:mock.geometryCalls.at(-1).controlWallYaw};
+ });
+ expect(result.position).toEqual([1,2,3]);
+ expect(result.draft).toEqual([0.25,2,3]);
+ expect(result.yaw).toBeCloseTo(Math.PI/2);
+});
+
 test('native Extraction terminal review names the real loadout action and opens its placement',async({page})=>{
  await mockRecoveredMissionAreas(page,true);
  await page.evaluate(()=>{const control=(window as any).__sparkMock.nativeDevices[0];control.name='extraction_loadout';});
@@ -9403,7 +9433,7 @@ for(const mode of ['shared','flags','objects','covenant','insertion','covenant-i
 
 async function mockNativePointReview(page:Page){await page.evaluate(()=>{const w=window as any,m=w.__sparkMock,invoke=w.__TAURI_INTERNALS__.invoke;m.geometryCalls=[];m.geometryStale=false;m.geometryDeferred=false;
  w.__TAURI_INTERNALS__.invoke=async(command:string,args:any={})=>{
-  if(command==='native_scenario_geometry'){m.geometryCalls.push(structuredClone(args));const result={...(args.controlMountTag?{controlMount:{tagPath:args.controlMountTag,offset:0.1,issue:null}}:{}),buildId:args.expectedBuildId,tagSha256:m.geometryStale?'f'.repeat(64):args.expectedTagSha256,outputSha256:'c'.repeat(64),points:args.points.map((point:number[],index:number)=>({point:point.map(Math.fround),bsps:[0],nearPartition:false,supports:Math.abs(point[2])<=0.5?[{bsp:0,z:0}]:[],...(args.groundDrop!==undefined?{ground:m.geometryWrongGround?[{bsp:0,z:point[2]+1}]:point[2]>=0&&point[2]<=args.groundDrop?[{bsp:0,z:m.geometryTerrainCorner&&index===25?0.75:0}]:[]}: {})})),...(args.groundDrop!==undefined?{groundDrop:args.groundDrop}:{})};
+  if(command==='native_scenario_geometry'){m.geometryCalls.push(structuredClone(args));const result={...(args.controlMountTag?{controlMount:{tagPath:args.controlMountTag,offset:args.controlWallYaw===undefined?0.1:null,issue:null,...(args.controlWallYaw===undefined?{}:{wall:{bsp:0,position:[0.25,2,3],approach:[1,2,2.25]}})}}:{}),buildId:args.expectedBuildId,tagSha256:m.geometryStale?'f'.repeat(64):args.expectedTagSha256,outputSha256:'c'.repeat(64),points:args.points.map((point:number[],index:number)=>({point:point.map(Math.fround),bsps:[0],nearPartition:false,supports:Math.abs(point[2])<=0.5?[{bsp:0,z:0}]:[],...(args.groundDrop!==undefined?{ground:m.geometryWrongGround?[{bsp:0,z:point[2]+1}]:point[2]>=0&&point[2]<=args.groundDrop?[{bsp:0,z:m.geometryTerrainCorner&&index===25?0.75:0}]:[]}: {})})),...(args.groundDrop!==undefined?{groundDrop:args.groundDrop}:{})};
    if(args.commandRoute){
     const destinations=args.commandRoute.commands.flatMap((step:any,action:number)=>step.atom.startsWith('go_to')?[{point:step.point1,action}]:[]);
     let from:number|null=null;

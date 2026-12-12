@@ -3,6 +3,24 @@ use spark_core::{maps,Result};
 use std::{collections::BTreeMap,path::Path};
 fn main()->Result<()>{
  let args:Vec<_>=std::env::args().skip(1).collect();
+ if args.first().is_some_and(|arg| arg == "--control-wall") {
+  if args.len() != 7 {
+   return spark_core::invalid("qa_bsp_mesh --control-wall <owned.map> <control tag path> <x> <y> <z> <yaw degrees>");
+  }
+  let path = Path::new(&args[1]);
+  let map = maps::inspect_map(path, None)?;
+  let mut tags = map.tags.iter().filter(|tag| tag.class == "ctrl" && !tag.external &&
+      tag.path.replace('\\', "/").eq_ignore_ascii_case(&args[2].replace('\\', "/")));
+  let Some(tag) = tags.next().filter(|_| tags.next().is_none()) else {
+   return spark_core::invalid("Native control path is missing or ambiguous");
+  };
+  let number = |i: usize| args[i].parse::<f32>()
+      .map_err(|_| spark_core::SparkError::Invalid("Wall review needs numeric coordinates".into()));
+  let review = maps::bsp_control_wall_mount(path, &map, tag.id,
+      [number(3)?, number(4)?, number(5)?], number(6)?.to_radians())?;
+  println!("{}", serde_json::json!({ "sourceSha256": map.sha256, "review": review }));
+  return Ok(());
+ }
  if args.first().is_some_and(|arg| arg == "--translate-bsp-extraction-input" || arg == "--translate-retained-bsp-extraction-input") {
   use std::io::Write;
   let retained = args[0] == "--translate-retained-bsp-extraction-input";

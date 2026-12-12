@@ -2779,6 +2779,65 @@ pub fn compiled_biped_standing_pill(
 pub fn bsp_point_locations(path:&Path,inspection:&MapInspection,points:&[[f32;3]],ground_drop:Option<f32>)->Result<Vec<BspPointLocation>>{
  Ok(bsp_geometry_review(path,inspection,points,ground_drop,None,None)?.points)
 }
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BspWallMount {
+    pub bsp: usize,
+    pub position: [f32; 3],
+    pub approach: [f32; 3],
+}
+
+pub fn bsp_control_wall_mount(
+    path: &Path, map: &MapInspection, object_id: u32, origin: [f32; 3], yaw: f32,
+) -> Result<BspWallMount> {
+    if origin.iter().any(|v| !v.is_finite() || v.abs() > 4096.)
+        || !yaw.is_finite() || yaw.abs() > std::f32::consts::TAU {
+        return invalid("Wall review needs finite XYZ and a facing within ±360 degrees");
+    }
+    let (_, render) = crate::render::preview_owned_object_model(path, &map.sha256, map, object_id)?;
+    let collision = crate::render::preview_owned_object_collision(path, &map.sha256, map, object_id)?
+        .ok_or_else(|| SparkError::Invalid("Choose a control with native collision geometry".into()))?;
+    let mut min = [f32::INFINITY; 3];
+    let mut max = [f32::NEG_INFINITY; 3];
+    for mesh in [&render, &collision] {
+        for &index in &mesh.indices {
+            let start = index as usize * 3;
+            let p = mesh.positions.get(start..start + 3)
+                .ok_or_else(|| SparkError::Invalid("Control has an invalid vertex reference".into()))?;
+            for axis in 0..3 {
+                if !p[axis].is_finite() || p[axis].abs() > 2. {
+                    return invalid("The control exceeds the supported wall mount footprint");
+                }
+                min[axis] = min[axis].min(p[axis]);
+                max[axis] = max[axis].max(p[axis]);
+            }
+        }
+    }
+    if (0..3).any(|axis| max[axis] - min[axis] <= 0.002) {
+        return invalid("The control has an incomplete wall mount footprint");
+    }
+    let (header, bytes, hash) = read_cache_snapshot_shared(path)?;
+    if hash != map.sha256 { return invalid("Compiled map changed after BSP inspection"); }
+    let (mesh, _) = collision_snapshot(&header, &bytes, map)?;
+    let mut result = None;
+    for bsp in 0..mesh.parts.len() {
+        let checker = crate::bsp_clearance::RouteChecker::for_part(&mesh, bsp)?;
+        if let Some((position, approach)) = checker.terminal_wall_position(origin, yaw, [min, max])? {
+            if result.is_some() { return invalid("More than one BSP supports this wall mount"); }
+            result = Some(BspWallMount { bsp, position, approach });
+        }
+    }
+    let result = result.ok_or_else(|| SparkError::Invalid(
+        "No matching flat wall and clear standing approach. Move the control near a wall and point its front into the room.".into()
+    ))?;
+    let points = [result.position, [result.approach[0], result.approach[1], result.approach[2] + 0.6]];
+    if bsp_point_locations(path, map, &points, None)?.iter().any(|row| !row.bsps.contains(&(result.bsp as u16))) {
+        return invalid("The wall mount and its approach must remain inside the same BSP");
+    }
+    Ok(result)
+}
+
 pub fn bsp_geometry_review(
     path: &Path,
     inspection: &MapInspection,
