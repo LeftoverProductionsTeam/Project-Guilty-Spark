@@ -77,6 +77,23 @@ fn extraction_controls(path: &Path, positions: &[String]) -> spark_core::Result<
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if let [_, mode, path, probes] = args.as_slice() {
+        if mode == "--bsp-points" {
+            let result = (|| -> spark_core::Result<()> {
+                let path = Path::new(path);
+                let points: Vec<[f32; 3]> = serde_json::from_slice(&std::fs::read(probes)?)?;
+                let map = spark_core::maps::inspect_map(path, None)?;
+                let review = spark_core::maps::bsp_point_locations(path, &map, &points, Some(3.))?;
+                println!("{}", serde_json::json!({"sha256": map.sha256, "points": review}));
+                Ok(())
+            })();
+            if let Err(error) = result {
+                eprintln!("{error}");
+                std::process::exit(1);
+            }
+            return;
+        }
+    }
     if let [_, mode, path, positions @ ..] = args.as_slice() {
         if mode == "--extraction-controls" {
             if let Err(error) = extraction_controls(Path::new(path), positions) {
@@ -87,7 +104,7 @@ fn main() {
         }
     }
     let Some(path) = args.get(1) else {
-        eprintln!("Usage: cargo run -p spark-core --example inspect -- <map> [resources folder] | --extraction-controls <map>");
+        eprintln!("Usage: cargo run -p spark-core --example inspect -- <map> [resources folder]\n  --extraction-controls <map> [terminal=x,y,z ...]\n  --bsp-points <map> <points.json>");
         std::process::exit(2)
     };
     match spark_core::maps::inspect_map(Path::new(path),args.get(2).map(Path::new)){Ok(i)=>println!("{}",serde_json::to_string_pretty(&serde_json::json!({"header":i.header,"sha256":i.sha256,"scenario":i.scenario_path,"tags":i.tags.len(),"editableFields":i.tags.iter().map(|t|t.fields.len()).sum::<usize>(),"objects":i.objects.len(),"geometryVertices":i.mesh.positions.len()/3,"geometryTriangles":i.mesh.indices.len()/3,"encounters":i.encounters.len(),"scripts":i.scripts.len(),"diagnostics":i.diagnostics})).unwrap()),Err(e)=>{eprintln!("{e}");std::process::exit(1)}}
