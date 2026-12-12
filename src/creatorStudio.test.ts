@@ -2,7 +2,7 @@ import type {NativeTagContext} from './nativeOperations';
 import {inspectScenarioBindings} from './scenarioBindings';
 import {historyReducer,initialHistory} from './editor';
 import type {Project} from './types';
-import {applyNativeCampaignMission,attachNativeCampaignMission,reviewNativeCampaignMission,reviewRecoveredCampaignMission,recoveredCampaignMission,composeRecoveredCampaignMission,readRecoveredMissionSource,sameMissionData,exportHaloCeMission,nativeMissionBinding,validateRegionalMission} from './haloScript';
+import {addCampaignArrival,reorderCampaignMission,applyNativeCampaignMission,attachNativeCampaignMission,reviewNativeCampaignMission,reviewRecoveredCampaignMission,recoveredCampaignMission,composeRecoveredCampaignMission,readRecoveredMissionSource,sameMissionData,exportHaloCeMission,nativeMissionBinding,validateRegionalMission} from './haloScript';
 import {defaultNativePlayerProfile} from './firefight';
 import { describe, expect, it } from 'vitest';
 import regionalRepair from '../docs/fixtures/megaworld-infinity-regional-repair.json';
@@ -173,6 +173,40 @@ it('retains the Black Echo objective bindings through saved-data serialization w
  restored.missions[4].conditionVolume='unsafe volume';expect(validateCreatorStudio(restored)).not.toEqual([]);
 });
 
+it('reorders a prepared controller mission with the matching native module in one undoable edit',async()=>{
+ const project=campaignDraft();project.history=[];
+ const first={id:'landing',title:'Landing',objective:'Land here',trigger:'timer',encounterName:'',timerSeconds:2} as const;
+ project.studio!.missions=[first,{...first,id:'meet',title:'Rally',objective:'Meet here'}];
+ const prepared=await attachNativeCampaignMission(project,'manual');
+ const next=await reorderCampaignMission(prepared,'meet',-1);
+ const history=historyReducer({...initialHistory,current:prepared},{type:'edit',project:next,description:'Reorder mission objective'});
+ const back=historyReducer(history,{type:'undo'});
+ expect(back.current).toEqual(prepared);
+ const reopened=JSON.parse(JSON.stringify(historyReducer(back,{type:'redo'}).current));
+ const {binding,module}=await reviewNativeCampaignMission(reopened);
+ expect(binding.activation).toBe('manual');
+ expect(binding.missions.map(row=>row.id)).toEqual(['meet','landing']);
+ expect(reopened.studio.missions).toEqual(binding.missions);
+ expect(module.content).toMatch(/Meet here[\s\S]*Land here/);
+ expect(reopened.quickForge.logic.handwrittenSources[0]).toEqual(project.quickForge!.logic!.handwrittenSources![0]);
+ module.content+='\n; authored change';
+ await expect(reorderCampaignMission(reopened,'landing',-1)).rejects.toThrow('differs from its checksum');
+ await expect(reorderCampaignMission(project,'unknown',-1)).rejects.toThrow('no longer');
+});
+it('turns selected controller trigger volumes into a native arrival and mission finish without renaming existing areas',async()=>{
+ const draft=campaignDraft();
+ const area={id:'a',name:'Courtyard',position:[2,3,1] as [number,number,number],rotation:[0,0,0] as [number,number,number],dimensions:[2,2,2] as [number,number,number],visible:true,locked:false};
+ draft.quickForge!.logic!.triggers=[area,{...area,id:'b',name:'Exit',nativeName:'owned_exit'}];
+ const arrival=await addCampaignArrival(draft,'a',false,'startup');
+ expect(draft.studio!.missions).toHaveLength(0);
+ expect(arrival.studio!.missions[0].triggerRef).toBe(arrival.quickForge!.logic!.triggers[0].nativeName);
+ await expect(addCampaignArrival(arrival,'a',false,'startup')).rejects.toThrow('already');
+ const finish=await addCampaignArrival(arrival,'b',true,'startup');
+ const {binding,module}=await reviewNativeCampaignMission(finish);
+ expect(binding.missions[1]).toMatchObject({triggerRef:'owned_exit',completeMission:true});
+ expect(module.content).toMatch(/volume_test_objects[\s\S]*owned_exit[\s\S]*game_won/);
+ await expect(reorderCampaignMission(finish,finish.studio!.missions[1].id,-1)).rejects.toThrow('stay last');
+});
 function campaignDraft():Project {
  return {id:'owned_campaign',title:'Owned campaign',studio:emptyCreatorStudio(),quickForge:{schemaVersion:1,gameMode:'campaign',runtimeId:'haloCustomEdition',native:null,
    startingProfile:defaultNativePlayerProfile(),spawns:[{position:[2,3,.1]}],geometry:{preserve:'authored geometry'},placements:[],campaignEncounters:[],

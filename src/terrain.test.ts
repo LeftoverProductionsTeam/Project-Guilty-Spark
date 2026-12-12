@@ -1,6 +1,6 @@
 import {expect, test} from 'vitest';
 import type {ForgeBrush} from './forge';
-import {sculptJoinedTerrain, terrainVertexHeight} from './terrain';
+import {terrainGridAt, sculptJoinedTerrain, terrainVertexHeight} from './terrain';
 import {exactTerrainJoins} from './terrainJoinAnalysis';
 
 const tile = (id: string, x: number, y: number, locked = false): ForgeBrush => ({
@@ -28,4 +28,10 @@ test('an unrelated tile stays untouched and a locked common edge rejects the who
   expect(inside[2]).toBe(tiles[2]);
   expect(() => sculptJoinedTerrain(tiles, 'west', 4, 2, 0, 1, 'raise')).toThrow(/Unlock/);
   expect(tiles.every(brush => brush.heights === undefined)).toBe(true);
+});
+
+test('controller and mouse map local terrain hits to the same bounded heightfield',()=>{
+  const brush=tile('ridge',0,0);
+  expect(terrainGridAt(brush,{x:-4.0001,y:4.0001})).toEqual([0,brush.steps]);
+  expect(terrainGridAt(brush,{x:0,y:0})).toEqual([Math.round(brush.steps/2),Math.round(brush.steps/2)]);
 });

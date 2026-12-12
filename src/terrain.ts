@@ -5,6 +5,12 @@
 import type { ForgeBrush } from './forge';
 import { exactTerrainJoins, terrainEdgeIndex } from './terrainJoinAnalysis.ts';
 export type SculptMode = 'raise' | 'lower' | 'flatten' | 'smooth';
+/** Convert a brush-local surface hit to the same heightfield cell for mouse and controller. */
+export function terrainGridAt(brush:ForgeBrush,local:{x:number;y:number}):[number,number] {
+  const cell=(axis:0|1,value:number)=>Math.min(brush.steps, Math.max(0,
+    Math.round((value/brush.dimensions[axis]+0.5)*brush.steps)));
+  return [cell(0,local.x),cell(1,local.y)];
+}
 export function sculptTerrain(brush: ForgeBrush, gx: number, gy: number, radius: number, strength: number, mode: SculptMode): ForgeBrush {
   if (brush.kind !== 'terrain' || brush.locked) throw new Error('Select an unlocked source terrain tile');
   const n = brush.steps;

@@ -5,6 +5,7 @@ import {
   PerspectiveCamera, PlaneGeometry, Raycaster, SRGBColorSpace, Vector3,
 } from 'three';
 import type {Object3D,XRTargetRaySpace} from 'three';
+import type {SculptMode} from '../terrain';
 import type {SceneObject,Vec3} from '../types';
 
 import {useMapState,VR_PLAYTEST_CONTROLS} from '../mapSession';
@@ -23,12 +24,28 @@ export function VrPlaytestOptions({projectId,disabled}:{projectId:string;disable
 export type ImmersivePlaytest=(releaseHeadset:()=>Promise<void>, update:(status:string)=>void, signal:AbortSignal)=>Promise<void>;
 export type ImmersiveObject=Pick<SceneObject,'id'|'name'|'position'|'rotation'|'visible'>;
 export type ImmersiveControl = {toggle:()=>Promise<void>; stop:()=>Promise<void>};
-type Tool = 'select'|'move'|'place'|'properties'|'bsp'|'encounter';
+type Tool = 'select'|'move'|'place'|'properties'|'bsp'|'encounter'|'library'|'mission'|'sculpt';
 export type ImmersiveBspMode = 'face'|'edge'|'vertex';
-type Item = {key:string; name:string};
-type Command = 'select'|'move'|'place'|'prev'|'next'|'turn-left'|'turn-right'|'undo'|'redo'|'save'|'exit'
-  |'play-vr'|'properties'|'less'|'more'|'duplicate'|'remove'|'build'|'bsp'|'bsp-face'|'bsp-edge'|'bsp-vertex'|'bsp-move'|'bsp-extrude'|'encounter';
-export type ImmersiveField = {key:string; label:string; value:number; unit:string};
+type Item = {key:string; name:string; group:string};
+type Mission = {
+  objectives:{id:string;title:string}[];
+  move:(id:string, direction:1|-1)=>Promise<void>;
+  prepare:()=>Promise<void>;
+  add?:(finish:boolean)=>Promise<void>;
+  loadout?:()=>void;
+};
+const pageSize=10;
+function immersiveShelf(items:Item[], group:string, page:number) {
+  const groups=[...new Set(items.map(item=>item.group))];
+  const active=groups.includes(group)?group:groups[0]??'';
+  const matches=items.filter(item=>item.group===active);
+  const pages=Math.max(1,Math.ceil(matches.length/pageSize));
+  const index=(page%pages+pages)%pages;
+  return {groups,active,index,pages,items:matches.slice(index*pageSize,(index+1)*pageSize)};
+}
+type Command = SculptMode|'desktop'|'select'|'move'|'place'|'prev'|'next'|'turn-left'|'turn-right'|'undo'|'redo'|'save'|'exit'
+  |'play-vr'|'library'|'previous-group'|'next-group'|'choose'|'mission'|'earlier'|'later'|'prepare'|'arrival'|'finish'|'loadout'|'properties'|'less'|'more'|'duplicate'|'remove'|'build'|'bsp'|'bsp-face'|'bsp-edge'|'bsp-vertex'|'bsp-move'|'bsp-extrude'|'encounter';
+export type ImmersiveField = {key:string; label:string; value:number|string; unit:string};
 type Props = {
   connect:(control:ImmersiveControl|null)=>void;
   onActive:(active:boolean)=>void;
@@ -46,6 +63,7 @@ type Props = {
     move:(position:Vec3)=>boolean;
     extrude:()=>boolean;
   };
+  encounterFloor?:(hit:import("three").Intersection)=>Vec3|null;
   onEncounterPoint?:(point:Vec3)=>boolean;
   onSelect:(id:string|null)=>void;
   onTransform:(object:ImmersiveObject)=>boolean;
@@ -55,6 +73,10 @@ type Props = {
   onDuplicate:()=>boolean;
   onRemove:()=>boolean;
   onBuild?:()=>void;
+  onCompile?:()=>Promise<void>;
+  onSculpt?:(hit:import('three').Intersection,mode:SculptMode)=>boolean;
+  desktop?:{label:string;open:()=>void};
+  mission?:Mission;
   onPlaytest?:ImmersivePlaytest;
   onSave:()=>Promise<void>;
 };
@@ -63,15 +85,21 @@ const commands:ReadonlyArray<Key> = [
   ['select','Select'], ['move','Move'], ['turn-left','Turn −15°'], ['turn-right','Turn +15°'], ['properties','Properties'],
   ['prev','Previous asset'], ['next','Next asset'], ['place','Place asset'], ['duplicate','Duplicate'], ['remove','Remove'],
   ['undo','Undo'], ['redo','Redo'], ['save','Save'], ['build','Build workspace'], ['exit','Exit VR'],
-  ['bsp','BSP tools'], ['encounter','AI spawn point'], ['play-vr','Play in Forerunner VR'],
+  ['bsp','BSP tools'], ['encounter','AI spawn point'], ['play-vr','Play in Forerunner VR'], ['library','Asset Library'], ['mission','Mission'],
+];
+const missionCommands:ReadonlyArray<Key> = [
+  ['prev','Previous'], ['next','Next'], ['earlier','Move earlier'], ['later','Move later'], ['prepare','Prepare mission'],
+  ['arrival','Add arrival'],['finish','Finish here'],['loadout','Use default loadout'],['select','Back to tools'],
+  ...commands.slice(10,15),
 ];
 const propertyCommands:ReadonlyArray<Key> = [
   ['prev','Previous field'], ['next','Next field'], ['less','Decrease'], ['more','Increase'], ['select','Back to tools'],
   ...commands.slice(10,15),
+  ['raise','Raise'], ['lower','Lower'], ['flatten','Flatten'], ['smooth','Smooth'], ['desktop','Desktop'],
 ];
 const bspCommands:ReadonlyArray<Key> = [
   ['bsp-face','Face'], ['bsp-edge','Edge'], ['bsp-vertex','Vertex'], ['bsp-move','Move to point'], ['bsp-extrude','Extrude face'],
-  ...commands.slice(10,15), ['select','Back to tools'],
+  ...commands.slice(10,15), ['select','Back to tools'], ['desktop','Desktop'],
 ];
 
 function panelLabel(width:number,height:number){
@@ -125,7 +153,7 @@ export default function ImmersiveMapEditor(props:Props){
   const bspSelected=!!props.bsp?.anchor;
   const encounterAvailable=!!props.onEncounterPoint;
   useEffect(()=>refreshPanel.current(),[props.assets,props.fields,props.selected,props.objects,
-    bspAvailable,bspSelected,props.bsp?.mode,props.bsp?.canExtrude,encounterAvailable]);
+    props.mission,props.onSculpt,props.desktop,props.onCompile,props.onBuild,props.onPlaytest,bspAvailable,bspSelected,props.bsp?.mode,props.bsp?.canExtrude,encounterAvailable]);
   useEffect(()=>{
     const xr=navigator.xr;
     if(!xr)return;
@@ -180,8 +208,12 @@ export default function ImmersiveMapEditor(props:Props){
           keycaps.push((name:string,active:boolean)=>keycap.draw(name,active));
         });
         let tool:Tool='select';
-        let assetIndex=0;
+        let assetKey:string|undefined;
+        let group='',page=0,objectiveId:string|undefined;
+        let shelf=immersiveShelf(current.current.assets,group,page);
+        const objective=()=>current.current.mission?.objectives.find(item=>item.id===objectiveId);
         let fieldIndex=0;
+        let sculpt:SculptMode='raise';
         let bspMoving=false;
         let waiting=false;
         let playtest:AbortController|null=null;
@@ -190,28 +222,65 @@ export default function ImmersiveMapEditor(props:Props){
         const refresh=()=>{
           const latest=current.current;
           const chosen=latest.objects.find(object=>object.id===latest.selected);
-          assetIndex=Math.min(assetIndex,Math.max(0,latest.assets.length-1));
+          if(tool==='library'){
+            shelf=immersiveShelf(latest.assets,group,page);
+            group=shelf.active;page=shelf.index;
+          }
+          if(tool==='mission'&&!objective())objectiveId=latest.mission?.objectives[0]?.id;
+          if(tool==='mission'&&!latest.mission)tool='select';
           fieldIndex=Math.min(fieldIndex,Math.max(0,latest.fields.length-1));
-          const asset=latest.assets[assetIndex];
+          const asset=latest.assets.find(item=>item.key===assetKey);
+          const beat=objective();
+          const beatIndex=beat&&latest.mission?latest.mission.objectives.indexOf(beat):-1;
           const field=latest.fields[fieldIndex];
+          if(tool==='sculpt'&&!latest.onSculpt)tool='properties';
           if(tool==='encounter'&&!latest.onEncounterPoint)tool='select';
-          info.draw(tool==='encounter'?'Point at the encounter spawn center and press the trigger':tool==='bsp'
+          info.draw(tool==='library' ? group ? group+' · '+(page+1)+' / '+shelf.pages : 'No matching assets. Check the Asset Library filters.'
+            : tool==='mission' ? latest.mission?.loadout ? 'Choose a starting loadout to prepare a mission'
+              : beat ? 'Objective '+(beatIndex+1)+' · '+beat.title : latest.mission?.add ? 'Use this area for an objective or finish the mission here' : 'Select a trigger volume to add an objective'
+            : tool==='encounter'?'Point at a floor and press the trigger to place the AI start':tool==='bsp'
             ? bspMoving ? 'Point to the destination and press the trigger' : latest.bsp?.anchor ? 'BSP '+latest.bsp.mode+' selected' : 'Point at the BSP and press the trigger'
+            : tool==='sculpt'?sculpt+' · Point at the selected terrain and press the trigger'
             : tool==='properties'
-            ? field ? field.label+' · '+Number(field.value.toPrecision(6))+' '+field.unit : 'Select an object with editable numeric fields'
-            : tool==='place' ? asset ? 'Place '+asset.name : 'Choose an asset in the desktop Asset Library'
+            ? field ? field.label+' · '+(typeof field.value==='number'?Number(field.value.toPrecision(6)):field.value)+' '+field.unit : 'Select an object with editable numeric fields'
+            : tool==='place' ? asset ? 'Place '+asset.name : 'Choose an asset in the Asset Library'
             : tool==='move' ? 'Point at a surface and press the trigger to move'
             : chosen ? chosen.name : 'Point at an object and press the trigger');
-          const keys=tool==='bsp'?bspCommands:tool==='properties'?propertyCommands:commands;
+          const keys:ReadonlyArray<Key|undefined>=tool==='library'?[
+            ['previous-group','Previous group'],['next-group','Next group'],['prev','Previous page'],['next','Next page'],['select','Back to tools'],
+            ...shelf.items.map(item=>['choose',item.name] as const),
+          ]:tool==='mission'?missionCommands:tool==='bsp'?bspCommands:tool==='properties'||tool==='sculpt'?propertyCommands:commands;
+          const available=(command:Command)=>{
+            switch(command){
+              case 'desktop':return !!latest.desktop;
+              case 'raise':case 'lower':case 'flatten':case 'smooth':return !!latest.onSculpt;
+              case 'build':return !!(latest.onCompile||latest.onBuild);
+              case 'mission':return !!latest.mission;
+              case 'arrival':case 'finish':return !!latest.mission?.add&&!latest.mission.loadout;
+              case 'loadout':return !!latest.mission?.loadout;
+              case 'prev':case 'next':return tool!=='mission'||(latest.mission?.objectives.length??0)>1;
+              case 'prepare':return !!beat&&!latest.mission?.loadout;
+              case 'earlier':return beatIndex>0;
+              case 'later':return beatIndex+1<(latest.mission?.objectives.length??0);
+              case 'play-vr':return !!latest.onPlaytest;
+              case 'encounter':return !!latest.onEncounterPoint;
+              case 'bsp':return !!latest.bsp;
+              case 'bsp-move':return !!latest.bsp?.anchor;
+              case 'bsp-extrude':return !!latest.bsp?.canExtrude;
+              default:return true;
+            }
+          };
           buttons.forEach((button,index)=>{
-            const key=keys[index];
-            const enabled=key?.[0]==='play-vr'?!!latest.onPlaytest : key?.[0]==='encounter'?!!latest.onEncounterPoint
-              : key?.[0]==='bsp'?!!latest.bsp
-              : key?.[0]==='bsp-move'?!!latest.bsp?.anchor
-              : key?.[0]==='bsp-extrude'?!!latest.bsp?.canExtrude:true;
-            button.visible=!!key;
+            const raw=keys[index];
+            const key=raw?.[0]==='desktop'&&latest.desktop?['desktop',latest.desktop.label] as const:
+              raw?.[0]==='build'&&latest.onCompile?['build','Compile map'] as const:
+              typeof field?.value==='string'&&raw?.[0]==='more'?['more','Next choice'] as const:
+              typeof field?.value==='string'&&raw?.[0]==='less'?['less','Previous choice'] as const:raw;
+            const enabled=!!key&&available(key[0]);
+            button.visible=!!key&&enabled;
+            button.userData.choice=key?.[0]==='choose'?shelf.items[index-5].key:undefined;
             button.userData.command=enabled?key?.[0]:undefined;
-            if(key)keycaps[index](key[1],enabled&&(key[0]===tool||key[0]==='bsp-'+latest.bsp?.mode));
+            if(key)keycaps[index](key[1],enabled&&(key[0]===tool||tool==='sculpt'&&key[0]===sculpt||key[0]==='bsp-'+latest.bsp?.mode));
           });
         };
         refreshPanel.current=refresh;
@@ -224,7 +293,7 @@ export default function ImmersiveMapEditor(props:Props){
           while(row){
             if(!row.visible)return null;
             if(row.userData.sceneObjectId)return {id:String(row.userData.sceneObjectId),bsp:false};
-            if(row.userData.assetSurface)surface=true;
+            if(row.userData.assetSurface||row.userData.workshopSurface)surface=true;
             if(row.userData.immersiveBspSurface)bsp=true;
             row=row.parent;
           }
@@ -239,6 +308,51 @@ export default function ImmersiveMapEditor(props:Props){
           if(panelHit){
             const command=panelHit.object.userData.command as Command|undefined;
             if(command==='exit'){await stop();return;}
+            if(command==='desktop'&&latest.desktop){
+              const selected=latest.selected;
+              await stop();
+              if(mounted&&current.current.selected===selected)current.current.desktop?.open();
+              return;
+            }
+            if(command==='raise'||command==='lower'||command==='flatten'||command==='smooth'){
+              tool='sculpt';sculpt=command;refresh();return;
+            }
+            if(tool==='sculpt'&&(command==='prev'||command==='next'||command==='less'||command==='more'))tool='properties';
+            if(command==='library'||(command==='place'&&!latest.assets.some(item=>item.key===assetKey))){
+              tool='library';refresh();return;
+            }
+            if(command==='choose'){
+              const choice=panelHit.object.userData.choice;
+              if(latest.assets.some(item=>item.key===choice)){assetKey=choice;tool='place';}
+              refresh();return;
+            }
+            if(command==='previous-group'||command==='next-group'){
+              const groups=shelf.groups;
+              if(groups.length)group=groups[(groups.indexOf(group)+(command==='next-group'?1:-1)+groups.length)%groups.length];
+              page=0;refresh();return;
+            }
+            if(command==='mission'){tool='mission';refresh();return;}
+            if(command==='loadout'){latest.mission?.loadout?.();return;}
+            if((command==='arrival'||command==='finish')&&latest.mission?.add){
+              waiting=true;
+              try{
+                await latest.mission.add(command==='finish');
+                objectiveId=undefined;
+                if(xrSessionLive()){tool='select';refresh();info.draw(command==='finish'?'Mission finish added':'Arrival added to mission');}
+              }catch(error){if(xrSessionLive())info.draw(error instanceof Error?error.message:String(error));}
+              finally{waiting=false;}
+              return;
+            }
+            if((command==='earlier'||command==='later'||command==='prepare')&&latest.mission&&objectiveId){
+              waiting=true;
+              try{
+                if(command==='prepare')await latest.mission.prepare();
+                else await latest.mission.move(objectiveId,command==='earlier'?-1:1);
+                if(xrSessionLive()){refresh();if(command==='prepare')info.draw('Mission prepared. Save before building.');}
+              }catch(error){if(xrSessionLive())info.draw(error instanceof Error?error.message:String(error));}
+              finally{waiting=false;}
+              return;
+            }
             if(command==='select'||command==='move'||command==='place'||command==='properties'||command==='bsp'||command==='encounter'){
               tool=command;
               if(command==='properties')fieldIndex=0;
@@ -256,10 +370,16 @@ export default function ImmersiveMapEditor(props:Props){
             }
             if(command==='prev'||command==='next'){
               const step=command==='prev'?-1:1;
-              if(tool==='properties'&&latest.fields.length){
+              if(tool==='library')page+=step;
+              else if(tool==='mission'&&latest.mission){
+                const list=latest.mission.objectives;
+                const index=list.findIndex(item=>item.id===objectiveId);
+                objectiveId=list[(index+step+list.length)%list.length]?.id;
+              }else if(tool==='properties'&&latest.fields.length){
                 fieldIndex=(fieldIndex+step+latest.fields.length)%latest.fields.length;
               }else if(tool!=='properties'&&latest.assets.length){
-                assetIndex=(assetIndex+step+latest.assets.length)%latest.assets.length;
+                const index=latest.assets.findIndex(item=>item.key===assetKey);
+                assetKey=latest.assets[(index<0?(step>0?0:latest.assets.length-1):(index+step+latest.assets.length)%latest.assets.length)].key;
                 tool='place';
               }
             }
@@ -287,6 +407,14 @@ export default function ImmersiveMapEditor(props:Props){
               return;
             }
             if(command==='build'){
+              if(latest.onCompile){
+                waiting=true;
+                info.draw('Saving and starting the native build…');
+                try{await latest.onCompile();if(xrSessionLive())info.draw('Build requested. Check the result in Build & playtest.');}
+                catch(error){if(xrSessionLive())info.draw(error instanceof Error?error.message:String(error));}
+                finally{waiting=false;}
+                return;
+              }
               if(!latest.onBuild)return;
               waiting=true;
               try{
@@ -313,12 +441,27 @@ export default function ImmersiveMapEditor(props:Props){
             }
             refresh();return;
           }
-          if(tool==='properties')return;
-          const found=ray.intersectObjects(scene.children,true).map(hit=>({hit,target:hitRoot(hit.object)}))
+          if(tool==='properties'||tool==='library'||tool==='mission')return;
+          const hits=ray.intersectObjects(scene.children,true);
+          if(tool==='sculpt'){
+            const surface=hits.find(hit=>hit.object.userData.dropSurface&&hitRoot(hit.object));
+            if(!surface||hitRoot(surface.object)?.id!==latest.selected||!latest.onSculpt?.(surface,sculpt))
+              info.draw('Wait for the preview and aim at the top of the selected tile');
+            return;
+          }
+          if(tool==='encounter'&&latest.encounterFloor){
+            const floor=hits.find(hit=>hit.object.userData.dropSurface&&hitRoot(hit.object));
+            const point=floor&&latest.encounterFloor(floor);
+            if(!point){info.draw('Choose a floor or gentle slope');return;}
+            if(latest.onEncounterPoint?.(point)){tool='select';refresh();info.draw('AI start placed');}
+            else info.draw('Check the encounter and choose a valid floor');
+            return;
+          }
+          const found=hits.map(hit=>({hit,target:hitRoot(hit.object)}))
             .find(({target})=>target&&(tool==='bsp'||tool==='encounter'?target.bsp:tool!=='move'||target.id!==latest.selected));
           if(!found?.target)return;
           if(tool==='encounter'){
-            if(latest.onEncounterPoint?.(found.hit.point.toArray() as Vec3)){tool='select';info.draw('Encounter center set');}
+            if(latest.onEncounterPoint?.(found.hit.point.toArray() as Vec3)){tool='select';refresh();info.draw('Encounter center set');}
             else info.draw('Choose a point within the native encounter area');
             return;
           }
@@ -340,8 +483,8 @@ export default function ImmersiveMapEditor(props:Props){
             }
             tool='select';refresh();info.draw('Moved '+chosen.name);return;
           }
-          const asset=latest.assets[assetIndex];
-          if(!asset){info.draw('Open the Asset Library to choose assets');return;}
+          const asset=latest.assets.find(item=>item.key===assetKey);
+          if(!asset){tool='library';refresh();return;}
           waiting=true;
           try{const placed=await latest.onPlace(asset.key,position);if(xrSessionLive())info.draw(placed?'Placed '+asset.name:'Placement paused. See Spark for details.');}
           finally{waiting=false;}

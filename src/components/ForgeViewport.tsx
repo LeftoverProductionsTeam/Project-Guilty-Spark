@@ -1,3 +1,4 @@
+import {terrainGridAt} from '../terrain';
 import { createHaloMaterialPasses, updateHaloMaterial } from '../haloMaterial';
 import type { WorkshopMaterialView } from '../useWorkshopTextures';
 import Mesh from './HaloMesh';
@@ -91,6 +92,7 @@ export interface ForgeViewportProps {
   frame: number;
   framePoint?: Vec3;
   errors: Set<string>;
+  floorPoint?: MutableRefObject<((hit:THREE.Intersection)=>Vec3|null)|null>;
   dropPoint: MutableRefObject<((x: number, y: number, floorOnly?: boolean) => Vec3 | null) | null>;
   ghost: Vec3 | null;
   /** Source-only, non-colliding visualization of Halo CE King hill flag convex hulls. */
@@ -530,6 +532,12 @@ function ForgeScene(props: ForgeViewportProps) {
   ),[selectionBasis]);
   const baseRotation = useMemo(()=>new THREE.Euler().setFromQuaternion(base, 'XYZ'),[base]);
   useEffect(() => {
+    const floorPoint=(hit:THREE.Intersection):Vec3|null=>{
+      if(!geometryCurrent||!hit.object.userData.dropSurface||!hit.face)return null;
+      const normal=hit.face.normal.clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld));
+      return normal.z < .45 ? null : [hit.point.x,hit.point.y,hit.point.z+.05];
+    };
+    if(props.floorPoint)props.floorPoint.current=floorPoint;
     props.dropPoint.current = (x, y, floorOnly) => {
       const rect = gl.domElement.getBoundingClientRect();
       const ray = new THREE.Raycaster();
@@ -540,12 +548,7 @@ function ForgeScene(props: ForgeViewportProps) {
       const hit = ray
         .intersectObjects(scene.children, true)
         .find((result) => result.object.userData.dropSurface);
-      if (floorOnly) {
-        if (!geometryCurrent || !hit?.face) return null;
-        const normal = hit.face.normal.clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld));
-        if (normal.z < .45) return null;
-        return [hit.point.x, hit.point.y, hit.point.z + .05];
-      }
+      if (floorOnly) return hit ? floorPoint(hit) : null;
       if (hit) return hit.point.toArray() as Vec3;
       const target = new THREE.Vector3();
       return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), target)
@@ -553,9 +556,10 @@ function ForgeScene(props: ForgeViewportProps) {
         : null;
     };
     return () => {
+      if(props.floorPoint)props.floorPoint.current=null;
       props.dropPoint.current = null;
     };
-  }, [camera, gl, scene, props.dropPoint, geometryCurrent]);
+  }, [camera, gl, scene, props.dropPoint, props.floorPoint, geometryCurrent]);
   function visual(node: ForgeNode, anchored = false) {
     if(cameraMode==='machinima'&&node.type==='spawn')return null;
     const pos = new THREE.Vector3(...node.value.position),
@@ -581,9 +585,7 @@ function ForgeScene(props: ForgeViewportProps) {
                 event.altKey || altDrag.current || (event.face?.normal.z ?? 0) <= 0) return;
             const brush = node.value;
             const local = event.object.worldToLocal(event.point.clone());
-            const grid = (axis:number, value:number) => Math.min(brush.steps,
-              Math.max(0, Math.round((value / brush.dimensions[axis] + 0.5) * brush.steps)));
-            sculpt.apply(grid(0, local.x), grid(1, local.y));
+            sculpt.apply(...terrainGridAt(brush,local));
             return;
           }
           onSelect(node.value.id, event.shiftKey || event.ctrlKey || event.metaKey);

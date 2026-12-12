@@ -89,3 +89,14 @@ Choose **Test world grips** in Spark’s **VR setup**, or enable **World Grip** 
 Use **Preview marker change → Accept → Save → Build working tag edits**. The native review’s **Restore** action recovers the preceding source revision. The same workflow applies to **Edit material light emission** on an environment shader. Set power and RGB, preview the change, then build. Re-bake lightmaps when changing baked illumination.
 
 Use **Edit biped animations** on a biped’s Animation tab to open the existing clip and graph editor with that biped selected. Equipment’s existing acceleration scale controls how it responds to damage impulses. For dropped equipment, keep its matching collision and physics tags with the item. Inspect authored seats, pickup behavior, animation and holster placement in the target runtime after building.
+
+## Creating a map in VR
+
+Start a **VR Campaign** in QuickForge. Use **Objects & gameplay** and the perspective camera, then choose **Enter VR editing**. Point and press the trigger to choose a tool or a spot on the map. Squeeze to bring the panel back into view.
+
+- **Asset Library** groups the available models by map and type. The desktop library's search and filters apply. Choose a group, page and item, then point at a surface to place it. For another donor map, load it on the desktop first.
+- **Properties** changes the selected brush's size and material. On a terrain tile, choose **Raise**, **Lower**, **Flatten** or **Smooth**, then point at its top surface. The desktop brush radius and strength apply. Use **Undo** to reverse a stroke.
+- For a campaign start, choose an enemy and start placement in **AI encounters** on the desktop. In the headset, use **AI spawn point** on a floor or gentle slope.
+- Place a **Trigger volume** from **Gameplay**. With it selected, choose **Mission** and set the starting loadout if prompted. **Add arrival** makes reaching the area an objective. **Finish here** ends the mission there. Use separate areas for each step. **Move earlier** and **Move later** respect script dependencies. **Prepare mission** attaches the current sequence to editable campaign source.
+- **Save** stores the project. **Compile map** saves QuickForge and requests a native build. Check **Build & playtest** for the result. A compatible editing kit and reviewed tags are required. An imported map's **Build workspace** returns you to the desktop for review.
+- **Play in Forerunner VR** uses the configured Forerunner profile on supported solo maps. Tracked overrides are optional. Animation, Live Link and shared material actions labeled **on desktop** end the headset session and open the existing tools for compatible selections.

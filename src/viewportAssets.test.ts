@@ -1,8 +1,18 @@
 import { expect, it } from 'vitest';
-import { placeLibraryModel, sourcePlacement, viewportAssetCatalog, checkedDropPoint } from './viewportAssets';
+import { immersiveLibrary, placeLibraryModel, sourcePlacement, viewportAssetCatalog, checkedDropPoint } from './viewportAssets';
 import type { Project } from './types';
 import type { ForgeAsset } from './forge';
 import type { MapDocument } from './mapDocuments';
+it('uses the same donor, type and search filters for controller placement and preserves distinct keys',()=>{
+ const assets=['Ice','Gulch'].flatMap(sourceTitle=>[
+   {key:sourceTitle+'-vehicle',sourceTitle,sourceId:sourceTitle,kind:'model' as const,name:'Hog',path:'vehicles/hog',asset:{...asset,class:'vehi' as const}},
+   {key:sourceTitle+'-door',sourceTitle,sourceId:sourceTitle,kind:'model' as const,name:'Door',path:'doors/hog',asset:{...asset,class:'mach' as const}},
+ ]);
+ expect(immersiveLibrary(assets,'Gulch','vehi','HOG')).toEqual([{key:'Gulch-vehicle',name:'Hog',group:'Vehicles · Gulch'}]);
+ expect(immersiveLibrary(assets,'all','doors','').map(item=>item.key)).toEqual(['Ice-door','Gulch-door']);
+ expect(immersiveLibrary(assets,'all','sounds','')).toEqual([]);
+ expect(immersiveLibrary(assets,'missing','models','vehicles').map(item=>item.key)).toEqual(['Ice-vehicle','Gulch-vehicle']);
+});
 const source = '11111111-1111-4111-8111-111111111111',
   hash = 'a'.repeat(64);
 const asset = {

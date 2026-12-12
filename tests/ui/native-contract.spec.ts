@@ -3655,6 +3655,102 @@ test('live Ctrl+Z waits for an in-flight game receipt and then supports redo',as
 });
 
 
+test('QuickForge controller rays browse assets and reorder a campaign through Save, Undo and Redo',async({page})=>{
+ await mockDesktop(page);
+ await page.evaluate(profile=>{
+  const w=window as any,p=w.__sparkMock.projects.a.project;
+  p.quickForge={schemaVersion:1,name:'Controller campaign',template:'vrCampaign',runtimeId:'haloCustomEdition',
+    gameMode:'campaign',skyPath:null,buildQuality:'draft',geometry:[],materials:[],placements:[],spawns:[],objectives:[],
+    startingProfile:profile,campaignEncounters:[],logic:{schemaVersion:1,triggers:[],devices:[],rules:[],handwrittenSources:[]}};
+  p.quickForge.geometry=[{id:'ridge',name:'Ridge',kind:'terrain',dimensions:[8,8,2],position:[0,0,0],
+    steps:4,materialId:'ground',rotation:[0,0,0],visible:true,locked:false}];
+  p.quickForge.materials=['ground','rock'].map(id=>({id,name:id,color:[.4,.4,.4],shaderPath:'levels/test/'+id}));
+  const invoke=w.__TAURI_INTERNALS__.invoke;
+  w.__TAURI_INTERNALS__.invoke=(name:string,args:any)=>{
+    if(name==='quickforge_build'){w.__vrBuild=args.projectId;return Promise.resolve('controller-build');}
+    if(name==='quickforge_validate')return Promise.resolve({valid:true,issues:[],vertices:5,triangles:6,closedComponents:1,sourceSha256:'a'.repeat(64)});
+    if(name==='quickforge_preview')return Promise.resolve({
+      positions:[-4,-4,0,4,-4,0,4,4,0,-4,4,0,0,0,-1],normals:Array(5).fill([0,0,1]).flat(),uvs:Array(10).fill(0),
+      indices:[0,1,2,0,2,3,1,0,4,2,1,4,3,2,4,0,3,4],
+      parts:[{brushId:'ridge',materialId:args.document.geometry[0].materialId,indexStart:0,indexCount:18}],
+    });
+    return invoke(name,args);
+  };
+  p.studio={schemaVersion:1,missions:['Alpha','Beta'].map(title=>({id:title,title,objective:'Reach '+title,trigger:'timer',
+    timerSeconds:3,encounterName:''})),shots:[],playtests:[],server:{name:'Private',runtime:'haloCustomEdition',maxPlayers:1,publicListing:false,rotation:[]}};
+  // Use Three's renderer observation hook. Only the XR device and its poses are synthetic.
+  const observed=w.__THREE_DEVTOOLS__=new EventTarget();
+  observed.addEventListener('observe',(event:any)=>{
+    const xr=event.detail.xr;
+    if(!xr)return;
+    xr.setSession=async(session:EventTarget)=>{
+      xr.isPresenting=true;
+      session.addEventListener('end',()=>{xr.isPresenting=false;});
+      const controller=xr.getController(0);
+      const panel=controller.parent.children.find((node:any)=>node.children.some((item:any)=>item.userData.command==='save'));
+      w.__vrButtons=()=>panel.children.filter((item:any)=>item.visible&&item.userData.command).map((item:any)=>item.userData.command);
+      w.__pointAtRidge=()=>{
+        const rig=controller.parent;
+        rig.parent.updateMatrixWorld(true);
+        controller.matrix.copy(rig.matrixWorld).invert().multiply(rig.matrixWorld.clone().makeTranslation(.1,.1,4));
+        rig.updateMatrixWorld(true);controller.dispatchEvent({type:'select'});
+      };
+      w.__pressVR=(name:string,key?:string)=>{
+        const target=panel.children.find((item:any)=>item.visible&&item.userData.command===name&&(!key||item.userData.choice===key));
+        if(!target)throw Error('Unavailable control '+name+' in '+w.__vrButtons());
+        controller.position.copy(target.position).add(panel.position);controller.position.z+=.3;
+        controller.quaternion.identity();controller.updateMatrix();
+        controller.parent.updateMatrixWorld(true);
+        controller.dispatchEvent({type:'select'});
+      };
+    };
+  });
+  const xr=Object.assign(new EventTarget(),{isSessionSupported:async()=>true,
+    requestSession:async()=>Object.assign(new EventTarget(),{async end(){this.dispatchEvent(new Event('end'));}})});
+  Object.defineProperty(navigator,'xr',{value:xr,configurable:true});
+ },defaultNativePlayerProfile());
+ await openFixture(page);await chooseTool(page,'Level editor');
+ const enter=page.getByRole('button',{name:'Enter VR editing',exact:true});
+ await expect(enter).toBeEnabled();await enter.click();
+ await expect(page.getByRole('button',{name:'Exit VR editing',exact:true})).toBeVisible();
+ const buttons=()=>page.evaluate(()=>(window as any).__vrButtons());
+ const press=async(name:string)=>{await expect.poll(buttons).toContain(name);await page.evaluate(key=>(window as any).__pressVR(key),name);};
+ await press('library');await press('next-group');await press('choose');
+ await press('select');
+ const point=()=>page.evaluate(()=>(window as any).__pointAtRidge());
+ await point();await press('properties');await press('raise');await point();await press('save');
+ const tile=()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge.geometry[0]);
+ await expect.poll(async()=>(await tile())?.heights?.[12]).toBeGreaterThan(0);
+ await press('prev');await press('more');await press('save');
+ await expect.poll(async()=>(await tile()).materialId).toBe('rock');
+ await press('select');await press('mission');await press('later');
+ await expect.poll(buttons).toContain('earlier');
+ const saved=()=>page.evaluate(()=>(window as any).__sparkMock.saved?.studio?.missions[0]?.title);
+ await press('save');await expect.poll(saved).toBe('Beta');
+ await press('undo');await expect.poll(buttons).toContain('later');await press('save');await expect.poll(saved).toBe('Alpha');
+ await press('redo');await expect.poll(buttons).toContain('earlier');
+ await press('prepare');
+ await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.projects.a.project.quickForge.logic.handwrittenSources.length)).toBe(1);
+ await press('save');await expect.poll(saved).toBe('Beta');
+ expect(await page.evaluate(()=>(window as any).__sparkMock.saved.quickForge.logic.handwrittenSources[0].content)).toMatch(/Reach Beta[\s\S]*Reach Alpha/);
+ await press('select');await press('library');
+ await page.evaluate(()=>(window as any).__pressVR('choose','trigger'));
+ await point();await press('mission');await press('finish');
+ await expect.poll(buttons).toContain('library');
+ await press('save');
+ await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved.studio.missions[2]?.completeMission)).toBe(true);
+ const completed=await page.evaluate(()=>(window as any).__sparkMock.saved);
+ expect(completed.quickForge.logic.triggers[0].nativeName).toBe(completed.studio.missions[2].triggerRef);
+ expect(completed.quickForge.logic.handwrittenSources[0].content).toContain('game_won');
+ await expect(page.getByRole('button',{name:'Build & check playtest',includeHidden:true})).toBeEnabled();
+ await page.evaluate(()=>{(window as any).__sparkMock.calls.length=0;});
+ await press('build');
+ await expect.poll(()=>page.evaluate(()=>(window as any).__vrBuild)).toBe(completed.id);
+ expect(await page.evaluate(()=>(window as any).__sparkMock.calls.some((row:any)=>row.command==='save_project'))).toBe(true);
+ await press('properties');await press('desktop');await expect(enter).toBeEnabled();
+ await expect(page.getByRole('button',{name:'Place new encounter',exact:true})).toBeVisible();
+});
+
 test('VR map editing checks headset availability and returns to the source viewport on refused entry',async({page})=>{
   await mockDesktop(page);
   await page.evaluate(()=>{
@@ -7195,11 +7291,17 @@ test('mission beats stay compact and lazy without losing keyboard edits, history
  await openFixture(page);await chooseTool(page,'Creator Studio');
  const rows=page.locator('.studio-mission-record');await expect(rows).toHaveCount(128);
  await expect(page.locator('.studio-beat-body')).toHaveCount(0);
- for(const size of [{width:800,height:600},{width:1500,height:950},{width:5120,height:1440}]){
+ for(const size of [800,1280,1920,2560,3440,5120].map(width=>({width,height:width===800?600:1000}))){
   await page.setViewportSize(size);
   const summary=rows.first().locator(':scope > summary');await revealPagedControl(summary);
   const geometry=await summary.evaluate(node=>({height:node.getBoundingClientRect().height,width:node.clientWidth,scroll:node.scrollWidth}));
   expect(geometry.height).toBeLessThanOrEqual(40);expect(geometry.scroll).toBeLessThanOrEqual(geometry.width+1);
+  const grid=await page.locator('.studio-objective-grid').evaluate(node=>({
+    columns:getComputedStyle(node).gridTemplateColumns.split(' ').length,width:node.clientWidth,overflow:node.scrollWidth-node.clientWidth,
+  }));
+  expect(grid.overflow).toBeLessThanOrEqual(1);
+  expect(grid.columns).toBe(Math.max(1,Math.floor((grid.width+5)/565)));
+  if(size.width>=1920)expect(grid.columns).toBeGreaterThan(1);
  }
  const row=rows.nth(6),summary=row.locator(':scope > summary');await revealPagedControl(summary);await summary.focus();await page.keyboard.press('Enter');
  await expect(page.locator('.studio-beat-body')).toHaveCount(1);

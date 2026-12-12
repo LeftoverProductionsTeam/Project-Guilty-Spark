@@ -471,6 +471,7 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
       <datalist id={volumeChoices}>{[...new Set([...(project.quickForge?.logic?.triggers??[]).flatMap(trigger=>trigger.nativeName?[trigger.nativeName]:[]),...(nativeAreas?.scenarioVolumes??[]).map(area=>area.name).filter(Boolean)])].map(name=><option key={name} value={name}/>)}</datalist>
       {studio.missions.length === 0 && <p className="studio-empty">No authored mission beats. Add an objective to start a custom campaign flow.</p>}
       {studio.missions.length>0&&<div className="studio-beat-list-tools"><span className="studio-hint">Expand a beat to edit. Collapse keeps edits; Save stores the project.</span><button type="button" disabled={!studio.missions.some(beat=>openBeats[beat.id]===true)} onClick={()=>setOpenBeats({})}>Collapse all beats</button></div>}
+      <div className="studio-objective-grid">
       {studio.missions.map((beat, i) => <details className="studio-record studio-mission-record" key={beat.id} open={openBeats[beat.id]===true}
         onToggle={event=>{if(event.target!==event.currentTarget)return;const open=event.currentTarget.open;if(open!==(openBeats[beat.id]===true))setOpenBeats(previous=>previous[beat.id]===open?previous:{...previous,[beat.id]:open});}}>
         <summary className="studio-beat-summary"><strong>{String(i + 1).padStart(2, '0')} · {beat.title || 'Untitled beat'}</strong><span>{({manual:'Manual',triggerVolume:'Area',weaponOwned:'Collection',forerunnerExtractionSettled:'Extraction',deviceActivated:'Terminal',encounterCleared:'Combat',escort:'Escort',timer:'Delay'} as const)[beat.trigger]}</span>{beat.hudObjective&&<small>HUD</small>}{beat.soundCue&&<small>Radio</small>}{beat.cinematicCue&&<small>Scene</small>}</summary>
@@ -680,6 +681,7 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
         </details>
       </div>}
       </details>)}
+      </div>
     </section>}
     {pane === 'cinematic' && <section className="analysis-card">
       <div className="studio-heading"><div><h2><Camera size={18}/> Cinematic director</h2><p>Edit saved shots here or in Machinima. For an editable campaign, select a shot range in an objective’s Camera scene or enable the mission intro, then Prepare mission for native build to include native camera position, orientation and FOV. The separate raw export still requires existing scenario markers; subtitles remain rehearsal notes.</p></div>

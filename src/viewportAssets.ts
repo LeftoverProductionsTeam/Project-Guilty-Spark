@@ -48,6 +48,32 @@ export function resolveViewportAssetSource(assets: readonly ViewportAsset[], sou
   return source === 'all' || assets.some(asset => asset.sourceId === source) ? source : 'all';
 }
 
+export function filterViewportAssets(assets: readonly ViewportAsset[], source: string, kind: string, query: string) {
+  const active = resolveViewportAssetSource(assets, source);
+  const search = query.toLowerCase();
+  return assets.filter(item =>
+    (active === 'all' || item.sourceId === active) &&
+    (kind === 'all' ||
+      (kind === 'models' ? item.kind === 'model' || item.kind === 'mesh' :
+       kind === 'sounds' ? item.kind === 'sound' || item.kind === 'customSound' :
+       item.kind === 'model' && (kind === 'doors' ? ['mach','ctrl'].includes(item.asset.class) : item.asset.class === kind))) &&
+    `${item.name} ${item.path}`.toLowerCase().includes(search));
+}
+
+const assetGroups = {
+  scen:'Scenery', vehi:'Vehicles', weap:'Weapons', eqip:'Equipment', bipd:'Bipeds',
+  itmc:'Item collections', mach:'Machines', ctrl:'Controls',
+};
+
+export function immersiveLibrary(assets: readonly ViewportAsset[], source: string, kind: string, query: string) {
+  return filterViewportAssets(assets, source, kind, query)
+    .filter(item => item.kind === 'model' || item.kind === 'mesh')
+    .map(item => ({
+      key:item.key, name:item.name,
+      group:(item.kind === 'model' ? assetGroups[item.asset.class] : 'Meshes')+' · '+item.sourceTitle,
+    }));
+}
+
 export function viewportAssetCatalog(
   documents: { history: { current: Project | null }; inspection: MapInspection | null }[],
 ): ViewportAsset[] {

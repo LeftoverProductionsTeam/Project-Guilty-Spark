@@ -7,7 +7,7 @@ import type { AssetSourceInventory } from '../assetSources';
 import { native } from '../api';
 import type { CSSProperties, PointerEvent, ReactNode } from 'react';
 import { useMapState } from '../mapSession';
-import { resolveViewportAssetSource } from '../viewportAssets';
+import { filterViewportAssets, resolveViewportAssetSource } from '../viewportAssets';
 import type { ViewportAsset } from '../viewportAssets';
 import type { MapDocument } from '../mapDocuments';
 import type { Vec3 } from '../types';
@@ -76,17 +76,8 @@ export default function ViewportAssetLibrary({
   );
   const activeSource = resolveViewportAssetSource(assets, source);
   const shown = useMemo(
-    () =>
-      assets.filter(
-        (item) =>
-          (activeSource === 'all' || item.sourceId === activeSource) &&
-          (kind === 'all' ||
-            (kind === 'models' ? item.kind === 'model' || item.kind === 'mesh' :
-             kind === 'sounds' ? item.kind === 'sound' || item.kind === 'customSound' :
-             item.kind === 'model' && (kind === 'doors' ? ['mach','ctrl'].includes(item.asset.class) : item.asset.class === kind))) &&
-          `${item.name} ${item.path}`.toLowerCase().includes(query.toLowerCase()),
-      ),
-    [assets, activeSource, kind, query],
+    () => filterViewportAssets(assets, source, kind, query),
+    [assets, source, kind, query],
   );
   const displayed = shown.slice(0, 150);
   const blockedItem = blockedAsset && displayed.find(item => item.key === blockedAsset.key);

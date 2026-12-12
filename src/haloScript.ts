@@ -5,8 +5,8 @@
  *  and never evaluated as arbitrary HaloScript by this application.
  */
 import type { CameraShot, CreatorStudioDocument } from './creatorStudio';
-import { emptyCreatorStudio, isCampaignRetryCheckpoint, missionBranchGroups, validateCreatorStudio, missionSoundProblems, missionCinematicShots,validMissionWeaponPath } from './creatorStudio.ts';
-import {extractionLayout, missionExtractionFields} from './nativeLogic.ts';
+import { moveMissionObjective, emptyCreatorStudio, isCampaignRetryCheckpoint, missionBranchGroups, validateCreatorStudio, missionSoundProblems, missionCinematicShots,validMissionWeaponPath } from './creatorStudio.ts';
+import {extractionLayout, missionExtractionFields, setNativeLogicName} from './nativeLogic.ts';
 import { inspectScenarioBindings } from './scenarioBindings.ts';
 import { sameJson } from './semanticJson.ts';
 import { isSoloSurvivalMode, defaultNativePlayerProfile, nativeFirefightHudMessages, type NativeFirefightHudMessage, type FirefightConfig, type NativeEncounterCandidate, type FirefightCatalog } from './firefight.ts';
@@ -672,6 +672,48 @@ async function nativeMissionModule(missions:NativeMissionBinding['missions'],act
 }
 /** Explicit source preparation. Refuse overwriting handwritten/older-generator
  * text; caller owns the existing project mutation/history transaction. */
+/** Use the selected Logic / Events area directly. Keep any existing native
+ * name and bind the objective and checked script in the same history step. */
+export async function addCampaignArrival(project:Project,triggerId:string,finish:boolean,activation:'startup'|'manual',intro?:boolean):Promise<Project>{
+  const doc=project.quickForge,studio=project.studio??emptyCreatorStudio();
+  const area=doc?.logic?.triggers.find(item=>item.id===triggerId);
+  if(!doc||doc.native||doc.gameMode!=='campaign'||!area||area.locked||!area.visible)
+    throw Error('Select an editable campaign trigger volume.');
+  if(studio.missions.some(beat=>beat.completeMission||beat.trigger==='forerunnerExtractionSettled'))
+    throw Error('The last objective already ends the mission.');
+  const name=area.nativeName||'arrival_'+crypto.randomUUID().slice(0,12).replaceAll('-','');
+  if(studio.missions.some(beat=>beat.triggerRef===name))
+    throw Error('This area is already a mission objective.');
+  const quickForge=area.nativeName?doc:setNativeLogicName(doc,{type:'trigger',value:area},name);
+  const title=(area.name.trim()||'Area '+(studio.missions.length+1)).slice(0,100);
+  const next={...studio,missions:[...studio.missions,{
+    id:crypto.randomUUID(),title,objective:'Reach '+title,trigger:'triggerVolume' as const,triggerRef:name,
+    encounterName:'',...(finish?{completeMission:true}:{}),
+  }]};
+  const issues=validateCreatorStudio(next);
+  if(issues.length)throw Error(issues.join(' '));
+  return attachNativeCampaignMission({...project,quickForge,studio:next},activation,intro);
+}
+
+/** Reorder in one history edit. A previously prepared map must never retain
+ * the previous script order or silently switch from manual to startup. */
+export async function reorderCampaignMission(project:Project,id:string,direction:-1|1):Promise<Project> {
+  const {studio,quickForge}=project;
+  if(!studio||!quickForge||quickForge.native||quickForge.gameMode!=='campaign')
+    throw Error('Select an editable campaign first.');
+  const index=studio.missions.findIndex(beat=>beat.id===id);
+  if(index<0)throw Error('That objective is no longer in this mission.');
+  const missions=moveMissionObjective(studio.missions,index,direction);
+  if(missions===studio.missions)return project;
+  const next={...project,studio:{...studio,missions}};
+  const issues=validateCreatorStudio(next.studio);
+  if(issues.length)throw Error(issues.join(' '));
+  if(!quickForge.logic?.handwrittenSources?.some(source=>
+    source.filename.toLowerCase()==='gs_mission.hsc'||source.content.startsWith(nativeMissionBinding)))return next;
+  const {binding}=await reviewNativeCampaignMission(project);
+  return attachNativeCampaignMission(next,binding.activation);
+}
+
 export async function attachNativeCampaignMission(project:Project,activation:'manual'|'startup',includeCinematic?:boolean):Promise<Project> {
   const doc=project.quickForge;
   if(!doc||doc.gameMode!=='campaign'||doc.native||

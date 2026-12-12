@@ -1,32 +1,30 @@
 # Active engineering checkpoint
 
-Task: MegaWorld Spirit recall and occupied vehicle clearance
+Task: Shared desktop and VR creation in QuickForge and Level Editor
 Status: implementation incomplete
-Starting revision: Spark 76b50c3c, Forerunner 7b590e3223
-Latest verified revision: Private bc16a94d / eaafcc2a with Forerunner 7a9c830d. Command 3 passed, occupied seat 1 return, one bank, Squad 02 ready, reissue and second boarding. No release change.
-Next action: Obtain occupied lower Carousel out and back on 1031ad4e and Death Island central and outer lanes both ways on 2b03f012. Integrate accepted geometry and lighting only after those receipts, using the gameplay scenario and mode. Exclude private body and pool overrides.
+Starting revision: Spark ef8c9a98
+Latest verified revision: Source changes on ef8c9a98. TypeScript passed, 47 focused unit tests and 14 distinct browser workflows passed with synthetic desktop IPC. No new release.
+Next action: Run H16 on this source with a reviewed CE build target and compatible editable tags. Inspect native trigger, script, geometry and material readback and play the authored arrival and finish in Forerunner. Check tracked placement and headset handoff separately.
 
 ## Acceptance
-Require occupied game evidence in each lane and direction. Keep the accepted UNSC loop, Covenant court, original maps and approved releases intact. No traversal controls in production.
+Keep desktop and headset edits on the same project history, campaign binding, native import and build paths. Preserve stock defaults, immutable originals, recovery, compiler checks and all sealed releases.
 
 ## Verified milestones
-- Reproduced all five tick 5160 contacts. Changed only recall points 0–2 and CRC. Invader and the focused native 11-mass sweep passed. LAN insertion, objective, evacuation, bank 1/32 and redeployment logged. See docs/RUNTIME_INTEGRATION_20261107.md for hashes and scope.
-- Forerunner e812f33d5a verified the relit b2b5adf2 on Classic D3D11 and Vulkan. 5a900d5a61 recorded four transfers on 02bf8568 via upper Carousel, then 7b590e3223 verified the repaired switch 20 and drive-out on 1031ad4e under forward input.
-- Lower diagonal 8d05c864 has native solid and render readback. Death Island 2b03f012 passed 24.509% peak, 8/8 switch floors, 2,032 center samples each way and 36,576 lateral checks plus 234 and 288 on the landings. HCEEK nearly coplanar warning retained. Use the updated cache instead of c4484a32.
-- Rust bsp_ filter 167 passed, 10 ignored. TypeScript passed. Browser fixtures verified Construction preview, failure and recovery, Apply and Save, crossing filters and actual camera target on rejection. Controls wrap at 800 and share a row at 1280, 1920, 2560 and 3440 with zero measured overflow. Browser warnings for synchronous unmount and THREE.Clock remain. No desktop release rebuilt.
-- Forerunner a9f1679462 confirmed Squad 02 objective and readiness on 9ac3ef89. The accepted UNSC and sheltered controls were unchanged.
+- Found two creator gaps. QuickForge used a separate placement shortcut for loaded map assets and had no callback behind the headset Build command. Now uses the existing library import and checked build, with explicit Save scoped to the current map.
+- Simulated controller poses on the actual Three.js palette exercised group and item selection, raising a terrain tile, changing its material, reordering objectives, Undo/Redo, preparing native script text, placing a trigger and binding mission completion, Save, a mocked compile request and desktop AI handoff. Unit tests include saved module readback and rejection of handwritten changes.
+- Browser checks also passed the selected animation entry point, both existing Live Link workflows, AI starts, joined sculpt, Asset Library and terrain materials, build target selection and mission edits. Objective grid checked at 800, 1280, 1920, 2560, 3440 and 5120 pixels without overflow. These are browser layout measurements.
 
 ## Changed work
-- crates/spark-core/src/bsp_assembly.rs, crates/spark-core/src/bsp_clearance.rs, docs/fixtures/megaworld-death-island-grade.json
-- scripts/megaworld-sidewinder-deck.mjs, scripts/megaworld-compact-clearance.mjs, docs/fixtures/megaworld-carousel-deck.json
-- src/components/BspAssembly.tsx, src/components/World.tsx, src/bspAssembly.css, src/workspacePanels.css, tests/ui/native-contract.spec.ts
-- docs/ACTIVE_TASK.md, docs/MASTER_FEATURE_LEDGER.md, docs/MEGAWORLD_SEAM_ROUTES_20261108.md, docs/RUNTIME_INTEGRATION_20261107.md
+- src/App.tsx, src/components/CreatorStudio.tsx, src/components/ForgeViewport.tsx, src/components/ImmersiveMapEditor.tsx, src/components/QuickForge.tsx, src/components/ViewportAssetLibrary.tsx, src/components/World.tsx
+- src/haloScript.ts, src/terrain.ts, src/viewportAssets.ts, src/workbenchCompact.css
+- src/creatorStudio.test.ts, src/terrain.test.ts, src/viewportAssets.test.ts, tests/ui/native-contract.spec.ts
+- docs/ACTIVE_TASK.md, docs/MASTER_FEATURE_LEDGER.md, docs/SMART_EDIT_WORKFLOWS.md
 
 ## Failures and blockers
-Forerunner 02075423a6 added load events. Road gates remain separate. The command 3 stall cleared. Later command 7 and home contacts persisted without blocking this bank. Same-region observation, authenticated restart and repeated recall remain open.
+Local preferences have Invader but no HEK path, flavor or tag directory. An installed H1A tool and compressed SDK alone do not establish a compatible CE campaign target. No new native compile, gameplay, tracked hardware, desktop peer or release acceptance. Team and runtime tests stay separate. Advanced animation, material and Live Link controls still use the desktop. AI recipe and donor selection begin there. Three.js Clock deprecation remains.
 
 ## Operations and safe checkpoint
-Exact hashes and readback are in the seam report and D:/Spark Private Playtests. Bounded QA workspaces retired. No changes to Latest, sealed preview, originals or installed maps. Local master only.
+Bounded QA storage empty after tests. No changes to Latest, sealed preview, original maps, installations or user preferences. Local master only.
 
 ## Deferred requests
-Remaining visual authoring, widescreen and full creator acceptance continue under the existing ledger. No phase closure.
+All remaining creator gates stay active in the master ledger. Preserve the separate Spirit host receipt and outstanding occupied lower Carousel / Death Island checks from ef8c9a98. Integrate only after road evidence, excluding private overrides.

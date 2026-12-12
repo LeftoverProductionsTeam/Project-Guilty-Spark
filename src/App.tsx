@@ -1478,10 +1478,18 @@ export default function App() {
       prepared.quickForge ? {projectId} : {id:projectId});
     setActiveJob(jobId);
   }
-  async function buildQuickForge() {
+  async function buildQuickForge(immersiveProjectId?:string) {
     const project=historyRef.current.current;
-    if (!project?.quickForge) return;
-    await save();
+    if(immersiveProjectId!==undefined){
+      if(project?.id!==immersiveProjectId||!project.quickForge)throw Error('Return to the map you were editing.');
+      await save(true,immersiveProjectId);
+      const current=historyRef.current.current;
+      if(current?.id!==immersiveProjectId||current.quickForge!==project.quickForge||current.studio!==project.studio)
+        throw Error('The map changed during Save. Review your changes before compiling.');
+    }else{
+      if(!project?.quickForge)return;
+      await save();
+    }
     const jobId = await call<string>('quickforge_build', { projectId: project.id });
     setActiveJob(jobId);
   }

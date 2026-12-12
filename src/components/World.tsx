@@ -142,7 +142,7 @@ import { addHmvPlacement, isHmvPlacement, removeHmvPlacement } from '../forgeSid
 import ViewportTags from './ViewportTags';
 import ViewportAssetLibrary from './ViewportAssetLibrary';
 import type {ViewportLibraryControls} from './ViewportAssetLibrary';
-import {viewportAssetCatalog,resolveViewportAssetSource,sourcePlacement,placeLibraryModel,librarySoundEmitters} from '../viewportAssets';
+import {viewportAssetCatalog,immersiveLibrary,sourcePlacement,placeLibraryModel,librarySoundEmitters} from '../viewportAssets';
 import type {ViewportAsset} from '../viewportAssets';
 import {useOwnedForgeModels,forgeModelKey} from '../useOwnedForgeModels';
 import type {OwnedModelView} from '../useOwnedForgeModels';
@@ -975,11 +975,9 @@ export default function World({
   const catalog = useMemo(() => viewportAssetCatalog(librarySources), [librarySources]);
   const [xrLibraryQuery]=useMapState(project.id,'viewport.library.query','');
   const [xrLibrarySource]=useMapState(project.id,'viewport.library.source','all');
-  const xrAssets=useMemo(()=>{
-    const activeSource=resolveViewportAssetSource(catalog,xrLibrarySource);
-    return catalog.filter(item=>(item.kind==='model'||item.kind==='mesh')&&
-      (activeSource==='all'||item.sourceId===activeSource)&&`${item.name} ${item.path}`.toLowerCase().includes(xrLibraryQuery.toLowerCase()));
-  },[catalog,xrLibraryQuery,xrLibrarySource]);
+  const [xrLibraryKind]=useMapState(project.id,'viewport.library.kind','all');
+  const xrAssets=useMemo(()=>immersiveLibrary(catalog,xrLibrarySource,xrLibraryKind,xrLibraryQuery),
+    [catalog,xrLibrarySource,xrLibraryKind,xrLibraryQuery]);
   useEffect(()=>{if((xrActive||xrOpening)&&(!activity.active||!immersiveWritable))void xrControl?.stop().catch(error=>notify(String(error)));},[xrActive,xrOpening,activity.active,immersiveWritable,xrControl,notify]);
   const viewportElement=useRef<HTMLDivElement|null>(null),dropPoint=useRef<((x:number,y:number,bspOnly?:boolean)=>Vec3|null)|null>(null),projectValue=useRef(project),alive=useRef(true);
   projectValue.current=project;
@@ -2690,6 +2688,9 @@ export default function World({
                 <ViewportActivity continuous={cinematic||xrActive} />
                 {scopedXr&&library&&onImmersiveHistory&&<ImmersiveMapEditor connect={setXrControl} onActive={setXrActive}
                   onStatus={notify} selected={selected} objects={project.scene} assets={xrAssets} fields={vrFields}
+                  desktop={terrainShader?{label:'Material on desktop',open:()=>inspector.show('details')}
+                    : bipedAnimationTag?{label:'Animate on desktop',open:()=>onBipedAnimations?.(bipedAnimationTag.id)}
+                    : canOpenCampaignLink||canOpenForgeLive?{label:'Live Link on desktop',open:()=>inspector.show('forge')}:undefined}
                   onSelect={setSelected} onTransform={object=>{const original=project.scene.find(item=>item.id===object.id);return !!original&&vrMayEdit()&&update({...original,...object})===true;}}
                   onPlace={(key,position)=>vrMayEdit()?dropAsset(key,position):Promise.reject(Error('This window can no longer edit the map.'))}
                   bsp={editableBsp?{

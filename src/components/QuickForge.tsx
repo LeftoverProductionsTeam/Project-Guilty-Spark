@@ -5,6 +5,7 @@ import type {NativeVolumeView} from '../nativeTriggerVolume';
 import NativeAiStartOverlay from './NativeAiStartOverlay';
 import {NATIVE_AI_START_VIEW} from '../nativeAiStart';
 import type {NativeAiStartView} from '../nativeAiStart';
+import {addCampaignArrival,attachNativeCampaignMission,reorderCampaignMission} from '../haloScript';
 import {beginProjectMutation} from '../projectMutation';
 import {PREFERRED_RUNTIME, runtimeNames, type OpenCeFlavor} from '../runtimeWorkbench';
 import HeaderRuntime from './HeaderRuntime';
@@ -35,7 +36,7 @@ import type { ViewportLibraryControls } from './ViewportAssetLibrary';
 import ViewportAssetLibrary from './ViewportAssetLibrary';
 import ViewportTags from './ViewportTags';
 import WorkshopScene, { WorkshopObjectFields } from './WorkshopScene';
-import { viewportAssetCatalog, placeLibraryModel, librarySoundEmitters } from '../viewportAssets';
+import { viewportAssetCatalog, immersiveLibrary, placeLibraryModel, librarySoundEmitters } from '../viewportAssets';
 import { useViewportAssetDrop } from '../useViewportAssetDrop';
 import { emptySoundScene } from '../spatialAudio';
 import SoundMixer from './SoundMixer';
@@ -127,7 +128,7 @@ import { makeFiveModeTestPlan } from '../haloModeTestPlan';
 import { auditMultiplayerSpawns } from '../multiplayerSpawnAudit';
 import type { ForgeCamera, ForgeSnapshot } from './ForgeViewport';
 import Firefight from './Firefight';
-import { sculptJoinedTerrain } from '../terrain';
+import { sculptJoinedTerrain, terrainGridAt } from '../terrain';
 import { analyzeCaveJoins } from '../caveJoinAnalysis';
 import { auditCaveExtensions, applyCaveSeamSnap } from '../caveSeamRepair';
 import { exactTerrainJoins, describeTerrainJoins } from '../terrainJoinAnalysis';
@@ -190,6 +191,10 @@ const templates = [
     glyph: '05',
   },
 ];
+const objectiveItems = [
+  ['ctfFlag','CTF flag'], ['hill','Hill'], ['oddball','Oddball'], ['raceCheckpoint','Race checkpoint'],
+  ['raceVehicle','Race vehicle start'], ['teleportFrom','Teleporter entrance'], ['teleportTo','Teleporter exit'],
+] as const;
 type PaletteItem =
   | { type: 'brush'; kind: BrushKind }
   | { type: 'spawn' }
@@ -205,12 +210,12 @@ interface Props {
   shareBuild?: boolean;
   project: Project | null;
   data: Bootstrap;
-  edit: (project: Project, description: string) => void;
+  edit: (project: Project, description: string) => boolean | void;
   onDefaultMaterials: (materials: ForgeMaterial[]) => void;
   onSharedDocument: (document: QuickForgeDocument) => void;
   onCreate: (title: string, template: string, target: RuntimeId) => Promise<void>;
   onSave: (persist?:boolean) => Promise<void>;
-  onBuild: () => Promise<void>;
+  onBuild: (immersiveProjectId?:string) => Promise<void>;
   onBakeLighting: (projectId: string, lighting: import('../environment').NativeLighting) => Promise<void>;
   onImmersivePlaytest?:ImmersivePlaytest;
   onImmersiveHistory?:(kind:'undo'|'redo')=>void;
@@ -498,6 +503,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   }, [wrlSource, wrlCentimetres]);
   const [ghost, setGhost] = useState<Vec3 | null>(null),
     [dragging, setDragging] = useState<PaletteItem | null>(null);
+  const floorPoint=useRef<((hit:import("three").Intersection)=>Vec3|null)|null>(null);
   const dropPoint = useRef<((x: number, y: number, floorOnly?: boolean) => Vec3 | null) | null>(null);
   const library = props.library,
     revealPanel = useRevealWorkspacePanel(),
@@ -526,6 +532,12 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   }, [project.id, revealPanel]);
   const librarySources = useAssetLibrarySources(library?.documents ?? []);
   const catalog = useMemo(() => viewportAssetCatalog(librarySources), [librarySources]);
+  const [xrQuery]=useMapState(project.id,'viewport.library.query','');
+  const [xrSource]=useMapState(project.id,'viewport.library.source','all');
+  const [xrKind]=useMapState(project.id,'viewport.library.kind','all');
+  const [missionActivation]=useMapState<'manual'|'startup'>(project.id,'native-mission-startup','startup');
+  const [missionIntro]=useMapState<'source'|'enabled'|'disabled'>(project.id,'native-mission-intro','source');
+  const xrLibrary=useMemo(()=>immersiveLibrary(catalog,xrSource,xrKind,xrQuery),[catalog,xrSource,xrKind,xrQuery]);
   const [assetBusy, setAssetBusy] = useState(false),
     [workshopSelected, setWorkshopSelected] = useMapState<string | null>(
       project.id,
@@ -576,7 +588,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
           snapPoint(point, gridSnap ? snap : 0),
           replaceId,
         );
-        edit(placed.project, `${replaceId ? 'Replace' : 'Place'} ${item.name}`);
+        if(edit(placed.project, `${replaceId ? 'Replace' : 'Place'} ${item.name}`)===false)return;
         setSelected([placed.selectedId]);
         setWorkshopSelected(null);
         setTab('properties');
@@ -600,6 +612,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
         writeMapSession(project.id, 'sound-emitter-selection', emitters[0].id);
         revealPanel('map-sounds');
       }
+      return true;
     } catch (reason) {
       if (valid()) setBlockedAsset({ key, reason: String(reason) });
     } finally {
@@ -954,7 +967,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       notify('This Live Studio participant is a viewer. Camera and selection remain available.', 'info');
       return;
     }
-    edit({ ...latestProject.current, quickForge: next }, description);
+    return edit({ ...latestProject.current, quickForge: next }, description)!==false;
   }
   function sculptAt(gx: number, gy: number, mode: SculptMode) {
     if (!terrainTile) return;
@@ -962,8 +975,9 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       const geometry = sculptJoinedTerrain(doc.geometry, terrainTile.id,
         Math.min(gx, terrainTile.steps), Math.min(gy, terrainTile.steps),
         terrainRadius, terrainStrength, mode);
-      if (geometry !== doc.geometry) commit({...doc, geometry}, `Terrain ${mode}`);
+      if (geometry !== doc.geometry && !commit({...doc, geometry}, `Terrain ${mode}`))return false;
       setSculptError('');
+      return true;
     } catch (error) {
       setSculptError(String(error));
     }
@@ -1035,7 +1049,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   },[bspMode,tab,doc.gameMode,studioRole,cameraMode,activity.active]);
   function changeNode(update: (node: ForgeNode) => ForgeNode, description: string) {
     try {
-      commit(
+      return commit(
         mapForgeNodes(doc, (node) => (selected.includes(node.value.id) ? update(node) : node)),
         description,
       );
@@ -1048,7 +1062,9 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     if (copy.ids.length) {
       commit(copy.document, `Duplicate ${copy.ids.length} QuickForge object(s)`);
       setSelected(copy.ids);
+      return true;
     }
+    return false;
   }
   async function pasteSelection(){
     if(assetBusy||studioRole==='viewer')return;
@@ -1356,7 +1372,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       setSelectedZone(id);
       setSelected([]);
       setTab('firefight');
-      return;
+      return true;
     }
     commit(next, `Place ${item.type === 'brush' ? brushNames[item.kind] : item.type}`);
     setSelected([id]);
@@ -1370,14 +1386,43 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     if(!xrEditable&&(xrActive||xrOpening))void xrControl?.stop().catch(error=>notify(String(error),'error'));
   },[xrEditable,xrActive,xrOpening,xrControl,notify]);
   const vrCanPlay=!!props.onImmersivePlaytest&&['campaign','firefight','zombie'].includes(doc.gameMode);
-  const vrPalette: {key:string; item:PaletteItem; name:string}[]=[
+  const vrPalette: {key:string; item?:PaletteItem; name:string; group:string}[]=[
     ...(!doc.workshop?(Object.entries(brushNames) as [BrushKind,string][]).filter(([kind])=>kind!=='room')
-      .map(([kind,name])=>({key:'brush:'+kind,item:{type:'brush',kind} as const,name})):[]),
-    {key:'start',item:{type:'spawn'},name:'Player start'},
-    {key:'trigger',item:{type:'trigger'},name:'Trigger volume'},
-    ...assets.map(asset=>({key:'asset:'+asset.key,item:{type:'asset',key:asset.key} as const,name:asset.name})),
+      .map(([kind,name])=>({key:'brush:'+kind,item:{type:'brush',kind} as const,name,group:'Geometry'})):[]),
+    {key:'start',item:{type:'spawn'},name:'Player start',group:'Gameplay'},
+    {key:'trigger',item:{type:'trigger'},name:'Trigger volume',group:'Gameplay'},
+    ...(project.firefight?[{key:'zone',item:{type:'zone'} as const,name:'AI spawn zone',group:'Gameplay'}]:[]),
+    ...(!['campaign','firefight','zombie'].includes(doc.gameMode)?objectiveItems.map(([kind,name])=>({
+      key:'objective:'+kind,item:{type:'objective',kind} as const,name,group:'Objectives',
+    })):[]),
+    ...(library?xrLibrary:assets.map(asset=>({key:'asset:'+asset.key,item:{type:'asset',key:asset.key} as const,name:asset.name,group:'Models'}))),
   ];
+  const xrWriter=useRef(xrEditable);
+  xrWriter.current=xrEditable;
+  async function changeVrMission(change:(input:Project)=>Promise<Project>,description:string) {
+    const input=latestProject.current;
+    if(!xrWriter.current||assetBusy||props.activeJob)throw Error('Finish the current edit or build first.');
+    const release=beginProjectMutation(input.id);
+    try{
+      const candidate=await change(input);
+      if(!assetAlive.current||!xrWriter.current||latestProject.current!==input)
+        throw Error('The map changed. Review the mission again.');
+      if(candidate!==input&&edit(candidate,description)===false)throw Error('This window can no longer edit the map.');
+    }finally{release();}
+  }
   const vrNode=chosen.length===1&&!chosen[0].value.locked?chosen[0]:undefined;
+  const vrMission=doc.gameMode==='campaign'&&!doc.native&&['mccSteam','haloCustomEdition','chupathingyCe'].includes(doc.runtimeId)?{
+    objectives:project.studio?.missions??[],
+    loadout:!doc.startingProfile&&doc.logic?.manualSource==null?()=>{
+      if(xrEditable)commit({...doc,startingProfile:defaultNativePlayerProfile()},'Use campaign starting loadout');
+    }:undefined,
+    add:vrNode?.type==='trigger'?(finish:boolean)=>changeVrMission(input=>addCampaignArrival(input,vrNode.value.id,finish,
+      missionActivation,missionIntro==='source'?undefined:missionIntro==='enabled'),'Add campaign arrival'):undefined,
+    move:(id:string,direction:-1|1)=>changeVrMission(input=>reorderCampaignMission(input,id,direction),'Reorder mission objective'),
+    prepare:()=>changeVrMission(input=>attachNativeCampaignMission(input,missionActivation,
+      missionIntro==='source'?undefined:missionIntro==='enabled'),'Prepare native campaign mission source'),
+  }:undefined;
+  const buildBlocked=exporting||!!props.activeJob||!preflight.ready||scenarioRiskErrors||netgameBlocked;
   const vrDims=vrNode&&(vrNode.type==='brush'||vrNode.type==='trigger')?vrNode.value.dimensions:undefined;
 
   function draggable(item: PaletteItem) {
@@ -2148,8 +2193,31 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                       {props.onImmersiveHistory&&<ImmersiveMapEditor connect={setXrControl} onActive={setXrActive}
                         onStatus={status=>setXrMessage(status)} selected={vrNode?.value.id??null}
                         objects={nodes.map(node=>({...node.value,rotation:[nodeRotation(node)[2],nodeRotation(node)[1],nodeRotation(node)[0]]}))}
-                        assets={vrPalette}
-                        fields={vrDims?vrDims.map((value,index)=>({key:String(index),label:['Width','Depth','Height'][index],value,unit:'units'})):[]}
+                        assets={vrPalette} mission={vrMission}
+                        desktop={doc.gameMode==='campaign'?{label:'AI on desktop',open:()=>{
+                          setTab('encounters');inspector.show('details');
+                        }}:undefined}
+                        onSculpt={terrainTile?(hit,mode)=>{
+                          if(!xrEditable||!snapshot||forgeGeometryKey(snapshot.document)!==forgeGeometryKey(doc)||
+                            (hit.face?.normal.z??0)<=0||hit.object.userData.brushId!==terrainTile.id)return false;
+                          const local=hit.object.worldToLocal(hit.point.clone());
+                          return sculptAt(...terrainGridAt(terrainTile,local),mode)===true;
+                        }:undefined}
+                        encounterFloor={hit=>floorPoint.current?.(hit)??null}
+                        onEncounterPoint={encounterPlacement?point=>{
+                          if(!xrEditable||!encounterPlacement.place(point))return false;
+                          cancelEncounterPlacement();return true;
+                        }:undefined}
+                        onCompile={async()=>{
+                          if(!xrEditable||buildBlocked||assetBusy)throw Error(preflight.blockers[0]||'Resolve Build & playtest checks or wait for the active job.');
+                          await props.onBuild(project.id);
+                        }}
+                        fields={[
+                          ...(vrDims?vrDims.map((value,index)=>({key:String(index),label:['Width','Depth','Height'][index],value,unit:'units'})):[]),
+                          ...(vrNode?.type==='brush'&&doc.materials.length>1?[{
+                            key:'material',label:'Material',value:doc.materials.find(row=>row.id===vrNode.value.materialId)?.name??'Unassigned',unit:'',
+                          }]:[]),
+                        ]}
                         onSelect={id=>{if(xrEditable)select(id,false);}}
                         onTransform={object=>{
                           if(!xrEditable||!vrNode||vrNode.value.id!==object.id)return false;
@@ -2158,25 +2226,31 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                           const position=vrNode.type==='brush'&&object.position.some((value,axis)=>value!==vrNode.value.position[axis])
                             ?[point[0],point[1],point[2]+vrNode.value.dimensions[2]/2] as Vec3:point;
                           const transformed=transformForgeNode(vrNode,position,[roll,pitch,yaw]);
-                          changeNode(node=>node.value.id===transformed.value.id?transformed:node,'Transform in VR');
-                          return true;
+                          return changeNode(node=>node.value.id===transformed.value.id?transformed:node,'Transform in VR')===true;
                         }}
                         onPlace={async(key,position)=>{
-                          const item=vrPalette.find(entry=>entry.key===key)?.item;
-                          if(!xrEditable||!item)return false;
-                          return add(item,position)===true;
+                          const entry=vrPalette.find(row=>row.key===key);
+                          if(!xrEditable||!entry||assetBusy)return false;
+                          if(!entry.item)return await dropLibraryAsset(key,position)===true;
+                          return add(entry.item,position)===true;
                         }}
                         onAdjust={(key,direction)=>{
                           if(!xrEditable||!vrNode||!vrDims)return false;
+                          if(key==='material'&&vrNode.type==='brush'){
+                            const index=doc.materials.findIndex(row=>row.id===vrNode.value.materialId);
+                            const material=doc.materials[(index+direction+doc.materials.length)%doc.materials.length];
+                            if(!material)return false;
+                            return changeNode(node=>node.type==='brush'?{...node,value:{...node.value,materialId:material.id}}:node,'Assign brush material')===true;
+                          }
                           const axis=Number(key);
+                          if(!Number.isInteger(axis)||axis<0||axis>2)return false;
                           const scale:Vec3=[1,1,1];
                           scale[axis]=(vrDims[axis]+direction*(gridSnap?snap:.1))/vrDims[axis];
                           if(scale[axis]<=0)return false;
                           const transformed=transformForgeNode(vrNode,vrNode.value.position,nodeRotation(vrNode),scale);
-                          changeNode(node=>node.value.id===transformed.value.id?transformed:node,'Resize in VR');
-                          return true;
+                          return changeNode(node=>node.value.id===transformed.value.id?transformed:node,'Resize in VR')===true;
                         }}
-                        onDuplicate={()=>{if(!xrEditable||!vrNode)return false;duplicate();return true;}}
+                        onDuplicate={()=>!!(xrEditable&&vrNode&&duplicate())}
                         onRemove={()=>{if(!xrEditable||!vrNode)return false;remove();return true;}}
                         onHistory={kind=>{if(xrEditable)props.onImmersiveHistory?.(kind);}}
                         onSave={()=>props.onSave(true)}
@@ -2289,7 +2363,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   focusWrlOverlay={wrlFocus && !wrlStale}
                   frame={frame}
                   errors={errors}
-                  dropPoint={dropPoint}
+                  dropPoint={dropPoint} floorPoint={floorPoint}
                   ghost={ghost}
                   zones={project.firefight?.spawnZones ?? []}
                   selectedZone={selectedZone}
@@ -2657,17 +2731,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                           <Users size={18} />
                           Player start
                         </button>
-                        {(
-                          [
-                            ['ctfFlag', 'CTF flag'],
-                            ['hill', 'Hill'],
-                            ['oddball', 'Oddball'],
-                            ['raceCheckpoint', 'Race checkpoint'],
-                            ['raceVehicle', 'Race vehicle start'],
-                            ['teleportFrom', 'Teleporter entrance'],
-                            ['teleportTo', 'Teleporter exit'],
-                          ] as const
-                        ).map(([kind, title]) => (
+                        {objectiveItems.map(([kind, title]) => (
                           <button
                             key={kind}
                             {...draggable({ type: 'objective', kind })}
@@ -3127,9 +3191,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
           </button>
           <div className="forge-build-actions">
             <button
-              disabled={
-                exporting || !!props.activeJob || !preflight.ready || scenarioRiskErrors || netgameBlocked
-              }
+              disabled={buildBlocked}
               title={
                 preflight.ready && !scenarioRiskErrors && !netgameBlocked
                   ? 'Export validated JMS sources in an isolated staging folder; not a playable Halo cache.'
@@ -3142,9 +3204,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
             </button>
             <button
               className="primary"
-              disabled={
-                exporting || !!props.activeJob || !preflight.ready || scenarioRiskErrors || netgameBlocked
-              }
+              disabled={buildBlocked}
               title={
                 preflight.ready && !scenarioRiskErrors && !netgameBlocked
                   ? 'Run the configured Halo Tool against an isolated build; compiler and game evidence remain required.'
