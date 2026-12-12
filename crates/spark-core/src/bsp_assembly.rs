@@ -6769,12 +6769,20 @@ fn collision_layer_with_topology(
     materials: &mut Vec<AssemblyMaterial>,
     topology: CollisionTopology,
 ) -> Result<(MeshData, Vec<usize>)> {
+    let output = condition_collision_layer(render, materials, topology)?;
+    collision_output(&output, materials)
+}
+
+fn condition_collision_layer(
+    render: &MeshGL64,
+    materials: &[AssemblyMaterial],
+    topology: CollisionTopology,
+) -> Result<MeshGL64> {
     // UV discontinuities must not force nearly-zero collision triangles. Keep
     // the real shader/flag boundaries, simplify an independent collision layer,
     // and retain the original UV geometry separately for rendering.
-    let source = materials.clone();
     let mut canonical = BTreeMap::new();
-    let keys: Vec<usize> = source
+    let keys: Vec<usize> = materials
         .iter()
         .enumerate()
         .map(|(i, m)| {
@@ -6828,10 +6836,23 @@ fn collision_layer_with_topology(
     if output.num_prop != 3 || output.face_id.len() != output.num_tri() {
         return invalid("Collision layer lost its material identity");
     }
-    collision_output(&collision_precision_cleanup(output)?, materials)
+    collision_precision_cleanup(output)
+}
+
+enum CollisionFacing {
+    PlayableInterior,
+    SolidExterior,
 }
 
 fn collision_output(output: &MeshGL64, materials: &mut Vec<AssemblyMaterial>) -> Result<(MeshData, Vec<usize>)> {
+    collision_output_with_facing(output, materials, CollisionFacing::PlayableInterior)
+}
+
+fn collision_output_with_facing(
+    output: &MeshGL64,
+    materials: &mut Vec<AssemblyMaterial>,
+    facing: CollisionFacing,
+) -> Result<(MeshData, Vec<usize>)> {
     let coordinates = output.num_prop as usize;
     let source = materials.clone();
     let mut mesh = MeshData {
@@ -6858,7 +6879,11 @@ fn collision_output(output: &MeshGL64, materials: &mut Vec<AssemblyMaterial>) ->
                 slot
             })
         };
-        let order = [ids[0], ids[2], ids[1]];
+        // Manifold winds solids outward. A playable BSP shell instead faces into its playable space.
+        let order = match facing {
+            CollisionFacing::PlayableInterior => [ids[0], ids[2], ids[1]],
+            CollisionFacing::SolidExterior => [ids[0], ids[1], ids[2]],
+        };
         let points: [V; 3] = std::array::from_fn(|n| {
             std::array::from_fn(|k| output.vert_properties[order[n] as usize * coordinates + k])
         });
@@ -6876,7 +6901,7 @@ fn collision_output(output: &MeshGL64, materials: &mut Vec<AssemblyMaterial>) ->
     Ok((mesh, slots))
 }
 /// Emit a graded deck as a separate solid so a retained BSP and its baked
-/// lighting can still be used. Reuse the assembly shell and native winding.
+/// lighting can still be used. Model collision faces outward into the playable space.
 pub fn export_graded_deck(
     cache: &Path, base: &MapInspection, slot: usize, origin: V, deck: &[V],
     width: f64, thickness: f64, material: &str, cancel: &AtomicBool,
@@ -6917,12 +6942,34 @@ pub fn export_graded_deck(
             if !supported { return invalid(format!("The deck landing needs a continuous stock floor at {sample:?}")); }
         }
     }
+    export_jms(&graded_deck_geometry(origin, deck, width, thickness, material, cancel)?)
+}
+
+fn graded_deck_geometry(
+    origin: V,
+    deck: &[V],
+    width: f64,
+    thickness: f64,
+    material: &str,
+    cancel: &AtomicBool,
+) -> Result<AssemblyGeometry> {
+    let forward = horizontal_direction(&[deck[0], *deck.last().unwrap()]);
+    let lateral = [-forward[1], forward[0], 0.];
     let bottom = deck.iter().map(|&point| sub(sub(point, origin), [0., 0., thickness])).collect::<Vec<_>>();
     let solid = intact_connector_solid(&bottom, mul(lateral, width / 2.), thickness, None, cancel)?;
     let mut material = vec![AssemblyMaterial {
         name: material.into(), source: 0, shader_path: None, shader_class: None, flags: 0, collision_only: false,
     }];
-    let (mut mesh, triangle_materials) = collision_layer(&solid.get_mesh_gl64(-1), &mut material)?;
+    let output = condition_collision_layer(&solid.get_mesh_gl64(-1), &material, CollisionTopology::Simplify)?;
+    let (mut mesh, triangle_materials) =
+        collision_output_with_facing(&output, &mut material, CollisionFacing::SolidExterior)?;
+    let volume_times_six: f64 = mesh.indices.chunks_exact(3).map(|indices| {
+        let [a, b, c] = std::array::from_fn(|i| vertex(&mesh, indices[i]));
+        dot(a, cross(b, c))
+    }).sum();
+    if !volume_times_six.is_finite() || volume_times_six <= 0. {
+        return invalid(format!("Deck collision must enclose an outward-facing solid near {origin:?}"));
+    }
     for ((position, direction), uv) in mesh.positions.chunks_exact(3).zip(mesh.normals.chunks_exact(3)).zip(mesh.uvs.chunks_exact_mut(2)) {
         let point = std::array::from_fn(|axis| f64::from(position[axis]));
         let normal = std::array::from_fn(|axis| f64::from(direction[axis]));
@@ -6933,7 +6980,7 @@ pub fn export_graded_deck(
         generated_uv_faces: triangle_materials.len(), walk_samples: 0, portal_count: 0, route_clearance: Vec::new(),
         donor_scenery: 0, warnings: Vec::new(),
     };
-    export_jms(&AssemblyGeometry { mesh, triangle_materials, materials: material, exact_sky_portals: Vec::new(), report })
+    Ok(AssemblyGeometry { mesh, triangle_materials, materials: material, exact_sky_portals: Vec::new(), report })
 }
 
 pub fn export_jms(geometry: &AssemblyGeometry) -> Result<String> {
@@ -7814,7 +7861,58 @@ mod tests {
             let mut key=p.map(|v|v.map(f64::to_bits));key.sort();assert!(unique.insert(key),"Native collision must contain no coincident opposing faces");
             assert!(materials[slot].collision_only);volume+=dot(p[0],cross(p[1],p[2]))/6.;
         }
-        assert!((volume.abs()-body.volume()).abs()<1e-4,"Cleanup must preserve the complete solid volume");
+        assert!((volume+body.volume()).abs()<1e-4,"BSP collision must retain its inward winding and complete volume");
+    }
+
+    #[test]
+    fn carousel_deck_model_faces_outward_on_every_native_plane() {
+        #[derive(Deserialize)]
+        struct DeckFixture {
+            origin: V,
+            points: Vec<V>,
+            width: f64,
+            material: String,
+        }
+
+        let fixture: DeckFixture = serde_json::from_str(include_str!(
+            "../../../docs/fixtures/megaworld-carousel-deck.json"
+        )).unwrap();
+        // Use the depth from the failed occupied Warthog traversal fixture.
+        let depth = 0.6;
+        let geometry = graded_deck_geometry(
+            fixture.origin, &fixture.points, fixture.width, depth, &fixture.material, &AtomicBool::new(false),
+        ).unwrap();
+        let mesh = &geometry.mesh;
+        let interior = sub(mul(add(fixture.points[0], fixture.points[1]), 0.5), add(fixture.origin, [0., 0., depth / 2.]));
+        let mut slopes = Vec::new();
+        let mut flats = Vec::new();
+        let mut walls = 0;
+        for ids in mesh.indices.chunks_exact(3) {
+            let [a, b, c] = std::array::from_fn(|i| vertex(mesh, ids[i]));
+            let face = normal(a, b, c);
+            for &id in ids {
+                let normal_offset = id as usize * 3;
+                let stored = std::array::from_fn(|axis| f64::from(mesh.normals[normal_offset + axis]));
+                assert!(dot(face, stored) > 0.99999);
+            }
+            if face[2].abs() > 0.99999 {
+                assert!((a[2] - if face[2] > 0. { 1.25763 } else { 0.65763 }).abs() < 1e-5);
+                flats.push(face[2].signum());
+            } else if face[2].abs() > 0.9 {
+                assert!((face[0].abs() - 0.156677).abs() < 1e-5);
+                assert!((face[1].abs() - 0.180237).abs() < 1e-5);
+                assert!((dot(face, a) - if face[2] > 0. { 0.008055 } else { 0.574584 }).abs() < 1e-5);
+                slopes.push(face[2].signum());
+            } else {
+                assert!(face[2].abs() < 1e-5);
+                assert!(dot(face, sub(a, interior)) > 0.);
+                walls += 1;
+            }
+        }
+        for signs in [flats, slopes] {
+            assert!(signs.contains(&1.) && signs.contains(&-1.));
+        }
+        assert_eq!(walls, 12);
     }
 
     #[test]

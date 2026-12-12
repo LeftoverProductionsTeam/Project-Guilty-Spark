@@ -1,28 +1,37 @@
 # Active engineering checkpoint
 
-Task: Grounded MegaWorld Extraction terminal gameplay and environmental polish
+Task: Correct graded-deck collision winding
 Status: implementation incomplete
-Starting revision: e39e85b0 on local master
-Latest verified revision: 29de5d41 / 492597e3 for native Covenant Gear and Squad 02 Use. Private hub walk-up 820b3195 / 179537a4 passed native readback.
-Next action: Repeat both hubs on 820b3195 with eligible faction players. Reach the two aircraft and two ground calls in their real field phases, then review landing area, field and hub lighting and faction-specific mounts.
+Starting revision: d95e8e48 on local master
+Latest verified revision: Private outward-collision 0f9b339a / 83d8a58c passed native cache readback.
+Next action: Repeat the occupied lower side descent, straight toe ascent and return from a real Extraction lobby. Survey any retained BSP 3 bumper contacts before changing stock geometry.
 
 ## Acceptance
-Walk up and use all 12 terminals with ordinary movement and native prompts. Verify recognizable faction stations, readable guidance, access to safe landing and supply areas, visible seams, and local lighting without changing accepted mechanics.
+
+Export the measured Carousel deck with correctly facing top, bottom, side and end collision. Occupied traversal and integrated 19-region candidate acceptance require exact gameplay evidence.
 
 ## Verified milestones
-- Native floor support and preserved BSPs, switches, flight routes and encounters are documented in the existing runtime handoff.
-- Two exact Win64 Forerunner peers entered 29de5d41. The host opened Covenant Gear Bank 379 and claimed Squad 02 through selector 389 after ordinary movement. The UNSC guest recorded no accepted offers. Neither player attempted field calls within range.
-- Native survey found a 1.3-unit trench between the Covenant Store and the east shelf. The private edit moves the Store to the same shelf and turns both gear banks toward recorded approaches. The validator confirmed 63 native floor probes on the shelf and all 48 terminal support samples. The 14 changed bytes cover those transforms and the native checksum.
-- Another normal run on 7724b65b started at Covenant row 1166. Walking ahead dropped 1.3 units into the trench. Follow-up 820b3195 moves that exact start onto the northern approach and faces it east. Native checks passed 39 lane probes and all 48 footprint probes. The terminal records are byte-identical to 7724b65b. Forerunner admitted 820b3195 through its normal Extraction lobby and spawned at another original start, row 1165. Player movement along the southern deck stayed at floor height. No revised terminal Use was captured.
+
+- All 65 focused Rust BSP assembly tests passed, including exact Carousel winding and preserved playable BSP winding.
+- Halo Tool compiled the corrected model and model collision. Invader extracted eight outward planes from ten native surfaces. All 14 BSPs and lightmaps retained their original tag hashes. All 26 switches were retained. CRC mismatches, protection, stubs and external tags were zero.
+- Forerunner Win64 a27f96ee loaded the corrected exact cache in a private Classic OpenGL Slayer match, with a live player through tick 630. The two-peer menu replay did not start a match.
+- The final readback guard rejected Forerunner’s retained inverted original. Exact hashes, replay and acceptance criteria are in RUNTIME_INTEGRATION_20261107.md.
 
 ## Changed work
-- crates/spark-core/examples/inspect.rs, scripts/megaworld-compact-clearance.mjs, docs/ACTIVE_TASK.md, docs/MASTER_FEATURE_LEDGER.md, docs/RUNTIME_INTEGRATION_20261107.md
+
+- crates/spark-core/src/bsp_assembly.rs reuses collision cleanup and emits closed deck scenery with outward winding. Playable BSP shell winding is preserved.
+- scripts/megaworld-sidewinder-deck.mjs validates each signed native collision plane against the authored deck before retaining a private cache.
+- docs/MASTER_FEATURE_LEDGER.md and docs/RUNTIME_INTEGRATION_20261107.md record the export correction and outstanding gameplay gates.
+- The preceding private terminal revision 820b3195 / 179537a4 passed native floor probes. Revised terminal Use, southern and field routes, lighting and architecture remain open in RUNTIME_INTEGRATION_20261107.md.
 
 ## Failures and blockers
-All 12 terminals share one stock hologram model. Architectural differentiation, remaining Use, field entry and landing checks, and visual seam/lighting review remain open. The private revision entered normal Forerunner Extraction. The Covenant player crossed the north end of the upper floor from the western start at full vitality. Revised terminal Use and the southern/field routes still need confirmation. Direct cross-thread transfer was declined by automatic approval review; use the existing local handoff record.
+
+The prior Carousel cache inverted every deck face. The same run saw independent bumper contacts on stock BSP 3 faces 749 and 830.
 
 ## Operations and safe checkpoint
-Exact validated private files are in the existing Spark Private Playtests folder. Read both repositories’ existing integration records and keep the original, installed and lower-court maps intact. Dispose independent diagnostic scratch through managed QA storage.
+
+Halo Tool and Invader reused existing native toolchains and managed scratch. Native build scratch was retired. Private smoke outputs were retired. Latest, sealed builds and original content are preserved.
 
 ## Deferred requests
-No new owner deferrals. The separate visual BSP authoring follow-through remains in BSP_WORKSHOP.md and the previous local checkpoint.
+
+No new owner deferrals. Visual world construction, desktop and VR workflow and complete MegaWorld acceptance remain in the existing master ledger and BSP_WORKSHOP.md.

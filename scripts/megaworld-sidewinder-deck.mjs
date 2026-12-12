@@ -28,8 +28,14 @@ const road = carousel ? 'carousel' : 'sidewinder';
 const region = 'levels/spark/' + road + '_road/' + road + '_deck';
 const object = region + '/' + road + '_deck';
 const material = carousel ? 'levels/spark/sidewinder_road/sidewinder_deck/shaders/spark_sidewinder_deck_steel.shader_environment' : 'gsbsp_eebefae5_1/levels/b40/shaders/b40_bridgeramp_mid.shader_environment';
-const outputName = clearance ? 'megaworld_carousel_clearance.map' : carousel ? 'megaworld_carousel_return.map' : 'megaworld_19_extraction_road_resident.map';
+const outputName = process.argv[6] ?? (clearance
+  ? 'megaworld_carousel_clearance.map'
+  : carousel ? 'megaworld_carousel_return.map' : 'megaworld_19_extraction_road_resident.map');
+assert.match(outputName, /^[\w-]+\.map$/);
 const modeName = outputName.replace(/\.map$/, '.spark-mode.json');
+const evidence = outputName.replace('.map', '-readback.json');
+for (const file of [outputName, modeName, ...(carousel ? [evidence] : [])])
+  await assert.rejects(fs.lstat(path.join(output, file)), {code:'ENOENT'});
 const win = name => path.resolve('tools/invader/invader-' + name + '.exe');
 const nativePath = tag => tag.trim().replaceAll('\\', '/').toLowerCase();
 const linux = file => {
@@ -42,6 +48,51 @@ const placements = [
   [0x294, 64], [0x2ac, 64], [0x2c4, 88], [0x2dc, 40],
 ];
 const otherRows = [[0x354, 52], [0x378, 148], [0x384, 144], [0x39c, 8]];
+
+function validateDeckPlanes(deck, planeText, surfaceText) {
+  const difference = (a, b) => a.map((value, axis) => value - b[axis]);
+  const dot = (a, b) => a.reduce((sum, value, axis) => sum + value * b[axis], 0);
+  const unit = vector => vector.map(value => value / Math.hypot(...vector));
+  const opposite = vector => vector.map(value => -value);
+  const points = deck.points.map(point => difference(point, deck.origin));
+  const start = points[0], end = points.at(-1);
+  const [dx, dy] = difference(end, start);
+  const forward = unit([dx, dy, 0]);
+  const side = [-forward[1], forward[0], 0];
+  const expected = [];
+  const addPlane = (normal, point) => expected.push({normal, distance:dot(normal, point)});
+  addPlane(opposite(forward), start);
+  addPlane(forward, end);
+  for (const normal of [side, opposite(side)])
+    addPlane(normal, start.map((value, axis) => value + normal[axis] * deck.width / 2));
+  for (let i = 1; i < points.length; i++) {
+    const [x, y, rise] = difference(points[i], points[i - 1]);
+    const grade = rise / Math.hypot(x, y);
+    const up = unit([-forward[0] * grade, -forward[1] * grade, 1]);
+    addPlane(up, points[i]);
+    addPlane(opposite(up), difference(points[i], [0, 0, deck.thickness]));
+  }
+
+  const planes = planeText.split(/\r?\n/).map(line => line.split(',').map(Number));
+  const surfaces = surfaceText.split(/\r?\n/).map(line => {
+    assert.match(line, /^-?\d+$/);
+    const identifier = Number(line) >>> 0;
+    const plane = planes[identifier & 0x7fff_ffff];
+    assert.ok(plane?.length === 4 && plane.every(Number.isFinite),
+      'Native deck surface must reference a valid collision plane');
+    const [x, y, z, distance] = identifier & 0x8000_0000 ? opposite(plane) : plane;
+    return {normal:[x, y, z], distance};
+  });
+  const matches = (a, b) => dot(a.normal, b.normal) > 0.9999
+    && Math.abs(a.distance - b.distance) < 0.002;
+  for (const surface of surfaces)
+    assert.ok(expected.some(plane => matches(surface, plane)),
+      'Wrong native collision orientation or position at deck ' + deck.origin + ': ' + JSON.stringify(surface));
+  for (const plane of expected)
+    assert.ok(surfaces.some(surface => matches(surface, plane)),
+      'Missing outward collision plane at deck ' + deck.origin + ': ' + JSON.stringify(plane));
+  return surfaces;
+}
 
 await withDevelopmentWorkspace('megaworld-' + road + '-native-deck', async ctx => {
   const stage = ctx.directory, tags = path.join(stage, 'tags'), data = path.join(stage, 'source');
@@ -197,6 +248,9 @@ await withDevelopmentWorkspace('megaworld-' + road + '-native-deck', async ctx =
   assert.ok(vertices.split(/\r?\n/).length >= 8);
   for (const field of ['planes[*].plane','surfaces[*].plane','edges[*].start_vertex','edges[*].end_vertex'])
     assert.equal(get(check,collision,collisionRoot+field),get(tags,collision,collisionRoot+field),field);
+  const outwardCollision = validateDeckPlanes(deck,
+    get(check, collision, collisionRoot + 'planes[*].plane'),
+    get(check, collision, collisionRoot + 'surfaces[*].plane'));
   if(clearance){
     for(const prop of moved){
       const pos=query(check,'scenery['+prop.index+'].position').split(',').map(Number);
@@ -216,12 +270,10 @@ await withDevelopmentWorkspace('megaworld-' + road + '-native-deck', async ctx =
     assert.match(capture('info',['-T',field,map]),/^(0|false)$/);
   const mapSha256 = sha(await fs.readFile(map));
   const receipt = JSON.stringify({...mode,cacheSha256:mapSha256,fileName:outputName},null,2)+'\n';
-  const evidence = outputName.replace('.map','-readback.json');
-  for (const file of [outputName,modeName,...(carousel ? [evidence] : [])]) await assert.rejects(fs.lstat(path.join(output,file)),{code:'ENOENT'});
   await fs.copyFile(map,path.join(output,outputName),constants.COPYFILE_EXCL);
   await fs.writeFile(path.join(output,modeName),receipt,{flag:'wx'});
   const report = {mapSha256,receiptSha256:sha(receipt),parent:deck.parentSha256,scenery,row,
-    ...(clearance?{privateTraversalOnly:true,moved}:{}),deck,vertices,originalNativeBsps:paths.length,originalLightmaps:lightmaps.length,
+    ...(clearance?{privateTraversalOnly:true,moved}:{}),deck,vertices,outwardCollision,originalNativeBsps:paths.length,originalLightmaps:lightmaps.length,
     switches:built(0x39c,8).length,gameplayVerified:false};
   if (carousel) await fs.writeFile(path.join(output,evidence),JSON.stringify(report,null,2)+'\n',{flag:'wx'});
   console.log(JSON.stringify(report));
