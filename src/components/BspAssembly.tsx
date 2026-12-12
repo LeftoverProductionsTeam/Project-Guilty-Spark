@@ -75,7 +75,7 @@ function NativeBspTransitionReport({projectId, sourceSha256, partCount, mcc, onV
     } finally { setReviewingTransfers(false); }
   }
   const [, setPreview] = useMapState<NativeBspSwitchPreview | null>(projectId, NATIVE_BSP_SWITCH_PREVIEW, () => null);
-  const [, setReviewPoint] = useMapState<BspReviewPoint | null>(projectId, BSP_REVIEW_POINT, null);
+  const [, setReviewPoint] = useMapState<BspReviewPoint | null>(projectId, BSP_REVIEW_POINT, () => null);
   function viewBsp(slot: number) { setReviewPoint(null); setPreview(null); onViewBsp(slot); }
   function frameTransfer(row: RegionalTransferObservation) {
     viewBsp(row.sourceBsp);
@@ -98,39 +98,38 @@ function NativeBspTransitionReport({projectId, sourceSha256, partCount, mcc, onV
     } finally { setBusy(false); }
   }
   return <section aria-label="Native BSP transitions">
-    <p>Review the switch volumes compiled into this map. BSP indices start at 0. The switch changes the active BSP for the whole scenario. Independent regional simulation needs runtime support.</p>
+    <div className="bsp-actions">
     <button type="button" disabled={!native || busy} onClick={() => void inspectTransitions()}>{busy ? "Reading native scenario…" : "Inspect native BSP transitions"}</button>
+      {mcc && <button type="button" disabled={!native || reviewingTransfers} onClick={()=>void reviewTransfers()}
+        title="Choose the map you played and its matching Forerunner log. The log alone cannot identify the exact build.">
+        {reviewingTransfers ? 'Checking crossings…' : 'Review Forerunner crossings'}
+      </button>}
+    </div>
     {error && <p role="alert" className="bsp-error">{error}</p>}
-    {mcc && <details>
-      <summary>Forerunner transfer log</summary>
-      <p>Choose the exact staged map and its paired debug log. Spark matches the cache hash, loaded map name, and native switch rows. The log itself does not record a cache hash.</p>
-      <button type="button" disabled={!native || reviewingTransfers} onClick={()=>void reviewTransfers()}>
-        {reviewingTransfers ? 'Reading the paired log…' : 'Review staged map and log'}
-      </button>
+    {mcc && <>
       {transferError && <p role="alert" className="bsp-error">{transferError}</p>}
       {transferReport && <>
         <p><strong>{transferReport.loadedMap}</strong> · {transferReport.cacheSha256.slice(0,12)} · {transferReport.matchedLoads} matching loads</p>
         <p>{transferReport.transfers} transfers · {transferReport.rejections} rejected · {transferReport.unresolvedRecords} unresolved</p>
-        {!!transferReport.directions.length && <details>
-          <summary>Crossings by direction</summary>
+        {!!transferReport.directions.length && <>
           <label title="A direction is observed when its switch accepts a transfer with a known native vehicle. Check road and landing clearance in game.">
             <input type="checkbox" checked={vehicleGapsOnly} onChange={event=>setVehicleGapsOnly(event.target.checked)}/> Without a recorded vehicle crossing
           </label>
-          <ul aria-label="Crossings by direction">{transferReport.directions.filter(row=>!vehicleGapsOnly || row.vehicles===0).map(row=><li key={row.switchIndex}>
+          <ul className="bsp-crossings" aria-label="Crossings by direction">{transferReport.directions.filter(row=>!vehicleGapsOnly || row.vehicles===0).map(row=><li key={row.switchIndex}>
             <strong>BSP {row.sourceBsp} → BSP {row.destinationBsp}</strong> · volume {row.volumeIndex}
             <div>{row.infantry} on foot · {row.vehicles} by vehicle{row.unclassified>0&&' · '+row.unclassified+' unknown'} · {row.rejections} rejected</div>
             {row.lastRejected&&<button type="button" disabled={row.sourceBsp>=partCount}
               onClick={()=>frameTransfer(row.lastRejected!)}>Frame last rejection for volume {row.volumeIndex}</button>}
           </li>)}</ul>
-        </details>}
-        <ol aria-label="Recent regional transfers">{transferReport.recent.map((row,index)=><li key={index}>
-          <strong>BSP {row.sourceBsp} → BSP {row.destinationBsp}</strong> · {row.result} · tick {row.tick} · player {row.playerSlot}<br/>
+        </>}
+        <ol className="bsp-crossings" aria-label="Recent regional transfers">{transferReport.recent.map((row,index)=><li key={index}>
+          <strong>BSP {row.sourceBsp} → BSP {row.destinationBsp}</strong> · <span title={row.result}>{row.result.replaceAll('_', ' ')}</span> · tick {row.tick} · player {row.playerSlot}<br/>
           Switch {row.switchIndex} · volume {row.volumeIndex} · position {row.position.map(axis=>axis.toFixed(3)).join(' / ')}
           {row.blockerDatum && <> · blocker <code>{row.blockerDatum}</code></>}
           <button type="button" disabled={row.sourceBsp>=partCount} onClick={()=>frameTransfer(row)}>Frame transfer point on BSP {row.sourceBsp}</button>
         </li>)}</ol>
       </>}
-    </details>}
+    </>}
     {report && <details open>
       <summary>{report.bspCount} BSPs · {report.transitions.length} compiled switches</summary>
       {report.extractionHubIssue && <p role="alert" className="bsp-error">{report.extractionHubIssue}</p>}
@@ -156,7 +155,7 @@ function NativeBspTransitionReport({projectId, sourceSha256, partCount, mcc, onV
           {Array.from({length:report.bspCount},(_,slot)=><option key={slot} value={slot}>BSP {slot}</option>)}
         </select>
       </label>}
-      {transitions.length > 0 ? <ul aria-label="Compiled BSP switches">{transitions.map((row, index) => <li key={index}>
+      {transitions.length > 0 ? <ul className="bsp-crossings" aria-label="Compiled BSP switches">{transitions.map((row, index) => <li key={index}>
         <strong>BSP {row.sourceBsp} → BSP {row.destinationBsp} · {row.triggerName || "Unnamed volume"}</strong>
         <div>Volume {row.triggerIndex}{row.arrivalMarker !== undefined && ' · Arrival marker '+row.arrivalMarker}</div>
         {row.geometry ? <p>Center {volumeCenter(row.geometry).map(value=>value.toFixed(2)).join(' / ')} · Size {row.geometry.dimensions.map(value=>value.toFixed(2)).join(' × ')}</p>
@@ -318,7 +317,7 @@ export default function BspAssembly({
       assemblySignature(project.bspAssembly ?? null),
     ),
     [routeView,setRouteView]=useMapState<AssemblyRouteKey>(project.id,'bsp.route','primary'),
-    [routeIssue,setRouteIssue] = useMapState<{signature:string;point:Vec3}|null>(project.id, 'bsp.view.routeIssue', null),
+    [routeIssue,setRouteIssue] = useMapState<{signature:string;point:Vec3}|null>(project.id, 'bsp.view.routeIssue', () => null),
     [showRouteHandles, setShowRouteHandles] = useMapState(project.id, 'bsp.view.handles', false),
     [moveDonorHandle, setMoveDonorHandle] = useMapState(project.id, 'bsp.view.moveDonor', false),
     [,setRoutePointSelection] = useMapState(project.id, 'bsp.view.routePoint', 0),
@@ -332,7 +331,7 @@ export default function BspAssembly({
   const structureKey = JSON.stringify([project.id, project.source?.sha256, buildRuntime, assemblySignature(draft)]);
   const [checkedDraft,setCheckedDraft]=useState<string|null>(null);
   const draftSignature = assemblySignature(draft);
-  const [, setReviewPoint] = useMapState<BspReviewPoint|null>(project.id, BSP_REVIEW_POINT, null);
+  const [, setReviewPoint] = useMapState<BspReviewPoint|null>(project.id, BSP_REVIEW_POINT, () => null);
   const editingRetained = !!draft?.rebuildNativeConnector;
   const applied = draftSignature === assemblySignature(project.bspAssembly ?? null);
   useEffect(() => { setReport(null); }, [draftSignature]);
@@ -562,6 +561,9 @@ export default function BspAssembly({
         const signature=assemblySignature(value);
         const revision=projectNow.current;
         setRouteIssue(null);
+        setReviewPoint(null);
+        setReport(null);
+        setCheckedDraft(null);
         const checked=await call<AssemblyReport>('preview_bsp_assembly',{projectId:project.id,includeGeometry:true,draft:value,nativeBspIndex:value.separateNativeBsps ? nativeBspIndex : undefined,...(intactConnector || value.preserveDonorBsp ? { intactConnector: true } : {})}).catch(cause=>{
           const point = assemblyRouteIssuePoint(String(cause));
           if (point && current() && latest.current.signature === signature) setRouteIssue({signature,point});
@@ -1044,6 +1046,8 @@ export default function BspAssembly({
                         latest.current.signature === request.signature;
                       if (!matches()) return;
                       setRouteIssue(null);
+                      setReport(null);
+                      setCheckedDraft(null);
                       const checked = await call<AssemblyReport>('preview_bsp_assembly', {
                         projectId: project.id, includeGeometry:true,
                         nativeBspIndex: draft.separateNativeBsps ? nativeBspIndex : undefined,
@@ -1375,8 +1379,9 @@ export default function BspAssembly({
               {report && selectionMatches && (
                 <div role="status">
                   <strong>
-                    Source clearance checked at {report.walkSamples} points ·{' '}
-                    {report.outputTriangles.toLocaleString()} triangles.
+                    {draft.openRoad && report.routeClearance?.[0]?.lateralSamples
+                      ? <>Road preview checked from side to side · {draft.tunnelWidth.toFixed(1)} units wide</>
+                      : <>Source clearance checked at {report.walkSamples} points · {report.outputTriangles.toLocaleString()} triangles.</>}
                   </strong>
                   <details className="bsp-help"><summary>Preview details</summary>
                   {(report.donorScenery ?? 0) > 0 && (

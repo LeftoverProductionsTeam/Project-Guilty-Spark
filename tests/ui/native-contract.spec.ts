@@ -10795,15 +10795,12 @@ test('Forerunner transfer review presents paired native switch observations', as
   if (!await panel.isVisible()) await openDrawer(page,'Construction');
   const summary = panel.locator('.bsp-assembly > summary');
   await revealPagedControl(summary); await summary.click();
-  const details = panel.getByText('Forerunner transfer log',{exact:true});
-  await revealPagedControl(details); await details.click();
-  await (await constructionControl(page,'button','Review staged map and log')).click();
+  await (await constructionControl(page,'button','Review Forerunner crossings')).click();
   const observed = panel.getByRole('list',{name:'Recent regional transfers',exact:true,includeHidden:true});
-  await expect(observed).toContainText('BSP 1 → BSP 0 · blocked_destination · tick 42 · player 0');
+  await expect(observed).toContainText('BSP 1 → BSP 0 · blocked destination · tick 42 · player 0');
   await expect(observed).toContainText('e7e0033d');
   expect(await page.evaluate(() => (window as any).__regionalLogReviewArgs)).toMatchObject({projectId:'a',sourceSha256:await page.evaluate(()=> (window as any).__sparkMock.projects.a.inspection.sha256)});
-  const directionDetails = panel.getByText('Crossings by direction',{exact:true});
-  await revealPagedControl(directionDetails); await directionDetails.click();
+  const viewport = page.getByTestId('viewport').locator('canvas');
   const crossings = panel.getByRole('list',{name:'Crossings by direction',exact:true,includeHidden:true});
   await expect(crossings).toContainText('BSP 0 → BSP 1');
   await expect(crossings).toContainText('1 by vehicle');
@@ -10813,6 +10810,7 @@ test('Forerunner transfer review presents paired native switch observations', as
   await expect(crossings).toContainText('BSP 1 → BSP 0');
   await (await constructionControl(page,'button','Frame last rejection for volume 3')).click();
   await expect(page.getByRole('combobox',{name:'Visible BSP',exact:true})).toHaveValue('1');
+  await expect.poll(async()=>JSON.parse((await viewport.getAttribute('data-gs-camera'))??'{}').target).toEqual([1,2,3]);
 });
 
 test('creator converts an Atlas seam draft to a road that retains both BSPs', async ({ page }) => {
@@ -10935,7 +10933,9 @@ test('creator intact BSP preview preserves both sources and reports only connect
       }
       if (command !== 'preview_bsp_assembly' || !args.intactConnector) return original(command, args);
       w.__intactPreviewArgs = args;
+      if (w.__roadBlocked) throw Error('The route has a step or obstruction off center near 5.00, 0.9, 0.0.');
       return {
+        routeClearance: args.draft?.openRoad ? [{label:'Open land bridge',width:6,clearHeight:4,walkSamples:2046,lateralSamples:36828}] : [],
         inputTriangles: 0, outputTriangles: 56, connectorTriangles: 28, generatedUvFaces: 28,
         portalCount: 0, walkSamples: 2046, warnings: [],
         viewport: { projectId: 'a', sourceSha256: base.inspection.sha256, donorSha256: donor.inspection.sha256,
@@ -11039,6 +11039,18 @@ test('creator intact BSP preview preserves both sources and reports only connect
   await (await constructionControl(page, 'button', 'Preview draft & triangles')).click();
   await expect.poll(() => page.evaluate(() => (window as any).__intactPreviewArgs.draft.openRoad)).toBe(true);
   expect(await page.evaluate(() => (window as any).__intactPreviewArgs.draft.archSegments)).toBeUndefined();
+  const checkedRoad=assembly.getByText('Road preview checked from side to side',{exact:false});
+  await expect(checkedRoad).toHaveCount(1);
+  await page.evaluate(() => {(window as any).__roadBlocked=true;});
+  await (await constructionControl(page, 'button', 'Preview draft & triangles')).click();
+  await expect(assembly.locator('.bsp-error')).toContainText('obstruction off center');
+  await expect(assembly.locator('.bsp-error button')).toHaveText('Frame clearance issue');
+  await expect(checkedRoad).toHaveCount(0);
+  await revealPagedControl(assembly.locator('.bsp-error button'));
+  await assembly.locator('.bsp-error button').click();
+  await page.evaluate(() => {(window as any).__roadBlocked=false;});
+  await (await constructionControl(page, 'button', 'Preview draft & triangles')).click();
+  await expect(checkedRoad).toHaveCount(1);
   await (await constructionControl(page, 'button', 'Apply connection')).click();
   await page.keyboard.press('Control+s');
   await expect.poll(() => page.evaluate(() => {

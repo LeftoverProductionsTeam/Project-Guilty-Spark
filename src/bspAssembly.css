@@ -162,6 +162,23 @@
 .bsp-assembly .bsp-edge-controls { padding:4px 5px; margin-block:5px; }
 .bsp-assembly .bsp-draft-heading { margin-top:5px; }
 
+.bsp-assembly .bsp-crossings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(265px, 100%), 1fr));
+  gap: 5px;
+  list-style: none;
+  padding: 0;
+  margin-block: 5px;
+}
+.bsp-crossings > li {
+  min-width: 0;
+  padding: 5px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.bsp-crossings > li > button { display: block; margin-top: 5px; }
+.bsp-crossings .button-row { flex-wrap: wrap; gap: 5px; }
+
 .bsp-route-tools, .bsp-route-review {
   display: flex;
   flex-wrap: wrap;

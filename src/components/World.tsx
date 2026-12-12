@@ -1096,7 +1096,7 @@ export default function World({
     canTranslateAssemblyRoute(currentRouteDraft, routeKey) ? tunnelHandles.find(handle => handle.key === routeKey)?.pivot : undefined;
   const routePoints = donorHandlePoint ? [donorHandlePoint] : routePivot ? [routePivot]
     : currentRouteDraft ? assemblyRoutePoints(currentRouteDraft, routeKey) : undefined;
-  const [routeIssue] = useMapState<{signature:string;point:Vec3}|null>(project.id, 'bsp.view.routeIssue', null);
+  const [routeIssue] = useMapState<{signature:string;point:Vec3}|null>(project.id, 'bsp.view.routeIssue', () => null);
   const routeFailure = routeIssue?.signature && routeIssue.signature === assemblySignature(routeDraft) ? routeIssue.point : undefined;
   const routeGradeLimit = routeKey === 'highGround' || routeKey === 'primary' && assemblyVehicleGrade(currentRouteDraft) ? 0.25 : undefined;
   const changeRoutePoint = (index: number, point: Vec3) => {
@@ -1315,7 +1315,7 @@ export default function World({
     });
     return {...renderProject,scene};
   },[bsp,regionReport,renderProject,nativeRegionMask]);
-  const [reviewPoint] = useMapState<BspReviewPoint|null>(project.id, BSP_REVIEW_POINT, null);
+  const [reviewPoint] = useMapState<BspReviewPoint|null>(project.id, BSP_REVIEW_POINT, () => null);
   const visibleReviewPoint = !cinematic && !xrActive && !pickTarget
     && reviewPoint?.sourceSha256 === inspection?.sha256 && reviewPoint?.bspIndex === bsp
     && (!reviewPoint.draftSignature || reviewPoint.draftSignature === assemblySignature(routeDraft))
