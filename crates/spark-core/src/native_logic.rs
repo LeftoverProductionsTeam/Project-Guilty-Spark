@@ -699,6 +699,15 @@ pub fn validate_extraction_layout(doc:&QuickForgeDocument,activation_powered:boo
     if doc.spawns.is_empty()||doc.spawns.iter().any(|spawn|!inside(spawn.position,hub)||inside(spawn.position,field)){return invalid("Every selectable native player start must be inside the safe hub and outside activation, including hidden or filtered starts");}
     Ok(())
 }
+
+pub(crate) fn bound_vehicle(read: &crate::maps::ScenarioLogicReadback, name: &str) -> bool {
+    let mut ships = read.names.iter().enumerate().filter(|(_, row)| row.name == name);
+    let Some((index, ship)) = ships.next() else { return false; };
+    ships.next().is_none() && ship.object_type == 1 &&
+        read.vehicles.iter().any(|vehicle| vehicle.class == "vehi" &&
+            vehicle.name_index == index as i16 && i16::try_from(vehicle.index).ok() == Some(ship.object_index))
+}
+
 /// Read-only compiled marker/start admission for the existing Forerunner mode.
 /// The engine still owns control-use behavior, collision, settlement and gameplay.
 pub fn validate_compiled_extraction_layout(map: &crate::maps::MapInspection, read: &crate::maps::ScenarioLogicReadback) -> Result<bool> {
@@ -731,13 +740,6 @@ pub fn validate_compiled_extraction_layout(map: &crate::maps::MapInspection, rea
         }
         Ok(devices[0].position)
     };
-    let bound_vehicle = |name: &str| {
-        let mut ships = read.names.iter().enumerate().filter(|(_, row)| row.name == name);
-        let Some((index, ship)) = ships.next() else { return false; };
-        ships.next().is_none() && ship.object_type == 1 &&
-            read.vehicles.iter().any(|vehicle| vehicle.class == "vehi" &&
-                vehicle.name_index == index as i16 && i16::try_from(vehicle.index).ok() == Some(ship.object_index))
-    };
     let hub = volume("extraction_return")?;
     let deploy = control("extraction_deploy")?;
     let mut field_zones = Vec::new();
@@ -756,7 +758,7 @@ pub fn validate_compiled_extraction_layout(map: &crate::maps::MapInspection, rea
     ] {
         let override_route = has_name(call) || has_volume(field);
         if !override_route && (shared || !has_name(ship)) { continue; }
-        if !bound_vehicle(ship) {
+        if !bound_vehicle(read, ship) {
             return invalid(format!("Compiled Extraction route {call} needs its named native vehicle {ship}"));
         }
         let zone = volume(field)?;
@@ -778,7 +780,7 @@ pub fn validate_compiled_extraction_layout(map: &crate::maps::MapInspection, rea
     }
     if has_volume("pelican_return") {
         let pad = volume("pelican_return")?;
-        if !bound_vehicle("extraction_pelican") {
+        if !bound_vehicle(read, "extraction_pelican") {
             return invalid("Compiled Pelican return pad needs one valid native extraction_pelican vehicle binding");
         }
         if field_zones.iter().any(|field| pad.intersects(field)) {

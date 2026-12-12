@@ -531,6 +531,7 @@ pub const FACTION_LANDING_ZONES_FEATURE: &str = "extraction.faction_landing_zone
 pub const PELICAN_RETURN_PAD_FEATURE: &str = "extraction.pelican_return_pad.v1";
 pub const HOVER_TRANSFER_FEATURE: &str = "extraction.hover_transfer.v1";
 pub const HOME_HOVER_TRANSFER_FEATURE: &str = "extraction.home_hover_transfer.v1";
+pub const HQ_ARRIVAL_FEATURE: &str = "extraction.hq_arrival.v1";
 pub const MEGAWORLD_EXTRACTION_FEATURE: &str = "extraction.megaworld.v1";
 /// Native interface names from the reviewed Forerunner contract. This detects
 /// required engine behavior, not mission completion, membership or gameplay.
@@ -592,20 +593,33 @@ pub fn compiled_extraction_requirements(cache:&std::path::Path,map:&crate::maps:
         let markers = crate::maps::scenario_logic_readback(cache, map)?;
         let has_ground = markers.names.iter().any(|name| GROUND_CALL_CONTROLS.contains(&name.name.as_str()))
             || markers.volumes.iter().any(|zone| GROUND_CALL_ZONES.contains(&zone.name.as_str()));
-        if has_ground {
+        let has_arrival = markers.volumes.iter().any(|volume| crate::native_operations::HQ_ARRIVALS
+            .iter().any(|name| volume.name.eq_ignore_ascii_case(name)));
+        let aircraft = ["extraction_pelican", "extraction_spirit"];
+        let regional_flight = markers.volumes.iter().any(|v| crate::native_operations::MEGAWORLD_HUBS.contains(&v.name.as_str()))
+            && markers.names.iter().any(|n| aircraft.contains(&n.name.as_str()));
+        if has_ground || has_arrival || regional_flight {
             let hubs = crate::native_operations::megaworld_hub_starts(cache, map)?
-                .ok_or_else(|| crate::SparkError::Invalid("Ground Extraction requires two compiled faction hubs".into()))?;
-            for hub in hubs {
+                .ok_or_else(|| crate::SparkError::Invalid("Regional Extraction requires two compiled faction hubs".into()))?;
+            for (hub, ship) in hubs.into_iter().zip(aircraft) {
                 let body = format!("{}_body", hub.name.strip_suffix("_hub").unwrap());
                 let mut bodies = markers.names.iter().filter(|name| name.name == body);
                 let bound = bodies.next().is_some_and(|name| name.object_type == 0 && name.object_index >= 0)
                     && bodies.next().is_none();
-                if !bound || hub.terminal_index.is_none() || hub.ground_call.is_none()
+                let return_route = if has_ground {
+                    hub.ground_call.is_some()
+                } else {
+                    hub.field_pickup.is_some() && hub.return_pad.is_some()
+                        && crate::native_logic::bound_vehicle(&markers, ship)
+                };
+                if !bound || hub.terminal_index.is_none() || !return_route
                     || !hub.services.iter().any(|service| service.service == "deploy") {
-                    return invalid("Ground Extraction requires a faction body, hub terminal, deploy control and grounded field call for both factions");
+                    return invalid(format!("Check the faction body, terminal, deploy control and {} for {}",
+                        if has_ground { "ground call" } else { "aircraft pickup and return pad" }, hub.name));
                 }
             }
             let mut features = vec![MEGAWORLD_EXTRACTION_FEATURE.into()];
+            if has_arrival { features.push(HQ_ARRIVAL_FEATURE.into()); }
             features.extend(hover_features);
             if has_squad_scripts { features.push(SQUAD_OBJECTIVES_FEATURE.into()); }
             if !begins.is_empty() { features.push(SQUAD_BEGIN_FEATURE.into()); }

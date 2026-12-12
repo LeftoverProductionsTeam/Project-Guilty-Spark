@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 6fc3b115 introduced stock placement and native flight holds. Prior acceptance remains scoped to recorded builds.
-Next action: Verify a creator-authored Atlas connection and flight from viewport through native build and Forerunner. Keep Death Island grading, Ice Fields switches and HQ drops as acceptance cases.
+Latest verified revision: 305e75de plus creator routing and regional export checks recorded in MASTER_FEATURE_LEDGER.md.
+Next action: Author HQ arrivals and a connected Atlas flight in Spark, then test first and late joins, exits and console Use on both peers.
 
 ## Acceptance
 
@@ -13,6 +13,8 @@ For the desktop fixes, search and place real assets from connected runtimes, rep
 For the open VR requirement, open or create a map from a headset, author terrain, placements, sound and gameplay, and complete Save, native compilation and Forerunner playtesting. Existing desktop-only workspace routes must be labeled before the handoff. Before feature freeze, the ordinary creation, Save, native build, playtest and sharing routes must pass on their supported targets. Keep native file validation, runtime gameplay, peer and platform results separate.
 
 ## Verified milestones
+
+- Creator Studio links scenario tools and solo playtesting. Six browser checks, Invader scripts and four core checks passed including read-only c0837526. No new playable export or headset run.
 
 - Simulated controller rays selected a terrain instance through the World Outliner, cleared desktop library filters, placed a sound emitter, and exercised terrain, encounters, mission edits, Save and Undo/Redo. The grouped workspace picker opened Build & playtest on the same map with the mocked active build still visible. Refused headset entry, BSP portal and desktop build target regressions passed.
 

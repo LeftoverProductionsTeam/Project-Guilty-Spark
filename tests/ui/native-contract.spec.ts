@@ -8670,7 +8670,7 @@ test('runtime source controls wait for their own report before listing recovered
 });
 
 for(const startup of [true,false])test('Forerunner '+(startup?'startup request':'legacy menu handoff')+' preserves exact profile and reports the engine map status',async({page})=>{
- await mockDesktop(page);await page.evaluate(({startup})=>{const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke,profile={id:'synthetic-forerunner',runtimeId:'openCe',root:'D:/SyntheticForerunner',executable:'D:/SyntheticForerunner/halo.exe',dataRoot:'D:/SyntheticHaloLibrary',version:null,networkVersion:null},sha=startup?'30a989a048022bf08c32e2fb683f65395c9285f92df8d8eef3f369700fbb7169':'ebe2064750c43173b3126c18b44e3215e833a3cc304b6259743a5ad5af09ef65';w.__forerunnerHandoff={profile,sha,calls:[],session:null};w.__sparkMock.projects.a.inspection.header.scenarioType=0;
+ await mockDesktop(page);await page.evaluate(({startup})=>{const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke,profile={id:'synthetic-forerunner',runtimeId:'openCe',root:'D:/SyntheticForerunner',executable:'D:/SyntheticForerunner/halo.exe',dataRoot:'D:/SyntheticHaloLibrary',version:null,networkVersion:null},sha=startup?'30a989a048022bf08c32e2fb683f65395c9285f92df8d8eef3f369700fbb7169':'ebe2064750c43173b3126c18b44e3215e833a3cc304b6259743a5ad5af09ef65';w.__forerunnerHandoff={profile,sha,calls:[],session:null};w.__sparkMock.projects.a.inspection.header.scenarioType=0;w.__sparkMock.projects.a.project.builds=[{id:'good',status:'validated',target:'gbx-custom',output:'owned/be_native.map',sha256:'a'.repeat(64)}];
   w.__TAURI_INTERNALS__.invoke=async(command:string,args:any={})=>{if(command==='list_runtime_registrations')return[profile];if(command==='activate_runtime_registration')return[];if(command==='inspect_runtime_launch')return{profileInterface:'forerunner',executableSha256:sha};if(command==='runtime_rebuild_status')return structuredClone(w.__forerunnerHandoff.session);if(command==='runtime_rebuild_start'){w.__forerunnerHandoff.calls.push(structuredClone(args));w.__forerunnerHandoff.savedBeforeStart=w.__sparkMock.calls.some((call:any)=>call.command==='save_project');return w.__forerunnerHandoff.session={id:'synthetic-private-forerunner',runtimeId:'openCe',projectId:args.projectId,stagedMap:'be_native',startupMap:startup?'be_native@ce':null,requiredNativeFeatures:startup?['extraction.squad_objectives.v1']:[],phase:startup?'awaitingMapStartup':'awaitingMapSelection',sourceFingerprint:'c'.repeat(64),compiledBuildId:'good',compiledSha256:'a'.repeat(64),gameBuildId:null,gameSha256:null,processId:123,pendingJobId:null,detail:startup?'Startup requested; no map acknowledgement.':'Choose the staged map in native menus.',error:null,consoleTail:''};}if(command==='runtime_rebuild_stop'){w.__forerunnerHandoff.session.phase='stopped';return null;}return invoke(command,args);};window.dispatchEvent(new Event('guilty-spark-runtime-connections-changed'));}, {startup});
  await openFixture(page);await chooseTool(page,'Level editor');await openStudioMenu(page);const runtime=page.getByRole('combobox',{name:'Active Halo runtime',exact:true});await runtime.selectOption('profile:synthetic-forerunner');await page.keyboard.press('Escape');await openDrawer(page,'Game connection');const controls=page.getByRole('region',{name:'Forerunner solo playtest',exact:true});await(await pagedControl(page,'button','Start staged solo test',controls)).click();await expect(controls).toContainText('Game not confirmed');await expect(controls.getByRole('button',{name:'Live Rebuild',exact:true})).toBeDisabled();
  const trace=await page.evaluate(()=>(window as any).__forerunnerHandoff);expect(trace.calls).toEqual([{projectId:'a',confirmedRestart:true,runtimeId:'openCe',expectedRegistration:trace.profile,expectedExecutableSha256:trace.sha}]);expect(trace.savedBeforeStart).toBe(true);const details=controls.getByText('Native playtest details',{exact:true});await revealPagedControl(details);await details.click();await expect(controls).toContainText(startup?'Startup requested: be_native@ce.':'Select it in the native campaign chooser.');if(startup){
@@ -8696,6 +8696,21 @@ for(const startup of [true,false])test('Forerunner '+(startup?'startup request':
   await expect(controls.getByLabel('Latest six engine messages')).toBeHidden();
   expect(await page.evaluate(()=>(window as any).__copiedPrivateDiagnostic)).toBe('native startup request\n--- Private profile/logs/debug.txt ---\n'+fault+'\nwindow closed\n');
   expect(await page.evaluate(()=>(window as any).__forerunnerHandoff.calls.length)).toBe(1);
+  await page.evaluate(()=>{
+   const w=window as any;
+   w.__forerunnerHandoff.session=null;
+
+  });
+  await chooseTool(page,'Map library');
+  await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();
+  await chooseTool(page,'Creator Studio');
+  await page.getByRole('tab',{name:'Playtest lab',exact:true}).click();
+  const lab=page.locator('.creator-studio:visible').getByRole('region',{name:'Forerunner solo playtest'});
+  await lab.getByRole('button',{name:'Start staged solo test'}).click();
+  await expect(lab).toContainText('Game not confirmed');
+  expect(await page.evaluate(()=>(window as any).__forerunnerHandoff.calls.at(-1))).toEqual(trace.calls[0]);
+  await lab.getByRole('button',{name:'Stop playtest'}).click();
+  await expect.poll(()=>page.evaluate(()=>(window as any).__forerunnerHandoff.session.phase)).toBe('stopped');
  }
 });
 
@@ -10079,13 +10094,13 @@ test('Regional warfare opens the matching native authoring controls', async ({pa
  await mockDesktop(page);
  await page.evaluate(()=>{
   const w=window as any,entry=w.__sparkMock.projects.a;
-  entry.project.source.cacheVersion=609;
-  Object.assign(entry.inspection.header,{version:609,scenarioType:1});
-  entry.project.builds=[{id:'regional-source',status:'validated',target:'gbx-custom',timestamp:new Date().toISOString()}];
+  entry.project.source.cacheVersion=13;
+  Object.assign(entry.inspection.header,{version:13,scenarioType:1});
+  entry.project.builds=[{id:'regional-source',status:'validated',target:'mcc-cea',timestamp:new Date().toISOString()}];
   const invoke=w.__TAURI_INTERNALS__.invoke;
   w.__TAURI_INTERNALS__.invoke=(command:string,args:any)=>command==='native_tag_context'
     ?Promise.resolve({projectId:args.projectId,buildId:'regional-source',tag:'levels/test.scenario',class:'scnr',
-      sourceTarget:'gbx-custom',tagsDirectory:'owned/tags',tagSha256:'a'.repeat(64),history:[],scenarioVolumes:[]})
+      sourceTarget:'mcc-cea',regionalFactionSource:true,tagsDirectory:'owned/tags',tagSha256:'a'.repeat(64),history:[],scenarioVolumes:[]})
     :invoke(command,args);
  });
  await openFixture(page);await chooseTool(page,'Creator Studio');
@@ -10099,6 +10114,19 @@ test('Regional warfare opens the matching native authoring controls', async ({pa
  await page.getByRole('button',{name:'Aircraft waypoints',exact:true}).click();
  await expect(authoring.locator('.native-command-lists')).toHaveAttribute('open','');
  await expect(authoring.locator('.native-command-lists > summary')).toBeFocused();
+ await chooseTool(page,'Creator Studio');
+ await page.getByRole('tab',{name:'Logic / Events',exact:true}).click();
+ await page.getByRole('button',{name:'Controls & machines',exact:true}).click();
+ await expect(authoring.locator('.native-device-placements > summary')).toBeFocused();
+ await chooseTool(page,'Creator Studio');
+ await page.getByRole('tab',{name:'Extraction',exact:true}).click();
+ for(const [label,selector] of [['Faction terminals & kits','.native-faction-kits'],['Faction characters','.native-faction-bodies'],['Squad objectives','.native-squad-terminals']]){
+  await page.getByRole('button',{name:label,exact:true}).click();
+  await expect(authoring.locator(selector+' > summary')).toBeFocused();
+  await chooseTool(page,'Creator Studio');
+ }
+ await page.getByRole('button',{name:'Pickup & return areas',exact:true}).click();
+ await expect(authoring.locator('.native-trigger-volumes > summary')).toBeFocused();
 });
 
 for (const flow of ['imported map','QuickForge build','stale QuickForge build'] as const)
@@ -10284,6 +10312,7 @@ test('recovered landing areas append through existing viewport review and native
  await mockRecoveredMissionAreas(page);
  await page.evaluate(()=>{const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke,m=w.__sparkMock;
   w.__TAURI_INTERNALS__.invoke=async(command:string,args:any={})=>{
+   if(command==='native_tag_context')return {...await invoke(command,args),regionalFactionSource:true};
    if(command==='native_operation_preview'&&args.operation.kind==='triggerVolume'){
     if(args.operation.sourceSha256!==m.nativeAreaSha||!args.operation.append||args.operation.index!==m.nativeAreas.length)throw Error('Changed area source');
     m.areaProposal=structuredClone(args.operation);m.areaBefore=structuredClone(m.nativeAreas);
@@ -10298,7 +10327,10 @@ test('recovered landing areas append through existing viewport review and native
  await chooseTool(page,'AI & scenario');const operations=page.locator('.native-tag-operations');await operations.locator(':scope > summary').click();const form=operations.locator('.native-trigger-volumes');await form.locator(':scope > summary').click();
  await revealPagedControl(form.getByRole('button',{name:'Add native trigger area',exact:true}));await form.getByRole('button',{name:'Add native trigger area',exact:true}).click();
  const name=form.getByRole('textbox',{name:'New native area name',exact:true}),previewButton=form.getByRole('button',{name:'Preview trigger geometry',exact:true});
- await name.fill('ENTRANCE');await expect(previewButton).toBeDisabled();await name.fill('spirit_return');await form.getByRole('spinbutton',{name:'Trigger center X',exact:true}).fill('12');await form.getByRole('spinbutton',{name:'Trigger size Y',exact:true}).fill('8');
+ const role=form.getByRole('combobox',{name:'Extraction area',exact:true});
+ await role.selectOption('extraction_cov_arrival');await expect(name).toHaveValue('extraction_cov_arrival');
+ await expect(form.getByText(/Keep the staging box/)).toBeVisible();
+ await name.fill('ENTRANCE');await expect(previewButton).toBeDisabled();await role.selectOption('spirit_return');await form.getByRole('spinbutton',{name:'Trigger center X',exact:true}).fill('12');await form.getByRole('spinbutton',{name:'Trigger size Y',exact:true}).fill('8');
  await form.getByRole('button',{name:'Show trigger area in Level Editor',exact:true}).click();await expect(page.getByRole('button',{name:'Frame trigger area',exact:true})).toBeEnabled();await page.getByRole('button',{name:'Review trigger source',exact:true}).click();await expect(form.getByRole('spinbutton',{name:'Trigger center X',exact:true})).toBeFocused();await expect(name).toHaveValue('spirit_return');
  await previewButton.click();const preview=page.getByRole('region',{name:'Native edit preview',exact:true});await expect(preview).toContainText('spirit_return');await preview.getByRole('button',{name:'Accept as new source revision',exact:true}).click();
  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.nativeAreas.length)).toBe(2);expect(await page.evaluate(()=>(window as any).__sparkMock.nativeAreas[0].name)).toBe('entrance');

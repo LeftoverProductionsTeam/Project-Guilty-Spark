@@ -1305,6 +1305,40 @@ pub fn validate_control_source(fields: &str) -> Result<()> {
 }
 
 pub const MEGAWORLD_HUBS: [&str; 2] = ["extraction_unsc_hub", "extraction_covenant_hub"];
+pub const HQ_ARRIVALS: [&str; 2] = ["extraction_unsc_arrival", "extraction_cov_arrival"];
+
+fn arrival_area<'a>(
+    volumes: &'a [crate::maps::ScenarioLogicVolume],
+    faction: usize,
+    hub: &crate::maps::ScenarioLogicVolumeGeometry,
+) -> Result<Option<&'a crate::maps::ScenarioLogicVolumeGeometry>> {
+    let name = HQ_ARRIVALS[faction];
+    let Some(row) = volumes.iter().find(|v| v.name.eq_ignore_ascii_case(name)) else {
+        return Ok(None);
+    };
+    let area = unique_volume(volumes, name)?;
+    if row.kind != 1 {
+        return invalid(format!("Use an oriented trigger area for {name}"));
+    }
+    let [x,y,z] = area.forward;
+    let [u,v,w] = area.up;
+    let axes = [area.forward, [v*z-w*y, w*x-u*z, u*y-v*x], area.up];
+    // Both boxes are convex. Checking all vertices also covers rotated staging areas.
+    for mask in 0..8 {
+        let mut corner = area.corner;
+        for (i, axis) in axes.iter().enumerate() {
+            if mask & (1 << i) != 0 {
+                for j in 0..3 {
+                    corner[j] += axis[j] * area.dimensions[i];
+                }
+            }
+        }
+        if !hub.contains(corner) {
+            return invalid(format!("Move or resize {name} to fit inside {}", MEGAWORLD_HUBS[faction]));
+        }
+    }
+    Ok(Some(area))
+}
 type FactionHubs<'a> = [&'a crate::maps::ScenarioLogicVolumeGeometry; 2];
 
 fn faction_index(name: &str) -> Result<usize> {
@@ -1477,10 +1511,14 @@ pub fn megaworld_hub_starts(
     }
     let volumes = crate::maps::scenario_volume_readback(path, map)?;
     let Some(hubs) = regional_faction_hubs(&volumes)? else { return Ok(None) };
+    let arrivals = [arrival_area(&volumes, 0, hubs[0])?, arrival_area(&volumes, 1, hubs[1])?];
     let mut starts = [vec![], vec![]];
     let mut points = Vec::new();
     for (index, start) in crate::maps::scenario_region_starts(path, map)?.into_iter().enumerate() {
         if let Some(faction) = hubs.iter().position(|geometry| geometry.contains_native_interior(start.position)) {
+            if arrivals[faction].is_some_and(|area| !area.contains_native_interior(start.position)) {
+                return invalid(format!("Move HQ player start {index} inside {}", HQ_ARRIVALS[faction]));
+            }
             starts[faction].push((index, start.bsp_index, points.len()));
             let mut standing = start.position;
             standing[2] += 0.05;
@@ -1525,6 +1563,9 @@ pub fn megaworld_hub_starts(
                 return invalid(format!("Native terminal {terminal_name} has an invalid interaction binding"));
             }
             validate_terminal_point(&volumes, Some(hubs), terminal_name, terminal.position)?;
+            if arrivals[faction].is_some_and(|area| area.contains(terminal.position)) {
+                return invalid(format!("Move {terminal_name} outside the airlift staging area"));
+            }
             let membership = crate::maps::bsp_point_locations(path, map, &[terminal.position], None)?;
             if membership[0].bsps != [bsp] {
                 return invalid(format!("Native terminal {terminal_name} is outside BSP {bsp}"));
@@ -1552,19 +1593,30 @@ pub fn megaworld_hub_starts(
             let position = service.position_group.filter(|&group| group >= 0);
             let ready = |group: Option<i16>, expected| group.and_then(|index| logic.groups.get(index as usize))
                 .is_some_and(|row| row.initial_value == expected && row.flags == 0);
-            if service.initially_off != Some(false) || service.interaction_disabled != Some(false)
+            // A unified HQ console owns these legacy script bindings. Only the
+            // service anchor may replace direct Use on a subordinate control.
+            let anchor = service.interaction_disabled == Some(true)
+                && service.tag_path.rsplit(['/', '\\']).next() == Some("extraction service anchor")
+                && (kind == Some("deploy") || kind.is_none())
+                && map.tags.iter().any(|tag| tag.class == "ctrl" && tag.path == service.tag_path
+                    && !tag.references.iter().any(|r| matches!(r.class.as_str(), "mod2" | "mode" | "coll")));
+            if service.initially_off != Some(false) || (!anchor && service.interaction_disabled != Some(false))
                 || power == position || !ready(power, 1.) || !ready(position, 0.)
                 || logic.devices.iter().any(|other| (other.class != "ctrl" || other.index != service.index)
                     && [other.power_group, other.position_group].into_iter().flatten()
                         .any(|group| Some(group) == power || Some(group) == position))
             {
-                return invalid(format!("Native faction service {service_name} needs independent live groups"));
+                return invalid(format!("Check {service_name} power, interaction and independent live groups on {}", service.tag_path));
             }
-            if kind.is_none() && [(power, "pwr"), (position, "pos")].into_iter().any(|(index, suffix)| {
-                !index.and_then(|index| logic.groups.get(index as usize))
-                    .is_some_and(|group| group.name == format!("{service_name}_{suffix}"))
-            }) {
-                return invalid(format!("Native field pickup {service_name} must have dedicated control groups"));
+            if kind.is_none() {
+                let dedicated = |prefix: &str| [(power, "pwr"), (position, "pos")].into_iter().all(|(index, suffix)| {
+                    index.and_then(|index| logic.groups.get(index as usize))
+                        .is_some_and(|group| group.name == format!("{prefix}_{suffix}"))
+                });
+                let legacy = ["pt_pelican_call", "pt_spirit_call"][faction];
+                if !(dedicated(&service_name) || (service_name == FIELD_PICKUP_CONTROLS[faction] && dedicated(legacy))) {
+                    return invalid(format!("Native field pickup {service_name} must have dedicated control groups"));
+                }
             }
             validate_terminal_point(&volumes, Some(hubs), &service_name, service.position)?;
             let membership = crate::maps::bsp_point_locations(path, map, &[service.position], Some(1.))?;
@@ -1702,6 +1754,35 @@ mod tests {
         let (receipt, mode) = build::write_map_export_mode(&export, &project).unwrap();
         assert_eq!(mode, "extraction");
         println!("Reviewed private ground Extraction: {} {}", candidate.sha256, receipt.display());
+    }
+
+    #[test]
+    #[ignore = "Read-only check of the private two-console MegaWorld cache"]
+    fn regional_aircraft_export_recognizes_existing_extraction() {
+        let path = std::path::PathBuf::from(std::env::var_os("SPARK_NATIVE_MEGAWORLD_CACHE").unwrap());
+        let map = crate::maps::inspect_map(&path, None).unwrap();
+        assert_eq!(map.sha256, "c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400");
+        let features = crate::creative::compiled_extraction_requirements(&path, &map).unwrap().unwrap();
+        assert!(features.iter().any(|name| name == crate::creative::MEGAWORLD_EXTRACTION_FEATURE));
+        assert!(!features.iter().any(|name| name == crate::creative::HQ_ARRIVAL_FEATURE));
+    }
+
+    #[test]
+    fn hq_arrival_requires_one_oriented_area_inside_its_own_hub() {
+        let hub = crate::maps::ScenarioLogicVolumeGeometry {
+            forward: [1.,0.,0.], up: [0.,0.,1.], corner: [0.;3], dimensions: [10.;3],
+        };
+        let mut row = crate::maps::ScenarioLogicVolume {
+            name: HQ_ARRIVALS[0].into(), kind: 1,
+            geometry: Some(crate::maps::ScenarioLogicVolumeGeometry {
+                corner: [5.,1.,1.], forward: [0.,1.,0.], dimensions: [2.,4.,2.], ..hub.clone()
+            }),
+        };
+        assert!(arrival_area(&[], 0, &hub).unwrap().is_none());
+        assert!(arrival_area(&[row.clone()], 0, &hub).unwrap().is_some());
+        assert!(arrival_area(&[row.clone(),row.clone()], 0, &hub).is_err());
+        row.geometry.as_mut().unwrap().dimensions[1] = 6.;
+        assert!(arrival_area(&[row], 0, &hub).is_err());
     }
 
     #[test]

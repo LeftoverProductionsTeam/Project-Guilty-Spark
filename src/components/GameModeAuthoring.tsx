@@ -10,7 +10,7 @@ import AtlasExtraction, {ExtractionSupply} from './AtlasExtraction';
 import type { NativeScenarioTool } from './NativeTagOperations';
 
 export default function GameModeAuthoring({
-  project, inspection, entries, edit, onSave, readOnly, onBuild, onLevelEditor, onObjectives, onScenario,
+  project, inspection, entries, edit, onSave, readOnly, onBuild, onLevelEditor, onObjectives, onScenario, onTransport,
 }: {
   project: Project;
   inspection: MapInspection | null;
@@ -22,6 +22,7 @@ export default function GameModeAuthoring({
   onLevelEditor?:()=>void;
   onObjectives:()=>void;
   onScenario:()=>void;
+  onTransport?:()=>void;
 }) {
   const latestProject=useRef(project);
   latestProject.current=project;
@@ -40,6 +41,8 @@ export default function GameModeAuthoring({
   const compiledLoot=recovery&&!doc&&!!inspection&&inspection.sha256===project.source?.sha256&&inspection.header.scenarioType===1&&[609,13].includes(inspection.header.version);
   const editableEncounters=!!doc||project.builds.some(build=>build.status==='validated'&&['mcc-cea','gbx-custom'].includes(build.target));
   const compatibleSupply=compiledLoot&&inspection.header.version===13;
+  const soloSource=recovery&&!!inspection&&inspection.sha256===project.source?.sha256&&
+    inspection.header.scenarioType===0&&inspection.header.version===609&&!inspection.header.extended;
   const survival=isSoloSurvivalMode(doc?.gameMode);
   const waves=project.firefight?.waves.length??0;
   const objectives=project.studio?.missions.length??0;
@@ -110,6 +113,10 @@ export default function GameModeAuthoring({
       <div className="analysis-actions">
         <button type="button" onClick={onObjectives}>Edit objectives</button>
         <button type="button" onClick={openEncounters}>Open AI encounters</button>
+        {recovery&&<>
+          <button type="button" onClick={()=>openNativeTool('areas')}>Trigger areas</button>
+          <button type="button" onClick={()=>openNativeTool('devices')}>Controls &amp; machines</button>
+        </>}
       </div>
       {fresh&&!readOnly?<div>
         {targets.length>0&&<label>Trigger or object <select aria-label="Trigger or object"
@@ -144,7 +151,17 @@ export default function GameModeAuthoring({
     {section==='extraction'&&<>
       <div className="analysis-actions">
         <button type="button" onClick={onObjectives}>Extraction objectives</button>
-        {recovery&&<button type="button" onClick={openEncounters}>Faction terminals &amp; kits</button>}
+        {(soloSource||compatibleSupply)&&<>
+          <button type="button" onClick={()=>openNativeTool('factions')}>Faction terminals &amp; kits</button>
+          <button type="button" onClick={()=>openNativeTool('bodies')}>Faction characters</button>
+          <button type="button" onClick={()=>openNativeTool('squads')}>Squad objectives</button>
+        </>}
+        {recovery&&<>
+          <button type="button" onClick={()=>openNativeTool('devices')}>Move terminals &amp; vehicles</button>
+          <button type="button" onClick={()=>openNativeTool('areas')}>Pickup &amp; return areas</button>
+          <button type="button" onClick={()=>openNativeTool('flights')}>Aircraft waypoints</button>
+          {soloSource&&onTransport&&<button type="button" onClick={onTransport}>Set up insertion and evacuation</button>}
+        </>}
         {onLevelEditor&&compiledLoot&&<button type="button" onClick={()=>inViewport('extraction')}>Place loot in viewport</button>}
       </div>
       {compatibleSupply&&<ExtractionSupply key={project.id+inspection.sha256} projectId={project.id} inspection={inspection}

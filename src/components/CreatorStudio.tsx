@@ -21,6 +21,8 @@ import { Notice, NumberField, PageTitle, Pill } from './ui';
 import { attachNativeCampaignMission, cinematicMarker, nativeMissionBinding, exportHaloCeMission, exportHaloCeCinematic, exportHaloCeFirefight, scriptManifest } from '../haloScript';
 import type { ScriptExport } from '../haloScript';
 import {missionExtractionFields} from '../nativeLogic';
+import RuntimeLiveRebuild from './RuntimeLiveRebuild';
+import {isSoloSurvivalMode} from '../firefight';
 import { sourceZip } from '../sourceZip';
 import { assembleHceekSourcePack } from '../hceekSourcePack';
 import type { Activation } from '../hceekSourcePack';
@@ -126,6 +128,10 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
   }
   const encounterChoices=useId(), volumeChoices=useId();
   const sourceInspection=inspection?.sha256&&inspection.sha256===project.source?.sha256?inspection:null;
+  const soloProject=recoveredSource?sourceInspection?.header.scenarioType===0:
+    project.quickForge?.gameMode==='campaign'||isSoloSurvivalMode(project.quickForge?.gameMode);
+  const hasCeBuild=project.builds.some(build=>build.status==='validated'&&build.output&&
+    ['gbx-custom','ce-existing','ce-spatial'].includes(build.target));
   const extractionReview=useMemo(()=>nativeAreas?.scenarioDevices ? extractionTerminalReview(nativeAreas.scenarioDevices) : null,[nativeAreas]);
   const sourceIsRegionalExtractionFormat=sourceInspection?.header.version===13&&sourceInspection.header.scenarioType===1&&!sourceInspection.header.extended;
   const sourceIsExtractionFormat=(sourceInspection?.header.version===609&&sourceInspection.header.scenarioType===0&&!sourceInspection.header.extended)
@@ -383,7 +389,8 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
     </div>
     {error && <Notice>{error}</Notice>}
     {pane==='modes'&&<GameModeAuthoring project={project} inspection={inspection} entries={entries} edit={edit} onSave={onSave} readOnly={readOnly}
-      onBuild={onBuild} onLevelEditor={onLevelEditor} onObjectives={()=>setPane('mission')} onScenario={onScenario}/>}
+      onBuild={onBuild} onLevelEditor={onLevelEditor} onObjectives={()=>setPane('mission')} onScenario={onScenario}
+      onTransport={native?()=>openCampaignSource('transport'):undefined}/>}
     {pane==='powerups'&&<PowerupStudio project={project} inspection={inspection} edit={edit} onBuild={onBuild}/>}
     {pane === 'mission' && <section className="analysis-card">
       <div className="studio-heading"><div><h2><Flag size={18}/> Mission director</h2><p>Ordered objectives and scenario triggers with a Halo CE .hsc source generator. Every trigger must exist in your editable scenario.</p></div>
@@ -710,8 +717,10 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
       <div className="analysis-actions"><button type="button" onClick={()=>exportScript('firefight')}><Download size={15}/> Export waves .hsc</button><button type="button" onClick={()=>exportScript('firefight',true)}>Export encounter binding list</button></div>
     </section>}
     {pane === 'playtest' && <section className="analysis-card">
-      <div className="studio-heading"><div><h2><ClipboardCheck size={18}/> Playtest lab</h2><p>Run the map in Halo first. Record what worked or failed here so you can revisit it after changes.</p></div>
+      <div className="studio-heading"><div><h2><ClipboardCheck size={18}/> Playtest lab</h2><p>Build your latest changes, run the map and record the result.</p></div>
         <div className="analysis-actions">
+          <button type="button" onClick={onBuild}>Build &amp; playtest</button>
+          <button type="button" onClick={onOpenRuntimes}>Connect a runtime</button>
           <button type="button" disabled={!project.quickForge || studio.playtests.length >= 500}
             title="Add 20 stock Halo 1 source/Tool/game/network test cases without changing any existing manual results or pretending they passed."
             onClick={seedStockModeTests}><ClipboardCheck size={15}/> Add starter checklist</button>
@@ -719,7 +728,9 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
             playtests: [...studio.playtests, { id:freshId(), caseId:'QA-001', target:'Halo Custom Edition', verdict:'notRun',
               performedAt:'', evidence:'', notes:'', manuallyReported:true }] }, 'Add playtest record')}><Plus size={15}/> Add test</button>
         </div></div>
-      {studio.playtests.length === 0 && <p className="studio-empty">Record your first real map-load, render check or multiplayer test after running it on your machine.</p>}
+      {native&&soloProject&&(hasCeBuild
+        ? <RuntimeLiveRebuild key={project.id} project={project} runtimeId="openCe" compact onSave={onSave}/>
+        : <p>Build a Custom Edition solo map to start a private Forerunner test here.</p>)}
       {studio.playtests.map((test, i) => <div className="studio-record" key={test.id}>
         <div className="studio-record-heading"><strong>{test.caseId} · {test.target || 'Unassigned target'}</strong><Pill tone={test.verdict === 'pass' ? 'green' : 'muted'}>{test.verdict}</Pill>
           <button type="button" aria-label={`Remove test ${i + 1}`} onClick={() => change({ ...studio, playtests: studio.playtests.filter(p => p.id !== test.id) }, 'Remove manual playtest')}><Trash2 size={15}/></button></div>

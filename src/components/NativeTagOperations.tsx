@@ -142,6 +142,9 @@ function NativeMachineBehavior({ context, busy, dirty, onPreview, onDraftChange 
 const scenarioTools = {
   areas: '.native-trigger-volumes',
   factions: '.native-faction-kits',
+  bodies: '.native-faction-bodies',
+  devices: '.native-device-placements',
+  squads: '.native-squad-terminals',
   encounters: '.native-encounter-authoring',
   reinforcements: '.native-player-starts',
   flights: '.native-command-lists',
