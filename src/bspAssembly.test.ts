@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { addInfantryTunnel, addHighGroundRoute, addCliffPath, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblyRoutes, assemblySignature, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, resizeAssemblyRoute, assemblyRouteHandles, assemblyTunnelContainsPoint, editAssemblyRoutePoints, isAppliedAssemblyRoute, translateAssemblyRoute, transformAssemblyRoute, assemblyRouteTransform } from './bspAssembly';
+import { addInfantryTunnel, addHighGroundRoute, addCliffPath, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblyRoutes, assemblySignature, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, resizeAssemblyRoute, assemblyRouteHandles, assemblyTunnelContainsPoint, editAssemblyRoutePoints, isAppliedAssemblyRoute, canAutoRecutAssemblyRoute, translateAssemblyRoute, transformAssemblyRoute, assemblyRouteTransform } from './bspAssembly';
 import type { BspAssembly } from './bspAssembly';
 const plan: BspAssembly = {
   schemaVersion: 1,
@@ -250,6 +250,16 @@ it('exposes each passage at its own viewport handle and protects retained openin
   expect(isAppliedAssemblyRoute({...moved,donorSource:{...moved.donorSource,sha256:'d'.repeat(64)}},draft)).toBe(false);
   expect(isAppliedAssemblyRoute({...moved,rebuildNativeConnector:true},draft)).toBe(false);
   expect(assemblyRouteHandles({...draft,rebuildNativeConnector:true})[0].canResize).toBe(false);
+});
+
+it('only recuts an unambiguous inherited crossing and preserves another pending connection', () => {
+  const prior = {...plan, separateNativeBsps:true, preserveDonorBsp:true};
+  const draft = {...prior, rebuildNativeConnector:true};
+  expect(canAutoRecutAssemblyRoute(draft, null, [prior])).toBe(true);
+  expect(canAutoRecutAssemblyRoute(draft, null, [prior, prior])).toBe(false);
+  expect(canAutoRecutAssemblyRoute(draft, null, [{...prior, yawDegrees:prior.yawDegrees + 90}])).toBe(false);
+  expect(canAutoRecutAssemblyRoute(draft, null, [{...prior, translation:[99,0,0]}])).toBe(false);
+  expect(canAutoRecutAssemblyRoute(draft, plan, [prior])).toBe(false);
 });
 
 it('picks the whole tunnel along its slope without picking its landings or adjacent BSP', () => {

@@ -8,7 +8,7 @@ import type { LibraryEntry, MapInspection, OpenProject, Project, RuntimeRegistra
 import { reviewedMcc13Target, runtimeProfileLabel } from '../runtimeWorkbench';
 import BitmapPreview from './BitmapPreview';
 import type { AssemblyRouteKey } from '../bspAssembly';
-import { addRetainedConnectorBend, retainedConnectorAnchor, assemblyRouteIssuePoint, addInfantryTunnel, addHighGroundRoute, addCliffPath, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblySignature, nativeSealVertices, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, BSP_REVIEW_POINT, NATIVE_BSP_SWITCH_PREVIEW, type BspReviewPoint } from '../bspAssembly';
+import { addRetainedConnectorBend, retainedConnectorAnchor, canAutoRecutAssemblyRoute, assemblyRouteIssuePoint, addInfantryTunnel, addHighGroundRoute, addCliffPath, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblySignature, nativeSealVertices, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, BSP_REVIEW_POINT, NATIVE_BSP_SWITCH_PREVIEW, type BspReviewPoint } from '../bspAssembly';
 import type { BspAssembly as Plan, BspOption, AssemblyReport, SeamEdge, NativeBspSwitchPreview } from '../bspAssembly';
 import { NumberField } from './ui';
 import {mergeZoneOnlyUpdate} from '../visibilityZones';
@@ -625,6 +625,19 @@ export default function BspAssembly({
     setNeedsDragReview(true);
     setPreviewRequest(signature);
   }
+  function updateRoutePoint(index: number, point: Vec3) {
+    if (!routeDraft || point.every((axis, i) => axis === routeDraft.tunnelPoints[index][i])) return;
+    const tunnelPoints = routeDraft.tunnelPoints.map((old, i) => i === index ? point : old);
+    updateRoute({tunnelPoints});
+    if (!lockedRouteShape || !draftNow.current) return;
+    const current = projectNow.current;
+    const next = draftNow.current;
+    const signature = assemblySignature(next);
+    setNeedsDragReview(true);
+    setAutoApplyRequest(canAutoRecutAssemblyRoute(next, current.bspAssembly, current.inheritedBspConnections)
+      ? signature : null);
+    setPreviewRequest(signature);
+  }
   useLayoutEffect(() => {
     if (!previewRequest || !active || !native || !open || busy || !selectionMatches) return;
     const apply = autoApplyRequest === previewRequest;
@@ -1039,7 +1052,7 @@ export default function BspAssembly({
                 </select></label>
               )}
               </div>
-              {lockedRouteShape && <small>Existing landings and opening stay fixed. Drag or snap the interior bends, then preview clearance.</small>}
+              {lockedRouteShape && <small>The landings stay fixed. Moving a bend checks clearance and applies the new cut when it passes.</small>}
               <div className="bsp-route-review">
               <div className="bsp-seam-sliders">
                 <label>Width <output>{routeDraft!.tunnelWidth.toFixed(1)}</output><input type="range" aria-label="Seam preview width" disabled={lockedRouteShape} min={minRouteWidth} max={16} step={.1} value={routeDraft!.tunnelWidth} onChange={e=>updateRoute({tunnelWidth:Number(e.target.value)})} onPointerUp={()=>void previewDraft()} onKeyUp={previewSliderKey}/></label>
@@ -1221,8 +1234,7 @@ export default function BspAssembly({
                       onClick={() => setRoutePointSelection(i)}>Select {i === 0 ? "destination floor" : i === routeDraft!.tunnelPoints.length - 1 ? "imported floor" : "bend " + i}</button>}
                     {vector(
                       point,
-                      (value) =>
-                        updateRoute({ tunnelPoints: routeDraft!.tunnelPoints.map((p, k) => (k === i ? value : p)) }),
+                      (value) => updateRoutePoint(i, value),
                       i === 0
                         ? 'Destination floor'
                         : i === routeDraft!.tunnelPoints.length - 1

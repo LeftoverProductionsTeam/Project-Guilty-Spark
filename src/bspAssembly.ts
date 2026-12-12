@@ -355,6 +355,17 @@ export function isAppliedAssemblyRoute(plan: BspAssembly, applied: BspAssembly |
     !!applied.rebuildNativeConnector === !!plan.rebuildNativeConnector;
 }
 
+/** An inherited cut may be recut in place without replacing another pending connection. */
+export function canAutoRecutAssemblyRoute(plan: BspAssembly, applied: BspAssembly | null | undefined,
+  inherited: readonly BspAssembly[] = []): boolean {
+  if (applied) return isAppliedAssemblyRoute(plan, applied);
+  if (!plan.rebuildNativeConnector || !plan.separateNativeBsps || !plan.preserveDonorBsp) return false;
+  return inherited.filter(prior => prior.preserveDonorBsp &&
+    (prior.baseBspIndex ?? 0) === (plan.baseBspIndex ?? 0) && prior.donorBspIndex === plan.donorBspIndex &&
+    prior.donorSource.sha256 === plan.donorSource.sha256 && prior.yawDegrees === plan.yawDegrees &&
+    prior.translation.every((axis, index) => axis === plan.translation[index])).length === 1;
+}
+
 export function assemblyRouteSize(plan: BspAssembly, route: AssemblyRouteKey) {
   if (route === 'primary') return { width: plan.tunnelWidth, height: plan.tunnelHeight, road: !!plan.openRoad };
   if (route === 'infantry') return plan.infantryTunnel;

@@ -6185,7 +6185,7 @@ test('viewport tunnel transforms rebuild and commit undoable connection edits', 
     .filter((row:any)=>row.command==='preview_bsp_assembly').at(-1)?.args.draft?.tunnelPoints)).toEqual(stretched);
 });
 
-test('an inherited connector can be applied and saved as an in-place native edit', async ({page}) => {
+test('editing an inherited connector recuts and saves it as an in-place native edit', async ({page}) => {
   await mockDesktop(page);
   await page.evaluate(async () => {
     const w = window as any, {a: base} = w.__sparkMock.projects;
@@ -6210,9 +6210,25 @@ test('an inherited connector can be applied and saved as an in-place native edit
   await expect(panel.getByRole('spinbutton', {name: 'Destination floor X', exact: true, includeHidden: true})).toBeDisabled();
   await expect(panel.getByRole('spinbutton', {name: 'Bend 1 X', exact: true, includeHidden: true})).toBeDisabled();
   const interior = await constructionControl(page, 'spinbutton', 'Bend 2 Y');
+  await page.evaluate(() => {
+    const w = window as any;
+    const invoke = w.__TAURI_INTERNALS__.invoke;
+    w.__TAURI_INTERNALS__.invoke = async (command: string, args: any) => {
+      if (command === 'preview_bsp_assembly' && args.draft?.rebuildNativeConnector &&
+          args.draft.tunnelPoints[2]?.[1] === 8) {
+        const report = await invoke(command, args);
+        return {...report, otherNativeBspIssue:'The moved bend blocks a stock landing'};
+      }
+      return invoke(command, args);
+    };
+  });
+  await interior.fill('8');
+  await interior.press('Tab');
+  await expect(panel.getByText('The moved bend blocks a stock landing', {exact:false}).first()).toBeVisible();
+  expect(await page.evaluate(() => (window as any).__sparkMock.staged?.bspAssembly ?? null)).toBeNull();
+
   await interior.fill('0.5');
   await interior.press('Tab');
-  await (await constructionControl(page, 'button', 'Apply connection')).click();
   await page.keyboard.press('Control+s');
   const saved = () => page.evaluate(() => (window as any).__sparkMock.saved);
   await expect.poll(async () => (await saved())?.bspAssembly?.rebuildNativeConnector).toBe(true);

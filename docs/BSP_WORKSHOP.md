@@ -36,6 +36,8 @@ Use **Shapes → Arched tunnel** for a passage or **Shapes → Cavern** for a ro
 
 Construction checks the source geometry before applying a connection. A combined merge rejects intersecting playable regions unless the plan uses the explicit terrain seam workflow. Tunnel bends that fold inward must be widened along the route or reduced in width. Native export also stops if the overlap check cannot finish within its geometry budget.
 
+In Construction, use **Edit a compiled connector** to reopen a supported inherited MCC13 crossing. Move an interior bend in the viewport or enter its coordinates. Spark keeps the original landings fixed, checks the revised route, and adds the recut to project history only when clearance passes. Save waits for that check. Build the updated connection and playtest the result to verify the crossing.
+
 ## Source and geometry
 
 The optional `quickForge.workshop` version-1 section lives inside the existing project document. Existing documents omit the field and retain their serialized shape. Derived meshes are regenerated; they are not substituted for editable source or sold as a new Halo format.

@@ -8,7 +8,7 @@ import {NATIVE_COMMAND_VIEW} from '../nativeOperations';
 import type {NativeTagContext,NativeCommandDraft} from '../nativeOperations';
 import NativeTriggerVolumeOverlay from './NativeTriggerVolumeOverlay';
 import {NATIVE_VOLUME_VIEW,volumeCenter,volumeQuaternion} from '../nativeTriggerVolume';
-import {transformAssembly, rotateAssemblyAtEntrance, assemblyVehicleGrade, assemblyRoutePoints, assemblyRouteHandles, assemblyTunnelContainsPoint, isAppliedAssemblyRoute, canTranslateAssemblyRoute, translateAssemblyRoute, resizeAssemblyRoute, transformAssemblyRoute, editAssemblyRoutePoints, assemblySignature, BSP_REVIEW_POINT, NATIVE_BSP_SWITCH_PREVIEW} from '../bspAssembly';
+import {transformAssembly, rotateAssemblyAtEntrance, assemblyVehicleGrade, assemblyRoutePoints, assemblyRouteHandles, assemblyTunnelContainsPoint, isAppliedAssemblyRoute, canAutoRecutAssemblyRoute, canTranslateAssemblyRoute, translateAssemblyRoute, resizeAssemblyRoute, transformAssemblyRoute, editAssemblyRoutePoints, assemblySignature, BSP_REVIEW_POINT, NATIVE_BSP_SWITCH_PREVIEW} from '../bspAssembly';
 import {BSP_STRUCTURE_WITNESS, type BspStructureWitness, type WrlDiagnostics} from '../haloWrl';
 import {WrlErrorOverlay} from './ForgeViewport';
 import type {AssemblyRouteKey, BspAssembly, BspReviewPoint, NativeBspSwitchPreview} from '../bspAssembly';
@@ -1135,7 +1135,9 @@ export default function World({
     } else {
       next = editAssemblyRoutePoints(latest, routeKey, routePoints.map((old, i) => i === index ? point : old));
     }
-    if (assemblySignature(next) !== signature) queueConnectionPreview(next, isAppliedAssemblyRoute(next, project.bspAssembly));
+    const current = projectValue.current;
+    if (assemblySignature(next) !== signature && assemblySignature(current.bspAssembly ?? null) === routeBaseline)
+      queueConnectionPreview(next, canAutoRecutAssemblyRoute(next, current.bspAssembly, current.inheritedBspConnections));
   };
   const assemblyDonor = useAssemblyDonor(project, placementDraft, activity.active && activity.graphicsResident);
   const { source: assembly, plan: assemblyPlan } = assemblyDonor;

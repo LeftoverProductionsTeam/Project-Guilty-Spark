@@ -36,6 +36,8 @@ Creator and native gates remain scoped in the prompt rows below. The current bla
 
 Whole-map viewport dragging uses the existing spatial build on the reviewed stock CE Blood Gulch source. Windows verified drag preview, Escape cancellation, Save, Undo/Redo and opening the CE609 copy. Exact readback confirmed one translated BSP and 186 translated placements. Invader validation and the original source hash passed. Arbitrary stock and custom maps, campaign spatial data and in-game traversal remain open.
 
+Construction automatically reviews and stages moved bends on a uniquely identified inherited MCC13 connector. The existing in-place writer and Save wait are reused. Browser tests cover a refused cut, a successful edit, Save and Undo. The new control path still needs a native export and traversal on a retained connector.
+
 ## Owner verification checklist
 
 Use these checks when the matching candidate and owned fixtures are ready. The rows below still carry the separate implementation and automated acceptance work.
