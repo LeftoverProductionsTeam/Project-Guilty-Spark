@@ -5,6 +5,8 @@ import type {Project} from './types';
 import {applyNativeCampaignMission,attachNativeCampaignMission,reviewNativeCampaignMission,reviewRecoveredCampaignMission,recoveredCampaignMission,composeRecoveredCampaignMission,readRecoveredMissionSource,sameMissionData,exportHaloCeMission,nativeMissionBinding,validateRegionalMission} from './haloScript';
 import {defaultNativePlayerProfile} from './firefight';
 import { describe, expect, it } from 'vitest';
+import regionalRepair from '../docs/fixtures/megaworld-infinity-regional-repair.json';
+import type { MissionBeat } from './creatorStudio';
 import { extractionTerminalReview, connectBlackEchoObjectives, addBlackEchoDraft, blackEchoMission, defaultBlackEchoOptions, emptyCreatorStudio, exportHaloCeServerInit, exportStudioEvidence, validateCreatorStudio, missionSoundProblems, missionCinematicShots, missionCameraUsers, moveMissionObjective } from './creatorStudio';
 
 describe('Project-integrated Creator Studio', () => {
@@ -642,6 +644,27 @@ it('recovers repeatable numbered ground operations for a reviewed MegaWorld sour
  const mixed=structuredClone(studio.missions);
  mixed[0].squadNumber=null;
  expect(()=>validateRegionalMission(mixed)).toThrow(/numbered squad/);
+});
+
+it('guides Operation Timberline to the defenders before pointing at the evacuation call', () => {
+  const { airliftMission } = regionalRepair;
+  const missions = (airliftMission.missions as MissionBeat[]).map(beat =>
+    beat.encounterName === airliftMission.encounter.name
+      ? { ...beat, guidance: airliftMission.defenseWaypoint }
+      : beat);
+  const studio = { ...emptyCreatorStudio(), missions };
+  validateRegionalMission(studio.missions);
+  const output = recoveredCampaignMission(studio, 'startup', true);
+
+  expect(output.dependencies).toContain('cutscene_flag:gs_unsc_resupply');
+  expect(output.content).toContain('(if (= gs_sq01_nav_stage 2) (activate_nav_point_flag default gs_sq01_nav_viewer gs_unsc_resupply 0.5))');
+  expect(output.content).toContain('(deactivate_nav_point_flag gs_sq01_nav_viewer gs_unsc_resupply)');
+  expect(output.content).toContain('(if (= gs_sq01_nav_stage 3) (set gs_sq01_nav_target extraction_pelican_activate))');
+  const cleared = output.content.indexOf('(= (ai_living_count gs_timberline_defenders) 0)');
+  const ready = output.content.indexOf('(device_group_set extraction_squad_01_ready 1)');
+  expect(cleared).toBeGreaterThanOrEqual(0);
+  expect(ready).toBeGreaterThan(cleared);
+  expect(airliftMission.mapDescription).toMatch(/^[ -~]{1,127}$/);
 });
 
 it('refuses corrupted unknown or incompatible recovered mission data without replacing the draft',async()=>{

@@ -4,7 +4,7 @@ Task: Ground MegaWorld Extraction terminals and verify the complete authored run
 Status: implementation incomplete
 Starting revision: Spark b6550e0e, Forerunner 06b7234dc0.
 Latest verified revision: Private MCC13 5b08b14d and mode 492521c5 with native UNSC defense waypoint. On the parent e135dc08 and a55bb81f, both LAN peers loaded and the UNSC guest reached and used native target 386.
-Next action: Finish the Forerunner run on 5b08b14d through actual defender completion, recall and settlement. Exercise the surveyed Covenant south-rim detour from the actual northern start at (1313.169, 578.214, -14.350).
+Next action: Complete successful recall and settlement on 5b08b14d with a surviving UNSC crew. Verify the Covenant south-rim detour and native terminal use.
 
 ## Acceptance
 
@@ -21,11 +21,12 @@ Terminal bases rest on the native collision floor and are reachable from their i
 - crates/spark-core/examples/inspect.rs
 - scripts/megaworld-compact-clearance.mjs and scripts/megaworld-export-airlift-mission.mjs
 - docs/fixtures/megaworld-infinity-regional-repair.json
+- src/creatorStudio.test.ts
 - docs/ACTIVE_TASK.md, docs/MASTER_FEATURE_LEDGER.md and docs/RUNTIME_INTEGRATION_20261107.md
 
 ## Failures and blockers
 
-The initial repair exposed unmasked native aircraft controls. Their zero mask is intentionally retained and the physical support and trigger are validated independently. Native HaloScript compilation passed for the UNSC defender waypoint. The full private build passed recompilation, native flags and scripts readback, all 14 structure BSP hash checks, ordered tags, and zero CRC, stubs, external tags and protection. LAN on 5b08b14d verified the corrected defender waypoint, Pelican insertion and disembarkation, the loss notice, report hint and another accepted Deploy. With both defenders still alive in the completed attempt, successful evacuation and settlement remain open. The direct east Covenant approach dropped to Z -15.650. A native 0.2-unit survey found a connected upper-floor detour via the west strip and south rim. Ordinary Use from that route is open. This approach is separate from the southern apron return.
+The initial repair exposed unmasked native aircraft controls. Their zero mask is intentionally retained and the physical support and trigger are validated independently. Native HaloScript compilation passed for the UNSC defender waypoint. The full private build passed recompilation, native flags and scripts readback, all 14 structure BSP hash checks, ordered tags, and zero CRC, stubs, external tags and protection. LAN on 5b08b14d verified the corrected defender waypoint, Pelican insertion and disembarkation, the loss notice, report hint and another accepted Deploy. The focused Creator Studio regression and TypeScript passed. The subsequent native attempt killed both defenders and reached OBJECTIVES COMPLETE. The player was incapacitated before evacuation. Successful recall and settlement remain open. The direct east Covenant approach dropped to Z -15.650. A native 0.2-unit survey found a connected upper-floor detour via the west strip and south rim. Ordinary Use from that route is open. This approach is separate from the southern apron return.
 
 ## Operations and safe checkpoint
 
