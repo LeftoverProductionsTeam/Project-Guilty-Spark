@@ -1,16 +1,18 @@
 # Active engineering checkpoint
 
-Task: Ground MegaWorld Extraction terminals and verify the complete authored run.
+Task: Complete MegaWorld Extraction authoring on the accepted private cache.
 Status: implementation incomplete
 Starting revision: Spark b6550e0e, Forerunner 06b7234dc0.
 Latest verified revision: Private MCC13 5b08b14d and mode 492521c5. Two-peer LAN passed UNSC loss and redeployment, and a clean run passed occupied insertion, the visible defender objective, evacuation, banking, debrief and gear reissue. Forerunner bf40d30de1 records the shorter briefing displaying in the native map picker.
-Next action: Verify the surveyed western Covenant walk-up and establish a safe central spawn approach. Complete the native Squad 02 readiness mission and test authenticated persistence separately.
+Next action: Survey continuous Covenant floor and independent patrol starts and build the native Squad 02 mission. Forerunner is replaying the isolated insertion repair.
 
 ## Acceptance
 
 Terminal bases rest on the native collision floor and are reachable from their intended faction routes. Demonstrate deployment, visible objectives, evacuation, banking, report, redeployment and persistence on exact cache/runtime revisions.
 
 ## Verified milestones
+
+- Private 878c4fab / eef6a771 changes only the UNSC insertion volume and CRC. It excludes the measured on-foot walk and retains the accepted aircraft and passenger landing samples. Native integrity passed and Forerunner received the exact pair for gameplay.
 
 - Current native readback found no support at Covenant Gear Bank, one shelf-edge squad selector, and clearance of about 0.24 and 0.20 world units under the two aircraft-call controls.
 - Installed UNSC Squad 01 must enter extraction_pelican_zone through the Pelican operation and clear gs_timberline_defenders before native readiness. Covenant Squad 02 has a selector and no corresponding authored readiness mission.
@@ -30,7 +32,7 @@ Native recompilation and readback preserved all 14 BSPs and passed the CRC, stub
 
 ## Operations and safe checkpoint
 
-Use the bounded Spark QA build and existing D:/Spark Private Playtests handoff. Follow the existing Forerunner integration contract. Preserve installed Latest, sealed release maps and untouched BSP/script content.
+Use the bounded Spark QA build and existing D:/Spark Private Playtests handoff. The current batch uses a read-only collision survey and a staged exact-cache insertion volume edit. Follow the existing Forerunner integration contract. Preserve installed Latest, sealed release maps and untouched BSP/script content.
 
 ## Deferred requests
 

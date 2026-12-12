@@ -69,6 +69,7 @@ const gradeIceFields = option === '--timberline-ice-fields-grade';
 const reviewReturn = option === '--ice-fields-return' || option === '--timberline-airlift';
 const groundTerminals = option === '--timberline-extraction-terminals';
 const alignExtractionGuidance = option === '--timberline-extraction-guidance';
+const isolateTimberlineInsertion = option === '--timberline-extraction-insertion';
 recipes['--timberline-extraction-terminals'] = {
   ...recipes['--timberline-ice-fields-grade'],
   fileName: 'megaworld_19_extraction_terminals.map',
@@ -77,6 +78,11 @@ recipes['--timberline-extraction-guidance'] = {
   parentSha256:'429165fa985c2b1dc485a5f089a9e0062e56a62668358961942f93767ab8eb93',
   modeSha256:'7dbffcc7c048b615889e74b74865f1637da85980b54e42096884779d4cd9fd82',
   fileName:'megaworld_19_extraction_guidance.map',
+};
+recipes['--timberline-extraction-insertion'] = {
+  parentSha256:'5b08b14d35d9bd8214c6bdef8a8691a73e8066f14ff0cccb5b08efc8a7bfc925',
+  modeSha256:'492521c5bddc5dd1c908cdfe0fcdca8d9e40f12c3d8662a27e00230e65c7a8bf',
+  fileName:'megaworld_19_extraction_insertion.map',
 };
 assert.ok(Object.hasOwn(recipes,option) && args.length === (reviewReturn || gradeIceFields || groundTerminals ? 3 : 2),
   'Pass a supported repair option, its reviewed input map and an existing private handoff folder.');
@@ -159,6 +165,23 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
   } else if (gradeIceFields) {
     repairs = {iceFieldsLanding: gradeTimberlineIceFieldsMouth(repaired, allowed),
       physicalRoutes: connectedNativeSlots(repaired, mode.extractionPools)};
+  } else if (isolateTimberlineInsertion) {
+    const index = 34;
+    const volume = compiledScenario(repaired)(0x360, 96)[index];
+    const floats = (row, offset, count) => Array.from({length:count}, (_, axis) => row.readFloatLE(offset + axis * 4));
+    assert.equal(volume.toString('ascii', 4, 36).split('\0', 1)[0], 'extraction_pelican_zone');
+    assert.deepEqual(floats(volume, 48, 6), [1, 0, 0, 0, 0, 1]);
+    const bounds = replaceFloats(volume, 72, [-35, 41, -17.8, 14, 12, 7.15], [-35, 42.5, -17.8, 11.5, 10.5, 7.15]);
+    const inside = (box, point, margin = 0) => point.every((coordinate, axis) =>
+      coordinate > box[axis] + margin && coordinate < box[axis] + box[axis + 3] - margin);
+    const onFoot = [[-20.475,47.633,-17.649],[-20.878,43.246,-17.588],[-21.09,40.976,-17.242],[-22.552,35.448,-15.408]];
+    const beforeCorner = onFoot[1], afterCorner = onFoot[2];
+    const alongApproach = beforeCorner.map((value, axis) => value + 0.95 * (afterCorner[axis] - value));
+    const landing = [[-27.225,48.088,-16.1],[-27.061,48.271,-15.545],[-26.453,48.449,-17.17]];
+    assert.ok(inside(bounds.original, alongApproach), 'The original on-foot route crosses the volume');
+    assert.ok(onFoot.every(position => position[0] > bounds.position[0] + bounds.position[3]));
+    assert.ok(landing.every(position => inside(bounds.position, position, 0.5)));
+    repairs = {insertion: {name:'extraction_pelican_zone', index, ...bounds, onFoot, alongApproach, landing}};
   } else if (alignExtractionGuidance) {
     const read = compiledScenario(repaired);
     const controls = read(0x2ac, 64), names = read(0x204, 36), flags = read(0x4e4, 92);
@@ -471,12 +494,16 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
     mapSha256, receiptSha256:hash(receipt), parentSha256, ...repairs,
     changedByteOffsets:differences, native
   };
-  for (const name of [fileName,modeName,evidenceName]) {
+  const briefingName = fileName.replace(/\.map$/, '.txt');
+  const briefing = isolateTimberlineInsertion && await fs.readFile(parentPath.replace(/\.map$/i, '.txt'));
+  if (briefing) assert.equal(briefing.toString('utf8'), 'Clear the guards at Resupply.\n');
+  for (const name of [fileName,modeName,evidenceName,...(briefing ? [briefingName] : [])]) {
     await assert.rejects(fs.lstat(path.join(destination, name)), {code:'ENOENT'});
   }
   await fs.copyFile(staged, path.join(destination,fileName), constants.COPYFILE_EXCL);
   await fs.writeFile(path.join(destination,modeName),receipt,{flag:'wx'});
   await fs.writeFile(path.join(destination,evidenceName),JSON.stringify(readback,null,2)+'\n',{flag:'wx'});
+  if (briefing) await fs.writeFile(path.join(destination,briefingName),briefing,{flag:'wx'});
   console.log(JSON.stringify(readback,null,2));
 }, {reservationBytes:512 * 1024 ** 2});
 
