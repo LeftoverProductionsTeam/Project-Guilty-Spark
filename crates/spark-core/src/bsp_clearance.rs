@@ -1150,10 +1150,8 @@ mod tests {
     fn spirit_recall_sweeps_native_mass_points_above_the_ice_fields_ridge() {
         let path = std::path::PathBuf::from(std::env::var_os("SPARK_SPIRIT_RECALL_CACHE").unwrap());
         let map = crate::maps::inspect_map(&path, None).unwrap();
-        assert_eq!(
-            map.sha256,
-            "bc16a94da6867f17adb3acd9ffe95d288479ab8941dade533035ed95bd3294f8"
-        );
+        let repeat = map.sha256 == "e733870803f20c06343509a248e6463187abda40a8dfaa6168de1ae57a51537e";
+        assert!(repeat || map.sha256 == "bc16a94da6867f17adb3acd9ffe95d288479ab8941dade533035ed95bd3294f8");
         let (mesh, _) = crate::maps::collision_source(&path, &map).unwrap();
         let checker = RouteChecker::for_part(&mesh, 11).unwrap();
         let mut scratch = Vec::new();
@@ -1187,6 +1185,15 @@ mod tests {
             .iter()
             .find(|list| list.name == "pt_spirit_recall")
             .unwrap();
+        // Same approach and pad, distinct script entrypoints. Run the
+        // repeat fixture through the deployed route's actual readback.
+        let recall = if repeat {
+            let deploy = lists.iter().find(|list| list.name == "pt_spirit_deploy").unwrap();
+            assert_eq!(deploy.points, recall.points);
+            deploy
+        } else {
+            recall
+        };
         assert_eq!(recall.bsp, 11);
         assert_eq!(
             (

@@ -63,6 +63,18 @@ recipes['--spirit-departure-boulder'] = {
   modeSha256: 'f10f05bd18c258b567197a9c32d8ccb20cd09cab9113fa9f483ee81ce92e8ae3',
   fileName: 'megaworld_19_spirit_departure_boulder.map',
 };
+// Two-player lane test only. No mode, pilot, BSP or release changes.
+const islandDriver = option === '--island-driver';
+recipes['--island-driver'] = {
+  parentSha256:'2b03f012c630bd6ab2070fdd56122ac7acdb1d4a0e0cd8428cf23fba62ba8ee1',
+  fileName:'megaworld_death_island_driver.map',
+};
+const spiritRepeat = option === '--spirit-repeat';
+recipes['--spirit-repeat'] = {
+  parentSha256:'bc16a94da6867f17adb3acd9ffe95d288479ab8941dade533035ed95bd3294f8',
+  modeSha256:'eaafcc2a807edf623e89500b76c965cb4f737adef9ed07ae828c2aa94da2a4c6',
+  fileName:'megaworld_19_extraction_repeat.map',
+};
 const spiritRecall = option === '--spirit-recall';
 recipes['--spirit-recall'] = {
   parentSha256:'9ac3ef899ee07b157938fee8974651534e37de0ca3d08bf8760f6438ce04b05a',
@@ -164,11 +176,13 @@ function connectedNativeSlots(bytes, pools) {
 await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
   const parent = await fs.readFile(parentPath);
   assert.equal(hash(parent), parentSha256);
-  const modeBytes = await fs.readFile(parentPath.replace(/\.map$/i, '.spark-mode.json'));
+  const modeBytes = islandDriver ? null : await fs.readFile(parentPath.replace(/\.map$/i, '.spark-mode.json'));
   if (modeSha256) assert.equal(hash(modeBytes),modeSha256);
-  const mode = JSON.parse(modeBytes);
-  assert.equal(mode.cacheSha256, parentSha256);
-  assert.equal(mode.fileName, path.basename(parentPath));
+  const mode = islandDriver ? null : JSON.parse(modeBytes);
+  if (!islandDriver) {
+    assert.equal(mode.cacheSha256, parentSha256);
+    assert.equal(mode.fileName, path.basename(parentPath));
+  }
 
   const repaired = Buffer.from(parent);
   const allowed = new Set([100, 101, 102, 103]);
@@ -188,7 +202,57 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
     return {original, position};
   };
   let repairs;
-  if (spiritRecall) {
+  if (islandDriver) {
+    // Reproduce the two team poses logged at tick 30 of the prior LAN
+    // control. Leave team, mode eligibility and all other regions intact.
+    const read = compiledScenario(repaired);
+    const starts = read(0x354,52), vehicles = read(0x240,120);
+    assert.equal(starts.length,229);
+    assert.equal(vehicles.length,24);
+    const poses = [[-207.783,496.712,-23.78,-32],[-203.123,493.759,-23.78,122]];
+    const move = (row,offset,[x,y,z,degrees]) => replaceFloats(row,offset,
+      [0,4,8,12].map(i=>row.readFloatLE(offset+i)),[x,y,z,degrees*Math.PI/180]);
+    const teams = [0,0];
+    for (const [i,row] of starts.entries()) {
+      assert.equal(row.readInt16LE(18)===0,i<68);
+      if (i>=68) continue;
+      const team = row.readInt16LE(16);
+      assert.ok(poses[team]);
+      teams[team]++;
+      move(row,0,poses[team]);
+    }
+    assert.deepEqual(teams,[35,33]);
+    const vehicle = vehicles[9];
+    assert.equal(vehicle.readUInt16LE(),3);
+    assert.equal(read(0x24c,48)[3].readUInt32LE(12),0xe6ad0539);
+    const driver = move(vehicle,8,[-205.453283,495.235868,-23.78,-75.89407728230184]);
+    repairs = {privateDriverTest:true,teams,poses,vehicleRow:9,driver};
+  } else if (spiritRepeat) {
+    // The second deploy struck the ridge before the final three-way pinch
+    // (Forerunner fe2cfd6fd8). Use the swept, landed recall approach to
+    // this same pad. Preserve both script identities and all BSP geometry.
+    const read = compiledScenario(repaired);
+    const route = (index, name) => {
+      const row = read(0x438,96)[index], base = row.byteOffset-repaired.byteOffset;
+      assert.equal(row.toString('ascii',0,32).split('\0')[0],name);
+      return {points:read(60,20,base),commands:read(48,32,base)};
+    };
+    const commandList = 'pt_spirit_deploy';
+    const deploy = route(6,commandList), recall = route(7,'pt_spirit_recall');
+    const original = [[1318,578,-7.1],[1325,565,-4.8],[1329.8,560.741,-9.7],[1330.8,558.2,-13.52]];
+    const changes = original.map((point,i)=>replaceFloats(deploy.points[i],0,point,
+      [0,4,8].map(offset=>recall.points[i].readFloatLE(offset))));
+    const radius = replaceFloats(deploy.commands[5],4,[3.2],[recall.commands[5].readFloatLE(4)]);
+    // ScenarioCommandPoint also carries a cache-only surface index.
+    const landing = deploy.points[3], surface = recall.points[3].readUInt32LE(12);
+    assert.equal(surface,451);
+    assert.equal(landing.readUInt32LE(12),0);
+    landing.writeUInt32LE(surface,12);
+    for (let i=12;i<16;i++) allowed.add(landing.byteOffset-repaired.byteOffset+i);
+    assert.deepEqual(deploy.commands,recall.commands);
+    assert.deepEqual(deploy.points,recall.points);
+    repairs = {commandList, bsp:11, changes, radius, surface, physicalRoutes:connectedNativeSlots(repaired,mode.extractionPools)};
+  } else if (spiritRecall) {
     // Command 3 overshot p1 and turned north into the ridge. Lift above
     // the court first, then cross south of the wall before descending.
     const read = compiledScenario(repaired);
@@ -673,15 +737,29 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
     [field, invader('invader-info', ['-T',field,staged])]));
   assert.ok(Object.values(native).every(value => value === '0' || value === 'false'), JSON.stringify(native));
 
-  if (spiritRecall) {
+  if (islandDriver) {
+    const tags = path.join(context.directory,'island-tags');
+    await fs.mkdir(tags);
+    const scenario = 'levels/test/timberland/gsmegaroad.scenario';
+    invader('invader-extract',['-t',tags,'-s',scenario,staged]);
+    const field = key => invader('invader-edit',['-t',tags,'-G',key,scenario]);
+    for (const [key,expected] of [['vehicles[9].position',repairs.driver.position],
+      ['player_starting_locations[0].position',repairs.poses[0]],['player_starting_locations[1].position',repairs.poses[1]]]) {
+      const point = field(key).split(',').map(Number);
+      assert.equal(point.length,3);
+      assert.ok(point.every((v,i)=>Math.abs(v-Math.fround(expected[i]))<0.000002));
+    }
+  }
+  if (spiritRecall || spiritRepeat) {
     const root = path.join(context.directory,'recall-tags');
     await fs.mkdir(root);
     const scenario = 'levels/test/timberland/timberland.scenario';
     invader('invader-extract',['-t',root,'-s',scenario,staged]);
-    const field = key => invader('invader-edit',['-t',root,'-G','command_lists[7].'+key,scenario]);
+    const field = key => invader('invader-edit',['-t',root,'-G','command_lists['+(spiritRepeat ? 6 : 7)+'].'+key,scenario]);
     assert.equal(field('name'),repairs.commandList);
     repairs.points = field('points[*].position').split(/\r?\n/).map(line=>line.split(',').map(Number));
-    const expected = [...repairs.changes.map(change=>change.position),[1331.62,557.18,-13.53],[1334.79,550.94,-13.53]];
+    const expected = [[1322.35,576.75,-1],[1323.1,560.3,-0.5],[1331.8,556.25,-5.4],
+      [1331.62,557.18,-13.53],[1334.79,550.94,-13.53]];
     assert.equal(repairs.points.length,expected.length);
     for (const [i,point] of expected.entries()) for (const [j,value] of point.entries())
       assert.ok(Math.abs(repairs.points[i][j]-Math.fround(value))<=0.000001);
@@ -757,19 +835,19 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
     if (iceExit) repairs.exit.floor = review.landings.find(row=>row.switch==='bsp10,11');
     repairs.checkedLandingDirections = review.landings.length;
   }
-  const receipt = JSON.stringify({...mode,fileName,cacheSha256:mapSha256},null,2) + '\n';
+  const receipt = islandDriver ? null : JSON.stringify({...mode,fileName,cacheSha256:mapSha256},null,2) + '\n';
   const readback = {
-    mapSha256, receiptSha256:hash(receipt), parentSha256, ...repairs,
+    mapSha256, receiptSha256:islandDriver ? null : hash(receipt), parentSha256, ...repairs,
     changedByteOffsets:differences, native
   };
   const briefingName = fileName.replace(/\.map$/, '.txt');
-  const briefing = (spiritRecall || isolateTimberlineInsertion || connectExtractionCourt || integrateSpiritReturn) && await fs.readFile(parentPath.replace(/\.map$/i, '.txt'));
-  if (briefing) assert.equal(briefing.toString('utf8'), (spiritRecall || integrateSpiritReturn) ? 'Clear the landing zone.\n' : 'Clear the guards at Resupply.\n');
-  for (const name of [fileName,modeName,evidenceName,...(briefing ? [briefingName] : [])]) {
+  const briefing = (spiritRepeat || spiritRecall || isolateTimberlineInsertion || connectExtractionCourt || integrateSpiritReturn) && await fs.readFile(parentPath.replace(/\.map$/i, '.txt'));
+  if (briefing) assert.equal(briefing.toString('utf8'), (spiritRepeat || spiritRecall || integrateSpiritReturn) ? 'Clear the landing zone.\n' : 'Clear the guards at Resupply.\n');
+  for (const name of [fileName,...(islandDriver ? [] : [modeName]),evidenceName,...(briefing ? [briefingName] : [])]) {
     await assert.rejects(fs.lstat(path.join(destination, name)), {code:'ENOENT'});
   }
   await fs.copyFile(staged, path.join(destination,fileName), constants.COPYFILE_EXCL);
-  await fs.writeFile(path.join(destination,modeName),receipt,{flag:'wx'});
+  if (!islandDriver) await fs.writeFile(path.join(destination,modeName),receipt,{flag:'wx'});
   await fs.writeFile(path.join(destination,evidenceName),JSON.stringify(readback,null,2)+'\n',{flag:'wx'});
   if (briefing) await fs.writeFile(path.join(destination,briefingName),briefing,{flag:'wx'});
   console.log(JSON.stringify(readback,null,2));
