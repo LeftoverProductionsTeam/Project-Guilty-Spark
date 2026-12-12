@@ -603,7 +603,7 @@ export function WorkspacePanel({
           onLostPointerCapture={event=>finishDrag(event,true)}
         >
           <PanelLeftClose size={15} />
-          {title}
+          <span className="gs-panel-title" title={title}>{title}</span>
         </span>
         {detachAction&&<button aria-label={`Detach ${label}`} title={`Move ${label} to a separate native editing window`} disabled={detaching} onClick={()=>detach()}><SquareArrowOutUpRight size={14}/></button>}
         {!detached&&<details className="gs-panel-options">

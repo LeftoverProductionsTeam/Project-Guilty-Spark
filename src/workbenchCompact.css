@@ -118,6 +118,10 @@
 .application .build-page .page-actions{flex-wrap:wrap;}
 .application .build-columns{display:grid;grid-template-columns:minmax(0,1fr) clamp(285px,32%,760px);gap:var(--gs-ui-gap);align-items:start;}
 .application .build-columns[hidden]{display:none;}
+@media(min-width:1760px){
+  .application .build-columns:not([hidden]){grid-template-columns:minmax(440px,.9fr) minmax(580px,1.35fr) minmax(315px,.95fr);}
+  .application .build-main{display:contents;}
+}
 .application .build-main{display:grid;gap:var(--gs-ui-gap);min-width:0;}
 .application .build-sidebar{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:var(--gs-ui-gap);align-items:start;}
 .application .build-sidebar > :is(.conversion-bitmap-repair,.build-history[open],.log-panel[open]){grid-column:1/-1;}
@@ -928,6 +932,9 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
   flex-wrap:wrap;
   gap:var(--gs-ui-gap);
   padding:var(--gs-ui-gap);
+}
+@container (width < 430px) {
+ .application .gs-workspace-shell[data-workspace="level"] .viewport-status-detail {display:none;}
 }
 .application .gs-workspace-shell[data-workspace="level"] .viewport-object-actions:not(.viewport-footer-actions) {
   left:var(--gs-ui-gap);

@@ -96,7 +96,7 @@ export function drawerInsets(panels:Record<string,PanelPlacement>,width:number,h
  // Protect the editing surface when both side drawers or a tall shelf
  // are open in a small window. Saved sizes are unchanged.
  const viewportWidth=prioritizeViewport?Math.max(300,width*.48):240;
- const viewportHeight=prioritizeViewport?Math.max(220,height*.55):160;
+ const viewportHeight=prioritizeViewport?Math.max(220,height*(height<600?.63:.55)):160;
  const [left,right]=fit(out.left,out.right,Math.max(0,width-viewportWidth),240);
  const [top,bottom]=fit(out.top,out.bottom,Math.max(0,height-viewportHeight),160);
  return {left,right,top,bottom};

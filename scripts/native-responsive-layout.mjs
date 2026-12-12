@@ -161,9 +161,15 @@ export async function nativeWorkbenchWidths({page,root,invoke,report,step,baseli
     const target=surface.getByRole('combobox',{name:'Editing target',exact:true});
     if(await target.inputValue()!=='source')await target.selectOption('source');
     await surface.getByTestId('viewport').locator('canvas').waitFor({state:'visible',timeout:30000});
-    await openDrawer(page,'World Outliner');
-    await openDrawer(page,'Inspector');
-    await openDrawer(page,'Asset Library');
+    for(const name of ['World Outliner','Inspector','Asset Library']){
+     const button=surface.locator('.level-drawer-rail:visible').getByRole('button',{name,exact:true}).first();
+     await expect(button).toBeVisible();
+     if(await button.getAttribute('aria-expanded')!=='true')await button.click();
+     await expect(button).toHaveAttribute('aria-expanded','true');
+    }
+    await expect(page.locator('[data-panel-id="objects"]:visible')).toBeVisible();
+    await expect(page.locator('[data-panel-id="inspector"]:visible')).toBeVisible();
+    await expect(page.locator('[data-panel-id="asset-library"]:visible')).toBeVisible();
    }
    if(workspace==='Tag editor'){
     await surface.getByRole('textbox',{name:'Search tags',exact:true}).fill('weapons\\pistol');
@@ -198,6 +204,7 @@ export async function nativeWorkbenchWidths({page,root,invoke,report,step,baseli
      surface:box(surface),primary:box(primary?surface.querySelector(primary):null),
      viewport:box(surface.querySelector('[data-testid=viewport] canvas,.forge-viewport canvas,.director-stage canvas,.asset-preview canvas')),
      horizontalToolbarOverflow:[...surface.querySelectorAll('.viewport-toolbar')].reduce((max,toolbar)=>Math.max(max,toolbar.scrollWidth-toolbar.clientWidth),0),
+     buildGroups:[...surface.querySelectorAll('.build-target,.build-conversion,.build-sidebar')].map(box),
      shellOverflow:document.documentElement.scrollWidth-innerWidth,
      workspaceOverflow:surface.scrollWidth-surface.clientWidth,
      wideControls:nodes.filter(node=>node.offsetWidth>Math.max(580,surface.clientWidth*.72)&&!node.matches('[type=range]')).slice(0,10)
@@ -223,7 +230,12 @@ export async function nativeWorkbenchWidths({page,root,invoke,report,step,baseli
   for(const size of results){
    const level=size.entries.find(entry=>entry.workspace==='Level editor');
    expect(level.viewport.width,'viewport beside both side drawers at '+size.width).toBeGreaterThan(size.width*.43);
-   expect(level.viewport.height,'viewport above the Asset Library at '+size.width).toBeGreaterThan(95);
+   expect(level.viewport.height,'viewport above the Asset Library at '+size.width).toBeGreaterThan(115);
+   if(size.width>=1920){
+    const build=size.entries.find(entry=>entry.workspace==='Build & playtest');
+    expect(new Set(build.buildGroups.map(group=>group.y)).size).toBe(1);
+    expect(new Set(build.buildGroups.map(group=>group.x)).size).toBe(3);
+   }
   }
  }
 }

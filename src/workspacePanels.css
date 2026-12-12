@@ -237,6 +237,8 @@
   cursor:move;
   user-select:none;
 }
+.gs-panel-drag > svg { flex:none; }
+.gs-panel-title { min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
 .gs-workspace-panel[data-dock='float'] .gs-panel-drag {
   cursor: move;
 }

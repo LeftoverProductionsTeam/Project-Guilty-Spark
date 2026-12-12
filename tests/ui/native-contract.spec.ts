@@ -6052,11 +6052,13 @@ test('Start here keeps six compact runtime choices reachable at narrow and ultra
   await revealPagedControl(next);await expect(next).toBeInViewport();
   await revealPagedControl(choice);await expect(choice).toBeInViewport();
   const grid=await group.evaluate(element=>({
-    gap:getComputedStyle(element).gap,columns:getComputedStyle(element).gridTemplateColumns.split(' ').length,
-    height:element.getBoundingClientRect().height,
+    gap:getComputedStyle(element).gap,columns:getComputedStyle(element).gridTemplateColumns.split(' ').filter(track=>parseFloat(track)>0).length,
+    width:element.clientWidth,height:element.getBoundingClientRect().height,
   }));
   expect(grid.gap).toBe('5px');
-  if(width>=1280){expect(grid.columns).toBe(3);expect(grid.height).toBeLessThan(270);}
+  const trackCount=grid.width>=720&&grid.width<1405?3:Math.min(6,Math.max(1,Math.floor((grid.width+5)/235)));
+  expect(grid.columns).toBe(trackCount);
+  if(width>=1280)expect(grid.height).toBeLessThan(270);
   for(const region of [legacy,paths]){
     expect(await region.evaluate(element=>element.scrollWidth-element.clientWidth)).toBeLessThanOrEqual(1);
   }

@@ -33,7 +33,7 @@ test('level drawer sizes leave a usable viewport and expand again on a wide wind
  const panels={left,right,bottom};
  const narrow=drawerInsets(panels,800,540,true);
  expect(800-narrow.left-narrow.right).toBeGreaterThanOrEqual(384);
- expect(540-narrow.bottom).toBeGreaterThanOrEqual(297);
+ expect(540-narrow.bottom).toBeGreaterThanOrEqual(340);
  expect(drawerInsets(panels,3440,1380,true)).toEqual({left:300,right:360,top:0,bottom:300});
 });
 

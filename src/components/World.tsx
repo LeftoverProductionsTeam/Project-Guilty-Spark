@@ -2965,14 +2965,14 @@ export default function World({
             )}
             {!cinematic&&<LevelPanelShortcuts placement="status" />}
             {assemblyPlan&&<span data-testid="assembly-source-status" data-joined-triangles={assemblyDonor.preview?.surfaces.reduce((n,s)=>n+s.mesh.indices.length/3,0)??0} data-source-sha={assembly?.open.inspection?.sha256??''} data-ready={!!ownedModels[assemblyTerrainKey]?.ready} data-preview-id={assembly?.open.project.id??''} data-texture-id={Object.values(ownedModels[assemblyTerrainKey]?.shaderTextures??{})[0]?.uuid??''} data-shaders={Object.keys(ownedModels[assemblyTerrainKey]?.shaderTextures??{}).length} data-lightmaps={Object.keys(ownedModels[assemblyTerrainKey]?.lightmapTextures??{}).length} title="Original regions and validated joined source share one renderer. Preview joined seam in Construction displays the rebuilt connection. New native lightmaps and gameplay still require compilation and a Halo test.">{assemblyDonor.error||assembly?.warning||modelIssues[assemblyTerrainKey]||(assemblyDonor.loading?'Reading verified donor source…':!ownedModels[assemblyTerrainKey]?.ready?'Loading donor native materials…':assemblyDonor.preview?'Joined source geometry · native rebuild required':'Source regions · Preview the connection in Construction')}</span>}
-            <span>{formatNumber((previewMesh?.indices.length ?? 0) / 3)} visible triangles</span>
-            <span>{Object.keys(inspection?.modelMeshes ?? {}).length} object model types resolved</span>
+            <span className="viewport-status-detail">{formatNumber((previewMesh?.indices.length ?? 0) / 3)} visible triangles</span>
+            <span className="viewport-status-detail">{Object.keys(inspection?.modelMeshes ?? {}).length} object model types resolved</span>
             <span aria-label="Viewport object count">{viewportProject.scene.length} objects</span>
             {regionView&&!regionReport?.memberships&&<span role="status">
               {regionReport?'Placement regions unavailable · showing all objects':'Reading placement regions…'}
             </span>}
             {!!inspection?.decals?.length && <span>{inspection.decals.length} authored decals</span>}
-            <span>Halo coordinates · Z up</span>
+            <span className="viewport-status-detail">Halo coordinates · Z up</span>
             <ViewportPerformance projectId={project.id} />
             <Pill tone="blue">Editor preview</Pill>
           </div>
