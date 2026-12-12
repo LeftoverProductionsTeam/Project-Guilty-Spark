@@ -129,7 +129,7 @@
     }
   ],
   "airliftMission": {
-    "mapDescription": "Choose UNSC Squad 01. Board the Pelican, clear the defenders near Resupply, call evacuation, then bank your gear at base.",
+    "mapDescription": "Clear the guards at Resupply.",
     "parentSha256": "386746608e1003e9901339b4fa7c76fcb6e6865cbdcaeb1b632dd35aa8d61d54",
     "parentModeSha256": "53bb46573258ceac0426c97651b6c36918289cfd115212243cfccd3088e931bf",
     "terminals": [

@@ -664,7 +664,7 @@ it('guides Operation Timberline to the defenders before pointing at the evacuati
   const ready = output.content.indexOf('(device_group_set extraction_squad_01_ready 1)');
   expect(cleared).toBeGreaterThanOrEqual(0);
   expect(ready).toBeGreaterThan(cleared);
-  expect(airliftMission.mapDescription).toMatch(/^[ -~]{1,127}$/);
+  expect(airliftMission.mapDescription).toBe('Clear the guards at Resupply.');
 });
 
 it('refuses corrupted unknown or incompatible recovered mission data without replacing the draft',async()=>{
