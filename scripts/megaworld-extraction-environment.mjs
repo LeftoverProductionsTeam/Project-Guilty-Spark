@@ -6,7 +6,8 @@ import {spawn} from 'node:child_process';
 import {withDevelopmentWorkspace} from './native-qa-storage.mjs';
 import {compiledScenario} from './megaworld-boarding-structure.mjs';
 // Replays native authoring on the pinned integrated input inside the shared QA workspace.
-const [input, stockDirectory] = process.argv.slice(2);
+const [input, stockDirectory, terminalMode] = process.argv.slice(2);
+assert.ok(!terminalMode || terminalMode === '--menu-only-deploy-and-squad', 'Unrecognized terminal option');
 assert.ok(input && /\.map$/iu.test(input) && stockDirectory, 'Pass the integrated .map and installed MCC classic map directory.');
 const parent = path.resolve(input);
 const stockRoot = path.resolve(stockDirectory);
@@ -111,7 +112,7 @@ await withDevelopmentWorkspace('integrated-stock-skies-and-base-mounts',async ct
  const fields = [];
  const baseMounts = fixture.mounts.filter(({row})=>row===0 || row===1);
  assert.equal(baseMounts.length,2);
- // Legacy services must remain active until Forerunner can dispatch them from the surviving terminals.
+ // Legacy services stay visible and active by default. Runtime 9467056c60 supports the private menu-only trial.
  for (const {row,name,position,yaw,guidance} of baseMounts) {
   const control=controls[row];
   assert.equal(anchor(names[control.readInt16LE(2)],0,32),name);
@@ -124,6 +125,14 @@ await withDevelopmentWorkspace('integrated-stock-skies-and-base-mounts',async ct
   const [index]=matching;
   fields.push('-S',`cutscene_flags[${index}].position`,position.join(','));
   position.forEach((value,axis)=>flags[index].writeFloatLE(value,36+4*axis));
+ }
+ const menuBindings = new Map([[2,'extraction_unsc_deploy'],[3,'extraction_covenant_deploy'],
+   [10,'extraction_squad_01'],[11,'extraction_squad_02']]);
+ const interactionFlag = row => `controls[${row}].device_flags.not_usable_from_any_side`;
+ for (const [row,name] of menuBindings) {
+   assert.equal(anchor(names[controls[row].readInt16LE(2)],0,32),name);
+   assert.equal(await get(overlay,scenario,interactionFlag(row)),'0');
+   if (terminalMode) fields.push('-S',interactionFlag(row),'1');
  }
  await edit(overlay,scenario,fields);
  await win('recover',['-t',overlay,'-d',data,'-O',scenario]);
@@ -171,5 +180,7 @@ await withDevelopmentWorkspace('integrated-stock-skies-and-base-mounts',async ct
    assert.equal((await get(readback,scenario,`skies[${slot}].sky`)).replaceAll('\\','/'),sky);
  }
  assert.deepEqual(assigned,baselineSky);
- console.log(JSON.stringify({phase:'validated stock sky references and faction base mounts',sha256:sha(await fs.readFile(result)),baseMounts:baseMounts.map(m=>m.name),skies:donorSkies.map(([region,,,cluster,slot])=>({region,cluster,slot})),oldTags:order.length,tags:outputOrder.length}));
+ const compiledInteraction = await edit(readback,scenario,controls.flatMap((_,row)=>['-G',interactionFlag(row)]));
+ assert.deepEqual(compiledInteraction.split(/\r?\n/),controls.map((_,row)=>terminalMode && menuBindings.has(row)?'1':'0'));
+ console.log(JSON.stringify({phase:'validated stock sky references and faction base mounts',sha256:sha(await fs.readFile(result)),baseMounts:baseMounts.map(m=>m.name),menuOnly:terminalMode?[...menuBindings.values()]:[],skies:donorSkies.map(([region,,,cluster,slot])=>({region,cluster,slot})),oldTags:order.length,tags:outputOrder.length}));
 },{reservationBytes:2400*1024**2});
