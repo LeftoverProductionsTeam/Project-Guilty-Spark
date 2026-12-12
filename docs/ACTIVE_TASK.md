@@ -1,49 +1,31 @@
 # Active engineering checkpoint
 
-Task: Complete MegaWorld Extraction authoring on the accepted private cache.
+Task: MegaWorld vehicle clearance and native creator workflows
 Status: implementation incomplete
-Starting revision: Spark 6b779644, Forerunner 181691b9ea.
-Latest verified revision: Private MCC13 5b08b14d and mode 492521c5. Two-peer LAN passed UNSC loss and redeployment, and a clean run passed occupied insertion, the visible defender objective, evacuation, banking, debrief and gear reissue. Forerunner bf40d30de1 records the shorter briefing displaying in the native map picker.
-Next action: On 9ac3ef89 / 68c2922f, continue from the verified four court controls and landed Squad 02 spawn. Complete a surviving clear, recall, Spirit bank and reissue. Separate vehicle work needs the Carousel shelf transition, Death Island full-width landing and occupied Ice Fields Warthog. The rebaked tunnel awaits resident renderer checks.
+Starting revision: Spark 9546c0d8, Forerunner f9d1c20413
+Latest verified revision: Spark b8f6716b, Forerunner 7b590e3223. Private Ice Fields forward exit passed with driver seated. No release change.
+Next action: Use Forerunner contact evidence for lower Carousel on 1031ad4e and the Death Island outer lanes on 2b03f012. Continue the sheltered Spirit recall clearance separately on the original gameplay pair.
 
 ## Acceptance
-
-Terminal bases rest on the native collision floor and are reachable from their intended faction routes. Demonstrate deployment, visible objectives, evacuation, banking, report, redeployment and persistence on exact cache/runtime revisions.
+Require occupied game evidence in each lane and direction. Keep the accepted UNSC loop, Covenant court, original maps and approved releases intact. No traversal controls in production.
 
 ## Verified milestones
-
-- Combined 9772d4b5 passed the UNSC landed objective and ordinary disembark in two-peer LAN. Covenant Bank and Gear worked but vacant Squad 02 patrol attacked the court. Private 9ac3ef89 / 68c2922f moves only that patrol to the surveyed west route, with native BSP and script readback matched. The sheltered live replay passed all four court controls, Squad 02 claim, occupied Spirit insertion, full-health disembark and landed defender spawn. It also reproduced the loss/abort/report path and accepted the same player’s normal redeployment. Covenant successful settlement and reissue remain open.
-
-- Private b2b5adf2 / 375464e6 recompiles the Ice Fields tunnel lighting with the same native BSP, collision and switches. The regenerated bitmap changes the cache hash. Forerunner has the paired handoff and older OpenGL acceptance remains scoped separately.
-
-- Private 9772d4b5 / 7c90faf5 merges the previously accepted Spirit home points and boulder after proving exact Ice Fields ground and tag parity. The standalone aircraft replay remains distinct from integrated gameplay.
-
-- Private 0e403e01 / 88e4321a compiles both native squads and the isolated Spirit objective. Invader preserved all 14 BSPs, 26 switches, tag order and aircraft commands. Native readback confirms both landed arrival gates. Integrated live acceptance is pending.
-
-- Private d14d8e57 / 6b466e63 seats all four Covenant controls on the lower native apron. Native support passed at 182 court samples, all nine moved starts, one additional eligible start and the sampled Spirit exit approach. The ambient Timberland patrol now uses a separate supported route.
-
-- Private 878c4fab / eef6a771 changes only the UNSC insertion volume and CRC. It excludes the measured on-foot walk and retains the accepted aircraft and passenger landing samples. Native integrity passed and Forerunner received the exact pair for gameplay.
-
-- Current native readback found no support at Covenant Gear Bank, one shelf-edge squad selector, and clearance of about 0.24 and 0.20 world units under the two aircraft-call controls.
-- Installed UNSC Squad 01 must enter extraction_pelican_zone through the Pelican operation and clear gs_timberline_defenders before native readiness. Covenant Squad 02 has a selector and no corresponding authored readiness mission.
-- Forerunner already verified the private ground bank-to-report loop on fcfe9d44 and supply delivery on dde3710e. Its current-map replay reached UNSC Deploy, Pelican boarding, touchdown and native disembarkation. The attempt stopped at the authored objective gate.
+- Forerunner e812f33d5a verified the relit b2b5adf2 on Classic D3D11 and Vulkan. 5a900d5a61 recorded four transfers on 02bf8568 via upper Carousel, then 7b590e3223 verified the repaired switch 20 and drive-out on 1031ad4e under forward input.
+- Lower diagonal 8d05c864 has native solid and render readback. Death Island 2b03f012 passed 24.509% peak, 8/8 switch floors, 2,032 center samples each way and 36,576 lateral checks plus 234 and 288 on the landings. HCEEK nearly coplanar warning retained. Use the updated cache instead of c4484a32.
+- Rust bsp_ filter 167 passed, 10 ignored. TypeScript passed. Browser fixtures verified Construction preview, failure and recovery, Apply and Save, crossing filters and actual camera target on rejection. Controls wrap at 800 and share a row at 1280, 1920, 2560 and 3440 with zero measured overflow. Browser warnings for synchronous unmount and THREE.Clock remain. No desktop release rebuilt.
+- Forerunner a9f1679462 confirmed Squad 02 objective and readiness on 9ac3ef89. The accepted UNSC and sheltered controls were unchanged.
 
 ## Changed work
-
-- crates/spark-core/examples/inspect.rs
-- scripts/megaworld-compact-clearance.mjs and scripts/megaworld-export-airlift-mission.mjs
-- docs/fixtures/megaworld-infinity-regional-repair.json
-- src/creatorStudio.test.ts
-- docs/ACTIVE_TASK.md, docs/MASTER_FEATURE_LEDGER.md and docs/RUNTIME_INTEGRATION_20261107.md
+- crates/spark-core/src/bsp_assembly.rs, crates/spark-core/src/bsp_clearance.rs, docs/fixtures/megaworld-death-island-grade.json
+- scripts/megaworld-sidewinder-deck.mjs, scripts/megaworld-compact-clearance.mjs, docs/fixtures/megaworld-carousel-deck.json
+- src/components/BspAssembly.tsx, src/components/World.tsx, src/bspAssembly.css, src/workspacePanels.css, tests/ui/native-contract.spec.ts
+- docs/ACTIVE_TASK.md, docs/MASTER_FEATURE_LEDGER.md, docs/MEGAWORLD_SEAM_ROUTES_20261108.md, docs/RUNTIME_INTEGRATION_20261107.md
 
 ## Failures and blockers
-
-Native recompilation and readback preserved all 14 BSPs and passed the CRC, stubs, external tags and protection checks. The aircraft controls retain their original zero region masks and passed independent floor and trigger checks. Earlier upper Covenant routes dropped players to the lower floor. Live testing on 9772d4b5 reached the lower Bank and Gear, but the nearby vacant Squad 02 patrol made the court unsafe before Squad Selection and Deploy. The west-side cover survey and patrol rebuild passed. Forerunner received the exact protected test revision. Timberland regional patrol starts are separated on the compiled candidate. The integrated landed-arrival and bank-and-reissue passes remain open. The native map picker clipped the original briefing and displayed the shorter text in full.
+Private exit and island caches handed to Forerunner. Lower diagonal, full forward drive, remote replication and occupied island lane acceptance remain separate. Exit host.log lacks the loaded-name event for automatic paired review. Forerunner was asked to retain it. Spirit recall command 3 contacts faces 362, 514, 3461 and the pine. Occupied evacuation, bank and reissue remain open.
 
 ## Operations and safe checkpoint
-
-Use the bounded Spark QA build and existing D:/Spark Private Playtests handoff. The current batch uses a read-only collision survey and a staged exact-cache insertion volume edit. Follow the existing Forerunner integration contract. Preserve installed Latest, sealed release maps and untouched BSP/script content.
+Exact hashes and readback are in the seam report and D:/Spark Private Playtests. Bounded QA workspaces retired. No changes to Latest, sealed preview, originals or installed maps. Local master only.
 
 ## Deferred requests
-
-Prior VR physical acceptance and native Forge Live Link remain in the master ledger and preceding Git checkpoint.
+Remaining visual authoring, widescreen and full creator acceptance continue under the existing ledger. No phase closure.
