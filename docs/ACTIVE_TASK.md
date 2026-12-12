@@ -27,6 +27,8 @@ The new adjustment has real desktop geometry acceptance. Compiling and playing t
 
 ## Operations and safe checkpoint
 
+The owner authorized refreshing the local Latest build. Its launcher now runs from the source checkout. The normal Windows build and isolated startup checks must pass before promotion. Exact installed identity and startup results are recorded in Latest/BUILD.json and Latest/startup.json.
+
 Managed Windows and browser QA use disposable external output. Preserve original content, Latest and sealed candidates. No pushes or publication.
 
 ## Deferred requests

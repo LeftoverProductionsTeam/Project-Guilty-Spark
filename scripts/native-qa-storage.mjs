@@ -1832,15 +1832,19 @@ export async function exportDevelopmentBuild(release, destination) {
 }
 
 const playtestFiles = ['BUILD.json', 'GuiltySpark.exe', 'startup.json'];
+const playtestLauncher = 'Update Latest.bat';
+const installedPlaytestFiles = [...playtestFiles, playtestLauncher];
 
-async function validatedPlaytest(directory) {
+async function validatedPlaytest(directory, { allowLauncher = false } = {}) {
   await noLinks(directory);
   const entries = await fs.readdir(directory, { withFileTypes: true });
-  if (entries.length !== playtestFiles.length ||
-      entries.some(row => !row.isFile() || !playtestFiles.includes(row.name))) {
+  const hasLauncher = allowLauncher && entries.some(row => row.name === playtestLauncher);
+  const expected = hasLauncher ? installedPlaytestFiles : playtestFiles;
+  if (entries.length !== expected.length ||
+      entries.some(row => !row.isFile() || !expected.includes(row.name))) {
     throw Error('Playtest folder contains unrelated files. Profiles and user content are protected.');
   }
-  for (const name of playtestFiles) {
+  for (const name of expected) {
     const info = await fs.lstat(path.join(directory, name));
     const limit = name.endsWith('.exe') ? 512 * 1024 ** 2 : 64 * 1024;
     if (!info.isFile() || info.nlink !== 1 || !info.size || info.size > limit)
@@ -1860,28 +1864,39 @@ async function validatedPlaytest(directory) {
       await fileHash(exe) !== file.sha256) {
     throw Error('Playtest promotion requires a clean build and matching native Windows startup evidence');
   }
-  return { sourceCommit: build.sourceCommit, sha256: file.sha256 };
+  const launcherSha256 = hasLauncher ? await fileHash(path.join(directory, playtestLauncher)) : null;
+  return { sourceCommit: build.sourceCommit, sha256: file.sha256, launcherSha256 };
 }
 
 async function retirePlaytest(directory) {
-  await validatedPlaytest(directory);
+  const { launcherSha256 } = await validatedPlaytest(directory, { allowLauncher: true });
   const size = await measure(directory, 513 * 1024 ** 2);
-  if (size.sharedFiles !== 0 || size.files !== playtestFiles.length || size.directories !== 1)
+  const files = ['GuiltySpark.exe', 'BUILD.json', 'startup.json'];
+  if (launcherSha256) files.push(playtestLauncher);
+  if (size.sharedFiles !== 0 || size.files !== files.length || size.directories !== 1)
     throw Error('Unexpected playtest contents. The older build was preserved.');
   // Delete the executable first so a Windows sharing violation keeps both receipts.
-  for (const name of ['GuiltySpark.exe', 'BUILD.json', 'startup.json'])
-    await fs.unlink(path.join(directory, name));
+  for (const name of files) await fs.unlink(path.join(directory, name));
   await fs.rmdir(directory);
   return size;
 }
 
-// Rotate executables and their two receipts only. Application data lives in
-// the user's library, outside these managed directories.
+// Install the verified executable and receipts with the source-controlled launcher.
 export async function promoteValidatedPlaytest(candidate) {
   candidate = await canonicalOutputPath(candidate);
   if (contains(projectRoot, candidate) || contains(candidate, projectRoot))
     throw Error('Choose the startup-verified candidate from isolated build output');
-  const identity = await validatedPlaytest(candidate);
+  const { sourceCommit, sha256 } = await validatedPlaytest(candidate);
+  const identity = { sourceCommit, sha256 };
+  const launcher = path.join(projectRoot, 'scripts', 'update-latest.bat');
+  await noLinks(launcher);
+  const launcherSha256 = await fileHash(launcher);
+  const checkInstalled = async directory => {
+    const installed = await validatedPlaytest(directory, { allowLauncher: true });
+    if (installed.sourceCommit !== sourceCommit || installed.sha256 !== sha256 ||
+      installed.launcherSha256 !== launcherSha256)
+      throw Error('Staged playtest differs from its verified application or launcher');
+  };
   const latest = path.join(projectRoot, 'Latest');
   const lock = path.join(projectRoot, '.spark-playtest.lock');
   const held = await fs.open(lock, 'wx');
@@ -1895,8 +1910,10 @@ export async function promoteValidatedPlaytest(candidate) {
     await held.writeFile(JSON.stringify({ pid: process.pid, candidate: identity.sha256 }));
     try {
       await noLinks(latest);
-      const latestBefore = await present(latest) ? await validatedPlaytest(latest) : null;
-      if (latestBefore?.sha256 === identity.sha256)
+      const latestBefore = await present(latest)
+        ? await validatedPlaytest(latest, { allowLauncher: true }) : null;
+      if (latestBefore?.sourceCommit === sourceCommit && latestBefore.sha256 === sha256 &&
+        latestBefore.launcherSha256 === launcherSha256)
         return { latest, ...identity, reclaimedBytes: 0 };
       if (latestBefore && !isEarlierPlaytestCommit(latestBefore.sourceCommit, identity.sourceCommit))
         throw Error('Candidate does not descend from the current validated Spark build');
@@ -1908,22 +1925,21 @@ export async function promoteValidatedPlaytest(candidate) {
       await fs.mkdir(incoming);
       for (const name of playtestFiles)
         await fs.copyFile(path.join(candidate, name), path.join(incoming, name), fs.constants.COPYFILE_EXCL);
-      if ((await validatedPlaytest(incoming)).sha256 !== identity.sha256)
-        throw Error('Candidate changed while staging');
+      await fs.copyFile(launcher, path.join(incoming, playtestLauncher), fs.constants.COPYFILE_EXCL);
+      await checkInstalled(incoming);
       if (latestBefore) {
         await fs.rename(latest, retired);
         displaced = true;
       }
       await fs.rename(incoming, latest);
       installed = true;
-      if ((await validatedPlaytest(latest)).sha256 !== identity.sha256)
-        throw Error('Installed playtest differs from its verified candidate');
+      await checkInstalled(latest);
     } catch (error) {
       if (installed) await fs.rename(latest, incoming);
       if (displaced) await fs.rename(retired, latest);
       if (incoming && await present(incoming)) {
         await noLinks(incoming);
-        for (const name of playtestFiles) await fs.unlink(path.join(incoming, name)).catch(error => {
+        for (const name of installedPlaytestFiles) await fs.unlink(path.join(incoming, name)).catch(error => {
           if (error.code !== 'ENOENT') throw error;
         });
         await fs.rmdir(incoming);
