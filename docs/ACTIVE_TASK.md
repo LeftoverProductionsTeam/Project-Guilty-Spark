@@ -21,6 +21,8 @@ From a headset, open or create a map, author terrain, placements, sound and game
 
 ## Changed work
 
+- Asset Library dependency recovery (base b5360729): Invader omitted the charged-bolt explosion particle system on both Xbox and CE Prisoner. Spark recovers exact missing tags directly from the same cache, repeats dependency readback and verifies the complete recursive import. Windows 4cb7eed61fb0 passed pointer drag, Undo/Redo and Save with persisted placement readback for both maps, each with 279 source tags. Original map SHA-256 values 50740d89600b7fa53613ced764fa6e688434a8132948224658bf1ed07662aa3d and 9f54e66406b9dfc25399507400621640804de8f57f6c084fcde5bcd62778b1eb matched. Recovered particle SHA-256 e8a3dc22c3a1e873c52f2654ad8bc5ef6733e1472c3a808b913df1a9051c106b matched both extraction receipts. Two focused browser cases passed, including inline retry for unavailable dependencies. Playable-map compilation and wider source coverage were outside this repair. Next: return to the existing VR checkpoint.
+
 - Community Thanks reuses the Monitor artwork, groups the 24 existing credits by contribution, and keeps licenses and local nominations accessible. Browser and Windows b7957f3c147c checked the centered title from 800–3440 px and local nomination persistence. Reviewed the rendered page at 800 and 1600 px.
 
 - Features opens eight common tasks with full search and research available. Community maps shows publisher catalogs first and adds five releases. Learning Center adds twelve sourced field logs. Browser and Windows 6e086400f2ac checked centered titles from 800–3440 px. Windows verified thumbnail bounds, detached logs and a live Downrush cache-7 ZIP import. Full archive searches run on the publisher sites. Continue the VR acceptance above.

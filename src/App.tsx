@@ -839,7 +839,7 @@ export default function App() {
         if (payload.progress === 100) {
           setActiveJob(current=>current===payload.jobId?null:current);
         }
-        if (payload.severity === 'error' || payload.phase === 'blocked')
+        if ((payload.severity === 'error' && payload.phase !== 'asset-import-failed') || payload.phase === 'blocked')
           notice(payload.message, payload.severity === 'error' ? 'error' : 'info');
       }),
     );

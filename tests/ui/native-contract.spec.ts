@@ -5236,9 +5236,23 @@ test('failed native dependency preparation leaves no placement and permits a del
  await mockDesktop(page);await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic candidate',exact:true})}).click();
  await chooseTool(page,'Map library');await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();
  await openDrawer(page,'Asset library');const library=page.getByRole('region',{name:'Asset library panel',exact:true});await library.getByLabel('Asset library map',{exact:true}).selectOption('b');
- await page.evaluate(()=>{const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;let fail=true;w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{if(command==='prepare_native_asset_import'&&fail){fail=false;throw Error('Native donor dependencies missing: bitmaps.map');}return invoke(command,args);};});
+ await page.evaluate(()=>{
+  const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;
+  let fail=true;
+  w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
+   if(command==='prepare_native_asset_import'&&fail){
+    fail=false;
+    const message='Native donor dependencies missing: bitmaps.map';
+    await w.__sparkMock.emit('spark:job',{projectId:args.projectId,jobId:'failed-drop',phase:'asset-import-failed',
+      progress:100,severity:'error',message,timestamp:new Date().toISOString()});
+    throw Error(message);
+   }
+   return invoke(command,args);
+  };
+ });
  const button=library.getByRole('button',{name:'Add test at view',exact:true});await button.click();
  await expect(library.getByRole('status').filter({hasText:'Error: Native donor dependencies missing: bitmaps.map'})).toBeVisible();
+ await expect(page.locator('.toast').filter({hasText:'Native donor dependencies missing: bitmaps.map'})).toHaveCount(0);
  await expect(page.locator('.viewport-object-actions')).toHaveCount(0);await expect(button).toBeDisabled();await library.getByRole('button',{name:'Retry placing test',exact:true}).click();await expect(button).toBeEnabled();await button.click();await expect(page.locator('.viewport-object-actions strong')).toHaveText('test');
 });
 

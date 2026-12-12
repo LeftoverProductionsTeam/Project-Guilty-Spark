@@ -190,6 +190,15 @@ fn direct_asset_closure(query:&str,output:&str,files:&[ExtractedFile])->Result<s
     if let Some(missing)=wanted.iter().find(|path|!available.contains(path.as_str())){return invalid(format!("Direct extraction is missing an asset dependency: {missing}"));}
     Ok(wanted)
 }
+
+fn retain_asset_closure(tags: &Path, files: &[ExtractedFile], wanted: &std::collections::BTreeSet<String>) -> Result<()> {
+    for file in files.iter().filter(|file| !wanted.contains(&file.path)) {
+        let path = tags.join(safe_relative(&file.path)?);
+        reject_links(&path)?;
+        fs::remove_file(path)?;
+    }
+    Ok(())
+}
 /// The owner must click an explicit extraction button. Only a *new*, managed tags directory is written.
 /// No automatic overwrite, injection, modification of game folders or map conversion is supported.
 /// Classes whose native recursive extraction can be checked against one scoped dependency tree.
@@ -249,7 +258,10 @@ pub fn extract_selected_tag(
     // Admit these scopes only after Invader checks the actual dependency graph.
     let scoped_mcc = supports_mcc_asset_audio_recovery(source.cache_version, &tag.class)
         && !resources.join("sounds.map").is_file();
-    let dependency_reader=if direct_asset || scoped_mcc {Some(build::tool_path(tools,"invader-dependency").ok_or_else(||SparkError::Invalid("invader-dependency is required to recover the complete native asset closure".into()))?)}else{None};
+    let dependency_reader = if whole_cache { None } else { build::tool_path(tools, "invader-dependency") };
+    if (direct_asset || scoped_mcc) && dependency_reader.is_none() {
+        return invalid("invader-dependency is required to recover the complete native asset closure");
+    }
     if let Some(reader)=&dependency_reader{reject_links(reader)?;}
     if cancel.load(std::sync::atomic::Ordering::Relaxed){return invalid("Native extraction cancelled before input preparation");}
     let prepared_legacy=crate::legacy::normalized_extraction_input(source,inspection)?;
@@ -302,16 +314,30 @@ pub fn extract_selected_tag(
         // The probe may leave missing sounds in scratch. Admission requires
         // the final strict extraction and independent dependency readback below.
         let extraction_phase = if scoped_mcc { "asset-extract-probe" } else { "extract" };
-        runner.run(&executable,&arguments,&staging,extraction_phase,70)?;
-        if let Some(reader) = dependency_reader.as_ref().filter(|_| scoped_mcc) {
+        let partial = match runner.run(&executable,&arguments,&staging,extraction_phase,70) {
+            Ok(_) => None,
+            Err(reason @ SparkError::IncompleteTagExtraction(_))
+                if !direct_asset && dependency_reader.is_some() => Some(reason),
+            Err(reason) => return Err(reason),
+        };
+        if let Some(reader) = dependency_reader.as_ref().filter(|_| scoped_mcc || partial.is_some()) {
             let dependency_args = ["-t".into(), tags.to_string_lossy().into_owned(), "-r".into(), query.clone()];
+            // Invader may reject a valid effect while compiling the recursive
+            // search graph. Recover exact loose tags from the preserved cache.
+            reject_links(&tags.join(&expected))?;
+            let missing_root = !tags.join(&expected).is_file();
+            if missing_root && partial.is_some() {
+                let mut root_args = extract_args.clone();
+                root_args.extend(["--search".into(), query.clone(), extraction_input.to_string_lossy().into_owned()]);
+                runner.run(&executable, &root_args, &staging, "extract", 71)?;
+            }
             let mut retried = std::collections::BTreeSet::new();
             let broken = loop {
                 let listed = runner.run(reader, &dependency_args, &staging, "asset-dependencies", 72)?;
                 let broken: Vec<_> = crate::native_operations::dependency_lines(&listed)?
                     .into_iter().filter(|row| row.reported_broken).collect();
                 let mut exact_queries = Vec::new();
-                for dependency in broken.iter().filter(|row| !row.path.ends_with(".sound")) {
+                for dependency in broken.iter().filter(|row| !scoped_mcc || !row.path.ends_with(".sound")) {
                     let key = dependency.path.to_ascii_lowercase();
                     if retried.contains(&key) || retried.len() == MAX_FILES {
                         return invalid(format!("Missing native asset dependency: {}", dependency.path));
@@ -330,9 +356,12 @@ pub fn extract_selected_tag(
                         exact_args.extend(["--search".into(), query.clone()]);
                     }
                     exact_args.push(extraction_input.to_string_lossy().into_owned());
-                    runner.run(&executable, &exact_args, &staging, "asset-extract-missing", 73)?;
+                    runner.run(&executable, &exact_args, &staging, "extract", 73)?;
                 }
             };
+            if let Some(reason) = partial.as_ref().filter(|_| !missing_root && retried.is_empty()) {
+                return invalid(reason.to_string());
+            }
             let mut sounds = Vec::new();
             let mut broken_sounds = Vec::new();
             for missing in broken {
@@ -383,7 +412,10 @@ pub fn extract_selected_tag(
                 return invalid("Native asset dependency reader changed during extraction");
             }
             let (files, _) = inventory_with_limit(&tags, MAX_FILES)?;
-            direct_asset_closure(&query, &checked, &files)?;
+            let wanted = direct_asset_closure(&query, &checked, &files)?;
+            if partial.is_some() {
+                retain_asset_closure(&tags, &files, &wanted)?;
+            }
         }
         if let Some(reader)=dependency_reader.as_ref().filter(|_| direct_asset) {
             let staging_limit=if source.cache_version==13{MAX_MCC_SCENARIO_FILES}else{MAX_FILES};
@@ -393,7 +425,7 @@ pub fn extract_selected_tag(
             if maps::hash_file(reader)?!=inputs.tools["invader-dependency"]{return invalid("Native asset dependency reader changed during extraction");}
             // Only newly extracted files inside this request's owned staging.
             // Retain only the selected asset and its checked native closure.
-            for file in all.iter().filter(|file|!wanted.contains(&file.path)) {let path=tags.join(safe_relative(&file.path)?);reject_links(&path)?;fs::remove_file(path)?;}
+            retain_asset_closure(&tags, &all, &wanted)?;
         }
         let (files,total_bytes) = inventory_with_limit(&tags, extraction_file_limit(source.cache_version, &query))
             .map_err(|error| SparkError::Invalid(format!("Could not verify Invader output: {error}")))?;

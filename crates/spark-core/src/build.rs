@@ -878,7 +878,7 @@ impl Runner<'_> {
             return invalid(format!("Native compiler omitted sound data despite its exit status or success footer. This output is not validated or publishable; repair the source sound format/chunks and rebuild in a new job.\n{}", compile_errors.join("\n")));
         }
         if !errors.is_empty() {
-            return invalid(format!("Tag extraction was incomplete ({} errors), even though the tool returned exit code 0. Build stopped before compilation.\n{}\nProvide the source runtime's original resources or editing-kit tags. Stock MCC remastered assets are not recoverable from a map header alone.",errors.len(),errors.iter().take(4).cloned().collect::<Vec<_>>().join("\n")));
+            return Err(SparkError::IncompleteTagExtraction(format!("Tag extraction was incomplete ({} errors), even though the tool returned exit code 0. Build stopped before compilation.\n{}\nProvide the source runtime's original resources or editing-kit tags. Stock MCC remastered assets are not recoverable from a map header alone.",errors.len(),errors.iter().take(4).cloned().collect::<Vec<_>>().join("\n"))));
         }
         Ok(output.trim_end_matches(['\r', '\n']).into())
     }

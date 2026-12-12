@@ -106,6 +106,8 @@ use thiserror::Error;
 pub enum SparkError {
     #[error("{0}")]
     Invalid(String),
+    #[error("{0}")]
+    IncompleteTagExtraction(String),
     #[error("Filesystem error: {0}")]
     Io(#[from] std::io::Error),
     #[error("JSON error: {0}")]
