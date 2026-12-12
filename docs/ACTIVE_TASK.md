@@ -2,15 +2,21 @@
 
 Task: Complete MegaWorld Extraction authoring on the accepted private cache.
 Status: implementation incomplete
-Starting revision: Spark b6550e0e, Forerunner 06b7234dc0.
+Starting revision: Spark 6b779644, Forerunner 181691b9ea.
 Latest verified revision: Private MCC13 5b08b14d and mode 492521c5. Two-peer LAN passed UNSC loss and redeployment, and a clean run passed occupied insertion, the visible defender objective, evacuation, banking, debrief and gear reissue. Forerunner bf40d30de1 records the shorter briefing displaying in the native map picker.
-Next action: Survey continuous Covenant floor and independent patrol starts and build the native Squad 02 mission. Forerunner is replaying the isolated insertion repair.
+Next action: Complete the relit cache handoff. Forerunner has 9772d4b5 / 7c90faf5 for ordinary Covenant court, landed insertion, recall, bank and reissue checks. Preserve the accepted UNSC and upper Carousel routes.
 
 ## Acceptance
 
 Terminal bases rest on the native collision floor and are reachable from their intended faction routes. Demonstrate deployment, visible objectives, evacuation, banking, report, redeployment and persistence on exact cache/runtime revisions.
 
 ## Verified milestones
+
+- Private 9772d4b5 / 7c90faf5 merges the previously accepted Spirit home points and boulder after proving exact Ice Fields ground and tag parity. The standalone aircraft replay remains distinct from integrated gameplay.
+
+- Private 0e403e01 / 88e4321a compiles both native squads and the isolated Spirit objective. Invader preserved all 14 BSPs, 26 switches, tag order and aircraft commands. Native readback confirms both landed arrival gates. Integrated live acceptance is pending.
+
+- Private d14d8e57 / 6b466e63 seats all four Covenant controls on the lower native apron. Native support passed at 182 court samples, all nine moved starts, one additional eligible start and the sampled Spirit exit approach. The ambient Timberland patrol now uses a separate supported route.
 
 - Private 878c4fab / eef6a771 changes only the UNSC insertion volume and CRC. It excludes the measured on-foot walk and retains the accepted aircraft and passenger landing samples. Native integrity passed and Forerunner received the exact pair for gameplay.
 

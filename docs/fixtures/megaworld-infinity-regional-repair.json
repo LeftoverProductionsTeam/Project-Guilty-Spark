@@ -128,6 +128,92 @@
       }
     }
   ],
+  "extractionCourt": {
+    "hubBounds": [1312.8, 572.5, -16.05, 12.05, 12.25, 3.95],
+    "controls": [
+      {"name": "extraction_covenant", "xy": [1321.5, 581], "flag": "gs_cov_bank"},
+      {"name": "extraction_covenant_deploy", "xy": [1321.5, 582], "flag": "gs_cov_deploy"},
+      {"name": "extraction_covenant_store", "xy": [1321.5, 583]},
+      {"name": "extraction_squad_02", "xy": [1321.5, 584]}
+    ],
+    "startRows": [1165, 1166, 1183, 1184, 1185, 1186, 1187, 1188, 1189],
+    "startColumns": [1323, 1324.25],
+    "startLines": [581.25, 582.25, 583.25, 584.25],
+    "extraStart": [1323.65, 582.75],
+    "patrol": [[-10.5, 47], [-9.6, 47], [-8.75, 47]]
+  },
+  "extractionMission": {
+    "mapDescription": "Clear the landing zone.",
+    "parentSha256": "d14d8e576935c74a8cf3d6d994d6616851bef82ad56a499fadc8a2fad88d1714",
+    "parentModeSha256": "6b466e632c5c1b4c58a9282501393e50c576015d907a9203264f96639712b5d7",
+    "seedEncounter": "gs_timberland_guard",
+    "encounter": "gs_icefields_defenders",
+    "waypoint": "gs_icefields_objective",
+    "waypointPosition": [
+      1325.7,
+      563.1,
+      -15.43315
+    ],
+    "starts": [
+      {
+        "position": [
+          1325.7,
+          562.45,
+          -15.30947
+        ],
+        "facing": -1.57
+      },
+      {
+        "position": [
+          1325.7,
+          563.7,
+          -15.47041
+        ],
+        "facing": -1.57
+      }
+    ],
+    "missions": [
+      {
+        "id": "icefields-arrive",
+        "title": "Ice Fields insertion",
+        "objective": "Ride the Spirit to its field landing.",
+        "trigger": "triggerVolume",
+        "triggerRef": "extraction_spirit_zone",
+        "encounterName": "",
+        "squadNumber": 2,
+        "guidance": {
+          "object": "extraction_spirit",
+          "height": 1
+        }
+      },
+      {
+        "id": "icefields-clear",
+        "title": "Clear the landing zone",
+        "objective": "Clear the UNSC defenders near the landing zone.",
+        "trigger": "encounterCleared",
+        "encounterName": "gs_icefields_defenders",
+        "squadNumber": 2,
+        "guidance": {
+          "flag": "gs_icefields_objective",
+          "height": 0.5
+        }
+      },
+      {
+        "id": "icefields-evac",
+        "title": "Call the Spirit",
+        "objective": "Call the Spirit. Stay aboard on the return until your gear is banked.",
+        "trigger": "forerunnerExtractionSettled",
+        "triggerRef": "extraction_activate",
+        "encounterName": "",
+        "squadNumber": 2,
+        "resetOnDeployment": true,
+        "guidance": {
+          "object": "extraction_spirit_activate",
+          "height": 1
+        }
+      }
+    ]
+  },
   "airliftMission": {
     "mapDescription": "Clear the guards at Resupply.",
     "parentSha256": "386746608e1003e9901339b4fa7c76fcb6e6865cbdcaeb1b632dd35aa8d61d54",

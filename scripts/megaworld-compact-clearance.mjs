@@ -70,6 +70,8 @@ const reviewReturn = option === '--ice-fields-return' || option === '--timberlin
 const groundTerminals = option === '--timberline-extraction-terminals';
 const alignExtractionGuidance = option === '--timberline-extraction-guidance';
 const isolateTimberlineInsertion = option === '--timberline-extraction-insertion';
+const connectExtractionCourt = option === '--timberline-extraction-court';
+const integrateSpiritReturn = option === '--timberline-extraction-spirit-return';
 recipes['--timberline-extraction-terminals'] = {
   ...recipes['--timberline-ice-fields-grade'],
   fileName: 'megaworld_19_extraction_terminals.map',
@@ -84,11 +86,21 @@ recipes['--timberline-extraction-insertion'] = {
   modeSha256:'492521c5bddc5dd1c908cdfe0fcdca8d9e40f12c3d8662a27e00230e65c7a8bf',
   fileName:'megaworld_19_extraction_insertion.map',
 };
-assert.ok(Object.hasOwn(recipes,option) && args.length === (reviewReturn || gradeIceFields || groundTerminals ? 3 : 2),
+recipes['--timberline-extraction-court'] = {
+  parentSha256:'878c4fab5a49999c1d3bdc5286db308dada676c0898e176240ec7541773cea4d',
+  modeSha256:'eef6a771e2f5ec19c253e84ded086995a9a6be68d368653d612ad1087d70a56f',
+  fileName:'megaworld_19_extraction_court.map',
+};
+recipes['--timberline-extraction-spirit-return'] = {
+  parentSha256: '0e403e01785456d0ad4f69940afa373fd448b745a328c0924e1086fcf929bc80',
+  modeSha256: '88e4321ad90174d06b1ba436e646d536c6c517b9cba77a499cbbb74646b685f3',
+  fileName: 'megaworld_19_extraction_spirit_return.map',
+};
+assert.ok(Object.hasOwn(recipes,option) && args.length === (reviewReturn || gradeIceFields || groundTerminals || connectExtractionCourt || integrateSpiritReturn ? 3 : 2),
   'Pass a supported repair option, its reviewed input map and an existing private handoff folder.');
 const {parentSha256, modeSha256, fileName, passengerHold, spiritTransit, spiritPadY} = recipes[option];
-const [parentPath, destination, floorReader] = args.map(value => path.resolve(value));
-const readFloors = (...params) => JSON.parse(execFileSync(floorReader, params, {
+const [parentPath, destination, inspectionInput] = args.map(value => path.resolve(value));
+const readFloors = (...params) => JSON.parse(execFileSync(inspectionInput, params, {
   windowsHide: true, encoding: 'utf8'
 }));
 assert.ok((await fs.stat(destination)).isDirectory());
@@ -165,6 +177,145 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
   } else if (gradeIceFields) {
     repairs = {iceFieldsLanding: gradeTimberlineIceFieldsMouth(repaired, allowed),
       physicalRoutes: connectedNativeSlots(repaired, mode.extractionPools)};
+  } else if (integrateSpiritReturn) {
+    const donorPath = inspectionInput;
+    const donor = await fs.readFile(donorPath);
+    assert.equal(hash(donor),'438774142158a29bfc3831878c4749ffae6c39b47986f73dc4368b77cf779084');
+    const read = compiledScenario(repaired), from = compiledScenario(donor);
+    const xyz = (row,offset) => [0,4,8].map(axis=>row.readFloatLE(offset+axis));
+    const tag = (row,offset,size) => row.toString('ascii',offset,offset+size).split('\0',1)[0];
+    const materials = [
+      ['gsbsp_3a6bc6b4_1/levels/test/icefields/icefields.scenario_structure_bsp','8cd8754b90d95dd3d919aa11122a8636f591dd9d87d646736936afa899a88973'],
+      ['gsbsp_3a6bc6b4_1/levels/test/icefields/scenery/mp_boulder_snow_large_00/mp_boulder_snow_large_00.scenery','49b90a688e1cd7362efefc2755070ddc8a7c1042ffb683646d9f03f4d1e54ec9']
+    ];
+    const tags = path.join(context.directory,'spirit-tags');
+    await fs.mkdir(tags);
+    invader('invader-extract',['-t',tags,...materials.flatMap(([item])=>['-s',item.replaceAll('/','\\')]),parentPath]);
+    for(const [item,expected] of materials) assert.equal(hash(await fs.readFile(path.join(tags,item))),expected,item);
+    const commandParts = (getter,buffer,index) => {
+      const row = getter(0x438,96)[index], offset = row.byteOffset-buffer.byteOffset;
+      return {name:tag(row,0,32),commands:getter(48,32,offset),points:getter(60,20,offset)};
+    };
+    for(const index of [6,7,9])
+      assert.deepEqual(commandParts(read,repaired,index),commandParts(from,donor,index));
+    const home = commandParts(read,repaired,8), accepted = commandParts(from,donor,8);
+    assert.equal(home.name,'pt_spirit_home');
+    assert.equal(home.name,accepted.name);
+    const radius = replaceFloats(home.commands[0],4,[3.4],[accepted.commands[0].readFloatLE(4)]);
+    assert.deepEqual(home.commands,accepted.commands);
+    const points = [0,1,3,4,5].map(index=>({index,...replaceFloats(home.points[index],0,
+      xyz(home.points[index],0),xyz(accepted.points[index],0))}));
+    assert.deepEqual(home.points,accepted.points);
+    const row = read(0x210,72)[820], acceptedBoulder = from(0x210,72)[820];
+    assert.equal(row.readUInt16LE(0),111);
+    assert.equal(row.readUInt16LE(32),1<<11);
+    assert.deepEqual(row.subarray(0,8),acceptedBoulder.subarray(0,8));
+    const boulder = replaceFloats(row,8,[1330.032470703125,554.96533203125,-15.253643989562988],xyz(acceptedBoulder,8));
+    for(const name of ['spirit_return','extraction_spirit_zone']){
+      const field = getter => getter(0x360,96).find(row=>tag(row,4,36)===name);
+      assert.deepEqual(field(read),field(from));
+    }
+    repairs = {spiritReturn:{donorSha256:hash(donor),radius,points,boulder,bsp11TagSha256:materials[0][1]}};
+  } else if (connectExtractionCourt) {
+    const recipe = JSON.parse(await fs.readFile('docs/fixtures/megaworld-infinity-regional-repair.json','utf8')).extractionCourt;
+    const read = compiledScenario(repaired);
+    const name = (row, offset = 0, size = 32) => row.toString('ascii', offset, offset + size).split('\0', 1)[0];
+    const xyz = (row, offset) => [0, 4, 8].map(axis => row.readFloatLE(offset + axis));
+    const names = read(0x204, 36).map(row => name(row));
+    const flags = read(0x4e4, 92);
+    const starts = read(0x354, 52);
+    const hub = read(0x360, 96)[27];
+    assert.equal(name(hub, 4, 36), 'extraction_covenant_hub');
+    assert.deepEqual([...xyz(hub, 48), ...xyz(hub, 60)], [1, 0, 0, 0, 0, 1]);
+    const hubBounds = replaceFloats(hub, 72, [1312.8,572.5,-15.9,6.4,7.5,3.8], recipe.hubBounds);
+    const inHub = (position, bounds) => position.every((value, axis) =>
+      value >= bounds[axis] && value <= bounds[axis] + bounds[axis + 3]);
+    const selected = starts.map((row, index) => ({row, index})).filter(({row}) =>
+      row.readInt16LE(18) === 11 && inHub(xyz(row, 0), hubBounds.original));
+    assert.deepEqual(selected.map(row => row.index), recipe.startRows);
+    const destinations = recipe.startLines.flatMap(y => recipe.startColumns.map(x => [x, y, -14.25]));
+    destinations.push([...recipe.extraStart,-14.25]);
+    assert.equal(destinations.length, selected.length);
+    const court = [];
+    for (let y = 581; y <= 584.25; y += 0.25)
+      for (let x = 1321.5; x <= 1324.5; x += 0.25) court.push([x, y, -14.25]);
+    const exit = [[1322.36,580.053,-14.25],[1322.5,580.25,-14.25],[1322.5,580.5,-14.25],[1322.5,580.75,-14.25],[1322.5,581,-14.25]];
+    const patrolProbe = recipe.patrol.map(([x,y]) => [x,y,-16.5]);
+    const newEligible = starts.map((row,index) => ({row,index})).filter(({row,index}) =>
+      row.readInt16LE(18) === 11 && !recipe.startRows.includes(index) &&
+      !inHub(xyz(row, 0), hubBounds.original) && inHub(xyz(row, 0), hubBounds.position));
+    const nativeProbes = path.join(context.directory, 'court-points.json');
+    await fs.writeFile(nativeProbes, JSON.stringify([...court,...destinations,...exit,...patrolProbe,
+      ...newEligible.map(({row}) => xyz(row, 0).map((value,i) => i === 2 ? value + 0.5 : value))]));
+    const measured = readFloors('--bsp-points',parentPath,nativeProbes);
+    assert.equal(measured.sha256,parentSha256);
+    const floor = (bsp) => {
+      const sample = measured.points.shift();
+      assert.ok(sample?.bsps.includes(bsp), JSON.stringify(sample));
+      const z = sample.ground.find(surface => surface.bsp === bsp)?.z;
+      assert.ok(Number.isFinite(z), JSON.stringify(sample));
+      return z;
+    };
+    const courtFloors = court.map(() => floor(11));
+    for (const [i, point] of court.entries()) {
+      for (const [dx, dy] of [[0.25,0],[0,0.25]]) {
+        const adjacent = court.findIndex(([x,y]) => x === point[0] + dx && y === point[1] + dy);
+        if (adjacent >= 0) assert.ok(Math.abs(courtFloors[i] - courtFloors[adjacent]) <= 0.09, JSON.stringify(point));
+      }
+    }
+    const spawnMoves = selected.map(({row,index}, i) => {
+      const position = [...destinations[i].slice(0,2),floor(11) + 0.002];
+      assert.ok(inHub(position, hubBounds.position));
+      return {index, ...replaceFloats(row,0,xyz(row,0),position)};
+    });
+    const exitFloors = exit.map(() => floor(11));
+    assert.ok(exitFloors.every((z,i) => i === 0 || Math.abs(z - exitFloors[i - 1]) <= 0.09));
+    const patrol = patrolProbe.map(([x,y]) => [x,y,floor(0) + 0.04]);
+    const additionalStarts = newEligible.map(({row,index}) => {
+      const position = xyz(row,0);
+      assert.ok(Math.abs(position[2] - floor(11)) < 0.2);
+      assert.ok(court.some(point => Math.hypot(point[0]-position[0],point[1]-position[1]) < 1));
+      return {index, position};
+    });
+    assert.equal(measured.points.length, 0);
+    const proposed = recipe.controls.map(({name,xy}) => name + '=' + [...xy,-15.45].join(','));
+    const footprint = readFloors('--extraction-controls',parentPath,...proposed);
+    const controls = read(0x2ac, 64);
+    const controlMoves = recipe.controls.map(({name: control,xy,flag}) => {
+      const match = footprint.controls.find(sample => sample.name === control && sample.position[0] === Math.fround(xy[0]) && sample.position[1] === Math.fround(xy[1]));
+      assert.ok(match && match.supportedSamples === match.footSamples && match.bsps.length === 1 && match.bsps[0] === 11);
+      const row = controls[match.index];
+      assert.equal(names[row.readInt16LE(2)], control);
+      const position = [...xy, match.position[2] - match.minClearance];
+      assert.ok(inHub(position, hubBounds.position));
+      const edited = replaceFloats(row,8,xyz(row,8),position);
+      if (flag) {
+        const waypoint = flags.find(row => name(row,4,36) === flag);
+        assert.ok(waypoint, flag);
+        replaceFloats(waypoint,36,xyz(waypoint,36),edited.position);
+      }
+      return {name:control,index:match.index,flag,...edited};
+    });
+    const encounters = read(0x42c,176);
+    const ambient = encounters[4], objective = encounters[6];
+    assert.equal(name(ambient),'gs_timberland_patrol');
+    assert.equal(name(objective),'gs_timberline_defenders');
+    const child = (row,offset,stride) => read(offset,stride,row.byteOffset - repaired.byteOffset);
+    const [squad] = child(ambient,128,232);
+    assert.deepEqual(child(squad,208,28).map(row => xyz(row,0)),
+      child(child(objective,128,232)[0],208,28).map(row => xyz(row,0)));
+    const [first, , last] = patrol;
+    const groups = [
+      [child(squad,208,28),[first,last]],
+      [child(squad,196,80),patrol],
+      [child(ambient,152,24),patrol],
+    ];
+    for (const [rows, positions] of groups) {
+      assert.equal(rows.length, positions.length);
+      for (const [i,row] of rows.entries()) replaceFloats(row,0,xyz(row,0),positions[i]);
+    }
+    repairs = {hubBounds, spawnMoves, additionalStarts, controlMoves, floorSamples:court.length, apronExit:exit.map((point,i) =>
+      [...point.slice(0,2),exitFloors[i]]), nativePatrol:patrol, physicalRoutes:connectedNativeSlots(repaired, mode.extractionPools)};
   } else if (isolateTimberlineInsertion) {
     const index = 34;
     const volume = compiledScenario(repaired)(0x360, 96)[index];
@@ -470,6 +621,17 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
         [8,12,16].map(offset => controls[waypoint.index].readFloatLE(offset)));
     }
   }
+  if (connectExtractionCourt) {
+    const review = readFloors('--extraction-controls', staged);
+    assert.equal(review.sha256, mapSha256);
+    for (const row of repairs.controlMoves) {
+      const measured = review.controls.find(control => control.name === row.name);
+      assert.deepEqual(measured.position, row.position);
+      assert.equal(measured.supportedSamples, measured.footSamples);
+      assert.ok(Math.abs(measured.minClearance) <= 0.002 && measured.maxClearance <= 0.065, row.name);
+      row.verifiedClearance = [measured.minClearance, measured.maxClearance];
+    }
+  }
   if (groundTerminals) {
     const review = readFloors('--extraction-controls', staged);
     assert.equal(review.sha256, mapSha256);
@@ -495,8 +657,8 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
     changedByteOffsets:differences, native
   };
   const briefingName = fileName.replace(/\.map$/, '.txt');
-  const briefing = isolateTimberlineInsertion && await fs.readFile(parentPath.replace(/\.map$/i, '.txt'));
-  if (briefing) assert.equal(briefing.toString('utf8'), 'Clear the guards at Resupply.\n');
+  const briefing = (isolateTimberlineInsertion || connectExtractionCourt || integrateSpiritReturn) && await fs.readFile(parentPath.replace(/\.map$/i, '.txt'));
+  if (briefing) assert.equal(briefing.toString('utf8'), integrateSpiritReturn ? 'Clear the landing zone.\n' : 'Clear the guards at Resupply.\n');
   for (const name of [fileName,modeName,evidenceName,...(briefing ? [briefingName] : [])]) {
     await assert.rejects(fs.lstat(path.join(destination, name)), {code:'ENOENT'});
   }

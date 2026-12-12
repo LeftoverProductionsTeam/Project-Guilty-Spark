@@ -667,6 +667,28 @@ it('guides Operation Timberline to the defenders before pointing at the evacuati
   expect(airliftMission.mapDescription).toBe('Clear the guards at Resupply.');
 });
 
+it('keeps Timberline and Ice Fields Extraction readiness isolated by squad', () => {
+  const { airliftMission, extractionMission } = regionalRepair;
+  const missions = [...airliftMission.missions, ...extractionMission.missions] as MissionBeat[];
+  validateRegionalMission(missions);
+  const output = recoveredCampaignMission({ ...emptyCreatorStudio(), missions }, 'startup', true);
+  expect(output.dependencies).toContain('trigger_volume:extraction_spirit_zone');
+  expect(output.dependencies).toContain('cutscene_flag:gs_icefields_objective');
+  for (const [squad, encounter] of [['01', airliftMission.encounter.name], ['02', extractionMission.encounter]]) {
+    const solo = recoveredCampaignMission({
+      ...emptyCreatorStudio(),
+      missions: missions.filter(beat => beat.squadNumber === Number(squad)),
+    }, 'startup', true).content;
+    const ready = solo.indexOf('(device_group_set extraction_squad_'+squad+'_ready 1)');
+    const cleared = solo.indexOf('(= (ai_living_count '+encounter+') 0)');
+    expect(cleared).toBeGreaterThanOrEqual(0);
+    expect(ready).toBeGreaterThan(cleared);
+    expect(solo).toContain('(script continuous forerunner_squad_'+squad+'_begin');
+    expect(solo).toContain('(script continuous forerunner_squad_'+squad+'_aborted');
+    expect(solo).toContain('(script continuous forerunner_squad_'+squad+'_complete');
+  }
+});
+
 it('refuses corrupted unknown or incompatible recovered mission data without replacing the draft',async()=>{
  const hash=async(value:string)=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)))].map(n=>n.toString(16).padStart(2,'0')).join('');const project=campaignDraft();project.quickForge=null;
  const studio=emptyCreatorStudio();studio.missions=[{id:'end',title:'Extraction',objective:'Return',trigger:'forerunnerExtractionSettled',triggerRef:'extraction_activate',encounterName:''}];const output=recoveredCampaignMission(studio,'startup',true),module={filename:output.filename,content:output.content,sha256:await hash(output.content)},before=JSON.stringify(project);
