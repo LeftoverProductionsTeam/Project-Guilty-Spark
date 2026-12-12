@@ -84,8 +84,10 @@ async function validateAndPromote(context, releaseDir, verification) {
   return promoteValidatedPlaytest(destination);
 }
 async function main() {
+  const request = process.argv.slice(2);
+  const playtest = request[0] === 'playtest';
   try {
-    await withDevelopmentWorkspace('desktop', async (context) => {
+    await withDevelopmentWorkspace(playtest ? 'desktop-playtest' : 'desktop', async (context) => {
       context.env = {
         ...env,
         ...context.env,
@@ -97,8 +99,6 @@ async function main() {
         CARGO_INCREMENTAL: env.CARGO_INCREMENTAL,
       };
       const config = JSON.stringify(embeddedFrontendConfig(context.env.SPARK_FRONTEND_DIST));
-      const request = process.argv.slice(2);
-      const playtest = request[0] === 'playtest';
       const verification = request[1];
       if (playtest && (process.platform !== 'win32' || request.length > 2 || ![undefined, '--verify-monitor', '--verify-shape-paint', '--verify-creator'].includes(verification)))
         throw Error('Use desktop playtest [--verify-monitor | --verify-shape-paint | --verify-creator] on Windows');
@@ -121,7 +121,8 @@ async function main() {
             ),
           }),
         );
-    });
+    // Latest only needs one desktop executable and private smoke output.
+    }, playtest ? { reservationBytes: 6 * 1024 ** 3 } : undefined);
   } catch (error) {
     console.error(String(error));
     process.exitCode = 1;
