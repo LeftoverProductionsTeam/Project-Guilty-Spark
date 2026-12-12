@@ -472,6 +472,17 @@ async function verifyVrCampaignAndRuntime(){
   expect(launched.engineSha256['engine/openxr_loader.dll']).toMatch(/^[a-f0-9]{64}$/);
   expect(launched.processId).toBeGreaterThan(0);
   report.vr.privateLaunch={map:launched.startupMap,sha256:sourceSha,engineSha256:launched.engineSha256,manualReloadRequested:true};
+  if(process.env.SPARK_QA_VR_WAIT_FOR_MAP==='1'){
+   let observed;
+   try{
+    await expect.poll(async()=>{
+     observed=await call('runtime_rebuild_status');
+     return observed?.gameSha256;
+    },{timeout:45000,message:'Forerunner should enter the exact staged map and report its first native tick'}).toBe(sourceSha);
+   }finally{
+    report.vr.privateLaunch.mapEntry={phase:observed?.phase,gameSha256:observed?.gameSha256,detail:observed?.detail,error:observed?.error,consoleTail:observed?.consoleTail?.slice(-4096)};
+   }
+  }
  }finally{
   await call('runtime_rebuild_stop',{sessionId:launched.id});
  }

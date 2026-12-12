@@ -76,7 +76,7 @@ For a holstered weapon, add the hip or back socket to the body and the weapon mo
 
 To place a tracked reload point, open the weapon and choose **Edit first-person weapon markers → VR reload point**. Spark suggests the magazine node when the model has one. Set the offset from that node in native Halo units and check the cyan cross in the model preview. **Reset draft** restores the current values. Preview the native edit, accept it and save the project.
 
-For a supported Custom Edition solo project, open **VR setup**, select **Test physical reload**, and choose **Build & play in Forerunner VR**. Spark builds the saved working tags and starts a private test with the reviewed Forerunner runtime. Stock weapons use their default magazine location. Clear **Test physical reload** for the regular VR reload controls.
+For a supported Custom Edition solo project, open **VR setup**, select **Test physical reload**, and choose **Build & play in Forerunner VR**. Spark builds the saved working tags and starts a private test with the reviewed Forerunner runtime. If Forerunner asks for a player profile on first launch, create it in its menu. It opens the staged map once your profile is ready. Stock weapons use their default magazine location. Clear **Test physical reload** for the regular VR reload controls.
 
 Use **Preview marker change → Accept → Save → Build working tag edits**. The native review’s **Restore** action recovers the preceding source revision. The same workflow applies to **Edit material light emission** on an environment shader. Set power and RGB, preview the change, then build. Re-bake lightmaps when changing baked illumination.
 
