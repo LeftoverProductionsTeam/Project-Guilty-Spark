@@ -63,6 +63,14 @@ recipes['--spirit-departure-boulder'] = {
   modeSha256: 'f10f05bd18c258b567197a9c32d8ccb20cd09cab9113fa9f483ee81ce92e8ae3',
   fileName: 'megaworld_19_spirit_departure_boulder.map',
 };
+// Private traversal control only. Keep both authored faction hubs, squad
+// scripts and all starts intact. The Elite graph has no W-driver entry.
+const iceDriver = option === '--ice-fields-driver';
+recipes['--ice-fields-driver'] = {
+  parentSha256:'8d05c864a9222729316c155e1649341ee1bb68f486a40074d56bd1d372cbe0c2',
+  modeSha256:'a8468cd020120ac8f72626b356f458ebf82d62e74c060d44e8178dc415a6404a',
+  fileName:'megaworld_ice_fields_driver.map',
+};
 const timberlinePilotOnly = option === '--timberline-pilot';
 const timberline = option === '--timberline-airlift' || timberlinePilotOnly;
 const gradeIceFields = option === '--timberline-ice-fields-grade';
@@ -168,7 +176,37 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
     return {original, position};
   };
   let repairs;
-  if (passengerHold) {
+  if (iceDriver) {
+    const read = compiledScenario(repaired);
+    const names = read(0x204,36), bodies = read(0x228,120), palette = read(0x234,48);
+    const tags = invader('invader-info',['-T','tags',parentPath]).split(/\r?\n/);
+    const body = (name, slot) => {
+      const index = names.findIndex(row => row.toString('ascii',0,32).split('\0')[0] === name);
+      assert.ok(index >= 0);
+      const placement = bodies[names[index].readInt16LE(34)];
+      assert.equal(placement.readInt16LE(2), index);
+      assert.equal(placement.readUInt16LE(4) & 1, 1);
+      assert.equal(placement.readInt16LE(0), slot);
+      return placement;
+    };
+    const spartan = body('extraction_unsc_body',0);
+    const driver = body('extraction_covenant_body',1);
+    const biped = tags[palette[0].readUInt16LE(12)];
+    assert.equal(biped.replaceAll('\\','/'),'characters/cyborg_mp/cyborg_mp.biped');
+    assert.ok(tags[palette[1].readUInt16LE(12)].endsWith('elite_gs_player_covenant.biped'));
+    assert.deepEqual(driver.subarray(32),spartan.subarray(32));
+    driver.writeInt16LE(spartan.readInt16LE(0),0);
+    allowed.add(driver.byteOffset - repaired.byteOffset);
+    const pool = mode.extractionPools[17], vehicle = read(0x240,120)[164];
+    assert.equal(pool.bspIndex,11);
+    assert.equal(pool.quantities.vehicles,1);
+    assert.ok(pool.vehicles.includes(164));
+    const tag = tags[read(0x24c,48)[vehicle.readUInt16LE(0)].readUInt16LE(12)];
+    assert.ok(tag.endsWith('mp_warthog.vehicle'));
+    pool.vehicles = [164];
+    repairs = {privateTraversalOnly:true, biped, pool:17, vehicleRow:164, tag,
+      pad:[8,12,16].map(i=>vehicle.readFloatLE(i)), physicalRoutes:connectedNativeSlots(repaired,mode.extractionPools)};
+  } else if (passengerHold) {
     assert.equal(mode.extractionPools.length, 19);
     const holds = repairPassengerHoldLoops(repaired);
     for (const {offset} of holds) { allowed.add(offset); allowed.add(offset + 1); }
@@ -596,6 +634,19 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
     [field, invader('invader-info', ['-T',field,staged])]));
   assert.ok(Object.values(native).every(value => value === '0' || value === 'false'), JSON.stringify(native));
 
+  if (iceDriver) {
+    const tags = path.join(context.directory,'driver-tags');
+    await fs.mkdir(tags);
+    const scenario = 'levels/test/timberland/timberland.scenario';
+    invader('invader-extract',['-t',tags,'-s',scenario,staged]);
+    const field = name => invader('invader-edit',['-t',tags,'-G',name,scenario]);
+    assert.equal(field('bipeds[1].type'),field('bipeds[0].type'));
+    assert.equal(Number(field('bipeds[1].type')),0);
+    assert.equal(Number(field('vehicles[164].type')),27);
+    assert.equal(differences.filter(i=>i>=104).length,1);
+    native.external_tags_count = invader('invader-info',['-T','external_tags_count',staged]);
+    assert.equal(native.external_tags_count,'0');
+  }
   if (timberline) {
     const tag = 'characters/marine/marine.model_animations';
     const tagDirectory = path.join(context.directory, 'pilot-readback');

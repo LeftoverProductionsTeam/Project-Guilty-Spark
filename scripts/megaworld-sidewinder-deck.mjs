@@ -10,22 +10,24 @@ import {withDevelopmentWorkspace,runDevelopmentCommand} from './native-qa-storag
 const [input, output, kitTool] = process.argv.slice(2).map(file => path.resolve(file));
 assert.ok(input && output && kitTool, 'Pass the reviewed Extraction map, private output folder, and Halo Tool.');
 assert.ok((await fs.lstat(output)).isDirectory());
-const recipe = path.resolve('docs/fixtures/megaworld-sidewinder-deck.json');
+const carousel = process.argv[5] === '--carousel';
+const recipe = path.resolve(carousel ? 'docs/fixtures/megaworld-carousel-deck.json' : 'docs/fixtures/megaworld-sidewinder-deck.json');
 const deck = JSON.parse(await fs.readFile(recipe, 'utf8'));
 const sha = data => createHash('sha256').update(data).digest('hex');
 const original = await fs.readFile(input);
 assert.equal(sha(original), deck.parentSha256);
 const modeSource = await fs.readFile(input.replace(/\.map$/i, '.spark-mode.json'));
-assert.equal(sha(modeSource), '76d150c63bf3f9dffb14bb72245745c3dd807b58f4fe1ff3c7ef7c9bb318a963');
+assert.equal(sha(modeSource), carousel ? '375464e62c60498606336b6b61bd3db486fba7877b043d292e7ff8d706c1900d' : '76d150c63bf3f9dffb14bb72245745c3dd807b58f4fe1ff3c7ef7c9bb318a963');
 const mode = JSON.parse(modeSource);
 assert.equal(mode.cacheSha256, deck.parentSha256);
 assert.equal(mode.fileName, path.basename(input));
 assert.equal(mode.extractionPools.length, 19);
 const scenario = 'levels/test/timberland/timberland';
-const region = 'levels/spark/sidewinder_road/sidewinder_deck';
-const object = region + '/sidewinder_deck';
-const material = 'gsbsp_eebefae5_1/levels/b40/shaders/b40_bridgeramp_mid.shader_environment';
-const outputName = 'megaworld_19_extraction_road_resident.map';
+const road = carousel ? 'carousel' : 'sidewinder';
+const region = 'levels/spark/' + road + '_road/' + road + '_deck';
+const object = region + '/' + road + '_deck';
+const material = carousel ? 'levels/spark/sidewinder_road/sidewinder_deck/shaders/spark_sidewinder_deck_steel.shader_environment' : 'gsbsp_eebefae5_1/levels/b40/shaders/b40_bridgeramp_mid.shader_environment';
+const outputName = carousel ? 'megaworld_carousel_return.map' : 'megaworld_19_extraction_road_resident.map';
 const modeName = outputName.replace(/\.map$/, '.spark-mode.json');
 const win = name => path.resolve('tools/invader/invader-' + name + '.exe');
 const nativePath = tag => tag.trim().replaceAll('\\', '/').toLowerCase();
@@ -40,7 +42,7 @@ const placements = [
 ];
 const otherRows = [[0x354, 52], [0x378, 148], [0x384, 144], [0x39c, 8]];
 
-await withDevelopmentWorkspace('megaworld-sidewinder-native-deck', async ctx => {
+await withDevelopmentWorkspace('megaworld-' + road + '-native-deck', async ctx => {
   const stage = ctx.directory, tags = path.join(stage, 'tags'), data = path.join(stage, 'source');
   await Promise.all([fs.mkdir(tags), fs.mkdir(data)]);
   const toolPath = linux(path.resolve('tools/invader-mcc-placement'));
@@ -86,7 +88,7 @@ await withDevelopmentWorkspace('megaworld-sidewinder-native-deck', async ctx => 
   const nativeModel = object + '.gbxmodel', collision = object + '.model_collision_geometry', scenery = object + '.scenery';
   for (const tag of [nativeModel, collision]) assert.ok((await fs.stat(path.join(tags,tag))).size > 64);
   const radius = Math.ceil(Math.max(...deck.points.map(point => Math.hypot(
-    point[0] - deck.origin[0], deck.width / 2, Math.abs(point[2] - deck.origin[2] - deck.boundsLift) + deck.thickness))));
+    Math.hypot(point[0] - deck.origin[0], point[1] - deck.origin[1]), deck.width / 2, Math.abs(point[2] - deck.origin[2] - deck.boundsLift) + deck.thickness))));
   capture('edit',['-t',tags,'-N','-S','model',nativeModel,'-S','collision_model',collision,
     '-S','bounding_radius',String(radius),'-S','bounding_offset',[0,0,deck.boundsLift].join(','),scenery]);
   const palette = count(tags, scenario + '.scenario', 'scenery_palette');
@@ -103,9 +105,17 @@ await withDevelopmentWorkspace('megaworld-sidewinder-native-deck', async ctx => 
   const expectedScript = normalize(await fs.readFile(hsc,'utf8'))
     .replaceAll('(ai_set_team pt_pelican_pilot/source_squad none)','(ai_set_team pt_pelican_pilot/source_squad default)');
   await fs.writeFile(hsc,expectedScript+'\n');
-  await native('build',['-q','-g','mcc-cea','-S','data','-d',linux(data),'-t',linux(tags),
+  const tagIndex = path.join(stage,'original-tags.txt');
+  const parentTags = capture('info',['-T','tags',input]).split(/\r?\n/).filter(Boolean);
+  if (carousel) await fs.writeFile(tagIndex,parentTags.join('\n')+'\n');
+  await native('build',['-q','-g','mcc-cea',...(carousel ? ['-H','-w',linux(tagIndex)] : []),'-S','data','-d',linux(data),'-t',linux(tags),
     '-m',linux(stage),'--resource-usage','none',scenario],{stdio:['ignore','ignore','inherit']});
   const map = path.join(stage,'timberland.map'), bytes = await fs.readFile(map), built = compiledScenario(bytes);
+  if (carousel) {
+    const tagsAfter = capture('info',['-T','tags',map]).split(/\r?\n/).filter(Boolean);
+    assert.deepEqual(tagsAfter.slice(0,parentTags.length),parentTags,'Parent native tag IDs');
+    assert.deepEqual(built(0x360,96), originalRows(0x360,96),'Native trigger volumes');
+  }
   for (const [offset, stride] of placements) {
     const before = originalRows(offset,stride), after = built(offset,stride);
     assert.equal(after.length, before.length + Number(offset === 0x210));
@@ -146,18 +156,28 @@ await withDevelopmentWorkspace('megaworld-sidewinder-native-deck', async ctx => 
   for (const field of ['trigger_volumes[*].name','encounters[*].name','encounters[*].squads[*].starting_locations[*].position',
     'encounters[*].firing_positions[*].position','netgame_equipment[*].item_collection','command_lists[*].name','command_lists[*].points[*].position'])
     assert.equal(query(check,field),query(tags,field),field);
+  const collisionRoot = 'nodes[0].bsps[0].';
+  const vertices = get(check,collision,collisionRoot+'vertices[*].point');
+  assert.equal(vertices,get(tags,collision,collisionRoot+'vertices[*].point'));
+  assert.ok(vertices.split(/\r?\n/).length >= 8);
+  for (const field of ['planes[*].plane','surfaces[*].plane','edges[*].start_vertex','edges[*].end_vertex'])
+    assert.equal(get(check,collision,collisionRoot+field),get(tags,collision,collisionRoot+field),field);
   const recovered = path.join(stage,'recovered-source');
   await fs.mkdir(recovered);
   await runDevelopmentCommand(win('recover'),['-O','-t',check,'-d',recovered,scenario+'.scenario'],ctx);
   assert.equal(normalize(await fs.readFile(path.join(recovered,path.relative(data,hsc)),'utf8'))
     .replaceAll('(ai_set_team pt_pelican_pilot/source_squad none)','(ai_set_team pt_pelican_pilot/source_squad default)'),expectedScript);
-  for (const field of ['crc32_mismatched','is_protected','stub_count'])
+  for (const field of ['crc32_mismatched','is_protected','stub_count','external_tags_count'])
     assert.match(capture('info',['-T',field,map]),/^(0|false)$/);
   const mapSha256 = sha(await fs.readFile(map));
   const receipt = JSON.stringify({...mode,cacheSha256:mapSha256,fileName:outputName},null,2)+'\n';
-  for (const file of [outputName,modeName]) await assert.rejects(fs.lstat(path.join(output,file)),{code:'ENOENT'});
+  const evidence = outputName.replace('.map','-readback.json');
+  for (const file of [outputName,modeName,...(carousel ? [evidence] : [])]) await assert.rejects(fs.lstat(path.join(output,file)),{code:'ENOENT'});
   await fs.copyFile(map,path.join(output,outputName),constants.COPYFILE_EXCL);
   await fs.writeFile(path.join(output,modeName),receipt,{flag:'wx'});
-  console.log(JSON.stringify({mapSha256,receiptSha256:sha(receipt),parent:deck.parentSha256,scenery,row,
-    position:deck.origin,originalNativeBsps:paths.length,originalLightmaps:lightmaps.length}));
+  const report = {mapSha256,receiptSha256:sha(receipt),parent:deck.parentSha256,scenery,row,
+    deck,vertices,originalNativeBsps:paths.length,originalLightmaps:lightmaps.length,
+    switches:built(0x39c,8).length,gameplayVerified:false};
+  if (carousel) await fs.writeFile(path.join(output,evidence),JSON.stringify(report,null,2)+'\n',{flag:'wx'});
+  console.log(JSON.stringify(report));
 },{reservationBytes:3500*1024**2});
