@@ -9,7 +9,7 @@ const WEAPON_MARKERS: [&str; 5] = ["primary trigger", "secondary trigger", "prim
 const SEAT_MARKERS: [&str; 3] = ["driver", "passenger", "gunner"];
 const MAX_MARKERS: usize = 256;
 // Optional native first-person point in the Forerunner VR content contract v1.
-const RELOAD_MARKER: &str = "vr_reload";
+const VR_POINTS: [&str; 2] = ["vr_reload", "vr_support"];
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -23,13 +23,13 @@ pub struct ModelMarkerEdit {
 }
 
 impl ModelMarkerEdit {
-    pub fn is_vr_reload(&self) -> bool {
-        self.name == RELOAD_MARKER
+    pub fn is_vr_interaction_point(&self) -> bool {
+        VR_POINTS.contains(&self.name.as_str())
     }
 
     pub(super) fn validate(&self) -> Result<()> {
         let length = self.rotation.iter().map(|value| value * value).sum::<f32>();
-        let offset_limit = if self.name == RELOAD_MARKER { 1. } else { 256. };
+        let offset_limit = if self.is_vr_interaction_point() { 1. } else { 256. };
         if !supported(&self.name) || self.region >= 64 || self.permutation >= 64 || self.node >= 256
             || self.translation.iter().any(|value| !value.is_finite() || value.abs() > offset_limit)
             || !length.is_finite() || (length - 1.).abs() > 0.0001
@@ -102,11 +102,11 @@ impl Model {
         }
         let group = self.groups.iter().find(|group| group.region == edit.region && group.permutation == edit.permutation)
             .ok_or_else(|| SparkError::Invalid("The reviewed marker permutation is missing".into()))?;
-        if edit.name == RELOAD_MARKER && self.groups.iter().any(|other| {
+        if edit.is_vr_interaction_point() && self.groups.iter().any(|other| {
             (other.region, other.permutation) != (group.region, group.permutation)
-                && other.names.iter().any(|name| name.eq_ignore_ascii_case(RELOAD_MARKER))
+                && other.names.iter().any(|name| name.eq_ignore_ascii_case(&edit.name))
         }) {
-            return invalid("The first-person model can have only one VR reload point");
+            return invalid("The first-person model can have only one point of this kind");
         }
         Ok(group)
     }
@@ -118,7 +118,7 @@ impl MarkerGroup {
             .map(|(index, _)| index).collect::<Vec<_>>();
         match matches.as_slice() {
             [index] => Ok(*index),
-            [] if (SOCKETS.contains(&edit.name.as_str()) || edit.name == RELOAD_MARKER) && self.rows.len() < MAX_MARKERS => Ok(self.rows.len()),
+            [] if (SOCKETS.contains(&edit.name.as_str()) || edit.is_vr_interaction_point()) && self.rows.len() < MAX_MARKERS => Ok(self.rows.len()),
             _ => invalid("Choose an unambiguous marker or a supported empty socket"),
         }
     }
@@ -135,7 +135,7 @@ impl MarkerGroup {
 }
 
 fn supported(name: &str) -> bool {
-    SOCKETS.contains(&name) || WEAPON_MARKERS.contains(&name) || SEAT_MARKERS.contains(&name) || name == RELOAD_MARKER
+    SOCKETS.contains(&name) || WEAPON_MARKERS.contains(&name) || SEAT_MARKERS.contains(&name) || VR_POINTS.contains(&name)
 }
 
 fn csv<const N: usize>(values: [f32; N]) -> String {
@@ -249,14 +249,15 @@ mod tests {
         };
         let tag = "weapons/pistol/pistol.gbxmodel";
         let body = "characters/cyborg/cyborg.gbxmodel";
+        let first_person = "weapons/assault rifle/fp/fp.gbxmodel";
         let vehicle = "vehicles/warthog/warthog.gbxmodel";
         let shader = "levels/test/bloodgulch/shaders/cap_metal.shader_environment";
         let mut extract = vec!["-t".into(), tags.to_string_lossy().into()];
-        for tag in [tag, body, vehicle, shader] { extract.extend(["-s".into(), tag.into()]); }
+        for tag in [tag, body, vehicle, shader, first_person] { extract.extend(["-s".into(), tag.into()]); }
         extract.push(stock.to_string_lossy().into());
         run("extract", extract);
         let fields = |tag: &str| run("edit", vec!["-t".into(), tags.to_string_lossy().into(), "-L".into(), tag.into()]);
-        for (tag, socket) in [(tag, "weapon_holster"), (body, "weapon_hip")] {
+        for (tag, socket) in [(tag, "weapon_holster"), (body, "weapon_hip"), (first_person, "vr_support")] {
             let file = tags.join(tag);
             let original = fs::read(&file).unwrap();
             let before = fields(tag);

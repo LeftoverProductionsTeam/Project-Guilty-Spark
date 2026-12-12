@@ -27,7 +27,7 @@ export default function LevelEditorWorkspace({
   onSourceEdit,
   entries,
   onBuild,
-  onImportMap,onContinue,
+  onImportMap,onContinue,onOpenWorkshop,
   defaultRuntime,
 }: {
   project: Project | null;
@@ -44,6 +44,7 @@ export default function LevelEditorWorkspace({
   entries:import('../types').LibraryEntry[];
   onBuild:()=>void;
   onImportMap:()=>void;onContinue:(id:string)=>void;
+  onOpenWorkshop:()=>void;
   defaultRuntime?:import('../types').RuntimeId;
 }) {
   const [target, setTarget] = useMapState<'auto' | 'source' | 'live'>(project?.id??'new-map','level.target',intent === 'live' ? 'live' : 'auto');
@@ -61,7 +62,7 @@ export default function LevelEditorWorkspace({
   }, [intent]);
   const mode = creating ? 'source' : target;
   const valid=!!project?.quickForge||!!project?.assets.length||!!project?.source&&inspection?.sha256===project.source.sha256;
-  if(!valid&&!creating&&target!=='live')return <section className="gs-editing-choice"><h1>What would you like to work on?</h1><p>Open a map, build a new level, or connect to your game. Each keeps its own files and camera.</p><div><button onClick={onImportMap}>Open a Halo map</button><button onClick={()=>{setCreating(true);setTarget('source');}}>Create a new Halo level</button><button onClick={()=>setTarget('live')}>Connect to a running Halo game</button>{entries[0]&&<button onClick={()=>onContinue(entries[0].id)}>Continue {entries[0].title}</button>}</div></section>;
+  if(!valid&&!creating&&target!=='live')return <section className="gs-editing-choice"><h1>What would you like to work on?</h1><p>Open a map, build a new level, or connect to your game. Each keeps its own files and camera.</p><div><button onClick={onImportMap}>Open a Halo map</button><button onClick={()=>{setCreating(true);setTarget('source');}}>Create a new Halo level</button><button onClick={onOpenWorkshop}>BSP Workshop</button><button onClick={()=>setTarget('live')}>Connect to a running Halo game</button>{entries[0]&&<button onClick={()=>onContinue(entries[0].id)}>Continue {entries[0].title}</button>}</div></section>;
   const context = live ? 'Live Halo session' : creating || project?.quickForge
     ? 'QuickForge source' : project?.source ? `Source map · ${inspection?.header.engine ?? 'Halo'}` : 'New map';
   const mapTools = (
@@ -84,6 +85,8 @@ export default function LevelEditorWorkspace({
           writeMapSession(project.id, 'bsp.open', true);
           revealPanel('construction');
         }}><Link2 size={15} /></IconButton>}
+      {!project?.quickForge && !live && !creating &&
+        <button type="button" onClick={onOpenWorkshop}>BSP Workshop</button>}
       <IconButton label="New QuickForge map" onClick={() => {
         setCreating(true);
         setTarget('source');

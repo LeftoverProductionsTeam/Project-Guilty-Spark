@@ -247,7 +247,7 @@ export default function App() {
   const [logs, setLogs] = useState<JobEvent[]>([]);
   const [activeJob, setActiveJob] = useState<string | null>(null);
   const [epoch, setEpoch] = useState(0);
-  const [createModal, setCreateModal] = useState<boolean | 'multiplayer' | 'megaworld'>(() => {
+  const [createModal, setCreateModal] = useState<boolean | 'multiplayer' | 'megaworld' | 'workshop'>(() => {
     const query = new URLSearchParams(location.search);
     const creation = query.get('create');
     if (query.get('workspace') !== 'library') return false;
@@ -1385,12 +1385,13 @@ export default function App() {
       setBusy(false);
     }
   }
-  async function createQuickForge(title: string, template: string, target: RuntimeId) {
+  async function createQuickForge(title: string, template: string, target: RuntimeId, workshop = false) {
     setBusy(true);
     let previewDefaultsReady=false;
     try {
       if (historyRef.current.dirty) await save();
       const open = await call<OpenProject>('create_quickforge_project', { title, template, target });
+      if (workshop) writeMapSession(open.project.id, 'forge.bspWorkshop', true);
       if(native){
         try{
           const source=await runtimeTextureSource(target),materials=defaultPreviewMaterials(source);
@@ -1778,7 +1779,7 @@ export default function App() {
     return <RetainedLevelView key={id} id={id} active={active} graphicsResident={warm.has(id)} renderGraphics={!requestedPanel(location.search,workspace)}>
       <Suspense fallback={<div className="loading">Opening level editor…</div>}>
         <LevelEditorWorkspace defaultRuntime={data.settings.preferredHalo??undefined} entries={data.entries} onBuild={()=>setWorkspace('build')} project={project} inspection={map?.inspection??null} assetMeshes={map?.meshes??{}} intent={active?workspace as 'world'|'quickforge'|'live':'world'} onSourceEdit={edit} onImportMap={()=>void importFiles()} onContinue={id=>void openProject(id,'world')}
-          source={sourceView(map)} newMap={forgeView(null)} notify={notice} onBeforeResources={persist=>save(persist===true,project?.id)} onResourcesConnected={applyResourceMetadata}
+          onOpenWorkshop={()=>setCreateModal('workshop')} source={sourceView(map)} newMap={forgeView(null)} notify={notice} onBeforeResources={persist=>save(persist===true,project?.id)} onResourcesConnected={applyResourceMetadata}
           onOpenMap={async()=>{await save(false,project?.id);const opened=await call<OpenProject>('live_mcc_import_map');await load(opened);await refresh();}}/>
       </Suspense>
     </RetainedLevelView>;
@@ -2429,9 +2430,9 @@ export default function App() {
               onClose={() => setShowFinder(false)}
             />
           )}
-          {(createModal==='multiplayer'||createModal==='megaworld')&&<div className="modal-backdrop"><div className="modal new-map-modal" role="dialog" aria-modal="true" aria-label={createModal==='multiplayer'?'New Multiplayer Map':'New MegaWorld'}>
+          {(createModal==='multiplayer'||createModal==='megaworld'||createModal==='workshop')&&<div className="modal-backdrop"><div className="modal new-map-modal" role="dialog" aria-modal="true" aria-label={createModal==='workshop'?'New BSP Workshop level':createModal==='multiplayer'?'New Multiplayer Map':'New MegaWorld'}>
             <button className="modal-close" aria-label="Close new map" disabled={busy} onClick={()=>setCreateModal(false)}><X size={18}/></button>
-            <Suspense fallback={<p>Opening map creator…</p>}>{createModal==='multiplayer'?<NewMapWizard compact initialTitle="My Multiplayer Map" initialTemplate="customBlank" preferredHalo={data.settings.preferredHalo} onCancel={()=>setCreateModal(false)} onCreate={async(...args)=>{await createQuickForge(...args);setCreateModal(false);}}/>:<MegaWorldWizard entries={data.entries} onCancel={()=>setCreateModal(false)} onCreate={async(title,baseProjectId,donorProjectId)=>{
+            <Suspense fallback={<p>Opening map creator…</p>}>{createModal!=='megaworld'?<NewMapWizard compact workshop={createModal==='workshop'} initialTitle={createModal==='workshop'?'My BSP Level':'My Multiplayer Map'} initialTemplate="customBlank" preferredHalo={data.settings.preferredHalo} onCancel={()=>setCreateModal(false)} onCreate={async(title,template,target)=>{await createQuickForge(title,template,target,createModal==='workshop');setCreateModal(false);}}/>:<MegaWorldWizard entries={data.entries} onCancel={()=>setCreateModal(false)} onCreate={async(title,baseProjectId,donorProjectId)=>{
               setBusy(true);try{if(historyRef.current.dirty)await save();const open=await call<OpenProject>('create_megaworld_project',{title,baseProjectId,donorProjectId,donorBspIndex:0});writeMapSession(open.project.id,'bsp.open',true);writeMapSession(open.project.id,'bsp.donor',donorProjectId);await load(open);setWorkspace('quickforge');await refresh();setCreateModal(false);requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent('guilty-spark-reveal-drawer',{detail:{id:'construction'}})));}finally{setBusy(false);}
             }}/>}</Suspense></div></div>}
           {createModal===true && (

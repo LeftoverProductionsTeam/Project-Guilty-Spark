@@ -1192,7 +1192,7 @@ pub(super) async fn native_operation_preview(
     if matches!(operation,recipes::Operation::Dependencies){return Err("Use the read-only dependency check for this operation".into());}
     let source=source(&state,&project_id,tag_id)?;
     let operation=bind_regional_encounters(&source,operation)?;
-    if matches!(&operation, recipes::Operation::ModelMarker { marker, .. } if marker.is_vr_reload()) {
+    if matches!(&operation, recipes::Operation::ModelMarker { marker, .. } if marker.is_vr_interaction_point()) {
         let inspection = if source.project.source.is_some() {
             inspect(&state, &source.project)?
         } else {
@@ -1201,7 +1201,7 @@ pub(super) async fn native_operation_preview(
         if !inspection.tags.iter().any(|weapon| weapon.class == "weap" &&
             weapon.references.iter().any(|reference| reference.label == "First-person model" && Some(reference.target_id) == tag_id))
         {
-            return Err("Choose a weapon's first-person model before editing its VR reload point".into());
+            return Err("Choose a weapon's first-person model before editing its VR interaction point".into());
         }
     }
     if matches!(operation,recipes::Operation::ControlSettings{..}|recipes::Operation::MachineSettings{..})||operation.is_player_start_edit()||operation.is_faction_edit()||operation.is_transport_append()||operation.is_command_edit()||operation.is_device_edit()||operation.is_camera_edit()||operation.is_trigger_edit(){studio_native_source::require_unshared(&state,&source.project.id)?;}operation.validate(&source.class,&source.tag).map_err(error)?;

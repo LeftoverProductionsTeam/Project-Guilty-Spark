@@ -257,6 +257,7 @@ export function NewMapWizard({
   compact = false,
   initialTemplate = 'guiltySparkTestArena',
   initialTitle = 'Guilty Spark Test Arena',
+  workshop = false,
 }: {
   onCreate: Props['onCreate'];
   onCancel?: () => void;
@@ -264,6 +265,7 @@ export function NewMapWizard({
   compact?: boolean;
   initialTemplate?: string;
   initialTitle?: string;
+  workshop?: boolean;
 }) {
   const [title, setTitle] = useState(initialTitle),
     [template, setTemplate] = useState(initialTemplate),
@@ -276,8 +278,8 @@ export function NewMapWizard({
     <div className={`analysis-page forge-wizard ${compact ? 'forge-wizard-compact' : ''}`}>
       <PageTitle
         eyebrow="QUICKFORGE / NEW MAP"
-        title="Make a place to play."
-        description="Start with original editable geometry. Your map, asset references and game rules live in one Guilty Spark project."
+        title={workshop ? "Create a BSP Workshop level" : "Make a place to play."}
+        description={workshop ? "Choose a layout for a separate editable level. The Workshop opens when you create it." : "Start with original editable geometry. Your map, asset references and game rules live in one Guilty Spark project."}
       />
       <div className="forge-wizard-fields">
         <label>

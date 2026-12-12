@@ -4658,6 +4658,43 @@ test('terrain sculpt across a joined border saves both tiles and undoes them tog
   await expect(page.getByRole('button',{name:'Done sculpting',exact:true})).toBeHidden();
 });
 
+test('BSP Workshop opens a separate editable project directly from a preserved map', async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 920 });
+  await mockDesktop(page);
+  await openFixture(page);
+  await page.evaluate(() => {
+    const w = window as any, invoke = w.__TAURI_INTERNALS__.invoke;
+    w.__TAURI_INTERNALS__.invoke = async (command: string, args: any = {}) => {
+      if (command !== 'create_quickforge_project') return invoke(command, args);
+      w.__sparkMock.calls.push({ command, args });
+      const result = structuredClone(w.__sparkMock.projects.b);
+      result.project = { ...result.project, id: 'new-bsp', title: args.title, source: null, quickForge: {
+        schemaVersion: 1, name: args.title, template: args.template, runtimeId: args.target, gameMode: 'slayer',
+        skyPath: null, buildQuality: 'draft', geometry: [], materials: [], placements: [], spawns: [], objectives: [],
+        workshop: { schemaVersion: 1, brushes: [], portals: [] },
+      } };
+      result.inspection = null;
+      w.__sparkMock.projects['new-bsp'] = result;
+      return result;
+    };
+  });
+  await chooseTool(page, 'Level editor');
+  const workshopButton = page.getByRole('group', { name: 'Map editing controls' }).getByRole('button', { name: 'BSP Workshop', exact: true });
+  await expect(workshopButton).toBeInViewport();
+  const sourceBefore = await page.evaluate(() => (window as any).__sparkMock.projects.a.project.source);
+  await workshopButton.click();
+  const wizard = page.getByRole('dialog', { name: 'New BSP Workshop level' });
+  await expect(wizard.getByRole('combobox', { name: 'New map template' })).toHaveValue('customBlank');
+  await wizard.getByRole('button', { name: 'Back to current map' }).click();
+  await expect(wizard).toHaveCount(0);
+  await workshopButton.click();
+  await wizard.getByRole('textbox', { name: 'New map name' }).fill('Workshop test level');
+  await wizard.getByRole('button', { name: 'Create editable map' }).click();
+  await expect(page.getByRole('region', { name: 'Native BSP Workshop' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Synthetic baseline', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => (window as any).__sparkMock.projects.a.project.source)).toEqual(sourceBefore);
+});
+
 test('BSP flat square drops as editable textured source and saves in one step',async({page})=>{
   await page.addInitScript(()=>localStorage.setItem('spark-test-forge',JSON.stringify({
     schemaVersion:1,name:'Synthetic forge',template:'emptyArena',runtimeId:'mccSteam',gameMode:'slayer',skyPath:null,
@@ -9283,7 +9320,7 @@ test('seat anchors, material emission and VR reload open the reviewed native tag
   const panel = page.getByRole('tabpanel',{name:'Native Output',exact:true}).locator('.native-tag-operations');
   const marker = panel.getByRole('combobox',{name:'Model marker',exact:true});
   await revealPagedControl(marker);
-  await expect(marker.locator('option[value="vr_reload"]')).toHaveCount(0);
+  await expect(marker.locator('option[value="vr_reload"], option[value="vr_support"]')).toHaveCount(0);
   await marker.selectOption('driver');
   const offset = panel.getByRole('spinbutton',{name:'Offset X',exact:true});
   await revealPagedControl(offset);
@@ -9325,10 +9362,22 @@ test('seat anchors, material emission and VR reload open the reviewed native tag
   await offset.fill('0.1');
   await revealPagedControl(preview);
   await preview.click();
+  await revealPagedControl(marker);
+  await marker.selectOption('vr_support');
+  const node = panel.getByRole('combobox',{name:'Attachment node'});
+  await revealPagedControl(node);
+  await node.selectOption('0');
+  await expect(modelCanvas).toHaveAttribute('data-support-grip','frame');
+  await expect(modelCanvas).not.toHaveAttribute('data-reload-point');
+  await revealPagedControl(offset);
+  await offset.fill('0.12');
+  await revealPagedControl(preview);
+  await preview.click();
   expect(await page.evaluate(()=>(window as any).__sparkMock.authoringReviews)).toEqual([
     {kind:'modelMarker',sourceSha256:'a'.repeat(64),marker:{region:1,permutation:0,name:'driver',node:0,translation:[0.15,0,0],rotation:[0,0,0,1]}},
     {kind:'materialEmission',sourceSha256:'a'.repeat(64),emission:{power:1.5,color:[0,0,0]}},
     {kind:'modelMarker',sourceSha256:'a'.repeat(64),marker:{region:0,permutation:0,name:'vr_reload',node:1,translation:[0.1,0,0],rotation:[0,0,0,1]}},
+    {kind:'modelMarker',sourceSha256:'a'.repeat(64),marker:{region:0,permutation:0,name:'vr_support',node:0,translation:[0.12,0,0],rotation:[0,0,0,1]}},
   ]);
 });
 

@@ -35,7 +35,7 @@ import HaloMesh from './HaloMesh';
 import AnimatedBiped from './AnimatedBiped';
 import { useNativeModelAnimations } from '../useNativeModelAnimations';
 import { animationDeformer, modelBindPoint } from '../animation';
-import type { ReloadPointPreview } from './NativeModelMarkers';
+import type { VrPointPreview } from './NativeModelMarkers';
 import type { AnimationClip, AnimationPreview } from '../animation';
 import SceneEnvironment from './SceneEnvironment';
 import '../nativeModelPreview.css';
@@ -78,7 +78,7 @@ function Model({
   framing,
   surface,
   collision,
-  reloadPoint,
+  vrPoint,
 }: {
   view: OwnedModelView;
   live: boolean;
@@ -91,7 +91,7 @@ function Model({
   framing:{preset:ModelViewPreset;revision:number};
   surface: 'render' | 'collision';
   collision: MeshData | null;
-  reloadPoint?: ReloadPointPreview;
+  vrPoint?: VrPointPreview;
 }) {
   const group = useRef<THREE.Group>(null),
     { camera, gl, invalidate } = useThree();
@@ -202,19 +202,20 @@ function Model({
   });
   const markerVertices = useMemo(() => {
     const rig = view.mesh.rig;
-    if (!rig || !reloadPoint || animation || surface !== 'render') return null;
-    const point = modelBindPoint(rig, reloadPoint.node, reloadPoint.nodeName, reloadPoint.translation);
+    if (!rig || !vrPoint || animation || surface !== 'render') return null;
+    const point = modelBindPoint(rig, vrPoint.node, vrPoint.nodeName, vrPoint.translation);
     if (!point) return null;
     const { x, y, z } = point;
     const r = fit.radius * 0.045;
     return new Float32Array([x-r,y,z,x+r,y,z,x,y-r,z,x,y+r,z,x,y,z-r,x,y,z+r]);
-  }, [view.mesh.rig, reloadPoint, animation, surface, fit.radius]);
+  }, [view.mesh.rig, vrPoint, animation, surface, fit.radius]);
   useEffect(() => {
-    if (!markerVertices || !reloadPoint) return;
-    gl.domElement.dataset.reloadPoint = reloadPoint.nodeName;
+    if (!markerVertices || !vrPoint) return;
+    const marker = vrPoint.name === 'vr_reload' ? 'reloadPoint' : 'supportGrip';
+    gl.domElement.dataset[marker] = vrPoint.nodeName;
     invalidate();
-    return () => { delete gl.domElement.dataset.reloadPoint; };
-  }, [markerVertices, reloadPoint, gl, invalidate]);
+    return () => { delete gl.domElement.dataset[marker]; };
+  }, [markerVertices, vrPoint, gl, invalidate]);
   return (
     <><group ref={group}>
       <group position={fit.center.clone().multiplyScalar(-1)}>
@@ -254,12 +255,12 @@ export default function NativeModelPreview({
   requireAnimation = false,
   surface = 'render',
   onMaterials,
-  bitmapPreview, reflectionEdits, firstPersonWeaponId, reloadPoint,
+  bitmapPreview, reflectionEdits, firstPersonWeaponId, vrPoint,
 }: {
   asset: Pick<ForgeAsset, 'tagId' | 'sourceProjectId' | 'sourceSha256' | 'modelVariant'>;
   live?: boolean;
   firstPersonWeaponId?: number;
-  reloadPoint?: ReloadPointPreview;
+  vrPoint?: VrPointPreview;
   showcase?: boolean;
   portrait?: boolean;
   animate?: boolean;
@@ -480,7 +481,7 @@ export default function NativeModelPreview({
               framing={framing}
               surface={surface}
               collision={collisionValue?.mesh??null}
-              reloadPoint={reloadPoint}
+              vrPoint={vrPoint}
             />
             <FirstUsableFrame key={frameKey} ready={usable} onReady={()=>setFirstFrame(frameKey)}/>
             {onSnapshot && <Snapshot ready={!!view.ready&&(!!environment||sourceLighting?.key===key)} onSnapshot={onSnapshot} />}
