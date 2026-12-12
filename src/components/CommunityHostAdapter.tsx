@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import CommunityDedicatedServer from './CommunityDedicatedServer';
 import { useMapState } from '../mapSession';
 import { Server, Save, RefreshCw, Unplug } from 'lucide-react';
@@ -51,6 +51,7 @@ export default function CommunityHostAdapter({
   onSetup: () => void;
   onSave?: () => Promise<void>;
 }) {
+  const gameTypesId = useId();
   const scope = project?.id ?? 'global',
     key = `hosting.community.${runtime}`;
   const [mode, setMode] = useMapState<'multiplayer' | 'campaign' | 'firefight'>(
@@ -179,7 +180,9 @@ export default function CommunityHostAdapter({
         <Pill>Private by default</Pill>
       </div>
       <p>
-        Choose a map and mode. Start a verified private dedicated trial, or save a profile for a separately managed host.
+        {runtime === 'chupathingyCe'
+          ? 'Choose a map and game type for a private dedicated server.'
+          : 'Host from the game menu. The playlist check is for a separately managed dedicated server.'}
       </p>
       {!['chupathingyCe', 'openCe'].includes(runtime) && (
         <Notice tone="info">
@@ -202,8 +205,8 @@ export default function CommunityHostAdapter({
             }}
           >
             <option value="multiplayer">Multiplayer</option>
-            <option value="campaign">Campaign · experimental</option>
-            <option value="firefight">Firefight · experimental</option>
+            <option value="campaign">Campaign co-op · game menu</option>
+            <option value="firefight">Firefight · setup guidance</option>
           </select>
         </label>
         <label>
@@ -244,11 +247,20 @@ export default function CommunityHostAdapter({
               Game type
               <input
                 aria-label="Community host game type"
+                list={gameTypesId}
                 disabled={busy}
                 value={variant}
                 maxLength={39}
                 onChange={(e) => setVariant(e.target.value)}
               />
+              <datalist id={gameTypesId}>
+                <option value="slayer">Slayer</option>
+                <option value="team_slayer">Team Slayer</option>
+                <option value="ctf">Capture the flag</option>
+                <option value="oddball">Oddball</option>
+                <option value="king">King of the hill</option>
+                <option value="race">Race</option>
+              </datalist>
             </label>
           </>
         )}

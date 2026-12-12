@@ -1988,8 +1988,9 @@ export default function App() {
   }
   const orbWorkspace = workspace === 'world' ? 'quickforge' : workspace === 'interface' ? 'settings' : canonicalWorkspace(workspace);
   const orbWorkspaceTitle = workspaceLabel(orbWorkspace);
-  const windowTitle = orbWorkspace === 'quickforge' ? 'Level Editor' : workspace === 'tags' ? 'Tag Browser' : workspaceLabel(workspace);
-  const WindowTitle = workspace === 'build' || workspace === 'tags' ? 'h1' : 'span';
+  const windowTitles: Partial<Record<Workspace, string>> = { quickforge: 'Level Editor', tags: 'Tag Browser', runtimes: 'Multiplayer Hub' };
+  const windowTitle = windowTitles[orbWorkspace] ?? workspaceLabel(workspace);
+  const WindowTitle = workspace === 'build' || workspace === 'tags' || workspace === 'runtimes' ? 'h1' : 'span';
   return (
     <>
       <div className="gs-window-content" onKeyDown={navigateComposite}>

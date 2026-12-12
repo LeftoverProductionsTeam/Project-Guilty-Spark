@@ -1,10 +1,10 @@
-import {PREFERRED_RUNTIME, type OpenCeFlavor} from '../runtimeWorkbench';
+import {PREFERRED_RUNTIME, runtimeNames, type OpenCeFlavor} from '../runtimeWorkbench';
 import HeaderRuntime from './HeaderRuntime';
 import Registration from './RuntimeRegistration';
 import BaboonTools from './BaboonTools';
 import ToolEcosystem from './ToolEcosystem';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FolderOpen, RefreshCw, Server, ShieldCheck, Upload, Download, Unplug } from 'lucide-react';
+import { Antenna, FolderOpen, Gamepad2, Play, RefreshCw, Server, ShieldCheck, Upload, Download, Unplug } from 'lucide-react';
 import { call, native } from '../api';
 import type {
   CapabilityEvidence,
@@ -18,7 +18,7 @@ import type {
   RuntimeInventory,
   RuntimeReport,
 } from '../types';
-import { Empty, Notice, PageTitle, Pill } from './ui';
+import { Empty, Notice, Pill } from './ui';
 import { offeredTools, toolchainHint } from '../toolchainProfiles';
 import '../onboarding.css';
 import CompatibilityTable from './CompatibilityTable';
@@ -109,71 +109,102 @@ export default function Runtimes({
   const [loading, setLoading] = useState(false);
   const [tab, setTab] = useMapState<'choose'|'runtime'|'friends'|'hosting'|'gameplay'|'servers'|'collaborate'>(project?.id??'global','hosting.tab','servers');
   const alive = useRef(true);
+  const reportGeneration = useRef(0);
   const refresh = useCallback(async () => {
+    const request = ++reportGeneration.current;
     setLoading(true);
     setError('');
     try {
       const next = await call<RuntimeReport[]>('runtime_report');
-      if (alive.current) setReports(next);
+      if (request === reportGeneration.current) setReports(next);
     } catch (e) {
-      if (alive.current) setError(String(e));
+      if (request === reportGeneration.current) {
+        setReports([]);
+        setError(String(e));
+      }
     } finally {
-      if (alive.current) setLoading(false);
+      if (request === reportGeneration.current) setLoading(false);
     }
   }, []);
   useEffect(() => {
     alive.current = true;
-    if (native) void refresh();
+    const recheck = () => { if (native) void refresh(); };
+    recheck();
+    window.addEventListener('guilty-spark-runtime-connections-changed', recheck);
     return () => {
       alive.current = false;
+      reportGeneration.current++;
+      window.removeEventListener('guilty-spark-runtime-connections-changed', recheck);
     };
   }, [refresh]);
   const report = reports.find((item) => item.id === selected);
+  const runtimeChecked = report?.installation?.validation === 'pass';
+  const declaredVersion = runtimeChecked ? report.installation?.networkVersion : null;
+  const networkVersion = declaredVersion && /^\d+$/.test(declaredVersion) ? Number(declaredVersion) : undefined;
+  const canLaunch = native && runtimeChecked && report.capabilities.some(item => item.key === 'launchRuntime' && item.status === 'supported');
+  const canHostInGame = canLaunch && report.capabilities.some(item => item.key === 'hostMultiplayer' && item.status === 'supported');
+  const [opening, setOpening] = useState<RuntimeId | null>(null);
+  const [launchResult, setLaunchResult] = useState<{runtime: RuntimeId; error: boolean; text: string} | null>(null);
+
+  async function openGame() {
+    if (!canLaunch || opening) return;
+    setOpening(selected);
+    setLaunchResult(null);
+    try {
+      const result = await call<string>('launch_registered_runtime', { runtimeId: selected });
+      if (alive.current) setLaunchResult({runtime:selected, error:false, text:result});
+    } catch (reason) {
+      if (alive.current) setLaunchResult({runtime:selected, error:true, text:String(reason)});
+    } finally {
+      if (alive.current) setOpening(null);
+    }
+  }
   return (
     <div className="analysis-page online-page">
-      <PageTitle
-        title="Multiplayer Hub"
-        description="Browse live games or choose a Halo runtime to host your own."
-        actions={
-          <button disabled={loading || !native} onClick={() => void refresh()}>
-            <RefreshCw size={15} />
-            Recheck runtimes
-          </button>
-        }
-      />
-      {tab === 'runtime' && <Notice tone="info">For Eschaton, HMT, SwordEdit and other historical editors, open <strong>Modding Academy → Legacy Workflow Lab</strong> to register a separate installed copy.</Notice>}
-      {!native && (
-        <Notice tone="info">
-          Runtime discovery and file hashing require the desktop application. Browser preview has no runtime
-          evidence.
-        </Notice>
-      )}
-      {error && <Notice>{error}</Notice>}
-      <div className="online-toolbar">
-      <div className="tabs workspace-tabs" aria-label="Online workspaces">
-        <button className={tab === 'hosting' ? 'selected' : ''} onClick={() => setTab('hosting')}>Host game</button>
-        <button className={tab === 'servers' || tab === 'choose' ? 'selected' : ''} onClick={() => setTab('servers')}>Browse games</button>
-        <button className={tab === 'collaborate' ? 'selected' : ''} onClick={() => setTab('collaborate')}>Collaborate</button>
-        <button className={tab === 'runtime' ? 'selected' : ''} onClick={() => setTab('runtime')}>
-          Runtime adapters
-        </button>
-        <button className={tab === 'friends' ? 'selected' : ''} onClick={() => setTab('friends')}>
-          Friends preflight
-        </button>
-        <button className={tab === 'gameplay' ? 'selected' : ''} onClick={() => setTab('gameplay')}>Gameplay controls</button>
-      </div>
-      {loading && !reports.length && (
-        <div className="loading" role="status">
-          Inspecting runtime configuration…
+      <div className="halo-network-strip">
+        <div className="halo-network-identity">
+          <div className="halo-network-signal" data-checking={loading} aria-hidden="true"><Antenna size={20}/></div>
+          <div>
+            <h2>Halo Network</h2>
+            <div className="halo-network-status" role="status" data-ready={runtimeChecked}>
+              {loading ? 'Checking your Halo installation…' : error ? 'Runtime check failed' : runtimeChecked ? 'Local installation verified' : 'No verified installation selected'}
+            </div>
+          </div>
         </div>
-      )}
-      {reports.length > 0 && (
         <HeaderRuntime label="Halo runtime" ariaLabel="Runtime adapter" className="runtime-picker" includeCompatibility
           value={selected} onChange={setSelected} onSetupFlavor={onSetupFlavor}/>
-      )}
+        <button disabled={loading || !native} onClick={() => void refresh()}>
+          <RefreshCw size={13}/> Recheck runtimes
+        </button>
       </div>
+      <div className="online-toolbar">
+        <div className="tabs workspace-tabs" aria-label="Online workspaces">
+          <button aria-pressed={tab === 'servers' || tab === 'choose'} className={tab === 'servers' || tab === 'choose' ? 'selected' : ''} onClick={() => setTab('servers')}><Gamepad2 size={14}/> Browse games</button>
+          <button aria-pressed={tab === 'hosting'} className={tab === 'hosting' ? 'selected' : ''} onClick={() => setTab('hosting')}><Server size={14}/> Host game</button>
+          <button aria-pressed={tab === 'collaborate'} className={tab === 'collaborate' ? 'selected' : ''} onClick={() => setTab('collaborate')}>Collaborate</button>
+          <button aria-pressed={tab === 'runtime'} className={tab === 'runtime' ? 'selected' : ''} onClick={() => setTab('runtime')}>Runtime adapters</button>
+          <button aria-pressed={tab === 'friends'} className={tab === 'friends' ? 'selected' : ''} onClick={() => setTab('friends')}>Friends preflight</button>
+          <button aria-pressed={tab === 'gameplay'} className={tab === 'gameplay' ? 'selected' : ''} onClick={() => setTab('gameplay')}>Gameplay controls</button>
+        </div>
+      </div>
+      {error && <Notice>{error}</Notice>}
+      {!native && <Notice tone="info">Open the desktop app to check Halo installations, browse live games or host.</Notice>}
+      {launchResult?.runtime === selected && <Notice tone={launchResult.error ? 'error' : 'info'}>{launchResult.text}</Notice>}
+      {tab === 'runtime' && <Notice tone="info">For Eschaton, HMT, SwordEdit and other historical editors, open <strong>Modding Academy → Legacy Workflow Lab</strong> to register a separate installed copy.</Notice>}
+      {tab === 'hosting' && !canLaunch && !loading && !runtimeChecked && (
+        <div className="online-host-launch">
+          <span>Connect {runtimeNames[selected]} to check which hosting options are available.</span>
+          <button onClick={() => setTab('runtime')}>Connect runtime</button>
+        </div>
+      )}
+      {tab === 'hosting' && canHostInGame && selected !== 'haloCustomEdition' && (
+        <div className="online-host-launch">
+          <button disabled={!!opening} onClick={() => void openGame()}><Play size={14}/> Open game to host</button>
+          <span>Choose a game mode in {runtimeNames[selected]}’s multiplayer menu.</span>
+        </div>
+      )}
       {tab==='gameplay'&&<GameplayControls key={project?.id??'global'} project={project} edit={edit} onEditor={()=>onOpenWorkspace('quickforge')}/>}
-      {(tab==='servers'||tab==='choose')&&<PlayAndServers project={project} runtime={selected} onRuntime={setSelected} onSetup={()=>setTab('runtime')} onSettings={onSettings} onHost={()=>setTab('hosting')} onFriends={()=>setTab('friends')} onBrowseMaps={()=>onOpenWorkspace('map-finder')} onShare={()=>onOpenWorkspace('build', 'share')}/>}
+      {(tab==='servers'||tab==='choose')&&<PlayAndServers project={project} runtime={selected} onRuntime={setSelected} onSetup={()=>setTab('runtime')} onSettings={onSettings} onHost={()=>setTab('hosting')} onFriends={()=>setTab('friends')} onBrowseMaps={()=>onOpenWorkspace('map-finder')} onShare={()=>onOpenWorkspace('build', 'share')} onOpenGame={canLaunch?openGame:undefined} opening={!!opening} networkVersion={networkVersion}/>}
       {tab==='collaborate'&&<section className="analysis-card online-collaborate" aria-label="Collaborate on source">
         <h2>SparkLink · create together</h2>
         <p>Share editable source, native tags and BSP brushes using a private LAN/VPN invitation. Each creator keeps a separate project copy, camera and recoverable edits.</p>

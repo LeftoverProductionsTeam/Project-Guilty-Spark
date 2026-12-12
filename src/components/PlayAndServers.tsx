@@ -29,6 +29,9 @@ export default function PlayAndServers({
   onFriends,
   onBrowseMaps,
   onShare,
+  onOpenGame,
+  opening,
+  networkVersion,
 }: {
   project: Project | null;
   runtime: RuntimeId;
@@ -39,6 +42,9 @@ export default function PlayAndServers({
   onFriends: () => void;
   onBrowseMaps: () => void;
   onShare: () => void;
+  onOpenGame?: () => void;
+  opening: boolean;
+  networkVersion?: number;
 }) {
   const [sharedMap, setSharedMap] = useState<OpenProject | null>(null);
   const [shareBusy, setShareBusy] = useState(false);
@@ -123,16 +129,24 @@ export default function PlayAndServers({
       setShareBusy(false);
     }
   }
-  const [provider, setProvider] = useMapState<'community' | 'mcc' | 'private'>(
+  const defaultProvider = nativeMultiplayer ? 'community' : runtime === 'mccSteam' ? 'mcc' : 'private';
+  const [savedProvider, setProvider] = useMapState<'community' | 'mcc' | 'private'>(
     project?.id ?? 'global',
     'servers.provider',
-    runtime==='mccSteam'?'mcc':runtime==='haloCustomEdition'||runtime==='arenaEvolved'?'private':'community',
+    defaultProvider,
   );
+  const previousRuntime = useRef(runtime);
+  const provider = previousRuntime.current === runtime && savedProvider === 'private' ? savedProvider : defaultProvider;
   const [filter, setFilter] = useMapState(project?.id ?? 'global', 'servers.filter', '');
-  const [players,setPlayers]=useMapState(project?.id??'global','servers.players','all');
+  const [players,setPlayers]=useMapState(project?.id??'global','servers.players','space');
   const [sort,setSort]=useMapState(project?.id??'global','servers.sort','players');
-  const runtimeAtMount=useRef(runtime);
-  useEffect(()=>{const valid=provider==='private'||runtime==='mccSteam'&&provider==='mcc'||(runtime==='openCe'||runtime==='chupathingyCe')&&provider==='community';if(runtimeAtMount.current===runtime&&valid)return;runtimeAtMount.current=runtime;setProvider(runtime==='mccSteam'?'mcc':runtime==='haloCustomEdition'||runtime==='arenaEvolved'?'private':'community');setSelected(null);},[runtime,provider]);
+  useEffect(() => {
+    if (previousRuntime.current === runtime) return;
+    previousRuntime.current = runtime;
+    setProvider(defaultProvider);
+    setSelected(null);
+  }, [runtime, defaultProvider, setProvider]);
+  const [matchRuntime, setMatchRuntime] = useMapState(project?.id ?? 'global', 'servers.matchRuntime', true);
   const [lobbyFilter, setLobbyFilter] = useMapState<LobbyFilter>(
     project?.id ?? 'global',
     'servers.lobbyFilter',
@@ -171,10 +185,10 @@ export default function PlayAndServers({
     }
   }, []);
   useEffect(() => {
-    if (native && runtime!=='arenaEvolved' && provider === 'community' && !view) void refresh();
+    if (native && provider === 'community' && !view) void refresh();
   }, [runtime, provider, refresh]);
   useEffect(()=>{
-    if(!native||runtime==='arenaEvolved'||provider!=='community'||!view?.fetching||listingBusy)return;
+    if(!native||provider!=='community'||!view?.fetching||listingBusy)return;
     let stopped=false;const request=listingGeneration.current;
     // Another map window can own the bounded HTTPS refresh. Read its shared
     // result without starting a second provider request or waiting for the TTL.
@@ -207,7 +221,8 @@ export default function PlayAndServers({
     () =>
       (view?.listing?.servers ?? [])
         .filter((server) => matchesLobbyFilter(server, lobbyFilter))
-        .filter(server=>players==='all'||players==='playing'&&server.players>0||players==='space'&&server.open&&server.players<server.advertisedCapacity||players==='empty'&&server.players===0)
+        .filter(server => !matchRuntime || networkVersion === undefined || server.legacyNetworkVersion === networkVersion)
+        .filter(server=>players==='all'||players==='playing'&&server.players>0||players==='space'&&server.open&&!server.locked&&server.players<server.advertisedCapacity||players==='empty'&&server.players===0)
         .filter((server) =>
           `${server.name} ${server.map.displayName} ${server.provider} ${server.protocol} ${server.gameType}`
             .toLowerCase()
@@ -215,7 +230,7 @@ export default function PlayAndServers({
         )
         .sort((a,b)=>sort==='map'?a.map.displayName.localeCompare(b.map.displayName):sort==='name'?a.name.localeCompare(b.name):b.players-a.players)
         .slice(0, 512),
-    [view, filter, lobbyFilter,players,sort],
+    [view, filter, lobbyFilter, players, sort, matchRuntime, networkVersion],
   );
   const stale = listingExpired(view, time),
     retry = Math.max(0, Math.ceil((view?.refreshAfterUnix ?? 0) - time / 1000));
@@ -260,17 +275,6 @@ export default function PlayAndServers({
       if (request === generation.current) setBusy(false);
     }
   }
-  async function openMcc() {
-    setBusy(true);
-    setError('');
-    try {
-      setMessage(await call<string>('launch_registered_runtime', { runtimeId: 'mccSteam' }));
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setBusy(false);
-    }
-  }
   if(runtime==='arenaEvolved')return <section className="analysis-card" aria-label="Arena Evolved online">
     <div className="section-heading"><h2>Arena Evolved</h2><button onClick={onSetup}>Connect runtime</button></div>
     <p>Use Arena Evolved’s own server browser or LAN menu to join. Its master list is separate from the Chupathingy Delta List.</p>
@@ -280,307 +284,284 @@ export default function PlayAndServers({
   </section>;
   return (
     <div className="play-servers-workspace">
-      <div className="button-row"><button onClick={onBrowseMaps}>Browse community maps</button>{project && <button onClick={onShare}>Share this project’s build</button>}</div>
-      <details className="compact-invitation">
-        <summary>Shared map</summary>
-        <p>Open the mod ZIP or map a friend sent you.</p>
-        <div className="button-row">
-          <button disabled={!native || shareBusy} onClick={() => void openSharedMap()}>Open shared mod</button>
-          {project?.source && <button disabled={!native || shareBusy} onClick={() => void openSharedMap(true)}>Use open map</button>}
-          <button onClick={onSetup}>Connect a runtime</button>
+      <div className="online-session-main">
+        <div className="tabs workspace-tabs" aria-label="Game session providers">
+          {nativeMultiplayer&&<button
+            aria-pressed={provider === 'community'} className={provider === 'community' ? 'selected' : ''}
+            onClick={() => setProvider('community')}
+          >
+            <Globe2 size={14} />
+            Community servers
+          </button>}
+          {runtime==='mccSteam'&&<button aria-pressed={provider === 'mcc'} className={provider === 'mcc' ? 'selected' : ''} onClick={() => setProvider('mcc')}>
+            MCC sessions
+          </button>}
+          <button aria-pressed={provider === 'private'} className={provider === 'private' ? 'selected' : ''} onClick={() => setProvider('private')}>
+            Private / LAN
+          </button>
         </div>
-        {sharedMap && <div className="button-row">
-          <strong>{sharedMap.project.title}</strong>
-          <label>Play with <select aria-label="Shared map runtime" value={runtime} disabled={shareBusy}
-            onChange={event => {
-              setShareError('');
-              setShareStatus(null);
-              onRuntime(event.target.value as RuntimeId);
-            }}>
-            {!nativeMultiplayer && <option value={runtime}>Select a native client</option>}
-            <option value="openCe">OpenCE / Forerunner</option>
-            <option value="chupathingyCe">ChupathingyCE</option>
-          </select></label>
-          <button disabled={!destination || shareBusy} onClick={() => void prepareSharedMap(false)}>Set up for invitation</button>
-          <button disabled={!destination || shareBusy} onClick={() => void prepareSharedMap(true)}>Set up &amp; open game</button>
-        </div>}
-        {native && sharedMap && nativeMultiplayer && (
-          check?.reason ? <Notice>{check.reason} <button disabled={shareBusy} onClick={() => setCheckRevision(revision => revision + 1)}>Check again</button></Notice>
-            : !check && <p role="status">Checking the selected game…</p>
+        {error && (
+          <Notice>
+            {error} <button onClick={onSetup}>Open runtime setup</button>
+          </Notice>
         )}
-        {sharedMap?.project.source?.archive && sharedMap.inspection && (
-          <SharedMapCredits key={sharedMap.project.id + sharedMap.project.source.archive.sha256}
-            projectId={sharedMap.project.id} sha256={sharedMap.inspection.sha256} />
-        )}
-        {shareStatus?.runtime === runtime && <Notice tone="info">{shareStatus.message}</Notice>}
-        {shareError && <Notice>{shareError}</Notice>}
-      </details>
-      <details className="compact-invitation"><summary>Join by invitation</summary><InvitationJoin
-        mapId={project?.id ?? 'global'}
-        runtime={runtime}
-        onRuntime={onRuntime}
-        onSetup={onSetup}
-      /></details>
-      <div className="tabs workspace-tabs" aria-label="Game session providers">
-        {(runtime==='openCe'||runtime==='chupathingyCe')&&<button
-          className={provider === 'community' ? 'selected' : ''}
-          onClick={() => setProvider('community')}
-        >
-          <Globe2 size={14} />
-          Community servers
-        </button>}
-        {runtime==='mccSteam'&&<button className={provider === 'mcc' ? 'selected' : ''} onClick={() => setProvider('mcc')}>
-          MCC sessions
-        </button>}
-        <button className={provider === 'private' ? 'selected' : ''} onClick={() => setProvider('private')}>
-          Private / LAN
-        </button>
-      </div>
-      {error && (
-        <Notice>
-          {error} <button onClick={onSetup}>Open runtime setup</button>
-        </Notice>
-      )}
-      {message && <Notice tone="info">{message}</Notice>}
-      {provider === 'community' && (
-        <>
-          <section className="analysis-card community-server-browser" aria-label="Community server browser">
-            <div className="section-heading">
-              <h2>Delta List · live community games</h2>
-              <button disabled={!native || busy || listingBusy || retry > 0} onClick={() => void refresh()}>
-                <RefreshCw size={14} />
-                {listingBusy ? 'Reading provider…' : retry > 0 ? `Refresh in ${retry}s` : 'Refresh games'}
-              </button>
-            </div>
-            <p>
-              Provider: Chupathingy Delta List. The game handles Delta / OpenCE wire negotiation; MCC uses its
-              own sessions. Capacity and provider verification below are advertised metadata.
-            </p>
-            {!native && (
-              <Notice tone="info">
-                Open the desktop app to read the live provider listing and inspect a separately installed
-                compatible runtime.
-              </Notice>
-            )}
-            {!['chupathingyCe', 'openCe'].includes(runtime) && (
-              <Notice tone="info">
-                {runtimeNames[runtime]} uses a different game session protocol. Choose its provider above, or
-                explicitly select a community runtime:{' '}
-                <button onClick={() => onRuntime('chupathingyCe')}>Use ChupathingyCE</button>{' '}
-                <button onClick={() => onRuntime('openCe')}>Use OpenCE</button>
-              </Notice>
-            )}
-            {view?.error && <Notice>{view.error}</Notice>}
-            <label className="server-filter">
-              <Search size={14} />
-              <input
-                aria-label="Filter live games"
-                type="search"
-                value={filter}
-                maxLength={120}
-                onChange={(e) => setFilter(e.target.value)}
-                placeholder="Search server, map or protocol"
-              />
-            </label>
-            <div className="compact-server-filters">
-              <label>Players<select aria-label="Filter games by players" value={players} onChange={event=>setPlayers(event.target.value)}><option value="all">All</option><option value="playing">Has players</option><option value="space">Open slots</option><option value="empty">Empty</option></select></label>
-              <label>Sort<select aria-label="Sort games" value={sort} onChange={event=>setSort(event.target.value)}><option value="players">Most players</option><option value="map">Map</option><option value="name">Name</option></select></label>
-              <span className="subtle" title="The current listing provider does not supply measured server latency.">Ping unavailable</span>
-            </div>
-            <label>
-              Show lobbies
-              <select
-                aria-label="Lobby provider filter"
-                value={lobbyFilter}
-                onChange={(e) => setLobbyFilter(e.target.value as LobbyFilter)}
-              >
-                <option value="all">All available advertised games</option>
-                <option value="opence">OpenCE / legacy protocol</option>
-                <option value="chupathingy">Chupathingy / Delta protocol</option>
-                <option value="web">Advertised web/browser hosts</option>
-                <option value="unknown">Unknown platform / protocol</option>
-              </select>
-            </label>
-            <p className="subtle">
-              All combines the public provider's advertisements. OpenCE and web games may share compatible
-              protocols; host identity/platform can be unknown. MCC lobbies need MCC's own invitations or
-              session interface and are not fabricated into this public list.
-            </p>
-            <p className="subtle">
-              {rows.length} matching games · Active runtime: {runtimeNames[runtime]} ·{' '}
-              {stale ? 'Listing expired / unavailable; refresh to check a join' : 'Listing current'}
-            </p>
-            <div className="server-browser-layout">
-              <div className="community-server-rows" role="list" aria-label="Advertised games">
-                {rows.map((server) => (
-                  <button
-                    key={server.id}
-                    role="listitem"
-                    aria-pressed={selected?.id === server.id}
-                    className={selected?.id === server.id ? 'selected' : ''}
-                    onClick={() => setSelected(server)}
-                  >
-                    <strong>{server.name || 'Unnamed game'}</strong>
-                    <span>
-                      {server.map.displayName} · {server.gameType || 'Unknown game type'}
-                    </span>
-                    <span>
-                      {server.players}/{server.advertisedCapacity} advertised · {server.protocol} / legacy{' '}
-                      {server.legacyNetworkVersion}
-                    </span>
-                    <small>
-                      {server.locked ? 'Password required in game' : server.open ? 'Open' : 'Closed'} ·{' '}
-                      {server.inProgress ? 'In progress' : 'Lobby'} · {server.region ?? 'Region unknown'}
-                    </small>
+        {message && <Notice tone="info">{message}</Notice>}
+        {provider === 'community' && (
+          <>
+            <section className="analysis-card community-server-browser" aria-label="Community server browser">
+              <div className="section-heading">
+                <div>
+                  <h2>Open games</h2>
+                  <div className="halo-network-status" role="status" data-ready={!stale&&!listingBusy&&!view?.fetching}>
+                    {listingBusy || view?.fetching ? 'Connecting to Delta List…' : stale ? 'Delta List unavailable or expired' : 'Live advertisements · Delta List'}
+                  </div>
+                </div>
+                <div className="online-list-actions">
+                  <button disabled={!native || busy || listingBusy || retry > 0} onClick={() => void refresh()}>
+                    <RefreshCw size={14} />
+                    {listingBusy ? 'Reading provider…' : retry > 0 ? `Refresh in ${retry}s` : 'Refresh games'}
                   </button>
-                ))}
-                {native && !busy && rows.length === 0 && (
-                  <p>No matching advertised games. Refresh the provider or change the filter.</p>
-                )}
+                  {onOpenGame && <button disabled={opening} onClick={onOpenGame}><Play size={14}/> Open game</button>}
+                </div>
               </div>
-              <section className="community-join-details" aria-label="Selected game requirements">
-                {selected ? (
-                  <>
-                    <h3>{selected.name || 'Unnamed game'}</h3>
-                    <p>
-                      {selected.provider} · {selected.protocol} · {selected.hosting}
-                    </p>
-                    <dl>
-                      <dt>Required content family</dt>
-                      <dd>
-                        {selected.map.family} / {selected.map.pack ?? 'No map pack advertised'} /{' '}
-                        {selected.map.name}
-                      </dd>
-                      <dt>Build / platform</dt>
-                      <dd>
-                        {selected.build ?? 'Not advertised'} / {selected.platform ?? 'Unknown'}
-                      </dd>
-                      <dt>Map/mod hash</dt>
-                      <dd>Not supplied by this provider; the game must verify content before connection.</dd>
-                      <dt>Capacity</dt>
-                      <dd>
-                        {selected.advertisedCapacity} advertised slots; performance not measured by Spark.
-                      </dd>
-                    </dl>
-                    <p className="subtle">
-                      {selected.providerVerified
-                        ? 'Provider reports verification. This is separate from Spark game acceptance.'
-                        : 'Provider does not claim this listing is verified.'}
-                    </p>
-                    <div className="button-row">
-                      <button
-                        disabled={!native || busy || listingBusy || stale}
-                        onClick={() => void preflight()}
-                      >
-                        <ShieldCheck size={14} />
-                        Check installed runtime &amp; map
-                      </button>
-                      <button onClick={onSetup}>Set up {runtimeNames[runtime]}</button>
-                    </div>
-                    {assessment && (
-                      <div aria-live="polite">
-                        <h4>
-                          {assessment.readiness === 'blocked'
-                            ? 'Requirements need attention'
-                            : 'Ready for the game’s compatibility check'}
-                        </h4>
-                        {assessment.issues.map((issue) => (
-                          <p key={issue.code}>
-                            <strong>{issue.summary}</strong>
-                            <br />
-                            <small>{issue.setupRoute}</small>
-                          </p>
-                        ))}
-                        <CommunityMapSetup key={runtime+selected.id} server={selected} runtime={runtime} assessment={assessment} onReady={()=>void preflight()}/>
-                        {assessment.limitations.map((limit) => (
-                          <p className="subtle" key={limit}>
-                            {limit}
-                          </p>
-                        ))}
-                        <p>
-                          Inspected executable SHA-256: <code>{assessment.executableSha256}</code>
-                          {assessment.dataRoot&&<><br/>Content folder: <code>{assessment.dataRoot}</code></>}
-                        </p>
-                        <p>Connection: {assessment.connectionOutcome}</p>
-                      </div>
-                    )}
-                    {canHandoff(assessment, view, time) && (
-                      <>
-                        <label className="toggle-setting">
-                          <input
-                            type="checkbox"
-                            checked={confirmed}
-                            onChange={(e) => setConfirmed(e.target.checked)}
-                          />
-                          Open this invitation using the inspected {runtimeNames[runtime]} installation.
-                        </label>
-                        <button disabled={busy || !confirmed} onClick={() => void join()}>
-                          <Play size={14} />
-                          Hand invitation to game
-                        </button>
-                      </>
-                    )}
-                  </>
-                ) : (
-                  <p>Select a game to inspect its runtime, content and privacy requirements.</p>
+              {view?.error && <Notice>{view.error}</Notice>}
+              <div className="online-game-filters">
+                <label className="server-filter">
+                  <Search size={14} />
+                  <input
+                    aria-label="Filter live games"
+                    type="search"
+                    value={filter}
+                    maxLength={120}
+                    onChange={(e) => setFilter(e.target.value)}
+                    placeholder="Search server, map or protocol"
+                  />
+                </label>
+                <div className="compact-server-filters">
+                  <label>Players<select aria-label="Filter games by players" value={players} onChange={event=>setPlayers(event.target.value)}><option value="all">All players</option><option value="playing">Has players</option><option value="space">Open slots</option><option value="empty">Empty</option></select></label>
+                  <label>Sort<select aria-label="Sort games" value={sort} onChange={event=>setSort(event.target.value)}><option value="players">Most players</option><option value="map">Map</option><option value="name">Name</option></select></label>
+                </div>
+                {networkVersion !== undefined && (
+                  <label className="online-runtime-filter">
+                    <input type="checkbox" checked={matchRuntime} onChange={event=>setMatchRuntime(event.target.checked)}/>
+                    Match runtime version
+                  </label>
                 )}
-              </section>
+                <label className="online-protocol-filter">
+                  Protocol
+                  <select
+                    aria-label="Lobby provider filter"
+                    value={lobbyFilter}
+                    onChange={(e) => setLobbyFilter(e.target.value as LobbyFilter)}
+                  >
+                    <option value="all">All protocols</option>
+                    <option value="opence">OpenCE / legacy protocol</option>
+                    <option value="chupathingy">Chupathingy / Delta protocol</option>
+                    <option value="web">Advertised web/browser hosts</option>
+                    <option value="unknown">Unknown platform / protocol</option>
+                  </select>
+                </label>
+              </div>
+              {view?.listing && <p className="subtle">{rows.length} {rows.length === 1 ? 'game' : 'games'} shown · {runtimeNames[runtime]}{matchRuntime && networkVersion !== undefined ? ' · Network ' + networkVersion : ''}</p>}
+              <div className="server-browser-layout">
+                <div className="community-server-rows" role="list" aria-label="Advertised games">
+                  {rows.map((server) => (
+                    <button
+                      key={server.id}
+                      role="listitem"
+                      aria-pressed={selected?.id === server.id}
+                      className={selected?.id === server.id ? 'selected' : ''}
+                      onClick={() => setSelected(server)}
+                    >
+                      <strong>{server.name || 'Unnamed game'}</strong>
+                      <span>
+                        {server.map.displayName} · {server.gameType || 'Unknown game type'}
+                      </span>
+                      <span>
+                        {server.players}/{server.advertisedCapacity} advertised · {server.protocol} / legacy{' '}
+                        {server.legacyNetworkVersion}
+                      </span>
+                      <small>
+                        {server.locked ? 'Password required in game' : server.players >= server.advertisedCapacity ? 'Full' : server.open ? 'Open' : 'Closed'} ·{' '}
+                        {server.inProgress ? 'In progress' : 'Lobby'} · {server.region ?? 'Region unknown'}
+                      </small>
+                    </button>
+                  ))}
+                  {!listingBusy && !view?.fetching && rows.length === 0 && (
+                    <p>{stale ? 'Refresh to check for games.' : 'No games match these filters. Try showing more games or refresh.'}</p>
+                  )}
+                </div>
+                <section className="community-join-details" aria-label="Selected game requirements">
+                  {selected ? (
+                    <>
+                      <h3>{selected.name || 'Unnamed game'}</h3>
+                      <p>
+                        {selected.provider} · {selected.protocol} · {selected.hosting}
+                      </p>
+                      <dl>
+                        <dt>Required content family</dt>
+                        <dd>
+                          {selected.map.family} / {selected.map.pack ?? 'No map pack advertised'} /{' '}
+                          {selected.map.name}
+                        </dd>
+                        <dt>Build / platform</dt>
+                        <dd>
+                          {selected.build ?? 'Not advertised'} / {selected.platform ?? 'Unknown'}
+                        </dd>
+                        <dt>Map/mod hash</dt>
+                        <dd>Not supplied by this provider; the game must verify content before connection.</dd>
+                        <dt>Capacity</dt>
+                        <dd>
+                          {selected.advertisedCapacity} advertised slots; performance not measured by Spark.
+                        </dd>
+                      </dl>
+                      <p className="subtle">
+                        {selected.providerVerified
+                          ? 'Provider reports verification. This is separate from Spark game acceptance.'
+                          : 'Provider does not claim this listing is verified.'}
+                      </p>
+                      <div className="button-row">
+                        <button
+                          disabled={!native || busy || listingBusy || stale}
+                          onClick={() => void preflight()}
+                        >
+                          <ShieldCheck size={14} />
+                          Check installed runtime &amp; map
+                        </button>
+                        <button onClick={onSetup}>Set up {runtimeNames[runtime]}</button>
+                      </div>
+                      {assessment && (
+                        <div aria-live="polite">
+                          <h4>
+                            {assessment.readiness === 'blocked'
+                              ? 'Requirements need attention'
+                              : 'Ready for the game’s compatibility check'}
+                          </h4>
+                          {assessment.issues.map((issue) => (
+                            <p key={issue.code}>
+                              <strong>{issue.summary}</strong>
+                              <br />
+                              <small>{issue.setupRoute}</small>
+                            </p>
+                          ))}
+                          <CommunityMapSetup key={runtime+selected.id} server={selected} runtime={runtime} assessment={assessment} onReady={()=>void preflight()}/>
+                          {assessment.limitations.map((limit) => (
+                            <p className="subtle" key={limit}>
+                              {limit}
+                            </p>
+                          ))}
+                          <p>
+                            Inspected executable SHA-256: <code>{assessment.executableSha256}</code>
+                            {assessment.dataRoot&&<><br/>Content folder: <code>{assessment.dataRoot}</code></>}
+                          </p>
+                          <p>Connection: {assessment.connectionOutcome}</p>
+                        </div>
+                      )}
+                      {canHandoff(assessment, view, time) && (
+                        <>
+                          <label className="toggle-setting">
+                            <input
+                              type="checkbox"
+                              checked={confirmed}
+                              onChange={(e) => setConfirmed(e.target.checked)}
+                            />
+                            Open this invitation using the inspected {runtimeNames[runtime]} installation.
+                          </label>
+                          <button disabled={busy || !confirmed} onClick={() => void join()}>
+                            <Play size={14} />
+                            Hand invitation to game
+                          </button>
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    <p>Select a game to inspect its runtime, content and privacy requirements.</p>
+                  )}
+                </section>
+              </div>
+              {(view?.listing?.rejectedRows ?? 0) > 0 && (
+                <Notice>
+                  {view!.listing!.rejectedRows} malformed or unsupported advertisements were rejected.
+                </Notice>
+              )}
+              <p className="subtle">The game checks map and network compatibility when you join.</p>
+            </section>
+          </>
+        )}
+        {provider === 'mcc' && (
+          <section className="analysis-card">
+            <h2>MCC sessions</h2>
+            <p>Find open games, join friends or host in MCC’s own menus. For custom maps, use the Mods and Limited Services launch option.</p>
+            <div className="button-row">
+              {onOpenGame ? <button disabled={opening} onClick={onOpenGame}><Play size={14}/> Open MCC launch workflow</button>
+                : <button onClick={onSetup}>Connect MCC</button>}
+              <button onClick={onHost}>Hosting &amp; mod package checks</button>
+              <button onClick={onFriends}>Compare game content with a friend</button>
             </div>
-            {(view?.listing?.rejectedRows ?? 0) > 0 && (
-              <Notice>
-                {view!.listing!.rejectedRows} malformed or unsupported advertisements were rejected.
-              </Notice>
-            )}
-            <p className="subtle">
-              Invitation tokens stay in native memory and are redacted from Spark’s reports. Launching a
-              process does not establish a connection. No automatic downloads, port forwarding or public
-              hosting occurs.
-            </p>
           </section>
-          <OwnedContentProbe onSettings={onSettings} />
-        </>
-      )}
-      {provider === 'mcc' && (
-        <section className="analysis-card">
-          <h2>MCC · supported mod sessions</h2>
-          <p>
-            Open MCC through its Steam launch workflow, select Anti-Cheat Disabled (Mods and Limited
-            Services), then use MCC’s own Custom Games, invitations and co-op menus with compatible builds and
-            content.
-          </p>
-          <Notice tone="info">
-            Spark has no verified authorized MCC lobby enumeration or connection-result API. A launcher
-            handoff cannot report your lobby as joined.
-          </Notice>
+        )}
+        {provider === 'private' && (
+          <section className="analysis-card">
+            <h2>Private games and LAN / VPN</h2>
+            <p>Join through the game’s LAN or System Link menu. Everyone needs the same map and mod files.</p>
+            <div className="button-row">
+              {onOpenGame ? <button disabled={opening} onClick={onOpenGame}><Play size={14}/> Open game</button>
+                : <button onClick={onSetup}>Connect runtime</button>}
+              <button onClick={onHost}>Private hosting workflow</button>
+              <button onClick={onFriends}>Peer content preflight</button>
+            </div>
+          </section>
+        )}
+      </div>
+      <aside className="online-session-tools" aria-label="Invitations and map tools">
+        <div className="button-row"><button onClick={onBrowseMaps}>Browse community maps</button>{project && <button onClick={onShare}>Share this project’s build</button>}</div>
+        <details className="compact-invitation">
+          <summary>Shared map</summary>
+          <p>Open the mod ZIP or map a friend sent you.</p>
           <div className="button-row">
-            <button disabled={!native || busy} onClick={() => void openMcc()}>
-              <Play size={14} />
-              Open MCC launch workflow
-            </button>
-            <button onClick={onHost}>Hosting &amp; mod package checks</button>
-            <button onClick={onFriends}>Compare game content with a friend</button>
+            <button disabled={!native || shareBusy} onClick={() => void openSharedMap()}>Open shared mod</button>
+            {project?.source && <button disabled={!native || shareBusy} onClick={() => void openSharedMap(true)}>Use open map</button>}
+            <button onClick={onSetup}>Connect a runtime</button>
           </div>
-          <OwnedContentProbe onSettings={onSettings} />
-        </section>
-      )}
-      {provider === 'private' && (
-        <section className="analysis-card">
-          <h2>Private games and LAN / VPN</h2>
-          <p>
-            Keep game hosting and shared editor documents separate. Use the selected runtime’s supported
-            private or system-link menus and compare the actual map/mod builds on both game clients.
-          </p>
-          <div className="button-row">
-            <button onClick={onHost}>Private hosting workflow</button>
-            <button onClick={onFriends}>Peer content preflight</button>
-            <button onClick={onSetup}>Runtime &amp; tool setup</button>
-          </div>
-          <Notice tone="info">
-            Spark’s existing LAN/VPN editor collaboration and optional Steam test bridge exchange editor
-            changes. They do not synchronize game actors, AI, damage or live BSP replacements.
-          </Notice>
-        </section>
-      )}
+          {sharedMap && <div className="button-row">
+            <strong>{sharedMap.project.title}</strong>
+            <label>Play with <select aria-label="Shared map runtime" value={runtime} disabled={shareBusy}
+              onChange={event => {
+                setShareError('');
+                setShareStatus(null);
+                onRuntime(event.target.value as RuntimeId);
+              }}>
+              {!nativeMultiplayer && <option value={runtime}>Select a native client</option>}
+              <option value="openCe">OpenCE / Forerunner</option>
+              <option value="chupathingyCe">ChupathingyCE</option>
+            </select></label>
+            <button disabled={!destination || shareBusy} onClick={() => void prepareSharedMap(false)}>Set up for invitation</button>
+            <button disabled={!destination || shareBusy} onClick={() => void prepareSharedMap(true)}>Set up &amp; open game</button>
+          </div>}
+          {native && sharedMap && nativeMultiplayer && (
+            check?.reason ? <Notice>{check.reason} <button disabled={shareBusy} onClick={() => setCheckRevision(revision => revision + 1)}>Check again</button></Notice>
+              : !check && <p role="status">Checking the selected game…</p>
+          )}
+          {sharedMap?.project.source?.archive && sharedMap.inspection && (
+            <SharedMapCredits key={sharedMap.project.id + sharedMap.project.source.archive.sha256}
+              projectId={sharedMap.project.id} sha256={sharedMap.inspection.sha256} />
+          )}
+          {shareStatus?.runtime === runtime && <Notice tone="info">{shareStatus.message}</Notice>}
+          {shareError && <Notice>{shareError}</Notice>}
+        </details>
+        <details className="compact-invitation"><summary>Join by invitation</summary><InvitationJoin
+          mapId={project?.id ?? 'global'}
+          runtime={runtime}
+          onRuntime={onRuntime}
+          onSetup={onSetup}
+        /></details>
+        {(provider === 'mcc' || provider === 'community') && (
+          <details className="compact-invitation">
+            <summary>Check installed game files</summary>
+            <OwnedContentProbe onSettings={onSettings}/>
+          </details>
+        )}
+      </aside>
     </div>
   );
 }

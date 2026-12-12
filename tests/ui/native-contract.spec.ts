@@ -2564,6 +2564,65 @@ test('in-app downloads open all imported maps and retain an already open edited 
   await expect(page.getByRole('tab',{name:/Synthetic candidate/})).toBeVisible();await expect(page.getByRole('tab',{name:/Synthetic baseline/})).toBeVisible();await expect(page.getByRole('spinbutton').first()).toHaveValue('20');
 });
 
+test('Multiplayer Hub leads with open games on the selected runtime and routes to its host controls', async ({page}) => {
+  await mockDesktop(page); await openFixture(page); await includeCommunityRuntime(page);
+  await page.evaluate(() => {
+    const w=window as any, invoke=w.__TAURI_INTERNALS__.invoke;
+    w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
+      if (command === 'launch_registered_runtime') {
+        w.__sparkMock.calls.push({command,args});
+        return 'Opened the selected game’s menus.';
+      }
+      const result=await invoke(command,args);
+      if (command === 'runtime_report') return result.map((row:any)=>({
+        ...row, installation:{validation:'pass',networkVersion:'43'},
+        capabilities:[{key:'launchRuntime',status:'supported'},{key:'hostMultiplayer',status:'supported'}],
+      }));
+      if (command === 'community_listing') {
+        result.listing.servers[1].locked=true;
+        result.listing.servers.push({...result.listing.servers[0],id:'other-version',name:'Other network version',legacyNetworkVersion:44});
+      }
+      return result;
+    };
+  });
+  await chooseTool(page,'Online');
+  const header=page.locator('#gs-window-header');
+  const hub=page.locator('.online-page');
+  const title=header.getByRole('heading',{name:'Multiplayer Hub',exact:true});
+  const select=hub.getByRole('combobox',{name:'Runtime adapter',exact:true});
+  await expect(hub.getByRole('heading',{name:'Multiplayer Hub',exact:true})).toHaveCount(0);
+  await expect(hub.getByText('Local installation verified',{exact:true})).toBeVisible();
+  await hub.getByRole('button',{name:'Open MCC launch workflow',exact:true}).click();
+  await expect(hub.getByText('Opened the selected game’s menus.',{exact:true})).toBeVisible();
+  expect(await page.evaluate(()=>(window as any).__sparkMock.calls.some((row:any)=>row.command==='community_listing'))).toBe(false);
+
+  await select.selectOption('openCe');
+  const games=hub.getByRole('list',{name:'Advertised games',exact:true});
+  await expect(hub.getByText('Live advertisements · Delta List',{exact:true})).toBeVisible();
+  await expect(hub.getByRole('button',{name:'Open game',exact:true})).toBeVisible();
+  await expect(games.getByRole('listitem')).toHaveCount(1);
+  await expect(games.getByRole('listitem').first()).toContainText('Blood Gulch · Slayer');
+  await hub.getByRole('combobox',{name:'Filter games by players',exact:true}).selectOption('all');
+  await expect(games.getByRole('listitem')).toHaveCount(2);
+  await expect(games.getByRole('listitem').nth(1)).toContainText('Password required in game');
+  await hub.getByRole('checkbox',{name:'Match runtime version',exact:true}).uncheck();
+  await expect(games.getByRole('listitem')).toHaveCount(3);
+
+  for (const width of [800,1280,1920,2560,3440]) {
+    await page.setViewportSize({width,height:800});
+    const heading=await title.boundingBox(), bar=await header.boundingBox();
+    expect(Math.abs(heading!.x + heading!.width/2 - bar!.x - bar!.width/2)).toBeLessThan(1);
+    expect(await hub.evaluate(element=>element.scrollWidth<=element.clientWidth)).toBe(true);
+  }
+  await hub.getByRole('button',{name:'Host game',exact:true}).click();
+  await expect(hub.getByRole('region',{name:'Community host adapter',exact:true})).toBeVisible();
+  const gameType=hub.getByLabel('Community host game type',{exact:true});
+  await expect(gameType).toHaveValue('slayer');
+  await gameType.fill('ctf');
+  await hub.getByRole('button',{name:'Open game to host',exact:true}).click();
+  expect(await page.evaluate(()=>(window as any).__sparkMock.calls.filter((row:any)=>row.command==='launch_registered_runtime').map((row:any)=>row.args.runtimeId))).toEqual(['mccSteam','openCe']);
+});
+
 test('community games load after selecting a runtime and Join, and an obsolete check cannot lock the browser', async ({page}) => {
   await mockDesktop(page); await openFixture(page);
   await includeCommunityRuntime(page);
@@ -2743,7 +2802,7 @@ test('slow onboarding saves keep navigation available and do not steal a later r
   await expect(page.getByRole('heading',{name:'Map library',exact:true})).toBeVisible();
   await chooseTool(page,"Start here");await expect(page.getByRole('heading',{name:'Build a map',exact:true})).toBeVisible();
 });
-test('hosting uses the selected map and gameplay presets retain fixed left and right gun controls',async({page})=>{
+test('hosting uses the selected map and the supported sprint preset survives workspace changes',async({page})=>{
   await mockDesktop(page);await openFixture(page);await chooseTool(page,"Online");
   await page.getByRole('button',{name:'Host game',exact:true}).click();
   await expect(page.getByRole('region', { name: 'Community host adapter' })).toHaveCount(0);
@@ -2751,13 +2810,14 @@ test('hosting uses the selected map and gameplay presets retain fixed left and r
   await expect(page.getByText('Use Halo CE Custom Games for this multiplayer map.',{exact:true})).toBeVisible();
   const calls=await page.evaluate(()=>(window as any).__sparkMock.calls.filter((call:any)=>call.command==='runtime_hosting_plan'));expect(calls.at(-1).args.projectId).toBe('a');
   await page.getByRole('button',{name:'Gameplay controls',exact:true}).click();
-  await revealPagedControl(page.getByRole('checkbox',{name:'Request dual wield support',exact:true,includeHidden:true}));await page.getByRole('checkbox',{name:'Request dual wield support',exact:true}).check();
-  await page.getByRole('combobox',{name:'Dual-wield hotkey',exact:true}).selectOption('KeyV');
-  await expect(page.getByText('Left gun · independent primary trigger',{exact:true})).toBeVisible();
-  await expect(page.getByText('Right gun · independent secondary trigger',{exact:true})).toBeVisible();
+  const sprint=page.getByRole('checkbox',{name:'Request sprint support',exact:true});
+  await revealPagedControl(sprint);
+  await sprint.check();
+  await page.getByRole('combobox',{name:'Sprint hotkey',exact:true}).selectOption('KeyV');
   await chooseTool(page,"Tag editor");await chooseTool(page,"Online");
-  await expect(page.getByRole('combobox',{name:'Dual-wield hotkey',exact:true})).toHaveValue('KeyV');
-  await expect(page.getByText('Changing a preset does not enable them in the running game.',{exact:false})).toBeVisible();
+  await expect(sprint).toBeChecked();
+  await expect(page.getByRole('combobox',{name:'Sprint hotkey',exact:true})).toHaveValue('KeyV');
+  await expect(page.getByText('Free dual wield and player sword lunge await runtime support.',{exact:false})).toBeVisible();
 });
 test('home exposes existing Halos plus Arena Evolved and connects a discovered client only after an exact-identity action', async ({ page }) => {
   await mockDesktop(page);

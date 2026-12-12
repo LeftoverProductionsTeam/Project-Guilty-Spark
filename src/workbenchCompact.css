@@ -452,7 +452,6 @@ html[data-gs-fullscreen=true] #gs-header-workspace-tools .gs-panel-buttons butto
 .application .community-server-rows>button{min-height:48px;padding:5px var(--gs-ui-gap);text-align:left;display:grid;grid-template-columns:minmax(100px,1.4fr) minmax(90px,1fr) minmax(80px,.6fr);gap:3px var(--gs-ui-gap);}
 .application .community-server-rows>button strong{font-size:12px;}
 .application .community-server-rows>button small{grid-column:1/-1;font-size:10px;}
-.application .community-server-browser .server-filter{display:inline-flex;min-width:180px;width:35%;margin:3px 5px 3px 0;gap:4px;align-items:center;}
 .application .community-server-browser .server-filter input{width:100%;}
 @media(max-width:1600px){.gs-compact-header .studio-header-label,.gs-compact-header .gs-header-find kbd,.gs-compact-header .editor-sound-issue{display:none;}.gs-compact-header .editor-sound-controls input[type=range]{width:35px;}.gs-compact-header .header-actions>button.gs-header-find{font-size:0;gap:0;}.gs-runtime-switch select{width:90px;}}
 @media(max-width:1100px){#gs-header-workspace-tools .gs-panel-buttons{flex:0 0 0;visibility:hidden;}}
@@ -476,15 +475,12 @@ html[data-gs-fullscreen=true] #gs-header-workspace-tools .gs-panel-buttons butto
   #gs-header-workspace-tools [aria-label='Workflow navigation']>button{width:24px;min-width:24px;padding:3px;}
 }
 .application .online-toolbar{display:flex;align-items:center;gap:var(--gs-ui-gap);flex-wrap:wrap;}
-.application .online-toolbar .runtime-picker{order:-1;display:flex;align-items:center;gap:var(--gs-ui-gap);}
 .application .online-toolbar .tabs{margin:0;}
 .compact-invitation{padding:5px var(--gs-ui-gap);border:1px solid var(--line);border-radius:5px;margin:3px 0;}
 .compact-invitation>summary{font-size:11px;cursor:pointer;}
 .compact-server-filters{display:inline-flex;align-items:center;flex-wrap:wrap;gap:var(--gs-ui-gap);}
 .compact-server-filters label{display:flex;gap:4px;align-items:center;font-size:11px;}
 .compact-server-filters select{width:auto;min-height:27px;}
-.application .community-server-browser>label:has([aria-label='Lobby provider filter']){display:inline-flex;align-items:center;width:40%;gap:5px;min-width:180px;}
-.application .community-server-browser>label select{width:auto;max-width:220px;min-height:27px;}
 .application .viewport-asset-list article{min-width:0;}
 .application .library-asset-preview{height:92px;min-height:60px;}
 .application .library-asset-preview .native-model-preview{min-height:60px;}

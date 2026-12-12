@@ -21,6 +21,8 @@ From a headset, open or create a map, author terrain, placements, sound and game
 
 ## Changed work
 
+- Multiplayer Hub uses the centered title bar and a compact Halo Network panel. Browse shows advertised open slots, runtime-version filtering and the existing compatibility check. Host opens game menus and the existing private adapter for supported runtimes. Changed App, Runtimes, PlayAndServers, CommunityHostAdapter, hosting and workbench styles, and the focused UI test.
+
 - Window titles are centered across workspaces. Build & playtest exposes conversion checks, engine targets and source connections. Supported Portability Lab results preselect the matching output in the existing target setup. Xbox inspection and preservation remain available. Xbox cache conversion remains unsupported.
 
 - Map Library repair from fb76ab47. Paused native characters now receive the saved skeletal pose when texture completion replaces the draw geometry. The focused regression in tests/ui/native-contract.spec.ts checks rendered vertices before and after the replacement and verifies Play resumes.
@@ -40,6 +42,8 @@ From a headset, open or create a map, author terrain, placements, sound and game
 The recipient trial verified files and setup, with gameplay evidence still covered separately in the Forerunner contract. The repair used the local Windows host and sealed preview.8. Clean Windows, upgrade/rollback and supported Linux/macOS package gates remain open. The prior Ice Fields recut trial still needs an entrance correction near (794.51, −13.29, −15.70). Existing ledger requirements remain active.
 
 ## Operations and safe checkpoint
+
+- Nine focused browser scenarios passed, including the centered title at 800, 1280, 1920, 2560 and 3440 px, runtime filters, host routing, and invitation isolation. Windows debug build 8d4f03e80fea opened the original Xbox Damnation map in a disposable library, identified the local MCC install and displayed 65 live open Delta List advertisements. Chupathingy’s native planner generated the private Damnation CTF playlist with listing disabled. The earlier desktop connection error did not recur. No server was started or match joined. Next Multiplayer Hub acceptance is a separately authorized live join or private two-peer game.
 
 - Eight focused browser tests passed for workspace titles, Xbox messaging, portability and QuickForge build targets. The Windows debug build opened actual Xbox Damnation and CE Blood Gulch. Damnation passed the title and unsupported-route checks. Blood Gulch’s native report showed MCC and CE setup actions. The native smoke stopped before the target-selection click because its MCC label assertion differed from the real profile label. Browser coverage verifies the CE target handoff. No map conversion or runtime acceptance was attempted.
 
