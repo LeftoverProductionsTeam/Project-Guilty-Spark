@@ -19,7 +19,7 @@ export interface GpuLightmapRequest {
   signal:AbortSignal;
   /** Existing viewport budget admission. Held until the caller releases output. */
   reserveBytes:(bytes:number)=>()=>void;
-  progress?:(stage:string)=>void;
+  progress?:(stage:string, progress:number)=>void;
 }
 export interface GpuLightmapDraft {
   sourceSha256:string;
@@ -33,6 +33,14 @@ export interface GpuLightmapDraft {
 
 export function supportsGpuLightmapMaterial(shader: ShaderPreview | undefined): boolean {
   return shader?.kind === 'environment' && !shader.alphaTest && !shader.alphaBlended && !shader.decal;
+}
+
+export function gpuLightmapRendererIssue(renderer: THREE.WebGLRenderer, resolution: number): string | undefined {
+  if(!renderer.capabilities.isWebGL2||!renderer.extensions.has('EXT_color_buffer_float')||
+      !renderer.extensions.has('EXT_float_blend')||!renderer.capabilities.textureTypeReadable(THREE.FloatType))
+    return 'This GPU needs readable floating-point targets to preview lightmaps.';
+  if(renderer.capabilities.reversedDepthBuffer)return 'GPU lighting previews require the standard depth mode.';
+  if(Math.max(1024,resolution)>renderer.capabilities.maxTextureSize)return 'This resolution exceeds the viewport GPU texture limit.';
 }
 
 /** An ordinary image for the matching BSP page in Aether. The GPU returns
@@ -148,10 +156,8 @@ export async function bakeGpuLightmapDraft(
   const key=lightmapPageKey(request.bspIndex,request.page);
   if(!/^[a-f0-9]{64}$/i.test(request.sourceSha256))throw Error('A verified source SHA-256 is required.');
   if(![256,512,1024].includes(request.size))throw Error('Choose a supported draft resolution.');
-  if(!renderer.capabilities.isWebGL2||!renderer.extensions.has('EXT_color_buffer_float')||
-      !renderer.extensions.has('EXT_float_blend')||!renderer.capabilities.textureTypeReadable(THREE.FloatType))
-    throw Error('This viewport needs WebGL2 with readable, blendable floating-point targets.');
-  if(renderer.capabilities.reversedDepthBuffer)throw Error('Reversed-depth draft baking is not supported.');
+  const rendererIssue=gpuLightmapRendererIssue(renderer,request.size);
+  if(rendererIssue)throw Error(rendererIssue);
   for(const color of [request.ambient,request.sunlight])if(color.length!==3||color.some(v=>!Number.isFinite(v)||v<0||v>50))
     throw Error('GPU lighting requires finite nonnegative linear channels up to 50.');
   if(request.directionToSun.length!==3||request.directionToSun.some(v=>!Number.isFinite(v))||
@@ -163,7 +169,6 @@ export async function bakeGpuLightmapDraft(
       !mesh.lightmapUvs||mesh.lightmapUvs.length!==vertices*2||!receivers.length)
     throw Error('This BSP page needs real positions, normals and native lightmap UVs.');
   const shadowSize=1024;
-  if(Math.max(shadowSize,request.size)>renderer.capabilities.maxTextureSize)throw Error('Draft target exceeds this GPU texture limit.');
   // Conservative transient+retained payload estimate: CPU/GPU geometry, two GPU
   // targets, depth, tiled readback, float result and a display image. No disk cache.
   const bytes=mesh.positions.length*8*2+mesh.lightmapUvs.length*8+mesh.indices.length*16+
@@ -261,7 +266,7 @@ export async function bakeGpuLightmapDraft(
         renderer.render(scene,camera);
       });
     };
-    request.progress?.('Checking native UV coverage');
+    request.progress?.('Checking lightmap UVs', 20);
     renderPass(pageTarget,coverage,true,0);
     for(let y=0;y<request.size;y+=32) {
       cancelled(request,renderer);
@@ -271,7 +276,7 @@ export async function bakeGpuLightmapDraft(
         throw Error('Native lightmap charts overlap at this resolution; no draft was adopted.');
       await yieldUi();
     }
-    request.progress?.('Baking BSP sun shadows');
+    request.progress?.('Rendering sun shadows', 45);
     renderPass(shadowTarget,blocker,false,0xffffff);
     let shadowTexels=0;
     for(let y=0;y<shadowSize;y+=32) {
@@ -290,7 +295,7 @@ export async function bakeGpuLightmapDraft(
       ambient:{value:new THREE.Vector3(...request.ambient)},sunlight:{value:new THREE.Vector3(...request.sunlight)},
       shadowTexel:{value:1/shadowSize},normalBias:{value:radius/(shadowSize*4)},
     }});
-    request.progress?.('Baking direct-light page');
+    request.progress?.('Rendering the lightmap page', 75);
     renderPass(pageTarget,lighting,true,0);
     const pixels=new Float32Array(request.size**2*4);
     let coveredTexels=0;

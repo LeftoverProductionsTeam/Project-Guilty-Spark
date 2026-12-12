@@ -4387,6 +4387,7 @@ pub fn run() {
             startup_status,
             asset_sources_native::discover_asset_sources,
             asset_sources_native::read_asset_source_index,
+            asset_sources_native::search_asset_source_indexes,
             asset_sources_native::read_local_texture_preview,
             asset_sources_native::link_asset_source_folder,
             asset_sources_native::open_asset_source,

@@ -90,6 +90,10 @@ impl Library {
         let db = Connection::open(root.join("library.sqlite3"))?;
         db.pragma_update(None, "journal_mode", "WAL")?;
         db.execute_batch("CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY, summary TEXT NOT NULL); CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL); PRAGMA user_version=1;")?;
+        db.execute_batch("CREATE TABLE IF NOT EXISTS asset_source_indexes(
+            id TEXT PRIMARY KEY, revision TEXT NOT NULL, entries TEXT NOT NULL,
+            bytes INTEGER NOT NULL, updated INTEGER NOT NULL
+        )")?;
         Self::prepare_previews(&db)?;
         Ok(Self {
             root: root.into(),
@@ -339,6 +343,65 @@ impl Library {
         }
         self.db.execute("INSERT INTO settings(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",params![key,serde_json::to_string(value)?])?;
         Ok(())
+    }
+
+    pub fn has_asset_source_index(&self, id: &str, revision: &str) -> Result<bool> {
+        Ok(self.db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM asset_source_indexes WHERE id=?1 AND revision=?2)",
+            params![id, revision],
+            |row| row.get(0),
+        )?)
+    }
+
+    pub fn save_asset_source_index(&self, id: &str, revision: &str, entries: &[maps::AssetIndexEntry]) -> Result<()> {
+        let json = serde_json::to_string(entries)?;
+        if json.len() > 2 * 1024 * 1024 {
+            return invalid("Map exceeds the persistent Asset Library index budget");
+        }
+        let transaction = self.db.unchecked_transaction()?;
+        transaction.execute(
+            "INSERT INTO asset_source_indexes(id,revision,entries,bytes,updated)
+             VALUES(?1,?2,?3,?4,?5) ON CONFLICT(id) DO UPDATE SET
+             revision=excluded.revision, entries=excluded.entries, bytes=excluded.bytes, updated=excluded.updated",
+            params![id, revision, json, json.len() as i64, chrono::Utc::now().timestamp_micros()],
+        )?;
+        transaction.execute(
+            "DELETE FROM asset_source_indexes WHERE id IN (
+                SELECT id FROM (
+                    SELECT id, sum(bytes) OVER (ORDER BY updated DESC,id) AS total FROM asset_source_indexes
+                ) WHERE total>?1
+            )", [64 * 1024 * 1024],
+        )?;
+        transaction.commit()?;
+        Ok(())
+    }
+
+    pub fn search_asset_source_indexes(&self, sources: &[(String, String)], term: &str, kind: &str) -> Result<Vec<maps::AssetIndexHit>> {
+        // The caller supplies the currently discovered source/revision pairs in
+        // display order. Stale and disconnected entries cannot match.
+        let mut statement = self.db.prepare_cached(
+            "SELECT source.id, json_extract(entry.value,'$.id'),
+                    json_extract(entry.value,'$.class') AS asset_class,
+                    json_extract(entry.value,'$.path') AS asset_path
+             FROM json_each(?1) AS wanted
+             CROSS JOIN asset_source_indexes AS source
+                ON source.id=json_extract(wanted.value,'$[0]') AND source.revision=json_extract(wanted.value,'$[1]')
+             CROSS JOIN json_each(source.entries) AS entry
+             WHERE instr(lower(asset_path),?2)>0 AND (
+                 ?3='all' OR ?3=asset_class
+                 OR (?3='sounds' AND asset_class IN ('snd!','lsnd'))
+                 OR (?3='models' AND asset_class NOT IN ('snd!','lsnd'))
+                 OR (?3='doors' AND asset_class IN ('mach','ctrl'))
+             )
+             LIMIT 61",
+        )?;
+        let entries = statement.query_map(params![serde_json::to_string(sources)?, term, kind], |row| {
+            Ok(maps::AssetIndexHit {
+                source_id: row.get(0)?,
+                tag: maps::AssetIndexEntry { id: row.get(1)?, class: row.get(2)?, path: row.get(3)? },
+            })
+        })?;
+        Ok(entries.collect::<std::result::Result<_, _>>()?)
     }
     /// Cleanup must also preserve paths selected as SDKs, tools, resources or
     /// runtime content. Stream existing settings, including future keys.

@@ -5,7 +5,7 @@ import type {MapInspection,MeshData,ShaderPreview,Vec3} from '../types';
 import type {EditorEnvironment} from '../environment';
 import {sunlightPosition,toHex,validateEnvironment} from '../environment';
 import {inspectLightmapPages} from '../haloLightmap';
-import {bakeGpuLightmapDraft,encodeAetherLightmapPage,supportsGpuLightmapMaterial} from '../gpuLightmap';
+import {bakeGpuLightmapDraft,encodeAetherLightmapPage,gpuLightmapRendererIssue,supportsGpuLightmapMaterial} from '../gpuLightmap';
 import {downloadMedia} from '../machinimaCapture';
 import type {GpuLightmapDraft as Draft} from '../gpuLightmap';
 
@@ -51,6 +51,7 @@ export default function GpuLightmapDraft({renderer,mesh,inspection,environment,a
   const unsupportedMaterial=mesh?.materialRanges?.find(range =>
     range.bspIndex===page?.bspIndex && !supportsGpuLightmapMaterial(shaders[range.shaderTagId]));
   const [busy,setBusy]=useState(false),[status,setStatus]=useState(''),[preview,setPreview]=useState<{url:string;label:string}|null>(null);
+  const [progress,setProgress]=useState(0);
   const operation=useRef<AbortController|null>(null),held=useRef<(Draft & {url:string})|null>(null);
   function discard() {if(held.current){URL.revokeObjectURL(held.current.url);held.current.release();held.current=null;}}
   // Retained editor may pause. Cancel pending work without sharing its GL state.
@@ -64,7 +65,7 @@ export default function GpuLightmapDraft({renderer,mesh,inspection,environment,a
   async function bake() {
     if(busy||!renderer||!mesh||!inspection||!page||!active)return;
     const controller=new AbortController();operation.current=controller;
-    discard();setPreview(null);setBusy(true);setStatus('Preparing GPU draft');
+    discard();setPreview(null);setBusy(true);setProgress(0);setStatus('Preparing lightmap preview');
     let output:Draft|undefined,url:string|undefined;
     try {
       validateEnvironment(environment);
@@ -74,7 +75,10 @@ export default function GpuLightmapDraft({renderer,mesh,inspection,environment,a
       output=await bakeGpuLightmapDraft(renderer,mesh,shaders,{sourceSha256:inspection.sha256,bspIndex:page.bspIndex,
         page:page.page,size,ambient:linear(environment.ambientColor,environment.ambientIntensity),
         sunlight:linear(environment.sunColor,environment.sunIntensity),directionToSun:sunlightPosition(environment,1),
-        signal:controller.signal,reserveBytes,progress:stage=>{if(!controller.signal.aborted)setStatus(stage);}});
+        signal:controller.signal,reserveBytes,progress:(stage,value)=>{
+          if(!controller.signal.aborted){setStatus(stage);setProgress(value);}
+        }});
+      setProgress(90);
       const blob=await displayPage(output,controller.signal);
       controller.signal.throwIfAborted();
       url=URL.createObjectURL(blob);
@@ -93,8 +97,7 @@ export default function GpuLightmapDraft({renderer,mesh,inspection,environment,a
   if(!page?.withRealUvs)unavailable='Choose a BSP with existing lightmap UVs.';
   else if(unsupportedMaterial)unavailable='This BSP uses materials the GPU preview cannot process. GPU previews require opaque environment materials.';
   else if(!renderer)unavailable='The viewport must be open.';
-  else if(!renderer.capabilities.isWebGL2||!renderer.extensions.has('EXT_color_buffer_float')||!renderer.extensions.has('EXT_float_blend'))
-    unavailable='This viewport GPU cannot render lightmap previews.';
+  else unavailable=gpuLightmapRendererIssue(renderer,size);
   return <section className="gs-gpu-lightmap-draft" aria-label="GPU lighting preview">
     <h4>GPU lighting preview</h4>
     <p className="forge-hint">Preview sun, shadows and ambient light on one BSP page. To update lighting in a playable map, use Bake lighting &amp; rebuild below on a supported map.</p>
@@ -113,6 +116,7 @@ export default function GpuLightmapDraft({renderer,mesh,inspection,environment,a
         onClick={()=>void bake()}>Preview lightmap</button>
       {busy&&<button className="small-button" onClick={()=>{operation.current?.abort();setStatus('GPU draft cancelled');}}>Cancel</button>}
     </div>}
+    {busy&&<progress aria-label="GPU lightmap preview progress" max={100} value={progress}/>}
     {status&&<p className="forge-hint" role="status" aria-live="polite">{status}</p>}
     {preview&&<figure style={{margin:'5px 0'}}>
       <img src={preview.url} alt="GPU preview of the selected BSP lightmap page"

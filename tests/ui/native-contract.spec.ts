@@ -5294,10 +5294,14 @@ test('Asset Library searches installed and saved map indexes before opening a do
   w.__assetIndexRequests=[];w.__assetOpenRequests=[];
   w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
    if(command==='discover_asset_sources')return{maps:[installed,archive,saved],notices:[],elapsedMs:1};
-   if(command==='read_asset_source_index'){
-    w.__assetIndexRequests.push(args.sourceId);
-    return args.sourceId===saved.id?[{id:1,class:'weap',path:'weapons/test'}]
-      :[{id:2,class:'weap',path:'weapons/test'}, {id:3,class:'snd!',path:'sound/test tone'}];
+   if(command==='search_asset_source_indexes'){
+    w.__assetIndexRequests.push(args);
+    const hits=[
+     {sourceId:saved.id,tag:{id:1,class:'weap',path:'weapons/test'}},
+     {sourceId:installed.id,tag:{id:2,class:'weap',path:'weapons/test'}},
+    ];
+    const cold=w.__assetIndexRequests.length===1;
+    return {hits:cold?hits.slice(0,1):hits,remaining:cold?1:0,unavailable:0};
    }
    if(command==='open_asset_source'){w.__assetOpenRequests.push(args.sourceId);const opened=structuredClone(w.__sparkMock.projects.b);opened.project.id=saved.projectId;return[opened];}
    return invoke(command,args);
@@ -5312,7 +5316,10 @@ test('Asset Library searches installed and saved map indexes before opening a do
  await expect(results.getByRole('button',{name:'Load test from ce-donor.map · Custom Edition',exact:true})).toBeVisible();
  await expect(results.getByRole('button',{name:'Load test from Saved donor · Saved maps',exact:true})).toBeVisible();
  await expect(results.getByRole('button',{name:/test tone/})).toHaveCount(0);
- expect(await page.evaluate(()=>(window as any).__assetIndexRequests)).toEqual(['saved:b','ce-map']);
+ expect(await page.evaluate(()=>(window as any).__assetIndexRequests)).toEqual([
+  {sourceIds:['saved:b','ce-map'],term:'test',kind:'weap'},
+  {sourceIds:['saved:b','ce-map'],term:'test',kind:'weap'},
+ ]);
  expect(await page.evaluate(()=>(window as any).__assetOpenRequests)).toEqual([]);
  await results.getByRole('button',{name:'Load test from Saved donor · Saved maps',exact:true}).click();
  await expect(library.getByLabel('Asset library map',{exact:true})).toHaveValue('saved-donor');

@@ -1,4 +1,4 @@
-//! Bounded, on-demand map discovery. Discovery never copies or decodes map payloads.
+//! Bounded map discovery and persistent search over native tag directories.
 use super::*;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -24,6 +24,8 @@ pub(super) struct Candidate {
 #[derive(Default)]
 pub(super) struct Catalog {
     rows: BTreeMap<String, Candidate>,
+    indexed: BTreeMap<String, bool>,
+    indexing: bool,
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -31,6 +33,17 @@ pub(super) struct Inventory {
     maps: Vec<Candidate>,
     notices: Vec<String>,
     elapsed_ms: u64,
+}
+
+impl Candidate {
+    fn index_revision(&self) -> String {
+        format!("1:{}:{:?}:{:?}", self.bytes, self.modified, self.cache_version)
+    }
+
+    fn same_file(&self, other: &Self) -> bool {
+        self.path == other.path && self.bytes == other.bytes && self.modified == other.modified
+            && self.cache_version == other.cache_version
+    }
 }
 fn scan(roots: &[(PathBuf, String, usize)]) -> Inventory {
     let began = Instant::now();
@@ -243,6 +256,90 @@ fn current_candidate(state: &AppState, source_id: &str) -> Reply<Candidate> {
     Ok(candidate)
 }
 
+fn index_candidate(state: &AppState, candidate: &Candidate) -> Reply<()> {
+    if !candidate.same_file(&current_candidate(state, &candidate.id)?) {
+        return Err("Asset source changed during indexing".into());
+    }
+    let revision = candidate.index_revision();
+    if lock(&state.library)?.has_asset_source_index(&candidate.id, &revision).map_err(error)? {
+        return Ok(());
+    }
+    let entries = maps::inspect_asset_index(&candidate.path).map_err(error)?;
+    if !candidate.same_file(&current_candidate(state, &candidate.id)?) {
+        return Err("Asset source changed during indexing".into());
+    }
+    lock(&state.library)?.save_asset_source_index(&candidate.id, &revision, &entries).map_err(error)
+}
+
+fn update_catalog(app: &tauri::AppHandle, state: &AppState, inventory: &Inventory) -> Reply<()> {
+    let mut catalog = lock(&state.asset_sources)?;
+    let rows: BTreeMap<_, _> = inventory.maps.iter().map(|row| (row.id.clone(), row.clone())).collect();
+    let unchanged: BTreeSet<_> = rows.iter().filter_map(|(id, row)|
+        catalog.rows.get(id).filter(|old| row.same_file(old)).map(|_| id.clone())).collect();
+    catalog.indexed.retain(|id, ok| *ok && unchanged.contains(id));
+    catalog.rows = rows;
+    if catalog.indexing { return Ok(()); }
+    catalog.indexing = true;
+    drop(catalog);
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        loop {
+            let candidate = {
+                let Ok(mut catalog) = state.asset_sources.lock() else { return; };
+                let next = catalog.rows.values()
+                    .filter(|row| !row.archive && !catalog.indexed.contains_key(&row.id))
+                    .min_by_key(|&row| (row.project_id.is_none(), row.bytes, &row.name, &row.id))
+                    .cloned();
+                let Some(next) = next else { catalog.indexing = false; return; };
+                next
+            };
+            let result = index_candidate(&state, &candidate).is_ok();
+            let Ok(mut catalog) = state.asset_sources.lock() else { return; };
+            if catalog.rows.get(&candidate.id).is_some_and(|row| row.same_file(&candidate)) {
+                catalog.indexed.insert(candidate.id, result);
+            }
+        }
+    });
+    Ok(())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct IndexSearch {
+    hits: Vec<maps::AssetIndexHit>,
+    remaining: usize,
+    unavailable: usize,
+}
+
+#[tauri::command]
+pub(super) async fn search_asset_source_indexes(app: tauri::AppHandle, source_ids: Vec<String>, term: String, kind: String) -> Reply<IndexSearch> {
+    if source_ids.len() > 5120 || !(2..=240).contains(&term.len()) ||
+        !["all","models","sounds","doors","scen","weap","vehi","eqip","bipd","ctrl"].contains(&kind.as_str()) {
+        return Err("Asset Library search exceeds its supported filters or bounds".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let mut result = IndexSearch { hits: vec![], remaining: 0, unavailable: 0 };
+        let mut ready = Vec::new();
+        {
+            let catalog = lock(&state.asset_sources)?;
+            let mut unique = BTreeSet::new();
+            for id in source_ids {
+                let Some(row) = catalog.rows.get(&id).filter(|row| !row.archive) else { continue; };
+                if !unique.insert(id.clone()) { continue; }
+                match catalog.indexed.get(&id) {
+                    Some(true) => ready.push((id, row.index_revision())),
+                    Some(false) => result.unavailable += 1,
+                    None => result.remaining += 1,
+                }
+            }
+        }
+        result.hits = lock(&state.library)?.search_asset_source_indexes(&ready, &term.to_ascii_lowercase(), &kind).map_err(error)?;
+        Ok(result)
+    }).await.map_err(error)?
+}
+
 #[tauri::command]
 pub(super) async fn read_asset_source_index(app: tauri::AppHandle, source_id: String) -> Reply<Vec<maps::AssetIndexEntry>> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -270,11 +367,7 @@ pub(super) async fn discover_asset_sources(app: tauri::AppHandle) -> Reply<Inven
         let state = app.state::<AppState>();
         state.startup.wait()?;
         let found = discover(&state)?;
-        lock(&state.asset_sources)?.rows = found
-            .maps
-            .iter()
-            .map(|c| (c.id.clone(), c.clone()))
-            .collect();
+        update_catalog(&app, &state, &found)?;
         Ok(found)
     })
     .await
@@ -305,11 +398,7 @@ pub(super) async fn link_asset_source_folder(app: tauri::AppHandle) -> Reply<Opt
                 .map_err(error)?;
         }
         let found = discover(&state)?;
-        lock(&state.asset_sources)?.rows = found
-            .maps
-            .iter()
-            .map(|c| (c.id.clone(), c.clone()))
-            .collect();
+        update_catalog(&app, &state, &found)?;
         Ok(Some(found))
     })
     .await

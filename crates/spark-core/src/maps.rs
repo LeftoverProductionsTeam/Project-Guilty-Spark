@@ -1209,6 +1209,13 @@ pub struct AssetIndexEntry {
     pub path: String,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AssetIndexHit {
+    pub source_id: String,
+    pub tag: AssetIndexEntry,
+}
+
 /// Search needs only the verified tag directory. It never decodes models,
 /// reads texture banks, hashes the entire map, or admits an authoring source.
 pub fn inspect_asset_index(path: &Path) -> Result<Vec<AssetIndexEntry>> {

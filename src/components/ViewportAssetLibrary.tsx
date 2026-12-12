@@ -2,13 +2,13 @@ import { ArrowLeftRight } from 'lucide-react';
 import AssetSourceBrowser from './AssetSourceBrowser';
 import LibraryAssetPreview from './LibraryAssetPreview';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { discoverAssetSources, loadAssetSource, readAssetSourceIndex } from '../assetSources';
+import { discoverAssetSources, loadAssetSource, searchAssetSourceIndexes } from '../assetSources';
 import type { AssetIndexEntry, AssetSourceCandidate, AssetSourceInventory } from '../assetSources';
 import { native } from '../api';
 import type { CSSProperties, PointerEvent, ReactNode } from 'react';
 import { useMapState } from '../mapSession';
 import { useWorkspaceActivity } from './WorkspaceActivity';
-import { filterViewportAssets, resolveViewportAssetSource, viewportNativeAssetMatchesType } from '../viewportAssets';
+import { filterViewportAssets, resolveViewportAssetSource } from '../viewportAssets';
 import type { ViewportAsset } from '../viewportAssets';
 import type { MapDocument } from '../mapDocuments';
 import type { Vec3 } from '../types';
@@ -100,33 +100,28 @@ export default function ViewportAssetLibrary({
       .sort((a,b)=>a.index-b.index).map(row=>row.map);
   },[availableMaps]);
   const term=query.trim().toLowerCase();
-  const indexKey=active&&activeSource==='all'&&term.length>=2?JSON.stringify([term,kind]):'';
+  const indexKey=active&&activeSource==='all'&&term.length>=2&&term.length<=240?JSON.stringify([term,kind]):'';
   useEffect(()=>{
     if(!indexKey||!searchableMaps.length)return;
     let current=true;
-    const timer=window.setTimeout(async()=>{
-      let unavailable=0, nextMap=0;
-      const hits:IndexedHit[]=[];
-      setIndexSearch({key:indexKey,maps:searchableMaps,hits:[],scanning:true,unavailable});
-      async function scan() {
-        while(current&&hits.length<=indexedHitLimit&&nextMap<searchableMaps.length){
-          const map=searchableMaps[nextMap++];
-          try {
-            const tags=await readAssetSourceIndex(map);
-            if(!current||hits.length>indexedHitLimit)return;
-            const before=hits.length;
-            for(const tag of tags){
-              if(viewportNativeAssetMatchesType(tag.class,kind)&&tag.path.toLowerCase().includes(term))hits.push({map,tag});
-              if(hits.length>indexedHitLimit)break;
-            }
-            if(hits.length!==before)setIndexSearch({key:indexKey,maps:searchableMaps,hits:[...hits],scanning:true,unavailable});
-          } catch { unavailable++; }
-        }
+    const byId=new Map(searchableMaps.map(map=>[map.id,map]));
+    const ids=[...byId.keys()];
+    let timer=window.setTimeout(poll,140);
+    async function poll() {
+      try {
+        const result=await searchAssetSourceIndexes(ids,term,kind);
+        if(!current)return;
+        const hits=result.hits.flatMap(({sourceId,tag})=>{
+          const map=byId.get(sourceId);
+          return map?[{map,tag}]:[];
+        });
+        const scanning=result.remaining>0;
+        setIndexSearch({key:indexKey,maps:searchableMaps,hits,scanning,unavailable:result.unavailable});
+        if(scanning)timer=window.setTimeout(poll,400);
+      } catch {
+        if(current)setIndexSearch({key:indexKey,maps:searchableMaps,hits:[],scanning:false,unavailable:ids.length});
       }
-      // Slow Xbox tag windows can decode alongside an independent map.
-      await Promise.all([scan(),scan()]);
-      if(current)setIndexSearch({key:indexKey,maps:searchableMaps,hits,scanning:false,unavailable});
-    },180);
+    }
     return()=>{current=false;window.clearTimeout(timer);};
   },[indexKey,searchableMaps,term,kind]);
   const indexed=indexKey&&indexSearch?.key===indexKey&&indexSearch.maps===searchableMaps?indexSearch:null;
