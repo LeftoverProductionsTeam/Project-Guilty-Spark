@@ -1,27 +1,27 @@
 # Active engineering checkpoint
 
-Task: Ground MegaWorld Extraction terminals in the installed-map revision
+Task: Compact 19-region MegaWorld and retain Extraction
 Status: automated acceptance incomplete
-Starting revision: b2812531 on local master, installed MegaWorld 0b07627d / 0e360646
-Latest verified revision: Private MCC13 cache 29de5d41 / mode 492597e3 with all 12 terminal footprints supported
-Next action: On the exact candidate, verify ordinary approach and Use at Covenant Gear Bank, Squad 02, UNSC Store and both aircraft calls before promotion. Preserve the later lower-court and traversal branches.
+Starting revision: 79276723 on local master
+Latest verified revision: Compact b704296e / d7bf4eb6 and Extraction 48a18aee / 444ce651 private candidates
+Next action: Reshape the short Timberland–Sidewinder cliff at the native lightmap witness, then run both directions at the corrected Death Island, Infinity and Ice Fields switches in Forerunner. Preserve accepted Extraction and flight geometry while planning any regional move.
 
 ## Acceptance
-Ground the authored model bases on their intended native BSP and keep each moved control in its existing trigger. Match guidance markers to the corrected controls and verify ordinary approach and use in Forerunner.
+Short natural neighboring routes and faithful native materials, collision, lights and stock landmarks. Walk and drive intended crossings in both directions throughout all 19 regions on the same production scenario. Retain accepted Extraction and aircraft behavior.
 
 ## Verified milestones
-- Installed survey reproduced unsupported Covenant Gear Bank, uneven Squad 02, hovering Pelican and Spirit calls and a clipped UNSC Store.
-- The private revision passed 48 model-foot samples on BSPs 0 and 11. Every control touched the floor within 0.002 world units. The largest outer-foot gap on sloped terrain was about 0.039.
-- Invader passed CRC, protection and stub checks. Independent byte comparison accounted for all 53 changed bytes as terminal transforms, matching markers and the CRC. Mode settings, briefing and all 14 BSPs matched the installed parent.
+- Both separate world candidates passed all 26 directed native switch-floor checks and Invader integrity. Compact moves two trigger origins without narrowing them. Extraction adjusts BSP 10 and the Ice Fields return, preserving 19 regional pools and the flight scripts.
+- Forerunner 999178dd loaded both exact candidates in private offline OpenGL local matches. This passed admission and initial runtime, with no new traversal.
+- The short outdoor cliff passed source geometry, walking clearance, stock start readback with the previous reviewed Z correction and native structure. Native lightmap bake rejected two thin triangles.
 
 ## Changed work
-- scripts/megaworld-compact-clearance.mjs, docs/RUNTIME_INTEGRATION_20261107.md, docs/MASTER_FEATURE_LEDGER.md, docs/ACTIVE_TASK.md
+- scripts/megaworld-compact-clearance.mjs, docs/MEGAWORLD_SEAM_ROUTES_20261108.md, docs/MASTER_FEATURE_LEDGER.md, docs/ACTIVE_TASK.md
 
 ## Failures and blockers
-The earlier companion replay proved UNSC walk-up to the lowered Pelican call on e135dc08, with an unresolved Covenant lower-floor approach to the upper hub. The new pair needs a rendered walkthrough. Later court variants already ground the Covenant controls and retain their own geometry and gameplay evidence.
+Halo Tool witness near (60.4415, 25.9927, −18.8899) on the right cliff. Compact Ice Fields approach is about 219 units between switch centers versus 769 on the Extraction branch. The two coordinate frames need separate mission and aircraft checks before integration. Several other approaches remain long. Full-world traversal, alternate-route vehicle clearance and exact Extraction replays remain open.
 
 ## Operations and safe checkpoint
-The private map, companion mode, original briefing and terminal readback are under D:/Spark Private Playtests. Disposable inspector and export work were retired. Latest, original maps and sealed candidates were preserved.
+Only exact private handoff artifacts retained in the existing folder. Both map/mode pairs and native readback are recorded in the existing seam report. Originals, installed Latest and sealed releases were preserved. Scratch was retired.
 
 ## Deferred requests
-Keep earlier short connector, Spirit repeat, lower Carousel and full-width Death Island gates in the existing ledger and their exact-map handoffs.
+Prior terminal walk-up acceptance, repeated Spirit insertion, lower Carousel and full-width Death Island remain in their existing evidence.

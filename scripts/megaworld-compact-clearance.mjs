@@ -97,8 +97,20 @@ recipes['--ice-fields-driver'] = {
 };
 const timberlinePilotOnly = option === '--timberline-pilot';
 const timberline = option === '--timberline-airlift' || timberlinePilotOnly;
-const gradeIceFields = option === '--timberline-ice-fields-grade';
+const extractionSharedFloor = option === '--extraction-shared-floor';
+const gradeIceFields = extractionSharedFloor || option === '--timberline-ice-fields-grade';
+recipes['--extraction-shared-floor'] = {
+  parentSha256: 'bc16a94da6867f17adb3acd9ffe95d288479ab8941dade533035ed95bd3294f8',
+  modeSha256: 'eaafcc2a807edf623e89500b76c965cb4f737adef9ed07ae828c2aa94da2a4c6',
+  fileName: 'megaworld_19_extraction_shared_floor.map',
+};
 const reviewReturn = option === '--ice-fields-return' || option === '--timberline-airlift';
+const compactLandings = option === '--compact-shared-landings';
+recipes['--compact-shared-landings'] = {
+  parentSha256: '5e1d99a9c5b967f6f3e4053c2afada3892150d4374036f3cbac7d9b314343735',
+  modeSha256: 'a6f04d0f6d0430a3b168b02ab2ccc4bce58382bcf94eccd54d3dd62a36e87ac2',
+  fileName: 'megaworld_19_compact_shared_landings.map',
+};
 const refreshTerminals = option === '--megaworld-ground-controls';
 const groundTerminals = refreshTerminals || option === '--timberline-extraction-terminals';
 recipes['--megaworld-ground-controls'] = {
@@ -133,7 +145,7 @@ recipes['--timberline-extraction-spirit-return'] = {
   modeSha256: '88e4321ad90174d06b1ba436e646d536c6c517b9cba77a499cbbb74646b685f3',
   fileName: 'megaworld_19_extraction_spirit_return.map',
 };
-assert.ok(Object.hasOwn(recipes,option) && args.length === (iceExit || reviewReturn || gradeIceFields || groundTerminals || connectExtractionCourt || integrateSpiritReturn ? 3 : 2),
+assert.ok(Object.hasOwn(recipes,option) && args.length === (iceExit || reviewReturn || compactLandings || gradeIceFields || groundTerminals || connectExtractionCourt || integrateSpiritReturn ? 3 : 2),
   'Pass a supported repair option, its reviewed input map and an existing private handoff folder.');
 const {parentSha256, modeSha256, fileName, passengerHold, spiritTransit, spiritPadY} = recipes[option];
 const [parentPath, destination, inspectionInput] = args.map(value => path.resolve(value));
@@ -173,8 +185,12 @@ function connectedNativeSlots(bytes, pools) {
   }
   assert.equal(slotCount, 14);
   assert.equal(visited.size, slotCount);
-  assert.equal(new Set(pools.map(pool => pool.regionId)).size, 19);
-  assert.ok(pools.every(pool => visited.has(pool.bspIndex)));
+  if (compactLandings) {
+    assert.equal(pools, undefined, 'The pinned compact control has no Extraction roster');
+  } else {
+    assert.equal(new Set(pools.map(pool => pool.regionId)).size, 19);
+    assert.ok(pools.every(pool => visited.has(pool.bspIndex)));
+  }
   return {nativeSlots: slotCount, bidirectional: routes.reduce((sum, links) => sum + links.size, 0) / 2};
 }
 
@@ -584,35 +600,40 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
         return {name, control: row.name, ...replaceFloats(flag, 36, source, row.position)};
       });
     }
-  } else if (reviewReturn) {
-    const name = 'bsp11,10';
-    const review = readFloors('--suggest-native-switch-floor', parentPath, name);
-    assert.equal(review.cacheSha256, parentSha256);
-    assert.equal(review.floor.switch, name);
-    assert.ok(review.floor.withinNativeFloorTolerance);
+  } else if (reviewReturn || compactLandings) {
+    const names = compactLandings ? ['bsp4,0', 'bsp12,0'] : ['bsp11,10'];
     const rows = compiledScenario(repaired)(0x360, 96);
-    const matching = rows.filter(row => row.toString('ascii', 4, 36).split('\0', 1)[0] === name);
-    assert.equal(matching.length, 1, name);
-    const [volume] = matching;
-    assert.equal(volume.readUInt16LE(0), 1, name);
-    const {previous, suggestion} = review;
-    const [x,y,z] = suggestion.corner.map(Math.fround);
-    const [length, width] = suggestion.dimensions.map(Math.fround);
-    for (const [key,offset] of [['forward',48],['up',60],['corner',72],['dimensions',84]]) {
-      assert.deepEqual(previous[key].map(Math.fround), [0,4,8].map(at => volume.readFloatLE(offset+at)));
-    }
-    assert.deepEqual(suggestion.forward, previous.forward);
-    assert.deepEqual(suggestion.up, previous.up);
-    assert.equal(z, volume.readFloatLE(80));
-    assert.ok(length >= 0.65 - 0.001 && length <= volume.readFloatLE(84));
-    assert.equal(Math.fround(suggestion.dimensions[2]), volume.readFloatLE(92));
-    assert.ok(width >= 1.4 - 0.001 && width <= volume.readFloatLE(88));
-    assert.ok(Math.hypot(x - volume.readFloatLE(72), y - volume.readFloatLE(76)) <= 1.501);
-    for (const [offset, value] of [[72,x],[76,y],[84,length],[88,width]]) {
-      volume.writeFloatLE(value, offset);
-      for (let byte = 0; byte < 4; byte++) allowed.add(volume.byteOffset - repaired.byteOffset + offset + byte);
-    }
-    repairs = {landings:[{name, corner:[x,y], length, width}], physicalRoutes:connectedNativeSlots(repaired, mode.extractionPools)};
+    const landings = names.map(name => {
+      const review = readFloors('--suggest-native-switch-floor', parentPath, name);
+      assert.equal(review.cacheSha256, parentSha256);
+      assert.equal(review.floor.switch, name);
+      assert.ok(review.floor.withinNativeFloorTolerance);
+      const matching = rows.filter(row => row.toString('ascii', 4, 36).split('\0', 1)[0] === name);
+      assert.equal(matching.length, 1, name);
+      const [volume] = matching;
+      assert.equal(volume.readUInt16LE(0), 1, name);
+      const {previous, suggestion} = review;
+      const [x,y,z] = suggestion.corner.map(Math.fround);
+      const [length, width] = suggestion.dimensions.map(Math.fround);
+      for (const [key,offset] of [['forward',48],['up',60],['corner',72],['dimensions',84]]) {
+        assert.deepEqual(previous[key].map(Math.fround), [0,4,8].map(at => volume.readFloatLE(offset+at)));
+      }
+      assert.deepEqual(suggestion.forward, previous.forward);
+      assert.deepEqual(suggestion.up, previous.up);
+      assert.equal(z, volume.readFloatLE(80));
+      assert.ok(length >= 0.65 - 0.001 && length <= volume.readFloatLE(84));
+      assert.equal(Math.fround(suggestion.dimensions[2]), volume.readFloatLE(92));
+      assert.ok(width >= 1.4 - 0.001 && width <= volume.readFloatLE(88));
+      assert.ok(Math.hypot(x - volume.readFloatLE(72), y - volume.readFloatLE(76)) <= 1.501);
+      if (compactLandings) {
+        assert.equal(length, volume.readFloatLE(84), name);
+        assert.equal(width, volume.readFloatLE(88), name);
+      }
+      replaceFloats(volume, 72, previous.corner.slice(0, 2), [x,y]);
+      if (!compactLandings) replaceFloats(volume, 84, previous.dimensions.slice(0, 2), [length,width]);
+      return {name, corner:[x,y], length, width};
+    });
+    repairs = {landings, physicalRoutes:connectedNativeSlots(repaired, mode.extractionPools)};
   } else if (timberlinePilotOnly) {
     repairs = {physicalRoutes:connectedNativeSlots(repaired, mode.extractionPools)};
   } else if (option === '--extraction-landings') {
@@ -878,7 +899,7 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
       });
     }
   }
-  if (iceExit || reviewReturn || gradeIceFields) {
+  if (iceExit || reviewReturn || compactLandings || gradeIceFields) {
     const review = readFloors('--review-native-switch-floors', staged);
     assert.equal(review.cacheSha256, mapSha256);
     assert.equal(review.landings.length, 2 * repairs.physicalRoutes.bidirectional);
@@ -892,8 +913,8 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
     changedByteOffsets:differences, native
   };
   const briefingName = fileName.replace(/\.map$/, '.txt');
-  const briefing = (refreshTerminals || spiritRepeat || spiritRecall || isolateTimberlineInsertion || connectExtractionCourt || integrateSpiritReturn) && await fs.readFile(parentPath.replace(/\.map$/i, '.txt'));
-  if (briefing && !refreshTerminals) assert.equal(briefing.toString('utf8'), (spiritRepeat || spiritRecall || integrateSpiritReturn) ? 'Clear the landing zone.\n' : 'Clear the guards at Resupply.\n');
+  const briefing = (refreshTerminals || extractionSharedFloor || spiritRepeat || spiritRecall || isolateTimberlineInsertion || connectExtractionCourt || integrateSpiritReturn) && await fs.readFile(parentPath.replace(/\.map$/i, '.txt'));
+  if (briefing && !refreshTerminals && !extractionSharedFloor) assert.equal(briefing.toString('utf8'), (spiritRepeat || spiritRecall || integrateSpiritReturn) ? 'Clear the landing zone.\n' : 'Clear the guards at Resupply.\n');
   for (const name of [fileName,...(islandDriver ? [] : [modeName]),evidenceName,...(briefing ? [briefingName] : [])]) {
     await assert.rejects(fs.lstat(path.join(destination, name)), {code:'ENOENT'});
   }
