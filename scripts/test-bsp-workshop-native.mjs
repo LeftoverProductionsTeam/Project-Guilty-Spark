@@ -261,6 +261,31 @@ try {
   await page.keyboard.press('Control+z');
   await expect(x).toHaveValue('0');
   receipt.nativeTransformUndoRedo = true;
+  if (process.env.SPARK_QA_FLOOR_SNAP === '1') {
+    await page.locator('.bsp-source-list').getByRole('button', {name:/Ramp/}).click();
+    const z = page.getByRole('group', {name:'Position', exact:true}).getByRole('spinbutton', {name:'Z', exact:true});
+    const original = Number(await z.inputValue());
+    const raised = original + 1;
+    await z.fill(String(raised));
+    await z.press('Tab');
+    await expect(z).toHaveValue(String(raised));
+    await expect(page.locator('.bsp-source-fields[aria-busy="false"]')).toBeVisible();
+    await page.getByRole('button', {name:'Snap to floor', exact:true}).click();
+    await save();
+    const rampZ = async () => (await state()).workshop.brushes.find(brush => brush.id === 'ramp').position[2];
+    await expect.poll(rampZ).toBeLessThan(raised - .1);
+    const landed = await rampZ();
+    await page.keyboard.press('Control+z');
+    await expect(z).toHaveValue(String(raised));
+    await page.keyboard.press('Control+y');
+    await expect.poll(async () => Number(await z.inputValue())).toBeCloseTo(landed, 5);
+    await page.keyboard.press('Control+z');
+    await expect(z).toHaveValue(String(raised));
+    await page.keyboard.press('Control+z');
+    await expect(z).toHaveValue(String(original));
+    await page.locator('.bsp-source-list button').first().click();
+    receipt.floorSnap = {original, raised, landed};
+  }
   await page.getByRole('button', { name: 'Room', exact: true }).click();
   const top = page.getByLabel('top orthographic editing view'),
     box = await top.boundingBox();

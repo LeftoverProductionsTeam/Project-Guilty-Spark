@@ -774,7 +774,7 @@ export default function BspWorkshop(props: Props) {
       },
     };
     try {
-      void apply(mergeForge(basis, draft, latest.current), label);
+      return apply(mergeForge(basis, draft, latest.current), label);
     } catch (e) {
       setError(String(e));
       setRetainedDraft({ basis, document: draft });
@@ -811,15 +811,33 @@ export default function BspWorkshop(props: Props) {
   }
   // Use the same evaluated source mesh as the viewport/compiler. Exclude the
   // selected volume and non-collision portals so a brush cannot support itself.
-  useEndToFloor({
-    enabled:!!brush&&!disabled&&!!props.mesh,
-    clearance:0,
-    revision:JSON.stringify(doc),
-    selected:brush?[{id:brush.id,name:brush.name,matrix:new THREE.Matrix4(),collision:{positions:brush.vertices.flatMap(vertex=>worldVertex(brush,vertex)),indices:[]}}]:[],
-    others:[],
-    terrain:props.mesh?{positions:props.mesh.positions,indices:props.mesh.parts.filter(part=>part.brushId!==brush?.id&&!w?.portals.some(portal=>portal.id===part.brushId)).flatMap(part=>props.mesh!.indices.slice(part.indexStart,part.indexStart+part.indexCount))}:null,
-    onDrop:delta=>{if(brush)updateBrush({...brush,position:[brush.position[0],brush.position[1],brush.position[2]+delta]},'Snap BSP volume to floor');},
-    onError:setError,
+  const snapBrushToFloor = useEndToFloor({
+    enabled: !!brush && !disabled && !!props.mesh,
+    clearance: 0,
+    revision: [doc, props.mesh],
+    projectId,
+    selectionKey: brush?.id ?? '',
+    readGeometry: () => ({
+      selected: brush ? [{
+        id: brush.id, name: brush.name, matrix: new THREE.Matrix4(),
+        collision: {positions: brush.vertices.flatMap(vertex => worldVertex(brush, vertex)), indices: []},
+      }] : [],
+      others: [],
+      terrain: props.mesh ? {
+        positions: props.mesh.positions,
+        indices: props.mesh.parts
+          .filter(part => part.brushId !== brush?.id && !w?.portals.some(portal => portal.id === part.brushId))
+          .flatMap(part => props.mesh!.indices.slice(part.indexStart, part.indexStart + part.indexCount)),
+      } : null,
+    }),
+    onDrop: async delta => {
+      if (!brush) return false;
+      return (await updateBrush(
+        {...brush, position: [brush.position[0], brush.position[1], brush.position[2] + delta]},
+        'Snap BSP volume to floor',
+      )) === true;
+    },
+    onError: setError,
   });
   const seamTargets = w?.brushes.filter(b => b.role === 'space' && b.id !== brush?.id) ?? [];
   const seamTarget = seamTargets.find(b => b.id === seamTargetId) ?? seamTargets[0];
@@ -985,6 +1003,10 @@ export default function BspWorkshop(props: Props) {
             </button>
           ))}
         </span>
+        <button type="button" disabled={!brush || disabled || !props.mesh}
+          title="Place the selected volume on supporting collision (End)" onClick={snapBrushToFloor}>
+          Snap to floor
+        </button>
         <label>
           Grid
           <select

@@ -29,6 +29,11 @@ test('End uses object collision above the BSP and does not intercept typing',asy
   await page.getByRole('button',{name:'Leave field'}).click();await page.keyboard.press('End');await expect(page.getByTestId('height')).toHaveText('2.0001');await expect(page.getByTestId('drops')).toHaveText('[-2.9999]');
   await page.keyboard.press('End');await expect(page.getByTestId('drops')).toHaveText('[-2.9999]');
 });
+test('Snap to floor uses the same collision and skips a no-op on the next request',async({page})=>{
+  const snap=page.getByRole('button',{name:'Snap to floor',exact:true});
+  await snap.click();await expect(page.getByTestId('height')).toHaveText('2.0001');
+  await snap.click();await expect(page.getByTestId('drops')).toHaveText('[-2.9999]');
+});
 test('drawers drag from an edge, resize, dock at the top and preserve the main flow',async({page})=>{
   await openDrawer(page,'Inspector');
   const panel=page.getByRole('region',{name:'Inspector panel'}),main=page.getByTestId('main-flow');

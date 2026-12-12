@@ -164,27 +164,31 @@ export default function WorkshopScene({
     forgeGeometryKey(snapshot.document) === forgeGeometryKey(project.quickForge);
   useEndToFloor({
     enabled: current && mode === 'translate',
-    revision: JSON.stringify([project.quickForge, project.scene]),
-    selected: chosen ? [body(chosen)] : [],
-    others: project.scene
-      .filter(
-        (o) =>
-          o.id !== chosen?.id &&
-          o.visible &&
-          o.assetId &&
-          meshes[o.assetId] &&
-          project.assets.some((a) => a.id === o.assetId),
-      )
-      .map(body),
-    terrain:
-      current && snapshot
-        ? {
-            positions: snapshot.mesh.positions,
-            indices: snapshot.mesh.parts
-              .filter((p) => !snapshot.document.workshop?.portals.some((portal) => portal.id === p.brushId))
-              .flatMap((p) => snapshot.mesh.indices.slice(p.indexStart, p.indexStart + p.indexCount)),
-          }
-        : null,
+    revision: [project.quickForge, project.scene, project.assets, snapshot, meshes],
+    projectId: project.id,
+    selectionKey: chosen?.id ?? '',
+    readGeometry: () => ({
+      selected: chosen ? [body(chosen)] : [],
+      others: project.scene
+        .filter(
+          (o) =>
+            o.id !== chosen?.id &&
+            o.visible &&
+            o.assetId &&
+            meshes[o.assetId] &&
+            project.assets.some((a) => a.id === o.assetId),
+        )
+        .map(body),
+      terrain:
+        current && snapshot
+          ? {
+              positions: snapshot.mesh.positions,
+              indices: snapshot.mesh.parts
+                .filter((p) => !snapshot.document.workshop?.portals.some((portal) => portal.id === p.brushId))
+                .flatMap((p) => snapshot.mesh.indices.slice(p.indexStart, p.indexStart + p.indexCount)),
+            }
+          : null,
+    }),
     onDrop: (delta) => {
       if (chosen)
         onTransform({

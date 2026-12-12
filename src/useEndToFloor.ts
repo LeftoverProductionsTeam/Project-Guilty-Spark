@@ -1,7 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { Box3, Matrix4 } from 'three';
 import { call } from './api';
 import { isEditingText } from './editorFlight';
+import { beginProjectMutation } from './projectMutation';
 import { collisionBounds, floorSnapDelta } from './floorSnap';
 import type { CollisionMesh, FloorSurface } from './floorSnap';
 import type { MeshData } from './types';
@@ -44,86 +45,98 @@ async function collider(body: DropBody) {
 }
 export default function useEndToFloor(config: {
   enabled: boolean;
-  revision: string;
-  selected: DropBody[];
-  others: DropBody[];
-  terrain?: CollisionMesh | null;
+  revision: readonly unknown[];
+  projectId?: string;
+  selectionKey: string;
+  readGeometry: () => {
+    selected: DropBody[];
+    others: DropBody[];
+    terrain?: CollisionMesh | null;
+  };
+  onAction?: (action: (() => void) | null) => void;
   /** Structural brush seams need exact contact; placed objects keep a small clearance. */
   clearance?: number;
-  onDrop: (delta: number) => void;
+  onDrop: (delta: number) => void | boolean | Promise<void | boolean>;
   onError: (message: string) => void;
 }) {
-  const activity=useWorkspaceActivity();
-  const latest = useRef(config),
-    busy = useRef(false);
-  latest.current = {...config,enabled:config.enabled&&activity.active};
+  const activity = useWorkspaceActivity();
+  const latest = useRef(config);
+  const busy = useRef(false);
+  const mounted = useRef(false);
+  const mountRevision = useRef(0);
+  latest.current = { ...config, enabled: config.enabled && activity.active };
+
+  const snap = useCallback(() => {
+    const request = latest.current;
+    if (!mounted.current || !request.enabled || !request.selectionKey || busy.current ||
+      document.querySelector('[role="dialog"]'))
+      return false;
+    busy.current = true;
+    const mount = mountRevision.current;
+    const release = request.projectId ? beginProjectMutation(request.projectId) : undefined;
+    let failure: Error | undefined;
+    void (async () => {
+      const { selected, others, terrain } = request.readGeometry();
+      if (!selected.length) return;
+      const bounds = await Promise.all(
+        selected.map(async body => collisionBounds((await collider(body)) ?? body.preview, body.matrix)),
+      );
+      const footprint = bounds.reduce((box, item) => box.union(item), new Box3());
+      const nearby = others.filter(body => {
+        const candidate = collisionBounds(body.preview ?? body.collision, body.matrix);
+        return candidate.min.x <= footprint.max.x && candidate.max.x >= footprint.min.x &&
+          candidate.min.y <= footprint.max.y && candidate.max.y >= footprint.min.y &&
+          candidate.min.z <= footprint.max.z;
+      });
+      if (nearby.length > 24)
+        throw Error('Too many overlapping collision objects. Narrow the selection before snapping.');
+      const surfaces: FloorSurface[] = terrain ? [{ mesh: terrain, matrix: new Matrix4() }] : [];
+      for (const body of nearby) {
+        const mesh = await collider(body);
+        if (mesh) surfaces.push({ mesh, matrix: body.matrix });
+      }
+
+      if (!mounted.current || mountRevision.current !== mount) return;
+      const current = latest.current;
+      if (!current.enabled || current.selectionKey !== request.selectionKey ||
+        current.revision.some((value, index) => value !== request.revision[index]))
+        throw Error('The selection or geometry changed. Try snapping again.');
+      const delta = floorSnapDelta(bounds, surfaces, request.clearance);
+      if (delta === null) throw Error('No supporting collision surface was found below the selection.');
+      if (Math.abs(delta) > 0.0002 && await current.onDrop(delta) === false)
+        failure = Error('The floor adjustment was rejected. Review the current placement before saving again.');
+    })().catch(error => {
+      failure = Error(`Floor snap: ${error instanceof Error ? error.message : String(error)}`);
+      if (mounted.current && mountRevision.current === mount) latest.current.onError(failure.message);
+    }).finally(() => {
+      release?.(failure);
+      busy.current = false;
+    });
+    return true;
+  }, []);
+
   useEffect(() => {
-    let active = true;
+    mounted.current = true;
     const key = (event: KeyboardEvent) => {
-      const c = latest.current;
-      if (
-        event.key !== 'End' ||
-        event.repeat ||
-        event.defaultPrevented ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.altKey ||
-        event.shiftKey ||
-        isEditingText(event.target) ||
-        document.querySelector('[role="dialog"]') ||
-        !c.enabled ||
-        !c.selected.length ||
-        busy.current
-      )
+      if (event.key !== 'End' || event.repeat || event.defaultPrevented ||
+        event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || isEditingText(event.target))
         return;
-      event.preventDefault();
-      busy.current = true;
-      void (async () => {
-        const selected = await Promise.all(
-          c.selected.map(async (body) =>
-            collisionBounds((await collider(body)) ?? body.preview, body.matrix),
-          ),
-        );
-        const footprint = selected.reduce((box, b) => box.union(b), new Box3());
-        const nearby = c.others.filter((body) => {
-          const bounds = collisionBounds(body.preview ?? body.collision, body.matrix);
-          return (
-            bounds.min.x <= footprint.max.x &&
-            bounds.max.x >= footprint.min.x &&
-            bounds.min.y <= footprint.max.y &&
-            bounds.max.y >= footprint.min.y &&
-            bounds.min.z <= footprint.max.z
-          );
-        });
-        if (nearby.length > 24)
-          throw Error('Too many overlapping collision objects. Narrow the selection before snapping.');
-        const surfaces: FloorSurface[] = c.terrain ? [{ mesh: c.terrain, matrix: new Matrix4() }] : [];
-        for (const body of nearby) {
-          const mesh = await collider(body);
-          if (mesh) surfaces.push({ mesh, matrix: body.matrix });
-        }
-        if (!active) return;
-        if (
-          !latest.current.enabled ||
-          latest.current.revision !== c.revision ||
-          latest.current.selected.map((x) => x.id).join() !== c.selected.map((x) => x.id).join()
-        )
-          throw Error('Selection changed while collision loaded. Press End again.');
-        const delta = floorSnapDelta(selected, surfaces, c.clearance);
-        if (delta === null) throw Error('No supporting collision surface was found below the selection.');
-        if (Math.abs(delta) > 0.0002) c.onDrop(delta);
-      })()
-        .catch((error) => {
-          if (active) c.onError(`Floor snap: ${String(error)}`);
-        })
-        .finally(() => {
-          busy.current = false;
-        });
+      if (snap()) event.preventDefault();
     };
     window.addEventListener('keydown', key);
     return () => {
-      active = false;
+      mounted.current = false;
+      mountRevision.current++;
       window.removeEventListener('keydown', key);
     };
-  }, []);
+  }, [snap]);
+
+  useEffect(() => {
+    const onAction = config.onAction;
+    if (!onAction) return;
+    onAction(snap);
+    return () => onAction(null);
+  }, [config.onAction, snap]);
+
+  return snap;
 }

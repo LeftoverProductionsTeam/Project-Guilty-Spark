@@ -24,6 +24,16 @@ Visual BSP construction is partially implemented. [Workshop](BSP_WORKSHOP.md#bui
 
 On the grounded Extraction pair 29de5d41 / 492597e3, normal walking and native Use passed Covenant Gear Bank and Squad 02 on two local Win64 peers. Static support passed all 12. Private 7724b65b / a3f28de2 moves the Covenant Store to the main shelf and turns both banks toward recorded approaches. Its native checks passed 63 route-floor and 48 terminal-footprint probes. A normal southern spawn approach still dropped into the trench. Private 820b3195 / 179537a4 moves the affected start onto the northern approach with native 39-point floor readback. Verify the revised stations in play, then the remaining hub and field controls. [Exact terminal handoff](RUNTIME_INTEGRATION_20261107.md#covenant-hub-approach-follow-through).
 
+## 12 December source and workflow reconciliation
+
+The current-reference check reads all 475 requirement records and verifies the 25 archived Master Engineering Prompts by hash. It found registered native commands in the workflows mapped to 466 records, nine records classified as research, and zero missing historical source owners. The VR authoring and independent-region rows now reflect their recorded OpenXR and two-peer results. Command references show wiring at the family level. Requirement-specific behavior and the existing 17 verified, 453 incomplete, and five blocked classifications still depend on their recorded evidence.
+
+The audit reused the existing [Invader integration](COMPATIBILITY_MATRIX.md) for CE tag validation and compilation and compared the [Sapien object-placement workflow](https://c20.reclaimers.net/h1/h1-ek/h1-sapien/#keyboard-shortcutshotkeys). [Baboon](https://github.com/Zoephie/Baboon) remains a loose-tag editor reference and external tool. [Reclaimer Kit](https://projectreclaimer.dev/docs/kit/tags-folder) provides an editing-kit setup and asset import reference. The [Forerunner upstream matrix](<D:/Project Forerunner/UPSTREAM_FEATURE_MATRIX.md>) retains runtime reuse decisions for OpenCE, GoatH1, Chupathingy and Halo Content Evolved. Spark uses its existing placement, project history, tag and build code for this change.
+
+The grounding action is now visible in the compiled-map Inspector, QuickForge and BSP Workshop. The editor evaluates supporting collision on demand and routes the resulting Z adjustment through the current project edit. Save waits for the placement check and any pending Workshop geometry validation. [Workshop workflow](BSP_WORKSHOP.md).
+
+Creator and native gates remain scoped in the prompt rows below. The current blank-project CE and three-map import receipts cover native compilation and a private spawn. Complete combat and authored mode progression, occupied crossings and passengers, Black Echo co-op retry and rescue, live peer replication, physical headset authoring, and distributed package and native platform acceptance have their own gates. The five blocked historical rows cover cross-platform release signing, Mota interoperability, the two PowerPC targets, and authorized release publication.
+
 ## Owner verification checklist
 
 Use these checks when the matching candidate and owned fixtures are ready. The rows below still carry the separate implementation and automated acceptance work.

@@ -420,7 +420,7 @@ function Scene({
   environment,
   sourceAppearance,extraTextures,cameraSkyRegion,onCameraSky,
   onSceneDragStart,onSceneDragEnd,
-  onSnapError,
+  onSnapError, onFloorSnapAction, floorSnapEnabled,
   cinematic=false,cameraLocked=false,externalCameraAuthority=false,greenScreen=false,
   ownedModels,assembly,assemblyPlan,joinedPreview:checkedJoinedPreview,additionalBounds,focusBounds,pickTarget,surfacePicks,surfaceMode,bspMovePoints,surfaceMoveKey,onMoveSurface,sourceScope,transformLocked=false,
   onObjectLighting,
@@ -453,6 +453,8 @@ function Scene({
   cameraSkyRegion:CameraSkyRegion|null;onCameraSky:(selection:CameraSkySelection)=>void;
   onSceneDragStart?:()=>void;onSceneDragEnd?:()=>void;
   onSnapError:(message:string)=>void;
+  onFloorSnapAction: (action: (() => void) | null) => void;
+  floorSnapEnabled: boolean;
   cinematic?:boolean;cameraLocked?:boolean;externalCameraAuthority?:boolean;greenScreen?:boolean;
   ownedModels:Record<string,OwnedModelView>;
   assembly:AssemblyViewportSource|null;
@@ -562,9 +564,22 @@ function Scene({
     return {id:object.id,name:object.name,preview,source,collision:object.assetId?preview:undefined,matrix:new THREE.Matrix4().compose(new THREE.Vector3(...object.position),new THREE.Quaternion().setFromEuler(new THREE.Euler(object.rotation[2],object.rotation[1],object.rotation[0],'ZYX')),new THREE.Vector3(...object.scale))};
   };
   const floorTerrain=useMemo(()=>resolveBspMesh(inspection,'collision',floorBsp),[inspection,floorBsp]);
-  useEndToFloor({enabled:!fly&&!cinematic&&!cameraLocked&&!transformLocked&&!pickTarget,
-    revision:JSON.stringify([inspection?.sha256,floorBsp,project.scene]),
-    selected:chosen?[dropBody(chosen)]:[],others:all.filter(o=>o.id!==selected&&o.kind!=='Player spawn').map(dropBody),terrain:floorTerrain,onDrop:delta=>{if(chosen)onTransform({...chosen,position:[chosen.position[0],chosen.position[1],chosen.position[2]+delta]},false,sourceScope);},onError:onSnapError});
+  useEndToFloor({
+    enabled: floorSnapEnabled && !transformLocked,
+    revision: [project.scene, inspection, floorTerrain, sourceScope, ownedModels, assetMeshes],
+    projectId: project.id,
+    selectionKey: chosen?.id ?? '',
+    onAction: onFloorSnapAction,
+    readGeometry: () => ({
+      selected: chosen ? [dropBody(chosen)] : [],
+      others: all.filter(object => object.id !== selected && object.kind !== 'Player spawn').map(dropBody),
+      terrain: floorTerrain,
+    }),
+    onDrop: delta => {
+      if (chosen) return onTransform({...chosen, position: [chosen.position[0], chosen.position[1], chosen.position[2] + delta]}, false, sourceScope);
+    },
+    onError: onSnapError,
+  });
   const cameraStartId=startId||project.scene.find(o=>o.kind==='Player spawn')?.id;
   return (
     <>
@@ -979,6 +994,8 @@ export default function World({
   const xrAssets=useMemo(()=>immersiveLibrary(catalog,xrLibrarySource,xrLibraryKind,xrLibraryQuery),
     [catalog,xrLibrarySource,xrLibraryKind,xrLibraryQuery]);
   useEffect(()=>{if((xrActive||xrOpening)&&(!activity.active||!immersiveWritable))void xrControl?.stop().catch(error=>notify(String(error)));},[xrActive,xrOpening,activity.active,immersiveWritable,xrControl,notify]);
+  const [floorSnapAction, setFloorSnapAction] = useState<(() => void) | null>(null);
+  const bindFloorSnapAction = useCallback((action: (() => void) | null) => setFloorSnapAction(() => action), []);
   const viewportElement=useRef<HTMLDivElement|null>(null),dropPoint=useRef<((x:number,y:number,bspOnly?:boolean)=>Vec3|null)|null>(null),projectValue=useRef(project),alive=useRef(true);
   projectValue.current=project;
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[project.id]);
@@ -2212,6 +2229,11 @@ export default function World({
       notify(`Exported ${exported.triangles} viewport triangles as OBJ. Native collision and lighting require a BSP rebuild.`);
     } catch (error) { notify(`OBJ export rejected: ${String(error)}`); }
   }
+  const canSnapSelected = !!chosen?.visible && groupSelection.length <= 1 && selectedLevel === null &&
+    !cinematic && !fly && !cameraLocked && !externalCameraAuthority && !xrActive && !pickTarget &&
+    !encounterPick && !placingLoot && !hasBspEdits && !assemblyDonor.preview &&
+    (!nativeSourceScope || (nativeDeviceReady && !nativeDevice?.locked && mode !== 'scale')) &&
+    forgeLivePreview?.objectId !== chosen.id && immersiveWritable;
   const canStageWholeMap = isReviewedCeSpatialSource(project.source) && inspection?.sha256 === project.source?.sha256;
   function moveSelectedObjects(delta: Vec3): boolean {
     const ids = new Set(groupSelection);
@@ -2752,6 +2774,8 @@ export default function World({
                   }}
                   inspection={inspection}
                   onSnapError={notify}
+                  onFloorSnapAction={bindFloorSnapAction}
+                  floorSnapEnabled={canSnapSelected}
                   onTransform={update}
                   onOpenTag={placingLoot?undefined:cinematic?onOpenTag:openObjectTag}
                   onPickSurface={(pick,additive)=>{
@@ -3849,6 +3873,8 @@ export default function World({
                 </Notice>
               )}
               <div className="inspector-actions">
+                {canSnapSelected && <button type="button" title="Place this object on supporting collision (End)"
+                  disabled={!floorSnapAction} onClick={floorSnapAction ?? undefined}>Snap to floor</button>}
                 <button disabled={!!nativeSourceScope} onClick={duplicate}>
                   <Copy size={14} />
                   Duplicate

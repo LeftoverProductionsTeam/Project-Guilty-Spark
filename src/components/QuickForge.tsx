@@ -40,7 +40,7 @@ import { viewportAssetCatalog, immersiveLibrary, placeLibraryModel, librarySound
 import { useViewportAssetDrop } from '../useViewportAssetDrop';
 import { emptySoundScene } from '../spatialAudio';
 import SoundMixer from './SoundMixer';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMapState, writeMapSession, readMapSession } from '../mapSession';
 import {
   Box,
@@ -404,6 +404,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   const [surfaceSelection, setSurfaceSelection] = useMapState<{brushId:string;faceId?:string;point?:Vec3}|null>(project.id, 'forge.sourceSurface', () => null);
   const [surfaceMode, setSurfaceMode] = useMapState<'face' | 'edge' | 'vertex'>(project.id, 'forge.surfaceMode', 'face');
   const surfaceEditing = useRef(false);
+  const [floorSnapAction, setFloorSnapAction] = useState<(() => void) | null>(null);
+  const bindFloorSnapAction = useCallback((action: (() => void) | null) => setFloorSnapAction(() => action), []);
   const [surfaceBusy, setSurfaceBusy] = useState(false);
   const [bspBusy, setBspBusy] = useState(false);
   const [nativeVolume,setNativeVolume]=useMapState<NativeVolumeView|null>(project.id,NATIVE_VOLUME_VIEW,()=>null);
@@ -1579,6 +1581,9 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
         !!report &&
         (buildReview.receipt.sourceDocumentSha256 ?? buildReview.receipt.sources.sourceSha256) !== report.sourceSha256));
   const editableGeometryCurrent = !!snapshot && forgeGeometryKey(snapshot.document) === forgeGeometryKey(doc);
+  const canSnapSelection = studioRole !== 'viewer' && props.immersiveWritable !== false &&
+    editableGeometryCurrent && cameraMode === 'orbit' && !xrActive && !activeSculpt &&
+    !bspMode && !encounterPlacement && !assetBusy && !nativeAiStart?.active;
   const sourceSurface = editableGeometryCurrent ? workshopSurfaceSelection(doc.workshop, surfaceSelection) : null;
   const sourceBrush = doc.workshop?.brushes.find(b => b.id === sourceSurface?.brushId);
   const pickedFace = sourceBrush?.faces.find(face => face.id === sourceSurface?.faceId);
@@ -2209,6 +2214,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   <button type="button" onClick={()=>setViewportSculpt(null)}>Done sculpting</button>
                 </div>}
                 <ForgeViewport
+                  onFloorSnapAction={bindFloorSnapAction}
+                  floorSnapEnabled={canSnapSelection}
                   terrainSculpt={activeSculpt ? {id:activeSculpt.id, apply:(x,y)=>sculptAt(x,y,activeSculpt.mode)} : undefined}
                   selectionGuard={nativeAiSelectionGuard}
                   onSelectMany={bspMode || encounterPlacement || assetBusy || studioRole === 'viewer' ? undefined : (ids, additive) => {
@@ -2704,6 +2711,9 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   <strong>{chosen.length>1 ? `${chosen.length} objects selected` : chosen[0]?.value.name ?? (selectedZone ? 'AI spawn zone' : pickedFace ? 'Terrain surface' : 'Map properties')}</strong>
                   {chosen.length===1 && <small>Placed instance · {nodeCategory(chosen[0])}</small>}
                   {chosen.length>1 && <small>Select one object to edit its properties.</small>}
+                  {canSnapSelection && chosen.some(node => node.value.visible && !node.value.locked) &&
+                    <button type="button" title="Place the unlocked selection on supporting collision (End)"
+                      disabled={!floorSnapAction} onClick={floorSnapAction ?? undefined}>Snap to floor</button>}
                   {chosen.length===1 && chosen[0].type==='placement' && chosen[0].value.sourceProjectId &&
                     <button type="button" onClick={() => openPlacementTag(chosen[0].value.id)}>Open shared tag</button>}
                 </div>

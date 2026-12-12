@@ -56,6 +56,8 @@ export type ForgeCamera = 'orbit' | 'fly' | 'walk' | 'machinima';
 import { useViewportMarquee } from './useViewportMarquee';
 
 export interface ForgeViewportProps {
+  onFloorSnapAction?: (action: (() => void) | null) => void;
+  floorSnapEnabled?: boolean;
   materialSource?: OpenProject | null;
   materialBindings?: import('../types').NativeAssetImport[];
   surfaceViews?: Record<string, WorkshopMaterialView>;
@@ -520,7 +522,28 @@ function ForgeScene(props: ForgeViewportProps) {
     const placement=node.type==='placement'?node.value:undefined,preview=node.type==='brush'?brushMesh(node.value.id):placement?props.ownedModels?.[forgeModelKey(placement)]?.mesh:{positions:[0,0,node.type==='spawn'?-.2:0],indices:[]};
     return {id:node.value.id,name:node.value.name,preview,collision:node.type==='brush'?preview:undefined,source:placement?.sourceProjectId&&placement.sourceSha256&&placement.tagId!=null?{projectId:placement.sourceProjectId,sourceSha256:placement.sourceSha256,tagId:placement.tagId}:undefined,matrix:node.type==='brush'?new THREE.Matrix4():new THREE.Matrix4().compose(new THREE.Vector3(...node.value.position),new THREE.Quaternion().setFromEuler(new THREE.Euler(...nodeRotation(node),'XYZ')),new THREE.Vector3(1,1,1))};
   };
-  useEndToFloor({enabled:!props.terrainSculpt&&cameraMode==='orbit'&&geometryCurrent,revision:JSON.stringify(doc),selected:chosen.map(dropBody),others:nodes.filter(n=>n.type==='placement'&&!selected.includes(n.value.id)).map(dropBody),terrain:snapshot?{positions:snapshot.mesh.positions,indices:snapshot.mesh.parts.filter(p=>!selectedBrushes.has(p.brushId)&&!snapshot.document.workshop?.portals.some(portal=>portal.id===p.brushId)).flatMap(p=>snapshot.mesh.indices.slice(p.indexStart,p.indexStart+p.indexCount))}:null,onDrop:delta=>onTransform(chosen.map(node=>({...node,value:{...node.value,position:[node.value.position[0],node.value.position[1],node.value.position[2]+delta]}} as ForgeNode))),onError:props.onError});
+  useEndToFloor({
+    enabled: props.floorSnapEnabled !== false && !props.terrainSculpt &&
+      !props.cameraLocked && !props.cinema && cameraMode === 'orbit' && geometryCurrent,
+    revision: [doc, snapshot, props.ownedModels],
+    projectId: props.sessionId,
+    selectionKey: chosen.map(node => node.value.id).join('|'),
+    onAction: props.onFloorSnapAction,
+    readGeometry: () => ({
+      selected: chosen.map(dropBody),
+      others: nodes.filter(node => node.type === 'placement' && !selected.includes(node.value.id)).map(dropBody),
+      terrain: snapshot ? {
+        positions: snapshot.mesh.positions,
+        indices: snapshot.mesh.parts
+          .filter(part => !selectedBrushes.has(part.brushId) && !snapshot.document.workshop?.portals.some(portal => portal.id === part.brushId))
+          .flatMap(part => snapshot.mesh.indices.slice(part.indexStart, part.indexStart + part.indexCount)),
+      } : null,
+    }),
+    onDrop: delta => onTransform(chosen.map(node => ({
+      ...node, value: {...node.value, position: [node.value.position[0], node.value.position[1], node.value.position[2] + delta]},
+    } as ForgeNode))),
+    onError: props.onError,
+  });
   const selectionBasis=chosen.map(node=>[node.value.id,...node.value.position,...nodeRotation(node)].join(':')).join('|');
   // Keep the gizmo's declarative basis stable while preview/material state
   // changes. New Vector3/Euler props would reset an in-progress native drag.

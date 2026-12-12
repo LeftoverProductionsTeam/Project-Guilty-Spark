@@ -1289,6 +1289,54 @@ test('Runtime & Tools matches control and shelf heights across workspaces and fu
  await expect.poll(sizes).toEqual(expected);
 });
 
+test('compiled map Inspector snaps a placed object to collision through project history',async({page})=>{
+ await mockDesktop(page);
+ await page.evaluate(()=>{
+  const open=(window as any).__sparkMock.projects.a;
+  open.project.scene=[{id:'scenery-0',name:'Raised scenery',kind:'Scenery',tagId:null,
+   position:[0,0,4],rotation:[0,0,0],scale:[1,1,1],visible:true,sourceOffset:8,rotationOffset:null,assetId:null}];
+  open.inspection.objects=structuredClone(open.project.scene);
+  open.inspection.mesh={...open.inspection.mesh,positions:[-6,-6,0,6,-6,0,6,6,0,-6,6,0],
+   indices:[0,1,2,0,2,3],parts:[{name:'BSP 0',indexStart:0,indexCount:6}]};
+ });
+ await openFixture(page);await chooseTool(page,'Level editor');
+ const outliner=page.getByRole('complementary',{name:'World Outliner',exact:true});
+ await outliner.getByRole('button',{name:'Raised scenery',exact:true}).click();
+ const inspector=page.locator('[data-panel-id=inspector]:visible');
+ const z=inspector.getByRole('spinbutton',{name:'Position Z',exact:true});
+ await expect(z).toHaveValue('4');
+ await inspector.getByRole('button',{name:'Snap to floor',exact:true}).click();
+ await expect.poll(async()=>Number(await z.inputValue())).toBeCloseTo(.0001,5);
+ await page.keyboard.press('Control+z');await expect(z).toHaveValue('4');
+ await page.keyboard.press('Control+y');await expect.poll(async()=>Number(await z.inputValue())).toBeCloseTo(.0001,5);
+ await page.keyboard.press('Control+s');
+ await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.scene[0].position[2])).toBeCloseTo(.0001,5);
+});
+
+test('QuickForge Inspector snaps a player start onto the generated floor',async({page})=>{
+ await mockDesktop(page);
+ await page.evaluate(()=>{
+  const desktop=(window as any).__TAURI_INTERNALS__,invoke=desktop.invoke;
+  const project=(window as any).__sparkMock.projects.a.project;
+  project.quickForge={schemaVersion:1,name:'Source floor placement',template:'customBlank',runtimeId:'haloCustomEdition',
+   gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[],materials:[],placements:[],objectives:[],
+   spawns:[{id:'start',name:'Raised start',position:[0,0,4],facing:0,team:0,gameModes:[],visible:true,locked:false}]};
+  desktop.invoke=(command:string,args:unknown)=>command==='quickforge_preview'
+   ? Promise.resolve({positions:[-6,-6,0,6,-6,0,6,6,0,-6,6,0],normals:Array(4).fill([0,0,1]).flat(),
+     uvs:[0,0,1,0,1,1,0,1],indices:[0,1,2,0,2,3],parts:[{brushId:'floor',indexStart:0,indexCount:6}]})
+   : invoke(command,args);
+ });
+ await openFixture(page);await chooseTool(page,'Level editor');
+ const outliner=page.getByRole('complementary',{name:'World Outliner',exact:true});
+ await outliner.getByRole('button',{name:'Raised start',exact:true}).click();
+ const inspector=page.locator('[data-panel-id=inspector]:visible');
+ await inspector.getByRole('button',{name:'Snap to floor',exact:true}).click();
+ await page.keyboard.press('Control+s');
+ const z=inspector.getByRole('spinbutton',{name:'Position Z',exact:true});
+ await expect.poll(async()=>Number(await z.inputValue())).toBeCloseTo(.2001,5);
+ await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge.spawns[0].position[2])).toBeCloseTo(.2001,5);
+});
+
 test('World Outliner selects placed groups and native markers, frames a placement and remembers its dock',async({page})=>{
  await mockDesktop(page);
  await page.evaluate(()=>{
@@ -6928,13 +6976,16 @@ test('BSP selected movement axes work in every orthographic view and preserve si
  }
  await page.keyboard.press('Control+s');await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge.workshop.brushes.find((b:any)=>b.id==='ramp').position)).toEqual([0,0,3]);
 });
-test('BSP End floor snap excludes the selected solid, preserves typed input, Undo and immediate Save',async({page})=>{
+test('BSP floor snap excludes the selected solid and shares Undo and Save with End',async({page})=>{
  const workshop=await openWorkshopControlFixture(page),position=workshop.getByRole('group',{name:'Position',exact:true}),z=position.getByRole('spinbutton',{name:'Z',exact:true});
  await z.focus();await page.keyboard.press('End');await expect(z).toHaveValue('3');
- await workshop.getByRole('button',{name:'Move',exact:true}).focus();await page.keyboard.press('End');
+ await workshop.getByRole('button',{name:'Snap to floor',exact:true}).click();
  await expect.poll(async()=>Number(await z.inputValue()),{timeout:5000}).toBeCloseTo(.5,5);
  await page.keyboard.press('Control+s');await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge.workshop.brushes.find((b:any)=>b.id==='ramp').position[2])).toBeCloseTo(.5,5);
  await page.keyboard.press('Control+z');await expect(z).toHaveValue('3');await page.keyboard.press('Control+y');await expect.poll(async()=>Number(await z.inputValue())).toBeCloseTo(.5,5);
+ await page.keyboard.press('Control+z');await expect(z).toHaveValue('3');
+ await workshop.getByRole('button',{name:'Move',exact:true}).focus();await page.keyboard.press('End');
+ await expect.poll(async()=>Number(await z.inputValue())).toBeCloseTo(.5,5);
 });
 
 
