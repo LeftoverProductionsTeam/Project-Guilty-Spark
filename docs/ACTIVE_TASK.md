@@ -4,7 +4,7 @@ Task: Deliver one corrected 19-map MegaWorld Extraction candidate
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 87af9524 and 7ebcc435 cover persistent native discovery and placement eligibility. The earlier VR, creator, sharing and installer receipts remain scoped to their recorded builds.
-Next action: Diagnose the first UNSC spawn damage, then exercise both wall terminals and the complete faction missions and returns on the exact private pair. Verify HUD against synchronized telemetry and finish the regional terrain/lightmap layers.
+Next action: Playtest Forerunner’s vacant-roster faction fix at both starting hubs. Once the baseline gate passes, coordinate the Ice Fields firing-position correction for the same private handoff, then test ordinary terminal Use, missions, HUD and occupied returns.
 
 ## Acceptance
 
@@ -22,6 +22,13 @@ For the open VR requirement, open or create a map from a headset, author terrain
 - Chromium touch cancellation returned the viewport to idle and WebGL draw calls stopped. The parked Workshop and restored context retained their expected behaviors.
 
 ## Changed work
+
+- Pat explicitly authorized sharing the private paths and hashes with Forerunner. The exact ccae47c0 / dcac99c3 pair was sent successfully to the existing development thread, whose contract pins it at 5635b720ba. The renewed local ordinary Extraction LAN run used the exact map on Win64 exe 22e89d4c8e95d6ee574d0c9f463a115a7cbe785bcb2072efcb8e9ec8929c4eb0. Runtime controls 378 and 379 were the only directly usable controls among the twelve native rows. The UNSC player at (-16.352, 64.283, -17.752) survived this stationary replay. The full-vitals first-person frame showed the blue shield and health indicators, ammo and motion tracker. An earlier frame with a red shield could not be synchronized to full vitals. The capture does not establish full HUD fidelity in each region or weapon.
+
+- In that replay, the UNSC reticle and radar presented the vacant friendly roster as enemies. The two sampled actor datums e73e0004 and e73a0000 resolved to cyborg_mp, began at the exact two authored `extraction_squad_01_bots` starts and followed those patrol points at y≈57. Their encounter is authored as human; Forerunner maps multiplayer player ownership to red/blue while the vacant-roster path places the authored encounter without translating its allegiance. Sent the exact actor evidence to Forerunner. The lethal hit in the earlier run has no definitive instigator trace. Keep the faction rosters and hostile objectives distinct; do not delete encounters to mask this mismatch.
+
+- Native scenario survey found a separate authored defect in `gs_icefields_defenders`: the two firing positions duplicate the Timberland guard in BSP 0 even though both defenders spawn in BSP 11. The environment replay moves only those firing positions to (1325.699951, 562.450012, -15.30947) and (1325.699951, 563.700012, -15.47041). Scratch cache f1b7b4e6027cb4cdda69fba81398c0ddd8370ac4512f45761e404b23f860a72c compiled, and native readback matched both corrected rows. CRC, protection, stubs, external tags, HUD tags and retained tag indices passed. This distinct scratch hash has no gameplay receipt. The shared ccae47c0 / dcac99c3 pair remains pinned for Forerunner. No change to mission starts, volumes, objectives, consoles or releases.
+
 
 - One exact private handoff pair is staged in the existing MegaWorld Supply Aircraft Handoff folder. Map ccae47c015345a9452934c0bd16191c05579f50e7042d5381eb46620b5400287, mode dcac99c392c0f856201ee6728e8b2ce6b79108a228033a5dc7c2a16b7563d44f. All 12 controls are still automatic named native placements. Two mounted consoles retain the stock model and collision. Ten legacy rows use a model-free and collision-free control definition, have native flag 0x10, and keep positions, activation volumes, device groups and BSP ownership. The 11,677 original tag indices were retained. The compile, tag readback, HUD dependency checks and CRC passed.
 

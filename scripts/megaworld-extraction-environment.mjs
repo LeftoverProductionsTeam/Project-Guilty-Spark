@@ -171,6 +171,20 @@ await withDevelopmentWorkspace('integrated-stock-skies-and-base-mounts',async ct
    }
    combined.set(anchorControl,sha(await fs.readFile(target)));
  }
+ // The Ice Fields defense was moved, but its inherited firing positions still
+ // point into Timberland. Use the two existing Ice Fields defender positions.
+ const icefieldsDefense='encounters[9]';
+ assert.equal(await get(overlay,scenario,icefieldsDefense+'.name'),'gs_icefields_defenders');
+ const icefieldsStarts=(await get(overlay,scenario,icefieldsDefense+'.squads[0].starting_locations[*].position')).split(/\r?\n/);
+ assert.equal(icefieldsStarts.length,2);
+ assert.deepEqual(
+   (await get(overlay,scenario,icefieldsDefense+'.firing_positions[*].position')).split(/\r?\n/),
+   (await get(overlay,scenario,'encounters[2].firing_positions[*].position')).split(/\r?\n/),
+ );
+ assert.ok(icefieldsStarts.every(point=>Number(point.split(',')[0])>1300));
+ for (const [index,position] of icefieldsStarts.entries()) {
+   fields.push('-S',`${icefieldsDefense}.firing_positions[${index}].position`,position);
+ }
  await edit(overlay,scenario,fields);
  await win('recover',['-t',overlay,'-d',data,'-O',scenario]);
  const hsc=path.join(data,'levels/test/timberland/scripts/extracted.hsc');
@@ -255,6 +269,7 @@ await withDevelopmentWorkspace('integrated-stock-skies-and-base-mounts',async ct
  assert.deepEqual(assigned,baselineSky);
  const compiledInteraction = await edit(readback,scenario,controls.flatMap((_,row)=>['-G',interactionFlag(row)]));
  assert.deepEqual(compiledInteraction.split(/\r?\n/),controls.map((_,row)=>playerTargetDisabled.has(row)?'1':'0'));
+ assert.deepEqual((await get(readback,scenario,icefieldsDefense+'.firing_positions[*].position')).split(/\r?\n/),icefieldsStarts);
  if (hideLegacyControls) {
    assert.deepEqual((await get(readback,scenario,'control_palette[*].name')).replaceAll('\\','/').split(/\r?\n/),[visibleControl,anchorControl]);
    assert.equal(await get(readback,anchorControl,'model'),'.gbxmodel');
