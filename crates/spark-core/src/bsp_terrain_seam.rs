@@ -50,6 +50,10 @@ impl TerrainSeam {
     }
 }
 pub(super) fn source_floor(mesh:&MeshData, faces:&[CollisionFace], part:usize, at:V,min_up:f64)->Result<(V,usize)> {
+    source_floor_at(mesh,faces,part,at,min_up,None)
+}
+
+fn source_floor_at(mesh:&MeshData, faces:&[CollisionFace], part:usize, at:V,min_up:f64, elevation:Option<f64>)->Result<(V,usize)> {
     let part=mesh.parts.get(part).ok_or_else(||SparkError::Invalid("Terrain source BSP is unavailable".into()))?;
     let mut found:Option<(V,usize)>=None;
     for (index,ids) in mesh.indices[part.index_start..part.index_start+part.index_count].chunks_exact(3).enumerate() {
@@ -67,7 +71,10 @@ pub(super) fn source_floor(mesh:&MeshData, faces:&[CollisionFace], part:usize, a
         let v=((p[2][1]-p[0][1])*(at[0]-p[2][0])+(p[0][0]-p[2][0])*(at[1]-p[2][1]))/den;
         if u < -1e-7 || v < -1e-7 || u+v>1.+1e-7 {continue;}
         let z=u*p[0][2]+v*p[1][2]+(1.-u-v)*p[2][2];
-        if found.as_ref().is_none_or(|(old,_)|z>old[2]) {found=Some(([at[0],at[1],z],face_index));}
+        if found.as_ref().is_none_or(|(old,_)|match elevation {
+            Some(reference)=>(z-reference).abs()<(old[2]-reference).abs(),
+            None=>z>old[2],
+        }) {found=Some(([at[0],at[1],z],face_index));}
     }
     found.ok_or_else(||SparkError::Invalid(format!("No visible supported outdoor floor at {:.2}, {:.2}; move the seam away from sky boundaries or overhangs",at[0],at[1])))
 }
@@ -175,7 +182,32 @@ fn plan_terrain(base_path:&Path,base:&MapInspection,donor:&MapInspection,mut pla
     let mut seam=TerrainSeam{shoulder_width:8.,bank_height:4.,base_shader_path:String::new(),donor_shader_path:String::new(),bearing_degrees:None,grade_road:false};
     let start=plan.tunnel_points[0];
     let plan_end=plan.tunnel_points[1];
-    let (start,base_face,end,donor_face)=if let Some(bearing)=bearing.filter(|_| !fit_neighbor) {
+    let surveyed = if bearing.is_some() && !fit_neighbor { surveyed_approach(base, &plan)? } else { None };
+    let (start,base_face,end,donor_face)=if let Some([start,end])=surveyed {
+        seam.bearing_degrees=Some(0.);
+        seam.grade_road=true;
+        seam.bank_height=0.;
+        let boundary=Boundary::between(&a,donor,&plan,seam.axis())?;
+        if !boundary.adjacent(true) {
+            return invalid("The surveyed road no longer fits the native boundary strip");
+        }
+        let local_end=world_to_donor(end,&plan);
+        let (base_floor,base_face)=source_floor_at(&a,&af,plan.base_bsp_index,start,0.65,Some(start[2]))?;
+        let (local_floor,donor_face)=source_floor_at(&b,&bf,plan.donor_bsp_index,local_end,0.65,Some(local_end[2]))?;
+        let donor_floor=transform(local_floor,plan.translation,plan.yaw_degrees);
+        // The grade joins the measured surfaces through its native aprons.
+        if (base_floor[2]-start[2]).abs()>0.005 || (donor_floor[2]-end[2]).abs()>0.005 {
+            return invalid(format!("The surveyed road no longer meets its native landing heights (start {:.4} vs {:.4}, end {:.4} vs {:.4})",
+                base_floor[2],start[2],donor_floor[2],end[2]));
+        }
+        let mut pads=supported_teleporter_pads(base_path,base,&a,plan.base_bsp_index,([0.;3],0.))?;
+        pads.extend(supported_teleporter_pads(&plan.donor_source.preserved_path,donor,&b,
+            plan.donor_bsp_index,(plan.translation,plan.yaw_degrees))?);
+        if pads.iter().any(|&pad|raised_pad_interrupts_road(start,end,6.,pad)) {
+            return invalid("The surveyed road overlaps a raised native teleporter pad");
+        }
+        (start,base_face,end,donor_face)
+    } else if let Some(bearing)=bearing.filter(|_| !fit_neighbor) {
         let mut pads = supported_teleporter_pads(base_path, base, &a, plan.base_bsp_index, ([0.; 3], 0.))?;
         pads.extend(supported_teleporter_pads(&plan.donor_source.preserved_path, donor, &b,
             plan.donor_bsp_index, (plan.translation, plan.yaw_degrees))?);

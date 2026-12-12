@@ -731,6 +731,16 @@ impl Layout {
         self.extraction.values().any(|pool| !pool.authored_weapon_ids.is_empty() || !pool.authored_equipment_ids.is_empty())
     }
     pub fn connection(&self, base: &str, donor: &str) -> Result<(&LayoutRegion, &LayoutRegion)> {
+        let (a, b) = self.retained_connection(base, donor)?;
+        if a.underground != b.underground && surface_access_for(a, b).is_none() {
+            return invalid("Choose an authored surface access for the underground region");
+        }
+        Ok((a, b))
+    }
+
+    // Older compiled connections may predate explicit surface access. Their
+    // frozen frame is still checked when reviewing their original geometry.
+    pub(crate) fn retained_connection(&self, base: &str, donor: &str) -> Result<(&LayoutRegion, &LayoutRegion)> {
         self.validate()?;
         let find = |id| self.regions.iter().find(|region| region.region_id == id)
             .ok_or_else(|| crate::SparkError::Invalid("Save both Atlas regions before preparing a connection".into()));

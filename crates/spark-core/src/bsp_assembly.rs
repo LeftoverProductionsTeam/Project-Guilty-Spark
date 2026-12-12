@@ -5969,7 +5969,7 @@ pub fn legacy_atlas_origin(
     if plan.separate_native_bsps { return None; }
     let from_id = format!("{}:{}", source.sha256, plan.base_bsp_index);
     let to_id = format!("{}:{}", plan.donor_source.sha256, plan.donor_bsp_index);
-    let (from, to) = layout.connection(&from_id, &to_id).ok()?;
+    let (from, to) = layout.retained_connection(&from_id, &to_id).ok()?;
     let (translation, yaw) = atlas_transform(from, to);
     (from.cache_version == source.cache_version && to.cache_version == plan.donor_source.cache_version
         && sub(translation, plan.translation).iter().all(|axis| axis.abs() <= 1e-6)
@@ -6051,7 +6051,11 @@ pub fn verify_atlas_plan(project: &Project, base: &MapInspection, plan: &BspAsse
     let layout = project.megaworld_layout.as_ref().ok_or_else(||
         SparkError::Invalid("Restore the saved Atlas for this native connection".into()))?;
     let to_id = format!("{}:{}", plan.donor_source.sha256, plan.donor_bsp_index);
-    let (from, to) = layout.connection(from_id, &to_id)?;
+    let (from, to) = if plan.rebuild_native_connector {
+        layout.retained_connection(from_id, &to_id)?
+    } else {
+        layout.connection(from_id, &to_id)?
+    };
     let (origin, base_index) = if plan.rebuild_native_connector {
         let prior = project.inherited_bsp_connections.iter().find(|prior| plan.matches_inherited_connector(prior))
             .ok_or_else(|| SparkError::Invalid("Missing inherited Atlas connector".into()))?;

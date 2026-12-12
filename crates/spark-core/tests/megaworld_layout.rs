@@ -32,6 +32,35 @@ fn sky_plans_survive_descriptor_import_without_a_fake_ground_passage() {
     assert!(plan.validate().is_err());
 }
 
+#[test]
+fn ground_to_underground_connection_needs_the_named_surface_access() {
+    use spark_core::megaworld::SurfaceAccess;
+
+    let mut plan = layout();
+    plan.regions[0].hex_slot = Some([0, 0]);
+    let surface_id = plan.regions[0].region_id.clone();
+    let mut room = plan.regions[0].clone();
+    room.cache_sha256 = "b".repeat(64);
+    room.region_id = format!("{}:0", room.cache_sha256);
+    room.map_name = "chillout".into();
+    room.translation[2] = -10.;
+    room.hex_slot = Some([1, 0]);
+    room.underground = true;
+    let room_id = room.region_id.clone();
+    plan.regions.push(room);
+    plan.validate().unwrap();
+    for (from, to) in [(&surface_id, &room_id), (&room_id, &surface_id)] {
+        assert!(plan.connection(from, to).unwrap_err().to_string().contains("surface access"));
+    }
+
+    plan.regions[1].hex_slot = None;
+    plan.regions[1].surface_access = Some(SurfaceAccess {
+        surface_region_id: surface_id.clone(), roof_clearance: 2., heading_degrees: 0.,
+    });
+    assert!(plan.connection(&surface_id, &room_id).is_ok());
+    assert!(plan.connection(&room_id, &surface_id).is_ok());
+}
+
 #[test]fn invalid_or_unbounded_plans_are_rejected_before_save(){
  let mut p=Project::new("Invalid Atlas");for bad in 0..7 {let mut l=layout();match bad{0=>l.schema_version=2,1=>l.regions[0].cache_sha256="wrong".into(),2=>l.regions.push(l.regions[0].clone()),3=>l.regions[0].translation[0]=f64::NAN,4=>l.regions[0].minimum[0]=20.,5=>l.regions[0].yaw_degrees=f64::INFINITY,_=>l.regions.resize(129,l.regions[0].clone())};p.megaworld_layout=Some(l);assert!(p.validate().is_err(),"case {bad}");}
  let unknown=serde_json::json!({"schemaVersion":1,"regions":[],"execute":"not an operation"});assert!(serde_json::from_value::<Layout>(unknown).is_err());
@@ -68,6 +97,9 @@ fn compiled_atlas_world_keeps_original_neighbor_frames() {
     underground.underground = true;
     underground.hex_slot = Some([-1,1]);
     underground.translation = [-128.,0.,-44.];
+    underground.surface_access = Some(spark_core::megaworld::SurfaceAccess {
+        surface_region_id: saved.regions[0].region_id.clone(), roof_clearance: 2., heading_degrees: -180.,
+    });
     saved.regions.push(underground);
     merged.megaworld_layout = Some(saved);
     let stored = temp.path().join("merged.gsproject");
@@ -88,7 +120,7 @@ fn compiled_atlas_world_keeps_original_neighbor_frames() {
     uncovered.open_road = true;
     assert!(bsp_assembly::verify_atlas_plan(&loaded, &inspection, &uncovered).is_err());
     let mut unlinked = loaded.clone();
-    unlinked.megaworld_layout.as_mut().unwrap().regions[2].hex_slot = Some([-2,2]);
+    unlinked.megaworld_layout.as_mut().unwrap().regions[2].surface_access = None;
     assert!(bsp_assembly::verify_atlas_plan(&unlinked, &inspection, &passage).is_err());
     let mut moved = regions[0].clone();
     moved.translation[1] += 1.;
@@ -105,7 +137,7 @@ fn saved_atlas_edge_reconstructs_stock_timberland_sidewinder_terrain() {
     let library = Library::open(output.path()).unwrap();
     let (mut base, a) = library.import_map(&stock.join("timberland.map"), Some(&stock)).unwrap();
     let (donor, b) = library.import_map(&stock.join("sidewinder.map"), Some(&stock)).unwrap();
-    let accepted = bsp_assembly::plan_terrain(&base, &a, &donor, &b, 0, PathBuf::new()).unwrap();
+    let translation = [114.02209091186523, 9.3280029296875, -17.233085022040342];
     let mut saved = layout();
     let source = |map: &maps::MapInspection, slot, translation| {
         let mut row = layout().regions.remove(0);
@@ -117,7 +149,7 @@ fn saved_atlas_edge_reconstructs_stock_timberland_sidewinder_terrain() {
         row
     };
     saved.regions = vec![source(&a,[0,0],[8.,5.,2.]),
-        source(&b,[1,0],std::array::from_fn(|i| accepted.translation[i]+[8.,5.,2.][i]))];
+        source(&b,[1,0],std::array::from_fn(|i| translation[i]+[8.,5.,2.][i]))];
     let from = saved.regions[0].region_id.clone();
     let to = saved.regions[1].region_id.clone();
     base.megaworld_layout = Some(saved);
@@ -126,11 +158,12 @@ fn saved_atlas_edge_reconstructs_stock_timberland_sidewinder_terrain() {
     let loaded = project::load_project(&stored).unwrap();
     let (start, end) = loaded.megaworld_layout.as_ref().unwrap().connection(&from,&to).unwrap();
     let draft = bsp_assembly::plan_from_atlas(&loaded,&a,&donor,&b,start,end,PathBuf::new(),true).unwrap();
-    assert!(draft.terrain_seam.is_some() && draft.include_donor_scenery);
-    for i in 0..3 { assert!((draft.translation[i]-accepted.translation[i]).abs()<1e-7); }
+    assert!(draft.terrain_seam.as_ref().unwrap().grade_road && draft.include_donor_scenery);
+    assert_eq!(draft.tunnel_points,vec![[38.811767578125,36.5,-21.075042829581236],[75.25,35.65,-21.075042829581236]]);
+    for i in 0..3 { assert!((draft.translation[i]-translation[i]).abs()<1e-7); }
     let original = loaded.source.as_ref().unwrap();
     assert_eq!(draft.atlas_origin.as_ref(), Some(start));
-    assert_eq!(bsp_assembly::legacy_atlas_origin(original, loaded.megaworld_layout.as_ref().unwrap(), &accepted).as_ref(), Some(start));
+    assert_eq!(bsp_assembly::legacy_atlas_origin(original, loaded.megaworld_layout.as_ref().unwrap(), &draft).as_ref(), Some(start));
     let source = &original.preserved_path;
     let mesh = bsp_assembly::generate(source,&a,&draft,&AtomicBool::new(false)).unwrap();
     assert!(mesh.report.output_triangles>0 && mesh.report.walk_samples>0);
