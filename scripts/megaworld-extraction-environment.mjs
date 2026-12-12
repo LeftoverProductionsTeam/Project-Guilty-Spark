@@ -26,17 +26,19 @@ const winTag=s=>s.replaceAll('/','\\'), linux=file=>'/mnt/'+file[0].toLowerCase(
 await withDevelopmentWorkspace('integrated-stock-skies-and-base-mounts',async ctx=>{
  const own=ctx.directory, overlay=path.join(own,'overlay'), base=path.join(own,'base'), donor=path.join(own,'donor'), data=path.join(own,'data'), readback=path.join(own,'readback');
  await Promise.all([overlay,base,donor,data,readback].map(d=>fs.mkdir(d)));
- async function run(executable,args){
+ async function run(executable,args,reviewFailedExtraction){
   const child=spawn(executable,args,{cwd:own,windowsHide:true,stdio:['ignore','pipe','pipe']});
   let out='',error='';
   child.stdout.setEncoding('utf8').on('data',s=>out+=s);
   child.stderr.setEncoding('utf8').on('data',s=>error+=s);
   const exit=new Promise((res,rej)=>{child.on('error',rej);child.on('close',res)});
   if(child.pid)await ctx.trackProcess(child);
-  if(await exit!==0||/ERROR:/i.test(error))throw Error(path.basename(executable)+' '+error.slice(-1900)+' '+out.slice(-1200));
+  const status = await exit;
+  if (reviewFailedExtraction) reviewFailedExtraction(status,error,out);
+  else if (status!==0 || /ERROR:/i.test(error)) throw Error(path.basename(executable)+' '+error.slice(-1900)+' '+out.slice(-1200));
   return out.trim();
  }
- const win=(tool,args)=>run(path.resolve('tools/invader/invader-'+tool+'.exe'),args);
+ const win=(tool,args,reviewFailedExtraction)=>run(path.resolve('tools/invader/invader-'+tool+'.exe'),args,reviewFailedExtraction);
  const wsl=(tool,args)=>run('wsl.exe',['--exec',linux(path.resolve('tools/invader-mcc-placement/invader-'+tool)),...args]);
  const fixture = JSON.parse(await fs.readFile('docs/fixtures/megaworld-extraction-wall-mounts.json', 'utf8'));
  const sourceCache = await fs.readFile(parent);
@@ -143,11 +145,44 @@ await withDevelopmentWorkspace('integrated-stock-skies-and-base-mounts',async ct
  await fs.writeFile(hsc,decoded.replace(legacy,'(ai_set_team pt_pelican_pilot/source_squad default)'));
  const order=(await win('info',['-T','tags',parent])).split(/\r?\n/);
  const normalized=new Set(order.map(s=>s.replaceAll('\\','/').toLowerCase()));
+ // Replace the visual HUD family in one overlay. Retain the integrated,
+ // self-contained shield/health sounds, whose original MCC samples are external.
+ const hudDonor=path.join(stockRoot,'bloodgulch.map');
+ const hudExtract=path.join(own,'stock-hud'), hudOverlay=path.join(own,'hud');
+ await fs.mkdir(hudExtract);
+ await fs.mkdir(hudOverlay);
+ const hudDefinition = /\.(hud_globals|unit_hud_interface|grenade_hud_interface|hud_number|weapon_hud_interface)$/u;
+ const hudRoots=(await win('info',['-T','tags',hudDonor])).split(/\r?\n/).filter(name=>hudDefinition.test(name));
+ assert.equal(hudRoots.length,31);
+ const retainedSounds=['health_low_heart','shield_charge','shield_depleted','shield_hit','shield_low']
+   .map(name=>'sound/sfx/ui/'+name+'.sound');
+ for (const name of retainedSounds) assert.ok(normalized.has(name), name);
+ await win('extract',['-t',hudExtract,'-m',stockRoot,...hudRoots.flatMap(tag=>['-s',tag]),'-r',hudDonor],(status,stderr,stdout)=>{
+   assert.deepEqual([...stderr.matchAll(/ERROR: Failed to extract (.*?):/giu)]
+     .map(match=>match[1].replaceAll('\\','/')).sort(),retainedSounds);
+   assert.match(stdout,/Extracted 80 out of 85 matched tags with 5 errors/u);
+ });
+ const extractedHud=await files(hudExtract);
+ assert.equal(extractedHud.length,80);
+ const stagedHud=extractedHud.filter(name=>hudDefinition.test(name) ||
+   /^ui\/hud\/.*\.bitmap$/u.test(name) ||
+   /^weapons\/sniper rifle\/bitmaps\/angle_ticks(?:2|_black|_mask)?\.bitmap$/u.test(name));
+ for (const name of extractedHud.filter(name=>!stagedHud.includes(name))) assert.ok(normalized.has(name), name);
+ const stockPlasma='weapons/plasma rifle/plasma rifle.weapon_hud_interface';
+ // The imported Plasma Rifle uses a separate native dependency graph.
+ // Keep its alias and descendants intact until its geometry and artwork can be validated together.
+ for (const name of stagedHud) {
+   const target=path.join(hudOverlay,name);
+   await fs.mkdir(path.dirname(target),{recursive:true});
+   await fs.copyFile(path.join(hudExtract,name),target);
+   if(!normalized.has(name)) combined.set(name,null);
+ }
+ console.log(JSON.stringify({phase:'staged stock HUD visual family',tags:stagedHud.length,retainedSounds:retainedSounds.length}));
  const added = [...combined.keys()].filter(s=>!normalized.has(s.toLowerCase())).sort().map(winTag);
  const list=path.join(own,'tag-order.txt');
  await fs.writeFile(list,[...order,...added].join('\n')+'\n');
  console.log(JSON.stringify({phase:'native stock sky staged',stockSkies:donorSkies.length,newDependencies:added.length}));
- await wsl('build',['-g','mcc-cea','-w',linux(list),'-S','data','-d',linux(data),'-t',linux(overlay),'-t',linux(base),...donorPaths.flatMap(tags=>['-t',linux(tags)]),'-m',linux(own),'--resource-usage','none',key]);
+ await wsl('build',['-g','mcc-cea','-w',linux(list),'-S','data','-d',linux(data),'-t',linux(overlay),'-t',linux(hudOverlay),'-t',linux(base),...donorPaths.flatMap(tags=>['-t',linux(tags)]),'-m',linux(own),'--resource-usage','none',key]);
  const result=path.join(own,'timberland.map'),after=await fs.readFile(result);
  const compiled = compiledScenario(after);
  // Loose scenario tags do not encode the placed objects' compiled MCC BSP masks.
@@ -170,7 +205,10 @@ await withDevelopmentWorkspace('integrated-stock-skies-and-base-mounts',async ct
  await fs.writeFile(result,after);
  await win('crc',['-f',result]);
  const outputOrder=(await win('info',['-T','tags',result])).split(/\r?\n/);
- assert.deepEqual(outputOrder.slice(0,order.length),order);
+ assert.ok(outputOrder.length>=order.length);
+ for (const [index,name] of order.entries()) {
+   assert.equal(outputOrder[index],name,`Retained tag index ${index}: ${name}`);
+ }
  for(const field of ['crc32_mismatched','is_protected','stub_count','external_tags_count'])assert.ok(['false','0'].includes(await wsl('info',['-T',field,linux(result)])),field);
  await wsl('extract',['-t',linux(readback),'-s',scenario,'-s',bsp,linux(result)]);
  const assigned=(await get(readback,bsp,'clusters[*].sky')).split(/\r?\n/);
@@ -182,5 +220,17 @@ await withDevelopmentWorkspace('integrated-stock-skies-and-base-mounts',async ct
  assert.deepEqual(assigned,baselineSky);
  const compiledInteraction = await edit(readback,scenario,controls.flatMap((_,row)=>['-G',interactionFlag(row)]));
  assert.deepEqual(compiledInteraction.split(/\r?\n/),controls.map((_,row)=>terminalMode && menuBindings.has(row)?'1':'0'));
- console.log(JSON.stringify({phase:'validated stock sky references and faction base mounts',sha256:sha(await fs.readFile(result)),baseMounts:baseMounts.map(m=>m.name),menuOnly:terminalMode?[...menuBindings.values()]:[],skies:donorSkies.map(([region,,,cluster,slot])=>({region,cluster,slot})),oldTags:order.length,tags:outputOrder.length}));
+ const hudReadback=path.join(own,'hud-readback');
+ await fs.mkdir(hudReadback);
+ const checks=[
+   'ui/hud/bitmaps/combined/hud_weapon_backgrounds_r.bitmap',
+   'ui/hud/bitmaps/combined/hud_unit_meters_r.bitmap',
+   stockPlasma,
+ ];
+ await win('extract',['-t',hudReadback,...checks.flatMap(tag=>['-s',winTag(tag)]),result]);
+ for(const name of checks) {
+   assert.equal(sha(await fs.readFile(path.join(hudReadback,name))),
+     sha(await fs.readFile(path.join(hudExtract,name))), 'Compiled HUD source differs: '+name);
+ }
+ console.log(JSON.stringify({phase:'validated stock sky references, HUD tags and faction base mounts',sha256:sha(await fs.readFile(result)),baseMounts:baseMounts.map(m=>m.name),menuOnly:terminalMode?[...menuBindings.values()]:[],skies:donorSkies.map(([region,,,cluster,slot])=>({region,cluster,slot})),oldTags:order.length,tags:outputOrder.length}));
 },{reservationBytes:2400*1024**2});
