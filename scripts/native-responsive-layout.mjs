@@ -202,7 +202,7 @@ export async function nativeWorkbenchWidths({page,root,invoke,report,step,baseli
     const classOf=node=>typeof node.className==='string'?node.className:node.tagName;
     return {
      surface:box(surface),primary:box(primary?surface.querySelector(primary):null),
-     viewport:box(surface.querySelector('[data-testid=viewport] canvas,.forge-viewport canvas,.director-stage canvas,.asset-preview canvas')),
+     viewport:box(surface.querySelector('[data-testid=viewport] canvas,.forge-viewport canvas,.director-stage canvas,.asset-preview canvas,.tag-model-preview canvas')),
      horizontalToolbarOverflow:[...surface.querySelectorAll('.viewport-toolbar')].reduce((max,toolbar)=>Math.max(max,toolbar.scrollWidth-toolbar.clientWidth),0),
      buildGroups:[...surface.querySelectorAll('.build-target,.build-conversion,.build-sidebar')].map(box),
      shellOverflow:document.documentElement.scrollWidth-innerWidth,
@@ -227,6 +227,8 @@ export async function nativeWorkbenchWidths({page,root,invoke,report,step,baseli
  for(const [file,hash]of Object.entries(sources))expect(await sha256(file)).toBe(hash);
  if(!baseline){
   expect(results.flatMap(size=>size.entries.filter(entry=>entry.shellOverflow>1||entry.workspaceOverflow>2||entry.horizontalToolbarOverflow>2))).toEqual([]);
+  const boundedControls=['Asset workshop','Compare variants','Community maps'];
+  expect(results.flatMap(size=>size.entries.filter(entry=>boundedControls.includes(entry.workspace)&&entry.wideControls.length))).toEqual([]);
   for(const size of results){
    const level=size.entries.find(entry=>entry.workspace==='Level editor');
    expect(level.viewport.width,'viewport beside both side drawers at '+size.width).toBeGreaterThan(size.width*.43);

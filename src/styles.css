@@ -3697,8 +3697,9 @@ body:has(.file-drop-hint[data-drop-area="batch"]) [data-batch-source-drop] {
 @media(max-width:620px) {.creator-studio .studio-rotation { grid-template-columns:minmax(0,1fr); }}
 
 /* Source-geometry assembly is an opt-in, non-destructive Asset Workshop workflow. */
-.mesh-assembly-controls { display: grid; gap: var(--gs-ui-gap); margin: var(--gs-ui-gap) 0; }
-.mesh-assembly-controls label { display: grid; gap: 5px; color: #86acb8; font-size: 11px; }
+.mesh-assembly-controls { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));align-items:end;gap:var(--gs-ui-gap);margin:var(--gs-ui-gap) 0; }
+.mesh-assembly-controls > button {justify-self:start;min-width:0;max-width:100%;white-space:normal;}
+.mesh-assembly-controls label { display:grid;min-width:0;gap:var(--gs-ui-gap); color: #86acb8; font-size: 11px; }
 .mesh-assembly-controls select, .mesh-assembly-controls input[type="number"] {
   min-width: 0; width: 100%; min-height: 32px; border: 1px solid #40545f;
   background: #101e26; color: #d6e7eb; border-radius: 5px; padding: 5px var(--gs-ui-gap);
