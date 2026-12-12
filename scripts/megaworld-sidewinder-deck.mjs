@@ -10,7 +10,8 @@ import {withDevelopmentWorkspace,runDevelopmentCommand} from './native-qa-storag
 const [input, output, kitTool] = process.argv.slice(2).map(file => path.resolve(file));
 assert.ok(input && output && kitTool, 'Pass the reviewed Extraction map, private output folder, and Halo Tool.');
 assert.ok((await fs.lstat(output)).isDirectory());
-const carousel = process.argv[5] === '--carousel';
+const clearance = process.argv[5] === '--carousel-clearance';
+const carousel = clearance || process.argv[5] === '--carousel';
 const recipe = path.resolve(carousel ? 'docs/fixtures/megaworld-carousel-deck.json' : 'docs/fixtures/megaworld-sidewinder-deck.json');
 const deck = JSON.parse(await fs.readFile(recipe, 'utf8'));
 const sha = data => createHash('sha256').update(data).digest('hex');
@@ -27,7 +28,7 @@ const road = carousel ? 'carousel' : 'sidewinder';
 const region = 'levels/spark/' + road + '_road/' + road + '_deck';
 const object = region + '/' + road + '_deck';
 const material = carousel ? 'levels/spark/sidewinder_road/sidewinder_deck/shaders/spark_sidewinder_deck_steel.shader_environment' : 'gsbsp_eebefae5_1/levels/b40/shaders/b40_bridgeramp_mid.shader_environment';
-const outputName = carousel ? 'megaworld_carousel_return.map' : 'megaworld_19_extraction_road_resident.map';
+const outputName = clearance ? 'megaworld_carousel_clearance.map' : carousel ? 'megaworld_carousel_return.map' : 'megaworld_19_extraction_road_resident.map';
 const modeName = outputName.replace(/\.map$/, '.spark-mode.json');
 const win = name => path.resolve('tools/invader/invader-' + name + '.exe');
 const nativePath = tag => tag.trim().replaceAll('\\', '/').toLowerCase();
@@ -69,7 +70,16 @@ await withDevelopmentWorkspace('megaworld-' + road + '-native-deck', async ctx =
   const mesh = path.join(modelDir, 'models', 'base superhigh.jms');
   await fs.mkdir(path.dirname(mesh), {recursive:true});
   const assembler = path.join(ctx.env.CARGO_TARGET_DIR,'debug/examples/qa_bsp_assembly.exe');
-  await runDevelopmentCommand(assembler, ['--export-graded-deck',input,recipe,mesh], ctx);
+  let source = recipe;
+  if (clearance) {
+    // Warthog e9520041 touched opposing faces of the 0.15 slab near
+    // the toe. Back the same driving surface with a deeper closed solid.
+    assert.equal(deck.thickness,0.15);
+    deck.thickness=0.6;
+    source=path.join(stage,'deck.json');
+    await fs.writeFile(source,JSON.stringify(deck),{flag:'wx'});
+  }
+  await runDevelopmentCommand(assembler, ['--export-graded-deck',input,source,mesh], ctx);
   const physics = path.join(modelDir, 'physics');
   await fs.mkdir(physics);
   await fs.copyFile(mesh, path.join(physics,'base superhigh.jms'), constants.COPYFILE_EXCL);
@@ -139,6 +149,31 @@ await withDevelopmentWorkspace('megaworld-' + road + '-native-deck', async ctx =
   assert.equal(added.readUInt16LE(2),65535);
   assert.deepEqual([8,12,16].map(offset => added.readFloatLE(offset)),deck.origin.map(Math.fround));
   added.writeUInt16LE(1 << deck.bsp,32);
+  const moved=[];
+  if(clearance){
+    // Copy only the already tested Ice Fields mouth and private driver
+    // controls. Compare whole original records before carrying them over.
+    const donor=await fs.readFile(path.join(path.dirname(input),'megaworld_ice_fields_exit.map'));
+    assert.equal(sha(donor),'1031ad4eb383cd3805a0542a99cd6fd79c3890ad6b93449439361294f6ed393d');
+    const control=compiledScenario(donor);
+    for(const [offset,stride,index,fields] of [[0x228,120,1,[0]],[0x360,96,20,[72,73,76,77,90]]]){
+      const dest=built(offset,stride)[index], prior=control(offset,stride)[index];
+      for(const i of fields)dest[i]=prior[i];
+      assert.deepEqual(dest,prior);
+    }
+    mode.extractionPools[17].vehicles=[164];
+    // Shift the two adjacent debris pieces together off the lower
+    // approach. The stock floor is constant along X here (BSP 3).
+    for(const [index,paletteIndex,x,y] of [[535,84,786.277771,-17.212507],[536,85,786.822998,-17.386297]]){
+      const part=built(0x210,72)[index];
+      assert.equal(part.readUInt16LE(0),paletteIndex);
+      assert.equal(part.readUInt16LE(32),8);
+      assert.equal(part.readFloatLE(8),Math.fround(x));
+      assert.equal(part.readFloatLE(12),Math.fround(y));
+      part.writeFloatLE(part.readFloatLE(8)-2.5,8);
+      moved.push({index,position:[8,12,16].map(at=>part.readFloatLE(at))});
+    }
+  }
   await fs.writeFile(map,bytes);
   capture('crc',['-f',map]);
 
@@ -162,6 +197,16 @@ await withDevelopmentWorkspace('megaworld-' + road + '-native-deck', async ctx =
   assert.ok(vertices.split(/\r?\n/).length >= 8);
   for (const field of ['planes[*].plane','surfaces[*].plane','edges[*].start_vertex','edges[*].end_vertex'])
     assert.equal(get(check,collision,collisionRoot+field),get(tags,collision,collisionRoot+field),field);
+  if(clearance){
+    for(const prop of moved){
+      const pos=query(check,'scenery['+prop.index+'].position').split(',').map(Number);
+      assert.ok(pos.length===3&&pos.every((v,i)=>Math.abs(v-prop.position[i])<0.000002));
+    }
+    const points=vertices.split(/\r?\n/).map(line=>line.split(',').map(Number));
+    for(const [x,y,z] of points){
+      assert.ok(points.some(([a,b,c])=>x===a&&y===b&&Math.abs(Math.abs(z-c)-deck.thickness)<0.00001));
+    }
+  }
   const recovered = path.join(stage,'recovered-source');
   await fs.mkdir(recovered);
   await runDevelopmentCommand(win('recover'),['-O','-t',check,'-d',recovered,scenario+'.scenario'],ctx);
@@ -176,7 +221,7 @@ await withDevelopmentWorkspace('megaworld-' + road + '-native-deck', async ctx =
   await fs.copyFile(map,path.join(output,outputName),constants.COPYFILE_EXCL);
   await fs.writeFile(path.join(output,modeName),receipt,{flag:'wx'});
   const report = {mapSha256,receiptSha256:sha(receipt),parent:deck.parentSha256,scenery,row,
-    deck,vertices,originalNativeBsps:paths.length,originalLightmaps:lightmaps.length,
+    ...(clearance?{privateTraversalOnly:true,moved}:{}),deck,vertices,originalNativeBsps:paths.length,originalLightmaps:lightmaps.length,
     switches:built(0x39c,8).length,gameplayVerified:false};
   if (carousel) await fs.writeFile(path.join(output,evidence),JSON.stringify(report,null,2)+'\n',{flag:'wx'});
   console.log(JSON.stringify(report));

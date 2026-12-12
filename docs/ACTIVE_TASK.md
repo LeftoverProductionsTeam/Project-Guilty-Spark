@@ -1,30 +1,32 @@
 # Active engineering checkpoint
 
-Task: Shared desktop and VR creation in QuickForge and Level Editor
-Status: implementation incomplete
-Starting revision: Spark ef8c9a98
-Latest verified revision: Source changes on ef8c9a98. TypeScript passed, 47 focused unit tests and 14 distinct browser workflows passed with synthetic desktop IPC. No new release.
-Next action: Run H16 on this source with a reviewed CE build target and compatible editable tags. Inspect native trigger, script, geometry and material readback and play the authored arrival and finish in Forerunner. Check tracked placement and headset handoff separately.
+Task: Occupied MegaWorld clearance and shared VR campaign authoring
+Status: automated acceptance incomplete
+Starting revision: Spark c72aaa21 following ef8c9a98
+Latest verified revision: 515db58b, fe698909 and e31fc4d1 on local master. Exact private cache identities and scope in RUNTIME_INTEGRATION_20261107.md.
+Next action: Forerunner to replay 1ac5d8f3 / 8404d519 side descent and toe ascent, Death Island shoulders and e7338708 / 0039f561 repeat release. Collect occupied road and repeat flight receipts before integration. Keep production scenario and rules, excluding every private driver or fixed pool override.
 
 ## Acceptance
-Keep desktop and headset edits on the same project history, campaign binding, native import and build paths. Preserve stock defaults, immutable originals, recovery, compiler checks and all sealed releases.
+Same pilot and occupied crew complete repeat deployment and release. Require a full occupied lower diagonal return and Death Island center and shoulder crossings in both directions. For campaigns, share validation and history and keep headset and peer evidence separate.
 
 ## Verified milestones
-- Found two creator gaps. QuickForge used a separate placement shortcut for loaded map assets and had no callback behind the headset Build command. Now uses the existing library import and checked build, with explicit Save scoped to the current map.
-- Simulated controller poses on the actual Three.js palette exercised group and item selection, raising a terrain tile, changing its material, reordering objectives, Undo/Redo, preparing native script text, placing a trigger and binding mission completion, Save, a mocked compile request and desktop AI handoff. Unit tests include saved module readback and rejection of handwritten changes.
-- Browser checks also passed the selected animation entry point, both existing Live Link workflows, AI starts, joined sculpt, Asset Library and terrain materials, build target selection and mission edits. Objective grid checked at 800, 1280, 1920, 2560, 3440 and 5120 pixels without overflow. These are browser layout measurements.
+- Spirit e7338708 / 0039f561 deploy follows the landed recall path. Invader and 11-mass native BSP sweep passed. Death Island control 504a21e4 retained 2b03f012 geometry. Forerunner received the identities.
+- On 1031ad4e the occupied vehicle crossed 11 to 10 and 10 to 3, then lodged against scenery 1005, 536 and BSP 3 face 1. Rebuilt lower support and shifted the two debris pieces on the same floor. Invader readback, six upper vertices, 14 BSPs, 14 lightmaps, 26 switches and rules passed on 1ac5d8f3.
+- Death Island 504a21e4 regional LAN passed center round trip 0→3→4→3→0, same guest Warthog seat throughout 235 samples. First session omitted regional negotiation. Outer lanes remain open.
+- CE source recovered from the private 85ece60a campaign with Invader and separate Blood Gulch boulder tree. Reviewed H1A authoring target, Save/reopen, CE build, native geometry and script readback, local rendered mission progression and Marine/boulder inspection passed for vr_approach.map 6a61d147. QA source is temporary, user defaults unchanged.
+- TypeScript and focused grouped-start Rust test passed. Three browser workflows covered desktop and simulated VR campaign starts, actor placement, overlap prevention, squad activation, shared history, Save, mission and Build request. Campaign setup selected invader-ce with separate CE review. Map profiles stayed independent. The encounter form fit 800, 1280, 1920, 2560 and 3440 CSS pixels. Synthetic IPC and native snapshot tests remain separate.
 
 ## Changed work
-- src/App.tsx, src/components/CreatorStudio.tsx, src/components/ForgeViewport.tsx, src/components/ImmersiveMapEditor.tsx, src/components/QuickForge.tsx, src/components/ViewportAssetLibrary.tsx, src/components/World.tsx
-- src/haloScript.ts, src/terrain.ts, src/viewportAssets.ts, src/workbenchCompact.css
-- src/creatorStudio.test.ts, src/terrain.test.ts, src/viewportAssets.test.ts, tests/ui/native-contract.spec.ts
-- docs/ACTIVE_TASK.md, docs/MASTER_FEATURE_LEDGER.md, docs/SMART_EDIT_WORKFLOWS.md
+- 515db58b · scripts/megaworld-compact-clearance.mjs, crates/spark-core/src/bsp_clearance.rs, docs/RUNTIME_INTEGRATION_20261107.md
+- fe698909 · crates/spark-core/examples/qa_bsp_workshop.rs, crates/spark-core/src/quickforge.rs, crates/spark-core/tests/quickforge.rs, src/components/CampaignEncounters.tsx, src/components/ImmersiveMapEditor.tsx, src/components/QuickForge.tsx, src/forge.css, tests/ui/native-contract.spec.ts, docs/MASTER_FEATURE_LEDGER.md, docs/RUNTIME_INTEGRATION_20261107.md
+- e31fc4d1 · src/components/BuildTargets.tsx, src/components/QuickForge.tsx, tests/ui/native-contract.spec.ts
+- scripts/megaworld-sidewinder-deck.mjs, docs/RUNTIME_INTEGRATION_20261107.md, docs/ACTIVE_TASK.md
 
 ## Failures and blockers
-Local preferences have Invader but no HEK path, flavor or tag directory. An installed H1A tool and compressed SDK alone do not establish a compatible CE campaign target. No new native compile, gameplay, tracked hardware, desktop peer or release acceptance. Team and runtime tests stay separate. Advanced animation, material and Live Link controls still use the desktop. AI recipe and donor selection begin there. Three.js Clock deprecation remains.
+First control started opposite the objective. Revised the template's four starts and checked two start positions in native gameplay. Corrected a resized test tile's center before the final cache. Tracked headset, peer, first-run source setup and packaged app acceptance remain open. Advanced animation, materials, Live Link and actor donor inclusion still use desktop. Three.js clock and immersive resize warnings remain.
 
 ## Operations and safe checkpoint
-Bounded QA storage empty after tests. No changes to Latest, sealed preview, original maps, installations or user preferences. Local master only.
+Only private handoffs outside the source tree. Both superseded campaign scratch controls retired by exact hashes. Native campaign, deck and browser workspaces disposed. No original asset, installation, Latest, Previous, sealed preview or remote changes.
 
 ## Deferred requests
-All remaining creator gates stay active in the master ledger. Preserve the separate Spirit host receipt and outstanding occupied lower Carousel / Death Island checks from ef8c9a98. Integrate only after road evidence, excluding private overrides.
+Keep all unaccepted items in the existing ledger. No combined candidate before repeat and lane evidence.
