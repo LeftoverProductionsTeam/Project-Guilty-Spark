@@ -3,11 +3,11 @@ import { STARTER_PATHS, WORKSPACE_TOOLTIPS } from '../src/firstRun.ts';
 
 const destinations = {
   inspect: ['library', 'map-finder'],
-  original: ['quickforge', 'creator'],
+  original: ['create-map'],
   restore: ['import', 'classic-guides'],
   multiplayer: ['host-game'],
 };
-const directActions = new Set(['import', 'classic-guides', 'host-game']);
+const directActions = new Set(['import', 'create-map', 'classic-guides', 'host-game']);
 
 assert.deepEqual(STARTER_PATHS.map(({ id }) => id), Object.keys(destinations));
 for (const { id, title, description, actions } of STARTER_PATHS) {

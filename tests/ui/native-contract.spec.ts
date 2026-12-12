@@ -6392,6 +6392,22 @@ test('Start here keeps six compact runtime choices reachable at narrow and ultra
 });
 
 
+test('Start here opens map creation before a project is loaded', async ({page}) => {
+  await page.setViewportSize({width:800,height:600});
+  await mockDesktop(page,null);
+  await page.goto('/?workspace=get-started');
+  const goals=page.getByRole('region',{name:'What do you want to do?',exact:true});
+  await (await pagedControl(page,'button','Build a map',goals)).click({timeout:8000});
+  await (await pagedControl(page,'button','Create a map',goals)).press('Enter');
+  const wizard=page.getByRole('dialog',{name:'New Multiplayer Map',exact:true});
+  await expect(wizard.getByRole('combobox',{name:'New map template',exact:true})).toHaveValue('customBlank');
+  await expect(wizard.getByRole('option',{name:'VR Campaign',exact:true,includeHidden:true})).toHaveCount(1);
+  await expect(wizard.getByRole('button',{name:'Create editable map',exact:true})).toBeEnabled();
+  await wizard.getByRole('button',{name:'Close new map',exact:true}).click({timeout:8000});
+  await expect(wizard).toHaveCount(0);
+  await expect(page.getByRole('heading',{name:'Start here',exact:true})).toBeVisible();
+});
+
 for (const canBake of [false,true]) test(canBake?'World native lighting bake saves the supported map before compiling':'native lighting preview cannot masquerade as a bake without editable BSP source',async({page})=>{
  await mockDesktop(page);
  await page.evaluate(canBake=>{

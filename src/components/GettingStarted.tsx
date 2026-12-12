@@ -8,7 +8,7 @@ import { PageTitle } from './ui';
 import '../onboarding.css';
 
 export default function GettingStarted({
-  data, navigate, onApply, onWalkthrough, onSetupFlavor, onImport, importing,
+  data, navigate, onApply, onWalkthrough, onSetupFlavor, onImport, onCreateMap, importing,
 }: {
   data: Bootstrap;
   navigate: (target: StarterDestination) => void;
@@ -16,6 +16,7 @@ export default function GettingStarted({
   onWalkthrough: () => void;
   onSetupFlavor: (flavor: OpenCeFlavor) => void;
   onImport: () => void;
+  onCreateMap: () => void;
   importing: boolean;
 }) {
   const [selected, setSelected] = useState<StarterId>('inspect');
@@ -41,8 +42,8 @@ export default function GettingStarted({
             <p>{path.description}</p>
             <div className="analysis-actions">
               {path.actions.map(({ label, target }) => (
-                <button key={label} type="button" className="small-button" disabled={target === 'import' && importing}
-                  onClick={target === 'import' ? onImport : () => navigate(target)}>
+                <button key={label} type="button" className="small-button" disabled={importing && (target === 'import' || target === 'create-map')}
+                  onClick={target === 'import' ? onImport : target === 'create-map' ? onCreateMap : () => navigate(target)}>
                   {label}
                 </button>
               ))}

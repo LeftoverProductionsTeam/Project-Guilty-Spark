@@ -1,7 +1,7 @@
 import type { Workspace } from './types';
 
 export type StarterDestination = Workspace | 'host-game' | 'classic-guides';
-type StarterAction = { label: string; target: StarterDestination | 'import' };
+type StarterAction = { label: string; target: StarterDestination | 'import' | 'create-map' };
 
 export const STARTER_PATHS = [
   {
@@ -16,11 +16,8 @@ export const STARTER_PATHS = [
   {
     id: 'original',
     title: 'Build a map',
-    description: 'Make a multiplayer arena in the Level Editor or plan a campaign mission in Creator Studio.',
-    actions: [
-      { label: 'Level Editor', target: 'quickforge' },
-      { label: 'Creator Studio', target: 'creator' },
-    ],
+    description: 'Start with a blank map, a multiplayer arena or a campaign template.',
+    actions: [{ label: 'Create a map', target: 'create-map' }],
   },
   {
     id: 'restore',

@@ -1816,7 +1816,7 @@ export default function App() {
     // a hidden editor to whichever map happens to be active in this window.
     const workspace=target,current=map?.history.current??null,inspection=map?.inspection??null,meshes=map?.meshes??{},history=map?.history??{...initialHistory,limit:documents.limit},activeMap=map;
     if (workspace === 'learning') return <LearningCenter project={current} inspection={inspection} settings={data.settings} section={learningSection} onSection={setLearningSection} navigate={setWorkspace}/>;
-    if (workspace === 'get-started') return <GettingStarted onImport={() => void importFiles()} importing={busy} onSetupFlavor={openCommunityFlavorSetup} onWalkthrough={()=>setInterfacePreferences(previous=>({...previous,walkthroughEnabled:true}))} data={data} onApply={applySettings} navigate={target => {
+    if (workspace === 'get-started') return <GettingStarted onImport={() => void importFiles()} onCreateMap={() => setCreateModal('multiplayer')} importing={busy} onSetupFlavor={openCommunityFlavorSetup} onWalkthrough={()=>setInterfacePreferences(previous=>({...previous,walkthroughEnabled:true}))} data={data} onApply={applySettings} navigate={target => {
       markFirstVisitSeen();
       if (target === 'host-game') {
         writeMapSession(current?.id ?? 'global', 'hosting.tab', 'hosting');
