@@ -1,4 +1,4 @@
-import { assertQaOutputPath } from '../native-qa-storage.mjs';
+import { assertQaOutputPath, waitForQaExit } from '../native-qa-storage.mjs';
 // Re-open a sealed older candidate without comparing it to newer dist/ bytes.
 // Its original acceptance remains in the manifest; this is a fresh startup and
 // payload check of that exact immutable candidate, not a new source release.
@@ -22,8 +22,18 @@ const app=path.resolve(candidate),appHash=sha(await fs.readFile(app));
 let payload={portableExecutableSha256:portableHash,installedExecutableSha256:appHash,bundleMarkerRewrite:'none'};
 if(appHash!==portableHash)payload=JSON.parse((await exec(python,['-B','scripts/release/package.py','windows-payload',path.resolve(portable),app])).stdout);
 await fs.mkdir(await assertQaOutputPath(root));
+const mapFixture=process.env.SPARK_INSTALL_TEST_PROJECT_MAP;
+const reopenId=process.env.SPARK_INSTALL_TEST_PROJECT_ID;
+let library=path.join(root,'library');
+if(mapFixture){
+  const install=path.dirname(app);
+  if(path.basename(install)!=='installed')throw Error('Use an owned installer test for project preservation');
+  const owned=JSON.parse(await fs.readFile(path.join(path.dirname(install),'installation.json'),'utf8'));
+  if(!owned.complete||owned.installedExecutableSha256!==appHash)throw Error('The project preservation test needs the exact installed app');
+  library=await assertQaOutputPath(path.join(path.dirname(install),'installer-library'));
+}
 const endpoint=net.createServer();await new Promise(r=>endpoint.listen(0,'127.0.0.1',r));const port=endpoint.address().port;await new Promise(r=>endpoint.close(r));
-const began=performance.now(),child=spawn(app,[],{cwd:path.dirname(app),windowsHide:true,stdio:['ignore','pipe','pipe'],env:{...process.env,GUILTY_SPARK_DATA_DIR:path.join(root,'library'),WEBVIEW2_USER_DATA_FOLDER:path.join(root,'webview'),WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:`--remote-debugging-address=127.0.0.1 --remote-debugging-port=${port}`}});
+const began=performance.now(),child=spawn(app,[],{cwd:path.dirname(app),windowsHide:true,stdio:['ignore','pipe','pipe'],env:{...process.env,GUILTY_SPARK_DATA_DIR:library,WEBVIEW2_USER_DATA_FOLDER:path.join(root,'webview'),WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:`--remote-debugging-address=127.0.0.1 --remote-debugging-port=${port}`}});
 let browser;
 const report={schemaVersion:1,sourceCommit:m.sourceCommit,sourceTree:m.sourceTree,applicationVersion:m.applicationVersion,releaseTag:m.releaseTag,appSha256:appHash,payload,originalAcceptance:m.verification.complete,mockedIpc:false,complete:false,errors:[]},chunks=[];
 for(const stream of [child.stdout,child.stderr])stream.on('data',b=>chunks.push(b));
@@ -36,7 +46,25 @@ try{
   expect(boot.applicationVersion).toBe(m.applicationVersion);expect(Array.isArray(boot.entries)).toBe(true);expect(boot.settings).toBeTruthy();
   await expect(page.getByText('Loading workspace…',{exact:true})).toBeHidden({timeout:90000});await expect(page.locator('main h1').first()).toBeVisible({timeout:90000});
   report.workspaceHeading=await page.locator('main h1').first().innerText();report.workspaceReadyMs=performance.now()-began;
+  if(mapFixture){
+    const expected=sha(await fs.readFile(mapFixture));
+    const command=reopenId?'open_project':'import_paths';
+    const args=reopenId?{id:reopenId}:{paths:[path.resolve(mapFixture)]};
+    if(reopenId)expect(boot.entries.some(entry=>entry.id===reopenId)).toBe(true);
+    else expect(boot.entries).toHaveLength(0);
+    const result=await page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
+    const project=reopenId?result:result[0];
+    expect(project.inspection.sha256).toBe(expected);
+    expect(project.project.source.sha256).toBe(expected);
+    const title='Installer repair fixture';
+    if(!reopenId){
+      await page.evaluate(project=>window.__TAURI_INTERNALS__.invoke('save_project',{project}),{...project.project,title});
+    }else expect(project.project.title).toBe(title);
+    expect(sha(await fs.readFile(project.project.source.preservedPath))).toBe(expected);
+    const descriptor=path.join(library,'projects',project.project.id,'project.gsproject');
+    report.project={id:project.project.id,sha256:expected,descriptorSha256:sha(await fs.readFile(descriptor)),reopened:!!reopenId};
+  }
   await page.screenshot({path:path.join(root,'startup.png')});await page.waitForTimeout(1000);
   if(report.errors.length)throw Error(report.errors.join('\n'));
   report.complete=true;console.log(JSON.stringify(report));
-}finally{await fs.writeFile(path.join(root,'startup.json'),JSON.stringify(report,null,2));await fs.writeFile(path.join(root,'process.log'),Buffer.concat(chunks));await browser?.close().catch(()=>{});child.kill();}
+}finally{await fs.writeFile(path.join(root,'startup.json'),JSON.stringify(report,null,2));await fs.writeFile(path.join(root,'process.log'),Buffer.concat(chunks));await browser?.close().catch(()=>{});child.kill();await waitForQaExit(child);}

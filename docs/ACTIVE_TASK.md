@@ -1,37 +1,36 @@
 # Active engineering checkpoint
 
-Task: Automatically recut and validate edits to a retained native tunnel
+Task: Close actionable creator and player workflows for 1.0
 Status: automated acceptance incomplete
-Starting revision: cd30735e on local master
-Latest verified revision: cd30735e. The Windows debug executable 0858a33beaab3b5851219c381bdb8e5b982fc83d120e45c599bae40e4fcdc894 passed viewport drag and native CE609 readback.
-Next action: Check the Ice Fields parent entrance at (794.51, −13.29, −15.70) against the original route envelope and switch geometry. Use the existing reviewed entrance-cut path if required. Compile and reopen a passing recut, then verify traversal. Source edge merging and terrain sculpt acceptance remain independent.
+Starting revision: b4c6270a on local master
+Latest verified revision: Windows build e8c6ee50 verified Share ZIP recipient setup. Sealed 917c548f preview.8 verified same-version installer repair and saved-project preservation. Cancelled viewport gesture and current sharing guidance passed focused browser checks.
+Next action: Continue the 1.0 gates from the existing master ledger. Verify current-master viewport lifecycle on Windows and clean-machine install and cross-version upgrade when the matching environment is available. Proceed independently with ordinary creator workflow defects.
 
 ## Acceptance
 
-Changing an interior bend rechecks the cut and preserves both original landings. A blocked review keeps the prior project intact. A valid recut is one history action. Save waits for validation. Confirm the compiled replacement uses the original BSP slots, collision boundaries and switches.
+Before feature freeze, the ordinary creation, Save, native build, playtest and sharing routes must pass on their supported targets. Keep native file validation, runtime gameplay, peer and platform results separate.
 
 ## Verified milestones
 
-- Real Windows WebView2 canceled one Blood Gulch drag with Escape and committed a second from [8, -4, 2] to [10.931236652078965, 19.074891653111493, 2]. Save, Undo/Redo and opening the CE609 copy passed. Native readback found one translated BSP and 186 translated placements. Invader confirmed no CRC mismatch, stubs or protection. The original cache hash matched before and after.
-- In Construction, a uniquely matched inherited MCC13 connector now recuts through the existing native preview and project mutation fence. It requires fixed landings and preserves a different pending BSP edit.
-- TypeScript, 28 assembly unit tests and three focused BSP browser workflows passed. The browser refused a blocked inherited cut, staged a valid interior bend through Save, and verified project Undo.
-- Three runtime browser workflows passed. Game connection copied exact Forerunner failure diagnostics with details closed. Startup, legacy chooser and Chupathingy Live Rebuild still passed.
+- A native Windows creator exported stock MCC Blood Gulch as a Share ZIP. A separate guest library checked the real Forerunner profile before it enabled setup. Chupathingy and an altered destination were refused before copy. Installation and exact reuse passed.
+- Sealed preview.8 restored a missing bundled notices file through its original NSIS installer, reopened an explicitly saved CE Blood Gulch project and preserved the same descriptor and original cache across uninstall.
+- Chromium touch cancellation returned the viewport to idle and WebGL draw calls stopped. The parked Workshop and restored context retained their expected behaviors.
 
 ## Changed work
 
-- `src/bspAssembly.ts`, `src/components/World.tsx` and `src/components/BspAssembly.tsx` match eligible inherited routes and reuse existing review, Save and Undo infrastructure.
-- `src/bspAssembly.test.ts` and `tests/ui/native-contract.spec.ts` cover eligibility, blocked review and the valid recut.
-- `docs/BSP_WORKSHOP.md` and `docs/MASTER_FEATURE_LEDGER.md` record the control path and current acceptance scope.
-- `src/components/RuntimeLiveRebuild.tsx` and `src/featureCatalog.ts` surface the existing diagnostic tail under Game connection. Browser coverage verifies the action without opening details.
+- `src-tauri/src/app.rs`, `src-tauri/src/runtime_workbench.rs`, `src/components/PlayAndServers.tsx`, `src/components/MapExport.tsx` and `src/featureCatalog.ts` connect the native shared-map destination check, exact installation and recipient guidance.
+- `src/components/ViewportActivity.tsx` clears cancelled gesture ownership.
+- `scripts/release/install-windows.ps1`, `scripts/release/recheck-windows.mjs`, `scripts/test-runtime-content-native.mjs` and `tests/ui/native-contract.spec.ts` extend existing acceptance.
+- `docs/MASTER_FEATURE_LEDGER.md` and `docs/RELEASING.md` record exact scope and repair steps.
 
 ## Failures and blockers
 
-The real native trial changed the midpoint of the existing Ice Fields route 0.35 world units sideways using parent cache 4d3e9b88aa9d1e5314848de82f08aa6efabfc143832e37223d85b85a0eecd14b and stock donor 0e1336fd76c30563d86bef0229ec97930ca93cef882e108a5e646cf2a67ac9f0. The clearance validator detected retained BSP intersection beyond the landing near (794.51, −13.29, −15.70). It refused export. No edited MCC13 cache or gameplay result was produced. Whole-map native translation remains limited to the reviewed CE Blood Gulch source. General imported geometry manipulation, edge reconstruction, terrain editing and remaining creator and runtime acceptance are tracked in the existing ledger.
+The recipient trial verified files and setup, with gameplay evidence still covered separately in the Forerunner contract. The repair used the local Windows host and sealed preview.8. Clean Windows, upgrade/rollback and supported Linux/macOS package gates remain open. The prior Ice Fields recut trial still needs an entrance correction near (794.51, −13.29, −15.70). Existing ledger requirements remain active.
 
 ## Operations and safe checkpoint
 
-All output from the Windows and browser checks was disposed through owned QA storage. Latest, sealed candidates, original maps and the prior flagship handoffs were preserved.
+Owned test outputs were disposed after the writers stopped. The isolated test install and registration were removed after rechecking ownership. Latest, sealed preview.8, original maps and user projects were preserved. Unowned historical output was left in place.
 
 ## Deferred requests
 
-The owner deferred MegaWorld campaign regions beyond 1.0. Standalone campaigns and Black Echo remain active.
+MegaWorld campaign regions remain deferred past 1.0. Standalone campaigns and Black Echo remain active.
