@@ -120,7 +120,7 @@
 .application .build-columns[hidden]{display:none;}
 @media(min-width:1760px){
   .application .build-columns:not([hidden]){grid-template-columns:minmax(440px,.9fr) minmax(580px,1.35fr) minmax(315px,.95fr);}
-  .application .build-main{display:contents;}
+  .application .build-columns > .build-main{display:contents;}
 }
 .application .build-main{display:grid;gap:var(--gs-ui-gap);min-width:0;}
 .application .build-sidebar{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:var(--gs-ui-gap);align-items:start;}

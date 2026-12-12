@@ -4884,6 +4884,13 @@ test('Build places useful controls beside the inputs and reflows them at narrow 
   await expect(build.getByRole('button', { name: 'Choose source resources…' })).toBeInViewport();
   await expect(build.getByRole('button', { name: 'Open Online' })).toBeInViewport();
 
+  for(const width of [1920,3440]){
+    await page.setViewportSize({width,height:1080});
+    const groups=await build.locator('.build-target,.build-conversion,.build-sidebar').evaluateAll(items=>items.map(item=>item.getBoundingClientRect().toJSON()));
+    expect(new Set(groups.map(group=>group.y)).size).toBe(1);
+    expect(new Set(groups.map(group=>group.x)).size).toBe(3);
+  }
+
   await page.setViewportSize({ width: 460, height: 860 });
   await expect.poll(() => paths.evaluateAll(items => new Set(items.map(item => item.getBoundingClientRect().x)).size)).toBe(1);
   const narrow = await paths.evaluateAll(items => items.map(item => item.getBoundingClientRect().top));

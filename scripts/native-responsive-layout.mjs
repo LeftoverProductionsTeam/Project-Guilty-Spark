@@ -97,7 +97,7 @@ export async function nativeToolAccess({page,root,invoke,report,step}){
  report.toolAccess={workspaceButtons:21,closedControlRevealed:true,drawers};
  step('Native Tools launches by Halo version, monitor navigation reaches Live Lab, and three drawers stay compact at two sizes',report.toolAccess);
 }
-export async function nativeWorkbenchWidths({page,root,invoke,report,step,baseline,mapFile,comparisonFile}) {
+export async function nativeWorkbenchWidths({page,root,invoke,report,step,baseline,mapFile,comparisonFile,buildOnly=false}) {
  const label=await page.evaluate(()=>window.__TAURI_INTERNALS__.metadata.currentWindow.label);
  const call=(command,args)=>invoke(page,command,args);
  await call('plugin:window|unmaximize',{label});
@@ -115,12 +115,14 @@ export async function nativeWorkbenchWidths({page,root,invoke,report,step,baseli
  await page.reload();
  await chooseTool(page,'Map library');
  await page.locator('.map-card[data-project-id="'+opened.project.id+'"]').click();
- const objectFile=path.join(root,'library','layout-tetrahedron.obj');
- await fs.writeFile(objectFile,'o Layout tetrahedron\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 3 2\nf 1 2 4\nf 1 4 3\nf 2 3 4\n',{flag:'wx'});
- await call('import_asset',{id:opened.project.id,path:objectFile});
- await page.reload();
- await chooseTool(page,'Map library');
- await page.locator('.map-card[data-project-id="'+opened.project.id+'"]').click();
+ if(!buildOnly){
+  const objectFile=path.join(root,'library','layout-tetrahedron.obj');
+  await fs.writeFile(objectFile,'o Layout tetrahedron\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 3 2\nf 1 2 4\nf 1 4 3\nf 2 3 4\n',{flag:'wx'});
+  await call('import_asset',{id:opened.project.id,path:objectFile});
+  await page.reload();
+  await chooseTool(page,'Map library');
+  await page.locator('.map-card[data-project-id="'+opened.project.id+'"]').click();
+ }
  const workspaces=[
   ['Map library','.library-page','.map-card'],
   ['Start here','.gs-get-started',''],
@@ -146,13 +148,14 @@ export async function nativeWorkbenchWidths({page,root,invoke,report,step,baseli
  ];
  const sizes=baseline?[[800,600],[3440,1440]]:[[800,600],[1280,720],[1920,1080],[2560,1080],[3440,1440]];
  const results=[];
- report.workbenchWidths={baseline,sources,devicePixelRatio:await page.evaluate(()=>devicePixelRatio),results};
+ report.workbenchWidths={baseline,buildOnly,sources,devicePixelRatio:await page.evaluate(()=>devicePixelRatio),results};
  for(const [width,height] of sizes){
   await call('plugin:window|set_size',{label,value:{Logical:{width,height}}});
   await expect.poll(()=>page.evaluate(()=>[innerWidth,innerHeight])).toEqual([width,height]);
   const entries=[];
   results.push({width,height,entries});
   for(const [workspace,selector,primary,tab] of workspaces){
+   if(buildOnly&&workspace!=='Build & playtest')continue;
    await chooseTool(page,workspace);
    if(workspace==='Settings & tools')await page.getByRole('tab',{name:tab??'Games & tools',exact:true}).click();
    const surface=page.locator(selector+':visible').last();
@@ -231,8 +234,10 @@ export async function nativeWorkbenchWidths({page,root,invoke,report,step,baseli
   expect(results.flatMap(size=>size.entries.filter(entry=>boundedControls.includes(entry.workspace)&&entry.wideControls.length))).toEqual([]);
   for(const size of results){
    const level=size.entries.find(entry=>entry.workspace==='Level editor');
-   expect(level.viewport.width,'viewport beside both side drawers at '+size.width).toBeGreaterThan(size.width*.43);
-   expect(level.viewport.height,'viewport above the Asset Library at '+size.width).toBeGreaterThan(115);
+   if(!buildOnly){
+    expect(level.viewport.width,'viewport beside both side drawers at '+size.width).toBeGreaterThan(size.width*.43);
+    expect(level.viewport.height,'viewport above the Asset Library at '+size.width).toBeGreaterThan(115);
+   }
    if(size.width>=1920){
     const build=size.entries.find(entry=>entry.workspace==='Build & playtest');
     expect(new Set(build.buildGroups.map(group=>group.y)).size).toBe(1);
