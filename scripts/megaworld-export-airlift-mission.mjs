@@ -12,9 +12,14 @@ const [work, parent, timberline] = process.argv.slice(2);
 const recipes = JSON.parse(await fs.readFile('docs/fixtures/megaworld-infinity-regional-repair.json','utf8'));
 const recipe = recipes.airliftMission;
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
-if (work === '--complete-extraction' || work === '--shelter-covenant-court') {
+const integratedExtraction = work === '--complete-integrated-extraction';
+if (integratedExtraction || work === '--complete-extraction' || work === '--shelter-covenant-court') {
   assert.ok(parent && timberline, 'Pass the validated Covenant court cache and existing private handoff directory.');
   const selected=work==='--shelter-covenant-court' ? {...recipes.extractionMission,...recipes.extractionPatrol} : recipes.extractionMission;
+  if (integratedExtraction) {
+    selected.parentSha256 = 'f810de23d9ab0d4d7ab75c4e6c21161147a8c09f6b5d2a0b3de475e1c91b2b52';
+    selected.parentModeSha256 = 'f4cda9e402078a094874315eaec9bed48b15b3b66d646681e5da484b10eb5403';
+  }
   await completeExtraction(parent,timberline,selected);
   process.exit(0);
 }
@@ -252,8 +257,9 @@ async function completeExtraction(input, destination, missionRecipe) {
   assert.equal(hash(modeBytes), missionRecipe.parentModeSha256);
   assert.equal(mode.cacheSha256, missionRecipe.parentSha256);
   assert.equal(mode.fileName, path.basename(input));
-  const output=path.join(destination,missionRecipe.rivalPatrol
-    ? 'megaworld_19_extraction_sheltered_court' : 'megaworld_19_extraction_operations');
+  const outputName = integratedExtraction ? 'megaworld_19_integrated_extraction' : missionRecipe.rivalPatrol
+    ? 'megaworld_19_extraction_sheltered_court' : 'megaworld_19_extraction_operations';
+  const output = path.join(destination, outputName);
   for (const suffix of ['.map','.spark-mode.json','-readback.json','.txt'])
     await assert.rejects(fs.lstat(output+suffix), {code:'ENOENT'});
 
@@ -367,7 +373,13 @@ async function completeExtraction(input, destination, missionRecipe) {
       }).join('\n\n');
       await fs.writeFile(file,source.slice(0,main)+covenant+'\n\n'+source.slice(main));
     }
-    await native('build',['-q','-g','mcc-cea','-S','data','-d',linuxPath(data),'-t',linuxPath(tags),
+    const ordering = [];
+    if (integratedExtraction) {
+      const index = path.join(context.directory, 'native-tag-order.txt');
+      await fs.writeFile(index, win('info', ['-T', 'tags', input]).replaceAll('\r\n', '\n') + '\n');
+      ordering.push('-w', linuxPath(index));
+    }
+    await native('build',['-q','-g','mcc-cea',...ordering,'-S','data','-d',linuxPath(data),'-t',linuxPath(tags),
       '-m',linuxPath(context.directory),'--resource-usage','none',scenarioName]);
     const cache=path.join(context.directory,'timberland.map');
     const rebuilt=await fs.readFile(cache);

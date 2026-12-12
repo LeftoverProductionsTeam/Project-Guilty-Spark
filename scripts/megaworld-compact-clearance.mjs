@@ -11,7 +11,15 @@ import {compiledScenario, repairPassengerHoldLoops, repairTimberlinePilotIdle, g
 // cache offsets, so each repair is tied to its reviewed input.
 const args = process.argv.slice(2);
 const option = args[0]?.startsWith('--') ? args.shift() : 'compact';
+const saferHubFacing = option === '--megaworld-19-integrated-facing';
+const shelteredCourt = option === '--megaworld-19-integrated-court';
+const integrated = option === '--megaworld-19-integrated' || saferHubFacing || shelteredCourt;
 const recipes = {
+  '--megaworld-19-integrated': {
+    parentSha256: '0f9b339ab8acc64e5754bde93e7d0d7de9e5c9d0e4bf37089e478078b13751f6',
+    modeSha256: '83d8a58cf3aaa7c2af29a95dce276938e525e8731ffeaa7fef11dd976ad1e7fa',
+    fileName: 'megaworld_19_integrated.map',
+  },
   compact: { parentSha256: '867b8ec7acdc23a07752a59cec4594e3d824377e76fdd01ac684eef2001b2fa2',
     fileName: 'megaworld_19_compact_clearance.map' },
   '--extraction-skyline': { parentSha256: '3696f24d651f8222d1f92a023bd6221944198e28ed7dda13f1cb40bfd3ef72c2',
@@ -157,10 +165,18 @@ recipes['--timberline-extraction-spirit-return'] = {
   modeSha256: '88e4321ad90174d06b1ba436e646d536c6c517b9cba77a499cbbb74646b685f3',
   fileName: 'megaworld_19_extraction_spirit_return.map',
 };
-assert.ok(Object.hasOwn(recipes,option) && args.length === (iceExit || reviewReturn || compactLandings || gradeIceFields || groundTerminals || covenantHubApproach || covenantSouthStart || connectExtractionCourt || integrateSpiritReturn ? 3 : 2),
+recipes['--megaworld-19-integrated-facing'] = {
+  ...recipes['--megaworld-19-integrated'],
+  fileName: 'megaworld_19_integrated_walkup.map',
+};
+recipes['--megaworld-19-integrated-court'] = {
+  ...recipes['--megaworld-19-integrated'],
+  fileName: 'megaworld_19_integrated_court.map',
+};
+assert.ok(Object.hasOwn(recipes,option) && args.length === (integrated ? 4 : iceExit || reviewReturn || compactLandings || gradeIceFields || groundTerminals || covenantHubApproach || covenantSouthStart || connectExtractionCourt || integrateSpiritReturn ? 3 : 2),
   'Pass a supported repair option, its reviewed input map and an existing private handoff folder.');
 const {parentSha256, modeSha256, fileName, passengerHold, spiritTransit, spiritPadY} = recipes[option];
-const [parentPath, destination, inspectionInput] = args.map(value => path.resolve(value));
+const [parentPath, destination, inspectionInput, switchInspector] = args.map(value => path.resolve(value));
 const readFloors = (...params) => JSON.parse(execFileSync(inspectionInput, params, {
   windowsHide: true, encoding: 'utf8'
 }));
@@ -235,7 +251,217 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
     return {original, position};
   };
   let repairs;
-  if (islandDriver) {
+  if (integrated) {
+    const sibling = name => path.join(path.dirname(parentPath), name);
+    const productionPath = sibling('megaworld_ice_fields_corridor_relit.map');
+    const terminalPath = sibling('megaworld_19_covenant_hub_walkup.map');
+    const production = await fs.readFile(productionPath);
+    const grounded = await fs.readFile(terminalPath);
+    assert.equal(hash(production), 'b2b5adf2ce6b07e090c63332e2ece83dd5682db0ab55108d3f2abf7db05db948');
+    assert.equal(hash(grounded), '820b3195c1ccceb2dd284bbbe7204fe948406465fd53a1cf4e0f2765a9e654ba');
+    const readMode = async (file, expected) => {
+      const bytes = await fs.readFile(file.replace(/\.map$/i, '.spark-mode.json'));
+      assert.equal(hash(bytes), expected);
+      return JSON.parse(bytes);
+    };
+    const productionMode = await readMode(productionPath, '375464e62c60498606336b6b61bd3db486fba7877b043d292e7ff8d706c1900d');
+    const terminalMode = await readMode(terminalPath, '179537a43c032a23cd2bd6f80cb2140d1f4f872401323ec4e7ffdd6de0fb14a3');
+    const rules = ({cacheSha256, fileName, ...rest}) => rest;
+    assert.deepEqual(rules(productionMode), rules(terminalMode));
+    assert.deepEqual(mode.extractionPools[17].vehicles, [164]);
+    mode.extractionPools[17].vehicles = productionMode.extractionPools[17].vehicles;
+    assert.deepEqual(rules(mode), rules(productionMode));
+    const stock = JSON.parse(await fs.readFile('src/stockCompactAtlas.json', 'utf8'));
+    const names = mode.extractionPools.map(pool =>
+      stock.find(region => pool.regionId === region.cacheSha256 + ':0')?.mapName);
+    assert.equal(stock.length, 19);
+    assert.ok(names.every(Boolean));
+    assert.equal(new Set(names).size, 19);
+
+    const transfer = (row, source, fields) => {
+      assert.equal(row.length, source.length);
+      for (let offset = 0; offset < row.length; offset++) {
+        if (row[offset] === source[offset]) continue;
+        assert.ok(fields.includes(offset), 'Unreviewed placement field ' + offset);
+        allowed.add(row.byteOffset - repaired.byteOffset + offset);
+        row[offset] = source[offset];
+      }
+    };
+    const src = compiledScenario(production), fix = compiledScenario(grounded), out = compiledScenario(repaired);
+    const applyRows = (offset, stride, fields) => {
+      const before = src(offset, stride), after = fix(offset, stride), target = out(offset, stride);
+      assert.equal(target.length, before.length);
+      assert.deepEqual(target, before, 'Reviewed placement records must match the relit parent');
+      assert.equal(after.length, before.length);
+      const changed = [];
+      for (const [index, row] of target.entries()) {
+        if (row.equals(after[index])) continue;
+        transfer(row, after[index], fields);
+        changed.push(index);
+      }
+      assert.deepEqual(target, after);
+      return changed;
+    };
+    const bytes = (offset, length) => Array.from({length}, (_, i) => offset + i);
+    const terminals = applyRows(0x2ac, 64, bytes(8, 16));
+    const guidance = applyRows(0x4e4, 92, bytes(36, 12));
+    const starts = applyRows(0x354, 52, bytes(0, 16));
+    assert.deepEqual(terminals, [0,1,3,4,5,6,7,8,9,11]);
+    assert.deepEqual(guidance, [2,4,6,7]);
+    assert.deepEqual(starts, [1166]);
+    assert.deepEqual(out(0x204, 36), fix(0x204, 36), 'Native object names');
+    let eastHubStart = null;
+    if (saferHubFacing) {
+      // Ordinary W on this exact east-shelf start dropped the host into the trench.
+      const index = 1188, row = out(0x354, 52)[index];
+      const xyz = (record, offset) => [0,4,8].map(axis => record.readFloatLE(offset + axis));
+      const position = xyz(row, 0);
+      assert.deepEqual(position, [1318.7684326171875,578.2052612304688,-14.349381446838379]);
+      assert.equal(row.readInt16LE(16), 1);
+      assert.equal(row.readInt16LE(18), 11);
+      const gear = xyz(out(0x2ac,64)[1], 8);
+      const yaw = Math.atan2(gear[1] - position[1], gear[0] - position[0]);
+      const forward = [Math.cos(yaw), Math.sin(yaw)], side = [-forward[1], forward[0]];
+      const distance = Math.hypot(gear[0] - position[0], gear[1] - position[1]);
+      const points = [-0.16,0,0.16].flatMap(offset => Array.from({length:11}, (_,i) =>
+        [0,1].map(axis => position[axis] + forward[axis]*distance*i/10 + side[axis]*offset).concat(position[2]+0.5)));
+      const surveyFile = path.join(context.directory, 'east-hub-start.json');
+      await fs.writeFile(surveyFile, JSON.stringify(points));
+      const survey = readFloors('--bsp-points', parentPath, surveyFile);
+      assert.equal(survey.sha256, parentSha256);
+      assert.equal(survey.points.length, points.length);
+      assert.ok(survey.points.every(point => point.bsps.includes(11) &&
+        point.ground.some(surface => surface.bsp === 11 && Math.abs(surface.z - position[2]) < 0.04)),
+      'The east-shelf start needs continuous upper floor toward Gear');
+      const aim = replaceFloats(row, 12, [-3.141592502593994], [yaw]);
+      eastHubStart = {index,position,oldYaw:aim.original[0],yaw:aim.position[0],laneSamples:points.length};
+    }
+    const bipeds = out(0x228, 120);
+    const originalBipeds = src(0x228, 120);
+    assert.equal(bipeds[1][0], bipeds[0][0], 'Private control must use the borrowed Spartan');
+    assert.notEqual(bipeds[1][0], originalBipeds[1][0]);
+    allowed.add(bipeds[1].byteOffset - repaired.byteOffset);
+    bipeds[1][0] = originalBipeds[1][0];
+    assert.deepEqual(bipeds, originalBipeds, 'Restore the authored faction bodies');
+
+    const triggers = out(0x360, 96);
+    const origin = row => [72,76,80].map(offset => row.readFloatLE(offset));
+    const switches = out(0x39c, 8);
+    const links = switches.flatMap(row => {
+      const from = row.readUInt16LE(2), to = row.readUInt16LE(4);
+      if (from > to) return [];
+      const reverse = switches.find(other => other.readUInt16LE(2) === to && other.readUInt16LE(4) === from);
+      assert.ok(reverse);
+      const a = origin(triggers[row.readUInt16LE(0)]), b = origin(triggers[reverse.readUInt16LE(0)]);
+      return [{from,to,switchOriginSeparation:Math.hypot(...a.map((value,axis)=>value-b[axis]))}];
+    });
+    let courtTransfer = null;
+    if (shelteredCourt) {
+      const courtPath = sibling('megaworld_19_extraction_sheltered_court.map');
+      const court = await fs.readFile(courtPath);
+      const courtSha256 = '9ac3ef899ee07b157938fee8974651534e37de0ca3d08bf8760f6438ce04b05a';
+      assert.equal(hash(court), courtSha256);
+      const courtMode = await readMode(courtPath, '68c2922fe676ed6d26275e9c8565df3cf0db86b1461725e54953a0694139e5aa');
+      const {requiredNativeFeatures, ...courtRules} = rules(courtMode);
+      const {requiredNativeFeatures: retainedFeatures, ...retainedRules} = rules(mode);
+      assert.deepEqual(courtRules, retainedRules);
+      const donorOnlyFeatures = ['extraction.squad_objectives.v1', 'extraction.squad_begin.v1'];
+      assert.deepEqual(requiredNativeFeatures, [...retainedFeatures, ...donorOnlyFeatures]);
+      const donor = compiledScenario(court);
+      assert.deepEqual(donor(0x204, 36), out(0x204, 36), 'Native object identities');
+      assert.deepEqual(donor(0x39c, 8), out(0x39c, 8), 'BSP switches');
+      const transferRows = (offset, stride, indices, fields) => {
+        const before = out(offset, stride), after = donor(offset, stride);
+        for (const index of indices) transfer(before[index], after[index], fields);
+      };
+      const courtStarts = [1165, 1166, 1183, 1184, 1185, 1186, 1187, 1188, 1189];
+      const eligible = [...courtStarts, 1173].sort((a,b)=>a-b);
+      transferRows(0x354, 52, courtStarts, bytes(0, 16));
+      transferRows(0x2ac, 64, [1, 3, 7, 11], bytes(8, 16));
+      transferRows(0x360, 96, [27, 34], bytes(72, 24));
+      for (const index of [4, 7]) {
+        const row = out(0x4e4, 92)[index], source = donor(0x4e4, 92)[index];
+        assert.ok(row.subarray(0, 36).equals(source.subarray(0, 36)), 'Native waypoint identity');
+        transfer(row, source, bytes(36, 12));
+      }
+
+      const patrols = (read, buffer, index) => {
+        const encounter = read(0x42c, 176)[index];
+        const child = (row, offset, stride) => read(offset, stride, row.byteOffset - buffer.byteOffset);
+        const [squad] = child(encounter, 128, 232);
+        return {
+          name: encounter.toString('ascii', 0, 32).split('\0', 1)[0],
+          rows: [child(squad,208,28), child(squad,196,80), child(encounter,152,24)],
+        };
+      };
+      const coordinates = (row, offset) => [0, 4, 8].map(axis => row.readFloatLE(offset + axis));
+      const patrolProbes = [];
+      for (const [index, name, bsp] of [[4, 'gs_timberland_patrol', 0], [8, 'extraction_squad_02_bots', 11]]) {
+        const target = patrols(out, repaired, index), source = patrols(donor, court, index);
+        assert.equal(target.name, name);
+        assert.equal(source.name, name);
+        // The native compiler also updated the reviewed facing and cluster fields.
+        const fields = [[...bytes(0, 12), ...bytes(16, 2)],
+          [...bytes(0, 12), ...bytes(40, 4), ...bytes(76, 2)],
+          [...bytes(0, 12), ...bytes(14, 2), ...bytes(20, 2)]];
+        for (const [group, rows] of target.rows.entries()) {
+          assert.equal(rows.length, source.rows[group].length);
+          for (const [i, row] of rows.entries()) {
+            transfer(row, source.rows[group][i], fields[group]);
+            patrolProbes.push({position: coordinates(row, 0), bsp});
+          }
+        }
+      }
+      assert.deepEqual(patrols(out, repaired, 6).rows, patrols(donor, court, 6).rows,
+        'Keep Timberline objective defenders');
+
+      const hub = out(0x360, 96)[27];
+      assert.equal(hub.toString('ascii', 4, 36).split('\0', 1)[0], 'extraction_covenant_hub');
+      const origin = coordinates(hub, 72), dimensions = coordinates(hub, 84);
+      const inCourt = position => position.every((value, axis) =>
+        value >= origin[axis] && value <= origin[axis] + dimensions[axis]);
+      const selected = out(0x354, 52).flatMap((row, index) =>
+        row.readInt16LE(18) === 11 && inCourt(coordinates(row, 0)) ? [index] : []);
+      assert.deepEqual(selected, eligible, 'Lower court must keep the reviewed native starts');
+      const courtFloor = [];
+      for (let y = 581; y <= 584.25; y += 0.25)
+        for (let x = 1321.5; x <= 1324.5; x += 0.25) courtFloor.push([x, y, -14.25]);
+      const apron = [[1322.36, 580.053], [1322.5, 580.25], [1322.5, 580.5], [1322.5, 580.75], [1322.5, 581]];
+      const startsAndPatrols = [...eligible.map(index => ({position: coordinates(out(0x354, 52)[index], 0), bsp: 11})),
+        ...patrolProbes];
+      const probes = [...courtFloor, ...apron.map(point => [...point, -14.25]),
+        ...startsAndPatrols.map(({position: [x,y,z]}) => [x,y,z+0.5])];
+      const probeFile = path.join(context.directory, 'integrated-court-floors.json');
+      await fs.writeFile(probeFile, JSON.stringify(probes));
+      const survey = readFloors('--bsp-points', parentPath, probeFile);
+      assert.equal(survey.sha256, parentSha256);
+      assert.equal(survey.points.length, probes.length);
+      const ground = (index, bsp) => {
+        const point = survey.points[index];
+        const surface = point.ground.find(surface => surface.bsp === bsp);
+        assert.ok(point.bsps.includes(bsp) && surface, JSON.stringify(point));
+        return surface.z;
+      };
+      for (const [i, [x,y]] of courtFloor.entries()) {
+        for (const [dx,dy] of [[0.25,0],[0,0.25]]) {
+          const adjacent = courtFloor.findIndex(([u,v]) => u === x+dx && v === y+dy);
+          if (adjacent >= 0) assert.ok(Math.abs(ground(i, 11) - ground(adjacent, 11)) <= 0.09);
+        }
+      }
+      const apronHeights = apron.map((_, i) => ground(courtFloor.length+i, 11));
+      assert.ok(apronHeights.every((z,i) => i === 0 || Math.abs(z - apronHeights[i-1]) <= 0.09));
+      for (const [i, {position, bsp}] of startsAndPatrols.entries()) {
+        const z = ground(courtFloor.length + apron.length + i, bsp);
+        assert.ok(Math.abs(z - position[2]) < 0.2, JSON.stringify({position, bsp, z}));
+      }
+      courtTransfer = {courtSha256, selected, courtFloorSamples: courtFloor.length,
+        apron: apron.map((point, i) => [...point, apronHeights[i]]), patrolSamples: patrolProbes.length,
+        separateTimberlinePatrol: true, narrowedPelicanVolume: true, donorOnlyFeatures};
+    }
+    repairs = {multiplayerMaps:names, transferredTerminalRows:terminals, guidance, starts, removedPrivateDriverOverrides:true,
+      physicalRoutes:connectedNativeSlots(repaired,mode.extractionPools), links,
+      ...(eastHubStart ? {eastHubStart} : {}), ...(courtTransfer ? {courtTransfer} : {})};
+  } else if (islandDriver) {
     // Reproduce the two team poses logged at tick 30 of the prior LAN
     // control. Leave team, mode eligibility and all other regions intact.
     const read = compiledScenario(repaired);
@@ -931,7 +1157,9 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
   }
   assert.ok(differences.every(offset => allowed.has(offset)));
   assert.deepEqual(sealed.subarray(104), repaired.subarray(104));
-  const native = Object.fromEntries(['crc32_mismatched','is_protected','stub_count'].map(field =>
+  const nativeFields = ['crc32_mismatched','is_protected','stub_count'];
+  if (integrated) nativeFields.push('external_tags_count');
+  const native = Object.fromEntries(nativeFields.map(field =>
     [field, invader('invader-info', ['-T',field,staged])]));
   assert.ok(Object.values(native).every(value => value === '0' || value === 'false'), JSON.stringify(native));
 
@@ -1013,6 +1241,14 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
       row.verifiedClearance = [measured.minClearance, measured.maxClearance];
     }
   }
+  if (repairs.eastHubStart) {
+    const {index, position, yaw} = repairs.eastHubStart;
+    const record = compiledScenario(sealed)(0x354, 52)[index];
+    assert.deepEqual([0, 4, 8].map(offset => record.readFloatLE(offset)), position);
+    assert.equal(record.readFloatLE(12), yaw);
+    assert.equal(record.readInt16LE(16), 1);
+    assert.equal(record.readInt16LE(18), 11);
+  }
   if (covenantSouthStart) {
     const {index,position,yaw,bsp} = repairs.spawnWalkup;
     const read = compiledScenario(sealed);
@@ -1022,7 +1258,7 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
     assert.equal(record.readInt16LE(18),bsp);
     assert.deepEqual(read(0x2ac,64), compiledScenario(parent)(0x2ac,64));
   }
-  if (groundTerminals || covenantHubApproach || covenantSouthStart) {
+  if (groundTerminals || covenantHubApproach || covenantSouthStart || integrated) {
     const review = readFloors('--extraction-controls', staged);
     assert.equal(review.sha256, mapSha256);
     for (const row of repairs.terminals ?? []) {
@@ -1041,20 +1277,22 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
         assert.deepEqual(measured.rotation, [yaw,0,0]);
       }
     }
-    if (refreshTerminals || covenantHubApproach || covenantSouthStart) {
+    if (refreshTerminals || covenantHubApproach || covenantSouthStart || integrated) {
       const expectedBsps = [0,11,0,11,0,11,0,11,0,11,0,11];
       assert.equal(review.controls.length, expectedBsps.length);
       repairs.allControls = review.controls.map(control => {
         const {name,index,position,bsps,minClearance,maxClearance,footSamples,supportedSamples} = control;
         assert.deepEqual(bsps, [expectedBsps[index]], name);
         assert.ok(footSamples > 0 && supportedSamples === footSamples, name);
-        assert.ok(minClearance >= -0.002 && maxClearance <= 0.04, name);
+        const courtControl = shelteredCourt && [1, 3, 7, 11].includes(index);
+        assert.ok(minClearance >= -0.002 && maxClearance <= (courtControl ? 0.065 : 0.04), name);
         return {name,index,position,bsp:bsps[0],footSamples,minClearance,maxClearance};
       });
     }
   }
-  if (iceExit || reviewReturn || compactLandings || gradeIceFields) {
-    const review = readFloors('--review-native-switch-floors', staged);
+  if (iceExit || reviewReturn || compactLandings || gradeIceFields || integrated) {
+    const review = integrated ? JSON.parse(execFileSync(switchInspector, ['--review-native-switch-floors', staged],
+      {windowsHide:true,encoding:'utf8'})) : readFloors('--review-native-switch-floors', staged);
     assert.equal(review.cacheSha256, mapSha256);
     assert.equal(review.landings.length, 2 * repairs.physicalRoutes.bidirectional);
     assert.ok(review.landings.every(row => row.withinNativeFloorTolerance), JSON.stringify(review.landings.filter(row => !row.withinNativeFloorTolerance)));
@@ -1067,8 +1305,9 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
     changedByteOffsets:differences, native
   };
   const briefingName = fileName.replace(/\.map$/, '.txt');
-  const briefing = (refreshTerminals || covenantHubApproach || covenantSouthStart || extractionSharedFloor || spiritRepeat || spiritRecall || isolateTimberlineInsertion || connectExtractionCourt || integrateSpiritReturn) && await fs.readFile(parentPath.replace(/\.map$/i, '.txt'));
-  if (briefing && !refreshTerminals && !covenantHubApproach && !covenantSouthStart && !extractionSharedFloor) assert.equal(briefing.toString('utf8'), (spiritRepeat || spiritRecall || integrateSpiritReturn) ? 'Clear the landing zone.\n' : 'Clear the guards at Resupply.\n');
+  const briefing = integrated ? await fs.readFile(path.join(path.dirname(parentPath),'megaworld_19_covenant_hub_walkup.txt')) :
+    (refreshTerminals || covenantHubApproach || covenantSouthStart || extractionSharedFloor || spiritRepeat || spiritRecall || isolateTimberlineInsertion || connectExtractionCourt || integrateSpiritReturn) && await fs.readFile(parentPath.replace(/\.map$/i, '.txt'));
+  if (briefing && !integrated && !refreshTerminals && !covenantHubApproach && !covenantSouthStart && !extractionSharedFloor) assert.equal(briefing.toString('utf8'), (spiritRepeat || spiritRecall || integrateSpiritReturn) ? 'Clear the landing zone.\n' : 'Clear the guards at Resupply.\n');
   for (const name of [fileName,...(islandDriver ? [] : [modeName]),evidenceName,...(briefing ? [briefingName] : [])]) {
     await assert.rejects(fs.lstat(path.join(destination, name)), {code:'ENOENT'});
   }

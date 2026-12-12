@@ -1,36 +1,37 @@
 # Active engineering checkpoint
 
-Task: Reconcile the full master feature ledger and expose collision-aware ground placement
+Task: Finish MegaWorld 1.0 multiplayer authoring
 Status: implementation incomplete
-Starting revision: 20240863 on local master
-Latest verified revision: Windows private desktop a0141f05 passed real Workshop grounding, Save, history and reopen. Carousel 0f9b339a retains separate readback and Slayer coverage.
-Next action: Exercise the current empty-project CE flow through native compilation and Forerunner with the proven editable tagset, then pick the next unclosed creator workflow in the existing ledger.
+Starting revision: e6a07f92 on local master
+Latest verified revision: 106016bc / 1312bd19 compiles the 19-map world with the native Squad 02 mission and both landed-insertion gates. The exact pair passed Covenant Squad Selection and Deploy in a private two-peer Forerunner LAN, starting an authored regional draw.
+Next action: Board the Spirit on 106016bc, complete native landed readiness and a bank-and-reissue cycle, and then validate occupied crossings before shortening Carousel–Ice Fields.
 
 ## Acceptance
 
-Refresh all 475 existing requirement source references without promoting evidence. Keep external gameplay and hardware gates distinct. Make existing grounding available through normal controls in source and compiled-map editing.
+One native project with all 19 original Halo CE multiplayer maps, short blended transitions, enclosed maps below ground, space maps overhead, working Extraction with loot and encounters, and normal infantry, occupied vehicle and aircraft traversal.
 
 ## Verified milestones
 
-- Isolated Windows build a0141f05 passed the actual Workshop ramp snap from Z=1 to Z=0.5, immediate Save, history, and reopened geometry. Ten focused browser executions, six collision unit tests and TypeScript passed.
-- Current cross-reference resolves all 475 requirements and checks all 25 archived prompts. It maps registered native IPC to 466 records, leaves nine research scopes, and identifies no missing source owners. All historical identities and classifications match the starting revision.
-- Reviewed Invader and Sapien, and compared Baboon and Reclaimer Kit against the existing authoring toolchain. The pinned Forerunner matrix covers OpenCE, GoatH1, Chupathingy and Halo Content Evolved. The implementation uses Spark’s existing collision and history systems.
+- The private integrated 19-map world combines the baked Ice Fields passage, outward Carousel deck collision, grounded terminals and production faction bodies and vehicle draws. It uses 14 physical BSPs with 26 directed switches.
+- Integrated upper-shelf revisions loaded on two private Win64 Forerunner peers. Forward movement from starts 1188 and 1183 exposed separate drops. The validated lower-court transfer reuses the existing sheltered layout and avoids both approaches.
+- Both Forerunner peers loaded f810de23 and 106016bc. On both exact caches the Covenant host walked from row 1187 and joined Squad 02 using the native selector. A second final-cache run used Deploy, started regional draws and spawned the Timberland encounter. The lower court retains ten starts, four adjacent Covenant controls and the same Spirit apron. Readback passed 182 court floor samples, five apron samples, 16 patrol samples and all 48 terminal feet. Ambient and objective patrols use distinct placements. The narrowed Pelican insertion volume is present.
+- Final native compile recovered 28 new Squad 02 script declarations and matched all 14 native BSP tags, the exact baked corridor texture and the outward Carousel solid.
+- Installed Forerunner content, sealed builds, the original maps and 29-map Atlas source were preserved.
 
 ## Changed work
 
-- Visible Snap to floor in the compiled-map Inspector, QuickForge and BSP Workshop. Collision input preparation runs on demand. The shared project transaction waits for collision and source validation before Save.
-- Existing ledger now records scoped VR authoring, independent-region behavior and current geometry workflow evidence. Native playtest and hardware boundaries stay separate.
+- `scripts/megaworld-compact-clearance.mjs` adds pinned 19-map integration and lower-court replay with native readback.
+- `scripts/megaworld-export-airlift-mission.mjs` reuses the existing Squad 02 authoring recipe on the combined court and preserves the native tag order.
+- `docs/MASTER_FEATURE_LEDGER.md`, `docs/MEGAWORLD_SEAM_ROUTES_20261108.md`, `docs/RUNTIME_INTEGRATION_20261107.md` and this checkpoint reconcile the approved scope and exact handoffs.
 
 ## Failures and blockers
 
-The new adjustment has real desktop geometry acceptance. Compiling and playing the adjusted exact map revision remains open. Occupied Carousel, integrated MegaWorld, Black Echo co-op, tracked VR, physical SparkLink and wider platform acceptance keep their separate gates.
+The compact and Extraction geometry still use different coordinate frames. The Carousel–Ice Fields tunnel switch centers are about 769 units apart in the combined Extraction geometry. The compact geometry is about 219. Shortening the route requires moving its native BSP, placements, triggers, faction anchors and aircraft controls together. Whole-world traversal, field terminal use and complete sorties remain open. The preserved mode draws randomized encounter groups in Timberland and Infinity. Wider regional encounter coverage is still open. A passing native floor check does not establish occupied traversal.
 
 ## Operations and safe checkpoint
 
-The owner authorized refreshing the local Latest build. Its launcher now runs from the source checkout. The normal Windows build and isolated startup checks must pass before promotion. Exact installed identity and startup results are recorded in Latest/BUILD.json and Latest/startup.json.
-
-Managed Windows and browser QA use disposable external output. Preserve original content, Latest and sealed candidates. No pushes or publication.
+Use managed scratch and the existing Invader, native inspectors and Forerunner handoff. Retain exact cache and mode hashes. Latest and sealed candidates remain untouched. No publication.
 
 ## Deferred requests
 
-No new owner deferrals. Whole-product acceptance remains open.
+Owner deferred campaign-region integration for MegaWorld beyond 1.0. Preserve the 29-map Atlas source, standalone campaigns and Black Echo. No additional MegaWorld regions before 1.0.
