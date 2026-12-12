@@ -4,7 +4,7 @@ Task: Deliver one corrected 19-map MegaWorld Extraction candidate
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 87af9524 and 7ebcc435 cover persistent native discovery and placement eligibility. The earlier VR, creator, sharing and installer receipts remain scoped to their recorded builds.
-Next action: Playtest Forerunner’s vacant-roster faction fix at both starting hubs. Once the baseline gate passes, coordinate the Ice Fields firing-position correction for the same private handoff, then test ordinary terminal Use, missions, HUD and occupied returns.
+Next action: Validate ordinary walk-up and Use at both corrected wall consoles on the exact compiled pair. Verify the Ice Fields firing-position repair and then test native faction missions, passenger routes, regional terrain and HUD.
 
 ## Acceptance
 
@@ -22,6 +22,11 @@ For the open VR requirement, open or create a map from a headset, author terrain
 - Chromium touch cancellation returned the viewport to idle and WebGL draw calls stopped. The parked Workshop and restored context retained their expected behaviors.
 
 ## Changed work
+
+- Forerunner 08a52253c0 resolved native vacant-squad team ownership. Win64 3b664c6e kept full vitals through tick 4050, then recorded a visible, powered UNSC console with no Action offer. Native readback found the holo control’s stock front marker facing local −X while both surveyed mounts approach from local +X. The failed UNSC approach was 0.997 units away horizontally, outside the 0.77 combined normal biped and stock control radii. The proposed replay changes the front marker on an owned copy of the model and sets only the visible consoles’ native interaction bounding radius to 0.82. The documented approach is 1.209 units away in 3D even when measured from the feet, and the corrected front-facing dot for that horizontal look goes from +0.985 to −0.985. Existing model geometry, collision, console poses, script anchors and activation volumes are retained. This is geometric evidence. Confirm both native offers through ordinary input.
+
+- Audited the existing compiled pair’s 12 native encounters and both manual and compiled BSP indices. All 20 starts resolve into their own BSP. Seventeen of 19 firing positions resolve into their own BSP. The only misplaced rows are the two known Ice Fields defenders, which resolved exclusively to BSP 0. The integrated console build also carries the correction to their existing BSP 11 starts. The audit verifies authored ownership and distinguishes the two faction base patrols from mission defenders. It does not establish a complete gameplay boundary test.
+
 
 - Pat explicitly authorized sharing the private paths and hashes with Forerunner. The exact ccae47c0 / dcac99c3 pair was sent successfully to the existing development thread, whose contract pins it at 5635b720ba. The renewed local ordinary Extraction LAN run used the exact map on Win64 exe 22e89d4c8e95d6ee574d0c9f463a115a7cbe785bcb2072efcb8e9ec8929c4eb0. Runtime controls 378 and 379 were the only directly usable controls among the twelve native rows. The UNSC player at (-16.352, 64.283, -17.752) survived this stationary replay. The full-vitals first-person frame showed the blue shield and health indicators, ammo and motion tracker. An earlier frame with a red shield could not be synchronized to full vitals. The capture does not establish full HUD fidelity in each region or weapon.
 

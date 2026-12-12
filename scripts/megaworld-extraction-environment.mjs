@@ -120,8 +120,14 @@ await withDevelopmentWorkspace('integrated-stock-skies-and-base-mounts',async ct
  const controls = before(0x2ac,64);
  const flags = before(0x4e4,92);
  const fields = [];
- const baseMounts = fixture.mounts.filter(({row})=>row===0 || row===1);
- assert.equal(baseMounts.length,2);
+ const unscMount=fixture.mounts.find(({row})=>row===0);
+ const covenantMount=fixture.mounts.find(({row})=>row===1);
+ const covenantCourtWall=fixture.mounts.find(({row})=>row===7);
+ assert.ok(unscMount && covenantMount && covenantCourtWall);
+ // The first Covenant wall was across a solid face from the ordinary
+ // lower-court route. Keep the terminal identity on the reviewed Store wall.
+ const baseMounts=[unscMount,{...covenantMount,position:covenantCourtWall.position,
+   approach:covenantCourtWall.approach,yaw:covenantCourtWall.yaw}];
  // Runtime 9467056c60 supports menu-only Deploy and Squad. Runtime 43cbf890c8 supports in-zone Action for field evacuation.
  for (const {row,name,position,yaw,guidance} of baseMounts) {
   const control=controls[row];
@@ -155,6 +161,9 @@ await withDevelopmentWorkspace('integrated-stock-skies-and-base-mounts',async ct
  }
  const visibleControl='levels/b40/devices/holo control/b40_holo control.device_control';
  const anchorControl='levels/test/timberland/extraction service anchor.device_control';
+ const mountedModel='levels/b30/devices/interior tech objects/holo control/holo control.gbxmodel';
+ const frontMarker='regions[0].permutations[0].markers[0]';
+ const mountedRadius='0.82';
  if (hideLegacyControls) {
    assert.equal((await get(overlay,scenario,'control_palette[*].name')).replaceAll('\\','/'),visibleControl);
    for (const row of controls) assert.equal(row.readUInt16LE(0),0);
@@ -170,6 +179,24 @@ await withDevelopmentWorkspace('integrated-stock-skies-and-base-mounts',async ct
      controls[row].writeUInt16LE(1,0);
    }
    combined.set(anchorControl,sha(await fs.readFile(target)));
+   // Both mounts face the accessible side along local +X. The stock front
+   // marker faces -X. Keep the wall pose and collision, and align that marker.
+   const stockModel=(await get(base,visibleControl,'model')).replaceAll('\\','/');
+   assert.equal(stockModel,mountedModel);
+   assert.equal(await get(base,stockModel,frontMarker+'.name'),'front');
+   assert.equal(await get(base,stockModel,frontMarker+'.rotation'),'0.000000,0.000000,-1.000000,0.000000');
+   const controlFile=path.join(overlay,visibleControl);
+   await fs.mkdir(path.dirname(controlFile),{recursive:true});
+   await fs.copyFile(path.join(base,visibleControl),controlFile,constants.COPYFILE_EXCL);
+   const modelFile=path.join(overlay,mountedModel);
+   await fs.mkdir(path.dirname(modelFile),{recursive:true});
+   await fs.copyFile(path.join(base,stockModel),modelFile,constants.COPYFILE_EXCL);
+   // Invader exposes model marker rotations as generated fields. This owned
+   // model copy is the only tag edited with its native write override.
+   await edit(overlay,mountedModel,['-n','-S',frontMarker+'.rotation','0,0,0,1']);
+   // The original 0.35 sphere and the player's 0.42 sphere do not overlap
+   // at the recorded stand-off. Only the two visible consoles get this radius.
+   await edit(overlay,visibleControl,['-S','bounding_radius',mountedRadius]);
  }
  // The Ice Fields defense was moved, but its inherited firing positions still
  // point into Timberland. Use the two existing Ice Fields defender positions.
@@ -259,7 +286,7 @@ await withDevelopmentWorkspace('integrated-stock-skies-and-base-mounts',async ct
    assert.equal(outputOrder[index],name,`Retained tag index ${index}: ${name}`);
  }
  for(const field of ['crc32_mismatched','is_protected','stub_count','external_tags_count'])assert.ok(['false','0'].includes(await wsl('info',['-T',field,linux(result)])),field);
- await wsl('extract',['-t',linux(readback),'-s',scenario,'-s',bsp,...(hideLegacyControls?['-s',anchorControl,'-s',visibleControl]:[]),linux(result)]);
+ await wsl('extract',['-t',linux(readback),'-s',scenario,'-s',bsp,...(hideLegacyControls?['-s',anchorControl,'-s',visibleControl,'-s',mountedModel]:[]),linux(result)]);
  const assigned=(await get(readback,bsp,'clusters[*].sky')).split(/\r?\n/);
  assert.equal(await edit(readback,scenario,['-C','skies']),'16');
  for (const [, ,sky,cluster,slot,clusterSlot=slot] of donorSkies) {
@@ -275,8 +302,14 @@ await withDevelopmentWorkspace('integrated-stock-skies-and-base-mounts',async ct
    assert.equal(await get(readback,anchorControl,'model'),'.gbxmodel');
    assert.equal(await get(readback,anchorControl,'collision_model'),'.model_collision_geometry');
    assert.equal(await get(readback,anchorControl,'triggers_when'),'touched_by_player');
-   assert.notEqual(await get(readback,visibleControl,'model'),'.gbxmodel');
-   assert.notEqual(await get(readback,visibleControl,'collision_model'),'.model_collision_geometry');
+   assert.equal((await get(readback,visibleControl,'model')).replaceAll('\\','/'),mountedModel);
+   assert.equal(await get(readback,mountedModel,frontMarker+'.rotation'),'0.000000,0.000000,0.000000,1.000000');
+   assert.equal(Number(await get(readback,visibleControl,'bounding_radius')),Number(mountedRadius));
+   assert.equal(Number(await get(readback,anchorControl,'bounding_radius')),0.35);
+   assert.equal(await get(readback,visibleControl,'collision_model'),await get(base,visibleControl,'collision_model'));
+   // Invader recomputes the render culling radius from bounding_radius.
+   // The collision tag reference above remains stock.
+   assert.equal(Number(await get(readback,visibleControl,'render_bounding_radius')),Number(mountedRadius));
  }
  const hudReadback=path.join(own,'hud-readback');
  await fs.mkdir(hudReadback);
