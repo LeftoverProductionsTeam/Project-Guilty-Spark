@@ -67,7 +67,18 @@ const timberlinePilotOnly = option === '--timberline-pilot';
 const timberline = option === '--timberline-airlift' || timberlinePilotOnly;
 const gradeIceFields = option === '--timberline-ice-fields-grade';
 const reviewReturn = option === '--ice-fields-return' || option === '--timberline-airlift';
-assert.ok(Object.hasOwn(recipes,option) && args.length === (reviewReturn || gradeIceFields ? 3 : 2),
+const groundTerminals = option === '--timberline-extraction-terminals';
+const alignExtractionGuidance = option === '--timberline-extraction-guidance';
+recipes['--timberline-extraction-terminals'] = {
+  ...recipes['--timberline-ice-fields-grade'],
+  fileName: 'megaworld_19_extraction_terminals.map',
+};
+recipes['--timberline-extraction-guidance'] = {
+  parentSha256:'429165fa985c2b1dc485a5f089a9e0062e56a62668358961942f93767ab8eb93',
+  modeSha256:'7dbffcc7c048b615889e74b74865f1637da85980b54e42096884779d4cd9fd82',
+  fileName:'megaworld_19_extraction_guidance.map',
+};
+assert.ok(Object.hasOwn(recipes,option) && args.length === (reviewReturn || gradeIceFields || groundTerminals ? 3 : 2),
   'Pass a supported repair option, its reviewed input map and an existing private handoff folder.');
 const {parentSha256, modeSha256, fileName, passengerHold, spiritTransit, spiritPadY} = recipes[option];
 const [parentPath, destination, floorReader] = args.map(value => path.resolve(value));
@@ -148,6 +159,76 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
   } else if (gradeIceFields) {
     repairs = {iceFieldsLanding: gradeTimberlineIceFieldsMouth(repaired, allowed),
       physicalRoutes: connectedNativeSlots(repaired, mode.extractionPools)};
+  } else if (alignExtractionGuidance) {
+    const read = compiledScenario(repaired);
+    const controls = read(0x2ac, 64), names = read(0x204, 36), flags = read(0x4e4, 92);
+    repairs = {waypoints: [
+      {name:'gs_cov_deploy', control:'extraction_covenant_deploy', index:3,
+        previous:[1315.55,577.25,-14.25087]},
+      {name:'gs_cov_bank', control:'extraction_covenant', index:1,
+        previous:[1313.17224,575.4259,-14.349381]},
+    ].map(({name, control, index, previous}) => {
+      const row = controls[index];
+      assert.equal(names[row.readInt16LE(2)].toString('ascii', 0, 32).split('\0', 1)[0], control);
+      const matches = flags.filter(flag => flag.toString('ascii', 4, 36).split('\0', 1)[0] === name);
+      assert.equal(matches.length, 1, name);
+      const position = [8,12,16].map(offset => row.readFloatLE(offset));
+      return {name, control, index, ...replaceFloats(matches[0], 36, previous, position)};
+    })};
+  } else if (groundTerminals) {
+    const read = compiledScenario(repaired);
+    const rows = read(0x2ac, 64), names = read(0x204, 36), volumes = read(0x360, 96);
+    const inside = (name, position) => {
+      const row = volumes.find(row => row.toString('ascii', 4, 36).split('\0', 1)[0] === name);
+      assert.ok(row, name);
+      const xyz = offset => [0,4,8].map(axis => row.readFloatLE(offset + axis));
+      const forward = xyz(48), up = xyz(60), origin = xyz(72), length = xyz(84);
+      const side = forward.map((_, i) => up[(i+1)%3]*forward[(i+2)%3] - up[(i+2)%3]*forward[(i+1)%3]);
+      return [forward,side,up].every((axis,i) => {
+        const local = axis.reduce((sum,value,j) => sum + value*(position[j]-origin[j]),0);
+        return local > 0 && local < length[i];
+      });
+    };
+    const gear = [1318.8, 577.12, -14.245];
+    const points = [1318.45, 1318.65, 1318.85, 1319.05, 1319.25, 1319.45]
+      .flatMap(x => [576.35, 576.55, 576.75, 576.95, 577.35, 577.55, 577.75, 577.95]
+        .map(y => [x,y,-14.245]))
+      .filter(([x,y]) => Math.hypot(x-gear[0],y-gear[1]) >= 0.65 &&
+        Math.hypot(x-1318.55,y-575.6) >= 0.65);
+    const review = readFloors('--extraction-controls', parentPath, 'extraction_covenant=' + gear.join(','),
+      ...points.map(position => 'extraction_squad_02=' + position.join(',')));
+    assert.equal(review.sha256, parentSha256);
+    const find = name => review.controls.find(row => row.name === name);
+    const supported = (row, bsp) => row && row.bsps.length === 1 && row.bsps[0] === bsp &&
+      row.footSamples > 0 && row.supportedSamples === row.footSamples && row.minClearance !== null;
+    const upper = row => supported(row, 11) && row.ground.some(ground => Math.abs(ground.z + 14.35038) <= 0.02) &&
+      row.maxClearance - row.minClearance <= 0.025;
+    const gearSurvey = review.controls.find(row => row.name === 'extraction_covenant' && upper(row));
+    const squadSurvey = review.controls.find(row => row.name === 'extraction_squad_02' &&
+      upper(row) && inside('extraction_covenant_hub', row.position));
+    assert.ok(gearSurvey && squadSurvey, 'The two Covenant terminals need separate surveyed upper-hub footprints');
+    assert.equal(rows.length, 12);
+    assert.equal(find('extraction_covenant').ground.length, 0);
+    assert.ok(find('extraction_squad_02').maxClearance >= 1.2);
+    repairs = {terminals: [
+      {name:'extraction_covenant', index:1, bsp:11, mask:2048, volume:'extraction_covenant_hub', survey:gearSurvey},
+      {name:'extraction_pelican_activate', index:8, bsp:0, mask:0, volume:'extraction_pelican_zone'},
+      {name:'extraction_spirit_activate', index:9, bsp:11, mask:0, volume:'extraction_spirit_zone'},
+      {name:'extraction_squad_02', index:11, bsp:11, mask:2048, volume:'extraction_covenant_hub', survey:squadSurvey},
+    ].map(({name, index, bsp, mask, volume, survey = find(name)}) => {
+      const original = find(name), row = rows[index];
+      assert.equal(names[row.readInt16LE(2)].toString('ascii', 0, 32).split('\0', 1)[0], name);
+      assert.equal(original.index, index);
+      assert.equal(row.readUInt16LE(32), mask);
+      assert.ok(supported(survey, bsp) && (index === 1 || index === 11 || original.minClearance >= 0.2));
+      const position = [...survey.position];
+      position[2] -= survey.minClearance;
+      assert.ok(inside(volume, position), name);
+      const placement = replaceFloats(row, 8, original.position, position);
+      if (index === 1) replaceFloats(row, 20, [original.rotation[0]], [Math.PI]);
+      return {name, index, bsp, volume, oldClearance:[original.minClearance, original.maxClearance],
+        ...placement};
+    })};
   } else if (reviewReturn) {
     const name = 'bsp11,10';
     const review = readFloors('--suggest-native-switch-floor', parentPath, name);
@@ -357,6 +438,27 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
       repairs.pelicanPilot.animation);
   }
   const mapSha256 = hash(sealed);
+  if (alignExtractionGuidance) {
+    const read = compiledScenario(sealed);
+    const flags = read(0x4e4, 92), controls = read(0x2ac, 64);
+    for (const waypoint of repairs.waypoints) {
+      const flag = flags.find(flag => flag.toString('ascii', 4, 36).split('\0', 1)[0] === waypoint.name);
+      assert.deepEqual([36,40,44].map(offset => flag.readFloatLE(offset)),
+        [8,12,16].map(offset => controls[waypoint.index].readFloatLE(offset)));
+    }
+  }
+  if (groundTerminals) {
+    const review = readFloors('--extraction-controls', staged);
+    assert.equal(review.sha256, mapSha256);
+    for (const row of repairs.terminals) {
+      const measured = review.controls.find(control => control.name === row.name);
+      assert.deepEqual(measured.position, row.position);
+      assert.deepEqual(measured.bsps, [row.bsp]);
+      assert.equal(measured.supportedSamples, measured.footSamples);
+      assert.ok(Math.abs(measured.minClearance) <= 0.002 && measured.maxClearance <= 0.04, row.name);
+      row.verifiedClearance = [measured.minClearance, measured.maxClearance];
+    }
+  }
   if (reviewReturn || gradeIceFields) {
     const review = readFloors('--review-native-switch-floors', staged);
     assert.equal(review.cacheSha256, mapSha256);

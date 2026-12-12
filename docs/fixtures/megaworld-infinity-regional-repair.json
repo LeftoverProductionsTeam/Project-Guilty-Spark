@@ -157,6 +157,10 @@
       "seed": "gs_timberland_patrol",
       "name": "gs_timberline_defenders"
     },
+    "defenseWaypoint": {
+      "flag": "gs_unsc_resupply",
+      "height": 0.5
+    },
     "returnApproaches": {
       "pt_pelican_home": {
         "points[3].position": {

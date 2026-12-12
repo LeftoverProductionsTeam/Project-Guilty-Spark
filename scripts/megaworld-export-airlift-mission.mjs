@@ -151,8 +151,13 @@ try {
   const nativeDefault = '(ai_set_team pt_pelican_pilot/source_squad default)';
   assert.equal(hsc.split(alias).length + hsc.split(nativeDefault).length, 3);
   await fs.writeFile(originalScript,hsc.replace(alias,nativeDefault));
-  validateRegionalMission(recipe.missions);
-  const mission = recoveredCampaignMission({...emptyCreatorStudio(),missions:recipe.missions},'startup',true);
+  const flags = get('cutscene_flags[*].name');
+  const defenseWaypoint = recipe.defenseWaypoint;
+  const missions = recipe.missions.map(beat => beat.encounterName === recipe.encounter.name &&
+    flags.filter(name => name === defenseWaypoint.flag).length === 1
+    ? {...beat, guidance:defenseWaypoint} : beat);
+  validateRegionalMission(missions);
+  const mission = recoveredCampaignMission({...emptyCreatorStudio(),missions},'startup',true);
   await fs.writeFile(path.join(scriptDir,mission.filename),mission.content,{flag:'wx'});
   generatedScript = path.join(scriptDir,mission.filename);
   const filename='megaworld_19_airlift_operation.map';

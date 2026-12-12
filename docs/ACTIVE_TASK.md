@@ -1,38 +1,36 @@
 # Active engineering checkpoint
 
-Task: Verify optional visual VR weapon markers and continue Forerunner integration.
-Status: awaiting human verification
-Starting revision: Spark 6cd69125.
-Latest verified revision: Browser-tested marker editing and a successful disposable Windows desktop compilation.
-Next action: With a tracked headset and desktop peer, exercise reload, support grip, holster, native seat and device interactions on stock and authored fixtures. Verify host-acknowledged Live Link against a native Forge LAN independently.
+Task: Ground MegaWorld Extraction terminals and verify the complete authored run.
+Status: implementation incomplete
+Starting revision: Spark b6550e0e, Forerunner 06b7234dc0.
+Latest verified revision: Private MCC13 e135dc08 and mode a55bb81f, with four grounded terminal footprints and two aligned Covenant waypoints. Installed parent remains 0b07627d and 0e360646.
+Next action: Finish the private Forerunner terminal checks on e135dc08, then exercise the live defender objective, release, banking, debrief and redeployment.
 
 ## Acceptance
 
-The Tag Editor can move reload and support-hand contact points in the existing first-person model preview, undo and redo each drag, and submit attachment-local offsets through the existing native review. Unmarked compatible weapons get Forerunner defaults.
+Terminal bases rest on the native collision floor and are reachable from their intended faction routes. Demonstrate deployment, visible objectives, evacuation, banking, report, redeployment and persistence on exact cache/runtime revisions.
 
 ## Verified milestones
 
-- The focused browser test dragged both markers, verified undo and redo, rejected an out-of-range numeric offset, and checked the exact native review operations. Six animation tests and TypeScript checks passed.
-- Forerunner v1 contract and existing compiled receipts remain applicable. Exact authored CE 13cd34f3 ran on c0060344 in mixed OpenXR and desktop SWAT for 24 compared seconds with no divergence. Forerunner also reports stock mixed LAN stereo on A30 4875fa10 with automated inputs. Neither receipt covers physical reload.
-- The previous Windows Live Link test and direct biped entry remain recorded under Forge Live Link in RUNTIME_INTEGRATION_20261107.md.
+- Current native readback found no support at Covenant Gear Bank, one shelf-edge squad selector, and clearance of about 0.24 and 0.20 world units under the two aircraft-call controls.
+- Installed UNSC Squad 01 must enter extraction_pelican_zone through the Pelican operation and clear gs_timberline_defenders before native readiness. Covenant Squad 02 has a selector and no corresponding authored readiness mission.
+- Forerunner already verified the private ground bank-to-report loop on fcfe9d44 and supply delivery on dde3710e. Its current-map replay reached UNSC Deploy, Pelican boarding, touchdown and native disembarkation. The attempt stopped at the authored objective gate.
 
 ## Changed work
 
-- src/animation.ts and src/animation.test.ts
-- src/components/NativeModelMarkers.tsx
-- src/components/NativeModelPreview.tsx
-- src/components/NativeTagOperations.tsx
-- tests/ui/native-contract.spec.ts
-- docs/ACTIVE_TASK.md, docs/MASTER_FEATURE_LEDGER.md and docs/SMART_EDIT_WORKFLOWS.md
+- crates/spark-core/examples/inspect.rs
+- scripts/megaworld-compact-clearance.mjs and scripts/megaworld-export-airlift-mission.mjs
+- docs/fixtures/megaworld-infinity-regional-repair.json
+- docs/ACTIVE_TASK.md, docs/MASTER_FEATURE_LEDGER.md and docs/RUNTIME_INTEGRATION_20261107.md
 
 ## Failures and blockers
 
-Physical reload, hand fit, holster, vehicle and device gestures with a desktop peer still need an operator. Full in-headset editing is incomplete. The existing Spark launcher stages standard CE solo builds for the reviewed Windows OpenXR runtime. The first Windows build request exceeded the aggregate QA reservation. The scoped 6 GiB run compiled GuiltySpark.exe successfully and disposed of its output. The diagnostic hash lookup used the wrong executable filename, so this run has no executable digest.
+The initial repair exposed unmasked native aircraft controls. Their zero mask is intentionally retained and the physical support and trigger are validated independently. Native HaloScript compilation passed for the UNSC defender waypoint. The versioned map build and paired gameplay acceptance are still in progress.
 
 ## Operations and safe checkpoint
 
-Forerunner received the Spark authoring scope through the existing integration chat. Marker schema, native compiler and launch logic were reused. Original maps, Latest and sealed candidates were preserved.
+Use the bounded Spark QA build and existing D:/Spark Private Playtests handoff. Follow the existing Forerunner integration contract. Preserve installed Latest, sealed release maps and untouched BSP/script content.
 
 ## Deferred requests
 
-The master ledger carries prior deferrals and independent original requirements.
+Prior VR physical acceptance and native Forge Live Link remain in the master ledger and preceding Git checkpoint.
