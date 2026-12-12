@@ -41,10 +41,6 @@
     grid-template-rows: auto 1fr;
     align-items: start;
   }
-  .application .library-overview:has([data-model-available="true"]) .library-header .page-title {
-    grid-template-columns: minmax(0, 1fr);
-    display: grid;
-  }
   .application .library-overview:has([data-model-available="true"]) .home-runtime-strip {
     flex-wrap: wrap;
     justify-content: flex-start;
@@ -52,7 +48,8 @@
   .library-overview:has([data-model-available="true"]) .home-runtime-connections {
     display: grid;
     flex-basis: 100%;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%,172px), 1fr));
+    max-inline-size: 74rem;
   }
   .library-overview:has([data-model-available="true"]) .home-runtime-connections button {
     min-width: 0;

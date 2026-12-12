@@ -175,8 +175,8 @@ export default function WorkspacePanels({
   const registeredPlacements = useMemo(() => Object.fromEntries(
     descriptors.flatMap(({ id }) => layout.panels[id] ? [[id, layout.panels[id]]] : []),
   ), [descriptors, layout.panels]);
-  const padding = useMemo(() => drawerInsets(detached ? {} : registeredPlacements, contentSize.width, contentSize.height),
-    [detached, registeredPlacements, contentSize]);
+  const padding = useMemo(() => drawerInsets(detached ? {} : registeredPlacements, contentSize.width, contentSize.height, workspace==='level'||workspace==='machinima'),
+    [detached, registeredPlacements, contentSize, workspace]);
   const context = useMemo<ContextValue>(
     () => ({
       scope:windowLayoutId,

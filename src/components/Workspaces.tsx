@@ -457,8 +457,8 @@ export function Preservation({ project, inspection, edit,readOnly,onBeforeSave,o
         title="Keep the story with the map."
         description="A record of the creator, community, source, and permission to preserve their work."
       />
-      <SourceRecovery project={project} inspection={inspection}/>
       <div className="preservation-columns">
+        <SourceRecovery project={project} inspection={inspection}/>
         <ProjectSnapshots project={project} readOnly={readOnly} onBeforeSave={onBeforeSave} onRestore={onRestore}/>
         <section className="surface metadata-form">
           <div className="section-heading">

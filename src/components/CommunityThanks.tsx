@@ -46,8 +46,8 @@ export default function CommunityThanks(){
       <div className="gs-nomination-grid">
         <label>Creator, group or tool name <input maxLength={96} value={name} onChange={e=>setName(e.target.value)} placeholder="Creator or project"/></label>
         <label>HTTPS reference <input type="url" value={url} onChange={e=>setUrl(e.target.value)} placeholder="https://..."/></label>
-      </div>
       <label>What did they contribute? <textarea rows={2} maxLength={280} value={contribution} onChange={e=>setContribution(e.target.value)} placeholder="A specific tool, map, tutorial, research technique, or preservation effort"/></label>
+      </div>
       <div className="analysis-actions"><button className="small-button" onClick={add} title="Validate and save this nomination only on this device"><PlusCircle size={15}/> Save local nomination</button>
         <button className="small-button" disabled={!suggestions.length} onClick={downloadSuggestions} title="Export a JSON list for independent historical verification"><BookOpen size={15}/> Export nominations</button></div>
       {error&&<Notice>{error}</Notice>}

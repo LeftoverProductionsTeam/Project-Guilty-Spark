@@ -1485,6 +1485,11 @@ try{
     const {nativeToolAccess}=await import('./native-responsive-layout.mjs');
     await nativeToolAccess({page:main,root,invoke,report,step});
   }
+  if(process.env.SPARK_LIFECYCLE_WORKBENCH_WIDTHS==='1'){
+    if(!launchOnly||!inputInfo)throw Error('Workbench width acceptance needs launch-only mode and an owned source map');
+    const {nativeWorkbenchWidths}=await import('./native-responsive-layout.mjs');
+    await nativeWorkbenchWidths({page:main,root,invoke,report,step,baseline:process.env.SPARK_LIFECYCLE_LAYOUT_BASELINE==='1',mapFile:path.resolve(nativeMap),comparisonFile:process.env.SPARK_LIFECYCLE_COMPARE_MAP});
+  }
   if(process.env.SPARK_LIFECYCLE_RESPONSIVE==='1'){if(!launchOnly)throw Error('Responsive layout acceptance uses the existing launch-only fixture');const {nativeResponsiveLayout}=await import('./native-responsive-layout.mjs');await nativeResponsiveLayout({page:main,root,invoke,report,step,baseline:process.env.SPARK_LIFECYCLE_LAYOUT_BASELINE==='1'});}
   if (process.env.SPARK_LIFECYCLE_SHAPE_PAINT === '1') {
     if (!launchOnly) throw Error('Shape and paint acceptance uses the isolated launch-only fixture');

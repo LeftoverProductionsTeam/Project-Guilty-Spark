@@ -25,6 +25,18 @@ test('docked drawers reserve their true bounded size while floating windows do n
  expect(drawerInsets({closed:{...right,open:false}},800,600).right).toBe(0);
 });
 
+test('level drawer sizes leave a usable viewport and expand again on a wide window',async()=>{
+ const {drawerInsets}=await import('./workspaceLayout');
+ const left={...defaultPanel(),open:true,dock:'left' as const,width:300};
+ const right={...defaultPanel(),open:true,dock:'right' as const,width:360};
+ const bottom={...defaultPanel(),open:true,dock:'bottom' as const,height:300};
+ const panels={left,right,bottom};
+ const narrow=drawerInsets(panels,800,540,true);
+ expect(800-narrow.left-narrow.right).toBeGreaterThanOrEqual(384);
+ expect(540-narrow.bottom).toBeGreaterThanOrEqual(297);
+ expect(drawerInsets(panels,3440,1380,true)).toEqual({left:300,right:360,top:0,bottom:300});
+});
+
 test('legacy Details and Tag Editor layouts merge into one Inspector without reopening a closed drawer', () => {
   const both = { panels: { 'object-tags': { ...defaultPanel(), open: true, width: 405 }, inspector: defaultPanel() } };
   expect(cleanLayout(both, true).panels).toEqual({ inspector: { ...defaultPanel(), open: true, width: 405 } });

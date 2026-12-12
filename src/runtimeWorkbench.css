@@ -201,7 +201,7 @@
   margin-top: var(--gs-ui-gap);
 }
 .invitation-join .section-heading h2 { display: flex; align-items: center; gap: var(--gs-ui-gap); }
-.invitation-input { flex: 1; min-width: 220px; }
+.invitation-input { flex: 0 1 32rem; min-width:min(100%,220px); }
 .invitation-input input { width: 100%; }
 .server-filter input {
   flex: 1;

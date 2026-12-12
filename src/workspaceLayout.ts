@@ -84,7 +84,7 @@ export function changePanel(
 
 /** Every docked drawer reserves space. Old pinned metadata stays compatible,
  * but no longer permits a docked panel to obscure the editor. */
-export function drawerInsets(panels:Record<string,PanelPlacement>,width:number,height:number){
+export function drawerInsets(panels:Record<string,PanelPlacement>,width:number,height:number,prioritizeViewport=false){
  const out={left:0,right:0,top:0,bottom:0};
  for(const panel of Object.values(panels))if(panel.open&&panel.dock!=='float')out[panel.dock]=Math.max(out[panel.dock],panel.dock==='left'||panel.dock==='right'?panel.width:panel.height);
  const fit=(a:number,b:number,available:number,minimum:number)=>{
@@ -93,7 +93,11 @@ export function drawerInsets(panels:Record<string,PanelPlacement>,width:number,h
   const extra=Math.max(0,available-base*count),wanted=Math.max(0,a-base)+Math.max(0,b-base);
   return [a?Math.floor(base+extra*Math.max(0,a-base)/(wanted||1)):0,b?Math.floor(base+extra*Math.max(0,b-base)/(wanted||1)):0];
  };
- const [left,right]=fit(out.left,out.right,Math.max(0,width-240),240);
- const [top,bottom]=fit(out.top,out.bottom,Math.max(0,height-160),160);
+ // Protect the editing surface when both side drawers or a tall shelf
+ // are open in a small window. Saved sizes are unchanged.
+ const viewportWidth=prioritizeViewport?Math.max(300,width*.48):240;
+ const viewportHeight=prioritizeViewport?Math.max(220,height*.55):160;
+ const [left,right]=fit(out.left,out.right,Math.max(0,width-viewportWidth),240);
+ const [top,bottom]=fit(out.top,out.bottom,Math.max(0,height-viewportHeight),160);
  return {left,right,top,bottom};
 }

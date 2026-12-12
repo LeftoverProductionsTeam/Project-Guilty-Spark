@@ -24,7 +24,8 @@
   margin: var(--gs-ui-gap) 0;
 }
 .source-recovery .recovery-actions label {
-  flex: 1 1 250px;
+  flex: 1 1 220px;
+  max-inline-size: 30rem;
   display: grid;
   gap: 3px;
   min-width: 0;

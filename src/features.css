@@ -1,6 +1,7 @@
 .feature-journey {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,160px),1fr));
+  max-inline-size: 88rem;
   gap: var(--gs-ui-gap);
   margin: var(--gs-ui-gap) 0;
 }
@@ -8,7 +9,7 @@
   white-space: normal;
   text-align: left;
   padding: var(--gs-ui-gap);
-  min-height: 56px;
+  min-height: var(--gs-button-height);
 }
 .feature-map-context {
   padding: var(--gs-ui-gap);
@@ -18,11 +19,13 @@
 .feature-filters {
   display: flex;
   align-items: end;
+  flex-wrap: wrap;
   gap: var(--gs-ui-gap);
   margin: var(--gs-ui-gap) 0;
 }
 .feature-filters label:first-child {
-  flex: 1;
+  flex: 0 1 27rem;
+  min-inline-size: min(100%, 230px);
 }
 .feature-filters label {
   display: grid;
@@ -30,7 +33,9 @@
 }
 .feature-filters input,
 .feature-filters select {
-  min-height: 38px;
+  min-height: var(--gs-button-height);
+  min-width: 0;
+  max-width: 100%;
 }
 .feature-filters > span {
   padding: var(--gs-ui-gap);

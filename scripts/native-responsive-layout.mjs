@@ -97,6 +97,137 @@ export async function nativeToolAccess({page,root,invoke,report,step}){
  report.toolAccess={workspaceButtons:21,closedControlRevealed:true,drawers};
  step('Native Tools launches by Halo version, monitor navigation reaches Live Lab, and three drawers stay compact at two sizes',report.toolAccess);
 }
+export async function nativeWorkbenchWidths({page,root,invoke,report,step,baseline,mapFile,comparisonFile}) {
+ const label=await page.evaluate(()=>window.__TAURI_INTERNALS__.metadata.currentWindow.label);
+ const call=(command,args)=>invoke(page,command,args);
+ await call('plugin:window|unmaximize',{label});
+ await call('plugin:window|set_size',{label,value:{Logical:{width:1280,height:720}}});
+ await chooseTool(page,'Settings & tools');
+ await page.getByRole('tab',{name:'Interface Studio',exact:true}).click();
+ const scale=page.getByRole('combobox',{name:'UI scale',exact:true,includeHidden:true});
+ await revealPagedControl(scale);
+ await scale.selectOption('1');
+ await expect(page.locator('html')).toHaveAttribute('data-gs-ui-scale','1');
+ const sha256=async file=>createHash('sha256').update(await fs.readFile(file)).digest('hex');
+ const sourceFiles=[mapFile,...(comparisonFile?[comparisonFile]:[])];
+ const sources=Object.fromEntries(await Promise.all(sourceFiles.map(async file=>[file,await sha256(file)])));
+ const [opened]=await call('import_paths',{paths:sourceFiles});
+ await page.reload();
+ await chooseTool(page,'Map library');
+ await page.locator('.map-card[data-project-id="'+opened.project.id+'"]').click();
+ const objectFile=path.join(root,'library','layout-tetrahedron.obj');
+ await fs.writeFile(objectFile,'o Layout tetrahedron\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 3 2\nf 1 2 4\nf 1 4 3\nf 2 3 4\n',{flag:'wx'});
+ await call('import_asset',{id:opened.project.id,path:objectFile});
+ await page.reload();
+ await chooseTool(page,'Map library');
+ await page.locator('.map-card[data-project-id="'+opened.project.id+'"]').click();
+ const workspaces=[
+  ['Map library','.library-page','.map-card'],
+  ['Start here','.gs-get-started',''],
+  ['Level editor','.level-editor-workspace','.viewport-toolbar'],
+  ['Live Lab','.level-editor-workspace','.level-editor-context'],
+  ['Tag editor','.tag-layout','.tag-properties-pane'],
+  ['Asset workshop','.workshop-page','.asset-layout'],
+  ['AI & scenario','.scenario-page','.scenario-columns'],
+  ['Firefight rules','.firefight-page','.firefight-setup'],
+  ['Creator Studio','.creator-studio','.studio-tabs'],
+  ['Machinima','.machinima-workspace','.director-stage'],
+  ['Build & playtest','.build-page','.build-columns'],
+  ['Compare variants','.compare-page','.compare-selectors'],
+  ['Preservation record','.preservation-page','.preservation-columns'],
+  ['Online','.online-page','.online-toolbar'],
+  ['Community maps','.main-content.workspace-map-finder .gs-page-body',''],
+  ['Learning center','.learning-center','.learning-navigation'],
+  ['Features & workflows','.gs-features','.feature-catalog'],
+  ['Community Thanks','.gs-community','.gs-credits-grid'],
+  ['Settings & tools','.gs-settings-workspace','.gs-settings-tabs'],
+  ['Settings & tools','.gs-storage','.gs-storage-stats','Storage & Cache'],
+  ['Settings & tools','.interface-studio','.analysis-card','Interface Studio'],
+ ];
+ const sizes=baseline?[[800,600],[3440,1440]]:[[800,600],[1280,720],[1920,1080],[2560,1080],[3440,1440]];
+ const results=[];
+ report.workbenchWidths={baseline,sources,devicePixelRatio:await page.evaluate(()=>devicePixelRatio),results};
+ for(const [width,height] of sizes){
+  await call('plugin:window|set_size',{label,value:{Logical:{width,height}}});
+  await expect.poll(()=>page.evaluate(()=>[innerWidth,innerHeight])).toEqual([width,height]);
+  const entries=[];
+  results.push({width,height,entries});
+  for(const [workspace,selector,primary,tab] of workspaces){
+   await chooseTool(page,workspace);
+   if(workspace==='Settings & tools')await page.getByRole('tab',{name:tab??'Games & tools',exact:true}).click();
+   const surface=page.locator(selector+':visible').last();
+   await surface.waitFor({state:'visible',timeout:15000});
+   if(workspace==='Level editor'){
+    const target=surface.getByRole('combobox',{name:'Editing target',exact:true});
+    if(await target.inputValue()!=='source')await target.selectOption('source');
+    await surface.getByTestId('viewport').locator('canvas').waitFor({state:'visible',timeout:30000});
+    await openDrawer(page,'World Outliner');
+    await openDrawer(page,'Inspector');
+    await openDrawer(page,'Asset Library');
+   }
+   if(workspace==='Tag editor'){
+    await surface.getByRole('textbox',{name:'Search tags',exact:true}).fill('weapons\\pistol');
+    await surface.getByRole('combobox',{name:'Filter tag class',exact:true}).selectOption('weap');
+    const pistol=surface.locator('.tag-row').filter({has:page.getByText('pistol',{exact:true})}).first();
+    await pistol.click();
+    await expect(surface.locator('.tag-properties-pane')).toBeVisible();
+   }
+   if(workspace==='Build & playtest'){
+    const inputs=surface.locator('.build-conversion');
+    if(await inputs.getAttribute('open')===null)await inputs.locator(':scope > summary').click();
+    const targets=inputs.locator('.gs-build-targets');
+    if(await targets.getAttribute('open')===null)await targets.locator(':scope > summary').click();
+    if(!await targets.locator('.build-target-profile').count()){
+     await targets.getByRole('combobox',{name:'New engine target runtime',exact:true}).selectOption('haloCustomEdition');
+     await targets.getByRole('button',{name:'Add runtime target',exact:true}).click();
+    }
+    await expect(targets.locator('.build-target-path')).toHaveCount(3);
+   }
+   const visible=await surface.evaluate((surface,primary)=>{
+    const box=node=>{
+     if(!node)return null;
+     const r=node.getBoundingClientRect();
+     return {x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)};
+    };
+    const nodes=[...surface.querySelectorAll('button,select,input,textarea')].filter(node=>{
+     const r=node.getBoundingClientRect(),css=getComputedStyle(node);
+     return r.width>0&&r.height>0&&css.visibility==='visible'&&!node.closest('[hidden],[inert],details:not([open])');
+    });
+    const classOf=node=>typeof node.className==='string'?node.className:node.tagName;
+    return {
+     surface:box(surface),primary:box(primary?surface.querySelector(primary):null),
+     viewport:box(surface.querySelector('[data-testid=viewport] canvas,.forge-viewport canvas,.director-stage canvas,.asset-preview canvas')),
+     horizontalToolbarOverflow:[...surface.querySelectorAll('.viewport-toolbar')].reduce((max,toolbar)=>Math.max(max,toolbar.scrollWidth-toolbar.clientWidth),0),
+     shellOverflow:document.documentElement.scrollWidth-innerWidth,
+     workspaceOverflow:surface.scrollWidth-surface.clientWidth,
+     wideControls:nodes.filter(node=>node.offsetWidth>Math.max(580,surface.clientWidth*.72)&&!node.matches('[type=range]')).slice(0,10)
+      .map(node=>({label:(node.getAttribute('aria-label')||node.textContent||node.getAttribute('placeholder')||classOf(node)).trim().slice(0,70),width:node.offsetWidth})),
+     overflowing:[...surface.querySelectorAll('*')].filter(node=>{
+      if(node.clientWidth===0||node.scrollWidth<=node.clientWidth+2||node.closest('[hidden],[inert]'))return false;
+      const style=getComputedStyle(node);
+      return style.visibility==='visible'&&style.overflowX==='visible'&&node.matches('section,aside,header,form,fieldset,[class*="columns"],[class*="toolbar"]');
+     }).slice(0,10).map(node=>({name:classOf(node),excess:node.scrollWidth-node.clientWidth})),
+    };
+   },primary);
+   const capture=workspace==='Level editor'||workspace==='Build & playtest'||width===3440&&(workspace==='Tag editor'||tab==='Storage & Cache');
+   const screenshot=capture?(tab??workspace).toLowerCase().replace(/[^a-z]+/g,'-')+'-'+width+'.jpg':null;
+   if(screenshot)await page.screenshot({path:path.join(root,screenshot),type:'jpeg',quality:73});
+   entries.push({workspace:tab??workspace,...visible,screenshot});
+   await fs.writeFile(path.join(root,'workbench-widths.json'),JSON.stringify(report.workbenchWidths));
+  }
+  step('Native workbench at '+width+' pixels',{workspaces:entries.length,documentOverflow:entries.filter(entry=>entry.shellOverflow>1).map(entry=>entry.workspace)});
+ }
+ for(const [file,hash]of Object.entries(sources))expect(await sha256(file)).toBe(hash);
+ if(!baseline){
+  expect(results.flatMap(size=>size.entries.filter(entry=>entry.shellOverflow>1||entry.workspaceOverflow>2||entry.horizontalToolbarOverflow>2))).toEqual([]);
+  for(const size of results){
+   const level=size.entries.find(entry=>entry.workspace==='Level editor');
+   expect(level.viewport.width,'viewport beside both side drawers at '+size.width).toBeGreaterThan(size.width*.43);
+   expect(level.viewport.height,'viewport above the Asset Library at '+size.width).toBeGreaterThan(95);
+  }
+ }
+}
+
 export async function nativeResponsiveLayout({page,root,invoke,report,step,baseline=false}){
  const label=await page.evaluate(()=>window.__TAURI_INTERNALS__.metadata.currentWindow.label);
  const hardware=await invoke(page,'plugin:window|available_monitors');
