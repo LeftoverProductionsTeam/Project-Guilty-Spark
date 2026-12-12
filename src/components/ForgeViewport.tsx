@@ -1,7 +1,7 @@
 import {terrainGridAt} from '../terrain';
 import { createHaloMaterialPasses, updateHaloMaterial } from '../haloMaterial';
 import type { WorkshopMaterialView } from '../useWorkshopTextures';
-import Mesh from './HaloMesh';
+import Mesh, {LibraryModelPreview} from './HaloMesh';
 import {createChromaMaterial,isChromaSubject} from '../chromaKey';
 import TransformControls from './HaloTransformControls';
 import BspSurfaces from './BspSurfaces';
@@ -41,8 +41,8 @@ import { worldVertex, type BspBrush } from '../bspWorkshop';
 import { BspPartGizmo } from './BspSourceHandles';
 import { sourceSurfaceEnvironment, sunlightPosition, toHex } from '../environment';
 import { ViewportBoundary } from './World';
-import {forgeModelKey,useOwnedForgeModels} from '../useOwnedForgeModels';
-import type {OwnedModelView} from '../useOwnedForgeModels';
+import {forgeModelKey,useOwnedForgeModels,useLibraryModelDrop} from '../useOwnedForgeModels';
+import type {LibraryModelDrop,OwnedModelView} from '../useOwnedForgeModels';
 import RightMouseFly from './RightMouseFly';
 import { createSourceCollisionWorld, resolveSourceBody, stepSourceWalk, WALK_EYE_HEIGHT } from '../liveCollision';
 import type { WalkState } from '../liveCollision';
@@ -67,6 +67,7 @@ export interface ForgeViewportProps {
   actorAnimation?: import('../animation').AnimationPreview | null;
   renderFeatures?: import('../renderFeatures').RenderFeatures | null;
   ownedModels?: Record<string, OwnedModelView>;
+  libraryDrop?: LibraryModelDrop | null;
   spawnModelSource?: ForgePlacement;
   actorId?: string;
   recording?: boolean;
@@ -820,6 +821,8 @@ export default function ForgeViewport(props: ForgeViewportProps) {
   const selectionGuard=props.selectionGuard??localSelectionGuard;
   const surfacePreview = useWorkshopTextures(props.document, props.materialSource, props.materialBindings);
   const {models,failures}=useOwnedForgeModels([...props.document.placements,...(props.spawnModelSource?[props.spawnModelSource]:[])],props.resourceScopes);
+  const drop=activity.active&&(!props.libraryDrop?.placedId||props.document.placements.some(object=>object.id===props.libraryDrop?.placedId)) ? props.libraryDrop??null : null;
+  const {preview:dropPreview,sceneModels}=useLibraryModelDrop(drop,models,props.resourceScopes);
   const [recording,setRecording]=useState(false),take=useRef<RehearsalFrame[]>([]);
   useEffect(()=>{if(props.cameraMode!=='machinima')setRecording(false);},[props.cameraMode]);
   const rendererQuality=useRendererQuality(props.sessionId??'forge-preview');
@@ -846,11 +849,12 @@ export default function ForgeViewport(props: ForgeViewportProps) {
               {...props}
               surfaceTextures={surfacePreview.textures}
               surfaceViews={surfacePreview.views}
-              ownedModels={models}
+              ownedModels={sceneModels}
               recording={recording}
               rehearsalTake={take}
               selectionGuard={selectionGuard}
             />
+            {drop && !drop.placedId && dropPreview && <LibraryModelPreview position={drop.position} model={dropPreview} wireframe={props.wireframe}/>}
             {props.sessionId && (
               <ViewportSession
                 id={props.sessionId}

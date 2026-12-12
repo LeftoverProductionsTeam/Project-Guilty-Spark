@@ -30,6 +30,7 @@ export default function HaloMesh({
   localLighting,
   greenScreen = false,
   batchBsp = false,
+  pickable = true,
 }: {
   data: MeshData;
   wireframe?: boolean;
@@ -47,6 +48,7 @@ export default function HaloMesh({
   localLighting?:SourceObjectLighting|null;
   greenScreen?: boolean;
   batchBsp?: boolean;
+  pickable?: boolean;
 }) {
   const {invalidate}=useThree();
   const matte=useMemo(()=>greenScreen?createChromaMaterial():null,[greenScreen]);
@@ -171,7 +173,7 @@ export default function HaloMesh({
       onBeforeRender={(_renderer, scene, camera, _geometry, material) =>
         updateHaloMaterial(material, scene, camera, invalidate)
       }
-      raycast={sky ? () => null : undefined}
+      raycast={sky || !pickable ? () => null : undefined}
       onClick={(event) => {
         const triangle = event.faceIndex == null ? null : sourceFaces?.[event.faceIndex] ?? event.faceIndex;
         if(onSurfaceClick&&!materialLens&&triangle!=null&&event.button===0&&event.delta<=5){event.stopPropagation();onSurfaceClick(triangle,event.point.toArray(),event.ctrlKey);return;}
@@ -190,4 +192,15 @@ export default function HaloMesh({
       }}
     />)}
   </>;
+}
+
+export function LibraryModelPreview({position,model,wireframe}:{
+  position: import('../types').Vec3;
+  model: import('../useOwnedForgeModels').OwnedModelView;
+  wireframe?: boolean;
+}) {
+  return <group position={position}>
+    <HaloMesh data={model.mesh} shaderTextures={model.shaderTextures} shaderMetadata={model.shaderMetadata}
+      extraTextures={model.extraTextures} wireframe={wireframe} pickable={false}/>
+  </group>;
 }

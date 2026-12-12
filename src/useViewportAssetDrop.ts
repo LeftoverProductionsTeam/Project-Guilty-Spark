@@ -56,7 +56,12 @@ export function useViewportAssetDrop(
         // move happened before WebView rendered the current camera position.
         suppressClick.current = true;
         const hit = hitViewport(event) && point.current?.(event.clientX, event.clientY);
-        if (hit) callback.current(current.key, hit);
+        if (hit) {
+          // The search field may still have focus when the drag starts on a thumbnail.
+          // Move focus to the destination so editor shortcuts apply after the drop.
+          viewport.current?.focus({preventScroll:true});
+          callback.current(current.key, hit);
+        }
       }
       clear();
     };

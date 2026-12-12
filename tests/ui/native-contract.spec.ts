@@ -5139,8 +5139,35 @@ test('asset categories and pointer cancellation preserve the destination until a
  const begin=async()=>{await page.mouse.move(source!.x+source!.width/2,source!.y+source!.height/2);await page.mouse.down();await page.mouse.move(destination.x,destination.y,{steps:12});await expect(page.locator('.viewport-asset-drop-hint:visible')).toBeVisible();};
  for(const mode of ['escape','outside','blur']){await begin();if(mode==='escape')await page.keyboard.press('Escape');if(mode==='outside')await page.mouse.move(600,10,{steps:4});if(mode==='blur')await page.evaluate(()=>window.dispatchEvent(new Event('blur')));await page.mouse.up();await expect(page.locator('.viewport-asset-drop-hint:visible')).toHaveCount(0);}
  expect(await page.evaluate(()=>(window as any).__sparkMock.calls.filter((call:any)=>call.command==='prepare_native_asset_import'))).toEqual([]);
- await begin();await page.mouse.up();await expect(page.locator('.viewport-object-actions strong')).toHaveText('test');
+ await page.evaluate(()=>{
+  const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;
+  w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
+   if(command==='preview_owned_object_model')return{
+    sourceSha256:args.sourceSha256,objectTagId:args.tagId,modelTagId:700,resourceSha256:null,
+    mesh:{label:'Synthetic source model',positions:[0,0,0,1,0,0,0,1,1],indices:[0,1,2]},tags:[],
+   };
+   const value=await invoke(command,args);
+   if(command==='prepare_native_asset_import')await new Promise<void>(resolve=>w.__releaseAssetDrop=resolve);
+   return value;
+  };
+ });
+ const count=page.getByLabel('Viewport object count',{exact:true});
+ const pending=page.locator('.viewport-status').getByRole('status').filter({hasText:'Placing test'});
+ const search=library.getByRole('searchbox',{name:'Search loaded assets',exact:true});
+ await search.fill('test');await expect(search).toBeFocused();
+ await begin();await page.mouse.up();await expect(page.getByTestId('viewport')).toBeFocused();
+ await expect(pending).toHaveAttribute('data-preview-triangles','1');
+ await expect(count).toHaveText('0 objects');
+ await expect(page.locator('.viewport-object-actions strong')).toHaveCount(0);
  expect(await page.evaluate(()=>(window as any).__sparkMock.calls.filter((call:any)=>call.command==='prepare_native_asset_import').length)).toBe(1);
+ await page.evaluate(()=>(window as any).__releaseAssetDrop());
+ await expect(page.locator('.viewport-object-actions strong')).toHaveText('test');
+ await expect(pending).toHaveCount(0);
+ await expect(count).toHaveText('1 objects');
+ await page.keyboard.press('Control+z');await expect(count).toHaveText('0 objects');
+ await page.keyboard.press('Control+y');await expect(count).toHaveText('1 objects');
+ await page.keyboard.press('Control+s');
+ await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.nativeAssetImports?.length)).toBe(1);
 });
 
 test('failed native dependency preparation leaves no placement and permits a deliberate retry',async({page})=>{

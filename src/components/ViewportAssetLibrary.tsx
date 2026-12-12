@@ -132,7 +132,7 @@ export default function ViewportAssetLibrary({
             onChange={event => setPreviewSize(Number(event.target.value))} />
         </label>
       </div>
-      {importing && <small role="status">Preparing native dependencies before placement…</small>}
+      {importing && <small role="status">Checking asset dependencies…</small>}
       {sourceBusy && <small role="status">Reading source assets…</small>}
       {sourceError && <small role="alert">{sourceError}</small>}
       {materialTools}

@@ -31,7 +31,7 @@ import { textureResourceScope,bitmapResourceSha256 } from '../textureResourceSco
 import {fillRuntimeTexturePreviews} from '../runtimeTexturePreview';
 import { useAssetLibrarySources } from '../useAssetLibrarySources';
 import { prepareAssetImport, attachAssetImport, prepareSoundImport, useAssetImportGuard } from '../nativeAssetImport';
-import Mesh from './HaloMesh';
+import Mesh, {LibraryModelPreview} from './HaloMesh';
 import ImmersiveMapEditor,{VrPlaytestOptions} from './ImmersiveMapEditor';
 import type {ImmersiveControl,ImmersivePlaytest} from './ImmersiveMapEditor';
 import {isChromaSubject} from '../chromaKey';
@@ -142,10 +142,10 @@ import { addHmvPlacement, isHmvPlacement, removeHmvPlacement } from '../forgeSid
 import ViewportTags from './ViewportTags';
 import ViewportAssetLibrary from './ViewportAssetLibrary';
 import type {ViewportLibraryControls} from './ViewportAssetLibrary';
-import {viewportAssetCatalog,immersiveLibrary,sourcePlacement,placeLibraryModel,librarySoundEmitters} from '../viewportAssets';
+import {viewportAssetCatalog,immersiveLibrary,sourcePlacement,placeLibraryModel,libraryModelDropPoint,librarySoundEmitters} from '../viewportAssets';
 import type {ViewportAsset} from '../viewportAssets';
-import {useOwnedForgeModels,forgeModelKey} from '../useOwnedForgeModels';
-import type {OwnedModelView} from '../useOwnedForgeModels';
+import {useOwnedForgeModels,useLibraryModelDrop,forgeModelKey} from '../useOwnedForgeModels';
+import type {LibraryModelDrop,OwnedModelView} from '../useOwnedForgeModels';
 import {useViewportAssetDrop} from '../useViewportAssetDrop';
 import {emptySoundScene} from '../spatialAudio';
 import SoundMixer from './SoundMixer';
@@ -1009,7 +1009,8 @@ export default function World({
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[project.id]);
   const rendererQuality=useRendererQuality(project.id);
   const [assetBusy,setAssetBusy]=useState(false);
-  useEffect(()=>setAssetBusy(false),[project.id,activity.active]);
+  const [libraryDrop,setLibraryDrop]=useState<LibraryModelDrop|null>(null);
+  useEffect(()=>{setAssetBusy(false);setLibraryDrop(null);},[project.id,activity.active]);
   const [dropReady,setDropReady]=useState(false);
   const [lootPanel,setLootPanel]=useState(false);
   const [lootCategory,setLootCategory]=useState<'weap'|'eqip'|'vehi'>('weap');
@@ -1154,7 +1155,9 @@ export default function World({
       .filter(id=>!regionShaders.has(id)).sort((a,b)=>a-b);
     return additionalShaderIds.length?[{...terrain,additionalShaderIds},...scenery]:assembly.surfaces;
   },[assembly,joinedDonorMesh]);
-  const {models:ownedModels,failures:modelIssues}=useOwnedForgeModels(linked,resourceScopes,assemblySurfaces);
+  const {models,failures:modelIssues}=useOwnedForgeModels(linked,resourceScopes,assemblySurfaces);
+  const drop=activity.active&&(!libraryDrop?.placedId||project.scene.some(object=>object.id===libraryDrop.placedId)) ? libraryDrop : null;
+  const {preview:dropPreview,sceneModels:ownedModels}=useLibraryModelDrop(drop,models,resourceScopes);
   const assemblyTerrainKey=assembly?forgeModelKey({sourceProjectId:assembly.open.project.id,sourceSha256:assembly.open.inspection!.sha256,tagId:assembly.surfaces[0].tagId}):'';
   const [blockedAsset, setBlockedAsset] = useState<{ key: string; reason: string } | null>(null);
   async function dropAsset(key: string, position: Vec3, replaceId?: string | null):Promise<boolean> {
@@ -1166,6 +1169,7 @@ export default function World({
     setAssetBusy(true);
     try {
       if (item.kind === 'model') {
+        if (!replaceId) setLibraryDrop({asset:item.asset,position:libraryModelDropPoint(projectValue.current,position)});
         const binding = await prepareAssetImport(projectValue.current, item.asset);
         if(!valid())return false;
         const placed = placeLibraryModel(
@@ -1175,6 +1179,7 @@ export default function World({
           replaceId,
         );
         if(edit(placed.project,`${replaceId?'Replace':'Place'} source model ${item.name}`)===false)return false;
+        if (!replaceId) setLibraryDrop(current=>current&&{...current,placedId:placed.selectedId});
         setLocalSelected(placed.selectedId);
       } else if (item.kind === 'mesh') await library.onPlaceMesh(item,position,replaceId);
       else {
@@ -1194,7 +1199,10 @@ export default function World({
       if (valid()) setBlockedAsset({ key, reason: String(reason) });
       return false;
     } finally {
-      if(valid())setAssetBusy(false);
+      if(valid()){
+        setLibraryDrop(current=>current?.placedId ? current : null);
+        setAssetBusy(false);
+      }
     }
   }
   async function dropFiles(paths:string[],position:Vec3){if(!library||library.busy)return;for(const path of paths){if(!alive.current)return;if(/\.obj$/i.test(path))await library.onImportModel(position,path);else if(await library.onImportSound(position,path))revealPanel('map-sounds');}}
@@ -2717,6 +2725,7 @@ export default function World({
         </div>
         <div
           ref={viewportElement}
+          tabIndex={-1}
           className={`viewport${assetDrag.dragging ? ' viewport-asset-drop-active' : ''}`}
           onPointerDownCapture={event=>{
             lootClick.current=placingLoot&&event.button===0?{x:event.clientX,y:event.clientY}:null;
@@ -2836,6 +2845,7 @@ export default function World({
                   shaderTextures={renderedShaderTextures}
                   lightmapTextures={lightmapTextures}
                 />
+                {drop && !drop.placedId && dropPreview && <LibraryModelPreview position={drop.position} model={dropPreview} wireframe={viewMode==='wireframe'}/>}
                 {mapPivot && mapOrigin && <BspRouteGizmo
                   key={project.id + ':map-offset:' + savedMapOffset.join(',')}
                   points={[mapPivot]} selected={0} snap={snap} donor squareLabel="Drag whole map"
@@ -3090,6 +3100,7 @@ export default function World({
             <span className="viewport-status-detail">{formatNumber((previewMesh?.indices.length ?? 0) / 3)} visible triangles</span>
             <span className="viewport-status-detail">{Object.keys(inspection?.modelMeshes ?? {}).length} object model types resolved</span>
             <span aria-label="Viewport object count">{viewportProject.scene.length} objects</span>
+            {drop && !drop.placedId && <span role="status" data-preview-triangles={(dropPreview?.mesh.indices.length??0)/3}>Placing {drop.asset.name}…</span>}
             {regionView&&!regionReport?.memberships&&<span role="status">
               {regionReport?'Placement regions unavailable · showing all objects':'Reading placement regions…'}
             </span>}

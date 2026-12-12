@@ -2,8 +2,8 @@ import { loadReflectionCube, readReflectionCube, createReflectionCubeTexture } f
 import {useEffect,useState} from 'react';
 import * as THREE from 'three';
 import {call,native} from './api';
-import type {ForgePlacement} from './forge';
-import type {MeshData,Tag,ShaderPreview,OpenProject,MapInspection,Project} from './types';
+import type {ForgeModel,ForgePlacement} from './forge';
+import type {MeshData,Tag,ShaderPreview,OpenProject,MapInspection,Project,Vec3} from './types';
 import {fillRuntimeTexturePreviews} from './runtimeTexturePreview';
 import {decodeOwnedBitmapBatch,MAX_NATIVE_BATCH_RGBA_BYTES,bitmapImageKey} from './ownedBitmapBatch';
 import type {OwnedBitmapBatchResponse} from './ownedBitmapBatch';
@@ -190,4 +190,29 @@ export function useOwnedForgeModels(
     return()=>{live=false;for(const texture of pool.values())texture.dispose();};
   }, [scope,resourceIdentity]);
   return {models,failures};
+}
+
+export interface LibraryModelDrop {
+  asset: ForgeModel;
+  position: Vec3;
+  placedId?: string;
+}
+
+/** One drop can use the same cached native reads as its library thumbnail.
+ * Keep its geometry available while the viewport's regular scene loader catches up. */
+export function useLibraryModelDrop(
+  drop: LibraryModelDrop | null,
+  sceneModels: Record<string, OwnedModelView>,
+  resourceScopes?: Record<string, string>,
+) {
+  const key = drop ? forgeModelKey(drop.asset) : '';
+  const resident = sceneModels[key];
+  const {models} = useOwnedForgeModels(drop && !resident?.ready ? [drop.asset] : [], resourceScopes);
+  const preview = resident?.ready ? resident : models[key] ?? resident;
+  return {
+    preview,
+    sceneModels: drop?.placedId && preview && preview !== resident
+      ? {...sceneModels, [key]: preview}
+      : sceneModels,
+  };
 }

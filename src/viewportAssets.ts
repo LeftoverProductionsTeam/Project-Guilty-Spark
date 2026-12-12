@@ -154,17 +154,22 @@ export function sourcePlacement(object: SceneObject): ForgePlacement | null {
       }
     : null;
 }
+export function libraryModelDropPoint(project: Project, position: Vec3): Vec3 {
+  const point = checkedDropPoint(position);
+  if (project.quickForge && !pointInsideForgeRoom(project.quickForge, point)) {
+    const lifted: Vec3 = [point[0], point[1], point[2] + 0.01];
+    if (pointInsideForgeRoom(project.quickForge, lifted)) return lifted;
+  }
+  return point;
+}
+
 export function placeLibraryModel(
   project: Project,
   asset: ForgeModel,
   position: Vec3,
   replaceId?: string | null,
 ): { project: Project; selectedId: string } {
-  let point = checkedDropPoint(position);
-  if (project.quickForge && !pointInsideForgeRoom(project.quickForge, point)) {
-    const lifted: [number, number, number] = [point[0], point[1], point[2] + 0.01];
-    if (pointInsideForgeRoom(project.quickForge, lifted)) point = lifted;
-  }
+  const point = libraryModelDropPoint(project, position);
   if (!asset.sourceProjectId || !/^[a-f\d]{64}$/i.test(asset.sourceSha256) || !Number.isInteger(asset.tagId))
     throw Error('The model needs its original map and tag identity.');
   if (project.quickForge) {

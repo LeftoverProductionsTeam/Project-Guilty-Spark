@@ -34,9 +34,10 @@ import LiveForge from './LiveForge';
 import MapSounds from './MapSounds';
 import type { ViewportLibraryControls } from './ViewportAssetLibrary';
 import ViewportAssetLibrary from './ViewportAssetLibrary';
+import type {LibraryModelDrop} from '../useOwnedForgeModels';
 import ViewportTags from './ViewportTags';
 import WorkshopScene, { WorkshopObjectFields } from './WorkshopScene';
-import { viewportAssetCatalog, immersiveLibrary, placeLibraryModel, librarySoundEmitters } from '../viewportAssets';
+import { viewportAssetCatalog, immersiveLibrary, placeLibraryModel, libraryModelDropPoint, librarySoundEmitters } from '../viewportAssets';
 import { useViewportAssetDrop } from '../useViewportAssetDrop';
 import { emptySoundScene } from '../spatialAudio';
 import SoundMixer from './SoundMixer';
@@ -565,7 +566,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       assetAlive.current = false;
     };
   }, [project.id]);
-  useEffect(()=>setAssetBusy(false),[project.id,activity.active]);
+  const [libraryDrop,setLibraryDrop]=useState<LibraryModelDrop|null>(null);
+  useEffect(()=>{setAssetBusy(false);setLibraryDrop(null);},[project.id,activity.active]);
   function openPlacementTag(id: string) {
     const placement = latestProject.current.quickForge?.placements.find((value) => value.id === id);
     if (!placement?.sourceProjectId || placement.tagId === null) return;
@@ -587,15 +589,18 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     setAssetBusy(true);
     try {
       if (item.kind === 'model') {
+        const position=snapPoint(point, gridSnap ? snap : 0);
+        if (!replaceId) setLibraryDrop({asset:item.asset,position:libraryModelDropPoint(latestProject.current,position)});
         const binding = await prepareAssetImport(latestProject.current, item.asset);
         if (!valid()) return;
         const placed = placeLibraryModel(
           attachAssetImport(latestProject.current, binding),
           item.asset,
-          snapPoint(point, gridSnap ? snap : 0),
+          position,
           replaceId,
         );
         if(edit(placed.project, `${replaceId ? 'Replace' : 'Place'} ${item.name}`)===false)return;
+        if (!replaceId) setLibraryDrop(current=>current&&{...current,placedId:placed.selectedId});
         setSelected([placed.selectedId]);
         setWorkshopSelected(null);
         setTab('properties');
@@ -623,7 +628,10 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     } catch (reason) {
       if (valid()) setBlockedAsset({ key, reason: String(reason) });
     } finally {
-      if (valid()) setAssetBusy(false);
+      if (valid()) {
+        setLibraryDrop(current=>current?.placedId ? current : null);
+        setAssetBusy(false);
+      }
     }
   }
   async function dropFiles(paths: string[], point: Vec3) {
@@ -2216,6 +2224,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   <button type="button" onClick={()=>setViewportSculpt(null)}>Done sculpting</button>
                 </div>}
                 <ForgeViewport
+                  libraryDrop={libraryDrop}
                   onFloorSnapAction={bindFloorSnapAction}
                   floorSnapEnabled={canSnapSelection}
                   terrainSculpt={activeSculpt ? {id:activeSculpt.id, apply:(x,y)=>sculptAt(x,y,activeSculpt.mode)} : undefined}
@@ -2529,6 +2538,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   </div>
                 )}
                 <div className="forge-viewport-badges">
+                  {libraryDrop && !libraryDrop.placedId && <span role="status">Placing {libraryDrop.asset.name}…</span>}
                   <Pill tone={preflight.ready ? 'green' : 'amber'}>
                     {previewBusy
                       ? 'Updating geometry…'
