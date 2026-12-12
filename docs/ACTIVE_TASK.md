@@ -4,7 +4,7 @@ Task: Deliver one corrected 19-map MegaWorld Extraction candidate
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 87af9524 and 7ebcc435 cover persistent native discovery and placement eligibility. The earlier VR, creator, sharing and installer receipts remain scoped to their recorded builds.
-Next action: Retain the verified terminal pair and test faction objectives, passenger stops and occupied returns. Finish stock terrain, lightmap and in-game HUD comparisons on the same integrated revision.
+Next action: Establish native airborne Spirit and Pelican poses on the pinned 19-map candidate. Verify hull clearance, normal boarding and exit, occupied return and banking for both factions. Resume stock art and mission checks on the same integrated revision.
 
 ## Acceptance
 
@@ -22,6 +22,8 @@ For the open VR requirement, open or create a map from a headset, author terrain
 - Chromium touch cancellation returned the viewport to idle and WebGL draw calls stopped. The parked Workshop and restored context retained their expected behaviors.
 
 ## Changed work
+
+- The pinned c0837526 cache has no recorded animations. Both passenger controllers require native touchdown before applying hover, which holds the current pose and cannot raise a hull. Reused Halo’s recording_play_and_hover path and Forerunner’s existing hub/field gates in Spark’s transport generator and export requirements. Both generated aircraft scripts compiled and read back through Invader; TypeScript and the spark-core marker test passed. All four XInput slots returned 1167 (device not connected). Actual MegaWorld requires recorded site-specific holds or a reviewed native AI stop with reachable airborne seats. Forerunner’s private grounded Spirit insertion reached the field exit prompt. No new candidate was staged.
 
 - The exact private test pair is map c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400 and mode 3ebc17a64c9e6f03452f1688ed9b8430cef43c3633c50b4542ea0bd9a027e707 in Forerunner’s build/predeploy-attribution/corrected. Both factions opened the unified menu through ordinary walk-up, aim and Action on Win64 3b664c6e. UNSC selected native control 378 from (−15.338, 63.281, −17.752). Covenant selected 379 from (1320.818, 578.517, −15.650) after approaching along the east court. The Covenant mount moved to the surveyed Store wall and original native collision and invisible anchors remain. Marker orientation, reach calculations and prior diagnostics are in Git checkpoint 06476495. This pair integrates the Ice Fields repair. All 20 starts and 19 firing positions resolve into their own BSPs. The runtime and art passes are still scoped to terminal access and the existing native art readbacks.
 

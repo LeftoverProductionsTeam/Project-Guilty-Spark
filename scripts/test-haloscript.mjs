@@ -203,7 +203,7 @@ if(process.env.SPARK_NATIVE_TRANSPORT==='1'){
   const invader=path.resolve(process.env.SPARK_QA_INVADER??'tools/invader');
   const run=async(tool,args)=>{const value=await exec(path.join(invader,tool+'.exe'),['-t',tags,...args],{cwd:root,windowsHide:true,maxBuffer:1024*1024});assert.ok(!/ERROR:|Failed to/i.test(value.stdout+'\n'+value.stderr),value.stderr);return value.stdout.trim();};
   const scenario='transport.scenario',encounters=['pilot_pelican','pilot_spirit','be_covenant','be_marines','be_flood','be_defense'];
-  const volumes=['extraction_return','extraction_zone','spirit_zone','be_survivors','be_containment'],devices=['extraction_deploy','extraction_activate'];
+  const volumes=['extraction_return','extraction_zone','spirit_zone','be_survivors','be_containment','pelican_return','spirit_return'],devices=['extraction_deploy','extraction_activate'];
   await run('invader-edit',['-N',scenario]);
   await run('invader-edit',['-n','-S','type','singleplayer','-I','vehicles','2','end','-I','controls','2','end','-I','object_names','4','end','-I','encounters',String(encounters.length),'end','-I','command_lists','3','end','-I','trigger_volumes',String(volumes.length),'end','-I','device_groups','6','end',scenario]);
   const args=[];
@@ -337,7 +337,7 @@ if(process.env.SPARK_NATIVE_TRANSPORT==='1'){
   }
   const transportFiles=['gs_pelican_transport.hsc','gs_spirit_transport.hsc'].map(filename=>path.join(data,'scripts',filename));
   const priorTransport=await Promise.all(transportFiles.map(file=>fs.readFile(file)));
-  const hoverTransports=[];
+  const hoverTransports=[], airborneTransports=[];
   const recordedNames=['approach_pelican','land_pelican','return_pelican','empty_pelican','approach_spirit','land_spirit','return_spirit','empty_spirit'];
   await run('invader-edit',['-I','recorded_animations',String(recordedNames.length),'end',...recordedNames.flatMap((name,index)=>['-S','recorded_animations['+index+'].name',name]),scenario]);
   for(const [faction,role,seat] of [['unsc','pelican','P-driver'],['covenant','spirit','CD-driver']]){
@@ -386,6 +386,18 @@ if(process.env.SPARK_NATIVE_TRANSPORT==='1'){
    assert.ok(!ambiguous.content.includes('(vehicle_unload '));
    await fs.writeFile(path.join(data,'scripts',source.filename),source.content);
    hoverTransports.push(hover);
+   const airborneOptions={...hoverOptions,hoverHomeTransfer:true,hub:role+'_return'};
+   const airborne=exportHaloCeTransport(airborneOptions);
+   assert.deepEqual(readNativeTransportSource(airborne.content),airborneOptions);
+   assert.ok(airborne.content.includes('(script static boolean gs_'+role+'_hover_home true)'));
+   const initialHover=airborne.content.indexOf('(vehicle_hover extraction_'+role+' true)');
+   assert.ok(initialHover>=0 && initialHover<airborne.content.indexOf('(vehicle_load_magic '));
+   for(const clip of ['land','return','empty'])
+    assert.ok(airborne.content.includes(recordCall('recording_play_and_hover',clip)));
+   assert.ok(airborne.content.includes(recordCall('recording_play','approach')));
+   assert.throws(()=>exportHaloCeTransport({...airborneOptions,hub:'extraction_return'}),/dedicated aircraft return volume/);
+   assert.throws(()=>exportHaloCeTransport({...airborneOptions,recordings:{...airborneOptions.recordings,inbound:undefined}}),/Invalid recorded flight leg|requires a final recording/);
+   airborneTransports.push(airborne);
   }
   await run('invader-script',['-d',data,'-g','gbx-custom','-E','transport']);
   for(const hover of hoverTransports)
@@ -398,6 +410,13 @@ if(process.env.SPARK_NATIVE_TRANSPORT==='1'){
   await fs.unlink(cuesFile);
   const compiledTransport=(await run('invader-edit',['-G','scripts[*].name',scenario])).split(/\r?\n/);
   assert.ok(['gs_pelican_trip','gs_spirit_trip','gs_pelican_hover_field','gs_spirit_hover_field'].every(name=>compiledTransport.includes(name)));
+  for(const airborne of airborneTransports)
+   await fs.writeFile(path.join(data,'scripts',airborne.filename),airborne.content);
+  await fs.writeFile(cuesFile,'(script static void gs_pickup_pelican (sleep 1))\n(script static void gs_pickup_spirit (sleep 1))\n');
+  await run('invader-script',['-d',data,'-g','mcc-cea','-E','transport']);
+  const airborneScripts=(await run('invader-edit',['-G','scripts[*].name',scenario])).split(/\r?\n/);
+  for(const role of ['pelican','spirit']) assert.ok(airborneScripts.includes('gs_'+role+'_hover_home'));
+  await fs.unlink(cuesFile);
   // Restore the established AI-route fixture for recovery and mission composition below.
   await run('invader-edit',['-S','type','singleplayer',scenario]);
   await Promise.all(transportFiles.map((file,index)=>fs.writeFile(file,priorTransport[index])));

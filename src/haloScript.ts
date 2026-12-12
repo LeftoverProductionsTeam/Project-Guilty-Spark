@@ -1127,6 +1127,7 @@ export interface NativeTransportOptions {
   outbound:string; inbound:string; hub:string; field:string;
   departureCue?:string; arrivalCue?:string; pickupCue?:string;
   hoverFieldTransfer?:boolean;
+  hoverHomeTransfer?:boolean;
   insertionCamera?:{marker:string;durationMs:number};
   departureCamera?:{marker:string;durationMs:number};
   /** Complete seat labels from the reviewed vehicle for player occupancy checks. */
@@ -1174,10 +1175,11 @@ export function exportHaloCeTransport(options:NativeTransportOptions):ScriptExpo
   return generateNativeTransport(options);
 }
 function generateNativeTransport(options:NativeTransportOptions,legacyPreSeatHold=false,legacyFlightHold=false):ScriptExport {
-  if(!options||Object.keys(options).some(key=>!['faction','pilot','pilotSeat','outbound','inbound','hub','field','departureCue','arrivalCue','pickupCue','hoverFieldTransfer','returnAfterInsertion','emptyInbound','recall','trackPlayerInsertion','createPilot','holdParkedPilot','insertionCamera','departureCamera','crew','occupancySeats','recordings'].includes(key)))throw Error('Invalid transport configuration.');
+  if(!options||Object.keys(options).some(key=>!['faction','pilot','pilotSeat','outbound','inbound','hub','field','departureCue','arrivalCue','pickupCue','hoverFieldTransfer','hoverHomeTransfer','returnAfterInsertion','emptyInbound','recall','trackPlayerInsertion','createPilot','holdParkedPilot','insertionCamera','departureCamera','crew','occupancySeats','recordings'].includes(key)))throw Error('Invalid transport configuration.');
   if(options.returnAfterInsertion!==undefined&&typeof options.returnAfterInsertion!=='boolean')throw Error('Choose whether the aircraft returns empty after insertion.');
   if(options.trackPlayerInsertion!==undefined&&(typeof options.trackPlayerInsertion!=='boolean'||options.trackPlayerInsertion&&!options.returnAfterInsertion))throw Error('Confirming passenger insertion requires the empty-return workflow.');
   if(options.hoverFieldTransfer!==undefined&&typeof options.hoverFieldTransfer!=='boolean')throw Error('Choose the field transfer mode explicitly.');
+  if(options.hoverHomeTransfer!==undefined&&typeof options.hoverHomeTransfer!=='boolean')throw Error('Choose the hub transfer mode explicitly.');
   if(options.pickupCue&&!options.returnAfterInsertion)throw Error('A pickup cue requires the empty-return and recall workflow.');
   if(options.createPilot!==undefined&&typeof options.createPilot!=='boolean')throw Error('Choose pilot creation ownership explicitly.');
   if(options.holdParkedPilot!==undefined&&(typeof options.holdParkedPilot!=='boolean'||options.holdParkedPilot&&!options.createPilot))throw Error('Holding the parked pilot requires a dedicated deferred pilot owned by this controller.');
@@ -1199,11 +1201,15 @@ function generateNativeTransport(options:NativeTransportOptions,legacyPreSeatHol
     throw Error('Field hover requires a final field recording, empty return, and reviewed native seat labels.');
   if(options.emptyInbound!==undefined&&!options.returnAfterInsertion)throw Error('An empty return route requires Return empty after insertion.');
   if(options.recall!==undefined&&!options.returnAfterInsertion)throw Error('A dedicated recall route requires Return empty after insertion.');
+  if(options.hoverHomeTransfer&&legs.some(leg=>(leg==='inbound'||leg==='emptyInbound')&&!nativeTransportRecording(options,leg)))
+    throw Error('Hub hover requires a final recording for each return to the hub.');
   const routeFor = (leg: NativeTransportLeg) => nativeTransportAiRoute(options, leg);
   for (const leg of legs) if (!nativeTransportRecording(options, leg)) ensureName(routeFor(leg), 'Native flight command list');
   const outbound = routeFor('outbound'), inbound = routeFor('inbound'), emptyInbound = routeFor('emptyInbound');
   if (outbound !== undefined && outbound === emptyInbound) throw Error('The empty return and insertion command lists must be distinct.');
   const hub=ensureName(options.hub,'Hub volume'),field=ensureName(options.field,'Landing volume');
+  if(options.hoverHomeTransfer&&hub!==(options.faction==='unsc'?'pelican_return':'spirit_return'))
+    throw Error('Choose the dedicated aircraft return volume for hub hover.');
   if(hub===field||outbound!==undefined&&outbound===inbound)throw Error('Use distinct hub/landing volumes and insertion/return command lists.');
   if(!nativeSeatLabel(options.pilotSeat))
     throw Error('Copy a real native pilot seat label (1–31 printable characters, without quotes or backslashes).');
@@ -1307,7 +1313,7 @@ function generateNativeTransport(options:NativeTransportOptions,legacyPreSeatHol
   };
   // A final grounded clip must release the aircraft so native contact can settle it.
   const holdAtArrival = (leg: NativeTransportLeg) =>
-    legacyFlightHold || !!options.hoverFieldTransfer && (leg === 'outbound' || leg === 'recall');
+    legacyFlightHold || (leg === 'outbound' || leg === 'recall' ? !!options.hoverFieldTransfer : !!options.hoverHomeTransfer);
   const arriveAt=(volume:string,leg:NativeTransportLeg)=>{
     const recording = nativeTransportRecording(options, leg);
     const finish = recording ? [...awaitPlayback, ...(recording.hover ? [clearHover, playRecording(recording.landing, holdAtArrival(leg)), ...awaitPlayback] : [])] : [];
@@ -1325,18 +1331,25 @@ function generateNativeTransport(options:NativeTransportOptions,legacyPreSeatHol
     ...(close?[enter(false)]:[]),...beforeCue,
     ...(!options.holdParkedPilot&&close?departureCue:[]),...afterCue,
     ...(recording
-      ? [clearHover, playRecording(recording.hover ?? recording.landing, recording.hover ? legacyFlightHold || !options.hoverFieldTransfer : holdAtArrival(leg))]
+      ? [clearHover, playRecording(recording.hover ?? recording.landing, recording.hover ? legacyFlightHold || !(options.hoverFieldTransfer || options.hoverHomeTransfer) : holdAtArrival(leg))]
       : [...(hasRecordedFlight ? [clearHover] : []),...setPilotStandby(false),'  (ai_command_list '+pilot+' '+routeFor(leg)+')']),
   ];};
   const lines=[nativeTransportPrefix.trimEnd(),'; configuration: '+JSON.stringify(options),...heading('Native '+role+' insertion and evacuation'),
-    options.hoverFieldTransfer
+    options.hoverHomeTransfer
+      ? '; Forerunner only: recorded hub hover transfer and durable crew callback.'
+      : options.hoverFieldTransfer
       ? '; Forerunner only: recorded field hover transfer, grounded hub return and durable crew callback.'
       : '; Forerunner only: requires actual native ground contact and durable crew callback.',
     '; No player force-boarding, loot grant, banking, teleport or raid timer.',
     ...(options.hoverFieldTransfer?['(script static boolean '+stem+'_hover_field true)']:[]),
+    ...(options.hoverHomeTransfer?['(script static boolean '+stem+'_hover_home true)']:[]),
     '(global boolean '+stem+'_ready false)',
     '(global boolean '+stem+'_settled false)',...troopGlobals,...arrivalGlobals,...occupancyGlobals,
     '(script startup '+stem+'_pilot',
+    ...(options.hoverHomeTransfer?[
+      '  (sleep_until '+health+' 1)',
+      '  (vehicle_hover '+craft+' true)',
+    ]:[]),
     ...(options.createPilot?['  ; Reviewed deferred pilot; existing source must not also own its creation.','  (if (= (ai_living_count '+pilot+') 0) (ai_place '+pilot+'))']:[]),
     '  (sleep_until (and '+health+' (= (ai_living_count '+pilot+') 1)) 1)',
     ...(legacyPreSeatHold?setPilotStandby(true):[]),
@@ -1400,8 +1413,9 @@ function generateNativeTransport(options:NativeTransportOptions,legacyPreSeatHol
       ...crew.map(member=>'ai_encounter:'+member.group),'trigger_volume:'+hub,'trigger_volume:'+field,...['_boarded','_called','_landed'].map(suffix=>'device_group:'+craft+suffix),
       ...cues.filter((cue):cue is string=>!!cue).map(cue=>'script:'+cue),...[options.insertionCamera,options.departureCamera].filter(camera=>!!camera).map(camera=>'cutscene_camera_point:'+camera!.marker)],
     warnings:['Forerunner native transport groups and crew callbacks are required. Legacy engines do not drive these outputs.',
-      ...(options.hoverFieldTransfer?['Field boarding and exit require a reviewed runtime with extraction.hover_transfer.v1. The final field clip holds a hover; a cleared native transfer signal opens normal seats. Return and banking still require the grounded hub.']:[]),
-      ...(hasRecordedFlight&&!options.hoverFieldTransfer?['Use a reviewed Forerunner build that gates arrival on recording cleanup, and author the final clip to end with ground contact. Playback time alone does not open boarding or settle gear.']:[]),
+      ...(options.hoverFieldTransfer?['Field boarding and exit require a reviewed runtime with extraction.hover_transfer.v1. The final field clip holds a hover; a cleared native transfer signal opens normal seats.'+(options.hoverHomeTransfer?'':' Return and banking still require the grounded hub.')]:[]),
+      ...(options.hoverHomeTransfer?['Hub boarding, return and banking require extraction.home_hover_transfer.v1. Place the starting aircraft clear of the floor at seat height inside the dedicated return volume. End each return in a steady, reachable hover.']:[]),
+      ...(hasRecordedFlight&&!options.hoverFieldTransfer&&!options.hoverHomeTransfer?['Use a reviewed Forerunner build that gates arrival on recording cleanup, and author the final clip to end with ground contact. Playback time alone does not open boarding or settle gear.']:[]),
       ...(options.holdParkedPilot?['Only the dedicated pilot AI is paused, beginning after the pilot is seated and the first native landing is confirmed. AI-command flights resume the same pilot after the pad and boarding, empty-return or recall condition. Recorded flights leave the pilot held. Collision, landing, seat checks and settlement remain engine-owned.']:[]),
       ...(occupancySeats?['Empty return, recall and the post-settlement reset use current player bodies in every reviewed aircraft seat. Installed units can stay seated. A live pilot, required crew, native landing and former-passenger confirmation keep their own checks.']:[]),
       ...(crew.length?[troops.length?'NPC assignments use dedicated source groups and compatible seats. First insertion releases only captured troops after landing; permanent crew remains seated. Missing/dead delivered troops still fail the mission survivor minimum. This is one shared campaign delivery, not repeatable squad insertion, automatic casualty recovery or proven gameplay.':'Permanent NPC crew uses dedicated source groups and compatible non-driver seats. Startup waits for exactly one actor in each group, seats only those AI and never erases/recreates a lost crew member. Arrival/departure requires those actors in their assigned seats. Source creation ownership, animations, seats, casualty recovery and real flight remain independent game acceptance.']:[]),
@@ -1421,11 +1435,11 @@ export function readNativeTransportSource(content:string):NativeTransportOptions
   // Never rewrite stored source merely by opening it, or accept unrelated hand edits.
   const legacySeatCast=(source:string)=>source.replace(/\(vehicle_test_seat_list (extraction_(?:pelican|spirit)) /g,'(vehicle_test_seat_list (unit $1) ');
   if(expected===content||legacySeatCast(expected)===content)return options;
-  if(options.recordings){
+  if(options.recordings&&!options.hoverHomeTransfer){
     const previous=generateNativeTransport(options,false,true).content;
     if(previous===content||legacySeatCast(previous)===content)return options;
   }
-  if(options.holdParkedPilot){
+  if(options.holdParkedPilot&&!options.hoverHomeTransfer){
     const previous=generateNativeTransport(options,true,!options.hoverFieldTransfer).content;
     if(previous===content||legacySeatCast(previous)===content)return options;
   }

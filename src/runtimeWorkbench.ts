@@ -208,6 +208,8 @@ export function nativeTransportRecordingIssue(
     if (legs.includes('recall') && !nativeTransportRecording(options, 'recall'))
       return 'Choose a final hover recording for the dedicated recall, or reuse the recorded insertion.';
   }
+  if (options.hoverHomeTransfer && legs.some(leg => (leg === 'inbound' || leg === 'emptyInbound') && !nativeTransportRecording(options, leg)))
+    return 'Choose a final hover recording for each return to the hub.';
   for (const leg of legs) {
     const recording = nativeTransportRecording(options, leg);
     if (!recording) continue;
@@ -256,7 +258,7 @@ export function nativeRegionalTransportIssue(options: NativeTransportOptions): s
   }
   if (!options.hoverFieldTransfer || !options.returnAfterInsertion ||
       nativeTransportLegs(options).some(leg => !nativeTransportRecording(options, leg))) {
-    return 'Private MegaWorld Extraction requires recorded field hover, a grounded return recording, and empty return before recall.';
+    return 'Private MegaWorld Extraction requires recorded field hover, return recordings, and empty return before recall.';
   }
   return null;
 }

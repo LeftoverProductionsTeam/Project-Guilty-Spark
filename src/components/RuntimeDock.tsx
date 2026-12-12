@@ -1319,13 +1319,20 @@ export default function RuntimeDock({
                 <label><input type="checkbox" checked={transport.trackPlayerInsertion??false} disabled={!transport.returnAfterInsertion} onChange={event=>setTransport({...transport,trackPlayerInsertion:event.target.checked||undefined})}/>Confirm player insertion</label>
                 <p className="subtle">After every player passenger leaves and all permanent NPC crew remain correctly seated at the landing zone, the aircraft follows Empty return to the hub and waits there closed. If no separate route is selected, it follows Return. The recall can use a different route from the returned aircraft’s actual pose. By default it reuses Insertion. Evacuation still requires actual boarding and the correct landing volume; gear settles only after the final return callback. Turn off to keep the aircraft at the landing zone. Reused routes must be safe in both phases; configure slower final approaches and real hull clearance.</p>
                 <details><summary>Native flight recordings</summary>
-                  <label title="Land releases control after the recording so the aircraft can settle. Hover holds the aircraft for normal Use at a cleared field pad. Hub returns land.">Field boarding and exit<select
+                  <label title="Land releases control after the recording so the aircraft can settle. Hover holds the aircraft for normal Use at a cleared field pad.">Field boarding and exit<select
                     value={transport.hoverFieldTransfer?'hover':'land'}
                     onChange={event=>setTransport({...transport,hoverFieldTransfer:event.target.value==='hover'||undefined})}>
                     <option value="land">Land and use passenger seats</option>
                     <option value="hover" disabled={!transport.returnAfterInsertion}>Hover and use passenger seats</option>
                   </select></label>
-                  {transport.hoverFieldTransfer&&<p className="subtle">Choose final insertion and recall recordings that end in a steady hover inside the field volume. Forerunner checks exit clearance before Use. Hub returns land for banking.</p>}
+                  {transport.hoverFieldTransfer&&<p className="subtle">Choose final insertion and recall recordings that end in a steady hover inside the field volume. Forerunner checks exit clearance before Use.</p>}
+                  <label>Hub boarding and exit<select
+                    value={transport.hoverHomeTransfer?'hover':'land'}
+                    onChange={event=>setTransport({...transport,hoverHomeTransfer:event.target.value==='hover'||undefined})}>
+                    <option value="land">Land and use passenger seats</option>
+                    <option value="hover">Hover and use passenger seats</option>
+                  </select></label>
+                  {transport.hoverHomeTransfer&&<p className="subtle">Place the starting aircraft clear of the floor at boarding height. End both returns in a steady hover inside the aircraft’s return volume.</p>}
                   {!modules?.transportRecordings?.length && <Notice>No compatible embedded recordings were found. Capture the flight in MCC Sapien with an XInput controller on a separate working copy of this scenario. For a CE build, copy the recording entry into the reviewed CE working scenario. Build the working tags, then read the current native transport source again.</Notice>}
                   {(transport.returnAfterInsertion ? ['outbound', 'inbound', 'emptyInbound', 'recall'] as const : nativeTransportLegs(transport)).map(leg=>{
                     const label = {outbound:'Insertion',inbound:'Occupied return',emptyInbound:'Empty return',recall:'Recall'}[leg];
@@ -1342,7 +1349,7 @@ export default function RuntimeDock({
                       {available.map(row=><option key={row.name} value={row.name}>{row.name} · {row.ticks} ticks</option>)}
                     </>;
                     return <div key={leg}>
-                      <label>{label} {(leg==='outbound'||leg==='recall')&&transport.hoverFieldTransfer?'final hover recording':'landing recording'}<select value={selected?.landing??''} onChange={event=>updateTransportRecording(leg,event.target.value,selected?.hover)}>
+                      <label>{label} {(leg==='outbound'||leg==='recall'?transport.hoverFieldTransfer:transport.hoverHomeTransfer)?'final hover recording':'landing recording'}<select value={selected?.landing??''} onChange={event=>updateTransportRecording(leg,event.target.value,selected?.hover)}>
                         <option value="">{fallback}</option>
                         {selectOptions(selected?.landing)}
                       </select></label>
