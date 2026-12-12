@@ -2432,6 +2432,11 @@ test('Shared map setup clears a rejected replacement and installs only the revie
         }
         return { projects: [item], failures: [] };
       }
+      if (command === 'check_shared_multiplayer_map') {
+        w.__sparkMock.calls.push({ command, args });
+        if (args.runtimeId === 'chupathingyCe') throw Error('This MCC map requires a reviewed Forerunner profile.');
+        return {registrationId: 'qa-open', executableSha256: 'a'.repeat(64), dataRoot: 'D:/Example/maps'};
+      }
       if (command === 'storage_read_package_credits') {
         w.__sparkMock.calls.push({ command, args });
         return 'Creator: Example Team\nRecorded permissions: Contact the authors';
@@ -2476,9 +2481,13 @@ test('Shared map setup clears a rejected replacement and installs only the revie
   await expect(panel.getByText('shared_foundry is ready.', { exact: false })).toBeVisible();
   await panel.getByRole('combobox', { name: 'Shared map runtime' }).selectOption('chupathingyCe');
   await expect(panel.getByText('shared_foundry is ready.', { exact: false })).toHaveCount(0);
+  await expect(panel.getByText('This MCC map requires a reviewed Forerunner profile.', { exact: false })).toBeVisible();
+  await expect(setup).toBeDisabled();
+  await expect(panel.getByRole('button', { name: 'Set up & open game', exact: true })).toBeDisabled();
   const installs = await page.evaluate(() => (window as any).__sparkMock.calls
     .filter((entry: any) => entry.command === 'install_shared_multiplayer_map').map((entry: any) => entry.args));
-  expect(installs).toEqual([{ projectId: 'a', expectedSha256: 'b'.repeat(64), runtimeId: 'openCe', launch: false }]);
+  expect(installs).toEqual([{ projectId: 'a', expectedSha256: 'b'.repeat(64), runtimeId: 'openCe', launch: false,
+    expectedDestination: {registrationId: 'qa-open', executableSha256: 'a'.repeat(64), dataRoot: 'D:/Example/maps'} }]);
 });
 
 test('an MCC invitation check explains the missing foreign protocol bridge and never offers a false join',async({page})=>{
@@ -4093,12 +4102,22 @@ test('idle level views stop drawing and camera gestures resume without unloading
     const clear = gl.clear.bind(gl);
     gl.clear = (...args: Parameters<WebGL2RenderingContext['clear']>) => { w.__idleDraws++; clear(...args); };
   });
-  // Count real GL calls after material uploads and orbit damping settle.
-  await page.waitForTimeout(700);
-  const idle = await page.evaluate(() => (window as any).__idleDraws);
+  // Wait for material uploads and orbit damping, then expect real GL calls to stop.
+  const draws = () => page.evaluate(() => (window as any).__idleDraws as number);
+  async function waitForIdleDraws() {
+    let last = -1, changedAt = Date.now();
+    await expect.poll(async () => {
+      const count = await draws();
+      if (count !== last) {
+        last = count;
+        changedAt = Date.now();
+      }
+      return Date.now() - changedAt;
+    }, {timeout:8000, intervals:[100]}).toBeGreaterThanOrEqual(450);
+    return last;
+  }
+  const idle = await waitForIdleDraws();
   const before = JSON.parse((await canvas.getAttribute('data-gs-camera'))!);
-  await page.waitForTimeout(400);
-  expect(await page.evaluate(() => (window as any).__idleDraws)).toBe(idle);
   const box = (await canvas.boundingBox())!;
   await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.45);
   await page.mouse.down({button: 'right'});
@@ -4109,10 +4128,18 @@ test('idle level views stop drawing and camera gestures resume without unloading
   const after = JSON.parse((await canvas.getAttribute('data-gs-camera'))!);
   expect(after.position.some((value: number, index: number) => Math.abs(value - before.position[index]) > 0.1)).toBe(true);
   expect(await page.evaluate(() => (window as any).__idleDraws)).toBeGreaterThan(idle);
-  await page.waitForTimeout(700);
-  const stopped = await page.evaluate(() => (window as any).__idleDraws);
-  await page.waitForTimeout(400);
-  expect(await page.evaluate(() => (window as any).__idleDraws)).toBe(stopped);
+  await waitForIdleDraws();
+  // Touch and pen cancellation can end a gesture without sending pointerup.
+  const input = await page.context().newCDPSession(page);
+  await input.send('Input.dispatchTouchEvent',{type:'touchStart',
+    touchPoints:[{x:box.x + box.width*0.5, y:box.y + box.height*0.45}]});
+  await expect(canvas).toHaveAttribute('data-gs-editor-activity','interactive');
+  await page.evaluate(() => window.dispatchEvent(new PointerEvent('pointercancel',{pointerId:2147483647})));
+  await expect(canvas).toHaveAttribute('data-gs-editor-activity','interactive');
+  await input.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
+  await input.detach();
+  await expect(canvas).toHaveAttribute('data-gs-editor-activity','idle');
+  const cancelled=await waitForIdleDraws();
   const beforeReset=JSON.parse((await canvas.getAttribute('data-gs-camera'))!);
   // Actual demand-rendered contexts need a fresh frame after GPU restoration;
   // retaining the canvas/camera is not enough to make its contents visible.
@@ -4121,11 +4148,11 @@ test('idle level views stop drawing and camera gestures resume without unloading
     const event=(name:string)=>new Promise<void>(resolve=>element.addEventListener(name,()=>resolve(),{once:true}));const lost=event('webglcontextlost');extension.loseContext();await lost;await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     const restored=event('webglcontextrestored');extension.restoreContext();await restored;
   });
-  await expect.poll(()=>page.evaluate(()=>(window as any).__idleDraws)).toBeGreaterThan(stopped);
+  await expect.poll(()=>page.evaluate(()=>(window as any).__idleDraws)).toBeGreaterThan(cancelled);
   expect(await canvas.evaluate(element=>element===(window as any).__idleCanvas)).toBe(true);
   expect(JSON.parse((await canvas.getAttribute('data-gs-camera'))!).position).toEqual(beforeReset.position);
-  await expect(canvas).toHaveAttribute('data-gs-editor-activity','idle');await page.waitForTimeout(700);
-  const recovered=await page.evaluate(()=>(window as any).__idleDraws);await page.waitForTimeout(400);expect(await page.evaluate(()=>(window as any).__idleDraws)).toBe(recovered);
+  await expect(canvas).toHaveAttribute('data-gs-editor-activity','idle');
+  await waitForIdleDraws();
   await chooseTool(page,'Map library');await expect.poll(()=>page.evaluate(()=>(window as any).__idleCanvas.dataset.gsEditorActivity)).toBe('paused');
   const paused=await page.evaluate(()=>(window as any).__idleDraws);
   await page.evaluate(async()=>{
@@ -9460,6 +9487,7 @@ for (const flow of ['imported map','QuickForge build','stale QuickForge build'] 
     await expect(page.getByRole('tab',{name:'Build',exact:true})).toHaveAttribute('aria-selected','true');
   await create.click();
   await expect(page.getByText('Mods/test-share.zip',{exact:true})).toBeVisible();
+  await expect(page.getByText('Your friend can open this ZIP in Online → Browse games → Shared map.',{exact:true})).toBeVisible();
   const calls = await page.evaluate(() => (window as any).__sparkMock.calls
     .filter((entry: any) => ['storage_map_export_options','storage_export_map'].includes(entry.command)));
   const checks = calls.filter((entry: any) => entry.command === 'storage_map_export_options');

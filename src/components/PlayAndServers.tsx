@@ -13,6 +13,12 @@ import CommunityMapSetup from './CommunityMapSetup';
 import { matchesLobbyFilter, type LobbyFilter } from '../lobbyFilters';
 import '../runtimeWorkbench.css';
 
+interface SharedMapDestination {
+  registrationId: string;
+  executableSha256: string;
+  dataRoot: string;
+}
+
 export default function PlayAndServers({
   project,
   runtime,
@@ -38,7 +44,35 @@ export default function PlayAndServers({
   const [shareBusy, setShareBusy] = useState(false);
   const [shareStatus, setShareStatus] = useState<{ runtime: RuntimeId; message: string } | null>(null);
   const [shareError, setShareError] = useState('');
+  const [destinationCheck, setDestinationCheck] = useState<{
+    key: string; destination: SharedMapDestination | null; reason?: string;
+  } | null>(null);
+  const [checkRevision, setCheckRevision] = useState(0);
   const nativeMultiplayer = runtime === 'openCe' || runtime === 'chupathingyCe';
+  const sharedId = sharedMap?.project.id;
+  const sharedSha256 = sharedMap?.inspection?.sha256;
+  const checkKey = JSON.stringify([sharedId, sharedSha256, runtime, checkRevision]);
+  const check = destinationCheck?.key === checkKey ? destinationCheck : null;
+  const destination = check?.destination;
+
+  useEffect(() => {
+    const refresh = () => setCheckRevision(revision => revision + 1);
+    window.addEventListener('guilty-spark-runtime-connections-changed', refresh);
+    return () => window.removeEventListener('guilty-spark-runtime-connections-changed', refresh);
+  }, []);
+
+  useEffect(() => {
+    if (!native || !nativeMultiplayer || !sharedId || !sharedSha256) return;
+    let current = true;
+    void call<SharedMapDestination>('check_shared_multiplayer_map', {
+      projectId: sharedId, expectedSha256: sharedSha256, runtimeId: runtime,
+    }).then(destination => {
+      if (current) setDestinationCheck({key: checkKey, destination});
+    }).catch(reason => {
+      if (current) setDestinationCheck({key: checkKey, destination: null, reason: String(reason)});
+    });
+    return () => { current = false; };
+  }, [checkKey, nativeMultiplayer, runtime, sharedId, sharedSha256]);
 
   async function openSharedMap(useOpen = false) {
     setShareBusy(true);
@@ -67,7 +101,7 @@ export default function PlayAndServers({
   }
 
   async function prepareSharedMap(launch: boolean) {
-    if (!nativeMultiplayer || !sharedMap?.inspection) return;
+    if (shareBusy || !nativeMultiplayer || !sharedMap?.inspection || !destination) return;
     const { project, inspection } = sharedMap;
     setShareBusy(true);
     setShareError('');
@@ -75,6 +109,7 @@ export default function PlayAndServers({
     try {
       await call('install_shared_multiplayer_map', {
         projectId: project.id, expectedSha256: inspection.sha256, runtimeId: runtime, launch,
+        expectedDestination: destination,
       });
       setShareStatus({
         runtime,
@@ -257,14 +292,22 @@ export default function PlayAndServers({
         {sharedMap && <div className="button-row">
           <strong>{sharedMap.project.title}</strong>
           <label>Play with <select aria-label="Shared map runtime" value={runtime} disabled={shareBusy}
-            onChange={event => onRuntime(event.target.value as RuntimeId)}>
+            onChange={event => {
+              setShareError('');
+              setShareStatus(null);
+              onRuntime(event.target.value as RuntimeId);
+            }}>
             {!nativeMultiplayer && <option value={runtime}>Select a native client</option>}
             <option value="openCe">OpenCE / Forerunner</option>
             <option value="chupathingyCe">ChupathingyCE</option>
           </select></label>
-          <button disabled={!nativeMultiplayer || shareBusy} onClick={() => void prepareSharedMap(false)}>Set up for invitation</button>
-          <button disabled={!nativeMultiplayer || shareBusy} onClick={() => void prepareSharedMap(true)}>Set up &amp; open game</button>
+          <button disabled={!destination || shareBusy} onClick={() => void prepareSharedMap(false)}>Set up for invitation</button>
+          <button disabled={!destination || shareBusy} onClick={() => void prepareSharedMap(true)}>Set up &amp; open game</button>
         </div>}
+        {native && sharedMap && nativeMultiplayer && (
+          check?.reason ? <Notice>{check.reason} <button disabled={shareBusy} onClick={() => setCheckRevision(revision => revision + 1)}>Check again</button></Notice>
+            : !check && <p role="status">Checking the selected game…</p>
+        )}
         {sharedMap?.project.source?.archive && sharedMap.inspection && (
           <SharedMapCredits key={sharedMap.project.id + sharedMap.project.source.archive.sha256}
             projectId={sharedMap.project.id} sha256={sharedMap.inspection.sha256} />

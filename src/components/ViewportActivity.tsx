@@ -9,7 +9,8 @@ export default function ViewportActivity({ continuous = false }: { continuous?: 
   const {active} = useWorkspaceActivity();
   useEffect(() => {
     const canvas = gl.domElement;
-    let focused = !document.hidden, visible = !document.hidden, pressed = false;
+    let focused = !document.hidden, visible = !document.hidden;
+    const pressed = new Set<number>();
     let settle: ReturnType<typeof setTimeout> | undefined;
     const switchLoop = (mode: 'always' | 'demand' | 'never') => {
       const state = get();
@@ -31,7 +32,7 @@ export default function ViewportActivity({ continuous = false }: { continuous?: 
         clearTimeout(settle);
         return;
       }
-      const interactive = focused && (pressed || document.pointerLockElement === canvas);
+      const interactive = focused && (pressed.size > 0 || document.pointerLockElement === canvas);
       gl.domElement.dataset.gsEditorActivity = continuous ? 'continuous' : interactive ? 'interactive' : focused ? 'idle' : 'background';
       switchLoop(continuous || interactive ? 'always' : 'demand');
       invalidate();
@@ -40,21 +41,22 @@ export default function ViewportActivity({ continuous = false }: { continuous?: 
       // frame, not a hidden perpetual render timer.
       if (!continuous && !interactive) settle = setTimeout(() => { if (active&&visible&&!document.hidden) invalidate(); }, 300);
     };
-    const down = () => { pressed = true; refresh(focused); };
-    const up = () => { pressed = false; refresh(focused); };
+    const down = (event: PointerEvent) => { pressed.add(event.pointerId); refresh(focused); };
+    const up = (event: PointerEvent) => { if (pressed.delete(event.pointerId)) refresh(focused); };
     const pointerLock = () => refresh(focused);
     // Restoring GPU storage does not invalidate a demand-rendered scene.
     // Resume only eligible views; inactive editors keep their paused state.
-    const context = () => { pressed = false; refresh(focused); };
+    const context = () => { pressed.clear(); refresh(focused); };
     canvas.addEventListener('webglcontextlost', context);
     canvas.addEventListener('webglcontextrestored', context);
-    const focus = (value: boolean) => { focused = value; if (!value) pressed = false; refresh(value); };
+    const focus = (value: boolean) => { focused = value; if (!value) pressed.clear(); refresh(value); };
     canvas.addEventListener('pointerdown', down, true);
-    window.addEventListener('pointerup', up);
+    window.addEventListener('pointerup', up, true);
+    window.addEventListener('pointercancel', up, true);
     canvas.addEventListener('lostpointercapture', up);
     document.addEventListener('pointerlockchange', pointerLock);
     const stopFocus = observeWindowFocus(focus);
-    const stopVisibility = observeWindowVisibility(value => {visible=value;if(!value)pressed=false;refresh(focused);});
+    const stopVisibility = observeWindowVisibility(value => {visible=value;if (!value) pressed.clear();refresh(focused);});
     return () => {
       clearTimeout(settle);
       stopFocus();
@@ -62,7 +64,8 @@ export default function ViewportActivity({ continuous = false }: { continuous?: 
       canvas.removeEventListener('webglcontextlost', context);
       canvas.removeEventListener('webglcontextrestored', context);
       canvas.removeEventListener('pointerdown', down, true);
-      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointerup', up, true);
+      window.removeEventListener('pointercancel', up, true);
       canvas.removeEventListener('lostpointercapture', up);
       document.removeEventListener('pointerlockchange', pointerLock);
     };

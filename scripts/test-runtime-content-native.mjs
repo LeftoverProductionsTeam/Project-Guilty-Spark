@@ -637,6 +637,16 @@ async function sharedMapRoundTrip(){
  const basename=received.inspection.header.name;
  const installed=path.join(shared,'mcc_maps',basename+'.map');
  expect(await fs.stat(installed).then(()=>true,()=>false)).toBe(false);
+ const installRequest={runtimeId:'openCe',projectId:received.project.id,expectedSha256:expected,launch:false};
+ const destination=await call('check_shared_multiplayer_map',installRequest);
+ expect(destination.registrationId).toBe(registration.id);
+ expect(destination.executableSha256).toBe(identity.executableSha256);
+ const incompatible=await call('check_shared_multiplayer_map',{...installRequest,runtimeId:'chupathingyCe'}).catch(String);
+ expect(incompatible).toContain('requires a reviewed Forerunner profile');
+ const stale=await call('install_shared_multiplayer_map',{...installRequest,
+   expectedDestination:{...destination,registrationId:'changed-profile'}}).catch(String);
+ expect(stale).toContain('content folder changed');
+ expect(await fs.stat(installed).then(()=>true,()=>false)).toBe(false);
  await openInLibrary(received.project.id);
  await chooseTool(page,'Online');
  await page.getByText('Join by invitation',{exact:true}).click();
@@ -652,7 +662,8 @@ async function sharedMapRoundTrip(){
  expect(duplicate.reused).toBe(true);
  expect(await hash(map)).toBe(expected);
  report.cases.push({name:'Desktop Share ZIP is imported into a separate guest library and prepared for the reviewed Forerunner client through Play',passed:true,
-   cacheSha256:expected,archiveSha256:await hash(file),runtimeSha256:identity.executableSha256,reuseVerified:true});
+   cacheSha256:expected,archiveSha256:await hash(file),runtimeSha256:identity.executableSha256,
+   incompatibleRuntimeRefused:true,changedDestinationRefused:true,reuseVerified:true});
  if(process.env.SPARK_QA_SHARED_MAP_LAUNCH==='1'){
    const play=process.env.SPARK_QA_SHARED_MAP_MATCH==='1';
    if(play){

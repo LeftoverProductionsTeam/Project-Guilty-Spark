@@ -1581,39 +1581,83 @@ pub(super) struct JoinHandoff {
     detail: String,
 }
 
+fn shared_multiplayer_source(state: &AppState, project_id: &str, expected_sha256: &str) -> Reply<(core::project::Source, maps::MapHeader)> {
+    let source = lock(&state.library)?.get(project_id).map_err(error)?.source
+        .ok_or("Open the shared native multiplayer map first")?;
+    if source.sha256 != expected_sha256 { return Err("The imported map changed after review".into()); }
+    let header = maps::inspect_header(&source.preserved_path).map_err(error)?;
+    if header.extended || !matches!(header.version, 5 | 13 | 609) || header.scenario_type != 1 {
+        return Err("Shared map setup requires an Xbox, Custom Edition or MCC multiplayer map supported by a native client.".into());
+    }
+    Ok((source, header))
+}
+
+fn shared_multiplayer_client(state: &AppState, runtime_id: runtime::RuntimeId, version: u32)
+    -> Reply<(runtime::RuntimeRegistration, runtime::LaunchPlan, runtime::RuntimeInstallation, Option<PathBuf>)>
+{
+    if !runtime_id.is_native() { return Err("Select a connected ChupathingyCE, OpenCE or Forerunner client.".into()); }
+    let mcc_incompatible = || "This MCC map requires a reviewed Forerunner profile. Choose OpenCE / Forerunner and review the installed game in Games & tools.".to_string();
+    if version == 13 && runtime_id != runtime::RuntimeId::OpenCe { return Err(mcc_incompatible()); }
+    let registration = runtime_registration(state, runtime_id)?;
+    let plan = runtime::prepare_launch(&registration).map_err(error)?;
+    let supports_cache = if version == 13 {
+        plan.profile_interface.as_deref() == Some("forerunner")
+    } else {
+        runtime::supports_map_version(runtime_id, version)
+    };
+    if !supports_cache {
+        return Err(if version == 13 { mcc_incompatible() } else { "This map needs a compatible native multiplayer client.".into() });
+    }
+    let installed = runtime::inspect_registration(&registration).map_err(error)?;
+    let root = fs::canonicalize(&state.root).map_err(error)?;
+    if plan.executable.starts_with(root.join("archives")) || plan.executable.starts_with(root.join("Inbox")) {
+        return Err("Register a separately installed game. Archived executables are never launched.".into());
+    }
+    let ce = if version == 609 { Some(runtime_connections::ce_resource_source(state)?) } else { None };
+    Ok((registration, plan, installed, ce))
+}
+
+#[derive(Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct SharedMapDestination {
+    registration_id: String,
+    executable_sha256: String,
+    data_root: PathBuf,
+}
+
+impl SharedMapDestination {
+    fn from_launch(registration: &runtime::RuntimeRegistration, plan: &runtime::LaunchPlan, installed: &runtime::RuntimeInstallation) -> Self {
+        Self { registration_id: registration.id.clone(), executable_sha256: plan.executable_sha256.clone(),
+            data_root: installed.data_root.clone() }
+    }
+}
+
+#[tauri::command]
+pub(super) async fn check_shared_multiplayer_map(
+    app: tauri::AppHandle, runtime_id: runtime::RuntimeId, project_id: String, expected_sha256: String,
+) -> Reply<SharedMapDestination> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let (_, header) = shared_multiplayer_source(&state, &project_id, &expected_sha256)?;
+        let (registration, plan, installed, _) = shared_multiplayer_client(&state, runtime_id, header.version)?;
+        Ok(SharedMapDestination::from_launch(&registration, &plan, &installed))
+    }).await.map_err(error)?
+}
+
 #[tauri::command]
 pub(super) async fn install_shared_multiplayer_map(
-    app: tauri::AppHandle,
-    runtime_id: runtime::RuntimeId,
-    project_id: String,
-    expected_sha256: String,
-    launch: bool,
+    app: tauri::AppHandle, runtime_id: runtime::RuntimeId, project_id: String,
+    expected_sha256: String, launch: bool, expected_destination: Option<SharedMapDestination>,
 ) -> Reply<core::runtime_content::PreparedMap> {
     tauri::async_runtime::spawn_blocking(move || {
-        if !runtime_id.is_native() { return Err("Select a connected ChupathingyCE, OpenCE or Forerunner client".into()); }
         let state = app.state::<AppState>();
-        let source = lock(&state.library)?.get(&project_id).map_err(error)?.source
-            .ok_or("Open the shared native multiplayer map first")?;
-        if source.sha256 != expected_sha256 { return Err("The imported map changed after review".into()); }
-        let header = maps::inspect_header(&source.preserved_path).map_err(error)?;
-        let registration = runtime_registration(&state, runtime_id)?;
-        let plan = runtime::prepare_launch(&registration).map_err(error)?;
-        let supports_cache = if header.version == 13 {
-            plan.profile_interface.as_deref() == Some("forerunner")
-        } else {
-            [5, 609].contains(&header.version) && runtime::supports_map_version(runtime_id, header.version)
-        };
-        if header.extended || !supports_cache || header.scenario_type != 1 {
-            return Err("This map needs a compatible native multiplayer client. MCC-format maps in this flow require a reviewed Forerunner client.".into());
-        }
-        let installed = runtime::inspect_registration(&registration).map_err(error)?;
-        let root = fs::canonicalize(&state.root).map_err(error)?;
-        if plan.executable.starts_with(root.join("archives")) || plan.executable.starts_with(root.join("Inbox")) {
-            return Err("Register a separately installed game. Archived executables are never launched.".into());
+        let (source, header) = shared_multiplayer_source(&state, &project_id, &expected_sha256)?;
+        let (registration, plan, installed, ce) = shared_multiplayer_client(&state, runtime_id, header.version)?;
+        if expected_destination.is_some_and(|expected| expected != SharedMapDestination::from_launch(&registration, &plan, &installed)) {
+            return Err("The selected game or content folder changed. Check the shared map again before setup.".into());
         }
         let mut command = registered_runtime_command(&state, &registration, &plan)?;
         if plan.environment.is_empty() { community_data_environment(&mut command, runtime_id, &installed.data_root); }
-        let ce = if header.version == 609 { Some(runtime_connections::ce_resource_source(&state)?) } else { None };
         let result = core::runtime_content::install_map_with_resources(
             &installed.data_root, &source.preserved_path, &expected_sha256, &header.name, header.version, ce.as_deref(),
         ).map_err(error)?;
