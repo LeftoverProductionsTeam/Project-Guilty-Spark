@@ -102,7 +102,8 @@ import { HelpTip, IconButton, Notice, NumberField, PageTitle, Pill } from './ui'
 import ForgeViewport from './ForgeViewport';
 import ImmersiveMapEditor,{VrPlaytestOptions} from './ImmersiveMapEditor';
 import type {ImmersiveControl,ImmersivePlaytest} from './ImmersiveMapEditor';
-import CampaignEncounters from './CampaignEncounters';
+import CampaignEncounters, {addEncounterStart,checkedEncounters,newEncounter,stockEnemies} from './CampaignEncounters';
+import {campaignStartId} from '../nativeOperations';
 import BspWorkshop from './BspWorkshop';
 import LogicEvents from './LogicEvents';
 import { addLogicTrigger, type NativeLogicSource } from '../nativeLogic';
@@ -1386,7 +1387,11 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     if(!xrEditable&&(xrActive||xrOpening))void xrControl?.stop().catch(error=>notify(String(error),'error'));
   },[xrEditable,xrActive,xrOpening,xrControl,notify]);
   const vrCanPlay=!!props.onImmersivePlaytest&&['campaign','firefight','zombie'].includes(doc.gameMode);
-  const vrPalette: {key:string; item?:PaletteItem; name:string; group:string}[]=[
+  const vrCampaign=doc.gameMode==='campaign'&&!doc.native&&!encounterPlacement;
+  const actors=new Map<string,string>(stockEnemies.map(([name,path])=>[path,name]));
+  for(const binding of project.nativeAssetImports??[])if(binding.tagClass==='actv'&&!actors.has(binding.nativePath))
+    actors.set(binding.nativePath,binding.nativePath.split(/[\\/]/).pop()||binding.nativePath);
+  const vrPalette: {key:string; item?:PaletteItem; name:string; group:string; floorOnly?:boolean; actor?:string; squad?:string}[]=[
     ...(!doc.workshop?(Object.entries(brushNames) as [BrushKind,string][]).filter(([kind])=>kind!=='room')
       .map(([kind,name])=>({key:'brush:'+kind,item:{type:'brush',kind} as const,name,group:'Geometry'})):[]),
     {key:'start',item:{type:'spawn'},name:'Player start',group:'Gameplay'},
@@ -1395,6 +1400,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     ...(!['campaign','firefight','zombie'].includes(doc.gameMode)?objectiveItems.map(([kind,name])=>({
       key:'objective:'+kind,item:{type:'objective',kind} as const,name,group:'Objectives',
     })):[]),
+    ...(vrCampaign?[...actors].map(([actor,name])=>({key:'actor:'+actor,actor,name,group:'AI · active at start',floorOnly:true})):[]),
+    ...(vrCampaign?(doc.campaignEncounters??[]).map(({name})=>({key:'squad:'+name,squad:name,name,group:'Add to squad',floorOnly:true})):[]),
     ...(library?xrLibrary:assets.map(asset=>({key:'asset:'+asset.key,item:{type:'asset',key:asset.key} as const,name:asset.name,group:'Models'}))),
   ];
   const xrWriter=useRef(xrEditable);
@@ -1423,6 +1430,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       missionIntro==='source'?undefined:missionIntro==='enabled'),'Prepare native campaign mission source'),
   }:undefined;
   const buildBlocked=exporting||!!props.activeJob||!preflight.ready||scenarioRiskErrors||netgameBlocked;
+  const vrSquad=vrCampaign&&vrNode?.type==='campaignStart'
+    ?doc.campaignEncounters?.find(row=>row.name===vrNode.value.encounterName):undefined;
   const vrDims=vrNode&&(vrNode.type==='brush'||vrNode.type==='trigger')?vrNode.value.dimensions:undefined;
 
   function draggable(item: PaletteItem) {
@@ -2213,6 +2222,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                           await props.onBuild(project.id);
                         }}
                         fields={[
+                          ...(vrSquad?[{key:'activation',label:'Squad appears',value:vrSquad.startActive?'At map start':'When called',unit:''}]:[]),
                           ...(vrDims?vrDims.map((value,index)=>({key:String(index),label:['Width','Depth','Height'][index],value,unit:'units'})):[]),
                           ...(vrNode?.type==='brush'&&doc.materials.length>1?[{
                             key:'material',label:'Material',value:doc.materials.find(row=>row.id===vrNode.value.materialId)?.name??'Unassigned',unit:'',
@@ -2231,11 +2241,31 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                         onPlace={async(key,position)=>{
                           const entry=vrPalette.find(row=>row.key===key);
                           if(!xrEditable||!entry||assetBusy)return false;
+                          if(entry.floorOnly){
+                            const entries=doc.campaignEncounters??[];
+                            const squad=entries.find(row=>row.name===entry.squad);
+                            if(!vrCampaign||(!squad&&!entry.actor))return false;
+                            const {entry:next,point}=squad?addEncounterStart(squad,position):
+                              newEncounter(entries,entry.actor!,position,{direct:true,active:true});
+                            const campaignEncounters=checkedEncounters(squad?entries.map(row=>row===squad?next:row):[...entries,next]);
+                            commit({...doc,campaignEncounters},squad?'Place campaign AI start':'Add campaign encounter source');
+                            selectEncounterStart(campaignStartId(next.name,point.id),false);
+                            return true;
+                          }
                           if(!entry.item)return await dropLibraryAsset(key,position)===true;
                           return add(entry.item,position)===true;
                         }}
                         onAdjust={(key,direction)=>{
-                          if(!xrEditable||!vrNode||!vrDims)return false;
+                          if(!xrEditable||!vrNode)return false;
+                          if(key==='activation'&&vrSquad&&doc.campaignEncounters){
+                            const startActive=direction>0;
+                            if(startActive===vrSquad.startActive)return false;
+                            const campaignEncounters=checkedEncounters(doc.campaignEncounters.map(row=>
+                              row===vrSquad?{...row,startActive}:row));
+                            commit({...doc,campaignEncounters},'Edit campaign encounter source');
+                            return true;
+                          }
+                          if(!vrDims)return false;
                           if(key==='material'&&vrNode.type==='brush'){
                             const index=doc.materials.findIndex(row=>row.id===vrNode.value.materialId);
                             const material=doc.materials[(index+direction+doc.materials.length)%doc.materials.length];

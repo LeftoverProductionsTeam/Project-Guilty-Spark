@@ -3689,10 +3689,10 @@ test('QuickForge controller rays browse assets and reorder a campaign through Sa
       const controller=xr.getController(0);
       const panel=controller.parent.children.find((node:any)=>node.children.some((item:any)=>item.userData.command==='save'));
       w.__vrButtons=()=>panel.children.filter((item:any)=>item.visible&&item.userData.command).map((item:any)=>item.userData.command);
-      w.__pointAtRidge=()=>{
+      w.__pointAtRidge=(x=.1)=>{
         const rig=controller.parent;
         rig.parent.updateMatrixWorld(true);
-        controller.matrix.copy(rig.matrixWorld).invert().multiply(rig.matrixWorld.clone().makeTranslation(.1,.1,4));
+        controller.matrix.copy(rig.matrixWorld).invert().multiply(rig.matrixWorld.clone().makeTranslation(x,.1,4));
         rig.updateMatrixWorld(true);controller.dispatchEvent({type:'select'});
       };
       w.__pressVR=(name:string,key?:string)=>{
@@ -3747,8 +3747,33 @@ test('QuickForge controller rays browse assets and reorder a campaign through Sa
  await press('build');
  await expect.poll(()=>page.evaluate(()=>(window as any).__vrBuild)).toBe(completed.id);
  expect(await page.evaluate(()=>(window as any).__sparkMock.calls.some((row:any)=>row.command==='save_project'))).toBe(true);
- await press('properties');await press('desktop');await expect(enter).toBeEnabled();
+ await press('library');await press('next-group');
+ await page.evaluate(()=>(window as any).__pressVR('choose','actor:characters/grunt/grunt minor plasma pistol'));
+ await point();await press('save');
+ const actors=()=>page.evaluate(()=>(window as any).__sparkMock.saved.quickForge.campaignEncounters??[]);
+ await expect.poll(actors).toHaveLength(1);
+ const [actor]=await actors();
+ expect(actor).toMatchObject({name:'gs_patrol_1',startActive:true,count:1,actorPath:'characters/grunt/grunt minor plasma pistol'});
+ expect(actor.starts[0].position[2]).toBeCloseTo(.05);
+ await press('undo');await press('save');await expect.poll(actors).toHaveLength(0);
+ await press('redo');await press('save');await expect.poll(actors).toEqual([actor]);
+ await press('library');await press('next-group');
+ await page.evaluate(()=>(window as any).__pressVR('choose','squad:gs_patrol_1'));
+ await point(); // Same location must be rejected without adding a history entry.
+ await page.evaluate(()=>(window as any).__pointAtRidge(1.2));
+ await press('save');await expect.poll(async()=>(await actors())[0]?.starts.length).toBe(2);
+ expect((await actors())[0].starts[1].position[0]).toBeCloseTo(1.2);
+ await press('properties');await press('less');await press('save');
+ await expect.poll(async()=>(await actors())[0].startActive).toBe(false);
+ await press('undo');await press('save');await expect.poll(async()=>(await actors())[0].startActive).toBe(true);
+ await press('undo');await press('save');await expect.poll(actors).toEqual([actor]);
+ await press('desktop');await expect(enter).toBeEnabled();
  await expect(page.getByRole('button',{name:'Place new encounter',exact:true})).toBeVisible();
+ const fields=page.locator('.forge-ai-encounters .campaign-new-squad');
+ for(const width of [800,1280,1920,2560,3440]){
+   await page.setViewportSize({width,height:850});
+   expect(await fields.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+ }
 });
 
 test('VR map editing checks headset availability and returns to the source viewport on refused entry',async({page})=>{

@@ -26,7 +26,7 @@ export type ImmersiveObject=Pick<SceneObject,'id'|'name'|'position'|'rotation'|'
 export type ImmersiveControl = {toggle:()=>Promise<void>; stop:()=>Promise<void>};
 type Tool = 'select'|'move'|'place'|'properties'|'bsp'|'encounter'|'library'|'mission'|'sculpt';
 export type ImmersiveBspMode = 'face'|'edge'|'vertex';
-type Item = {key:string; name:string; group:string};
+type Item = {key:string; name:string; group:string; floorOnly?:boolean};
 type Mission = {
   objectives:{id:string;title:string}[];
   move:(id:string, direction:1|-1)=>Promise<void>;
@@ -449,12 +449,19 @@ export default function ImmersiveMapEditor(props:Props){
               info.draw('Wait for the preview and aim at the top of the selected tile');
             return;
           }
-          if(tool==='encounter'&&latest.encounterFloor){
+          const floorAsset=tool==='place'&&latest.assets.find(item=>item.key===assetKey&&item.floorOnly);
+          if(floorAsset||tool==='encounter'&&latest.encounterFloor){
             const floor=hits.find(hit=>hit.object.userData.dropSurface&&hitRoot(hit.object));
-            const point=floor&&latest.encounterFloor(floor);
+            const point=floor&&latest.encounterFloor?.(floor);
             if(!point){info.draw('Choose a floor or gentle slope');return;}
-            if(latest.onEncounterPoint?.(point)){tool='select';refresh();info.draw('AI start placed');}
-            else info.draw('Check the encounter and choose a valid floor');
+            waiting=true;
+            try{
+              const placed=floorAsset?await latest.onPlace(floorAsset.key,point):latest.onEncounterPoint?.(point);
+              if(!xrSessionLive())return;
+              if(placed){tool='select';refresh();info.draw('AI start placed');}
+              else info.draw('Check the encounter and choose a valid floor');
+            }catch(error){if(xrSessionLive())info.draw(error instanceof Error?error.message:String(error));}
+            finally{waiting=false;}
             return;
           }
           const found=hits.map(hit=>({hit,target:hitRoot(hit.object)}))

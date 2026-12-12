@@ -244,8 +244,14 @@
 .firefight-native-binding{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:var(--gs-ui-gap);align-items:center}.firefight-native-binding select{min-width:0;max-width:100%}
 
 .forge-ai-encounters { display:grid; gap:var(--gs-ui-gap); min-width:0; }
-.forge-ai-encounters .studio-fields { display:grid; gap:var(--gs-ui-gap); }
-.forge-ai-encounters label { display:grid; gap:4px; min-width:0; }
+.forge-ai-encounters .studio-fields {
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));
+  align-items:end;
+  gap:var(--gs-ui-gap);
+}
+.forge-ai-encounters .campaign-new-squad > button { justify-self:start; align-self:end; }
+.forge-ai-encounters label { display:grid; gap:var(--gs-ui-gap); min-width:0; }
 .forge-ai-encounters label:has(> input[type=checkbox]) { display:flex; align-items:center; }
 .forge-ai-encounters :is(select,input:not([type=checkbox])) { min-width:0; width:100%; }
 .forge-ai-encounters details { padding:5px; }

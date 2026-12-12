@@ -1,5 +1,22 @@
 use spark_core::quickforge::{self, BrushKind, ForgeMesh};
 
+#[test]
+fn vr_campaign_starts_share_an_approach_without_overlapping() {
+    let doc = quickforge::create_arena("Arrival", "vrCampaign").unwrap();
+    assert_eq!(doc.spawns.len(), 4);
+    for start in &doc.spawns {
+        assert_eq!(start.game_modes, ["campaign"]);
+        assert_eq!(start.team, 0);
+        assert_eq!(start.facing, std::f32::consts::FRAC_PI_2);
+        assert!((start.position[0] + 8.).abs() < 1.5);
+        assert_eq!(start.position[1], doc.spawns[0].position[1]);
+    }
+    for pair in doc.spawns.windows(2) {
+        assert!(pair[1].position[0] - pair[0].position[0] > 0.8);
+    }
+    assert_ne!(arena().spawns[0].position[1], arena().spawns[1].position[1]);
+}
+
 fn arena() -> quickforge::QuickForgeDocument {
     quickforge::create_arena("Guilty Spark Test Arena", "smallIndoorArena").unwrap()
 }

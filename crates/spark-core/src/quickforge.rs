@@ -907,7 +907,12 @@ pub fn create_arena(name: &str, template: &str) -> Result<QuickForgeDocument> {
     }
     if template == "vrCampaign" {
         doc.game_mode = "campaign".into();
-        for spawn in &mut doc.spawns {
+        // Forerunner can select any eligible solo start. All four players
+        // should face the same approach, even when entering alone.
+        let [x, y, z] = doc.spawns[0].position;
+        for (i, spawn) in doc.spawns.iter_mut().enumerate() {
+            spawn.position = [x + (i as f32 - 1.5) * 0.9, y, z];
+            spawn.facing = std::f32::consts::FRAC_PI_2;
             spawn.game_modes = vec!["campaign".into()];
             spawn.team = 0;
         }

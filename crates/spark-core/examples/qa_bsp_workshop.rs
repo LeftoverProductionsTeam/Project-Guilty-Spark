@@ -13,19 +13,23 @@ use std::{
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let a: Vec<_> = std::env::args().collect();
     if a.len() < 5 {
-        return Err("qa_bsp_workshop <H1A kit> <owned source tags> <Invader> <fresh acceptance directory> [--ce] [--logic] [--snapshot frozen-project.gsproject]".into());
+        return Err("qa_bsp_workshop <H1A kit> <owned source tags> <Invader> <fresh acceptance directory> [--ce] [--logic | --campaign-draft] [--snapshot frozen-project.gsproject]".into());
     }
     let mut snapshot=None;let mut i=5;
-    while i<a.len(){match a[i].as_str(){"--ce"|"--logic"=>i+=1,"--snapshot" if i+1<a.len()&&snapshot.is_none()=>{snapshot=Some(Path::new(&a[i+1]));i+=2;},_=>return Err("Unknown or incomplete acceptance argument".into())}}
+    while i<a.len(){match a[i].as_str(){"--ce"|"--logic"|"--campaign-draft"=>i+=1,"--snapshot" if i+1<a.len()&&snapshot.is_none()=>{snapshot=Some(Path::new(&a[i+1]));i+=2;},_=>return Err("Unknown or incomplete acceptance argument".into())}}
     if snapshot.is_some()&&a.iter().any(|flag|flag=="--ce"||flag=="--logic"){return Err("A frozen snapshot is rebuilt exactly; do not combine it with template modifiers".into());}
     let ce = a.iter().any(|flag|flag=="--ce");
+    let campaign = a.iter().any(|flag|flag=="--campaign-draft");
+    if campaign && (!ce || a.iter().any(|flag|flag=="--logic")) {
+        return Err("Campaign draft requires --ce and cannot include the corridor fixture".into());
+    }
     let root = Path::new(&a[4]);
     if root.exists() {
         return Err("Acceptance directory must be fresh".into());
     }
     fs::create_dir_all(root)?;
-    let mut p = Project::new("BSP Workshop two rooms");
-    let mut d = w::example()?;
+    let mut p = Project::new(if campaign {"VR Campaign"} else {"BSP Workshop two rooms"});
+    let mut d = if campaign {q::create_arena("VR Campaign","vrCampaign")?} else {w::example()?};
     d.name = format!("bsp_workshop_{}", &p.id[..8]);
     d.sky_path = Some("levels/test/bloodgulch/bloodgulch".into());
     d.materials[0].name = "example_tutorial_metal_floor".into();
@@ -75,6 +79,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             open_sauce: false,
         });
     }
+    if campaign {
+        // Start with the editor's real template, then accept visual edits
+        // through --snapshot. Never compile an unedited draft by accident.
+        d.name = format!("vr_{}", &p.id[..8]);
+        p.quick_forge = Some(d);
+        project::save_project(&root.join("campaign.gsproject"), &p)?;
+        return Ok(());
+    }
     d.materials.push(q::ForgeMaterial {
         id: "portal".into(),
         name: "+exactportal".into(),
@@ -98,9 +110,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let hash=spark_core::maps::hash_file(path)?;
         p=project::load_project(path)?;
         d=p.quick_forge.clone().ok_or("Snapshot has no QuickForge source")?;
-        if d.workshop.is_none(){return Err("Snapshot is not a BSP Workshop source".into());}
+        if d.workshop.is_none() && !(d.template=="vrCampaign" && d.game_mode=="campaign"){
+            return Err("Expected a BSP Workshop or VR campaign snapshot".into());
+        }
         Some(hash)
     }else{None};
+    let ce = d.runtime_id == spark_core::runtime::RuntimeId::HaloCustomEdition;
     let report = q::validate(&d)?;
     if !report.valid {
         return Err(format!("{:?}", report.issues).into());
@@ -131,7 +146,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     fs::write(
         root.join("acceptance.json"),
         serde_json::to_vec_pretty(
-            &serde_json::json!({"schemaVersion":1,"kind":"native-bsp-workshop-acceptance","geometry":report,"receipt":receipt,"sourceReopenedExactly":true,"snapshotSourceSha256":snapshot_hash,"gameplayVerified":false,"runtime":if ce{"halo-custom-edition"}else{"mcc-h1a"},"customEditionBuildVerified":ce&&receipt.status=="validated"}),
+            &serde_json::json!({"schemaVersion":1,"kind":if d.workshop.is_some(){"native-bsp-workshop-acceptance"}else{"native-campaign-acceptance"},"geometry":report,"receipt":receipt,"sourceReopenedExactly":true,"snapshotSourceSha256":snapshot_hash,"gameplayVerified":false,"runtime":if ce{"halo-custom-edition"}else{"mcc-h1a"},"customEditionBuildVerified":ce&&receipt.status=="validated"}),
         )?,
     )?;
     if let (Some(path),Some(expected))=(snapshot,snapshot_hash){if spark_core::maps::hash_file(path)?!=expected{return Err("Frozen input changed during diagnostic rebuild".into());}}
