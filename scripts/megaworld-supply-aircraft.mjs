@@ -1,18 +1,36 @@
 // Complete the two supply routes on the exact private MegaWorld handoff.
-// Usage: node scripts/megaworld-supply-aircraft.mjs <deb86e7c.map> <supply tags> <pilot tags> <new output folder>
+// Original handoff: <deb86e7c.map> <supply tags> <pilot tags> <new output folder>.
+// Integrated handoff: --integrated <megaworld_19_extraction.map> <reviewed supply release> <existing handoff directory>.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {spawn} from 'node:child_process';
 import {withDevelopmentWorkspace} from './native-qa-storage.mjs';
+import {compiledScenario} from './megaworld-boarding-structure.mjs';
 
-const [input, base, pilots, destination] = process.argv.slice(2).map(value=>path.resolve(value));
-const parentHash='deb86e7cd106df83e24c49cb081821fb688be504e2c1cf94f2f95f69e2f0fece';
+const args = process.argv.slice(2);
+const integrated = args[0] === '--integrated';
+if (integrated) args.shift();
+assert.equal(args.length, integrated ? 3 : 4);
+const [input, tagsOrRelease, pilotsOrDestination, originalDestination] = args.map(value=>path.resolve(value));
+const destination = integrated ? pilotsOrDestination : originalDestination;
+const parentHash = integrated
+  ? '6df4712216f37e4d55375e118a148b14d44424c8009e1a1b332aa9448279be70'
+  : 'deb86e7cd106df83e24c49cb081821fb688be504e2c1cf94f2f95f69e2f0fece';
 const sha=async file=>createHash('sha256').update(await fs.readFile(file)).digest('hex');
 const json=async file=>JSON.parse(await fs.readFile(file,'utf8'));
 assert.equal(await sha(input),parentHash,'Expected the original supply route cache');
-const originalMode=await json(input.replace(/\.map$/i,'.spark-mode.json'));
+const modePath = input.replace(/\.map$/i,'.spark-mode.json');
+const originalMode=await json(modePath);
+const reviewedScript = integrated ? path.join(tagsOrRelease, 'gs_supply_aircraft.hsc') : null;
+if (integrated) {
+  assert.equal(await sha(modePath), 'a5ee5799ccbf97b13d9fe7df73cd255a9e0ac97dcd59e1afea46a2436e6b1127');
+  assert.equal(await sha(path.join(tagsOrRelease,'timberland.map')), 'dde3710e7dd6d28dbdb0cd1a315d1bd5098372a18b79bd97eb50d26bed31209f');
+  assert.equal(await sha(reviewedScript), '90237e7e7e713f924ddac2fb4491d5d03a9e90bb7d96070955fddcb13c4512ac');
+  assert.ok((await fs.stat(destination)).isDirectory());
+}
+const outputName = integrated ? 'megaworld_19_extraction_supply' : 'timberland';
 assert.equal(originalMode.cacheSha256,parentHash);
 assert.equal(originalMode.mode,'extraction');
 const stock=path.resolve('tools/invader');
@@ -84,7 +102,9 @@ await withDevelopmentWorkspace('megaworld-supply-aircraft',async context=>{
   const work=context.directory;
   const overlay=path.join(work,'overlay'), source=path.join(work,'source'), data=path.join(work,'data');
   const readback=path.join(work,'readback');
-  const tiers=[overlay,base,pilots].flatMap(directory=>['-t',linux(directory)]);
+  const base = integrated ? path.join(work, 'canonical-tags') : tagsOrRelease;
+  const pilots = integrated ? base : pilotsOrDestination;
+  const tiers = (integrated ? [overlay, base] : [overlay, base, pilots]).flatMap(directory=>['-t',linux(directory)]);
   const run=async (exe,args)=>{
     const child=spawn(exe,args,{cwd:work,windowsHide:true,stdio:['ignore','pipe','pipe']});
     let stdout='',stderr='';
@@ -106,12 +126,25 @@ await withDevelopmentWorkspace('megaworld-supply-aircraft',async context=>{
   await Promise.all([overlay,source,data,readback].map(directory=>fs.mkdir(directory)));
   // The placement-aware extractor preserves the exact scenario's stock masks.
   await wsl('invader-extract',['-t',linux(source),'-s',tag,linux(input)]);
+  const ordering = [];
+  if (integrated) {
+    for (const suffix of ['.map','.spark-mode.json','.txt','-readback.json']) {
+      await assert.rejects(fs.lstat(path.join(destination, outputName+suffix)), {code:'ENOENT'});
+    }
+    await fs.mkdir(base);
+    await win('invader-extract',['-t',base,input]);
+    const indexFile = path.join(work,'map-tag-order.txt');
+    const index = await win('invader-info',['-T','tags',input]);
+    await fs.writeFile(indexFile,index.replaceAll('\r\n','\n')+'\n');
+    ordering.push('-w',linux(indexFile));
+  }
   await fs.mkdir(path.dirname(path.join(overlay,tag)),{recursive:true});
   await fs.copyFile(path.join(source,tag),path.join(overlay,tag));
-  await win('invader-recover',['-t',overlay,'-d',data,'-b',tag]);
+  await win('invader-recover',['-t',overlay,'-d',data,integrated ? '-O' : '-b',tag]);
   const [vehicles,names,actors,encounters,volumes,routes,groups]=await count(
     ['vehicles','object_names','actor_palette','encounters','trigger_volumes','command_lists','device_groups']);
-  assert.deepEqual([vehicles,actors,encounters,volumes,routes,groups],[229,0,0,34,2,26]);
+  if (integrated) assert.deepEqual([vehicles,names,encounters,volumes,routes],[240,16,10,36,10]);
+  else assert.deepEqual([vehicles,actors,encounters,volumes,routes,groups],[229,0,0,34,2,26]);
   const preserved=[
     'command_lists[*].name','command_lists[*].points[*].position','command_lists[*].commands[*].atom_type',
     'command_lists[*].commands[*].parameter1','command_lists[*].commands[*].point_1',
@@ -132,12 +165,15 @@ await withDevelopmentWorkspace('megaworld-supply-aircraft',async context=>{
   await fs.copyFile(path.join(base,flightBsp),structure,fs.constants.COPYFILE_EXCL);
   const editBsp=(root,args)=>wsl('invader-edit',['-t',linux(root),...args,flightBsp]);
   const inherited=(await editBsp(overlay,bspArgs)).split(/\s+/).map(Number);
-  assert.deepEqual(inherited,[-16.45038,-16.45038]);
-  await editBsp(overlay,limits.flatMap(key=>['-S',key,'0']));
+  if (integrated) assert.deepEqual(inherited,[0,0]);
+  else {
+    assert.deepEqual(inherited,[-16.45038,-16.45038]);
+    await editBsp(overlay,limits.flatMap(key=>['-S',key,'0']));
+  }
   const paletteField='vehicle_palette[*].name';
   const originalPalette=await get([paletteField]);
   const supplySpirit=craft.find(row=>row.vehicleTag);
-  assert.equal(await sha(path.join(pilots,supplySpirit.vehicleTag)),
+  if (!integrated) assert.equal(await sha(path.join(pilots,supplySpirit.vehicleTag)),
     '19faa0894e30dff66037c31b7eb8119ba1a0fba934eca89a5afe392cc1ce2ade',
     'Expected the flight-tested passenger Spirit');
   const spiritPalette=originalPalette.indexOf(supplySpirit.vehicleTag);
@@ -219,9 +255,15 @@ await withDevelopmentWorkspace('megaworld-supply-aircraft',async context=>{
   }
 
   const scripts=path.join(data,path.posix.dirname(scenario),'scripts');
-  const hsc=craft.map(script).join('\n\n')+'\n';
+  const hsc = integrated ? await fs.readFile(reviewedScript,'utf8') : craft.map(script).join('\n\n')+'\n';
+  if (integrated) {
+    const file = path.join(scripts,'extracted.hsc');
+    const recovered = await fs.readFile(file,'utf8');
+    await fs.writeFile(file,recovered.replaceAll('(ai_set_team pt_pelican_pilot/source_squad none)',
+      '(ai_set_team pt_pelican_pilot/source_squad default)'));
+  }
   await fs.writeFile(path.join(scripts,'gs_supply_aircraft.hsc'),hsc,{flag:'wx'});
-  await win('invader-script',['-g','mcc-cea','-E','-d',data,'-t',overlay,'-t',base,'-t',pilots,scenario]);
+  if (!integrated) await win('invader-script',['-g','mcc-cea','-E','-d',data,'-t',overlay,'-t',base,'-t',pilots,scenario]);
   // The stock HaloScript writer predates the native placement fields.
   const masks=await get(['vehicles[*].bsp_indices']);
   assert.equal(masks.length,sourceMasks.length);
@@ -231,9 +273,34 @@ await withDevelopmentWorkspace('megaworld-supply-aircraft',async context=>{
   assert.deepEqual(await get(['vehicles[*].bsp_indices']),sourceMasks);
   assert.deepEqual(await get(preserved),originalFields);
 
-  await wsl('invader-build',['-g','mcc-cea',...tiers,'-m',linux(work),'--resource-usage','none',scenario]);
+  await wsl('invader-build',['-g','mcc-cea',...ordering,...(integrated ? ['-S','data','-d',linux(data)] : []),
+    ...tiers,'-m',linux(work),'--resource-usage','none',scenario]);
   const map=path.join(work,'timberland.map');
-  const integrity=await Promise.all(['crc32_mismatched','is_protected','stub_count'].map(key=>wsl('invader-info',['-T',key,linux(map)])));
+  if (integrated) {
+    const original = await fs.readFile(input);
+    const rebuilt = await fs.readFile(map);
+    const before = compiledScenario(original), after = compiledScenario(rebuilt);
+    for (const [offset,stride] of [[0x210,72],[0x228,120],[0x240,120],[0x258,40],[0x270,92],
+      [0x294,64],[0x2ac,64],[0x2c4,88],[0x2dc,40]]) {
+      const oldRows = before(offset,stride), newRows = after(offset,stride);
+      assert.equal(newRows.length, oldRows.length + (offset === 0x240 ? craft.length : 0));
+      for (const [index,row] of oldRows.entries()) {
+        assert.deepEqual(newRows[index].subarray(0,32),row.subarray(0,32));
+        newRows[index].writeUInt16LE(row.readUInt16LE(32),32);
+      }
+    }
+    for (const row of metadata) after(0x240,120)[row.craft].writeUInt16LE(1 << row.bsp,32);
+    for (const [offset,stride] of [[0x354,52],[0x360,96],[0x39c,8]]) {
+      const oldRows = before(offset,stride), newRows = after(offset,stride);
+      assert.deepEqual(newRows.slice(0,oldRows.length),oldRows);
+    }
+    await fs.writeFile(map,rebuilt);
+    await win('invader-crc',['-f',map]);
+    const originalIndex = await win('invader-info',['-T','tags',input]);
+    assert.equal(await win('invader-info',['-T','tags',map]),originalIndex,'Preserve native tag identities');
+  }
+  const integrityFields = ['crc32_mismatched','is_protected','stub_count','external_tags_count'];
+  const integrity=await Promise.all(integrityFields.map(key=>wsl('invader-info',['-T',key,linux(map)])));
   assert.ok(integrity.every(result=>['0','false'].includes(result)),integrity.join(', '));
   await wsl('invader-extract',['-t',linux(readback),'-s',tag,'-s',flightBsp,linux(map)]);
   assert.deepEqual((await editBsp(readback,bspArgs)).split(/\s+/).map(Number),[0,0]);
@@ -250,12 +317,19 @@ await withDevelopmentWorkspace('megaworld-supply-aircraft',async context=>{
   }
   const cacheSha256=await sha(map);
   assert.equal(await sha(input),parentHash);
-  await fs.mkdir(destination);
-  await fs.copyFile(map,path.join(destination,'timberland.map'),fs.constants.COPYFILE_EXCL);
-  await fs.writeFile(path.join(destination,'timberland.spark-mode.json'),
-    JSON.stringify({...originalMode,cacheSha256,extractionSupplyFlights:metadata},null,2)+'\n',{flag:'wx'});
-  await fs.writeFile(path.join(destination,'gs_supply_aircraft.hsc'),hsc,{flag:'wx'});
-  assert.equal(await sha(path.join(destination,'timberland.map')),cacheSha256);
-  console.log(JSON.stringify({destination,cacheSha256,modeReceiptSha256:await sha(path.join(destination,'timberland.spark-mode.json')),flights:metadata}));
-});
+  if (!integrated) await fs.mkdir(destination);
+  const outputMap = path.join(destination,outputName+'.map');
+  const outputReceipt = path.join(destination,outputName+'.spark-mode.json');
+  await fs.copyFile(map,outputMap,fs.constants.COPYFILE_EXCL);
+  const updatedMode = {...originalMode,fileName:outputName+'.map',cacheSha256,extractionSupplyFlights:metadata};
+  await fs.writeFile(outputReceipt,JSON.stringify(updatedMode,null,2)+'\n',{flag:'wx'});
+  const report = {destination,cacheSha256,modeReceiptSha256:await sha(outputReceipt),parentHash,flights:metadata,
+    integrity:Object.fromEntries(integrityFields.map((key,i)=>[key,integrity[i]]))};
+  if (integrated) {
+    await fs.copyFile(input.replace(/\.map$/i,'.txt'),path.join(destination,outputName+'.txt'),fs.constants.COPYFILE_EXCL);
+    await fs.writeFile(path.join(destination,outputName+'-readback.json'),JSON.stringify(report,null,2)+'\n',{flag:'wx'});
+  } else await fs.writeFile(path.join(destination,'gs_supply_aircraft.hsc'),hsc,{flag:'wx'});
+  assert.equal(await sha(outputMap),cacheSha256);
+  console.log(JSON.stringify(report));
+}, integrated ? {reservationBytes:3*1024**3} : {});
 

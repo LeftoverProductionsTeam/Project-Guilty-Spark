@@ -4,6 +4,12 @@ Current follow-up: [C44 exact-build native actor observations and Zombie Apocaly
 
 Audited on 2026-10-25. The supplied Demo artifact has not been restored into a playable MCC map. A separately labelled, opt-in experiment extracted all 2,823 retained tags after omitting two missing event sounds, then exposed additional corrupt and cross-class scenario data. No original cache, resource cache, archived executable, Steam file, or installed game was changed.
 
+## Current original-content runtime check
+
+The installed original-content MCC13 `zombie_apocalypse_restored.map` remains the Classic Zombie Apocalypse candidate. It is `941c55ae6bee6bfd506c1b40bce25aee59b347e5b3e03f6214162d92f8d037ff`, with receipt `10ff846165eddfdb0e2564c1fceb983817e27448d07bad6488df2315ae9aa043`. Its receipt leaves the finite Firefight director disabled. The separate Enhanced native Firefight arenas remain preserved.
+
+Two private Forerunner Win64 peers on `2d4e657de1dba07717242a5e19609a048fb17e735d8ee95058dd684b907b57d8` loaded the exact cache. The native launcher isolated the round from a stale menu replay. Ordinary movement, fire, reload and grenade input produced 75 host-observed AI identities, 21 with reduced vitality and 20 dead. The sample did not establish living rider egress, all-variant damage parity, postgame or the original Demo's grouping and targeting. The installed map and receipt were preserved. [Exact combat readback](<D:/Spark Private Playtests/zombie_apocalypse_restored-native-combat-readback.json>).
+
 ## Artifact identity and provenance
 
 The strongest extraction candidate is `Pyros Zombie Apocolypse Mod Versions/Zombie Apocalypse/maps/bloodgulch.map`, SHA-256 `b38f35508188872b2535888193de80f766d92d3b8d53a8ada7be4fc9808a996d`. It contains a version-6 Demo header, 2,825 tags, and scenario `Fonzie's Zombie Apocalypse`. The archive's README calls this bundle **Zombie Apocalypse Win32 Beta by Patrick Davis**. Version 6 identifies a cache layout; it does not establish a Mac origin. The related ZAMD and PC caches retain many of the same payloads and defects, but have different whole-file hashes and resource offsets.

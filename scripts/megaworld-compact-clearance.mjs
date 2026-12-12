@@ -140,7 +140,8 @@ recipes['--megaworld-covenant-south-start'] = {
 const alignExtractionGuidance = option === '--timberline-extraction-guidance';
 const isolateTimberlineInsertion = option === '--timberline-extraction-insertion';
 const connectExtractionCourt = option === '--timberline-extraction-court';
-const integrateSpiritReturn = option === '--timberline-extraction-spirit-return';
+const integratedSortie = option === '--megaworld-19-integrated-spirit-return';
+const integrateSpiritReturn = integratedSortie || option === '--timberline-extraction-spirit-return';
 recipes['--timberline-extraction-terminals'] = {
   ...recipes['--timberline-ice-fields-grade'],
   fileName: 'megaworld_19_extraction_terminals.map',
@@ -164,6 +165,11 @@ recipes['--timberline-extraction-spirit-return'] = {
   parentSha256: '0e403e01785456d0ad4f69940afa373fd448b745a328c0924e1086fcf929bc80',
   modeSha256: '88e4321ad90174d06b1ba436e646d536c6c517b9cba77a499cbbb74646b685f3',
   fileName: 'megaworld_19_extraction_spirit_return.map',
+};
+recipes['--megaworld-19-integrated-spirit-return'] = {
+  parentSha256: '106016bc477c4c7fd47ba57e10b3cc062588bbb9e79530796b02f2c7294de0c1',
+  modeSha256: '1312bd19e6c6afd90ef108174b8f32d4c2026931e90db6096db3afb2f177c8bd',
+  fileName: 'megaworld_19_extraction.map',
 };
 recipes['--megaworld-19-integrated-facing'] = {
   ...recipes['--megaworld-19-integrated'],
@@ -580,7 +586,10 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
   } else if (integrateSpiritReturn) {
     const donorPath = inspectionInput;
     const donor = await fs.readFile(donorPath);
-    assert.equal(hash(donor),'438774142158a29bfc3831878c4749ffae6c39b47986f73dc4368b77cf779084');
+    const donorSha256 = integratedSortie
+      ? '9772d4b57f91de32e6cf0245d900ab8e86c273022ae8ed32801d3bfea8bd473b'
+      : '438774142158a29bfc3831878c4749ffae6c39b47986f73dc4368b77cf779084';
+    assert.equal(hash(donor), donorSha256);
     const read = compiledScenario(repaired), from = compiledScenario(donor);
     const xyz = (row,offset) => [0,4,8].map(axis=>row.readFloatLE(offset+axis));
     const tag = (row,offset,size) => row.toString('ascii',offset,offset+size).split('\0',1)[0];
@@ -596,7 +605,8 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
       const row = getter(0x438,96)[index], offset = row.byteOffset-buffer.byteOffset;
       return {name:tag(row,0,32),commands:getter(48,32,offset),points:getter(60,20,offset)};
     };
-    for(const index of [6,7,9])
+    const unmodifiedLists = integratedSortie ? [0,1,2,3,4,5,6,7,9] : [6,7,9];
+    for (const index of unmodifiedLists)
       assert.deepEqual(commandParts(read,repaired,index),commandParts(from,donor,index));
     const home = commandParts(read,repaired,8), accepted = commandParts(from,donor,8);
     assert.equal(home.name,'pt_spirit_home');
@@ -615,7 +625,10 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
       const field = getter => getter(0x360,96).find(row=>tag(row,4,36)===name);
       assert.deepEqual(field(read),field(from));
     }
-    repairs = {spiritReturn:{donorSha256:hash(donor),radius,points,boulder,bsp11TagSha256:materials[0][1]}};
+    if (integratedSortie)
+      assert.deepEqual(row, acceptedBoulder, 'Retain the reviewed boulder placement and flags');
+    repairs = {spiritReturn:{donorSha256,radius,points,boulder,bsp11TagSha256:materials[0][1]},
+      ...(integratedSortie ? {physicalRoutes:connectedNativeSlots(repaired,mode.extractionPools)} : {})};
   } else if (connectExtractionCourt) {
     const recipe = JSON.parse(await fs.readFile('docs/fixtures/megaworld-infinity-regional-repair.json','utf8')).extractionCourt;
     const read = compiledScenario(repaired);
@@ -1158,7 +1171,7 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
   assert.ok(differences.every(offset => allowed.has(offset)));
   assert.deepEqual(sealed.subarray(104), repaired.subarray(104));
   const nativeFields = ['crc32_mismatched','is_protected','stub_count'];
-  if (integrated) nativeFields.push('external_tags_count');
+  if (integrated || integratedSortie) nativeFields.push('external_tags_count');
   const native = Object.fromEntries(nativeFields.map(field =>
     [field, invader('invader-info', ['-T',field,staged])]));
   assert.ok(Object.values(native).every(value => value === '0' || value === 'false'), JSON.stringify(native));
@@ -1174,6 +1187,20 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
       const point = field(key).split(',').map(Number);
       assert.equal(point.length,3);
       assert.ok(point.every((v,i)=>Math.abs(v-Math.fround(expected[i]))<0.000002));
+    }
+  }
+  if (integratedSortie) {
+    const root = path.join(context.directory, 'sortie-readback');
+    await fs.mkdir(root);
+    const scenario = 'levels/test/timberland/timberland.scenario';
+    invader('invader-extract', ['-t',root,'-s',scenario,staged]);
+    const get = field => invader('invader-edit', ['-t',root,'-G',field,scenario]);
+    assert.equal(get('command_lists[8].name'), 'pt_spirit_home');
+    assert.equal(Number(get('command_lists[8].commands[0].parameter1')), repairs.spiritReturn.radius.position[0]);
+    for (const {index,position} of repairs.spiritReturn.points) {
+      const point = get('command_lists[8].points['+index+'].position').split(',').map(Number);
+      assert.equal(point.length, 3);
+      assert.ok(point.every((value, axis) => Math.abs(value-position[axis]) < 0.001));
     }
   }
   if (spiritRecall || spiritRepeat) {

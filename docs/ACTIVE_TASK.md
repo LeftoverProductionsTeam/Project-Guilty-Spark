@@ -1,37 +1,36 @@
 # Active engineering checkpoint
 
-Task: Finish MegaWorld 1.0 multiplayer authoring
+Task: Integrate the playable MegaWorld Extraction sortie and preserve the standalone flagship experiences
 Status: implementation incomplete
-Starting revision: e6a07f92 on local master
-Latest verified revision: 106016bc / 1312bd19 compiles the 19-map world with the native Squad 02 mission and both landed-insertion gates. The exact pair passed Covenant Squad Selection and Deploy in a private two-peer Forerunner LAN, starting an authored regional draw.
-Next action: Board the Spirit on 106016bc, complete native landed readiness and a bank-and-reissue cycle, and then validate occupied crossings before shortening Carousel–Ice Fields.
+Starting revision: db430347 on local master
+Latest verified revision: e7d1e447 / bbf3f4f0 compiles the integrated supply flights and loaded for both factions in Forerunner. Parent 6df47122 passed ordinary occupied Spirit seat-2 insertion, landing and field release.
+Next action: Verify both Store interfaces and paid cargo delivery on e7d1e447, then complete Squad 02 objectives, occupied evacuation, banking and same-player redeployment on that pair.
 
 ## Acceptance
 
-One native project with all 19 original Halo CE multiplayer maps, short blended transitions, enclosed maps below ground, space maps overhead, working Extraction with loot and encounters, and normal infantry, occupied vehicle and aircraft traversal.
+One 19-map MegaWorld Extraction experience with two faction bases, ordinary deployed and recalled aircraft, gear banking and redeployment, supply deliveries and native randomized encounters. Keep Black Echo and original Zombie Apocalypse separate and complete their remaining authored progression and gameplay checks.
 
 ## Verified milestones
 
-- The private integrated 19-map world combines the baked Ice Fields passage, outward Carousel deck collision, grounded terminals and production faction bodies and vehicle draws. It uses 14 physical BSPs with 26 directed switches.
-- Integrated upper-shelf revisions loaded on two private Win64 Forerunner peers. Forward movement from starts 1188 and 1183 exposed separate drops. The validated lower-court transfer reuses the existing sheltered layout and avoids both approaches.
-- Both Forerunner peers loaded f810de23 and 106016bc. On both exact caches the Covenant host walked from row 1187 and joined Squad 02 using the native selector. A second final-cache run used Deploy, started regional draws and spawned the Timberland encounter. The lower court retains ten starts, four adjacent Covenant controls and the same Spirit apron. Readback passed 182 court floor samples, five apron samples, 16 patrol samples and all 48 terminal feet. Ambient and objective patrols use distinct placements. The narrowed Pelican insertion volume is present.
-- Final native compile recovered 28 new Squad 02 script declarations and matched all 14 native BSP tags, the exact baked corridor texture and the outward Carousel solid.
-- Installed Forerunner content, sealed builds, the original maps and 29-map Atlas source were preserved.
+- The exact 19-map world retains all 12 previously grounded controls, 14 native BSPs, revised lower court, two landed-insertion gates and 19 regional spawn pools.
+- The banked-flight donor 9772d4b5 has byte-identical Ice Fields BSP and boulder tags and matching native field and return volumes. The 6df47122 transfer changes five home waypoints, the arrival radius, the stowed snow boulder transform and the CRC only. It keeps the native deploy, recall, hold, Pelican and supply route rows.
+- Exact final-candidate Forerunner 39865788 private LAN logged Squad 02 membership, Deploy, a normal boarded Spirit at tick 1620, landed while seated at tick 2400 and field release at tick 2520. The UNSC guest remained connected in Timberland. Native objective completion and the occupied return were not exercised in that bounded run.
+- Black Echo 85ece60a supersedes the earlier retry diagnostic. The exact Forerunner handoff proves ordinary guest insertion and rally-to-facility progression, plus controlled failure, checkpoint restore and the second rally. Native readback identifies the remaining authored facility fight, technology pickup, Flood, defense and settlement gates.
+- Installed Classic Zombie Apocalypse remains 941c55ae. Historical restored maps verify carrier egress, damage and original gameplay on their own pins. On Win64 2d4e657d the exact installed map loaded on both private peers. Host samples tracked 75 AI, 21 damaged and 20 dead. Living carrier exit and grouping parity remain unverified.
 
 ## Changed work
 
-- `scripts/megaworld-compact-clearance.mjs` adds pinned 19-map integration and lower-court replay with native readback.
-- `scripts/megaworld-export-airlift-mission.mjs` reuses the existing Squad 02 authoring recipe on the combined court and preserves the native tag order.
-- `docs/MASTER_FEATURE_LEDGER.md`, `docs/MEGAWORLD_SEAM_ROUTES_20261108.md`, `docs/RUNTIME_INTEGRATION_20261107.md` and this checkpoint reconcile the approved scope and exact handoffs.
+- The existing compact clearance recipe reuses the validated home route on the current 19-map world.
+- The existing supply-aircraft recipe integrates the previously live-tested dde3710e dispatch paths, pilots and cargo volumes into the same world. Canonical-cache readback identified the missing scripts and pilots despite existing terminal and drop-zone records.
 
 ## Failures and blockers
 
-The compact and Extraction geometry still use different coordinate frames. The Carousel–Ice Fields tunnel switch centers are about 769 units apart in the combined Extraction geometry. The compact geometry is about 219. Shortening the route requires moving its native BSP, placements, triggers, faction anchors and aircraft controls together. Whole-world traversal, field terminal use and complete sorties remain open. The preserved mode draws randomized encounter groups in Timberland and Infinity. Wider regional encounter coverage is still open. A passing native floor check does not establish occupied traversal.
+The Store binding now has the verified scripts, craft and pilots. The new map needs a paid-order delivery check. Prior recall evidence includes pine and structural contacts. No full sortie or post-bank reissue is verified on the new combined pair. The earlier Black Echo retry intentionally suspends banking. Clean Operation completion remains a separate run. Classic Zombie original Demo parity remains unverified, including grouping and target behavior. Two missing custom audio ranges remain absent from the supplied original bank.
 
 ## Operations and safe checkpoint
 
-Use managed scratch and the existing Invader, native inspectors and Forerunner handoff. Retain exact cache and mode hashes. Latest and sealed candidates remain untouched. No publication.
+Use managed QA storage and existing native tools. Latest, original assets and sealed candidates remain untouched. No pushes or publication.
 
 ## Deferred requests
 
-Owner deferred campaign-region integration for MegaWorld beyond 1.0. Preserve the 29-map Atlas source, standalone campaigns and Black Echo. No additional MegaWorld regions before 1.0.
+Campaign regions remain deferred for MegaWorld past 1.0. Black Echo and original Zombie Apocalypse stay separate.
