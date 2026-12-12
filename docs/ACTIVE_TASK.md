@@ -4,7 +4,7 @@ Task: Deliver one corrected 19-map MegaWorld Extraction candidate
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 87af9524 and 7ebcc435 cover persistent native discovery and placement eligibility. The earlier VR, creator, sharing and installer receipts remain scoped to their recorded builds.
-Next action: Establish native airborne Spirit and Pelican poses on the pinned 19-map candidate. Verify hull clearance, normal boarding and exit, occupied return and banking for both factions. Resume stock art and mission checks on the same integrated revision.
+Next action: Fit Death Island’s playable coast in the compact Atlas and survey short outdoor seams and overhead access. Carry the two-terminal bindings and gameplay anchors into that frame. Verify the resulting exact cache through ordinary Forerunner gameplay.
 
 ## Acceptance
 
@@ -22,6 +22,8 @@ For the open VR requirement, open or create a map from a headset, author terrain
 - Chromium touch cancellation returned the viewport to idle and WebGL draw calls stopped. The parked Workshop and restored context retained their expected behaviors.
 
 ## Changed work
+
+- Owner visual acceptance failed. Latest contains 0b07627d / 0e360646. Invader found 12 physical, usable controls there. Private c0837526 / 3ebc17a6 has two mounted controls and ten model-free, collision-free, non-interactive anchors. Prior Forerunner ordinary launches are pinned separately. Latest debug logs do not identify Pat’s individual launch. Both caches retain 14 physical BSPs, 26 directed switches and the roughly 767-unit Carousel–Ice Fields span. Produced actual native and layered precompile overhead previews. The raw Death Island envelope is about 2728 by 2725 units. The existing draft reports 20 bounds overlaps, including 16 with Death Island. Fixed false outdoor-to-underground hex links without authored access. All 14 focused Atlas tests passed. No geometry compiled or promoted.
 
 - The pinned c0837526 cache has no recorded animations. Both passenger controllers require native touchdown before applying hover, which holds the current pose and cannot raise a hull. Reused Halo’s recording_play_and_hover path and Forerunner’s existing hub/field gates in Spark’s transport generator and export requirements. Both generated aircraft scripts compiled and read back through Invader; TypeScript and the spark-core marker test passed. All four XInput slots returned 1167 (device not connected). Actual MegaWorld requires recorded site-specific holds or a reviewed native AI stop with reachable airborne seats. Forerunner’s private grounded Spirit insertion reached the field exit prompt. No new candidate was staged.
 

@@ -376,9 +376,9 @@ function linkedSurface(a: LayoutRegion, b: LayoutRegion): boolean {
 export function atlasAdjacentRegions(regions: readonly LayoutRegion[], base: LayoutRegion): LayoutRegion[] {
   const slot=base.hexSlot;
   return regions.filter(region=>{
-    if(base.campaign||region.campaign||Boolean(base.sky)!==Boolean(region.sky))return false;
+    if(base.campaign||region.campaign)return false;
     if(linkedSurface(base,region)||linkedSurface(region,base))return true;
-    if(!slot||!region.hexSlot)return false;
+    if(atlasLayer(base)!==atlasLayer(region)||!slot||!region.hexSlot)return false;
     const q=region.hexSlot[0]-slot[0],r=region.hexSlot[1]-slot[1];
     return Math.max(Math.abs(q),Math.abs(r),Math.abs(q+r))===1;
   });

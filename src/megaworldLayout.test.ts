@@ -109,6 +109,9 @@ it('keeps reviewed burial depth and an explicit access edge outside the hex neig
   room.translation=[1,2,-10];
   outside.hexSlot=[2,-2];
   expect(atlasAdjacentRegions(layout.regions,surface)).toEqual([]);
+  const neighboringRoom={...room,hexSlot:[1,0] as [number,number]};
+  expect(atlasAdjacentRegions([surface,neighboringRoom],surface)).toEqual([]);
+  expect(atlasAdjacentRegions([surface,neighboringRoom],neighboringRoom)).toEqual([]);
   const linked=applyAtlasSurfaceAccess(layout,room.regionId,surface.regionId,2,-19,-90);
   expect(linked.regions[1].translation).toEqual([1,2,-19]);
   expect(atlasAdjacentRegions(linked.regions,surface)).toEqual([linked.regions[1]]);
