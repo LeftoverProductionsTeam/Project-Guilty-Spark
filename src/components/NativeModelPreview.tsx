@@ -16,7 +16,7 @@ const showcaseFeatures = {
   toneMapping: 'source' as const,
 };
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import type { ComponentRef } from 'react';
+import type { ComponentRef, RefObject } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import {OrbitControls} from '@react-three/drei';
 import { configureSourceTexture } from '../sourceTexture';
@@ -34,7 +34,8 @@ import type {ModelSourceAppearance} from '../modelSourceAppearance';
 import HaloMesh from './HaloMesh';
 import AnimatedBiped from './AnimatedBiped';
 import { useNativeModelAnimations } from '../useNativeModelAnimations';
-import { animationDeformer, modelBindPoint } from '../animation';
+import { animationDeformer, modelBindTransform } from '../animation';
+import TransformControls from './HaloTransformControls';
 import type { VrPointPreview } from './NativeModelMarkers';
 import type { AnimationClip, AnimationPreview } from '../animation';
 import SceneEnvironment from './SceneEnvironment';
@@ -200,22 +201,26 @@ function Model({
       lastPoseReport.current = now;
     }
   });
-  const markerVertices = useMemo(() => {
+  const markerBinding = useMemo(() => {
     const rig = view.mesh.rig;
-    if (!rig || !vrPoint || animation || surface !== 'render') return null;
-    const point = modelBindPoint(rig, vrPoint.node, vrPoint.nodeName, vrPoint.translation);
-    if (!point) return null;
-    const { x, y, z } = point;
+    return rig && vrPoint && !animation && surface === 'render'
+      ? modelBindTransform(rig, vrPoint.node, vrPoint.nodeName) : null;
+  }, [view.mesh.rig, vrPoint, animation, surface]);
+  const markerPosition = useMemo(() => markerBinding && vrPoint
+    ? new THREE.Vector3(...vrPoint.translation).applyQuaternion(markerBinding.rotation).add(markerBinding.position)
+    : null, [markerBinding, vrPoint]);
+  const markerGroup = useRef<THREE.Group>(null);
+  const markerVertices = useMemo(() => {
     const r = fit.radius * 0.045;
-    return new Float32Array([x-r,y,z,x+r,y,z,x,y-r,z,x,y+r,z,x,y,z-r,x,y,z+r]);
-  }, [view.mesh.rig, vrPoint, animation, surface, fit.radius]);
+    return new Float32Array([-r,0,0,r,0,0,0,-r,0,0,r,0,0,0,-r,0,0,r]);
+  }, [fit.radius]);
   useEffect(() => {
-    if (!markerVertices || !vrPoint) return;
+    if (!markerPosition || !vrPoint) return;
     const marker = vrPoint.name === 'vr_reload' ? 'reloadPoint' : 'supportGrip';
     gl.domElement.dataset[marker] = vrPoint.nodeName;
     invalidate();
     return () => { delete gl.domElement.dataset[marker]; };
-  }, [markerVertices, vrPoint, gl, invalidate]);
+  }, [markerPosition, vrPoint, gl, invalidate]);
   return (
     <><group ref={group}>
       <group position={fit.center.clone().multiplyScalar(-1)}>
@@ -231,12 +236,26 @@ function Model({
             extraTextures={view.extraTextures}
           />
         )}
-        {markerVertices && <lineSegments renderOrder={2}>
-          <bufferGeometry><bufferAttribute attach="attributes-position" args={[markerVertices, 3]}/></bufferGeometry>
-          <lineBasicMaterial color="#00edff" depthTest={false} depthWrite={false} toneMapped={false}/>
-        </lineSegments>}
+        {markerPosition && <group ref={markerGroup} position={markerPosition} quaternion={markerBinding?.rotation}>
+          <lineSegments renderOrder={2}>
+            <bufferGeometry><bufferAttribute attach="attributes-position" args={[markerVertices, 3]}/></bufferGeometry>
+            <lineBasicMaterial color="#00edff" depthTest={false} depthWrite={false} toneMapped={false}/>
+          </lineSegments>
+        </group>}
       </group>
-    </group>{(!showcase||interactiveShowcase)&&<OrbitControls ref={controls} makeDefault enabled={live}
+    </group>
+    {markerPosition && markerBinding && vrPoint?.move && live &&
+      <TransformControls object={markerGroup as RefObject<THREE.Group>} mode="translate" space="local" size={0.65}
+        onMouseUp={() => {
+          const marker = markerGroup.current;
+          if (!marker) return;
+          const local = marker.position.clone().sub(markerBinding.position)
+            .applyQuaternion(markerBinding.rotation.clone().invert());
+          marker.position.copy(markerPosition);
+          vrPoint.move?.(local.toArray());
+          invalidate();
+        }}/>}
+    {(!showcase||interactiveShowcase)&&<OrbitControls ref={controls} makeDefault enabled={live}
       enablePan enableDamping enableZoom minDistance={fit.radius*(interactiveShowcase?1.4:.15)}
       maxDistance={fit.radius*(interactiveShowcase?7:25)}
       onStart={()=>{if(interactiveShowcase)manipulating.current=true;}}

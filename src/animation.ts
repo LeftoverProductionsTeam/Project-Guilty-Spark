@@ -45,17 +45,21 @@ export interface AnimationPreview {
   time: number;
   rootMotion: boolean;
 }
-export function modelBindPoint(rig: ModelRig, node: number, name: string, local: [number, number, number]): Vector3 | null {
+export function modelBindTransform(rig: ModelRig, node: number, name: string) {
   if (rig.nodes[node]?.name.toLowerCase() !== name.toLowerCase()) return null;
-  const point = new Vector3(...local), quaternion = new Quaternion(), translation = new Vector3();
+  const position = new Vector3(), rotation = new Quaternion();
+  const boneRotation = new Quaternion(), bonePosition = new Vector3();
   let steps = 0;
   while (node !== -1) {
     const bone = rig.nodes[node];
     if (!bone || ++steps > rig.nodes.length) return null;
-    point.applyQuaternion(quaternion.fromArray(bone.rotation).normalize()).add(translation.fromArray(bone.position));
+    boneRotation.fromArray(bone.rotation).normalize();
+    position.applyQuaternion(boneRotation).add(bonePosition.fromArray(bone.position));
+    rotation.premultiply(boneRotation);
     node = bone.parent;
   }
-  return point.toArray().every(Number.isFinite) ? point : null;
+  return [...position.toArray(), ...rotation.toArray()].every(Number.isFinite)
+    ? { position, rotation: rotation.normalize() } : null;
 }
 
 export function animationMapping(clip: AnimationClip, rig: ModelRig): number[] {

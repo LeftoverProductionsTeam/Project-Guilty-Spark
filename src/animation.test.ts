@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { animationDeformer, animationMapping, modelBindPoint } from './animation';
+import { Vector3 } from 'three';
+import { animationDeformer, animationMapping, modelBindTransform } from './animation';
 import type { AnimationClip } from './animation';
 import type { MeshData } from './types';
 const mesh = (): MeshData => ({
@@ -32,17 +33,22 @@ const clip = (): AnimationClip => ({
     0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 0, 1,
   ],
 });
-it('projects a marker through the native node hierarchy and rejects an unrelated or cyclic rig', () => {
+it('round-trips marker offsets through the native node hierarchy and rejects an unrelated or cyclic rig', () => {
   const rig = mesh().rig!;
   rig.nodes[0].position = [0, 2, 0];
   rig.nodes[0].rotation = [0, 0, Math.SQRT1_2, Math.SQRT1_2];
-  const point = modelBindPoint(rig, 1, 'arm', [0.25, 0, 0.5]);
-  expect(point?.x).toBeCloseTo(0);
-  expect(point?.y).toBeCloseTo(3.25);
-  expect(point?.z).toBeCloseTo(0.5);
-  expect(modelBindPoint(rig, 1, 'wrong node', [0, 0, 0])).toBeNull();
+  const binding = modelBindTransform(rig, 1, 'arm')!;
+  const point = new Vector3(0.25, 0, 0.5).applyQuaternion(binding.rotation).add(binding.position);
+  expect(point.x).toBeCloseTo(0);
+  expect(point.y).toBeCloseTo(3.25);
+  expect(point.z).toBeCloseTo(0.5);
+  const restored = point.sub(binding.position).applyQuaternion(binding.rotation.clone().invert());
+  expect(restored.x).toBeCloseTo(0.25);
+  expect(restored.y).toBeCloseTo(0);
+  expect(restored.z).toBeCloseTo(0.5);
+  expect(modelBindTransform(rig, 1, 'wrong node')).toBeNull();
   rig.nodes[0].parent = 1;
-  expect(modelBindPoint(rig, 1, 'arm', [0, 0, 0])).toBeNull();
+  expect(modelBindTransform(rig, 1, 'arm')).toBeNull();
 });
 
 describe('Actual skeletal animation deformation', () => {

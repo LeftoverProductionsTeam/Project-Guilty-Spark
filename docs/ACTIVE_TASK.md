@@ -1,42 +1,38 @@
 # Active engineering checkpoint
 
-Task: Advance native visual authoring and Forerunner Live Link.
-Status: implementation incomplete
-Starting revision: Spark b2ea015d, with 74f6661f in its history.
-Latest verified revision: Windows Live Link desktop SHA-256 339041d2ca232cbb788a2e6856465ec3dbbbea465d0c9f6b0c343ff2ba4eb1a6, plus the focused Level Editor biped-navigation regression.
-Next action: Verify host-acknowledged Apply, Undo/Redo and Save/reopen against a running Forerunner Forge session, with the guest on the admitted LAN capability. Continue the next scoped direct terrain or material authoring gap independently.
+Task: Verify optional visual VR weapon markers and continue Forerunner integration.
+Status: awaiting human verification
+Starting revision: Spark 6cd69125.
+Latest verified revision: Browser-tested marker editing and a successful disposable Windows desktop compilation.
+Next action: With a tracked headset and desktop peer, exercise reload, support grip, holster, native seat and device interactions on stock and authored fixtures. Verify host-acknowledged Live Link against a native Forge LAN independently.
 
 ## Acceptance
 
-Private Forge uses the game pose for its viewport and separate live history. An accepted move enters the saved layout only through Keep game position in layout and Save. Biped animation opens from the selected placed biped and focuses the existing editor on its verified source tag.
+The Tag Editor can move reload and support-hand contact points in the existing first-person model preview, undo and redo each drag, and submit attachment-local offsets through the existing native review. Unmarked compatible weapons get Forerunner defaults.
 
 ## Verified milestones
 
-- The current branch includes the accepted closed-donor 74f6661f workflow and subsequent verified work. The clipboard and HUD acceptance suites were left outside this change.
-- The focused multiplayer browser workflow exercised refusal, Apply, Undo, Redo, explicit Keep, Save/reopen and an external revision. The campaign recovery and history regression still passed.
-- The Windows build opened Xbox Blood Gulch 50fe5240, created a fixed boulder copy, saved it, launched reviewed Forerunner 999178dd using its private profile and staged HMV 88f10b69. The Stop control retired its profile. Reopening verified the fixed copy and its saved pose. Original map hash matched.
-- The biped entry opens the matching animation target with the Camera keys drawer revealed, including from a previously hidden drawer. TypeScript and focused browser acceptance passed.
-- Mission Director already exposes native objective ordering, encounter placement, insertion and evacuation setup. Prior native source/map compilation and exact gameplay evidence keep their original scope.
+- The focused browser test dragged both markers, verified undo and redo, rejected an out-of-range numeric offset, and checked the exact native review operations. Six animation tests and TypeScript checks passed.
+- Forerunner v1 contract and existing compiled receipts remain applicable. Exact authored CE 13cd34f3 ran on c0060344 in mixed OpenXR and desktop SWAT for 24 compared seconds with no divergence. Forerunner also reports stock mixed LAN stereo on A30 4875fa10 with automated inputs. Neither receipt covers physical reload.
+- The previous Windows Live Link test and direct biped entry remain recorded under Forge Live Link in RUNTIME_INTEGRATION_20261107.md.
 
 ## Changed work
 
-- src/App.tsx
-- src/components/ForgeSidecarPanel.tsx
-- src/components/MachinimaWorkspace.tsx
-- src/components/World.tsx
+- src/animation.ts and src/animation.test.ts
+- src/components/NativeModelMarkers.tsx
+- src/components/NativeModelPreview.tsx
+- src/components/NativeTagOperations.tsx
 - tests/ui/native-contract.spec.ts
-- docs/ACTIVE_TASK.md
-- docs/MASTER_FEATURE_LEDGER.md
-- docs/RUNTIME_INTEGRATION_20261107.md
+- docs/ACTIVE_TASK.md, docs/MASTER_FEATURE_LEDGER.md and docs/SMART_EDIT_WORKFLOWS.md
 
 ## Failures and blockers
 
-Windows computer-use initialization failed at sandbox setup on both native-window entry points before the runtime menu could be operated. New live movement, collision refusal and peer agreement await a native session. This pass changed editor routing and Live Link history. Native animation compilation and gameplay retain their separately scoped evidence.
+Physical reload, hand fit, holster, vehicle and device gestures with a desktop peer still need an operator. Full in-headset editing is incomplete. The existing Spark launcher stages standard CE solo builds for the reviewed Windows OpenXR runtime. The first Windows build request exceeded the aggregate QA reservation. The scoped 6 GiB run compiled GuiltySpark.exe successfully and disposed of its output. The diagnostic hash lookup used the wrong executable filename, so this run has no executable digest.
 
 ## Operations and safe checkpoint
 
-The Windows Live Link build and test profile were scoped to the existing disposable QA workspace. Existing MegaWorld geometry gates remain in the seam report and master ledger. Latest, original maps and sealed releases were preserved.
+Forerunner received the Spark authoring scope through the existing integration chat. Marker schema, native compiler and launch logic were reused. Original maps, Latest and sealed candidates were preserved.
 
 ## Deferred requests
 
-Existing owner deferrals remain in the master ledger.
+The master ledger carries prior deferrals and independent original requirements.

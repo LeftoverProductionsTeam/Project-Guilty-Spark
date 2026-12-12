@@ -9313,7 +9313,7 @@ test('HUD layout history and a selected row reach the reviewed native duplicate 
     {kind:'hudDuplicate',array:'static_elements',index:1,sourceSha256:'a'.repeat(64),change:'moveEarlier'});
 });
 
-test('seat anchors, material emission and VR reload open the reviewed native tag controls', async ({page}) => {
+test('native tag controls review seat anchors, material emission and visually moved VR markers', async ({page}) => {
   await mockDesktop(page);
   await page.evaluate(() => {
     const w = window as any, mock = w.__sparkMock, invoke = w.__TAURI_INTERNALS__.invoke;
@@ -9405,8 +9405,41 @@ test('seat anchors, material emission and VR reload open the reviewed native tag
   await revealPagedControl(reset);
   await reset.click();
   await expect(offset).toHaveValue('0');
-  await revealPagedControl(offset);
-  await offset.fill('0.1');
+  const moveInPreview = panel.getByRole('button',{name:'Move in preview'});
+  const offsetZ = panel.getByRole('spinbutton',{name:'Offset Z',exact:true});
+  const undoMove = panel.getByRole('button',{name:'Undo move',exact:true});
+  async function dragMarkerUp(anchor: Vector3, distance: number) {
+    await revealPagedControl(moveInPreview);
+    await moveInPreview.click();
+    await expect(moveInPreview).toHaveAttribute('aria-pressed','true');
+    const pose = JSON.parse((await modelCanvas.getAttribute('data-gs-preview-camera'))!);
+    const bounds = (await modelCanvas.boundingBox())!;
+    const camera = new PerspectiveCamera(42, bounds.width / bounds.height, 0.01, 100);
+    camera.up.set(0, 0, 1);
+    camera.position.fromArray(pose.position);
+    camera.lookAt(new Vector3().fromArray(pose.target));
+    camera.updateMatrixWorld(true);
+    const handleScale = anchor.distanceTo(camera.position) * 1.9 * Math.tan(21 * Math.PI / 180) * 0.65 / 7;
+    const pointerAt = (z: number) => {
+      const point = anchor.clone().add(new Vector3(0, 0, z)).project(camera);
+      return { x: bounds.x + (point.x + 1) * bounds.width / 2, y: bounds.y + (1 - point.y) * bounds.height / 2 };
+    };
+    const start = pointerAt(0.7 * handleScale), end = pointerAt(0.7 * handleScale + distance);
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(end.x, end.y, {steps: 8});
+    await page.mouse.up();
+    await expect(undoMove).toBeEnabled();
+    const placedZ = await offsetZ.inputValue();
+    expect(Number(placedZ)).toBeCloseTo(distance, 2);
+    await expect(offset).toHaveValue('0');
+    return placedZ;
+  }
+  const reloadZ = await dragMarkerUp(new Vector3(-0.3, -0.4, 0), 0.15);
+  await undoMove.click();
+  await expect(offsetZ).toHaveValue('0');
+  await panel.getByRole('button',{name:'Redo move',exact:true}).click();
+  await expect(offsetZ).toHaveValue(reloadZ);
   await revealPagedControl(preview);
   await preview.click();
   await revealPagedControl(marker);
@@ -9416,15 +9449,14 @@ test('seat anchors, material emission and VR reload open the reviewed native tag
   await node.selectOption('0');
   await expect(modelCanvas).toHaveAttribute('data-support-grip','frame');
   await expect(modelCanvas).not.toHaveAttribute('data-reload-point');
-  await revealPagedControl(offset);
-  await offset.fill('0.12');
+  const supportZ = await dragMarkerUp(new Vector3(-0.5, -0.5, 0), 0.10);
   await revealPagedControl(preview);
   await preview.click();
   expect(await page.evaluate(()=>(window as any).__sparkMock.authoringReviews)).toEqual([
     {kind:'modelMarker',sourceSha256:'a'.repeat(64),marker:{region:1,permutation:0,name:'driver',node:0,translation:[0.15,0,0],rotation:[0,0,0,1]}},
     {kind:'materialEmission',sourceSha256:'a'.repeat(64),emission:{power:1.5,color:[0,0,0]}},
-    {kind:'modelMarker',sourceSha256:'a'.repeat(64),marker:{region:0,permutation:0,name:'vr_reload',node:1,translation:[0.1,0,0],rotation:[0,0,0,1]}},
-    {kind:'modelMarker',sourceSha256:'a'.repeat(64),marker:{region:0,permutation:0,name:'vr_support',node:0,translation:[0.12,0,0],rotation:[0,0,0,1]}},
+    {kind:'modelMarker',sourceSha256:'a'.repeat(64),marker:{region:0,permutation:0,name:'vr_reload',node:1,translation:[0,0,Number(reloadZ)],rotation:[0,0,0,1]}},
+    {kind:'modelMarker',sourceSha256:'a'.repeat(64),marker:{region:0,permutation:0,name:'vr_support',node:0,translation:[0,0,Number(supportZ)],rotation:[0,0,0,1]}},
   ]);
 });
 

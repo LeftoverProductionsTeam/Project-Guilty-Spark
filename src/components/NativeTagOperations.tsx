@@ -267,7 +267,10 @@ export default function NativeTagOperations({
     onEncounterMarkers(validGrid?campaignEncounterStarts(draft).map(start=>start.position):[]);
   },[showEncounterMarkers,actorPosition,actorCount,actorSpacing,onEncounterMarkers]);
   const generation = useRef(0),proposalGeneration=useRef(0);
-  function invalidateProposal(){proposalGeneration.current++;if(!accepted)setPreview(null);}
+  const invalidateProposal = useCallback(() => {
+    proposalGeneration.current++;
+    if (!accepted) setPreview(null);
+  }, [accepted]);
   const projectId = project.id;
   const [nativeTag, setNativeTag] = useState<number | null>(null),
     [choices, setChoices] = useState<{ id: number; class: string; path: string }[]>([]);
