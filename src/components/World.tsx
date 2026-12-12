@@ -137,7 +137,7 @@ import NativeTagOperations from './NativeTagOperations';
 import AtlasExtraction,{ExtractionSupply} from './AtlasExtraction';
 import {addOpenedAtlasBsp} from '../megaworldLayout';
 import '../megaworldLayout.css';
-import ForgeSidecarPanel, { supportsForgeLayout, type CampaignLivePreview } from './ForgeSidecarPanel';
+import ForgeSidecarPanel, { supportsForgeLayout, type ForgeLivePreview } from './ForgeSidecarPanel';
 import { addHmvPlacement, isHmvPlacement, removeHmvPlacement } from '../forgeSidecar';
 import ViewportTags from './ViewportTags';
 import ViewportAssetLibrary from './ViewportAssetLibrary';
@@ -820,6 +820,7 @@ export default function World({
   onReviewCamera,
   onReviewTrigger,
   onReviewDevice,
+  onBipedAnimations,
   onReviewCommand,
   onResourcesConnected,
   onBeforeResources,
@@ -855,6 +856,7 @@ export default function World({
   onReviewCamera?:()=>void;
   onReviewTrigger?:()=>void;
   onReviewDevice?:()=>void;
+  onBipedAnimations?:(tagId:number)=>void;
   onReviewCommand?:()=>void;
   onResourcesConnected?: (open: OpenProject) => Promise<void>;
   onBeforeResources?: (persist?:boolean) => Promise<void>;
@@ -948,17 +950,17 @@ export default function World({
   const nativeDeviceIdentity=!cinematic&&nativeDevice?.active?deviceIdentity(nativeDevice):'';
   const nativeDeviceReady=!!nativeDeviceIdentity&&nativeDeviceIdentity===verifiedDevice&&project.builds.some(build=>build.id===nativeDevice?.buildId&&build.status==='validated');
   const sourceDevice=nativeDeviceReady&&nativeDevice?deviceSceneObject(nativeDevice,project,inspection):null;
-  const [campaignPreview,setCampaignPreview]=useState<CampaignLivePreview|null>(null);
+  const [forgeLivePreview,setForgeLivePreview]=useState<ForgeLivePreview|null>(null);
   const renderProject=useMemo(()=>{
-    if(!sourceDevice&&!campaignPreview)return project;
+    if(!sourceDevice&&!forgeLivePreview)return project;
     return {...project,scene:project.scene.map(object=>{
       if(object.id===sourceDevice?.id)return sourceDevice;
-      if(object.id===campaignPreview?.objectId){
-        return {...object,position:campaignPreview.position,rotation:campaignPreview.rotation};
+      if(object.id===forgeLivePreview?.objectId){
+        return {...object,position:forgeLivePreview.position,rotation:forgeLivePreview.rotation};
       }
       return object;
     })};
-  },[project,sourceDevice,campaignPreview]);
+  },[project,sourceDevice,forgeLivePreview]);
   const nativeSourceScope=!cinematic&&nativeDevice?.active?deviceScope(nativeDevice):undefined;
   useEffect(()=>{let live=true;setVerifiedDevice('');if(!nativeDeviceIdentity||!nativeDevice||!native)return;const requested=nativeDevice;void call<NativeTagContext>('native_tag_context',{projectId:project.id}).then(context=>{if(!live)return;if(deviceMatches(requested,context)&&deviceSceneObject(requested,project,inspection))setVerifiedDevice(nativeDeviceIdentity);else{setNativeDevice(null);setLocalSelected(null);notify('Native device source/instance changed. Refresh source controls or rebuild/reopen its compiled map.');}}).catch(error=>{if(live){setNativeDevice(null);setLocalSelected(null);notify('Native device could not verify its source: '+String(error));}});return()=>{live=false;};},[nativeDeviceIdentity,project.id]);
   useEffect(()=>{const changed=(event:Event)=>{if((event as CustomEvent<{projectId:string}>).detail?.projectId===project.id){if(nativeDeviceLatest.current?.active)setLocalSelected(null);setNativeDevice(null);}};window.addEventListener('guilty-spark-native-source-changed',changed);return()=>window.removeEventListener('guilty-spark-native-source-changed',changed);},[project.id]);
@@ -1914,14 +1916,14 @@ export default function World({
     .filter(field=>field.kind!=='reference'&&!field.key.startsWith('vehicle-spawn-flags-')&&field.max>field.min)
     .map(field=>({key:field.key,label:field.label,value:fieldValue(project,vrTag,field),unit:field.unit}))??[],[project,vrTag]);
   const xrReview=!!(nativeSourceScope||nativeAiStart?.active||nativeVolume?.active||nativeCommand?.active||nativeCamera?.active||pickTarget);
-  const vrMayEdit=()=>activity.active&&immersiveWritable&&!xrReview&&!campaignPreview&&!ortho;
+  const vrMayEdit=()=>activity.active&&immersiveWritable&&!xrReview&&!forgeLivePreview&&!ortho;
   const vrStatus=!xrAvailable
     ? ({checking:'Checking for a headset…',unsupported:'This editor window does not expose immersive WebXR.',
       disconnected:'No immersive headset detected. Wake it and check your active OpenXR runtime.',
       error:'The headset check failed. Check your OpenXR runtime and retry.'}[xrAvailability as Exclude<typeof xrAvailability,'ready'>])
     : !immersiveWritable ? 'Choose Edit here to take ownership of this map.'
     : ortho ? 'Switch the viewport to Perspective.'
-    : xrReview||campaignPreview ? 'Close the placement, BSP, or Live Link review before entering.'
+    : xrReview||forgeLivePreview ? 'Close the placement, BSP, or Live Link review before entering.'
     : 'Headset detected. Use the left stick to fly, the right stick for height, grip to recall the palette and trigger to select.';
   const authoredNames = inspection?.sha256 === project.source?.sha256
     ? inspection?.authoredObjectNames : undefined;
@@ -1984,7 +1986,14 @@ export default function World({
   const campaignForgeMap = inspection?.header.version === 5 && inspection.header.scenarioType === 0 &&
     !project.quickForge && project.source?.sha256 === inspection.sha256;
   const canOpenCampaignLink = campaignForgeMap && !!selectedAuthoredName && chosen?.kind === 'Scenery';
+  const animationTagId = chosen?.sourceModel
+    ? chosen.sourceModel.projectId === project.id && chosen.sourceModel.sourceSha256 === inspection?.sha256
+      ? chosen.sourceModel.tagId : null
+    : chosen?.tagId;
+  const bipedAnimationTag = onBipedAnimations && inspection?.tags.find(tag => tag.id === animationTagId
+    && tag.class === 'bipd' && !tag.external && tag.references.some(reference => reference.label === 'Animation graph'));
   const canEditForgeLayout = !!inspection && supportsForgeLayout(project, inspection);
+  const canOpenForgeLive = canEditForgeLayout && inspection?.header.version === 5 && !!chosen && isHmvPlacement(project, chosen);
   const hmvSelected = !!chosen && isHmvPlacement(project, chosen);
   async function reviewObjectPlacement(object:SceneObject){
     if(!native||openingPlacement||!onReviewDevice)return;
@@ -2208,6 +2217,10 @@ export default function World({
   const canStageWholeMap = isReviewedCeSpatialSource(project.source) && inspection?.sha256 === project.source?.sha256;
   function moveSelectedObjects(delta: Vec3): boolean {
     const ids = new Set(groupSelection);
+    if (forgeLivePreview && ids.has(forgeLivePreview.objectId)) {
+      notify('Select the linked placement by itself to move it in Forerunner.');
+      return false;
+    }
     if (ids.size < 2 || project.scene.filter(object => ids.has(object.id)).length !== ids.size) return false;
     try {
       const scene = project.scene.map(value => {
@@ -2223,12 +2236,16 @@ export default function World({
     }
   }
   function update(o: SceneObject,asCopy=false,sourceScope?:string): boolean | void {
-    if(campaignPreview?.objectId===o.id){
+    if(forgeLivePreview?.objectId===o.id){
+      if (groupSelection.length > 1) {
+        notify('Select the linked placement by itself to move it in Forerunner.');
+        return false;
+      }
       const original=project.scene.find(object=>object.id===o.id);
-      if(asCopy||!original||o.rotation.some((value,axis)=>Math.abs(value-campaignPreview.rotation[axis])>.0001)
+      if(asCopy||!original||o.rotation.some((value,axis)=>Math.abs(value-forgeLivePreview.rotation[axis])>.0001)
         ||o.scale.some((value,axis)=>value!==original.scale[axis])){
-        notify('Campaign Live Link supports position changes for this scenery.');
-      }else campaignPreview.move(o.position);
+        notify('Live Link supports position changes for the linked placement.');
+      }else forgeLivePreview.move(o.position);
       return false;
     }
     if(sourceScope||(!cinematic&&nativeDeviceLatest.current?.active&&o.id===deviceObjectId(nativeDeviceLatest.current.original))){const current=nativeDeviceLatest.current,proof=sourceScope??nativeSourceScope;const next=!asCopy&&proof&&nativeDeviceReady&&!fly&&!cameraLocked&&!externalCameraAuthority?deviceTransform(current,proof,o):null;if(next)setNativeDevice(next);else notify('Native device proposal retained: source/selection changed, handles are locked, or scale/duplicate is unsupported.');return;}
@@ -2259,6 +2276,10 @@ export default function World({
   function duplicate() {
     if(!cinematic&&nativeDevice?.active){notify('Native placement proposals do not duplicate source rows. Hide source handles before ordinary asset authoring.');return;}
     if (!chosen) return;
+    if (forgeLivePreview?.objectId === chosen.id) {
+      notify('Stop Live Link before duplicating the linked placement.');
+      return;
+    }
     if (inspection && isHmvPlacement(project, chosen)) return duplicateHmv(chosen, 1);
     const o = {
       ...structuredClone(chosen),
@@ -2279,6 +2300,10 @@ export default function World({
   function removeSelected():boolean {
     if(nativeSourceScope){notify('Native source row deletion is unavailable in pose preview.');return false;}
     if(!chosen)return false;
+    if (forgeLivePreview?.objectId === chosen.id) {
+      notify('Stop Live Link before removing the linked placement.');
+      return false;
+    }
     try {
       const layout=!!inspection&&isHmvPlacement(project,chosen);
       const next=layout&&inspection?removeHmvPlacement(project,inspection,chosen)
@@ -2959,7 +2984,9 @@ export default function World({
                   </button>
                 )}
                 <button onClick={() => inspector.show('details')}>Transform</button>
+                {bipedAnimationTag && <button type="button" onClick={()=>onBipedAnimations?.(bipedAnimationTag.id)}>Edit biped animations</button>}
                 {canOpenCampaignLink && <button type="button" onClick={()=>inspector.show('forge')}>Campaign Live Link</button>}
+                {canOpenForgeLive && <button type="button" onClick={()=>inspector.show('forge')}>Forerunner Live Link</button>}
                 <button onClick={() => setSelected(null)}>Deselect object</button>
               </div>
             )}
@@ -3126,7 +3153,7 @@ export default function World({
         forge={!cinematic && inspection && (canEditForgeLayout || campaignForgeMap || project.forgeSidecar) ? (
           <ForgeSidecarPanel key={project.id} project={project} map={inspection} edit={edit} selected={chosen}
             onSelect={id => { setLocalSelected(id); onSelectObject?.(id); }}
-            onCampaignPreview={setCampaignPreview} sourceDirty={nativeSourceDirty} savedSourceModifiedAt={savedSourceModifiedAt} />
+            onLivePreview={setForgeLivePreview} sourceDirty={nativeSourceDirty} savedSourceModifiedAt={savedSourceModifiedAt} />
         ) : undefined}
         scene={<aside className="panel inspector">
           {inspection && !cinematic && (

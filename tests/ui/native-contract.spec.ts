@@ -748,6 +748,33 @@ test('native tag animation is opt-in, reports missing clips and reuses the exact
   await toggle.uncheck();await expect(preview.getByText('Native animation unavailable',{exact:true})).toHaveCount(0);await toggle.check();await expect(preview.getByText('Native animation unavailable',{exact:true})).toBeVisible();expect(await requests()).toBe(1);
 });
 
+test('the selected biped opens its animation tools directly from Level Editor', async ({page}) => {
+  await mockDesktop(page);
+  await page.evaluate(() => {
+    const open=(window as any).__sparkMock.projects.a;
+    open.inspection.tags.push({id:700,index:1,class:'bipd',path:'characters/test_actor',external:false,fields:[],
+      references:[{label:'Animation graph',targetId:701,class:'antr',offset:40}]},
+      {id:701,index:2,class:'antr',path:'characters/test_graph',external:false,fields:[],references:[]});
+    open.project.scene=[{id:'biped-0',name:'Test biped',kind:'Biped',tagId:700,position:[4,2,3],
+      rotation:[0,0,0],scale:[1,1,1],visible:true,sourceOffset:8,rotationOffset:20,assetId:null}];
+    open.inspection.objects=structuredClone(open.project.scene);
+  });
+  await openFixture(page);
+  await chooseTool(page,'Machinima');
+  const keys=page.getByRole('region',{name:'Camera keys panel',exact:true});
+  const heading=page.locator('.animation-studio > summary');
+  if (await keys.isVisible()) {
+    await keys.getByRole('button',{name:'Hide Camera keys',exact:true}).click();
+    await expect(keys).toBeHidden();
+  }
+  await chooseTool(page,'Level editor');
+  await openDrawer(page,'Objects');
+  await page.locator('.hierarchy').getByRole('button',{name:'Test biped',exact:true}).click();
+  await page.getByRole('button',{name:'Edit biped animations',exact:true}).click();
+  await expect(page.getByRole('combobox',{name:'Animation biped',exact:true})).toHaveValue('700');
+  await expect(heading).toBeFocused();
+});
+
 test('asset contexts preserve edits, native prerequisites and map-owned navigation without repeating collision reads',async({page})=>{
   await mockDesktop(page);
   await page.evaluate(()=>{
@@ -9860,6 +9887,108 @@ test('Spark creates and authors HMV placements from a selected base-map object',
   expect(launched.layout.slice(64,68)).toEqual([112,97,101,119]);
   await panel.getByRole('button', {name:'Stop Live Link',exact:true}).click();
   await expect(startLive).toBeEnabled();
+});
+
+test('Forge Live Link keeps unaccepted moves out of the saved layout', async ({page}) => {
+  await mockDesktop(page);
+  const {emptyHmv,readHmv} = await import('../../src/forgeHmv');
+  const map = {header:{name:'bloodgulch',version:5,scenarioType:1,crc32:123456}};
+  const seed = readHmv(Array.from(emptyHmv(map)),map);
+  const placed = seed.append('weap','weapons\\test',[5,2,3],[0,0,0]);
+  const native = readHmv(Array.from(placed),map);
+  native.writeProperties(0,{team:-1,physics:'fixed',respawnSeconds:0,placeAtStart:true});
+  const snapshots = [5,7,5,7,8].map((x,index)=>{
+    const state = readHmv(Array.from(native.finish()),map);
+    state.write(0,[x,2,3],[0,0,0]);
+    return Array.from(state.writeDetails({title:'Forge test',author:'',description:'Spark Live '+(index+1)}));
+  });
+  await page.evaluate(snapshots => {
+    const w=window as any,mock=w.__sparkMock,open=mock.projects.a,invoke=w.__TAURI_INTERNALS__.invoke;
+    Object.assign(open.inspection.header,{name:'bloodgulch',version:5,scenarioType:1,crc32:123456});
+    open.inspection.scenarioPath='levels/test/bloodgulch/bloodgulch';
+    open.project.source.cacheVersion=5;
+    open.project.scene=[{id:'stock-weapon',name:'Stock pistol',kind:'Weapon',tagId:1,
+      position:[4,2,3],rotation:[0,0,0],scale:[1,1,1],visible:true,sourceOffset:8,rotationOffset:20,assetId:null}];
+    open.inspection.objects=structuredClone(open.project.scene);
+    let revision=0,started=false;
+    mock.liveForgeWrites=[];
+    mock.rejectForgeMove=true;
+    mock.advanceForgeFromGame=()=>{revision=4;};
+    const sha='d'.repeat(64);
+    const profile={id:'forge-live',runtimeId:'openCe',root:'D:/Native',executable:'D:/Native/halo.exe',reviewedCompanion:{executableSha256:sha,
+      capabilities:{native_features:['forge.hmv_live_fixed_network_objects.v1']}}};
+    w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
+      if(command==='list_runtime_registrations')return [profile];
+      if(command==='inspect_runtime_registration')return {registrationId:profile.id,validation:'pass',executableSha256:sha};
+      if(command==='start_forge_live'){started=true;return;}
+      if(command==='exchange_forge_live'){
+        if(args.stop){started=false;return null;}
+        if(args.layout){
+          if(JSON.stringify(args.expected)!==JSON.stringify(snapshots[revision]))throw Error('Stale Forge request');
+          const offset=69+args.layout[68]+4;
+          mock.liveForgeWrites.push(new DataView(Uint8Array.from(args.layout).buffer).getFloat32(offset,true));
+          if(mock.rejectForgeMove)throw Error('The game refused this move');
+          revision++;
+        }
+        return started?snapshots[revision]:null;
+      }
+      return invoke(command,args);
+    };
+  },snapshots);
+  await openFixture(page);
+  await chooseTool(page,'Level editor');
+  const forge=page.getByRole('region',{name:'Forge layouts',exact:true});
+  await page.locator('.hierarchy').getByRole('button',{name:'Stock pistol',exact:true}).click();
+  await page.getByRole('button',{name:'Forge layouts',exact:true}).click();
+  await forge.getByRole('button',{name:'Create HMV from selected object',exact:true}).click();
+  const link=page.getByRole('button',{name:'Forerunner Live Link',exact:true});
+  await link.click();
+  const placement=forge.getByRole('group',{name:'Placement properties'});
+  await placement.getByLabel('Physics').selectOption('fixed');
+  const panel=forge.getByRole('region',{name:'Forerunner Live Link',exact:true});
+  await panel.getByRole('button',{name:'Start private LAN Live Link',exact:true}).click();
+  const x=panel.getByRole('spinbutton',{name:'Live position X',exact:true});
+  const apply=panel.getByRole('button',{name:'Apply live position',exact:true});
+  const undo=panel.getByRole('button',{name:'Undo live move',exact:true});
+  const redo=panel.getByRole('button',{name:'Redo live move',exact:true});
+  const keep=panel.getByRole('button',{name:'Keep game position in layout',exact:true});
+  const setX=async (value:string)=>{await x.fill(value);await x.press('Tab');await apply.click();};
+  const savedX=()=>page.evaluate(()=>(window as any).__sparkMock.saved?.scene[1]?.position[0]);
+  await expect(panel).toContainText('Game position 5.00');
+  await setX('12');
+  await expect(panel).toContainText('The game refused this move');
+  await expect(undo).toBeDisabled();
+  await expect(keep).toBeDisabled();
+  await x.focus();await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+s');
+  await expect.poll(savedX).toBe(5);
+
+  await page.evaluate(()=>(window as any).__sparkMock.rejectForgeMove=false);
+  await setX('7');
+  await expect(panel).toContainText('Game position 7.00');
+  await expect(panel).toContainText('Layout position 5.00');
+  await undo.click();
+  await expect(panel).toContainText('Game position 5.00');
+  await redo.click();
+  await expect(panel).toContainText('Game position 7.00');
+  await keep.click();
+  await page.keyboard.press('Control+s');
+  await expect.poll(savedX).toBe(7);
+
+  await page.evaluate(()=>(window as any).__sparkMock.advanceForgeFromGame());
+  await expect(panel).toContainText('Game position 8.00');
+  await expect(undo).toBeDisabled();
+  await expect(panel).toContainText('Layout position 7.00');
+  expect(await page.evaluate(()=>(window as any).__sparkMock.liveForgeWrites)).toEqual([12,7,5,7]);
+  await panel.getByRole('button',{name:'Stop Live Link',exact:true}).click();
+  await expect(panel.getByRole('button',{name:'Start private LAN Live Link',exact:true})).toBeEnabled();
+  await page.getByRole('button',{name:'Close map Synthetic baseline',exact:true}).click();
+  await chooseTool(page,'Map library');
+  await openFixture(page);
+  await chooseTool(page,'Level editor');
+  await page.locator('.hierarchy').getByRole('button',{name:'test',exact:true}).click();
+  await page.getByRole('button',{name:'Transform',exact:true}).click();
+  await expect(page.getByRole('spinbutton',{name:'Position X',exact:true})).toHaveValue('7');
 });
 
 test('campaign Live Link binds one authored scenery and waits for host readback', async ({page}) => {

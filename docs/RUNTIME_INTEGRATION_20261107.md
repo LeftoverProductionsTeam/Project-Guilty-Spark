@@ -3605,3 +3605,11 @@ The CE609 cache passed Invader CRC, model, material, collision and animation rea
 - Embedded Windows Spark SHA-256 `42eaa86697d9efabeeaf49906a59a7e8810a6fd872a6af2aa1ea939b5a7c0082`
 - Forerunner SHA-256 `999178dd5ece3ddbe4f3caf43a98dd389a38da2afdc727466aef54fdffe092f3`
 - Owned receipt and ZIP under `%TEMP%/Spark-ClosedDonor-8NXRPY/acceptance`
+
+### Forge Live Link layout history and direct animation entry
+
+The Level Editor opens Forerunner Live Link directly from a selected Xbox Forge copy. Forge and campaign reuse the existing readback overlay. A move updates the viewport and live Undo/Redo after the next matching game revision. Use Keep game position in layout and Save for a persistent Forge edit. A read error disables game writes and preserves the last accepted pose. An external game revision clears earlier live history. Browser regressions cover refusal, acceptance, Undo/Redo, Save/reopen and an external revision.
+
+The Windows desktop build `339041d2ca232cbb788a2e6856465ec3dbbbea465d0c9f6b0c343ff2ba4eb1a6` opened stock Xbox Blood Gulch `50fe5240`, saved one fixed boulder copy at (38.9339, −88.6921, 0.0875717), staged HMV `88f10b695e232a1640ac22aa8a93e5ef03c30130533bf2afcad1b8c9c44694f2`, and launched the reviewed Forerunner `999178dd` process. Stop released the private profile. Save/reopen returned the fixed pose and the source cache retained its hash. Computer-use initialization failed at Windows sandbox setup before the Local Forge menu check. Live movement and peer agreement in the compiled editor remain open.
+
+Selecting an owned biped with an animation graph in Level Editor now opens its existing animation controls and brings the previously hidden drawer into view. The focused browser case verified the exact selected biped.

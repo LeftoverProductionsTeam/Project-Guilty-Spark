@@ -1,37 +1,41 @@
 # Active engineering checkpoint
 
-Task: Resolve MegaWorld tunnel lighting and traversal blockers.
+Task: Advance native visual authoring and Forerunner Live Link.
 Status: implementation incomplete
-Starting revision: Spark 833c3fcf.
-Latest verified revision: Native Ice Fields tunnel cache c202d3fe / mode ac4cb7e9. See the seam report for full hashes.
-Next action: Grade the established Death Island island-edge landing within 25% while Forerunner tests the tunnel relight and occupied Ice Fields traversal. Use the verified Carousel profile and Spirit face readback for their local geometry repairs.
+Starting revision: Spark b2ea015d, with 74f6661f in its history.
+Latest verified revision: Windows Live Link desktop SHA-256 339041d2ca232cbb788a2e6856465ec3dbbbea465d0c9f6b0c343ff2ba4eb1a6, plus the focused Level Editor biped-navigation regression.
+Next action: Verify host-acknowledged Apply, Undo/Redo and Save/reopen against a running Forerunner Forge session, with the guest on the admitted LAN capability. Continue the next scoped direct terrain or material authoring gap independently.
 
 ## Acceptance
 
-The 256×128 tunnel bake passed native compilation and independent readback. The 148 oriented render triangles, native collision fields, tag index, 26 switches and 13 other BSP tags matched the parent. The original placement masks were restored and independently checked. Forerunner received the exact candidate for matched rendering and ordinary passage.
+Private Forge uses the game pose for its viewport and separate live history. An accepted move enters the saved layout only through Keep game position in layout and Save. Biped animation opens from the selected placed biped and focuses the existing editor on its verified source tag.
 
 ## Verified milestones
 
-- Split the retained connector render triangles into 21 bake materials, reused the existing H1A seed and returned the baked structure to the original shader.
-- The Death Island survey found under-25% alternatives. The native planner rejected the isolated offsets for placement interference or lateral floor loss.
-- The lower Carousel survey found a 24.52% profile across a 2.4-unit sampled width without vertical floor or ceiling overlap. Its support slab and side clearance still need native authoring and readback.
-- Forerunner repeated the Spirit seat-2 return and bank. The player stopped before upper Deploy. Spark identified native floor face 2890 under the stop and measured a 53.7% grade to the jog.
+- The current branch includes the accepted closed-donor 74f6661f workflow and subsequent verified work. The clipboard and HUD acceptance suites were left outside this change.
+- The focused multiplayer browser workflow exercised refusal, Apply, Undo, Redo, explicit Keep, Save/reopen and an external revision. The campaign recovery and history regression still passed.
+- The Windows build opened Xbox Blood Gulch 50fe5240, created a fixed boulder copy, saved it, launched reviewed Forerunner 999178dd using its private profile and staged HMV 88f10b69. The Stop control retired its profile. Reopening verified the fixed copy and its saved pose. Original map hash matched.
+- The biped entry opens the matching animation target with the Camera keys drawer revealed, including from a previously hidden drawer. TypeScript and focused browser acceptance passed.
+- Mission Director already exposes native objective ordering, encounter placement, insertion and evacuation setup. Prior native source/map compilation and exact gameplay evidence keep their original scope.
 
 ## Changed work
 
-- scripts/megaworld-ice-fields-lightmap.mjs
-- docs/MEGAWORLD_SEAM_ROUTES_20261108.md
-- docs/MEGAWORLD_PASSENGER_AUTHORING.md
+- src/App.tsx
+- src/components/ForgeSidecarPanel.tsx
+- src/components/MachinimaWorkspace.tsx
+- src/components/World.tsx
+- tests/ui/native-contract.spec.ts
 - docs/ACTIVE_TASK.md
 - docs/MASTER_FEATURE_LEDGER.md
+- docs/RUNTIME_INTEGRATION_20261107.md
 
 ## Failures and blockers
 
-The replay corrected the Invader tag-index line endings and restored 17 compiled placement masks after checking poses. Death Island still needs the island-edge grade transition. Lower Carousel still needs native ramp support and side clearance. Occupied Ice Fields Warthog traversal and Spirit reissue and second boarding remain open.
+Windows computer-use initialization failed at sandbox setup on both native-window entry points before the runtime menu could be operated. New live movement, collision refusal and peer agreement await a native session. This pass changed editor routing and Live Link history. Native animation compilation and gameplay retain their separately scoped evidence.
 
 ## Operations and safe checkpoint
 
-The cache, mode sidecar, loose bake and receipts are in `%TEMP%/GuiltySpark-Traversal-Handoff/ice-fields-chart-41760f6c`. Keep the original maps, verified upper Carousel and Death Island center-lane routes, Latest, Previous and sealed releases intact.
+The Windows Live Link build and test profile were scoped to the existing disposable QA workspace. Existing MegaWorld geometry gates remain in the seam report and master ledger. Latest, original maps and sealed releases were preserved.
 
 ## Deferred requests
 

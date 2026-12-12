@@ -2,7 +2,7 @@ import {useWorkspaceFileActions} from './WorkspacePanels';
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import type { MutableRefObject } from 'react';
 import type { RehearsalActorControl } from './MachinimaActor';
-import {WorkspacePanel} from './WorkspacePanels';
+import {WorkspacePanel,useWorkspacePanelOpen} from './WorkspacePanels';
 import {useWorkspaceActivity} from './WorkspaceActivity';
 import { Camera, Clapperboard, Pause, Play, Plus, Square, Download, Upload, Video, StickyNote, Flag } from 'lucide-react';
 import type { Bootstrap, MapInspection, MeshData, OpenProject, Project, Vec3 } from '../types';
@@ -197,6 +197,26 @@ export default function MachinimaWorkspace({
   onResourcesConnected,
 }: Props) {
   const {active}=useWorkspaceActivity();
+  const cameraKeysOpen = useWorkspacePanelOpen('director-keys');
+  const cameraKeys = useRef<HTMLElement>(null);
+  const [revealAnimation, setRevealAnimation] = useMapState(project.id, 'animation.reveal', false);
+  useEffect(() => {
+    if (!active || !revealAnimation) return;
+    const frame = requestAnimationFrame(() => {
+      if (!cameraKeysOpen) {
+        window.dispatchEvent(new CustomEvent('guilty-spark-reveal-drawer', {detail:{id:'director-keys'}}));
+        return;
+      }
+      const animation = cameraKeys.current?.querySelector<HTMLDetailsElement>('details.animation-studio');
+      const heading = animation?.querySelector<HTMLElement>('summary');
+      if (!animation || !heading) return;
+      animation.open = true;
+      heading.scrollIntoView({block:'nearest'});
+      heading.focus({preventScroll:true});
+      setRevealAnimation(false);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [active, cameraKeysOpen, revealAnimation, setRevealAnimation]);
   const studio = project.studio ?? emptyCreatorStudio(),
     shots = studio.shots,
     settings = studio.machinima ?? DEFAULT_MACHINIMA;
@@ -744,7 +764,7 @@ export default function MachinimaWorkspace({
         <p className="subtle">Supports 1–64 keys per engine take. Build/reload is required. For existing gameplay, the private build attempts to recover the original embedded script modules with Invader-recover and compile them alongside the take. Missing source, name collisions or changed script/global inventories block adoption; Spark does not replace them with an empty script set. Engine effects and actor motion still need actual-game acceptance.</p>
       </div></WorkspacePanel>
       <div className="director-body gs-director-drawers">
-        <WorkspacePanel id="director-keys" label="Camera keys" defaultDock="left"><aside className="director-shots">
+        <WorkspacePanel id="director-keys" label="Camera keys" defaultDock="left"><aside className="director-shots" ref={cameraKeys}>
           <h3>
             Camera keys <span>{shots.length}/256</span>
           </h3>
