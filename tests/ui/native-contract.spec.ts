@@ -3163,16 +3163,77 @@ test('custom power-ups retain their tool tab, use map undo and require a rebuild
   await revealPagedControl(page.getByRole('button',{name:'Build map with power-ups',exact:true,includeHidden:true}));await page.getByRole('button',{name:'Build map with power-ups',exact:true}).click();await expect(page.getByRole('heading',{name:'Build & playtest',exact:true})).toBeVisible();
 });
 
+test('active workspace titles stay centered beside window controls and open map tabs',async({page})=>{
+  await mockDesktop(page);
+  await openFixture(page);
+  const header=page.locator('#gs-window-header');
+  const title=header.locator('.gs-workspace-window-title');
+  for(const [workspace,label] of [['Tag editor','Tag Browser'],['Build & playtest','Build & playtest'],
+    ['Level editor','Level Editor'],['Live Lab','Live Lab'],['Map library','Map library'],['Settings & tools','Settings & tools']]){
+    await chooseTool(page,workspace);
+    await expect(title).toHaveText(label);
+    for(const width of [800,1280,1920,2560,3440]){
+      await page.setViewportSize({width,height:840});
+      await expect.poll(()=>title.evaluate(element=>{
+        const box=element.getBoundingClientRect(),bar=element.closest('header')!,header=bar.getBoundingClientRect();
+        const left=bar.querySelector('.map-tab-bar')?.getBoundingClientRect();
+        const right=bar.querySelector('#gs-header-workspace-tools')?.getBoundingClientRect();
+        return {centered:Math.abs((box.left+box.right)-(header.left+header.right))<1,
+          fitsLeft:!left||left.right<=box.left, fitsRight:!right||right.left>=box.right};
+      })).toEqual({centered:true,fitsLeft:true,fitsRight:true});
+    }
+  }
+});
+
+test('Xbox source shows actionable compatibility and library options instead of convert',async({page})=>{
+  await mockDesktop(page);
+  await page.evaluate(()=>{
+    const w=window as any,source=w.__sparkMock.projects.a;
+    source.project.source.cacheVersion=5;
+    source.project.source.engine='Halo Xbox';
+    source.inspection.header.version=5;
+    const invoke=w.__TAURI_INTERNALS__.invoke;
+    const profile={profileId:'halo1-mcc-steam',label:'Steam MCC / Halo 1',cacheVersions:[13],implementedAdapter:true,
+      target:{edition:'mccHalo1',platform:'windows',architecture:'x86',distribution:'synthetic',extensionIds:[]}};
+    w.__TAURI_INTERNALS__.invoke=(command:string,args:any)=>{
+      if(command==='compatibility')return Promise.resolve({target:'MCC',pipeline:'Synthetic',ready:false,
+        blockers:['This source format has no reviewed imported-cache MCC conversion route.'],warnings:[]});
+      if(command==='portability_profiles')return Promise.resolve([profile]);
+      if(command==='inspect_portability')return Promise.resolve({schemaVersion:1,projectId:args.projectId,
+        sourceSha256:'a'.repeat(64),sourceEdition:'Halo Xbox',sourceCacheVersion:5,sourceTags:1,auditedFields:1,
+        limitations:[],targets:[{profile,cacheFamilyMatches:false,compiler:'H1A Tool',conversionAvailable:false,findings:[]}]});
+      return invoke(command,args);
+    };
+  });
+  await openFixture(page);
+  await chooseTool(page,'Build & playtest');
+  const build=page.locator('.build-page');
+  const xbox=build.getByRole('region',{name:'Xbox source options'});
+  await expect(xbox).toContainText('Building for MCC or Custom Edition requires a compatible source map.');
+  await expect(build.getByRole('button',{name:'Convert map to MCC',exact:true})).toHaveCount(0);
+  await xbox.getByRole('button',{name:'Review checks',exact:true}).click();
+  await expect(build.locator('.compatibility')).toHaveAttribute('open','');
+  await build.getByRole('button',{name:'Check conversion routes'}).click();
+  await expect(build.getByRole('tab',{name:'Portability Lab'})).toHaveAttribute('aria-selected','true');
+  await build.getByRole('button',{name:'Inspect portability',exact:true}).click();
+  await expect(build.getByText('Imported-map conversion to this exact runtime is not implemented.',{exact:false})).toBeVisible();
+  await expect(build.getByRole('button',{name:/^Set up .* build$/})).toHaveCount(0);
+  await build.getByRole('tab',{name:'Build',exact:true}).click();
+  await xbox.getByRole('button',{name:'Open a compatible source map'}).click();
+  await expect(page.locator('.gs-workspace-window-title')).toHaveText('Map library');
+  expect(await page.evaluate(()=>(window as any).__sparkMock.calls.some((row:any)=>row.command==='start_build'))).toBe(false);
+});
+
 test('Portability Lab compares explicit native targets and preserves the existing build workflow',async({page})=>{
   await mockDesktop(page);
   await page.evaluate(()=>{
     const w=window as any,original=w.__TAURI_INTERNALS__.invoke;
-    const profiles=['halo1-mcc-steam','halo1-custom-edition'].map((id,index)=>({profileId:id,label:index?'Halo Custom Edition':'MCC Halo 1',cacheVersions:[index?609:13],implementedAdapter:true,target:{edition:index?'customEdition':'mccHalo1',platform:'windows',architecture:'x86',distribution:'synthetic',extensionIds:[]}}));
+    const profiles=[['halo1-mcc-steam','Steam MCC / Halo 1',13,'mccHalo1'],['halo1-custom-edition','Halo Custom Edition',609,'customEdition'],['halo1-xbox','Halo Xbox',5,'originalXbox']].map(([id,label,version,edition])=>({profileId:id,label,cacheVersions:[version],implementedAdapter:true,target:{edition,platform:'windows',architecture:'x86',distribution:'synthetic',extensionIds:[]}}));
     w.__sparkMock.projects.a.project.builds=[{id:'test-build',status:'validated',output:'synthetic.map',timestamp:'Synthetic fixture',target:'mcc-cea',sha256:'c'.repeat(64)}];
     w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
       if(['inspect_portability','verify_native_preservation','save_portability_report','compare_portability'].includes(command))w.__sparkMock.calls.push({command,args});
       if(command==='portability_profiles')return profiles;
-      if(command==='inspect_portability')return {schemaVersion:1,projectId:args.projectId,sourceSha256:'a'.repeat(64),sourceEdition:'Synthetic CE fixture',sourceCacheVersion:609,sourceTags:4,auditedFields:2,limitations:['Synthetic contract; no gameplay proof.'],targets:args.targets.map((id:string)=>({profile:profiles.find(p=>p.profileId===id),cacheFamilyMatches:id==='halo1-custom-edition',compiler:'Synthetic compiler',conversionAvailable:id==='halo1-mcc-steam',buildPreflight:null,findings:id==='halo1-custom-edition'?[{code:'GENERIC_SHADER',severity:'blocker',title:'Requires a different shader for this target',detail:'Native generic shader is unsupported here.',nextAction:'Review a derived Chicago shader.',source:'https://c20.reclaimers.net/h1/tags/',tagIds:[2],affectedTags:1}]:[]}))};
+      if(command==='inspect_portability')return {schemaVersion:1,projectId:args.projectId,sourceSha256:'a'.repeat(64),sourceEdition:'Synthetic CE fixture',sourceCacheVersion:609,sourceTags:4,auditedFields:2,limitations:['Synthetic contract; no gameplay proof.'],targets:args.targets.map((id:string)=>({profile:profiles.find(p=>p.profileId===id),cacheFamilyMatches:id==='halo1-custom-edition',compiler:'Synthetic compiler',conversionAvailable:id!=='halo1-xbox',buildPreflight:null,findings:id==='halo1-custom-edition'?[{code:'GENERIC_SHADER',severity:'blocker',title:'Requires a different shader for this target',detail:'Native generic shader is unsupported here.',nextAction:'Review a derived Chicago shader.',source:'https://c20.reclaimers.net/h1/tags/',tagIds:[2],affectedTags:1}]:[]}))};
       if(command==='verify_native_preservation')return {sourceSha256:'a'.repeat(64),derivedSha256:'a'.repeat(64),bytes:100,changedBytes:0,permittedRanges:[],untouchedBytesPreserved:true,byteIdentical:true,scope:'Derived extraction input only.'};
       if(command==='save_portability_report')return {json:'Synthetic/portability.json',markdown:'Synthetic/portability.md'};
       if(command==='compare_portability')return {sourceSha256:'a'.repeat(64),targetSha256:'c'.repeat(64),sourceCacheVersion:609,targetCacheVersion:13,unchangedAuditedFields:2,fieldChangeCount:0,unpairedAuditedFields:0,missingTagCount:0,addedTagCount:0,missingTags:[],addedTags:[],fieldChanges:[],contentCounts:[{label:'Collision triangles',source:16,target:16},{label:'Render triangles read',source:null,target:24}],missingScriptSignatureCount:1,missingScriptSignatures:['patrol (0 / 2)'],scope:'Inspected fields only; gameplay unverified.'};
@@ -3183,6 +3244,7 @@ test('Portability Lab compares explicit native targets and preserves the existin
   await page.getByRole('tab',{name:'Portability Lab',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Map conversion · CE / PC / Demo to MCC Halo 1',exact:true})).toBeHidden();
   await page.getByRole('checkbox',{name:'Halo Custom Edition',exact:false}).check();
+  await page.getByRole('checkbox',{name:'Halo Xbox',exact:true}).check();
   await page.getByRole('button',{name:'Inspect portability',exact:true}).click();
   await revealPagedControl(page.getByText('Requires a different shader for this target',{exact:false}));await expect(page.getByText('Requires a different shader for this target',{exact:false})).toBeVisible();
   await revealPagedControl(page.getByText('Imported-map conversion to this exact runtime is not implemented.',{exact:false}));await expect(page.getByText('Imported-map conversion to this exact runtime is not implemented.',{exact:false})).toBeVisible();
@@ -3196,10 +3258,16 @@ test('Portability Lab compares explicit native targets and preserves the existin
   await expect(page.getByText('1 source script signatures missing',{exact:true})).toBeVisible();
   await page.getByText('Geometry, assets and gameplay data',{exact:true}).click();
   await expect(page.getByRole('row',{name:/Render triangles read Unavailable 24/})).toBeVisible();
-  await revealPagedControl(page.getByRole('button',{name:'MCC build workflow',exact:true,includeHidden:true}));await page.getByRole('button',{name:'MCC build workflow',exact:true}).click();
-  await expect(page.locator('.build-conversion>summary')).toHaveText('Build inputs & conversion');await expect(page.getByRole('button',{name:'Convert map to MCC',exact:true})).toBeVisible();
+  await revealPagedControl(page.getByRole('button',{name:'Set up Halo Custom Edition build',exact:true,includeHidden:true}));
+  await expect(page.getByRole('button',{name:'Set up Steam MCC / Halo 1 build',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Set up Halo Custom Edition build',exact:true}).click();
+  const target=page.getByRole('combobox',{name:'New engine target runtime',exact:true});
+  await expect(target).toBeVisible();
+  await expect(target).toHaveValue('haloCustomEdition');
+  await page.getByRole('button',{name:'Add runtime target',exact:true}).click();
+  await expect(page.getByRole('button',{name:/Build for Custom Edition/i})).toBeVisible();
   const calls=await page.evaluate(()=>(window as any).__sparkMock.calls);
-  expect(calls.find((c:any)=>c.command==='inspect_portability').args.targets).toEqual(['halo1-mcc-steam','halo1-custom-edition']);
+  expect(calls.find((c:any)=>c.command==='inspect_portability').args.targets).toEqual(['halo1-mcc-steam','halo1-custom-edition','halo1-xbox']);
   expect(calls.some((c:any)=>c.command==='start_build')).toBe(false);
 });
 

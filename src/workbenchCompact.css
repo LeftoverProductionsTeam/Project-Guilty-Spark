@@ -126,12 +126,14 @@
 .application .map-card .map-thumbnail {height:110px;}
 /* Keep the build decision and launch controls visible above optional details. */
 .application .build-page{display:grid;gap:var(--gs-ui-gap);align-content:start;}
-.application .build-page>:is(.page-title,.build-next-step){margin:0;}
-.application .build-tools{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--gs-ui-gap);align-items:center;}
+.application .build-page>.build-next-step{margin:0;}
+.application .build-tools{display:flex;flex-wrap:wrap;align-items:center;gap:var(--gs-ui-gap);}
 .application .build-tools>.build-workflow-tabs{margin:0;padding:0;}
 .application .build-tools>.smart-edit{margin:0;padding:var(--gs-ui-gap);}
-.application .build-tools>.smart-edit[open]{grid-column:1/-1;}
-.application .build-page .page-actions{flex-wrap:wrap;}
+.application .build-tools>.smart-edit[open]{order:1;flex:1 0 100%;}
+.application .build-tools>.page-actions{margin-inline-start:auto;flex-wrap:wrap;}
+.application .build-conversion-setup{display:grid;gap:var(--gs-ui-gap);}
+.application .build-setup-actions{display:flex;flex-wrap:wrap;gap:var(--gs-ui-gap);}
 .application .build-columns{display:grid;grid-template-columns:minmax(0,1fr) clamp(285px,32%,760px);gap:var(--gs-ui-gap);align-items:start;}
 .application .build-columns[hidden]{display:none;}
 @media(min-width:1760px){
@@ -192,7 +194,7 @@
   .application .build-page .build-columns{grid-template-columns:minmax(0,1fr);}
 }
 @media(max-width:760px){
-  .application .build-tools{grid-template-columns:minmax(0,1fr);}
+  .application .build-tools>.page-actions{margin-inline-start:0;}
   .application .build-page .runtime-rebuild-controls{grid-template-columns:minmax(0,1fr);}
   .application .build-page .runtime-rebuild-controls>.analysis-actions{grid-area:auto;}
 }
@@ -289,24 +291,27 @@
 #gs-header-workspace-tools .gs-layout-actions{gap:3px;margin:0;}
 :root .application.gs-drawers>.gs-compact-header .map-tab-bar{flex:0 1 auto;max-width:none;min-width:144px;height:28px;min-height:28px;align-self:center;margin:0;padding:0;border:0;background:transparent;gap:4px;}
 .gs-titlebar-drag-space{flex:1 0 clamp(48px,6vw,112px);align-self:stretch;min-height:28px;cursor:grab;}
-.gs-level-window-title {
+.gs-workspace-window-title {
   position:absolute;
   inset-inline-start:50%;
   inset-block-start:50%;
   translate:-50% -50%;
   pointer-events:none;
+  max-inline-size:clamp(110px,calc(100% - 650px),360px);
+  margin:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
   white-space:nowrap;
   color:var(--text);
   font-size:12px;
   font-weight:650;
 }
-#gs-window-header[data-level-window] .map-tab-bar {
+#gs-window-header .map-tab-bar {
   max-width:max(144px, calc(50% - 258px));
 }
-#gs-window-header[data-level-window] .map-tab-bar[data-overflow="dropdown"] .map-tab.active {
+#gs-window-header .map-tab-bar[data-overflow="dropdown"] .map-tab.active {
   flex-basis:min(144px, 100%);
 }
-#gs-window-header[data-level-window] .gs-open-work > button > span { display:none; }
 .application .gs-compact-header .map-tabs{height:28px;min-height:0;align-items:center;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;}
 .application .gs-compact-header .map-tab-bar>.small-button{flex:none;width:28px;min-width:28px;padding:4px;font-size:0;gap:0;}
 .application .gs-compact-header .map-tab button[role=tab]{flex:1;min-width:0;}

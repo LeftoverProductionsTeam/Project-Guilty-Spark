@@ -424,8 +424,7 @@ export default function Tags({
     <div className="tag-layout">
       <aside className="panel tag-browser">
         <div className="panel-heading">
-          <strong>Tag browser</strong>
-          <Pill>{formatNumber(tags.length)}</Pill>
+          <Pill>{formatNumber(tags.length)} tags</Pill>
         </div>
         <label className="section-label" htmlFor="tag-map-select">
           Map source

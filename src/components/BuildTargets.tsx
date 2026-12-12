@@ -19,8 +19,8 @@ export default function BuildTargets({
   const fieldId = useId();
   const [error, setError] = useState('');
   const vrCampaign = project.quickForge?.template === 'vrCampaign' && project.quickForge.gameMode === 'campaign';
-  const [newRuntime, setNewRuntime] = useState<RuntimeId | 'forerunner'>(
-    vrCampaign ? 'forerunner' : defaults?.preferredHalo ?? PREFERRED_RUNTIME,
+  const [newRuntime, setNewRuntime] = useMapState<RuntimeId | 'forerunner'>(
+    project.id, 'tools.newRuntime', vrCampaign ? 'forerunner' : defaults?.preferredHalo ?? PREFERRED_RUNTIME,
   );
   const [open, setOpen] = useMapState(project.id, 'tools.targetsOpen', false);
   const [profiles, setProfiles] = useState<RuntimeRegistration[]>([]);

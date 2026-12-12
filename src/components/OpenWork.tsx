@@ -100,7 +100,7 @@ export default function OpenWork({workspace,workspaceTitle,documents,entries,win
       onPointerMove={event=>{const start=drag.current;if(start?.pointer===event.pointerId)root.current?.toggleAttribute('data-detaching',shouldDetachTab(start,{x:event.clientX,y:event.clientY},event.currentTarget.getBoundingClientRect()));}}
       onPointerUp={event=>{const start=drag.current;drag.current=null;root.current?.removeAttribute('data-detaching');if(start?.pointer===event.pointerId&&shouldDetachTab(start,{x:event.clientX,y:event.clientY},event.currentTarget.getBoundingClientRect())){suppressClick.current=true;setOpen(false);onWindow(workspace,true);}}}
       onPointerCancel={()=>{drag.current=null;root.current?.removeAttribute('data-detaching');}}
-      onClick={event=>{if(suppressClick.current&&event.detail){suppressClick.current=false;return;}toggle();}}><AppWindow size={14}/><span>{workspaceTitle}</span>{!!running.length&&<small aria-label={`${running.length} running task${running.length===1?'':'s'}`}>●</small>}<ChevronDown size={10}/></button>
+      onClick={event=>{if(suppressClick.current&&event.detail){suppressClick.current=false;return;}toggle();}}><AppWindow size={14}/>{!!running.length&&<small aria-label={`${running.length} running task${running.length===1?'':'s'}`}>●</small>}<ChevronDown size={10}/></button>
     {open&&<section className="gs-open-work-popup" role="dialog" aria-label="Open work">
       <header><strong>Open Work</strong><button aria-label="Close open work" onClick={close}><X size={14}/></button></header>
       <div role="tablist" aria-label="Open Work views" className="gs-work-sections" onKeyDown={event=>{

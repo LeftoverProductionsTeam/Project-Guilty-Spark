@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { call, native } from '../api';
 import { useMapState } from '../mapSession';
-import type { Project } from '../types';
+import type { Project, RuntimeId } from '../types';
 import type {
   NativePreservation,
   PortabilityDiff,
@@ -9,6 +9,12 @@ import type {
   PortabilityReport,
 } from '../portability';
 import { Notice } from './ui';
+
+const buildRuntime: Partial<Record<string,RuntimeId>> = {
+  'halo1-mcc-steam':'mccSteam',
+  'halo1-custom-edition':'haloCustomEdition',
+  'halo1-chupathingy-ce':'chupathingyCe',
+};
 
 export default function PortabilityLab({
   project,
@@ -20,7 +26,7 @@ export default function PortabilityLab({
   project: Project;
   dirty: boolean;
   onSave: (persist?: boolean) => Promise<void>;
-  onBuild: () => void;
+  onBuild?: (runtime?:RuntimeId) => void;
   onSettings: () => void;
 }) {
   const [profiles, setProfiles] = useState<PortabilityProfile[]>([]),
@@ -165,7 +171,7 @@ export default function PortabilityLab({
               Save JSON & readable report
             </button>
             <button onClick={onSettings}>Dependencies & tools</button>
-            <button onClick={onBuild}>{activeTarget?.builder === 'invader-ce' ? 'Custom Edition build workflow' : 'MCC build workflow'}</button>
+            {onBuild&&<button onClick={()=>onBuild()}>{activeTarget?.builder === 'invader-ce' ? 'Custom Edition build workflow' : 'MCC build workflow'}</button>}
           </div>
         </section>
         <section className="surface portability-comparison">
@@ -295,8 +301,9 @@ export default function PortabilityLab({
             fields
           </p>
           <div className="portability-results">
-          {report.targets.map((target) => (
-            <section className="surface" key={target.profile.profileId}>
+          {report.targets.map((target) => {
+            const runtime=target.conversionAvailable?buildRuntime[target.profile.profileId]:undefined;
+            return <section className="surface" key={target.profile.profileId}>
               <h3>{target.profile.label}</h3>
               <p>
                 {target.cacheFamilyMatches
@@ -304,6 +311,7 @@ export default function PortabilityLab({
                   : 'Cache family compatibility is not established; review this target’s native tags and tools.'}
               </p>
               <p>{target.compiler}</p>
+              {runtime&&onBuild&&<button type="button" onClick={()=>onBuild(runtime)}>Set up {target.profile.label} build</button>}
               {target.buildPreflight && (
                 <p role="status">
                   {target.buildPreflight.ready
@@ -347,8 +355,8 @@ export default function PortabilityLab({
                   </a>
                 </details>
               ))}
-            </section>
-          ))}
+            </section>;
+          })}
           </div>
           <details>
             <summary>Audit scope and remaining checks</summary>

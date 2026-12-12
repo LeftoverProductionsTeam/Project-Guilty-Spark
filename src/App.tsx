@@ -1945,6 +1945,7 @@ export default function App() {
             edit={edit}
             onSave={persist=>save(persist===true,current.id)}
             onReviewGeometry={() => setWorkspace('quickforge')}
+            onSourceLibrary={() => setWorkspace('library')}
             onOnline={() => setWorkspace('runtimes')}
             onOpenCompiled={buildId=>void action(async()=>{await save();const opened=await call<OpenProject>('open_built_map',{projectId:current.id,buildId});rememberCompiledSource(current.id,buildId,opened.project);await load(opened);await refresh();setWorkspace('quickforge');},'Compiled map preserved and opened in its own Level Editor tab.')}
             project={current}
@@ -1987,7 +1988,8 @@ export default function App() {
   }
   const orbWorkspace = workspace === 'world' ? 'quickforge' : workspace === 'interface' ? 'settings' : canonicalWorkspace(workspace);
   const orbWorkspaceTitle = workspaceLabel(orbWorkspace);
-  const levelWindow = orbWorkspace === 'quickforge' || orbWorkspace === 'live';
+  const windowTitle = orbWorkspace === 'quickforge' ? 'Level Editor' : workspace === 'tags' ? 'Tag Browser' : workspaceLabel(workspace);
+  const WindowTitle = workspace === 'build' || workspace === 'tags' ? 'h1' : 'span';
   return (
     <>
       <div className="gs-window-content" onKeyDown={navigateComposite}>
@@ -1995,7 +1997,6 @@ export default function App() {
           <header
             id="gs-window-header"
             className="app-header gs-compact-header"
-            data-level-window={levelWindow || undefined}
             data-tauri-drag-region="deep"
             style={
               ownedHeaderArt && matchesOwnedInterfaceBitmap(bitmapPreference, current, inspection)
@@ -2024,23 +2025,9 @@ export default function App() {
                 onReturn={native&&getCurrentWindow().label.startsWith('editor-')?(id)=>void closeMap(id,'main'):undefined}
 
               />
-            ) : !levelWindow && (
-              <div className="header-context">
-                <span>LOCAL WORKBENCH</span>
-                <ChevronRight size={12} />
-                <strong>
-                  {current?.title ?? nav.find((item) => item.id === workspace)?.label ?? 'Guilty Spark'}
-                </strong>
-                {current && (
-                  <span
-                    className={unsaved ? 'unsaved-dot' : 'saved-dot'}
-                    title={unsaved ? 'In memory · choose Save to keep' : 'Saved'}
-                  />
-                )}
-              </div>
-            )}
-            <div className="gs-titlebar-drag-space" data-tauri-drag-region="deep" aria-hidden={!levelWindow}>
-              {levelWindow && <span className="gs-level-window-title">Level Editor</span>}
+            ) : null}
+            <div className="gs-titlebar-drag-space" data-tauri-drag-region="deep">
+              <WindowTitle className="gs-workspace-window-title" title={windowTitle}>{windowTitle}</WindowTitle>
             </div>
             <div id="gs-header-workspace-tools"/>
             <OpenWork workspace={workspace} workspaceTitle={orbWorkspaceTitle} documents={documents} entries={data.entries} windows={workspaceWindows.windows} recent={workflow.recent} error={workspaceWindows.error} jobs={logs}

@@ -22,8 +22,8 @@ Invader's inspected float display rounds values. Matching displayed Z references
 
 ## Practical workflow
 
-1. Open an owned map and select its target profiles in **Build & playtest → Portability Lab**.
-2. Inspect findings. Use matching source resources and native tools; review unsupported classes, scripts and extensions. Save the JSON/readable report.
+1. Open an owned map. In **Build & playtest**, choose **Check conversion routes** and select the editions you want to check.
+2. Inspect the results. **Set up [runtime] build** opens the matching target controls for an available route. Choose the matching source files and tools, then review unsupported tags, scripts and extensions. Xbox caches can be inspected and preserved. For MCC or CE output, open a compatible source map.
 3. Verify untouched native bytes. A compressed/unsupported source must use a dedicated extraction path rather than an invented byte patch.
 4. Prepare a separate target tagset and use the supported build workflow. Native `model`/`gbxmodel`, generic/Chicago shaders and H1A fields need explicit target-specific treatment; class renaming is not conversion.
 5. Review semantic changes and native input preservation. Repacking is not byte identity, and structural compilation is not game acceptance.

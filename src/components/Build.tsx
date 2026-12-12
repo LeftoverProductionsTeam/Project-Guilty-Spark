@@ -9,6 +9,7 @@ import {
   Circle,
   FileCheck2,
   FolderOpen,
+  ArrowLeftRight,
   Hammer,
   Package,
   Play,
@@ -17,9 +18,10 @@ import {
   Terminal,
   Trash2,
 } from 'lucide-react';
-import type { Bootstrap, CompatibilityReport, JobEvent, Project, Readiness, TemplateReport } from '../types';
+import type { Bootstrap, CompatibilityReport, JobEvent, Project, Readiness, RuntimeId, TemplateReport } from '../types';
 import { call, native } from '../api';
-import { CheckRow, Notice, PageTitle, Pill } from './ui';
+import { CheckRow, Notice, Pill } from './ui';
+import { runtimeNames } from '../runtimeWorkbench';
 import BuildTargets from './BuildTargets';
 import RuntimeLiveRebuild from './RuntimeLiveRebuild';
 import SmartEditPanel from './SmartEditPanel';
@@ -44,6 +46,7 @@ export default function Build({
   onResources,
   onOpenCompiled,
   onReviewGeometry,
+  onSourceLibrary,
   shareBuild,
   onSave,
   edit,
@@ -63,6 +66,7 @@ export default function Build({
   onResources: () => void;
   onOpenCompiled: (buildId:string) => void;
   onReviewGeometry: () => void;
+  onSourceLibrary: () => void;
   shareBuild?: boolean;
   onSave:(persist?:boolean)=>Promise<void>;
   edit:(project:Project,description:string)=>void;
@@ -78,7 +82,20 @@ export default function Build({
   const [inputsOpen,setInputsOpen]=useMapState(project.id,'build.inputsOpen',false),
     [resourcesOpen,setResourcesOpen]=useMapState(project.id,'build.resourcesOpen',false),
     [historyOpen,setHistoryOpen]=useMapState(project.id,'build.historyOpen',false);
+  const inputsPanel=useRef<HTMLDetailsElement>(null);
+  function configureTargets(runtime?: RuntimeId) {
+    if (runtime) writeMapSession(project.id,'tools.newRuntime',runtime);
+    writeMapSession(project.id,'tools.targetsOpen',true);
+    setInputsOpen(true);
+    setView('build');
+    requestAnimationFrame(()=>inputsPanel.current?.querySelector<HTMLSelectElement>('[aria-label="New engine target runtime"]')?.focus());
+  }
   const [reportOpen, setReportOpen] = useState(false);
+  const reportPanel=useRef<HTMLDetailsElement>(null);
+  function reviewChecks() {
+    setReportOpen(true);
+    reportPanel.current?.querySelector('summary')?.focus();
+  }
   const [outputOpen, setOutputOpen] = useState(false);
   useEffect(() => { if (activeJob) setOutputOpen(true); }, [activeJob]);
   async function validateCache(spatialEdit = false) {
@@ -97,6 +114,8 @@ export default function Build({
   }
   const target=project.buildTargets?.find(t=>t.id===project.activeBuildTarget);
   const ceTarget=target?.builder==='invader-ce'&&['haloCustomEdition','chupathingyCe'].includes(target.runtimeId);
+  const xboxSource=project.source?.cacheVersion===5;
+  const unsupportedTarget=target?.builder==='unsupported';
   type Audit = [PromiseSettledResult<CompatibilityReport>,PromiseSettledResult<Readiness>,PromiseSettledResult<TemplateReport|null>];
   const reportsRefresh=useRef<ReturnType<typeof createLatestRefresh<{id:string;ceTarget:boolean},Audit>>|null>(null);
   useEffect(()=>{
@@ -139,7 +158,7 @@ export default function Build({
     };
   }, [project.id, project.modifiedAt, project.builds.length,project.conversionProfile,project.activeBuildTarget,project.buildTargets,project.megaworldRuntimeRegistrationId,dirty, data.settings, epoch]);
   const separateBsps = project.bspAssembly?.separateNativeBsps === true;
-  const targetName=ceTarget?(target!.runtimeId==='chupathingyCe'?'Chupathingy':'Custom Edition'):'MCC';
+  const targetName=unsupportedTarget ? runtimeNames[target!.runtimeId] : ceTarget?(target!.runtimeId==='chupathingyCe'?'Chupathingy':'Custom Edition'):'MCC';
   const projectLogs = logs.filter((l) => l.projectId === project.id);
   const last = projectLogs.at(-1);
   const [witness, setWitness] = useMapState<BspStructureWitness | null>(project.id, BSP_STRUCTURE_WITNESS, () => null);
@@ -164,25 +183,23 @@ export default function Build({
   ];
   return (
     <div className="build-page">
-      <PageTitle
-        title="Build & playtest"
-        actions={
-          <>
+      <div className="build-tools">
+        <div className="build-workflow-tabs" role="tablist" aria-label="Build workflows">
+          <button role="tab" aria-selected={view==='build'} onClick={()=>setView('build')}>Build</button>
+          <button role="tab" aria-selected={view==='portability'} onClick={()=>setView('portability')}>Portability Lab</button>
+        </div>
+        <SmartEditPanel project={project} onSave={onSave} notify={message=>{void onAction(async()=>{onRefresh();return message;},message);}}/>
+        <div className="page-actions">
             {openable && <><button onClick={()=>onOpenCompiled(openable.id)}><FolderOpen size={14}/>{['mcc-direct','ce-direct','ce-spatial'].includes(openable.target)?'Open edited map copy':'Open compiled map'}</button><button onClick={()=>{writeMapSession(project.id,'portability.compare-build',openable.id);setView('portability');}}>Review native changes</button></>}
             <button onClick={()=>void onAction(async()=>{if(dirty)await onSave(true);onRefresh();})}>
               <RefreshCw size={14} />
               {dirty?'Save & refresh checks':'Refresh checks'}
             </button>
-            {view==='build'&&<button className="primary" onClick={onStart} disabled={checking || !report?.ready || !!activeJob}>
+            {view==='build'&&!xboxSource&&!unsupportedTarget&&<button className="primary" onClick={onStart} disabled={checking || !report?.ready || !!activeJob}>
               <Hammer size={15} />
               {project.shapeDraft?.vehicleMount ? (project.shapeDraft.vehicleMount.tagClass==='weap' ? (dirty ? 'Save & build weapon attachment' : 'Build weapon attachment') : (dirty ? 'Save & build vehicle attachment' : 'Build vehicle attachment')) : separateBsps ? (dirty ? 'Save & build native BSPs' : 'Build native BSPs') : ceTarget?(dirty?`Save & build for ${targetName}`:`Build for ${targetName}`):(dirty ? 'Save & convert to MCC' : 'Convert map to MCC')}
             </button>}
-          </>
-        }
-      />
-      <div className="build-tools">
-        <div className="build-workflow-tabs" role="tablist" aria-label="Build workflows"><button role="tab" aria-selected={view==='build'} onClick={()=>setView('build')}>Build</button><button role="tab" aria-selected={view==='portability'} onClick={()=>setView('portability')}>Portability Lab</button></div>
-        <SmartEditPanel project={project} onSave={onSave} notify={message=>{void onAction(async()=>{onRefresh();return message;},message);}}/>
+        </div>
       </div>
       {view === 'build' && shareBuild && (shareable ? (
         <MapExport projectId={project.id} buildId={shareable.id} inline
@@ -190,7 +207,7 @@ export default function Build({
       ) : (
         <Notice tone="info">{checking ? 'Checking for a validated build…' : 'Save and build this map to create a mod ZIP.'}</Notice>
       ))}
-      {view==='portability'&&<Suspense fallback={<p role="status">Loading Portability Lab…</p>}><PortabilityLab project={project} dirty={dirty} onSave={onSave} onBuild={()=>setView('build')} onSettings={onSettings}/></Suspense>}
+      {view==='portability'&&<Suspense fallback={<p role="status">Loading Portability Lab…</p>}><PortabilityLab project={project} dirty={dirty} onSave={onSave} onBuild={xboxSource?undefined:configureTargets} onSettings={onSettings}/></Suspense>}
       {view==='build'&&canReviewGeometry&&<section className="build-next-step" aria-label="Native geometry failure">
         <strong>Halo Tool found a geometry problem</strong>
         <button type="button" onClick={() => {
@@ -206,10 +223,10 @@ export default function Build({
                 <Hammer size={24} />
               </div>
               <div>
-                <h2>{ceTarget?`Halo 1 · ${targetName}`:"Halo 1 · The Master Chief Collection"}</h2>
+                <h2>{ceTarget||unsupportedTarget?`Halo 1 · ${targetName}`:"Halo 1 · The Master Chief Collection"}</h2>
               </div>
               <Pill tone={checking ? '' : report?.ready ? 'green' : 'amber'}>
-                {checking ? 'Checking build inputs…' : report?.ready ? 'Ready to build' : report ? 'Build blocked' : 'Build checks unavailable'}
+                {xboxSource?'Xbox source':unsupportedTarget?'Compiler unavailable':checking?'Checking build inputs…':report?.ready?'Ready to build':report?'Build blocked':'Build checks unavailable'}
               </Pill>
             </div>
             {activeJob && <div className="build-steps">
@@ -245,25 +262,38 @@ export default function Build({
                 </div>
               </>
             )}
-            {report&&!report.ready&&report.blockers.length>0&&<section className="build-next-step" aria-label="What to fix before building">
+            {xboxSource&&<section className="build-next-step" aria-label="Xbox source options">
+              <p>Xbox maps can be inspected and preserved. Building for MCC or Custom Edition requires a compatible source map.</p>
+              <button type="button" onClick={onSourceLibrary}>Open a compatible source map</button>
+              {report&&<button type="button" onClick={reviewChecks}>Review checks</button>}
+            </section>}
+            {!xboxSource&&report&&!report.ready&&report.blockers.length>0&&<section className="build-next-step" aria-label="What to fix before building">
               <p>{report.blockers[0]}</p>
-              <button onClick={()=>setReportOpen(true)}>Review checks</button>
+              <button onClick={reviewChecks}>Review checks</button>
               {/resource|sounds\.map|bitmaps\.map/i.test(report.blockers[0])&&<button onClick={onResources}>Locate original resources</button>}
             </section>}
           </section>
-          <details className="surface build-conversion" open={inputsOpen} onToggle={event=>setInputsOpen(event.currentTarget.open)}><summary>Build inputs &amp; conversion</summary>
-            <p>{separateBsps ? (ceTarget
-              ? 'Build two native BSPs from the matching editable region tags. CE609 includes donor pickups and retains the base starts and flags.'
-              : 'Build two native BSPs from the matching editable region tags. The MCC13 output includes donor starts, pickups and teleporters. Regional gameplay needs a runtime with reviewed support.') : ceTarget?`${project.bspAssembly?"Rebuild the connected CE regions":"Use the matching editable CE tags to compile this scenario"}, producing a standard CE cache for ${targetName}. Select the scenario’s own tagset in Engine build targets. Spark preserves the original files and checks pending edits before building.`:"Extract the original map’s custom tags, layer them over a verified copy of your legal MCC SDK tags, and compile a native MCC cache. Source maps and SDK master tags stay unchanged. The game load is a separate check."}</p>
-            <BuildTargets project={project} defaults={data.settings} onSave={onSave} onChange={next=>edit(next,'Configure map conversion target')}/>
-            {!ceTarget&&<>
-            <button disabled={!native||preparing||!!activeJob} onClick={()=>{setPreparing(true);void onAction(async()=>{await call('prepare_mcc_conversion_tools',{projectId:project.id});onRefresh();},'MCC tools and editable tags are prepared. Your choices are saved.').finally(()=>setPreparing(false));}}>{preparing?'Preparing installed MCC tools…':'Prepare installed MCC tools'}</button>
-            <small className="subtle">Find Halo: CE Mod Tools in the Tools section of your Steam Library.</small>
-            </>}
-            {project.source?.sha256==='b38f35508188872b2535888193de80f766d92d3b8d53a8ada7be4fc9808a996d'&&<label>Zombie Apocalypse conversion profile<select aria-label="Zombie Apocalypse conversion profile" value={project.conversionProfile??'faithful'} onChange={e=>edit({...project,conversionProfile:e.target.value as Project['conversionProfile']},'Choose Zombie Apocalypse conversion profile')}><option value="faithful">Faithful · require the two original missing custom audio cues</option><option value="zombie-recovery">Recovery edition · omit two unavailable cues and disable one corrupt placement</option></select></label>}
-            {project.conversionProfile==='zombie-recovery'&&<Notice>The recovery edition retains the actual vehicle-based zombie spawners and valid mixed-class placements. Two missing custom sounds and the corrupt first placement are recorded as omissions. Runtime behavior still needs testing.</Notice>}
-            {!ceTarget&&!project.bspAssembly&&project.source?.cacheVersion===609&&data.entries.find(entry=>entry.id===project.id)?.scenarioType===1&&<label className="toggle-setting"><input aria-label="Use MCC multiplayer UI dependencies" type="checkbox" checked={project.conversionProfile==='mcc-multiplayer-ui'} onChange={e=>edit({...project,conversionProfile:e.target.checked?'mcc-multiplayer-ui':'faithful'},'Choose MCC multiplayer UI compatibility')}/><span>Use MCC multiplayer UI dependencies<small>Replaces the CE startup multiplayer UI collection with your installed MCC SDK version. Custom entries under that collection are not retained. The change is recorded; custom UI/HUD and game loading still need testing.</small></span></label>}
-          </details>
+          <section className="surface build-conversion-setup" aria-label="Conversion and source setup">
+            <h2>Conversion &amp; source setup</h2>
+            <div className="build-setup-actions">
+              <button type="button" onClick={()=>setView('portability')}><ArrowLeftRight size={14}/>Check conversion routes</button>
+              {!xboxSource&&<button type="button" onClick={()=>configureTargets()}>Configure engine targets</button>}
+              {!xboxSource&&<button type="button" disabled={!!activeJob} onClick={onResources}>{dirty?'Save & connect source files…':'Connect source files…'}</button>}
+            </div>
+            {!xboxSource&&<details ref={inputsPanel} className="surface build-conversion" open={inputsOpen} onToggle={event=>setInputsOpen(event.currentTarget.open)}><summary>Build inputs &amp; conversion</summary>
+              <p>{separateBsps ? (ceTarget
+                ? 'Build two native BSPs from the matching editable region tags. CE609 includes donor pickups and retains the base starts and flags.'
+                : 'Build two native BSPs from the matching editable region tags. The MCC13 output includes donor starts, pickups and teleporters. Regional gameplay needs a runtime with reviewed support.') : ceTarget?`${project.bspAssembly?"Rebuild the connected CE regions":"Use the matching editable CE tags to compile this scenario"}, producing a standard CE cache for ${targetName}. Select the scenario’s own tagset in Engine build targets. Spark preserves the original files and checks pending edits before building.`:"Extract the original map’s custom tags, layer them over a verified copy of your legal MCC SDK tags, and compile a native MCC cache. Source maps and SDK master tags stay unchanged. The game load is a separate check."}</p>
+              <BuildTargets project={project} defaults={data.settings} onSave={onSave} onChange={next=>edit(next,'Configure map conversion target')}/>
+              {!ceTarget&&<>
+              <button disabled={!native||preparing||!!activeJob} onClick={()=>{setPreparing(true);void onAction(async()=>{await call('prepare_mcc_conversion_tools',{projectId:project.id});onRefresh();},'MCC tools and editable tags are prepared. Your choices are saved.').finally(()=>setPreparing(false));}}>{preparing?'Preparing installed MCC tools…':'Prepare installed MCC tools'}</button>
+              <small className="subtle">Find Halo: CE Mod Tools in the Tools section of your Steam Library.</small>
+              </>}
+              {project.source?.sha256==='b38f35508188872b2535888193de80f766d92d3b8d53a8ada7be4fc9808a996d'&&<label>Zombie Apocalypse conversion profile<select aria-label="Zombie Apocalypse conversion profile" value={project.conversionProfile??'faithful'} onChange={e=>edit({...project,conversionProfile:e.target.value as Project['conversionProfile']},'Choose Zombie Apocalypse conversion profile')}><option value="faithful">Faithful · require the two original missing custom audio cues</option><option value="zombie-recovery">Recovery edition · omit two unavailable cues and disable one corrupt placement</option></select></label>}
+              {project.conversionProfile==='zombie-recovery'&&<Notice>The recovery edition retains the actual vehicle-based zombie spawners and valid mixed-class placements. Two missing custom sounds and the corrupt first placement are recorded as omissions. Runtime behavior still needs testing.</Notice>}
+              {!ceTarget&&!project.bspAssembly&&project.source?.cacheVersion===609&&data.entries.find(entry=>entry.id===project.id)?.scenarioType===1&&<label className="toggle-setting"><input aria-label="Use MCC multiplayer UI dependencies" type="checkbox" checked={project.conversionProfile==='mcc-multiplayer-ui'} onChange={e=>edit({...project,conversionProfile:e.target.checked?'mcc-multiplayer-ui':'faithful'},'Choose MCC multiplayer UI compatibility')}/><span>Use MCC multiplayer UI dependencies<small>Replaces the CE startup multiplayer UI collection with your installed MCC SDK version. Custom entries under that collection are not retained. The change is recorded; custom UI/HUD and game loading still need testing.</small></span></label>}
+            </details>}
+          </section>
         </div>
         <aside className="build-sidebar">
           {ceTarget?<section className="surface"><h3>{targetName} playtest</h3><p>{readiness?.currentBuildMessage??'Save and build before starting a playtest.'}</p><button type="button" className="small-button" onClick={onOnline}>Open Online <ArrowRight size={13}/></button></section>:<>
@@ -347,7 +377,7 @@ export default function Build({
           </section>
         </>}
           {(report || issues.length > 0) && (
-            <details className="surface compatibility" open={reportOpen} onToggle={event=>setReportOpen(event.currentTarget.open)}>
+            <details ref={reportPanel} className="surface compatibility" open={reportOpen} onToggle={event=>setReportOpen(event.currentTarget.open)}>
               <summary>Compatibility report <Pill tone={report?.ready && !issues.length ? 'green' : 'amber'}>{report?.blockers.length ?? 0} blockers · {report?.warnings.length ?? 0} notes{issues.length > 0 && ' · '+issues.length+' check errors'}</Pill></summary>
               {report && <p className="subtle">Cache {ceTarget?609:13} · {report.pipeline}</p>}
               {issues.map(issue => <Notice key={issue}>{issue}</Notice>)}
