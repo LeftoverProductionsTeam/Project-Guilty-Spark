@@ -30,7 +30,7 @@ import {copySceneObject,readSceneObject,clipboardModel,cloneSceneObject} from '.
 import { textureResourceScope,bitmapResourceSha256 } from '../textureResourceScope';
 import {fillRuntimeTexturePreviews} from '../runtimeTexturePreview';
 import { useAssetLibrarySources } from '../useAssetLibrarySources';
-import { prepareAssetImport, attachAssetImport, prepareSoundImport, useAssetImportGuard } from '../nativeAssetImport';
+import { prepareAssetImport, attachAssetImport, prepareSoundImport, useAssetImportGuard, useAssetPlacementFailures } from '../nativeAssetImport';
 import Mesh, {LibraryModelPreview} from './HaloMesh';
 import ImmersiveMapEditor,{VrPlaytestOptions} from './ImmersiveMapEditor';
 import type {ImmersiveControl,ImmersivePlaytest} from './ImmersiveMapEditor';
@@ -1018,11 +1018,12 @@ export default function World({
   const tagContext=tagSource===project.id?{project,inspection}:tagDocument?.history.current?{project:tagDocument.history.current,inspection:tagDocument.inspection}:null;
   const librarySources = useAssetLibrarySources(library?.documents ?? []);
   const catalog = useMemo(() => viewportAssetCatalog(librarySources), [librarySources]);
+  const placementFailures = useAssetPlacementFailures();
   const [xrLibraryQuery,setXrLibraryQuery]=useMapState(project.id,'viewport.library.query','');
   const [xrLibrarySource,setXrLibrarySource]=useMapState(project.id,'viewport.library.source','all');
   const [xrLibraryKind,setXrLibraryKind]=useMapState(project.id,'viewport.library.kind','all');
-  const xrAssets=useMemo(()=>immersiveLibrary(catalog,xrLibrarySource,xrLibraryKind,xrLibraryQuery),
-    [catalog,xrLibrarySource,xrLibraryKind,xrLibraryQuery]);
+  const xrAssets=useMemo(()=>immersiveLibrary(catalog.filter(asset=>!placementFailures.failures.has(asset.key)),xrLibrarySource,xrLibraryKind,xrLibraryQuery),
+    [catalog,placementFailures.failures,xrLibrarySource,xrLibraryKind,xrLibraryQuery]);
   useEffect(()=>{if((xrActive||xrOpening)&&(!activity.active||!immersiveWritable))void xrControl?.stop().catch(error=>notify(String(error)));},[xrActive,xrOpening,activity.active,immersiveWritable,xrControl,notify]);
   const [floorSnapAction, setFloorSnapAction] = useState<(() => void) | null>(null);
   const bindFloorSnapAction = useCallback((action: (() => void) | null) => setFloorSnapAction(() => action), []);
@@ -1181,12 +1182,12 @@ export default function World({
   const drop=activity.active&&(!libraryDrop?.placedId||project.scene.some(object=>object.id===libraryDrop.placedId)) ? libraryDrop : null;
   const {preview:dropPreview,sceneModels:ownedModels}=useLibraryModelDrop(drop,models,resourceScopes);
   const assemblyTerrainKey=assembly?forgeModelKey({sourceProjectId:assembly.open.project.id,sourceSha256:assembly.open.inspection!.sha256,tagId:assembly.surfaces[0].tagId}):'';
-  const [blockedAsset, setBlockedAsset] = useState<{ key: string; reason: string } | null>(null);
   async function dropAsset(key: string, position: Vec3, replaceId?: string | null):Promise<boolean> {
     if(!activity.active||!library||library.busy||assetBusy)return false;
-    if (blockedAsset?.key === key) return false;
+    if (placementFailures.failures.has(key)) return false;
     const item=catalog.find(candidate=>candidate.key===key)??draggedAsset(key);
     if(!item){notify('The source map is no longer open. Reopen it before placing this asset.');return false;}
+    if(item.placementIssue){notify(item.placementIssue);return false;}
     const valid=beginAssetImport();
     setAssetBusy(true);
     try {
@@ -1218,7 +1219,7 @@ export default function World({
       }
       return valid();
     } catch (reason) {
-      if (valid()) setBlockedAsset({ key, reason: String(reason) });
+      if (valid()) placementFailures.record(key,reason);
       return false;
     } finally {
       if(valid()){
@@ -3201,8 +3202,8 @@ export default function World({
                 if (added) revealPanel('map-sounds');
               })
             }
-            blockedAsset={blockedAsset}
-            retryAsset={() => setBlockedAsset(null)}
+            placementFailures={placementFailures.failures}
+            retryAsset={placementFailures.retry}
             materialTools={terrainShader && terrainBitmap && immersiveWritable && <section className="terrain-material-inspector" aria-label="Replace shared material bitmap">
               <div className="terrain-material-actions">
                 <strong title={terrainShader.path}>Replace shared bitmap</strong>

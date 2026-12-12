@@ -5256,6 +5256,24 @@ test('failed native dependency preparation leaves no placement and permits a del
  await expect(page.locator('.viewport-object-actions')).toHaveCount(0);await expect(button).toBeDisabled();await library.getByRole('button',{name:'Retry placing test',exact:true}).click();await expect(button).toBeEnabled();await button.click();await expect(page.locator('.viewport-object-actions strong')).toHaveText('test');
 });
 
+test('Asset Library marks an uncompiled edited donor as preview-only before drag',async({page})=>{
+ await mockDesktop(page);
+ await page.evaluate(()=>{
+  const source=(window as any).__sparkMock.projects.b.project;
+  source.tagEdits=[{tagId:2,key:'model-test',value:42}];
+ });
+ await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic candidate',exact:true})}).click();
+ await chooseTool(page,'Map library');
+ await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();
+ await openDrawer(page,'Asset library');
+ const library=page.getByRole('region',{name:'Asset library panel',exact:true});
+ await library.getByLabel('Asset library map',{exact:true}).selectOption('b');
+ await expect(library).toContainText('Save a validated map copy in Tag Editor');
+ await expect(library.getByRole('button',{name:'Add test at view',exact:true})).toBeDisabled();
+ await expect(library.locator('.asset-preview-drag').first()).toHaveAttribute('aria-disabled','true');
+ expect(await page.evaluate(()=>(window as any).__sparkMock.calls.some((call:any)=>call.command==='prepare_native_asset_import'))).toBe(false);
+});
+
 
 test('a delayed WebView release click cannot place a second asset after a drag or cancellation',async({page})=>{
  await mockDesktop(page);await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic candidate',exact:true})}).click();

@@ -39,7 +39,7 @@ export default function ViewportAssetLibrary({
   importing = false,
   scenarioTools,
   materialTools,
-  blockedAsset,
+  placementFailures,
   retryAsset,
 }: {
   projectId: string;
@@ -54,8 +54,8 @@ export default function ViewportAssetLibrary({
   importing?: boolean;
   scenarioTools?: ReactNode;
   materialTools?: ReactNode;
-  blockedAsset?: { key: string; reason: string } | null;
-  retryAsset?: () => void;
+  placementFailures?: ReadonlyMap<string, string>;
+  retryAsset?: (key: string) => void;
 }) {
   const [inventory, setInventory] = useState<AssetSourceInventory | null>(null), [sourceBusy, setSourceBusy] = useState(false), [sourceError, setSourceError] = useState('');
   const loading = useRef(false);
@@ -131,7 +131,8 @@ export default function ViewportAssetLibrary({
     [assets, source, kind, query],
   );
   const displayed = shown.slice(0, 150);
-  const blockedItem = blockedAsset && displayed.find(item => item.key === blockedAsset.key);
+  const sourceIssues = [...new Set(displayed.flatMap(item=>item.placementIssue?[item.placementIssue]:[]))];
+  const failedItems = displayed.filter(item=>placementFailures?.has(item.key));
   return (
     <div className="viewport-asset-library" aria-busy={unavailable}
       style={{'--asset-preview-size': `${previewSize}px`} as CSSProperties}>
@@ -189,10 +190,11 @@ export default function ViewportAssetLibrary({
       {materialTools}
       {scenarioTools}
       {kind==='doors'&&<p className="subtle">Drag a door preview onto the map, then drop a Trigger volume nearby. Select either to connect an action in the Inspector.</p>}
-      {blockedAsset && blockedItem && <div className="asset-placement-unavailable" role="status">
-        <small><strong>{blockedItem.name}</strong> · {blockedAsset.reason}</small>
-        <button type="button" disabled={unavailable} onClick={retryAsset} aria-label={`Retry placing ${blockedItem.name}`}>Retry</button>
-      </div>}
+      {sourceIssues.map(issue=><small className="asset-placement-unavailable" key={issue}>{issue}</small>)}
+      {failedItems.map(item=><div className="asset-placement-unavailable" role="status" key={item.key}>
+        <small><strong>{item.name}</strong> · {placementFailures?.get(item.key)}</small>
+        <button type="button" disabled={unavailable} onClick={()=>retryAsset?.(item.key)} aria-label={`Retry placing ${item.name}`}>Retry</button>
+      </div>)}
       {(searching||!!indexed?.hits.length||!!indexed?.unavailable) && <section className="indexed-asset-results" aria-label="Assets in other maps">
         <small role="status">{searching?'Searching other maps…':(indexed?.hits.length??0)>indexedHitLimit?'Showing the first 60 matches in other maps':'Matches in other maps'}</small>
         <div>
@@ -208,14 +210,14 @@ export default function ViewportAssetLibrary({
       </section>}
       <div className="viewport-asset-list">
         {displayed.map((item) => {
-          const block = blockedAsset?.key === item.key ? blockedAsset : null;
+          const block = item.placementIssue ?? placementFailures?.get(item.key);
           const disabled = unavailable || !!block;
           return (
             <article key={item.key}>
               <div
                 className="asset-preview-drag"
                 aria-disabled={disabled}
-                title={disabled ? undefined : `Drag ${item.name} into the viewport`}
+                title={block ?? (disabled ? undefined : `Drag ${item.name} into the viewport`)}
                 onDragStart={event => event.preventDefault()}
                 onPointerDownCapture={event => {
                   if (!disabled && !(event.target as HTMLElement).closest('button,input,select,textarea,a')) {

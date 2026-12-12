@@ -13,7 +13,7 @@ import { isHmvPlacementGroup, type HmvPlacementProperties } from '../forgeHmv';
 import { useAssetLibrarySources } from '../useAssetLibrarySources';
 import {openMapPreviewSource} from '../mapPreviewSource';
 import { publishTextureResources, useTextureResourceScope } from '../textureResourceScope';
-import { prepareAssetImport, attachAssetImport, prepareSoundImport, useAssetImportGuard } from '../nativeAssetImport';
+import { prepareAssetImport, attachAssetImport, prepareSoundImport, useAssetImportGuard, useAssetPlacementFailures } from '../nativeAssetImport';
 import { draggedAsset } from '../assetDragRegistry';
 import {copyForgeSelection,readForgeSelection,prepareForgePaste,applyForgePaste} from '../forgeClipboard';
 import MapExport from './MapExport';
@@ -540,12 +540,14 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   }, [project.id, revealPanel]);
   const librarySources = useAssetLibrarySources(library?.documents ?? []);
   const catalog = useMemo(() => viewportAssetCatalog(librarySources), [librarySources]);
+  const placementFailures = useAssetPlacementFailures();
   const [xrQuery,setXrQuery]=useMapState(project.id,'viewport.library.query','');
   const [xrSource,setXrSource]=useMapState(project.id,'viewport.library.source','all');
   const [xrKind,setXrKind]=useMapState(project.id,'viewport.library.kind','all');
   const [missionActivation]=useMapState<'manual'|'startup'>(project.id,'native-mission-startup','startup');
   const [missionIntro]=useMapState<'source'|'enabled'|'disabled'>(project.id,'native-mission-intro','source');
-  const xrLibrary=useMemo(()=>immersiveLibrary(catalog,xrSource,xrKind,xrQuery),[catalog,xrSource,xrKind,xrQuery]);
+  const xrLibrary=useMemo(()=>immersiveLibrary(catalog.filter(asset=>!placementFailures.failures.has(asset.key)),xrSource,xrKind,xrQuery),
+    [catalog,placementFailures.failures,xrSource,xrKind,xrQuery]);
   const [assetBusy, setAssetBusy] = useState(false),
     [workshopSelected, setWorkshopSelected] = useMapState<string | null>(
       project.id,
@@ -576,15 +578,15 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     setTagRevision((value) => value + 1);
     inspector.show('tag');
   }
-  const [blockedAsset, setBlockedAsset] = useState<{ key: string; reason: string } | null>(null);
   async function dropLibraryAsset(key: string, point: Vec3, replaceId?: string | null) {
     if (!activity.active || !library || assetBusy || library.busy) return;
-    if (blockedAsset?.key === key) return;
+    if (placementFailures.failures.has(key)) return;
     const item = catalog.find((value) => value.key === key) ?? draggedAsset(key);
     if (!item) {
       notify('Reopen the source map before placing this asset.', 'error');
       return;
     }
+    if(item.placementIssue){notify(item.placementIssue,'error');return;}
     const valid=beginAssetImport();
     setAssetBusy(true);
     try {
@@ -626,7 +628,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       }
       return true;
     } catch (reason) {
-      if (valid()) setBlockedAsset({ key, reason: String(reason) });
+      if (valid()) placementFailures.record(key,reason);
     } finally {
       if (valid()) {
         setLibraryDrop(current=>current?.placedId ? current : null);
@@ -1765,8 +1767,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                 if (added) revealPanel('map-sounds');
               })
             }
-            blockedAsset={blockedAsset}
-            retryAsset={() => setBlockedAsset(null)}
+            placementFailures={placementFailures.failures}
+            retryAsset={placementFailures.retry}
             importing={assetBusy}
             busy={library.busy || assetBusy}
           />

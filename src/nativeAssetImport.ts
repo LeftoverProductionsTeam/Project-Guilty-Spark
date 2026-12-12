@@ -1,8 +1,30 @@
 import { isSoloSurvivalMode } from './firefight';
-import {useEffect, useRef} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import { call, native } from './api';
 import type { ViewportAsset } from './viewportAssets';
 import type { NativeAssetImport, OpenProject, Project } from './types';
+
+export function useAssetPlacementFailures() {
+  const [failures,setFailures] = useState<ReadonlyMap<string,string>>(()=>new Map());
+  return {
+    failures,
+    record(key:string, reason:unknown) {
+      setFailures(previous=>{
+        const next=new Map(previous);
+        next.set(key,String(reason));
+        if(next.size>64)next.delete(next.keys().next().value!);
+        return next;
+      });
+    },
+    retry(key:string) {
+      setFailures(previous=>{
+        const next=new Map(previous);
+        next.delete(key);
+        return next;
+      });
+    },
+  };
+}
 export async function prepareAssetImport(
   project: Project,
   asset: { sourceProjectId: string; sourceSha256: string; tagId: number; class: string; path: string },

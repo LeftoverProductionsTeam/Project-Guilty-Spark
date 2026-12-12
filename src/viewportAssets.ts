@@ -10,7 +10,7 @@ import type { SoundEmitter } from './spatialAudio';
 import type { SoundInspection } from './types';
 import { loopingSoundEmitters } from './loopingEmitters';
 
-export type ViewportAsset =
+export type ViewportAsset = { placementIssue?: string } & (
   | {
       key: string;
       kind: 'model';
@@ -42,7 +42,7 @@ export type ViewportAsset =
       tagId: number;
       sourceSha256: string;
       looping: boolean;
-    };
+    });
 /** Fall back to loaded assets without overwriting the remembered donor. */
 export function resolveViewportAssetSource(assets: readonly ViewportAsset[], source: string): string {
   return source === 'all' || assets.some(asset => asset.sourceId === source) ? source : 'all';
@@ -71,6 +71,7 @@ const assetGroups = {
 
 export function immersiveLibrary(assets: readonly ViewportAsset[], source: string, kind: string, query: string) {
   return filterViewportAssets(assets, source, kind, query)
+    .filter(item=>!item.placementIssue)
     .map(item => ({
       key:item.key, name:item.name,
       group:(item.kind === 'model' ? assetGroups[item.asset.class] : item.kind==='mesh' ? 'Meshes' : 'Sounds')+' · '+item.sourceTitle,
@@ -94,6 +95,19 @@ function buildCatalog(
     const project = document.history.current;
     if (!project) return [];
     const source = { sourceId: project.id, sourceTitle: project.title, sourceEdition: project.source?.engine ?? 'Workshop source' };
+    const inspection = document.inspection;
+    const tagKey = (tagClass: string, path: string) => tagClass + ':' + path.replaceAll('\\','/').toLowerCase();
+    const counts = new Map<string, number>();
+    for (const tag of inspection?.tags ?? []) {
+      const key=tagKey(tag.class,tag.path);
+      counts.set(key,(counts.get(key)??0)+1);
+    }
+    const placementIssue = (tagClass: string, path: string) => {
+      if(inspection?.header.extended)return 'This map format supports previews only.';
+      if(project.tagEdits?.length||project.tagRenames?.length||project.tagDuplicates?.length)
+        return 'Save a validated map copy in Tag Editor → Native Output to use this edited donor.';
+      if((counts.get(tagKey(tagClass,path))??0)>1)return 'More than one tag has this path in the source map.';
+    };
     const models: ViewportAsset[] =
       document.inspection && project.source && document.inspection.sha256 === project.source.sha256
         ? catalogAssets({ project, inspection: document.inspection }).map((asset) => ({
@@ -102,6 +116,7 @@ function buildCatalog(
             kind: 'model',
             name: asset.name,
             path: asset.path,
+            placementIssue: placementIssue(asset.class,asset.path),
             asset,
           }))
         : [];
@@ -115,6 +130,7 @@ function buildCatalog(
               kind: 'sound',
               name: tag.path.split(/[\\/]/).at(-1) ?? 'Sound',
               path: tag.path,
+              placementIssue: placementIssue(tag.class,tag.path),
               tagId: tag.id,
               sourceSha256: document.inspection!.sha256,
               looping: tag.class === 'lsnd',
