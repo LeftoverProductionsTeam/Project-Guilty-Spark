@@ -6086,13 +6086,13 @@ pub fn plan_from_atlas(
     from: &crate::megaworld::LayoutRegion, to: &crate::megaworld::LayoutRegion, tags: PathBuf,
     terrain_seam: bool,
 ) -> Result<BspAssembly> {
-    plan_atlas_passage(base_project, base, donor_project, donor, from, to, tags, terrain_seam, None)
+    plan_atlas_passage(base_project, base, donor_project, donor, from, to, tags, terrain_seam, None, false)
 }
 
 pub fn plan_atlas_passage(
     base_project: &Project, base: &MapInspection, donor_project: &Project, donor: &MapInspection,
     from: &crate::megaworld::LayoutRegion, to: &crate::megaworld::LayoutRegion, tags: PathBuf,
-    terrain_seam: bool, passage: Option<AtlasPassage>,
+    terrain_seam: bool, passage: Option<AtlasPassage>, fit_neighbor: bool,
 ) -> Result<BspAssembly> {
     if terrain_seam && passage.is_some() {
         return invalid("Choose a terrain seam or a passage");
@@ -6122,8 +6122,20 @@ pub fn plan_atlas_passage(
         return invalid("Choose two surface regions with one base BSP for a terrain seam");
     }
     let direction = surface_heading.unwrap_or_else(|| approach[1].atan2(approach[0]).to_degrees());
+    // A surface and its unbuilt rooms move as one. Compiled rooms are pinned.
+    if fit_neighbor && (from.underground || to.underground || from.sky || to.sky
+        || from.campaign || to.campaign || yaw.abs() > 1e-7
+        || base_project.megaworld_layout.iter().flat_map(|layout| &layout.regions)
+            .filter(|region| region.surface_access.as_ref().is_some_and(|a| a.surface_region_id == to.region_id))
+            .any(|room| room.region_id == origin.region_id || base_project.inherited_bsp_connections.iter()
+                .any(|route| route.donor_source.sha256 == room.cache_sha256 && route.donor_bsp_index == room.bsp_index))) {
+        return invalid("Choose an unrotated surface neighbor without compiled rooms, or keep its saved placement");
+    }
+    // Avoid projecting a whole diagonal across the corners of two outdoor maps.
+    let direction = if fit_neighbor { (direction / 90.).round() * 90. } else { direction };
+    let placement = (!fit_neighbor).then_some((translation, yaw));
     let mut plan = plan_from_bsp_placement(base_project, base, donor_project, donor, base_index,
-        to.bsp_index, tags, direction, None, Some((translation, yaw)), &in_region)?;
+        to.bsp_index, tags, direction, None, placement, &in_region)?;
     plan.atlas_origin = Some(origin.clone());
     plan.atlas_from_region_id = Some(from.region_id.clone());
     plan.include_donor_scenery = true;
@@ -6142,6 +6154,9 @@ pub fn plan_atlas_passage(
     }
     if terrain_seam {
         let source=base_project.source.as_ref().ok_or_else(|| SparkError::Invalid("Destination source is missing".into()))?;
+        if fit_neighbor {
+            return terrain::fit_neighbor(&source.preserved_path, base, donor, plan, direction);
+        }
         return terrain::plan_placed(&source.preserved_path, base, donor, plan, direction);
     }
     plan.validate()?;
@@ -6300,8 +6315,10 @@ fn plan_from_bsp_placement(
         .map(|i| dot(vertex(&donor_mesh, *i), toward))
         .fold(f64::INFINITY, f64::min);
     let base_max = projected_bounds(&base_mesh, base_index, [0.; 3], 0., toward)?[1];
+    // Leave the native eight-unit switch buffer plus headroom for f32
+    // readback. The terrain fitter replaces this with its own seam strip.
     let place = |start: V, end: V| add(
-        mul(toward, base_max + 64. - donor_min),
+        mul(toward, base_max + 8.25 - donor_min),
         add(mul(crosswise, dot(sub(start, end), crosswise)), [0., 0., start[2] - end[2]]),
     );
     let translation = placement.map_or_else(|| place(start,end), |(translation, _)| translation);
@@ -6388,7 +6405,7 @@ fn plan_from_bsp_placement(
         // Existing regions may occupy the projected route. Keep the reviewed
         // local landing points and search farther in the requested direction.
         let mut first_problem=None;
-        for advance in [0.,8.,16.,32.,48.,64.,96.,128.] {
+        for advance in [0., 4., 8., 16., 32., 48., 55.75, 63.75, 71.75, 87.75, 103.75, 119.75, 151.75, 183.75] {
             let mut placed=draft.clone();
             placed.translation=add(placed.translation,mul(toward,advance));
             placed.tunnel_points[1]=add(end,placed.translation);

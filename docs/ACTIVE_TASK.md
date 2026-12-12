@@ -1,32 +1,29 @@
 # Active engineering checkpoint
 
-Task: Occupied MegaWorld clearance and shared VR campaign authoring
+Task: Short neighboring MegaWorld crossings and editable cliff paths
 Status: automated acceptance incomplete
-Starting revision: Spark c72aaa21 following ef8c9a98
-Latest verified revision: 515db58b, fe698909 and e31fc4d1 on local master. Exact private cache identities and scope in RUNTIME_INTEGRATION_20261107.md.
-Next action: Forerunner to replay 1ac5d8f3 / 8404d519 side descent and toe ascent, Death Island shoulders and e7338708 / 0039f561 repeat release. Collect occupied road and repeat flight receipts before integration. Keep production scenario and rules, excluding every private driver or fixed pool override.
+Starting revision: 02856704 on local master
+Latest verified revision: 02856704 plus the local BSP changes listed below
+Next action: Test a rebuilt route in Forerunner before updating the integrated world. Keep repeat Spirit deployment, lower Carousel and Death Island shoulder drives open per RUNTIME_INTEGRATION_20261107.md.
 
 ## Acceptance
-Same pilot and occupied crew complete repeat deployment and release. Require a full occupied lower diagonal return and Death Island center and shoulder crossings in both directions. For campaigns, share validation and history and keep headset and peer evidence separate.
+Place surface regions together, preserve linked rooms, draft a playable seam, path, tunnel or arched cave and review native collision. Retain existing layouts unless the creator applies an edit.
 
 ## Verified milestones
-- Spirit e7338708 / 0039f561 deploy follows the landed recall path. Invader and 11-mass native BSP sweep passed. Death Island control 504a21e4 retained 2b03f012 geometry. Forerunner received the identities.
-- On 1031ad4e the occupied vehicle crossed 11 to 10 and 10 to 3, then lodged against scenery 1005, 536 and BSP 3 face 1. Rebuilt lower support and shifted the two debris pieces on the same floor. Invader readback, six upper vertices, 14 BSPs, 14 lightmaps, 26 switches and rules passed on 1ac5d8f3.
-- Death Island 504a21e4 regional LAN passed center round trip 0→3→4→3→0, same guest Warthog seat throughout 235 samples. First session omitted regional negotiation. Outer lanes remain open.
-- CE source recovered from the private 85ece60a campaign with Invader and separate Blood Gulch boulder tree. Reviewed H1A authoring target, Save/reopen, CE build, native geometry and script readback, local rendered mission progression and Marine/boulder inspection passed for vr_approach.map 6a61d147. QA source is temporary, user defaults unchanged.
-- TypeScript and focused grouped-start Rust test passed. Three browser workflows covered desktop and simulated VR campaign starts, actor placement, overlap prevention, squad activation, shared history, Save, mission and Build request. Campaign setup selected invader-ce with separate CE review. Map profiles stayed independent. The encounter form fit 800, 1280, 1920, 2560 and 3440 CSS pixels. Synthetic IPC and native snapshot tests remain separate.
+- 41 focused unit tests, TypeScript, four browser workflows including a synthetic Atlas edit with source material, Save and Undo/Redo, and a desktop Cargo check with frontend build. Rotated terrain Rust test passed.
+- Real CE609 source checks from a disposable 19-region plan. Timberland–Sidewinder tunnel and cave 49.56 units, 200 samples each. Sidewinder–Ice Fields tunnel 43.11 units, 174 samples.
+- The exact stock Timberland–Sidewinder fit reused the surveyed road north of the raised pad. Its 36.45-unit ground blend generated 32,569 triangles, 147 walking and 2,646 lateral samples. Adding the right cliff path using the editor helper passed source generation and clearance with 32,952 triangles, 332 walking samples and four portal cuts. The left path on this final alignment has no native receipt.
 
 ## Changed work
-- 515db58b · scripts/megaworld-compact-clearance.mjs, crates/spark-core/src/bsp_clearance.rs, docs/RUNTIME_INTEGRATION_20261107.md
-- fe698909 · crates/spark-core/examples/qa_bsp_workshop.rs, crates/spark-core/src/quickforge.rs, crates/spark-core/tests/quickforge.rs, src/components/CampaignEncounters.tsx, src/components/ImmersiveMapEditor.tsx, src/components/QuickForge.tsx, src/forge.css, tests/ui/native-contract.spec.ts, docs/MASTER_FEATURE_LEDGER.md, docs/RUNTIME_INTEGRATION_20261107.md
-- e31fc4d1 · src/components/BuildTargets.tsx, src/components/QuickForge.tsx, tests/ui/native-contract.spec.ts
-- scripts/megaworld-sidewinder-deck.mjs, docs/RUNTIME_INTEGRATION_20261107.md, docs/ACTIVE_TASK.md
+- crates/spark-core/src/bsp_assembly.rs, crates/spark-core/src/bsp_terrain_seam.rs, crates/spark-core/examples/qa_bsp_assembly.rs, src-tauri/src/app.rs
+- src/App.tsx, src/components/MegaWorldWizard.tsx, src/components/MegaworldAtlas.tsx, src/components/BspAssembly.tsx, src/bspAssembly.ts, src/megaworldLayout.ts, src/stockCompactAtlas.json
+- src/bspAssembly.test.ts, src/megaworldLayout.test.ts, tests/ui/native-contract.spec.ts, docs/MEGAWORLD_SEAM_ROUTES_20261108.md, docs/MASTER_FEATURE_LEDGER.md, docs/ACTIVE_TASK.md
 
 ## Failures and blockers
-First control started opposite the objective. Revised the template's four starts and checked two start positions in native gameplay. Corrected a resized test tile's center before the final cache. Tracked headset, peer, first-run source setup and packaged app acceptance remain open. Advanced animation, materials, Live Link and actor donor inclusion still use desktop. Three.js clock and immersive resize warnings remain.
+Native geometry limits rejected Ice Fields cave and Blood Gulch bridge and blocked Beaver Creek cave clearance. New crossings still require compiled-cache and gameplay checks. No claim of a rebuilt 19-region world.
 
 ## Operations and safe checkpoint
-Only private handoffs outside the source tree. Both superseded campaign scratch controls retired by exact hashes. Native campaign, deck and browser workspaces disposed. No original asset, installation, Latest, Previous, sealed preview or remote changes.
+Disposable QA storage only. No original, release, saved world, sealed preview or remote changed.
 
 ## Deferred requests
-Keep all unaccepted items in the existing ledger. No combined candidate before repeat and lane evidence.
+Prior gates remain in the existing ledger and 02856704 checkpoint. Never integrate private test overrides.

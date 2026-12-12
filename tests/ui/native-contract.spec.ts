@@ -5265,6 +5265,9 @@ test('File New MegaWorld keeps the original project when native source setup is 
  await page.evaluate(()=>{const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;w.__sparkMock.before=structuredClone(w.__sparkMock.projects.a);w.__TAURI_INTERNALS__.invoke=async(command:string,args:any={})=>{if(command==='discover_asset_sources')return {maps:[],notices:[],elapsedMs:0};if(command!=='create_megaworld_project')return invoke(command,args);w.__sparkMock.calls.push({command,args});throw Error('Select matching editable donor tags in Project setup. Original maps were retained.');};});
  const dialog=page.getByRole('dialog',{name:'New MegaWorld',exact:true});await dialog.getByLabel('First region',{exact:true}).selectOption('a');await dialog.getByLabel('Second region',{exact:true}).selectOption('b');await dialog.getByRole('button',{name:'Create MegaWorld',exact:true}).click();await expect(dialog.getByRole('alert')).toContainText('Original maps were retained');
  expect(await page.evaluate(()=>(window as any).__sparkMock.calls.find((row:any)=>row.command==='create_megaworld_project').args)).toEqual({title:'The Great Canyon',baseProjectId:'a',donorProjectId:'b',donorBspIndex:0});
+ await dialog.getByLabel('Starting crossing').selectOption('terrain');
+ await dialog.getByRole('button',{name:'Create MegaWorld',exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.calls.filter((row:any)=>row.command==='create_megaworld_project').at(-1).args.terrainSeam)).toBe(true);
  expect(await page.evaluate(()=>JSON.stringify((window as any).__sparkMock.projects.a)===JSON.stringify((window as any).__sparkMock.before))).toBe(true);await dialog.getByRole('button',{name:'Cancel',exact:true}).click();await expect(dialog).toBeHidden();
 });
 
@@ -5692,6 +5695,54 @@ test('Construction refuses to apply a draft with a failed native clearance check
  await expect(panel).toContainText('Base and donor BSP volumes intersect');
  expect(await page.evaluate(()=>(window as any).__sparkMock.staged?.bspAssembly??null)).toBeNull();
  await expect(panel.getByRole('button',{name:'Remove connection',exact:true})).toBeDisabled();
+});
+
+test('Atlas fits an unbuilt neighbor with its room and applies a cliff path in one edit',async({page})=>{
+ await mockDesktop(page);
+ await page.evaluate(()=>{
+  const w=window as any,mock=w.__sparkMock,invoke=w.__TAURI_INTERNALS__.invoke;
+  const region=(id:string,x:number,slot:number)=>({regionId:id.repeat(64)+':0',cacheSha256:id.repeat(64),cacheVersion:7,
+   bspIndex:0,mapName:id,bspName:id,minimum:[-4,-4,-1],maximum:[4,4,1],translation:[x,0,0],yawDegrees:0,hexSlot:[slot,0]});
+  const base=region('a',0,0),neighbor=region('b',300,1);
+  mock.projects.a.inspection.tags.push({...mock.projects.a.inspection.tags[0],id:772,index:771,class:'senv',path:'fixture/canyon-rock',fields:[]});
+  mock.projects.a.project.megaworldLayout={schemaVersion:1,regions:[base,neighbor,
+   {...region('c',300,2),translation:[301,2,-12],underground:true,surfaceAccess:{surfaceRegionId:neighbor.regionId,roofClearance:2,headingDegrees:0}}]};
+  w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
+   const result=await invoke(command,args);
+   if(command!=='plan_bsp_assembly'||!args.fitNeighbor||!args.terrainSeam)return result;
+   return {...result,atlasFromRegionId:base.regionId,atlasOrigin:base,openRoad:true,translation:[30,0,4],
+    tunnelWidth:6,tunnelHeight:4,terrainSeam:{shoulderWidth:8,bankHeight:0,baseShaderPath:'fixture/rock',donorShaderPath:'fixture/snow'}};
+  };
+ });
+ await openFixture(page);await chooseTool(page,'Level editor');await openDrawer(page,'Construction');
+ const panel=page.getByRole('region',{name:'Construction panel',exact:true});
+ for(const selector of ['.bsp-assembly>summary','.megaworld-atlas>summary']){
+  const summary=panel.locator(selector);await revealPagedControl(summary);await summary.click();
+ }
+ await (await constructionControl(page,'combobox','Atlas connection neighbor')).selectOption('b'.repeat(64)+':0');
+ await (await constructionControl(page,'checkbox','Fit side by side')).check();
+ await (await constructionControl(page,'button','Draft terrain seam')).click();
+ await (await constructionControl(page,'button','Cliff path · right')).click();
+ const material=await constructionControl(page,'button','Use selected surface material');
+ await expect(material).toBeDisabled();
+ await page.evaluate(async()=>{
+  const module='/src/mapSession.ts', {writeMapSession}=await import(module);
+  writeMapSession('a','world.surface-selection',{sourceHash:'a'.repeat(64),bspIndex:0,shaderTagId:772,triangle:0,point:[1,0,2]});
+ });
+ await material.click();
+ await expect(await constructionControl(page,'combobox','Connection route')).toHaveValue('highGround');
+ await (await constructionControl(page,'button','Apply connection')).click();
+ await page.keyboard.press('Control+s');
+ const positions=()=>page.evaluate(()=>(window as any).__sparkMock.saved?.megaworldLayout?.regions.map((r:any)=>r.translation));
+ await expect.poll(positions).toEqual([[0,0,0],[30,0,4],[31,2,-8]]);
+ const path=await page.evaluate(()=>(window as any).__sparkMock.saved.bspAssembly.highGround);
+ expect(path.shaderPath).toBe('fixture/canyon-rock');
+ expect(path.points[2][1]).toBeLessThan(0);
+ await page.keyboard.press('Control+z');await page.keyboard.press('Control+s');
+ await expect.poll(positions).toEqual([[0,0,0],[300,0,0],[301,2,-12]]);
+ await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved.bspAssembly??null)).toBeNull();
+ await page.keyboard.press('Control+y');await page.keyboard.press('Control+s');
+ await expect.poll(positions).toEqual([[0,0,0],[30,0,4],[31,2,-8]]);
 });
 
 test('Construction applies and saves a flat land bridge with a separate cave', async ({page}) => {

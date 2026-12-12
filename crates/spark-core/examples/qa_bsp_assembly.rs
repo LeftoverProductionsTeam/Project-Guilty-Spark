@@ -83,6 +83,10 @@ fn main() -> Result<()> {
         a.remove(1);
         angle
     } else { 0. };
+    let fit = if a.get(1).is_some_and(|v| v == "--fit-atlas") && a.len() > 3 {
+        a.remove(1);
+        Some((a.remove(1), a.remove(1)))
+    } else { None };
     let terrain=a.get(1).is_some_and(|v|v=="--terrain");if terrain{a.remove(1);}
     let edge_section = if a.get(1).is_some_and(|v| v == "--edge-section") {
         a.remove(1);
@@ -533,7 +537,7 @@ fn main() -> Result<()> {
         return Ok(());
     }
     if a.len() != 6 {
-        eprintln!("qa_bsp_assembly [--plan-only] [--direction <degrees>] [--terrain | --edge-section <branch offset>] <base.map> <donor.map> <donor BSP index> <donor tags> <fresh output directory>");
+        eprintln!("qa_bsp_assembly [--plan-only] [--direction <degrees>] [--terrain | --edge-section <branch offset> | --fit-atlas <layout.json> <terrain|road|cave|tunnel>] <base.map> <donor.map> <donor BSP index> <donor tags> <fresh output directory>");
         eprintln!("qa_bsp_assembly --export-partitions <connection-project.gsproject> <fresh output directory>");
         eprintln!("qa_bsp_assembly --read-native-transitions <compiled.map>");
         eprintln!("qa_bsp_assembly --review-pickup-support <compiled.map> [...]");
@@ -560,7 +564,39 @@ fn main() -> Result<()> {
     let index = a[3]
         .parse()
         .map_err(|_| spark_core::SparkError::Invalid("Invalid BSP index".into()))?;
-    let plan = if terrain{bsp_assembly::plan_terrain(&p,&i,&d,&j,index,fs::canonicalize(&a[4])?)?}else{bsp_assembly::plan_in_direction(&p, &i, &d, &j, index, fs::canonicalize(&a[4])?, direction)?};
+    let plan = if let Some((file, kind)) = fit {
+        use bsp_assembly::AtlasPassage;
+        let mut layout: spark_core::megaworld::Layout = serde_json::from_slice(&fs::read(file)?)?;
+        let id = format!("{}:{index}", j.sha256);
+        let (from, to) = layout.connection(&format!("{}:0", i.sha256), &id)?;
+        let shape = match kind.as_str() {
+            "road" => Some(AtlasPassage::LandBridge),
+            "cave" => Some(AtlasPassage::Cave),
+            "tunnel" | "terrain" => None,
+            _ => return spark_core::invalid("Choose terrain, road, cave or tunnel"),
+        };
+        p.megaworld_layout = Some(layout.clone());
+        let plan = bsp_assembly::plan_atlas_passage(&p, &i, &d, &j, from, to, fs::canonicalize(&a[4])?,
+            kind == "terrain", shape, true)?;
+        let (s, c) = from.yaw_degrees.to_radians().sin_cos();
+        let [x, y, z] = plan.translation;
+        let [ox, oy, oz] = from.translation;
+        let yaw = from.yaw_degrees + plan.yaw_degrees;
+        let position = [ox + c*x - s*y, oy + s*x + c*y, oz + z];
+        let before = to.translation;
+        for region in &mut layout.regions {
+            if region.region_id == id {
+                region.translation = position;
+                region.yaw_degrees = yaw;
+            } else if region.surface_access.as_ref().is_some_and(|a| a.surface_region_id == id) {
+                region.translation = std::array::from_fn(|k| region.translation[k] + (position[k] - before[k]));
+            }
+        }
+        layout.validate()?;
+        p.megaworld_layout = Some(layout);
+        bsp_assembly::verify_atlas_plan(&p, &i, &plan)?;
+        plan
+    } else if terrain{bsp_assembly::plan_terrain(&p,&i,&d,&j,index,fs::canonicalize(&a[4])?)?}else{bsp_assembly::plan_in_direction(&p, &i, &d, &j, index, fs::canonicalize(&a[4])?, direction)?};
     let plan = if let Some(offset) = edge_section {
         // Exercise genuine rendered source edges, never manufactured points or
         // a shortcut around the same entrance checks used by viewport picks.

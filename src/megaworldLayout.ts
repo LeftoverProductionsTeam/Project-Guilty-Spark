@@ -386,14 +386,17 @@ export function atlasAdjacentRegions(regions: readonly LayoutRegion[], base: Lay
 
 /** Keep the solver's full precision when applying its verified boundary alignment. */
 export function alignAtlasDonor(layout:MegaworldLayout,base:LayoutRegion,donor:LayoutRegion,
-  translation:Vec3,yawDegrees:number,origin=base):MegaworldLayout {
+  translation:Vec3,yawDegrees:number,origin=base,carryRooms=false):MegaworldLayout {
   if(!atlasAdjacentRegions(layout.regions,base).some(row=>row.regionId===donor.regionId))
     throw Error('Arrange both sources as neighboring Atlas regions first.');
   const angle=origin.yawDegrees*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
   const [x,y,z]=translation;
-  return {...layout,regions:layout.regions.map(region=>region.regionId!==donor.regionId?region:{...region,
-    translation:[origin.translation[0]+c*x-s*y,origin.translation[1]+s*x+c*y,origin.translation[2]+z],
-    yawDegrees:origin.yawDegrees+yawDegrees})};
+  const position:Vec3=[origin.translation[0]+c*x-s*y,origin.translation[1]+s*x+c*y,origin.translation[2]+z];
+  return {...layout,regions:layout.regions.map(region=>{
+    if(region.regionId===donor.regionId)return {...region,translation:position,yawDegrees:origin.yawDegrees+yawDegrees};
+    if(!carryRooms||!linkedSurface(region,donor))return region;
+    return {...region,translation:region.translation.map((n,i)=>n+(position[i]-donor.translation[i])) as Vec3};
+  })};
 }
 
 export function applyAtlasSurfaceAccess(layout: MegaworldLayout, interiorId: string, surfaceId: string,

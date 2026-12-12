@@ -8,7 +8,7 @@ import type { LibraryEntry, MapInspection, OpenProject, Project, RuntimeRegistra
 import { reviewedMcc13Target, runtimeProfileLabel } from '../runtimeWorkbench';
 import BitmapPreview from './BitmapPreview';
 import type { AssemblyRouteKey } from '../bspAssembly';
-import { addRetainedConnectorBend, retainedConnectorAnchor, assemblyRouteIssuePoint, addInfantryTunnel, addHighGroundRoute, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblySignature, nativeSealVertices, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, BSP_REVIEW_POINT, NATIVE_BSP_SWITCH_PREVIEW, type BspReviewPoint } from '../bspAssembly';
+import { addRetainedConnectorBend, retainedConnectorAnchor, assemblyRouteIssuePoint, addInfantryTunnel, addHighGroundRoute, addCliffPath, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblySignature, nativeSealVertices, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, BSP_REVIEW_POINT, NATIVE_BSP_SWITCH_PREVIEW, type BspReviewPoint } from '../bspAssembly';
 import type { BspAssembly as Plan, BspOption, AssemblyReport, SeamEdge, NativeBspSwitchPreview } from '../bspAssembly';
 import { NumberField } from './ui';
 import {mergeZoneOnlyUpdate} from '../visibilityZones';
@@ -285,6 +285,9 @@ export default function BspAssembly({
   const sourceMetal=sourceShaders.find(tag=>/metal.*plate.*floor/i.test(tag.path))??sourceShaders.find(tag=>/metal.*flat/i.test(tag.path));
   const [surfaceSelection,setPickedSurface]=useMapState<NativeSurfaceSelection>(project.id,'world.surface-selection',()=>null);
   const pickedSurface=nativeSurfacePicks(surfaceSelection).at(-1) ?? null;
+  const pickedMaterial=pickedSurface&&pickedSurface.sourceHash===project.source?.sha256
+    ?sourceShaders.find(tag=>tag.id===pickedSurface.shaderTagId&&!tag.shaderPreview?.alphaTest
+      &&!tag.shaderPreview?.alphaBlended&&!/clip/i.test(tag.path)):undefined;
   const [sealText, setSealText] = useMapState(project.id, 'bsp.nativeSealVertices', '');
   const [sealLift, setSealLift] = useMapState(project.id, 'bsp.nativeSealLift', 0);
   const [nativeBspIndex, setNativeBspIndex] = useMapState(project.id, 'bsp.nativePartitionPreview', 0);
@@ -377,6 +380,7 @@ export default function BspAssembly({
       /* Replace an invalid saved identity. */
     }
     if (signature !== previous) {
+      setFitFrame(null);
       setDraft(mergeZoneOnlyUpdate(previousPlan,project.bspAssembly??null,draft));
       setReport(null);
     }
@@ -426,7 +430,7 @@ export default function BspAssembly({
       await onSave();if(!matches())return;
       const plan=await call<Plan>('plan_bsp_assembly',{projectId:project.id,donorProjectId:donor,donorBspIndex:index,baseBspIndex:canExtend?baseIndex:undefined,terrainSeam,...(!terrainSeam&&direction!==0?{directionDegrees:direction}:{}),
         ...(!terrainSeam&&canExtend&&baseParts.length<=14&&regionalPreset?{regionalPreset}:{})});
-      if(matches()){setDraft(plan);setRouteView('primary');setMoveDonorHandle(false);setShowRouteHandles(true);setReport(null);}
+      if(matches()){setFitFrame(null);setDraft(plan);setRouteView('primary');setMoveDonorHandle(false);setShowRouteHandles(true);setReport(null);}
     });
   }
   const projectRef=useRef(project);
@@ -448,7 +452,8 @@ export default function BspAssembly({
       if(layout!==original)onEdit({...projectRef.current,megaworldLayout:layout},atlasOrigin?'Add donor to Atlas':'Add opened BSPs to Atlas');
     });
   }
-  async function prepareAtlasConnection(from:LayoutRegion,to:LayoutRegion,terrainSeam:boolean,atlasPassage?:AtlasPassage) {
+  const [fitFrame,setFitFrame]=useMapState<string|null>(project.id,'bsp.fitFrame',null);
+  async function prepareAtlasConnection(from:LayoutRegion,to:LayoutRegion,terrainSeam:boolean,atlasPassage?:AtlasPassage,fitNeighbor=false) {
     if(busy)return;
     await perform(async current=>{
       const request={...latest.current};
@@ -477,8 +482,9 @@ export default function BspAssembly({
         setImportedDonors(old=>[...old.filter(row=>row.id!==entry!.id),entry!]);
       }
       const plan=await call<Plan>('plan_bsp_assembly',{projectId:project.id,donorProjectId:entry.id,
-        donorBspIndex:to.bspIndex,atlasConnection:[from.regionId,to.regionId],terrainSeam,atlasPassage});
+        donorBspIndex:to.bspIndex,atlasConnection:[from.regionId,to.regionId],terrainSeam,atlasPassage,fitNeighbor});
       if(!matches())return;
+      setFitFrame(fitNeighbor?JSON.stringify([from,to]):null);
       setDonor(entry.id);setIndex(to.bspIndex);setBaseIndex(plan.baseBspIndex??0);
       setDraft(plan);setRouteView('primary');setMoveDonorHandle(false);setShowRouteHandles(true);setReport(null);
     });
@@ -593,8 +599,22 @@ export default function BspAssembly({
   const [needsDragReview,setNeedsDragReview]=useMapState(project.id,'bsp.view.needsDragReview',false);
   const dragReviewReady = checkedDraft === draftSignature && reviewedOwner.current === project && !!report
     && !report.otherNativeBspIssue && !report.sourcePreflight?.blockedFaces && !report.sourcePreflight?.overlapCheckIncomplete;
+  const fitting=!!fitFrame&&!!draft?.atlasFromRegionId&&!draft.rebuildNativeConnector;
+  const fitChanged=fitting&&(!atlasBase||!atlasDonor||JSON.stringify([atlasBase,atlasDonor])!==fitFrame
+    || atlasBuilt?.some(region=>region.surfaceAccess?.surfaceRegionId===atlasDonor.regionId)
+    || Math.abs(((draft.yawDegrees+(draft.atlasOrigin??atlasBase).yawDegrees)-atlasDonor.yawDegrees)%360)>1e-7);
   function applyCheckedConnection(value:Plan){
     setNeedsDragReview(false);
+    if(fitting){
+      if(fitChanged||!placedLayout||!atlasBase||!atlasDonor){
+        setError('Atlas placement changed. Fit the maps again.');
+        return;
+      }
+      const megaworldLayout=alignAtlasDonor(placedLayout,atlasBase,atlasDonor,value.translation,value.yawDegrees,value.atlasOrigin,true);
+      setFitFrame(null);
+      onEdit({...projectNow.current,megaworldLayout,bspAssembly:value},'Fit neighboring map and connect');
+      return;
+    }
     onEdit({ ...projectNow.current, bspAssembly: value }, value.rebuildNativeConnector ? 'Edit inherited native connector'
       : value.terrainSeam ? 'Join adjacent native terrain' : value.openRoad ? 'Connect imported BSP with a land bridge' : 'Connect imported BSP with a tunnel');
   }
@@ -710,7 +730,7 @@ export default function BspAssembly({
               {inherited.map((plan, index) => plan.preserveDonorBsp && (
                 <button key={index} type="button" disabled={busy}
                   onClick={() => {
-                    setDraft({...plan, rebuildNativeConnector: true});
+                    setFitFrame(null);setDraft({...plan, rebuildNativeConnector: true});
                     setDonor(plan.donorProjectId); setIndex(plan.donorBspIndex);
                     setBaseIndex(plan.baseBspIndex ?? 0); setViewedBsp(plan.baseBspIndex ?? 0);
                     setRouteView('primary'); setMoveDonorHandle(false); setReport(null); setError('');
@@ -846,7 +866,7 @@ export default function BspAssembly({
                 :'Plan connected tunnel'}
             </button>
             {!canExtend && <button disabled={!native||busy||!donor||!options.some(option=>option.index===index)} onClick={()=>void proposeConnection(true)}>Plan adjacent terrain</button>}
-            {placedLayout&&atlasBase&&atlasDonor&&draft&&(draft.terrainSeam||draft.atlasFromRegionId)&&selectionMatches&&<button disabled={busy}
+            {!fitting&&placedLayout&&atlasBase&&atlasDonor&&draft&&(draft.terrainSeam||draft.atlasFromRegionId)&&selectionMatches&&<button disabled={busy}
               onClick={()=>onEdit({...project,megaworldLayout:alignAtlasDonor(placedLayout,atlasBase,atlasDonor,draft.translation,draft.yawDegrees,draft.atlasOrigin)},'Align Atlas to construction draft')}>
               {draft.terrainSeam?'Use terrain alignment in Atlas':'Use passage alignment in Atlas'}</button>}
           </div>
@@ -859,6 +879,7 @@ export default function BspAssembly({
             <>
               <div className="bsp-draft-heading">
                 <strong>Connection draft · {draft.donorTitle}</strong>
+                {fitting&&<span role="status">{fitChanged?'Atlas or angle changed. Fit the maps again.':'Apply to move the neighbor and save this crossing together.'}</span>}
                 {draft.preserveDonorBsp&&<span>{draft.openRoad?'Surface land bridge':draft.archSegments?'Arched cave':'Enclosed native tunnel'} · {draft.tunnelWidth.toFixed(1)} wide</span>}
                 <span>
                   {routeDraft!.tunnelPoints
@@ -907,8 +928,14 @@ export default function BspAssembly({
                   {draft.highGround&&<option value="highGround">High-ground route</option>}
                 {(draft.sections??[]).map(section=><option key={section.id} value={`section:${section.id}`}>{section.name}</option>)}
                 </select></label>
-                <details className="bsp-precision bsp-route-options"><summary>More route options</summary><div className="bsp-actions">
+                {draft.terrainSeam&&!draft.highGround&&(['left','right'] as const).map(side=>
+                  <button type="button" key={side} disabled={busy||!selectionMatches}
+                    title="Add a raised walking path with ramps and rock faces along this side of the crossing. Preview checks its floor."
+                    onClick={()=>{try{
+                      update(addCliffPath(draft,side));setRouteView('highGround');setShowRouteHandles(true);setMoveDonorHandle(false);
+                    }catch(error){setError(String(error));}}}>Cliff path · {side}</button>)}
                 <button disabled={busy||!!draft.infantryTunnel} onClick={()=>{try{update(addInfantryTunnel(draft));setRouteView('infantry');}catch(error){setError(String(error));}}}>Add infantry tunnel</button>
+                <details className="bsp-precision bsp-route-options"><summary>More route options</summary><div className="bsp-actions">
                 <button disabled={busy||!!draft.highGround} onClick={()=>{try{update(addHighGroundRoute(draft));setRouteView('highGround');}catch(error){setError(String(error));}}}>Add high-ground route</button>
                 <button disabled={busy||!!draft.infantryTunnel&&!!draft.highGround&&draft.tunnelWidth>=6&&draft.tunnelHeight>=4} onClick={()=>{try{update(makeThreeRouteSeam(draft));setRouteView('primary');}catch(error){setError(String(error));}}}>Make three-route seam</button>
                 <button disabled={busy} onClick={()=>{try{update(addFlatLandBridge(draft));setRouteView('highGround');}catch(error){setError(String(error));}}}
@@ -1025,7 +1052,7 @@ export default function BspAssembly({
                 <small role="status">{busy ? 'Checking the moved connection…' : 'Preview the moved connection before applying.'}</small>}
               <div className="bsp-actions bsp-build-actions" aria-label="Connection actions">
                 <button
-                  disabled={busy || applied || !selectionMatches || needsDragReview&&!dragReviewReady}
+                  disabled={busy || applied || fitChanged || !selectionMatches || needsDragReview&&!dragReviewReady}
                   title={needsDragReview&&!dragReviewReady?"Preview the moved BSP and resolve any clearance failures before applying.":undefined}
                   onClick={() => {
                     if (dragReviewReady) applyCheckedConnection(draft);
@@ -1241,7 +1268,7 @@ export default function BspAssembly({
                   {!draft.donorTagsDirectory.trim() && <small>Connect matching editable tags before building this map.</small>}
                 </label>
                 <label>
-                  {routeDraft!.openRoad ? 'Road material' : 'Tunnel shader'}
+                  {ridge?'Cliff path material':routeDraft!.openRoad ? 'Road material' : 'Tunnel material'}
                   <input
                     aria-label={routeDraft!.openRoad ? 'Road environment shader' : 'Tunnel environment shader'}
                     list={project.id+"-connection-materials"}
@@ -1251,6 +1278,9 @@ export default function BspAssembly({
                   <datalist id={project.id+'-connection-materials'}>{sourceShaders.map(tag=><option key={tag.id} value={tag.path}/>)}</datalist>
                 </label>
                 <div className="bsp-material-actions">
+                  {(!draft.terrainSeam||secondary)&&<button type="button" disabled={busy||!pickedMaterial}
+                    title={pickedMaterial?.path??'Select solid rock or ground on the original map in the viewport.'}
+                    onClick={()=>pickedMaterial&&updateRoute({tunnelShaderPath:pickedMaterial.path})}>Use selected surface material</button>}
                   {sourceMetal&&<button onClick={()=>updateRoute({tunnelShaderPath:sourceMetal.path})}>Use source metal</button>}
                   {(()=>{const shader=sourceShaders.find(tag=>tag.path===routeDraft!.tunnelShaderPath),bitmap=shader?.references.find(ref=>ref.class==='bitm'&&/base map|diffuse map/i.test(ref.label));return bitmap&&<details><summary>Preview material bitmap</summary><BitmapPreview project={project} tagId={bitmap.targetId}/></details>;})()}
                 </div>
@@ -1363,7 +1393,7 @@ export default function BspAssembly({
                     disabled={busy}
                     onClick={() => {
                       const saved = project.bspAssembly!;
-                      setDraft(saved);
+                      setFitFrame(null);setDraft(saved);
                       setDonor(saved.donorProjectId);
                       setIndex(saved.donorBspIndex);
                       setBaseIndex(saved.baseBspIndex ?? 0);

@@ -163,7 +163,14 @@
       9.3280029296875,
       -17.233085022040342
     ],
-    "yawDegrees": 0
+    "yawDegrees": 0,
+    "terrainApproach": {
+      "fromCacheSha256": "69d539409004bde866e3fb510d43fa9e155fb8dd0525fe6e2ffe1efe3664e0ea",
+      "points": [
+        [38.811767578125, 36.5, -21.075042829581236],
+        [75.25, 35.65, -21.075042829581236]
+      ]
+    }
   },
   {
     "mapName": "icefields",

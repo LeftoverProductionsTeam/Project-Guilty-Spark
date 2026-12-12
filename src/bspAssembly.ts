@@ -222,6 +222,23 @@ export function addHighGroundRoute(plan:BspAssembly,offset=-12):BspAssembly {
   if(points.flat().some(n=>!Number.isFinite(n)||Math.abs(n)>2048))throw Error('The ridge exceeds the supported world bounds.');
   return {...plan,highGround:{points,width:4,height:8,shaderPath:plan.terrainSeam?.baseShaderPath??plan.tunnelShaderPath}};
 }
+/** Shape a supported ledge in the terrain bank, using the existing native
+ * ridge, collision and material projection. Clearance still runs on Apply. */
+export function addCliffPath(plan:BspAssembly,side:'left'|'right'):BspAssembly {
+  if(!plan.terrainSeam||plan.separateNativeBsps||plan.highGround)
+    throw Error('Choose a terrain seam without an existing ridge first.');
+  const offset=plan.tunnelWidth/2+5;
+  const ridge=addHighGroundRoute(plan,side==='left'?offset:-offset);
+  const filled=fillTerrainToRidge(ridge);
+  const seam=filled.terrainSeam!;
+  const [start,,crest]=filled.highGround!.points;
+  const end=plan.tunnelPoints[1];
+  const rise=crest[2]-(start[2]+.4*(end[2]-start[2]));
+  // Keep the shoulder beneath the new ledge. The ridge solid supplies its
+  // walkable top and exposed cliff face, even on an initially flat seam.
+  return {...filled,terrainSeam:{...seam,bankHeight:Math.min(seam.bankHeight,rise)}};
+}
+
 /** A level deck with graded approaches, using the existing native ridge route. */
 export function addFlatLandBridge(plan:BspAssembly):BspAssembly {
   if(plan.separateNativeBsps)throw Error('Use a joined BSP draft to author a land bridge.');

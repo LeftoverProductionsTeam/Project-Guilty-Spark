@@ -11,7 +11,7 @@ import type {AtlasRegion as Region,LayoutRegion,MegaworldLayout} from '../megawo
 type Atlas={regions:Region[];caches:{path:string;error:string|null}[];elapsedMs:number;limitations:string[]};
 import type {AtlasLayer} from '../megaworldLayout';
 export type AtlasPassage = 'landBridge' | 'cave';
-type PrepareConnection=(base:LayoutRegion,donor:LayoutRegion,terrain:boolean,passage?:AtlasPassage)=>Promise<void>;
+type PrepareConnection=(base:LayoutRegion,donor:LayoutRegion,terrain:boolean,passage?:AtlasPassage,fitNeighbor?:boolean)=>Promise<void>;
 type BurialReview={
   footprintArea:number;
   uncoveredArea:number;
@@ -70,6 +70,7 @@ export default function MegaworldAtlas({projectId,project,assembly,sourceSha,bas
 
 function LayoutEditor({project,layout,atlas,onLayout,sourceRegion,compiledRegions,allowTerrainSeam,onPrepareConnection,readOnly=false}:{project?:Pick<Project,'scene'|'nativeAssetImports'|'inheritedBspConnections'|'bspAssembly'>;layout?:MegaworldLayout|null;atlas:Atlas|null;onLayout:(layout:MegaworldLayout,description:string)=>void;sourceRegion?:LayoutRegion;compiledRegions:LayoutRegion[];allowTerrainSeam:boolean;onPrepareConnection?:PrepareConnection;readOnly?:boolean}){
   const [selection,setSelection]=useState(''),[error,setError]=useState(''),[preparing,setPreparing]=useState(false);
+  const [fitPair,setFitPair]=useState('');
   const [connectionOrigin,setConnectionOrigin]=useState('');
   const [coverSelection,setCoverSelection]=useState<{roomId:string;surfaceId:string}|null>(null);
   const [clearanceEdit,setClearanceEdit]=useState<{roomId:string;clearance:number}|null>(null);
@@ -164,10 +165,15 @@ function LayoutEditor({project,layout,atlas,onLayout,sourceRegion,compiledRegion
   const adjacent=base?atlasAdjacentRegions(regions,base)
     .filter(region=>!compiledRegions.some(built=>built.regionId===region.regionId)):[];
   const selectedNeighbor=adjacent.find(region=>region.regionId===selected?.regionId);
+  const fitKey=base&&selectedNeighbor&&atlasLayer(base)==='surface'&&atlasLayer(selectedNeighbor)==='surface'
+    && !compiledRegions.some(region=>region.surfaceAccess?.surfaceRegionId===selectedNeighbor.regionId)
+    && Math.abs((selectedNeighbor.yawDegrees-(compiledRegions[0]??base).yawDegrees)%360)<1e-7
+    ? JSON.stringify([base.regionId,selectedNeighbor.regionId]) : '';
+  const fitNeighbor=!!fitKey&&fitPair===fitKey;
   async function prepare(terrain:boolean,passage?:AtlasPassage){
     if(!base||!selectedNeighbor||!onPrepareConnection)return;
     setPreparing(true);setError('');
-    try{await onPrepareConnection(base,selectedNeighbor,terrain,passage);}catch(e){setError(String(e));}finally{setPreparing(false);}
+    try{await onPrepareConnection(base,selectedNeighbor,terrain,passage,fitNeighbor);}catch(e){setError(String(e));}finally{setPreparing(false);}
   }
   const originalNames=new Set(regions.filter(r=>r.bspIndex===0).map(r=>r.mapName.toLowerCase()));
   const originalCampaignCount=new Set(regions.filter(r=>r.campaign).map(r=>r.mapName)).size;
@@ -245,6 +251,10 @@ function LayoutEditor({project,layout,atlas,onLayout,sourceRegion,compiledRegion
       <label>Connection from {base.mapName} <select aria-label="Atlas connection neighbor" value={selectedNeighbor?.regionId??''} onChange={event=>setSelection(event.target.value)}>
         <option value="">Choose linked or adjacent region</option>{adjacent.map(region=><option key={region.regionId} value={region.regionId}>{region.mapName}</option>)}
       </select></label>
+      {fitKey&&<label title="Line up the nearest side of the unbuilt map with this region. Apply the draft to save both the placement and crossing.">
+        <input type="checkbox" disabled={readOnly||preparing} checked={fitNeighbor} onChange={e=>setFitPair(e.target.checked?fitKey:'')}/> Fit side by side
+      </label>}
+      {fitNeighbor&&regions.some(r=>r.surfaceAccess?.surfaceRegionId===selectedNeighbor?.regionId)&&<small>Linked rooms move with this map.</small>}
       <button disabled={readOnly||preparing||!allowTerrainSeam||!selectedNeighbor||atlasLayer(base)!=='surface'||atlasLayer(selectedNeighbor)!=='surface'} title={allowTerrainSeam?undefined:"A merged terrain seam needs one BSP. Draft a native passage to keep the current BSPs intact."} onClick={()=>void prepare(true)}>Draft terrain seam</button>
       <button disabled={readOnly||preparing||!selectedNeighbor||base.underground||selectedNeighbor.underground}
         onClick={()=>void prepare(false,'landBridge')}>Draft land bridge</button>

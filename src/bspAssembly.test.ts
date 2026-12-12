@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { addInfantryTunnel, addHighGroundRoute, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblyRoutes, assemblySignature, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, resizeAssemblyRoute, assemblyRouteHandles, assemblyTunnelContainsPoint, editAssemblyRoutePoints, isAppliedAssemblyRoute, translateAssemblyRoute, transformAssemblyRoute, assemblyRouteTransform } from './bspAssembly';
+import { addInfantryTunnel, addHighGroundRoute, addCliffPath, addFlatLandBridge, makeThreeRouteSeam, flattenTerrainConnector,fillTerrainToRidge, assemblyRoutes, assemblySignature, rotateAssemblyAtEntrance, moveDonorToLandingDistance, transformAssembly, resizeAssemblyRoute, assemblyRouteHandles, assemblyTunnelContainsPoint, editAssemblyRoutePoints, isAppliedAssemblyRoute, translateAssemblyRoute, transformAssemblyRoute, assemblyRouteTransform } from './bspAssembly';
 import type { BspAssembly } from './bspAssembly';
 const plan: BspAssembly = {
   schemaVersion: 1,
@@ -260,4 +260,28 @@ it('picks the whole tunnel along its slope without picking its landings or adjac
   expect(assemblyTunnelContainsPoint(raised, [10,0,8.5])).toBe(false);
   expect(assemblyTunnelContainsPoint(raised, [0,0,1])).toBe(false);
   expect(assemblyTunnelContainsPoint({...raised, openRoad: true}, [10,1.9,6])).toBe(false);
+});
+
+it('fits ramped cliff paths to either bank with the source material and leaves a separate tunnel intact',()=>{
+ const road={...plan,openRoad:true,tunnelPoints:[[0,0,0],[0,40,2]] as [number,number,number][],tunnelWidth:6,
+  terrainSeam:{shoulderWidth:4,bankHeight:5,baseShaderPath:'owned/rock',donorShaderPath:'owned/grass'}};
+ const source=addInfantryTunnel(road,16);
+ for(const side of ['left','right'] as const){
+  const result=addCliffPath(source,side);
+  const path=result.highGround!;
+  expect(path.shaderPath).toBe('owned/rock');
+  expect(path.points[2][0]).toBe(side==='left'?-8:8);
+  expect(path.points[2][2]).toBeGreaterThan(2);
+  expect(result.terrainSeam!.shoulderWidth).toBeGreaterThanOrEqual(8);
+  expect(result.infantryTunnel).toBe(source.infantryTunnel);
+  expect(path.points[0]).toEqual(road.tunnelPoints[0]);
+  expect(path.points.at(-1)).toEqual(road.tunnelPoints[1]);
+  for(let i=1;i<path.points.length;i++){
+   const [x,y,z]=path.points[i],p=path.points[i-1];
+   expect(Math.abs(z-p[2])/Math.hypot(x-p[0],y-p[1])).toBeLessThanOrEqual(.300001);
+  }
+  expect(()=>addCliffPath(result,side)).toThrow(/existing ridge/);
+ }
+ expect(source.highGround).toBeUndefined();
+ expect(()=>addCliffPath({...source,tunnelPoints:[[0,0,0],[20,0,7]]},'left')).toThrow(/too steep/);
 });

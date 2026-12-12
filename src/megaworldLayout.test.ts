@@ -87,6 +87,19 @@ it('copies a native alignment into the neighboring Atlas slot at full precision'
  expect(continued.regions[1].yawDegrees).toBe(105);
 });
 
+it('carries linked rooms with a fitted surface without moving unrelated regions or editing the stored frame',()=>{
+ const {regions:[base,donor]}=spreadLayout(addLayoutRegions(null,[region('timberland'),region('sidewinder',1)]));
+ const room={...donor,regionId:'linked-room',underground:true,hexSlot:undefined,translation:[28,17,-15] as [number,number,number],
+  surfaceAccess:{surfaceRegionId:donor.regionId,roofClearance:3,headingDegrees:20}};
+ const layout={schemaVersion:1 as const,regions:[base,donor,room]};
+ const moved=alignAtlasDonor(layout,base,donor,[32,10,4],0,base,true);
+ expect(moved.regions[0]).toBe(base);
+ expect(moved.regions[2].surfaceAccess).toBe(room.surfaceAccess);
+ expect(moved.regions[2].translation.map((n,i)=>n-moved.regions[1].translation[i])).toEqual(room.translation.map((n,i)=>n-donor.translation[i]));
+ expect(room.translation).toEqual([28,17,-15]);
+ expect(alignAtlasDonor(layout,base,donor,[32,10,4],0).regions[2]).toBe(room);
+});
+
 it('keeps reviewed burial depth and an explicit access edge outside the hex neighbors',()=>{
   const layout=addLayoutRegions(null,[region('terrain'),region('room',1),region('outside',2)]);
   const [surface,room,outside]=layout.regions;

@@ -583,7 +583,7 @@ async fn bsp_assembly_options(app:tauri::AppHandle,project_id:String,assembly_pr
     }).await.map_err(error)?
 }
 #[tauri::command]
-async fn plan_bsp_assembly(app:tauri::AppHandle,project_id:String,donor_project_id:String,donor_bsp_index:usize,terrain_seam:Option<bool>,edges:Option<[core::bsp_assembly::SeamEdge;2]>,direction_degrees:Option<f64>,base_bsp_index:Option<usize>,regional_preset:Option<core::bsp_assembly::RegionalConnectionPreset>,atlas_connection:Option<[String;2]>,atlas_passage:Option<core::bsp_assembly::AtlasPassage>)->Reply<core::bsp_assembly::BspAssembly>{
+async fn plan_bsp_assembly(app:tauri::AppHandle,project_id:String,donor_project_id:String,donor_bsp_index:usize,terrain_seam:Option<bool>,edges:Option<[core::bsp_assembly::SeamEdge;2]>,direction_degrees:Option<f64>,base_bsp_index:Option<usize>,regional_preset:Option<core::bsp_assembly::RegionalConnectionPreset>,atlas_connection:Option<[String;2]>,atlas_passage:Option<core::bsp_assembly::AtlasPassage>,fit_neighbor:Option<bool>)->Reply<core::bsp_assembly::BspAssembly>{
     tauri::async_runtime::spawn_blocking(move||{let state=app.state::<AppState>();let base=lock(&state.library)?.get(&project_id).map_err(error)?;let donor=if let Some(donor)=core::bsp_assembly::referenced_donor(&base,&donor_project_id).map_err(error)?{donor}else{lock(&state.library)?.get(&donor_project_id).map_err(error)?};
         // Planning uses the original compiled geometry. Build preflight still
         // requires the matching editable dependencies for a native rebuild.
@@ -609,7 +609,7 @@ async fn plan_bsp_assembly(app:tauri::AppHandle,project_id:String,donor_project_
                 }
             }
             return core::bsp_assembly::plan_atlas_passage(
-                &base, &i, &donor, &j, from, to, tags, terrain_seam.unwrap_or(false), atlas_passage,
+                &base, &i, &donor, &j, from, to, tags, terrain_seam.unwrap_or(false), atlas_passage, fit_neighbor.unwrap_or(false),
             ).map_err(error);
         }
         if atlas_passage.is_some() { return Err("Select both source regions in Atlas before choosing a passage shape".into()); }
@@ -621,7 +621,7 @@ async fn plan_bsp_assembly(app:tauri::AppHandle,project_id:String,donor_project_
     }).await.map_err(error)?
 }
 #[tauri::command]
-async fn create_megaworld_project(app:tauri::AppHandle,title:String,base_project_id:String,donor_project_id:String,donor_bsp_index:usize)->Reply<OpenProject>{
+async fn create_megaworld_project(app:tauri::AppHandle,title:String,base_project_id:String,donor_project_id:String,donor_bsp_index:usize,terrain_seam:Option<bool>)->Reply<OpenProject>{
     tauri::async_runtime::spawn_blocking(move||{
         let state=app.state::<AppState>();
         if base_project_id==donor_project_id{return Err("Choose two different source regions".into());}
@@ -633,7 +633,12 @@ async fn create_megaworld_project(app:tauri::AppHandle,title:String,base_project
         if ![6,7,13,609].contains(&source.cache_version)||j.header.scenario_type!=1{return Err("Choose a supported multiplayer donor source".into());}
         if maps::hash_file(&source.preserved_path).map_err(error)?!=source.sha256{return Err("The donor source changed; no world was created".into());}
         let tags=editing_tools(&state,&donor)?.base_tags_directory.unwrap_or_default();
-        project.bsp_assembly=Some(core::bsp_assembly::plan(&project,&i,&donor,&j,donor_bsp_index,tags).map_err(error)?);
+        let plan = if terrain_seam.unwrap_or(false) {
+            core::bsp_assembly::plan_terrain(&project, &i, &donor, &j, donor_bsp_index, tags)
+        } else {
+            core::bsp_assembly::plan(&project, &i, &donor, &j, donor_bsp_index, tags)
+        };
+        project.bsp_assembly = Some(plan.map_err(error)?);
         // The session library owns this new identity. No donor edit, source copy,
         // permanent descriptor or compiler workspace is created by New.
         lock(&state.library)?.save(&project,Some(&i)).map_err(error)?;

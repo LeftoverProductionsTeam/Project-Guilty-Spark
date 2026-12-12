@@ -129,14 +129,42 @@ pub(super) fn trim_donor(body:Manifold,inspection:&MapInspection,mesh:&MeshData,
     checked(body.boolean_with_engine_and_token(&clip,OpType::Intersect,BooleanEngine::Auto,Some(token)),"Invisible donor sky-buffer trim")
 }
 pub(super) fn plan(base_path:&Path,base:&MapInspection,donor:&MapInspection,plan:BspAssembly)->Result<BspAssembly>{
-    plan_terrain(base_path, base, donor, plan, None)
+    plan_terrain(base_path, base, donor, plan, None, false)
+}
+
+/// Slide the unbuilt neighbor to a level crossing at the first real ground
+/// behind its sky buffer. East keeps the original native terrain chart.
+pub(super) fn fit_neighbor(base_path:&Path,base:&MapInspection,donor:&MapInspection,plan:BspAssembly,bearing:f64)->Result<BspAssembly>{
+    plan_terrain(base_path, base, donor, plan, (bearing != 0.).then_some(bearing), true)
 }
 
 pub(super) fn plan_placed(base_path:&Path,base:&MapInspection,donor:&MapInspection,plan:BspAssembly,bearing:f64)->Result<BspAssembly>{
-    plan_terrain(base_path, base, donor, plan, Some(bearing))
+    plan_terrain(base_path, base, donor, plan, Some(bearing), false)
 }
 
-fn plan_terrain(base_path:&Path,base:&MapInspection,donor:&MapInspection,mut plan:BspAssembly,bearing:Option<f64>)->Result<BspAssembly>{
+/// Stock approaches are authored in the original seed frame. Never transfer
+/// one to a similarly named cache or to a moved/rotated pair.
+fn surveyed_approach(base:&MapInspection, plan:&BspAssembly) -> Result<Option<[V;2]>> {
+    #[derive(Deserialize)]
+    #[serde(rename_all="camelCase")]
+    struct Region {
+        cache_sha256:String, translation:V, yaw_degrees:f64, terrain_approach:Option<Approach>,
+    }
+    #[derive(Deserialize)]
+    #[serde(rename_all="camelCase")]
+    struct Approach { from_cache_sha256:String, points:[V;2] }
+    if plan.base_bsp_index!=0 || plan.donor_bsp_index!=0 {return Ok(None);}
+    let stock:Vec<Region> = serde_json::from_str(include_str!("../../../src/stockCompactAtlas.json"))?;
+    Ok(stock.into_iter().find_map(|region|{
+        let approach = region.terrain_approach?;
+        (approach.from_cache_sha256==base.sha256 && region.cache_sha256==plan.donor_source.sha256
+            && region.yaw_degrees==plan.yaw_degrees
+            && sub(region.translation,plan.translation).iter().all(|v|v.abs()<1e-7))
+            .then_some(approach.points)
+    }))
+}
+
+fn plan_terrain(base_path:&Path,base:&MapInspection,donor:&MapInspection,mut plan:BspAssembly,bearing:Option<f64>,fit_neighbor:bool)->Result<BspAssembly>{
     let (a,af)=maps::collision_source(base_path,base)?;
     let (b,bf)=maps::collision_source(&plan.donor_source.preserved_path,donor)?;
     let shader=|inspection:&MapInspection,faces:&[CollisionFace],face:usize|->Result<String>{
@@ -147,7 +175,7 @@ fn plan_terrain(base_path:&Path,base:&MapInspection,donor:&MapInspection,mut pla
     let mut seam=TerrainSeam{shoulder_width:8.,bank_height:4.,base_shader_path:String::new(),donor_shader_path:String::new(),bearing_degrees:None,grade_road:false};
     let start=plan.tunnel_points[0];
     let plan_end=plan.tunnel_points[1];
-    let (start,base_face,end,donor_face)=if let Some(bearing)=bearing {
+    let (start,base_face,end,donor_face)=if let Some(bearing)=bearing.filter(|_| !fit_neighbor) {
         let mut pads = supported_teleporter_pads(base_path, base, &a, plan.base_bsp_index, ([0.; 3], 0.))?;
         pads.extend(supported_teleporter_pads(&plan.donor_source.preserved_path, donor, &b,
             plan.donor_bsp_index, (plan.translation, plan.yaw_degrees))?);
@@ -176,14 +204,40 @@ fn plan_terrain(base_path:&Path,base:&MapInspection,donor:&MapInspection,mut pla
             format!("The closest facing strip measures {:.2} units. Leave 1.6–24 units between the native boundaries before joining them.",closest_gap.unwrap_or(0.))
         }))?
     } else {
-        let bounds=Boundary::between(&a,donor,&plan,seam.axis())?;
-        let min_b=bounds.donor_min-plan.translation[0];
-        let end_local=sub(plan_end,plan.translation);
-        let (end,donor_face)=(0..12).find_map(|step|source_floor(&b,&bf,plan.donor_bsp_index,[min_b+10.+step as f64*2.,end_local[1],0.],0.8).ok())
-            .ok_or_else(||SparkError::Invalid("No nearby walkable donor terrain; choose a different boundary instead of cutting through a building or cliff".into()))?;
+        seam.bearing_degrees = bearing;
+        let axis = seam.axis();
+        let side = [-axis[1], axis[0], 0.];
+        let bounds = Boundary::between(&a, donor, &plan, axis)?;
+        let min_b = bounds.donor_min - dot(plan.translation, axis);
+        let lateral = dot(sub(plan_end, plan.translation), side);
+        let (end, donor_face) = (0..12).find_map(|step| {
+            let sample = add(mul(axis, min_b + 10. + step as f64 * 2.), mul(side, lateral));
+            source_floor(&b, &bf, plan.donor_bsp_index, sample, 0.8).ok()
+        }).ok_or_else(||SparkError::Invalid("No nearby walkable donor terrain. Choose another boundary instead of cutting through a building or cliff.".into()))?;
         let (_,base_face)=source_floor(&a,&af,0,start,0.65)?;
-        plan.translation=[bounds.base_max+2.-min_b,start[1]-end[1],start[2]-end[2]];
-        (start,base_face,add(end,plan.translation),donor_face)
+        plan.translation = add(mul(axis, bounds.base_max + 2. - min_b),
+            add(mul(side, dot(sub(start, end), side)), [0., 0., start[2] - end[2]]));
+        let mut landing = (start,base_face,add(end,plan.translation),donor_face);
+        {
+            let mut pads = supported_teleporter_pads(base_path, base, &a, plan.base_bsp_index, ([0.; 3], 0.))?;
+            pads.extend(supported_teleporter_pads(&plan.donor_source.preserved_path, donor, &b,
+                plan.donor_bsp_index, (plan.translation, plan.yaw_degrees))?);
+            if pads.iter().any(|&pad| raised_pad_interrupts_road(start, add(end, plan.translation), 6., pad)) {
+                seam.bearing_degrees=Some(bearing.unwrap_or(0.));
+                plan.tunnel_points=vec![landing.0,landing.2];
+                let boundary=Boundary::between(&a,donor,&plan,axis)?;
+                landing=if let Some([left,right])=surveyed_approach(base,&plan)?
+                    .filter(|p| !pads.iter().any(|&pad| raised_pad_interrupts_road(p[0],p[1],6.,pad))) {
+                    seam.grade_road=true;
+                    seam.bank_height=0.;
+                    (left,base_face,right,donor_face)
+                } else {
+                    aligned_landings(&a,&af,&b,&bf,&plan,boundary,&pads)?
+                };
+            }
+            if fit_neighbor {seam.bank_height = 0.;}
+        }
+        landing
     };
     seam.base_shader_path=shader(base,&af,base_face)?;
     seam.donor_shader_path=shader(donor,&bf,donor_face)?;

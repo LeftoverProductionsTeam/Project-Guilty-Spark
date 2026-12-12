@@ -4,6 +4,8 @@ Original Master Engineering Prompts #04–#28 remain in scope alongside Product 
 
 ## Final Product Completion acceptance
 
+[Short crossings in Construction](MEGAWORLD_SEAM_ROUTES_20261108.md#short-crossings-in-construction) are partially verified. New drafts use close placement, linked-room movement, editable cliff paths and source material selection. The 19-region playable world still needs integrated native builds and traversal.
+
 The CSV and directive table carry a final acceptance classification for every existing row. The review retains all 475 requirement identities, 34 directive rows and historical evidence. **Verified** applies to the exact named requirement with its recorded evidence. **Incomplete** retains unfinished implementation or acceptance. **Blocked** has a concrete dependency in the existing evidence, including required hardware, approval or missing exact source. **Explicitly deferred by owner** requires an owner decision for that exact scope.
 
 The initial classification is 17 verified, 453 incomplete and 5 blocked requirement rows. Directive rows are 4 verified, 26 incomplete and 4 blocked. The existing optional Black Echo currency and vehicle-purchase deferral remains in the pending directive history. It has no standalone CSV ID. No active requirement or whole directive was deferred by this review.
