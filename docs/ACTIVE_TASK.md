@@ -12,7 +12,7 @@ Terminal bases rest on the native collision floor and are reachable from their i
 
 ## Verified milestones
 
-- Combined 9772d4b5 passed the UNSC landed objective and ordinary disembark in two-peer LAN. Covenant Bank and Gear worked but vacant Squad 02 patrol attacked the court. Private 9ac3ef89 / 68c2922f moves only that patrol to the surveyed west route, with native BSP and script readback matched. The new live replay is pending.
+- Combined 9772d4b5 passed the UNSC landed objective and ordinary disembark in two-peer LAN. Covenant Bank and Gear worked but vacant Squad 02 patrol attacked the court. Private 9ac3ef89 / 68c2922f moves only that patrol to the surveyed west route, with native BSP and script readback matched. The sheltered live replay passed ordinary Squad Selection with the relocated patrol active. The previous combined pair passed Covenant landed mission spawn and the loss/abort/report path. Covenant successful settlement and reissue remain open.
 
 - Private b2b5adf2 / 375464e6 recompiles the Ice Fields tunnel lighting with the same native BSP, collision and switches. The regenerated bitmap changes the cache hash. Forerunner has the paired handoff and older OpenGL acceptance remains scoped separately.
 
