@@ -8,10 +8,14 @@ fn extraction_controls(path: &Path, positions: &[String]) -> spark_core::Result<
     let logic = maps::scenario_logic_readback(path, &map)?;
     let options = positions.iter().map(|value| {
         let (name, xyz) = value.split_once('=').unwrap_or_default();
-        let position = xyz.split(',').map(str::parse::<f32>).collect::<Result<Vec<_>, _>>()
-            .ok().and_then(|axes| <[f32; 3]>::try_from(axes).ok());
-        if let Some(position) = position { Ok((name, position)) }
-        else { spark_core::invalid("Review a position as name=x,y,z") }
+        let axes = xyz.split(',').map(str::parse::<f32>).collect::<Result<Vec<_>, _>>();
+        match axes.as_deref() {
+            Ok([x, y, z]) if [x, y, z].iter().all(|axis| axis.is_finite()) =>
+                Ok((name, [*x, *y, *z], None)),
+            Ok([x, y, z, yaw]) if [x, y, z, yaw].iter().all(|axis| axis.is_finite()) =>
+                Ok((name, [*x, *y, *z], Some(*yaw))),
+            _ => spark_core::invalid("Review a position as name=x,y,z or name=x,y,z,yawRadians"),
+        }
     }).collect::<spark_core::Result<Vec<_>>>()?;
     let mut models = BTreeMap::new();
     let mut controls = Vec::new();
@@ -40,9 +44,10 @@ fn extraction_controls(path: &Path, positions: &[String]) -> spark_core::Result<
         };
         let [yaw, pitch, roll] = device.rotation_radians;
         let upright = pitch.abs() < 0.001 && roll.abs() < 0.001;
-        let reviewed = std::iter::once(device.position)
-            .chain(options.iter().filter(|(control, _)| *control == name.name).map(|(_, position)| *position));
-        for position in reviewed {
+        let reviewed = std::iter::once((device.position, yaw)).chain(options.iter()
+            .filter(|(control, _, _)| *control == name.name)
+            .map(|(_, position, bearing)| (*position, bearing.unwrap_or(yaw))));
+        for (position, yaw) in reviewed {
             let start = probes.len();
             let [x, y, z] = position;
             probes.push([x, y, z + 0.25]);
@@ -52,11 +57,11 @@ fn extraction_controls(path: &Path, positions: &[String]) -> spark_core::Result<
                     probes.push([x + cos * u - sin * v, y + sin * u + cos * v, z + 0.25]);
                 }
             }
-            controls.push((&name.name, device, position, upright.then_some(model.0), start..probes.len()));
+            controls.push((&name.name, device, position, [yaw, pitch, roll], upright.then_some(model.0), start..probes.len()));
         }
     }
     let supports = maps::bsp_point_locations(path, &map, &probes, Some(4.))?;
-    let rows = controls.into_iter().map(|(name, device, position, model_base, range)| {
+    let rows = controls.into_iter().map(|(name, device, position, rotation, model_base, range)| {
         let support = &supports[range];
         let center = &support[0];
         let clearances: Vec<_> = support.iter().skip(1).flat_map(|probe| &probe.ground)
@@ -65,7 +70,7 @@ fn extraction_controls(path: &Path, positions: &[String]) -> spark_core::Result<
             .collect();
         serde_json::json!({
             "name":name, "index":device.index, "tag":device.tag_path, "position":position,
-            "rotation":device.rotation_radians, "bsps":center.bsps, "ground":center.ground,
+            "rotation":rotation, "bsps":center.bsps, "ground":center.ground,
             "modelBase":model_base, "footSamples":support.len()-1, "supportedSamples":clearances.len(),
             "minClearance":clearances.iter().copied().reduce(f32::min),
             "maxClearance":clearances.iter().copied().reduce(f32::max),
@@ -104,7 +109,7 @@ fn main() {
         }
     }
     let Some(path) = args.get(1) else {
-        eprintln!("Usage: cargo run -p spark-core --example inspect -- <map> [resources folder]\n  --extraction-controls <map> [terminal=x,y,z ...]\n  --bsp-points <map> <points.json>");
+        eprintln!("Usage: cargo run -p spark-core --example inspect -- <map> [resources folder]\n  --extraction-controls <map> [terminal=x,y,z[,yawRadians] ...]\n  --bsp-points <map> <points.json>");
         std::process::exit(2)
     };
     match spark_core::maps::inspect_map(Path::new(path),args.get(2).map(Path::new)){Ok(i)=>println!("{}",serde_json::to_string_pretty(&serde_json::json!({"header":i.header,"sha256":i.sha256,"scenario":i.scenario_path,"tags":i.tags.len(),"editableFields":i.tags.iter().map(|t|t.fields.len()).sum::<usize>(),"objects":i.objects.len(),"geometryVertices":i.mesh.positions.len()/3,"geometryTriangles":i.mesh.indices.len()/3,"encounters":i.encounters.len(),"scripts":i.scripts.len(),"diagnostics":i.diagnostics})).unwrap()),Err(e)=>{eprintln!("{e}");std::process::exit(1)}}

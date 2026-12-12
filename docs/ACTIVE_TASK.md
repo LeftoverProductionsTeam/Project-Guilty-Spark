@@ -1,28 +1,28 @@
 # Active engineering checkpoint
 
-Task: Visual BSP construction from an empty project
-Status: automated acceptance incomplete
-Starting revision: 63eb52dd on local master
-Latest verified revision: CE609 069cd7aa from Windows desktop 3b2f8b5e and Forerunner 999178dd
-Next action: Exercise a creator-built two-BSP route through Construction with native switch readback, movement in both directions and an occupied clearance check.
+Task: Grounded MegaWorld Extraction terminal gameplay and environmental polish
+Status: implementation incomplete
+Starting revision: e39e85b0 on local master
+Latest verified revision: 29de5d41 / 492597e3 for native Covenant Gear and Squad 02 Use. Private hub walk-up 820b3195 / 179537a4 passed native readback.
+Next action: Repeat both hubs on 820b3195 with eligible faction players. Reach the two aircraft and two ground calls in their real field phases, then review landing area, field and hub lighting and faction-specific mounts.
 
 ## Acceptance
-Create geometry and connections with normal desktop controls, compile native collision and lightmaps, then play the exact map. Use the same history for supported VR edits.
+Walk up and use all 12 terminals with ordinary movement and native prompts. Verify recognizable faction stations, readable guidance, access to safe landing and supply areas, visible seams, and local lighting without changing accepted mechanics.
 
 ## Verified milestones
-- Workshop fits a portal from a selected passage face, paints individual faces from a sampled material and shows slope bands. New blank projects can enter the existing QuickForge terrain workflow.
-- The native validator checks the entire portal boundary and its interior. Desktop UI verified fitted portal history and Save/reopen. Simulated controller rays verified the same edit through shared project history. Forty-seven focused frontend unit tests, five focused browser tests and thirteen native Workshop integration tests passed. The Windows desktop build passed.
-- On the real Windows blank-project fixture, Halo Tool accepted the source structure and baked lightmaps. Uncorrected extracted Blood Gulch source then hit the known stock Warthog gunner actor variant error in Invader. The existing reviewed seven-field correction was applied to a separate short-path copy; the same saved source then compiled and passed native cache and collision readback. Connect this build opened the Construction drawer. The exact cache entered private Forerunner Slayer, spawned a player at (32, 4, 0) and rendered frames.
+- Native floor support and preserved BSPs, switches, flight routes and encounters are documented in the existing runtime handoff.
+- Two exact Win64 Forerunner peers entered 29de5d41. The host opened Covenant Gear Bank 379 and claimed Squad 02 through selector 389 after ordinary movement. The UNSC guest recorded no accepted offers. Neither player attempted field calls within range.
+- Native survey found a 1.3-unit trench between the Covenant Store and the east shelf. The private edit moves the Store to the same shelf and turns both gear banks toward recorded approaches. The validator confirmed 63 native floor probes on the shelf and all 48 terminal support samples. The 14 changed bytes cover those transforms and the native checksum.
+- Another normal run on 7724b65b started at Covenant row 1166. Walking ahead dropped 1.3 units into the trench. Follow-up 820b3195 moves that exact start onto the northern approach and faces it east. Native checks passed 39 lane probes and all 48 footprint probes. The terminal records are byte-identical to 7724b65b. Forerunner admitted 820b3195 through its normal Extraction lobby and spawned at another original start, row 1165. Player movement along the southern deck stayed at floor height. No revised terminal Use was captured.
 
 ## Changed work
-- crates/spark-core/src/bsp_workshop.rs, crates/spark-core/src/forge_build.rs, src/bspWorkshop.ts, src/components/BspSurfaces.tsx, src/components/BspWorkshop.tsx, src/components/QuickForge.tsx, src/components/ImmersiveMapEditor.tsx, src/components/World.tsx, src/App.tsx
-- src/bspWorkshop.test.ts, tests/ui/native-contract.spec.ts, scripts/test-bsp-workshop-native.mjs, docs/BSP_WORKSHOP.md, docs/MASTER_FEATURE_LEDGER.md, docs/ACTIVE_TASK.md
+- crates/spark-core/examples/inspect.rs, scripts/megaworld-compact-clearance.mjs, docs/ACTIVE_TASK.md, docs/MASTER_FEATURE_LEDGER.md, docs/RUNTIME_INTEGRATION_20261107.md
 
 ## Failures and blockers
-General sculpting of imported BSP terrain, unified outdoor sculpt and enclosed Workshop solids in one editable source, continuous swept vehicle clearance and headset-only Construction remain open. Two-way traversal, occupied clearance, physical headset editing and multiplayer remain open. Read-only Invader verification passed through the extended-length path with the same dependency bytes. The playable fixture used a shorter path to the reviewed CE tags.
+All 12 terminals share one stock hologram model. Architectural differentiation, remaining Use, field entry and landing checks, and visual seam/lighting review remain open. The private revision entered normal Forerunner Extraction. The Covenant player crossed the north end of the upper floor from the western start at full vitality. Revised terminal Use and the southern/field routes still need confirmation. Direct cross-thread transfer was declined by automatic approval review; use the existing local handoff record.
 
 ## Operations and safe checkpoint
-Use the existing QA storage, reviewed source recovery, native build and offline Forerunner launch. Originals, Latest and sealed candidates remain preserved.
+Exact validated private files are in the existing Spark Private Playtests folder. Read both repositories’ existing integration records and keep the original, installed and lower-court maps intact. Dispose independent diagnostic scratch through managed QA storage.
 
 ## Deferred requests
-No new owner deferrals. The prior MegaWorld checkpoint retains 26/26 native switch-floor checks on compact b704296e and Extraction 48a18aee. Regional traversal, short cliff lightmap repair and exact Extraction replays remain in MEGAWORLD_SEAM_ROUTES_20261108.md.
+No new owner deferrals. The separate visual BSP authoring follow-through remains in BSP_WORKSHOP.md and the previous local checkpoint.
