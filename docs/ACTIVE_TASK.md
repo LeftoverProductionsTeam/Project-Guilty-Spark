@@ -4,7 +4,7 @@ Task: Ground MegaWorld Extraction terminals and verify the complete authored run
 Status: implementation incomplete
 Starting revision: Spark b6550e0e, Forerunner 06b7234dc0.
 Latest verified revision: Private MCC13 5b08b14d and mode 492521c5 with native UNSC defense waypoint. On the parent e135dc08 and a55bb81f, both LAN peers loaded and the UNSC guest reached and used native target 386.
-Next action: Complete successful recall and settlement on 5b08b14d with a surviving UNSC crew. Verify the Covenant south-rim detour and native terminal use.
+Next action: Complete live Covenant terminal reachability and native Squad 02 authoring, then test authenticated persistence separately.
 
 ## Acceptance
 
