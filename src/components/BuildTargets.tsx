@@ -18,7 +18,10 @@ export default function BuildTargets({
 }) {
   const fieldId = useId();
   const [error, setError] = useState('');
-  const [newRuntime, setNewRuntime] = useState<RuntimeId | 'forerunner'>(defaults?.preferredHalo ?? PREFERRED_RUNTIME);
+  const vrCampaign = project.quickForge?.template === 'vrCampaign' && project.quickForge.gameMode === 'campaign';
+  const [newRuntime, setNewRuntime] = useState<RuntimeId | 'forerunner'>(
+    vrCampaign ? 'forerunner' : defaults?.preferredHalo ?? PREFERRED_RUNTIME,
+  );
   const [open, setOpen] = useMapState(project.id, 'tools.targetsOpen', false);
   const [profiles, setProfiles] = useState<RuntimeRegistration[]>([]);
   const selectedProfileId = project.megaworldRuntimeRegistrationId ?? "";
@@ -54,7 +57,11 @@ export default function BuildTargets({
     });
   }
   function add(selection: RuntimeId | 'forerunner') {
-    const runtimeId = selection === 'forerunner' ? 'openCe' : selection;
+    // Campaign playback uses Forerunner's CE609 loader. Only the kit
+    // directory can be shared with MCC. Its tag source needs CE review.
+    const campaignTarget = selection === 'forerunner' && vrCampaign;
+    const runtimeId = selection === 'forerunner' ? (campaignTarget ? 'haloCustomEdition' : 'openCe') : selection;
+    const useH1a = runtimeId === 'mccSteam' || (campaignTarget && defaults?.hekFlavor === 'h1aEk');
     const id = crypto.randomUUID();
     onChange({
       ...project,
@@ -71,11 +78,11 @@ export default function BuildTargets({
                 ? 'invader-ce'
                 : 'unsupported',
           hekDirectory:
-            defaults?.hekFlavor === (runtimeId === 'mccSteam' ? 'h1aEk' : 'legacyHek')
+            defaults?.hekFlavor === (useH1a ? 'h1aEk' : 'legacyHek')
               ? (defaults.hekDirectory ?? null)
               : null,
           hekFlavor:
-            runtimeId === 'mccSteam' ? 'h1aEk' : ['haloCustomEdition','chupathingyCe'].includes(runtimeId) ? 'legacyHek' : null,
+            useH1a ? 'h1aEk' : ['haloCustomEdition','chupathingyCe'].includes(runtimeId) ? 'legacyHek' : null,
           tagsDirectory:
             defaults?.hekFlavor === (runtimeId === 'mccSteam' ? 'h1aEk' : 'legacyHek')
               ? (defaults.hekTagsDirectory ?? null)
@@ -134,7 +141,7 @@ export default function BuildTargets({
             value={newRuntime}
             onChange={(e) => setNewRuntime(e.target.value as RuntimeId | 'forerunner')}
           >
-            <option value="forerunner">Forerunner</option>
+            <option value="forerunner">{vrCampaign?'Forerunner campaign (CE)':'Forerunner'}</option>
             {Object.entries(runtimeNames).map(([id, name]) => (
               <option key={id} value={id}>
                 {name}
@@ -146,6 +153,10 @@ export default function BuildTargets({
           Add runtime target
         </button>
       </div>
+      {vrCampaign && newRuntime==='forerunner' && <p>
+        Choose an editing kit and a separate set of Custom Edition campaign tags.
+        Invader builds one map for desktop and VR.
+      </p>}
       {targets.map((t) => (
         <fieldset className="build-target-profile" key={t.id}>
           <legend>

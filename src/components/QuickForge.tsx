@@ -3220,6 +3220,13 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
             </span>
           </button>
           <div className="forge-build-actions">
+            {doc.template==='vrCampaign' && doc.gameMode==='campaign' && !activeBuildTarget && (
+              <button onClick={()=>{
+                writeMapSession(project.id,'tools.targetsOpen',true);
+                setExpandedBuild(true);
+                requestAnimationFrame(()=>buildPanel.current?.querySelector<HTMLSelectElement>('.gs-build-targets select')?.focus());
+              }}>Set up campaign build</button>
+            )}
             <button
               disabled={buildBlocked}
               title={

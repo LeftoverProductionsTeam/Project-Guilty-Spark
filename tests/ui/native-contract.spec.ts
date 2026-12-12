@@ -3774,6 +3774,15 @@ test('QuickForge controller rays browse assets and reorder a campaign through Sa
    await page.setViewportSize({width,height:850});
    expect(await fields.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
  }
+ await page.getByRole('button',{name:'Set up campaign build'}).click();
+ const setup=page.locator('.forge-build-panel .gs-build-targets');
+ await expect(setup.getByLabel('New engine target runtime')).toHaveValue('forerunner');
+ await setup.getByRole('button',{name:'Add runtime target'}).click();
+ const active=()=>page.evaluate(()=>{
+   const p=(window as any).__sparkMock.projects.a.project;
+   return p.buildTargets?.find((target:any)=>target.id===p.activeBuildTarget);
+ });
+ await expect.poll(active).toMatchObject({name:'Forerunner',runtimeId:'haloCustomEdition',builder:'invader-ce',ceCompatibleTagset:false});
 });
 
 test('VR map editing checks headset availability and returns to the source viewport on refused entry',async({page})=>{
