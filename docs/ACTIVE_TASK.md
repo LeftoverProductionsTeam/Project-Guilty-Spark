@@ -4,7 +4,7 @@ Task: Complete MegaWorld Extraction authoring on the accepted private cache.
 Status: implementation incomplete
 Starting revision: Spark 6b779644, Forerunner 181691b9ea.
 Latest verified revision: Private MCC13 5b08b14d and mode 492521c5. Two-peer LAN passed UNSC loss and redeployment, and a clean run passed occupied insertion, the visible defender objective, evacuation, banking, debrief and gear reissue. Forerunner bf40d30de1 records the shorter briefing displaying in the native map picker.
-Next action: Forerunner has 9ac3ef89 / 68c2922f for the covered-patrol court replay, Squad 02 and Spirit bank/reissue. Separate vehicle work needs the Carousel shelf transition, Death Island full-width landing and occupied Ice Fields Warthog. The rebaked tunnel awaits resident renderer checks.
+Next action: On 9ac3ef89 / 68c2922f, continue from the verified four court controls and landed Squad 02 spawn. Complete a surviving clear, recall, Spirit bank and reissue. Separate vehicle work needs the Carousel shelf transition, Death Island full-width landing and occupied Ice Fields Warthog. The rebaked tunnel awaits resident renderer checks.
 
 ## Acceptance
 
@@ -12,7 +12,7 @@ Terminal bases rest on the native collision floor and are reachable from their i
 
 ## Verified milestones
 
-- Combined 9772d4b5 passed the UNSC landed objective and ordinary disembark in two-peer LAN. Covenant Bank and Gear worked but vacant Squad 02 patrol attacked the court. Private 9ac3ef89 / 68c2922f moves only that patrol to the surveyed west route, with native BSP and script readback matched. The sheltered live replay passed ordinary Squad Selection with the relocated patrol active. The previous combined pair passed Covenant landed mission spawn and the loss/abort/report path. Covenant successful settlement and reissue remain open.
+- Combined 9772d4b5 passed the UNSC landed objective and ordinary disembark in two-peer LAN. Covenant Bank and Gear worked but vacant Squad 02 patrol attacked the court. Private 9ac3ef89 / 68c2922f moves only that patrol to the surveyed west route, with native BSP and script readback matched. The sheltered live replay passed all four court controls, Squad 02 claim, occupied Spirit insertion, full-health disembark and landed defender spawn. It also reproduced the loss/abort/report path. Covenant successful settlement and reissue remain open.
 
 - Private b2b5adf2 / 375464e6 recompiles the Ice Fields tunnel lighting with the same native BSP, collision and switches. The regenerated bitmap changes the cache hash. Forerunner has the paired handoff and older OpenGL acceptance remains scoped separately.
 
