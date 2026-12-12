@@ -252,9 +252,8 @@
 }
 /* C50 unified chrome: one persistent row, with overflow drawers kept reachable. */
 :root .application.gs-drawers>.gs-compact-header{display:flex;align-items:center;gap:5px;overflow:visible;padding:0 5px;height:var(--gs-header-height)!important;z-index:160;}
-:root[data-gs-native-frame='true']:not([data-gs-maximized='true']):not([data-gs-fullscreen='true']) .application{--gs-navigation-space:40px;}
 .application.gs-drawers{--gs-header-height:32px;grid-template-rows:var(--gs-header-height) minmax(0,1fr) auto!important;}
-.application .gs-compact-header .gs-spark-navigation{position:relative;align-self:flex-start;flex:none;min-width:var(--gs-navigation-space,56px);width:var(--gs-navigation-space,56px);height:var(--gs-header-height);min-height:0;margin:0;padding:0;border:0;background:transparent;overflow:visible;}
+.application .gs-compact-header .gs-spark-navigation{position:relative;align-self:flex-start;flex:none;min-width:40px;width:40px;height:var(--gs-header-height);min-height:0;margin:0;padding:0;border:0;background:transparent;overflow:visible;}
 :root .application.gs-drawers>.gs-compact-header .gs-spark-navigation,
 :root .application.gs-drawers>.gs-compact-header .gs-spark-navigation:is(:hover,:active,[aria-expanded='true']){background:transparent!important;border-color:transparent;box-shadow:none!important;outline:none!important;}
 /* Keyboard focus follows the captured Monitor silhouette through the existing
@@ -262,9 +261,8 @@
 :root .application.gs-drawers>.gs-compact-header .gs-spark-navigation::before,
 :root .application.gs-drawers>.gs-compact-header .gs-spark-navigation::after{content:none!important;}
 .gs-spark-anchor{display:block;width:100%;height:100%;pointer-events:none;}
-.gs-spark-emblem{position:fixed;width:64px;height:64px;z-index:2147483647;pointer-events:none;display:grid;place-items:center;opacity:1;}
-.gs-spark-emblem img{width:64px;height:64px;max-width:none;object-fit:contain;pointer-events:none;filter:drop-shadow(0 2px 4px #0006);}
-.gs-spark-emblem>svg{width:34px;height:34px;}
+.gs-spark-emblem{position:fixed;z-index:2147483647;pointer-events:none;display:grid;place-items:center;opacity:1;}
+.gs-spark-emblem img{width:100%;height:100%;max-width:none;object-fit:contain;pointer-events:none;filter:drop-shadow(0 2px 4px #0006);}
 .gs-spark-capture{position:fixed;left:-300px;top:80px;width:256px;height:256px;pointer-events:none;}
 .gs-spark-capture .native-model-preview{width:256px;height:256px;min-height:0;padding:0;border:0;background:transparent;}
 .gs-spark-capture .native-model-preview :is(.model-preview-loading,.native-model-animation-controls){display:none;}
@@ -282,6 +280,8 @@
 .application.gs-drawers>.gs-navigation-drawer .nav-item[aria-current='page']::before{display:none;}
 .gs-workspace-current-mark{flex:none;margin-left:auto;color:var(--accent);}
 #gs-header-workspace-tools{display:flex;flex:0 0 auto;min-width:0;align-items:center;justify-content:flex-end;margin-left:auto;}
+.application .gs-compact-header .gs-level-editor-return{display:inline-flex;align-items:center;gap:5px;flex:none;white-space:nowrap;}
+@media(max-width:1200px){.application .gs-compact-header .gs-level-editor-return span{display:none;}}
 #gs-header-workspace-tools .gs-workspace-tools{height:28px;min-height:28px;padding:0;gap:3px;border:0;background:transparent;flex:0 0 auto;min-width:0;}
 #gs-header-workspace-tools .gs-workspace-tools>button{width:var(--gs-button-height);min-width:var(--gs-button-height);height:var(--gs-button-height);min-height:var(--gs-button-height);padding:var(--gs-button-padding-block);}
 #gs-header-workspace-tools .gs-panel-buttons{overflow:hidden;max-width:clamp(0px,calc(100vw - 1200px),260px);}
@@ -524,9 +524,9 @@ html[data-gs-fullscreen=true] #gs-header-workspace-tools .gs-panel-buttons butto
 
 /* The cached portrait keeps its original pixels. Only the application-menu
    eye/aura uses the saved interface tint; no native model is recolored. */
-.gs-spark-emblem[data-portrait=true]{filter:drop-shadow(0 0 3px color-mix(in srgb,var(--gs-monitor-eye-color,#57dfff) 55%,transparent));transition:filter .15s ease,transform .15s ease;}
-.gs-spark-eye{position:absolute;left:50%;top:47%;width:12px;height:12px;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle,#fff 0 12%,var(--gs-monitor-eye-color,#57dfff) 42%,transparent 75%);box-shadow:0 0 8px var(--gs-monitor-eye-color,#57dfff),0 0 17px color-mix(in srgb,var(--gs-monitor-eye-color,#57dfff) 65%,transparent);pointer-events:none;}
-body:has(.gs-spark-navigation:is(:hover,:focus-visible,[aria-expanded=true])) .gs-spark-emblem[data-portrait=true]{filter:drop-shadow(0 0 7px var(--gs-monitor-eye-color,#57dfff));transform:scale(1.04);}
+.gs-spark-emblem[data-portrait=true]{filter:drop-shadow(0 0 3px color-mix(in srgb,var(--gs-monitor-eye-color,#57dfff) 55%,transparent));transition:filter .15s ease;}
+.gs-spark-eye{position:absolute;left:50%;top:47%;width:19%;height:19%;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle,#fff 0 12%,var(--gs-monitor-eye-color,#57dfff) 42%,transparent 75%);box-shadow:0 0 8px var(--gs-monitor-eye-color,#57dfff),0 0 17px color-mix(in srgb,var(--gs-monitor-eye-color,#57dfff) 65%,transparent);pointer-events:none;}
+body:has(.gs-spark-navigation:is(:hover,:focus-visible,[aria-expanded=true])) .gs-spark-emblem[data-portrait=true]{filter:drop-shadow(0 0 7px var(--gs-monitor-eye-color,#57dfff));}
 html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefers-reduced-motion:reduce){.gs-spark-emblem{transition:none;}}
 
 /* The workspace switcher also reserves space instead of obscuring the work. */

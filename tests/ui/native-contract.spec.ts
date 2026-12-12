@@ -2112,6 +2112,47 @@ test('Level Editor combines map and viewport controls in one compact toolbar',as
  await expect(tools.getByRole('combobox',{name:'Editing target',exact:true})).toHaveValue('auto');
 });
 
+test('the Editing target stays clear of the Monitor and Live Lab can return to the same map',async({page})=>{
+ await mockDesktop(page);await openFixture(page);await chooseTool(page,'Level editor');
+ const header=page.locator('#gs-window-header');
+ const title=header.locator('.gs-workspace-window-title');
+ const emblem=page.locator('.gs-spark-emblem');
+ const target=page.getByRole('combobox',{name:'Editing target',exact:true});
+ const returnToEditor=header.getByRole('button',{name:'Back to Level Editor',exact:true});
+ const map=header.getByRole('tab',{name:'Synthetic baseline',exact:true});
+ await target.selectOption('source');
+ for(const [width,frame] of [[1280,'restored'],[800,'maximized'],[2560,'fullscreen']] as const){
+  await page.setViewportSize({width,height:720});
+  await page.evaluate(frame=>{
+   document.documentElement.dataset.gsMaximized=String(frame==='maximized');
+   document.documentElement.dataset.gsFullscreen=String(frame==='fullscreen');
+  },frame);
+  await expect.poll(async()=>{
+   const portrait=await emblem.boundingBox(),bar=await header.boundingBox(),edit=await target.boundingBox();
+   return !!portrait&&!!bar&&!!edit&&portrait.y+portrait.height<=bar.y+bar.height&&portrait.y+portrait.height<=edit.y;
+  }).toBe(true);
+  await target.selectOption('live');
+  await expect(title).toHaveText('Live Lab');await expect(target).toHaveValue('live');
+  const [titleBox,returnBox]=await Promise.all([title.boundingBox(),returnToEditor.boundingBox()]);
+  expect(returnBox!.x).toBeGreaterThanOrEqual(titleBox!.x+titleBox!.width);
+  await returnToEditor.click();
+  await expect(title).toHaveText('Level Editor');await expect(target).toHaveValue('source');
+  await expect(page.locator('.level-source-view:visible')).toBeVisible();
+  await expect(map).toHaveAttribute('aria-selected','true');
+ }
+ await chooseTool(page,'Tag editor');await expect(title).toHaveText('Tag Browser');
+ await returnToEditor.click();await expect(target).toHaveValue('source');
+ await page.getByRole('button',{name:'Toggle workspace navigation',exact:true}).click();
+ await page.getByRole('complementary',{name:'Workspace navigation',exact:true}).getByRole('button',{name:'Find tools',exact:true}).click();
+ await expect(page.locator('.gs-navigation-drawer')).toBeHidden();
+ const finder=page.getByRole('dialog',{name:'Find tools & workspaces',exact:true});
+ const search=finder.getByRole('textbox',{name:'Search workspaces',exact:true});
+ await search.fill('Build & playtest');await search.press('Enter');
+ await expect(title).toHaveText('Build & playtest');await expect(finder).toBeHidden();
+ await returnToEditor.click();await expect(target).toHaveValue('source');
+ await expect(map).toHaveAttribute('aria-selected','true');
+});
+
 test('Maps and Tools menus keep full names, exclusive popups and each map edit',async({page})=>{
  await mockDesktop(page);await openFixture(page);
  const value=page.getByRole('spinbutton',{name:'Velocity',exact:true});await value.fill('41');await value.press('Tab');
@@ -2156,7 +2197,7 @@ test('the Spark corner visual clears the curved frame and stays above window gla
       [2,8].map(inset=>document.elementsFromPoint(x+dx*inset,y+dy*inset).includes(shell))),
    };
   })).toEqual({trailingGutters:[2,2],cornerHits:[[false,true],[false,true],[false,true]]});
-  await expect.poll(async()=>{const mark=await emblem.boundingBox(),hit=await button.boundingBox();return !!mark&&!!hit&&Math.abs(mark.x-Math.max(0,hit.x-24))<1&&Math.abs(mark.y-Math.max(0,hit.y-24))<1&&mark.x>=0&&mark.y>=0&&mark.x+mark.width<=width;}).toBe(true);
+  await expect.poll(async()=>{const mark=await emblem.boundingBox(),hit=await button.boundingBox();return !!mark&&!!hit&&mark.x>=hit.x-1&&mark.y>=0&&mark.x+mark.width<=hit.x+hit.width+1&&mark.y+mark.height<=hit.y+hit.height;}).toBe(true);
   if(await button.getAttribute('aria-expanded')!=='true')await button.click();
   await expect(page.locator('.gs-navigation-drawer')).toBeVisible();
   await button.click();await expect(page.locator('.gs-navigation-drawer')).toBeHidden();

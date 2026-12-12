@@ -1806,7 +1806,7 @@ export default function App() {
     return <RetainedLevelView key={id} id={id} active={active} graphicsResident={warm.has(id)} renderGraphics={!requestedPanel(location.search,workspace)}>
       <Suspense fallback={<div className="loading">Opening level editor…</div>}>
         <LevelEditorWorkspace defaultRuntime={data.settings.preferredHalo??undefined} entries={data.entries} onBuild={()=>setWorkspace('build')} project={project} inspection={map?.inspection??null} assetMeshes={map?.meshes??{}} intent={active?workspace as 'world'|'quickforge'|'live':'world'} onSourceEdit={edit} onImportMap={()=>void importFiles()} onContinue={id=>void openProject(id,'world')}
-          onOpenWorkshop={()=>setCreateModal('workshop')} source={sourceView(map)} newMap={forgeView(null)} notify={notice} onBeforeResources={persist=>save(persist===true,project?.id)} onResourcesConnected={applyResourceMetadata}
+          onOpenWorkshop={()=>setCreateModal('workshop')} onEditingWorkspaceChange={setWorkspace} source={sourceView(map)} newMap={forgeView(null)} notify={notice} onBeforeResources={persist=>save(persist===true,project?.id)} onResourcesConnected={applyResourceMetadata}
           onOpenMap={async()=>{await save(false,project?.id);const opened=await call<OpenProject>('live_mcc_import_map');await load(opened);await refresh();}}/>
       </Suspense>
     </RetainedLevelView>;
@@ -2031,6 +2031,10 @@ export default function App() {
               <WindowTitle className="gs-workspace-window-title" title={windowTitle}>{windowTitle}</WindowTitle>
             </div>
             <div id="gs-header-workspace-tools"/>
+            {(workspace==='live'||(!inLevelEditor&&current))&&
+              <button type="button" className="gs-level-editor-return" aria-label="Back to Level Editor" title="Back to Level Editor" onClick={()=>setWorkspace('quickforge')}>
+                <Layers3 size={13} aria-hidden="true"/><span>Level Editor</span>
+              </button>}
             <OpenWork workspace={workspace} workspaceTitle={orbWorkspaceTitle} documents={documents} entries={data.entries} windows={workspaceWindows.windows} recent={workflow.recent} error={workspaceWindows.error} jobs={logs}
               disabled={busy||closing} onNavigate={setWorkspace} onSelect={selectMap} onOpenProject={id=>void openProject(id)} onProjectWindow={id=>void openSavedProjectWindow(id)} onRecent={route=>void returnToPlace(route)}
               onFocus={label=>void workspaceWindows.focus(label).catch(e=>notice(String(e),'error'))} onRefresh={()=>void workspaceWindows.refresh()} onWindow={(target,another)=>void openWorkspaceView(target,another)}/>
@@ -2074,7 +2078,7 @@ export default function App() {
               if((e.target as HTMLElement).closest('.nav-item'))setSidebarOpen(false);
             }}
           >
-            <div className="sidebar-label gs-nav-heading"><strong className="gs-current-workspace" aria-label="Current workspace" aria-live="polite" title={`Current workspace: ${orbWorkspaceTitle}`}>{orbWorkspaceTitle}</strong><button aria-label="Open work & recent places" onClick={()=>{setSidebarOpen(false);window.dispatchEvent(new Event('gs:open-work'));}}>Open work</button></div>
+            <div className="sidebar-label gs-nav-heading"><strong className="gs-current-workspace" aria-label="Current workspace" aria-live="polite" title={`Current workspace: ${orbWorkspaceTitle}`}>{orbWorkspaceTitle}</strong><button aria-label="Open work & recent places" onClick={()=>{setSidebarOpen(false);window.dispatchEvent(new Event('gs:open-work'));}}>Open work</button><button onClick={()=>{setSidebarOpen(false);setShowFinder('all');}}>Find tools</button></div>
             <nav aria-label="Workspaces"><PagedSurface name="navigation" label="Workspaces" maxHeight={620} reserveBottom={145}><div className="gs-nav-groups">
               {navGroups.map(([group, ids]) => (
                 <div className={`gs-nav-group${group==='Home & first setup'?' gs-nav-home':''}`} key={group}>
