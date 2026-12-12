@@ -3932,7 +3932,7 @@ export default function World({
               : <p className="subtle">Select one surface to inspect its material.</p>}
             {surfacePicks.length===1&&terrainShader&&inspection&&immersiveWritable&&<ViewportTags materialsOnly key={selectedDefinition?.key} project={project}
               inspection={inspection} requestedTagId={terrainShader.id} requestRevision={0} edit={edit} notify={notify}
-              materialStatus={bitmapSwapStatus} localPreview={inspectorBitmapPreview} onBitmapChange={()=>setViewMode('render')}/>}
+              dirty={nativeSourceDirty} materialStatus={bitmapSwapStatus} localPreview={inspectorBitmapPreview} onBitmapChange={()=>setViewMode('render')}/>}
             <p className="subtle">Individual surface assignments are available on editable faces in BSP Workshop.</p>
           </section>}
           {selectedLevel === -1 && canStageWholeMap && <div className="inspector-body">
@@ -3978,6 +3978,7 @@ export default function World({
               {selectedDefinition?.tagId!=null&&materialDocument?.inspection&&immersiveWritable&&<ViewportTags materialsOnly
                 key={selectedDefinition.key} project={materialDocument.project} inspection={materialDocument.inspection}
                 requestedTagId={selectedDefinition.tagId} requestRevision={0} edit={edit} notify={notify}
+                dirty={materialDocument.project.id===project.id?nativeSourceDirty:library?.documents.find(document=>document.id===materialDocument.project.id)?.history.dirty}
                 materialStatus={materialDocument.project.id===project.id?bitmapSwapStatus:undefined}
                 localPreview={materialDocument.project.id===project.id?inspectorBitmapPreview:undefined}
                 onBitmapChange={materialDocument.project.id===project.id?()=>setViewMode('render'):undefined}/>}

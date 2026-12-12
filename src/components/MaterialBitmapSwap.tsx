@@ -40,12 +40,13 @@ export interface LocalBitmapPreview {
 const imageTypes: Readonly<Record<string,string|undefined>>={dds:'image/vnd-ms.dds',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp'};
 
 export default function MaterialBitmapSwap({
-  project, shader, field, tags, change, localPreview,
+  project, shader, field, tags, change, localPreview, onNativeBitmap,
 }: {
   project: Project;
   shader: Tag;
   field: TagField;
   localPreview?: LocalBitmapPreview;
+  onNativeBitmap?: (tagId:number)=>void;
   tags: Tag[];
   change: (field: TagField, value: number) => void;
 }) {
@@ -151,6 +152,9 @@ export default function MaterialBitmapSwap({
       }}>Clear preview</button>}
       <small>Viewport preview only</small>
     </div>}
+    {current&&onNativeBitmap&&<button type="button" onClick={()=>onNativeBitmap(current.id)}>
+      Replace artwork in native build
+    </button>}
     {(loading || error) && <small role="status">{loading ? 'Loading bitmap…' : error}</small>}
   </section>;
 }

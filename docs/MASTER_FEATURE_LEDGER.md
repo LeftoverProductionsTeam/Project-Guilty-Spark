@@ -4,6 +4,8 @@ Original Master Engineering Prompts #04–#28 remain in scope alongside Product 
 
 ## Final Product Completion acceptance
 
+Windows Details can review and accept same-size PNG artwork for supported native 2D bitmaps through the existing Invader working-tag workflow. The Blood Gulch boulder fixture passed native compile, compiled tag extraction and local Forerunner rendering. MCC artwork, wider bitmap formats and the complete GPU/native lighting workflow remain open. [Exact desktop and game evidence](ACTIVE_TASK.md#changed-work).
+
 [Short crossings in Construction](MEGAWORLD_SEAM_ROUTES_20261108.md#short-crossings-in-construction) are partially verified. New drafts use close placement, linked-room movement, editable cliff paths and source material selection. The 19-region playable world still needs integrated native builds and traversal.
 
 The CSV and directive table carry a final acceptance classification for every existing row. The review retains all 475 requirement identities, 34 directive rows and historical evidence. **Verified** applies to the exact named requirement with its recorded evidence. **Incomplete** retains unfinished implementation or acceptance. **Blocked** has a concrete dependency in the existing evidence, including required hardware, approval or missing exact source. **Explicitly deferred by owner** requires an owner decision for that exact scope.

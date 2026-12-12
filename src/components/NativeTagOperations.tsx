@@ -376,14 +376,17 @@ export default function NativeTagOperations({
       setActorImport(binding);setActorPath(binding.nativePath);setPreview(null);setAccepted(null);
     });
   }
-  function makePreview(operation: NativeOperation) {
+  function makePreview(request: NativeOperation | (()=>Promise<{operation:NativeOperation;bitmapPng:number[]}>)) {
     if (dirty) return;
     const proposal=++proposalGeneration.current;
     void perform(async (current) => {
+      const {operation,bitmapPng}=typeof request==='function'?await request():{operation:request,bitmapPng:undefined};
+      if(current!==generation.current||proposal!==proposalGeneration.current)return;
       const result = await call<NativePreview>('native_operation_preview', {
         projectId,
         tagId: selectedTagId,
         operation,
+        ...(bitmapPng ? {bitmapPng} : {}),
         ...(pendingActor&&!context?.actorVariants?.includes(pendingActor.nativePath)&&(operation.kind==='appendEncounter'?operation.actorPath===pendingActor.nativePath:operation.kind==='appendEncounters'&&operation.encounters.some(entry=>entry.actorPath===pendingActor.nativePath))?{actorImport:pendingActor}:{}),
       });
       if (current !== generation.current||proposal!==proposalGeneration.current) return;
@@ -391,6 +394,39 @@ export default function NativeTagOperations({
       setAccepted(null);
     });
   }
+  const artworkDrop=useRef<HTMLDivElement>(null);
+  const artworkReader=useRef<(read:()=>Promise<ArrayBuffer>)=>void>(()=>{});
+  const canReplaceArtwork=context?.class==='bitm'&&!!context.tagSha256&&!busy&&!dirty;
+  artworkReader.current=read=>{
+    if(!canReplaceArtwork||!context?.tagSha256)return;
+    const sourceSha256=context.tagSha256;
+    invalidateProposal();
+    makePreview(async()=>{
+      const buffer=await read();
+      const bytes=new Uint8Array(buffer);
+      if(bytes.length<33||bytes.length>16*1024*1024||
+        ![137,80,78,71,13,10,26,10].every((byte,index)=>bytes[index]===byte))
+        throw Error('Choose a PNG image smaller than 16 MiB.');
+      const header=new DataView(buffer);
+      const width=header.getUint32(16),height=header.getUint32(20);
+      if(![width,height].every(size=>size>0&&size<=2048&&(size&(size-1))===0))
+        throw Error('Use power-of-two dimensions up to 2048 × 2048.');
+      const artworkSha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buffer)),
+        byte=>byte.toString(16).padStart(2,'0')).join('');
+      return {operation:{kind:'bitmapArtwork',width,height,sourceSha256,artworkSha256},bitmapPng:Array.from(bytes)};
+    });
+  };
+  useEffect(()=>{
+    if(!native||!canReplaceArtwork)return;
+    function drop(event:Event) {
+      const {paths,x,y}=(event as CustomEvent<{paths:string[];x:number;y:number}>).detail;
+      if(event.defaultPrevented||paths.length!==1||!artworkDrop.current?.contains(document.elementFromPoint(x,y)))return;
+      event.preventDefault();
+      artworkReader.current(()=>call<ArrayBuffer>('read_local_texture_preview',{path:paths[0]}));
+    }
+    window.addEventListener('guilty-spark-texture-file-drop',drop);
+    return ()=>window.removeEventListener('guilty-spark-texture-file-drop',drop);
+  },[canReplaceArtwork]);
   function accept(restore = false) {
     if (!preview || dirty) return;
     void perform(async (current) => {
@@ -538,6 +574,26 @@ export default function NativeTagOperations({
           {context.class==='vehi'&&<NativeVehicleFlight context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {context.class==='mod2'&&<NativeModelMarkers key={context.tagSha256} context={context} firstPersonWeaponModel={firstPersonWeaponModel} onVrPointPreview={onVrPointPreview} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {context.materialEmission&&<NativeLightEmission key={context.tagSha256} context={context} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
+          {context.class==='bitm'&&context.tagSha256&&<div ref={artworkDrop} className="material-image-drop"
+            onDragOver={event=>{if(canReplaceArtwork&&event.dataTransfer.types.includes('Files'))event.preventDefault();}}
+            onDrop={event=>{
+              if(!canReplaceArtwork||!event.dataTransfer.files.length)return;
+              event.preventDefault();event.stopPropagation();
+              const [file]=event.dataTransfer.files;
+              if(event.dataTransfer.files.length===1&&file.size<=16*1024*1024)artworkReader.current(()=>file.arrayBuffer());
+              else {invalidateProposal();setError('Choose one PNG image smaller than 16 MiB.');}
+            }}>
+            <label>
+              Choose or drop a PNG for the native bitmap
+              <input type="file" aria-label="Compile replacement bitmap artwork" accept=".png" disabled={!canReplaceArtwork}
+                onChange={event=>{
+                  const file=event.currentTarget.files?.[0];event.currentTarget.value='';
+                  if(file&&file.size<=16*1024*1024)artworkReader.current(()=>file.arrayBuffer());
+                  else if(file){invalidateProposal();setError('Choose a PNG image smaller than 16 MiB.');}
+                }}/>
+            </label>
+            <small>Use the original dimensions. Review the change, then build working tag edits.</small>
+          </div>}
           {context.class==='vehi'&&<details className="native-vehicle-seats"><summary>Native vehicle seats</summary><p className="subtle">Read-only native seat labels, in source order. In Campaign source, Logic / Events → AI vehicle seating uses a case-sensitive part of a label. Each matching row is one seat; duplicate labels are separate seats. Build verifies capacity. Actual occupancy, AI driving and animations require gameplay testing.</p>{context.vehicleSeatIssue&&<Notice>{context.vehicleSeatIssue}</Notice>}{context.vehicleSeats&&<><ol>{context.vehicleSeats.map((label,index)=><li key={index}><code>{label||'(unnamed seat)'}</code></li>)}</ol>{!context.vehicleSeats.length&&<p>This vehicle has no native seats.</p>}</>}</details>}
           {context.class==='scnr'&&<NativeFactionKits context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {context.class==='scnr'&&<NativeTransportAppend context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}

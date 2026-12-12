@@ -1,6 +1,6 @@
 //! Reviewed Invader command recipes and comparison of its native field output.
 //! This is orchestration, not another native tag parser or tag schema.
-use crate::{invalid, safe_relative, Result};
+use crate::{invalid, safe_relative, Result, SparkError};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest,Sha256};
 use std::path::Path;
@@ -256,6 +256,14 @@ pub fn native_vehicle_pilot_seats(fields:&str)->Result<Vec<String>>{
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Operation {
+    BitmapArtwork {
+        #[serde(rename="sourceSha256")]
+        source_sha256: String,
+        #[serde(rename="artworkSha256")]
+        artwork_sha256: String,
+        width: u16,
+        height: u16,
+    },
     VehicleFlight {tuning:VehicleFlightTuning,#[serde(rename="sourceSha256")] source_sha256:String},
     SquadTerminals {terminals:Vec<NativeSquadTerminal>,#[serde(rename="sourceSha256")] source_sha256:String},
     FactionService {service:NativeFactionService,#[serde(rename="sourceSha256")] source_sha256:String},
@@ -447,6 +455,7 @@ fn actor_spacing()->f32{0.75}
 impl Operation {
     /// One exhaustive source binding for preview, retained reviews and readback.
     pub fn expected_source_sha256(&self)->Option<&str>{match self{
+        Self::BitmapArtwork { source_sha256, .. } => Some(source_sha256),
         Self::MaterialEmission{source_sha256,..}|Self::ModelMarker{source_sha256,..}|Self::MachineSettings{source_sha256,..}|Self::ControlSettings{source_sha256,..}|Self::SquadTerminals{source_sha256,..}|Self::FactionKits{source_sha256,..}|Self::FactionService{source_sha256,..}|Self::FactionBody{source_sha256,..}|Self::VehicleFlight{source_sha256,..}|Self::AppendTransport{source_sha256,..}|Self::CommandList{source_sha256,..}|Self::PlayerStartPosition{source_sha256,..}|Self::DevicePlacement{source_sha256,..}|Self::DeviceGroupAppend{source_sha256,..}|Self::DeviceGroupSettings{source_sha256,..}|Self::TriggerVolume{source_sha256,..}|Self::CutsceneFlag{source_sha256,..}|Self::CutsceneCamera{source_sha256,..}|Self::HudDuplicate{source_sha256,..}|Self::EncounterSquadCounts{source_sha256,..}|Self::EncounterSquadCountsBatch{source_sha256,..}|Self::EncounterStartPosition{source_sha256,..}|Self::EncounterSquadPatrol{source_sha256,..}|Self::EncounterSquadBehavior{source_sha256,..}|Self::EncounterFiringPosition{source_sha256,..}|Self::EncounterSquadFiringGroups{source_sha256,..}=>Some(source_sha256),
         Self::Dependencies|Self::AppendEncounter{..}|Self::AppendEncounters{..}|Self::BoundingRadius{..}|Self::LensFlareScaleRepair=>None,
     }}
@@ -497,6 +506,7 @@ impl Operation {
     }
     pub fn tool_id(&self) -> &'static str {
         match self {
+            Self::BitmapArtwork { .. } => "invaderBitmap",
             Self::Dependencies => "invaderDependency",
             Self::MaterialEmission { .. } | Self::ModelMarker { .. } => "invaderNative",
             Self::MachineSettings { .. } | Self::ControlSettings { .. } | Self::SquadTerminals { .. } | Self::FactionKits { .. } | Self::FactionService { .. } | Self::FactionBody { .. } | Self::VehicleFlight { .. } | Self::AppendTransport { .. } | Self::CommandList { .. } | Self::PlayerStartPosition { .. } | Self::DevicePlacement { .. } | Self::DeviceGroupAppend { .. } | Self::DeviceGroupSettings { .. } | Self::TriggerVolume { .. } | Self::CutsceneFlag { .. } | Self::CutsceneCamera { .. } | Self::EncounterSquadPatrol { .. } | Self::EncounterSquadBehavior { .. } | Self::EncounterFiringPosition { .. } | Self::EncounterSquadFiringGroups { .. } | Self::EncounterStartPosition { .. } | Self::EncounterSquadCounts { .. } | Self::EncounterSquadCountsBatch { .. } | Self::HudDuplicate { .. } | Self::BoundingRadius { .. } | Self::AppendEncounter { .. } | Self::AppendEncounters { .. } => "invaderNative",
@@ -505,6 +515,7 @@ impl Operation {
     }
     pub fn field(&self) -> Option<&'static str> {
         match self {
+            Self::BitmapArtwork { .. } => None,
             Self::MaterialEmission { .. } | Self::ModelMarker { .. } => None,
             Self::Dependencies | Self::MachineSettings { .. } | Self::ControlSettings { .. } | Self::SquadTerminals { .. } | Self::FactionKits { .. } | Self::FactionService { .. } | Self::FactionBody { .. } | Self::VehicleFlight { .. } | Self::AppendTransport { .. } | Self::CommandList { .. } | Self::PlayerStartPosition { .. } | Self::DevicePlacement { .. } | Self::DeviceGroupAppend { .. } | Self::DeviceGroupSettings { .. } | Self::TriggerVolume { .. } | Self::CutsceneFlag { .. } | Self::CutsceneCamera { .. } | Self::EncounterSquadPatrol { .. } | Self::EncounterSquadBehavior { .. } | Self::EncounterFiringPosition { .. } | Self::EncounterSquadFiringGroups { .. } | Self::EncounterStartPosition { .. } | Self::EncounterSquadCounts { .. } | Self::EncounterSquadCountsBatch { .. } | Self::HudDuplicate { .. } | Self::AppendEncounter { .. } | Self::AppendEncounters { .. } => None,
             Self::BoundingRadius { .. } => Some("bounding_radius"),
@@ -513,6 +524,7 @@ impl Operation {
     }
     pub fn target(&self) -> Option<f64> {
         match self {
+            Self::BitmapArtwork { .. } => None,
             Self::MaterialEmission { .. } | Self::ModelMarker { .. } => None,
             Self::Dependencies | Self::MachineSettings { .. } | Self::ControlSettings { .. } | Self::SquadTerminals { .. } | Self::FactionKits { .. } | Self::FactionService { .. } | Self::FactionBody { .. } | Self::VehicleFlight { .. } | Self::AppendTransport { .. } | Self::CommandList { .. } | Self::PlayerStartPosition { .. } | Self::DevicePlacement { .. } | Self::DeviceGroupAppend { .. } | Self::DeviceGroupSettings { .. } | Self::TriggerVolume { .. } | Self::CutsceneFlag { .. } | Self::CutsceneCamera { .. } | Self::EncounterSquadPatrol { .. } | Self::EncounterSquadBehavior { .. } | Self::EncounterFiringPosition { .. } | Self::EncounterSquadFiringGroups { .. } | Self::EncounterStartPosition { .. } | Self::EncounterSquadCounts { .. } | Self::EncounterSquadCountsBatch { .. } | Self::HudDuplicate { .. } | Self::AppendEncounter { .. } | Self::AppendEncounters { .. } => None,
             Self::BoundingRadius { value } => Some(*value),
@@ -525,6 +537,13 @@ impl Operation {
             return invalid("Native tag path is too long or begins with a command option");
         }
         match self {
+            Self::BitmapArtwork { source_sha256, artwork_sha256, width, height } => {
+                if class != "bitm" || !tag.ends_with(".bitmap") ||
+                    ![width,height].iter().all(|size| size.is_power_of_two() && **size <= 2048) ||
+                    ![source_sha256, artwork_sha256].iter().all(|hash| hash.len()==64 && hash.bytes().all(|b| b.is_ascii_hexdigit())) {
+                    return invalid("Artwork replacement needs an exact bitmap source and a power-of-two PNG up to 2048 × 2048");
+                }
+            }
             Self::MaterialEmission { emission, source_sha256 } => {
                 if class != "senv" || !tag.ends_with(".shader_environment") || source_sha256.len() != 64
                     || !source_sha256.bytes().all(|byte| byte.is_ascii_hexdigit())
@@ -679,6 +698,12 @@ impl Operation {
         self.validate(class, tag)?;
         let mut args = vec!["-t".into(), tags.to_string_lossy().into_owned()];
         match self {
+            Self::BitmapArtwork { .. } => {
+                let data=tags.parent().ok_or_else(|| SparkError::Invalid("Bitmap candidate data directory is missing".into()))?.join("data");
+                let bitmap=tag.strip_suffix(".bitmap").ok_or_else(|| SparkError::Invalid("Expected a bitmap tag".into()))?;
+                args.extend(["-d".into(),data.to_string_lossy().into_owned(),bitmap.replace('/',"\\")]);
+                return Ok(args);
+            }
             Self::Dependencies => args.push("-r".into()),
             Self::MachineSettings { settings, .. } => {
                 for (key, value) in settings.values() { args.extend(["-S".into(), key.into(), value]); }
@@ -838,6 +863,9 @@ pub fn verify_encounter_revision_base(expected:&str,actual:&str)->Result<()> {
 impl Operation {
     pub fn arguments_with_fields(&self,tags:&Path,class:&str,tag:&str,before:&str)->Result<Vec<String>> {
         self.validate(class,tag)?;
+        if let Self::BitmapArtwork { width, height, .. } = self {
+            verify_bitmap_artwork_layout(before,*width,*height)?;
+        }
         if let Self::ModelMarker { marker, .. } = self {
             return marker.arguments(before, vec!["-t".into(), tags.to_string_lossy().into_owned()], tag);
         }
@@ -1281,11 +1309,49 @@ pub struct FieldDifference {
     pub before: String,
     pub after: String,
 }
+
+fn verify_bitmap_artwork_layout(fields:&str,width:u16,height:u16)->Result<()> {
+    let bitmap=array_listing(fields,"bitmap_data")?;
+    let sequences=array_listing(fields,"bitmap_group_sequence")?;
+    let member=|lines:&[String],field:&str,expected:u16|{
+        let expected=format!("{field} ({expected})");
+        lines.iter().any(|line|line.trim_start_matches([' ','│','├','└','─']).starts_with(&expected))
+    };
+    if !fields.lines().any(|line|line.trim_start_matches([' ','├','└','─']).starts_with("2d_textures (*)"))
+        || bitmap.count!=1 || sequences.count!=1
+        || !member(&bitmap.body,"width",width) || !member(&bitmap.body,"height",height)
+        || !member(&bitmap.body,"depth",1)
+        || !member(&sequences.body,"first_bitmap_index",0) || !member(&sequences.body,"bitmap_count",1) {
+        return invalid("Choose one 2D texture and a PNG with exactly the same dimensions as the source image");
+    }
+    Ok(())
+}
+
+pub fn verify_bitmap_png(bytes:&[u8],width:u16,height:u16,sha256:&str)->Result<()> {
+    if bytes.len()<33 || bytes.len()>16*1024*1024 ||
+        !bytes.starts_with(b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR") ||
+        bytes[16..20]!=u32::from(width).to_be_bytes() || bytes[20..24]!=u32::from(height).to_be_bytes() ||
+        crate::hex_bytes(Sha256::digest(bytes))!=sha256 {
+        return invalid("PNG bytes, dimensions or checksum differ from the reviewed artwork");
+    }
+    Ok(())
+}
+
 pub fn reviewed_difference(
     before: &str,
     after: &str,
     operation: &Operation,
 ) -> Result<Vec<FieldDifference>> {
+    if let Operation::BitmapArtwork { width, height, .. } = operation {
+        verify_bitmap_artwork_layout(before,*width,*height)?;
+        verify_bitmap_artwork_layout(after,*width,*height)?;
+        let ordinary = |line:&str| !line.starts_with("color_plate_width (") && !line.starts_with("color_plate_height (");
+        if !before.lines().filter(|line|ordinary(line)).eq(after.lines().filter(|line|ordinary(line))) ||
+            number(after,"color_plate_width")?!=f64::from(*width) || number(after,"color_plate_height")?!=f64::from(*height) {
+            return invalid("The compiled artwork altered the bitmap layout, format or unrelated tag fields");
+        }
+        return Ok(vec![FieldDifference{before:format!("{width} × {height} original image"),after:"Replacement artwork and mipmaps. Original bitmap layout and format retained.".into()}]);
+    }
     if let Operation::ModelMarker { marker, .. } = operation { return model_markers::reviewed(before, after, marker); }
     if let Operation::MaterialEmission { emission, .. } = operation { return reviewed_emission(before, after, emission); }
     if let Operation::VehicleFlight{tuning,..}=operation{return transport::reviewed_flight(before,after,tuning);}

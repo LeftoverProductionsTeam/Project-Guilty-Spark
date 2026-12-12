@@ -113,6 +113,7 @@ export interface NativeModelMarker {
 }
 
 export type NativeOperation =
+  | {kind:'bitmapArtwork';sourceSha256:string;artworkSha256:string;width:number;height:number}
   | { kind: 'modelMarker'; marker: NativeModelMarker; sourceSha256: string }
   | { kind: 'materialEmission'; emission: { power: number; color: [number, number, number] }; sourceSha256: string }
   | {kind:'machineSettings';settings:NativeMachineSettings;sourceSha256:string}

@@ -2430,7 +2430,7 @@ export default function App() {
           {toast && <Toast {...toast} onClose={() => setToast(null)} />}
           {dragging && (
             <div className="file-drop-hint" data-drop-area={dragging}>
-              {dragging === 'texture' ? 'Release to preview image on this material' : dragging === 'batch' ? 'Release to add batch source maps' : 'Release to open maps or import supported files'}
+              {dragging === 'texture' ? 'Release to open texture artwork' : dragging === 'batch' ? 'Release to add batch source maps' : 'Release to open maps or import supported files'}
             </div>
           )}
           {showFinder && !help && !createModal && (

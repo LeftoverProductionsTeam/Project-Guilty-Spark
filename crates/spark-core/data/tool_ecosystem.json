@@ -747,6 +747,65 @@
       "releaseUrl": "https://invader.opencarnage.net/"
     },
     {
+      "id": "invaderBitmap",
+      "label": "Invader · bitmap artwork",
+      "group": "invader",
+      "mode": "integratedCli",
+      "purpose": "Compile matching PNG artwork and mipmaps into a reviewed native 2D bitmap.",
+      "modifiesFiles": true,
+      "caveat": "The existing texture layout and encoding must survive native readback. Compile the accepted working tags to see the change in Halo.",
+      "filename": "invader-bitmap.exe",
+      "location": "invader",
+      "maintainer": "SnowyMouse and contributors",
+      "sourceUrl": "https://github.com/SnowyMouse/invader",
+      "license": "GPL-3.0-only and component licenses; external executable, no embedded source.",
+      "platforms": [
+        "windows"
+      ],
+      "families": [
+        "halo1"
+      ],
+      "runtimes": [
+        "mccSteam",
+        "haloCustomEdition"
+      ],
+      "inputs": [
+        "nativeH1"
+      ],
+      "integration": "managedWorkflow",
+      "handler": "nativeFields",
+      "legacy": [],
+      "version": "0.55.0.r4134.33518109",
+      "sha256": "62d9de31afc4a0c5ef942a258841aac09106aceb4993b2de22462d39fa297057",
+      "workflow": {
+        "whenToUse": "Replace the pixels in one matching 2D native bitmap.",
+        "outputs": [
+          "Native Halo bitmap and mipmaps"
+        ],
+        "dependencies": [
+          "Reviewed Invader bitmap compiler",
+          "An owned 2D bitmap in the working tag source",
+          "A PNG matching the existing texture size"
+        ],
+        "sourceDirectory": "Isolated working-tag review with a temporary data folder",
+        "documentedOperations": [
+          "invader-bitmap -t <tags> -d <data> <bitmap-tag>"
+        ],
+        "manualOperations": [
+          "Accept the reviewed bitmap, then build the working tag edits."
+        ],
+        "limitations": [
+          "Single-image power-of-two 2D textures up to 2048 × 2048",
+          "Existing layout and encoding must match the native readback"
+        ],
+        "integrationTests": [
+          "Actual Invader tag compilation and matching format/geometry readback on the CE Blood Gulch boulder bitmap"
+        ],
+        "documentation": "https://github.com/SnowyMouse/invader/tree/33518109"
+      },
+      "releaseUrl": "https://invader.opencarnage.net/"
+    },
+    {
       "id": "invaderNative",
       "label": "Invader · native tag fields",
       "group": "invader",
