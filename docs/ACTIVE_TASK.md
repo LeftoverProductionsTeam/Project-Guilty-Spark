@@ -4,13 +4,15 @@ Task: Complete MegaWorld Extraction authoring on the accepted private cache.
 Status: implementation incomplete
 Starting revision: Spark 6b779644, Forerunner 181691b9ea.
 Latest verified revision: Private MCC13 5b08b14d and mode 492521c5. Two-peer LAN passed UNSC loss and redeployment, and a clean run passed occupied insertion, the visible defender objective, evacuation, banking, debrief and gear reissue. Forerunner bf40d30de1 records the shorter briefing displaying in the native map picker.
-Next action: Determine the Covenant lower-court death source and survey cover between the new court and the vacant Squad 02 patrol. Forerunner has the exact combined and regenerated lighting pairs.
+Next action: Forerunner has 9ac3ef89 / 68c2922f for the covered-patrol court replay, Squad 02 and Spirit bank/reissue. Separate vehicle work needs the Carousel shelf transition, Death Island full-width landing and occupied Ice Fields Warthog. The rebaked tunnel awaits resident renderer checks.
 
 ## Acceptance
 
 Terminal bases rest on the native collision floor and are reachable from their intended faction routes. Demonstrate deployment, visible objectives, evacuation, banking, report, redeployment and persistence on exact cache/runtime revisions.
 
 ## Verified milestones
+
+- Combined 9772d4b5 passed the UNSC landed objective and ordinary disembark in two-peer LAN. Covenant Bank and Gear worked but vacant Squad 02 patrol attacked the court. Private 9ac3ef89 / 68c2922f moves only that patrol to the surveyed west route, with native BSP and script readback matched. The new live replay is pending.
 
 - Private b2b5adf2 / 375464e6 recompiles the Ice Fields tunnel lighting with the same native BSP, collision and switches. The regenerated bitmap changes the cache hash. Forerunner has the paired handoff and older OpenGL acceptance remains scoped separately.
 
@@ -36,7 +38,7 @@ Terminal bases rest on the native collision floor and are reachable from their i
 
 ## Failures and blockers
 
-Native recompilation and readback preserved all 14 BSPs and passed the CRC, stubs, external tags and protection checks. The aircraft controls retain their original zero region masks and passed independent floor and trigger checks. The direct east approach from the western Covenant spawn and the direct south approach from the central spawn both dropped to Z -15.650. The 0.2-unit floor survey found an upper detour from the western spawn only. Ordinary Use and the separate southern apron route still need live verification. The Timberland regional draw can spawn an ambient patrol at the same two points as the authored defenders. Both pairs appeared on the clean run. Separating the patrol routes remains open. The native map picker clipped the original briefing and displayed the shorter text in full.
+Native recompilation and readback preserved all 14 BSPs and passed the CRC, stubs, external tags and protection checks. The aircraft controls retain their original zero region masks and passed independent floor and trigger checks. Earlier upper Covenant routes dropped players to the lower floor. Live testing on 9772d4b5 reached the lower Bank and Gear, but the nearby vacant Squad 02 patrol made the court unsafe before Squad Selection and Deploy. The west-side cover survey and patrol rebuild passed. Forerunner received the exact protected test revision. Timberland regional patrol starts are separated on the compiled candidate. The integrated landed-arrival and bank-and-reissue passes remain open. The native map picker clipped the original briefing and displayed the shorter text in full.
 
 ## Operations and safe checkpoint
 

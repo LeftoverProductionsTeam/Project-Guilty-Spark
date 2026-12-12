@@ -142,6 +142,11 @@
     "extraStart": [1323.65, 582.75],
     "patrol": [[-10.5, 47], [-9.6, 47], [-8.75, 47]]
   },
+  "extractionPatrol": {
+    "parentSha256": "9772d4b57f91de32e6cf0245d900ab8e86c273022ae8ed32801d3bfea8bd473b",
+    "parentModeSha256": "7c90faf5ef6290f6c23e44d826ed0aa5434228d59ade64755ae40116c042a75d",
+    "rivalPatrol": [[1308, 574.5, -15.56856], [1308, 575.5, -15.55346], [1308, 576.5, -15.67012]]
+  },
   "extractionMission": {
     "mapDescription": "Clear the landing zone.",
     "parentSha256": "d14d8e576935c74a8cf3d6d994d6616851bef82ad56a499fadc8a2fad88d1714",

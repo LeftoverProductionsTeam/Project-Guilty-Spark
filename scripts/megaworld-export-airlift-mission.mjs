@@ -12,9 +12,10 @@ const [work, parent, timberline] = process.argv.slice(2);
 const recipes = JSON.parse(await fs.readFile('docs/fixtures/megaworld-infinity-regional-repair.json','utf8'));
 const recipe = recipes.airliftMission;
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
-if (work === '--complete-extraction') {
+if (work === '--complete-extraction' || work === '--shelter-covenant-court') {
   assert.ok(parent && timberline, 'Pass the validated Covenant court cache and existing private handoff directory.');
-  await completeExtraction(parent, timberline, recipes.extractionMission);
+  const selected=work==='--shelter-covenant-court' ? {...recipes.extractionMission,...recipes.extractionPatrol} : recipes.extractionMission;
+  await completeExtraction(parent,timberline,selected);
   process.exit(0);
 }
 assert.ok(work && parent, 'Pass the owned extracted passenger workspace and its exact input map.');
@@ -251,7 +252,8 @@ async function completeExtraction(input, destination, missionRecipe) {
   assert.equal(hash(modeBytes), missionRecipe.parentModeSha256);
   assert.equal(mode.cacheSha256, missionRecipe.parentSha256);
   assert.equal(mode.fileName, path.basename(input));
-  const output = path.join(destination, 'megaworld_19_extraction_operations');
+  const output=path.join(destination,missionRecipe.rivalPatrol
+    ? 'megaworld_19_extraction_sheltered_court' : 'megaworld_19_extraction_operations');
   for (const suffix of ['.map','.spark-mode.json','-readback.json','.txt'])
     await assert.rejects(fs.lstat(output+suffix), {code:'ENOENT'});
 
@@ -286,63 +288,85 @@ async function completeExtraction(input, destination, missionRecipe) {
     const set = (key,value)=>changes.push('-S',key,String(value));
     const append = key=>changes.push('-I',key,'1','end');
     const groups=get(tags,'device_groups[*].name');
-    assert.ok(!groups.includes('extraction_squad_02_ready'));
-    append('device_groups');
-    set('device_groups['+groups.length+'].name','extraction_squad_02_ready');
-    set('device_groups['+groups.length+'].initial_value',0);
     const names=get(tags,'encounters[*].name');
-    const seed=names.indexOf(missionRecipe.seedEncounter), encounter='encounters['+names.length+']';
-    assert.ok(seed>=0 && !names.includes(missionRecipe.encounter));
-    assert.deepEqual(get(tags,'encounters['+seed+'].team_index'),['human']);
-    assert.equal(count('encounters['+seed+'].squads[0].starting_locations'),missionRecipe.starts.length);
-    assert.ok(mode.extractionPools.every(pool=>!pool.encounters.includes(names.length)));
-    changes.push('-c','encounters['+seed+']','end');
-    set(encounter+'.name',missionRecipe.encounter);
-    set(encounter+'.manual_bsp_index',11);
-    for(const [i,start] of missionRecipe.starts.entries()){
-      const loc=encounter+'.squads[0].starting_locations['+i+']';
-      set(loc+'.position',start.position.join(','));
-      set(loc+'.facing',start.facing);
-    }
-    const flags=get(tags,'cutscene_flags[*].name');
-    assert.ok(!flags.includes(missionRecipe.waypoint));
-    append('cutscene_flags');
-    set('cutscene_flags['+flags.length+'].name',missionRecipe.waypoint);
-    set('cutscene_flags['+flags.length+'].position',missionRecipe.waypointPosition.join(','));
-    edit(tags,changes);
+    let edited=new Map(), additions=[];
+    if(missionRecipe.rivalPatrol){
+      const index=names.indexOf('extraction_squad_02_bots');
+      assert.equal(index,8);
+      assert.ok(groups.includes('extraction_squad_02_ready'));
+      const encounter='encounters['+index+']';
+      const route=missionRecipe.rivalPatrol;
+      assert.equal(route.length,3);
+      assert.deepEqual(get(tags,encounter+'.manual_bsp_index'),['11']);
+      assert.ok(mode.extractionPools.every(pool=>!pool.encounters.includes(index)));
+      for(const [field,points] of [
+        [encounter+'.squads[0].starting_locations',[route[0],route[2]]],
+        [encounter+'.squads[0].move_positions',route],
+        [encounter+'.firing_positions',route],
+      ]){
+        assert.equal(count(field),points.length);
+        for(const [i,point] of points.entries())set(field+'['+i+'].position',point.join(','));
+      }
+      edit(tags,changes);
+      await fs.writeFile(file,old);
+    }else{
+      assert.ok(!groups.includes('extraction_squad_02_ready'));
+      append('device_groups');
+      set('device_groups['+groups.length+'].name','extraction_squad_02_ready');
+      set('device_groups['+groups.length+'].initial_value',0);
+      const seed=names.indexOf(missionRecipe.seedEncounter), encounter='encounters['+names.length+']';
+      assert.ok(seed>=0 && !names.includes(missionRecipe.encounter));
+      assert.deepEqual(get(tags,'encounters['+seed+'].team_index'),['human']);
+      assert.equal(count('encounters['+seed+'].squads[0].starting_locations'),missionRecipe.starts.length);
+      assert.ok(mode.extractionPools.every(pool=>!pool.encounters.includes(names.length)));
+      changes.push('-c','encounters['+seed+']','end');
+      set(encounter+'.name',missionRecipe.encounter);
+      set(encounter+'.manual_bsp_index',11);
+      for(const [i,start] of missionRecipe.starts.entries()){
+        const loc=encounter+'.squads[0].starting_locations['+i+']';
+        set(loc+'.position',start.position.join(','));
+        set(loc+'.facing',start.facing);
+      }
+      const flags=get(tags,'cutscene_flags[*].name');
+      assert.ok(!flags.includes(missionRecipe.waypoint));
+      append('cutscene_flags');
+      set('cutscene_flags['+flags.length+'].name',missionRecipe.waypoint);
+      set('cutscene_flags['+flags.length+'].position',missionRecipe.waypointPosition.join(','));
+      edit(tags,changes);
 
-    const unsc=recipe.missions.map(beat=>beat.encounterName===recipe.encounter.name
-      ? {...beat,guidance:recipe.defenseWaypoint} : beat);
-    const missions=[...unsc,...missionRecipe.missions];
-    validateRegionalMission(missions);
-    const generated=recoveredCampaignMission({...emptyCreatorStudio(),missions},'startup',true).content;
-    const next=forms(generated);
-    const gate=(source,craft,id)=>{
-      const volume='extraction_'+craft+'_zone', group='extraction_'+craft+'_landed';
-      const target='(volume_test_objects '+volume+' (forerunner_squad_'+id+'_players))';
-      assert.equal(source.split(target).length,2,craft);
-      assert.ok(groups.includes(group));
-      return source.replace(target,'(and (>= (device_group_get '+group+') 0.500000) '+
-        '(volume_test_object '+volume+' extraction_'+craft+') '+target+')');
-    };
-    const edited=new Map([
-      ['gs_sq01_mission',gate(formText(old,prior.get('gs_sq01_mission')),'pelican','01')],
-      ['gs_mission',formText(generated,next.get('gs_mission'))]
-    ]);
-    const additions=[...next.keys()].filter(name=>/^(gs_sq02_|forerunner_squad_02_)/.test(name));
-    assert.ok(additions.includes('forerunner_squad_02_complete') && additions.every(name=>!prior.has(name)));
-    let source=old;
-    for(const name of [...edited.keys()].sort((a,b)=>prior.get(b).start-prior.get(a).start)){
-      const {start,end}=prior.get(name);
-      source=source.slice(0,start)+edited.get(name)+source.slice(end);
+      const unsc=recipe.missions.map(beat=>beat.encounterName===recipe.encounter.name
+        ? {...beat,guidance:recipe.defenseWaypoint} : beat);
+      const missions=[...unsc,...missionRecipe.missions];
+      validateRegionalMission(missions);
+      const generated=recoveredCampaignMission({...emptyCreatorStudio(),missions},'startup',true).content;
+      const next=forms(generated);
+      const gate=(source,craft,id)=>{
+        const volume='extraction_'+craft+'_zone', group='extraction_'+craft+'_landed';
+        const target='(volume_test_objects '+volume+' (forerunner_squad_'+id+'_players))';
+        assert.equal(source.split(target).length,2,craft);
+        assert.ok(groups.includes(group));
+        return source.replace(target,'(and (>= (device_group_get '+group+') 0.500000) '+
+          '(volume_test_object '+volume+' extraction_'+craft+') '+target+')');
+      };
+      edited=new Map([
+        ['gs_sq01_mission',gate(formText(old,prior.get('gs_sq01_mission')),'pelican','01')],
+        ['gs_mission',formText(generated,next.get('gs_mission'))]
+      ]);
+      additions=[...next.keys()].filter(name=>/^(gs_sq02_|forerunner_squad_02_)/.test(name));
+      assert.ok(additions.includes('forerunner_squad_02_complete') && additions.every(name=>!prior.has(name)));
+      let source=old;
+      for(const name of [...edited.keys()].sort((a,b)=>prior.get(b).start-prior.get(a).start)){
+        const {start,end}=prior.get(name);
+        source=source.slice(0,start)+edited.get(name)+source.slice(end);
+      }
+      // Put the new declarations ahead of the updated controller that references them.
+      const main=forms(source).get('gs_mission').start;
+      const covenant=additions.map(name=>{
+        const form=formText(generated,next.get(name));
+        return name==='gs_sq02_mission'?gate(form,'spirit','02'):form;
+      }).join('\n\n');
+      await fs.writeFile(file,source.slice(0,main)+covenant+'\n\n'+source.slice(main));
     }
-    // Put the new declarations ahead of the updated controller that references them.
-    const main=forms(source).get('gs_mission').start;
-    const covenant=additions.map(name=>{
-      const form=formText(generated,next.get(name));
-      return name==='gs_sq02_mission'?gate(form,'spirit','02'):form;
-    }).join('\n\n');
-    await fs.writeFile(file,source.slice(0,main)+covenant+'\n\n'+source.slice(main));
     await native('build',['-q','-g','mcc-cea','-S','data','-d',linuxPath(data),'-t',linuxPath(tags),
       '-m',linuxPath(context.directory),'--resource-usage','none',scenarioName]);
     const cache=path.join(context.directory,'timberland.map');
@@ -358,7 +382,8 @@ async function completeExtraction(input, destination, missionRecipe) {
     }
     for(const [offset,size] of [[0x354,52],[0x360,96],[0x39c,8]])
       assert.deepEqual(after(offset,size),before(offset,size));
-    assert.equal(after(0x42c,176)[names.length].readInt16LE(126),11);
+    const compiledEncounter=missionRecipe.rivalPatrol ? names.indexOf('extraction_squad_02_bots') : names.length;
+    assert.equal(after(0x42c,176)[compiledEncounter].readInt16LE(126),11);
     await fs.writeFile(cache,rebuilt);
     win('crc',['-f',cache]);
     const integrity=Object.fromEntries(['crc32_mismatched','is_protected','stub_count','external_tags_count']
@@ -370,7 +395,8 @@ async function completeExtraction(input, destination, missionRecipe) {
     assert.equal(structures.length,14);
     for(const item of structures) assert.equal(hash(await fs.readFile(path.join(tags,item))),hash(await fs.readFile(path.join(check,item))),item);
     for(const field of ['encounters[*].name','encounters[*].manual_bsp_index','device_groups[*].name',
-      'encounters[*].squads[*].starting_locations[*].position','controls[*].position','cutscene_flags[*].position',
+      'encounters[*].squads[*].starting_locations[*].position','encounters[*].squads[*].move_positions[*].position',
+      'encounters[*].firing_positions[*].position','controls[*].position','cutscene_flags[*].position',
       'command_lists[*].points[*].position','command_lists[*].commands[*].atom_type','command_lists[*].commands[*].command'])
       assert.deepEqual(get(check,field),get(tags,field),field);
     win('recover',['-O','-t',check,'-d',scripts,tag]);
@@ -391,7 +417,7 @@ async function completeExtraction(input, destination, missionRecipe) {
     const receipt=JSON.stringify({...mode,fileName:path.basename(output)+'.map',cacheSha256:mapSha256,requiredNativeFeatures},null,2)+'\n';
     const report={mapSha256,modeSha256:hash(receipt),parentSha256:hash(original),nativeBspMatches:structures.length,
       originalForms:prior.size,newSquad02Forms:additions.length,encounter:missionRecipe.encounter,starts:missionRecipe.starts,
-      waypoint:missionRecipe.waypoint,integrity};
+      waypoint:missionRecipe.waypoint,rivalPatrol:missionRecipe.rivalPatrol,integrity};
     await fs.copyFile(cache,output+'.map',1);
     await fs.writeFile(output+'.spark-mode.json',receipt,{flag:'wx'});
     await fs.writeFile(output+'-readback.json',JSON.stringify(report,null,2)+'\n',{flag:'wx'});
