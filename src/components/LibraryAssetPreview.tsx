@@ -3,6 +3,7 @@ import type {ViewportAsset} from '../viewportAssets';
 import SoundAudition from './SoundAudition';
 import NativeModelPreview from './NativeModelPreview';
 import {librarySoundEmitters} from '../viewportAssets';
+import {useWorkspaceActivity} from './WorkspaceActivity';
 import {useTextureResourceScope} from '../textureResourceScope';
 const thumbs=new Map<string,string>();
 let running=0;
@@ -19,51 +20,65 @@ function AssetPreview({item,cacheKey}:{item:ViewportAsset;cacheKey:string}) {
   const [src, setSrc] = useState(thumbs.get(cacheKey) ?? ''),
     [error, setError] = useState(''),
     [render, setRender] = useState(false);
+  const activity=useWorkspaceActivity();
   useEffect(() => {
-    if(item.kind!=='model'||src)return;
-    let active=true;
-    const observer = new IntersectionObserver((rows) => {
-      if(!rows.some(r=>r.isIntersecting))return;
-      observer.disconnect();
+    if(item.kind!=='model'||src||!activity.active||!activity.graphicsResident)return;
+    let active=true,visible=false,scheduled=false,finished=false;
+    const startVisible = () => {
+      if(!active||!visible||scheduled||finished)return;
+      scheduled=true;
       void schedule(async () => {
-        if(!active)return;
+        if(!active||!visible)return;
+        setError('');
         await new Promise<void>((resolve, reject) => {
           const timer = setTimeout(() => {
-            complete.current = null;
-            if (active) setRender(false);
+            finished=true;
+            complete.current=null;
+            if(active)setRender(false);
             reject(Error('Model preview timed out. Open the source to inspect its missing resources.'));
-          }, 30000);
+          },30000);
           complete.current = (url) => {
             clearTimeout(timer);
-            if (active) {
-              if (url) {
+            complete.current=null;
+            finished=true;
+            if(active){
+              if(url){
                 thumbs.set(cacheKey,url);
                 while(thumbs.size>128)thumbs.delete(thumbs.keys().next().value!);
                 setSrc(url);
+              }else{
+                setError('Model unavailable in this source map.');
               }
               setRender(false);
             }
-            complete.current = null;
             resolve();
           };
           setRender(true);
         });
-      }).catch((e) => {
-        if(active)setError(String(e));
+      }).catch(error=>{
+        if(active)setError(String(error));
+      }).finally(()=>{
+        scheduled=false;
+        startVisible();
       });
+    };
+    const observer = new IntersectionObserver(rows=>{
+      visible=rows.some(row=>row.isIntersecting);
+      if(visible)startVisible();
     });
     if(host.current)observer.observe(host.current);
-    return () => {
+    return ()=>{
       active=false;
       observer.disconnect();
       complete.current?.('');
+      setRender(false);
     };
-  }, [cacheKey, src]);
+  }, [cacheKey, src, activity.active, activity.graphicsResident]);
   return (
     <div className="library-asset-preview" ref={host}>
       {item.kind === 'model' ? (
         render ? (
-          <NativeModelPreview asset={item.asset} live={false} onSnapshot={(url) => complete.current?.(url)} />
+          <NativeModelPreview asset={item.asset} live={false} thumbnail onSnapshot={(url) => complete.current?.(url)} />
         ) : src ? (
           <img
             src={src}

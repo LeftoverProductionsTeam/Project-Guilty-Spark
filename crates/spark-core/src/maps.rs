@@ -1143,38 +1143,20 @@ fn cache_tag_path_admits_legacy_separators_without_admitting_unsafe_paths() {
 
 /// Metadata consumers can reuse one verified immutable file snapshot. The map
 /// viewer always uses inspect_map, including every supported object model.
-pub(crate) fn inspect_snapshot(path:&Path,resource_directory:Option<&Path>,mut header:MapHeader,bytes:&[u8],sha256:String,object_models:bool)->Result<MapInspection>{
-    header.extended |= path
-        .extension()
-        .is_some_and(|x| x.eq_ignore_ascii_case("yelo"));
-    let r = Reader(&bytes);
+fn read_cache_tag_directory(r: &Reader<'_>, header: &MapHeader) -> Result<(Space, Vec<Tag>)> {
     let start = header.tag_offset as usize;
     let tag_header = if header.version == 5 { 0x24 } else { 0x28 };
     if r.u32(start + tag_header - 4)? != 0x74616773 {
         return invalid("Tag index signature is invalid. Protected/extended maps and compressed MCC chunks require an external decoder; no tags were guessed.");
     }
     let array_ptr = r.u32(start)?;
-    let space=cache_tag_space(&r,&header)?;
+    let space=cache_tag_space(r,header)?;
     let count = r.u32(start + 0xc)? as usize;
     if count == 0 || count > MAX_TAGS {
         return invalid(format!("Invalid tag count {count}; maximum {MAX_TAGS}"));
     }
     let table = space.pointer(array_ptr, count * 32)?;
     let mut tags = Vec::with_capacity(count);
-    let mut diagnostics = vec![];
-    if header.legacy_tag_size_repair {
-        diagnostics.push(Diagnostic::warning("LEGACY_TAG_SIZE", "The legacy header declares whole-file length as tag-data length. Inspection bounds it to the actual remaining bytes; a build normalizes only its working copy before full extraction and recompilation. This is not MCC conversion."));
-    }
-    if header.extended
-        || path
-            .extension()
-            .is_some_and(|x| x.eq_ignore_ascii_case("yelo"))
-    {
-        diagnostics.push(Diagnostic::warning("EXTENDED_CACHE","OpenSauce/extended cache detected. Read-only inspection is available; MCC conversion is blocked because engine extensions are not portable."));
-    }
-    if header.declared_size as u64 != header.file_size && !header.compressed {
-        diagnostics.push(Diagnostic::warning("SIZE_MISMATCH","Header size differs from actual size. Export requires rebuilding and validating all tags."));
-    }
     let mut ids = std::collections::HashSet::new();
     for i in 0..count {
         let at = table + i * 32;
@@ -1215,6 +1197,71 @@ pub(crate) fn inspect_snapshot(path:&Path,resource_directory:Option<&Path>,mut h
                 Some("unavailable".into())
             } else { None },
         });
+    }
+    Ok((space, tags))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AssetIndexEntry {
+    pub id: u32,
+    pub class: String,
+    pub path: String,
+}
+
+/// Search needs only the verified tag directory. It never decodes models,
+/// reads texture banks, hashes the entire map, or admits an authoring source.
+pub fn inspect_asset_index(path: &Path) -> Result<Vec<AssetIndexEntry>> {
+    let mut header = inspect_header(path)?;
+    if header.tag_size as u64 > 128 * 1024 * 1024 || header.declared_size as u64 > MAX_CACHE_BYTES {
+        return invalid("Tag metadata exceeds the Asset Library search budget. Open the map to inspect it.");
+    }
+    let data = if header.compressed {
+        let mut file = File::open(path)?;
+        file.seek(SeekFrom::Start(2048))?;
+        let mut decoder = flate2::read::ZlibDecoder::new(file);
+        let skip = u64::from(header.tag_offset).saturating_sub(2048);
+        if std::io::copy(&mut decoder.by_ref().take(skip), &mut std::io::sink())? != skip {
+            return invalid("Compressed tag metadata is incomplete");
+        }
+        let mut data = vec![0; header.tag_size as usize];
+        decoder.read_exact(&mut data)?;
+        data
+    } else {
+        let mut file = File::open(path)?;
+        file.seek(SeekFrom::Start(u64::from(header.tag_offset)))?;
+        let mut data = vec![0; header.tag_size as usize];
+        file.read_exact(&mut data)?;
+        data
+    };
+    header.tag_offset = 0;
+    let (_, tags) = read_cache_tag_directory(&Reader(&data), &header)?;
+    Ok(tags.into_iter().filter_map(|tag| {
+        matches!(tag.class.as_str(), "scen" | "weap" | "eqip" | "vehi" | "bipd" | "itmc" | "mach" | "ctrl" | "snd!" | "lsnd")
+            .then_some(AssetIndexEntry { id: tag.id, class: tag.class, path: tag.path })
+    }).collect())
+}
+
+pub(crate) fn inspect_snapshot(path:&Path,resource_directory:Option<&Path>,mut header:MapHeader,bytes:&[u8],sha256:String,object_models:bool)->Result<MapInspection>{
+    header.extended |= path
+        .extension()
+        .is_some_and(|x| x.eq_ignore_ascii_case("yelo"));
+    let r = Reader(&bytes);
+    let (space, mut tags) = read_cache_tag_directory(&r, &header)?;
+    let start = header.tag_offset as usize;
+    let mut diagnostics = vec![];
+    if header.legacy_tag_size_repair {
+        diagnostics.push(Diagnostic::warning("LEGACY_TAG_SIZE", "The legacy header declares whole-file length as tag-data length. Inspection bounds it to the actual remaining bytes; a build normalizes only its working copy before full extraction and recompilation. This is not MCC conversion."));
+    }
+    if header.extended
+        || path
+            .extension()
+            .is_some_and(|x| x.eq_ignore_ascii_case("yelo"))
+    {
+        diagnostics.push(Diagnostic::warning("EXTENDED_CACHE","OpenSauce/extended cache detected. Read-only inspection is available; MCC conversion is blocked because engine extensions are not portable."));
+    }
+    if header.declared_size as u64 != header.file_size && !header.compressed {
+        diagnostics.push(Diagnostic::warning("SIZE_MISMATCH","Header size differs from actual size. Export requires rebuilding and validating all tags."));
     }
     let tag_ids: std::collections::HashMap<u32, String> =
         tags.iter().map(|t| (t.id, t.class.clone())).collect();

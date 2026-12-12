@@ -14,6 +14,8 @@ pub(super) struct Candidate {
     engine: String,
     archive: bool,
     bytes: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    project_id: Option<String>,
     #[serde(skip)]
     path: PathBuf,
     #[serde(skip)]
@@ -69,25 +71,19 @@ fn scan(roots: &[(PathBuf, String, usize)]) -> Inventory {
             };
             for entry in children.flatten() {
                 entries += 1;
-                if entries > 20000 {
-                    break;
+                if entries > 20000 || result.maps.len() >= 1024 || began.elapsed() > Duration::from_secs(12) {
+                    result.notices.push("Discovery reached its bounded scan limit. Link a more specific folder to see additional maps.".into());
+                    break 'roots;
                 }
+                let Ok(kind) = entry.file_type() else { continue; };
                 let path = entry.path();
-                if core::reject_links(&path).is_err() {
-                    continue;
-                }
-                let Ok(meta) = entry.metadata() else {
-                    continue;
-                };
-                if meta.is_dir() {
-                    if level < *depth && pending.len() < 2048 {
+                if kind.is_dir() {
+                    if level < *depth && pending.len() < 2048 && core::reject_links(&path).is_ok() {
                         pending.push((path, level + 1));
                     }
                     continue;
                 }
-                if !meta.is_file() || meta.len() > 2 * 1024 * 1024 * 1024 {
-                    continue;
-                }
+                if !kind.is_file() { continue; }
                 let ext = path
                     .extension()
                     .unwrap_or_default()
@@ -96,6 +92,9 @@ fn scan(roots: &[(PathBuf, String, usize)]) -> Inventory {
                 if !["map", "yelo", "zip"].contains(&ext.as_str()) {
                     continue;
                 }
+                if core::reject_links(&path).is_err() { continue; }
+                let Ok(meta) = entry.metadata() else { continue; };
+                if meta.len() > 2 * 1024 * 1024 * 1024 { continue; }
                 let archive = ext == "zip";
                 let header = if archive {
                     None
@@ -123,6 +122,7 @@ fn scan(roots: &[(PathBuf, String, usize)]) -> Inventory {
                         .unwrap_or_else(|| "ZIP archive".into()),
                     archive,
                     bytes: meta.len(),
+                    project_id: None,
                     path: canonical,
                     modified: meta.modified().ok(),
                 });
@@ -138,6 +138,7 @@ fn scan(roots: &[(PathBuf, String, usize)]) -> Inventory {
 }
 fn roots(state: &AppState) -> Reply<Vec<(PathBuf, String, usize)>> {
     let installation = lock(&state.installation)?.clone();
+    let detected = runtime_connections::owned_map_roots(state)?;
     let library = lock(&state.library)?;
     let registrations: Vec<runtime::RuntimeRegistration> =
         library.setting("runtimeRegistrations").map_err(error)?;
@@ -147,12 +148,18 @@ fn roots(state: &AppState) -> Reply<Vec<(PathBuf, String, usize)>> {
         roots.push((mcc.join("halo1/maps"), "MCC Halo 1".into(), 1));
     }
     for registration in registrations {
+        let data = registration.data_root.as_ref().unwrap_or(&registration.root);
+        let version = if registration.reviewed_companion.is_some() { Some("Forerunner") } else { registration.version.as_deref() };
+        let label = runtime_connections::map_source_label(registration.runtime_id, version);
+        roots.extend(runtime::map_directories(registration.runtime_id).iter().map(|(folder,_)|
+            (data.join(folder), label.into(), 1)));
         roots.push((
             registration.data_root.unwrap_or(registration.root),
-            registration.runtime_id.name().into(),
+            label.into(),
             3,
         ));
     }
+    roots.extend(detected.into_iter().map(|(path,label)|(path,label,1)));
     for folder in linked.into_iter().take(16) {
         roots.push((
             folder.clone(),
@@ -197,9 +204,57 @@ fn roots(state: &AppState) -> Reply<Vec<(PathBuf, String, usize)>> {
             }
         }
     }
-    roots.extend(runtime_connections::owned_map_roots(state)?.into_iter().map(|(path,label)|(path,label,1)));
     Ok(roots)
 }
+fn discover(state: &AppState) -> Reply<Inventory> {
+    let mut found = scan(&roots(state)?);
+    let library = lock(&state.library)?;
+    for entry in library.list().map_err(error)? {
+        if entry.session_only || entry.sha256.is_none() { continue; }
+        let Ok(project) = library.get(&entry.id) else { continue; };
+        let Some(source) = project.source else { continue; };
+        if core::reject_links(&source.preserved_path).is_err() { continue; }
+        let Ok(meta) = fs::metadata(&source.preserved_path) else { continue; };
+        if !meta.is_file() { continue; }
+        found.maps.push(Candidate {
+            id: format!("saved:{}", entry.id),
+            name: entry.title,
+            location: "Saved maps".into(),
+            cache_version: entry.version,
+            engine: entry.engine,
+            archive: false,
+            bytes: meta.len(),
+            project_id: Some(entry.id),
+            path: source.preserved_path,
+            modified: meta.modified().ok(),
+        });
+    }
+    Ok(found)
+}
+
+fn current_candidate(state: &AppState, source_id: &str) -> Reply<Candidate> {
+    let candidate = lock(&state.asset_sources)?.rows.get(source_id).cloned()
+        .ok_or("Refresh asset sources before opening this map")?;
+    core::reject_links(&candidate.path).map_err(error)?;
+    let meta = fs::metadata(&candidate.path).map_err(error)?;
+    if meta.len() != candidate.bytes || meta.modified().ok() != candidate.modified {
+        return Err("The discovered file changed. Refresh asset sources before using it.".into());
+    }
+    Ok(candidate)
+}
+
+#[tauri::command]
+pub(super) async fn read_asset_source_index(app: tauri::AppHandle, source_id: String) -> Reply<Vec<maps::AssetIndexEntry>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let candidate = current_candidate(&state, &source_id)?;
+        if candidate.archive { return Err("Open the archive to search its maps.".into()); }
+        let entries = maps::inspect_asset_index(&candidate.path).map_err(error)?;
+        current_candidate(&state, &source_id)?;
+        Ok(entries)
+    }).await.map_err(error)?
+}
+
 /// One installed copy per stock campaign, preferring recoverable embedded
 /// Xbox audio. No drive-wide search, download, game launch or original writes.
 pub(super) fn home_voice_sources(state:&AppState)->Reply<Vec<PathBuf>>{
@@ -214,7 +269,7 @@ pub(super) async fn discover_asset_sources(app: tauri::AppHandle) -> Reply<Inven
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         state.startup.wait()?;
-        let found = scan(&roots(&state)?);
+        let found = discover(&state)?;
         lock(&state.asset_sources)?.rows = found
             .maps
             .iter()
@@ -249,7 +304,7 @@ pub(super) async fn link_asset_source_folder(app: tauri::AppHandle) -> Reply<Opt
                 .set_setting("assetSourceFolders", &linked)
                 .map_err(error)?;
         }
-        let found = scan(&roots(&state)?);
+        let found = discover(&state)?;
         lock(&state.asset_sources)?.rows = found
             .maps
             .iter()
@@ -271,17 +326,11 @@ pub(super) async fn open_asset_source(
     let owner = window.label().to_owned();
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        let candidate = lock(&state.asset_sources)?
-            .rows
-            .get(&source_id)
-            .cloned()
-            .ok_or("Refresh asset sources before opening this map")?;
-        core::reject_links(&candidate.path).map_err(error)?;
-        let meta = fs::metadata(&candidate.path).map_err(error)?;
-        if meta.len() != candidate.bytes || meta.modified().ok() != candidate.modified {
-            return Err(
-                "The discovered file changed; refresh asset sources before importing it".into(),
-            );
+        let candidate = current_candidate(&state, &source_id)?;
+        if let Some(id) = candidate.project_id {
+            let project = lock(&state.library)?.get(&id).map_err(error)?;
+            let inspection = inspect(&state, &project)?;
+            return Ok(vec![OpenProject { project, inspection: Some((*inspection).clone()) }]);
         }
         if candidate.archive {
             if preview_only==Some(true){return Err("Choose and import an archive before previewing its maps; background previews never extract archives".into());}

@@ -4386,6 +4386,7 @@ pub fn run() {
             bootstrap,
             startup_status,
             asset_sources_native::discover_asset_sources,
+            asset_sources_native::read_asset_source_index,
             asset_sources_native::link_asset_source_folder,
             asset_sources_native::open_asset_source,
             asset_import_native::prepare_native_asset_import,

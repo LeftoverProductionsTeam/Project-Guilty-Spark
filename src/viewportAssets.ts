@@ -48,15 +48,19 @@ export function resolveViewportAssetSource(assets: readonly ViewportAsset[], sou
   return source === 'all' || assets.some(asset => asset.sourceId === source) ? source : 'all';
 }
 
+export function viewportNativeAssetMatchesType(tagClass: string, kind: string) {
+  const sound=tagClass==='snd!'||tagClass==='lsnd';
+  return kind==='all'||(kind==='sounds'?sound:kind==='models'?!sound:kind==='doors'?['mach','ctrl'].includes(tagClass):kind===tagClass);
+}
+
 export function filterViewportAssets(assets: readonly ViewportAsset[], source: string, kind: string, query: string) {
   const active = resolveViewportAssetSource(assets, source);
-  const search = query.toLowerCase();
+  const search = query.trim().toLowerCase();
   return assets.filter(item =>
     (active === 'all' || item.sourceId === active) &&
-    (kind === 'all' ||
-      (kind === 'models' ? item.kind === 'model' || item.kind === 'mesh' :
-       kind === 'sounds' ? item.kind === 'sound' || item.kind === 'customSound' :
-       item.kind === 'model' && (kind === 'doors' ? ['mach','ctrl'].includes(item.asset.class) : item.asset.class === kind))) &&
+    (item.kind==='model'?viewportNativeAssetMatchesType(item.asset.class,kind):
+      item.kind==='sound'?viewportNativeAssetMatchesType(item.looping?'lsnd':'snd!',kind):
+      kind==='all'||kind===(item.kind==='mesh'?'models':'sounds')) &&
     `${item.name} ${item.path}`.toLowerCase().includes(search));
 }
 

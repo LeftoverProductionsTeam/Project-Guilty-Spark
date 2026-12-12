@@ -49,13 +49,13 @@ import type { ModelViewPreset } from '../modelPreviewCamera';
 import type { MeshData } from '../types';
 import { loadOwnedCollision } from '../useEndToFloor';
 
-function Snapshot({ ready, onSnapshot }: { ready: boolean; onSnapshot: (url: string) => void }) {
+function Snapshot({ ready, onSnapshot, thumbnail }: { ready: boolean; onSnapshot: (url: string) => void; thumbnail: boolean }) {
   const { gl } = useThree(),
     frames = useRef(0),
     done = useRef(false);
   useFrame(() => {
     if (!ready || done.current) return;
-    if (++frames.current > 3) {
+    if (++frames.current > (thumbnail ? 1 : 3)) {
       done.current = true;
       requestAnimationFrame(() => onSnapshot(gl.domElement.toDataURL('image/png')));
     }
@@ -268,6 +268,7 @@ export default function NativeModelPreview({
   live = true,
   environment,
   onSnapshot,
+  thumbnail = false,
   showcase = false,
   portrait = false,
   animate = showcase,
@@ -290,6 +291,7 @@ export default function NativeModelPreview({
   bitmapPreview?: {project:Pick<Project,'id'|'source'>;swaps:ReadonlyArray<{shader:number;bitmap:number;role:string}>};
   environment?: EditorEnvironment | null;
   onSnapshot?: (url: string) => void;
+  thumbnail?: boolean;
 }) {
   const placement = useMemo(
     () => ({ tagId: asset.tagId, sourceProjectId: asset.sourceProjectId, sourceSha256: asset.sourceSha256,modelVariant:asset.modelVariant }),
@@ -299,7 +301,7 @@ export default function NativeModelPreview({
   const [framing,setFraming]=useState<{preset:ModelViewPreset;revision:number}>({preset:'fit',revision:0});
   const identity=useMemo(()=>({projectId:asset.sourceProjectId??'',sourceHash:asset.sourceSha256??'',tagId:asset.tagId??0}),[asset.sourceProjectId,asset.sourceSha256,asset.tagId]);
   const [retry,setRetry]=useState(0);
-  const { models, failures } = useOwnedForgeModels([placement],{[placement.sourceProjectId??'']:`preview:${retry}`});
+  const { models, failures } = useOwnedForgeModels([placement],{[placement.sourceProjectId??'']:`preview:${retry}`},[],thumbnail);
   const animations = useNativeModelAnimations(placement, animate, firstPersonWeaponId);
   const [pose, setPose] = useState({ frame: 0, revision: 0 });
   const [clipIndex, setClipIndex] = useState(0);
@@ -399,9 +401,9 @@ export default function NativeModelPreview({
   }, [surface,identity.projectId,identity.sourceHash,identity.tagId,key,collisionRetry]);
   const collisionValue = collision?.key === key ? collision : null;
   const [sourceLighting,setSourceLighting]=useState<{key:string;value:ModelSourceAppearance|null}|null>(null);
-  useEffect(()=>{let alive=true;setSourceLighting(null);if(showcase&&environment||!native||!identity.projectId||!identity.sourceHash){setSourceLighting({key,value:null});return;}
+  useEffect(()=>{let alive=true;setSourceLighting(null);if(thumbnail||showcase&&environment||!native||!identity.projectId||!identity.sourceHash){setSourceLighting({key,value:null});return;}
     void modelSourceAppearance(identity.projectId,identity.sourceHash).then(value=>{if(alive)setSourceLighting({key,value});},()=>{if(alive)setSourceLighting({key,value:null});});return()=>{alive=false;};
-  },[identity.projectId,identity.sourceHash,key,showcase,environment]);
+  },[identity.projectId,identity.sourceHash,key,showcase,environment,thumbnail]);
   const [visible, setVisible] = useState(false),
     host = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -423,6 +425,9 @@ export default function NativeModelPreview({
   const waitingForPose = requireAnimation && surface === "render" && !animation;
   const poseFailure = waitingForPose ? animations.error || animationError : "";
   const frameKey = `${key}:${surface}`;
+  useEffect(()=>{
+    if(thumbnail&&!view&&failures[key])onSnapshot?.('');
+  },[thumbnail,view,failures,key,onSnapshot]);
   const continuousFrames = !!onSnapshot || (surface === 'render' && !!animation?.playing);
   const usable=!!view?.ready&&!failures[key]&&lightingReady&&animationReady&&!waitingForPose&&(surface!=='collision'||!!collisionValue?.mesh);
   const pendingPhase=failures[key]||poseFailure?null:!view?'Reading native geometry':surface==='collision'&&!collisionValue?'Reading native collision':surface==='collision'&&!collisionValue?.mesh?null:!view.ready?'Loading source textures & reflections':!lightingReady?'Reading source lighting':!animationReady?'Reading native animation':firstFrame!==frameKey?'Preparing first viewport frame':null;
@@ -471,9 +476,9 @@ export default function NativeModelPreview({
       {view && !waitingForPose && (visible||live||onSnapshot) && activity.graphicsResident ? (
         <Canvas
           camera={{ fov: 42, up: [0, 0, 1] }}
-          dpr={portrait ? 1 : [1, 1.5]}
+          dpr={portrait || thumbnail ? 1 : [1, 1.5]}
           gl={{
-            antialias: true,
+            antialias: !thumbnail,
             alpha: true,
             premultipliedAlpha: false,
             preserveDrawingBuffer: !!onSnapshot,
@@ -503,7 +508,7 @@ export default function NativeModelPreview({
               vrPoint={vrPoint}
             />
             <FirstUsableFrame key={frameKey} ready={usable} onReady={()=>setFirstFrame(frameKey)}/>
-            {onSnapshot && <Snapshot ready={!!view.ready&&(!!environment||sourceLighting?.key===key)} onSnapshot={onSnapshot} />}
+            {onSnapshot && <Snapshot ready={!!view.ready&&(!!environment||sourceLighting?.key===key)} onSnapshot={onSnapshot} thumbnail={thumbnail} />}
           </Suspense>
         </Canvas>
       ) : (

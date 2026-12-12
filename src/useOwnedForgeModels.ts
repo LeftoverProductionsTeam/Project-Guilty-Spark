@@ -45,6 +45,7 @@ export function useOwnedForgeModels(
   placements: OwnedModelIdentity[],
   resourceScopes: Record<string, string> = {},
   sourceMeshes: readonly OwnedSourceMesh[] = [],
+  thumbnail = false,
 ) {
   const [models,setModels]=useState<Record<string,OwnedModelView>>({});
   const [failures,setFailures]=useState<Record<string,string>>({});
@@ -84,7 +85,7 @@ export function useOwnedForgeModels(
             view.shaderMetadata[tag.id]=tag.shaderPreview!;
             for (const reference of tag.references) {
               const role=nativeShaderTextureRole(reference.label);
-              if (role && result.tags.some((t) => t.id === reference.targetId && t.class === 'bitm'))
+              if (role && (!thumbnail || role === 'base') && result.tags.some((t) => t.id === reference.targetId && t.class === 'bitm'))
                 tasks.push({shader:tag.id,bitmap:reference.targetId,role,imageIndex:0});
             }
           }
@@ -97,7 +98,7 @@ export function useOwnedForgeModels(
           // Read one reflection concurrently with diffuse/detail batches.
           // Keep raw data bounded to one cube and consume the result through
           // the same identity decoder and shared texture budget below.
-          const firstReflection = Object.values(view.shaderMetadata).find(metadata => metadata.reflection
+          const firstReflection = thumbnail ? undefined : Object.values(view.shaderMetadata).find(metadata => metadata.reflection
             && !pool.has(`${placement.sourceProjectId}:cube:${metadata.reflection.bitmapTagId}`))?.reflection?.bitmapTagId;
           const firstCube = firstReflection === undefined ? undefined : readReflectionCube(
             placement.sourceProjectId, result.sourceSha256, firstReflection,
@@ -112,9 +113,9 @@ export function useOwnedForgeModels(
                 bitmapTagId,
                 imageIndex,
                 sourceSha256: result.sourceSha256,
-                resourceSha256: result.resourceSha256,includeMips:true,
+                resourceSha256: result.resourceSha256,includeMips:!thumbnail,
               }));
-            const response=await nativePreviewResource<OwnedBitmapBatchResponse>('preview_owned_cache_bitmap_batch',{projectId:placement.sourceProjectId,includeMips:true,requests:targets.map(t=>({bitmapTagId:t.bitmapTagId,imageIndex:t.imageIndex}))},placement.sourceSha256);
+            const response=await nativePreviewResource<OwnedBitmapBatchResponse>('preview_owned_cache_bitmap_batch',{projectId:placement.sourceProjectId,includeMips:!thumbnail,requests:targets.map(t=>({bitmapTagId:t.bitmapTagId,imageIndex:t.imageIndex}))},placement.sourceSha256);
             if(!live)return;
             let images=decodeOwnedBitmapBatch(response,targets);
             if([...images.values()].some(i=>!i.image&&['missing-resource','resource-mismatch','resource-unavailable'].includes(i.errorCode??''))){
@@ -123,7 +124,7 @@ export function useOwnedForgeModels(
               if(source.inspection?.sha256===placement.sourceSha256)images=await fillRuntimeTexturePreviews(source.project,source.inspection,targets,images);
             }
             if(!live)return;
-            images=await readOwnedBitmapMipmaps(placement.sourceProjectId!,targets,images,()=>live);
+            if(!thumbnail)images=await readOwnedBitmapMipmaps(placement.sourceProjectId!,targets,images,()=>live);
             if(!live)return;
             for(const image of images.values())if(image.image){
             if(image.mipError)view.textureWarnings=[...new Set([...(view.textureWarnings??[]),image.mipError])];
@@ -140,7 +141,7 @@ export function useOwnedForgeModels(
           if(task.role==='lightmap')view.lightmapTextures![task.key!]=texture;else if(task.role==='decal')view.extraTextures[task.key!]=texture;else if(task.role==='base')view.shaderTextures[task.shader]=texture;else view.extraTextures[extraTextureKey(task.shader,task.role)]=texture;
         }
           for (const [shader, metadata] of Object.entries(view.shaderMetadata))
-            if (metadata.reflection) {
+            if (!thumbnail && metadata.reflection) {
               const cubeKey = `${placement.sourceProjectId}:cube:${metadata.reflection.bitmapTagId}`;
               try {
                 if (!pool.has(cubeKey)) {
@@ -188,7 +189,7 @@ export function useOwnedForgeModels(
     }
     void load();
     return()=>{live=false;for(const texture of pool.values())texture.dispose();};
-  }, [scope,resourceIdentity]);
+  }, [scope,resourceIdentity,thumbnail]);
   return {models,failures};
 }
 

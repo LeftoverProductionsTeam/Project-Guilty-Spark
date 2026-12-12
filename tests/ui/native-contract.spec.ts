@@ -5203,9 +5203,70 @@ test('connected runtime and legacy donors load from the main asset selector and 
  await openDrawer(page,'Asset library');const library=page.getByRole('region',{name:'Asset library panel',exact:true}),selector=library.getByLabel('Asset library map',{exact:true});
  for(const id of ['mcc','ce','open','chupa','demo','pc'])await expect(selector.locator(`option[value="discovered:${id}"]`)).toHaveCount(1);
  await selector.selectOption('discovered:chupa');await expect(selector).toHaveValue('b');await expect(library.getByRole('button',{name:'Add test at view',exact:true})).toBeEnabled();
- expect(await page.evaluate(()=>(window as any).__sparkMock.calls.find((c:any)=>c.command==='open_asset_source')?.args)).toEqual({sourceId:'chupa',preparePreviewResources:true});
+ expect(await page.evaluate(()=>(window as any).__sparkMock.calls.find((c:any)=>c.command==='open_asset_source')?.args)).toEqual({sourceId:'chupa',preparePreviewResources:false});
  await page.evaluate(()=>{const w=window as any;w.__sourceRows.push({id:'new-map',name:'new.map',location:'OpenCE',engine:'Halo Xbox',cacheVersion:5,archive:false,bytes:100});window.dispatchEvent(new Event('guilty-spark-runtime-connections-changed'));});await expect(selector.locator('option[value="discovered:new-map"]')).toHaveCount(1);
  await page.keyboard.press('Control+s');expect(await page.evaluate(()=>(window as any).__sparkMock.projects.a.project.scene)).toEqual([]);
+});
+
+test('Asset Library searches installed and saved map indexes before opening a donor',async({page})=>{
+ await mockDesktop(page);await openFixture(page);await chooseTool(page,'Level editor');
+ await page.evaluate(()=>{
+  const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;
+  const saved={id:'saved:b',projectId:'saved-donor',name:'Saved donor',location:'Saved maps',engine:'Halo Xbox',cacheVersion:5,archive:false,bytes:100};
+  const installed={id:'ce-map',name:'ce-donor.map',location:'Custom Edition',engine:'Halo Custom Edition',cacheVersion:609,archive:false,bytes:100};
+  const archive={...installed,id:'zip',name:'download.zip',archive:true};
+  w.__assetIndexRequests=[];w.__assetOpenRequests=[];
+  w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
+   if(command==='discover_asset_sources')return{maps:[installed,archive,saved],notices:[],elapsedMs:1};
+   if(command==='read_asset_source_index'){
+    w.__assetIndexRequests.push(args.sourceId);
+    return args.sourceId===saved.id?[{id:1,class:'weap',path:'weapons/test'}]
+      :[{id:2,class:'weap',path:'weapons/test'}, {id:3,class:'snd!',path:'sound/test tone'}];
+   }
+   if(command==='open_asset_source'){w.__assetOpenRequests.push(args.sourceId);const opened=structuredClone(w.__sparkMock.projects.b);opened.project.id=saved.projectId;return[opened];}
+   return invoke(command,args);
+  };
+  window.dispatchEvent(new Event('guilty-spark-runtime-connections-changed'));
+ });
+ await openDrawer(page,'Asset library');const library=page.getByRole('region',{name:'Asset library panel',exact:true});
+ const search=library.getByRole('searchbox',{name:'Search loaded assets',exact:true});
+ await library.getByLabel('Asset library type',{exact:true}).selectOption('weap');
+ await search.fill('test');
+ const results=library.getByRole('region',{name:'Assets in other maps',exact:true});
+ await expect(results.getByRole('button',{name:'Load test from ce-donor.map · Custom Edition',exact:true})).toBeVisible();
+ await expect(results.getByRole('button',{name:'Load test from Saved donor · Saved maps',exact:true})).toBeVisible();
+ await expect(results.getByRole('button',{name:/test tone/})).toHaveCount(0);
+ expect(await page.evaluate(()=>(window as any).__assetIndexRequests)).toEqual(['saved:b','ce-map']);
+ expect(await page.evaluate(()=>(window as any).__assetOpenRequests)).toEqual([]);
+ await results.getByRole('button',{name:'Load test from Saved donor · Saved maps',exact:true}).click();
+ await expect(library.getByLabel('Asset library map',{exact:true})).toHaveValue('saved-donor');
+ await expect(library.getByRole('button',{name:'Add test at view',exact:true})).toBeEnabled();
+ expect(await page.evaluate(()=>(window as any).__assetOpenRequests)).toEqual(['saved:b']);
+});
+
+test('unavailable thumbnail models release their preview slots for the next asset',async({page})=>{
+ await mockDesktop(page);
+ await page.evaluate(()=>{
+  const w=window as any,source=w.__sparkMock.projects.a;
+  source.inspection.tags.push(...['queue_a','queue_b','queue_c'].map((name,i)=>({id:900+i,index:20+i,class:'weap',path:'weapons/'+name,external:false,fields:[],references:[]})));
+  const invoke=w.__TAURI_INTERNALS__.invoke;
+  w.__thumbnailReads=[];
+  w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
+   if(command==='preview_owned_object_model'&&args.tagId>=900&&args.tagId<=902){
+    w.__thumbnailReads.push(args.tagId);
+    if(args.tagId<902)throw Error('Synthetic model unavailable');
+    return {sourceSha256:args.sourceSha256,objectTagId:902,modelTagId:9000,resourceSha256:null,
+      mesh:{label:'Synthetic asset model',positions:[0,0,0,1,0,0,0,1,1],indices:[0,1,2]},tags:[]};
+   }
+   return invoke(command,args);
+  };
+ });
+ await openFixture(page);await chooseTool(page,'Level editor');await openDrawer(page,'Asset library');
+ const library=page.getByRole('region',{name:'Asset library panel',exact:true});
+ await library.getByRole('searchbox',{name:'Search loaded assets',exact:true}).fill('queue_');
+ await expect(library.getByText('Model unavailable in this source map.',{exact:true})).toHaveCount(2,{timeout:8000});
+ await expect(library.getByAltText('Actual textured Halo model: queue_c',{exact:true})).toBeVisible({timeout:8000});
+ expect(await page.evaluate(()=>[...new Set<number>((window as any).__thumbnailReads)].sort())).toEqual([900,901,902]);
 });
 
 test('Maps precedes the rectangular tabs and compact Tools opens another independent view',async({page})=>{

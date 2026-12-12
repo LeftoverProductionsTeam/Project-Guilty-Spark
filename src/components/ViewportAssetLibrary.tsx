@@ -1,17 +1,21 @@
 import { ArrowLeftRight } from 'lucide-react';
 import AssetSourceBrowser from './AssetSourceBrowser';
 import LibraryAssetPreview from './LibraryAssetPreview';
-import { useMemo, useRef, useState } from 'react';
-import { discoverAssetSources, loadAssetSource } from '../assetSources';
-import type { AssetSourceInventory } from '../assetSources';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { discoverAssetSources, loadAssetSource, readAssetSourceIndex } from '../assetSources';
+import type { AssetIndexEntry, AssetSourceCandidate, AssetSourceInventory } from '../assetSources';
 import { native } from '../api';
 import type { CSSProperties, PointerEvent, ReactNode } from 'react';
 import { useMapState } from '../mapSession';
-import { filterViewportAssets, resolveViewportAssetSource } from '../viewportAssets';
+import { useWorkspaceActivity } from './WorkspaceActivity';
+import { filterViewportAssets, resolveViewportAssetSource, viewportNativeAssetMatchesType } from '../viewportAssets';
 import type { ViewportAsset } from '../viewportAssets';
 import type { MapDocument } from '../mapDocuments';
 import type { Vec3 } from '../types';
 import '../viewportAssets.css';
+type IndexedHit = {map: AssetSourceCandidate; tag: AssetIndexEntry};
+const indexedHitLimit = 60;
+
 export interface ViewportLibraryControls {
   documents: MapDocument[];
   onImportModel: (position?: Vec3, path?: string) => Promise<void>;
@@ -55,11 +59,15 @@ export default function ViewportAssetLibrary({
 }) {
   const [inventory, setInventory] = useState<AssetSourceInventory | null>(null), [sourceBusy, setSourceBusy] = useState(false), [sourceError, setSourceError] = useState('');
   const loading = useRef(false);
+  const {active} = useWorkspaceActivity();
+  const [indexSearch,setIndexSearch] = useState<{key:string;maps:AssetSourceCandidate[];hits:IndexedHit[];scanning:boolean;unavailable:number}|null>(null);
   async function chooseSource(value: string) {
     if (!value.startsWith('discovered:')) {setSource(value); return;}
     if (loading.current) return;
     loading.current = true; setSourceBusy(true); setSourceError('');
-    try {const sources = await loadAssetSource(value.slice(11)); setSource(sources[sources.length - 1].project.id);}
+    try {
+      await loadAssetSource(value.slice(11), open=>setSource(open.project.id));
+    }
     catch (error) {setSourceError(String(error));}
     finally {loading.current = false; setSourceBusy(false);}
   }
@@ -75,6 +83,54 @@ export default function ViewportAssetLibrary({
     [assets],
   );
   const activeSource = resolveViewportAssetSource(assets, source);
+  const availableMaps=useMemo(()=>{
+    const grouped=new Map<string,AssetSourceCandidate[]>();
+    for(const map of inventory?.maps??[]){
+      if(map.projectId&&sources.some(([id])=>id===map.projectId))continue;
+      const group=grouped.get(map.location)??[];
+      group.push(map);grouped.set(map.location,group);
+    }
+    return grouped;
+  },[inventory,sources]);
+  const searchableMaps=useMemo(()=>{
+    const groups=[...availableMaps.values()].map(maps=>maps.filter(map=>!map.archive));
+    groups.sort((a,b)=>Number(!!b[0]?.projectId)-Number(!!a[0]?.projectId));
+    // Give each connected runtime a turn before scanning its next map.
+    return groups.flatMap(maps=>maps.map((map,index)=>({map,index})))
+      .sort((a,b)=>a.index-b.index).map(row=>row.map);
+  },[availableMaps]);
+  const term=query.trim().toLowerCase();
+  const indexKey=active&&activeSource==='all'&&term.length>=2?JSON.stringify([term,kind]):'';
+  useEffect(()=>{
+    if(!indexKey||!searchableMaps.length)return;
+    let current=true;
+    const timer=window.setTimeout(async()=>{
+      let unavailable=0, nextMap=0;
+      const hits:IndexedHit[]=[];
+      setIndexSearch({key:indexKey,maps:searchableMaps,hits:[],scanning:true,unavailable});
+      async function scan() {
+        while(current&&hits.length<=indexedHitLimit&&nextMap<searchableMaps.length){
+          const map=searchableMaps[nextMap++];
+          try {
+            const tags=await readAssetSourceIndex(map);
+            if(!current||hits.length>indexedHitLimit)return;
+            const before=hits.length;
+            for(const tag of tags){
+              if(viewportNativeAssetMatchesType(tag.class,kind)&&tag.path.toLowerCase().includes(term))hits.push({map,tag});
+              if(hits.length>indexedHitLimit)break;
+            }
+            if(hits.length!==before)setIndexSearch({key:indexKey,maps:searchableMaps,hits:[...hits],scanning:true,unavailable});
+          } catch { unavailable++; }
+        }
+      }
+      // Slow Xbox tag windows can decode alongside an independent map.
+      await Promise.all([scan(),scan()]);
+      if(current)setIndexSearch({key:indexKey,maps:searchableMaps,hits,scanning:false,unavailable});
+    },180);
+    return()=>{current=false;window.clearTimeout(timer);};
+  },[indexKey,searchableMaps,term,kind]);
+  const indexed=indexKey&&indexSearch?.key===indexKey&&indexSearch.maps===searchableMaps?indexSearch:null;
+  const searching=!!indexKey&&searchableMaps.length>0&&(!indexed||indexed.scanning);
   const shown = useMemo(
     () => filterViewportAssets(assets, source, kind, query),
     [assets, source, kind, query],
@@ -86,7 +142,7 @@ export default function ViewportAssetLibrary({
       style={{'--asset-preview-size': `${previewSize}px`} as CSSProperties}>
       <div className="asset-library-toolbar">
         <input aria-label="Search loaded assets" type="search" value={query}
-          onChange={event => setQuery(event.target.value)} placeholder="Search assets…" />
+          onChange={event => setQuery(event.target.value)} placeholder="Search assets across maps…" />
         <select
           aria-label="Asset library map"
           value={activeSource}
@@ -94,15 +150,15 @@ export default function ViewportAssetLibrary({
           onFocus={() => void refreshSources()}
           onChange={(event) => void chooseSource(event.target.value)}
         >
-          <option value="all">All loaded sources</option>
+          <option value="all">All sources</option>
           {sources.map(([id, title]) => (
             <option key={id} value={id}>
               {title}
             </option>
           ))}
-          {!!inventory?.maps.length && <optgroup label="Connected runtimes & linked folders">{inventory.maps.map(candidate => (
-            <option key={candidate.id} value={'discovered:'+candidate.id}>{candidate.name} · {candidate.location} · {candidate.engine}</option>
-          ))}</optgroup>}
+          {[...availableMaps].map(([location, maps])=><optgroup key={location} label={location}>{maps.map(candidate => (
+            <option key={candidate.id} value={'discovered:'+candidate.id}>{candidate.name} · {candidate.engine}</option>
+          ))}</optgroup>)}
         </select>
         <select
           aria-label="Asset library type"
@@ -142,6 +198,19 @@ export default function ViewportAssetLibrary({
         <small><strong>{blockedItem.name}</strong> · {blockedAsset.reason}</small>
         <button type="button" disabled={unavailable} onClick={retryAsset} aria-label={`Retry placing ${blockedItem.name}`}>Retry</button>
       </div>}
+      {(searching||!!indexed?.hits.length||!!indexed?.unavailable) && <section className="indexed-asset-results" aria-label="Assets in other maps">
+        <small role="status">{searching?'Searching other maps…':(indexed?.hits.length??0)>indexedHitLimit?'Showing the first 60 matches in other maps':'Matches in other maps'}</small>
+        <div>
+          {indexed?.hits.slice(0,indexedHitLimit).map(({map,tag})=>{
+            const name=tag.path.split(/[\\/]/).at(-1)??tag.path;
+            return <button type="button" key={map.id+':'+tag.id} disabled={unavailable} onClick={()=>void chooseSource('discovered:'+map.id)}
+              title={tag.path} aria-label={`Load ${name} from ${map.name} · ${map.location}`}>
+              <strong>{name}</strong><small>{map.name} · {map.location}</small>
+            </button>;
+          })}
+        </div>
+        {!!indexed?.unavailable && !searching && <small>Search index unavailable for {indexed.unavailable} maps. Try opening a map directly.</small>}
+      </section>}
       <div className="viewport-asset-list">
         {displayed.map((item) => {
           const block = blockedAsset?.key === item.key ? blockedAsset : null;
@@ -189,7 +258,7 @@ export default function ViewportAssetLibrary({
           );
         })}
       </div>
-      {!shown.length && <p>{kind==='doors'?'No doors in the loaded sources. Use Browse sources to load assets from a campaign map such as a10.':'No matching assets. Open another map or import a custom model or sound.'}</p>}
+      {!shown.length && !indexed?.hits.length && !searching && <p>{kind==='doors'?'No doors in the loaded sources. Use Browse sources to load assets from a campaign map such as a10.':'No matching assets. Try another name, category or map.'}</p>}
       {shown.length > 150 && (
         <small>150 of {shown.length} shown. Narrow the search to find another asset.</small>
       )}

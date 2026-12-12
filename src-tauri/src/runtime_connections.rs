@@ -111,12 +111,24 @@ pub(super) fn discover(state: &AppState) -> Reply<Vec<Detected>> {
     }
     Ok(found)
 }
+pub(super) fn map_source_label(id: runtime::RuntimeId, version: Option<&str>) -> &'static str {
+    if id == runtime::RuntimeId::OpenCe {
+        match version {
+            Some("Forerunner") => return "Forerunner",
+            Some(version) if version.starts_with("OpenH1-") => return "OpenH1",
+            Some(version) if version.starts_with("Faber-") => return "Faber",
+            _ => {}
+        }
+    }
+    id.name()
+}
+
 pub(super) fn owned_map_roots(state:&AppState)->Reply<Vec<(PathBuf,String)>>{
     let mut roots=vec![];
     if let Some(mcc)=lock(&state.installation)?.mcc_path.clone(){roots.push((mcc.join("halo1/maps"),"MCC Halo 1".into()));}
     for item in discover(state)?{if item.content_ready{
         roots.extend(runtime::map_directories(item.runtime_id).iter().map(|(folder,_)|
-            (item.data_root.join(folder),item.runtime_id.name().into())));
+            (item.data_root.join(folder),map_source_label(item.runtime_id,item.version.as_deref()).into())));
     }}
     Ok(roots)
 }

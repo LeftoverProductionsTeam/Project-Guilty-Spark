@@ -240,3 +240,29 @@
   padding: 5px;
 }
 .asset-placement-unavailable small { min-width: 0; overflow-wrap: anywhere; }
+
+.asset-library-toolbar:not(:has(.asset-source-browser[open])) {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--panel);
+}
+.indexed-asset-results {
+  display: grid;
+  gap: 5px;
+}
+.indexed-asset-results > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr));
+  max-height: 110px;
+  overflow: auto;
+  gap: 5px;
+}
+.indexed-asset-results button {
+  display: flex;
+  align-items: start;
+  flex-direction: column;
+  padding: 5px;
+  gap: 5px;
+  text-align: left;
+}
