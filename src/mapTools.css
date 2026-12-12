@@ -48,9 +48,6 @@
   max-width: 100%;
   overflow-wrap: anywhere;
 }
-.gs-map-tools .gs-build-targets label:has(> input[type='checkbox']) {
-  display: block;
-}
 @media (max-width: 900px) {
   .gs-map-tools fieldset {
     grid-template-columns: 1fr;

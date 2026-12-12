@@ -1921,6 +1921,7 @@ export default function App() {
             edit={edit}
             onSave={persist=>save(persist===true,current.id)}
             onReviewGeometry={() => setWorkspace('quickforge')}
+            onOnline={() => setWorkspace('runtimes')}
             onOpenCompiled={buildId=>void action(async()=>{await save();const opened=await call<OpenProject>('open_built_map',{projectId:current.id,buildId});rememberCompiledSource(current.id,buildId,opened.project);await load(opened);await refresh();setWorkspace('quickforge');},'Compiled map preserved and opened in its own Level Editor tab.')}
             project={current}
             data={data}

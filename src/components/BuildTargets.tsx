@@ -1,7 +1,7 @@
 import {PREFERRED_RUNTIME} from '../runtimeWorkbench';
 import CeSourceRecovery from './CeSourceRecovery';
 import { runtimeNames, runtimeProfileLabel, reviewedMcc13Target } from '../runtimeWorkbench';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { call, native } from '../api';
 import { useMapState } from '../mapSession';
 import type { EngineBuildTarget, Project, RuntimeId, RuntimeRegistration, Settings } from '../types';
@@ -16,6 +16,7 @@ export default function BuildTargets({
   defaults?: Settings;
   onSave: () => Promise<void>;
 }) {
+  const fieldId = useId();
   const [error, setError] = useState('');
   const [newRuntime, setNewRuntime] = useState<RuntimeId | 'forerunner'>(defaults?.preferredHalo ?? PREFERRED_RUNTIME);
   const [open, setOpen] = useMapState(project.id, 'tools.targetsOpen', false);
@@ -103,8 +104,7 @@ export default function BuildTargets({
         Engine build targets · {targets.length} configured{active ? ` · ${active.name} selected` : ''}
       </summary>
       <p>
-        Keep a separate editable tagset and tool configuration for each engine. Every build uses a fresh
-        job/output folder. Existing projects continue to use Settings until a target is selected.
+        Each target has its own tags and tools. Projects use the default settings until you select a target.
       </p>
       {connectedCe && (
         <p>Use the same connected world with a Custom Edition or Chupathingy target for 23 MiB CE609,
@@ -147,14 +147,27 @@ export default function BuildTargets({
         </button>
       </div>
       {targets.map((t) => (
-        <fieldset key={t.id}>
+        <fieldset className="build-target-profile" key={t.id}>
           <legend>
             {t.name} {t.id === active?.id ? '· selected' : ''}
           </legend>
-          <label>
-            Target name
-            <input value={t.name} maxLength={100} onChange={(e) => update(t, { name: e.target.value })} />
-          </label>
+          <div className="build-target-basics">
+            <label>
+              Target name
+              <input value={t.name} maxLength={100} onChange={(e) => update(t, { name: e.target.value })} />
+            </label>
+            <label>
+              Authoring kit generation
+              <select
+                value={t.hekFlavor ?? ''}
+                onChange={(e) => update(t, { hekFlavor: e.target.value as EngineBuildTarget['hekFlavor'] })}
+              >
+                <option value="">Choose a compatible authoring kit</option>
+                <option value="h1aEk">MCC H1A kit</option>
+                {t.runtimeId !== 'mccSteam' && <option value="legacyHek">Legacy CE HEK</option>}
+              </select>
+            </label>
+          </div>
           <p>
             {t.builder === 'unsupported'
               ? 'Runtime profile saved independently. Native cache compilation for this runtime still needs a verified adapter; installed tools and inspection remain available.'
@@ -167,32 +180,24 @@ export default function BuildTargets({
               Use native H1A Tool for this MCC target
             </button>
           )}
-          <label>
-            Authoring kit generation
-            <select
-              value={t.hekFlavor ?? ''}
-              onChange={(e) => update(t, { hekFlavor: e.target.value as EngineBuildTarget['hekFlavor'] })}
-            >
-              <option value="">Choose a compatible authoring kit</option>
-              <option value="h1aEk">MCC H1A kit</option>
-              {t.runtimeId !== 'mccSteam' && <option value="legacyHek">Legacy CE HEK</option>}
-            </select>
-          </label>
-          {(['hekDirectory', 'tagsDirectory', 'invaderDirectory'] as const).map((key) => (
-            <label key={key}>
-              {key === 'hekDirectory'
-                ? 'Map Builder folder'
-                : key === 'tagsDirectory'
-                  ? 'Editable Halo Tags folder'
-                  : 'Invader folder'}
-              <input value={t[key] ?? ''} onChange={(e) => update(t, { [key]: e.target.value || null })} />
-              <button className="small-button" disabled={!native} onClick={() => void browse(t, key)}>
-                Browse {key === 'tagsDirectory' ? 'tags' : key === 'hekDirectory' ? 'kit' : 'Invader'}
-              </button>
-            </label>
-          ))}
+          <div className="build-target-paths">
+            {(['hekDirectory', 'tagsDirectory', 'invaderDirectory'] as const).map((key) => {
+              const id = fieldId + t.id + key;
+              return <div className="build-target-path" key={key}>
+                <label htmlFor={id}>
+                  {key === 'hekDirectory' ? 'Map Builder folder' : key === 'tagsDirectory' ? 'Editable Halo Tags folder' : 'Invader folder'}
+                </label>
+                <div>
+                  <input id={id} value={t[key] ?? ''} onChange={(e) => update(t, { [key]: e.target.value || null })} />
+                  <button className="small-button" disabled={!native} onClick={() => void browse(t, key)}>
+                    Browse {key === 'tagsDirectory' ? 'tags' : key === 'hekDirectory' ? 'kit' : 'Invader'}
+                  </button>
+                </div>
+              </div>;
+            })}
+          </div>
           {['haloCustomEdition','chupathingyCe'].includes(t.runtimeId) && (
-            <label>
+            <label className="build-target-check">
               <input
                 type="checkbox"
                 checked={t.ceCompatibleTagset}
@@ -210,50 +215,51 @@ export default function BuildTargets({
               onUse={(tags) => update(t, { tagsDirectory: tags })}
             />
           )}
-          <button
-            className="small-button"
-            onClick={() =>
-              onChange({
-                ...project,
-                activeBuildTarget: t.id,
-                quickForge: project.quickForge
-                  ? { ...project.quickForge, runtimeId: t.runtimeId }
-                  : project.quickForge,
-              })
-            }
-          >
-            Use this target
-          </button>
-          {defaults && (
+          <div className="build-target-profile-actions">
             <button
               className="small-button"
-              disabled={defaults.hekFlavor !== t.hekFlavor}
               onClick={() =>
-                update(t, {
-                  hekDirectory: defaults.hekDirectory ?? null,
-                  tagsDirectory: defaults.hekTagsDirectory ?? null,
-                  invaderDirectory: defaults.invaderDirectory ?? null,
+                onChange({
+                  ...project,
+                  activeBuildTarget: t.id,
+                  quickForge: project.quickForge
+                    ? { ...project.quickForge, runtimeId: t.runtimeId }
+                    : project.quickForge,
                 })
               }
             >
-              Copy default tools into this profile
+              Use this target
             </button>
-          )}
-          <button
-            className="small-button"
-            onClick={() =>
-              onChange({
-                ...project,
-                buildTargets: targets.filter((x) => x.id !== t.id),
-                activeBuildTarget: project.activeBuildTarget === t.id ? null : project.activeBuildTarget,
-              })
-            }
-          >
-            Remove this profile
-          </button>
+            {defaults && (
+              <button
+                className="small-button"
+                disabled={defaults.hekFlavor !== t.hekFlavor}
+                onClick={() =>
+                  update(t, {
+                    hekDirectory: defaults.hekDirectory ?? null,
+                    tagsDirectory: defaults.hekTagsDirectory ?? null,
+                    invaderDirectory: defaults.invaderDirectory ?? null,
+                  })
+                }
+              >
+                Copy default tools into this profile
+              </button>
+            )}
+            <button
+              className="small-button"
+              onClick={() =>
+                onChange({
+                  ...project,
+                  buildTargets: targets.filter((x) => x.id !== t.id),
+                  activeBuildTarget: project.activeBuildTarget === t.id ? null : project.activeBuildTarget,
+                })
+              }
+            >
+              Remove this profile
+            </button>
+          </div>
           <small>
-            Folders are configuration only. Build preflight verifies exact dependencies and tool identities
-            before execution.
+            Spark verifies the selected tools and dependencies before building.
           </small>
         </fieldset>
       ))}

@@ -100,122 +100,126 @@ export default function GamesTools({
         </button>
       </header>
       {error && <Notice tone="error">{error}</Notice>}
-      {(['flagship','compatibility'] as const).map(group => {
-        const cards = <div key={group} className="halo-runtime-grid" role="group" aria-label={group==='flagship'?'Flagship Halo runtimes':'Compatibility runtimes'}>
-        {(group==='flagship' ? ['chupathingyCe','forerunner','mccSteam'] as const :
-          primaryRuntimes.filter(id=>id!=='chupathingyCe'&&id!=='mccSteam')).map((id) => {
-          if(id==='forerunner') return <button key={id} className="halo-runtime-card" data-connected={forerunnerConnected}
-            aria-pressed={selectedForerunner} title={forerunner?.root??'Connect a reviewed Forerunner build'}
-            onClick={openForerunner}>
-            <Gamepad2 size={16}/><strong>Forerunner</strong>
-            <span>{forerunnerConnected&&<Check size={11}/>} {forerunnerConnected?'Connected':forerunner?'Choose profile':detectedForerunner?.contentReady?'Connect detected build':'Connect build'}</span>
-          </button>;
-          const found = id === 'openCe' && forerunner && selectedReportFor('openCe')?.registrationId === forerunner.id
-            ? undefined : selectedReportFor(id);
-          const available = detected.find(item => item.runtimeId === id && item.version !== 'Forerunner');
-          const connected = found?.validation === 'pass';
-          const status = connected
-            ? 'Connected'
-            : found
-              ? 'Needs attention'
-              : available
-                ? (available.contentReady ? 'Detected' : 'Needs content')
-              : checking
-                ? 'Checking…'
-                : 'Not connected';
-          return (
-            <button
-              key={id}
-              className="halo-runtime-card"
-              data-connected={connected}
-              aria-pressed={runtime === id && !(id==='openCe'&&selectedForerunner)}
-              aria-label={`${runtimeNames[id]} · ${status}`}
-              title={
-                found || available
-                  ? `${runtimeNames[id]}: ${found?.root ?? available?.root}`
-                  : `Connect ${runtimeNames[id]} to use its installed tools and content`
-              }
-              onClick={() => {
-                setShowForerunner(false);
-                setRuntime(id);
-                if(id==='openCe'&&selectedForerunner){
-                  const projectProfile=profiles.find(profile=>profile.runtimeId==='openCe'&&runtimeProfileName(profile)==='OpenCE');
-                  writeMapSession('global','tools.enginePackage','opence');
-                  if(!projectProfile){onSetup('openCe');return;}
-                  void call('activate_runtime_registration',{registrationId:projectProfile.id})
-                    .then(()=>window.dispatchEvent(new Event('guilty-spark-runtime-connections-changed')))
-                    .catch(error=>setFlavorError(String(error)));
-                }
+      <div className="games-tools-overview">
+        <div className="games-tools-connections">
+          {(['flagship','compatibility'] as const).map(group => {
+            const cards = <div key={group} className="halo-runtime-grid" role="group" aria-label={group==='flagship'?'Flagship Halo runtimes':'Compatibility runtimes'}>
+            {(group==='flagship' ? ['chupathingyCe','forerunner','mccSteam'] as const :
+              primaryRuntimes.filter(id=>id!=='chupathingyCe'&&id!=='mccSteam')).map((id) => {
+              if(id==='forerunner') return <button key={id} className="halo-runtime-card" data-connected={forerunnerConnected}
+                aria-pressed={selectedForerunner} title={forerunner?.root??'Connect a reviewed Forerunner build'}
+                onClick={openForerunner}>
+                <Gamepad2 size={16}/><strong>Forerunner</strong>
+                <span>{forerunnerConnected&&<Check size={11}/>} {forerunnerConnected?'Connected':forerunner?'Choose profile':detectedForerunner?.contentReady?'Connect detected build':'Connect build'}</span>
+              </button>;
+              const found = id === 'openCe' && forerunner && selectedReportFor('openCe')?.registrationId === forerunner.id
+                ? undefined : selectedReportFor(id);
+              const available = detected.find(item => item.runtimeId === id && item.version !== 'Forerunner');
+              const connected = found?.validation === 'pass';
+              const status = connected
+                ? 'Connected'
+                : found
+                  ? 'Needs attention'
+                  : available
+                    ? (available.contentReady ? 'Detected' : 'Needs content')
+                  : checking
+                    ? 'Checking…'
+                    : 'Not connected';
+              return (
+                <button
+                  key={id}
+                  className="halo-runtime-card"
+                  data-connected={connected}
+                  aria-pressed={runtime === id && !(id==='openCe'&&selectedForerunner)}
+                  aria-label={`${runtimeNames[id]} · ${status}`}
+                  title={
+                    found || available
+                      ? `${runtimeNames[id]}: ${found?.root ?? available?.root}`
+                      : `Connect ${runtimeNames[id]} to use its installed tools and content`
+                  }
+                  onClick={() => {
+                    setShowForerunner(false);
+                    setRuntime(id);
+                    if(id==='openCe'&&selectedForerunner){
+                      const projectProfile=profiles.find(profile=>profile.runtimeId==='openCe'&&runtimeProfileName(profile)==='OpenCE');
+                      writeMapSession('global','tools.enginePackage','opence');
+                      if(!projectProfile){onSetup('openCe');return;}
+                      void call('activate_runtime_registration',{registrationId:projectProfile.id})
+                        .then(()=>window.dispatchEvent(new Event('guilty-spark-runtime-connections-changed')))
+                        .catch(error=>setFlavorError(String(error)));
+                    }
+                  }}
+                >
+                  <Gamepad2 size={17} />
+                  <strong>{runtimeNames[id]}</strong>
+                  <span>
+                    {connected && <Check size={11} />} {status}
+                  </span>
+                </button>
+              );
+            })}
+            </div>;
+            return group==='flagship' ? cards : (
+              <details key={group} className="games-tools-compatibility" open={showCompatibility}
+                onToggle={event => setShowCompatibility(event.currentTarget.open)}>
+                <summary>Compatibility runtimes</summary>
+                {cards}
+              </details>
+            );
+          })}
+          {['openCe','chupathingyCe'].includes(runtime)&&<label className="games-tools-flavors">OpenCE flavors · community engines
+            <select aria-label="Community engine flavor" value={profiles.find(item=>item.id===installation?.registrationId)?.id??''} onChange={event=>{const id=event.target.value;if(id.startsWith('setup:')){const flavor=id.slice(6);writeMapSession('global','tools.enginePackage',flavor);writeMapSession('global','tools.downloadOpen',flavor!=='forerunner');if(flavor==='forerunner'){setRuntime('openCe');setFoldersFor('openCe');}chooseSection('setup');return;}const candidate=detected.find(item=>item.executableSha256===id);if(candidate){void connect(candidate);return;}const profile=profiles.find(item=>item.id===id);if(profile)void call('activate_runtime_registration',{registrationId:id}).then(()=>{setRuntime(profile.runtimeId);window.dispatchEvent(new Event('guilty-spark-runtime-connections-changed'));}).catch(error=>setFlavorError(String(error)));}}>
+              <option value="" disabled>Choose an engine or connect one…</option>
+              {profiles.filter(item=>['openCe','chupathingyCe'].includes(item.runtimeId)).map(item=><option value={item.id} key={item.id}>{runtimeProfileLabel(item)}</option>)}
+              {detected.filter(item=>['openCe','chupathingyCe'].includes(item.runtimeId)&&!profiles.some(profile=>profile.executable.replaceAll('\\','/').toLowerCase()===item.executable.replaceAll('\\','/').toLowerCase())).map(item=><option value={item.executableSha256} key={item.executableSha256}>Connect {runtimeProfileName({...item,id:'detected',networkVersion:null})} · {item.version??'detected'}</option>)}
+              <option value="setup:openh1">OpenH1 · setup / download</option><option value="setup:faber">Faber · setup / download</option><option value="setup:forerunner">Forerunner · connect installed build</option>
+            </select><small>Engine files and profiles stay independent. OpenH1 Windows VR remains unverified.</small>{flavorError&&<span role="alert">{flavorError}</span>}
+          </label>}
+          {runtime==='arenaEvolved'&&<Notice tone="info">Arena Evolved 0.7.7-beta can read owned MCC, Xbox and CE content. Connect its folders below; executable launch is awaiting release verification. <ExternalBrowserLink href="https://github.com/PeterRichardsonGolf/Halo-CE-Arena-Evolved/releases/tag/v0.7.7-beta">Official release &amp; setup</ExternalBrowserLink></Notice>}
+        </div>
+        <div className="games-tools-context">
+          <label>
+            Map
+            <select
+              aria-label="Map for external tools"
+              disabled={busy}
+              value={project?.id ?? ''}
+              onChange={(event) => {
+                if (event.target.value) onSelectMap(event.target.value);
               }}
             >
-              <Gamepad2 size={17} />
-              <strong>{runtimeNames[id]}</strong>
-              <span>
-                {connected && <Check size={11} />} {status}
-              </span>
-            </button>
-          );
-        })}
-        </div>;
-        return group==='flagship' ? cards : (
-          <details key={group} className="games-tools-compatibility" open={showCompatibility}
-            onToggle={event => setShowCompatibility(event.currentTarget.open)}>
-            <summary>Compatibility runtimes</summary>
-            {cards}
-          </details>
-        );
-      })}
-      {['openCe','chupathingyCe'].includes(runtime)&&<label className="games-tools-flavors">OpenCE flavors · community engines
-        <select aria-label="Community engine flavor" value={profiles.find(item=>item.id===installation?.registrationId)?.id??''} onChange={event=>{const id=event.target.value;if(id.startsWith('setup:')){const flavor=id.slice(6);writeMapSession('global','tools.enginePackage',flavor);writeMapSession('global','tools.downloadOpen',flavor!=='forerunner');if(flavor==='forerunner'){setRuntime('openCe');setFoldersFor('openCe');}chooseSection('setup');return;}const candidate=detected.find(item=>item.executableSha256===id);if(candidate){void connect(candidate);return;}const profile=profiles.find(item=>item.id===id);if(profile)void call('activate_runtime_registration',{registrationId:id}).then(()=>{setRuntime(profile.runtimeId);window.dispatchEvent(new Event('guilty-spark-runtime-connections-changed'));}).catch(error=>setFlavorError(String(error)));}}>
-          <option value="" disabled>Choose an engine or connect one…</option>
-          {profiles.filter(item=>['openCe','chupathingyCe'].includes(item.runtimeId)).map(item=><option value={item.id} key={item.id}>{runtimeProfileLabel(item)}</option>)}
-          {detected.filter(item=>['openCe','chupathingyCe'].includes(item.runtimeId)&&!profiles.some(profile=>profile.executable.replaceAll('\\','/').toLowerCase()===item.executable.replaceAll('\\','/').toLowerCase())).map(item=><option value={item.executableSha256} key={item.executableSha256}>Connect {runtimeProfileName({...item,id:'detected',networkVersion:null})} · {item.version??'detected'}</option>)}
-          <option value="setup:openh1">OpenH1 · setup / download</option><option value="setup:faber">Faber · setup / download</option><option value="setup:forerunner">Forerunner · connect installed build</option>
-        </select><small>Engine files and profiles stay independent. OpenH1 Windows VR remains unverified.</small>{flavorError&&<span role="alert">{flavorError}</span>}
-      </label>}
-      {runtime==='arenaEvolved'&&<Notice tone="info">Arena Evolved 0.7.7-beta can read owned MCC, Xbox and CE content. Connect its folders below; executable launch is awaiting release verification. <ExternalBrowserLink href="https://github.com/PeterRichardsonGolf/Halo-CE-Arena-Evolved/releases/tag/v0.7.7-beta">Official release &amp; setup</ExternalBrowserLink></Notice>}
-      <div className="games-tools-context">
-        <label>
-          Map
-          <select
-            aria-label="Map for external tools"
-            disabled={busy}
-            value={project?.id ?? ''}
-            onChange={(event) => {
-              if (event.target.value) onSelectMap(event.target.value);
-            }}
-          >
-            <option value="" disabled>
-              Choose a map…
-            </option>
-            {data.entries.map((entry) => (
-              <option key={entry.id} value={entry.id}>
-                {entry.title} · {entry.engine}
+              <option value="" disabled>
+                Choose a map…
               </option>
-            ))}
-            {project && !data.entries.some((entry) => entry.id === project.id) && (
-              <option value={project.id}>{project.title}</option>
-            )}
-          </select>
-        </label>
-        <button onClick={onLibrary}>
-          <FolderOpen size={14} />
-          Open a map
-        </button>
-        <label className="games-tools-search">
-          Find tool
-          <input
-            aria-label="Search runtime tools"
-            placeholder="Editor, compiler, model…"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </label>
-        <button disabled={!native||busy||checking} onClick={openFolders}><FolderOpen size={14}/>Runtime folders…</button>
-        <button disabled={connecting !== null} onClick={() => candidate?.contentReady && !installation ? void connect(candidate) : onSetup(runtime)} title={candidate?.detail}>
-          <Settings2 size={14} />
-          {connecting === runtime ? 'Connecting…' : installation?.validation === 'pass' ? 'Connect tools' : candidate?.contentReady ? 'Connect detected Halo' : 'Connect this Halo'}
-        </button>
+              {data.entries.map((entry) => (
+                <option key={entry.id} value={entry.id}>
+                  {entry.title} · {entry.engine}
+                </option>
+              ))}
+              {project && !data.entries.some((entry) => entry.id === project.id) && (
+                <option value={project.id}>{project.title}</option>
+              )}
+            </select>
+          </label>
+          <button onClick={onLibrary}>
+            <FolderOpen size={14} />
+            Open a map
+          </button>
+          <label className="games-tools-search">
+            Find tool
+            <input
+              aria-label="Search runtime tools"
+              placeholder="Editor, compiler, model…"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </label>
+          <button disabled={!native||busy||checking} onClick={openFolders}><FolderOpen size={14}/>Runtime folders…</button>
+          <button disabled={connecting !== null} onClick={() => candidate?.contentReady && !installation ? void connect(candidate) : onSetup(runtime)} title={candidate?.detail}>
+            <Settings2 size={14} />
+            {connecting === runtime ? 'Connecting…' : installation?.validation === 'pass' ? 'Connect tools' : candidate?.contentReady ? 'Connect detected Halo' : 'Connect this Halo'}
+          </button>
+        </div>
       </div>
       <div className="games-tools-sections" role="tablist" aria-label="Runtime dashboard" onKeyDown={navigateComposite}>
         <button role="tab" id={dashboard+'-tools'} aria-controls={dashboard+'-pane-tools'} aria-selected={section==='tools'} tabIndex={section==='tools'?0:-1} onClick={()=>chooseSection('tools')}>Tools</button>

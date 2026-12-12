@@ -4797,6 +4797,91 @@ test('expanded Build controls keep 5 px spacing during conversion', async ({ pag
   expect(await build.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
 });
 
+test('Build places useful controls beside the inputs and reflows them at narrow widths', async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 950 });
+  await mockDesktop(page);
+  await page.evaluate(() => {
+    const w = window as any;
+    const { project, inspection } = w.__sparkMock.projects.a;
+    project.source.cacheVersion = 609;
+    inspection.header.version = 609;
+    project.buildTargets = [{ id: 'ce-target', name: 'Custom Edition source', runtimeId: 'chupathingyCe',
+      builder: 'invader-ce', hekFlavor: 'legacyHek', hekDirectory: 'C:/CE tools',
+      tagsDirectory: 'C:/Halo projects/Blood Gulch/tags', invaderDirectory: 'C:/Invader',
+      ceCompatibleTagset: true, openSauce: false }];
+    project.activeBuildTarget = 'ce-target';
+    const invoke = w.__TAURI_INTERNALS__.invoke;
+    w.__TAURI_INTERNALS__.invoke = (command: string, args: unknown) => command === 'portability_profiles'
+      ? Promise.resolve([{ profileId: 'ce', label: 'Halo Custom Edition', target: { platform: 'windows', architecture: 'x86' } }])
+      : invoke(command, args);
+  });
+  await openFixture(page);
+  await chooseTool(page, 'Build & playtest');
+  const build = page.locator('.build-page');
+  const inputs = build.locator('.build-conversion');
+  await inputs.locator(':scope > summary').click();
+  await inputs.locator('.gs-build-targets > summary').click();
+  const resources = build.locator('.build-resources');
+  await resources.locator(':scope > summary').click();
+  const paths = inputs.locator('.build-target-path');
+  const buttons = paths.getByRole('button');
+  const tags = inputs.getByRole('textbox', { name: 'Editable Halo Tags folder', exact: true });
+  await expect(tags).toHaveValue('C:/Halo projects/Blood Gulch/tags');
+  const wide = await paths.evaluateAll(items => items.map(item => { const { x, y } = item.getBoundingClientRect(); return { x, y }; }));
+  expect(wide).toHaveLength(3);
+  expect(wide[0].y).toBeCloseTo(wide[2].y, 1);
+  expect(wide[2].x).toBeGreaterThan(wide[1].x);
+  expect((await buttons.nth(1).boundingBox())!.x).toBeGreaterThan((await tags.boundingBox())!.x);
+  expect((await resources.boundingBox())!.x).toBeGreaterThan((await tags.boundingBox())!.x);
+  await expect(build.getByRole('button', { name: 'Choose source resources…' })).toBeInViewport();
+  await expect(build.getByRole('button', { name: 'Open Online' })).toBeInViewport();
+
+  await page.setViewportSize({ width: 460, height: 860 });
+  await expect.poll(() => paths.evaluateAll(items => new Set(items.map(item => item.getBoundingClientRect().x)).size)).toBe(1);
+  const narrow = await paths.evaluateAll(items => items.map(item => item.getBoundingClientRect().top));
+  expect(narrow[2]).toBeGreaterThan(narrow[0]);
+  expect(await build.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+
+  await page.setViewportSize({ width: 1500, height: 950 });
+  await build.getByRole('tab', { name: 'Portability Lab' }).click();
+  const inspect = page.getByRole('region', { name: 'Inspect target runtimes' });
+  const comparison = page.locator('.portability-comparison');
+  expect((await comparison.boundingBox())!.x).toBeGreaterThan((await inspect.boundingBox())!.x);
+  await page.setViewportSize({ width: 720, height: 850 });
+  await expect.poll(async () => (await comparison.boundingBox())!.y).toBeGreaterThan((await inspect.boundingBox())!.y);
+  await page.setViewportSize({ width: 1500, height: 950 });
+  await build.getByRole('tab', { name: 'Build', exact: true }).click();
+  await build.getByRole('button', { name: 'Open Online' }).click();
+  await expect(page.getByRole('region', { name: 'runtimes workspace', exact: true })).toBeVisible();
+});
+
+test('Start here and Games & tools use the extra width for more controls', async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 950 });
+  await mockDesktop(page, null);
+  await chooseTool(page, 'Start here');
+  const editions = page.getByRole('group', { name: 'Your Halo edition', exact: true });
+  await expect(editions.getByRole('button')).toHaveCount(6);
+  const rowCount = () => editions.locator(':scope > *').evaluateAll(items =>
+    new Set(items.map(item => Math.round(item.getBoundingClientRect().top))).size);
+  expect(await rowCount()).toBe(1);
+  await page.setViewportSize({ width: 1000, height: 850 });
+  await expect.poll(rowCount).toBe(2);
+
+  await page.setViewportSize({ width: 2560, height: 1080 });
+  await chooseTool(page, 'Settings & tools');
+  await page.getByRole('tab', { name: 'Games & tools', exact: true }).click();
+  const tools = page.locator('.games-tools-page');
+  const games = tools.getByRole('group', { name: 'Flagship Halo runtimes' });
+  const actions = tools.locator('.games-tools-context');
+  await expect(actions.getByRole('combobox', { name: 'Map for external tools' })).toBeVisible();
+  expect((await tools.boundingBox())!.width).toBeGreaterThan(2350);
+  expect((await games.boundingBox())!.width).toBeLessThan(550);
+  expect((await actions.boundingBox())!.x).toBeGreaterThan((await games.boundingBox())!.x);
+  await page.setViewportSize({ width: 860, height: 750 });
+  await expect.poll(async () => (await actions.boundingBox())!.y).toBeGreaterThan((await games.boundingBox())!.y);
+  expect(await tools.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+});
+
 test('runtime folders can be moved independently, including Custom Edition, with reinspection before save',async({page})=>{
  await mockDesktop(page);
  await page.evaluate(async()=>{

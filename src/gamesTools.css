@@ -283,14 +283,16 @@
 .dynamic-runtime-layout{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px;align-items:center}.dynamic-runtime-layout>small{grid-column:1/-1;line-height:1.4}.dynamic-runtime-layout input{min-width:0;width:100%}
 
 /* One runtime dashboard; long configuration and catalogs have explicit pages. */
-.application .games-tools-page{display:flex;flex-direction:column;min-height:0;height:100%;max-width:1920px;margin-inline:auto;padding:var(--gs-ui-gap);}
+.application .games-tools-page{display:flex;flex-direction:column;min-height:0;height:100%;min-width:0;width:100%;padding:var(--gs-ui-gap);}
 .games-tools-page>.games-tools-heading{margin-bottom:3px;flex:none;}
 .games-tools-page>.games-tools-heading>span{display:none;}
- .games-tools-page>.halo-runtime-grid{grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr));gap:4px;margin:2px 0 5px;flex:none;}
+.games-tools-overview{display:grid;gap:var(--gs-ui-gap);align-items:start;min-width:0;flex:none;}
+.games-tools-connections > .halo-runtime-grid{grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr));gap:var(--gs-ui-gap);margin:0 0 var(--gs-ui-gap);}
+@media(min-width:1150px){.games-tools-overview{grid-template-columns:minmax(0,520px) minmax(0,1fr);}}
 .halo-runtime-group-label{grid-column:1/-1;color:var(--muted);font-size:10px;}
 .games-tools-page .halo-runtime-card{padding:4px var(--gs-ui-gap);grid-template-columns:16px minmax(0,1fr);border-radius:5px;}
 .games-tools-page .halo-runtime-card strong{font-size:11px;white-space:nowrap;}
-.games-tools-page>.games-tools-context{flex:none;gap:5px;}
+.games-tools-overview>.games-tools-context{gap:var(--gs-ui-gap);min-width:0;}
 .games-tools-context>label:first-child{max-width:480px;min-width:130px;}
 .games-tools-search{max-width:340px;min-width:120px;}
 .games-tools-sections{display:flex;gap:4px;margin:var(--gs-ui-gap) 0 5px;flex:none;}
@@ -303,7 +305,6 @@
 .application .tool-ecosystem-compact .gs-tool-card{align-content:start;gap:4px;padding:var(--gs-ui-gap);border-radius:5px;}
 .application .tool-ecosystem-compact .gs-tool-card p{margin:0;min-height:0;}
 .gs-tool-emblem{width:27px;height:27px;border-radius:7px;}
-@media(min-width:2400px){.application .games-tools-page{max-width:1920px;}.application .tool-ecosystem-compact .gs-tool-grid{grid-template-columns:repeat(auto-fill,minmax(235px,1fr));}}
 
 .application .tool-ecosystem-compact .gs-tool-card{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;}
 .application .tool-ecosystem-compact .gs-tool-card>.gs-tool-editions{line-height:1.2;}

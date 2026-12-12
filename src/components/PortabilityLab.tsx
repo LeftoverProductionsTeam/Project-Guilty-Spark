@@ -92,78 +92,178 @@ export default function PortabilityLab({
           <li key={step}>{step}</li>
         ))}
       </ol>
-      <fieldset className="surface portability-targets" disabled={busy}>
-        <legend>Target runtimes · choose up to eight</legend>
-        {profiles.map((profile) => (
-          <label key={profile.profileId}>
-            <input
-              aria-label={profile.label}
-              type="checkbox"
-              checked={targets.includes(profile.profileId)}
-              disabled={!targets.includes(profile.profileId) && targets.length >= 8}
+      <div className="portability-controls">
+        <section className="surface portability-inspection" aria-label="Inspect target runtimes">
+          <fieldset className="portability-targets" disabled={busy}>
+            <legend>Target runtimes · choose up to eight</legend>
+            {profiles.map((profile) => (
+              <label key={profile.profileId}>
+                <input
+                  aria-label={profile.label}
+                  type="checkbox"
+                  checked={targets.includes(profile.profileId)}
+                  disabled={!targets.includes(profile.profileId) && targets.length >= 8}
+                  onChange={(event) => {
+                    setTargets(
+                      event.target.checked
+                        ? [...targets, profile.profileId]
+                        : targets.filter((id) => id !== profile.profileId),
+                    );
+                    setReport(null);
+                    setExported(null);
+                  }}
+                />
+                <span>
+                  {profile.label}
+                  <small>
+                    {profile.target.platform} · {profile.target.architecture}
+                  </small>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          <div className="portability-actions">
+            <button
+              disabled={!native || busy || !targets.length}
+              onClick={() =>
+                void run(async (current) => {
+                  const result = await call<PortabilityReport>('inspect_portability', {
+                    projectId: project.id,
+                    targets,
+                  });
+                  if (current()) setReport(result);
+                }, dirty)
+              }
+            >
+              {busy ? 'Checking native source…' : dirty ? 'Save & inspect portability' : 'Inspect portability'}
+            </button>
+            <button
+              disabled={!native || busy}
+              onClick={() =>
+                void run(async (current) => {
+                  const result = await call<NativePreservation>('verify_native_preservation', {
+                    projectId: project.id,
+                  });
+                  if (current()) setPreservation(result);
+                })
+              }
+            >
+              Verify untouched native bytes
+            </button>
+            <button
+              disabled={!native || busy || !report}
+              onClick={() =>
+                void run(async (current) => {
+                  const result = await call<{ json: string; markdown: string }>('save_portability_report', {
+                    projectId: project.id,
+                    targets,
+                  });
+                  if (current()) setExported(result);
+                })
+              }
+            >
+              Save JSON & readable report
+            </button>
+            <button onClick={onSettings}>Dependencies & tools</button>
+            <button onClick={onBuild}>{activeTarget?.builder === 'invader-ce' ? 'Custom Edition build workflow' : 'MCC build workflow'}</button>
+          </div>
+        </section>
+        <section className="surface portability-comparison">
+          <h3>Compare a validated derived build</h3>
+          <p>
+            Compare native class/path identities and inspected fields. Repacked offsets and datum IDs are
+            resolved separately from semantic changes.
+          </p>
+          <label>
+            Derived build
+            <select
+              aria-label="Portability comparison build"
+              value={buildId}
               onChange={(event) => {
-                setTargets(
-                  event.target.checked
-                    ? [...targets, profile.profileId]
-                    : targets.filter((id) => id !== profile.profileId),
-                );
-                setReport(null);
-                setExported(null);
+                setBuildId(event.target.value);
+                setComparison(null);
               }}
-            />
-            <span>
-              {profile.label}
-              <small>
-                {profile.target.platform} · {profile.target.architecture}
-              </small>
-            </span>
+            >
+              <option value="">Choose a validated build</option>
+              {builds.map((build) => (
+                <option key={build.id} value={build.id}>
+                  {build.timestamp} · {build.target}
+                </option>
+              ))}
+            </select>
           </label>
-        ))}
-      </fieldset>
-      <div className="portability-actions">
-        <button
-          disabled={!native || busy || !targets.length}
-          onClick={() =>
-            void run(async (current) => {
-              const result = await call<PortabilityReport>('inspect_portability', {
-                projectId: project.id,
-                targets,
-              });
-              if (current()) setReport(result);
-            }, dirty)
-          }
-        >
-          {busy ? 'Checking native source…' : dirty ? 'Save & inspect portability' : 'Inspect portability'}
-        </button>
-        <button
-          disabled={!native || busy}
-          onClick={() =>
-            void run(async (current) => {
-              const result = await call<NativePreservation>('verify_native_preservation', {
-                projectId: project.id,
-              });
-              if (current()) setPreservation(result);
-            })
-          }
-        >
-          Verify untouched native bytes
-        </button>
-        <button
-          disabled={!native || busy || !report}
-          onClick={() =>
-            void run(async (current) => {
-              const result = await call<{ json: string; markdown: string }>('save_portability_report', {
-                projectId: project.id,
-                targets,
-              });
-              if (current()) setExported(result);
-            })
-          }
-        >
-          Save JSON & readable report
-        </button>
-        <button onClick={onSettings}>Dependencies & tools</button>
-        <button onClick={onBuild}>{activeTarget?.builder === 'invader-ce' ? 'Custom Edition build workflow' : 'MCC build workflow'}</button>
+          <button
+            disabled={!native || busy || !selectedBuild}
+            onClick={() =>
+              void run(async (current) => {
+                if (!selectedBuild || currentBuildId.current !== selectedBuild.id) return;
+                setComparison(null);
+                try {
+                  const result = await call<PortabilityDiff>('compare_portability', {
+                    projectId: project.id,
+                    buildId: selectedBuild.id,
+                  });
+                  if (!current() || currentBuildId.current !== selectedBuild.id) return;
+                  if (result.sourceSha256 !== project.source?.sha256 || result.targetSha256 !== selectedBuild.sha256) {
+                    throw Error('Compared cache does not match the selected validated build or its preserved source. Refresh checks and compare again.');
+                  }
+                  setComparison(result);
+                } catch (problem) {
+                  if (currentBuildId.current === selectedBuild.id) throw problem;
+                }
+              })
+            }
+          >
+            Compare semantic changes
+          </button>
+          {comparison && selectedBuild && (
+            <>
+              <p className="subtle">
+                <span title={comparison.sourceSha256}>Source cache {comparison.sourceCacheVersion} · {comparison.sourceSha256.slice(0, 8)}</span>
+                {' → '}
+                <span title={comparison.targetSha256}>{selectedBuild.target} · cache {comparison.targetCacheVersion} · {comparison.targetSha256.slice(0, 8)}</span>
+              </p>
+              <p>
+                {comparison.unchangedAuditedFields.toLocaleString()} unchanged inspected fields ·{' '}
+                {comparison.fieldChangeCount} changed · {comparison.unpairedAuditedFields} unavailable in target
+                · {comparison.missingTagCount} missing tags · {comparison.addedTagCount} added tags
+              </p>
+              <p className="subtle">{comparison.scope}</p>
+              {!!comparison.contentCounts?.length && <details>
+                <summary>Geometry, assets and gameplay data</summary>
+                <table>
+                  <thead><tr><th scope="col">Inspected content</th><th scope="col">Source</th><th scope="col">Target</th></tr></thead>
+                  <tbody>{comparison.contentCounts.map(row => <tr key={row.label}>
+                    <th scope="row">{row.label}</th>
+                    <td>{row.source?.toLocaleString() ?? 'Unavailable'}</td>
+                    <td>{row.target?.toLocaleString() ?? 'Unavailable'}</td>
+                  </tr>)}</tbody>
+                </table>
+              </details>}
+              {!!comparison.missingScriptSignatureCount && <details open>
+                <summary>{comparison.missingScriptSignatureCount} source script signatures missing</summary>
+                <ul>{comparison.missingScriptSignatures?.map((signature, index) => <li key={index}>{signature}</li>)}</ul>
+              </details>}
+              {comparison.fieldChanges.map((change, index) => (
+                <details key={index}>
+                  <summary>
+                    {change.tagPath} · {change.field}
+                  </summary>
+                  <pre>{JSON.stringify({ before: change.before, after: change.after }, null, 2)}</pre>
+                </details>
+              ))}
+              <details>
+                <summary>Added and missing native tags</summary>
+                <pre>
+                  {comparison.missingTags
+                    .map((tag) => '- ' + tag)
+                    .concat(comparison.addedTags.map((tag) => '+ ' + tag))
+                    .join('\n') || 'No native class/path additions or removals.'}
+                </pre>
+              </details>
+            </>
+          )}
+        </section>
       </div>
       {error && <Notice tone="error">{error}</Notice>}
       {exported && (
@@ -194,6 +294,7 @@ export default function PortabilityLab({
             {report.sourceTags.toLocaleString()} tags · {report.auditedFields.toLocaleString()} inspected
             fields
           </p>
+          <div className="portability-results">
           {report.targets.map((target) => (
             <section className="surface" key={target.profile.profileId}>
               <h3>{target.profile.label}</h3>
@@ -248,6 +349,7 @@ export default function PortabilityLab({
               ))}
             </section>
           ))}
+          </div>
           <details>
             <summary>Audit scope and remaining checks</summary>
             {report.limitations.map((limit) => (
@@ -256,102 +358,6 @@ export default function PortabilityLab({
           </details>
         </>
       )}
-      <section className="surface">
-        <h3>Compare a validated derived build</h3>
-        <p>
-          Compare native class/path identities and inspected fields. Repacked offsets and datum IDs are
-          resolved separately from semantic changes.
-        </p>
-        <label>
-          Derived build
-          <select
-            aria-label="Portability comparison build"
-            value={buildId}
-            onChange={(event) => {
-              setBuildId(event.target.value);
-              setComparison(null);
-            }}
-          >
-            <option value="">Choose a validated build</option>
-            {builds.map((build) => (
-              <option key={build.id} value={build.id}>
-                {build.timestamp} · {build.target}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button
-          disabled={!native || busy || !selectedBuild}
-          onClick={() =>
-            void run(async (current) => {
-              if (!selectedBuild || currentBuildId.current !== selectedBuild.id) return;
-              setComparison(null);
-              try {
-                const result = await call<PortabilityDiff>('compare_portability', {
-                  projectId: project.id,
-                  buildId: selectedBuild.id,
-                });
-                if (!current() || currentBuildId.current !== selectedBuild.id) return;
-                if (result.sourceSha256 !== project.source?.sha256 || result.targetSha256 !== selectedBuild.sha256) {
-                  throw Error('Compared cache does not match the selected validated build or its preserved source. Refresh checks and compare again.');
-                }
-                setComparison(result);
-              } catch (problem) {
-                if (currentBuildId.current === selectedBuild.id) throw problem;
-              }
-            })
-          }
-        >
-          Compare semantic changes
-        </button>
-        {comparison && selectedBuild && (
-          <>
-            <p className="subtle">
-              <span title={comparison.sourceSha256}>Source cache {comparison.sourceCacheVersion} · {comparison.sourceSha256.slice(0, 8)}</span>
-              {' → '}
-              <span title={comparison.targetSha256}>{selectedBuild.target} · cache {comparison.targetCacheVersion} · {comparison.targetSha256.slice(0, 8)}</span>
-            </p>
-            <p>
-              {comparison.unchangedAuditedFields.toLocaleString()} unchanged inspected fields ·{' '}
-              {comparison.fieldChangeCount} changed · {comparison.unpairedAuditedFields} unavailable in target
-              · {comparison.missingTagCount} missing tags · {comparison.addedTagCount} added tags
-            </p>
-            <p className="subtle">{comparison.scope}</p>
-            {!!comparison.contentCounts?.length && <details>
-              <summary>Geometry, assets and gameplay data</summary>
-              <table>
-                <thead><tr><th scope="col">Inspected content</th><th scope="col">Source</th><th scope="col">Target</th></tr></thead>
-                <tbody>{comparison.contentCounts.map(row => <tr key={row.label}>
-                  <th scope="row">{row.label}</th>
-                  <td>{row.source?.toLocaleString() ?? 'Unavailable'}</td>
-                  <td>{row.target?.toLocaleString() ?? 'Unavailable'}</td>
-                </tr>)}</tbody>
-              </table>
-            </details>}
-            {!!comparison.missingScriptSignatureCount && <details open>
-              <summary>{comparison.missingScriptSignatureCount} source script signatures missing</summary>
-              <ul>{comparison.missingScriptSignatures?.map((signature, index) => <li key={index}>{signature}</li>)}</ul>
-            </details>}
-            {comparison.fieldChanges.map((change, index) => (
-              <details key={index}>
-                <summary>
-                  {change.tagPath} · {change.field}
-                </summary>
-                <pre>{JSON.stringify({ before: change.before, after: change.after }, null, 2)}</pre>
-              </details>
-            ))}
-            <details>
-              <summary>Added and missing native tags</summary>
-              <pre>
-                {comparison.missingTags
-                  .map((tag) => '- ' + tag)
-                  .concat(comparison.addedTags.map((tag) => '+ ' + tag))
-                  .join('\n') || 'No native class/path additions or removals.'}
-              </pre>
-            </details>
-          </>
-        )}
-      </section>
     </section>
   );
 }

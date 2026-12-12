@@ -29,8 +29,7 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--gs-ui-gap);
   width: 100%;
-  max-width: 1120px;
-  margin-inline: auto;
+  min-width: 0;
 }
 
 .application .gs-get-started > .page-title {
@@ -99,10 +98,16 @@
   font-weight: 650;
 }
 
+.gs-setup-editions {container-type: inline-size;}
+
 .gs-halo-choices {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 295px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
   gap: var(--gs-ui-gap);
+}
+
+@container (720px <= width < 1405px) {
+  .gs-halo-choices {grid-template-columns: repeat(3, minmax(0, 1fr));}
 }
 
 .gs-halo-choices > button,

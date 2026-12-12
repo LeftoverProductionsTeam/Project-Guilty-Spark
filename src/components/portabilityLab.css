@@ -1,11 +1,23 @@
 .portability-lab {
-  max-width: 1100px;
-  margin: 0 auto;
-  padding: var(--gs-ui-gap);
   display: grid;
   gap: var(--gs-ui-gap);
   min-width: 0;
 }
+.portability-lab > p{margin:0;max-width:78ch;}
+.portability-controls,.portability-results{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));
+  gap:var(--gs-ui-gap);
+  align-items:start;
+}
+.portability-controls > .portability-inspection,.portability-controls > .portability-comparison{
+  display:grid;
+  gap:var(--gs-ui-gap);
+}
+.portability-comparison :is(h3,p){margin:0;max-width:78ch;}
+.portability-comparison label{display:grid;gap:var(--gs-ui-gap);max-width:55ch;}
+.portability-comparison select{min-width:0;}
+.portability-comparison > button{justify-self:start;}
 .portability-lab .surface {
   padding: var(--gs-ui-gap);
   min-width: 0;
