@@ -1,0 +1,163 @@
+{
+  "sourceCacheSha256": "e7d1e44707c4d0300c8112a2dae34eb4356bf9c69dab1edce3381dd7bb48f481",
+  "sourceModeSha256": "bbf3f4f0ac51461faed02cb94ccbb67775f266d7d752593559be157ea9f6dd5b",
+  "mounts": [
+    {
+      "row": 0,
+      "name": "extraction_unsc",
+      "position": [
+        -14.970247,
+        63.440582,
+        -17.10288
+      ],
+      "approach": [
+        -15.330032,
+        63.233765,
+        -17.752392
+      ],
+      "yaw": -2.6271877,
+      "guidance": "gs_unsc_bank"
+    },
+    {
+      "row": 1,
+      "name": "extraction_covenant",
+      "position": [
+        1319.3494,
+        579,
+        -14.94589
+      ],
+      "approach": [
+        1319.7644,
+        579.00305,
+        -15.65038
+      ],
+      "yaw": 0,
+      "guidance": "gs_cov_bank"
+    },
+    {
+      "row": 2,
+      "name": "extraction_unsc_deploy",
+      "position": [
+        -18.094238,
+        64.218796,
+        -17.10288
+      ],
+      "approach": [
+        -17.73637,
+        64.42891,
+        -17.752392
+      ],
+      "yaw": 0.52359873,
+      "guidance": "gs_unsc_deploy"
+    },
+    {
+      "row": 3,
+      "name": "extraction_covenant_deploy",
+      "position": [
+        1318.2701,
+        580.1863,
+        -14.938285
+      ],
+      "approach": [
+        1318.2671,
+        580.60126,
+        -15.65038
+      ],
+      "yaw": 1.5707964,
+      "guidance": "gs_cov_deploy"
+    },
+    {
+      "row": 4,
+      "name": "extraction_unsc_ground_call",
+      "position": [
+        -13.419016,
+        48.972702,
+        -16.824411
+      ],
+      "approach": [
+        -13.004035,
+        48.97573,
+        -17.66152
+      ],
+      "yaw": 0,
+      "guidance": "gs_unsc_ground_call"
+    },
+    {
+      "row": 6,
+      "name": "extraction_unsc_store",
+      "position": [
+        -16,
+        64.43384,
+        -17.10288
+      ],
+      "approach": [
+        -15.99697,
+        64.01885,
+        -17.752392
+      ],
+      "yaw": -1.5707964
+    },
+    {
+      "row": 7,
+      "name": "extraction_covenant_store",
+      "position": [
+        1320.9,
+        577.6763,
+        -15.124393
+      ],
+      "approach": [
+        1320.897,
+        578.09125,
+        -15.65038
+      ],
+      "yaw": 1.5707964
+    },
+    {
+      "row": 10,
+      "name": "extraction_squad_01",
+      "position": [
+        -17.995451,
+        63.004337,
+        -17.10288
+      ],
+      "approach": [
+        -17.632673,
+        62.80282,
+        -17.752392
+      ],
+      "yaw": -0.5143558
+    },
+    {
+      "row": 11,
+      "name": "extraction_squad_02",
+      "position": [
+        1315.9602,
+        580.1863,
+        -14.985614
+      ],
+      "approach": [
+        1315.9572,
+        580.60126,
+        -15.65038
+      ],
+      "yaw": 1.5707964
+    }
+  ],
+  "remaining": [
+    {
+      "row": 5,
+      "name": "extraction_cov_ground_call",
+      "zone": "extraction_cov_ground_zone"
+    },
+    {
+      "row": 8,
+      "name": "extraction_pelican_activate",
+      "zone": "extraction_pelican_zone"
+    },
+    {
+      "row": 9,
+      "name": "extraction_spirit_activate",
+      "zone": "extraction_spirit_zone"
+    }
+  ]
+}
