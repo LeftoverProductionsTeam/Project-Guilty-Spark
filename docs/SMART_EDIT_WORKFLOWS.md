@@ -82,9 +82,9 @@ To place a tracked reload point, open the weapon and choose **Edit first-person 
 
 For a supported Custom Edition solo project, open **VR setup**, select **Test physical reload**, and choose **Build & play in Forerunner VR**. Spark builds the saved working tags and starts a private test with the reviewed Forerunner runtime. If Forerunner asks for a player profile on first launch, create it in its menu. It opens the staged map once your profile is ready. Stock weapons use their default magazine location. Clear **Test physical reload** for the regular VR reload controls.
 
-For a long gun, choose **VR support-hand grip** in the same marker editor. Attach it to the foregrip node and use the model preview to place the contact point. Enable **Two Hands** in a Forerunner OpenXR build that advertises the support grip capability.
+For a long gun, choose **VR support-hand grip** in the same marker editor. Attach it to the foregrip node and use the model preview to place the contact point. Choose **Test two-handed grips** in Spark’s **VR setup**, or enable **Two Hands** in Forerunner’s VR settings. A stock model uses the normal grip location.
 
-Enable **World Grip** under Forerunner’s VR settings to reach toward an offered vehicle seat or device and squeeze the weapon-hand grip. Halo still decides which interaction is available. The existing Action button and native vehicle controls remain available.
+Choose **Test world grips** in Spark’s **VR setup**, or enable **World Grip** in Forerunner’s VR settings. Reach toward an offered vehicle seat or device and squeeze the weapon-hand grip. Halo still decides which interaction is available. The existing Action button and native vehicle controls remain available.
 
 Use **Preview marker change → Accept → Save → Build working tag edits**. The native review’s **Restore** action recovers the preceding source revision. The same workflow applies to **Edit material light emission** on an environment shader. Set power and RGB, preview the change, then build. Re-bake lightmaps when changing baked illumination.
 
