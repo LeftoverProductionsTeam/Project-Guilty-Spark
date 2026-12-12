@@ -268,7 +268,7 @@ export default function App() {
     return()=>window.removeEventListener('gs:return-panel-to-origin',returning);
   },[]);
   const [newTitle, setNewTitle] = useState('Untitled workshop');
-  const [dragging, setDragging] = useState<'batch' | 'files' | null>(null);
+  const [dragging, setDragging] = useState<'batch' | 'files' | 'texture' | null>(null);
   const [mapImportStatus, setMapImportStatus] = useState<string>();
   const mapImports = useRef<Promise<void>>(Promise.resolve());
   const [help, setHelp] = useState(false);
@@ -872,14 +872,19 @@ export default function App() {
       getCurrentWindow().onDragDropEvent(({ payload }) => {
         if (payload.type === 'enter' || payload.type === 'over') {
           const hit = document.elementFromPoint(payload.position.x / window.devicePixelRatio, payload.position.y / window.devicePixelRatio);
-          setDragging(hit?.closest('[data-batch-source-drop]') ? 'batch' : 'files');
+          setDragging(hit?.closest('.material-image-drop') ? 'texture' : hit?.closest('[data-batch-source-drop]') ? 'batch' : 'files');
         } else if (payload.type === 'leave') setDragging(null);
         else if (payload.type === 'drop') {
           setDragging(null);
           const animations=payload.paths.filter(path=>/\.(jma|jmm|jmo|jmr|jmt|jmz|fbx|model_animations)$/i.test(path));
           const assets=payload.paths.filter(path=>/\.(obj|wav|ogg)$/i.test(path));
           const containsMap = payload.paths.some(path => /\.(map|yelo|gsproject|zip)$/i.test(path));
-          if(assets.length&&!containsMap){if(assets.length!==payload.paths.length){notice('Drop maps/animations and custom assets separately.','info');return;}if(assets.length>16){notice('Import at most 16 custom files per drop.','error');return;}const event=new CustomEvent('guilty-spark-asset-file-drop',{cancelable:true,detail:{paths:assets,x:payload.position.x/window.devicePixelRatio,y:payload.position.y/window.devicePixelRatio}});window.dispatchEvent(event);if(!event.defaultPrevented)void importDroppedAssets(assets);}
+          const texture=payload.paths.length===1&&/\.(dds|png|jpe?g|webp)$/i.test(payload.paths[0]);
+          if(texture){
+            window.dispatchEvent(new CustomEvent('guilty-spark-texture-file-drop',{cancelable:true,detail:{
+              paths:payload.paths,x:payload.position.x/window.devicePixelRatio,y:payload.position.y/window.devicePixelRatio,
+            }}));
+          } else if(assets.length&&!containsMap){if(assets.length!==payload.paths.length){notice('Drop maps/animations and custom assets separately.','info');return;}if(assets.length>16){notice('Import at most 16 custom files per drop.','error');return;}const event=new CustomEvent('guilty-spark-asset-file-drop',{cancelable:true,detail:{paths:assets,x:payload.position.x/window.devicePixelRatio,y:payload.position.y/window.devicePixelRatio}});window.dispatchEvent(event);if(!event.defaultPrevented)void importDroppedAssets(assets);}
           else if(animations.length&&!containsMap)void importAnimations(animations);
           else if (containsMap) {
             const event = new CustomEvent('guilty-spark-map-source-drop', {
@@ -2425,7 +2430,7 @@ export default function App() {
           {toast && <Toast {...toast} onClose={() => setToast(null)} />}
           {dragging && (
             <div className="file-drop-hint" data-drop-area={dragging}>
-              {dragging === 'batch' ? 'Release to add batch source maps' : 'Release to open maps or import supported files'}
+              {dragging === 'texture' ? 'Release to preview image on this material' : dragging === 'batch' ? 'Release to add batch source maps' : 'Release to open maps or import supported files'}
             </div>
           )}
           {showFinder && !help && !createModal && (

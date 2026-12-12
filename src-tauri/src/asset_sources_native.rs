@@ -393,6 +393,36 @@ fn preview_binding_unchanged(imported: &Project, latest: &Project, sha256: &str)
         && old.preserved_path == new.preserved_path && old.resource_directory == new.resource_directory
         && old.resource_sha256 == new.resource_sha256)
 }
+#[tauri::command]
+pub(super) async fn read_local_texture_preview(path: PathBuf) -> Reply<tauri::ipc::Response> {
+    tauri::async_runtime::spawn_blocking(move || {
+        core::library::validate_local_input_path(&path).map_err(error)?;
+        core::reject_links(&path).map_err(error)?;
+        let extension = path.extension().and_then(|value| value.to_str()).unwrap_or("").to_ascii_lowercase();
+        if !matches!(extension.as_str(), "dds" | "png" | "jpg" | "jpeg" | "webp") {
+            return Err("Choose a DDS, PNG, JPEG or WebP image.".into());
+        }
+        const LIMIT: u64 = 96 * 1024 * 1024;
+        let meta = fs::metadata(&path).map_err(error)?;
+        if !meta.is_file() || meta.len() == 0 || meta.len() > LIMIT {
+            return Err("Image size exceeds the local preview limit.".into());
+        }
+        let mut bytes = Vec::new();
+        fs::File::open(&path).map_err(error)?.take(LIMIT + 1).read_to_end(&mut bytes).map_err(error)?;
+        let valid = match extension.as_str() {
+            "dds" => bytes.starts_with(b"DDS "),
+            "png" => bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
+            "jpg" | "jpeg" => bytes.starts_with(b"\xff\xd8\xff"),
+            "webp" => bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP"),
+            _ => false,
+        };
+        if !valid || bytes.len() as u64 > LIMIT {
+            return Err("The file is not a supported image or exceeded the preview limit.".into());
+        }
+        Ok(tauri::ipc::Response::new(bytes))
+    }).await.map_err(error)?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

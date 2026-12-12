@@ -31,6 +31,10 @@ export interface GpuLightmapDraft {
   release:()=>void;
 }
 
+export function supportsGpuLightmapMaterial(shader: ShaderPreview | undefined): boolean {
+  return shader?.kind === 'environment' && !shader.alphaTest && !shader.alphaBlended && !shader.decal;
+}
+
 /** An ordinary image for the matching BSP page in Aether. The GPU returns
  * bottom-up rows, so the TGA specifies that origin and can keep the row order.
  * Lighting is mapped to linear 8-bit channels without display tone mapping. */
@@ -185,7 +189,7 @@ export async function bakeGpuLightmapDraft(
         throw Error('Invalid or overlapping BSP material index ranges.');
       end=range.indexStart+range.indexCount;
       const shader=shaders[range.shaderTagId];
-      if(!shader||shader.kind!=='environment'||shader.alphaTest||shader.alphaBlended||shader.decal)
+      if(!supportsGpuLightmapMaterial(shader))
         throw Error('GPU draft requires opaque environment materials: unsupported shader #'+range.shaderTagId+'. Use the native baker for this BSP.');
       const receiver=range.lightmapPage===request.page;
       if(receiver&&range.hasLightmapUvs!==true)throw Error('A page material has no verified secondary UVs.');

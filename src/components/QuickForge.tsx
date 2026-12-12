@@ -23,7 +23,7 @@ import { defaultNativePlayerProfile } from '../firefight';
 import TerrainMaterialDetails from './TerrainMaterialDetails';
 import { resolveWorkshopShader } from '../useWorkshopTextures';
 import { LevelPanelShortcuts, LevelToolbarSlot, WorkspacePanel, WorkspacePanelAddon, useWorkspaceFileActions, useRevealWorkspacePanel, useWorkspacePanelOpen } from './WorkspacePanels';
-import LevelInspector, { useLevelInspector } from './LevelInspector';
+import LevelInspector, { useFollowInspectedSelection, useLevelInspector } from './LevelInspector';
 import { useWorkspaceActivity } from './WorkspaceActivity';
 import SmartEditPanel from './SmartEditPanel';
 import { runtimeTextureSource, defaultPreviewMaterials, usesRuntimeDefaultPreview } from '../runtimeTexturePreview';
@@ -758,6 +758,17 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   const terrainJoins = useMemo(() => exactTerrainJoins(doc.geometry), [doc.geometry]);
   const chosen = nodes.filter((node) => selected.includes(node.value.id));
   const selectedNativePlacement = chosen.length === 1 && chosen[0].type === 'placement' ? chosen[0].value : null;
+  const selectedDefinition=chosen.length?{
+    key:chosen.map(node=>node.value.id).join(','),
+    sourceId:selectedNativePlacement?.sourceProjectId??project.id,
+    tagId:selectedNativePlacement?.tagId??null,
+  }:null;
+  useFollowInspectedSelection(selectedDefinition,selection=>{
+    setTagSource(selection?.sourceId??project.id);
+    setTagRequest(selection?.tagId??null);
+    setTagRevision(value=>value+1);
+  });
+  const selectedMaterialDocument=librarySources.find(row=>row.history.current?.id===selectedDefinition?.sourceId);
   const nativeSelectionSource = selectedNativePlacement?.sourceProjectId;
   const nativeSelectionTag = selectedNativePlacement?.tagId;
   useEffect(() => {
@@ -1673,6 +1684,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                 inspection={tagDocument.inspection}
                 requestedTagId={tagRequest}
                 requestRevision={tagRevision}
+                emptySelectionMessage={selectedDefinition?.tagId===null?'Select a single model to edit its definition.':undefined}
                 edit={edit}
                 notify={notify}
                 onSave={() => library.onSaveMap(tagProject.id)}
@@ -1681,7 +1693,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
             </>
           ) : (
             <>
-              <p>Open the source map to edit its tags.</p>
+              <p>{tagRequest===null?'Select an object to see its definition.':'Open the source map to edit its definition.'}</p>
               {tagRequest !== null && <button disabled={library.busy} onClick={() => void library.onOpenSourceTag(tagSource, tagRequest)}>Open source map in Tag editor</button>}
             </>
           )}
@@ -1965,7 +1977,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
             onTextureSource={setMaterialSourceId}
             wrlOverlay={wrlVisible && !wrlStale ? wrlParse.value : null}
           />
-          {library && <LevelInspector state={inspector} tag={inspectorTag} />}
+          {library && <LevelInspector selectionKey={selectedDefinition?.key} state={inspector} tag={inspectorTag} />}
           </>
         ) : (
           <>
@@ -2732,8 +2744,11 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                     <button type="button" title="Place the unlocked selection on supporting collision (End)"
                       disabled={!floorSnapAction} onClick={floorSnapAction ?? undefined}>Snap to floor</button>}
                   {chosen.length===1 && chosen[0].type==='placement' && chosen[0].value.sourceProjectId &&
-                    <button type="button" onClick={() => openPlacementTag(chosen[0].value.id)}>Open shared tag</button>}
+                    <button type="button" onClick={() => openPlacementTag(chosen[0].value.id)}>Edit object definition</button>}
                 </div>
+                {tab==='properties'&&selectedDefinition?.tagId!=null&&selectedMaterialDocument?.history.current&&selectedMaterialDocument.inspection&&
+                  <ViewportTags materialsOnly key={selectedDefinition.key} project={selectedMaterialDocument.history.current}
+                    inspection={selectedMaterialDocument.inspection} requestedTagId={selectedDefinition.tagId} requestRevision={0} edit={edit} notify={notify}/>}
                 <div className="forge-panel-tabs">
                   <button className={tab === 'palette' ? 'selected' : ''} onClick={() => setTab('palette')}>
                     Palette

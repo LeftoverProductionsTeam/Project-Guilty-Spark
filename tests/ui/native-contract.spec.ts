@@ -1247,6 +1247,68 @@ test('one Inspector serves placed details and shared tag edits without resizing 
  await expect(actions).toHaveCount(0);
 });
 
+test('Details edits the selected pickup texture and the tag tab follows selection',async({page})=>{
+ await page.setViewportSize({width:1500,height:920});
+ await mockDesktop(page);
+ await page.evaluate(async()=>{
+  const w=window as any,open=w.__sparkMock.projects.a;
+  const obj=(id:string,name:string,kind:string,tagId:number|null,position:number[])=>({id,name,kind,tagId,position,rotation:[0,0,0],scale:[1,1,1],visible:true,sourceOffset:8,rotationOffset:null,assetId:null});
+  const tag=(id:number,klass:string,path:string,fields:any[]=[],references:any[]=[])=>({id,index:id,class:klass,path,dataOffset:100+id,external:false,fields,references});
+  const field={key:'shader-base-bitmap',kind:'reference',label:'Base map',targetClass:'bitm',offset:100,value:31,min:0,max:4294967295};
+  open.project.scene=[obj('pickup','Test health pickup','Netgame item',22,[0,0,0]),obj('spawn','A test spawn','Player spawn',null,[8,0,0]),obj('another','Other object','Weapon',1,[-8,0,0])];
+  open.inspection.objects=structuredClone(open.project.scene);
+  open.inspection.tags.push(tag(22,'itmc','item collections/health',[ ],[{label:'Item',targetId:23,class:'eqip'}]),
+   tag(23,'eqip','powerups/test health'),tag(30,'soso','powerups/health material',[field]),tag(31,'bitm','powerups/red'),tag(32,'bitm','powerups/blue'));
+  const mesh={positions:[-30,-30,0,30,-30,0,30,30,0,-30,30,0],indices:[0,1,2,0,2,3],normals:[0,0,1,0,0,1,0,0,1,0,0,1],uvs:[0,0,1,0,1,1,0,1],label:'Texture fixture',source:'synthetic',materialRanges:[{shaderTagId:30,bspIndex:0,indexStart:0,indexCount:6}]};
+  open.inspection.mesh=mesh;open.inspection.renderMesh=mesh;open.inspection.modelMeshes={22:mesh,23:mesh};
+  const tiny=document.createElement('canvas');tiny.width=tiny.height=2;
+  const artwork=await new Promise<Blob>(resolve=>tiny.toBlob(blob=>resolve(blob!),'image/png'));
+  const bytes=await artwork.arrayBuffer();
+  const invoke=w.__TAURI_INTERNALS__.invoke;
+  w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
+   if(command==='read_local_texture_preview')return bytes;
+   if(command!=='preview_owned_cache_bitmap')return invoke(command,args);
+   const data=new Uint8Array(130), view=new DataView(data.buffer);data.set([68,68,83,32]);
+   for(const [offset,value] of [[4,124],[12,1],[16,1],[20,2],[76,32],[80,0x41],[88,16],[92,0x0f00],[96,0x00f0],[100,0x000f],[104,0xf000]])view.setUint32(offset,value,true);
+   view.setUint16(128,0xffaa,true);
+   return {bitmapTagId:args.bitmapTagId,imageIndex:0,width:1,height:1,format:'A4R4G4B4',sourceSha256:'a'.repeat(64),ddsBase64:btoa(String.fromCharCode(...data))};
+  };
+ });
+ await openFixture(page);await chooseTool(page,'Level editor');await openDrawer(page,'Objects');
+ const inspector=page.getByRole('region',{name:'Inspector panel',exact:true});
+ if(!await inspector.isVisible())await openDrawer(page,'Inspector');
+ await page.getByRole('button',{name:'Test health pickup',exact:true}).click();
+ await inspector.getByRole('tab',{name:'Details',exact:true}).click();
+ const details=inspector.getByRole('tabpanel',{name:'Details',exact:true});
+ const textures=details.getByRole('region',{name:'Textures & materials',exact:true});
+ const bitmap=textures.getByRole('combobox',{name:'Bitmap',exact:true});
+ await expect(bitmap).toHaveValue('31');
+ await bitmap.selectOption('32');await expect(bitmap).toHaveValue('32');
+ const viewport=page.getByTestId('viewport');
+ await expect(viewport).toHaveAttribute('data-viewport-bitmap-swaps','{"30":32}');
+ const zone=textures.locator('.material-image-drop');await zone.scrollIntoViewIfNeeded();
+ const rect=(await zone.boundingBox())!;
+ await page.evaluate(({x,y})=>window.dispatchEvent(new CustomEvent('guilty-spark-texture-file-drop',{
+  cancelable:true,detail:{paths:['C:/Mine/painted.png'],x,y},
+ })),{x:rect.x+rect.width/2,y:rect.y+rect.height/2});
+ await expect(viewport).toHaveAttribute('data-viewport-local-textures','{"30":"painted.png"}');
+ await textures.getByRole('button',{name:'Clear preview',exact:true}).click();
+ await expect(viewport).toHaveAttribute('data-viewport-local-textures','{}');
+ await expect(viewport).toHaveAttribute('data-viewport-bitmap-swaps','{"30":32}');
+ await page.keyboard.press('Control+z');await expect(bitmap).toHaveValue('31');
+ await page.keyboard.press('Control+y');await expect(bitmap).toHaveValue('32');
+ await page.keyboard.press('Control+s');
+ await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.projects.a.project.tagEdits)).toEqual([{tagId:30,fieldKey:'shader-base-bitmap',value:32}]);
+ await inspector.getByRole('tab',{name:'Shared tag',exact:true}).click();
+ const shared=inspector.getByRole('tabpanel',{name:'Shared tag',exact:true});
+ await expect(shared.locator('strong').first()).toHaveText('test health');
+ await page.getByRole('button',{name:'A test spawn',exact:true}).click();
+ await expect(shared.getByRole('combobox',{name:'Bitmap',exact:true})).toHaveCount(0);
+ await expect(shared).toContainText('Player spawns have no bitmap of their own.');
+ await page.getByRole('button',{name:'Other object',exact:true}).click();
+ await expect(shared.locator('strong').first()).toHaveText('test');
+});
+
 test('object tag dependencies stay selected through session updates until a new object request',async({page})=>{
  await mockDesktop(page);await page.evaluate(()=>{const open=(window as any).__sparkMock.projects.a;open.project.scene=[{id:'dependency-object',name:'Dependency test weapon',kind:'Weapon',tagId:1,position:[0,0,0],rotation:[0,0,0],scale:[1,1,1],visible:true,sourceOffset:8,rotationOffset:null,assetId:null}];open.inspection.objects=structuredClone(open.project.scene);open.inspection.tags[0].references=[{label:'Model',targetId:2}];open.inspection.tags.push({id:2,index:1,class:'mod2',path:'models/dependency',external:false,fields:[],references:[]});});
  await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();
@@ -6881,13 +6943,23 @@ for (const canBake of [false,true]) test(canBake?'World native lighting bake sav
   const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;
   if(canBake){
     w.__sparkMock.projects.a.project.source.cacheVersion=609;
-    w.__sparkMock.projects.a.inspection.header.version=609;
+    const map=w.__sparkMock.projects.a.inspection;
+    map.header.version=609;
+    map.renderMesh={positions:[0,0,0,2,0,0,0,2,0],indices:[0,1,2],normals:[0,0,1,0,0,1,0,0,1],
+      lightmapUvs:[.1,.1,.8,.1,.1,.8],label:'GPU material prerequisite fixture',source:'synthetic',
+      materialRanges:[{bspIndex:0,indexStart:0,indexCount:3,lightmapPage:0,hasLightmapUvs:true,shaderTagId:999}]};
   }
   w.__TAURI_INTERNALS__.invoke=(command:string,args:any)=>command==='inspect_source_appearance'?Promise.resolve({sourceSha256:'a'.repeat(64),skyTagId:91,skyPath:'sky/synthetic',skyReferenceCount:canBake?1:0,environment:{previewEnabled:true,skyColor:[.1,.1,.1],ambientColor:[.6,.6,.6],ambientIntensity:.5,sunColor:[1,1,1],sunIntensity:1,sunAzimuth:-35,sunElevation:50,fogEnabled:false,fogColor:[.3,.4,.5],fogNear:25,fogFar:180},fogMaximumDensity:1,fogStartDistance:0,fogOpaqueDistance:0,skyMesh:null,warnings:[]}):command==='start_build'?Promise.resolve(w.__sparkMock.calls.push({command,args})).then(()=>'synthetic-world-bake'):invoke(command,args);
  },canBake);
  await openFixture(page);await chooseTool(page,'Level editor');await openDrawer(page,'Inspector');
  await page.getByRole('tab',{name:'Scene',exact:true}).click();
  const panel=page.locator('.gs-world-environment-panel');
+ const draft=panel.getByRole('region',{name:'GPU lighting preview',exact:true});
+ await expect(draft).toContainText('Preview sun, shadows and ambient light on one BSP page.');
+ if(canBake){
+  await expect(draft).toContainText('GPU previews require opaque environment materials.');
+  await expect(draft.getByRole('button',{name:'Preview lightmap',exact:true})).toBeDisabled();
+ }else await expect(draft).toContainText('Choose a BSP with existing lightmap UVs.');
  await expect(panel.locator(':scope > summary')).toHaveCount(0);
  const bake=panel.getByRole('button',{name:'Bake lighting & rebuild',exact:true,includeHidden:true});await revealPagedControl(bake);
  if(canBake)await expect(bake).toBeEnabled();

@@ -8,3 +8,9 @@
 .gs-bitmap-preview.gs-bitmap-compact canvas { width: 100%; height: auto; max-height: 60px; object-fit: contain; }
 .gs-bitmap-compact small { margin: 0; text-align: center; overflow-wrap: anywhere; }
 .viewport-tag-related { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
+
+.material-image-drop { display:flex; align-items:center; flex-wrap:wrap; gap:5px; }
+.material-image-drop label { display:inline-flex; align-items:center; position:relative; gap:5px; padding:5px; border:1px dashed var(--line); border-radius:4px; cursor:pointer; }
+.material-image-drop label:focus-within { outline:1px solid var(--accent); }
+.material-image-drop input { position:absolute; inset:0; opacity:0; width:100%; cursor:pointer; }
+.selection-materials { margin-block:5px; }

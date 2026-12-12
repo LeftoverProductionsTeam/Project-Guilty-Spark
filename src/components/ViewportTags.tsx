@@ -14,9 +14,12 @@ import { renamedTagPath } from '../tagRenames';
 
 export default function ViewportTags({
   project, inspection, requestedTagId, requestRevision, requestedMaterial, edit, notify, onFullEditor,
-  onSave, onSelectMap, instance, materialStatus, onBitmapChange, sourceTitle, dirty = false,
+  onSave, onSelectMap, instance, materialStatus, onBitmapChange, sourceTitle, dirty = false, materialsOnly = false, localPreview, emptySelectionMessage,
 }: {
   dirty?: boolean;
+  emptySelectionMessage?: string;
+  materialsOnly?: boolean;
+  localPreview?: (shader:Tag) => import('./MaterialBitmapSwap').LocalBitmapPreview | undefined;
   sourceTitle?: string;
   instance?: {name:string;busy:boolean;onEdit:()=>void};
   project: Project;
@@ -32,7 +35,7 @@ export default function ViewportTags({
   materialStatus?: Readonly<Record<number, string>>;
   onBitmapChange?: () => void;
 }) {
-  const [selected, select] = useMapState<number | null>(project.id, 'viewport.tags.selected', null);
+  const [savedSelected, select] = useMapState<number | null>(project.id, 'viewport.tags.selected', null);
   const [advanced, setAdvanced] = useMapState(project.id, 'viewport.tags.offsets', false);
   const [materialSelection, setMaterialSelection] = useState<{request:string;id:number} | null>(null);
   const tagsById = useMemo(() => new Map(inspection.tags.map(tag => [tag.id, tag])), [inspection.tags]);
@@ -41,13 +44,14 @@ export default function ViewportTags({
   const [trail, setTrail] = useState<number[]>([]);
   const [query, setQuery] = useState('');
   const [workingTag, setWorkingTag] = useState<number | null>(null);
+  const selected=materialsOnly ? requestedTagId : applied.current!==request && requestRevision>0 ? requestedTagId : savedSelected;
   useEffect(() => {
-    if (applied.current === request || requestedTagId === null || !tagsById.has(requestedTagId)) return;
+    if (materialsOnly||applied.current === request || requestedTagId === null && requestRevision===0) return;
     applied.current = request;
     setTrail([]);
     setQuery('');
-    select(requestedTagId);
-  }, [request, requestedTagId, tagsById, select]);
+    select(requestedTagId!==null&&tagsById.has(requestedTagId)?requestedTagId:null);
+  }, [request, requestedTagId, requestRevision, tagsById, select, materialsOnly]);
   const [itemSelection, setItemSelection] = useState<{request:string;id:number} | null>(null);
   const selectedTag = selected === null ? undefined : tagsById.get(selected);
   function openTag(id: number) {
@@ -95,9 +99,10 @@ export default function ViewportTags({
         </div>}
     </section>
   );
+  if (!tag && materialsOnly) return null;
   if (!tag) return <div className="viewport-tags" data-history-project={project.id}>
     {tagBrowser}
-    <p>Select an object or find a tag in this map.</p>
+    <p>{emptySelectionMessage??'Select an object or find a tag in this map.'}</p>
   </div>;
   const shader = materialBitmapField(tag) ? tag : materials.length
     ? materials.find(shader => materialSelection?.request === request && shader.id === materialSelection.id) ??
@@ -124,22 +129,7 @@ export default function ViewportTags({
       notify(String(reason));
     }
   };
-  return (
-    <div className="viewport-tags" data-history-project={project.id}>
-      <div className="viewport-tag-heading">
-        {(trail.length > 0 || selected !== requestedTagId && requestedTagId !== null) && (
-          <button type="button" onClick={backToTag} title="Back to previous tag" aria-label="Back to previous tag">←</button>
-        )}
-        {trail.length > 1 && requestedTagId !== null && selected !== requestedTagId && (
-          <button type="button" onClick={() => { setTrail([]); setQuery(''); select(requestedTagId); }}
-            title="Return to selected object" aria-label="Return to selected object">⌂</button>
-        )}
-        <strong title={renamedTagPath(project,tag)}>{tagName(tag)}</strong>
-        <Pill>{classNames[tag.class] ?? tag.class}</Pill>
-      </div>
-      <p className="viewport-tag-source">Edits apply to every instance that uses this tag.</p>
-      {sourceTitle && <div className="viewport-tag-source" title={sourceTitle}>{sourceTitle}</div>}
-      {tagBrowser}
+  const materialControls = <>
       {items.length > 1 && <label className="viewport-tag-picker">
         <span>Item</span>
         <select aria-label="Pickup item" value={item?.id ?? ''}
@@ -157,7 +147,34 @@ export default function ViewportTags({
         </label>
       )}
       {shader && bitmapFields.map(field => <MaterialBitmapSwap key={shader.id + ':' + field.key} project={project} shader={shader}
-        field={field} tags={inspection.tags} change={(field,value) => change(shader,field,value)} />)}
+        field={field} tags={inspection.tags} localPreview={field.key==='shader-base-bitmap'?localPreview?.(shader):undefined} change={(field,value) => change(shader,field,value)} />)}
+  </>;
+  if(materialsOnly){
+    if(!bitmapFields.length&&!materials.length)return null;
+    return <section className="viewport-tags selection-materials" aria-label="Textures & materials">
+      <strong>Textures & materials</strong>
+      <small className="viewport-tag-source">Bitmap swaps affect every surface using this material.</small>
+      {materialControls}
+      {shader && materialStatus?.[shader.id] && <div role="status" className="viewport-material-status">{materialStatus[shader.id]}</div>}
+    </section>;
+  }
+  return (
+    <div className="viewport-tags" data-history-project={project.id}>
+      <div className="viewport-tag-heading">
+        {(trail.length > 0 || selected !== requestedTagId && requestedTagId !== null) && (
+          <button type="button" onClick={backToTag} title="Back to previous tag" aria-label="Back to previous tag">←</button>
+        )}
+        {trail.length > 1 && requestedTagId !== null && selected !== requestedTagId && (
+          <button type="button" onClick={() => { setTrail([]); setQuery(''); select(requestedTagId); }}
+            title="Return to selected object" aria-label="Return to selected object">⌂</button>
+        )}
+        <strong title={renamedTagPath(project,tag)}>{tagName(tag)}</strong>
+        <Pill>{classNames[tag.class] ?? tag.class}</Pill>
+      </div>
+      <p className="viewport-tag-source">This is the object’s reusable definition. Changes apply wherever it is used.</p>
+      {sourceTitle && <div className="viewport-tag-source" title={sourceTitle}>{sourceTitle}</div>}
+      {tagBrowser}
+      {materialControls}
       {shader && shader.id !== tag.id && !bitmapFields.length && <button type="button" onClick={() => openTag(shader.id)}>Open material tag</button>}
       {instance && selected===requestedTagId && <button className="viewport-placement-action" title={instance.name} disabled={instance.busy} onClick={instance.onEdit}>{instance.busy?'Opening placement…':'Edit this native placement'}</button>}
       {shader && materialStatus?.[shader.id] && <div role="status" className="viewport-material-status">{materialStatus[shader.id]}</div>}

@@ -5,7 +5,7 @@ import type {MapInspection,MeshData,ShaderPreview,Vec3} from '../types';
 import type {EditorEnvironment} from '../environment';
 import {sunlightPosition,toHex,validateEnvironment} from '../environment';
 import {inspectLightmapPages} from '../haloLightmap';
-import {bakeGpuLightmapDraft,encodeAetherLightmapPage} from '../gpuLightmap';
+import {bakeGpuLightmapDraft,encodeAetherLightmapPage,supportsGpuLightmapMaterial} from '../gpuLightmap';
 import {downloadMedia} from '../machinimaCapture';
 import type {GpuLightmapDraft as Draft} from '../gpuLightmap';
 
@@ -47,7 +47,9 @@ export default function GpuLightmapDraft({renderer,mesh,inspection,environment,a
   const shaders=useMemo(()=>Object.fromEntries((inspection?.tags??[]).filter(t=>t.shaderPreview)
     .map(t=>[t.id,t.shaderPreview!])) as Record<number,ShaderPreview>,[inspection]);
   const [pageKey,setPageKey]=useState(''),[size,setSize]=useState<256|512|1024>(512);
-  const page=pages.find(p=>p.key===pageKey)??pages[0];
+  const page=pages.find(p=>p.key===pageKey)??pages.find(p=>p.withRealUvs)??pages[0];
+  const unsupportedMaterial=mesh?.materialRanges?.find(range =>
+    range.bspIndex===page?.bspIndex && !supportsGpuLightmapMaterial(shaders[range.shaderTagId]));
   const [busy,setBusy]=useState(false),[status,setStatus]=useState(''),[preview,setPreview]=useState<{url:string;label:string}|null>(null);
   const operation=useRef<AbortController|null>(null),held=useRef<(Draft & {url:string})|null>(null);
   function discard() {if(held.current){URL.revokeObjectURL(held.current.url);held.current.release();held.current=null;}}
@@ -78,7 +80,7 @@ export default function GpuLightmapDraft({renderer,mesh,inspection,environment,a
       url=URL.createObjectURL(blob);
       held.current={...output,url};
       setPreview({url,label:output.triangles+' triangles · '+output.coveredTexels+' covered texels · '+output.size+'²'});
-      setStatus('Direct-light GPU draft ready · original/native pages unchanged');
+      setStatus('Lighting preview ready.');
       output=undefined;url=undefined;
     } catch(error) {
       if(!controller.signal.aborted)setStatus(error instanceof Error?error.message:String(error));
@@ -87,12 +89,17 @@ export default function GpuLightmapDraft({renderer,mesh,inspection,environment,a
       if(operation.current===controller){operation.current=null;setBusy(false);}
     }
   }
-  if(!pages.length)return null;
-  return <details className="gs-gpu-lightmap-draft">
-    <summary>Spark GPU lightmap draft</summary>
-    <p className="forge-hint">Direct sun, BSP shadows and ambient fill on existing native UVs.
-      The bake includes opaque BSP surfaces. Export the original UV page for Aether and review the compiled bitmap in Halo Tool.</p>
-    <div className="action-row" style={{display:'flex',flexWrap:'wrap',gap:4}}>
+  let unavailable:string|undefined;
+  if(!page?.withRealUvs)unavailable='Choose a BSP with existing lightmap UVs.';
+  else if(unsupportedMaterial)unavailable='This BSP uses materials the GPU preview cannot process. GPU previews require opaque environment materials.';
+  else if(!renderer)unavailable='The viewport must be open.';
+  else if(!renderer.capabilities.isWebGL2||!renderer.extensions.has('EXT_color_buffer_float')||!renderer.extensions.has('EXT_float_blend'))
+    unavailable='This viewport GPU cannot render lightmap previews.';
+  return <section className="gs-gpu-lightmap-draft" aria-label="GPU lighting preview">
+    <h4>GPU lighting preview</h4>
+    <p className="forge-hint">Preview sun, shadows and ambient light on one BSP page. To update lighting in a playable map, use Bake lighting &amp; rebuild below on a supported map.</p>
+    {unavailable && <small>{unavailable}</small>}
+    {!!pages.length && <div className="action-row" style={{display:'flex',flexWrap:'wrap',gap:5}}>
       <select aria-label="GPU draft native lightmap page" value={page?.key??''} disabled={busy}
         onChange={e=>setPageKey(e.target.value)}>
         {pages.map(p=><option key={p.key} value={p.key}>BSP {p.bspIndex+1} · Page {p.page}</option>)}
@@ -101,14 +108,14 @@ export default function GpuLightmapDraft({renderer,mesh,inspection,environment,a
         onChange={e=>setSize(Number(e.target.value) as 256|512|1024)}>
         {[256,512,1024].map(n=><option key={n} value={n}>{n} × {n}</option>)}
       </select>
-      <button className="small-button" disabled={busy||!renderer||!active||!page?.withRealUvs}
+      <button className="small-button" disabled={busy||!active||!!unavailable}
         title={!renderer?'Open the Level Editor viewport first.':'Bake a display-only draft with the current lighting controls. Native files remain unchanged.'}
-        onClick={()=>void bake()}>Bake GPU draft</button>
+        onClick={()=>void bake()}>Preview lightmap</button>
       {busy&&<button className="small-button" onClick={()=>{operation.current?.abort();setStatus('GPU draft cancelled');}}>Cancel</button>}
-    </div>
-    <p className="forge-hint" role="status" aria-live="polite">{status}</p>
-    {preview&&<figure style={{margin:'6px 0'}}>
-      <img src={preview.url} alt="Tone-mapped GPU direct-light draft, not a native Halo lightmap"
+    </div>}
+    {status&&<p className="forge-hint" role="status" aria-live="polite">{status}</p>}
+    {preview&&<figure style={{margin:'5px 0'}}>
+      <img src={preview.url} alt="GPU preview of the selected BSP lightmap page"
         style={{display:'block',maxWidth:'100%',width:256,height:'auto'}}/>
       <figcaption className="forge-hint">{preview.label} · Display tone mapping: Reinhard + sRGB.
         Source {inspection?.sha256.slice(0,12)}.</figcaption>
@@ -122,5 +129,5 @@ export default function GpuLightmapDraft({renderer,mesh,inspection,environment,a
         } catch(error){setStatus(error instanceof Error?error.message:String(error));}
       }}>Export Aether lightmap page</button>
     </figure>}
-  </details>;
+  </section>;
 }

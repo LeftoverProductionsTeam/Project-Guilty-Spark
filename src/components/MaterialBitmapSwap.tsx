@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { RotateCcw } from 'lucide-react';
+import { RotateCcw, Upload } from 'lucide-react';
+import { call, native } from '../api';
 import { fieldValue, shortPath } from '../editor';
 import { readOwnedBitmapImage } from '../ownedBitmapPreview';
 import { renamedTagPath } from '../tagRenames';
@@ -30,18 +31,29 @@ export function materialBitmapField(tag: Tag | undefined) {
   return materialBitmapFields(tag)[0];
 }
 
+export interface LocalBitmapPreview {
+  name?: string;
+  load: (file:File, valid:()=>boolean)=>Promise<void>;
+  clear: ()=>void;
+}
+
+const imageTypes: Readonly<Record<string,string|undefined>>={dds:'image/vnd-ms.dds',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp'};
+
 export default function MaterialBitmapSwap({
-  project, shader, field, tags, change,
+  project, shader, field, tags, change, localPreview,
 }: {
   project: Project;
   shader: Tag;
   field: TagField;
+  localPreview?: LocalBitmapPreview;
   tags: Tag[];
   change: (field: TagField, value: number) => void;
 }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const latest = useRef(0);
+  const latest = useRef(0), imageDrop=useRef<HTMLDivElement>(null);
+  const preview=useRef(localPreview);
+  preview.current=localPreview;
   const value = fieldValue(project, shader, field);
   const bitmaps = useMemo(() => tags.filter(tag => tag.class === 'bitm').map(tag => {
     const path = renamedTagPath(project, tag);
@@ -56,13 +68,43 @@ export default function MaterialBitmapSwap({
     return () => { latest.current++; };
   }, [project.source, project.tagEdits, shader.id, value]);
 
+  async function loadImage(file:()=>Promise<File>) {
+    const apply=preview.current?.load;
+    if(!apply)return;
+    const revision=++latest.current, valid=()=>revision===latest.current;
+    setLoading(true);setError('');
+    try {
+      const image=await file();
+      if(valid())await apply(image,valid);
+    } catch (reason) {
+      if(valid())setError(reason instanceof Error?reason.message:String(reason));
+    } finally {
+      if(valid())setLoading(false);
+    }
+  }
+  useEffect(()=>{
+    if(!native||!localPreview)return;
+    function drop(event:Event) {
+      const detail=(event as CustomEvent<{paths:string[];x:number;y:number}>).detail;
+      const path=detail?.paths.length===1?detail.paths[0]:undefined;
+      if(event.defaultPrevented||!path||!imageDrop.current?.contains(document.elementFromPoint(detail.x,detail.y)))return;
+      const name=path.split(/[\\/]/).at(-1)??'';
+      const mime=imageTypes[name.split('.').at(-1)?.toLowerCase()??''];
+      if(!mime)return;
+      event.preventDefault();
+      void loadImage(async()=>new File([await call<ArrayBuffer>('read_local_texture_preview',{path})],name,{type:mime}));
+    }
+    window.addEventListener('guilty-spark-texture-file-drop',drop);
+    return()=>window.removeEventListener('guilty-spark-texture-file-drop',drop);
+  },[!!localPreview,project.id,shader.id]);
+
   async function swap(replacement: number) {
     const revision = ++latest.current;
     setLoading(true);
     setError('');
     try {
       if (replacement !== field.value) await readOwnedBitmapImage(project, replacement, 0);
-      if (revision === latest.current) change(field, replacement);
+      if (revision === latest.current) { preview.current?.clear(); change(field, replacement); }
     } catch {
       if (revision === latest.current) setError('This bitmap could not be loaded. Choose another 2D bitmap from this map.');
     } finally {
@@ -88,6 +130,27 @@ export default function MaterialBitmapSwap({
         </button>
       </div>
     </div>
+    {localPreview && <div className="material-image-drop" ref={imageDrop}
+      onDragOver={event=>{if(event.dataTransfer.types.includes('Files'))event.preventDefault();}}
+      onDrop={event=>{
+        if(!event.dataTransfer.files.length)return;
+        event.preventDefault();event.stopPropagation();
+        if(event.dataTransfer.files.length!==1){setError('Drop one image onto this material.');return;}
+        const file=event.dataTransfer.files[0];void loadImage(async()=>file);
+      }}>
+      <label title="Drop a PNG, JPEG, WebP or DDS to preview it on this material in the viewport.">
+        <Upload size={12} aria-hidden="true"/> {localPreview.name??'Choose or drop image'}
+        <input type="file" aria-label="Preview a local bitmap" accept=".dds,.png,.jpg,.jpeg,.webp"
+          onChange={event=>{
+            const file=event.currentTarget.files?.[0];event.currentTarget.value='';
+            if(file)void loadImage(async()=>file);
+          }}/>
+      </label>
+      {localPreview.name&&<button type="button" onClick={()=>{
+        latest.current++;setLoading(false);setError('');localPreview.clear();
+      }}>Clear preview</button>}
+      <small>Viewport preview only</small>
+    </div>}
     {(loading || error) && <small role="status">{loading ? 'Loading bitmap…' : error}</small>}
   </section>;
 }

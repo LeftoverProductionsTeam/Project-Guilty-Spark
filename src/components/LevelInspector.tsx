@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import type { PanelDragAnchor } from '../detachedPanels';
 import { useMapState } from '../mapSession';
@@ -21,11 +21,24 @@ export function useLevelInspector(projectId: string) {
   };
 }
 
+export type InspectedSelection = {key:string;sourceId:string;tagId:number|null};
+
+export function useFollowInspectedSelection(selection:InspectedSelection|null, request:(selection:InspectedSelection|null)=>void) {
+  const previous=useRef<string|null>(null);
+  const key=selection?JSON.stringify([selection.key,selection.sourceId,selection.tagId]):null;
+  useEffect(()=>{
+    if(previous.current===key)return;
+    previous.current=key;
+    request(selection);
+  },[key]);
+}
+
 export default function LevelInspector({
-  state, children, tag, scene, forge, onDetachTag,
+  state, children, tag, scene, forge, onDetachTag, selectionKey,
 }: {
   state: ReturnType<typeof useLevelInspector>;
   children?: ReactNode;
+  selectionKey?: string|null;
   tag?: ReactNode;
   scene?: ReactNode;
   forge?: ReactNode;
@@ -43,7 +56,7 @@ export default function LevelInspector({
 
   useLayoutEffect(() => {
     tabs.current?.closest('.gs-page-viewport')?.scrollTo({ top: 0 });
-  }, [selected?.id]);
+  }, [selected?.id, selected?.id==='details'||selected?.id==='tag'?selectionKey:null]);
 
   return (
     <WorkspacePanel id={inspectorPanelId} label="Inspector" title="Inspector"

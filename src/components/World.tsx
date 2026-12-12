@@ -73,7 +73,7 @@ import {
   Search,
   Trash2,
 } from 'lucide-react';
-import type { MapInspection, MeshData, Project, SceneObject, TagField, Vec3,ShaderPreview,RuntimeId } from '../types';
+import type { MapInspection, MeshData, Project, SceneObject, Tag, TagField, Vec3,ShaderPreview,RuntimeId } from '../types';
 import { extraTextureKey } from '../haloMaterial';
 import {nativeBumpedReflection,withEditedReflections} from '../nativeShaderTextures';
 import {nativeEdgePick,donorPoint} from '../seamEdges';
@@ -132,7 +132,7 @@ import type { ViewMode } from '../renderView';
 import RightMouseFly from './RightMouseFly';
 import EnvironmentControls from './EnvironmentControls';
 import{LevelPanelShortcuts,LevelToolbarSlot,WorkspacePanel,useRevealWorkspacePanel,useWorkspacePanelOpen}from'./WorkspacePanels';
-import LevelInspector, { useLevelInspector } from './LevelInspector';
+import LevelInspector, { useFollowInspectedSelection, useLevelInspector } from './LevelInspector';
 import NativeTagOperations from './NativeTagOperations';
 import AtlasExtraction,{ExtractionSupply} from './AtlasExtraction';
 import {addOpenedAtlasBsp} from '../megaworldLayout';
@@ -924,9 +924,10 @@ export default function World({
   const [encounterMarkers,setEncounterMarkers]=useState<Vec3[]>([]);
   useEffect(()=>{if(!aiPanelOpen){setEncounterPick(null);setEncounterMarkers([]);}},[aiPanelOpen]);
   const showAiPanel=!cinematic&&native&&!!project.source&&project.builds.some(build=>build.status==='validated'&&['mcc-cea','gbx-custom'].includes(build.target));
-  const openObjectTag=(tagId:number,sourceId=project.id,shaderId?:number,reveal=true)=>{
+  const selectionShader = useRef<{id:string;shader:number}|null>(null);
+  const openObjectTag=(tagId:number|null,sourceId=project.id,shaderId?:number,reveal=true)=>{
     const source=sourceId===project.id?inspection:library?.documents.find(document=>document.id===sourceId)?.inspection;
-    if(source&&!source.tags.some(tag=>tag.id===tagId))return;
+    if(tagId!==null&&source&&!source.tags.some(tag=>tag.id===tagId))return;
     setTagSource(sourceId);
     setRequestedMaterial(shaderId);
     setTagRequest(tagId);setTagRevision(value=>value+1);
@@ -991,7 +992,28 @@ export default function World({
   const [nativeCamera,setNativeCamera]=useMapState<NativeCameraView|null>(project.id,NATIVE_CAMERA_VIEW,()=>null);
   const [nativeAiStart,setNativeAiStart]=useMapState<NativeAiStartView|null>(project.id,NATIVE_AI_START_VIEW,()=>null);
   const [nativeCommand,setNativeCommand]=useMapState<NativeCommandDraft|null>(project.id,NATIVE_COMMAND_VIEW,()=>null);
-  const setSelected=(id:string|null, shaderId?:number, showPanel = false)=>{if(placingLoot||performance.now()<suppressMarqueeClick.current)return;setSelectedLevel(null);setGroupSelection([]);if(id)setNativeCommand(v=>v?.active?{...v,active:false}:v);if(id!==null&&nativeDevice?.active&&id!==deviceObjectId(nativeDevice.original))setNativeDevice({...nativeDevice,active:false});if(id)setNativeVolume(v=>v?.active?{...v,active:false}:v);if(id)setNativeAiStart(value=>value?.active?{...value,active:false}:value);setSurfaceSelection(null);setTerrainBitmapField(null);setLocalSelected(id);if(id){setZoneSelection(null);const object=project.scene.find(o=>o.id===id);if(!cinematic&&selectedId===undefined){if(object?.sourceModel)openObjectTag(object.sourceModel.tagId,object.sourceModel.projectId,shaderId,showPanel);else if(object?.tagId!=null)openObjectTag(object.tagId,project.id,shaderId,showPanel);}}onSelectObject?.(id);};
+  const setSelected=(id:string|null, shaderId?:number, showPanel = false)=>{
+    if(placingLoot||performance.now()<suppressMarqueeClick.current)return;
+    setSelectedLevel(null);
+    setGroupSelection([]);
+    if(id)setNativeCommand(value=>value?.active?{...value,active:false}:value);
+    if(id!==null&&nativeDevice?.active&&id!==deviceObjectId(nativeDevice.original))setNativeDevice({...nativeDevice,active:false});
+    if(id){
+      setNativeVolume(value=>value?.active?{...value,active:false}:value);
+      setNativeAiStart(value=>value?.active?{...value,active:false}:value);
+      setZoneSelection(null);
+    }
+    selectionShader.current=id&&shaderId!==undefined?{id,shader:shaderId}:null;
+    setSurfaceSelection(null);
+    setTerrainBitmapField(null);
+    setLocalSelected(id);
+    if(showPanel&&!cinematic&&selectedId===undefined){
+      const object=project.scene.find(row=>row.id===id);
+      if(object?.sourceModel)openObjectTag(object.sourceModel.tagId,object.sourceModel.projectId,shaderId);
+      else if(object?.tagId!=null)openObjectTag(object.tagId,project.id,shaderId);
+    }
+    onSelectObject?.(id);
+  };
   const tagDocument=library?.documents.find(document=>document.id===tagSource);
   const tagContext=tagSource===project.id?{project,inspection}:tagDocument?.history.current?{project:tagDocument.history.current,inspection:tagDocument.inspection}:null;
   const librarySources = useAssetLibrarySources(library?.documents ?? []);
@@ -1429,6 +1451,13 @@ export default function World({
     return () => {live = false;};
   }, [native, project.id, sourceSha, skyBsp, clusterIndex]);
   const [shaderTextures, setShaderTextures] = useState<Record<number, THREE.Texture>>({});
+  const [inspectorImages,setInspectorImages]=useState<Record<number,{name:string;texture:THREE.Texture}>>({});
+  const inspectorImagesRef=useRef(inspectorImages);
+  inspectorImagesRef.current=inspectorImages;
+  useEffect(()=>{
+    setInspectorImages({});
+    return ()=>Object.values(inspectorImagesRef.current).forEach(image=>image.texture.dispose());
+  },[project.id,inspection?.sha256]);
   const [loadingOwnedBitmap, setLoadingOwnedBitmap] = useState<Record<number, boolean>>({});
   const [resourceAudit, setResourceAudit] = useState<ResourceMapAudit | null>(null);
   const [auditingResources, setAuditingResources] = useState(false);
@@ -1564,8 +1593,9 @@ export default function World({
         status[shader] ??= 'Updating viewport…';
       }
     }
+    for(const [shader,image] of Object.entries(inspectorImages))textures[Number(shader)]=image.texture;
     return {renderedShaderTextures:textures, extraTextures:extras, bitmapSwapStatus:status, activeBitmapSwaps:active};
-  }, [shaderTextures, sourceExtraTextures, bitmapSwaps, bitmapScope, bitmapRevision]);
+  }, [shaderTextures, sourceExtraTextures, bitmapSwaps, bitmapScope, bitmapRevision,inspectorImages]);
   extrasRef.current = extraTextures;
   /** Preview a matching classic bitmap using verified internal cache data or
    * strictly indexed external pixels from the user's explicitly pinned file. */
@@ -1788,20 +1818,47 @@ export default function World({
     finally { setAuditingResources(false); }
   }
 
-  async function attachShaderTexture(tagId: number, file: File) {
+  async function attachShaderTexture(tagId: number, file: File, stillCurrent?:()=>boolean) {
     const sourceHash = inspection?.sha256;
     const projectIdAtStart = project.id;
     try {
       const texture = await loadUserShaderTexture(file);
-      withinTextureBudget(texture,texturesRef.current[tagId]);
+      withinTextureBudget(texture,stillCurrent?inspectorImagesRef.current[tagId]?.texture:texturesRef.current[tagId]);
+      if(stillCurrent&&!stillCurrent()){texture.dispose();return;}
       if (!sourceHash || sourceHash !== currentInspectionRef.current || projectIdAtStart !== currentProjectRef.current) {
         texture.dispose(); notify('Source project or map changed during texture decoding; assignment discarded.'); return;
+      }
+      if(stillCurrent){
+        const shader=inspection?.tags.find(tag=>tag.id===tagId)?.shaderPreview;
+        if(shader)texture.userData.alphaTest=shader.alphaTest;
+        setInspectorImages(old=>{
+          old[tagId]?.texture.dispose();
+          return {...old,[tagId]:{name:file.name,texture}};
+        });
+        setViewMode('render');
+        return;
       }
       setShaderTextures(old => { old[tagId]?.dispose(); return {...old, [tagId]:texture}; });
       setTextureNames(old => ({...old, [tagId]:file.name}));
       setViewMode('render');
       notify(`Local texture attached to shader #${tagId}. Full Halo shader effects remain approximate.`);
-    } catch (e) { notify(`Cannot load local texture: ${String(e)}`); }
+    } catch (e) {
+      if(stillCurrent)throw e;
+      notify(`Cannot load local texture: ${String(e)}`);
+    }
+  }
+
+  function inspectorBitmapPreview(shader:Tag) {
+    if(cinematic||!renderAvailable||!project.source)return undefined;
+    return {
+      name:inspectorImages[shader.id]?.name,
+      load:(file:File,valid:()=>boolean)=>attachShaderTexture(shader.id,file,valid),
+      clear:()=>setInspectorImages(old=>{
+        if(!old[shader.id])return old;
+        old[shader.id].texture.dispose();
+        const next={...old};delete next[shader.id];return next;
+      }),
+    };
   }
 
   async function attachLightmapPage(bspIndex: number, page: number, file: File) {
@@ -2059,6 +2116,7 @@ export default function World({
     setExtraTextures(previous=>{Object.values(previous).forEach(t=>t.dispose());return {};});
     setTextureFailures([]);
   }, [inspection?.sha256, project.id, textureScope]);
+  const gpuDraftMesh=useMemo(()=>resolveBspMesh(inspection,'render',bsp),[inspection,bsp]);
   const sourceMesh = useMemo(
     () => resolveBspMesh(inspection, viewMode, bsp, assemblyDonor.preview?.replacementSlot),
     [inspection, viewMode, bsp, assemblyDonor.preview?.replacementSlot],
@@ -2080,6 +2138,20 @@ export default function World({
   const terrain = !cinematic && selectedId === undefined && !pickTarget && !chosen &&
     surfacePick?.sourceHash === inspection?.sha256 ? surfacePick : undefined;
   const terrainShader = terrain && inspection?.tags.find(tag => tag.id === terrain.shaderTagId);
+  const selectedDefinition = !cinematic&&selectedId===undefined&&(selected||terrain||selectedLevel!==null) ? {
+    key: selected ?? (terrain?'surface:'+terrain.bspIndex+':'+terrain.triangle:'bsp:'+selectedLevel),
+    sourceId: chosen?.sourceModel?.projectId??project.id,
+    tagId: groupSelection.length>1||surfacePicks.length>1 ? null
+      : chosen?.sourceModel?.tagId??chosen?.tagId??terrainShader?.id??null,
+  } : null;
+  useFollowInspectedSelection(selectedDefinition, selection=>{
+    if(cinematic||selectedId!==undefined||new URLSearchParams(location.search).get('panel')==='object-tags')return;
+    const picked=selectionShader.current;
+    openObjectTag(selection?.tagId??null,selection?.sourceId??project.id,picked&&picked.id===selection?.key?picked.shader:undefined,false);
+  });
+  const materialDocument = selectedDefinition?.sourceId===project.id ? {project,inspection}
+    : librarySources.flatMap(row=>row.history.current&&row.history.current.id===selectedDefinition?.sourceId
+      ? [{project:row.history.current,inspection:row.inspection}]:[])[0];
   const terrainPart = terrain && (inspection?.mesh.parts ?? inspection?.renderMesh?.parts)?.[terrain.bspIndex];
   const terrainBitmap = terrain && surfacePicks.length === 1 && materialBitmapFields(terrainShader).find(field => field.key === terrainBitmapField);
   const editTerrainBitmap = (field: TagField, bitmap: number) => {
@@ -2739,6 +2811,7 @@ export default function World({
           }}
           data-testid="viewport"
           data-map-translation={mapPreviewOffset ? JSON.stringify(mapPreviewOffset) : undefined}
+          data-viewport-local-textures={JSON.stringify(Object.fromEntries(Object.entries(inspectorImages).map(([id,image])=>[id,image.name])))}
           data-viewport-bitmap-swaps={viewMode==='render'||viewMode==='materials'?JSON.stringify(activeBitmapSwaps):undefined}
           data-bsp-donor-target={activity.active && !cinematic && immersiveWritable ? project.id : undefined}
         >
@@ -3226,7 +3299,7 @@ export default function World({
           </>}
         </div>
       </WorkspacePanel>}
-      <LevelInspector state={inspector}
+      <LevelInspector state={inspector} selectionKey={selectedDefinition?.key}
         onDetachTag={onDetachTags&&tagContext?.inspection?anchor=>{
           const id=readMapSession<number|null>(tagContext.project.id,'viewport.tags.selected',tagRequest);
           return id===null?Promise.resolve(false):onDetachTags(tagContext.project.id,id,anchor);
@@ -3241,7 +3314,11 @@ export default function World({
                 requestedTagId={tagRequest}
                 requestRevision={tagRevision}
                 requestedMaterial={requestedMaterial}
+                emptySelectionMessage={selectedDefinition?.tagId===null ? (chosen?.kind==='Player spawn'
+                  ? 'Player spawns have no bitmap of their own. Use Details to edit the spawn point.'
+                  : 'Select a single model or surface to edit its definition.') : undefined}
                 onSelectMap={onSelectMap}
+                localPreview={tagContext.project.id===project.id ? inspectorBitmapPreview : undefined}
                 materialStatus={tagContext.project.id===project.id ? bitmapSwapStatus : undefined}
                 onBitmapChange={tagContext.project.id===project.id && renderAvailable ? () => setViewMode('render') : undefined}
                 instance={tagContext.project.id===project.id&&chosen&&!chosen.sourceModel&&chosen.tagId===tagRequest&&['Control','Machine','Vehicle'].includes(chosen.kind)&&onReviewDevice?{name:chosen.name,busy:openingPlacement,onEdit:()=>void reviewObjectPlacement(chosen)}:undefined}
@@ -3252,7 +3329,7 @@ export default function World({
               />
           ) : (
             <>
-              <p>Open the source map to edit its tags.</p>
+              <p>{tagRequest===null?'Select an object or surface to see its definition.':'Open the source map to edit its definition.'}</p>
               {library && tagRequest !== null && <button disabled={library.busy} onClick={() => void library.onOpenSourceTag(tagSource, tagRequest)}>Open source map in Tag editor</button>}
             </>
           )) : undefined}
@@ -3299,7 +3376,6 @@ export default function World({
               onSave={onBeforeResources}
             />
           )}
-          <RenderFeatures project={project} edit={edit} inline />
           <section className="gs-world-environment-panel">
             <h3 title="Preview sky lights and atmosphere, then bake a native lighting copy.">
               Lighting Studio
@@ -3333,6 +3409,8 @@ export default function World({
                 <div className="subtle">Editor preview at the object’s current placement.</div>
               </div>}
             </section>}
+            {!cinematic&&inspection&&<GpuLightmapDraft renderer={gpuDraftRenderer} mesh={gpuDraftMesh} inspection={inspection}
+              environment={environment} active={activity.active} reserveBytes={reserveGpuDraftBytes}/>}
             <EnvironmentControls
               inline
               value={environment}
@@ -3359,6 +3437,7 @@ export default function World({
               </button>
             )}
           </section>
+          <RenderFeatures project={project} edit={edit} inline />
           {!chosen && (viewMode === 'materials' || viewMode === 'render') && materials.length > 0 && (
             <div className="material-lens">
               <p>
@@ -3663,8 +3742,7 @@ export default function World({
                       }}
                     />
                   </label>
-                  <GpuLightmapDraft renderer={gpuDraftRenderer} mesh={previewMesh} inspection={inspection}
-                    environment={environment} active={activity.active} reserveBytes={reserveGpuDraftBytes}/>
+
                   {availableLightmapPages.map((page) => (
                     <div className="material-lens-assignment" key={page.key}>
                       <div>
@@ -3851,6 +3929,9 @@ export default function World({
                     setTerrainBitmapField(field.key); revealPanel('asset-library');
                   } : undefined} />
               : <p className="subtle">Select one surface to inspect its material.</p>}
+            {surfacePicks.length===1&&terrainShader&&inspection&&immersiveWritable&&<ViewportTags materialsOnly key={selectedDefinition?.key} project={project}
+              inspection={inspection} requestedTagId={terrainShader.id} requestRevision={0} edit={edit} notify={notify}
+              materialStatus={bitmapSwapStatus} localPreview={inspectorBitmapPreview} onBitmapChange={()=>setViewMode('render')}/>}
             <p className="subtle">Individual surface assignments are available on editable faces in BSP Workshop.</p>
           </section>}
           {selectedLevel === -1 && canStageWholeMap && <div className="inspector-body">
@@ -3868,7 +3949,7 @@ export default function World({
           </div>}
           {chosen && groupSelection.length<=1 && (
             <div className="inspector-body world-inspector-selection">
-              {chosen.tagId!=null && !chosen.sourceModel && <button type="button" onClick={() => openObjectTag(chosen.tagId!)}>Open shared tag</button>}
+              {chosen.tagId!=null && !chosen.sourceModel && <button type="button" onClick={() => openObjectTag(chosen.tagId!)}>Edit object definition</button>}
               {chosen.sourceModel && (
                 <>
                   <p className="subtle">
@@ -3882,7 +3963,7 @@ export default function World({
                   <button
                     onClick={() => openObjectTag(chosen.sourceModel!.tagId, chosen.sourceModel!.projectId)}
                   >
-                    Open shared tag
+                    Edit object definition
                   </button>
                 </>
               )}
@@ -3893,6 +3974,12 @@ export default function World({
                     placement remains editable in the hierarchy.
                   </Notice>
                 )}
+              {selectedDefinition?.tagId!=null&&materialDocument?.inspection&&immersiveWritable&&<ViewportTags materialsOnly
+                key={selectedDefinition.key} project={materialDocument.project} inspection={materialDocument.inspection}
+                requestedTagId={selectedDefinition.tagId} requestRevision={0} edit={edit} notify={notify}
+                materialStatus={materialDocument.project.id===project.id?bitmapSwapStatus:undefined}
+                localPreview={materialDocument.project.id===project.id?inspectorBitmapPreview:undefined}
+                onBitmapChange={materialDocument.project.id===project.id?()=>setViewMode('render'):undefined}/>}
               <label className="field-label">
                 Object name
                 <input disabled={!!nativeSourceScope} value={chosen.name} onChange={(e) => update({ ...chosen, name: e.target.value })} />
