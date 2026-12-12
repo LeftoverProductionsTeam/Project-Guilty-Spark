@@ -1,6 +1,6 @@
-import {COMMUNITY_MAP_SOURCES} from '../communityMapSources';
 import ExternalBrowserLink from './ExternalBrowserLink';
 import { useMemo, useState } from 'react';
+import { Map } from 'lucide-react';
 import { filterMapCatalog, MAP_CATALOG } from '../mapCatalog';
 import type { CatalogCategory, CatalogEdition, CatalogMap } from '../mapCatalog';
 import '../mapCatalog.css';
@@ -14,11 +14,9 @@ const editionNames: Record<CatalogEdition, string> = {
 export default function MapCatalog({
   onChoose,
   busy,
-  onArchives,
 }: {
   onChoose: (map: CatalogMap) => void;
   busy: boolean;
-  onArchives?:()=>void;
 }) {
   const [query, setQuery] = useState(''),
     [edition, setEdition] = useState<CatalogEdition | 'all'>('all'),
@@ -26,17 +24,7 @@ export default function MapCatalog({
   const maps = useMemo(() => filterMapCatalog(query, edition, category), [query, edition, category]);
   return (
     <section className="gs-map-catalog" aria-label="Featured community maps">
-      <header>
-        <div>
-          <h2>Find your next Halo map</h2>
-          <p>
-            Real author and archive releases. Choose a direct download here, or visit the publisher for its
-            download steps.
-          </p>
-        </div>
-        <small>Maintained selection · checked 28 October 2026</small>
-      </header>
-      <nav className="gs-full-catalogs" aria-label="Browse complete community map catalogs"><strong>Browse more maps</strong>{COMMUNITY_MAP_SOURCES.filter(source=>source.catalog).map(source=><ExternalBrowserLink key={source.id} href={source.url}>{source.title} ↗</ExternalBrowserLink>)}<button onClick={()=>onArchives?onArchives():document.querySelector('.gs-map-sources')?.scrollIntoView({behavior:'smooth',block:'start'})}>All archives & editions</button></nav>
+      <header><h2>Featured releases</h2></header>
       <div className="gs-catalog-filters">
         <input
           aria-label="Search maps and authors"
@@ -71,13 +59,13 @@ export default function MapCatalog({
           ))}
         </select>
         <span>
-          {maps.length} of {MAP_CATALOG.length} maps
+          {maps.length} of {MAP_CATALOG.length} featured
         </span>
       </div>
       <div className="gs-catalog-grid">
         {maps.map((map) => (
           <article key={map.id} aria-label={`${map.title} map`}>
-            <ExternalBrowserLink className="gs-catalog-image" href={map.source} target="_blank" rel="noopener noreferrer">
+            <ExternalBrowserLink className="gs-catalog-image" aria-label={`View the publisher page for ${map.title}`} href={map.source} target="_blank" rel="noopener noreferrer">
               {map.image ? (
                 <img
                   src={map.image}
@@ -90,7 +78,7 @@ export default function MapCatalog({
                   }}
                 />
               ) : null}
-              <span>Publisher preview</span>
+              <span aria-hidden="true"><Map size={24}/></span>
             </ExternalBrowserLink>
             <div className="gs-catalog-card-body">
               <small>

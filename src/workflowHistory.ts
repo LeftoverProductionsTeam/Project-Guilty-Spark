@@ -1,6 +1,6 @@
 import type { Workspace } from './types';
 import {WORKBENCH_GUIDES} from './workbenchGuide';
-export type LearningSection = 'guides' | 'glossary' | 'academy';
+export type LearningSection = 'guides' | 'logs' | 'glossary' | 'academy';
 export interface WorkflowRoute {
   workspace: Workspace;
   projectId: string | null;
@@ -82,7 +82,7 @@ function checkedRoute(value:unknown):WorkflowRoute|null {
   const r=value as Record<string,unknown>;
   if(typeof r.workspace!=='string'||!Object.hasOwn(WORKBENCH_GUIDES,r.workspace)||!(r.projectId===null||typeof r.projectId==='string'&&/^[\w-]{1,80}$/.test(r.projectId))||!['tools','dependencies','interface','storage'].includes(String(r.settingsTab)))return null;
   const route:WorkflowRoute={workspace:r.workspace as Workspace,projectId:r.projectId as string|null,settingsTab:r.settingsTab as WorkflowRoute['settingsTab']};
-  if(['guides','glossary','academy'].includes(String(r.learningSection)))route.learningSection=r.learningSection as LearningSection;
+  if(['guides','logs','glossary','academy'].includes(String(r.learningSection)))route.learningSection=r.learningSection as LearningSection;
   if(r.place&&typeof r.place==='object'){
     const place=r.place as Record<string,unknown>;
     if((place.sourceSha256===null||typeof place.sourceSha256==='string'&&/^[a-f0-9]{64}$/i.test(place.sourceSha256))&&place.values&&typeof place.values==='object'&&!Array.isArray(place.values)&&JSON.stringify(place.values).length<8192)route.place={sourceSha256:place.sourceSha256 as string|null,values:place.values as Record<string,unknown>};

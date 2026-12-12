@@ -822,8 +822,6 @@ html[data-gs-fullscreen='true'] .gs-workspace-shell { --gs-tools-height: 30px; }
 .library-asset-preview img {width:100%;height:112px;object-fit:contain;}
 .library-asset-preview .sound-inspector {max-width:100%;padding:var(--gs-ui-gap);}
 
-.gs-full-catalogs {display:flex;align-items:center;flex-wrap:wrap;gap:var(--gs-ui-gap);padding:var(--gs-ui-gap);border:1px solid var(--line);border-radius:9px;margin-bottom:var(--gs-ui-gap);}
-.gs-full-catalogs a {padding:var(--gs-ui-gap);border-radius:7px;background:var(--panel);}
 .gs-map-file-advisor p.subtle {display:block;}
 .gs-map-file-advisor p.subtle code {display:inline;}
 

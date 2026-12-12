@@ -4,13 +4,14 @@
  * after its existing bounded native file/ZIP checks. No executable or web data
  * enters a project through this catalog.
  */
-export type MapAudience = 'halo-ce' | 'halo-pc' | 'halo-demo' | 'halo-md' | 'halo-xbox' | 'mixed';
+export type MapAudience = 'halo-ce' | 'halo-pc' | 'halo-demo' | 'halo-md' | 'halo-xbox' | 'mcc' | 'mixed';
 export type MapSourceKind = 'download-catalog' | 'historic-discussion' | 'mixed-archive';
 export interface CommunityMapSource {
   id: string;
   title: string;
   url: string;
   audience: MapAudience;
+  also?: readonly MapAudience[];
   kind: MapSourceKind;
   era: string;
   summary: string;
@@ -19,6 +20,27 @@ export interface CommunityMapSource {
   catalog: boolean;
 }
 export const COMMUNITY_MAP_SOURCES: readonly CommunityMapSource[] = [
+  {
+    id: 'halonet', title: 'HaloNet map repository',
+    url: 'https://maps.halonet.net/', audience: 'halo-ce', also: ['halo-pc'],
+    kind: 'download-catalog', era: 'Custom Edition and retail PC', catalog: true,
+    summary: 'Thousands of maps searchable by title, edition, and game type.',
+    caveat: 'Pick CE or PC on the site. Import a compatible ZIP or an extracted map into Spark.',
+  },
+  {
+    id: 'steam-workshop', title: 'MCC Steam Workshop',
+    url: 'https://steamcommunity.com/workshop/browse/?appid=976730', audience: 'mcc',
+    kind: 'download-catalog', era: 'Halo: Combat Evolved Anniversary', catalog: true,
+    summary: 'Find campaign, multiplayer, and Firefight releases in the official Workshop.',
+    caveat: 'Choose Halo: Combat Evolved Anniversary in the Workshop filters. Steam handles subscriptions.',
+  },
+  {
+    id: 'halomods-xbox', title: 'HaloMods Classic — original Xbox',
+    url: 'https://www.halomods.info/viewforum.php?f=81', audience: 'halo-xbox',
+    kind: 'historic-discussion', era: 'Original Xbox mod archive', catalog: false,
+    summary: 'Find PAL and NTSC releases in the original Xbox modding forums.',
+    caveat: 'Many releases are PPF patches for a matching owned map. Spark does not apply PPF files.',
+  },
   {
     id: 'halomods-ce', title: 'HaloMods Classic — Halo CE downloads',
     url: 'https://www.halomods.info/viewforum.php?f=17', audience: 'halo-ce',
@@ -77,8 +99,8 @@ export function isCuratedCommunityUrl(value: string): boolean {
 export function filterCommunityMapSources(query: string, audience: CommunityMapFilter = 'all'): CommunityMapSource[] {
   const term = query.trim().toLocaleLowerCase().slice(0, 120);
   return COMMUNITY_MAP_SOURCES.filter(source => {
-    if (audience !== 'all' && source.audience !== audience && source.audience !== 'mixed') return false;
-    return !term || [source.title, source.summary, source.era, source.audience].join(' ').toLocaleLowerCase().includes(term);
+    if (audience !== 'all' && source.audience !== audience && source.audience !== 'mixed' && !source.also?.includes(audience)) return false;
+    return !term || [source.title, source.summary, source.era, source.audience, ...(source.also??[])].join(' ').toLocaleLowerCase().includes(term);
   });
 }
 

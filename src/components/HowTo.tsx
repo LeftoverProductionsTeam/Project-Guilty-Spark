@@ -5,6 +5,8 @@ import { SPARK_FEATURES, searchFeatures } from '../featureCatalog';
 import { featureWorkflowTarget, openFeatureWorkflow } from '../featureWorkflow';
 import { Pill } from './ui';
 import { academyTerms } from '../learningGlossary';
+import { fieldLogs } from '../learningFieldLogs';
+import ExternalBrowserLink from './ExternalBrowserLink';
 const terms = [
   ...academyTerms,
   [
@@ -115,6 +117,17 @@ const savedGuideAliases: Record<string, string> = {
   'Record a native camera take': 'engine-camera',
   'Adjust the shared renderer': 'appearance',
 };
+const recommendedGuides = [
+  'library', 'setup', 'bsp-workshop', 'viewport-assets', 'tags', 'native-asset-import',
+  'appearance', 'geometry', 'convert', 'build', 'missions', 'sessions',
+];
+const guideReferences: Record<string, readonly string[]> = {
+  'native-vehicle-script-names': ['tags', 'native-door-logic', 'native-ai-research'],
+  'bsp-connections': ['geometry', 'visibility-zones'],
+  'working-tag-build': ['portability-lab', 'build'],
+  'convert': ['portability-lab', 'build'],
+  'missions': ['tags', 'native-door-logic', 'native-ai-research'],
+};
 const destinations: Partial<Record<Workspace, string>> = {
   interface: 'Interface Studio',
   library: 'Map library',
@@ -124,7 +137,7 @@ const destinations: Partial<Record<Workspace, string>> = {
   quickforge: 'Level editor',
   build: 'Build & playtest',
   machinima: 'Machinima',
-  runtimes: 'Online',
+  runtimes: 'Multiplayer Hub',
   firefight: 'Firefight rules',
   tags: 'Tag editor',
   creator: 'Creator Studio',
@@ -152,8 +165,14 @@ export default function HowTo({
   const [selected, setSelected] = useMapState('global', 'learning.guide', 'library');
   const [guideQuery, setGuideQuery] = useMapState('global', 'learning.guideSearch', '');
   const [category, setCategory] = useMapState('global', 'learning.guideCategory', 'All');
-  const found = searchFeatures(guideQuery, category);
-  const guide = found.find((item) => item.id === (savedGuideAliases[selected] ?? selected)) ?? found[0];
+  const [showAll, setShowAll] = useMapState('global', 'learning.allGuides', false);
+  const selectedId = savedGuideAliases[selected] ?? selected;
+  const showRecommendations = !showAll && !guideQuery.trim() && category==='All';
+  const found = showRecommendations
+    ? [...new Set([...recommendedGuides, selectedId])].flatMap(id=>SPARK_FEATURES.filter(item=>item.id===id))
+    : searchFeatures(guideQuery, category);
+  const guide = found.find(item => item.id === selectedId) ?? found[0];
+  const related = guide ? fieldLogs.filter(log=>log.guide===guide.id || guideReferences[guide.id]?.includes(log.guide)) : [];
   const target = guide ? featureWorkflowTarget(guide, project) : null;
   const matches = terms
     .filter(([name, text]) => `${name} ${text}`.toLowerCase().includes(query.trim().toLowerCase()))
@@ -184,9 +203,10 @@ export default function HowTo({
                 <option key={item}>{item}</option>
               ))}
             </select>
-            <small role="status">{found.length} workflows</small>
+            <button aria-pressed={showAll} onClick={()=>setShowAll(!showAll)}>{showAll?'Suggested guides':'Show all guides'}</button>
+            <small role="status">{found.length} guides</small>
           </div>
-          <div className="learning-guides">
+          <div className="learning-guides" data-related={related.length>0}>
             <div className="learning-guide-picker">
               <nav aria-label="Task guides">
                 {found.map((item) => (
@@ -212,7 +232,7 @@ export default function HowTo({
                   <Pill>{guide.status}</Pill>
                 </div>
                 <p>{guide.summary}</p>
-                <p className="learning-guide-requirements">
+                {(guide.needsProject || guide.prerequisites?.length || guide.status==='Halo tools required') && <p className="learning-guide-requirements">
                   <b>You’ll need: </b>
                   {guide.prerequisites?.join(' · ') ??
                     [
@@ -223,10 +243,10 @@ export default function HowTo({
                         ? ['Matching native tools and editable source']
                         : []),
                     ].join(' · ')}
-                </p>
+                </p>}
                 <ol>
                   {guide.steps.map((step) => (
-                    <li key={step}>{step}</li>
+                    <li key={step}><GuideStep text={step}/></li>
                   ))}
                 </ol>
                 {guide.limit && (
@@ -236,13 +256,13 @@ export default function HowTo({
                   </details>
                 )}
                 <div className="button-row">
-                  <button className="primary" onClick={() => openFeatureWorkflow(guide, project, navigate)}>
+                  {guide.status!=='Research' && <button className="primary" onClick={() => openFeatureWorkflow(guide, project, navigate)}>
                     {target === 'library' && guide.workspace !== 'library'
                       ? guide.workshopEntry
                         ? 'Create or open source map'
                         : 'Choose a map first'
                       : `Open ${destinations[guide.workspace] ?? guide.workspace}`}
-                  </button>
+                  </button>}
                   {guide.status === 'Halo tools required' && (
                     <button onClick={() => navigate('settings')}>Tool setup</button>
                   )}
@@ -251,6 +271,14 @@ export default function HowTo({
             ) : (
               <p role="status">No matching workflows. Try another word or category.</p>
             )}
+            {!!related.length && <aside className="learning-guide-references" aria-label="Related field logs">
+              <h2>Related field logs</h2>
+              {related.map(log=><div key={log.title}>
+                <strong>{log.title}</strong>
+                <p>{log.takeaway}</p>
+                <ExternalBrowserLink href={log.url}>{log.source} ↗</ExternalBrowserLink>
+              </div>)}
+            </aside>}
           </div>
         </>
       ) : (
@@ -282,4 +310,14 @@ export default function HowTo({
       )}
     </div>
   );
+}
+
+function GuideStep({text}: {text: string}) {
+  if (text.length <= 320) return text;
+  const sentence = text.indexOf('. ');
+  const end = sentence >= 0 && sentence < 190 ? sentence+1 : text.lastIndexOf(' ', 170);
+  if (end < 0) return text;
+  return <>{text.slice(0,end)}{text[end-1]!=='.'&&'…'}
+    <details className="learning-step-details"><summary>Full directions</summary><p>{text.slice(end).trimStart()}</p></details>
+  </>;
 }

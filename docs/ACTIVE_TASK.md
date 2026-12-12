@@ -21,6 +21,8 @@ From a headset, open or create a map, author terrain, placements, sound and game
 
 ## Changed work
 
+- Features opens eight common tasks with full search and research available. Community maps shows publisher catalogs first and adds five releases. Learning Center adds twelve sourced field logs. Browser and Windows 6e086400f2ac checked centered titles from 800–3440 px. Windows verified thumbnail bounds, detached logs and a live Downrush cache-7 ZIP import. Full archive searches run on the publisher sites. Continue the VR acceptance above.
+
 - Multiplayer Hub uses the centered title bar and a compact Halo Network panel. Browse shows advertised open slots, runtime-version filtering and the existing compatibility check. Host opens game menus and the existing private adapter for supported runtimes. Changed App, Runtimes, PlayAndServers, CommunityHostAdapter, hosting and workbench styles, and the focused UI test.
 
 - Window titles are centered across workspaces. Build & playtest exposes conversion checks, engine targets and source connections. Supported Portability Lab results preselect the matching output in the existing target setup. Xbox inspection and preservation remain available. Xbox cache conversion remains unsupported.

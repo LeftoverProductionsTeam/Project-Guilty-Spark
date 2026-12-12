@@ -20,3 +20,10 @@ export function openFeatureWorkflow(
   }
   navigate(target);
 }
+
+export function readFeatureGuide(id: string, navigate: (workspace: Workspace) => void) {
+  writeMapSession('global', 'learning.guideSearch', '');
+  writeMapSession('global', 'learning.guideCategory', 'All');
+  writeMapSession('global', 'learning.guide', id);
+  navigate('how-to');
+}

@@ -859,6 +859,61 @@ test('asset Logic reuses scenario-instance behavior and author history without a
 });
 
 
+test('discovery workspaces center their titles and put useful next actions first',async({page})=>{
+  await mockDesktop(page); await openFixture(page);
+  const header=page.locator('#gs-window-header');
+  async function checkLayout(name:string,workspaceClass:string){
+    const title=header.getByRole('heading',{name,exact:true});
+    await expect(title).toBeVisible();
+    const body=page.locator(workspaceClass);
+    for(const width of [800,1280,1920,2560,3440]){
+      await page.setViewportSize({width,height:800});
+      const text=await title.boundingBox(),frame=await header.boundingBox();
+      expect(Math.abs(text!.x+text!.width/2-frame!.x-frame!.width/2)).toBeLessThan(1);
+      expect(await body.evaluate(element=>element.scrollWidth<=element.clientWidth)).toBe(true);
+    }
+  }
+
+  await chooseTool(page,'Features & workflows');
+  await checkLayout('Features & workflows','.gs-features');
+  const essentials=page.locator('[aria-label="Essential tasks"]');
+  await expect(page.locator('.feature-card')).toHaveCount(8);
+  await expect(essentials.getByRole('heading',{name:'Open a map',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'All workflows',exact:true}).click();
+  await expect(page.locator('.feature-card')).toHaveCount(12);
+  await page.getByRole('button',{name:'Research notes',exact:true}).click();
+  await expect(page.getByRole('button',{name:/^Open AI/})).toHaveCount(0);
+  await page.getByRole('button',{name:'Read research notes',exact:true}).first().click();
+  await expect(page.getByRole('tab',{name:'Guides',exact:true})).toHaveAttribute('aria-selected','true');
+  await expect(page.locator('.learning-guide')).toBeVisible();
+
+  await chooseTool(page,'Community maps');
+  await checkLayout('Community maps','.gs-map-discovery');
+  await expect(page.getByRole('link',{name:'Browse HaloNet map repository',exact:true})).toHaveAttribute('href','https://maps.halonet.net/');
+  await expect(page.getByRole('link',{name:'Browse MCC Steam Workshop',exact:true})).toBeVisible();
+  await page.getByRole('searchbox',{name:'Search maps and authors',exact:true}).fill('Downrush');
+  const downrush=page.getByRole('article',{name:'Downrush map',exact:true});
+  await expect(downrush).toBeVisible();
+  await downrush.getByRole('button',{name:'Download into Spark…',exact:true}).click();
+  await expect(page.getByRole('tab',{name:'Download & import',exact:true})).toHaveAttribute('aria-selected','true');
+  await expect(page.getByLabel('Direct map download URL')).toHaveValue('https://halomd.macgamingmods.com/mods/downrushh_1.zip');
+  await page.getByRole('tab',{name:'Archives by edition',exact:true}).click();
+  await page.getByRole('button',{name:'Original Xbox',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'HaloMods Classic — original Xbox',exact:true})).toBeVisible();
+
+  await chooseTool(page,'Learning center');
+  await page.getByRole('tab',{name:'Field logs',exact:true}).click();
+  await checkLayout('Learning center','.learning-center');
+  await page.getByRole('searchbox',{name:'Search field logs',exact:true}).fill('seam');
+  const log=page.getByRole('article').filter({has:page.getByRole('heading',{name:'Find a hole in your BSP',exact:true})});
+  await expect(log.getByRole('link',{name:'Reclaimers Library'})).toHaveAttribute('href','https://c20.reclaimers.net/h1/guides/levels/bsp-troubleshooting/');
+  await log.getByRole('button',{name:'Spark guide',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Geometry, BSP connections & collision',exact:true})).toBeVisible();
+  await expect(page.getByRole('complementary',{name:'Related field logs',exact:true})).toBeVisible();
+  await page.getByRole('tab',{name:'Field logs',exact:true}).click();
+  await expect(page.getByRole('searchbox',{name:'Search field logs',exact:true})).toHaveValue('seam');
+});
+
 test('one Learning center retains guides, glossary and Academy while returning to edited maps',async({page})=>{
   await mockDesktop(page);await openFixture(page);
   const field=page.getByRole('spinbutton',{name:'Velocity',exact:true});await field.fill('27');await field.press('Tab');
@@ -869,7 +924,7 @@ test('one Learning center retains guides, glossary and Academy while returning t
   await expect(drawer.getByRole('button',{name:'How-to & Glossary',exact:true})).toHaveCount(0);
   await expect(drawer.getByRole('button',{name:'Modding Academy',exact:true})).toHaveCount(0);
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('tablist',{name:'Learning sections'}).getByRole('tab')).toHaveCount(3);
+  await expect(page.getByRole('tablist',{name:'Learning sections'}).getByRole('tab')).toHaveCount(4);
   await page.getByRole('searchbox',{name:'Find a demo or workflow',exact:true}).fill('Classic maps to MCC');
   await page.getByRole('button',{name:'Classic maps to MCC',exact:true}).click();
   await page.getByRole('button',{name:'Open Build & playtest',exact:true}).click();
@@ -3428,7 +3483,7 @@ test('Portability Lab compares and identifies only the selected validated output
 test('downloaded maps can open directly in the MCC conversion flow',async({page})=>{
   await mockDesktop(page);await openFixture(page);
   await page.evaluate(()=>{const w=window as any,original=w.__TAURI_INTERNALS__.invoke;w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>command==='import_dialog'?[await original('open_project',{id:'b'})]:original(command,args);});
-  await chooseTool(page,"Community maps");await page.getByRole('button',{name:'Import & convert to MCC',exact:true}).click();await expect(page.getByRole('heading',{name:'Build & playtest',exact:true})).toBeVisible();
+  await chooseTool(page,"Community maps");await page.getByRole('tab',{name:'Download & import',exact:true}).click();await page.getByRole('button',{name:'Import & check conversion',exact:true}).click();await expect(page.getByRole('heading',{name:'Build & playtest',exact:true})).toBeVisible();
   await expect(page.locator('.build-conversion>summary')).toHaveText('Build inputs & conversion');await expect(page.getByRole('button',{name:'Convert map to MCC',exact:true})).toBeVisible();
   const calls=await page.evaluate(()=>(window as any).__sparkMock.calls);expect(calls.some((c:any)=>c.command==='compatibility'&&c.args.id==='b')).toBe(true);expect(calls.some((c:any)=>c.command==='start_build')).toBe(false);
 });
@@ -3439,7 +3494,7 @@ test('mixed native imports open the valid map and report the rejected file',asyn
     if(command==='import_dialog'){w.__importBatchArgs=args;return {projects:[await original('open_project',{id:'b'})],failures:[{path:'C:/owned/broken.map',message:'The map is truncated.'}]};}
     return original(command,args);
   };});
-  await chooseTool(page,'Community maps');await page.getByRole('button',{name:'Import & convert to MCC',exact:true}).click();
+  await chooseTool(page,'Community maps');await page.getByRole('tab',{name:'Download & import',exact:true}).click();await page.getByRole('button',{name:'Import & check conversion',exact:true}).click();
   await expect(page.locator('.build-conversion>summary')).toHaveText('Build inputs & conversion');await expect(page.getByRole('button',{name:'Convert map to MCC',exact:true})).toBeVisible();
   await expect(page.getByText(/1 project opened\. 1 file could not be opened\./)).toBeVisible();
   await expect(page.getByText(/broken\.map: The map is truncated\./)).toBeVisible();
@@ -3491,7 +3546,7 @@ test('an entirely rejected native batch leaves the current project available',as
   await mockDesktop(page);await openFixture(page);
   const velocity=page.getByRole('spinbutton',{name:'Velocity',exact:true});await velocity.fill('42');await velocity.press('Enter');
   await page.evaluate(()=>{const w=window as any,original=w.__TAURI_INTERNALS__.invoke;w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>command==='import_dialog'?{projects:[],failures:[{path:'C:/owned/rejected.map',message:'Invalid tag bounds.'}]}:original(command,args);});
-  await chooseTool(page,'Community maps');await page.getByRole('button',{name:'Import & convert to MCC',exact:true}).click();
+  await chooseTool(page,'Community maps');await page.getByRole('tab',{name:'Download & import',exact:true}).click();await page.getByRole('button',{name:'Import & check conversion',exact:true}).click();
   await expect(page.getByText(/rejected\.map: Invalid tag bounds\./)).toBeVisible();
   await chooseTool(page,'Tag editor');await expect(page.getByRole('spinbutton',{name:'Velocity',exact:true})).toHaveValue('42');
 });
@@ -4269,7 +4324,7 @@ test('settings keyboard navigation keeps focus when a lazy tab loads', async ({p
 test('feature search preserves multiple open maps and each map undo history',async({page})=>{
   await mockDesktop(page);await openFixture(page);const velocity=page.getByRole('spinbutton',{name:'Velocity',exact:true});await velocity.fill('24');await velocity.press('Tab');
   await chooseTool(page,"Map library");await page.locator('.map-card').filter({hasText:'Synthetic candidate'}).click();await chooseTool(page,"Tag editor");
-  await chooseTool(page,"Features & workflows");await expect(page.getByRole('heading',{name:'What can Spark do?',exact:true})).toBeVisible();await expect(page.locator('.feature-map-context')).toContainText('Synthetic candidate');await expect(page.locator('.feature-map-context')).toContainText('2 open maps');
+  await chooseTool(page,"Features & workflows");await expect(page.getByRole('heading',{name:'Features & workflows',exact:true})).toBeVisible();await expect(page.locator('.feature-map-context')).toContainText('Synthetic candidate');await expect(page.locator('.feature-map-context')).toContainText('2 open maps');
   await revealPagedControl(page.getByRole('searchbox',{name:'Find a Spark feature',exact:true,includeHidden:true}));await page.getByRole('searchbox',{name:'Find a Spark feature',exact:true}).fill('multiple maps');await expect(page.getByRole('heading',{name:'Multiple maps & windows',exact:true})).toBeVisible();await revealPagedControl(page.getByRole('searchbox',{name:'Find a Spark feature',exact:true,includeHidden:true}));await page.getByRole('searchbox',{name:'Find a Spark feature',exact:true}).fill('zzzz-unavailable');await expect(page.getByText('No features match this search.',{exact:true})).toBeVisible();await page.getByRole('button',{name:'Show all features',exact:true}).click();
   await page.getByRole('tab',{name:/Synthetic baseline/}).click();await chooseTool(page,"Tag editor");await expect(velocity).toHaveValue('24');await velocity.focus();await page.keyboard.press('Control+z');await expect(velocity).toHaveValue('10');await page.getByRole('tab',{name:/Synthetic candidate/}).click();await expect(velocity).toHaveValue('25');
 });
@@ -4413,7 +4468,7 @@ test('idle level views stop drawing and camera gestures resume without unloading
 test('maps retain independent tag views, tool profiles and last workspace; a late load respects navigation',async({page})=>{
   await mockDesktop(page);await openFixture(page);const search=(await pagedControl(page,'textbox','Search tags'));await search.fill('test');await (await pagedControl(page,'combobox','Filter tag class')).selectOption('weap');
   await openDrawer(page,'Project setup');await page.locator('.gs-map-tools>summary').click();await page.locator('.gs-map-tools .gs-build-targets>summary').click();await page.locator('.gs-map-tools').getByRole('button',{name:'Add runtime target',exact:true}).click();const aFields=page.getByRole('region',{name:'Project setup panel',exact:true}).locator('.gs-map-tools fieldset').getByRole('textbox',{includeHidden:true});for(const [index,value]of ['Map A kit','C:/MapA/HCEEK','C:/MapA/tags'].entries()){await revealPagedControl(aFields.nth(index));await aFields.nth(index).fill(value);await aFields.nth(index).press('Tab');}
-  await chooseTool(page,"Map library");await page.evaluate(()=>(window as any).__sparkMock.delayOpen=600);await page.locator('.map-card').filter({hasText:'Synthetic candidate'}).click();await chooseTool(page,"Features & workflows");await expect(page.getByRole('tab',{name:/Synthetic candidate/})).toBeVisible();await expect(page.getByRole('heading',{name:'What can Spark do?',exact:true})).toBeVisible();await expect(page.locator('.gs-map-tools')).toContainText('default tools');
+  await chooseTool(page,"Map library");await page.evaluate(()=>(window as any).__sparkMock.delayOpen=600);await page.locator('.map-card').filter({hasText:'Synthetic candidate'}).click();await chooseTool(page,"Features & workflows");await expect(page.getByRole('tab',{name:/Synthetic candidate/})).toBeVisible();await expect(page.getByRole('heading',{name:'Features & workflows',exact:true})).toBeVisible();await expect(page.locator('.gs-map-tools')).toContainText('default tools');
   await chooseTool(page,"Tag editor");await expect(search).toHaveValue('');await search.fill('candidate');
   await page.getByRole('tab',{name:/Synthetic baseline/}).click();await expect(search).toHaveValue('test');await expect((await pagedControl(page,'combobox','Filter tag class'))).toHaveValue('weap');await expect(page.locator('.gs-map-tools fieldset').getByRole('textbox',{includeHidden:true}).nth(0)).toHaveValue('Map A kit');await expect(page.locator('.gs-map-tools fieldset').getByRole('textbox',{includeHidden:true}).nth(2)).toHaveValue('C:/MapA/tags');
   await chooseTool(page,"Level editor");await page.getByRole('tab',{name:/Synthetic candidate/}).click();await expect(search).toHaveValue('candidate');await page.getByRole('tab',{name:/Synthetic baseline/}).click();await expect((await pagedControl(page,'combobox','Editing target'))).toBeVisible();
@@ -4711,7 +4766,7 @@ test('a delayed BSP plan cannot resurrect a draft after leaving the workspace', 
   await (await constructionControl(page,'button','Plan connected tunnel')).click();
   await page.waitForFunction(() => !!(window as any).__sparkMock.finishBspPlan);
   await chooseTool(page,"Features & workflows");
-  await expect(page.getByRole('heading', { name: 'What can Spark do?', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Features & workflows', exact: true })).toBeVisible();
   await page.evaluate(() => (window as any).__sparkMock.finishBspPlan());
   await chooseTool(page,"Level editor");
   await expect(page.locator('.bsp-draft-heading')).toHaveCount(0);

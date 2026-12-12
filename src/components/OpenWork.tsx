@@ -14,7 +14,7 @@ import './openWork.css';
 const workSections = {work:'Open windows', projects:'Saved projects', history:'History'} as const;
 type WorkSection = keyof typeof workSections;
 const sectionOrder = Object.keys(workSections) as WorkSection[];
-const sectionLabels = {tools:'Halo tools',dependencies:'Halo dependencies',interface:'Interface Studio',storage:'Storage',guides:'Guides',glossary:'Glossary',academy:'Academy'};
+const sectionLabels = {tools:'Halo tools',dependencies:'Halo dependencies',interface:'Interface Studio',storage:'Storage',guides:'Guides',logs:'Field logs',glossary:'Glossary',academy:'Academy'};
 
 export default function OpenWork({workspace,workspaceTitle,documents,entries,windows,recent,error,jobs,disabled,onNavigate,onSelect,onOpenProject,onProjectWindow,onRecent,onFocus,onRefresh,onWindow}:{
   workspace:Workspace;workspaceTitle:string;documents:MapDocuments;windows:WorkspaceWindow[];recent:WorkflowRoute[];error:string;

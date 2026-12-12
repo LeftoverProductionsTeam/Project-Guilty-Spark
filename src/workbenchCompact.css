@@ -217,7 +217,7 @@
 .application .interface-studio {display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:var(--gs-ui-gap);align-content:start;}
 .application .interface-studio > .page-title {grid-column:1/-1;}
 .application .interface-studio > .analysis-card {margin:0;}
-.application .gs-howto-grid,.application .feature-catalog {grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:var(--gs-ui-gap);}
+.application .gs-howto-grid {grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:var(--gs-ui-gap);}
 .application .gs-glossary {display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:var(--gs-ui-gap);}
 .application .gs-glossary > div {padding:var(--gs-ui-gap);margin:0;}
 .application .gs-credits-grid {grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:var(--gs-ui-gap);}
@@ -644,11 +644,6 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
 .application.gs-drawers>.gs-navigation-drawer .nav-item>span { min-width:0;overflow-wrap:anywhere; }
 .application .gs-workspace-panel[data-panel-id="inspector"] .gs-panel-content { padding:var(--gs-ui-gap); }
 .application .gs-map-switcher-list,.application .gs-map-choice-row { gap:var(--gs-ui-gap); }
-.application .gs-features :is(.feature-journey,.feature-filters,.feature-catalog,.feature-card) { gap:var(--gs-ui-gap); }
-.application .gs-features :is(.feature-journey,.feature-filters,.feature-map-context) { margin-block:var(--gs-ui-gap); }
-.application .gs-features :is(.feature-map-context,.feature-card summary) { min-height:28px;padding:var(--gs-ui-gap); }
-.application .gs-features .feature-card { margin:0; }
-.application .gs-features .feature-card .section-heading { margin:0; }
 
 /* Short rows and shared gutters keep header menus within the available window. */
 .application :is(.gs-file-menu,.gs-tools-menu,.gs-view-menu,.gs-map-overflow) .gs-page-body :is(button,summary) { min-height:var(--gs-button-height);padding:var(--gs-button-padding-block) var(--gs-ui-gap);line-height:1.25; }

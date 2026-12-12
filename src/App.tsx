@@ -155,7 +155,7 @@ const CommunityThanks = lazy(() => import('./components/CommunityThanks'));
 configureMapViewWindow(native?getCurrentWindow().label:null);
 function requestedWorkspace():Workspace|null{const value=new URLSearchParams(location.search).get('workspace');if(value==='how-to'||value==='academy')return 'learning';return nav.some(item=>item.id===value)||value==='settings'||value==='preservation'?value as Workspace:null;}
 function returnWorkspace():Workspace|null{const value=new URLSearchParams(location.search).get('returnWorkspace');return nav.some(item=>item.id===value)?value as Workspace:null;}
-function initialLearningSection():LearningSection{const query=new URLSearchParams(location.search);if(query.get('workspace')==='academy'||query.has('lesson'))return 'academy';if(query.get('workspace')==='how-to')return 'guides';const saved=query.get('workspace')==='learning'?query.get('section')??readMapSession<string>('global','learning.section','guides'):readMapSession<string>('global','learning.section','guides');return saved==='academy'||saved==='glossary'?saved:'guides';}
+function initialLearningSection():LearningSection{const query=new URLSearchParams(location.search);if(query.get('workspace')==='academy'||query.has('lesson'))return 'academy';if(query.get('workspace')==='how-to')return 'guides';const saved=query.get('workspace')==='learning'?query.get('section')??readMapSession<string>('global','learning.section','guides'):readMapSession<string>('global','learning.section','guides');return saved==='academy'||saved==='glossary'||saved==='logs'?saved:'guides';}
 function defaultProjectWorkspace(project: Project, inspection?: MapInspection | null): Workspace {
   return project.quickForge ? 'quickforge' : inspection?.header.scenarioType === 2 ? 'tags' : 'world';
 }
@@ -1990,7 +1990,7 @@ export default function App() {
   const orbWorkspaceTitle = workspaceLabel(orbWorkspace);
   const windowTitles: Partial<Record<Workspace, string>> = { quickforge: 'Level Editor', tags: 'Tag Browser', runtimes: 'Multiplayer Hub' };
   const windowTitle = windowTitles[orbWorkspace] ?? workspaceLabel(workspace);
-  const WindowTitle = workspace === 'build' || workspace === 'tags' || workspace === 'runtimes' ? 'h1' : 'span';
+  const WindowTitle = ['build', 'tags', 'runtimes', 'features', 'map-finder', 'learning'].includes(workspace) ? 'h1' : 'span';
   return (
     <>
       <div className="gs-window-content" onKeyDown={navigateComposite}>
