@@ -3,8 +3,8 @@
 Task: Finish the Forerunner VR authoring handoff.
 Status: implementation incomplete
 Starting revision: Spark 9f48ce63 and Forerunner 89eec8c13f.
-Latest verified revision: Forerunner dcc4c61e / Windows x64 b7628331, reviewed by Spark fe4b1f4e / 12c088e3. Be Native bce7a0a3 passed private process launch on the new runtime.
-Next action: Verify authored M6D reload and animated body socket fit with a tracked headset and a desktop peer. Continue the independent support-hand authoring gap through Forerunner’s existing long-gun brace gesture and native first-person model markers.
+Latest verified revision: Spark c097fcb2 / Windows 078581f5 and Forerunner a834071c / Windows x64 c0060344. Authored Blood Gulch 13cd34f3 passed mixed OpenXR and desktop play.
+Next action: Perform physical M6D reload with both dominant hands while a desktop peer observes magazine and reserve. Exercise the authored support grip and World Grip on an offered seat and device.
 
 ## Acceptance
 
@@ -18,17 +18,22 @@ Physical VR remains open. Use the right- and left-handed configurations on stock
 
 - Forerunner dcc4c61e consumes the Spark-authored animated weapon_hip and weapon_back sockets. Missing, ambiguous and invalid sockets keep the stock reach. The native menu exposes Holster Draw and discovery advertises vr.holster_socket.v1. All 123 OpenXR input cases passed, including six authored reach cases, and the updated Windows binary passed Spark private launch.
 
+- Spark c097fcb2 adds a visible BSP Workshop route from the preserved Level Editor and a separate editable project wizard. Four focused browser checks passed. Native Invader round trip verified vr_support on the owned CE assault-rifle first-person model without changing stock files. Windows 078581f5 passed standalone startup.
+- Forerunner a834071c adds the authored support-hand contact to the existing Two Hands latch and optional World Grip to native offered seats and controllable devices. All 142 C OpenXR input cases passed. Physical contact and seated control acceptance remain open.
+
+- The exact authored Blood Gulch cache 13cd34f3 ran in a private mixed-peer SWAT game on Windows Forerunner 782fcd3f and the updated c0060344 build. The updated runtime advertised all four VR authoring capabilities. With Two Hands, World Grip and manual reload enabled, the OpenXR host submitted stereo frames and detected both Index controller profiles. The desktop peer agreed over 24 compared seconds with no mismatched seconds or divergences. Both clients used deterministic input. Physical reload input remains open.
+
 ## Changed work
 
 9f48ce63 adds reload editing to the existing native model review and preview. 89eec8c13f consumes the marker through the existing GoatH1-derived gesture in Forerunner. e29a8c30 routes accepted source through Build working tag edits. 30397958 adds Test physical reload to VR setup and scopes the setting to the isolated runtime. f0469b14 admits the reviewed runtime using its published OpenXR reload capability. The authoritative contract is Forerunner SPARK_INTEGRATION_CONTRACT.md.
 
 ## Failures and blockers
 
-The current Windows native harness detects OpenXR readiness and stages a process. Physical viewing, controller authoring, mixed tracked/desktop play and live game acceptance remain outstanding. On first launch, create the native player profile in Forerunner and wait for the staged map to enter. Authored support-hand grips, vehicle controls and wider world interactions still have implementation or acceptance gaps. The new holster reach needs its own compiled authored gameplay fixture and physical fit check. Existing in-game interactions continue to use native gameplay.
+The current Windows native harness detects OpenXR readiness and stages a process. Physical viewing, actual tracked controller actions, in-headset authoring and live gameplay acceptance of the new controls remain outstanding. On first launch, create the native player profile in Forerunner and wait for the staged map to enter. Authored support-hand grips and offered world grips passed focused automated checks. Live tracked support grip, seat/device interaction, vehicle steering and other world interactions still need their own acceptance. The new holster reach needs its own compiled authored gameplay fixture and physical fit check. Existing in-game interactions continue to use native gameplay.
 
 ## Operations and safe checkpoint
 
-Private test app and launch receipts are in %TEMP%/Spark-Vr-Playtest-f0469b14 and its -smoke, -handoff and -map-entry receipts. The authored fixture and application receipt are in %TEMP%/Spark-VrAuthoring-Acceptance-55d2903c. The latest private handoff receipt is %TEMP%/Spark-Vr-Holsters-dcc4c61e-handoff/acceptance.json. Forerunner desktop matches are recorded under build/vr-full-integration. Preserve original assets, Latest and sealed preview.8.
+The current Spark private build is %TEMP%/Spark-Workshop-VR-c097fcb2. Earlier private test app and launch receipts are in %TEMP%/Spark-Vr-Playtest-f0469b14 and its -smoke, -handoff and -map-entry receipts. The authored fixture and application receipt are in %TEMP%/Spark-VrAuthoring-Acceptance-55d2903c. The latest private handoff receipt is %TEMP%/Spark-Vr-Holsters-dcc4c61e-handoff/acceptance.json. The updated mixed-peer receipt is %TEMP%/Spark-AuthoredReload-MixedPeer-c0060344.json. Forerunner desktop matches are recorded under build/vr-full-integration. Preserve original assets, Latest and sealed preview.8.
 
 ## Deferred requests
 
