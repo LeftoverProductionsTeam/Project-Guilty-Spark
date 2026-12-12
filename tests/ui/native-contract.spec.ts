@@ -2996,6 +2996,88 @@ test('compact library keeps its search and layout when leaving and returning', a
   expect(firstCard.y + firstCard.height).toBeLessThan(600);
   await page.screenshot({ path: testInfo.outputPath('library-800.png') });
 });
+test('paused Johnson keeps his posed vertices when showcase textures finish loading', async ({ page }) => {
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await mockDesktop(page);
+  await page.evaluate(() => {
+    const w=window as any,source=w.__sparkMock.projects.a;
+    source.inspection.header.version=13;
+    source.project.source.cacheVersion=13;
+    source.project.source.resourceSha256={'mcc-textures':'b'.repeat(64)};
+    const tag=(id:number,kind:string,path:string)=>({id,index:id,class:kind,path,external:false,fields:[],references:[]});
+    const johnson=tag(42,'bipd','characters/johnson/johnson');
+    const body={...tag(43,'soso','characters/johnson/body'),primaryBitmapStatus:'resolved',
+      shaderPreview:{kind:'model',alphaTest:false,twoSided:true,uvScale:[1,1]},
+      references:[{label:'Base map',targetId:44,class:'bitm',offset:0}]};
+    const bitmap=tag(44,'bitm','characters/johnson/body_diffuse');
+    source.inspection.tags.push(johnson,body,bitmap);
+
+    const nodes=[{name:'root',parent:-1},{name:'arm',parent:0}];
+    const mesh={label:'Synthetic rig with an idle pose',source:'synthetic',positions:[0,0,0,1,0,0,0,1,0],
+      normals:[0,0,1,0,0,1,0,0,1],uvs:[0,0,1,0,0,1],indices:[0,1,2],parts:[],
+      materialRanges:[{shaderTagId:43,indexStart:0,indexCount:3}],
+      rig:{checksum:1,nodes:nodes.map(node=>({...node,position:[0,0,0],rotation:[0,0,0,1]})),
+        indices:[1,0,1,0,1,0],weights:[1,0,1,0,1,0]}};
+    const clip={name:'stand pistol idle',frameCount:2,fps:15,checksum:1,nodes,
+      transforms:[0,0,0,0,0,0,1,1,0,0,.4,0,0,0,1,1,0,0,0,0,0,0,1,1,0,0,.7,0,0,0,1,1]};
+    const invoke=w.__TAURI_INTERNALS__.invoke;
+    w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
+      if(command==='discover_asset_sources')return {maps:[{id:'campaign',name:'a10.map',location:'Synthetic MCC',cacheVersion:13,archive:false}],notices:[]};
+      if(command==='open_asset_source')return [structuredClone(source)];
+      if(command==='preview_owned_object_model'&&args.tagId===42)return {sourceSha256:args.sourceSha256,
+        objectTagId:42,modelTagId:45,mesh:structuredClone(mesh),tags:[body,bitmap]};
+      if(command==='preview_owned_object_animations'&&args.tagId===42)return {sourceSha256:args.sourceSha256,
+        animations:{objectTagId:42,graphTagId:46,clips:[clip],unavailable:[]}};
+      if(command==='preview_owned_cache_bitmap_batch')return new Promise(resolve=>{
+        w.__finishJohnsonTextures=()=>{
+          const bytes=new Uint8Array(132), header=new DataView(bytes.buffer);
+          bytes.set([68,68,83,32]);
+          for(const [at,value] of [[4,124],[12,1],[16,1],[20,4],[76,32],[80,0x41],[88,32],[92,0xff0000],[96,0xff00],[100,0xff],[104,0xff000000]])
+            header.setUint32(at,value,true);
+          bytes.set([64,160,200,255],128);
+          const sourceSha256=source.inspection.sha256;
+          resolve({sourceSha256,items:[{bitmapTagId:44,imageIndex:0,preview:{
+            bitmapTagId:44,imageIndex:0,width:1,height:1,format:'BGRA8',sourceSha256,
+            ddsBase64:btoa(String.fromCharCode(...bytes)),
+          }}]});
+        };
+      });
+      return invoke(command,args);
+    };
+    const observed=w.__THREE_DEVTOOLS__=new EventTarget();
+    observed.addEventListener('observe',(event:any)=>{
+      const renderer=event.detail;
+      if(!renderer.isWebGLRenderer)return;
+      const render=renderer.render.bind(renderer);
+      renderer.render=(scene:any,camera:any)=>{
+        if(renderer.domElement.closest('.home-native-model')){
+          scene.traverse((object:any)=>{
+            const position=object.geometry?.getAttribute('position');
+            if(object.isMesh&&position?.count===3)w.__johnsonGeometry={id:object.geometry.id,z:position.getZ(0)};
+          });
+        }
+        render(scene,camera);
+      };
+    });
+  });
+  const home=page.locator('.home-native-model');
+  await home.getByRole('combobox',{name:'Home model',exact:true}).selectOption('character:johnson');
+  await expect(home.getByRole('button',{name:'Play showcase animation',exact:true})).toBeVisible();
+  const geometry=()=>page.evaluate(()=>(window as any).__johnsonGeometry??null);
+  await expect.poll(async()=>(await geometry())?.z).toBeCloseTo(.4);
+  const before=await geometry();
+  await expect.poll(()=>page.evaluate(()=>typeof (window as any).__finishJohnsonTextures)).toBe('function');
+  await page.evaluate(()=>(window as any).__finishJohnsonTextures());
+  const preview=home.locator('.native-model-preview');
+  await expect(preview).toHaveAttribute('data-model-textures','1');
+  await expect(preview).toHaveAttribute('data-model-first-frame','true');
+  await expect.poll(async()=>(await geometry())?.id).not.toBe(before.id);
+  await expect.poll(async()=>(await geometry())?.z).toBeCloseTo(.4);
+  const animation=()=>preview.locator('canvas').evaluate(node=>JSON.parse(node.dataset.gsAnimation??'{}'));
+  expect(await animation()).toMatchObject({name:'stand pistol idle',time:0,playing:false});
+  await home.getByRole('button',{name:'Play showcase animation',exact:true}).click();
+  await expect.poll(async()=>(await animation()).time).toBeGreaterThan(0);
+});
 test('host game presents one matching runtime setup and keeps compact controls reachable', async ({ page }, testInfo) => {
   await mockDesktop(page);
   await page.setViewportSize({ width: 1280, height: 720 });

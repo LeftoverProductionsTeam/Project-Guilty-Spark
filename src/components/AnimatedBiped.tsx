@@ -14,6 +14,15 @@ export interface RehearsalAnimationTrack {
   cues: readonly ActorAnimationCue[];
   clips: ReadonlyMap<string, AnimationClip>;
 }
+type AnimationPlayer = ReturnType<typeof animationDeformer>;
+type PoseSample = {
+  player: AnimationPlayer;
+  time: number;
+  loop: boolean;
+  rootMotion: boolean;
+  frame: ReturnType<AnimationPlayer['sample']>;
+};
+
 export default function AnimatedBiped({
   model,
   animation,
@@ -29,10 +38,11 @@ export default function AnimatedBiped({
     elapsed = useRef(0),
     seek = useRef(-1),
     sampledClip = useRef<AnimationPreview['clip'] | undefined>(undefined),
-    lastSample = useRef<{time:number;loop:boolean;rootMotion:boolean;position:number[]} | null>(null),
+    lastSample = useRef<PoseSample | null>(null),
     lastPlaying = useRef<boolean | undefined>(undefined),
     failed = useRef(false);
   const { gl, invalidate } = useThree();
+  const posedBuffers = useMemo(() => new WeakMap<BufferAttribute, PoseSample>(), []);
   useEffect(() => {
     if (animation) invalidate();
   }, [animation, invalidate]);
@@ -46,11 +56,11 @@ export default function AnimatedBiped({
   }, [model.mesh, animation?.clip]);
   const timelinePlayers = useMemo(() => {
     try {
-      const players = new Map<string, ReturnType<typeof animationDeformer>>();
+      const players = new Map<string, AnimationPlayer>();
       for (const [id, clip] of timeline?.clips ?? []) players.set(id, animationDeformer(model.mesh, clip));
       return { players, error: '' };
     } catch (error) {
-      return { players: new Map<string, ReturnType<typeof animationDeformer>>(), error: String(error) };
+      return { players: new Map<string, AnimationPlayer>(), error: String(error) };
     }
   }, [model.mesh, timeline?.clips]);
   function restoreMesh() {
@@ -71,11 +81,10 @@ export default function AnimatedBiped({
   useEffect(() => {
     failed.current = false;
     seek.current = -1;
-    lastSample.current = null;
-    restoreMesh();
+    invalidate();
     if (prepared?.error) onError(prepared.error);
     if (timelinePlayers.error) onError(timelinePlayers.error);
-  }, [prepared, timelinePlayers]);
+  }, [prepared, timelinePlayers, invalidate]);
   useFrame((_, delta) => {
     const timelineTime = timeline?.time.current ?? null;
     const clocked = timelineTime !== null;
@@ -105,25 +114,30 @@ export default function AnimatedBiped({
       } else if (animation && playing) elapsed.current += Math.min(delta, 0.1) * animation.speed;
       sampledClip.current = activeClip;
       const before = lastSample.current;
-      const needsPose = changedClip || !before || before.time !== elapsed.current || before.loop !== loop || before.rootMotion !== rootMotion;
-      if (!needsPose && lastPlaying.current === playing) return;
-      const frame = needsPose ? player.sample(elapsed.current, loop, rootMotion) : null;
-      if (frame) group.current.traverse((o) => {
-        if (o instanceof ThreeMesh) {
-          const p = o.geometry.getAttribute('position') as BufferAttribute,
-            n = o.geometry.getAttribute('normal') as BufferAttribute;
-          if (p.array.length === frame.positions.length) {
-            p.array.set(frame.positions);
-            p.needsUpdate = true;
-            if (n?.array.length === frame.normals.length) {
-              n.array.set(frame.normals);
-              n.needsUpdate = true;
-            }
-            o.frustumCulled = false;
-          }
+      const needsPose = changedClip || !before || before.player !== player ||
+        before.time !== elapsed.current || before.loop !== loop || before.rootMotion !== rootMotion;
+      const sample = needsPose ? {
+        player, time: elapsed.current, loop, rootMotion,
+        frame: player.sample(elapsed.current, loop, rootMotion),
+      } : before;
+      // A material update can replace the draw geometry while the clip is paused.
+      // Apply the current pose to each new position buffer before it draws.
+      group.current.traverse((object) => {
+        if (!(object instanceof ThreeMesh)) return;
+        const positions = object.geometry.getAttribute('position') as BufferAttribute;
+        if (posedBuffers.get(positions) === sample || positions.array.length !== sample.frame.positions.length) return;
+        positions.array.set(sample.frame.positions);
+        positions.needsUpdate = true;
+        const normals = object.geometry.getAttribute('normal') as BufferAttribute;
+        if (normals?.array.length === sample.frame.normals.length) {
+          normals.array.set(sample.frame.normals);
+          normals.needsUpdate = true;
         }
+        object.frustumCulled = false;
+        posedBuffers.set(positions, sample);
       });
-      if (frame) lastSample.current = {time:elapsed.current,loop,rootMotion,position:Array.from(frame.positions.subarray(0, 3))};
+      if (!needsPose && lastPlaying.current === playing) return;
+      lastSample.current = sample;
       lastPlaying.current = playing;
       gl.domElement.dataset.gsAnimation = JSON.stringify({
         name: activeClip.name,
@@ -133,7 +147,7 @@ export default function AnimatedBiped({
         playing,
         scheduledAsset: scheduled?.assetId,
         source: 'verified-skeletal-animation',
-        samplePosition: lastSample.current?.position,
+        samplePosition: Array.from(sample.frame.positions.subarray(0, 3)),
       });
     } catch (e) {
       failed.current = true;

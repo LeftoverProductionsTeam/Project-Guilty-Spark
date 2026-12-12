@@ -21,6 +21,8 @@ From a headset, open or create a map, author terrain, placements, sound and game
 
 ## Changed work
 
+- Map Library repair from fb76ab47. Paused native characters now receive the saved skeletal pose when texture completion replaces the draw geometry. The focused regression in tests/ui/native-contract.spec.ts checks rendered vertices before and after the replacement and verifies Play resumes.
+
 - The shared VR palette, both level editor routes, and the existing asset catalog wire the Outliner, sound placement, library filter reset and desktop workspace handoff. A QuickForge build handoff opens its existing build controls. The focused controller fixture and creator guide cover the added paths.
 
 - `src/App.tsx`, `src/components/GettingStarted.tsx`, `src/firstRun.ts` and `scripts/test-onboarding.mjs` connect the first-run goal directly to the existing map creator.
@@ -36,6 +38,8 @@ From a headset, open or create a map, author terrain, placements, sound and game
 The recipient trial verified files and setup, with gameplay evidence still covered separately in the Forerunner contract. The repair used the local Windows host and sealed preview.8. Clean Windows, upgrade/rollback and supported Linux/macOS package gates remain open. The prior Ice Fields recut trial still needs an entrance correction near (794.51, −13.29, −15.70). Existing ledger requirements remain active.
 
 ## Operations and safe checkpoint
+
+- Johnson’s paused pose regression reproduced against the previous source and passed with the repair. Three focused browser checks and 18 animation and Machinima unit checks passed. The owned Windows debug build rendered MCC sgt_johnson-100 with reduced motion, six textures and no missing materials. The paused native stand pistol idle rendered at time zero, Play advanced the clip, and the selected character survived reload. The native check explicitly requested a frame before pixel readback and verified the live preview’s source hashes. Both owned scratch runs were retired. The broader VR verification remains open.
 
 Owned browser and production frontend outputs were disposed after their writers stopped. The isolated test install and registration were removed after rechecking ownership. Latest, sealed preview.8, original maps and user projects were preserved. Unowned historical output was left in place.
 
