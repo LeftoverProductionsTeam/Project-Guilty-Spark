@@ -856,6 +856,7 @@ export default function World({
   externalCameraAuthority = false,
   immersiveWritable = false,
   onImmersiveHistory,
+  onImmersiveWorkspace,
   onImmersiveBuild,
   onImmersivePlaytest,
   library,
@@ -892,6 +893,7 @@ export default function World({
   externalCameraAuthority?: boolean;
   immersiveWritable?: boolean;
   onImmersiveHistory?: (kind:'undo'|'redo')=>void;
+  onImmersiveWorkspace?:(workspace:import('../types').Workspace)=>void;
   onImmersiveBuild?:()=>void;
   onImmersivePlaytest?:ImmersivePlaytest;
   library?: ViewportLibraryControls;
@@ -994,9 +996,9 @@ export default function World({
   const tagContext=tagSource===project.id?{project,inspection}:tagDocument?.history.current?{project:tagDocument.history.current,inspection:tagDocument.inspection}:null;
   const librarySources = useAssetLibrarySources(library?.documents ?? []);
   const catalog = useMemo(() => viewportAssetCatalog(librarySources), [librarySources]);
-  const [xrLibraryQuery]=useMapState(project.id,'viewport.library.query','');
-  const [xrLibrarySource]=useMapState(project.id,'viewport.library.source','all');
-  const [xrLibraryKind]=useMapState(project.id,'viewport.library.kind','all');
+  const [xrLibraryQuery,setXrLibraryQuery]=useMapState(project.id,'viewport.library.query','');
+  const [xrLibrarySource,setXrLibrarySource]=useMapState(project.id,'viewport.library.source','all');
+  const [xrLibraryKind,setXrLibraryKind]=useMapState(project.id,'viewport.library.kind','all');
   const xrAssets=useMemo(()=>immersiveLibrary(catalog,xrLibrarySource,xrLibraryKind,xrLibraryQuery),
     [catalog,xrLibrarySource,xrLibraryKind,xrLibraryQuery]);
   useEffect(()=>{if((xrActive||xrOpening)&&(!activity.active||!immersiveWritable))void xrControl?.stop().catch(error=>notify(String(error)));},[xrActive,xrOpening,activity.active,immersiveWritable,xrControl,notify]);
@@ -2749,10 +2751,13 @@ export default function World({
               >
                 <ViewportActivity continuous={cinematic||xrActive} />
                 {scopedXr&&library&&onImmersiveHistory&&<ImmersiveMapEditor connect={setXrControl} onActive={setXrActive}
-                  onStatus={notify} selected={selected} objects={project.scene} assets={xrAssets} fields={vrFields}
+                  onStatus={notify} selected={selected} objects={project.scene} assets={xrAssets} fields={vrFields} onWorkspace={onImmersiveWorkspace}
                   desktop={terrainShader?{label:'Material on desktop',open:()=>inspector.show('details')}
                     : bipedAnimationTag?{label:'Animate on desktop',open:()=>onBipedAnimations?.(bipedAnimationTag.id)}
                     : canOpenCampaignLink||canOpenForgeLive?{label:'Live Link on desktop',open:()=>inspector.show('forge')}:undefined}
+                  onResetAssetFilters={xrLibraryQuery||xrLibrarySource!=='all'||xrLibraryKind!=='all'?()=>{
+                    setXrLibraryQuery('');setXrLibrarySource('all');setXrLibraryKind('all');
+                  }:undefined}
                   onSelect={id=>setSelected(id)} onTransform={object=>{const original=project.scene.find(item=>item.id===object.id);return !!original&&vrMayEdit()&&update({...original,...object})===true;}}
                   onPlace={(key,position)=>vrMayEdit()?dropAsset(key,position):Promise.reject(Error('This window can no longer edit the map.'))}
                   bsp={editableBsp?{

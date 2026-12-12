@@ -7,7 +7,8 @@ import {
 import type {Object3D,XRTargetRaySpace} from 'three';
 import type { WorkshopSelection } from '../bspWorkshop';
 import type {SculptMode} from '../terrain';
-import type {SceneObject,Vec3} from '../types';
+import type {SceneObject,Vec3,Workspace} from '../types';
+import {navGroups,workspaceCatalog} from '../workspaceCatalog';
 
 import {useMapState,VR_PLAYTEST_CONTROLS} from '../mapSession';
 
@@ -23,9 +24,9 @@ export function VrPlaytestOptions({projectId,disabled}:{projectId:string;disable
 }
 
 export type ImmersivePlaytest=(releaseHeadset:()=>Promise<void>, update:(status:string)=>void, signal:AbortSignal)=>Promise<void>;
-export type ImmersiveObject=Pick<SceneObject,'id'|'name'|'position'|'rotation'|'visible'>;
+export type ImmersiveObject=Pick<SceneObject,'id'|'name'|'position'|'rotation'|'visible'> & {kind?:string};
 export type ImmersiveControl = {toggle:()=>Promise<void>; stop:()=>Promise<void>};
-type Tool = 'select'|'move'|'place'|'properties'|'bsp'|'encounter'|'library'|'mission'|'sculpt';
+type Tool = 'select'|'move'|'place'|'properties'|'bsp'|'encounter'|'library'|'mission'|'sculpt'|'outliner'|'workspaces';
 export type ImmersiveBspMode = 'face'|'edge'|'vertex';
 type Item = {key:string; name:string; group:string; floorOnly?:boolean};
 type Mission = {
@@ -45,7 +46,8 @@ function immersiveShelf(items:Item[], group:string, page:number) {
   return {groups,active,index,pages,items:matches.slice(index*pageSize,(index+1)*pageSize)};
 }
 type Command = SculptMode|'desktop'|'select'|'move'|'place'|'prev'|'next'|'turn-left'|'turn-right'|'undo'|'redo'|'save'|'exit'
-  |'play-vr'|'library'|'previous-group'|'next-group'|'choose'|'mission'|'earlier'|'later'|'prepare'|'arrival'|'finish'|'loadout'|'properties'|'less'|'more'|'duplicate'|'remove'|'build'|'bsp'|'bsp-face'|'bsp-edge'|'bsp-vertex'|'bsp-move'|'bsp-extrude'|'bsp-portal'|'encounter';
+  |'play-vr'|'library'|'previous-group'|'next-group'|'choose'|'mission'|'earlier'|'later'|'prepare'|'arrival'|'finish'|'loadout'|'properties'|'less'|'more'|'duplicate'|'remove'|'build'|'bsp'|'bsp-face'|'bsp-edge'|'bsp-vertex'|'bsp-move'|'bsp-extrude'|'bsp-portal'|'encounter'
+  |'clear-asset-filters'|'outliner'|'choose-object'|'workspaces'|'workspace-group'|'workspace-list'|'open-workspace';
 export type ImmersiveField = {key:string; label:string; value:number|string; unit:string};
 type Props = {
   connect:(control:ImmersiveControl|null)=>void;
@@ -54,6 +56,7 @@ type Props = {
   selected:string|null;
   objects:ImmersiveObject[];
   assets:Item[];
+  onResetAssetFilters?:()=>void;
   fields:ImmersiveField[];
   bsp?: {
     mode:ImmersiveBspMode;
@@ -78,30 +81,39 @@ type Props = {
   onCompile?:()=>Promise<void>;
   onSculpt?:(hit:import('three').Intersection,mode:SculptMode)=>boolean;
   desktop?:{label:string;open:()=>void};
+  onWorkspace?:(workspace:Workspace)=>void;
   mission?:Mission;
   onPlaytest?:ImmersivePlaytest;
   onSave:()=>Promise<void>;
 };
-type Key = readonly [Command,string];
+type Key = readonly [Command,string,string?];
+const desktopIds=new Set<Workspace>(navGroups.flatMap(([,ids]):Workspace[]=>[...ids]));
+const desktopGroups=[
+  ...navGroups.map(([name,ids])=>({name,items:workspaceCatalog.filter(item=>ids.some(id=>id===item.id)&&item.id!=='quickforge')})),
+  {name:'Records & settings',items:workspaceCatalog.filter(item=>!desktopIds.has(item.id)&&item.id!=='world')},
+];
+const projectCommands:ReadonlyArray<Key>=[
+  ['undo','Undo'], ['redo','Redo'], ['save','Save'], ['build','Build workspace'], ['exit','Exit VR'],
+];
 const commands:ReadonlyArray<Key> = [
   ['select','Select'], ['move','Move'], ['turn-left','Turn −15°'], ['turn-right','Turn +15°'], ['properties','Properties'],
-  ['prev','Previous asset'], ['next','Next asset'], ['place','Place asset'], ['duplicate','Duplicate'], ['remove','Remove'],
-  ['undo','Undo'], ['redo','Redo'], ['save','Save'], ['build','Build workspace'], ['exit','Exit VR'],
-  ['bsp','BSP tools'], ['encounter','AI spawn point'], ['play-vr','Play in Forerunner VR'], ['library','Asset Library'], ['mission','Mission'],
+  ['outliner','World Outliner'], ['library','Asset Library'], ['place','Place asset'], ['duplicate','Duplicate'], ['remove','Remove'],
+  ...projectCommands,
+  ['bsp','BSP tools'], ['encounter','AI spawn point'], ['play-vr','Play in Forerunner VR'], ['mission','Mission'], ['workspaces','Desktop workspaces'],
 ];
 const missionCommands:ReadonlyArray<Key> = [
   ['prev','Previous'], ['next','Next'], ['earlier','Move earlier'], ['later','Move later'], ['prepare','Prepare mission'],
   ['arrival','Add arrival'],['finish','Finish here'],['loadout','Use default loadout'],['select','Back to tools'],
-  ...commands.slice(10,15),
+  ...projectCommands,
 ];
 const propertyCommands:ReadonlyArray<Key> = [
   ['prev','Previous field'], ['next','Next field'], ['less','Decrease'], ['more','Increase'], ['select','Back to tools'],
-  ...commands.slice(10,15),
+  ...projectCommands,
   ['raise','Raise'], ['lower','Lower'], ['flatten','Flatten'], ['smooth','Smooth'], ['desktop','Desktop'],
 ];
 const bspCommands:ReadonlyArray<Key> = [
   ['bsp-face','Face'], ['bsp-edge','Edge'], ['bsp-vertex','Vertex'], ['bsp-move','Move to point'], ['bsp-extrude','Extrude face'], ['bsp-portal','Place portal'],
-  ...commands.slice(10,15), ['select','Back to tools'], ['desktop','Desktop'],
+  ...projectCommands, ['select','Back to tools'], ['desktop','Desktop'],
 ];
 
 function panelLabel(width:number,height:number){
@@ -111,7 +123,11 @@ function panelLabel(width:number,height:number){
   if(!ctx)throw Error('The VR tool panel could not create its text surface.');
   const texture=new CanvasTexture(canvas);
   texture.colorSpace=SRGBColorSpace;
+  let lastLabel:string|undefined;
+  let lastChecked=false;
   const draw=(label:string,checked=false)=>{
+    if(label===lastLabel&&checked===lastChecked)return;
+    lastLabel=label;lastChecked=checked;
     ctx.fillStyle=checked?'#285d70':'#181d35';
     ctx.fillRect(0,0,width,height);
     ctx.strokeStyle='#7aacb8';ctx.lineWidth=2;ctx.strokeRect(1,1,width-2,height-2);
@@ -151,12 +167,14 @@ export default function ImmersiveMapEditor(props:Props){
   current.current=props;
   const motion=useRef<Group|null>(null);
   const refreshPanel=useRef<()=>void>(()=>{});
+  const workspaceAvailable=!!props.onWorkspace;
+  const filtersActive=!!props.onResetAssetFilters;
   const bspAvailable=!!props.bsp;
   const bspSelected=!!props.bsp?.anchor;
   const bspCanPlacePortal=!!props.bsp?.portal;
   const encounterAvailable=!!props.onEncounterPoint;
   useEffect(()=>refreshPanel.current(),[props.assets,props.fields,props.selected,props.objects,
-    props.mission,props.onSculpt,props.desktop,props.onCompile,props.onBuild,props.onPlaytest,bspAvailable,bspSelected,props.bsp?.mode,props.bsp?.canExtrude,bspCanPlacePortal,encounterAvailable]);
+    props.mission,props.onSculpt,props.desktop,props.onCompile,props.onBuild,props.onPlaytest,workspaceAvailable,filtersActive,bspAvailable,bspSelected,props.bsp?.mode,props.bsp?.canExtrude,bspCanPlacePortal,encounterAvailable]);
   useEffect(()=>{
     const xr=navigator.xr;
     if(!xr)return;
@@ -213,7 +231,10 @@ export default function ImmersiveMapEditor(props:Props){
         let tool:Tool='select';
         let assetKey:string|undefined;
         let group='',page=0,objectiveId:string|undefined;
+        let objectGroup='',objectPage=0;
+        let workspaceGroup:typeof desktopGroups[number]|undefined;
         let shelf=immersiveShelf(current.current.assets,group,page);
+        let objectShelf=immersiveShelf([],objectGroup,objectPage);
         const objective=()=>current.current.mission?.objectives.find(item=>item.id===objectiveId);
         let fieldIndex=0;
         let sculpt:SculptMode='raise';
@@ -229,6 +250,12 @@ export default function ImmersiveMapEditor(props:Props){
             shelf=immersiveShelf(latest.assets,group,page);
             group=shelf.active;page=shelf.index;
           }
+          if(tool==='outliner'){
+            objectShelf=immersiveShelf(latest.objects.map(object=>({
+              key:object.id,name:object.visible?object.name:object.name+' (hidden)',group:object.kind||'Objects',
+            })),objectGroup,objectPage);
+            objectGroup=objectShelf.active;objectPage=objectShelf.index;
+          }
           if(tool==='mission'&&!objective())objectiveId=latest.mission?.objectives[0]?.id;
           if(tool==='mission'&&!latest.mission)tool='select';
           fieldIndex=Math.min(fieldIndex,Math.max(0,latest.fields.length-1));
@@ -238,7 +265,9 @@ export default function ImmersiveMapEditor(props:Props){
           const field=latest.fields[fieldIndex];
           if(tool==='sculpt'&&!latest.onSculpt)tool='properties';
           if(tool==='encounter'&&!latest.onEncounterPoint)tool='select';
-          info.draw(tool==='library' ? group ? group+' · '+(page+1)+' / '+shelf.pages : 'No matching assets. Check the Asset Library filters.'
+          info.draw(tool==='library' ? group ? group+' · '+(page+1)+' / '+shelf.pages : latest.onResetAssetFilters ? 'No matching assets. Clear the library filters to see loaded assets.' : 'No loaded assets match this library.'
+            : tool==='outliner' ? objectGroup ? 'World Outliner · '+objectGroup+' · '+(objectPage+1)+' / '+objectShelf.pages : 'World Outliner · No placed objects'
+            : tool==='workspaces' ? (workspaceGroup?.name??'Desktop workspaces')+' · Opens outside headset mode'
             : tool==='mission' ? latest.mission?.loadout ? 'Choose a starting loadout to prepare a mission'
               : beat ? 'Objective '+(beatIndex+1)+' · '+beat.title : latest.mission?.add ? 'Use this area for an objective or finish the mission here' : 'Select a trigger volume to add an objective'
             : tool==='encounter'?'Point at a floor and press the trigger to place the AI start':tool==='bsp'
@@ -249,19 +278,36 @@ export default function ImmersiveMapEditor(props:Props){
             : tool==='place' ? asset ? 'Place '+asset.name : 'Choose an asset in the Asset Library'
             : tool==='move' ? 'Point at a surface and press the trigger to move'
             : chosen ? chosen.name : 'Point at an object and press the trigger');
-          const keys:ReadonlyArray<Key|undefined>=tool==='library'?[
+          const browserKeys:ReadonlyArray<Key>=[
             ['previous-group','Previous group'],['next-group','Next group'],['prev','Previous page'],['next','Next page'],['select','Back to tools'],
-            ...shelf.items.map(item=>['choose',item.name] as const),
+          ];
+          const keys:ReadonlyArray<Key>=tool==='library'?[
+            ...browserKeys,
+            ...shelf.items.map(item=>['choose',item.name,item.key] as const),
+            ...(latest.onResetAssetFilters?[['clear-asset-filters','Clear library filters'] as const]:[]),
+          ]:tool==='outliner'?[
+            ...browserKeys,
+            ...objectShelf.items.map(item=>['choose-object',item.name,item.key] as const),
+          ]:tool==='workspaces'?[
+            ['select','Back to tools'],
+            ...(workspaceGroup?[
+              ['workspace-list','All desktop groups'] as const,
+              ...workspaceGroup.items.map(item=>['open-workspace',item.label,item.id] as const),
+            ]:desktopGroups.map(row=>['workspace-group',row.name,row.name] as const)),
           ]:tool==='mission'?missionCommands:tool==='bsp'?bspCommands:tool==='properties'||tool==='sculpt'?propertyCommands:commands;
           const available=(command:Command)=>{
             switch(command){
               case 'desktop':return !!latest.desktop;
+              case 'workspaces':return !!latest.onWorkspace;
+              case 'previous-group':case 'next-group':return (tool==='outliner'?objectShelf:shelf).groups.length>1;
               case 'raise':case 'lower':case 'flatten':case 'smooth':return !!latest.onSculpt;
               case 'build':return !!(latest.onCompile||latest.onBuild);
               case 'mission':return !!latest.mission;
               case 'arrival':case 'finish':return !!latest.mission?.add&&!latest.mission.loadout;
               case 'loadout':return !!latest.mission?.loadout;
-              case 'prev':case 'next':return tool!=='mission'||(latest.mission?.objectives.length??0)>1;
+              case 'prev':case 'next':
+                if(tool==='library'||tool==='outliner')return (tool==='outliner'?objectShelf:shelf).pages>1;
+                return tool==='mission'?(latest.mission?.objectives.length??0)>1:latest.fields.length>1;
               case 'prepare':return !!beat&&!latest.mission?.loadout;
               case 'earlier':return beatIndex>0;
               case 'later':return beatIndex+1<(latest.mission?.objectives.length??0);
@@ -282,9 +328,9 @@ export default function ImmersiveMapEditor(props:Props){
               typeof field?.value==='string'&&raw?.[0]==='less'?['less','Previous choice'] as const:raw;
             const enabled=!!key&&available(key[0]);
             button.visible=!!key&&enabled;
-            button.userData.choice=key?.[0]==='choose'?shelf.items[index-5].key:undefined;
+            button.userData.choice=key?.[2];
             button.userData.command=enabled?key?.[0]:undefined;
-            if(key)keycaps[index](key[1],enabled&&(key[0]===tool||tool==='sculpt'&&key[0]===sculpt||key[0]==='bsp-'+latest.bsp?.mode));
+            if(key)keycaps[index](key[1],enabled&&(key[0]===tool||tool==='sculpt'&&key[0]===sculpt||key[0]==='bsp-'+latest.bsp?.mode||key[0]==='choose-object'&&key[2]===latest.selected));
           });
         };
         refreshPanel.current=refresh;
@@ -312,6 +358,29 @@ export default function ImmersiveMapEditor(props:Props){
           if(panelHit){
             const command=panelHit.object.userData.command as Command|undefined;
             if(command==='exit'){await stop();return;}
+            if(command==='workspaces'){
+              tool='workspaces';workspaceGroup=undefined;refresh();return;
+            }
+            if(command==='workspace-group'||command==='workspace-list'){
+              workspaceGroup=desktopGroups.find(row=>row.name===panelHit.object.userData.choice);
+              refresh();return;
+            }
+            if(command==='open-workspace'&&latest.onWorkspace){
+              const target=workspaceGroup?.items.find(row=>row.id===panelHit.object.userData.choice);
+              if(!target)return;
+              waiting=true;
+              try{
+                await stop();
+                if(mounted)current.current.onWorkspace?.(target.id);
+              }finally{waiting=false;}
+              return;
+            }
+            if(command==='outliner'){tool='outliner';refresh();return;}
+            if(command==='choose-object'){
+              const object=latest.objects.find(row=>row.id===panelHit.object.userData.choice);
+              if(object){latest.onSelect(object.id);tool='select';refresh();info.draw(object.name);}
+              return;
+            }
             if(command==='desktop'&&latest.desktop){
               const selected=latest.selected;
               await stop();
@@ -325,15 +394,21 @@ export default function ImmersiveMapEditor(props:Props){
             if(command==='library'||(command==='place'&&!latest.assets.some(item=>item.key===assetKey))){
               tool='library';refresh();return;
             }
+            if(command==='clear-asset-filters'){
+              group='';page=0;latest.onResetAssetFilters?.();return;
+            }
             if(command==='choose'){
               const choice=panelHit.object.userData.choice;
               if(latest.assets.some(item=>item.key===choice)){assetKey=choice;tool='place';}
               refresh();return;
             }
             if(command==='previous-group'||command==='next-group'){
-              const groups=shelf.groups;
-              if(groups.length)group=groups[(groups.indexOf(group)+(command==='next-group'?1:-1)+groups.length)%groups.length];
-              page=0;refresh();return;
+              const groups=(tool==='outliner'?objectShelf:shelf).groups;
+              const index=groups.indexOf(tool==='outliner'?objectGroup:group);
+              const next=groups[(index+(command==='next-group'?1:-1)+groups.length)%groups.length];
+              if(tool==='outliner'){objectGroup=next;objectPage=0;}
+              else{group=next;page=0;}
+              refresh();return;
             }
             if(command==='mission'){tool='mission';refresh();return;}
             if(command==='loadout'){latest.mission?.loadout?.();return;}
@@ -379,16 +454,13 @@ export default function ImmersiveMapEditor(props:Props){
             if(command==='prev'||command==='next'){
               const step=command==='prev'?-1:1;
               if(tool==='library')page+=step;
+              else if(tool==='outliner')objectPage+=step;
               else if(tool==='mission'&&latest.mission){
                 const list=latest.mission.objectives;
                 const index=list.findIndex(item=>item.id===objectiveId);
                 objectiveId=list[(index+step+list.length)%list.length]?.id;
               }else if(tool==='properties'&&latest.fields.length){
                 fieldIndex=(fieldIndex+step+latest.fields.length)%latest.fields.length;
-              }else if(tool!=='properties'&&latest.assets.length){
-                const index=latest.assets.findIndex(item=>item.key===assetKey);
-                assetKey=latest.assets[(index<0?(step>0?0:latest.assets.length-1):(index+step+latest.assets.length)%latest.assets.length)].key;
-                tool='place';
               }
             }
             if(command==='less'||command==='more'){
@@ -456,7 +528,7 @@ export default function ImmersiveMapEditor(props:Props){
             }
             refresh();return;
           }
-          if(tool==='properties'||tool==='library'||tool==='mission')return;
+          if(tool==='properties'||tool==='library'||tool==='mission'||tool==='outliner'||tool==='workspaces')return;
           const hits=ray.intersectObjects(scene.children,true);
           if(tool==='sculpt'){
             const surface=hits.find(hit=>hit.object.userData.dropSurface&&hitRoot(hit.object));

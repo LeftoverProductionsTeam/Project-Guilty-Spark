@@ -1,16 +1,18 @@
 # Active engineering checkpoint
 
-Task: Close actionable creator and player workflows for 1.0
-Status: automated acceptance incomplete
-Starting revision: b4c6270a on local master
-Latest verified revision: Windows build 785441a9 verified first-run terrain creation and Save/reopen. Build e8c6ee50 verified Share ZIP recipient setup. Sealed 917c548f preview.8 verified same-version installer repair and saved-project preservation. Cancelled viewport gesture and current sharing guidance passed focused browser checks.
-Next action: Continue the 1.0 gates from the existing master ledger. Verify current-master viewport lifecycle on Windows and clean-machine install and cross-version upgrade when the matching environment is available. Proceed independently with ordinary creator workflow defects.
+Task: Make VR map authoring and Spark workspaces discoverable
+Status: implementation incomplete
+Starting revision: e5365e89 on local master
+Latest verified revision: The VR palette changes passed five focused browser tests and the production frontend build. The prior Windows 785441a9 creator, e8c6ee50 sharing, and sealed 917c548f installer evidence still applies to those builds.
+Next action: Exercise the new palette on a tracked headset, then connect native source reviews for encounters and materials to direct headset actions. Initial project creation and full in-headset authoring remain open.
 
 ## Acceptance
 
-Before feature freeze, the ordinary creation, Save, native build, playtest and sharing routes must pass on their supported targets. Keep native file validation, runtime gameplay, peer and platform results separate.
+From a headset, open or create a map, author terrain, placements, sound and gameplay, and complete Save, native compilation and Forerunner playtesting. Existing desktop-only workspace routes must be labeled before the handoff. Before feature freeze, the ordinary creation, Save, native build, playtest and sharing routes must pass on their supported targets. Keep native file validation, runtime gameplay, peer and platform results separate.
 
 ## Verified milestones
+
+- Simulated controller rays selected a terrain instance through the World Outliner, cleared desktop library filters, placed a sound emitter, and exercised terrain, encounters, mission edits, Save and Undo/Redo. The grouped workspace picker opened Build & playtest on the same map with the mocked active build still visible. Refused headset entry, BSP portal and desktop build target regressions passed.
 
 - Start here opens the existing map creator from the Build a map goal. Windows created new terrain and verified the persisted project. With no editing kit selected, the same isolated profile imported stock CE Blood Gulch and validated a byte-identical copy. Compact onboarding browser checks passed at 800–5120 px.
 - A native Windows creator exported stock MCC Blood Gulch as a Share ZIP. A separate guest library checked the real Forerunner profile before it enabled setup. Chupathingy and an altered destination were refused before copy. Installation and exact reuse passed.
@@ -18,6 +20,8 @@ Before feature freeze, the ordinary creation, Save, native build, playtest and s
 - Chromium touch cancellation returned the viewport to idle and WebGL draw calls stopped. The parked Workshop and restored context retained their expected behaviors.
 
 ## Changed work
+
+- The shared VR palette, both level editor routes, and the existing asset catalog wire the Outliner, sound placement, library filter reset and desktop workspace handoff. A QuickForge build handoff opens its existing build controls. The focused controller fixture and creator guide cover the added paths.
 
 - `src/App.tsx`, `src/components/GettingStarted.tsx`, `src/firstRun.ts` and `scripts/test-onboarding.mjs` connect the first-run goal directly to the existing map creator.
 - `src-tauri/src/app.rs`, `src-tauri/src/runtime_workbench.rs`, `src/components/PlayAndServers.tsx`, `src/components/MapExport.tsx` and `src/featureCatalog.ts` connect the native shared-map destination check, exact installation and recipient guidance.
@@ -27,11 +31,13 @@ Before feature freeze, the ordinary creation, Save, native build, playtest and s
 
 ## Failures and blockers
 
+- The immersive session is tied to the active map viewport. Project creation and switching, external asset discovery, advanced tag and material work, animation, Live Link and packaging still use desktop. The revised palette has no physical headset acceptance yet. Native compile and Forerunner gameplay were outside this frontend verification.
+
 The recipient trial verified files and setup, with gameplay evidence still covered separately in the Forerunner contract. The repair used the local Windows host and sealed preview.8. Clean Windows, upgrade/rollback and supported Linux/macOS package gates remain open. The prior Ice Fields recut trial still needs an entrance correction near (794.51, −13.29, −15.70). Existing ledger requirements remain active.
 
 ## Operations and safe checkpoint
 
-Owned test outputs were disposed after the writers stopped. The isolated test install and registration were removed after rechecking ownership. Latest, sealed preview.8, original maps and user projects were preserved. Unowned historical output was left in place.
+Owned browser and production frontend outputs were disposed after their writers stopped. The isolated test install and registration were removed after rechecking ownership. Latest, sealed preview.8, original maps and user projects were preserved. Unowned historical output was left in place.
 
 ## Deferred requests
 

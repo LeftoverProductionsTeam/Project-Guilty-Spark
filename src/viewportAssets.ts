@@ -67,10 +67,9 @@ const assetGroups = {
 
 export function immersiveLibrary(assets: readonly ViewportAsset[], source: string, kind: string, query: string) {
   return filterViewportAssets(assets, source, kind, query)
-    .filter(item => item.kind === 'model' || item.kind === 'mesh')
     .map(item => ({
       key:item.key, name:item.name,
-      group:(item.kind === 'model' ? assetGroups[item.asset.class] : 'Meshes')+' · '+item.sourceTitle,
+      group:(item.kind === 'model' ? assetGroups[item.asset.class] : item.kind==='mesh' ? 'Meshes' : 'Sounds')+' · '+item.sourceTitle,
     }));
 }
 

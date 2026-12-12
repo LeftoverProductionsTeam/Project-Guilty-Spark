@@ -3714,8 +3714,13 @@ test('live Ctrl+Z waits for an in-flight game receipt and then supports redo',as
 
 test('QuickForge controller rays browse assets and reorder a campaign through Save, Undo and Redo',async({page})=>{
  await mockDesktop(page);
- await page.evaluate(profile=>{
+ await page.evaluate(async profile=>{
   const w=window as any,p=w.__sparkMock.projects.a.project;
+  p.assets.push({id:'vr-ambient',name:'Ambient wind',kind:'custom-sound',sha256:'a'.repeat(64),path:'fixture.wav',
+    vertices:0,triangles:0,hasUvs:false,materials:[]});
+  const store='/src/mapSession.ts';
+  const {writeMapSession}=await import(store);
+  writeMapSession(p.id,'viewport.library.query','hidden by desktop filter');
   p.quickForge={schemaVersion:1,name:'Controller campaign',template:'vrCampaign',runtimeId:'haloCustomEdition',
     gameMode:'campaign',skyPath:null,buildQuality:'draft',geometry:[],materials:[],placements:[],spawns:[],objectives:[],
     startingProfile:profile,campaignEncounters:[],logic:{schemaVersion:1,triggers:[],devices:[],rules:[],handwrittenSources:[]}};
@@ -3745,7 +3750,9 @@ test('QuickForge controller rays browse assets and reorder a campaign through Sa
       session.addEventListener('end',()=>{xr.isPresenting=false;});
       const controller=xr.getController(0);
       const panel=controller.parent.children.find((node:any)=>node.children.some((item:any)=>item.userData.command==='save'));
-      w.__vrButtons=()=>panel.children.filter((item:any)=>item.visible&&item.userData.command).map((item:any)=>item.userData.command);
+      const activeButtons=()=>panel.children.filter((item:any)=>item.visible&&item.userData.command);
+      w.__vrButtons=()=>activeButtons().map((item:any)=>item.userData.command);
+      w.__vrChoices=(command:string)=>activeButtons().filter((item:any)=>item.userData.command===command).map((item:any)=>item.userData.choice);
       w.__pointAtRidge=(x=.1)=>{
         const rig=controller.parent;
         rig.parent.updateMatrixWorld(true);
@@ -3771,11 +3778,15 @@ test('QuickForge controller rays browse assets and reorder a campaign through Sa
  await expect(enter).toBeEnabled();await enter.click();
  await expect(page.getByRole('button',{name:'Exit VR editing',exact:true})).toBeVisible();
  const buttons=()=>page.evaluate(()=>(window as any).__vrButtons());
- const press=async(name:string)=>{await expect.poll(buttons).toContain(name);await page.evaluate(key=>(window as any).__pressVR(key),name);};
- await press('library');await press('next-group');await press('choose');
+ const press=async(name:string,key?:string)=>{await expect.poll(buttons).toContain(name);await page.evaluate(([command,choice])=>(window as any).__pressVR(command,choice),[name,key]);};
+ await press('library');
+ await press('clear-asset-filters');
+ await expect.poll(buttons).not.toContain('clear-asset-filters');
+ await press('next-group');await press('choose');
  await press('select');
  const point=()=>page.evaluate(()=>(window as any).__pointAtRidge());
- await point();await press('properties');await press('raise');await point();await press('save');
+ await press('outliner');await press('choose-object','ridge');
+ await press('properties');await press('raise');await point();await press('save');
  const tile=()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge.geometry[0]);
  await expect.poll(async()=>(await tile())?.heights?.[12]).toBeGreaterThan(0);
  await press('prev');await press('more');await press('save');
@@ -3824,7 +3835,16 @@ test('QuickForge controller rays browse assets and reorder a campaign through Sa
  await expect.poll(async()=>(await actors())[0].startActive).toBe(false);
  await press('undo');await press('save');await expect.poll(async()=>(await actors())[0].startActive).toBe(true);
  await press('undo');await press('save');await expect.poll(actors).toEqual([actor]);
- await press('desktop');await expect(enter).toBeEnabled();
+ await press('select');await press('library');
+ const choices=(command:string)=>page.evaluate(key=>(window as any).__vrChoices(key),command);
+ const soundKey=completed.id+':custom-sound:vr-ambient';
+ for(let tries=0;tries<24&&!(await choices('choose')).includes(soundKey);tries++)await press('next-group');
+ await press('choose',soundKey);await point();await press('save');
+ const emitters=()=>page.evaluate(()=>(window as any).__sparkMock.saved.audioPreview?.emitters??[]);
+ await expect.poll(emitters).toMatchObject([{name:'Ambient wind',customSound:{assetId:'vr-ambient'}}]);
+ await press('undo');await press('save');await expect.poll(emitters).toHaveLength(0);
+ await press('redo');await press('save');await expect.poll(emitters).toHaveLength(1);
+ await press('properties');await press('desktop');await expect(enter).toBeEnabled();
  await expect(page.getByRole('button',{name:'Place new encounter',exact:true})).toBeVisible();
  const fields=page.locator('.forge-ai-encounters .campaign-new-squad');
  for(const width of [800,1280,1920,2560,3440]){
@@ -3840,6 +3860,21 @@ test('QuickForge controller rays browse assets and reorder a campaign through Sa
    return p.buildTargets?.find((target:any)=>target.id===p.activeBuildTarget);
  });
  await expect.poll(active).toMatchObject({name:'Forerunner',runtimeId:'haloCustomEdition',builder:'invader-ce',ceCompatibleTagset:false});
+ await enter.click();
+ await expect(page.getByRole('button',{name:'Exit VR editing',exact:true})).toBeVisible();
+ await press('workspaces');
+ const groups=await choices('workspace-group');
+ expect(groups).toEqual(expect.arrayContaining(['Tags & Assets','Gameplay Creator','Projects & Testing','Records & settings']));
+ await press('workspace-group','Tags & Assets');
+ expect(await choices('open-workspace')).toEqual(expect.arrayContaining(['tags','assets','compare']));
+ await press('workspace-list');
+ await press('workspace-group','Projects & Testing');
+ await press('open-workspace','build');
+ const build=page.getByRole('region',{name:'QuickForge build & playtest',exact:true});
+ await expect(build.getByRole('button',{name:'Build running…',exact:true})).toBeVisible();
+ await expect(build.locator('.forge-build-summary')).toHaveAttribute('aria-expanded','true');
+ await expect(page.getByRole('button',{name:'Exit VR editing',exact:true})).toHaveCount(0);
+ expect(await page.evaluate(()=>(window as any).__sparkMock.projects.a.project.audioPreview?.emitters)).toHaveLength(1);
 });
 
 test('VR map editing checks headset availability and returns to the source viewport on refused entry',async({page})=>{

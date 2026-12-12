@@ -210,6 +210,7 @@ const dragType = 'application/x-guiltyspark-forge';
 interface Props {
   library?: ViewportLibraryControls;
   shareBuild?: boolean;
+  buildWorkspace?: boolean;
   project: Project | null;
   data: Bootstrap;
   edit: (project: Project, description: string) => boolean | void;
@@ -222,6 +223,7 @@ interface Props {
   onBakeLighting: (projectId: string, lighting: import('../environment').NativeLighting) => Promise<void>;
   onImmersivePlaytest?:ImmersivePlaytest;
   onImmersiveHistory?:(kind:'undo'|'redo')=>void;
+  onImmersiveWorkspace?:(workspace:import('../types').Workspace)=>void;
   immersiveWritable?:boolean;
   onRuntimes: () => void;
   onSettings: () => void;
@@ -537,9 +539,9 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   }, [project.id, revealPanel]);
   const librarySources = useAssetLibrarySources(library?.documents ?? []);
   const catalog = useMemo(() => viewportAssetCatalog(librarySources), [librarySources]);
-  const [xrQuery]=useMapState(project.id,'viewport.library.query','');
-  const [xrSource]=useMapState(project.id,'viewport.library.source','all');
-  const [xrKind]=useMapState(project.id,'viewport.library.kind','all');
+  const [xrQuery,setXrQuery]=useMapState(project.id,'viewport.library.query','');
+  const [xrSource,setXrSource]=useMapState(project.id,'viewport.library.source','all');
+  const [xrKind,setXrKind]=useMapState(project.id,'viewport.library.kind','all');
   const [missionActivation]=useMapState<'manual'|'startup'>(project.id,'native-mission-startup','startup');
   const [missionIntro]=useMapState<'source'|'enabled'|'disabled'>(project.id,'native-mission-intro','source');
   const xrLibrary=useMemo(()=>immersiveLibrary(catalog,xrSource,xrKind,xrQuery),[catalog,xrSource,xrKind,xrQuery]);
@@ -835,10 +837,10 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   const receipt = buildReview?.receipt ?? null;
   const buildPanel = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (!props.shareBuild) return;
+    if (!activity.active||!(props.buildWorkspace||props.shareBuild)) return;
     setExpandedBuild(true);
     buildPanel.current?.scrollIntoView({block: 'start'});
-  }, [props.shareBuild]);
+  }, [activity.active,props.buildWorkspace,props.shareBuild]);
   const latestProject = useRef(project);
   latestProject.current = project;
   const needsDefaultBindings=doc.materials.some(material=>!material.shaderPath&&!material.name.startsWith('+'));
@@ -1640,7 +1642,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     setSurfaceSelection({...selection,point});
     return true;
   }
-  const vrWorkshopBrush = !vrNode ? sourceBrush : undefined;
+  const vrWorkshopBrush = !vrNode ? sourceBrush ?? doc.workshop?.brushes.find(brush=>brush.id===surfaceSelection?.brushId) : undefined;
   const vrWorkshopAnchor = vrWorkshopBrush && partVertices ? workshopPivot(vrWorkshopBrush,partVertices) : null;
   async function addPortalInVr() {
     if (!xrEditable || !vrWorkshopBrush || !pickedFace || surfaceMode!=='face') return false;
@@ -2243,8 +2245,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                       {props.onImmersiveHistory&&<ImmersiveMapEditor connect={setXrControl} onActive={setXrActive}
                         onStatus={status=>setXrMessage(status)} selected={vrNode?.value.id??vrWorkshopBrush?.id??null}
                         objects={[
-                          ...nodes.map(node=>({...node.value,rotation:[nodeRotation(node)[2],nodeRotation(node)[1],nodeRotation(node)[0]] as Vec3})),
-                          ...(doc.workshop?.brushes??[]).map(brush=>({id:brush.id,name:brush.name,position:brush.position,
+                          ...nodes.map(node=>({...node.value,kind:nodeCategory(node),rotation:[nodeRotation(node)[2],nodeRotation(node)[1],nodeRotation(node)[0]] as Vec3})),
+                          ...(doc.workshop?.brushes??[]).map(brush=>({id:brush.id,name:brush.name,kind:'BSP volumes',position:brush.position,
                             rotation:[brush.rotation[2],brush.rotation[1],brush.rotation[0]] as Vec3,visible:true})),
                         ]}
                         bsp={doc.workshop?{
@@ -2264,7 +2266,10 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                           },
                           portal:vrWorkshopBrush?.role==='space'&&pickedFace&&surfaceMode==='face'?addPortalInVr:undefined,
                         }:undefined}
-                        assets={vrPalette} mission={vrMission}
+                        assets={vrPalette} mission={vrMission} onWorkspace={props.onImmersiveWorkspace}
+                        onResetAssetFilters={library&&(xrQuery||xrSource!=='all'||xrKind!=='all')?()=>{
+                          setXrQuery('');setXrSource('all');setXrKind('all');
+                        }:undefined}
                         desktop={doc.gameMode==='campaign'?{label:'AI on desktop',open:()=>{
                           setTab('encounters');inspector.show('details');
                         }}:undefined}
@@ -2293,7 +2298,9 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                         ]}
                         onSelect={(id,face,point)=>{
                           if(!xrEditable)return;
-                          if(!point||!pickWorkshopInVr(face,point))select(id,false);
+                          if(point&&pickWorkshopInVr(face,point))return;
+                          select(id,false);
+                          if(id&&doc.workshop?.brushes.some(brush=>brush.id===id))setSurfaceSelection({brushId:id});
                         }}
                         onTransform={object=>{
                           if(!xrEditable)return false;
@@ -3289,7 +3296,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
           </>
         )}
       </div>
-      <section ref={buildPanel} className={`forge-build-panel ${expandedBuild ? 'expanded' : ''}`}>
+      <section ref={buildPanel} aria-label="QuickForge build & playtest" className={`forge-build-panel ${expandedBuild ? 'expanded' : ''}`}>
         <div className="forge-build-heading">
           <button className="forge-build-summary" aria-expanded={expandedBuild} onClick={() => setExpandedBuild(!expandedBuild)}>
             <Hammer size={17} />
