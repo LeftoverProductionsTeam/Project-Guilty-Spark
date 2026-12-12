@@ -132,6 +132,7 @@ export type NativeOperation =
   | {kind:'encounterSquadFiringGroups';encounter:number;squad:number;encounterName:string;squadName:string;groups:NativeCombatSource['groups'];sourceSha256:string}
   | ({kind:'appendEncounter'}&Omit<NativeEncounterAppend,'grid'|'starts'|'behavior'|'patrol'|'combat'>) | {kind:'appendEncounters';encounters:NativeEncounterAppend[];sourceRules?:FirefightConfig};
 export interface NativeTagContext {
+  bitmapArtworkDimensions?: [number, number] | null;
   missionSource?:{encounters:{name:string;initiallyCreated:boolean}[];weapons:NativeMissionWeapon[]}|null;missionSourceIssue?:string|null;
   vehicleFlight?:NativeVehicleFlight|null;vehicleFlightIssue?:string|null;
   sourceTarget?: 'mcc-cea' | 'gbx-custom';

@@ -396,24 +396,53 @@ export default function NativeTagOperations({
   }
   const artworkDrop=useRef<HTMLDivElement>(null);
   const artworkReader=useRef<(read:()=>Promise<ArrayBuffer>)=>void>(()=>{});
-  const canReplaceArtwork=context?.class==='bitm'&&!!context.tagSha256&&!busy&&!dirty;
+  const artworkDimensions=context?.bitmapArtworkDimensions;
+  const canReplaceArtwork=!!artworkDimensions&&!!context?.tagSha256&&!busy&&!dirty;
   artworkReader.current=read=>{
-    if(!canReplaceArtwork||!context?.tagSha256)return;
+    if(!canReplaceArtwork||!context?.tagSha256||!artworkDimensions)return;
+    const [width,height]=artworkDimensions;
     const sourceSha256=context.tagSha256;
     invalidateProposal();
     makePreview(async()=>{
-      const buffer=await read();
-      const bytes=new Uint8Array(buffer);
-      if(bytes.length<33||bytes.length>16*1024*1024||
-        ![137,80,78,71,13,10,26,10].every((byte,index)=>bytes[index]===byte))
-        throw Error('Choose a PNG image smaller than 16 MiB.');
-      const header=new DataView(buffer);
-      const width=header.getUint32(16),height=header.getUint32(20);
-      if(![width,height].every(size=>size>0&&size<=2048&&(size&(size-1))===0))
-        throw Error('Use power-of-two dimensions up to 2048 × 2048.');
+      const source=await read();
+      if(source.byteLength>16*1024*1024)throw Error('Choose an image up to 16 MiB.');
+      const sourceBytes=new Uint8Array(source);
+      const png=source.byteLength>=33&&[137,80,78,71,13,10,26,10]
+        .every((byte,index)=>sourceBytes[index]===byte);
+      const header=new DataView(source);
+      const jpeg=source.byteLength>=3&&sourceBytes[0]===255&&sourceBytes[1]===216&&sourceBytes[2]===255;
+      const webp=source.byteLength>=21&&header.getUint32(0)===0x52494646&&header.getUint32(8)===0x57454250;
+      if(!png&&!jpeg&&!webp)throw Error('Choose a readable PNG, JPEG or WebP image.');
+      if(webp&&header.getUint32(12)===0x56503858&&(sourceBytes[20]&2)!==0){
+        throw Error('Choose a still WebP image.');
+      }
+      let buffer=source;
+      if(!png||header.getUint32(16)!==width||header.getUint32(20)!==height){
+        const image=await createImageBitmap(new Blob([source])).catch(()=>{
+          throw Error('Choose a readable PNG, JPEG or WebP image.');
+        });
+        try{
+          if(image.width*image.height>16*1024*1024)throw Error('Artwork exceeds the 16 megapixel limit.');
+          if(image.width*height!==image.height*width){
+            throw Error(`Choose artwork with the same proportions as ${width} × ${height}.`);
+          }
+          const canvas=document.createElement('canvas');
+          canvas.width=width;
+          canvas.height=height;
+          const drawing=canvas.getContext('2d');
+          if(!drawing)throw Error('Image conversion is unavailable.');
+          drawing.imageSmoothingQuality='high';
+          drawing.drawImage(image,0,0,width,height);
+          const converted=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(
+            blob=>blob?resolve(blob):reject(Error('Could not prepare PNG artwork.')),'image/png'));
+          buffer=await converted.arrayBuffer();
+        }finally{
+          image.close();
+        }
+      }
       const artworkSha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buffer)),
         byte=>byte.toString(16).padStart(2,'0')).join('');
-      return {operation:{kind:'bitmapArtwork',width,height,sourceSha256,artworkSha256},bitmapPng:Array.from(bytes)};
+      return {operation:{kind:'bitmapArtwork',width,height,sourceSha256,artworkSha256},bitmapPng:Array.from(new Uint8Array(buffer))};
     });
   };
   useEffect(()=>{
@@ -574,25 +603,26 @@ export default function NativeTagOperations({
           {context.class==='vehi'&&<NativeVehicleFlight context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {context.class==='mod2'&&<NativeModelMarkers key={context.tagSha256} context={context} firstPersonWeaponModel={firstPersonWeaponModel} onVrPointPreview={onVrPointPreview} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {context.materialEmission&&<NativeLightEmission key={context.tagSha256} context={context} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
-          {context.class==='bitm'&&context.tagSha256&&<div ref={artworkDrop} className="material-image-drop"
+          {context.class==='bitm'&&!artworkDimensions&&<p className="subtle">Choose a supported single 2D bitmap to replace its artwork.</p>}
+          {artworkDimensions&&<div ref={artworkDrop} className="material-image-drop"
             onDragOver={event=>{if(canReplaceArtwork&&event.dataTransfer.types.includes('Files'))event.preventDefault();}}
             onDrop={event=>{
               if(!canReplaceArtwork||!event.dataTransfer.files.length)return;
               event.preventDefault();event.stopPropagation();
               const [file]=event.dataTransfer.files;
               if(event.dataTransfer.files.length===1&&file.size<=16*1024*1024)artworkReader.current(()=>file.arrayBuffer());
-              else {invalidateProposal();setError('Choose one PNG image smaller than 16 MiB.');}
+              else {invalidateProposal();setError('Choose one image up to 16 MiB.');}
             }}>
             <label>
-              Choose or drop a PNG for the native bitmap
-              <input type="file" aria-label="Compile replacement bitmap artwork" accept=".png" disabled={!canReplaceArtwork}
+              Choose or drop artwork
+              <input type="file" aria-label="Compile replacement bitmap artwork" accept=".png,.jpg,.jpeg,.webp" disabled={!canReplaceArtwork}
                 onChange={event=>{
                   const file=event.currentTarget.files?.[0];event.currentTarget.value='';
                   if(file&&file.size<=16*1024*1024)artworkReader.current(()=>file.arrayBuffer());
-                  else if(file){invalidateProposal();setError('Choose a PNG image smaller than 16 MiB.');}
+                  else if(file){invalidateProposal();setError('Choose an image up to 16 MiB.');}
                 }}/>
             </label>
-            <small>Use the original dimensions. Review the change, then build working tag edits.</small>
+            <small>PNG, JPEG or WebP with matching proportions. Spark fits it to {artworkDimensions.join(' × ')} for the native build.</small>
           </div>}
           {context.class==='vehi'&&<details className="native-vehicle-seats"><summary>Native vehicle seats</summary><p className="subtle">Read-only native seat labels, in source order. In Campaign source, Logic / Events → AI vehicle seating uses a case-sensitive part of a label. Each matching row is one seat; duplicate labels are separate seats. Build verifies capacity. Actual occupancy, AI driving and animations require gameplay testing.</p>{context.vehicleSeatIssue&&<Notice>{context.vehicleSeatIssue}</Notice>}{context.vehicleSeats&&<><ol>{context.vehicleSeats.map((label,index)=><li key={index}><code>{label||'(unnamed seat)'}</code></li>)}</ol>{!context.vehicleSeats.length&&<p>This vehicle has no native seats.</p>}</>}</details>}
           {context.class==='scnr'&&<NativeFactionKits context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}

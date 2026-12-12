@@ -1310,19 +1310,35 @@ pub struct FieldDifference {
     pub after: String,
 }
 
-fn verify_bitmap_artwork_layout(fields:&str,width:u16,height:u16)->Result<()> {
+pub fn bitmap_artwork_dimensions(fields: &str) -> Result<[u16; 2]> {
     let bitmap=array_listing(fields,"bitmap_data")?;
     let sequences=array_listing(fields,"bitmap_group_sequence")?;
+    let dimensions = |field: &str| {
+        let prefix = format!("{field} (");
+        bitmap.body.iter().find_map(|line| {
+            line.trim_start_matches([' ','│','├','└','─'])
+                .strip_prefix(&prefix)?.split_once(')')?.0.parse::<u16>().ok()
+        }).filter(|size| size.is_power_of_two() && *size <= 2048)
+    };
     let member=|lines:&[String],field:&str,expected:u16|{
         let expected=format!("{field} ({expected})");
         lines.iter().any(|line|line.trim_start_matches([' ','│','├','└','─']).starts_with(&expected))
     };
     if !fields.lines().any(|line|line.trim_start_matches([' ','├','└','─']).starts_with("2d_textures (*)"))
         || bitmap.count!=1 || sequences.count!=1
-        || !member(&bitmap.body,"width",width) || !member(&bitmap.body,"height",height)
         || !member(&bitmap.body,"depth",1)
         || !member(&sequences.body,"first_bitmap_index",0) || !member(&sequences.body,"bitmap_count",1) {
-        return invalid("Choose one 2D texture and a PNG with exactly the same dimensions as the source image");
+        return invalid("Artwork replacement requires a single 2D texture");
+    }
+    match (dimensions("width"), dimensions("height")) {
+        (Some(width), Some(height)) => Ok([width, height]),
+        _ => invalid("The working bitmap needs power-of-two dimensions up to 2048 × 2048"),
+    }
+}
+
+fn verify_bitmap_artwork_layout(fields: &str, width: u16, height: u16) -> Result<()> {
+    if bitmap_artwork_dimensions(fields)? != [width, height] {
+        return invalid("The prepared PNG must match the working bitmap's dimensions");
     }
     Ok(())
 }
