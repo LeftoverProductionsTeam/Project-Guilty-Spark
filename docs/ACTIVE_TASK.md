@@ -26,7 +26,7 @@ Terminal bases rest on the native collision floor and are reachable from their i
 
 ## Failures and blockers
 
-Native recompilation and readback preserved all 14 BSPs and passed the CRC, stubs, external tags and protection checks. The aircraft controls retain their original zero region masks and passed independent floor and trigger checks. The direct east approach from the western Covenant spawn and the direct south approach from the central spawn both dropped to Z -15.650. The 0.2-unit floor survey found an upper detour from the western spawn only. Ordinary Use and the separate southern apron route still need live verification. The successful UNSC run saw four defenders where the previous run saw two. Encounter attribution remains open. The native map picker clipped the original briefing and displayed the shorter text in full.
+Native recompilation and readback preserved all 14 BSPs and passed the CRC, stubs, external tags and protection checks. The aircraft controls retain their original zero region masks and passed independent floor and trigger checks. The direct east approach from the western Covenant spawn and the direct south approach from the central spawn both dropped to Z -15.650. The 0.2-unit floor survey found an upper detour from the western spawn only. Ordinary Use and the separate southern apron route still need live verification. The Timberland regional draw can spawn an ambient patrol at the same two points as the authored defenders. Both pairs appeared on the clean run. Separating the patrol routes remains open. The native map picker clipped the original briefing and displayed the shorter text in full.
 
 ## Operations and safe checkpoint
 
