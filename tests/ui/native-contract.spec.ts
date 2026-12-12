@@ -5658,7 +5658,7 @@ test('three-route Construction controls use one reachable scrolling drawer',asyn
 });
 
 
-async function constructionControl(page:Page,role:'button'|'spinbutton'|'checkbox'|'combobox',name:string){
+async function constructionControl(page:Page,role:'button'|'spinbutton'|'checkbox'|'combobox'|'slider',name:string){
  const panel=page.getByRole('region',{name:'Construction panel',exact:true});
  const control=panel.getByRole(role,{name,exact:true,includeHidden:true});
  const precision=control.locator('xpath=ancestor::details[contains(@class,"bsp-precision") and not(@open)]/summary');
@@ -11005,9 +11005,40 @@ test('creator intact BSP preview preserves both sources and reports only connect
   await (await constructionControl(page, 'button', 'Apply connection')).click();
   await page.keyboard.press('Control+s');
   await expect.poll(() => page.evaluate(() => (window as any).__sparkMock.saved?.bspAssembly?.tunnelBakeFill)).toBe(true);
+  const opening = await constructionControl(page, 'combobox', 'Seam opening shape');
+  await opening.selectOption('arch');
+  await expect(await constructionControl(page, 'slider', 'Seam arch facets')).toHaveValue('6');
   await (await constructionControl(page, 'checkbox', 'Open land bridge')).check();
+  await expect(assembly.getByRole('combobox',{name:'Seam opening shape',includeHidden:true})).toHaveValue('road');
+  await expect(assembly.locator('[aria-label="Seam arch facets"]')).toHaveCount(0);
+  const options = page.getByLabel('Construction drawer options', {exact:true});
+  await options.click();
+  const dock = page.getByRole('combobox',{name:'Construction position',exact:true});
+  const originalDock = await dock.inputValue();
+  await dock.selectOption('bottom');
+  if (await dock.isVisible()) await options.click();
+  for (const width of [800,1280,1920,2560,3440]) {
+    await page.setViewportSize({width,height:900});
+    await revealPagedControl(assembly.locator('.bsp-route-review'));
+    const layout = await assembly.locator('.bsp-route-review').evaluate(el => ({
+      overflow: el.scrollWidth-el.clientWidth, width: el.clientWidth,
+      aligned: el.querySelector('.bsp-seam-sliders')!.getBoundingClientRect().right <= el.querySelector('.bsp-build-actions')!.getBoundingClientRect().left,
+    }));
+    console.log('Connection layout', width, layout);
+    expect(layout.overflow).toBeLessThanOrEqual(1);
+    if (width >= 1280) expect(layout.width).toBeGreaterThan(765);
+    if (layout.width >= 765) expect(layout.aligned).toBe(true);
+  }
+  await options.click();
+  await dock.selectOption(originalDock);
+  if (await dock.isVisible()) await options.click();
+  await page.setViewportSize({width:800,height:900});
+  await revealPagedControl(assembly.locator('.bsp-route-review'));
+  expect(await assembly.locator('.bsp-route-review').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+  await page.setViewportSize({width:1280,height:900});
   await (await constructionControl(page, 'button', 'Preview draft & triangles')).click();
   await expect.poll(() => page.evaluate(() => (window as any).__intactPreviewArgs.draft.openRoad)).toBe(true);
+  expect(await page.evaluate(() => (window as any).__intactPreviewArgs.draft.archSegments)).toBeUndefined();
   await (await constructionControl(page, 'button', 'Apply connection')).click();
   await page.keyboard.press('Control+s');
   await expect.poll(() => page.evaluate(() => {

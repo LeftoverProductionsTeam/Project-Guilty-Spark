@@ -134,7 +134,7 @@
 .bsp-edge-controls .bsp-actions{gap:4px;margin:2px 0;}
 .bsp-seam-sliders{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:var(--gs-ui-gap);margin:var(--gs-ui-gap) 0;}
 .bsp-seam-sliders label{display:grid;grid-template-columns:1fr auto;gap:3px;font-size:11px;}
-.bsp-seam-sliders input{grid-column:1/-1;min-width:0;width:100%;padding:0;}
+.bsp-seam-sliders input{margin:0;grid-column:1/-1;min-width:0;width:100%;padding:0;}
 .bsp-seam-sliders span{grid-column:1/-1;font-size:11px;line-height:1.4;color:var(--muted);}
 .bsp-section-name{display:flex;gap:var(--gs-ui-gap);align-items:center;font-size:11px;}
 
@@ -161,6 +161,28 @@
 .bsp-assembly :is(.bsp-actions,.bsp-settings) > label { gap:3px; }
 .bsp-assembly .bsp-edge-controls { padding:4px 5px; margin-block:5px; }
 .bsp-assembly .bsp-draft-heading { margin-top:5px; }
+
+.bsp-route-tools, .bsp-route-review {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-block: 5px;
+  min-width: 0;
+}
+.bsp-assembly :is(.bsp-route-tools, .bsp-route-review) > :is(.bsp-actions, .bsp-seam-sliders) {
+  margin: 0;
+  min-width: 0;
+}
+.bsp-route-tools > label { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; min-width: 0; }
+.bsp-route-review > .bsp-seam-sliders {
+  flex: 1 1 420px;
+  max-width: 620px;
+  grid-template-columns: repeat(auto-fit, minmax(min(128px, 100%), 1fr));
+  align-items: center;
+}
+.bsp-route-review > .bsp-build-actions { flex: 1 1 340px; }
+.bsp-route-review > [role="status"] { flex-basis: 100%; }
 
 .bsp-viewport-dimensions {
   display: grid;

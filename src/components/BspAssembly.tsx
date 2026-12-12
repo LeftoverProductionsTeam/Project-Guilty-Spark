@@ -504,7 +504,7 @@ export default function BspAssembly({
         next.directionalDonorLanding = undefined;
         next.tunnelBakeFill = undefined;
       }
-      if (next.separateNativeBsps && !next.preserveDonorBsp) next.archSegments = undefined;
+      if (next.openRoad || (next.separateNativeBsps && !next.preserveDonorBsp)) next.archSegments = undefined;
       if (next.separateNativeBsps || next.openRoad) next.fitPassageFloor = undefined;
       latest.current = { ...latest.current, signature: assemblySignature(next) };
       draftNow.current=next;setDraft(next);
@@ -971,6 +971,7 @@ export default function BspAssembly({
                 <li data-done={applied && selectionMatches}>3 · Apply</li>
                 <li>4 · Build &amp; test in Halo</li>
               </ol>
+              <div className="bsp-route-tools">
               {!editingRetained && !ridge && (!draft.separateNativeBsps || canExtend && baseParts.length <= 14) && (
                 <div className="bsp-actions" aria-label="Pick connection landings">
                   <button type="button" disabled={busy || !selectionMatches} aria-pressed={pickingLanding === 'connector' && edgeTarget === 'base'}
@@ -1008,7 +1009,9 @@ export default function BspAssembly({
                   <option value="road" disabled={nativePrimary && (!draft.preserveDonorBsp || draft.tunnelPoints.length > 2)}>Open canyon road</option>
                 </select></label>
               )}
+              </div>
               {lockedRouteShape && <small>Existing landings and opening stay fixed. Drag or snap the interior bends, then preview clearance.</small>}
+              <div className="bsp-route-review">
               <div className="bsp-seam-sliders">
                 <label>Width <output>{routeDraft!.tunnelWidth.toFixed(1)}</output><input type="range" aria-label="Seam preview width" disabled={lockedRouteShape} min={minRouteWidth} max={16} step={.1} value={routeDraft!.tunnelWidth} onChange={e=>updateRoute({tunnelWidth:Number(e.target.value)})} onPointerUp={()=>void previewDraft()} onKeyUp={previewSliderKey}/></label>
                 <label>Head clearance <output>{routeDraft!.tunnelHeight.toFixed(1)}</output><input type="range" aria-label="Seam preview height" disabled={lockedRouteShape} min={minRouteHeight} max={16} step={.1} value={routeDraft!.tunnelHeight} onChange={e=>updateRoute({tunnelHeight:Number(e.target.value)})} onPointerUp={()=>void previewDraft()} onKeyUp={previewSliderKey}/></label>
@@ -1067,6 +1070,7 @@ export default function BspAssembly({
                 >
                   {draft.separateNativeBsps ? 'Open Build & playtest' : 'Build & playtest connection'}
                 </button>
+              </div>
               </div>
               <div className="bsp-settings">
 
@@ -1233,9 +1237,9 @@ export default function BspAssembly({
                   {!draft.donorTagsDirectory.trim() && <small>Connect matching editable tags before building this map.</small>}
                 </label>
                 <label>
-                  Tunnel shader
+                  {routeDraft!.openRoad ? 'Road material' : 'Tunnel shader'}
                   <input
-                    aria-label="Tunnel environment shader"
+                    aria-label={routeDraft!.openRoad ? 'Road environment shader' : 'Tunnel environment shader'}
                     list={project.id+"-connection-materials"}
                     value={routeDraft!.tunnelShaderPath}
                     onChange={(e) => updateRoute({ tunnelShaderPath: e.target.value })}
