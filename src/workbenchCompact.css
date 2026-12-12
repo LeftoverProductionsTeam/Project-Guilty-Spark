@@ -920,8 +920,8 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
   color:var(--muted);
 }
 .application .gs-workspace-shell[data-workspace="level"] .viewport-vr-setup summary::-webkit-details-marker { display:none; }
-.application .gs-workspace-shell[data-workspace="level"] .viewport-column {container-type:inline-size;}
-@container (width >= 1120px) {
+.application .gs-workspace-shell[data-workspace="level"] .world-layout {container:level-viewport / inline-size;}
+@container level-viewport (width >= 1120px) {
  .application .gs-workspace-shell[data-workspace="level"] .viewport-toolbar .toolbar-spacer {display:block;flex:1 0 0;}
 }
 .application .gs-workspace-shell[data-workspace="level"] .viewport-toolbar select[aria-label="View from player start"] { max-width:94px; }
@@ -933,7 +933,7 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
   gap:var(--gs-ui-gap);
   padding:var(--gs-ui-gap);
 }
-@container (width < 430px) {
+@container level-viewport (width < 430px) {
  .application .gs-workspace-shell[data-workspace="level"] .viewport-status-detail {display:none;}
 }
 .application .gs-workspace-shell[data-workspace="level"] .viewport-object-actions:not(.viewport-footer-actions) {
