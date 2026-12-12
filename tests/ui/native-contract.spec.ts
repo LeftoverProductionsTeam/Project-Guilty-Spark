@@ -8009,6 +8009,7 @@ for(const startup of [true,false])test('Forerunner '+(startup?'startup request':
  await openFixture(page);await chooseTool(page,'Level editor');await openStudioMenu(page);const runtime=page.getByRole('combobox',{name:'Active Halo runtime',exact:true});await runtime.selectOption('profile:synthetic-forerunner');await page.keyboard.press('Escape');await openDrawer(page,'Game connection');const controls=page.getByRole('region',{name:'Forerunner solo playtest',exact:true});await(await pagedControl(page,'button','Start staged solo test',controls)).click();await expect(controls).toContainText('Game not confirmed');await expect(controls.getByRole('button',{name:'Live Rebuild',exact:true})).toBeDisabled();
  const trace=await page.evaluate(()=>(window as any).__forerunnerHandoff);expect(trace.calls).toEqual([{projectId:'a',confirmedRestart:true,runtimeId:'openCe',expectedRegistration:trace.profile,expectedExecutableSha256:trace.sha}]);expect(trace.savedBeforeStart).toBe(true);const details=controls.getByText('Native playtest details',{exact:true});await revealPagedControl(details);await details.click();await expect(controls).toContainText(startup?'Startup requested: be_native@ce.':'Select it in the native campaign chooser.');if(startup){
   await expect(controls).toContainText('extraction.squad_objectives.v1');
+  await expect(controls.getByRole('button',{name:'Copy diagnostic tail',exact:true})).toHaveCount(0);
   await page.evaluate(()=>{
     Object.assign((window as any).__forerunnerHandoff.session, {
       phase:'running',gameBuildId:'good',gameSha256:'a'.repeat(64),
@@ -8017,6 +8018,8 @@ for(const startup of [true,false])test('Forerunner '+(startup?'startup request':
   });
   await expect(controls).toContainText('Game aaaaaaaa');
   await expect(controls).toContainText('Map revision confirmed at startup.');
+  await details.click();
+  await expect(controls.getByLabel('Latest six engine messages')).toBeHidden();
  }await(await pagedControl(page,'button','Stop playtest',controls)).click();await expect.poll(()=>page.evaluate(()=>(window as any).__forerunnerHandoff.session.phase)).toBe('stopped');
  if(startup){
   const fault="EXCEPTION halt at cache/cache_files.c,#298: expected tag group 'DeLa' but got 'schi' for e1234567";
@@ -8024,6 +8027,7 @@ for(const startup of [true,false])test('Forerunner '+(startup?'startup request':
   await expect(controls).toContainText(fault);await expect(controls).toContainText('Game not confirmed');
   await expect(controls.getByRole('button',{name:'Stop playtest',exact:true,includeHidden:true})).toBeDisabled();
   await(await pagedControl(page,'button','Copy diagnostic tail',controls)).click();
+  await expect(controls.getByLabel('Latest six engine messages')).toBeHidden();
   expect(await page.evaluate(()=>(window as any).__copiedPrivateDiagnostic)).toBe('native startup request\n--- Private profile/logs/debug.txt ---\n'+fault+'\nwindow closed\n');
   expect(await page.evaluate(()=>(window as any).__forerunnerHandoff.calls.length)).toBe(1);
  }
