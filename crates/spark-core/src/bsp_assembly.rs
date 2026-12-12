@@ -3186,6 +3186,7 @@ fn generate_preserved_connector_for_slots(
         });
         materials.len() - 1
     });
+    let mut tapered = false;
     let (collision_source, mut mesh, mut triangle_materials) =
         if let Some((from, to)) = road.filter(|(from, to)| from.profiled || to.profiled) {
             let mut candidate = None;
@@ -3197,8 +3198,21 @@ fn generate_preserved_connector_for_slots(
             for tolerance in [0.002, 0.001, 0.] {
                 if cancel.load(Ordering::Relaxed) { return invalid("BSP connector generation cancelled"); }
                 let result = (|| {
-                    let rows = thin_road_profile(&base_rows, &donor_rows, tolerance);
-                    let body = profiled_road_solid(&rows, height, sky, cancel)?.get_mesh_gl64(-1);
+                    let mut rows = thin_road_profile(&base_rows, &donor_rows, tolerance);
+                    // Leave a sub-millimetre rounding margin outside both sampled
+                    // edges when native coordinates are quantized to f32.
+                    for row in &mut rows {
+                        let last = row.len()-1;
+                        let direction = horizontal_direction(&[row[0], row[last]]);
+                        row[0] = sub(row[0], mul(direction, 0.0002));
+                        row[last] = add(row[last], mul(direction, 0.0002));
+                    }
+                    tapered = false;
+                    let body = profiled_road_solid(&rows, height, sky, cancel).or_else(|_| {
+                        tapered = true;
+                        taper_road_span(&mut rows);
+                        profiled_road_solid(&rows, height, sky, cancel)
+                    })?.get_mesh_gl64(-1);
                     let mut slots = materials.clone();
                     let (mesh, faces) = collision_layer_with_topology(
                         &body, &mut slots, CollisionTopology::PreserveRoadCreases,
@@ -3242,9 +3256,10 @@ fn generate_preserved_connector_for_slots(
     let donor_checker = checker;
     let checker = crate::bsp_clearance::RouteChecker::new(&mesh)?;
     let route_clearance = if plan.open_road {
-        let [walk_samples, _] = checker.verify_land_bridge(&review)?;
+        if tapered { add_taper_stations(&mut review.tunnel_points); }
+        let ([walk_samples, _], lateral_samples) = checker.verify_land_bridge(&review)?;
         vec![RouteClearance { label: "Open land bridge".into(), width: plan.tunnel_width,
-            clear_height: plan.tunnel_height, walk_samples, lateral_samples: 0 }]
+            clear_height: plan.tunnel_height, walk_samples, lateral_samples }]
     } else if plan.tunnel_width >= 6. {
         let corridor = checker.verify_wide_passage(&review, &review.tunnel_points, "Wide tunnel")?;
         let approach = |label, support: &crate::bsp_clearance::RouteChecker, points: [V; 2], shift| {
@@ -4677,6 +4692,115 @@ fn profile_knots(count: usize, tolerance: f64, deviation: impl Fn(usize, usize, 
     retained
 }
 
+// Use the original grid for compliant terrain. Otherwise fit a small set
+// of knots to the dense native samples instead of giving Halo Tool hundreds
+// of almost coplanar faces. Each height constraint uses the same diagonal
+// as profiled_road_solid. Final switch drops are checked against stock.
+fn ease_road_profile(rows: &mut [Vec<V>]) -> Result<()> {
+    let nr = rows.len()-1;
+    let nc = rows[0].len()-1;
+    let run = horizontal_run(rows[0][0], rows[1][0]);
+    let lane = horizontal_run(rows[0][0], rows[0][1]);
+    if rows.windows(2).all(|pair| (0..nc).all(|j| {
+        let [a,b,c,d] = [pair[0][j],pair[0][j+1],pair[1][j+1],pair[1][j]];
+        let valid = |x,y,z| {
+            let n = normal(x,y,z);
+            n[0].hypot(n[1]) <= n[2].abs()*0.25
+        };
+        valid(a,b,c) && valid(a,c,d) || valid(a,b,d) && valid(b,c,d)
+    })) { return Ok(()); }
+    let budget = 0.04 - LANDING_MIN_DROP - 0.003;
+    // Halo Tool snaps near-coplanar vertices by up to several millimetres.
+    // Prefer a margin for that operation on short terrain cells.
+    for (limit, stride) in [0.20, 0.22, 0.249].into_iter()
+        .flat_map(|limit| [6,4,3,2,1].map(|stride| (limit, stride))) {
+        let (nx,ny) = (nr.div_ceil(stride), nc.div_ceil(stride));
+        let (sx,sy) = (nr as f64 / nx as f64, nc as f64 / ny as f64);
+        let index = |i,j| i*(ny+1)+j;
+        let mut heights = vec![0.;(ny+1)*(nx+1)];
+        for i in 0..=nx {
+            for j in 0..=ny {
+                heights[index(i,j)] = rows[(sx*i as f64).round() as usize][(sy*j as f64).round() as usize][2];
+            }
+        }
+        let weights = |i,j| {
+            let (x,y) = (i as f64 / sx,j as f64 / sy);
+            let (r,c) = ((x as usize).min(nx-1),(y as usize).min(ny-1));
+            let (u,v) = (x-r as f64,y-c as f64);
+            let middle = if u>v {index(r+1,c)} else {index(r,c+1)};
+            [(index(r,c),1.-u.max(v)),(middle,(u-v).abs()),(index(r+1,c+1),u.min(v))]
+        };
+        let mut samples = Vec::new();
+        for (i,row) in rows.iter().enumerate() {
+            for (j,p) in row.iter().enumerate() { samples.push((weights(i,j),p[2])); }
+        }
+        let interpolate = |h:&[f64],w:[(usize,f64);3]| w.into_iter().map(|(k,a)| h[k]*a).sum::<f64>();
+        for _ in 0..128 {
+            let mut changed = false;
+            for &(w,z) in &samples {
+                let delta = z-interpolate(&heights,w);
+                if delta.abs() <= budget { continue; }
+                let shift = (delta-delta.signum()*(budget-0.001))/w.iter().map(|(_,a)| a*a).sum::<f64>();
+                for (k,a) in w { heights[k] += shift*a; }
+                changed = true;
+            }
+            for i in 0..nx {
+                for j in 0..ny {
+                    let (a,b,c,d) = (index(i,j),index(i,j+1),index(i+1,j+1),index(i+1,j));
+                    for (k,l,m) in [(b,c,a),(d,a,c)] {
+                        let x = (heights[l]-heights[k])/(sx*run);
+                        let y = (heights[m]-heights[k])/(sy*lane);
+                        let grade = x.hypot(y);
+                        if grade <= limit { continue; }
+                        let dx = x / (grade*sx*run);
+                        let dy = y / (grade*sy*lane);
+                        let scale = (grade-limit+0.002)/(dx*dx+dy*dy+(dx+dy).powi(2));
+                        heights[k] += scale*(dx+dy);
+                        heights[l] -= scale*dx;
+                        heights[m] -= scale*dy;
+                        changed = true;
+                    }
+                }
+            }
+            if !changed {
+                for (p,(w,_)) in rows.iter_mut().flatten().zip(samples) {
+                    p[2] = interpolate(&heights,w);
+                }
+                return Ok(());
+            }
+        }
+    }
+    invalid("The terrain lip is too steep to fit a 25% road inside the native switch step limits")
+}
+
+// Crossfall at either landing cannot continue along a near-limit uphill
+// span. Ease into a level cross section outside both switch volumes.
+fn add_taper_stations(path: &mut Vec<V>) {
+    let [_, a, b, _] = path[..] else { return };
+    if horizontal_run(a,b) <= 12. { return; }
+    let offset = mul(horizontal_direction(&[a,b]), 4.);
+    path.splice(2..2, [add(a, offset), sub(b, offset)]);
+}
+
+fn taper_road_span(rows: &mut Vec<Vec<V>>) {
+    let Some(i) = rows.windows(2).position(|pair| horizontal_run(pair[0][0], pair[1][0]) > 12.) else { return };
+    let forward = horizontal_direction(&[rows[i][0], rows[i+1][0]]);
+    let flat = |row: &[V], distance: f64| {
+        let z = row[row.len()/2][2];
+        row.iter().map(|p| [p[0]+distance*forward[0], p[1]+distance*forward[1], z]).collect::<Vec<_>>()
+    };
+    let entry = flat(&rows[i], 4.);
+    let exit = flat(&rows[i+1], -4.);
+    // Split long strips before triangulation. A single 400-unit diagonal
+    // per lane otherwise exhausts the native chart refinement budget.
+    let panels = (horizontal_run(entry[0], exit[0]) / 32.).ceil() as usize;
+    let sections = (0..=panels).map(|station| {
+        let t = station as f64 / panels as f64;
+        entry.iter().zip(&exit).map(|(&a,&b)| add(a,mul(sub(b,a),t))).collect()
+    });
+    rows.splice(i+1..i+1, sections);
+}
+
 fn thin_road_profile(base: &[Vec<V>], donor: &[Vec<V>], tolerance: f64) -> Vec<Vec<V>> {
     if tolerance == 0. { return base.iter().chain(donor).cloned().collect(); }
     let error = |start: usize, end: usize, i: usize, low: V, high: V, actual: V| {
@@ -4736,6 +4860,16 @@ fn profiled_road_solid(rows: &[Vec<V>], height: f64, sky: Option<usize>, cancel:
         }
         Ok(())
     };
+    // Subdivide tall open-road walls with shared perimeter stations.
+    // Both ends of an edge must agree with their neighboring wall.
+    let levels = sky_height.map_or(1, |top| {
+        let bottom = rows.iter().flatten().map(|p| p[2]).fold(f64::INFINITY, f64::min);
+        ((top-bottom)/32.).ceil().max(1.) as usize
+    });
+    let wall_point = |p: V, level: usize| {
+        if level == levels { roof(p) }
+        else { add(p, mul(sub(roof(p), p), level as f64 / levels as f64)) }
+    };
     let columns = rows[0].len();
     for (index, pair) in rows.windows(2).enumerate() {
         if cancel.load(Ordering::Relaxed) { return invalid("BSP connector generation cancelled"); }
@@ -4744,10 +4878,16 @@ fn profiled_road_solid(rows: &[Vec<V>], height: f64, sky: Option<usize>, cancel:
             let [al, ar, br, bl] = [a[lane], a[lane + 1], b[lane + 1], b[lane]];
             quad([al, ar, br, bl], 0, true)?;
             quad([roof(al), roof(bl), roof(br), roof(ar)], sky.unwrap_or(0), false)?;
-            if lane == 0 { quad([bl, roof(bl), roof(al), al], 0, false)?; }
-            if lane + 2 == columns { quad([ar, roof(ar), roof(br), br], 0, false)?; }
-            if index == 0 { quad([al, roof(al), roof(ar), ar], 0, false)?; }
-            if index + 2 == rows.len() { quad([br, roof(br), roof(bl), bl], 0, false)?; }
+            let mut wall = |a,b| {
+                for k in 0..levels {
+                    quad([wall_point(a,k), wall_point(a,k+1), wall_point(b,k+1), wall_point(b,k)], 0, false)?;
+                }
+                Ok::<_, SparkError>(())
+            };
+            if lane == 0 { wall(bl,al)?; }
+            if lane + 2 == columns { wall(ar,br)?; }
+            if index == 0 { wall(al,ar)?; }
+            if index + 2 == rows.len() { wall(br,bl)?; }
         }
     }
     gl.merge();
@@ -5009,7 +5149,7 @@ impl AtlasRoadLanding {
         let stations = (-self.span - extensions[0], self.span + extensions[1]);
         let rows = ((stations.1 - stations.0) / spacing).ceil() as usize;
         let lanes = ((width / spacing).ceil() as usize + 1) & !1;
-        (0..=rows).map(|row| {
+        let mut grid = (0..=rows).map(|row| {
             let station = stations.0 + (stations.1 - stations.0) * row as f64 / rows as f64;
             let source_station = station.clamp(-self.span, self.span);
             (0..=lanes).map(|lane| {
@@ -5023,8 +5163,10 @@ impl AtlasRoadLanding {
                     point[2] = f64::from(height) + translation[2] + bias + self.grade * (station - source_station);
                 }
                 Ok(point)
-            }).collect()
-        }).collect()
+            }).collect::<Result<Vec<_>>>()
+        }).collect::<Result<Vec<_>>>()?;
+        if self.profiled { ease_road_profile(&mut grid)?; }
+        Ok(grid)
     }
 
     fn verify_road_pair(&self, road: &crate::bsp_clearance::RouteChecker,
@@ -5484,7 +5626,9 @@ fn verify_bound_intact_connector(
         let region = crate::bsp_clearance::RouteChecker::for_part(collision, slot)?;
         route.tunnel_points = overlap.to_vec();
         let both = if plan.open_road {
-            region.verify_land_bridge(&route)?
+            let (walk, lateral) = region.verify_land_bridge(&route)?;
+            wide_lateral_samples.push(lateral);
+            walk
         } else if plan.tunnel_width >= 6. {
             let label = if slot == donor_slot { "Compiled donor landing" } else { "Compiled parent landing" };
             let clearance = region.verify_wide_passage(&route, &route.tunnel_points, label)?;
@@ -5556,7 +5700,13 @@ fn verify_bound_intact_connector(
         .chain(points[1..points.len() - 1].iter().copied())
         .chain([landing.as_ref().map_or(overlaps[1][1], |ramp| ramp.point(overlaps[1][1]))]).collect();
     let corridor = if plan.open_road {
-        connector.verify_land_bridge(&route)?
+        let (walk, lateral) = connector.verify_land_bridge(&route).or_else(|error| {
+            if !road_landings.iter().any(|road| road.profiled) { return Err(error); }
+            add_taper_stations(&mut route.tunnel_points);
+            connector.verify_land_bridge(&route)
+        })?;
+        wide_lateral_samples.push(lateral);
+        walk
     } else if plan.tunnel_width >= 6. {
         let clearance = connector.verify_wide_passage(&route, &route.tunnel_points, "Compiled wide tunnel")?;
         wide_lateral_samples.push(clearance.lateral_samples);
@@ -7423,6 +7573,20 @@ mod tests {
             vec![[1., 0., 0.35], [1., 1., 0.]],
         ];
         assert!(profiled_road_solid(&steep, 4., Some(1), &AtomicBool::new(false)).is_err());
+    }
+
+    #[test]
+    fn short_road_lip_fits_without_moving_stock_or_accepting_a_cliff() {
+        let grid = |slope: f64| (0..=4).map(|i| (0..=8).map(|j| {
+            [i as f64 * 0.125, j as f64 * 0.125, slope * (j as f64 * 0.125).min(0.5)]
+        }).collect::<Vec<_>>()).collect::<Vec<_>>();
+        let original = grid(0.27);
+        let mut eased = original.clone();
+        ease_road_profile(&mut eased).unwrap();
+        assert!(original.iter().flatten().zip(eased.iter().flatten())
+            .all(|(a,b)| (a[2]-b[2]).abs() <= 0.035001 && a[..2] == b[..2]));
+        assert!(profiled_road_solid(&eased, 4., Some(1), &AtomicBool::new(false)).is_ok());
+        assert!(ease_road_profile(&mut grid(0.6)).is_err());
     }
 
     #[test]

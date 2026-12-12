@@ -738,12 +738,12 @@ impl RouteChecker {
     pub(crate) fn verify_return(&self, assembly: &BspAssembly) -> Result<usize> {
         Ok(self.verify_details_in_order(assembly, true)?.iter().map(|route| route.walk_samples).sum())
     }
-    pub(crate) fn verify_land_bridge(&self, bridge: &BspAssembly) -> Result<[usize; 2]> {
+    pub(crate) fn verify_land_bridge(&self, bridge: &BspAssembly) -> Result<([usize; 2], usize)> {
         bridge.validate()?;
-        let (forward, _) = self.verify_one(bridge, true)?;
+        let (forward, lateral) = self.verify_one(bridge, true)?;
         let mut returning = bridge.clone();
         returning.tunnel_points.reverse();
-        Ok([forward, self.verify_one(&returning, true)?.0])
+        Ok(([forward, self.verify_one(&returning, true)?.0], lateral))
     }
     pub(crate) fn verify_details(&self, assembly: &BspAssembly) -> Result<Vec<crate::bsp_assembly::RouteClearance>> {
         self.verify_details_in_order(assembly, false)
@@ -829,7 +829,7 @@ impl RouteChecker {
                             point[0],point[1],point[2],
                         ));
                     };
-                    if !strict_floor {
+                    if !strict_floor || assembly.open_road {
                         let position = [point[0], point[1], height];
                         let prior: V = prior_lanes[lane].unwrap_or(position);
                         if (prior[2] - height).abs() > 0.12
@@ -934,13 +934,18 @@ mod tests {
         let report = &RouteChecker::new(&mesh).unwrap().verify_details(&road).unwrap()[0];
         assert!(report.lateral_samples > 2 * report.walk_samples);
 
+        let (walk, lateral) = RouteChecker::new(&mesh).unwrap().verify_land_bridge(&road).unwrap();
+        assert_eq!(walk, [report.walk_samples; 2]);
+        assert_eq!(lateral, report.lateral_samples);
+
         // A short wall between the old center and outer lanes.
         mesh.positions.extend([5.,0.63,0., 5.,1.2,0., 5.,0.9,2.]);
         mesh.indices.extend([4,5,6]);
         let checker = RouteChecker::new(&mesh).unwrap();
         for bearing in [Some(0.), None] {
             road.terrain_seam.as_mut().unwrap().bearing_degrees = bearing;
-            for error in [checker.verify(&road).unwrap_err(), checker.verify_return(&road).unwrap_err()] {
+            for error in [checker.verify(&road).unwrap_err(), checker.verify_return(&road).unwrap_err(),
+                checker.verify_land_bridge(&road).unwrap_err()] {
                 assert!(error.to_string().contains("obstruction off center"), "{error}");
             }
         }
