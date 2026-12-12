@@ -1947,23 +1947,61 @@ test('one compact header contains map tabs and lowered reachable window actions'
  await page.keyboard.press('Escape');await expect(view).toBeFocused();await expect(header.getByRole('button',{name:'Fullscreen editing',exact:true})).toBeHidden();
 });
 
-test('About shows Community Contributors and licenses', async ({page}) => {
+test('Community Thanks presents sourced tributes and keeps nominations on the device', async ({page}) => {
   await mockDesktop(page);
   await openStudioMenu(page);
   const about = page.getByRole('button', {name: 'About Project Guilty Spark', exact: true});
   await revealPagedControl(about);
   await about.click();
   await expect(page.getByRole('heading', {name: 'Community Contributors', exact: true})).toBeVisible();
+  const header=page.locator('#gs-window-header');
+  const title=header.getByRole('heading',{name:'Community Thanks',exact:true});
+  const tribute=page.locator('.gs-community');
+  await expect(title).toBeVisible();
+  await expect(tribute.getByRole('heading',{name:'You made this possible.',exact:true})).toBeVisible();
+  await expect.poll(()=>tribute.locator('.gs-thanks-monitor img').evaluate((img:HTMLImageElement)=>img.naturalWidth)).toBe(256);
+  for(const width of [800,1280,1920,2560,3440]){
+    await page.setViewportSize({width,height:800});
+    const nameBox=await title.boundingBox(), bar=await header.boundingBox();
+    expect(Math.abs(nameBox!.x+nameBox!.width/2-bar!.x-bar!.width/2)).toBeLessThan(1);
+    expect(await tribute.evaluate(node=>node.scrollWidth<=node.clientWidth)).toBe(true);
+  }
+  await page.setViewportSize({width:1280,height:800});
+  await expect(tribute.locator('.gs-credit')).toHaveCount(24);
+  await tribute.getByRole('button',{name:'Tools & editors',exact:true}).click();
+  await expect(tribute.locator('.gs-credit-group')).toHaveCount(1);
+  await expect(tribute.getByRole('heading',{name:'Grenadiac - SparkEdit',exact:true})).toBeVisible();
+  await tribute.getByRole('button',{name:'All',exact:true}).click();
   await expect(page.getByRole('link', {name: 'Guilty Spark on GitHub'})).toBeVisible();
   await expect(page.getByRole('link', {name: 'Forerunner on GitHub'})).toBeVisible();
   await expect(page.getByRole('link', {name: 'Third-party licenses and notices'})).toBeVisible();
-  const search = page.getByRole('textbox', {name: 'Search community credits'});
+  const search = page.getByRole('searchbox', {name: 'Search community credits'});
   await search.fill('MMAMONSTERRR-D92209');
   const result = page.locator('.gs-credit');
   await expect(result).toHaveCount(1);
   await expect(result).toContainText('Teh lag');
   await expect(result).toContainText('redistribution permission is unconfirmed');
   await expect(result.getByRole('link', {name: 'Reference'})).toHaveAttribute('href', /fid=5764$/);
+
+  const nominations=page.getByRole('region',{name:'Remember someone',exact:true});
+  const save=nominations.getByRole('button',{name:'Save local nomination',exact:true});
+  const exportButton=nominations.getByRole('button',{name:'Export nominations',exact:true});
+  await expect(exportButton).toBeDisabled();
+  await nominations.getByLabel('Creator, group or tool name').fill('A test map maker');
+  await nominations.getByLabel('What did they contribute?').fill('Preserved a classic custom map and its original credits.');
+  await nominations.getByLabel('HTTPS reference').fill('http://example.com/maps');
+  await save.click();
+  await expect(nominations.getByText(/Only public HTTPS source references/)).toBeVisible();
+  await nominations.getByLabel('HTTPS reference').fill('https://example.com/maps');
+  await save.click();
+  await expect(nominations.getByText('Unverified nomination',{exact:true})).toBeVisible();
+  await expect(exportButton).toBeEnabled();
+  await chooseTool(page,'Map library');
+  await chooseTool(page,'Community Thanks');
+  const remove=nominations.getByRole('button',{name:'Remove nomination for A test map maker',exact:true});
+  await expect(remove).toBeVisible();
+  await remove.click();
+  await expect(exportButton).toBeDisabled();
 });
 
 test('Studio runtime options follow every saved theme with opaque native popup colors',async({page})=>{

@@ -1,0 +1,230 @@
+.application .gs-page-body > .gs-community {
+  --thanks-ink: #e5eef0;
+  --thanks-muted: #acbec5;
+  --thanks-signal: #96dfde;
+  --thanks-gold: #dec691;
+  --thanks-line: #2a4751;
+  max-width: 1920px;
+  min-width: 0;
+  padding: var(--gs-ui-gap);
+  color: var(--thanks-ink);
+}
+.gs-thanks-intro {
+  display: grid;
+  isolation: isolate;
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  grid-template-columns: minmax(0, 1fr) minmax(145px, 32%);
+  align-items: center;
+  min-height: 200px;
+  border: 1px solid #4a686e;
+  border-radius: 3px 18px 3px 3px;
+  background: linear-gradient(108deg, #111e26 10%, #183341 66%, #0a151f);
+}
+.gs-thanks-intro::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(105deg, #142531 20%, transparent 77%),
+    repeating-linear-gradient(90deg, #9fe7df0a 0 1px, transparent 1px 36px),
+    repeating-linear-gradient(0deg, #9fe7df0a 0 1px, transparent 1px 36px);
+}
+.gs-thanks-intro::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: linear-gradient(90deg, #e5cc96 0 8%, #4e9eaa 8% 68%, #0a151f);
+  pointer-events: none;
+}
+.gs-thanks-message {
+  display: grid;
+  gap: var(--gs-ui-gap);
+  min-width: 0;
+  padding: 15px 5px 15px clamp(10px, 2vw, 40px);
+}
+.gs-thanks-message > div {
+  color: var(--thanks-gold);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: .11em;
+  text-transform: uppercase;
+}
+.gs-thanks-message h2 {
+  margin: 0;
+  color: #f0f8ff;
+  font-size: clamp(22px, 3vw, 48px);
+  font-weight: 650;
+  line-height: 1.04;
+}
+.gs-thanks-message p {
+  max-width: 66ch;
+  margin: 0;
+  color: #c7d6db;
+  font-size: clamp(12px, 1vw, 15px);
+  line-height: 1.45;
+}
+.gs-thanks-monitor {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  min-width: 0;
+  background: radial-gradient(ellipse at center, #3fabc647, transparent 70%);
+}
+.gs-thanks-circuit {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  width: min(98%, 250px);
+  aspect-ratio: 1;
+  background:
+    linear-gradient(transparent 49.6%, #96dfde38 49.6% 50.4%, transparent 50.4%) center/100% 100%,
+    radial-gradient(circle at center, #73dff13d, transparent 65%);
+}
+.gs-thanks-circuit::before,
+.gs-thanks-circuit::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 11%;
+  border: 1px solid #6babb689;
+  border-radius: 8%;
+  transform: rotate(45deg);
+}
+.gs-thanks-circuit::after {
+  inset: 5%;
+  border-color: #e0c2918f #428f9a38;
+  border-radius: 50%;
+  transform: rotate(-28deg);
+}
+.gs-thanks-circuit img {
+  display: block;
+  width: 89%;
+  height: auto;
+  filter: brightness(1.22) drop-shadow(0 0 14px #66dafa65);
+}
+.gs-thanks-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(255px, 295px);
+  align-items: start;
+  gap: var(--gs-ui-gap);
+  margin-top: var(--gs-ui-gap);
+}
+.gs-credits-directory, .gs-thanks-panel {
+  min-width: 0;
+  padding: var(--gs-ui-gap);
+  border: 1px solid var(--thanks-line);
+  border-radius: 5px;
+  background: #111b24;
+}
+.gs-credits-toolbar, .gs-credit-filters, .gs-nomination-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--gs-ui-gap);
+}
+.gs-credits-toolbar { justify-content: space-between; }
+.gs-credits-toolbar h2, .gs-thanks-panel h2 {
+  margin: 0;
+  font-size: 15px;
+  color: var(--thanks-ink);
+}
+.gs-credits-search {
+  display: flex;
+  align-items: center;
+  gap: var(--gs-ui-gap);
+  flex: 0 1 325px;
+  min-width: 0;
+  color: var(--thanks-signal);
+}
+.gs-credits-search input { min-width: 0; width: 100%; }
+.gs-credit-filters { margin: var(--gs-ui-gap) 0; }
+.gs-credit-filters button[aria-pressed=true] {
+  border-color: var(--thanks-signal);
+  background: #254049;
+  color: #edffff;
+}
+.gs-community .gs-credits-grid {
+  columns: 295px 4;
+  column-gap: var(--gs-ui-gap);
+}
+.gs-credits-grid[data-focused=true] {
+  columns: auto;
+  max-width: 820px;
+}
+.gs-credit-group {
+  break-inside: avoid;
+  margin-bottom: var(--gs-ui-gap);
+  background: #14222d;
+  border: 1px solid var(--thanks-line);
+  border-radius: 3px 9px 3px 3px;
+  overflow: hidden;
+}
+.gs-credit-group > h3 {
+  margin: 0;
+  padding: var(--gs-ui-gap);
+  border-left: 2px solid var(--thanks-gold);
+  background: linear-gradient(90deg, #294450, #182a37);
+  color: #f0e7d1;
+  font-size: 13px;
+  font-weight: 650;
+}
+.gs-credit {
+  padding: var(--gs-ui-gap);
+  overflow-wrap: anywhere;
+}
+.gs-credit + .gs-credit { border-top: 1px solid var(--thanks-line); }
+.gs-credit h4 { margin: 0; color: var(--thanks-ink); font-size: 13px; }
+.gs-credit p, .gs-thanks-panel p {
+  margin: var(--gs-ui-gap) 0;
+  color: var(--thanks-muted);
+  line-height: 1.45;
+}
+.gs-community a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gs-ui-gap);
+  color: var(--thanks-signal);
+}
+.gs-community a > svg { flex: none; }
+.gs-credit-empty { margin: var(--gs-ui-gap) 0; }
+.gs-thanks-sidebar, .gs-project-sources, .gs-nomination-form, .gs-local-nominations {
+  display: grid;
+  gap: var(--gs-ui-gap);
+}
+.gs-thanks-panel h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--gs-ui-gap);
+}
+.gs-thanks-panel h2 svg { color: var(--thanks-gold); }
+.gs-project-sources a {
+  justify-content: space-between;
+  padding: var(--gs-ui-gap) 0;
+  border-bottom: 1px solid var(--thanks-line);
+  text-decoration: none;
+}
+.gs-project-sources a:last-child { border-bottom: 0; }
+.gs-project-sources a:hover { text-decoration: underline; }
+.gs-nomination-form label {
+  display: grid;
+  gap: var(--gs-ui-gap);
+  color: var(--thanks-ink);
+  font-size: 12px;
+}
+.gs-nomination-form :is(input, textarea) { min-width: 0; width: 100%; }
+.gs-local-nominations { margin-top: var(--gs-ui-gap); overflow-wrap: anywhere; }
+.gs-local-nominations article { border-top: 1px solid var(--thanks-line); padding-top: var(--gs-ui-gap); }
+.gs-local-nominations small { display: block; color: var(--thanks-gold); }
+
+@media (max-width: 900px) {
+  .gs-thanks-layout { grid-template-columns: minmax(0, 1fr); }
+  .gs-thanks-sidebar { grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); align-items: start; }
+}
+@media (max-width: 500px) {
+  .gs-thanks-intro { grid-template-columns: minmax(0, 1fr) minmax(86px, 26%); }
+}

@@ -21,6 +21,8 @@ From a headset, open or create a map, author terrain, placements, sound and game
 
 ## Changed work
 
+- Community Thanks reuses the Monitor artwork, groups the 24 existing credits by contribution, and keeps licenses and local nominations accessible. Browser and Windows b7957f3c147c checked the centered title from 800–3440 px and local nomination persistence. Reviewed the rendered page at 800 and 1600 px.
+
 - Features opens eight common tasks with full search and research available. Community maps shows publisher catalogs first and adds five releases. Learning Center adds twelve sourced field logs. Browser and Windows 6e086400f2ac checked centered titles from 800–3440 px. Windows verified thumbnail bounds, detached logs and a live Downrush cache-7 ZIP import. Full archive searches run on the publisher sites. Continue the VR acceptance above.
 
 - Multiplayer Hub uses the centered title bar and a compact Halo Network panel. Browse shows advertised open slots, runtime-version filtering and the existing compatibility check. Host opens game menus and the existing private adapter for supported runtimes. Changed App, Runtimes, PlayAndServers, CommunityHostAdapter, hosting and workbench styles, and the focused UI test.

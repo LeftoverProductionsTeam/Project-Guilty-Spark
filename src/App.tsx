@@ -1990,7 +1990,7 @@ export default function App() {
   const orbWorkspaceTitle = workspaceLabel(orbWorkspace);
   const windowTitles: Partial<Record<Workspace, string>> = { quickforge: 'Level Editor', tags: 'Tag Browser', runtimes: 'Multiplayer Hub' };
   const windowTitle = windowTitles[orbWorkspace] ?? workspaceLabel(workspace);
-  const WindowTitle = ['build', 'tags', 'runtimes', 'features', 'map-finder', 'learning'].includes(workspace) ? 'h1' : 'span';
+  const WindowTitle = ['build', 'tags', 'runtimes', 'features', 'map-finder', 'learning', 'community'].includes(workspace) ? 'h1' : 'span';
   return (
     <>
       <div className="gs-window-content" onKeyDown={navigateComposite}>

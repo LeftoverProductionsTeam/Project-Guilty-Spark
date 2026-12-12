@@ -220,8 +220,6 @@
 .application .gs-howto-grid {grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:var(--gs-ui-gap);}
 .application .gs-glossary {display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:var(--gs-ui-gap);}
 .application .gs-glossary > div {padding:var(--gs-ui-gap);margin:0;}
-.application .gs-credits-grid {grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:var(--gs-ui-gap);}
-.application .gs-credit {padding:var(--gs-ui-gap);}
 .application .gs-academy-layout {grid-template-columns:minmax(210px,280px) minmax(0,1fr);gap:var(--gs-ui-gap);}
 .application .gs-lesson-item {padding:var(--gs-ui-gap);margin-bottom:var(--gs-ui-gap);}
 .application .gs-academy-body .analysis-card {margin:var(--gs-ui-gap) 0;padding:var(--gs-ui-gap);}
@@ -581,7 +579,7 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
 .application .firefight-page.firefight-new .firefight-setup > .forge-panel-heading {align-self:center;margin:0;}
 .application .firefight-page.firefight-new .firefight-setup > :is(.notice,.firefight-presets) {grid-column:1/-1;}
 .application .firefight-preset-grid .forge-preset { min-width: 0; }
-.application :is(.firefight-preset-grid small,.property-projectile-path,.gs-credit p) {
+.application :is(.firefight-preset-grid small,.property-projectile-path) {
   overflow-wrap: anywhere;
   line-height: 1.45;
 }
@@ -598,11 +596,6 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
 .features-overview > summary,.library-creator-tools > summary,.studio-guide > summary,.runtime-advanced-paths > summary {
   cursor: pointer; font-weight: 650; padding: var(--gs-ui-gap);
 }
-.application .gs-community .gs-credits-grid { grid-template-columns: repeat(auto-fit,minmax(min(100%, 18rem),1fr)); gap: var(--gs-ui-gap); }
-.application .gs-community > .analysis-card > label {max-inline-size:34rem;}
-.application .gs-community .gs-nomination-grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));max-inline-size:70rem;}
-.application .gs-community .gs-credit { padding: var(--gs-ui-gap); border-radius: .6rem; min-width: 0; align-content: start; }
-.application .gs-community .gs-thanks-intro { max-width: none; }
 .application .learning-guide-picker nav > button { text-align: left; }
 .application .learning-guide { padding: var(--gs-ui-gap); }
 .application .learning-guide ol > li { max-width: 100ch; margin-block: var(--gs-ui-gap); padding-inline-start: .22rem; }

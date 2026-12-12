@@ -1,57 +1,171 @@
-import { useMemo, useState } from 'react';
-import { BookOpen, Heart, ExternalLink, PlusCircle, ShieldCheck } from 'lucide-react';
+import { useState } from 'react';
+import { BookOpen, ExternalLink, HeartHandshake, PlusCircle, Search } from 'lucide-react';
+import applicationMonitor from '../../src-tauri/icons/icon.png';
 import { COMMUNITY_CREDITS, exportCommunitySuggestions, readCommunitySuggestions, saveCommunitySuggestions, validateCommunitySuggestion } from '../communityCredits';
 import type { CommunityCredit } from '../communityCredits';
-import { Notice, PageTitle, Pill } from './ui';
-import '../onboarding.css';
-export default function CommunityThanks(){
-  const [suggestions,setSuggestions]=useState(readCommunitySuggestions);
-  const [name,setName]=useState('');const [contribution,setContribution]=useState('');const [url,setUrl]=useState('');
-  const [error,setError]=useState('');const [filter,setFilter]=useState('');
-  const verified=useMemo(()=>COMMUNITY_CREDITS.filter(c=>(`${c.name} ${c.contribution} ${c.category}`).toLowerCase().includes(filter.toLowerCase())),[filter]);
-  function add(){try{
-    const newEntry=validateCommunitySuggestion({name,contribution,url});
-    const next=[...suggestions.filter(x=>x.id!==newEntry.id),newEntry];
-    saveCommunitySuggestions(next);setSuggestions(next);setName('');setContribution('');setUrl('');setError('');
-  }catch(e){setError(String(e));}}
-  function downloadSuggestions(){
-    const blob=new Blob([exportCommunitySuggestions(suggestions)],{type:'application/json'});
-    const href=URL.createObjectURL(blob);
-    try{const a=document.createElement('a');a.href=href;a.download='guilty-spark-community-nominations.json';a.click();}
-    finally{setTimeout(()=>URL.revokeObjectURL(href),3000);}
+import ExternalBrowserLink from './ExternalBrowserLink';
+import { Notice } from './ui';
+import '../communityThanks.css';
+
+const creditGroups: {category: CommunityCredit['category']; label: string}[] = [
+  {category: 'Historical community', label: 'Early modding communities'},
+  {category: 'Preservation', label: 'Map & tool preservation'},
+  {category: 'Toolmaking', label: 'Tools & editors'},
+  {category: 'Documentation', label: 'Guides & research'},
+  {category: 'Runtime development', label: 'Game runtimes'},
+  {category: 'Artwork', label: 'Artwork'},
+];
+
+const sparkRepository = 'https://github.com/LeftoverProductionsTeam/Project-Guilty-Spark';
+const projectLinks = [
+  {label: 'Guilty Spark on GitHub', url: sparkRepository},
+  {label: 'Forerunner on GitHub', url: 'https://github.com/LeftoverProductionsTeam/Project-Forerunner'},
+  {label: 'Contributor and source credits', url: sparkRepository + '/blob/master/CONTRIBUTORS.md'},
+  {label: 'Spark MIT license', url: sparkRepository + '/blob/master/LICENSE'},
+  {label: 'Third-party licenses and notices', url: sparkRepository + '/blob/master/THIRD_PARTY_NOTICES.md'},
+];
+
+export default function CommunityThanks() {
+  const [suggestions, setSuggestions] = useState(readCommunitySuggestions);
+  const [name, setName] = useState('');
+  const [contribution, setContribution] = useState('');
+  const [url, setUrl] = useState('');
+  const [error, setError] = useState('');
+  const [filter, setFilter] = useState('');
+  const [category, setCategory] = useState<CommunityCredit['category'] | ''>('');
+
+  const terms = filter.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const groups = creditGroups.filter(group => !category || group.category === category)
+    .map(group => ({...group, entries: COMMUNITY_CREDITS.filter(entry => entry.category === group.category
+      && terms.every(term => `${entry.name} ${entry.contribution} ${entry.category} ${group.label}`.toLowerCase().includes(term)))}))
+    .filter(group => group.entries.length);
+
+  function updateSuggestions(next: CommunityCredit[]) {
+    try {
+      saveCommunitySuggestions(next);
+      setSuggestions(next);
+      setError('');
+      return true;
+    } catch (reason) {
+      setError(String(reason));
+      return false;
+    }
   }
+
+  function add() {
+    try {
+      const entry = validateCommunitySuggestion({name, contribution, url});
+      if (updateSuggestions([...suggestions.filter(item => item.id !== entry.id), entry])) {
+        setName('');
+        setContribution('');
+        setUrl('');
+      }
+    } catch (reason) {
+      setError(String(reason));
+    }
+  }
+
+  function downloadSuggestions() {
+    const blob = new Blob([exportCommunitySuggestions(suggestions)], {type: 'application/json'});
+    const href = URL.createObjectURL(blob);
+    try {
+      const link = document.createElement('a');
+      link.href = href;
+      link.download = 'guilty-spark-community-nominations.json';
+      link.click();
+    } finally {
+      setTimeout(() => URL.revokeObjectURL(href), 3000);
+    }
+  }
+
   return <div className="analysis-page gs-community">
-    <PageTitle eyebrow="PROJECT" title="About Project Guilty Spark" description="A Halo creation and preservation workbench." />
-    <section className="analysis-card gs-thanks-intro">
-      <Heart size={29} aria-hidden="true"/><h2>Community Contributors</h2>
-      <p>From the Halo Demo and MacGamingMods experiments to Halo Maps, HaloMods, Custom Edition, Invader, the MEK, c20 and MCC's Editing Kits: countless people documented the hard parts. Every unnamed tutorial writer, bug reporter, map creator and fellow player deserves thanks too.</p>
-      <p><strong>This register is not exhaustive.</strong> It credits verifiable projects and contributors without guessing historical identities. The nomination list is private to your machine until you choose to export it; it is not publicly submitted or automatically treated as verified.</p>
-    </section>
-    <nav className="analysis-actions" aria-label="Project sources and licenses">
-      <a href="https://github.com/LeftoverProductionsTeam/Project-Guilty-Spark" target="_blank" rel="noopener noreferrer">Guilty Spark on GitHub</a>
-      <a href="https://github.com/LeftoverProductionsTeam/Project-Forerunner" target="_blank" rel="noopener noreferrer">Forerunner on GitHub</a>
-      <a href="https://github.com/LeftoverProductionsTeam/Project-Guilty-Spark/blob/master/CONTRIBUTORS.md" target="_blank" rel="noopener noreferrer">Contributor and source credits</a>
-      <a href="https://github.com/LeftoverProductionsTeam/Project-Guilty-Spark/blob/master/LICENSE" target="_blank" rel="noopener noreferrer">Spark MIT license</a>
-      <a href="https://github.com/LeftoverProductionsTeam/Project-Guilty-Spark/blob/master/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener noreferrer">Third-party licenses and notices</a>
-    </nav>
-    <section className="analysis-card"><div className="section-heading"><h2>Documented foundations</h2><Pill tone="green"><ShieldCheck size={12}/> Reference-linked</Pill></div>
-      <label>Search credits and research <input value={filter} onChange={e=>setFilter(e.target.value)} placeholder="Tool, creator or contribution" aria-label="Search community credits" /></label>
-      <div className="gs-credits-grid">{verified.map(entry=><article className="gs-credit" key={entry.id}>
-        <div><strong>{entry.name}</strong><Pill>{entry.category}</Pill></div><p>{entry.contribution}</p>
-        <a href={entry.url} target="_blank" rel="noopener noreferrer" title={`Open the historical reference for ${entry.name}`}>Reference <ExternalLink size={13}/></a>
-      </article>)}{verified.length===0&&<p>No references match that search.</p>}</div>
-    </section>
-    <section className="analysis-card"><div className="section-heading"><h2>Help remember someone</h2><Pill>Local nominations</Pill></div>
-      <p>Have a creator, forum thread, modding app, guide, or discovery that deserves recognition? Save a sourced nomination. It remains labeled unverified until its original history is checked.</p>
-      <div className="gs-nomination-grid">
-        <label>Creator, group or tool name <input maxLength={96} value={name} onChange={e=>setName(e.target.value)} placeholder="Creator or project"/></label>
-        <label>HTTPS reference <input type="url" value={url} onChange={e=>setUrl(e.target.value)} placeholder="https://..."/></label>
-      <label>What did they contribute? <textarea rows={2} maxLength={280} value={contribution} onChange={e=>setContribution(e.target.value)} placeholder="A specific tool, map, tutorial, research technique, or preservation effort"/></label>
+    <section className="gs-thanks-intro" aria-labelledby="community-dedication">
+      <div className="gs-thanks-message">
+        <div>To the Halo modding community</div>
+        <h2 id="community-dedication">You made this possible.</h2>
+        <p>To everyone who made a map, wrote a tool, saved a forum thread, or helped someone fix their first level. The things you shared are still helping people make Halo their own.</p>
+        <p>From the Halo Demo days to the tools people build today, Project Guilty Spark carries a little of that work forward. Thank you.</p>
       </div>
-      <div className="analysis-actions"><button className="small-button" onClick={add} title="Validate and save this nomination only on this device"><PlusCircle size={15}/> Save local nomination</button>
-        <button className="small-button" disabled={!suggestions.length} onClick={downloadSuggestions} title="Export a JSON list for independent historical verification"><BookOpen size={15}/> Export nominations</button></div>
-      {error&&<Notice>{error}</Notice>}
-      {suggestions.length>0&&<div className="gs-credits-grid">{suggestions.map((item:CommunityCredit)=><article key={item.id} className="gs-credit"><strong>{item.name}</strong><Pill tone="amber">Unverified suggestion</Pill><p>{item.contribution}</p><a href={item.url} target="_blank" rel="noopener noreferrer">Source <ExternalLink size={12}/></a><button className="small-button" title={`Remove nomination ${item.name} locally`} onClick={()=>{const next=suggestions.filter(x=>x.id!==item.id);try{saveCommunitySuggestions(next);setSuggestions(next);setError('');}catch(e){setError(String(e));}}}>Remove</button></article>)}</div>}
+      <div className="gs-thanks-monitor" aria-hidden="true">
+        <div className="gs-thanks-circuit">
+          <img src={applicationMonitor} alt="" width={256} height={256} draggable={false}/>
+        </div>
+      </div>
     </section>
+
+    <div className="gs-thanks-layout">
+      <section className="gs-credits-directory" aria-labelledby="community-contributors">
+        <div className="gs-credits-toolbar">
+          <h2 id="community-contributors">Community Contributors</h2>
+          <label className="gs-credits-search">
+            <Search size={14} aria-hidden="true"/>
+            <input type="search" value={filter} onChange={event=>setFilter(event.target.value)}
+              placeholder="Find a person, project, or contribution…" aria-label="Search community credits"/>
+          </label>
+        </div>
+        <div className="gs-credit-filters" role="group" aria-label="Contribution type">
+          <button aria-pressed={!category} onClick={()=>setCategory('')}>All</button>
+          {creditGroups.map(group=><button key={group.category} aria-pressed={category===group.category}
+            onClick={()=>setCategory(group.category)}>{group.label}</button>)}
+        </div>
+        <div className="gs-credits-grid" data-focused={groups.length===1}>
+          {groups.map(group=><section className="gs-credit-group" key={group.category} aria-label={group.label}>
+            <h3>{group.label}</h3>
+            {group.entries.map(entry=><article className="gs-credit" key={entry.id}>
+              <h4>{entry.name}</h4>
+              <p>{entry.contribution}</p>
+              <ExternalBrowserLink href={entry.url} aria-label={`Reference for ${entry.name}`}>
+                Reference <ExternalLink size={12} aria-hidden="true"/>
+              </ExternalBrowserLink>
+            </article>)}
+          </section>)}
+        </div>
+        {!groups.length&&<p className="gs-credit-empty" role="status">
+          Nobody matches these filters. <button onClick={()=>{setCategory('');setFilter('');}}>Clear filters</button>
+        </p>}
+      </section>
+
+      <aside className="gs-thanks-sidebar">
+        <nav className="gs-thanks-panel gs-project-sources" aria-label="Project sources and licenses">
+          <h2><BookOpen size={15} aria-hidden="true"/> Sources &amp; licenses</h2>
+          {projectLinks.map(link=><ExternalBrowserLink href={link.url} key={link.url}>
+            {link.label} <ExternalLink size={12} aria-hidden="true"/>
+          </ExternalBrowserLink>)}
+        </nav>
+
+        <section className="gs-thanks-panel" aria-labelledby="community-nominations">
+          <h2 id="community-nominations"><HeartHandshake size={16} aria-hidden="true"/> Remember someone</h2>
+          <p>Help fill in the credits. Save a nomination with a source. It stays on this device until you export it.</p>
+          <form className="gs-nomination-form" noValidate onSubmit={event=>{event.preventDefault();add();}}>
+            <label>Creator, group or tool name
+              <input maxLength={96} value={name} onChange={event=>setName(event.target.value)}/>
+            </label>
+            <label>HTTPS reference
+              <input type="url" maxLength={400} value={url} onChange={event=>setUrl(event.target.value)} placeholder="https://…"/>
+            </label>
+            <label>What did they contribute?
+              <textarea rows={3} maxLength={280} value={contribution} onChange={event=>setContribution(event.target.value)}/>
+            </label>
+            <div className="gs-nomination-actions">
+              <button type="submit"><PlusCircle size={14} aria-hidden="true"/> Save local nomination</button>
+              <button type="button" disabled={!suggestions.length} onClick={downloadSuggestions}>Export nominations</button>
+            </div>
+            {error&&<Notice tone="error">{error}</Notice>}
+          </form>
+          {!!suggestions.length&&<div className="gs-local-nominations" aria-label="Local nominations">
+            {suggestions.map(item=><article key={item.id}>
+              <strong>{item.name}</strong>
+              <small>Unverified nomination</small>
+              <p>{item.contribution}</p>
+              <div className="gs-nomination-actions">
+                <ExternalBrowserLink href={item.url}>Source <ExternalLink size={12} aria-hidden="true"/></ExternalBrowserLink>
+                <button type="button" aria-label={`Remove nomination for ${item.name}`}
+                  onClick={()=>updateSuggestions(suggestions.filter(entry=>entry.id!==item.id))}>Remove</button>
+              </div>
+            </article>)}
+          </div>}
+        </section>
+      </aside>
+    </div>
   </div>;
 }
