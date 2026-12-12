@@ -17,6 +17,8 @@ import {
   renameWorkshopBrush,
   moveWorkshopVertices,
   joinWorkshopFaces,
+  workshopPortalSection,
+  addWorkshopPortal,
 } from './bspWorkshop';
 import { beginProjectMutation, projectMutationPending } from './projectMutation';
 import { cross, sub, dot } from './bspWorkshop';
@@ -291,3 +293,28 @@ it('Workshop shape placement respects the native64-volume limit without changing
   doc.workshop!.brushes.push(boxBrush('extra','space',[-12,-12,0],[12,12,8],'metal'));const before=JSON.stringify(doc);
   expect(()=>placeWorkshopPrimitive(doc,'stairs',[0,0,0],'metal')).toThrow(/64 source volumes/);expect(JSON.stringify(doc)).toBe(before);
 });
+
+it('fits a passage portal through a rotated and resized arched tunnel',()=>{
+  const blank = {
+    materials: [{id:'stone',name:'Stone',color:[0.5,0.5,0.5]}],
+    workshop: {schemaVersion:1,brushes:[],portals:[]},
+  } as unknown as QuickForgeDocument;
+  const {document:placed,brushId}=placeWorkshopPrimitive(blank,'archedTunnel',[4,7,1],'stone');
+  const original=placed.workshop!.brushes.find(brush=>brush.id===brushId)!;
+  const brush={...original,rotation:[0,0,Math.PI/4] as [number,number,number],scale:[2,1.5,1] as [number,number,number]};
+  const face=brush.faces.find(face=>face.id==='entrance')!;
+  const points=workshopPortalSection(brush,face.id,0.5);
+  const normal=worldFaceNormalForTest(brush,face.vertices);
+  expect(points.length).toBeGreaterThan(4);
+  expect(points.every(point=>Math.abs(dot(sub(point,points[0]),normal))<1e-8)).toBe(true);
+  expect(points.every(point=>point.every(Number.isFinite))).toBe(true);
+  const withPortal=addWorkshopPortal(placed,points);
+  expect(withPortal.workshop!.portals[0].points).toEqual(points);
+  expect(placed.workshop?.portals).toEqual([]);
+  expect(addWorkshopPortal(withPortal,points).materials).toHaveLength(2);
+  expect(()=>workshopPortalSection({...brush,role:'solid'},face.id,.5)).toThrow(/passage/);
+});
+function worldFaceNormalForTest(brush:BspBrush,vertices:number[]) {
+  const [a,b,c]=vertices.slice(0,3).map(index=>worldVertex(brush,brush.vertices[index]));
+  return cross(sub(b,a),sub(c,a));
+}

@@ -242,7 +242,7 @@ pub fn validate_source(doc: &QuickForgeDocument) -> Result<()> {
     for p in &w.portals {
         if !safe_id(&p.id)
             || !ids.insert(p.id.clone())
-            || p.points.len() != 4
+            || !(3..=16).contains(&p.points.len())
             || !p
                 .points
                 .iter()
@@ -252,22 +252,21 @@ pub fn validate_source(doc: &QuickForgeDocument) -> Result<()> {
                 m.id == p.material_id && ["+portal", "+exactportal"].contains(&m.name.as_str())
             })
         {
-            return invalid("Invalid portal identity, quad or special material");
+            return invalid("Invalid portal identity, outline or special material");
         }
         let n = normal(p.points[0], p.points[1], p.points[2]);
+        let count = p.points.len();
         if !n.iter().all(|v| v.is_finite())
-            || dot(sub(p.points[3], p.points[0]), n).abs() > 0.00001
-            || (0..4).any(|i| {
-                dot(
-                    cross(
-                        sub(p.points[(i + 1) % 4], p.points[i]),
-                        sub(p.points[(i + 2) % 4], p.points[(i + 1) % 4]),
-                    ),
-                    n,
-                ) < 0.000001
+            || p.points.iter().any(|&point| dot(sub(point, p.points[0]), n).abs() > 0.00001)
+            || (0..count).any(|i| {
+                let edge = sub(p.points[(i + 1) % count], p.points[i]);
+                let side = cross(n, edge);
+                dot(side, side) <= 1e-12
+                    || dot(side, sub(p.points[(i + 2) % count], p.points[i])) < 0.000001
+                    || p.points.iter().any(|&point| dot(side, sub(point, p.points[i])) < -1e-8)
             })
         {
-            return invalid(format!("Portal {} must be a planar convex quad", p.id));
+            return invalid(format!("Portal {} must be a planar convex outline", p.id));
         }
         let mut points = p
             .points
@@ -276,7 +275,7 @@ pub fn validate_source(doc: &QuickForgeDocument) -> Result<()> {
             .collect::<Vec<_>>();
         points.sort();
         if !planes.insert(points) {
-            return invalid("Two portal quads occupy the same opening; remove the duplicate");
+            return invalid("Two portals occupy the same opening; remove the duplicate");
         }
     }
     Ok(())
@@ -391,20 +390,16 @@ fn portal_interior_blocked(points: &[V], normal: V, structure: &[[V; 3]]) -> boo
     // Leave the sealed rim out of the test and allow for f32 mesh precision.
     const RIM: f64 = 0.002;
     const PLANE: f64 = 0.0001;
-    let sides: [(V, V); 4] = std::array::from_fn(|i| {
-        let base = points[i];
-        let inward = cross(normal, sub(points[(i + 1) % 4], base));
-        let length = dot(inward, inward).sqrt();
-        (base, inward.map(|value| value / length))
-    });
-    let planes = [
+    let mut planes = vec![
         (points[0], normal, -PLANE),
         (points[0], normal.map(|value| -value), -PLANE),
-        (sides[0].0, sides[0].1, RIM),
-        (sides[1].0, sides[1].1, RIM),
-        (sides[2].0, sides[2].1, RIM),
-        (sides[3].0, sides[3].1, RIM),
     ];
+    for i in 0..points.len() {
+        let base = points[i];
+        let inward = cross(normal, sub(points[(i + 1) % points.len()], base));
+        let length = dot(inward, inward).sqrt();
+        planes.push((base, inward.map(|value| value / length), RIM));
+    }
     let mut polygon = Vec::with_capacity(9);
     let mut clipped = Vec::with_capacity(9);
     for triangle in structure {
@@ -417,7 +412,7 @@ fn portal_interior_blocked(points: &[V], normal: V, structure: &[[V; 3]]) -> boo
         polygon.clear();
         polygon.extend_from_slice(triangle);
         // A wall can cover the opening with all its triangle vertices outside it.
-        for (base, direction, inset) in planes {
+        for &(base, direction, inset) in &planes {
             let Some(&last) = polygon.last() else {
                 break;
             };
@@ -569,8 +564,8 @@ fn mesh_uncached(doc: &QuickForgeDocument) -> Result<ForgeMesh> {
     for p in &w.portals {
         // Exact portals must seal against the actual evaluated wall/floor boundary,
         // not just an overlapping authored brush's conservative bounding box.
-        for i in 0..4 {
-            if !portal_edge_sealed(p.points[i], p.points[(i + 1) % 4], &structure) {
+        for i in 0..p.points.len() {
+            if !portal_edge_sealed(p.points[i], p.points[(i + 1) % p.points.len()], &structure) {
                 return invalid(format!("Portal {} has an unsealed edge; fit its full boundary to the evaluated opening", p.id));
             }
         }
@@ -582,7 +577,8 @@ fn mesh_uncached(doc: &QuickForgeDocument) -> Result<ForgeMesh> {
             ));
         }
         let start = mesh.indices.len();
-        for t in [[0, 1, 2], [0, 2, 3]] {
+        for i in 1..p.points.len() - 1 {
+            let t = [0, i, i + 1];
             for i in t {
                 mesh.indices.push(mesh.positions.len() as u32 / 3);
                 mesh.positions.extend(p.points[i].map(|v| v as f32));
@@ -595,7 +591,7 @@ fn mesh_uncached(doc: &QuickForgeDocument) -> Result<ForgeMesh> {
             face_id: None,
             material_id: p.material_id.clone(),
             index_start: start,
-            index_count: 6,
+            index_count: mesh.indices.len() - start,
         });
     }
     Ok(mesh)

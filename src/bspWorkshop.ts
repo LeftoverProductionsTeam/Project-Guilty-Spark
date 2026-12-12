@@ -224,6 +224,59 @@ export function joinWorkshopFaces(
     throw Error('The connecting source would exceed Halo Workshop bounds.');
   return result;
 }
+/** Slice a convex playable volume parallel to one of its opening faces. */
+export function workshopPortalSection(brush: BspBrush, faceId: string, fraction: number): Vec3[] {
+  const face = brush.faces.find(candidate => candidate.id === faceId);
+  if (brush.role !== 'space' || !face || !Number.isFinite(fraction) || fraction < 0.05 || fraction > 0.95) {
+    throw Error('Select a passage end face and place the cut inside the passage.');
+  }
+  const vertices = brush.vertices.map(vertex => worldVertex(brush, vertex));
+  const normal = worldFaceNormal(brush, face);
+  const origin = vertices[face.vertices[0]];
+  const distances = vertices.map(vertex => dot(sub(vertex, origin), normal));
+  const depth = Math.min(...distances) * fraction;
+  const edges = new Set<string>();
+  const ring: Vec3[] = [];
+  const push = (point: Vec3) => {
+    if (ring.every(other => Math.hypot(...sub(point, other)) > 1e-5)) ring.push(point);
+  };
+  for (const side of brush.faces) {
+    side.vertices.forEach((first, i) => {
+      const second = side.vertices[(i + 1) % side.vertices.length];
+      const key = first < second ? first + ':' + second : second + ':' + first;
+      if (edges.has(key)) return;
+      edges.add(key);
+      const a = distances[first] - depth;
+      const b = distances[second] - depth;
+      if (Math.abs(a) <= 1e-7) push(vertices[first]);
+      if (Math.abs(b) <= 1e-7) push(vertices[second]);
+      if (a * b < 0 && Math.abs(a) > 1e-7 && Math.abs(b) > 1e-7) {
+        const t = a / (a - b);
+        push(vertices[first].map((n, axis) => n + (vertices[second][axis] - n) * t) as Vec3);
+      }
+    });
+  }
+  if (ring.length < 3 || ring.length > 16) throw Error('Choose a passage with a simple cross-section.');
+  const center = ring.reduce((sum, p) => add(sum, p.map(v => v / ring.length) as Vec3), [0,0,0] as Vec3);
+  const first = sub(ring[0], center);
+  const up = cross(normal, first);
+  const bearing = (p: Vec3) => Math.atan2(dot(sub(p, center), up), dot(sub(p, center), first));
+  return ring.sort((a, b) => bearing(a) - bearing(b));
+}
+
+export function addWorkshopPortal(doc: QuickForgeDocument, points: Vec3[]): QuickForgeDocument {
+  if (!doc.workshop) throw Error('Open an editable BSP Workshop source.');
+  const portalMaterial = doc.materials.find(material => material.name === '+exactportal');
+  const material = portalMaterial ?? {
+    id: crypto.randomUUID(), name: '+exactportal', shaderPath: null, color: [0,1,1] as Vec3,
+  };
+  return {...doc, materials: portalMaterial ? doc.materials : [...doc.materials, material],
+    workshop: {...doc.workshop, portals: [...doc.workshop.portals, {
+      id: crypto.randomUUID(), materialId: material.id, points,
+    }]},
+  };
+}
+
 function rotateVertex(p: Vec3, rotation: Vec3, order: readonly number[]): Vec3 {
   for (const axis of order) {
     const i = (axis + 1) % 3,

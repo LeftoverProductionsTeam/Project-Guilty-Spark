@@ -9,7 +9,7 @@ import { Canvas, useThree } from '@react-three/fiber';
 import {useViewportAssetDrop} from '../useViewportAssetDrop';
 import ViewportActivity from './ViewportActivity';
 import { useWorkspaceActivity } from './WorkspaceActivity';
-import { Edges, OrbitControls, PerspectiveCamera } from '@react-three/drei';
+import { Edges, Line, OrbitControls, PerspectiveCamera } from '@react-three/drei';
 import * as THREE from 'three';
 import TransformControls from './HaloTransformControls';
 import RightMouseFly from './RightMouseFly';
@@ -46,6 +46,8 @@ import {
   renameWorkshopBrush,
   moveWorkshopVertices,
   joinWorkshopFaces,
+  workshopPortalSection,
+  addWorkshopPortal,
   nextWorkshopName,
   workshopFaceLabel,
   worldFaceNormal,
@@ -79,6 +81,7 @@ interface Props {
   report: GeometryReport | null;
   onCommit: (d: QuickForgeDocument, label: string) => void;
   onBack: () => void;
+  onOutdoor?:()=>void;
   onAssets: () => void;
   onBuildSettings: () => void;
   onBakeLighting?:(quality:"draft"|"final")=>Promise<void>;
@@ -611,6 +614,7 @@ export default function BspWorkshop(props: Props) {
     [splitY, setSplitY] = useMapState(projectId, 'bsp.splitY', 50),
     [grid, setGrid] = useMapState(projectId, 'bsp.grid', 0.5),
     [wire, setWire] = useMapState(projectId, 'bsp.wireframe', false);
+  const [showSlopes, setShowSlopes] = useMapState(projectId, 'bsp.showSlopes', false);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [height, setHeight] = useState(4),
@@ -619,6 +623,8 @@ export default function BspWorkshop(props: Props) {
     [clipDistance, setClipDistance] = useState(0),
     [offset, setOffset] = useState<Vec3>([0, 0, 0]),
     [portalX, setPortalX] = useState(8);
+  const [portalDraft, setPortalDraft] = useState<{brushId:string; faceId:string; fraction:number} | null>(null);
+  const [materialAction, setMaterialAction] = useState<'select' | 'sample' | 'paint'>('select');
   const shapeViewport=useRef<HTMLDivElement|null>(null),perspectiveDrop=useRef<((x:number,y:number)=>Vec3|null)|null>(null),shapePoint=useRef<((x:number,y:number)=>Vec3|null)|null>(null),shapeMenu=useRef<HTMLDetailsElement|null>(null);
   const [droppedSquare, setDroppedSquare] = useMapState<Vec3|null>(projectId, 'bsp.dropSquare', null);
   const placeShape = (key: string, point: Vec3) => {
@@ -777,6 +783,32 @@ export default function BspWorkshop(props: Props) {
   const brush = w?.brushes.find((b) => b.id === selection?.brushId),
     face = brush?.faces.find((f) => f.id === selection?.faceId),
     disabled = busy || props.readOnly;
+  const portalPoints = useMemo(() => {
+    const passage = w?.brushes.find(candidate => candidate.id === portalDraft?.brushId);
+    if (!passage || !portalDraft) return null;
+    try { return workshopPortalSection(passage, portalDraft.faceId, portalDraft.fraction); }
+    catch { return null; }
+  }, [w, portalDraft]);
+  function pickMaterialSurface(pick: Selection) {
+    setSelection(pick);
+    if (disabled) return;
+    const sourceBrush = w?.brushes.find(candidate => candidate.id === pick.brushId);
+    const sourceFace = sourceBrush?.faces.find(candidate => candidate.id === pick.faceId);
+    if (!sourceBrush || !sourceFace) return;
+    if (materialAction === 'sample') {
+      const material = doc.materials.find(candidate => candidate.id === sourceFace.materialId);
+      if (material && !material.name.startsWith('+')) {
+        setMaterialId(material.id);
+        setMaterialAction('paint');
+      }
+    }
+    if (materialAction === 'paint' && sourceFace.materialId !== materialId) {
+      const material = doc.materials.find(candidate => candidate.id === materialId);
+      if (!material || material.name.startsWith('+')) return;
+      updateBrush({...sourceBrush, faces: sourceBrush.faces.map(candidate =>
+        candidate.id === sourceFace.id ? {...candidate, materialId} : candidate)}, 'Paint BSP face material');
+    }
+  }
   // Use the same evaluated source mesh as the viewport/compiler. Exclude the
   // selected volume and non-collision portals so a brush cannot support itself.
   useEndToFloor({
@@ -885,6 +917,7 @@ export default function BspWorkshop(props: Props) {
               setSelection({brushId: room.id});
             } catch (e) {setError(String(e));}
           }}>Start with one room</button>
+          {props.onOutdoor && <button disabled={disabled||!!doc.native} onClick={props.onOutdoor}>Start with terrain</button>}
           <button
             disabled={disabled || !!doc.native}
             onClick={() => {
@@ -992,6 +1025,18 @@ export default function BspWorkshop(props: Props) {
             ))}
           </div>
         </details>
+        {tool === 'material' && <div role="group" aria-label="Viewport material tools" className="bsp-tools">
+          <button type="button" disabled={disabled} aria-pressed={materialAction==='sample'}
+            onClick={()=>setMaterialAction(materialAction==='sample'?'select':'sample')}>Sample surface</button>
+          <button type="button" disabled={disabled} aria-pressed={materialAction==='paint'}
+            onClick={()=>setMaterialAction(materialAction==='paint'?'select':'paint')}>Paint faces</button>
+          {materialAction==='paint'&&<label>Paint with <select aria-label="Paint material" value={materialId}
+            disabled={disabled} onChange={event=>setMaterialId(event.target.value)}>
+            {doc.materials.filter(m=>!m.name.startsWith('+')).map(m=><option key={m.id} value={m.id}>{m.name}</option>)}
+          </select></label>}
+        </div>}
+        <button type="button" aria-pressed={showSlopes} onClick={()=>setShowSlopes(!showSlopes)}>Show slopes</button>
+        {showSlopes&&<small>Green ≤ 25% · Amber ≤ 35% · Red steeper. Grades from the source mesh. Check clearance in the compiled map.</small>}
         <small>Drop a shape → select its volume or face → drag an axis or edit Properties. Rooms are playable air; walls, ramps and stairs are solid.</small>
       </div>
       {shapeDrop.dragging&&<div className="viewport-asset-drop-hint">Drop shape into a BSP view</div>}
@@ -1048,12 +1093,14 @@ export default function BspWorkshop(props: Props) {
                         mesh={props.mesh}
                         doc={doc}
                         selection={selection}
-                        onSelect={tool === 'material' ? setSelection : undefined}
+                        onSelect={tool === 'material' ? pickMaterialSurface : undefined}
                         wire={wire}
+                        showSlopes={showSlopes}
                         textures={materialPreview.textures}
                         views={materialPreview.views}
                       />
                     )}
+                    {portalPoints && <Line points={[...portalPoints,portalPoints[0]]} color="#8ef4fc" lineWidth={3} depthTest={false} />}
                     {!['drawSpace', 'drawPassage', 'drawSolid', 'drawRamp', 'measure', 'material'].includes(tool) &&
                       <BspSourcePicker brushes={w.brushes} tool={tool} onSelect={setSelection}/>}
                     {w.brushes.map((b) => (
@@ -1390,6 +1437,21 @@ export default function BspWorkshop(props: Props) {
                   )}
                 </>
               )}
+              {brush?.role === 'space' && face && !portalDraft && <button type="button" disabled={disabled}
+                title="Select an end face of a corridor or tunnel. Preview a cut across the enclosed passage."
+                onClick={()=>setPortalDraft({brushId:brush.id,faceId:face.id,fraction:0.5})}>Fit passage portal</button>}
+              {portalDraft && <div className="bsp-actions" aria-label="Passage portal preview">
+                <label>Position along passage <input type="range" aria-label="Portal position along passage"
+                  min={5} max={95} step={1} value={Math.round(portalDraft.fraction*100)} disabled={disabled}
+                  onChange={event=>setPortalDraft({...portalDraft,fraction:Number(event.target.value)/100})}/></label>
+                <button type="button" disabled={disabled||!portalPoints} onClick={()=>{
+                  if (!portalPoints) return;
+                  void apply(addWorkshopPortal(doc,portalPoints),'Place fitted passage portal').then(saved=>{
+                    if(saved) setPortalDraft(null);
+                  });
+                }}>Place fitted portal</button>
+                <button type="button" disabled={disabled} onClick={()=>setPortalDraft(null)}>Cancel portal</button>
+              </div>}
               <label>
                 {face ? 'Material assigned to this face' : brush ? 'Material assigned to this brush' : 'Material for new surfaces'}
                 <select

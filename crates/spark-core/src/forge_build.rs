@@ -440,9 +440,11 @@ pub fn run_prepared_job(
                 if tools.hek_flavor.as_deref()==Some("h1aEk")&&h1a_scene_preflight(tags,quickforge::native_scenario_type(document)).is_ok() {
                     extra.extend(h1a_scene_roots(quickforge::native_scenario_type(document))?.into_iter().map(str::to_owned));
                 }
-                dependency_subset(tags,&all,&requirements,&generated,&imported_names,
+                // Reuse the inventoried physical root and its Windows long-path prefix.
+                let tags = fs::canonicalize(tags)?;
+                dependency_subset(&tags,&all,&requirements,&generated,&imported_names,
                     extra,tools.hek_flavor.as_deref()==Some("h1aEk"),
-                    |requested|runner.run(&dependency_tool,&["-r".into(),"-t".into(),tags.to_string_lossy().into_owned(),requested.into()],tags,"dependencies",2))?
+                    |requested|runner.run(&dependency_tool,&["-r".into(),"-t".into(),tags.to_string_lossy().into_owned(),requested.into()],&tags,"dependencies",2))?
             };
             if maps::hash_file(&dependency_tool)?!=dependency_tool_sha256{return invalid("Native dependency tool changed while planning; no staging was allocated");}
             let mut peak=native_build_peak(&selected,&imported,authored_source_reserve(project,&custom)?)?;

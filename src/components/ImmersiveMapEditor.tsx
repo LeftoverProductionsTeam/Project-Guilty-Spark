@@ -5,6 +5,7 @@ import {
   PerspectiveCamera, PlaneGeometry, Raycaster, SRGBColorSpace, Vector3,
 } from 'three';
 import type {Object3D,XRTargetRaySpace} from 'three';
+import type { WorkshopSelection } from '../bspWorkshop';
 import type {SculptMode} from '../terrain';
 import type {SceneObject,Vec3} from '../types';
 
@@ -44,7 +45,7 @@ function immersiveShelf(items:Item[], group:string, page:number) {
   return {groups,active,index,pages,items:matches.slice(index*pageSize,(index+1)*pageSize)};
 }
 type Command = SculptMode|'desktop'|'select'|'move'|'place'|'prev'|'next'|'turn-left'|'turn-right'|'undo'|'redo'|'save'|'exit'
-  |'play-vr'|'library'|'previous-group'|'next-group'|'choose'|'mission'|'earlier'|'later'|'prepare'|'arrival'|'finish'|'loadout'|'properties'|'less'|'more'|'duplicate'|'remove'|'build'|'bsp'|'bsp-face'|'bsp-edge'|'bsp-vertex'|'bsp-move'|'bsp-extrude'|'encounter';
+  |'play-vr'|'library'|'previous-group'|'next-group'|'choose'|'mission'|'earlier'|'later'|'prepare'|'arrival'|'finish'|'loadout'|'properties'|'less'|'more'|'duplicate'|'remove'|'build'|'bsp'|'bsp-face'|'bsp-edge'|'bsp-vertex'|'bsp-move'|'bsp-extrude'|'bsp-portal'|'encounter';
 export type ImmersiveField = {key:string; label:string; value:number|string; unit:string};
 type Props = {
   connect:(control:ImmersiveControl|null)=>void;
@@ -59,17 +60,18 @@ type Props = {
     anchor:Vec3|null;
     canExtrude:boolean;
     choose:(mode:ImmersiveBspMode)=>void;
-    pick:(triangle:number,point:Vec3)=>boolean;
-    move:(position:Vec3)=>boolean;
-    extrude:()=>boolean;
+    pick:(triangle:number,point:Vec3,face?:WorkshopSelection)=>boolean;
+    move:(position:Vec3)=>boolean|Promise<boolean>;
+    extrude:()=>boolean|Promise<boolean>;
+    portal?:()=>Promise<boolean>;
   };
   encounterFloor?:(hit:import("three").Intersection)=>Vec3|null;
   onEncounterPoint?:(point:Vec3)=>boolean;
-  onSelect:(id:string|null)=>void;
-  onTransform:(object:ImmersiveObject)=>boolean;
+  onSelect:(id:string|null,face?:WorkshopSelection,point?:Vec3)=>void;
+  onTransform:(object:ImmersiveObject)=>boolean|Promise<boolean>;
   onPlace:(key:string,position:Vec3)=>Promise<boolean>;
   onHistory:(kind:'undo'|'redo')=>void;
-  onAdjust:(key:string,direction:1|-1)=>boolean;
+  onAdjust:(key:string,direction:1|-1)=>boolean|Promise<boolean>;
   onDuplicate:()=>boolean;
   onRemove:()=>boolean;
   onBuild?:()=>void;
@@ -98,7 +100,7 @@ const propertyCommands:ReadonlyArray<Key> = [
   ['raise','Raise'], ['lower','Lower'], ['flatten','Flatten'], ['smooth','Smooth'], ['desktop','Desktop'],
 ];
 const bspCommands:ReadonlyArray<Key> = [
-  ['bsp-face','Face'], ['bsp-edge','Edge'], ['bsp-vertex','Vertex'], ['bsp-move','Move to point'], ['bsp-extrude','Extrude face'],
+  ['bsp-face','Face'], ['bsp-edge','Edge'], ['bsp-vertex','Vertex'], ['bsp-move','Move to point'], ['bsp-extrude','Extrude face'], ['bsp-portal','Place portal'],
   ...commands.slice(10,15), ['select','Back to tools'], ['desktop','Desktop'],
 ];
 
@@ -151,9 +153,10 @@ export default function ImmersiveMapEditor(props:Props){
   const refreshPanel=useRef<()=>void>(()=>{});
   const bspAvailable=!!props.bsp;
   const bspSelected=!!props.bsp?.anchor;
+  const bspCanPlacePortal=!!props.bsp?.portal;
   const encounterAvailable=!!props.onEncounterPoint;
   useEffect(()=>refreshPanel.current(),[props.assets,props.fields,props.selected,props.objects,
-    props.mission,props.onSculpt,props.desktop,props.onCompile,props.onBuild,props.onPlaytest,bspAvailable,bspSelected,props.bsp?.mode,props.bsp?.canExtrude,encounterAvailable]);
+    props.mission,props.onSculpt,props.desktop,props.onCompile,props.onBuild,props.onPlaytest,bspAvailable,bspSelected,props.bsp?.mode,props.bsp?.canExtrude,bspCanPlacePortal,encounterAvailable]);
   useEffect(()=>{
     const xr=navigator.xr;
     if(!xr)return;
@@ -267,6 +270,7 @@ export default function ImmersiveMapEditor(props:Props){
               case 'bsp':return !!latest.bsp;
               case 'bsp-move':return !!latest.bsp?.anchor;
               case 'bsp-extrude':return !!latest.bsp?.canExtrude;
+              case 'bsp-portal':return !!latest.bsp?.portal;
               default:return true;
             }
           };
@@ -363,9 +367,13 @@ export default function ImmersiveMapEditor(props:Props){
               bspMoving=false;
             }
             if(command==='bsp-move')bspMoving=!bspMoving;
-            if(command==='bsp-extrude'){
-              if(latest.bsp?.extrude())bspMoving=false;
-              else info.draw('The face could not be extruded. Check Spark for details.');
+            if(command==='bsp-extrude'||command==='bsp-portal'){
+              waiting=true;
+              try {
+                const changed=command==='bsp-portal'?await latest.bsp?.portal?.():await latest.bsp?.extrude();
+                if(xrSessionLive()&&changed){bspMoving=false;refresh();info.draw(command==='bsp-portal'?'Passage portal placed':'Face extruded');}
+                else if(xrSessionLive())info.draw('Check the selected passage face and Spark validation.');
+              } finally {waiting=false;}
               return;
             }
             if(command==='prev'||command==='next'){
@@ -385,7 +393,11 @@ export default function ImmersiveMapEditor(props:Props){
             }
             if(command==='less'||command==='more'){
               const field=latest.fields[fieldIndex];
-              if(field&&latest.onAdjust(field.key,command==='more'?1:-1))return;
+              if(field){
+                waiting=true;
+                try {if(await latest.onAdjust(field.key,command==='more'?1:-1))return;}
+                finally {waiting=false;}
+              }
               info.draw(field?'Value unchanged':'No editable numeric field');
               return;
             }
@@ -427,8 +439,11 @@ export default function ImmersiveMapEditor(props:Props){
               const object=latest.selected?pose(latest.selected):undefined;
               if(!object){info.draw('Select an object first');return;}
               const [yaw,pitch,roll]=object.rotation;
-              const turned=latest.onTransform({...object,rotation:[yaw+(command==='turn-right'?1:-1)*Math.PI/12,pitch,roll]});
-              info.draw(turned?'Turned '+object.name:'Turn was rejected. Check Spark for details.');
+              waiting=true;
+              try {
+                const turned=await latest.onTransform({...object,rotation:[yaw+(command==='turn-right'?1:-1)*Math.PI/12,pitch,roll]});
+                if(xrSessionLive())info.draw(turned?'Turned '+object.name:'Turn was rejected. Check Spark for details.');
+              } finally {waiting=false;}
               return;
             }
             if(command==='undo'||command==='redo')latest.onHistory(command);
@@ -464,7 +479,11 @@ export default function ImmersiveMapEditor(props:Props){
             finally{waiting=false;}
             return;
           }
-          const found=hits.map(hit=>({hit,target:hitRoot(hit.object)}))
+          const found=hits.map(hit=>{
+              const face=hit.object.userData.workshopFaces?.[hit.faceIndex??-1] as WorkshopSelection|undefined;
+              const target=hitRoot(hit.object);
+              return {hit,face,target:target&&face?{...target,id:face.brushId}:target};
+            })
             .find(({target})=>target&&(tool==='bsp'||tool==='encounter'?target.bsp:tool!=='move'||target.id!==latest.selected));
           if(!found?.target)return;
           if(tool==='encounter'){
@@ -474,21 +493,28 @@ export default function ImmersiveMapEditor(props:Props){
           }
           if(tool==='bsp'){
             const point=found.hit.point.toArray() as Vec3;
-            const changed=bspMoving?latest.bsp?.move(point):found.hit.faceIndex!=null&&latest.bsp?.pick(found.hit.faceIndex,point);
-            if(!changed)info.draw('BSP edit unavailable here. Check Spark for details.');
-            else bspMoving=false;
+            waiting=true;
+            try {
+              const changed=bspMoving?await latest.bsp?.move(point):
+                found.hit.faceIndex!=null&&latest.bsp?.pick(found.hit.faceIndex,point,found.face);
+              if(xrSessionLive()&&!changed)info.draw('BSP edit unavailable here. Check Spark for details.');
+              else if(xrSessionLive())bspMoving=false;
+            } finally {waiting=false;}
             return;
           }
-          if(tool==='select'){latest.onSelect(found.target.id);info.draw(found.target.id ? pose(found.target.id)?.name??'Object selected' : 'Surface selected');return;}
+          if(tool==='select'){latest.onSelect(found.target.id,found.face,found.hit.point.toArray() as Vec3);info.draw(found.target.id ? pose(found.target.id)?.name??'Object selected' : 'Surface selected');return;}
           const position=found.hit.point.toArray() as Vec3;
           if(tool==='move'){
             const chosen=latest.selected ? pose(latest.selected):undefined;
             if(!chosen){info.draw('Select an object first');return;}
-            if(!latest.onTransform({...chosen,position})){
-              info.draw('Move was rejected. Check Spark for details.');
-              return;
-            }
-            tool='select';refresh();info.draw('Moved '+chosen.name);return;
+            waiting=true;
+            try {
+              const moved=await latest.onTransform({...chosen,position});
+              if(!xrSessionLive())return;
+              if(!moved){info.draw('Move was rejected. Check Spark for details.');return;}
+              tool='select';refresh();info.draw('Moved '+chosen.name);
+            } finally {waiting=false;}
+            return;
           }
           const asset=latest.assets.find(item=>item.key===assetKey);
           if(!asset){tool='library';refresh();return;}

@@ -107,8 +107,9 @@ import {campaignStartId} from '../nativeOperations';
 import BspWorkshop from './BspWorkshop';
 import LogicEvents from './LogicEvents';
 import { addLogicTrigger, type NativeLogicSource } from '../nativeLogic';
-import {workshopSurfaceSelection, worldVertex, workshopPivot} from '../bspWorkshop';
-import type {BspBrush} from '../bspWorkshop';
+import {workshopSurfaceSelection, worldVertex, workshopPivot, moveWorkshopVertices,
+  addWorkshopPortal, workshopPortalSection, extrudeFace, placeWorkshopPrimitive} from '../bspWorkshop';
+import type {BspBrush,WorkshopPrimitive,WorkshopSelection} from '../bspWorkshop';
 import {nearestWorkshopPart} from '../bspPicking';
 import type {BspTool} from '../bspWorkshop';
 import EnvironmentControls from './EnvironmentControls';
@@ -217,6 +218,7 @@ interface Props {
   onCreate: (title: string, template: string, target: RuntimeId) => Promise<void>;
   onSave: (persist?:boolean) => Promise<void>;
   onBuild: (immersiveProjectId?:string) => Promise<void>;
+  onConnectBuild?: (projectId:string,buildId:string) => unknown;
   onBakeLighting: (projectId: string, lighting: import('../environment').NativeLighting) => Promise<void>;
   onImmersivePlaytest?:ImmersivePlaytest;
   onImmersiveHistory?:(kind:'undo'|'redo')=>void;
@@ -1391,9 +1393,13 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   const actors=new Map<string,string>(stockEnemies.map(([name,path])=>[path,name]));
   for(const binding of project.nativeAssetImports??[])if(binding.tagClass==='actv'&&!actors.has(binding.nativePath))
     actors.set(binding.nativePath,binding.nativePath.split(/[\\/]/).pop()||binding.nativePath);
-  const vrPalette: {key:string; item?:PaletteItem; name:string; group:string; floorOnly?:boolean; actor?:string; squad?:string}[]=[
+  const workshopShapes: readonly [WorkshopPrimitive,string][] = [
+    ['room','Room'], ['ramp','Ramp'], ['archedTunnel','Arched tunnel'], ['cavern','Cavern'], ['boxCut','Cut opening'],
+  ];
+  const vrPalette: {key:string; workshopShape?:WorkshopPrimitive; item?:PaletteItem; name:string; group:string; floorOnly?:boolean; actor?:string; squad?:string}[]=[
     ...(!doc.workshop?(Object.entries(brushNames) as [BrushKind,string][]).filter(([kind])=>kind!=='room')
       .map(([kind,name])=>({key:'brush:'+kind,item:{type:'brush',kind} as const,name,group:'Geometry'})):[]),
+    ...(doc.workshop?workshopShapes.map(([workshopShape,name])=>({key:'bsp:'+workshopShape,workshopShape,name,group:'BSP shapes'})):[]),
     {key:'start',item:{type:'spawn'},name:'Player start',group:'Gameplay'},
     {key:'trigger',item:{type:'trigger'},name:'Trigger volume',group:'Gameplay'},
     ...(project.firefight?[{key:'zone',item:{type:'zone'} as const,name:'AI spawn zone',group:'Gameplay'}]:[]),
@@ -1582,37 +1588,59 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     ? nearestWorkshopPart(sourceBrush, pickedFace, surfaceMode,
         surfaceSelection?.point ?? worldVertex(sourceBrush, sourceBrush.vertices[pickedFace.vertices[0]]))
     : undefined;
-  async function moveSurface(brush: BspBrush) {
-    if (!doc.workshop || surfaceEditing.current || studioRole === 'viewer') return;
+  function workshopWithBrush(brush: BspBrush): QuickForgeDocument {
+    const source = doc.workshop!;
+    return {...doc, workshop:{...source, brushes:source.brushes.map(item=>item.id===brush.id?brush:item)}};
+  }
+  async function applyWorkshopSource(candidate: QuickForgeDocument, description: string) {
+    if (!doc.workshop || surfaceEditing.current || bspBusy || studioRole === 'viewer') return false;
     surfaceEditing.current = true;
     setSurfaceBusy(true);
     const release = beginProjectMutation(project.id);
     let failure: Error | undefined;
-    const candidate = {...doc, workshop: {...doc.workshop,
-      brushes: doc.workshop.brushes.map(item => item.id === brush.id ? brush : item),
-    }};
     try {
       const result = await call<GeometryReport>('quickforge_validate', {document:candidate});
-      if (latestProject.current.quickForge !== doc) throw Error('The map changed during this move. Select the geometry again.');
+      if (!assetAlive.current || latestProject.current.quickForge !== doc)
+        throw Error('The map changed during validation. Select the geometry again.');
       const blockers = result.issues.filter(issue =>
         issue.severity === 'error' && !['WORKSHOP_DISCONNECTED', 'WORKSHOP_SPAWN_CLEARANCE'].includes(issue.code));
       if (blockers.length) throw Error(blockers.map(issue => issue.message).join('\n'));
-      commit(candidate, 'Move BSP ' + surfaceMode);
-      if (sourceBrush && partVertices) {
-        const before = workshopPivot(sourceBrush, partVertices);
-        const after = workshopPivot(brush, partVertices);
-        setSurfaceSelection(current => current === surfaceSelection && current?.point
-          ? {...current, point:current.point.map((value, axis) => value + after[axis] - before[axis]) as Vec3}
-          : current);
-      }
+      if (!commit(candidate, description)) throw Error('The current window can no longer edit the map.');
+      return true;
     } catch (error) {
-      failure = new Error('The BSP move could not be saved.');
+      failure = new Error('The BSP edit could not be saved.');
       notify(String(error), 'error');
+      return false;
     } finally {
       release(failure);
       surfaceEditing.current = false;
       setSurfaceBusy(false);
     }
+  }
+  async function moveSurface(brush: BspBrush) {
+    if (!doc.workshop || !await applyWorkshopSource(workshopWithBrush(brush),'Move BSP ' + surfaceMode)) return false;
+    if (sourceBrush && partVertices) {
+      const before = workshopPivot(sourceBrush, partVertices);
+      const after = workshopPivot(brush, partVertices);
+      setSurfaceSelection(current => current === surfaceSelection && current?.point
+        ? {...current, point:current.point.map((value, axis) => value + after[axis] - before[axis]) as Vec3}
+        : current);
+    }
+    return true;
+  }
+  function pickWorkshopInVr(selection: WorkshopSelection | undefined, point: Vec3) {
+    if (!xrEditable || !editableGeometryCurrent || !selection?.faceId ||
+        !workshopSurfaceSelection(doc.workshop,selection)) return false;
+    setSelected([]);
+    setSurfaceSelection({...selection,point});
+    return true;
+  }
+  const vrWorkshopBrush = !vrNode ? sourceBrush : undefined;
+  const vrWorkshopAnchor = vrWorkshopBrush && partVertices ? workshopPivot(vrWorkshopBrush,partVertices) : null;
+  async function addPortalInVr() {
+    if (!xrEditable || !vrWorkshopBrush || !pickedFace || surfaceMode!=='face') return false;
+    const section = workshopPortalSection(vrWorkshopBrush,pickedFace.id,0.5);
+    return applyWorkshopSource(addWorkshopPortal(doc,section),'Place fitted passage portal');
   }
   function editSurface(tool: BspTool) {
     const selection = workshopSurfaceSelection(doc.workshop, surfaceSelection);
@@ -1906,6 +1934,12 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
             onCommit={commit}
             onBusy={setBspBusy}
             onBack={() => setBspMode(false)}
+            onOutdoor={()=>{
+              if(doc.workshop||doc.native||studioRole==='viewer')return;
+              setBspMode(false);
+              setCameraMode('orbit');
+              add({type:'brush',kind:'terrain'});
+            }}
             onAssets={() => {setBspMode(false); revealPanel('asset-library');}}
             onBuildSettings={() => setExpandedBuild(true)}
             onBakeLighting={bakeLighting}
@@ -2200,8 +2234,29 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   viewportChildren={(textures) => (
                     <>
                       {props.onImmersiveHistory&&<ImmersiveMapEditor connect={setXrControl} onActive={setXrActive}
-                        onStatus={status=>setXrMessage(status)} selected={vrNode?.value.id??null}
-                        objects={nodes.map(node=>({...node.value,rotation:[nodeRotation(node)[2],nodeRotation(node)[1],nodeRotation(node)[0]]}))}
+                        onStatus={status=>setXrMessage(status)} selected={vrNode?.value.id??vrWorkshopBrush?.id??null}
+                        objects={[
+                          ...nodes.map(node=>({...node.value,rotation:[nodeRotation(node)[2],nodeRotation(node)[1],nodeRotation(node)[0]] as Vec3})),
+                          ...(doc.workshop?.brushes??[]).map(brush=>({id:brush.id,name:brush.name,position:brush.position,
+                            rotation:[brush.rotation[2],brush.rotation[1],brush.rotation[0]] as Vec3,visible:true})),
+                        ]}
+                        bsp={doc.workshop?{
+                          mode:surfaceMode, anchor:vrWorkshopAnchor, canExtrude:!!vrWorkshopBrush&&!!pickedFace&&surfaceMode==='face',
+                          choose:setSurfaceMode, pick:(_triangle,point,face)=>pickWorkshopInVr(face,point),
+                          move:position=>{
+                            if (!xrEditable || !vrWorkshopBrush || !partVertices || !vrWorkshopAnchor) return false;
+                            const snapped=snapPoint(position,gridSnap?snap:0);
+                            const delta=snapped.map((n,i)=>n-vrWorkshopAnchor[i]) as Vec3;
+                            return moveSurface(moveWorkshopVertices(vrWorkshopBrush,partVertices,delta));
+                          },
+                          extrude:async()=>{
+                            if(!xrEditable||!vrWorkshopBrush||!pickedFace||surfaceMode!=='face')return false;
+                            const brush=extrudeFace(vrWorkshopBrush,pickedFace.id,gridSnap?snap:0.5,crypto.randomUUID());
+                            const source=doc.workshop!;
+                            return applyWorkshopSource({...doc,workshop:{...source,brushes:[...source.brushes,brush]}},'Extrude BSP face');
+                          },
+                          portal:vrWorkshopBrush?.role==='space'&&pickedFace&&surfaceMode==='face'?addPortalInVr:undefined,
+                        }:undefined}
                         assets={vrPalette} mission={vrMission}
                         desktop={doc.gameMode==='campaign'?{label:'AI on desktop',open:()=>{
                           setTab('encounters');inspector.show('details');
@@ -2222,16 +2277,25 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                           await props.onBuild(project.id);
                         }}
                         fields={[
+                          ...(vrWorkshopBrush&&pickedMaterial?[{key:'bsp-material',label:'Face material',value:pickedMaterial.name,unit:''}]:[]),
                           ...(vrSquad?[{key:'activation',label:'Squad appears',value:vrSquad.startActive?'At map start':'When called',unit:''}]:[]),
                           ...(vrDims?vrDims.map((value,index)=>({key:String(index),label:['Width','Depth','Height'][index],value,unit:'units'})):[]),
                           ...(vrNode?.type==='brush'&&doc.materials.length>1?[{
                             key:'material',label:'Material',value:doc.materials.find(row=>row.id===vrNode.value.materialId)?.name??'Unassigned',unit:'',
                           }]:[]),
                         ]}
-                        onSelect={id=>{if(xrEditable)select(id,false);}}
+                        onSelect={(id,face,point)=>{
+                          if(!xrEditable)return;
+                          if(!point||!pickWorkshopInVr(face,point))select(id,false);
+                        }}
                         onTransform={object=>{
-                          if(!xrEditable||!vrNode||vrNode.value.id!==object.id)return false;
+                          if(!xrEditable)return false;
                           const [yaw,pitch,roll]=object.rotation;
+                          if(vrWorkshopBrush?.id===object.id){
+                            const position=snapPoint(object.position,gridSnap?snap:0);
+                            return applyWorkshopSource(workshopWithBrush({...vrWorkshopBrush,position,rotation:[roll,pitch,yaw]}),'Transform BSP volume');
+                          }
+                          if(!vrNode||vrNode.value.id!==object.id)return false;
                           const point=snapPoint(object.position,gridSnap?snap:0);
                           const position=vrNode.type==='brush'&&object.position.some((value,axis)=>value!==vrNode.value.position[axis])
                             ?[point[0],point[1],point[2]+vrNode.value.dimensions[2]/2] as Vec3:point;
@@ -2241,6 +2305,13 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                         onPlace={async(key,position)=>{
                           const entry=vrPalette.find(row=>row.key===key);
                           if(!xrEditable||!entry||assetBusy)return false;
+                          if(entry.workshopShape){
+                            const material=doc.materials.find(item=>!item.name.startsWith('+'));
+                            if(!material)return false;
+                            const point=snapPoint(position,gridSnap?snap:0);
+                            const placed=placeWorkshopPrimitive(doc,entry.workshopShape,point,material.id);
+                            return applyWorkshopSource(placed.document,'Place BSP '+entry.name);
+                          }
                           if(entry.floorOnly){
                             const entries=doc.campaignEncounters??[];
                             const squad=entries.find(row=>row.name===entry.squad);
@@ -2256,7 +2327,16 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                           return add(entry.item,position)===true;
                         }}
                         onAdjust={(key,direction)=>{
-                          if(!xrEditable||!vrNode)return false;
+                          if(!xrEditable)return false;
+                          if(key==='bsp-material'&&vrWorkshopBrush&&pickedFace){
+                            const materials=doc.materials.filter(material=>!material.name.startsWith('+'));
+                            const index=materials.findIndex(material=>material.id===pickedFace.materialId);
+                            const material=materials[(index+direction+materials.length)%materials.length];
+                            if(!material||material.id===pickedFace.materialId)return false;
+                            return applyWorkshopSource(workshopWithBrush({...vrWorkshopBrush,faces:vrWorkshopBrush.faces.map(face=>
+                              face.id===pickedFace.id?{...face,materialId:material.id}:face)}),'Paint BSP face material');
+                          }
+                          if(!vrNode)return false;
                           if(key==='activation'&&vrSquad&&doc.campaignEncounters){
                             const startActive=direction>0;
                             if(startActive===vrSquad.startActive)return false;
@@ -3265,6 +3345,13 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
               <Hammer size={14} />
               {props.activeJob ? 'Build running…' : 'Build & check playtest'}
             </button>
+            {props.onConnectBuild && receipt?.status==='validated' && receipt.build?.id && !staleReceipt && (
+              <button type="button" className="small-button" disabled={!!props.activeJob}
+                title="Open this validated cache in its own map tab. Use it as a base or donor in Construction."
+                onClick={()=>props.onConnectBuild?.(project.id,receipt.build!.id!)}>
+                Connect this build
+              </button>
+            )}
           </div>
         </div>
         {props.activeJob && (

@@ -6761,6 +6761,125 @@ async function openWorkshopControlFixture(page:Page, surfaceMaterials=false){
  await expect(workshop.locator('canvas')).toBeVisible();
  return workshop;
 }
+test('Workshop starts blank outdoor projects in the existing terrain sculpt controls',async({page})=>{
+ await mockDesktop(page);
+ await page.evaluate(()=>{
+  const project=(window as any).__sparkMock.projects.a.project;
+  project.quickForge={schemaVersion:1,name:'Outdoor Workshop',template:'customBlank',runtimeId:'haloCustomEdition',
+   gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[],placements:[],spawns:[],objectives:[],
+   materials:[{id:'surface',name:'Stone',shaderPath:'levels/test/stone',color:[.4,.4,.4]}]};
+ });
+ await openFixture(page);await chooseTool(page,'Level editor');
+ await page.getByRole('button',{name:'BSP Workshop',exact:true}).click();
+ await page.getByRole('button',{name:'Start with terrain',exact:true}).click();
+ const brush=page.getByRole('combobox',{name:'Viewport terrain brush',exact:true});
+ await expect(brush).toBeVisible();
+ await brush.selectOption('smooth');
+ await expect(brush).toHaveValue('smooth');
+ await page.keyboard.press('Control+s');
+ const tiles=()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge?.geometry??[]);
+ await expect.poll(tiles).toMatchObject([{kind:'terrain'}]);
+ await page.keyboard.press('Control+z');await page.keyboard.press('Control+s');
+ await expect.poll(tiles).toHaveLength(0);
+});
+
+test('Workshop controller rays place a passage portal through shared project history',async({page})=>{
+ await mockDesktop(page);
+ await page.evaluate(async()=>{
+  const w=window as any, project=w.__sparkMock.projects.a.project;
+  const module='/src/bspWorkshop.ts', {workshopExample}=await import(module);
+  const base={schemaVersion:1,name:'VR Workshop',template:'customBlank',runtimeId:'haloCustomEdition',
+   gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[],placements:[],spawns:[],objectives:[],
+   materials:[{id:'surface',name:'Stone',shaderPath:'levels/test/stone',color:[.4,.4,.4]}]};
+  project.quickForge=workshopExample(base);
+  const invoke=w.__TAURI_INTERNALS__.invoke;
+  w.__TAURI_INTERNALS__.invoke=(command:string,args:any)=>{
+   if(command==='quickforge_preview')return Promise.resolve({
+    positions:[9,-2,0,18,-2,0,18,2,0,9,2,0],normals:Array(4).fill([0,0,1]).flat(),
+    uvs:[0,0,1,0,1,1,0,1],indices:[0,1,2,0,2,3],
+    parts:[{brushId:'corridor',faceId:'face-3',materialId:'surface',indexStart:0,indexCount:6}],
+   });
+   return invoke(command,args);
+  };
+  const renderer=w.__THREE_DEVTOOLS__=new EventTarget();
+  renderer.addEventListener('observe',(event:any)=>{
+   const xr=event.detail.xr;
+   if(!xr)return;
+   xr.setSession=async(session:EventTarget)=>{
+    xr.isPresenting=true;
+    session.addEventListener('end',()=>{xr.isPresenting=false;});
+    const controller=xr.getController(0);
+    const panel=controller.parent.children.find((node:any)=>node.children.some((item:any)=>item.userData.command==='save'));
+    w.__workshopTestButtons=()=>panel.children.filter((item:any)=>item.visible&&item.userData.command).map((item:any)=>item.userData.command);
+    w.__workshopTestSelect=(name?:string)=>{
+     if(name){
+      const target=panel.children.find((item:any)=>item.visible&&item.userData.command===name);
+      if(!target)throw Error('Unavailable '+name);
+      controller.position.copy(target.position).add(panel.position);
+      controller.position.z+=.3;
+      controller.quaternion.identity();
+      controller.updateMatrix();
+     }else{
+      const rig=controller.parent;
+      rig.parent.updateMatrixWorld(true);
+      let portalSurface;
+      rig.parent.traverse((node:any)=>{if(node.userData.workshopSurface)portalSurface=node;});
+      if(!portalSurface)return;
+      const pose=rig.matrixWorld.clone().makeTranslation(14,.1,4).premultiply(portalSurface.matrixWorld);
+      controller.matrix.copy(rig.matrixWorld).invert().multiply(pose);
+      controller.matrix.decompose(controller.position,controller.quaternion,controller.scale);
+     }
+     controller.parent.updateMatrixWorld(true);
+     controller.dispatchEvent({type:'select'});
+    };
+   };
+  });
+  Object.defineProperty(navigator,'xr',{configurable:true,value:Object.assign(new EventTarget(),{
+   isSessionSupported:async()=>true,requestSession:async()=>Object.assign(new EventTarget(),{async end(){this.dispatchEvent(new Event('end'));}}),
+  })});
+ });
+ await openFixture(page);await chooseTool(page,'Level editor');
+ await page.getByRole('button',{name:'Objects & gameplay',exact:true}).click();
+ await page.getByRole('button',{name:'Enter VR editing',exact:true}).click();
+ const press=async(name:string)=>{await expect.poll(()=>page.evaluate(()=>(window as any).__workshopTestButtons?.()??[])).toContain(name);
+  await page.evaluate(key=>(window as any).__workshopTestSelect(key),name);};
+ await press('bsp');
+ await expect.poll(()=>page.evaluate(()=>{
+  const w=window as any;
+  if(!w.__workshopTestButtons().includes('bsp-portal'))w.__workshopTestSelect();
+  return w.__workshopTestButtons();
+ }),{timeout:15000}).toContain('bsp-portal');
+ await press('bsp-portal');await press('save');
+ const saved=()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge?.workshop?.portals??[]);
+ await expect.poll(saved).toHaveLength(1);
+ expect((await saved())[0].points.every((p:number[])=>p[0]===14)).toBe(true);
+ await press('undo');await press('save');await expect.poll(saved).toHaveLength(0);
+ await press('redo');await press('save');await expect.poll(saved).toHaveLength(1);
+});
+
+test('Workshop fits the selected passage portal and saves it as one undoable edit',async({page})=>{
+ await page.setViewportSize({width:1500,height:900});
+ const workshop=await openWorkshopControlFixture(page);
+ await workshop.locator('.bsp-source-list').getByRole('button',{name:/Corridor$/}).click();
+ await workshop.getByRole('combobox',{name:'BSP source face'}).selectOption('face-3');
+ await workshop.getByRole('button',{name:'Fit passage portal'}).click();
+ const slide=workshop.getByRole('slider',{name:'Portal position along passage'});
+ await expect(slide).toHaveValue('50');
+ await slide.press('ArrowRight');
+ await expect(slide).toHaveValue('51');
+ await workshop.getByRole('button',{name:'Place fitted portal'}).click();
+ await expect(workshop.locator('footer')).toContainText('1 authored portals');
+ await page.keyboard.press('Control+s');
+ const read=()=>page.evaluate(()=>(window as any).__sparkMock.projects.a.project.quickForge.workshop.portals);
+ await expect.poll(read).toHaveLength(1);
+ const [portal]=await read();
+ expect(portal.points.every((p:number[])=>Math.abs(p[0]-13.86)<.001)).toBe(true);
+ await page.keyboard.press('Control+z');
+ await expect(workshop.locator('footer')).toContainText('0 authored portals');
+ await page.keyboard.press('Control+y');
+ await expect(workshop.locator('footer')).toContainText('1 authored portals');
+});
+
 test('authored terrain details route a single-face material assignment through BSP Workshop',async({page})=>{
  await page.setViewportSize({width:1500,height:900});
  await openWorkshopControlFixture(page,true);

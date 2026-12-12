@@ -46,6 +46,14 @@ Source bounds, positive scale, finite values, convexity, face planarity/winding,
 
 The renderer batches generated triangles by material and retains triangle-to-source-face picking. Gizmos use the brush centre and matching Z-up transforms. Perspective camera state, orthographic pan/zoom, splits, tool/selection and maximization persist locally per project. The existing anti-aliasing and resolution-scale controls apply. Only exact source-map shaders and verified bounded bitmap batches supply texture previews; missing images remain material colours.
 
+### Build a passage and continue into a connected world
+
+- Open **BSP Workshop** in a new Level Editor project. Draw rooms and join them with a corridor, ramp or arched tunnel. In an empty project, **Start with terrain** starts a sculptable QuickForge tile. Use Workshop volumes for enclosed passages and cutouts.
+- Select the passage and one end face. Choose **Fit passage portal**, move the preview along the passage and choose **Place fitted portal**. A fitted portal must reach the passage rim without crossing another wall or obstruction. The portal divides lighting and visibility within one BSP.
+- Pick a face and choose **Sample surface** to use its material. Turn on **Paint faces** and click the faces to change. **Show slopes** highlights grades up to 25%, from 25–35%, and above 35%. Use Construction’s collision and vehicle-clearance reports for the route itself.
+- Save and choose **Build & check playtest** with an editing kit and matching editable Halo tags configured. After validation, **Connect this build** opens the compiled copy in the Level Editor with Construction ready. Use Construction to join neighboring maps or retain separate BSPs and author the supported reciprocal scenario switches. Run the native switch-floor and clearance checks on the compiled route.
+- For supported headset controls, use **Objects & gameplay**, enter VR editing and aim the BSP tool at a Workshop face. The controller panel offers face movement, extrusion, portal placement at the passage midpoint, face material, history and Save. Use the desktop Workshop to adjust the portal position and use Construction to author or inspect scenario switches.
+
 ## Transactions and preservation
 
 Every accepted operation enters the existing project history as one edit. A local project lease prevents keyboard/toolbar Undo from racing a geometry gesture or asynchronous validation, including commits triggered by blurring a numeric field. Changed source cancels a stale result. Closing the workspace releases the lease and prevents a late commit. Build/export preflight waits for the geometry operation and current preview/report.
@@ -82,13 +90,24 @@ The [integration follow-through](WORKBENCH_INTEGRATION.md) adds shared object/ge
 
 ## Repeat the native checks
 
-`node scripts/test-bsp-workshop-native.mjs <built Spark.exe> <fresh acceptance root> [H1A kit source-tags Invader]` uses a real private desktop process. The optional tool paths enable the full GUI build and compiled-texture readback.
+`node scripts/test-bsp-workshop-native.mjs <built Spark.exe> <fresh acceptance root> [H1A kit source-tags Invader]` uses a real private desktop process. The optional tool paths enable the full GUI build and compiled-texture readback. Set `SPARK_VISUAL_PORTAL_ACCEPTANCE=1` to start from the blank editor, fit a passage portal and compile CE609 through the desktop controls. Use matching editable CE tags. Set `SPARK_VISUAL_RECOVER_CE_SOURCE=1` only for the exact owned extraction supported by [stock CE source recovery](CE_SOURCE_RECOVERY.md). The Windows test found a 300-character dependency filename under the recovered library. Invader could open the original and the identical corrected-tree file with a Windows extended-length path. The compiler now uses the same canonical root for dependency validation and Invader’s lookup.
 
 `node scripts/cargo.mjs run -p spark-core --example qa_bsp_workshop --locked -- <H1A kit> <owned tags> <Invader> <fresh acceptance directory>` runs the production compiler. `--ce` selects the separate reviewed CE-source profile; it does not suppress incompatibilities.
 
 On Windows, `qa_bsp_workshop_playtest <acceptance.json> <H1A kit>` verifies source/build identities and runs Standalone until the game is closed. A running helper should be copied outside the Cargo output before launching another compilation, because Windows locks its executable. A successful launch or exit does not record a walkthrough pass.
 
 Technical references: [JMS](https://c20.reclaimers.net/general/source-data/jms/), [Halo materials](https://c20.reclaimers.net/h1/source-data/h1-materials/), [portals](https://c20.reclaimers.net/h1/guides/levels/portals-and-clusters/), [box-level workflow](https://c20.reclaimers.net/h1/guides/levels/box-level/), [Standalone boundaries](https://c20.reclaimers.net/h1/h1-ek/h1-standalone-build/), [Hammer++ inspiration](https://ficool2.github.io/HammerPlusPlus-Website/features.html).
+
+## Windows fitted-passage fixture
+
+The real desktop test started from a blank project, created the two rooms and corridor with the Workshop preset, and fitted a portal at X 13.86. Undo, Redo, Save and reopening preserved the geometry and portal. The ordinary native build produced Halo CE609 with collision and baked lightmaps. **Connect this build** opened the compiled copy in Construction.
+
+The fixture used Spark's reviewed CE recovery on a separate, short-path copy of owned Blood Gulch tags. Forerunner loaded the exact cache in private local OpenGL Slayer, spawned the player at (32, 4, 0) at full health and shields, and rendered frames through the session. Full traversal of this layout, occupied vehicle clearance and physical VR remain open.
+
+- Windows editor SHA-256 `3b2f8b5e7ac3504438eb40cb593018cb7a98626de68ba31cc39ef4271e8e356a`
+- Fitted-portal JMS SHA-256 `f52c0a925d0ae5c537ee4d772c1e59ba3672b036f7728aa2028c6e2cd056f7ae`
+- CE609 cache SHA-256 `069cd7aa852754fa3fc2c014d331bfa74dbb383369d53f5307dd12cb007ef013`
+- Forerunner SHA-256 `999178dd5ece3ddbe4f3caf43a98dd389a38da2afdc727466aef54fdffe092f3`
 
 ## Forerunner traversal
 

@@ -2691,7 +2691,7 @@ export default function World({
                   desktop={terrainShader?{label:'Material on desktop',open:()=>inspector.show('details')}
                     : bipedAnimationTag?{label:'Animate on desktop',open:()=>onBipedAnimations?.(bipedAnimationTag.id)}
                     : canOpenCampaignLink||canOpenForgeLive?{label:'Live Link on desktop',open:()=>inspector.show('forge')}:undefined}
-                  onSelect={setSelected} onTransform={object=>{const original=project.scene.find(item=>item.id===object.id);return !!original&&vrMayEdit()&&update({...original,...object})===true;}}
+                  onSelect={id=>setSelected(id)} onTransform={object=>{const original=project.scene.find(item=>item.id===object.id);return !!original&&vrMayEdit()&&update({...original,...object})===true;}}
                   onPlace={(key,position)=>vrMayEdit()?dropAsset(key,position):Promise.reject(Error('This window can no longer edit the map.'))}
                   bsp={editableBsp?{
                     mode:surfaceMode,anchor:vrBspAnchor,canExtrude:canExtrudeSurface,

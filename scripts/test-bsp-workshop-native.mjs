@@ -9,7 +9,8 @@ import { spawn } from 'node:child_process';
 import { PerspectiveCamera, Vector3 } from 'three';
 const expect = assertion.configure({ timeout: 45000 }),
   a = process.argv.slice(2);
-if (a.length !== 2 && a.length !== 5)
+const visualPortal = process.env.SPARK_VISUAL_PORTAL_ACCEPTANCE === '1';
+if ((a.length !== 2 && a.length !== 5) || (visualPortal && a.length !== 5))
   throw Error(
     'test-bsp-workshop-native <built Spark exe> <fresh acceptance root> [H1A kit source-tags Invader]',
   );
@@ -93,9 +94,17 @@ try {
   const created = await call('create_quickforge_project', {
     title: 'BSP Workshop native UI',
     template: 'customBlank',
-    target: 'mccSteam',
+    target: visualPortal ? 'haloCustomEdition' : 'mccSteam',
   });
   receipt.projectId = created.project.id;
+  if (visualPortal) {
+    const id = crypto.randomUUID();
+    await call('save_project',{project:{...created.project, activeBuildTarget:id, buildTargets:[{
+      id, name:'Owned CE source tags', runtimeId:'haloCustomEdition', builder:'invader-ce',
+      hekDirectory:path.resolve(a[2]), hekFlavor:'h1aEk', tagsDirectory:path.resolve(a[3]),
+      invaderDirectory:path.resolve(a[4]), ceCompatibleTagset:true, openSauce:false,
+    }]}});
+  }
   await page.reload();
   await page
     .locator('.map-card')
@@ -123,6 +132,86 @@ try {
   const original = await state();
   const valid = await call('quickforge_validate', { document: original });
   expect(valid.valid).toBe(true);
+  if (visualPortal) {
+    expect(a.length).toBe(5);
+    const workshop = page.getByLabel('Native BSP Workshop');
+    const named = workshop.locator('.bsp-source-list');
+    await named.getByRole('button', {name:/Corridor$/}).click();
+    await workshop.getByRole('combobox', {name:'BSP source face'}).selectOption('face-3');
+    await workshop.getByRole('button', {name:'Fit passage portal'}).click();
+    const along = workshop.getByRole('slider', {name:'Portal position along passage'});
+    await along.press('ArrowRight');
+    await workshop.getByRole('button', {name:'Place fitted portal'}).click();
+    await expect(workshop.locator('footer')).toContainText('1 authored portals');
+    await save();
+    const authored = (await state()).workshop.portals[0];
+    expect(authored.points).toHaveLength(4);
+    expect(authored.points.every(point=>Math.abs(point[0]-13.86)<0.001)).toBe(true);
+    await page.keyboard.press('Control+z');
+    await expect(workshop.locator('footer')).toContainText('0 authored portals');
+    await page.keyboard.press('Control+y');
+    await expect(workshop.locator('footer')).toContainText('1 authored portals');
+    const sources = workshop.locator('.bsp-source-fields details')
+      .filter({has:page.locator('summary', {hasText:'Halo material paths & player starts'})});
+    await sources.locator(':scope > summary').click();
+    const shader = sources.getByRole('textbox',{name:'Shader path surface',exact:true});
+    await shader.fill('levels/test/bloodgulch/shaders/cap_metal');
+    await shader.press('Tab');
+    await expect.poll(async()=>{await save();return (await state()).materials[0].shaderPath})
+      .toBe('levels/test/bloodgulch/shaders/cap_metal');
+    const sky = sources.getByRole('textbox').last();
+    await sky.fill('levels/test/bloodgulch/bloodgulch');
+    await sky.press('Tab');
+    await expect.poll(async()=>{await save();return (await state()).skyPath}).toBe('levels/test/bloodgulch/bloodgulch');
+    await save();
+    await page.reload();
+    await page.locator('.map-card').filter({has:page.getByRole('heading',{name:created.project.title,exact:true})}).click();
+    await expect(workshop).toBeVisible();
+    expect((await state()).workshop.portals[0]).toEqual(authored);
+    if (process.env.SPARK_VISUAL_RECOVER_CE_SOURCE === '1') {
+      const view = page.getByRole('region',{name:'Map viewer',exact:true});
+      const buildPanel = view.locator('.forge-build-summary');
+      if (await buildPanel.getAttribute('aria-expanded') !== 'true') await buildPanel.click();
+      const engine = view.locator('.gs-build-targets');
+      if (await engine.getAttribute('open') === null) await engine.locator(':scope > summary').click();
+      const recovery = view.getByLabel('Stock CE source recovery',{exact:true});
+      await recovery.locator(':scope > summary').click();
+      await recovery.getByRole('button',{name:'Review known CE corrections'}).click();
+      await recovery.getByRole('button',{name:'Create separate corrected CE tagset'}).click();
+      await recovery.getByRole('button',{name:'Use corrected source for this CE target'}).click({timeout:120000});
+      const tags = engine.getByRole('textbox',{name:'Editable Halo Tags folder',exact:true});
+      await expect(tags).not.toHaveValue(path.resolve(a[3]),{timeout:90000});
+      await save();
+      await expect.poll(async()=> (await call('open_project',{id:created.project.id})).project.buildTargets[0].tagsDirectory)
+        .toContain('ce-source-recoveries');
+    }
+    const build = page.getByRole('button',{name:'Build & check playtest',exact:true});
+    await expect(build).toBeEnabled();
+    await build.click();
+    let compiled;
+    await expect.poll(async()=> {
+      compiled = await call('quickforge_build_report',{projectId:created.project.id});
+      return compiled?.status;
+    },{timeout:240000,intervals:[2000]}).toMatch(/^(validated|failed)$/);
+    expect(compiled.status, compiled.blockers.join('\n')).toBe('validated');
+    expect(compiled.current).toBe(true);
+    const cache = await call('open_built_map',{projectId:created.project.id,buildId:compiled.build.id});
+    expect(cache.inspection?.header.version).toBe(609);
+    expect(cache.inspection?.mesh?.indices.length).toBeGreaterThan(0);
+    await page.getByRole('button',{name:'Connect this build',exact:true}).click();
+    await expect(page.getByLabel('BSP donor map',{exact:true})).toBeVisible();
+    receipt.openedConstruction = true;
+    receipt.nativeBuild = compiled;
+    receipt.fittedPortal = authored;
+    receipt.reopenPreservesTopology = true;
+    receipt.pageErrors = errors;
+    expect(errors).toEqual([]);
+    receipt.complete = true;
+    await fs.writeFile(path.join(root,'acceptance.json'),JSON.stringify(receipt,null,2));
+    console.log('PASS new level, visual fitted portal, history, Save and reopen, native lightmap and CE cache readback',
+      await hash(compiled.build.output),compiled.build.output);
+    process.exitCode = 0;
+  } else {
   await page.getByRole('button', { name: 'Maximize top', exact: true }).click();
   await expect(page.locator('.bsp-view')).toHaveCount(1);
   await page.getByRole('button', { name: 'Restore four views top', exact: true }).click();
@@ -382,6 +471,7 @@ try {
   console.log(
     'PASS real Workshop four views, native geometry, history, clipping, corruption rejection and reopen',
   );
+  }
 } catch (e) {
   receipt.error = String(e);
   receipt.stack = e.stack;

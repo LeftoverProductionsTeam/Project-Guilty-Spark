@@ -17,6 +17,7 @@ export default function BspSurfaces({
   textures,
   views,
   greenScreen=false,
+  showSlopes=false,
 }: {
   mesh: ForgeMesh;
   doc: QuickForgeDocument;
@@ -24,6 +25,7 @@ export default function BspSurfaces({
   onSelect?: (s: { brushId: string; faceId?: string }, point: Vec3) => void;
   wire: boolean;
   greenScreen?:boolean;
+  showSlopes?:boolean;
   textures: Record<string, THREE.Texture>;
   views?: Record<string, WorkshopMaterialView>;
 }) {
@@ -43,6 +45,20 @@ export default function BspSurfaces({
       'uv1',
       new THREE.Float32BufferAttribute(new Float32Array((mesh.positions.length / 3) * 2), 2),
     );
+    if (showSlopes) {
+      const vehicle = new THREE.Color('#339f77');
+      const foot = new THREE.Color('#cf9146');
+      const steep = new THREE.Color('#d26353');
+      const wall = new THREE.Color('#4d5969');
+      for (let i = 0; i < mesh.normals.length; i += 3) {
+        const [x,y,z] = [mesh.normals[i],mesh.normals[i+1],mesh.normals[i+2]];
+        const slope = Math.hypot(x,y) / z;
+        const color = z <= 1e-5 ? wall : slope <= 0.25 ? vehicle : slope <= 0.35 ? foot : steep;
+        colors[i] = color.r;
+        colors[i+1] = color.g;
+        colors[i+2] = color.b;
+      }
+    }
     for (const m of doc.materials) {
       const first = indices.length;
       for (const part of mesh.parts.filter((p) => p.materialId === m.id)) {
@@ -50,7 +66,7 @@ export default function BspSurfaces({
           indices.push(...mesh.indices.slice(i, i + 3));
           hits.push(part);
         }
-        if (selection?.brushId === part.brushId && (!selection.faceId || selection.faceId === part.faceId)) {
+        if (!showSlopes && selection?.brushId === part.brushId && (!selection.faceId || selection.faceId === part.faceId)) {
           const c = new THREE.Color('#9ee9d8');
           for (const i of mesh.indices.slice(part.indexStart, part.indexStart + part.indexCount)) {
             colors[i * 3] = c.r;
@@ -62,7 +78,9 @@ export default function BspSurfaces({
       const materialStart=materials.length;
       const portal = m.name === '+portal' || m.name === '+exactportal';
       const view = views?.[m.id];
-      if (view && !wire && !portal && !greenScreen) {
+      if (showSlopes && !portal) {
+        materials.push(new THREE.MeshBasicMaterial({vertexColors:true}));
+      } else if (view && !wire && !portal && !greenScreen) {
         const passes=createHaloMaterialPasses(view.base,null,view.metadata,view.extra);
         for(const material of passes)material.vertexColors=true;
         materials.push(...passes);
@@ -85,7 +103,7 @@ export default function BspSurfaces({
     geometry.setIndex(indices);
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     return { geometry, materials, hits };
-  }, [mesh, doc.materials, selection, wire, textures, views, greenScreen]);
+  }, [mesh, doc.materials, selection, wire, textures, views, greenScreen, showSlopes]);
   useEffect(
     () => () => {
       surface.geometry.dispose();
@@ -100,7 +118,7 @@ export default function BspSurfaces({
       }
       geometry={surface.geometry}
       material={mattes??surface.materials}
-      userData={{ dropSurface: true, workshopSurface: true }}
+      userData={{ dropSurface: true, workshopSurface: true, immersiveBspSurface: true, workshopFaces: surface.hits }}
       onClick={
         onSelect
           ? (e) => {

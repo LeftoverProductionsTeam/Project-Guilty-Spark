@@ -20,6 +20,8 @@ The HUD editor now keeps its selected element, reference size and bitmap view un
 
 12 December · H16 remains partial. A real CE campaign from the QuickForge template passed isolated Save/reopen, production build, Invader readback and rendered one-player Forerunner progression on 6a61d147. The private campaign receipt in RUNTIME_INTEGRATION_20261107.md records exact sources, controls and scope. Stock and included actors are selectable directly in the immersive library. Controller tests and the native snapshot build are separate evidence. First-run source setup, tracked editing, headset gameplay and peer acceptance remain open. MegaWorld repeat insertion and island lanes have private control maps, without release acceptance.
 
+Visual BSP construction is partially implemented. [Workshop](BSP_WORKSHOP.md#build-a-passage-and-continue-into-a-connected-world) now fits passage portals from selected source volumes, samples and paints individual faces, and displays slope bands. A verified native output can open directly in the existing Construction drawer. Simulated VR controllers passed portal placement through shared Undo, Redo and Save. The Windows blank-project fixture baked native lightmaps, compiled and reopened CE609 069cd7aa, exposed Construction and spawned a rendered player in Forerunner 999178dd. Workshop terrain blending with imported BSPs, continuous vehicle clearance, full headset authoring and gameplay of an interconnected creator-built world still need separate acceptance.
+
 ## Owner verification checklist
 
 Use these checks when the matching candidate and owned fixtures are ready. The rows below still carry the separate implementation and automated acceptance work.
