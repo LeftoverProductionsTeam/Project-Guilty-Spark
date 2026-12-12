@@ -65,6 +65,12 @@ recipes['--spirit-departure-boulder'] = {
 };
 // Private traversal control only. Keep both authored faction hubs, squad
 // scripts and all starts intact. The Elite graph has no W-driver entry.
+const iceExit = option === '--ice-fields-exit';
+recipes['--ice-fields-exit'] = {
+  parentSha256:'02bf85684b7bcc0271815e5c97c168a5883d9e0f0442d8bdbb3954c745643cb7',
+  modeSha256:'722273a7fcaaf582fe673f307695e6f6a40319bb1f3c223a79826bb27d06136a',
+  fileName:'megaworld_ice_fields_exit.map',
+};
 const iceDriver = option === '--ice-fields-driver';
 recipes['--ice-fields-driver'] = {
   parentSha256:'8d05c864a9222729316c155e1649341ee1bb68f486a40074d56bd1d372cbe0c2',
@@ -104,7 +110,7 @@ recipes['--timberline-extraction-spirit-return'] = {
   modeSha256: '88e4321ad90174d06b1ba436e646d536c6c517b9cba77a499cbbb74646b685f3',
   fileName: 'megaworld_19_extraction_spirit_return.map',
 };
-assert.ok(Object.hasOwn(recipes,option) && args.length === (reviewReturn || gradeIceFields || groundTerminals || connectExtractionCourt || integrateSpiritReturn ? 3 : 2),
+assert.ok(Object.hasOwn(recipes,option) && args.length === (iceExit || reviewReturn || gradeIceFields || groundTerminals || connectExtractionCourt || integrateSpiritReturn ? 3 : 2),
   'Pass a supported repair option, its reviewed input map and an existing private handoff folder.');
 const {parentSha256, modeSha256, fileName, passengerHold, spiritTransit, spiritPadY} = recipes[option];
 const [parentPath, destination, inspectionInput] = args.map(value => path.resolve(value));
@@ -212,6 +218,16 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
     for (const {offset} of holds) { allowed.add(offset); allowed.add(offset + 1); }
     repairs = {passengerHold: holds};
     if (option === '--extraction-connected') repairs.physicalRoutes = connectedNativeSlots(repaired, mode.extractionPools);
+  } else if (iceExit) {
+    // The occupied wall-side line reached 1.531 lateral units in a 1.4-wide trigger.
+    // Advance the widened volume slightly onto the shared downhill floor.
+    const row = compiledScenario(repaired)(0x360,96)[20];
+    assert.equal(row.toString('ascii',4,12),'bsp10,11');
+    const offset = 0.06 * Math.SQRT1_2;
+    const corner = [1336.9188232421875,526.7831420898438];
+    const move = replaceFloats(row,72,corner,corner.map(n=>n+offset));
+    const width = replaceFloats(row,88,[1.4],[1.9]);
+    repairs = {privateTraversalOnly:true, exit:{move,width},physicalRoutes:connectedNativeSlots(repaired,mode.extractionPools)};
   } else if (gradeIceFields) {
     repairs = {iceFieldsLanding: gradeTimberlineIceFieldsMouth(repaired, allowed),
       physicalRoutes: connectedNativeSlots(repaired, mode.extractionPools)};
@@ -695,11 +711,12 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
       row.verifiedClearance = [measured.minClearance, measured.maxClearance];
     }
   }
-  if (reviewReturn || gradeIceFields) {
+  if (iceExit || reviewReturn || gradeIceFields) {
     const review = readFloors('--review-native-switch-floors', staged);
     assert.equal(review.cacheSha256, mapSha256);
     assert.equal(review.landings.length, 2 * repairs.physicalRoutes.bidirectional);
     assert.ok(review.landings.every(row => row.withinNativeFloorTolerance), JSON.stringify(review.landings.filter(row => !row.withinNativeFloorTolerance)));
+    if (iceExit) repairs.exit.floor = review.landings.find(row=>row.switch==='bsp10,11');
     repairs.checkedLandingDirections = review.landings.length;
   }
   const receipt = JSON.stringify({...mode,fileName,cacheSha256:mapSha256},null,2) + '\n';
