@@ -4,7 +4,7 @@ Task: Deliver one corrected 19-map MegaWorld Extraction candidate
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 87af9524 and 7ebcc435 cover persistent native discovery and placement eligibility. The earlier VR, creator, sharing and installer receipts remain scoped to their recorded builds.
-Next action: Test the integrated build with both supported interaction options in Forerunner. Keep named anchors for scripts, complete the remaining nonphysical service and field supply bindings, finish regional terrain/lightmaps and in-game HUD, then verify faction missions and occupied returns on the exact pair.
+Next action: Diagnose the first UNSC spawn damage, then exercise both wall terminals and the complete faction missions and returns on the exact private pair. Verify HUD against synchronized telemetry and finish the regional terrain/lightmap layers.
 
 ## Acceptance
 
@@ -22,6 +22,15 @@ For the open VR requirement, open or create a map from a headset, author terrain
 - Chromium touch cancellation returned the viewport to idle and WebGL draw calls stopped. The parked Workshop and restored context retained their expected behaviors.
 
 ## Changed work
+
+- One exact private handoff pair is staged in the existing MegaWorld Supply Aircraft Handoff folder. Map ccae47c015345a9452934c0bd16191c05579f50e7042d5381eb46620b5400287, mode dcac99c392c0f856201ee6728e8b2ce6b79108a228033a5dc7c2a16b7563d44f. All 12 controls are still automatic named native placements. Two mounted consoles retain the stock model and collision. Ten legacy rows use a model-free and collision-free control definition, have native flag 0x10, and keep positions, activation volumes, device groups and BSP ownership. The 11,677 original tag indices were retained. The compile, tag readback, HUD dependency checks and CRC passed.
+
+- Stock Chill Out has a scenario sky reference and all ten of its native clusters use the no-sky sentinel. The handoff restores that behavior for merged cluster 10 and keeps its stock sky reference at slot 12. Only that assignment and CRC changed from the initial c3318a14 validation cache. The other six restored stock sky assignments retain their surveyed cluster bindings. Across merged BSP 0, eight distinct active sky indices remain; a bake-only palette remap is still required because some active indices exceed the classic eight-slot address range. No terrain or lightmap changes are claimed for this cache.
+
+- Exact Win64 runtime 43cbf890c (exe 59a52ead6f374cc638284c5b79eaf5cfe9224ef814e0e69f9cfb505dbf5c3d04) loaded ccae47c0 through the ordinary Extraction map picker and LAN lobby, admitted the UNSC player and rendered the first-person HUD. The player spawned near (-17.821, 62.414, -17.752), lost shields by tick 240, died before reaching the console and later respawned. A screenshot shows the red shield meter, but was not synchronized tightly enough to determine whether it was incorrect. Rendered HUD fidelity, ordinary Use for both factions, the source of the pre-Deploy damage and complete mission/passenger/return loops remain open. The native QA workspace cleaned up. No release was promoted.
+
+- Local evidence and map/mode pins are ready. Automatic approval review refused transmitting the private paths and hashes to the existing Forerunner thread. Forerunner was informed of the general coordination need earlier; the exact pair was not sent through the rejected action.
+
 
 - Forerunner 43cbf890c8 adds host-validated in-zone Action for ground and emergency aircraft evacuation. Spark’s separate opt-in `--field-evacuation-action` sets native bit 0x10 on rows 4, 5, 8 and 9 and retains the automatic control rows, activation volumes, device groups and BSP ownership. Tested in scratch eb5551cbdb9acd090496345585b4bbaaeba7a4f3bf4f2afb81c08ff17c3575ba alongside the four base bindings on the untouched integrated input. Invader independently matched all twelve flags. Only the eight requested bits and CRC changed. This is independent device readback. The combined environment replay plus field Action and native gameplay are still open. Forerunner prioritizes offered native interactions, uses Action for the aircraft when both are available and uses Crouch + Action for the ground route in that case. Existing field supply ordering, paid passenger travel and hiding the native anchor models remain open.
 

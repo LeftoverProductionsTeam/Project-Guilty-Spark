@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import {constants} from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {spawn} from 'node:child_process';
@@ -9,7 +10,10 @@ import {compiledScenario} from './megaworld-boarding-structure.mjs';
 const [input, stockDirectory, ...interactionOptions] = process.argv.slice(2);
 const menuOnlyBase = interactionOptions.includes('--menu-only-deploy-and-squad');
 const directFieldAction = interactionOptions.includes('--field-evacuation-action');
-assert.equal(interactionOptions.length, Number(menuOnlyBase) + Number(directFieldAction), 'Unrecognized or duplicate interaction option');
+const hideLegacyControls = interactionOptions.includes('--hide-legacy-controls');
+const handoff = interactionOptions.find(option => option.startsWith('--handoff='));
+assert.equal(interactionOptions.length, Number(menuOnlyBase) + Number(directFieldAction) + Number(hideLegacyControls) + Number(Boolean(handoff)), 'Unrecognized or duplicate interaction option');
+assert.ok(!hideLegacyControls || (menuOnlyBase && directFieldAction), 'Model-free controls require both replacement interaction paths');
 assert.ok(input && /\.map$/iu.test(input) && stockDirectory, 'Pass the integrated .map and installed MCC classic map directory.');
 const parent = path.resolve(input);
 const stockRoot = path.resolve(stockDirectory);
@@ -17,7 +21,7 @@ const donorSkies = [
   ["bloodgulch","1b712ba7e0f634716f55cd7c840737ab2aa9dd9ae17c1bb161a158e7c4e6b102","levels/test/bloodgulch/bloodgulch.sky",17,11],
   ["beavercreek","893ed257ae92bbd000406cebeba403d5adb258a558e45df47a6368227be0c46c","levels/test/beavercreek/beavercreek sky.sky",19,7],
   ["wizard","97da0f07e030e7e859eaeea53ba33daebaae26281b9c78834158449d7b895c98","levels/test/wizard/wizard sky.sky",2,8],
-  ["chillout","762f2ab800f259b2781168d9c97157517e84abfdcf9a187745ef7b95682c64cd","levels/test/chillout/chillout sky.sky",10,12],
+  ["chillout","762f2ab800f259b2781168d9c97157517e84abfdcf9a187745ef7b95682c64cd","levels/test/chillout/chillout sky.sky",10,12,65535],
   ["prisoner","1b2c0dd42d54725e50c83b029b2911a87bafc55d1fb0687c9de73ca913a972fd","levels/test/prisoner/prisoner sky.sky",24,13],
   ["damnation","59490c58ced66416e0824692d532a7025041e90574aa58f6e1e579d012646153","sky/mp_dusk/mp_dusk.sky",26,14],
   ["hangemhigh","6b6d11f4097528e053687be9221be154c50150a49e53b5affc70092d00ada06a","levels/test/hangemhigh/hangemhigh.sky",14,15],
@@ -45,7 +49,8 @@ await withDevelopmentWorkspace('integrated-stock-skies-and-base-mounts',async ct
  const fixture = JSON.parse(await fs.readFile('docs/fixtures/megaworld-extraction-wall-mounts.json', 'utf8'));
  const sourceCache = await fs.readFile(parent);
  assert.equal(sha(sourceCache), fixture.sourceCacheSha256);
- assert.equal(sha(await fs.readFile(parent.replace(/\.map$/iu,'.spark-mode.json'))), fixture.sourceModeSha256);
+ const sourceMode = await fs.readFile(parent.replace(/\.map$/iu,'.spark-mode.json'));
+ assert.equal(sha(sourceMode), fixture.sourceModeSha256);
  await win('extract',['-t',base,parent]);
  await wsl('extract',['-t',linux(overlay),'-s',scenario,linux(parent)]);
  const donorPaths = [];
@@ -104,9 +109,10 @@ await withDevelopmentWorkspace('integrated-stock-skies-and-base-mounts',async ct
    assert.ok(!slots.some(slot=>slot===7 || slot===8), 'Gephyrophobia duplicates are still used by ' + tag);
  }
  await edit(overlay,scenario,['-I','skies','5','end',...donorSkies.flatMap(([, ,sky,,slot])=>['-S',`skies[${slot}].sky`,sky])]);
- for (const [, , ,cluster,slot] of donorSkies) {
+ // Stock Chill Out keeps its sky reference but all ten interior clusters use the native no-sky sentinel.
+ for (const [, , ,cluster,slot,clusterSlot=slot] of donorSkies) {
    assert.equal(baselineSky[cluster],'0');
-   await edit(overlay,bsp,['-S',`clusters[${cluster}].sky`,String(slot)]);
+   await edit(overlay,bsp,['-S',`clusters[${cluster}].sky`,String(clusterSlot)]);
  }
  const anchor = (row,start,end) => row.toString('ascii',start,end).split('\0',1)[0];
  const before=compiledScenario(sourceCache);
@@ -134,15 +140,36 @@ await withDevelopmentWorkspace('integrated-stock-skies-and-base-mounts',async ct
    [10,'extraction_squad_01'],[11,'extraction_squad_02']]);
  const fieldBindings = new Map([[4,'extraction_unsc_ground_call'],[5,'extraction_cov_ground_call'],
    [8,'extraction_pelican_activate'],[9,'extraction_spirit_activate']]);
+ const storeBindings = new Map([[6,'extraction_unsc_store'],[7,'extraction_covenant_store']]);
+ const legacyBindings = new Map([...menuBindings, ...fieldBindings, ...storeBindings]);
  const playerTargetDisabled = new Set([
    ...(menuOnlyBase ? menuBindings.keys() : []),
    ...(directFieldAction ? fieldBindings.keys() : []),
+   ...(hideLegacyControls ? storeBindings.keys() : []),
  ]);
  const interactionFlag = row => `controls[${row}].device_flags.not_usable_from_any_side`;
- for (const [row,name] of [...menuBindings, ...fieldBindings]) {
+ for (const [row,name] of legacyBindings) {
    assert.equal(anchor(names[controls[row].readInt16LE(2)],0,32),name);
    assert.equal(await get(overlay,scenario,interactionFlag(row)),'0');
    if (playerTargetDisabled.has(row)) fields.push('-S',interactionFlag(row),'1');
+ }
+ const visibleControl='levels/b40/devices/holo control/b40_holo control.device_control';
+ const anchorControl='levels/test/timberland/extraction service anchor.device_control';
+ if (hideLegacyControls) {
+   assert.equal((await get(overlay,scenario,'control_palette[*].name')).replaceAll('\\','/'),visibleControl);
+   for (const row of controls) assert.equal(row.readUInt16LE(0),0);
+   const target=path.join(overlay,anchorControl);
+   await fs.mkdir(path.dirname(target),{recursive:true});
+   await fs.copyFile(path.join(base,visibleControl),target,constants.COPYFILE_EXCL);
+   assert.equal(await get(overlay,anchorControl,'animation_graph'),'.model_animations');
+   assert.equal(await get(overlay,anchorControl,'physics'),'.physics');
+   await edit(overlay,anchorControl,['-S','model','.gbxmodel','-S','collision_model','.model_collision_geometry']);
+   fields.push('-I','control_palette','1','end','-S','control_palette[1].name',anchorControl);
+   for (const row of legacyBindings.keys()) {
+     fields.push('-S',`controls[${row}].type`,'1');
+     controls[row].writeUInt16LE(1,0);
+   }
+   combined.set(anchorControl,sha(await fs.readFile(target)));
  }
  await edit(overlay,scenario,fields);
  await win('recover',['-t',overlay,'-d',data,'-O',scenario]);
@@ -218,16 +245,24 @@ await withDevelopmentWorkspace('integrated-stock-skies-and-base-mounts',async ct
    assert.equal(outputOrder[index],name,`Retained tag index ${index}: ${name}`);
  }
  for(const field of ['crc32_mismatched','is_protected','stub_count','external_tags_count'])assert.ok(['false','0'].includes(await wsl('info',['-T',field,linux(result)])),field);
- await wsl('extract',['-t',linux(readback),'-s',scenario,'-s',bsp,linux(result)]);
+ await wsl('extract',['-t',linux(readback),'-s',scenario,'-s',bsp,...(hideLegacyControls?['-s',anchorControl,'-s',visibleControl]:[]),linux(result)]);
  const assigned=(await get(readback,bsp,'clusters[*].sky')).split(/\r?\n/);
  assert.equal(await edit(readback,scenario,['-C','skies']),'16');
- for (const [, ,sky,cluster,slot] of donorSkies) {
-   baselineSky[cluster]=String(slot);
+ for (const [, ,sky,cluster,slot,clusterSlot=slot] of donorSkies) {
+   baselineSky[cluster]=String(clusterSlot);
    assert.equal((await get(readback,scenario,`skies[${slot}].sky`)).replaceAll('\\','/'),sky);
  }
  assert.deepEqual(assigned,baselineSky);
  const compiledInteraction = await edit(readback,scenario,controls.flatMap((_,row)=>['-G',interactionFlag(row)]));
  assert.deepEqual(compiledInteraction.split(/\r?\n/),controls.map((_,row)=>playerTargetDisabled.has(row)?'1':'0'));
+ if (hideLegacyControls) {
+   assert.deepEqual((await get(readback,scenario,'control_palette[*].name')).replaceAll('\\','/').split(/\r?\n/),[visibleControl,anchorControl]);
+   assert.equal(await get(readback,anchorControl,'model'),'.gbxmodel');
+   assert.equal(await get(readback,anchorControl,'collision_model'),'.model_collision_geometry');
+   assert.equal(await get(readback,anchorControl,'triggers_when'),'touched_by_player');
+   assert.notEqual(await get(readback,visibleControl,'model'),'.gbxmodel');
+   assert.notEqual(await get(readback,visibleControl,'collision_model'),'.model_collision_geometry');
+ }
  const hudReadback=path.join(own,'hud-readback');
  await fs.mkdir(hudReadback);
  const checks=[
@@ -240,5 +275,28 @@ await withDevelopmentWorkspace('integrated-stock-skies-and-base-mounts',async ct
    assert.equal(sha(await fs.readFile(path.join(hudReadback,name))),
      sha(await fs.readFile(path.join(hudExtract,name))), 'Compiled HUD source differs: '+name);
  }
- console.log(JSON.stringify({phase:'validated stock sky references, HUD tags and faction base mounts',sha256:sha(await fs.readFile(result)),baseMounts:baseMounts.map(m=>m.name),menuOnly:menuOnlyBase?[...menuBindings.values()]:[],fieldAction:directFieldAction?[...fieldBindings.values()]:[],skies:donorSkies.map(([region,,,cluster,slot])=>({region,cluster,slot})),oldTags:order.length,tags:outputOrder.length}));
+ const mapSha256 = sha(await fs.readFile(result));
+ if (handoff) {
+   const requested = handoff.slice('--handoff='.length);
+   assert.ok(path.isAbsolute(requested), 'Pass an existing absolute private handoff directory');
+   const destination = await fs.realpath(requested);
+   assert.ok((await fs.stat(destination)).isDirectory(), 'Pass an existing private handoff directory');
+   const mode = JSON.parse(sourceMode);
+   assert.equal(mode.fileName, path.basename(parent));
+   assert.equal(mode.cacheSha256, fixture.sourceCacheSha256);
+   const mapFile = path.join(destination, mode.fileName);
+   const modeFile = mapFile.replace(/\.map$/iu,'.spark-mode.json');
+   const modeText = JSON.stringify({...mode,cacheSha256:mapSha256},null,2) + '\n';
+   await fs.writeFile(modeFile,modeText,{flag:'wx'});
+   try {
+     await fs.copyFile(result,mapFile,constants.COPYFILE_EXCL);
+   } catch (error) {
+     await fs.unlink(modeFile);
+     throw error;
+   }
+   assert.equal(sha(await fs.readFile(mapFile)),mapSha256);
+   assert.equal(await fs.readFile(modeFile,'utf8'),modeText);
+   console.log(JSON.stringify({mapFile,modeFile,mapSha256,modeSha256:sha(modeText)}));
+ }
+ console.log(JSON.stringify({phase:'validated stock sky references, HUD tags and faction base mounts',sha256:mapSha256,baseMounts:baseMounts.map(m=>m.name),menuOnly:menuOnlyBase?[...menuBindings.values()]:[],fieldAction:directFieldAction?[...fieldBindings.values()]:[],skies:donorSkies.map(([region,,,cluster,slot,clusterSlot=slot])=>({region,cluster,slot,clusterSlot})),oldTags:order.length,tags:outputOrder.length}));
 },{reservationBytes:2400*1024**2});
