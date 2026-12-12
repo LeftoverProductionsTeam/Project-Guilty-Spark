@@ -4,7 +4,7 @@ import {ambienceCluster} from '../editorAudio';
 import type {AmbienceBsp} from '../editorAudio';
 import {NATIVE_DEVICE_VIEW,deviceMatches,deviceIdentity,deviceScope,deviceTransform,deviceSceneObject,deviceObjectId,deviceDraft} from '../nativeDevicePlacement';
 import type {NativeDeviceView} from '../nativeDevicePlacement';
-import {NATIVE_COMMAND_VIEW} from '../nativeOperations';
+import {NATIVE_COMMAND_VIEW,appendRoutePoint,nativeCommandPoint} from '../nativeOperations';
 import type {NativeTagContext,NativeCommandDraft} from '../nativeOperations';
 import NativeTriggerVolumeOverlay from './NativeTriggerVolumeOverlay';
 import {NATIVE_VOLUME_VIEW,volumeCenter,volumeQuaternion} from '../nativeTriggerVolume';
@@ -3137,6 +3137,14 @@ export default function World({
             {!cinematic && nativeCommand?.active && (
               <div className="viewport-object-actions viewport-footer-actions" role="group" aria-label="Command route actions">
                 <strong title="Unsaved waypoint · Move (W), Frame (F)">Command route · {nativeCommand.list.name || nativeCommand.list.index} / Point {nativeCommand.point}</strong>
+                <button type="button" title="Start at the selected point, then drag the new waypoint. Add a scripted hold after the last stop."
+                  disabled={fly||cameraLocked||!!externalCameraAuthority||nativeCommand.locked||!nativeCommandPoint(nativeCommand)
+                    ||nativeCommand.list.points.length>=64||nativeCommand.list.commands.length>=64
+                    ||nativeCommand.list.commands.at(-1)?.atom==='wait'}
+                  onClick={()=>setNativeCommand({...nativeCommand,
+                    list:appendRoutePoint(nativeCommand.list,nativeCommand.point),
+                    point:nativeCommand.list.points.length,
+                  })}>Add waypoint</button>
                 <button disabled={fly || cameraLocked || !!externalCameraAuthority}
                   onClick={() => setNativeCommand({ ...nativeCommand, focus: Date.now(), frameRoute: false })}>Frame command point</button>
                 <button disabled={fly || cameraLocked || !!externalCameraAuthority}

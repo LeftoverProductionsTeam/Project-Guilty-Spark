@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {call,native} from '../api';
+import {movementActions} from '../nativeOperations';
 import type {NativeCommandGeometryReview,NativeCommandList,NativeTagContext} from '../nativeOperations';
 import {Notice,NumberField} from './ui';
 export interface LandingFootprint {
@@ -61,7 +62,7 @@ export default function NativeBspPointCheck({context,points,manualBsp,disabled,l
    }
    if(commandRoute){
     const route=value.route;
-    const movement=commandRoute.commands.flatMap((command,index)=>command.atom==='go_to'||command.atom==='go_to_and_face'?[index]:[]);
+    const movement=movementActions(commandRoute);
     const expected=routeOrigin?movement:movement.slice(1);
     if(!route||!Array.isArray(route.legs)||route.legs.length>64||
       (route.issue===null&&route.legs.length!==expected.length)||

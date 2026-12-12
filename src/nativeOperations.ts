@@ -23,6 +23,13 @@ export function nativeCommandMatches(draft:NativeCommandDraft,context:NativeTagC
   draft.list.index===original.index&&draft.list.name===original.name&&draft.list.commands.length>=original.commands.length&&draft.list.commands.length<=64&&draft.list.points.length>=original.points.length&&draft.list.points.length<=64&&!context.protectedCommandLists?.includes(original.index);
 }
 export function nativeRouteCommand(point:number):NativeCommand{return{atom:'go_to',modifier:0,parameters:[0,0],point1:point,point2:-1,animation:-1,script:-1,recording:-1,command:-1,objectName:-1};}
+export function appendRoutePoint(list:NativeCommandList,point:number):NativeCommandList {
+ const start=list.points[point]??[0,0,0];
+ return {...list,points:[...list.points,[...start]],commands:[...list.commands,nativeRouteCommand(list.points.length)]};
+}
+export function movementActions(list:NativeCommandList):number[] {
+ return list.commands.flatMap((command,index)=>command.atom==='go_to'||command.atom==='go_to_and_face'?[index]:[]);
+}
 export function newNativeCommandRoute(context:NativeTagContext,name:string,position:[number,number,number]):NativeCommandDraft{
  if(context.class!=='scnr'||context.commandSourceIssue||!context.commandSource||!/^[a-f0-9]{64}$/i.test(context.tagSha256??'')||context.commandSource.lists.length>=256||position.length!==3||!/^[A-Za-z][A-Za-z0-9_]{0,30}$/.test(name)||context.commandSource.lists.some(row=>row.name.toLowerCase()===name.toLowerCase())||position.some(v=>!Number.isFinite(v)||Math.abs(v)>1e6))throw Error('Choose a unique native route name and finite initial world coordinates in current editable scenario source.');
  const original:NativeCommandList={index:context.commandSource.lists.length,name,flags:[false,false,false,false,false,false],bsp:-1,commands:[nativeRouteCommand(0)],points:[[...position]]};

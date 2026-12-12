@@ -114,10 +114,16 @@ it('binds a command draft to the same original native start and cancels drags af
 
 // Command-list waypoints use the same overlay, but retain their own real indices
 // and original command source rather than masquerading as encounter starts.
-import {nativeCommandKey,nativeCommandMatches,nativeCommandPoint,nativeCommandDrag,newNativeCommandRoute,nativeRouteCommand} from './nativeOperations';
+import {movementActions,nativeCommandKey,nativeCommandMatches,nativeCommandPoint,nativeCommandDrag,newNativeCommandRoute,nativeRouteCommand} from './nativeOperations';
 import type {NativeCommandDraft,NativeCommandList} from './nativeOperations';
 const commandList=():NativeCommandList=>({index:2,name:'pilot_return',flags:[false,false,false,false,false,false],bsp:-1,commands:[{atom:'go_to',modifier:0,parameters:[0,0],point1:0,point2:-1,animation:-1,script:-1,recording:-1,command:-1,objectName:-1}],points:[[1,2,3],[4,5,6]]});
 function commandFixture(){const source={...context(),commandSource:{lists:[commandList()],atoms:['go_to'],referenceCounts:[0,0,0,0,1] as [number,number,number,number,number]}};const original=commandList();const view:NativeCommandDraft={key:nativeCommandKey(source,original),projectId:source.projectId,buildId:source.buildId,tag:source.tag,sourceSha256:source.tagSha256!,original,list:structuredClone(original),point:1,active:true,focus:1,locked:false};return {source,view};}
+it('previews the same ordered destinations as the native route review',()=>{
+ const list=commandList();
+ list.commands=[{...nativeRouteCommand(1),atom:'go_to_and_face',point2:0},
+   {...nativeRouteCommand(-1),atom:'pause'},nativeRouteCommand(0),{...nativeRouteCommand(-1),atom:'wait',modifier:2}];
+ expect(movementActions(list).map(index=>list.commands[index].point1)).toEqual([1,0]);
+});
 it('binds command handles to their exact list, source revision and protected ownership',()=>{
  const {source,view}=commandFixture();expect(nativeCommandMatches(view,source)).toBe(true);expect(nativeCommandPoint(view)).toEqual([4,5,6]);
  for(const patch of [{projectId:'other'},{buildId:'other'},{class:'weap'},{tag:'other.scenario'},{tagSha256:'b'.repeat(64)},{commandSourceIssue:'Unknown'},{protectedCommandLists:[2]},{commandSource:{...source.commandSource,lists:[]}}])expect(nativeCommandMatches(view,{...source,...patch})).toBe(false);

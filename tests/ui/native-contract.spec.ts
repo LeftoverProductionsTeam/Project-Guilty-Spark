@@ -5970,7 +5970,22 @@ test('Atlas plans all19 original sources with one-action transforms, overlap rev
  await chooseTool(page,'Level editor');await openDrawer(page,'Construction');const summary=page.locator('.bsp-assembly>summary');await revealPagedControl(summary);await summary.click();const atlas=page.locator('.megaworld-atlas>summary');await revealPagedControl(atlas);await atlas.click();
  await (await pagedControl(page,'button','Scan installed maps')).click();await (await pagedControl(page,'combobox','Atlas runtime')).selectOption('Custom Edition');await (await pagedControl(page,'button','Add originals to layout')).click();
  const layout=page.getByLabel('Saved region layout',{exact:true});await expect(layout.getByLabel('Planned Atlas region',{exact:true}).locator('option')).toHaveCount(19);await expect(page.getByRole('list',{name:'Owned BSP regions',exact:true,includeHidden:true}).getByRole('listitem',{includeHidden:true})).toHaveCount(19);
- const x=await pagedControl(page,'spinbutton','Atlas region X',layout);await x.fill('125');await x.press('Tab');await page.keyboard.press('Control+s');
+ const x=await pagedControl(page,'spinbutton','Atlas region X',layout);
+ const shape=layout.locator('svg polygon').last();
+ await shape.scrollIntoViewIfNeeded();
+ const rect=(await shape.boundingBox())!;
+ const center={x:rect.x+rect.width/2,y:rect.y+rect.height/2};
+ await page.mouse.move(center.x,center.y);
+ await page.mouse.down();
+ await page.mouse.move(center.x+20,center.y-10,{steps:4});
+ await page.mouse.up();
+ await expect.poll(async()=>Number(await x.inputValue())).toBeGreaterThan(0);
+ await page.keyboard.press('Control+z');
+ await expect(x).toHaveValue('0');
+ await (await pagedControl(page,'button','Rotate left 90°',layout)).click();
+ await expect(layout.getByLabel('Atlas region Yaw',{exact:true})).toHaveValue('90');
+ await page.keyboard.press('Control+z');
+ await x.fill('125');await x.press('Tab');await page.keyboard.press('Control+s');
  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.megaworldLayout?.regions[0]?.translation[0])).toBe(125);
  await page.keyboard.press('Control+z');await page.keyboard.press('Control+s');await expect(x).toHaveValue('0');await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.megaworldLayout?.regions[0]?.translation[0])).toBe(0);
  await page.keyboard.press('Control+y');await page.keyboard.press('Control+s');await expect(x).toHaveValue('125');
@@ -8854,6 +8869,26 @@ test('native command route points move visually and return to exact reviewed sou
  await preview.getByRole('button',{name:'Accept as new source revision',exact:true}).click();await page.keyboard.press('Control+s');await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.builds[0].id)).toBe('command-source');
  await form.getByRole('combobox',{name:'Native command source list',exact:true}).selectOption('1');await form.getByRole('combobox',{name:'Native command point',exact:true}).selectOption('1');await expect(x).toHaveValue(String(proposed.points[1][0]));
  expect(errors).toEqual([]);
+});
+
+test('extend an existing flight in the viewport and review the new waypoint',async({page})=>{
+ const form=await mockNativeCommandRoutes(page);
+ await form.getByRole('button',{name:'Show command route in Level Editor'}).click();
+ const add=page.getByRole('button',{name:'Add waypoint',exact:true});
+ await page.getByRole('button',{name:'Lock command handles',exact:true}).click();
+ await expect(add).toBeDisabled();
+ await page.getByRole('button',{name:'Unlock command handles',exact:true}).click();
+ await add.click();
+ await expect(page.getByRole('group',{name:'Command route actions'})).toContainText('Point 2');
+ await page.getByRole('button',{name:'Frame command point'}).click();
+ await expect(page.locator('canvas[data-gs-gizmo]')).toHaveAttribute('data-gs-gizmo',/"mode":"translate"/);
+ await page.getByRole('button',{name:'Review command source'}).click();
+ await expect(form.getByLabel('Native command point',{exact:true})).toHaveValue('2');
+ await form.getByLabel('Command point Z',{exact:true}).fill('7');
+ await form.getByRole('button',{name:'Preview command list'}).click();
+ const list=await page.evaluate(()=>(window as any).__sparkMock.commandPreviews.at(-1).list);
+ expect(list.points).toEqual([[0,0,1],[4,0,2],[0,0,7]]);
+ expect(list.commands).toMatchObject([{point1:0},{atom:'go_to',point1:2,modifier:0}]);
 });
 
 test('native command routes refuse recipe ownership and hide handles after changed source',async({page})=>{

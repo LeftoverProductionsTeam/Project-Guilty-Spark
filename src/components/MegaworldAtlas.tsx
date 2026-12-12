@@ -100,6 +100,9 @@ function LayoutEditor({project,layout,atlas,onLayout,sourceRegion,compiledRegion
   const [checkingCover,setCheckingCover]=useState(false);
   const [coverResult,setCoverResult]=useState<{key:string;result:BurialReview}|{key:string;error:string}|null>(null);
   const [view,setView]=useState<'all'|AtlasLayer|'elevation'>('all');
+  const [drag,setDrag]=useState<{
+    pointer:number;region:LayoutRegion;start:DOMPoint;inverse:DOMMatrix;dx:number;dy:number;
+  }|null>(null);
   const base=compiledRegions.find(region=>region.regionId===connectionOrigin)??compiledRegions[0]??sourceRegion;
   const regions=layout?.regions??[],selected=regions.find(r=>r.regionId===selection)??regions[0];
   if(!regions.length)return <p className="atlas-note">Load the 19-map layout or add regions from Map sources.</p>;
@@ -178,11 +181,38 @@ function LayoutEditor({project,layout,atlas,onLayout,sourceRegion,compiledRegion
     } catch(e) { setError(String(e)); }
   }
   const overlaps=overlappingRegions(regions),missing=atlas?regions.filter(r=>!atlas.regions.some(a=>a.id===r.regionId)):[];
-  function transform(axis:number,value:number){
-    if(!selected||readOnly||locked)return;
-    const moved=regions.map(r=>!groupIds.has(r.regionId)?r:
-      axis===3?{...r,yawDegrees:value}:{...r,translation:r.translation.map((n,i)=>i===axis?value:n) as [number,number,number]});
+  function place(translation:LayoutRegion['translation'],yawDegrees:number){
+    if(!selected||readOnly||locked||preparing)return;
+    if(translation.some(n=>!Number.isFinite(n)||Math.abs(n)>1e6)||!Number.isFinite(yawDegrees)||Math.abs(yawDegrees)>360000){
+      setError('Move the region closer to the layout origin or reduce its rotation.');
+      return;
+    }
+    const moved=regions.map(r=>groupIds.has(r.regionId)?{...r,translation,yawDegrees}:r);
+    setError('');
     onLayout({...layout,schemaVersion:1,regions:moved},selected.campaign?'Move Atlas campaign':'Move Atlas region');
+  }
+  function transform(axis:number,value:number){
+    const translation:LayoutRegion['translation']=[...selected.translation];
+    if(axis<3)translation[axis]=value;
+    place(translation,axis===3?value:selected.yawDegrees);
+  }
+  function turn(direction:1|-1){
+    // Keep the visible footprint centered even when the source origin is far outside it.
+    const [a,,b]=regionFootprint(selected);
+    const [x,y,z]=selected.translation;
+    const cx=(a[0]+b[0])/2,cy=(a[1]+b[1])/2;
+    place([cx-direction*(y-cy),cy+direction*(x-cx),z],selected.yawDegrees+90*direction);
+  }
+  function moveRegion(event:React.PointerEvent<SVGSVGElement>,commit=false){
+    if(!drag||drag.pointer!==event.pointerId)return;
+    if(commit)setDrag(null);
+    if(drag.region!==selected||readOnly||locked||preparing)return;
+    const delta=new DOMPoint(event.clientX-drag.start.x,event.clientY-drag.start.y,0,0);
+    const {x:dx,y:dy}=Math.hypot(delta.x,delta.y)<3?new DOMPoint():delta.matrixTransform(drag.inverse);
+    if(!commit){setDrag({...drag,dx,dy});return;}
+    if(!dx&&!dy)return;
+    const [x,y,z]=selected.translation;
+    place(view==='elevation'?[x+dx,y,z-dy]:[x+dx,y-dy,z],selected.yawDegrees);
   }
   const adjacent=base?atlasAdjacentRegions(regions,base)
     .filter(region=>!compiledRegions.some(built=>built.regionId===region.regionId)):[];
@@ -210,7 +240,10 @@ function LayoutEditor({project,layout,atlas,onLayout,sourceRegion,compiledRegion
       <option value="underground">Overhead · underground</option>
       <option value="elevation">Elevation · X/Z bounds</option>
     </select></label>
-    {visible.length?<svg width="100%" height="124" role="img" aria-label={view==='elevation'?'Planned source bounds in elevation':'Planned source bounds in top view'} viewBox={
+    {visible.length?<svg width="100%" height="180" role="img" aria-label={view==='elevation'?'Planned source bounds in elevation':'Planned source bounds in top view'}
+      onPointerMove={event=>moveRegion(event)} onPointerUp={event=>moveRegion(event,true)}
+      onLostPointerCapture={()=>setDrag(null)} onPointerCancel={()=>setDrag(null)}
+      onKeyDown={event=>{if(event.key==='Escape')setDrag(null);}} tabIndex={0} viewBox={
       [low[0]-8,-high[1]-8,Math.max(1,high[0]-low[0])+16,Math.max(1,high[1]-low[1])+16].join(' ')}>
       {edges.map(([a,b])=>{
         const [x1,y1]=centers.get(a.regionId)!,[x2,y2]=centers.get(b.regionId)!;
@@ -218,12 +251,30 @@ function LayoutEditor({project,layout,atlas,onLayout,sourceRegion,compiledRegion
           opacity={a.regionId===base?.regionId||b.regionId===base?.regionId?0.9:0.4}
           strokeDasharray={a.underground||b.underground?'4 3':undefined} vectorEffect="non-scaling-stroke"/>;
       })}
-      {visible.map((r,i)=><g key={r.regionId}><polygon points={footprints[i].map(p=>p[0]+','+-p[1]).join(' ')}
+      {visible.map((r,i)=>({r,i})).sort((a,b)=>Number(groupIds.has(a.r.regionId))-Number(groupIds.has(b.r.regionId))).map(({r,i})=>
+        <g key={r.regionId} transform={drag&&groupIds.has(r.regionId)?`translate(${drag.dx} ${drag.dy})`:undefined}>
+        <polygon points={footprints[i].map(p=>p[0]+','+-p[1]).join(' ')}
         fill={r.regionId===selected?.regionId?'#58b9b344':r.sky?'#67aaff38':r.underground?'#ad92d733':'#8194ad18'}
         stroke={overlaps.some(pair=>pair.includes(r.regionId))?'#e8b074':r.sky?'#78b9ff':r.underground?'#ad92d7':'#58b9b3'}
         strokeDasharray={r.underground?'3 2':undefined} vectorEffect="non-scaling-stroke"
-        onClick={()=>setSelection(r.regionId)}><title>{r.mapName} / {r.bspName}</title></polygon></g>)}
+        style={{touchAction:'none',cursor:readOnly||compiledRegions.some(item=>item.regionId===r.regionId)?'pointer':drag?'grabbing':'grab'}}
+        onPointerDown={event=>{
+          if(event.button!==0||!event.isPrimary||drag)return;
+          setSelection(r.regionId);
+          const svg=event.currentTarget.ownerSVGElement;
+          const inverse=svg?.getScreenCTM()?.inverse();
+          if(!svg||!inverse||readOnly||preparing||compiledRegions.some(item=>item.regionId===r.regionId))return;
+          svg.focus({preventScroll:true});
+          svg.setPointerCapture(event.pointerId);
+          const start=new DOMPoint(event.clientX,event.clientY);
+          setDrag({pointer:event.pointerId,region:r,start,inverse,dx:0,dy:0});
+        }}><title>{r.mapName} / {r.bspName}</title></polygon></g>)}
     </svg>:<p className="atlas-note">No {view} regions in this layout.</p>}
+    {!readOnly&&<div className="atlas-controls">
+      <small>{locked?'Compiled placement locked':view==='elevation'?'Drag to change position and height':'Drag a region to move it'}</small>
+      <button disabled={locked||preparing} onClick={()=>turn(1)}>Rotate left 90°</button>
+      <button disabled={locked||preparing} onClick={()=>turn(-1)}>Rotate right 90°</button>
+    </div>}
     <label>Region <select title={selected ? "BSP "+(selected.bspIndex+1)+" · Cache v"+selected.cacheVersion+" · "+selected.cacheSha256 : undefined} aria-label="Planned Atlas region" value={selected?.regionId} onChange={e=>setSelection(e.target.value)}>{regions.map(r=><option value={r.regionId} key={r.regionId}>{r.campaign?originalCampaignNames.get(r.mapName)??r.mapName:r.mapName} · BSP {r.bspIndex+1}</option>)}</select></label>
     {selected&&<><div className="atlas-transform">{['X','Y','Z','Yaw'].map((axis,i)=><label key={axis}>{axis}<NumberField disabled={readOnly||locked} label={'Atlas region '+axis} value={i===3?selected.yawDegrees:selected.translation[i]} onCommit={value=>transform(i,value)} min={i===3?-360000:-1000000} max={i===3?360000:1000000}/></label>)}</div><div className="atlas-controls"><button disabled={readOnly||locked} onClick={removeRegion}>{selected.campaign?'Remove campaign':'Remove region'}</button></div></>}
     {selected&&<label>Elevation layer <select aria-label="Atlas elevation layer" value={atlasLayer(selected)}

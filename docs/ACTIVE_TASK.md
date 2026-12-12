@@ -1,10 +1,10 @@
 # Active engineering checkpoint
 
-Task: Deliver one corrected 19-map MegaWorld Extraction candidate
+Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 87af9524 and 7ebcc435 cover persistent native discovery and placement eligibility. The earlier VR, creator, sharing and installer receipts remain scoped to their recorded builds.
-Next action: Grade Death Island, recut Ice Fields switches, then compile the compact two-console world. Pat authors flight paths. Coordinate physical first/late-join HQ drops and NPC drops.
+Latest verified revision: 6fc3b115 introduced stock placement and native flight holds. Prior acceptance remains scoped to recorded builds.
+Next action: Verify a creator-authored Atlas connection and flight from viewport through native build and Forerunner. Keep Death Island grading, Ice Fields switches and HQ drops as acceptance cases.
 
 ## Acceptance
 
@@ -25,7 +25,7 @@ For the open VR requirement, open or create a map from a headset, author terrain
 
 - Owner visual acceptance remains failed. Local f4e9b0be pins Latest 0b07627d / 0e360646 with 12 physical controls and private c0837526 / 3ebc17a6 with two physical consoles and ten invisible script anchors. Both have long corridors. The earlier native overhead and layered precompile preview show the issue.
 
-- Compact Atlas scans and places 19 regions in one undoable action. Hover routes expose Add scripted hold after Stop at point. Three focused UI tests, 43 unit tests, HaloScript checks and TypeScript passed. Death Island still needs the graded apron and Ice Fields needs recut switch mouths. Both console wall fits read back on b704296e. No integrated cache or airborne gameplay receipt.
+- Atlas supports direct XY/XZ drag and centered turns. Native routes extend in the viewport, including handles for appended points. Travel lines use the clearance checker’s movement order. Production web build, 32 unit tests and five focused browser tests passed. Native map and flight gameplay remain open.
 
 - The pinned c0837526 cache has no recorded animations. Both passenger controllers require native touchdown before applying hover, which holds the current pose and cannot raise a hull. Reused Halo’s recording_play_and_hover path and Forerunner’s existing hub/field gates in Spark’s transport generator and export requirements. Both generated aircraft scripts compiled and read back through Invader; TypeScript and the spark-core marker test passed. All four XInput slots returned 1167 (device not connected). Actual MegaWorld requires recorded site-specific holds or a reviewed native AI stop with reachable airborne seats. Forerunner’s private grounded Spirit insertion reached the field exit prompt. No new candidate was staged.
 

@@ -8,7 +8,7 @@ import {useMapState} from '../mapSession';
 import {call,native} from '../api';
 import {NATIVE_AI_START_VIEW,nativeAiStartMatches,nativeAiStartKey,nativeAiFacingDegrees,nativeAiStartPosition,nativeAiStartDragValues,nativeAiStartFacing,nativeAiStartDragFacing} from '../nativeAiStart';
 import type {NativeAiStartView} from '../nativeAiStart';
-import {nativeCommandMatches,nativeCommandPoint,nativeCommandDrag} from '../nativeOperations';
+import {movementActions,nativeCommandMatches,nativeCommandPoint,nativeCommandDrag} from '../nativeOperations';
 import type {NativeTagContext,NativeCommandDraft} from '../nativeOperations';
 import type {Project,Vec3} from '../types';
 
@@ -42,7 +42,8 @@ export default function NativeAiStartOverlay({project,enabled,snap,mode,onSelect
     window.addEventListener('guilty-spark-native-source-changed',changed);return()=>window.removeEventListener('guilty-spark-native-source-changed',changed);
   },[project.id]);
   const position=isCommand?nativeCommandPoint(command):nativeAiStartPosition(draft?.values);
-  const original=isCommand?(command.append?command.list.points[command.point]:command.original.points[command.point]):draft?.original;
+  // Appended waypoints have no previous position in the reviewed native source.
+  const original=isCommand?(command.original.points[command.point]??position):draft?.original;
   const focus=isCommand?command.focus:draft?.focus,locked=isCommand?command.locked:draft?.locked,buildId=isCommand?command.buildId:draft?.buildId;
   const facing=nativeAiStartFacing(draft?.facingDegrees);
   const knownFacing=typeof draft?.originalFacingRadians==='number'&&Number.isFinite(draft.originalFacingRadians);
@@ -66,6 +67,8 @@ export default function NativeAiStartOverlay({project,enabled,snap,mode,onSelect
   const candidateRoute=isCommand?command.list.points:draft?.kind==='patrol'?draft.patrol?.route.points.map((p,i)=>i===draft.start?position:p.position):undefined;
   const route=candidateRoute?.every(p=>p.length===3&&p.every(v=>Number.isFinite(v)&&Math.abs(v)<=1e6))?candidateRoute:undefined;
   const pointIndex=isCommand?command.point:draft?.start;
+  // Point 2 of a facing command is an aim direction. Only destinations form travel legs.
+  const path=isCommand&&route?movementActions(command.list).map(index=>route[command.list.commands[index].point1]):route;
   const squadStarts=draft&&!draft.kind?reviewed?.scenarioStartSquads?.find(squad=>squad.encounter===draft.encounter&&squad.squad===draft.squad)?.starts:undefined;
   return <>
     {squadStarts?.map(point=>point.index===pointIndex?null:<mesh key={point.index} name={'AI spawn '+point.index} position={point.position}
@@ -75,7 +78,7 @@ export default function NativeAiStartOverlay({project,enabled,snap,mode,onSelect
           facingDegrees:typeof facing==='number'&&Number.isFinite(facing)?nativeAiFacingDegrees(facing):undefined,
           originalCommandList:command??undefined,commandList:command??undefined,reviewRequest:Date.now(),mode:'translate'});
       }}><sphereGeometry args={[.12,10,6]}/><meshBasicMaterial color="#6fb4bc" depthTest={false}/></mesh>)}
-    {route&&route.length>1&&<Line points={route} color="#608b9c" depthTest={false}/>}
+    {path&&path.length>1&&path.every(Boolean)&&<Line points={path} color="#608b9c" depthTest={false}/>}
     {route?.map((p,i)=>i===pointIndex?null:<mesh key={i} position={p} onClick={isCommand?event=>{event.stopPropagation();onCommandChange?.(current=>current?.key===command.key&&current.active?{...current,point:i,focus:Date.now(),frameRoute:false}:current);}:undefined}><sphereGeometry args={[.07,8,6]}/><meshBasicMaterial color="#608b9c" depthTest={false}/></mesh>)}
     <mesh position={original}><sphereGeometry args={[.1,8,6]}/><meshBasicMaterial color="#a7afb6" wireframe depthTest={false}/></mesh>
     {knownFacing&&<Line points={[original,[original[0]+.65*Math.cos(draft!.originalFacingRadians!),original[1]+.65*Math.sin(draft!.originalFacingRadians!),original[2]]]} color="#a7afb6" depthTest={false}/>}
