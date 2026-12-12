@@ -99,7 +99,12 @@ const timberlinePilotOnly = option === '--timberline-pilot';
 const timberline = option === '--timberline-airlift' || timberlinePilotOnly;
 const gradeIceFields = option === '--timberline-ice-fields-grade';
 const reviewReturn = option === '--ice-fields-return' || option === '--timberline-airlift';
-const groundTerminals = option === '--timberline-extraction-terminals';
+const refreshTerminals = option === '--megaworld-ground-controls';
+const groundTerminals = refreshTerminals || option === '--timberline-extraction-terminals';
+recipes['--megaworld-ground-controls'] = {
+  ...recipes['--timberline-ice-fields-grade'],
+  fileName: 'megaworld_19_grounded_controls.map',
+};
 const alignExtractionGuidance = option === '--timberline-extraction-guidance';
 const isolateTimberlineInsertion = option === '--timberline-extraction-insertion';
 const connectExtractionCourt = option === '--timberline-extraction-court';
@@ -510,8 +515,14 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
         .map(y => [x,y,-14.245]))
       .filter(([x,y]) => Math.hypot(x-gear[0],y-gear[1]) >= 0.65 &&
         Math.hypot(x-1318.55,y-575.6) >= 0.65);
+    const storePositions = refreshTerminals
+      ? [-15.4, -15.2, -15.6, -15, -15.8].flatMap(x => [63.35, 63.15, 63.55, 62.95, 63.75].map(y => [x, y, -17.65288]))
+        .filter(([x,y]) => Math.hypot(x + 16.35, y - 63.35) >= 0.7 &&
+          Math.hypot(x + 16.4, y - 64.4) >= 0.7)
+      : [];
     const review = readFloors('--extraction-controls', parentPath, 'extraction_covenant=' + gear.join(','),
-      ...points.map(position => 'extraction_squad_02=' + position.join(',')));
+      ...points.map(position => 'extraction_squad_02=' + position.join(',')),
+      ...storePositions.map(position => 'extraction_unsc_store=' + position.join(',')));
     assert.equal(review.sha256, parentSha256);
     const find = name => review.controls.find(row => row.name === name);
     const supported = (row, bsp) => row && row.bsps.length === 1 && row.bsps[0] === bsp &&
@@ -525,17 +536,31 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
     assert.equal(rows.length, 12);
     assert.equal(find('extraction_covenant').ground.length, 0);
     assert.ok(find('extraction_squad_02').maxClearance >= 1.2);
-    repairs = {terminals: [
+    const extraControls = [];
+    if (refreshTerminals) {
+      const storeSurvey = review.controls.find(row => row.name === 'extraction_unsc_store' &&
+        supported(row, 0) && row.maxClearance - row.minClearance <= 0.04 &&
+        inside('extraction_unsc_hub', row.position));
+      assert.ok(storeSurvey, 'Find a level UNSC store footprint away from other controls');
+      extraControls.push(
+        {name:'extraction_covenant_deploy', index:3, bsp:11, mask:2048, volume:'extraction_covenant_hub'},
+        {name:'extraction_unsc_ground_call', index:4, bsp:0, volume:'extraction_unsc_ground_zone'},
+        {name:'extraction_cov_ground_call', index:5, bsp:11, volume:'extraction_cov_ground_zone'},
+        {name:'extraction_unsc_store', index:6, bsp:0, volume:'extraction_unsc_hub', survey:storeSurvey},
+      );
+    }
+    const repairedControls = [
       {name:'extraction_covenant', index:1, bsp:11, mask:2048, volume:'extraction_covenant_hub', survey:gearSurvey},
       {name:'extraction_pelican_activate', index:8, bsp:0, mask:0, volume:'extraction_pelican_zone'},
       {name:'extraction_spirit_activate', index:9, bsp:11, mask:0, volume:'extraction_spirit_zone'},
       {name:'extraction_squad_02', index:11, bsp:11, mask:2048, volume:'extraction_covenant_hub', survey:squadSurvey},
+      ...extraControls,
     ].map(({name, index, bsp, mask, volume, survey = find(name)}) => {
       const original = find(name), row = rows[index];
       assert.equal(names[row.readInt16LE(2)].toString('ascii', 0, 32).split('\0', 1)[0], name);
       assert.equal(original.index, index);
-      assert.equal(row.readUInt16LE(32), mask);
-      assert.ok(supported(survey, bsp) && (index === 1 || index === 11 || original.minClearance >= 0.2));
+      if (mask !== undefined) assert.equal(row.readUInt16LE(32), mask);
+      assert.ok(supported(survey, bsp) && (refreshTerminals || index === 1 || index === 11 || original.minClearance >= 0.2));
       const position = [...survey.position];
       position[2] -= survey.minClearance;
       assert.ok(inside(volume, position), name);
@@ -543,7 +568,22 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
       if (index === 1) replaceFloats(row, 20, [original.rotation[0]], [Math.PI]);
       return {name, index, bsp, volume, oldClearance:[original.minClearance, original.maxClearance],
         ...placement};
-    })};
+    });
+    repairs = {terminals: repairedControls};
+    if (refreshTerminals) {
+      const flags = read(0x4e4, 92);
+      const sync = new Map([
+        [1, 'gs_cov_bank'], [3, 'gs_cov_deploy'],
+        [4, 'gs_unsc_ground_call'], [5, 'gs_cov_ground_call'],
+      ]);
+      repairs.waypoints = repairedControls.filter(row => sync.has(row.index)).map(row => {
+        const name = sync.get(row.index);
+        const flag = flags.find(value => value.toString('ascii', 4, 36).split('\0', 1)[0] === name);
+        assert.ok(flag, name);
+        const source = [36,40,44].map(offset => flag.readFloatLE(offset));
+        return {name, control: row.name, ...replaceFloats(flag, 36, source, row.position)};
+      });
+    }
   } else if (reviewReturn) {
     const name = 'bsp11,10';
     const review = readFloors('--suggest-native-switch-floor', parentPath, name);
@@ -826,6 +866,17 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
       assert.ok(Math.abs(measured.minClearance) <= 0.002 && measured.maxClearance <= 0.04, row.name);
       row.verifiedClearance = [measured.minClearance, measured.maxClearance];
     }
+    if (refreshTerminals) {
+      const expectedBsps = [0,11,0,11,0,11,0,11,0,11,0,11];
+      assert.equal(review.controls.length, expectedBsps.length);
+      repairs.allControls = review.controls.map(control => {
+        const {name,index,position,bsps,minClearance,maxClearance,footSamples,supportedSamples} = control;
+        assert.deepEqual(bsps, [expectedBsps[index]], name);
+        assert.ok(footSamples > 0 && supportedSamples === footSamples, name);
+        assert.ok(minClearance >= -0.002 && maxClearance <= 0.04, name);
+        return {name,index,position,bsp:bsps[0],footSamples,minClearance,maxClearance};
+      });
+    }
   }
   if (iceExit || reviewReturn || gradeIceFields) {
     const review = readFloors('--review-native-switch-floors', staged);
@@ -841,8 +892,8 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
     changedByteOffsets:differences, native
   };
   const briefingName = fileName.replace(/\.map$/, '.txt');
-  const briefing = (spiritRepeat || spiritRecall || isolateTimberlineInsertion || connectExtractionCourt || integrateSpiritReturn) && await fs.readFile(parentPath.replace(/\.map$/i, '.txt'));
-  if (briefing) assert.equal(briefing.toString('utf8'), (spiritRepeat || spiritRecall || integrateSpiritReturn) ? 'Clear the landing zone.\n' : 'Clear the guards at Resupply.\n');
+  const briefing = (refreshTerminals || spiritRepeat || spiritRecall || isolateTimberlineInsertion || connectExtractionCourt || integrateSpiritReturn) && await fs.readFile(parentPath.replace(/\.map$/i, '.txt'));
+  if (briefing && !refreshTerminals) assert.equal(briefing.toString('utf8'), (spiritRepeat || spiritRecall || integrateSpiritReturn) ? 'Clear the landing zone.\n' : 'Clear the guards at Resupply.\n');
   for (const name of [fileName,...(islandDriver ? [] : [modeName]),evidenceName,...(briefing ? [briefingName] : [])]) {
     await assert.rejects(fs.lstat(path.join(destination, name)), {code:'ENOENT'});
   }

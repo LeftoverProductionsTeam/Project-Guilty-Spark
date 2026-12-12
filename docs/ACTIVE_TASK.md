@@ -1,29 +1,27 @@
 # Active engineering checkpoint
 
-Task: Short neighboring MegaWorld crossings and editable cliff paths
+Task: Ground MegaWorld Extraction terminals in the installed-map revision
 Status: automated acceptance incomplete
-Starting revision: 02856704 on local master
-Latest verified revision: 02856704 plus the local BSP changes listed below
-Next action: Test a rebuilt route in Forerunner before updating the integrated world. Keep repeat Spirit deployment, lower Carousel and Death Island shoulder drives open per RUNTIME_INTEGRATION_20261107.md.
+Starting revision: b2812531 on local master, installed MegaWorld 0b07627d / 0e360646
+Latest verified revision: Private MCC13 cache 29de5d41 / mode 492597e3 with all 12 terminal footprints supported
+Next action: On the exact candidate, verify ordinary approach and Use at Covenant Gear Bank, Squad 02, UNSC Store and both aircraft calls before promotion. Preserve the later lower-court and traversal branches.
 
 ## Acceptance
-Place surface regions together, preserve linked rooms, draft a playable seam, path, tunnel or arched cave and review native collision. Retain existing layouts unless the creator applies an edit.
+Ground the authored model bases on their intended native BSP and keep each moved control in its existing trigger. Match guidance markers to the corrected controls and verify ordinary approach and use in Forerunner.
 
 ## Verified milestones
-- 41 focused unit tests, TypeScript, four browser workflows including a synthetic Atlas edit with source material, Save and Undo/Redo, and a desktop Cargo check with frontend build. Rotated terrain Rust test passed.
-- Real CE609 source checks from a disposable 19-region plan. Timberland–Sidewinder tunnel and cave 49.56 units, 200 samples each. Sidewinder–Ice Fields tunnel 43.11 units, 174 samples.
-- The exact stock Timberland–Sidewinder fit reused the surveyed road north of the raised pad. Its 36.45-unit ground blend generated 32,569 triangles, 147 walking and 2,646 lateral samples. Adding the right cliff path using the editor helper passed source generation and clearance with 32,952 triangles, 332 walking samples and four portal cuts. The left path on this final alignment has no native receipt.
+- Installed survey reproduced unsupported Covenant Gear Bank, uneven Squad 02, hovering Pelican and Spirit calls and a clipped UNSC Store.
+- The private revision passed 48 model-foot samples on BSPs 0 and 11. Every control touched the floor within 0.002 world units. The largest outer-foot gap on sloped terrain was about 0.039.
+- Invader passed CRC, protection and stub checks. Independent byte comparison accounted for all 53 changed bytes as terminal transforms, matching markers and the CRC. Mode settings, briefing and all 14 BSPs matched the installed parent.
 
 ## Changed work
-- crates/spark-core/src/bsp_assembly.rs, crates/spark-core/src/bsp_terrain_seam.rs, crates/spark-core/examples/qa_bsp_assembly.rs, src-tauri/src/app.rs
-- src/App.tsx, src/components/MegaWorldWizard.tsx, src/components/MegaworldAtlas.tsx, src/components/BspAssembly.tsx, src/bspAssembly.ts, src/megaworldLayout.ts, src/stockCompactAtlas.json
-- src/bspAssembly.test.ts, src/megaworldLayout.test.ts, tests/ui/native-contract.spec.ts, docs/MEGAWORLD_SEAM_ROUTES_20261108.md, docs/MASTER_FEATURE_LEDGER.md, docs/ACTIVE_TASK.md
+- scripts/megaworld-compact-clearance.mjs, docs/RUNTIME_INTEGRATION_20261107.md, docs/MASTER_FEATURE_LEDGER.md, docs/ACTIVE_TASK.md
 
 ## Failures and blockers
-Native geometry limits rejected Ice Fields cave and Blood Gulch bridge and blocked Beaver Creek cave clearance. New crossings still require compiled-cache and gameplay checks. No claim of a rebuilt 19-region world.
+The earlier companion replay proved UNSC walk-up to the lowered Pelican call on e135dc08, with an unresolved Covenant lower-floor approach to the upper hub. The new pair needs a rendered walkthrough. Later court variants already ground the Covenant controls and retain their own geometry and gameplay evidence.
 
 ## Operations and safe checkpoint
-Disposable QA storage only. No original, release, saved world, sealed preview or remote changed.
+The private map, companion mode, original briefing and terminal readback are under D:/Spark Private Playtests. Disposable inspector and export work were retired. Latest, original maps and sealed candidates were preserved.
 
 ## Deferred requests
-Prior gates remain in the existing ledger and 02856704 checkpoint. Never integrate private test overrides.
+Keep earlier short connector, Spirit repeat, lower Carousel and full-width Death Island gates in the existing ledger and their exact-map handoffs.
