@@ -1144,6 +1144,96 @@ mod tests {
         reopened.source.as_mut().unwrap().cache_version = 7;
         assert!(reopened.validate().is_err());
     }
+
+    #[test]
+    #[ignore = "Needs the pinned private Spirit recall cache"]
+    fn spirit_recall_sweeps_native_mass_points_above_the_ice_fields_ridge() {
+        let path = std::path::PathBuf::from(std::env::var_os("SPARK_SPIRIT_RECALL_CACHE").unwrap());
+        let map = crate::maps::inspect_map(&path, None).unwrap();
+        assert_eq!(
+            map.sha256,
+            "bc16a94da6867f17adb3acd9ffe95d288479ab8941dade533035ed95bd3294f8"
+        );
+        let (mesh, _) = crate::maps::collision_source(&path, &map).unwrap();
+        let checker = RouteChecker::for_part(&mesh, 11).unwrap();
+        let mut scratch = Vec::new();
+        // Forerunner tick 5160. Require positive controls for both front
+        // arms and the underside before trusting the new BSP sweep.
+        for (center, radius) in [
+            ([1328.8097, 563.3925, -9.8945], 0.9),
+            ([1326.3704, 566.7318, -9.4418], 0.9),
+            ([1321.4325, 560.5366, -9.4665], 0.7),
+        ] {
+            assert!(!checker
+                .index
+                .clear_segment(center, center, radius, &mut scratch));
+        }
+        // Invader readback of c_dropship.physics in the gbxmodel root frame.
+        let root = [0.533788, 0., 2.27629];
+        let mut masses = vec![
+            ([-1.540730, 0., 2.253900], 1.6),
+            ([-3.617980, 0., 1.801900], 0.9),
+            ([-3.580190, 0., 0.823922], 0.7),
+        ];
+        for lateral in [-2.08, 2.08] {
+            for x in [-0.9, 0.73, 2.35, 3.9] {
+                masses.push(([x, lateral, 2.4], 0.9));
+            }
+        }
+        // Pin the actual compiled command positions. Sweep the turns and descent
+        // down to 1.23 units above intentional touchdown contact.
+        let lists = crate::maps::scenario_command_readback(&path, &map).unwrap();
+        let recall = lists
+            .iter()
+            .find(|list| list.name == "pt_spirit_recall")
+            .unwrap();
+        assert_eq!(recall.bsp, 11);
+        assert_eq!(
+            (
+                recall.commands[2].point1,
+                recall.commands[6].point1,
+                recall.commands[6].point2
+            ),
+            (1, 3, 4)
+        );
+        let point = |i: usize| recall.points[i].map(f64::from);
+        let poses = [
+            (point(0), -1.54, 0.),
+            (point(1), -1.54, 0.02),
+            (point(1), -0.89, -0.12),
+            (point(2), -0.89, -0.12),
+            (point(2), -1.10, -0.10),
+            (add(point(3), [0., 0., 1.23]), -1.10, -0.17),
+        ];
+        for pair in poses.windows(2) {
+            let ((a, yaw, pitch), (b, end_yaw, end_pitch)) = (pair[0], pair[1]);
+            for &(offset, radius) in &masses {
+                let at = |t: f64| {
+                    let (s, c) = f64::sin_cos(yaw + t * (end_yaw - yaw));
+                    let (u, v) = f64::sin_cos(pitch + t * (end_pitch - pitch));
+                    let [x, y, z] = sub(offset, root);
+                    let along = x * v - z * u;
+                    add(
+                        add(a, mul(sub(b, a), t)),
+                        [c * along - s * y, s * along + c * y, x * u + z * v],
+                    )
+                };
+                let mut start = at(0.);
+                for step in 1..=64 {
+                    let end = at(f64::from(step) / 64.);
+                    // Include interpolation and segment-test rounding margin.
+                    assert!(
+                        checker
+                            .index
+                            .clear_segment(start, end, radius + 0.005, &mut scratch),
+                        "Spirit mass {offset:?} blocked near {start:?}"
+                    );
+                    start = end;
+                }
+            }
+        }
+    }
+
     #[test]
     #[ignore = "Read-only survey of the exact retained Derelict connector after the Forerunner approach test"]
     fn derelict_native_approach_capsule_survey() {

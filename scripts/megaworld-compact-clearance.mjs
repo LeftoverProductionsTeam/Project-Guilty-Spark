@@ -63,6 +63,12 @@ recipes['--spirit-departure-boulder'] = {
   modeSha256: 'f10f05bd18c258b567197a9c32d8ccb20cd09cab9113fa9f483ee81ce92e8ae3',
   fileName: 'megaworld_19_spirit_departure_boulder.map',
 };
+const spiritRecall = option === '--spirit-recall';
+recipes['--spirit-recall'] = {
+  parentSha256:'9ac3ef899ee07b157938fee8974651534e37de0ca3d08bf8760f6438ce04b05a',
+  modeSha256:'68c2922fe676ed6d26275e9c8565df3cf0db86b1461725e54953a0694139e5aa',
+  fileName:'megaworld_19_extraction_recall.map',
+};
 // Private traversal control only. Keep both authored faction hubs, squad
 // scripts and all starts intact. The Elite graph has no W-driver entry.
 const iceExit = option === '--ice-fields-exit';
@@ -182,7 +188,24 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
     return {original, position};
   };
   let repairs;
-  if (iceDriver) {
+  if (spiritRecall) {
+    // Command 3 overshot p1 and turned north into the ridge. Lift above
+    // the court first, then cross south of the wall before descending.
+    const read = compiledScenario(repaired);
+    const list = read(0x438,96)[7], base = list.byteOffset-repaired.byteOffset;
+    const points = read(60,20,base), commands = read(48,32,base);
+    assert.equal(list.toString('ascii',0,32).split('\0')[0],'pt_spirit_recall');
+    assert.equal(points.length,5);
+    assert.deepEqual(commands.map(row=>row.readInt16LE(0)),[26,1,1,26,1,26,2,0,19]);
+    assert.deepEqual([1,2,4,6].map(index=>commands[index].readInt16LE(12)),[0,1,2,3]);
+    assert.equal(commands[6].readInt16LE(14),4);
+    const changes = [
+      replaceFloats(points[0],0,[1318,578,-7.1],[1322.35,576.75,-1]),
+      replaceFloats(points[1],0,[1325,565,-4.8],[1323.1,560.3,-0.5]),
+      replaceFloats(points[2],0,[1329.8,560.741,-9.7],[1331.8,556.25,-5.4]),
+    ];
+    repairs = {commandList:'pt_spirit_recall', bsp:11, changes, physicalRoutes:connectedNativeSlots(repaired,mode.extractionPools)};
+  } else if (iceDriver) {
     const read = compiledScenario(repaired);
     const names = read(0x204,36), bodies = read(0x228,120), palette = read(0x234,48);
     const tags = invader('invader-info',['-T','tags',parentPath]).split(/\r?\n/);
@@ -650,6 +673,21 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
     [field, invader('invader-info', ['-T',field,staged])]));
   assert.ok(Object.values(native).every(value => value === '0' || value === 'false'), JSON.stringify(native));
 
+  if (spiritRecall) {
+    const root = path.join(context.directory,'recall-tags');
+    await fs.mkdir(root);
+    const scenario = 'levels/test/timberland/timberland.scenario';
+    invader('invader-extract',['-t',root,'-s',scenario,staged]);
+    const field = key => invader('invader-edit',['-t',root,'-G','command_lists[7].'+key,scenario]);
+    assert.equal(field('name'),repairs.commandList);
+    repairs.points = field('points[*].position').split(/\r?\n/).map(line=>line.split(',').map(Number));
+    const expected = [...repairs.changes.map(change=>change.position),[1331.62,557.18,-13.53],[1334.79,550.94,-13.53]];
+    assert.equal(repairs.points.length,expected.length);
+    for (const [i,point] of expected.entries()) for (const [j,value] of point.entries())
+      assert.ok(Math.abs(repairs.points[i][j]-Math.fround(value))<=0.000001);
+    native.external_tags_count = invader('invader-info',['-T','external_tags_count',staged]);
+    assert.equal(native.external_tags_count,'0');
+  }
   if (iceDriver) {
     const tags = path.join(context.directory,'driver-tags');
     await fs.mkdir(tags);
@@ -725,8 +763,8 @@ await withDevelopmentWorkspace('megaworld-compact-clearance', async context => {
     changedByteOffsets:differences, native
   };
   const briefingName = fileName.replace(/\.map$/, '.txt');
-  const briefing = (isolateTimberlineInsertion || connectExtractionCourt || integrateSpiritReturn) && await fs.readFile(parentPath.replace(/\.map$/i, '.txt'));
-  if (briefing) assert.equal(briefing.toString('utf8'), integrateSpiritReturn ? 'Clear the landing zone.\n' : 'Clear the guards at Resupply.\n');
+  const briefing = (spiritRecall || isolateTimberlineInsertion || connectExtractionCourt || integrateSpiritReturn) && await fs.readFile(parentPath.replace(/\.map$/i, '.txt'));
+  if (briefing) assert.equal(briefing.toString('utf8'), (spiritRecall || integrateSpiritReturn) ? 'Clear the landing zone.\n' : 'Clear the guards at Resupply.\n');
   for (const name of [fileName,modeName,evidenceName,...(briefing ? [briefingName] : [])]) {
     await assert.rejects(fs.lstat(path.join(destination, name)), {code:'ENOENT'});
   }
