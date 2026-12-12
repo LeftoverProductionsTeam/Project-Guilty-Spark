@@ -4,13 +4,15 @@ Task: Complete MegaWorld Extraction authoring on the accepted private cache.
 Status: implementation incomplete
 Starting revision: Spark 6b779644, Forerunner 181691b9ea.
 Latest verified revision: Private MCC13 5b08b14d and mode 492521c5. Two-peer LAN passed UNSC loss and redeployment, and a clean run passed occupied insertion, the visible defender objective, evacuation, banking, debrief and gear reissue. Forerunner bf40d30de1 records the shorter briefing displaying in the native map picker.
-Next action: Complete the relit cache handoff. Forerunner has 9772d4b5 / 7c90faf5 for ordinary Covenant court, landed insertion, recall, bank and reissue checks. Preserve the accepted UNSC and upper Carousel routes.
+Next action: Determine the Covenant lower-court death source and survey cover between the new court and the vacant Squad 02 patrol. Forerunner has the exact combined and regenerated lighting pairs.
 
 ## Acceptance
 
 Terminal bases rest on the native collision floor and are reachable from their intended faction routes. Demonstrate deployment, visible objectives, evacuation, banking, report, redeployment and persistence on exact cache/runtime revisions.
 
 ## Verified milestones
+
+- Private b2b5adf2 / 375464e6 recompiles the Ice Fields tunnel lighting with the same native BSP, collision and switches. The regenerated bitmap changes the cache hash. Forerunner has the paired handoff and older OpenGL acceptance remains scoped separately.
 
 - Private 9772d4b5 / 7c90faf5 merges the previously accepted Spirit home points and boulder after proving exact Ice Fields ground and tag parity. The standalone aircraft replay remains distinct from integrated gameplay.
 
