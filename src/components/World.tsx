@@ -401,6 +401,7 @@ function Scene({
   assetMeshes,
   selected,
   setSelected,
+  mapTranslation,
   onAddSelection,
   onTransform,
   onOpenTag,
@@ -433,6 +434,7 @@ function Scene({
   setSelected: (s: string | null, shaderId?: number, showPanel?: boolean) => void;
   onAddSelection?: (id: string) => void;
   onTransform: (o: SceneObject,duplicate?:boolean,sourceScope?:string) => void;
+  mapTranslation?: Vec3;
   onOpenTag?: (tagId: number) => void;
   onPickSurface?: (pick:NativeSurfacePick,additive:boolean)=>void;
   shaderTextures: Record<number, THREE.Texture>;
@@ -619,6 +621,7 @@ function Scene({
           position={[0, 0, -0.02]}
         />
       )}
+      <group position={mapTranslation} name="compiled-world-preview">
       {(!joinedPreview || joinedPreview.retainsBase)&&previewMesh?.positions.length ? (
         <group userData={{assetSurface:true,lootSurface:true,immersiveBspSurface:true,viewportDrawCategory:"terrain"}}>
         <Mesh
@@ -781,6 +784,7 @@ function Scene({
         />
         </>
       )}
+      </group>
       {cameraLocked ? null : cinematic ? <RightMouseFly speed={15}/> : fly ? (
         <RightMouseFly speed={15} />
       ) : (
@@ -896,6 +900,8 @@ export default function World({
   const [groupSelection,setGroupSelection]=useMapState<string[]>(project.id,'world.marqueeSelection',()=>[]);
   const suppressMarqueeClick=useRef(0);
   const [selectedLevel, setSelectedLevel] = useState<number | null>(null);
+  const [mapDrag, setMapDrag] = useState<{project: Project; offset: Vec3} | null>(null);
+  const mapDragSource = useRef<Project | null>(null);
   const [boxBspParts, setBoxBspParts] = useState(false);
   const [terrainBitmapField, setTerrainBitmapField] = useState<string | null>(null);
   const [surfaceSelection,setSurfaceSelection]=useMapState<NativeSurfaceSelection>(project.id,'world.surface-selection',()=>null);
@@ -2099,6 +2105,10 @@ export default function World({
     setMoveDonorHandle(false);
     setSelectedLevel(index);
     setBsp(index);
+    if (index === -1) {
+      setPlayerView(false);
+      setFrame(value => value + 1);
+    }
   };
   const editableBsp = !cinematic && !pickTarget && !assemblyDonor.preview && viewMode !== 'collision' &&
     !!sourceMesh && !!inspection?.renderMesh && project.source?.sha256 === inspection.sha256;
@@ -2234,7 +2244,34 @@ export default function World({
     !encounterPick && !placingLoot && !hasBspEdits && !assemblyDonor.preview &&
     (!nativeSourceScope || (nativeDeviceReady && !nativeDevice?.locked && mode !== 'scale')) &&
     forgeLivePreview?.objectId !== chosen.id && immersiveWritable;
-  const canStageWholeMap = isReviewedCeSpatialSource(project.source) && inspection?.sha256 === project.source?.sha256;
+  const canStageWholeMap = immersiveWritable && isReviewedCeSpatialSource(project.source) &&
+    inspection?.sha256 === project.source?.sha256;
+  const movingWholeMap = selectedLevel === -1 && canStageWholeMap && !selectedLevelBounds.isEmpty() &&
+    !cinematic && !placingLoot && !encounterPick && !pickTarget && !nativeSourceScope &&
+    !hasBspEdits && !project.bspAssembly && !placementDraft && !forgeLivePreview;
+  const savedMapOffset = useMemo<Vec3>(() => project.ceWorldTranslation ?? [0, 0, 0], [project.ceWorldTranslation]);
+  const mapPreviewOffset = movingWholeMap ? (mapDrag?.project === project ? mapDrag.offset : savedMapOffset) : undefined;
+  const mapOrigin = useMemo(() => movingWholeMap ? selectedLevelBounds.getCenter(new THREE.Vector3()) : null,
+    [movingWholeMap, selectedLevelBounds]);
+  const mapPivot = useMemo(() => mapOrigin?.clone().add(new THREE.Vector3(...savedMapOffset)).toArray(),
+    [mapOrigin, savedMapOffset]);
+  const stagedMapBounds = useMemo(() => mapOrigin
+    ? selectedLevelBounds.clone().translate(new THREE.Vector3(...savedMapOffset)) : null,
+  [mapOrigin, selectedLevelBounds, savedMapOffset]);
+
+  function stageWholeMap(offset: Vec3) {
+    if (!canStageWholeMap || projectValue.current !== project) return false;
+    if (offset.every((axis, index) => axis === savedMapOffset[index])) return false;
+    if (offset.some((axis, index) => !Number.isFinite(axis) || Math.abs(axis) > 1500 ||
+      selectedLevelBounds.min.getComponent(index) + axis < -1500 ||
+      selectedLevelBounds.max.getComponent(index) + axis > 1500) ||
+      project.scene.some(object => object.position.some((value, index) => Math.abs(value + offset[index]) > 1500))) {
+      notify('Move the map and its placements within 1,500 world units of the origin.');
+      return false;
+    }
+    return edit({...project, ceWorldTranslation: offset.some(axis => axis !== 0) ? offset : null},
+      'Set whole-map translation') !== false;
+  }
   function moveSelectedObjects(delta: Vec3): boolean {
     const ids = new Set(groupSelection);
     if (forgeLivePreview && ids.has(forgeLivePreview.objectId)) {
@@ -2688,6 +2725,7 @@ export default function World({
             if(down&&Math.hypot(event.clientX-down.x,event.clientY-down.y)<5)void placeExtractionLoot(event.clientX,event.clientY);
           }}
           data-testid="viewport"
+          data-map-translation={mapPreviewOffset ? JSON.stringify(mapPreviewOffset) : undefined}
           data-viewport-bitmap-swaps={viewMode==='render'||viewMode==='materials'?JSON.stringify(activeBitmapSwaps):undefined}
           data-bsp-donor-target={activity.active && !cinematic && immersiveWritable ? project.id : undefined}
         >
@@ -2737,7 +2775,8 @@ export default function World({
                     setSelected,
                     onAddSelection:outlinerOpen ? id => selectOutlinerObjects([id],true) : undefined,
                     groupSelection:selectedLevelView?.ids ?? groupSelection,
-                    onMarquee:immersiveWritable&&!placingLoot&&!encounterPick&&!nativeSourceScope ? selectRectangle : undefined,
+                    mapTranslation:mapPreviewOffset,
+                    onMarquee:immersiveWritable&&!placingLoot&&!encounterPick&&!nativeSourceScope&&!movingWholeMap ? selectRectangle : undefined,
                     onMarqueeEnd:()=>{suppressMarqueeClick.current=performance.now()+100;},
                     onObjectLighting:inspectObjectLighting&&!cinematic?setObjectLighting:undefined,
                     mode: hmvSelected && mode === 'scale' ? 'translate' : mode,
@@ -2770,15 +2809,15 @@ export default function World({
                       moving:!!routePivot&&movingRoute===key,
                       onMove:placementDraft&&canTranslateAssemblyRoute(placementDraft,key) ? ()=>setMovingRoute(movingRoute===key?null:key) : undefined,
                     })):undefined,
-                    routeKey:project.id+':'+(moveDonorHandle?'donor':routePivot?routeKey+':move':routeKey),ownedModels,assembly,assemblyPlan,joinedPreview:pickTarget||!assembly?undefined:assemblyDonor.preview,additionalBounds:donorBounds,focusBounds:(outlinerFrame?.frame === frame ? outlinerFrame.bounds : undefined) ?? diagnosticBounds ?? reviewBounds ?? switchPose?.bounds ?? (selectedLevelBounds.isEmpty()?undefined:selectedLevelBounds),pickTarget,surfacePicks,surfaceMode,bspMovePoints,surfaceMoveKey,onMoveSurface:canMoveBspSurface ? moveSurface : undefined,
+                    routeKey:project.id+':'+(moveDonorHandle?'donor':routePivot?routeKey+':move':routeKey),ownedModels,assembly,assemblyPlan,joinedPreview:pickTarget||!assembly?undefined:assemblyDonor.preview,additionalBounds:donorBounds,focusBounds:(outlinerFrame?.frame === frame ? outlinerFrame.bounds : undefined) ?? diagnosticBounds ?? reviewBounds ?? switchPose?.bounds ?? stagedMapBounds ?? (selectedLevelBounds.isEmpty()?undefined:selectedLevelBounds),pickTarget,surfacePicks,surfaceMode,bspMovePoints,surfaceMoveKey,onMoveSurface:canMoveBspSurface ? moveSurface : undefined,
                   }}
                   inspection={inspection}
                   onSnapError={notify}
                   onFloorSnapAction={bindFloorSnapAction}
                   floorSnapEnabled={canSnapSelected}
                   onTransform={update}
-                  onOpenTag={placingLoot?undefined:cinematic?onOpenTag:openObjectTag}
-                  onPickSurface={(pick,additive)=>{
+                  onOpenTag={placingLoot||movingWholeMap?undefined:cinematic?onOpenTag:openObjectTag}
+                  onPickSurface={movingWholeMap ? undefined : (pick,additive)=>{
                     if(encounterPick){placeEncounterPoint(pick.point);return;}
                     if(placingLoot)return;
                     if(!pickTarget&&!additive&&selectInheritedTunnel(pick.point))return;
@@ -2790,6 +2829,28 @@ export default function World({
                   shaderTextures={renderedShaderTextures}
                   lightmapTextures={lightmapTextures}
                 />
+                {mapPivot && mapOrigin && <BspRouteGizmo
+                  key={project.id + ':map-offset:' + savedMapOffset.join(',')}
+                  points={[mapPivot]} selected={0} snap={snap} donor squareLabel="Drag whole map"
+                  enabled={activity.active && !fly && !cameraLocked && !externalCameraAuthority && !xrActive && !assetDrag.dragging}
+                  onDrag={moving=>{
+                    if (moving) {
+                      mapDragSource.current = project;
+                      onSceneDragStart?.();
+                    } else {
+                      suppressMarqueeClick.current = performance.now() + 100;
+                      onSceneDragEnd?.();
+                    }
+                  }}
+                  onPointPreview={point=>setMapDrag(point && mapDragSource.current === project
+                    ? {project, offset: new THREE.Vector3(...point).sub(mapOrigin).toArray()} : null)}
+                  onChange={(_, point)=>{
+                    const source = mapDragSource.current;
+                    mapDragSource.current = null;
+                    if (source === project) stageWholeMap(new THREE.Vector3(...point).sub(mapOrigin).toArray());
+                  }}
+                />}
+                <group position={mapPreviewOffset}>
                 {!cinematic && selectedLevelBoxes.map((box, index) =>
                   <box3Helper key={index} args={[box, 0x82ded0]} raycast={() => {}} />)}
                 {!cinematic && outlinerOpen && nativeMarkers.map(marker => marker.position && <mesh key={marker.id}
@@ -2808,6 +2869,7 @@ export default function World({
                   <boxGeometry args={visibleSwitch.geometry.dimensions} />
                   <meshBasicMaterial color="#82ded0" wireframe depthTest={false} />
                 </mesh>}
+                </group>
                 <ViewportSession
                   id={project.id}
                   channel={cinematic ? 'machinima' : 'world'}
@@ -2815,7 +2877,7 @@ export default function World({
                   requiresControls={!cinematic && !fly}
                 />
                 {!cinematic&&!cameraLocked&&!externalCameraAuthority&&!xrActive&&<SourceCutsceneView view={nativeCamera}/>}
-                {library && <ViewportDropPoint point={dropPoint} onReady={setDropReady} />}
+                {library && !movingWholeMap && <ViewportDropPoint point={dropPoint} onReady={setDropReady} />}
                 {!cinematic &&
                   project.audioPreview?.emitters
                     .filter((emitter) => emitter.spatial)
@@ -2872,6 +2934,7 @@ export default function World({
             <div className="viewport-object-actions" role="status" aria-label="Map selection">
               <strong>{selectedLevel === -1 ? 'Whole map' : inspection?.mesh.parts?.[selectedLevel]?.name ?? 'BSP region'} selected</strong>
               <span>{selectedLevelView.ids.length} placed objects</span>
+              {mapPivot && <span>Drag the square or an axis to move the map</span>}
               {selectedLevel === -1 && canStageWholeMap &&
                 <button type="button" onClick={() => inspector.show('details')}>Whole-map translation</button>}
               <button type="button" onClick={() => {setPlayerView(false);setFrame(n=>n+1);}}>Frame selection</button>
@@ -3773,10 +3836,8 @@ export default function World({
             <p className="subtle">Individual surface assignments are available on editable faces in BSP Workshop.</p>
           </section>}
           {selectedLevel === -1 && canStageWholeMap && <div className="inspector-body">
-            <p>Set the offset from the original cache, then use Build CE spatial copy and open the validated result.</p>
-            <TranslationFields action="Set map offset" value={project.ceWorldTranslation ?? null}
-              onApply={offset => edit({ ...project, ceWorldTranslation: offset.some(axis => axis !== 0) ? offset : null },
-                "Set whole-map translation") !== false} />
+            <p>Drag in the viewport or set the offset from the original map. Use Build CE spatial copy to open the validated result.</p>
+            <TranslationFields action="Set map offset" value={project.ceWorldTranslation ?? null} onApply={stageWholeMap} />
           </div>}
           {chosen && groupSelection.length > 1 && immersiveWritable && !nativeSourceScope && <div className="inspector-body">
             <TranslationFields action="Move selected objects" onApply={moveSelectedObjects} />

@@ -1296,18 +1296,50 @@ try {
       if (await outliner.isVisible()) await shortcut.click();
       await page.getByRole('button',{name:'Select whole map',exact:true}).click();
       await page.getByRole('button',{name:'Whole-map translation',exact:true}).click();
-      const offset=[8,-4,2];
+      const viewport = page.getByTestId('viewport');
+      const initialOffset = [8,-4,2];
       for (const [index,axis] of ['X','Y','Z'].entries()) {
-        const field=details.getByRole('spinbutton',{name:'Offset '+axis,exact:true});
-        await field.fill(String(offset[index]));
+        const field = details.getByRole('spinbutton',{name:'Offset '+axis,exact:true});
+        await field.fill(String(initialOffset[index]));
         await field.press('Tab');
       }
       await details.getByRole('button',{name:'Set map offset',exact:true}).click();
       await save();
+      expect((await saved()).ceWorldTranslation).toEqual(initialOffset);
+
+      const dragWholeMap = async () => {
+        const handle = viewport.getByRole('button',{name:'Drag whole map',exact:true});
+        await expect(handle).toBeEnabled();
+        const box = await handle.boundingBox();
+        if (!box) throw Error('Whole-map drag square is outside the viewport');
+        const [x,y] = [box.x + box.width/2, box.y + box.height/2];
+        await page.mouse.move(x,y);
+        await page.mouse.down();
+        await page.mouse.move(x+44,y-21,{steps:7});
+        await expect(viewport).not.toHaveAttribute('data-map-translation',JSON.stringify(initialOffset));
+        const read = await viewport.getAttribute('data-map-translation');
+        const preview = JSON.parse(read ?? 'null');
+        expect(preview).toHaveLength(3);
+        expect(preview[2]).toBe(initialOffset[2]);
+        expect((await saved()).ceWorldTranslation).toEqual(initialOffset);
+        await expect(page.locator('.runtime-dock-save')).toHaveText('Saved');
+        return preview;
+      };
+      await dragWholeMap();
+      await page.keyboard.press('Escape');
+      await page.mouse.up();
+      await expect(viewport).not.toHaveAttribute('data-map-translation');
+      await expect(page.locator('.runtime-dock-save')).toHaveText('Saved');
+      await page.getByRole('button',{name:'Select whole map',exact:true}).click();
+      await expect(viewport).toHaveAttribute('data-map-translation',JSON.stringify(initialOffset));
+
+      const offset = await dragWholeMap();
+      await page.mouse.up();
+      await save();
       expect((await saved()).ceWorldTranslation).toEqual(offset);
       await page.keyboard.press('Control+z');
       await save();
-      expect((await saved()).ceWorldTranslation ?? null).toBe(null);
+      expect((await saved()).ceWorldTranslation).toEqual(initialOffset);
       await page.keyboard.press('Control+y');
       await save();
       expect((await saved()).ceWorldTranslation).toEqual(offset);
@@ -1335,7 +1367,7 @@ try {
       expect(hash(await fs.readFile(map))).toBe(originalHash);
       receipt.spatialCopy={groupSize:ids.size,groupOffset:[2,0,0],wholeMapOffset:offset,
         placements:world.project.scene.length,bspParts:world.inspection.mesh.parts.length,
-        undoRedo:true,save:true,nativeReadback:true,independentCacheValidation:true};
+        viewportDrag:true,dragCancellation:true,undoRedo:true,save:true,nativeReadback:true,independentCacheValidation:true};
       receipt.checks.push('Group and whole-map translation through native CE build, readback, and independent cache validation');
     }
   }

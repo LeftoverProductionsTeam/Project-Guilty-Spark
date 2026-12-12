@@ -34,6 +34,8 @@ The grounding action is now visible in the compiled-map Inspector, QuickForge an
 
 Creator and native gates remain scoped in the prompt rows below. The current blank-project CE and three-map import receipts cover native compilation and a private spawn. Complete combat and authored mode progression, occupied crossings and passengers, Black Echo co-op retry and rescue, live peer replication, physical headset authoring, and distributed package and native platform acceptance have their own gates. The five blocked historical rows cover cross-platform release signing, Mota interoperability, the two PowerPC targets, and authorized release publication.
 
+Whole-map viewport dragging uses the existing spatial build on the reviewed stock CE Blood Gulch source. Windows verified drag preview, Escape cancellation, Save, Undo/Redo and opening the CE609 copy. Exact readback confirmed one translated BSP and 186 translated placements. Invader validation and the original source hash passed. Arbitrary stock and custom maps, campaign spatial data and in-game traversal remain open.
+
 ## Owner verification checklist
 
 Use these checks when the matching candidate and owned fixtures are ready. The rows below still carry the separate implementation and automated acceptance work.
