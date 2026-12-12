@@ -1,0 +1,175 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {createHash} from 'node:crypto';
+import {spawn} from 'node:child_process';
+import {withDevelopmentWorkspace} from './native-qa-storage.mjs';
+import {compiledScenario} from './megaworld-boarding-structure.mjs';
+// Replays native authoring on the pinned integrated input inside the shared QA workspace.
+const [input, stockDirectory] = process.argv.slice(2);
+assert.ok(input && /\.map$/iu.test(input) && stockDirectory, 'Pass the integrated .map and installed MCC classic map directory.');
+const parent = path.resolve(input);
+const stockRoot = path.resolve(stockDirectory);
+const donorSkies = [
+  ["bloodgulch","1b712ba7e0f634716f55cd7c840737ab2aa9dd9ae17c1bb161a158e7c4e6b102","levels/test/bloodgulch/bloodgulch.sky",17,11],
+  ["beavercreek","893ed257ae92bbd000406cebeba403d5adb258a558e45df47a6368227be0c46c","levels/test/beavercreek/beavercreek sky.sky",19,7],
+  ["wizard","97da0f07e030e7e859eaeea53ba33daebaae26281b9c78834158449d7b895c98","levels/test/wizard/wizard sky.sky",2,8],
+  ["chillout","762f2ab800f259b2781168d9c97157517e84abfdcf9a187745ef7b95682c64cd","levels/test/chillout/chillout sky.sky",10,12],
+  ["prisoner","1b2c0dd42d54725e50c83b029b2911a87bafc55d1fb0687c9de73ca913a972fd","levels/test/prisoner/prisoner sky.sky",24,13],
+  ["damnation","59490c58ced66416e0824692d532a7025041e90574aa58f6e1e579d012646153","sky/mp_dusk/mp_dusk.sky",26,14],
+  ["hangemhigh","6b6d11f4097528e053687be9221be154c50150a49e53b5affc70092d00ada06a","levels/test/hangemhigh/hangemhigh.sky",14,15],
+];
+const sha=b=>createHash('sha256').update(b).digest('hex');
+const key='levels/test/timberland/timberland', scenario=key+'.scenario';
+const winTag=s=>s.replaceAll('/','\\'), linux=file=>'/mnt/'+file[0].toLowerCase()+file.slice(2).replaceAll('\\','/');
+await withDevelopmentWorkspace('integrated-stock-skies-and-base-mounts',async ctx=>{
+ const own=ctx.directory, overlay=path.join(own,'overlay'), base=path.join(own,'base'), donor=path.join(own,'donor'), data=path.join(own,'data'), readback=path.join(own,'readback');
+ await Promise.all([overlay,base,donor,data,readback].map(d=>fs.mkdir(d)));
+ async function run(executable,args){
+  const child=spawn(executable,args,{cwd:own,windowsHide:true,stdio:['ignore','pipe','pipe']});
+  let out='',error='';
+  child.stdout.setEncoding('utf8').on('data',s=>out+=s);
+  child.stderr.setEncoding('utf8').on('data',s=>error+=s);
+  const exit=new Promise((res,rej)=>{child.on('error',rej);child.on('close',res)});
+  if(child.pid)await ctx.trackProcess(child);
+  if(await exit!==0||/ERROR:/i.test(error))throw Error(path.basename(executable)+' '+error.slice(-1900)+' '+out.slice(-1200));
+  return out.trim();
+ }
+ const win=(tool,args)=>run(path.resolve('tools/invader/invader-'+tool+'.exe'),args);
+ const wsl=(tool,args)=>run('wsl.exe',['--exec',linux(path.resolve('tools/invader-mcc-placement/invader-'+tool)),...args]);
+ const fixture = JSON.parse(await fs.readFile('docs/fixtures/megaworld-extraction-wall-mounts.json', 'utf8'));
+ const sourceCache = await fs.readFile(parent);
+ assert.equal(sha(sourceCache), fixture.sourceCacheSha256);
+ assert.equal(sha(await fs.readFile(parent.replace(/\.map$/iu,'.spark-mode.json'))), fixture.sourceModeSha256);
+ await win('extract',['-t',base,parent]);
+ await wsl('extract',['-t',linux(overlay),'-s',scenario,linux(parent)]);
+ const donorPaths = [];
+ for (const [region, hash, sky] of donorSkies) {
+   const cache = path.join(stockRoot, region + '.map');
+   assert.equal(sha(await fs.readFile(cache)), hash, region);
+   const tags = path.join(donor, region);
+   await fs.mkdir(tags);
+   await win('extract', ['-t', tags, '-m', stockRoot, '-s', winTag(sky), '-r', cache]);
+   donorPaths.push(tags);
+ }
+ const combined = new Map();
+ const refactored = [];
+ const files = async tags => (await fs.readdir(tags,{recursive:true,withFileTypes:true}))
+   .filter(entry=>entry.isFile())
+   .map(entry=>path.relative(tags,path.join(entry.parentPath,entry.name)).replaceAll('\\','/')).sort();
+ for (let index=0;index<donorPaths.length;index++) {
+   const tags=donorPaths[index], [region,,sky]=donorSkies[index];
+   const moves=[];
+   for (const file of await files(tags)) {
+     const donorHash=sha(await fs.readFile(path.join(tags,file)));
+     const retained=await fs.readFile(path.join(base,file)).catch(error=>{
+       if (error.code!=='ENOENT') throw error;
+       return null;
+     });
+     if ((retained && donorHash!==sha(retained)) || (combined.has(file) && donorHash!==combined.get(file))) {
+       assert.notEqual(file,sky,'Stock sky root collision');
+       const target=`gs_sky_${region}/${file}`;
+       moves.push('-T',winTag(file),winTag(target));
+       refactored.push({region,file,target});
+     }
+   }
+   if (moves.length) await win('refactor',['-M','move','-t',tags,...moves]);
+   for (const file of await files(tags)) {
+     const hash=sha(await fs.readFile(path.join(tags,file)));
+     if (combined.has(file)) assert.equal(combined.get(file),hash,'Conflicting stock sky tag '+file);
+     combined.set(file,hash);
+   }
+ }
+ console.log(JSON.stringify({phase:'staged stock sky dependencies',refactored}));
+ const edit=(root,tag,args)=>wsl('edit',['-t',linux(root),...args,tag]);
+ const get=(root,tag,field)=>edit(root,tag,['-G',field]);
+ const bsp=(await get(overlay,scenario,'structure_bsps[0].structure_bsp')).replaceAll('\\','/');
+ assert.equal(bsp,'levels/spark/assembly_0cbf51dd/base.scenario_structure_bsp');
+ const bspOverlay=path.join(overlay,bsp);
+ await fs.mkdir(path.dirname(bspOverlay),{recursive:true});
+ await fs.copyFile(path.join(base,bsp),bspOverlay);
+ assert.equal(await edit(overlay,scenario,['-C','skies']),'11');
+ const baselineSky=(await get(overlay,bsp,'clusters[*].sky')).split(/\r?\n/);
+ const sourceBspTags = (await get(overlay,scenario,'structure_bsps[*].structure_bsp')).split(/\r?\n/);
+ assert.equal(sourceBspTags.length,14);
+ const duplicateSlots = await Promise.all([6,7,8].map(slot=>get(overlay,scenario,`skies[${slot}].sky`)));
+ assert.ok(duplicateSlots[0] && duplicateSlots.every(sky=>sky===duplicateSlots[0]));
+ for (const tag of sourceBspTags) {
+   const slots = (await get(base,tag.replaceAll('\\','/'),'clusters[*].sky')).split(/\r?\n/).map(Number);
+   assert.ok(!slots.some(slot=>slot===7 || slot===8), 'Gephyrophobia duplicates are still used by ' + tag);
+ }
+ await edit(overlay,scenario,['-I','skies','5','end',...donorSkies.flatMap(([, ,sky,,slot])=>['-S',`skies[${slot}].sky`,sky])]);
+ for (const [, , ,cluster,slot] of donorSkies) {
+   assert.equal(baselineSky[cluster],'0');
+   await edit(overlay,bsp,['-S',`clusters[${cluster}].sky`,String(slot)]);
+ }
+ const anchor = (row,start,end) => row.toString('ascii',start,end).split('\0',1)[0];
+ const before=compiledScenario(sourceCache);
+ const names = before(0x204,36);
+ const controls = before(0x2ac,64);
+ const flags = before(0x4e4,92);
+ const fields = [];
+ const baseMounts = fixture.mounts.filter(({row})=>row===0 || row===1);
+ assert.equal(baseMounts.length,2);
+ // Legacy services must remain active until Forerunner can dispatch them from the surviving terminals.
+ for (const {row,name,position,yaw,guidance} of baseMounts) {
+  const control=controls[row];
+  assert.equal(anchor(names[control.readInt16LE(2)],0,32),name);
+  fields.push('-S',`controls[${row}].position`,position.join(','),'-S',`controls[${row}].rotation`,[yaw,0,0].join(','));
+  position.forEach((value,axis)=>control.writeFloatLE(value,8+4*axis));
+  control.writeFloatLE(yaw,20);
+  if (!guidance) continue;
+  const matching = flags.map((flag,index)=>anchor(flag,4,36)===guidance?index:-1).filter(index=>index>=0);
+  assert.equal(matching.length,1,guidance);
+  const [index]=matching;
+  fields.push('-S',`cutscene_flags[${index}].position`,position.join(','));
+  position.forEach((value,axis)=>flags[index].writeFloatLE(value,36+4*axis));
+ }
+ await edit(overlay,scenario,fields);
+ await win('recover',['-t',overlay,'-d',data,'-O',scenario]);
+ const hsc=path.join(data,'levels/test/timberland/scripts/extracted.hsc');
+ const decoded=await fs.readFile(hsc,'utf8');
+ const legacy='(ai_set_team pt_pelican_pilot/source_squad none)';
+ assert.equal(decoded.split(legacy).length,2,'One reviewed Invader recovery spelling');
+ await fs.writeFile(hsc,decoded.replace(legacy,'(ai_set_team pt_pelican_pilot/source_squad default)'));
+ const order=(await win('info',['-T','tags',parent])).split(/\r?\n/);
+ const normalized=new Set(order.map(s=>s.replaceAll('\\','/').toLowerCase()));
+ const added = [...combined.keys()].filter(s=>!normalized.has(s.toLowerCase())).sort().map(winTag);
+ const list=path.join(own,'tag-order.txt');
+ await fs.writeFile(list,[...order,...added].join('\n')+'\n');
+ console.log(JSON.stringify({phase:'native stock sky staged',stockSkies:donorSkies.length,newDependencies:added.length}));
+ await wsl('build',['-g','mcc-cea','-w',linux(list),'-S','data','-d',linux(data),'-t',linux(overlay),'-t',linux(base),...donorPaths.flatMap(tags=>['-t',linux(tags)]),'-m',linux(own),'--resource-usage','none',key]);
+ const result=path.join(own,'timberland.map'),after=await fs.readFile(result);
+ const compiled = compiledScenario(after);
+ // Loose scenario tags do not encode the placed objects' compiled MCC BSP masks.
+ for (const [offset, stride] of [[0x210,72],[0x228,120],[0x240,120],[0x258,40],[0x270,92],[0x294,64],[0x2ac,64],[0x2c4,88],[0x2dc,40]]) {
+   const expected = before(offset,stride), actual = compiled(offset,stride);
+   assert.equal(expected.length, actual.length);
+   for (const [index, row] of expected.entries()) {
+     assert.ok(actual[index].subarray(0,32).equals(row.subarray(0,32)),
+       `Placement ${offset.toString(16)}[${index}] differs from the reviewed source`);
+     actual[index].writeUInt16LE(row.readUInt16LE(32),32);
+   }
+ }
+ for (const [offset, stride] of [[0x354,52],[0x360,96],[0x39c,8],[0x4e4,92]]) {
+   const expected = before(offset,stride), actual = compiled(offset,stride);
+   assert.equal(actual.length, expected.length);
+   for (const [index, row] of actual.entries()) {
+     assert.ok(row.equals(expected[index]), `Scenario ${offset.toString(16)}[${index}] differs from the reviewed source`);
+   }
+ }
+ await fs.writeFile(result,after);
+ await win('crc',['-f',result]);
+ const outputOrder=(await win('info',['-T','tags',result])).split(/\r?\n/);
+ assert.deepEqual(outputOrder.slice(0,order.length),order);
+ for(const field of ['crc32_mismatched','is_protected','stub_count','external_tags_count'])assert.ok(['false','0'].includes(await wsl('info',['-T',field,linux(result)])),field);
+ await wsl('extract',['-t',linux(readback),'-s',scenario,'-s',bsp,linux(result)]);
+ const assigned=(await get(readback,bsp,'clusters[*].sky')).split(/\r?\n/);
+ assert.equal(await edit(readback,scenario,['-C','skies']),'16');
+ for (const [, ,sky,cluster,slot] of donorSkies) {
+   baselineSky[cluster]=String(slot);
+   assert.equal((await get(readback,scenario,`skies[${slot}].sky`)).replaceAll('\\','/'),sky);
+ }
+ assert.deepEqual(assigned,baselineSky);
+ console.log(JSON.stringify({phase:'validated stock sky references and faction base mounts',sha256:sha(await fs.readFile(result)),baseMounts:baseMounts.map(m=>m.name),skies:donorSkies.map(([region,,,cluster,slot])=>({region,cluster,slot})),oldTags:order.length,tags:outputOrder.length}));
+},{reservationBytes:2400*1024**2});
