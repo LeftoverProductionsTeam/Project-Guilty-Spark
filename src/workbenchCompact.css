@@ -82,6 +82,9 @@
 .application .creator-studio .studio-beat-fields {grid-template-columns:repeat(3,minmax(0,1fr)) auto;align-items:end;margin-top:5px;}
 .application .creator-studio .studio-beat-fields>label {min-width:0;}
 .application .creator-studio .studio-beat-remove {padding:var(--gs-ui-gap);align-self:end;}
+.application .creator-studio .studio-arrival-fields {display:flex;flex-wrap:wrap;align-items:flex-start;gap:var(--gs-ui-gap);margin-bottom:var(--gs-ui-gap);}
+.application .creator-studio .studio-arrival-fields > label {flex:0 1 18rem;min-width:min(100%,14rem);max-width:100%;}
+.application .creator-studio .studio-arrival-fields > button {align-self:end;min-width:0;max-width:100%;}
 .application .creator-studio .studio-native-hud-fields {display:grid;grid-template-columns:minmax(190px,1fr) minmax(220px,2fr);gap:5px var(--gs-ui-gap);align-items:end;}
 .application .creator-studio .studio-native-hud-fields>label {min-width:0;}
 @media(max-width:900px) {

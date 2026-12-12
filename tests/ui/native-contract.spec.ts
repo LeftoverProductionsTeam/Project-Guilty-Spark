@@ -7190,7 +7190,7 @@ test('mission beats stay compact and lazy without losing keyboard edits, history
  const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
  await mockDesktop(page);
  await page.evaluate(()=>{const p=(window as any).__sparkMock.projects.a.project;
-  p.studio={schemaVersion:1,missions:Array.from({length:128},(_,i)=>({id:'compact-'+i,title:'Objective '+(i+1),objective:'Preserve mission '+i,trigger:'manual',encounterName:'',hudObjective:true,hudText:'Objective '+(i+1)})),shots:[],playtests:[],server:{name:'Private',runtime:'haloCustomEdition',maxPlayers:1,publicListing:false,rotation:[]}};
+  p.studio={schemaVersion:1,missions:Array.from({length:128},(_,i)=>({id:'compact-'+i,title:'Objective '+(i+1),objective:'Preserve mission '+i,trigger:i===6?'triggerVolume':'manual',triggerRef:i===6?'entrance':undefined,encounterName:'',hudObjective:true,hudText:'Objective '+(i+1)})),shots:[],playtests:[],server:{name:'Private',runtime:'haloCustomEdition',maxPlayers:1,publicListing:false,rotation:[]}};
  });
  await openFixture(page);await chooseTool(page,'Creator Studio');
  const rows=page.locator('.studio-mission-record');await expect(rows).toHaveCount(128);
@@ -7220,6 +7220,14 @@ test('mission beats stay compact and lazy without losing keyboard edits, history
  const measurements=[];
  for(const size of [{width:800,height:600},{width:1280,height:720},{width:1366,height:768},{width:1500,height:950},{width:1920,height:1080},{width:2560,height:1080},{width:3440,height:1440},{width:5120,height:1440}]){
   await page.setViewportSize(size);await revealPagedControl(native.locator(':scope > summary'));
+  const arrival=row.locator('.studio-arrival-fields');
+  const fields=await arrival.evaluate(node=>Array.from(node.querySelectorAll(':scope > label'),label=>{
+   const box=label.getBoundingClientRect(), parent=node.getBoundingClientRect();
+   return {top:box.top,left:box.left-parent.left,right:parent.right-box.right,width:box.width};
+  }));
+  expect(fields).toHaveLength(2);
+  for(const field of fields){expect(field.left).toBeGreaterThanOrEqual(0);expect(field.right).toBeGreaterThanOrEqual(-1);expect(field.width).toBeLessThanOrEqual(289);}
+  if(size.width>=1280){expect(fields[0].top).toBeCloseTo(fields[1].top,0);expect(fields[1].left).toBeGreaterThan(fields[0].width);}
   const dimensions=await native.evaluate(node=>({height:node.getBoundingClientRect().height,overflow:node.scrollWidth-node.clientWidth}));
   expect(dimensions.overflow).toBeLessThanOrEqual(1);expect(dimensions.height).toBeLessThanOrEqual(size.width<=900?240:180);
   for(const control of await native.locator('input').all()){
