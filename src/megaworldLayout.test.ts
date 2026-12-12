@@ -163,6 +163,11 @@ it('loads the stock compact layout and preserves built surface frames', () => {
   expect(layered.regions.find(row=>row.mapName==='chillout')).toEqual(region('chillout'));
   expect(layered.regions.find(row=>row.mapName==='sidewinder')).toEqual(region('sidewinder'));
   expect(layered.regions.find(row=>row.mapName==='carousel')?.surfaceAccess).toBeUndefined();
+  const airborne = layered.regions.find(row => row.mapName === 'carousel')!;
+  const extraction = {[region('timberland').regionId]: {playerStarts:[0], weapons:[0,1,2], vehicles:[0]}};
+  const layeredReload = applyCompactStockLayout({...layered, extraction}, sources, [airborne, region('timberland')], true);
+  expect(layeredReload.regions).toEqual(layered.regions);
+  expect(layeredReload.extraction).toEqual(extraction);
   const moved = { ...region('timberland'), translation: [40, 25, -4] as [number, number, number], yawDegrees: 90 };
   const rotated = applyCompactStockLayout(plan, sources, [moved]);
   expect(rotated.regions.find(row => row.mapName === 'chillout')).toMatchObject({translation: [10, 13.000000000000002, -35], surfaceAccess: {headingDegrees: -90}});

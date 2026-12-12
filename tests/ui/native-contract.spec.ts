@@ -5996,7 +5996,6 @@ test('compact stock Atlas keeps the full native plan through Undo and reopen', a
   await revealPagedControl(assembly); await assembly.click();
   const atlas = page.locator('.megaworld-atlas>summary');
   await revealPagedControl(atlas); await atlas.click();
-  await (await pagedControl(page,'button','Scan installed maps')).click();
   await (await pagedControl(page,'button','Load compact stock layout')).click();
   const layout = page.getByLabel('Saved region layout',{exact:true});
   await expect(layout.getByLabel('Planned Atlas region').locator('option')).toHaveCount(19);
@@ -6005,9 +6004,10 @@ test('compact stock Atlas keeps the full native plan through Undo and reopen', a
   await page.keyboard.press('Control+y');
   await page.keyboard.press('Control+s');
   const plans = () => page.evaluate(() => (window as any).__sparkMock.saved?.megaworldLayout?.regions);
-  await expect.poll(async () => (await plans())?.filter((r: any) => r.surfaceAccess).length).toBe(9);
+  await expect.poll(async () => (await plans())?.filter((r: any) => r.surfaceAccess).length).toBe(8);
+  expect((await plans()).filter((r: any) => r.sky).map((r: any) => r.mapName).sort()).toEqual(['boardingaction','carousel']);
   await (await pagedControl(page,'combobox','Atlas layout view',layout)).selectOption('underground');
-  await expect(layout.getByRole('img',{name:'Planned source bounds in top view'}).locator('polygon')).toHaveCount(9);
+  await expect(layout.getByRole('img',{name:'Planned source bounds in top view'}).locator('polygon')).toHaveCount(8);
   await chooseTool(page,'Map library');
   await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();
   await chooseTool(page,'Level editor');
@@ -8744,7 +8744,7 @@ async function mockNativeCommandRoutes(page:Page,withFacing=false){
   w.__TAURI_INTERNALS__.invoke=async(command:string,args:any={})=>{
    const mock=w.__sparkMock;
    if(command==='native_tag_inventory')return [{id:0,class:'scnr',path:'levels/test'}];
-   if(command==='native_tag_context')return {projectId:args.projectId,buildId:'command-source',tag:'levels/test.scenario',class:'scnr',tagsDirectory:'owned/tags',canEdit:false,canRepair:false,editIssue:null,repairIssue:null,history:[],tagSha256:mock.commandSha,commandSource:{lists:structuredClone(mock.commandLists),atoms:['go_to','go_to_and_face','pause','set_radius'],referenceCounts:[0,0,0,0,1]},protectedCommandLists:mock.commandProtected};
+   if(command==='native_tag_context')return {projectId:args.projectId,buildId:'command-source',tag:'levels/test.scenario',class:'scnr',tagsDirectory:'owned/tags',canEdit:false,canRepair:false,editIssue:null,repairIssue:null,history:[],tagSha256:mock.commandSha,commandSource:{lists:structuredClone(mock.commandLists),atoms:['go_to','go_to_and_face','pause','set_radius','wait'],referenceCounts:[0,0,0,0,1]},protectedCommandLists:mock.commandProtected};
    if(command==='native_operation_preview'){
     if(args.operation.sourceSha256!==mock.commandSha)throw Error('Source changed');mock.commandPreviews.push(structuredClone(args.operation));mock.commandBeforePreview=structuredClone(mock.commandLists);mock.commandBeforeSha=mock.commandSha;mock.commandAfterSha=(mock.commandSha==='b'.repeat(64)?'c':'b').repeat(64);
     return {id:'command-preview',tag:'levels/test.scenario',toolId:'synthetic-source-writer',beforeSha256:mock.commandSha,afterSha256:mock.commandAfterSha,changedBytes:4,fieldChanges:[{before:'point1 = 4,5,3',after:'reviewed coordinate proposal'}],detail:'Synthetic native review contract only',currentState:'before'};
@@ -8790,6 +8790,23 @@ test('Stop without facing clears only the selected command heading',async({page}
  await form.getByRole('button',{name:'Preview command list',exact:true}).click();
  const edit=await page.evaluate(()=>(window as any).__sparkMock.commandPreviews.at(-1));
  expect(edit.list.commands).toEqual([{atom:'go_to',modifier:0,parameters:[0,0],point1:0,point2:-1,animation:-1,script:-1,recording:-1,command:-1,objectName:-1}]);
+ expect(edit.list.points).toEqual([[0,0,1],[4,0,2]]);
+});
+
+test('native command route appends a scripted hover hold after stopping',async({page})=>{
+ const form=await mockNativeCommandRoutes(page,true);
+ const append=form.getByRole('button',{name:'Add scripted hold',exact:true});
+ await expect(append).toBeDisabled();
+ await form.getByRole('combobox',{name:'Command go-to movement',exact:true}).selectOption('0');
+ await append.click();
+ await expect(form.getByRole('combobox',{name:'Command wait for',exact:true})).toHaveValue('2');
+ await expect(append).toBeDisabled();
+ await form.getByRole('button',{name:'Preview command list',exact:true}).click();
+ const edit=await page.evaluate(()=>(window as any).__sparkMock.commandPreviews.at(-1));
+ expect(edit.list.commands).toMatchObject([
+  {atom:'go_to_and_face',modifier:0,point1:0,point2:1},
+  {atom:'wait',modifier:2,point1:-1,point2:-1},
+ ]);
  expect(edit.list.points).toEqual([[0,0,1],[4,0,2]]);
 });
 

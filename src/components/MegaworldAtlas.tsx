@@ -1,5 +1,5 @@
 import '../megaworldLayout.css';
-import {useState} from 'react';
+import {useRef,useState} from 'react';
 import {call,native} from '../api';
 import {useMapState} from '../mapSession';
 import {assemblyRoutes} from '../bspAssembly';
@@ -23,6 +23,8 @@ export default function MegaworldAtlas({projectId,project,assembly,sourceSha,bas
   const [open,setOpen]=useMapState(projectId,'megaworld.atlas',false);
   const [atlas,setAtlas]=useState<Atlas|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const [search,setSearch]=useState(''),[runtime,setRuntime]=useState('all'),[selected,setSelected]=useState<string|null>(null);
+  const latest=useRef({projectId,layout,compiledRegions,readOnly,onLayout});
+  latest.current={projectId,layout,compiledRegions,readOnly,onLayout};
   const rows=atlas?.regions.filter(r=>(runtime==='all'||r.runtimes.includes(runtime))&&`${r.mapName} ${r.bspName}`.toLowerCase().includes(search.toLowerCase()))??[];
   const region=atlas?.regions.find(r=>r.id===selected);
   const base=atlas?.regions.find(r=>r.cacheSha256===sourceSha&&r.bspIndex===0),donor=atlas?.regions.find(r=>r.cacheSha256===assembly?.donorSource.sha256&&r.bspIndex===assembly.donorBspIndex);
@@ -32,12 +34,36 @@ export default function MegaworldAtlas({projectId,project,assembly,sourceSha,bas
   const route=routes.flatMap(r=>r.points.map(p=>[p[0],-p[1]]));
   const points=[...polygons.flat(),...route],low=points.length?[Math.min(...points.map(p=>p[0])),Math.min(...points.map(p=>p[1]))]:[0,0],high=points.length?[Math.max(...points.map(p=>p[0])),Math.max(...points.map(p=>p[1]))]:[1,1];
   async function scan(){setBusy(true);setError('');try{setAtlas(await call<Atlas>('megaworld_atlas'));}catch(e){setError(String(e));}finally{setBusy(false);}}
+  async function loadCompactLayout(){
+    setBusy(true);
+    setError('');
+    try {
+      const inventory=atlas??await call<Atlas>('megaworld_atlas');
+      const current=latest.current;
+      if(current.projectId!==projectId)return;
+      setAtlas(inventory);
+      if(current.readOnly)return;
+      if(current.layout!==layout)throw Error('The Atlas changed during the scan. Select Load compact stock layout again.');
+      current.onLayout(applyCompactStockLayout(current.layout,inventory.regions,current.compiledRegions,true),'Load compact stock layout');
+    } catch(e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
   function add(regions:Region[]){if(readOnly)return;try{onLayout(addLayoutRegions(layout,regions),'Add Atlas source regions');setError('');}catch(e){setError(String(e));}}
   function addOriginals(){try{const found=originalRegions(atlas?.regions.filter(r=>runtime==='all'||r.runtimes.includes(runtime))??[]);if(!found.regions.length)throw Error('No original multiplayer regions in this runtime scan.');add(found.regions);}catch(e){setError(String(e));}}
   async function importRegion(){if(!region)return;setBusy(true);setError('');try{const result=await call<OpenProject>('import_megaworld_region',{regionId:region.id});window.dispatchEvent(new CustomEvent('gs:atlas-open',{detail:result}));}catch(e){setError(String(e));}finally{setBusy(false);}}
   return <details className="megaworld-atlas" open={open} onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary title="Plan the positions and connections of map regions">Megaworld Atlas {atlas && <small>{atlas.regions.length} regions</small>}</summary>
     {open&&<>
+    <div className="atlas-controls">
+      <button disabled={busy||readOnly||(!native&&!atlas)} onClick={()=>void loadCompactLayout()}
+        title="Scan installed Custom Edition maps and plan all 19 multiplayer regions above and below ground">
+        Load compact stock layout
+      </button>
+      {busy&&<span role="status">Scanning installed maps…</span>}
+    </div>
     <LayoutEditor project={project} layout={layout} atlas={atlas} onLayout={onLayout} readOnly={readOnly} compiledRegions={compiledRegions} allowTerrainSeam={allowTerrainSeam} sourceRegion={layout?.regions.find(r=>r.cacheSha256===sourceSha&&r.bspIndex===baseBspIndex)} onPrepareConnection={onPrepareConnection}/>
     <details className="atlas-source-inventory" open={!layout?.regions.length}>
     <summary>Map sources{atlas ? " · " + atlas.regions.length : ""}</summary>
@@ -45,15 +71,11 @@ export default function MegaworldAtlas({projectId,project,assembly,sourceSha,bas
     {atlas&&<div className="atlas-controls">
       <button onClick={addOriginals} disabled={busy||readOnly}>Add originals to layout</button>
       <button disabled={busy||readOnly} onClick={()=>{
-        try {onLayout(applyCompactStockLayout(layout, atlas.regions, compiledRegions), 'Load compact stock layout');setError('');}
-        catch (e) {setError(String(e));}
-      }}>Load compact stock layout</button>
-      <button disabled={busy||readOnly} onClick={()=>{
         try {
           const hasMultiplayer=layout&&originalMultiplayerMaps.every(name=>
             layout.regions.some(region=>region.bspIndex===0&&region.mapName===name));
           const stock=hasMultiplayer ? layout :
-            arrangeAtlasLayers(applyCompactStockLayout(layout, atlas.regions, compiledRegions),compiledRegions);
+            applyCompactStockLayout(layout, atlas.regions, compiledRegions, true);
           onLayout(addStockCampaignLayout(stock,atlas.regions),'Place all original campaigns in MegaWorld');
           setError('');
         } catch(e) { setError(String(e)); }
@@ -80,7 +102,7 @@ function LayoutEditor({project,layout,atlas,onLayout,sourceRegion,compiledRegion
   const [view,setView]=useState<'all'|AtlasLayer|'elevation'>('all');
   const base=compiledRegions.find(region=>region.regionId===connectionOrigin)??compiledRegions[0]??sourceRegion;
   const regions=layout?.regions??[],selected=regions.find(r=>r.regionId===selection)??regions[0];
-  if(!regions.length)return <p className="atlas-note">Start with Map sources. Add a region or load the compact stock layout.</p>;
+  if(!regions.length)return <p className="atlas-note">Load the 19-map layout or add regions from Map sources.</p>;
   const visible=regions.filter(region=>view==='all'||view==='elevation'||atlasLayer(region)===view);
   const fixed=compiledRegions.length ? compiledRegions : sourceRegion?[sourceRegion]:[];
   const selectedGroup=regions.filter(region=>region.regionId===selected?.regionId||

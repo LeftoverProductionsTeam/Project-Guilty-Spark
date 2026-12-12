@@ -224,7 +224,7 @@ interface StockCompactRegion {
 
 /** Use the surveyed CE609 transforms, the built seed frame, and owned source identities. */
 export function applyCompactStockLayout(layout: MegaworldLayout | null | undefined,
-  inventory: AtlasRegion[], built: readonly LayoutRegion[] = []): MegaworldLayout {
+  inventory: AtlasRegion[], built: readonly LayoutRegion[] = [], includeElevation = false): MegaworldLayout {
   const stock: StockCompactRegion[] = stockCompactAtlas;
   const names = new Map(stock.map(row => [row.mapName, row.cacheSha256 + ':0']));
   const specs = new Map(stock.map(row => [row.cacheSha256 + ':0', row]));
@@ -238,8 +238,25 @@ export function applyCompactStockLayout(layout: MegaworldLayout | null | undefin
   });
   if (unresolved.length) throw Error('Scan the original Custom Edition maps. Missing ' + unresolved.map(row => row.mapName).join(', ') + '.');
 
+  const canonical = stock.map((spec): LayoutRegion => {
+    const id = spec.cacheSha256 + ':0';
+    const source = owned.get(id) ?? saved.get(id)!;
+    return {
+      ...source, translation: [spec.translation[0], spec.translation[1], spec.translation[2]],
+      yawDegrees: spec.yawDegrees, hexSlot: [spec.hexSlot[0], spec.hexSlot[1]],
+      underground: spec.surface ? true : undefined,
+      sky: undefined,
+      surfaceAccess: spec.surface ? {
+        surfaceRegionId: names.get(spec.surface)!,
+        roofClearance: spec.roofClearance!,
+        headingDegrees: spec.headingDegrees!,
+      } : undefined,
+    };
+  });
+  // Elevate stock maps before anchoring to the compiled frame. Custom regions keep their placement.
+  const template = includeElevation ? arrangeAtlasLayers({schemaVersion:1, regions:canonical}, []).regions : canonical;
   const reference = built.find(region => specs.has(region.regionId));
-  const referenceSpec = reference && specs.get(reference.regionId);
+  const referenceSpec = template.find(region => region.regionId === reference?.regionId);
   const yaw = reference && referenceSpec ? reference.yawDegrees - referenceSpec.yawDegrees : 0;
   const angle = yaw * Math.PI / 180;
   const rotate = ([x, y, z]: number[]): Vec3 => [x * Math.cos(angle) - y * Math.sin(angle), x * Math.sin(angle) + y * Math.cos(angle), z];
@@ -249,19 +266,14 @@ export function applyCompactStockLayout(layout: MegaworldLayout | null | undefin
     reference.translation[1] - referenceOffset[1],
     reference.translation[2] - referenceOffset[2],
   ] : [0, 0, 0];
-  const stockRegions = stock.map((spec): LayoutRegion => {
-    const id = spec.cacheSha256 + ':0';
-    const source = owned.get(id) ?? saved.get(id)!;
-    const [x, y, z] = rotate(spec.translation);
+  const stockRegions = template.map((region): LayoutRegion => {
+    const [x, y, z] = rotate(region.translation);
+    const access = region.surfaceAccess;
     return {
-      ...source, translation: [origin[0] + x, origin[1] + y, origin[2] + z],
-      yawDegrees: yaw + spec.yawDegrees, hexSlot: [spec.hexSlot[0], spec.hexSlot[1]],
-      underground: spec.surface ? true : undefined,
-      sky: undefined,
-      surfaceAccess: spec.surface ? {
-        surfaceRegionId: names.get(spec.surface)!,
-        roofClearance: spec.roofClearance!,
-        headingDegrees: ((spec.headingDegrees! + yaw + 180) % 360 + 360) % 360 - 180,
+      ...region, translation: [origin[0] + x, origin[1] + y, origin[2] + z],
+      yawDegrees: yaw + region.yawDegrees,
+      surfaceAccess: access ? {
+        ...access, headingDegrees: ((access.headingDegrees! + yaw + 180) % 360 + 360) % 360 - 180,
       } : undefined,
     };
   });
