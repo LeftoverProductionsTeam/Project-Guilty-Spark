@@ -221,8 +221,10 @@ try {
     [key,run('invader-info',['-T',key,linux(built)]).trim()]));
   assert.ok(Object.values(audit).every(value=>value==='0'),JSON.stringify(audit));
   const map=path.join(work,filename),mapSha256=hash(await fs.readFile(built));
+  assert.match(recipe.mapDescription,/^[ -~]{1,127}$/,'The complete briefing must fit the native map card');
   await fs.rename(built,map);
   await fs.writeFile(map.replace(/\.map$/,'.spark-mode.json'),JSON.stringify({...receipt,fileName:filename,cacheSha256:mapSha256},null,2)+'\n',{flag:'wx'});
+  await fs.writeFile(map.replace(/\.map$/,'.txt'),recipe.mapDescription+'\n',{flag:'wx'});
   console.log(JSON.stringify({map, mapSha256, missionSource:path.join(scriptDir,mission.filename), audit}));
 } catch(error) {
   if (generatedScript) await fs.rm(generatedScript);
