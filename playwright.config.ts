@@ -12,6 +12,7 @@ export default defineConfig({
   outputDir: evidenceDirectory,
   timeout: 30000,
   retries: 0,
+  ...(process.platform === 'win32' ? { workers: 2 } : {}),
   use: {
     baseURL,
     ...(process.platform === 'win32' ? { channel: 'msedge' } : {}),

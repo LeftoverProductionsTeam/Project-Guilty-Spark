@@ -4,13 +4,13 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 8b21e2c9 Windows Latest. CE Longest blended page passed OpenGL. See CREATOR_HANDOFF.md.
-Next action: Verify indexed lightmap editing before enabling multi-page GPU writeback. See CREATOR_HANDOFF.md for open workflows.
+Next action: Keep heavy QA paused. After resource clearance verify Build Latest.bat --verify-only --no-pause and indexed GPU pages.
 
 ## Acceptance
 
 8b21e2c9 retains original indoor light. 9772a16d passed GL, D3D11, Vulkan and corridor legibility. New emissive transport remains open.
 
-0401894a CE Longest GPU page 0 passed Save, reopen, compile and GL, D3D11 and Vulkan gameplay readback. See CREATOR_HANDOFF.md for hashes. Older status below.
+Launcher staging passed but cleanup hit EBUSY. Retry fix unit checked. Paused rerun run-Ca2y19 must use managed recovery. Shared Windows lock and resource limits unit checked, live preflight refused GPU pressure.
 
 Open desktop gates include cross-map placement, bitmap swaps and integrated regional visuals, HUD, guidance and terminal Use.
 

@@ -21,6 +21,7 @@ import {
   retainGeneratedSchemaState,
   readDevelopmentStorage,
   withDevelopmentWorkspace,
+  withIntensiveLease, intensivePressure,
 } from './native-qa-storage.mjs';
 import { prepareDesktopArguments } from './desktop.mjs';
 import { safeQaCopy } from './qa-safe-copy.mjs';
@@ -1134,3 +1135,33 @@ for (const changed of [false,true]) test('busy candidate cleanup '+(changed?'pro
       await assert.rejects(fs.stat(file),{code:'ENOENT'});
     }
   }));
+
+test('shared intensive lease refuses competing owners and retains replacements',()=>fixture(async parent=>{
+  const file=path.join(parent,'Spark-Forerunner-intensive-v1.lock');
+  await withIntensiveLease(parent,'test',async()=>{
+    const text=await fs.readFile(file,'utf8');
+    assert.equal(JSON.parse(text).ownerPid,process.pid);
+    await assert.rejects(withIntensiveLease(parent,'second',()=>assert.fail()),/Cannot reserve/);
+    assert.equal(await fs.readFile(file,'utf8'),text);
+  });
+  await assert.rejects(fs.stat(file),{code:'ENOENT'});
+  await assert.rejects(withIntensiveLease(parent,'failed',async()=>{throw Error('child failed');}),/child failed/);
+  await assert.rejects(fs.stat(file),{code:'ENOENT'});
+  await assert.rejects(withIntensiveLease(parent,'changed',async()=>{
+    await fs.rename(file,file+'.prior');
+    await fs.writeFile(file,'other owner');
+  }),/Retained/);
+  assert.equal(await fs.readFile(file,'utf8'),'other owner');
+}));
+
+test('shared intensive limits gate admission, hard pressure and sustained load',()=>{
+  const base={cpu:64,gpu:34,ram:8192,commit:8192,vram:4096,disk:12288};
+  assert.equal(intensivePressure(base,true),0);
+  for(const [key,v] of Object.entries({cpu:65,gpu:35,ram:8191,commit:8191,vram:4095,disk:12287}))
+    assert.throws(()=>intensivePressure({...base,[key]:v},true));
+  for(const [key,v] of Object.entries({ram:5119,commit:5119,vram:2047,disk:8191,gpu:NaN}))
+    assert.throws(()=>intensivePressure({...base,[key]:v},false));
+  assert.equal(intensivePressure({...base,cpu:90},false,1),2);
+  assert.equal(intensivePressure(base,false,2),0);
+  assert.throws(()=>intensivePressure({...base,gpu:95},false,2));
+});

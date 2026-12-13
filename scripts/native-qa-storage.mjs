@@ -1456,7 +1456,108 @@ async function recoverDevelopmentRoot(base, legacy) {
  * No cache survives a completed operation. Nested wrappers reuse ONLY the
  * live nonce-bound workspace supplied by their parent, never an arbitrary path.
  */
-export async function withDevelopmentWorkspace(
+export function intensivePressure(sample, admission, consecutive = 0) {
+  const {cpu, gpu, ram, commit, vram, disk} = sample;
+  if (![cpu,gpu,ram,commit,vram,disk].every(v=>Number.isFinite(v)&&v>=0) || cpu>100 || gpu>100)
+    throw Error('Missing or invalid Windows resource readings');
+  const busy=cpu >= (admission?65:90) || gpu >= (admission?35:95);
+  const streak=busy?consecutive+1:0;
+  // All headroom measurements are MiB, including available commit.
+  if (Math.min(ram,commit)<(admission?8192:5120) || vram<(admission?4096:2048) ||
+      disk<(admission?12288:8192) || streak>=(admission?1:3))
+    throw Error('Spark paused to keep Windows responsive. Close intensive tasks and retry. '+JSON.stringify(sample));
+  return streak;
+}
+
+export async function windowsResources() {
+  const system=path.join(process.env.SystemRoot,'System32');
+  const read=(program,args)=>new Promise((resolve,reject)=>
+    execFile(program,args,{windowsHide:true,timeout:5000,maxBuffer:8192},(error,out)=>
+      error?reject(Error('Resource checks unavailable: '+path.basename(program))):resolve(out.trim())));
+  const ticks=()=>os.cpus().reduce((a,{times})=>[a[0]+times.idle,a[1]+Object.values(times).reduce((x,y)=>x+y,0)],[0,0]);
+  const start=ticks();
+  const [memory,graphics,drives]=await Promise.all([
+    read(path.join(system,'WindowsPowerShell','v1.0','powershell.exe'),['-NoProfile','-NonInteractive','-Command',
+      '$ErrorActionPreference="Stop"; $m=Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory; [long]$m.AvailableMBytes; [math]::Floor(([long]$m.CommitLimit-[long]$m.CommittedBytes)/1MB)']),
+    read(path.join(system,'nvidia-smi.exe'),['--query-gpu=utilization.gpu,memory.free','--format=csv,noheader,nounits']),
+    Promise.all([projectRoot,os.tmpdir(),path.parse(defaultQaRoot).root].map(p=>fs.statfs(p))),
+    new Promise(resolve=>setTimeout(resolve,500)),
+  ]);
+  const end=ticks(), [ram,commit]=memory.split(/\s+/).map(Number);
+  const cards=graphics.split(/\r?\n/).map(row=>row.split(',').map(Number));
+  return {cpu:100*(1-(end[0]-start[0])/(end[1]-start[1])),ram,commit,
+    gpu:Math.max(...cards.map(row=>row[0])),vram:Math.min(...cards.map(row=>row[1])),
+    disk:Math.floor(Math.min(...drives.map(d=>d.bavail*d.bsize))/1048576)};
+}
+
+// Shared with Forerunner. No expiry, lock stealing or process-name based cleanup.
+export async function withIntensiveLease(folder, operation, action) {
+  if (!folder || !path.isAbsolute(folder)) throw Error('Missing local application data folder');
+  await noLinks(folder);
+  const file=path.join(folder,'Spark-Forerunner-intensive-v1.lock');
+  const content=JSON.stringify({ownerPid:process.pid,project:'Spark',operation,
+    nonce:crypto.randomBytes(16).toString('hex'),started:Date.now()/1000});
+  const handle=await fs.open(file,'wx',0o600).catch(error=>{
+    throw Error('Cannot reserve Spark/Forerunner resources. Check active jobs before retrying. '+error.code+' '+file);
+  });
+  try {
+    await handle.writeFile(content);
+    await handle.sync();
+    return await action();
+  } finally {
+    try {
+      const original=await handle.stat({bigint:true}),current=await fs.lstat(file,{bigint:true});
+      if (!current.isFile() || current.nlink!==1n || current.dev!==original.dev || current.ino!==original.ino ||
+          current.size!==BigInt(Buffer.byteLength(content)) || await fs.readFile(file,'utf8')!==content)
+        throw Error('Shared resource lock changed. Retained for inspection.');
+      await fs.unlink(file);
+    } finally { await handle.close(); }
+  }
+}
+
+export async function withDevelopmentWorkspace(workflow,action,options) {
+  // Nested Tauri/Cargo/frontend jobs are validated against their existing
+  // workspace owner below. Only the top-level supervisor takes the lease.
+  if (process.platform!=='win32' || process.env.SPARK_BUILD_WORKSPACE)
+    return runWorkspace(workflow,action,options);
+  return withIntensiveLease(process.env.LOCALAPPDATA,workflow,async()=>{
+    intensivePressure(await windowsResources(),true);
+    return runWorkspace(workflow,async context=>{
+      for(const name of ['CARGO_BUILD_JOBS','RAYON_NUM_THREADS','RUST_TEST_THREADS','CMAKE_BUILD_PARALLEL_LEVEL'])
+        context.env[name]=String(Math.min(4,Math.max(1,parseInt(context.env[name],10)||4)));
+      const children=new Set(),track=context.trackProcess;
+      let failure, pending, streak=0;
+      context.checkPressure=()=>{if(failure)throw failure;};
+      context.trackProcess=async child=>{
+        children.add(child);
+        if(child.exitCode===null && child.signalCode===null){
+          try { os.setPriority(child.pid,os.constants.priority.PRIORITY_BELOW_NORMAL); }
+          catch(error){ if(error.code!=='ESRCH'){await stopQaProcess(child);throw error;} }
+        }
+        if(failure){await stopQaProcess(child);throw failure;}
+        await track(child);
+      };
+      const timer=setInterval(()=>{
+        if(pending||failure)return;
+        pending=windowsResources().then(sample=>{streak=intensivePressure(sample,false,streak);})
+          .catch(async error=>{
+            failure=error;
+            console.error(error.message);
+            await Promise.allSettled([...children].map(stopQaProcess));
+          }).finally(()=>{pending=undefined;});
+      },5000);
+      try {
+        const result=await action(context);
+        clearInterval(timer);
+        await pending;
+        context.checkPressure();
+        return result;
+      } finally {clearInterval(timer);await pending;}
+    },options);
+  });
+}
+
+async function runWorkspace(
   workflow,
   action,
   {
@@ -1759,6 +1860,7 @@ async function removeDevelopmentReceipt(base, run, record) {
   await fs.unlink(lease);
 }
 export async function runDevelopmentCommand(command, args, context, options = {}) {
+  context.checkPressure?.();
   const child = spawn(command, args, {
     cwd: projectRoot,
     env: context.env,
