@@ -54,7 +54,7 @@ Windows Latest 0401894a completed these steps on Longest. Start with an imported
 
 **Limits.** This check covers direct sun, shadows and ambient light on one existing single-page bitmap. It does not generate UVs. Blood Gulch listed 15 pages and reported unsupported materials. Lowering resolution cannot resolve unsupported materials. Use **Bake lighting & rebuild** with the matching native toolchain when eligible. Native radiosity has its own acceptance requirements.
 
-**Runtime evidence.** Forerunner OpenGL loaded the compiled Longest BSP 0 in a local game. All 65,536 decoded pixels on page e4c50351-0 matched the extracted R5G6B5 image. The captured gameplay frame is evidence of rendering, not an artistic quality review.
+**Runtime evidence.** Forerunner OpenGL, D3D11 and Vulkan loaded the compiled Longest BSP 0 in a local game. All 65,536 decoded pixels on page e4c50351-0 matched the extracted R5G6B5 image. D3D11 and Vulkan each recorded nine material references and the same decoded image. The captured gameplay frame is evidence of rendering, not an artistic quality review.
 
 Both builds produced cache SHA256 `52fbb5359cb53b07f8d2f5ac45f65ca5c07ea68a6ec652b5da2e1c56abea618b`. The extracted pixel SHA256 was `c362b5a81617778de462831ee7bd7524e5efa36a8ad9aef2a8fbb61722c7e42a`. Forerunner executable SHA256 was `12a9ad61c3c70e11113768123285c06c5f6dd52e29d441aec6de8af332613f09`.
 

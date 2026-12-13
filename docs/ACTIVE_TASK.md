@@ -4,11 +4,11 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 0401894a Windows Latest. No native job active.
-Next action: Check other renderers and safe multi-page GPU writeback. See CREATOR_HANDOFF.md for open workflows.
+Next action: Verify indexed lightmap editing before enabling multi-page GPU writeback. See CREATOR_HANDOFF.md for open workflows.
 
 ## Acceptance
 
-0401894a CE Longest GPU page 0 passed Save, reopen, compile and GL gameplay readback. See CREATOR_HANDOFF.md for hashes. Older status below.
+0401894a CE Longest GPU page 0 passed Save, reopen, compile and GL, D3D11 and Vulkan gameplay readback. See CREATOR_HANDOFF.md for hashes. Older status below.
 
 Open desktop gates include cross-map placement, bitmap swaps and integrated regional visuals, HUD, guidance and terminal Use.
 
