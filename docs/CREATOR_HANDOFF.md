@@ -43,18 +43,27 @@ In **Creator Studio → Game modes**, use **Map mode**. The checked blank projec
 
 ## Bake a CE lightmap with the GPU
 
-Windows Latest 0401894a completed these steps on Longest. Start with an imported CE609 project and a matching editable CE tagset. The desktop check supplied the imported project, extracted tags and Invader paths automatically. You need the source dependencies and existing page UVs. Keep your original files separate.
+Windows Latest 8b21e2c9 completed these steps on Longest. Start with an imported CE609 project and a matching editable CE tagset. The desktop check supplied the imported project, extracted tags and Invader paths automatically. You need the source dependencies and existing page UVs. Keep your original files separate.
 
 1. In **Build & playtest > Build inputs & conversion > Engine build targets**, select the Chupathingy CE target with the matching tags and Invader. Click **Use this target** and save.
 2. If Invader rejects the known stock CE gunner tag, open **Stock CE source recovery > Review known CE corrections**. Read the three corrections. They change undefined data. If acceptable, choose **Create separate corrected CE tagset > Use corrected source for this CE target**. Wait for the folder to change and save. Do not apply this to unknown tag versions.
 3. Choose **Build for Chupathingy**. Wait for the source build to validate.
-4. In **Level editor > Inspector > Scene > GPU lighting preview**, wait for materials. On Longest choose the first BSP, page 0 and **256 x 256**. Click **Preview lightmap**. Check shadows and illumination before changing the source.
+4. In **Level editor > Inspector > Scene > GPU lighting preview**, wait for materials. On Longest choose the first BSP, page 0 and **256 x 256**. For interiors, start with **Keep original lighting** at 80%. This retains most of the existing indoor light and shadows. Reduce it to see more of the edited sky lighting. Zero uses only direct light and ambient. If the slider is missing, wait for the original page to load. A replacement or a page borrowed from another runtime cannot supply this input. Click **Preview lightmap** to inspect the actual RGB image before compression.
 5. Select **Review GPU lightmap in working tags**. Review the bitmap change. Choose **Accept as new source revision** and save with **Ctrl+S**. Reopen the saved project from **Map library**. Use native tag restore to reverse an accepted source edit. Project Undo covers separate project changes.
 6. In **Runtime and tool details**, click **Build CE working tag edits**. Verify the new build. The acceptance run used a separate private Forerunner local match with CE resource files. A one-click transfer from this target was not tested.
 
-**Limits.** This check covers direct sun, shadows and ambient light on one existing single-page bitmap. It does not generate UVs. Blood Gulch listed 15 pages and reported unsupported materials. Lowering resolution cannot resolve unsupported materials. Use **Bake lighting & rebuild** with the matching native toolchain when eligible. Native radiosity has its own acceptance requirements.
+**Limits.** This check covers the original lighting blend, direct sun, shadows and ambient light on one existing single-page bitmap. Additional sky lights have a separate GPU shadow pass. A controlled red light produced the expected pixel in the browser test. The GPU does not calculate new indoor bounce or emissive transport. It does not generate UVs. Blood Gulch listed 15 pages and reported unsupported materials. Lowering resolution cannot resolve unsupported materials. Use **Bake lighting & rebuild** with the matching native toolchain when eligible. Native radiosity has its own acceptance requirements.
 
-**Runtime evidence.** Forerunner OpenGL, D3D11 and Vulkan loaded the compiled Longest BSP 0 in a local game. All 65,536 decoded pixels on page e4c50351-0 matched the extracted R5G6B5 image. D3D11 and Vulkan each recorded nine material references and the same decoded image. The captured gameplay frame is evidence of rendering, not an artistic quality review.
+**Windows Latest 8b21e2c9.** Longest preview took 1.19 seconds for 2,140 triangles across nine ranges. The packaged application saved, reopened and compiled the accepted edit. Invader extracted 794 RGB565 colors. All 65,536 pixels matched the OpenGL local match on Forerunner 998a0448f7. The previous flat ambient value went from 45,280 pixels to zero. Both versions had 19,071 black pixels. Compare the corridor and rooms in gameplay before accepting the appearance. The original map and editable source bitmap retained their hashes.
+
+| Private artifact | SHA-256 |
+|---|---|
+| Spark 8b21e2c9c4e33cecd50dc6a4845cfa562a006025 | 6ad41c0188fd8ea49059ff5df8650594e0ad530d14c559a2f9e9ec8748dda737 |
+| Forerunner Windows | 8d3a6805295d5412be8a7668d725fdf19d6e6c3644953f835bf11561dc844ae9 |
+| longest.map, stock CE multiplayer without a mode file | 9772a16daf3c426b6c3946e30aeec9de27520a10ac5017972ec7b34359e4bda5 |
+| BSP 0, e4c50351-0, raw RGB565 | 760a88e78ed8796b842131838333f11dd6143e1f57d60ff7061ee4b153258fe3 |
+
+**Earlier dark reference 0401894a.** Forerunner OpenGL, D3D11 and Vulkan loaded the compiled Longest BSP 0 in a local game. All 65,536 decoded pixels on page e4c50351-0 matched the extracted R5G6B5 image. D3D11 and Vulkan each recorded nine material references and the same decoded image. The captured gameplay frame is evidence of rendering, not an artistic quality review.
 
 Both builds produced cache SHA256 `52fbb5359cb53b07f8d2f5ac45f65ca5c07ea68a6ec652b5da2e1c56abea618b`. The extracted pixel SHA256 was `c362b5a81617778de462831ee7bd7524e5efa36a8ad9aef2a8fbb61722c7e42a`. Forerunner executable SHA256 was `12a9ad61c3c70e11113768123285c06c5f6dd52e29d441aec6de8af332613f09`.
 

@@ -3,12 +3,12 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: e6c1f6c0 Windows Latest. Native Longest viewport and drawer checks passed. See CREATOR_HANDOFF.md. No jobs active.
+Latest verified revision: 8b21e2c9 Windows Latest. CE Longest blended page passed OpenGL. See CREATOR_HANDOFF.md.
 Next action: Verify indexed lightmap editing before enabling multi-page GPU writeback. See CREATOR_HANDOFF.md for open workflows.
 
 ## Acceptance
 
-0401894a GPU reference was dark indoors. Check local emitter and ambient input before visual acceptance.
+8b21e2c9 retains original indoor light. Forerunner received 9772a16d for D3D11 and Vulkan. Check visual quality and emissive sources.
 
 0401894a CE Longest GPU page 0 passed Save, reopen, compile and GL, D3D11 and Vulkan gameplay readback. See CREATOR_HANDOFF.md for hashes. Older status below.
 
