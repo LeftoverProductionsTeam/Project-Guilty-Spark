@@ -13,7 +13,7 @@ if /i "%~1"=="--no-pause" (
     echo Usage: Build Latest.bat [--verify-only] [--no-pause]
     exit /b 2
 )
-shift
+shift /1
 goto :args
 
 :start
