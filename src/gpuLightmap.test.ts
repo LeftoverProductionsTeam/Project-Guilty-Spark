@@ -34,3 +34,14 @@ it('chooses a complete page in a compatible BSP without dropping unsupported sha
   expect(options.blocked.get(0)).toBe(0);
   expect([first,{...first,bspIndex:1},good].find(options.compatible)).toBe(good);
 });
+
+it('keeps padding precedence, page edges and invalid color checks',()=>{
+  const size=256,pixels=new Float32Array(size*size*4);
+  pixels.set([1,0,0,1],4);
+  pixels.set([0,1,0,1],4*size);
+  const out=encodeAetherLightmapPage({size,pixels});
+  expect([...out.slice(18,21)]).toEqual([0,255,0]);
+  expect([...out.slice(18+3*(size-1),18+3*size)]).toEqual([0,0,0]);
+  pixels[5]=NaN;
+  expect(()=>encodeAetherLightmapPage({size,pixels})).toThrow(/color/);
+});

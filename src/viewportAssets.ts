@@ -53,6 +53,17 @@ export function viewportNativeAssetMatchesType(tagClass: string, kind: string) {
   return kind==='all'||(kind==='sounds'?sound:kind==='models'?!sound:kind==='doors'?['mach','ctrl'].includes(tagClass):kind===tagClass);
 }
 
+// Keep derived text off the drag payload and release it with its catalog row.
+const searchText = new WeakMap<ViewportAsset,string>();
+function assetText(item:ViewportAsset) {
+  let text=searchText.get(item);
+  if(text===undefined) {
+    text=(item.name+' '+item.path).toLowerCase();
+    searchText.set(item,text);
+  }
+  return text;
+}
+
 export function filterViewportAssets(assets: readonly ViewportAsset[], source: string, kind: string, query: string) {
   const active = resolveViewportAssetSource(assets, source);
   const search = query.trim().toLowerCase();
@@ -61,7 +72,7 @@ export function filterViewportAssets(assets: readonly ViewportAsset[], source: s
     (item.kind==='model'?viewportNativeAssetMatchesType(item.asset.class,kind):
       item.kind==='sound'?viewportNativeAssetMatchesType(item.looping?'lsnd':'snd!',kind):
       kind==='all'||kind===(item.kind==='mesh'?'models':'sounds')) &&
-    `${item.name} ${item.path}`.toLowerCase().includes(search));
+    (!search || assetText(item).includes(search)));
 }
 
 const assetGroups = {
@@ -88,6 +99,60 @@ export function viewportAssetCatalog(
     profileEnd('spark.catalog.assets', start);
   }
 }
+// Scene edits, Undo and camera changes retain the immutable inspected tag table.
+// Keep only the latest native view per table. Imported project files stay live.
+const nativeCatalogs = new WeakMap<MapInspection['tags'],{key:string; rows:ViewportAsset[]}>();
+function nativeCatalog(project:Project, inspection:MapInspection, source:{sourceId:string;sourceTitle:string;sourceEdition:string}) {
+  const edited=!!(project.tagEdits?.length||project.tagRenames?.length||project.tagDuplicates?.length);
+  const key=JSON.stringify([project.id,source.sourceTitle,source.sourceEdition,inspection.sha256,
+    inspection.header?.version,inspection.header?.extended,edited,inspection.tags.length]);
+  const cached=nativeCatalogs.get(inspection.tags);
+  if(cached?.key===key)return cached.rows;
+  const tagKey = (tagClass: string, path: string) => tagClass + ':' + path.replaceAll('\\','/').toLowerCase();
+  const counts = new Map<string, number>();
+  const modelTags = catalogAssets({ project, inspection });
+  const soundTags = inspection.tags.filter(tag => tag.class === 'snd!' || tag.class === 'lsnd');
+  const countTag = (tag:{class:string;path:string}) => {
+    const key=tagKey(tag.class,tag.path);
+    counts.set(key,(counts.get(key)??0)+1);
+  };
+  if(!edited && !inspection.header?.extended) {
+    modelTags.forEach(countTag);
+    soundTags.forEach(countTag);
+  }
+  const placementIssue = (tagClass: string, path: string) => {
+    if(inspection.header?.extended)return 'This map format supports previews only.';
+    if(edited)
+      return 'Save a validated map copy in Tag Editor → Native Output to use this edited donor.';
+    if((counts.get(tagKey(tagClass,path))??0)>1)return 'More than one tag has this path in the source map.';
+  };
+  const models: ViewportAsset[] =
+    modelTags.map((asset) => ({
+      ...source,
+      key: `${project.id}:model:${asset.tagId}`,
+      kind: 'model',
+      name: asset.name,
+      path: asset.path,
+      placementIssue: placementIssue(asset.class,asset.path),
+      asset,
+    }));
+  const sounds: ViewportAsset[] =
+    soundTags.map((tag) => ({
+      ...source,
+      key: `${project.id}:sound:${tag.id}`,
+      kind: 'sound',
+      name: tag.path.split(/[\\/]/).at(-1) ?? 'Sound',
+      path: tag.path,
+      placementIssue: placementIssue(tag.class,tag.path),
+      tagId: tag.id,
+      sourceSha256: inspection.sha256,
+      looping: tag.class === 'lsnd',
+    }));
+  const rows=[...models,...sounds];
+  nativeCatalogs.set(inspection.tags,{key,rows});
+  return rows;
+}
+
 function buildCatalog(
   documents: { history: { current: Project | null }; inspection: MapInspection | null }[],
 ): ViewportAsset[] {
@@ -96,46 +161,8 @@ function buildCatalog(
     if (!project) return [];
     const source = { sourceId: project.id, sourceTitle: project.title, sourceEdition: project.source?.engine ?? 'Workshop source' };
     const inspection = document.inspection;
-    const tagKey = (tagClass: string, path: string) => tagClass + ':' + path.replaceAll('\\','/').toLowerCase();
-    const counts = new Map<string, number>();
-    for (const tag of inspection?.tags ?? []) {
-      const key=tagKey(tag.class,tag.path);
-      counts.set(key,(counts.get(key)??0)+1);
-    }
-    const placementIssue = (tagClass: string, path: string) => {
-      if(inspection?.header.extended)return 'This map format supports previews only.';
-      if(project.tagEdits?.length||project.tagRenames?.length||project.tagDuplicates?.length)
-        return 'Save a validated map copy in Tag Editor → Native Output to use this edited donor.';
-      if((counts.get(tagKey(tagClass,path))??0)>1)return 'More than one tag has this path in the source map.';
-    };
-    const models: ViewportAsset[] =
-      document.inspection && project.source && document.inspection.sha256 === project.source.sha256
-        ? catalogAssets({ project, inspection: document.inspection }).map((asset) => ({
-            ...source,
-            key: `${project.id}:model:${asset.tagId}`,
-            kind: 'model',
-            name: asset.name,
-            path: asset.path,
-            placementIssue: placementIssue(asset.class,asset.path),
-            asset,
-          }))
-        : [];
-    const sounds: ViewportAsset[] =
-      document.inspection && project.source && document.inspection.sha256 === project.source.sha256
-        ? document
-            .inspection!.tags.filter((tag) => tag.class === 'snd!' || tag.class === 'lsnd')
-            .map((tag) => ({
-              ...source,
-              key: `${project.id}:sound:${tag.id}`,
-              kind: 'sound',
-              name: tag.path.split(/[\\/]/).at(-1) ?? 'Sound',
-              path: tag.path,
-              placementIssue: placementIssue(tag.class,tag.path),
-              tagId: tag.id,
-              sourceSha256: document.inspection!.sha256,
-              looping: tag.class === 'lsnd',
-            }))
-        : [];
+    const native=inspection && project.source && inspection.sha256===project.source.sha256
+      ? nativeCatalog(project,inspection,source) : [];
     const imported: ViewportAsset[] = project.assets
       .filter((asset) => asset.kind === 'obj' || asset.kind === 'custom-sound')
       .map((asset) => ({
@@ -146,7 +173,7 @@ function buildCatalog(
         path: asset.name,
         asset,
       }));
-    return [...models, ...sounds, ...imported];
+    return imported.length ? [...native,...imported] : native;
   });
 }
 export function checkedDropPoint(position: Vec3): Vec3 {

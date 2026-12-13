@@ -9,7 +9,7 @@
  * to be image 0 of BSP B's lightmap bitmap tag.
  */
 import type { MapInspection, MeshData, Tag } from './types';
-import { buildMaterialAudit } from './materialAudit.ts';
+import { indexMaterialTags } from './materialAudit.ts';
 import { inspectLightmapPages, lightmapPageKey } from './haloLightmap.ts';
 
 export const MAX_OWNED_PREVIEWS_PER_CLICK = 24;
@@ -40,6 +40,24 @@ export function planOwnedMaterialPreviews(
   assignedShaders: ReadonlySet<number> = new Set<number>(),
   assignedLightmaps: ReadonlySet<string> = new Set<string>(),
 ): OwnedMaterialPreviewPlan {
+  return materialPreviewBatch(inspection).plan(mesh,assignedShaders,assignedLightmaps);
+}
+
+export function materialPreviewBatch(inspection:Pick<MapInspection,'sha256'|'header'|'tags'>) {
+  let index:ReturnType<typeof indexMaterialTags> | undefined;
+  const tags=()=>index??=indexMaterialTags(inspection);
+  return {
+    tag:(id:number)=>tags().get(id),
+    plan:(mesh:MeshData|null|undefined, shaders:ReadonlySet<number>=new Set(), pages:ReadonlySet<string>=new Set())=>
+      planMesh(inspection,mesh,shaders,pages,tags),
+  };
+}
+
+function planMesh(
+  inspection:Pick<MapInspection,'sha256'|'header'>,mesh:MeshData|null|undefined,
+  assignedShaders:ReadonlySet<number>,assignedLightmaps:ReadonlySet<string>,
+  getIndex:()=>ReturnType<typeof indexMaterialTags>,
+):OwnedMaterialPreviewPlan {
   if (!/^[a-f0-9]{64}$/i.test(inspection.sha256)) throw new Error('An inspected source SHA-256 is required');
   const result: OwnedMaterialPreviewPlan = {shaderTasks:[], lightmapTasks:[], skipped:[],sourceSha256:inspection.sha256};
   if (!mesh?.materialRanges?.length) return result;
@@ -47,9 +65,8 @@ export function planOwnedMaterialPreviews(
     result.skipped.push({key:'runtime',reason:'Automatic classic cache previews are not supported by this runtime'});
     return result;
   }
-  const tags = new Map(inspection.tags.map(tag => [tag.id, tag]));
-  if (tags.size !== inspection.tags.length) throw new Error('Duplicate tag IDs cannot prove bitmap identity');
-  const audit = buildMaterialAudit(inspection, mesh);
+  const tags = getIndex();
+  const audit = tags.audit(mesh);
   for (const shader of audit.shaders) {
     const key = `shader:${shader.shaderTagId}`;
     if (assignedShaders.has(shader.shaderTagId)) continue;

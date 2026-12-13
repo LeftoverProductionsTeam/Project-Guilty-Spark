@@ -12,6 +12,7 @@ export default function ViewportPerformance({projectId}:{projectId:string}) {
     const canvas=details.current?.closest('.world-layout')?.querySelector<HTMLCanvasElement>('canvas');
     if (!canvas) return;
     canvas.dataset.gsDrawProfiling = 'true';
+    canvas.dispatchEvent(new Event('spark-profile-frame'));
     const read=()=>{
       try {const value=JSON.parse(canvas?.dataset.gsPerformance??'null') as Sample|null;
         setSample(value&&Number.isFinite(value.fps)&&Number.isFinite(value.frameMs)&&Date.now()-value.sampledAt<2000?value:null);

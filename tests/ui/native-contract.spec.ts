@@ -1649,6 +1649,11 @@ test('terrain picks show material details and replace a shared bitmap through th
   return sample?.sampledAt>time ? sample.counts.debug : undefined;
  },after);
  await expect.poll(()=>debugDraws(0)).not.toBeUndefined();
+ await meter.click();
+ await expect(canvas).not.toHaveAttribute('data-gs-draw-profiling','true');
+ const reopenedAt=Date.now();
+ await meter.click();
+ await expect.poll(()=>debugDraws(reopenedAt)).not.toBeUndefined();
  const debugBefore=await debugDraws(0);
  const bounds=(await canvas.boundingBox())!;
  const pickedAt=Date.now();

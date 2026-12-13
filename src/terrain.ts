@@ -20,7 +20,8 @@ export function sculptTerrain(brush: ForgeBrush, gx: number, gy: number, radius:
   const heights = brush.heights?.length === (n+1)**2 ? [...brush.heights] : Array((n+1)**2).fill(0);
   const old = [...heights], index = (x:number,y:number) => y*(n+1)+x, target=old[index(gx,gy)];
   const minHeight = -brush.dimensions[2] + 0.1;
-  for (let y=0;y<=n;y++) for(let x=0;x<=n;x++) {
+  const span=Math.floor(radius);
+  for (let y=Math.max(0,gy-span);y<=Math.min(n,gy+span);y++) for(let x=Math.max(0,gx-span);x<=Math.min(n,gx+span);x++) {
     const distance=Math.hypot(x-gx,y-gy);
     if(distance>radius || (radius===0 && distance!==0)) continue;
     const weight=radius===0 ? 1 : Math.max(0,1-(distance/radius)**2);
@@ -57,32 +58,41 @@ export function sculptJoinedTerrain(geometry: ForgeBrush[], id: string, gx: numb
   const edited = sculptTerrain(source, gx, gy, radius, strength, mode);
   const heights = edited.heights!;
   const count = source.steps + 1;
-  const shared = new Map<string, {id: string; index: number}[]>();
-  const key = (id: string, index: number) => JSON.stringify([id, index]);
-  const link = (id: string, index: number, neighbor: {id: string; index: number}) => {
-    const address = key(id, index);
-    const neighbors = shared.get(address);
-    if (neighbors) neighbors.push(neighbor);
-    else shared.set(address, [neighbor]);
+  if (geometry.length>256) throw new Error('Terrain source exceeds geometry safety bound');
+  const next = new Map<string, number[]>([[id, heights]]);
+  const changes: {id:string; index:number; height:number}[] = [];
+  let changed = false;
+  for (let index=0; index<heights.length; index++) {
+    if (heights[index] === (source.heights?.[index] ?? 0)) continue;
+    changed = true;
+    const x=index%count, y=Math.floor(index/count);
+    if (!x || !y || x===source.steps || y===source.steps) changes.push({id,index,height:heights[index]});
+  }
+  if (!changed) return geometry;
+  if (!changes.length) return geometry.map(brush=>brush===source?edited:brush);
+
+  // Store the adjoining sides once, then project only changed edge samples.
+  // Following both edges at a corner propagates the edit to diagonal tiles.
+  type Side = import('./terrainJoinAnalysis').TerrainSide;
+  const shared = new Map<string, {id:string; from:Side; to:Side}[]>();
+  const link = (id:string, from:Side, other:string, to:Side) => {
+    const edges=shared.get(id)??[];
+    edges.push({id:other,from,to});
+    shared.set(id,edges);
   };
   for (const join of exactTerrainJoins(geometry)) {
     if (brushes.get(join.firstId)?.steps !== source.steps) continue;
-    for (let sample = 0; sample < count; sample++) {
-      const a = {id: join.firstId, index: terrainEdgeIndex(source.steps, join.firstSide, sample)};
-      const b = {id: join.secondId, index: terrainEdgeIndex(source.steps, join.secondSide, sample)};
-      link(a.id, a.index, b);
-      link(b.id, b.index, a);
-    }
+    link(join.firstId,join.firstSide,join.secondId,join.secondSide);
+    link(join.secondId,join.secondSide,join.firstId,join.firstSide);
   }
-  const next = new Map<string, number[]>([[id, heights]]);
-  const changes = heights.flatMap((height, index) =>
-    height === (source.heights?.[index] ?? 0) ? [] : [{id, index, height}],
-  );
-  if (!changes.length) return geometry;
+  const key = (id: string, index: number) => JSON.stringify([id, index]);
   const seen = new Set(changes.map(change => key(change.id, change.index)));
   for (let cursor = 0; cursor < changes.length; cursor++) {
     const change = changes[cursor];
-    for (const neighbor of shared.get(key(change.id, change.index)) ?? []) {
+    for (const edge of shared.get(change.id) ?? []) {
+      const sample=edge.from<2?Math.floor(change.index/count):change.index%count;
+      if (terrainEdgeIndex(source.steps,edge.from,sample)!==change.index) continue;
+      const neighbor={id:edge.id,index:terrainEdgeIndex(source.steps,edge.to,sample)};
       const address = key(neighbor.id, neighbor.index);
       if (seen.has(address)) continue;
       seen.add(address);

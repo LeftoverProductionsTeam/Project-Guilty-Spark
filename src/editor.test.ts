@@ -207,3 +207,17 @@ it('validates scenario vectors without mutating the original', () => {
   expect(v).toEqual([1, 2, 3]);
   expect(() => replaceVector(v, 0, Infinity)).toThrow();
 });
+
+it('distinguishes nested edits from reordered native saves without losing concurrent changes',()=>{
+  const original={...project,tagEdits:[{tagId:1,fieldKey:'size',value:2}]};
+  const saved=historyReducer(initialHistory,{type:'load',project:original});
+  const copy=structuredClone(original);
+  expect(historyReducer(saved,{type:'edit',project:copy,description:'No change'})).toBe(saved);
+  copy.tagEdits[0].value=3;
+  const changed=historyReducer(saved,{type:'edit',project:copy,description:'Size'});
+  const pending=historyReducer(changed,{type:'saved',project:{...original,modifiedAt:changed.current!.modifiedAt}});
+  expect(pending.dirty).toBe(true);
+  const reordered={...changed.current!,tagEdits:[{value:3,fieldKey:'size',tagId:1}]};
+  expect(historyReducer(pending,{type:'saved',project:reordered}).dirty).toBe(false);
+  expect(historyReducer(pending,{type:'undo'}).current).toBe(original);
+});

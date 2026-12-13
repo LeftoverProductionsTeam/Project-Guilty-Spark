@@ -24,6 +24,30 @@ export type HistoryAction =
   | { type: 'assets'; project: Project }
   | { type: 'history-limit'; limit:number };
 
+// History snapshots share immutable branches. Skip those branches instead of
+// serializing both maps on every pointer edit, save callback or peer update.
+// Preserve ordered edit comparisons and order-independent native save checks.
+function sameProjectJson(a:unknown,b:unknown,ordered=true):boolean {
+  if(a===b)return true;
+  if(Array.isArray(a)&&Array.isArray(b)) {
+    if(a.length!==b.length)return false;
+    for(let i=0;i<a.length;i++) {
+      if(a[i]!==b[i]&&!sameProjectJson(a[i]??null,b[i]??null,ordered))return false;
+    }
+    return true;
+  }
+  if(a&&b&&typeof a==='object'&&typeof b==='object'&&
+      Object.getPrototypeOf(a)===Object.prototype&&Object.getPrototypeOf(b)===Object.prototype&&
+      !('toJSON' in a)&&!('toJSON' in b)) {
+    const left=a as Record<string,unknown>,right=b as Record<string,unknown>;
+    const keys=Object.keys(left),other=Object.keys(right);
+    if(keys.length===other.length&&keys.every((k,i)=>ordered?k===other[i]:Object.hasOwn(right,k)))
+      return keys.every(k=>sameProjectJson(left[k],right[k],ordered));
+  }
+  // Different shapes may still serialize identically (optional fields).
+  return ordered?JSON.stringify(a)===JSON.stringify(b):sameJson(a,b);
+}
+
 export const initialHistory: HistoryState = { current: null, past: [], future: [], dirty: false,limit:DEFAULT_HISTORY_LIMIT };
 export function historyReducer(state: HistoryState, action: HistoryAction): HistoryState {
   if(action.type==='history-limit')return validHistoryLimit(action.limit)?{...state,limit:action.limit,past:state.past.slice(-action.limit),future:state.future.slice(0,action.limit)}:state;
@@ -72,16 +96,17 @@ export function historyReducer(state: HistoryState, action: HistoryAction): Hist
       return {...p,quickForge:mergeForge(before,snapshotIncoming,p.quickForge,true)};
     };
     const current={...state.current,quickForge:action.document,modifiedAt:new Date().toISOString()};
-    const comparable=(p:Project)=>JSON.stringify({...p,modifiedAt:'',history:[],builds:[]});
-    const differs=(p:Project)=>comparable(p)!==comparable(current);
+    const comparable=(p:Project)=>({...p,modifiedAt:'',history:[],builds:[]});
+    const baseline=comparable(current);
+    const differs=(p:Project)=>!sameProjectJson(comparable(p),baseline);
     // Apply only the incoming properties across undo snapshots. Undo can then
     // reverse our own edit without restoring stale values from the other editor.
     return {...state,current,past:state.past.map(update).filter(differs),future:state.future.map(update).filter(differs),dirty:true};
   }
   if (action.type === 'edit') {
     if(action.project.id!==state.current.id)return state;
-    const content=(p:Project)=>JSON.stringify({...p,modifiedAt:'',history:[]});
-    if(content(action.project)===content(state.current))return state;
+    const content=(p:Project)=>({...p,modifiedAt:'',history:[]});
+    if(sameProjectJson(content(action.project),content(state.current)))return state;
     const p = {
       ...action.project,
       modifiedAt: new Date().toISOString(),
@@ -118,7 +143,7 @@ export function sameAuthoredSnapshot(a:Project,b:Project) {
   if(a===b)return true;
   if(a.id!==b.id||a.createdAt!==b.createdAt||a.modifiedAt!==b.modifiedAt)return false;
   const authored=(p:Project)=>({...p,assets:[],builds:[],source:p.source?{...p.source,resourceDirectory:null,resourceSha256:{},audioResources:null}:null});
-  return sameJson(authored(a),authored(b));
+  return sameProjectJson(authored(a),authored(b),false);
 }
 
 export function fieldValue(project: Project, tag: Tag, field: TagField): number {

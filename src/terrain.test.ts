@@ -35,3 +35,14 @@ test('controller and mouse map local terrain hits to the same bounded heightfiel
   expect(terrainGridAt(brush,{x:-4.0001,y:4.0001})).toEqual([0,brush.steps]);
   expect(terrainGridAt(brush,{x:0,y:0})).toEqual([Math.round(brush.steps/2),Math.round(brush.steps/2)]);
 });
+
+test('an ambiguous border stays disconnected and an interior stroke keeps the safety bound',()=>{
+  const tiles=[tile('a',0,0),tile('b',8,0),tile('c',8,0)];
+  expect(exactTerrainJoins(tiles)).toEqual([]);
+  const moved=sculptJoinedTerrain(tiles,'a',4,2,1.5,1,'raise');
+  expect(moved[1]).toBe(tiles[1]);
+  expect(moved[2]).toBe(tiles[2]);
+  expect(terrainVertexHeight(moved[0],3,1)).toBeGreaterThan(terrainVertexHeight(tiles[0],3,1));
+  expect(sculptJoinedTerrain(tiles,'a',2,2,1,1,'smooth')).toBe(tiles);
+  expect(()=>sculptJoinedTerrain(Array.from({length:257},(_,i)=>tile(String(i),i*8,0)),'0',2,2,0,1,'raise')).toThrow(/bound/);
+});

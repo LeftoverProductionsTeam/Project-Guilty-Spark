@@ -30,6 +30,26 @@ On the grounded Extraction pair 29de5d41 / 492597e3, normal walking and native U
 
 ## 12 December source and workflow reconciliation
 
+**Performance pass against c36e433c.** Local Windows Node 24.24 component timings in milliseconds. Medians of nine measured batches after two warmups. CE tag tables were read from original maps without changing them. Small uses Longest (2,343 tags, 403 catalog entries). Large uses Infinity, Death Island, Ice Fields, Gephyrophobia, Danger Canyon and Sidewinder (14,758 tags, 2,554 entries). Generated geometry and pixel workloads ran in memory.
+
+| Operation | Small before / after | Large before / after |
+| --- | ---: | ---: |
+| Cold catalog, excluding map file I/O | 1.715 / 0.755 | 10.540 / 5.652 |
+| Catalog after a scene edit | 1.525 / 0.006 | 9.394 / 0.046 |
+| Nine loaded asset filters | 0.544 / 0.160 | 3.454 / 1.658 |
+| Immersive shelf row preparation | 0.063 / 0.021 | 0.371 / 0.159 |
+| Material preview planning, 8 or 96 model ranges using Longest or Death Island tags and controlled bitmap bindings | 2.015 / 0.130 | 22.510 / 0.430 |
+| Shared corner stroke, 4 or 256 tiles of 32 steps | 0.208 / 0.189 | 16.974 / 1.969 |
+| Interior stroke, same tiles | 0.110 / 0.006 | 16.173 / 0.020 |
+| Record a terrain edit with shared history branches | 0.082 / 0.003 | 4.894 / 0.004 |
+| One vertex move, 2,048 triangles in one BSP or 262,144 across eight | 0.225 / 0.149 | 15.153 / 6.331 |
+| Encode a padded TGA from 256 or 1024 square lightmap pixels | 2.558 / 1.442 | 46.464 / 18.030 |
+
+The catalog, scripted query counts, terrain, mesh, material plans and TGA output digests matched. A further 256 terrain edits or refusals matched the baseline. In-memory SQLite 3.54.1 replay of 15 persistent searches over 19 CE map indexes measured 80.74 / 34.02 ms (upper middle of ten runs, same ordered hits). One-map replay measured 4.76 / 2.60 ms. Native search still verifies exact revisions, paths and kinds. The viewport meter now requests a fresh demand frame on open.
+
+Evidence includes 757 frontend tests, eight native library cases, 11 distinct browser scenarios including the repeated meter regression, both material checks and TypeScript. These timings exclude startup, disk Save, native compilation, GPU bake time, peer latency, game launch and headset frame time. No release or gameplay acceptance changes.
+
+
 **Creator pass, local source only.** Refreshed the existing CSV references for 475 IDs and 25 numbered prompts. 466 have native command references. Nine research rows retain their prior status. References alone do not establish accessibility or native gameplay. The grouped workflow gates below remain active.
 
 - Mission Director, recovered CE609 Forerunner source. In a numbered squad objective, select "Use this title and objective for the squad briefing" on one beat per squad. Use a printable ASCII title (24 characters) and objective (80), without percent signs. Save and prepare the mission through the existing source review. The Black Echo browser fixture exercised selection and Undo/Redo. Installed Invader string tool f384b5f4 compiled a Squad 02 HMT and preserved the original prompt and button. Existing source names are protected. Restore the previous native source if removing a previously applied binding. Verify compiled cache discovery of extraction.mission_text.v1 and terminal and Field Kit display in Forerunner before acceptance.

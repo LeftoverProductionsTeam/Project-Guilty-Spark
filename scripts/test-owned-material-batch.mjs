@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {MAX_OWNED_PREVIEWS_PER_CLICK,planOwnedMaterialPreviews} from '../src/ownedMaterialBatch.ts';
+import {MAX_OWNED_PREVIEWS_PER_CLICK,materialPreviewBatch,planOwnedMaterialPreviews} from '../src/ownedMaterialBatch.ts';
 const h = 'b'.repeat(64);
 const inspection={sha256:h,header:{version:7,engine:'Halo CE'},tags:[
   {id:10,class:'senv',path:'levels/a/shaders/metal',primaryBitmapStatus:'resolved',references:[{label:'Base map',class:'bitm',targetId:100}]},
@@ -40,6 +40,11 @@ assert.deepEqual(report.lightmapTasks.map(task=>task.bitmapTagId),[200,201],'Xbo
 assert(report.skipped.some(row=>row.key==='shader:11'&&row.reason.includes('external')));
 report=planOwnedMaterialPreviews({...inspection,header:{...inspection.header,version:9}},mesh);
 assert.equal(report.shaderTasks.length+report.lightmapTasks.length,0);
+const batch=materialPreviewBatch(inspection);
+assert.equal(batch.tag(100),inspection.tags.find(tag=>tag.id===100));
+for(const assigned of [new Set(),new Set([10])]){
+  assert.deepEqual(batch.plan(mesh,assigned),planOwnedMaterialPreviews(inspection,mesh,assigned));
+}
 assert.throws(()=>planOwnedMaterialPreviews({...inspection,sha256:'bad'},mesh),/SHA-256/);
 assert.throws(()=>planOwnedMaterialPreviews({...inspection,tags:[...inspection.tags,inspection.tags[0]]},mesh),/Duplicate tag/);
 assert.equal(MAX_OWNED_PREVIEWS_PER_CLICK,24);

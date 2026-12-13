@@ -84,7 +84,7 @@ export function encodeAetherLightmapPage(draft: Pick<GpuLightmapDraft,'size'|'pi
     const p=i*4;
     if(!Number.isFinite(pixels[p+3]))throw Error('Lightmap coverage is invalid.');
     if(pixels[p+3]<=0.5)continue;
-    if(!pixels.subarray(p,p+3).every(Number.isFinite))throw Error('Lightmap color is invalid.');
+    if(!Number.isFinite(pixels[p])||!Number.isFinite(pixels[p+1])||!Number.isFinite(pixels[p+2]))throw Error('Lightmap color is invalid.');
     coverage[i]=1;
     output[18+i*3]=encode(pixels[p+2]);
     output[19+i*3]=encode(pixels[p+1]);
@@ -93,13 +93,15 @@ export function encodeAetherLightmapPage(draft: Pick<GpuLightmapDraft,'size'|'pi
   if(!coverage.includes(1))throw Error('This lightmap page has no covered texels.');
   // Extend colors two texels for bilinear filtering. Bake values and original
   // chart coordinates stay intact, and every step reads only the previous ring.
+  const usable=(j:number,ring:number)=>coverage[j]>0 && coverage[j]<=ring;
   for(let ring=1;ring<=2;ring++){
     for(let i=0;i<coverage.length;i++){
       if(coverage[i])continue;
       const x=i%size;
-      const adjacent=[i-size,i+size,x>0?i-1:-1,x+1<size?i+1:-1];
-      const source=adjacent.find(j=>coverage[j]>0 && coverage[j]<=ring);
-      if(source===undefined)continue;
+      // Preserve top, bottom, left, right precedence without a per-pixel array.
+      const source=usable(i-size,ring)?i-size:usable(i+size,ring)?i+size:
+        x>0&&usable(i-1,ring)?i-1:x+1<size&&usable(i+1,ring)?i+1:-1;
+      if(source<0)continue;
       coverage[i]=ring+1;
       const at=18+source*3;
       output.copyWithin(18+i*3,at,at+3);
@@ -298,9 +300,12 @@ export async function bakeGpuLightmapDraft(
     };
     request.progress?.('Checking lightmap UVs', 20);
     renderPass(pageTarget,coverage,true,0);
+    // Synchronous reads finish before the next slice. Poison reused storage
+    // so a failed read can never be mistaken for the preceding slice.
+    const scratch=new Float32Array(shadowSize*32*4);
     for(let y=0;y<request.size;y+=32) {
       cancelled(request,renderer);
-      const rows=Math.min(32,request.size-y),tile=new Float32Array(request.size*rows*4);
+      const rows=Math.min(32,request.size-y),tile=scratch.subarray(0,request.size*rows*4).fill(NaN);
       isolated(renderer,()=>renderer.readRenderTargetPixels(pageTarget!,0,y,request.size,rows,tile));
       for(let i=0;i<tile.length;i+=4)if(!Number.isFinite(tile[i])||tile[i]>1.001)
         throw Error('Native lightmap charts overlap at this resolution; no draft was adopted.');
@@ -312,7 +317,7 @@ export async function bakeGpuLightmapDraft(
     let shadowTexels=0;
     for(let y=0;y<shadowSize;y+=32) {
       cancelled(request,renderer);
-      const tile=new Float32Array(shadowSize*32*4);
+      const tile=scratch.fill(NaN);
       isolated(renderer,()=>renderer.readRenderTargetPixels(shadowTarget!,0,y,shadowSize,32,tile));
       for(let i=0;i<tile.length;i+=4) {
         if(!Number.isFinite(tile[i])||tile[i]<0||tile[i]>1)throw Error('Invalid GPU shadow depth.');

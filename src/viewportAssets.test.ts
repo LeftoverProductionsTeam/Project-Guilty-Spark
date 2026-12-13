@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { immersiveLibrary, placeLibraryModel, sourcePlacement, viewportAssetCatalog, checkedDropPoint } from './viewportAssets';
+import { filterViewportAssets, immersiveLibrary, placeLibraryModel, sourcePlacement, viewportAssetCatalog, checkedDropPoint } from './viewportAssets';
 import type { Project } from './types';
 import type { ForgeAsset } from './forge';
 import type { MapDocument } from './mapDocuments';
@@ -102,4 +102,21 @@ it('offers only open map assets with exact inspection identity and includes regi
     ]).map((item) => item.kind),
   ).toEqual(['customSound']);
   expect(viewportAssetCatalog([])).toEqual([]);
+});
+
+it('reuses inspected assets across scene edits and invalidates donor restrictions and renamed sources',()=>{
+  const p={...project(),source:{sha256:hash,engine:'CE'},assets:[]} as unknown as Project;
+  const tags=[{id:1,class:'scen',path:'trees/Oak'},{id:2,class:'snd!',path:'wind'}];
+  const inspection={sha256:hash,header:{version:609},tags} as unknown as MapDocument['inspection'];
+  const rows=(current:Project)=>viewportAssetCatalog([{history:{current},inspection}]);
+  const original=rows(p);
+  expect(rows({...p,scene:[]})[0]).toBe(original[0]);
+  expect(filterViewportAssets(original,'all','all','TREES/oak')).toEqual([original[0]]);
+  expect(rows({...p,title:'New source'})[0].sourceTitle).toBe('New source');
+  expect(rows({...p,tagEdits:[{tagId:1,fieldKey:'radius',value:1}]})[0].placementIssue).toMatch(/edited donor/);
+  expect(rows(p)[0].placementIssue).toBeUndefined();
+  const duplicate={...inspection!,tags:[...inspection!.tags,{...inspection!.tags[0],id:3,path:'trees/oak'}]};
+  const updated=viewportAssetCatalog([{history:{current:p},inspection:duplicate}]);
+  expect(updated[0].placementIssue).toMatch(/More than one/);
+  expect(updated[2].placementIssue).toBeUndefined();
 });

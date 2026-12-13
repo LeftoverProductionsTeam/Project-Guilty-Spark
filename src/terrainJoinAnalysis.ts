@@ -45,16 +45,25 @@ function touching(a:ForgeBrush,b:ForgeBrush):[TerrainSide,TerrainSide]|null {
 export function exactTerrainJoins(geometry:ForgeBrush[]):TerrainJoin[] {
   if(geometry.length>256)throw new Error('Terrain source exceeds geometry safety bound');
   const matches:TerrainJoin[]=[];
-  for(let i=0;i<geometry.length;i++) {
-    const a=geometry[i];if(!eligible(a))continue;
-    for(let j=i+1;j<geometry.length;j++) {
-      const b=geometry[j];if(!eligible(b))continue;
+  // Eligibility scans the entire heightfield. Check each tile once per edit.
+  const tiles=geometry.filter(eligible);
+  const uses=new Map<string,number[]>();
+  const sidesFor=(id:string)=>{
+    let counts=uses.get(id);
+    if(!counts)uses.set(id,counts=[0,0,0,0]);
+    return counts;
+  };
+  for(let i=0;i<tiles.length;i++) {
+    const a=tiles[i];
+    for(let j=i+1;j<tiles.length;j++) {
+      const b=tiles[j];
       const sides=touching(a,b);if(!sides||!sameSurface(a,sides[0],b,sides[1]))continue;
+      sidesFor(a.id)[sides[0]]++;
+      sidesFor(b.id)[sides[1]]++;
       matches.push({firstId:a.id,secondId:b.id,firstSide:sides[0],secondSide:sides[1]});
     }
   }
-  const count=(id:string,side:TerrainSide)=>matches.filter(m=>(m.firstId===id&&m.firstSide===side)||(m.secondId===id&&m.secondSide===side)).length;
-  return matches.filter(m=>count(m.firstId,m.firstSide)===1&&count(m.secondId,m.secondSide)===1);
+  return matches.filter(m=>sidesFor(m.firstId)[m.firstSide]===1&&sidesFor(m.secondId)[m.secondSide]===1);
 }
 /** Required exact center for a moving terrain tile to meet a target by a full border. */
 export function terrainSnapCandidates(moving:ForgeBrush,target:ForgeBrush,maxDistance:number):{position:Vec3;axis:'x'|'y';distance:number}[]{

@@ -379,6 +379,11 @@ impl Library {
     pub fn search_asset_source_indexes(&self, sources: &[(String, String)], term: &str, kind: &str) -> Result<Vec<maps::AssetIndexHit>> {
         // The caller supplies the currently discovered source/revision pairs in
         // display order. Stale and disconnected entries cannot match.
+        // Skip whole maps before json_each expands their rows. Match the same
+        // escaping used by save_asset_source_index (including path separators).
+        // A hit in a key or class still has to pass the exact path filter.
+        let quoted = serde_json::to_string(term)?;
+        let needle = &quoted[1..quoted.len() - 1];
         let mut statement = self.db.prepare_cached(
             "SELECT source.id, json_extract(entry.value,'$.id'),
                     json_extract(entry.value,'$.class') AS asset_class,
@@ -387,7 +392,8 @@ impl Library {
              CROSS JOIN asset_source_indexes AS source
                 ON source.id=json_extract(wanted.value,'$[0]') AND source.revision=json_extract(wanted.value,'$[1]')
              CROSS JOIN json_each(source.entries) AS entry
-             WHERE instr(lower(asset_path),?2)>0 AND (
+             WHERE instr(lower(source.entries),?4)>0
+               AND instr(lower(asset_path),?2)>0 AND (
                  ?3='all' OR ?3=asset_class
                  OR (?3='sounds' AND asset_class IN ('snd!','lsnd'))
                  OR (?3='models' AND asset_class NOT IN ('snd!','lsnd'))
@@ -395,7 +401,7 @@ impl Library {
              )
              LIMIT 61",
         )?;
-        let entries = statement.query_map(params![serde_json::to_string(sources)?, term, kind], |row| {
+        let entries = statement.query_map(params![serde_json::to_string(sources)?, term, kind, needle], |row| {
             Ok(maps::AssetIndexHit {
                 source_id: row.get(0)?,
                 tag: maps::AssetIndexEntry { id: row.get(1)?, class: row.get(2)?, path: row.get(3)? },
@@ -1034,6 +1040,33 @@ impl Drop for ImportFiles {
     fn drop(&mut self){if !self.accepted{if let Err(reason)=self.rollback(){eprintln!("Unpublished import retained at {}: {reason}",self.directory.display());}}}
 }
 
+
+#[cfg(test)]
+mod asset_source_index_tests {
+    use super::*;
+
+    #[test]
+    fn search_keeps_revision_order_filters_and_escaped_paths() {
+        let root = tempfile::tempdir().unwrap();
+        let library = Library::open(&root.path().join("library")).unwrap();
+        let entries = [
+            maps::AssetIndexEntry { id: 1, class: "scen".into(), path: r#"Trees\Snow "Pine""#.into() },
+            maps::AssetIndexEntry { id: 2, class: "snd!".into(), path: "wind/pine".into() },
+        ];
+        for id in ["a","b","c"] {
+            library.save_asset_source_index(id,"current",&entries).unwrap();
+        }
+        let sources = [("c".into(),"current".into()),("a".into(),"stale".into()),("b".into(),"current".into())];
+        let search = |term,kind| library.search_asset_source_indexes(&sources,term,kind).unwrap();
+        let hits = search(r#"s\snow "p"#,"models");
+        assert_eq!(hits.iter().map(|h|h.source_id.as_str()).collect::<Vec<_>>(),["c","b"]);
+        assert_eq!(hits[0].tag.id,1);
+        assert_eq!(search("pine","all").len(),4);
+        assert_eq!(search("pine","sounds").len(),2);
+        assert!(search("scen","all").is_empty());
+        assert!(search("missing","all").is_empty());
+    }
+}
 
 #[cfg(test)]
 mod import_ownership_tests {

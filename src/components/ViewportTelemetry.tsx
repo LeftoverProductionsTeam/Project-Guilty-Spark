@@ -23,13 +23,26 @@ function worldDrawCategory(object: Object3D): DrawCategory {
 
 /** Read-only canvas diagnostics used to verify actual camera/render behavior. */
 export default function ViewportTelemetry(){
-  const {gl,camera,controls,scene}=useThree();const previous=useRef('');
+  const {gl,camera,controls,scene,invalidate}=useThree();const previous=useRef('');
   const box=useRef(new Box3()),point=useRef(new Vector3()),vertex=useRef(new Vector3());
   const sample=useRef({seconds:0,frames:0,gizmo:'',decals:''});
   const rendered=useRef<{fps:number;frameMs:number}|null>(null);
   const drawSample = useRef<{ counts: ViewportDrawCounts; restore: () => void } | null>(null);
   const nextDrawSample = useRef(0);
   const lastDrawSample = useRef<{ counts: ViewportDrawCounts; sampledAt: number } | null>(null);
+  // Opening the meter can occur after a demand-rendered scene has settled.
+  // Request one fresh sample without keeping the renderer running while idle.
+  useEffect(()=>{
+    const canvas=gl.domElement;
+    const request=()=>{
+      if(canvas.dataset.gsDrawProfiling!=='true')return;
+      nextDrawSample.current=0;
+      invalidate();
+    };
+    canvas.addEventListener('spark-profile-frame',request);
+    request();
+    return ()=>canvas.removeEventListener('spark-profile-frame',request);
+  },[gl,invalidate]);
   // Only instrument a sampled frame while the performance panel is open.
   // Measure before Three resets its counters for another render in the same frame.
   useFrame(() => {

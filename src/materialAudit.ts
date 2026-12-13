@@ -40,9 +40,23 @@ function shaderState(tag:Tag|undefined, bitmap:Tag|undefined, primaryCount:numbe
 /** Never extrapolate a bitmap by filename. Caller can offer manual preview for
  * unresolved shaders without claiming an actual shader dependency was found. */
 export function buildMaterialAudit(inspection: Pick<MapInspection,'header'|'sha256'|'tags'>, mesh:MeshData|null|undefined): MaterialAudit {
+  return indexMaterialTags(inspection).audit(mesh);
+}
+
+// Bound to one synchronous planning pass. Neither tag edits nor later map
+// revisions can inherit an index built for a previous inspection.
+export function indexMaterialTags(inspection:Pick<MapInspection,'header'|'sha256'|'tags'>) {
   if (!/^[a-f0-9]{64}$/i.test(inspection.sha256)) throw new Error('Expected verified SHA-256 of the exact source map');
-  const tags = new Map(inspection.tags.map(t=>[t.id,t]));
-  if(tags.size!==inspection.tags.length)throw new Error('Ambiguous duplicate tag IDs');
+  const tags = new Map<number,Tag>();
+  for(const tag of inspection.tags)tags.set(tag.id,tag);
+  if(tags.size!==inspection.tags.length)throw new Error('Duplicate tag IDs cannot prove bitmap identity. Remove duplicate entries.');
+  return {
+    get:(id:number)=>tags.get(id),
+    audit:(mesh:MeshData|null|undefined)=>auditMesh(inspection,mesh,tags),
+  };
+}
+
+function auditMesh(inspection:Pick<MapInspection,'header'|'sha256'>, mesh:MeshData|null|undefined, tags:ReadonlyMap<number,Tag>):MaterialAudit {
   const ranges=mesh?.materialRanges??[];
   if(ranges.length>131072)throw new Error('Too many material sections to audit safely');
   const counts=new Map<number,{triangles:number;bsps:Set<number>}>();

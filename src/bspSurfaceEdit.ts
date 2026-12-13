@@ -290,11 +290,12 @@ function normal(mesh: MeshData, triangle: number) {
 
 export function applyBspVertexEdits(mesh: MeshData, edits: readonly BspVertexEdit[]): MeshData {
   if (!edits.length) return mesh;
-  const positions = mesh.positions.slice();
-  const next = { ...mesh, positions };
+  let positions: MeshData['positions'] | undefined;
+  const editedX = new Set<number>();
   const byBsp = new Map<number, Map<string, Vec3>>();
   for (const edit of edits) {
     const group = byBsp.get(edit.bspIndex) ?? new Map<string, Vec3>();
+    editedX.add(edit.original[0]);
     group.set(edit.original.join(','), edit.delta);
     byBsp.set(edit.bspIndex, group);
   }
@@ -305,25 +306,27 @@ export function applyBspVertexEdits(mesh: MeshData, edits: readonly BspVertexEdi
     if (!group) continue;
     for (let i = range.indexStart; i < range.indexStart + range.indexCount; i++) {
       const id = mesh.indices[i];
-      if (visited.has(id)) continue;
+      if (!editedX.has(mesh.positions[id*3]) || visited.has(id)) continue;
       visited.add(id);
       const point = bspVertexPoint(mesh, id), displacement = group.get(point.join(','));
       if (!displacement) continue;
+      positions ??= mesh.positions.slice();
       for (let axis = 0; axis < 3; axis++) positions[id*3+axis] = point[axis] + displacement[axis];
       moved.add(id);
     }
   }
-  if (!moved.size) return mesh;
+  if (!positions) return mesh;
+  const next = { ...mesh, positions };
   const adjustedNormals = mesh.normals?.slice();
   const sums = new Map<number, number[]>();
   for (let at = 0; at + 2 < mesh.indices.length; at += 3) {
-    const triangle = mesh.indices.slice(at, at + 3);
-    if (!triangle.some(id => moved.has(id))) continue;
+    if (!moved.has(mesh.indices[at]) && !moved.has(mesh.indices[at+1]) && !moved.has(mesh.indices[at+2])) continue;
     const before = normal(mesh,at), after = normal(next,at);
     if (Math.hypot(...before) > 1e-8 &&
         (Math.hypot(...after) <= 1e-8 || before.reduce((dot,axis,i) => dot + axis*after[i],0) <= 0))
       throw Error('That move would flatten or flip a BSP face.');
     if (!adjustedNormals) continue;
+    const triangle = mesh.indices.slice(at, at + 3);
     const orientation = triangle.reduce((dot,id) =>
       dot + before.reduce((sum,axis,i) => sum + axis*mesh.normals![id*3+i],0),0) < 0 ? -1 : 1;
     for (const id of triangle) {

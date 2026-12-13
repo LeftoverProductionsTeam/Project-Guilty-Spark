@@ -99,7 +99,7 @@ import { loadUserShaderTexture } from '../haloTexture';
 import { decodeHaloDds } from '../haloDds';
 import { call, native } from '../api';
 import { decodeOwnedBitmapPreview, readOwnedBitmapImage } from '../ownedBitmapPreview';
-import { MAX_OWNED_PREVIEWS_PER_CLICK, planOwnedMaterialPreviews,canRequestBitmapMetadata } from '../ownedMaterialBatch';
+import { MAX_OWNED_PREVIEWS_PER_CLICK, materialPreviewBatch,canRequestBitmapMetadata } from '../ownedMaterialBatch';
 import type { OwnedMaterialPreviewTask } from '../ownedMaterialBatch';
 import {bitmapImageKey, decodeOwnedBitmapBatch, uniqueBitmapTargets, MAX_NATIVE_BATCH_RGBA_BYTES} from '../ownedBitmapBatch';
 import type {OwnedBitmapBatchResponse} from '../ownedBitmapBatch';
@@ -159,10 +159,11 @@ type DecalTask=ReturnType<typeof decalTextureRequests>[number];
 type MaterialTask=OwnedMaterialPreviewTask|ExtraTask|DecalTask;
 interface SourceAppearance {sourceSha256:string;skyTagId:number|null;skyPath:string|null;skyReferenceCount:number;environment:EditorEnvironment|null;fogMaximumDensity:number;skyMesh:MeshData|null;warnings:string[]}
 function planWorldMaterialPreviews(inspection:MapInspection,models:readonly MeshData[],shaders:ReadonlySet<number>,lightmaps:ReadonlySet<string>,sky?:MeshData|null,extras:ReadonlySet<string>=new Set(),features?:Project['renderFeatures']) {
-  const plan=planOwnedMaterialPreviews(inspection,inspection.renderMesh,shaders,lightmaps);
+  const batch=materialPreviewBatch(inspection);
+  const plan=batch.plan(inspection.renderMesh,shaders,lightmaps);
   const seen=new Set(plan.shaderTasks.map(t=>t.shaderTagId));
   for(const model of [...models,...(sky?[sky]:[])]) {
-    const modelPlan=planOwnedMaterialPreviews(inspection,model,shaders,new Set());
+    const modelPlan=batch.plan(model,shaders);
     for(const task of modelPlan.shaderTasks)if(!seen.has(task.shaderTagId)){seen.add(task.shaderTagId);plan.shaderTasks.push(task);}
   }
   const ids=new Set([...(inspection.renderMesh?.materialRanges??[]),...models.flatMap(m=>m.materialRanges??[]),...(sky?.materialRanges??[])].map(r=>r.shaderTagId));
@@ -173,7 +174,7 @@ function planWorldMaterialPreviews(inspection:MapInspection,models:readonly Mesh
     if(['senv','sgla'].includes(tag.class)&&(tag.shaderPreview?.alphaTest||tag.shaderPreview?.bumpIsSpecular||nativeBumpedReflection(tag.shaderPreview)||normalMaps))roles['Bump map']='normalMap';
     if(tag.class==='soso')roles['Multipurpose map']='multipurpose';
     for(const ref of tag.references){const role=roles[ref.label]??(/^(?:Chicago|Transparent) layer [1-3]$/.test(ref.label)?`layer${ref.label.at(-1)}`:null);if(!role)continue;
-      const key=extraTextureKey(tag.id,role),bitmap=inspection.tags.find(t=>t.id===ref.targetId);
+      const key=extraTextureKey(tag.id,role),bitmap=batch.tag(ref.targetId);
       if(!extras.has(key)&&bitmap&&canRequestBitmapMetadata(bitmap,inspection.header.version))detailTasks.push({kind:'detail',shaderTagId:tag.id,bitmapTagId:bitmap.id,imageIndex:0,role,key});
     }
   }
@@ -1022,8 +1023,8 @@ export default function World({
   const [xrLibraryQuery,setXrLibraryQuery]=useMapState(project.id,'viewport.library.query','');
   const [xrLibrarySource,setXrLibrarySource]=useMapState(project.id,'viewport.library.source','all');
   const [xrLibraryKind,setXrLibraryKind]=useMapState(project.id,'viewport.library.kind','all');
-  const xrAssets=useMemo(()=>immersiveLibrary(catalog.filter(asset=>!placementFailures.failures.has(asset.key)),xrLibrarySource,xrLibraryKind,xrLibraryQuery),
-    [catalog,placementFailures.failures,xrLibrarySource,xrLibraryKind,xrLibraryQuery]);
+  const xrAssets=useMemo(()=>xrActive||xrOpening?immersiveLibrary(catalog.filter(asset=>!placementFailures.failures.has(asset.key)),xrLibrarySource,xrLibraryKind,xrLibraryQuery):[],
+    [xrActive,xrOpening,catalog,placementFailures.failures,xrLibrarySource,xrLibraryKind,xrLibraryQuery]);
   useEffect(()=>{if((xrActive||xrOpening)&&(!activity.active||!immersiveWritable))void xrControl?.stop().catch(error=>notify(String(error)));},[xrActive,xrOpening,activity.active,immersiveWritable,xrControl,notify]);
   const [floorSnapAction, setFloorSnapAction] = useState<(() => void) | null>(null);
   const bindFloorSnapAction = useCallback((action: (() => void) | null) => setFloorSnapAction(() => action), []);
@@ -1042,7 +1043,7 @@ export default function World({
   const [placingLoot,setPlacingLoot]=useState(false);
   const [checkingLoot,setCheckingLoot]=useState(false);
   const lootClick=useRef<{x:number;y:number}|null>(null);
-  const lootAssets=catalog.filter(item=>item.kind==='model'&&item.sourceId===project.id&&item.asset.class===lootCategory);
+  const lootAssets=useMemo(()=>catalog.filter(item=>item.kind==='model'&&item.sourceId===project.id&&item.asset.class===lootCategory),[catalog,project.id,lootCategory]);
   const lootAssetKey=lootAssets.find(item=>item.key===lootAsset)?.key??lootAssets[0]?.key??'';
   const linked=useMemo(()=>project.scene.map(sourcePlacement).filter((value):value is NonNullable<typeof value>=>!!value),[project.scene]);
   const resourceScopes=useMemo(()=>Object.fromEntries((library?.documents??[]).map(document=>[document.id,JSON.stringify(document.history.current?.source?.resourceSha256??{})])),[library?.documents]);
