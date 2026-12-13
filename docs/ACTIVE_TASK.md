@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 1968be06 Windows startup. Longest runtime evidence in CREATOR_HANDOFF.md.
-Next action: Prisoner 62384a page 1 GL passed, page 0 preserved. D3D11/Vulkan and visual review open. See CREATOR_HANDOFF.md.
+Next action: Verify Previous/Next page controls, accept both Prisoner pages and compare GL/D3D11/Vulkan sequentially. 62384a verified only page 1 GL.
 
 ## Acceptance
 

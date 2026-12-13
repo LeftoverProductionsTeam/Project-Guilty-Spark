@@ -1167,25 +1167,31 @@ try{
       const dimensions=original.lightmapPages??[original.bitmapArtworkDimensions];
       console.log('Source page',file,page,dimensions);
       expect(dimensions[page]).toBeTruthy();
-      const [size,height]=dimensions[page];
-      const count=size*height;
+      const targetsToBake=process.env.SPARK_LIFECYCLE_ALL_PAGES==='1'?dimensions.map((_,i)=>i):[page];
+      let revised=original.tagSha256;
       await chooseTool(main,'Level editor');
       await openDrawer(main,'Inspector');
       await main.getByRole('tab',{name:'Scene',exact:true}).click();
       const gpu=main.getByRole('region',{name:'GPU lighting preview',exact:true});
       await expect(main.locator('.world-layout[data-material-loading="false"][data-pending-materials="0"]:visible')).toBeVisible();
-      await gpu.getByLabel('GPU draft native lightmap page').selectOption('bsp0:page'+page);
-      await gpu.getByLabel('GPU draft resolution').selectOption(size===height?String(size):'native');
-      console.log('Lighting eligibility',await gpu.innerText());
-      const lightingStart=performance.now();
-      await gpu.getByRole('button',{name:'Preview lightmap',exact:true}).click({timeout:10000});
-      await expect(gpu).toContainText('Lighting preview ready.');
-      console.log('GPU preview ms',Math.round(performance.now()-lightingStart));
-      await gpu.getByRole('button',{name:'Review GPU lightmap in working tags'}).click();
-      const accept=gpu.getByRole('button',{name:'Accept as new source revision',exact:true});
-      await accept.click();
-      await expect.poll(async()=>(await context()).tagSha256).not.toBe(original.tagSha256);
-      const revised=(await context()).tagSha256;
+      const selector=gpu.getByLabel('GPU draft native lightmap page');
+      for(const index of targetsToBake){
+        const [size,height]=dimensions[index];
+        if(index===targetsToBake[0])await selector.selectOption('bsp0:page'+index);
+        else await gpu.getByRole('button',{name:'Next page',exact:true}).click();
+        await expect(selector).toHaveValue('bsp0:page'+index);
+        await gpu.getByLabel('GPU draft resolution').selectOption(size===height?String(size):'native');
+        console.log('Lighting eligibility',await gpu.innerText());
+        const lightingStart=performance.now();
+        await gpu.getByRole('button',{name:'Preview lightmap',exact:true}).click({timeout:10000});
+        await expect(gpu).toContainText('Lighting preview ready.');
+        console.log('GPU preview ms',Math.round(performance.now()-lightingStart));
+        await gpu.getByRole('button',{name:'Review GPU lightmap in working tags'}).click();
+        const accept=gpu.getByRole('button',{name:'Accept as new source revision',exact:true});
+        await accept.click();
+        await expect.poll(async()=>(await context()).tagSha256).not.toBe(revised);
+        revised=(await context()).tagSha256;
+      }
       await main.keyboard.press('Control+s');
       await main.reload();await openProject();
       expect((await context()).tagSha256).toBe(revised);
@@ -1210,86 +1216,105 @@ try{
       await runOwned(path.join(invader,'invader-extract.exe'),['-t',scratch,'-s',file,built.output],{windowsHide:true,timeout:30000});
       const edited=await pixels(path.join(scratch,file));
       const previous=await pixels(path.join(tags,file));
-      expect(edited[page]).not.toBe(previous[page]);
-      expect(edited.filter((_,i)=>i!==page)).toEqual(previous.filter((_,i)=>i!==page));
+      for(const index of targetsToBake)expect(edited[index]).not.toBe(previous[index]);
+      const unchanged=(_,i)=>!targetsToBake.includes(i);
+      expect(edited.filter(unchanged)).toEqual(previous.filter(unchanged));
       expect(await hash(map)).toBe(originalSha);
       expect(await hash(path.join(tags,file))).toBe(original.tagSha256);
       report.lighting={file,page,dimensions,originalSha,revised,edited,previous,cache:built.sha256};
       if(process.env.SPARK_LIFECYCLE_FORERUNNER){
-        const compact=(await finishStorage.beginRendering?.(dimensions.length>1?'large':'capture'))?.compact;
         const installed='maps_ce/'+level+'.map';
         const base=path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER),dir=await finishStorage.createScratch('lighting-game');
         for(const name of ['maps','maps_ce','logs','saves'])await fs.mkdir(path.join(dir,name));
         for(const file of ['maps/ui.map','maps_ce/loc.map','maps_ce/bitmaps.map','maps_ce/sounds.map','forerunner.exe','openxr_loader.dll','SDL3.dll'])await fs.copyFile(path.join(base,file),path.join(dir,file));
         await fs.copyFile(built.output,path.join(dir,installed));
-        const env={...Object.fromEntries(Object.entries(process.env).filter(([k])=>!k.startsWith('HALO_'))),
-          HALO_DATA_ROOT:dir,
-          HALO_LOG_ROOT:path.join(dir,'logs'),
-          HALO_SAVE_ROOT:path.join(dir,'saves'),
-          HALO_CONFIG_FILE:path.join(dir,'config.toml'),
-          HALO_HIDDEN_WINDOW:'1',
-          HALO_NO_AUDIO:'1',
-          HALO_NETWORK_TEST:'local:'+level+'@ce',
-          HALO_NETWORK_TEST_START:'2',
-          HALO_TEST_INPUT:'bot:7',
-          HALO_EXIT_AFTER:'22',
-          HALO_MAX_FPS:compact?'30':'60',
-          HALO_FULLSCREEN:'false',
-          HALO_WINDOW_SIZE:compact?'640x480':'800x600',
-          HALO_NET_ONLINE:'false',
-          HALO_NET_PUBLIC_LOBBY:'false',
-          HALO_NET_REPORT_HOSTED:'false',
-          HALO_NET_REPORT_GAMES:'false',
-          HALO_NET_REPORT_EVENTS:'false',
-          HALO_NET_ALLOW_UPNP:'false',
-          HALO_MAP_TORRENTS:'false',
-          HALO_WORKSHOP_MAPS:'false',
-          HALO_USAGE_STATS:'false',
-          HALO_UPDATE_AUTO:'false',
-          HALO_CRASH_REPORTS:'no',
-          HALO_DISCORD_REGISTER_LAUNCH:'false',
-          HALO_PATHTRACE_SCENE:'lighting.obj',
-          HALO_PATHTRACE_TEXTURES:'1',
-          HALO_SCREENSHOT_DIR:path.join(dir,'logs'),
-          HALO_SCREENSHOT_EVERY:'180',
-          HALO_SCREENSHOT_LIMIT:'7'};
-        expect(await hash(path.join(dir,installed))).toBe(built.sha256);
-        console.log('Private rendering stage',dir);
-        const {stdout,stderr}=await runOwned(path.join(dir,'forerunner.exe'),[],{cwd:dir,env,windowsHide:true,encoding:'utf8',timeout:45000,maxBuffer:16000000});
-        const log=stdout+stderr;
-        const allocation=log.match(/.*(?:GL_OUT_OF_MEMORY|VK_ERROR_OUT_OF_(?:HOST|DEVICE)_MEMORY|E_OUTOFMEMORY|DXGI_ERROR_DEVICE_(?:REMOVED|HUNG)|VK_ERROR_DEVICE_LOST|out of video memory).*/i);
-        if(allocation)throw Error('GPU allocation or device failure: '+allocation[0].slice(0,250));
-        console.log(log.split('\n').filter(l=>/scene capture|renderer=|failed to load/i.test(l)).slice(-10));
-        expect(log).toContain('scene capture: '+level+'@ce BSP 0');
-        const scene=await fs.readFile(path.join(dir,'lighting.obj'),'utf8');
-        const pages=new Set(Array.from(scene.matchAll(/ lightmap ([0-9a-f]{8}) ([0-9]+) /g),m=>m[1]+'-'+m[2]).filter(v=>!v.startsWith('ffffffff')));
-        const matching=[...pages].filter(key=>key.endsWith('-'+page));
-        expect(matching.length).toBe(1);
-        const tga=await fs.readFile(path.join(dir,'lighting.obj-'+matching[0]+'.tga'));
-        expect(tga.length).toBe(18+count*4);
-        const bitmapBytes=await fs.readFile(path.join(scratch,file));
-        const raw=bitmapBytes.subarray(172+bitmapBytes.readUInt32BE(92)+dimensions.slice(0,page).reduce((n,[w,h])=>n+2*w*h,0));
-        const histogram=new Map();
-        for(let i=0;i<count;i++){
-          const word=raw.readUInt16LE(i*2);
-          histogram.set(word,(histogram.get(word)??0)+1);
-        }
-        console.log('GPU native page', {colors:histogram.size,black:histogram.get(0)??0,oldAmbient:histogram.get(0x0862)??0});
-        const difference=flip=>{
-          let errors=0;
-          for(let i=0;i<count;i++){
-            const texel=raw.readUInt16LE(i*2),j=18+4*(flip?(i^(count-size)):i);
-            const rgb=(tga[j]>>3)|((tga[j+1]>>2)<<5)|((tga[j+2]>>3)<<11);
-            if(rgb!==texel)errors++;
+        const renderers=(process.env.SPARK_LIFECYCLE_RENDERERS??'gl').split(',');
+        report.lighting.captures=[];
+        for(const renderer of new Set(renderers)){
+          if(!['gl','d3d11','vulkan'].includes(renderer))throw Error('Unknown capture renderer');
+          const compact=(await finishStorage.beginRendering?.(dimensions.length>1?'large':'capture'))?.compact;
+          const sceneName='lighting-'+renderer+'.obj',shots=path.join(dir,'logs',renderer);
+          await fs.mkdir(shots);
+          const env={...Object.fromEntries(Object.entries(process.env).filter(([k])=>!k.startsWith('HALO_'))),
+            HALO_DATA_ROOT:dir,HALO_RENDERER:renderer,HALO_CACHE_ROOT:path.join(dir,'cache'),HALO_NO_VSYNC:'1',
+            HALO_LOG_ROOT:path.join(dir,'logs'),
+            HALO_SAVE_ROOT:path.join(dir,'saves'),
+            HALO_CONFIG_FILE:path.join(dir,'config.toml'),
+            HALO_HIDDEN_WINDOW:'1',
+            HALO_NO_AUDIO:'1',
+            HALO_NETWORK_TEST:'local:'+level+'@ce',
+            HALO_NETWORK_TEST_START:'2',
+            HALO_TEST_INPUT:'bot:7',
+            HALO_EXIT_AFTER:'22',
+            HALO_MAX_FPS:compact?'30':'60',
+            HALO_FULLSCREEN:'false',
+            HALO_WINDOW_SIZE:compact?'640x480':'800x600',
+            HALO_NET_ONLINE:'false',
+            HALO_NET_PUBLIC_LOBBY:'false',
+            HALO_NET_REPORT_HOSTED:'false',
+            HALO_NET_REPORT_GAMES:'false',
+            HALO_NET_REPORT_EVENTS:'false',
+            HALO_NET_ALLOW_UPNP:'false',
+            HALO_MAP_TORRENTS:'false',
+            HALO_WORKSHOP_MAPS:'false',
+            HALO_USAGE_STATS:'false',
+            HALO_UPDATE_AUTO:'false',
+            HALO_CRASH_REPORTS:'no',
+            HALO_DISCORD_REGISTER_LAUNCH:'false',
+            HALO_PATHTRACE_SCENE:sceneName,
+            HALO_PATHTRACE_TEXTURES:'1',
+            HALO_SCREENSHOT_DIR:shots,
+            HALO_SCREENSHOT_EVERY:'180',
+            HALO_SCREENSHOT_LIMIT:'7'};
+          expect(await hash(path.join(dir,installed))).toBe(built.sha256);
+          console.log('Private rendering stage',dir);
+          const {stdout,stderr}=await runOwned(path.join(dir,'forerunner.exe'),[],{cwd:dir,env,windowsHide:true,encoding:'utf8',timeout:45000,maxBuffer:16000000});
+          const log=stdout+stderr;
+          const allocation=log.match(/.*(?:GL_OUT_OF_MEMORY|VK_ERROR_OUT_OF_(?:HOST|DEVICE)_MEMORY|E_OUTOFMEMORY|DXGI_ERROR_DEVICE_(?:REMOVED|HUNG)|VK_ERROR_DEVICE_LOST|out of video memory).*/i);
+          if(allocation)throw Error('GPU allocation or device failure: '+allocation[0].slice(0,250));
+          console.log(log.split('\n').filter(l=>/scene capture|renderer=|failed to load/i.test(l)).slice(-10));
+          expect(log).not.toContain('(incomplete capture)');
+          expect(log.match(/renderer=([\w-]+)/)?.[1]).toBe(renderer==='gl'?'gl':'bgfx-'+renderer);
+          expect(log).toContain('scene capture: '+level+'@ce BSP 0');
+          const scene=await fs.readFile(path.join(dir,sceneName),'utf8');
+          const pages=new Set(Array.from(scene.matchAll(/ lightmap ([0-9a-f]{8}) ([0-9]+) /g),m=>m[1]+'-'+m[2]).filter(v=>!v.startsWith('ffffffff')));
+          for(const page of targetsToBake){
+            const [size,height]=dimensions[page],count=size*height;
+            const matching=[...pages].filter(key=>key.endsWith('-'+page));
+            expect(matching.length).toBe(1);
+            const tga=await fs.readFile(path.join(dir,sceneName+'-'+matching[0]+'.tga'));
+            expect(tga.length).toBe(18+count*4);
+            const bitmapBytes=await fs.readFile(path.join(scratch,file));
+            const raw=bitmapBytes.subarray(172+bitmapBytes.readUInt32BE(92)+dimensions.slice(0,page).reduce((n,[w,h])=>n+2*w*h,0));
+            const histogram=new Map();
+            for(let i=0;i<count;i++){
+              const word=raw.readUInt16LE(i*2);
+              histogram.set(word,(histogram.get(word)??0)+1);
+            }
+            console.log('GPU native page', {colors:histogram.size,black:histogram.get(0)??0,oldAmbient:histogram.get(0x0862)??0});
+            const difference=flip=>{
+              let errors=0;
+              for(let i=0;i<count;i++){
+                const texel=raw.readUInt16LE(i*2),j=18+4*(flip?(i^(count-size)):i);
+                const rgb=(tga[j]>>3)|((tga[j+1]>>2)<<5)|((tga[j+2]>>3)<<11);
+                if(rgb!==texel)errors++;
+              }
+              return errors;
+            };
+            const frame=path.join(shots,compact?'frame00360.bmp':'frame00720.bmp');
+            const errors=Math.min(difference(false),difference(true));
+            console.log('GPU page runtime mismatch count',errors,'frame bytes',(await fs.stat(frame)).size);
+            expect(errors).toBe(0);
+            expect((await fs.stat(frame)).size).toBeGreaterThan(100000);
+            const pixels=await fs.readFile(frame);
+            expect(pixels.toString('ascii',0,2)).toBe('BM');
+            expect(pixels.readUInt32LE(2)).toBe(pixels.length);
+            expect(pixels.length).toBe(pixels.readUInt32LE(10)+pixels.readInt32LE(18)*Math.abs(pixels.readInt32LE(22))*4);
+            const capture={executable:await hash(path.join(dir,'forerunner.exe')),renderer:log.match(/renderer=([\w-]+)/)?.[1],frame:await hash(frame),page:matching[0],errors};
+            report.lighting.runtime??=capture;
+            report.lighting.captures.push(capture);
           }
-          return errors;
-        };
-        const frame=path.join(dir,'logs',compact?'frame00360.bmp':'frame00720.bmp');
-        const errors=Math.min(difference(false),difference(true));
-        console.log('GPU page runtime mismatch count',errors,'frame bytes',(await fs.stat(frame)).size);
-        expect(errors).toBe(0);
-        expect((await fs.stat(frame)).size).toBeGreaterThan(100000);
-        report.lighting.runtime={executable:await hash(path.join(dir,'forerunner.exe')),renderer:log.match(/renderer=([\w-]+)/)?.[1],frame:await hash(frame),page:matching[0],errors};
+        }
       }
       step('Selected CE GPU lightmap reviewed, accepted, reopened, compiled and extracted',report.lighting);
     }else if(vrReloadMarker){

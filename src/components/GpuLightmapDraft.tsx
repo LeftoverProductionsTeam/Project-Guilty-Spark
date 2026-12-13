@@ -56,6 +56,12 @@ export default function GpuLightmapDraft({lightmaps,textures,extras,project,dirt
   const options=useMemo(()=>gpuPageOptions(mesh,shaders,cutouts),[mesh,shaders,cutouts]);
   const page=pages.find(p=>selection?.source===inspection?.sha256&&p.key===selection?.key)
     ??pages.find(options.compatible)??pages.find(p=>p.withRealUvs)??pages[0];
+  const siblings=pages.filter(p=>p.bspIndex===page?.bspIndex);
+  const position=page?siblings.indexOf(page):-1;
+  const selectPage=(key:string)=>{
+    setSize(undefined);
+    setSelection({source:inspection?.sha256,key});
+  };
   const [retain,setRetain]=useState(80);
   const candidate=page&&lightmaps?.[page.key];
   const original=candidate&&inspection&&candidate.userData.nativeLightmapSource===inspection.sha256&&
@@ -136,7 +142,7 @@ export default function GpuLightmapDraft({lightmaps,textures,extras,project,dirt
   else unavailable=gpuLightmapRendererIssue(renderer,Math.max(size,height),shadowSize);
   return <section className="gs-gpu-lightmap-draft" aria-label="GPU lighting preview">
     <h4>GPU lighting preview</h4>
-    <p className="forge-hint">Preview sun, shadows and ambient light on one BSP page. Review the selected page in working tags, or use Bake lighting &amp; rebuild for native radiosity.</p>
+    <p className="forge-hint">{siblings.length>1?'Review and accept each page in working tags. Save and build once after the last page.':'Review this page in working tags.'} Use Bake lighting &amp; rebuild for native radiosity.</p>
     {unavailable && <small role="status">{unavailable}</small>}
     {hasNativeSettings&&unavailable&&<button type="button" className="small-button" onClick={event=>{
       const quality=event.currentTarget.closest('.gs-world-environment-panel')?.querySelector<HTMLSelectElement>('.gs-native-lighting-bake select');
@@ -149,9 +155,16 @@ export default function GpuLightmapDraft({lightmaps,textures,extras,project,dirt
     </label>:<small>Direct lighting only. No verified original page loaded. Use native radiosity for indoor bounce.</small>)}
     {!!pages.length && <div className="action-row" style={{display:'flex',flexWrap:'wrap',gap:5}}>
       <select aria-label="GPU draft native lightmap page" value={page?.key??''} disabled={busy}
-        onChange={e=>{setSize(undefined);setSelection({source:inspection?.sha256,key:e.target.value});}}>
+        onChange={e=>selectPage(e.target.value)}>
         {pages.map(p=><option key={p.key} value={p.key}>BSP {p.bspIndex+1} · Page {p.page}{options.compatible(p)?'':' (preview unavailable)'}</option>)}
       </select>
+      {siblings.length>1&&<span className="action-row" role="group" aria-label="BSP lightmap pages">
+        <button type="button" className="small-button" disabled={busy||position<=0}
+          onClick={()=>selectPage(siblings[position-1].key)}>Previous page</button>
+        <small>{position+1} of {siblings.length}</small>
+        <button type="button" className="small-button" disabled={busy||position+1>=siblings.length}
+          onClick={()=>selectPage(siblings[position+1].key)}>Next page</button>
+      </span>}
       <select aria-label="GPU draft resolution" value={size===height?size:'native'} disabled={busy}
         onChange={e=>setSize(e.target.value==='native'?undefined:Number(e.target.value))}>
         {rectangular&&nativeSize&&<option value="native">{nativeSize.join(' × ')} · native</option>}
@@ -185,7 +198,7 @@ export default function GpuLightmapDraft({lightmaps,textures,extras,project,dirt
         } catch(error){setStatus(error instanceof Error?error.message:String(error));}
       }}>Export Aether lightmap page</button>
       {bitmap!==undefined&&inspection?.tags.some(t=>t.id===bitmap.id&&t.class==='bitm')
-        ? <><small>Direct light only. Linear RGB is limited to 8 bits. Values above 1 clip. Review before accepting.</small>
+        ? <><small>{original&&retain?'Includes '+retain+'% original lighting.':'Direct light only.'} Linear RGB is limited to 8 bits. Values above 1 clip. Review before accepting.</small>
           <NativeTagOperations key={preview.url} inline project={project} dirty={dirty} epoch={epoch} tagId={bitmap.id}
             label="Native lightmap" gpuArtwork={{size,height,page:bitmap.page,indexed:bitmap.indexed,read:nativeArtwork}}/></>
         : <small>Native review needs a CE or MCC lightmap with complete UVs and a single owning BSP. Otherwise use native radiosity.</small>}
