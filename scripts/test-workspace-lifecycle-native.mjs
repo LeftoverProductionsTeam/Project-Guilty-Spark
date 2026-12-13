@@ -871,7 +871,49 @@ try{
 
 
 
-  if(assetReuse){
+  if(process.env.SPARK_LIFECYCLE_FULLSCREEN_DRAWERS==='1'){
+    if(!launchOnly||!nativeMap)throw Error('Use an isolated launch and an owned map');
+    report.scope='fullscreen-drawers';
+    const [opened]=await invoke(main,'import_paths',{paths:[path.resolve(nativeMap)]});
+    await main.reload();
+    await chooseTool(main,'Map library');
+    await main.locator('.map-card[data-project-id="'+opened.project.id+'"]').click();
+    await chooseTool(main,'Level editor');
+    await expect(main.getByTestId('viewport')).toBeVisible();
+    for(const name of ['Objects','Inspector']){
+      const drawer=main.getByRole('region',{name:name+' panel',exact:true});
+      if(!await drawer.isVisible())await openDrawer(main,name);
+      await main.keyboard.press('F11');
+      await expect(main.locator('html')).toHaveAttribute('data-gs-fullscreen','true');
+      const handle=drawer.locator('.gs-panel-drag');
+      await expect(handle).toBeVisible();
+      const before=new Set(pages()),box=await handle.boundingBox();
+      const width=await main.evaluate(()=>innerWidth);
+      await main.mouse.move(box.x+box.width/2,box.y+box.height/2);
+      await main.mouse.down();
+      await main.mouse.move(name==='Objects'?4:width-4,210,{steps:14});
+      await main.mouse.up();
+      const childPage=await nextPage(before);
+      const detached=childPage.locator('.gs-workspace-panel[data-detached="true"]:visible');
+      await expect(detached).toHaveCount(1);
+      await expect(drawer).toBeHidden();
+      const label=await childPage.evaluate(()=>window.__TAURI_INTERNALS__.metadata.currentWindow.label);
+      await invoke(childPage,'plugin:window|set_size',{label,value:{Logical:{width:400,height:650}}});
+      // The desktop profile scales WebView CSS pixels independently of logical window size.
+      await expect.poll(async()=>(await invoke(childPage,'plugin:window|inner_size',{label})).width /
+        await invoke(childPage,'plugin:window|scale_factor',{label})).toBeLessThanOrEqual(402);
+      const back=childPage.getByRole('button',{name:'Return panel to workspace',exact:true});
+      const title=await childPage.locator('.gs-workspace-window-title').boundingBox();
+      if(title)expect(title.x+title.width).toBeLessThanOrEqual((await back.boundingBox()).x);
+      await back.click();
+      await expect.poll(()=>childPage.isClosed()).toBe(true);
+      await expect(drawer).toBeVisible();
+      if(await main.locator('html').getAttribute('data-gs-fullscreen')==='true')await main.keyboard.press('F11');
+      await expect(main.locator('html')).not.toHaveAttribute('data-gs-fullscreen','true');
+      step('Native fullscreen tear-off, narrow header and return',name);
+    }
+  }
+  else if(assetReuse){
     if(!launchOnly||!nativeMap||!invaderDirectory||!process.env.SPARK_LOGIC_TAGS||!process.env.SPARK_QA_SHARED_MAP_FORERUNNER)
       throw Error('Three-map acceptance requires the owned CE source profile, the Invader directory and the reviewed Forerunner runtime');
     const {nativeThreeMapAssetReuse}=await import('./native-logic-roundtrip.mjs');
