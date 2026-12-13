@@ -10,7 +10,7 @@ Next action: Keep heavy QA paused. After resource clearance verify Build Latest.
 
 8b21e2c9 retains original indoor light. 9772a16d passed GL, D3D11, Vulkan and corridor legibility. New emissive transport remains open.
 
-Launcher staging passed but cleanup hit EBUSY. Retry fix unit checked. Paused rerun run-Ca2y19 must use managed recovery. Shared Windows lock and resource limits unit checked, live preflight refused GPU pressure.
+Guard checks passed for lock exclusion and job cleanup. GPU busy. run-Ca2y19 awaits managed recovery. Preserve ThreeMap-Retry. See CREATOR_HANDOFF.md.
 
 Open desktop gates include cross-map placement, bitmap swaps and integrated regional visuals, HUD, guidance and terminal Use.
 

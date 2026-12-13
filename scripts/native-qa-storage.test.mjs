@@ -21,7 +21,7 @@ import {
   retainGeneratedSchemaState,
   readDevelopmentStorage,
   withDevelopmentWorkspace,
-  withIntensiveLease, intensivePressure,
+  withIntensiveLease, intensivePressure, runDevelopmentCommand,
 } from './native-qa-storage.mjs';
 import { prepareDesktopArguments } from './desktop.mjs';
 import { safeQaCopy } from './qa-safe-copy.mjs';
@@ -1165,3 +1165,55 @@ test('shared intensive limits gate admission, hard pressure and sustained load',
   assert.equal(intensivePressure(base,false,2),0);
   assert.throws(()=>intensivePressure({...base,gpu:95},false,2));
 });
+
+test('Windows QA job drains descendants on success, failure and timeout',
+ {skip:process.platform!=='win32',timeout:30000},()=>fixture(async parent=>{
+  const root=await mkdir(path.join(parent,'run-job'));
+  const finish=await beginQaStorage(root,{...options(parent),nativeAllocation:true,reservationBytes:3*1024**2});
+  let ok=false;
+  try {
+    assert.ok(finish.commandGuard);
+    const memory=execFileSync(finish.commandGuard.executable,['--memory'],{encoding:'utf8',windowsHide:true}).trim().split(/\s+/).map(Number);
+    assert.ok(memory.length===2&&memory.every(n=>Number.isSafeInteger(n)&&n>=0));
+    const scratch=await finish.createScratch('clients');
+    for(const [mode,code] of [['success',0],['failure',7],['timeout',124]]){
+      const pidFile=path.join(scratch,mode+'.txt');
+      const program=[
+        "const cp=require('node:child_process'),fs=require('node:fs');",
+        "const child=cp.spawn(process.execPath,['-e','setTimeout(()=>{},10000)'],{windowsHide:true,stdio:'ignore'});",
+        "fs.writeFileSync(process.argv[1],String(child.pid));child.unref();",
+        mode==='timeout'?'setTimeout(()=>{},10000);':'process.exitCode='+code+';'
+      ].join('');
+      const run=runDevelopmentCommand(process.execPath,['-e',program,pidFile],{
+        commandGuard:finish.commandGuard,trackProcess:finish.trackProcess,env:process.env,deadlineSeconds:mode==='timeout'?2:8});
+      if(code)await assert.rejects(run,new RegExp('exit '+code+'\\b'));
+      else await run;
+      const pid=Number(await fs.readFile(pidFile,'utf8'));
+      assert.ok(pid>0);
+      for(let i=0;i<20;i++){
+        try{process.kill(pid,0);}catch{break;}
+        await new Promise(resolve=>setTimeout(resolve,50));
+      }
+      assert.throws(()=>process.kill(pid,0),{code:'ESRCH'});
+    }
+    // A disposable owner exits without waiting. Its worker must not survive.
+    const signal=path.join(scratch,'owner-exit.txt');
+    const owner=spawn(process.execPath,['-e',[
+      "const fs=require('node:fs');",
+      "const cmd=\"require('node:fs').writeFileSync(process.argv[1],String(process.pid));setTimeout(()=>{},10000)\";",
+      "const watcher=require('node:child_process').spawn(process.argv[1],['--run-owned',String(process.pid),'8',process.execPath,'-e',cmd,process.argv[2]],{windowsHide:true,stdio:'ignore'});",
+      "watcher.unref();setInterval(()=>{if(fs.existsSync(process.argv[2]))process.exit(0)},50);setTimeout(()=>process.exit(1),4000);"
+    ].join(''),finish.commandGuard.executable,signal],{windowsHide:true,stdio:'ignore'});
+    await finish.trackProcess(owner);
+    await waitForQaExit(owner);
+    assert.equal(owner.exitCode,0);
+    const orphan=Number(await fs.readFile(signal,'utf8'));
+    assert.ok(orphan>0);
+    for(let i=0;i<30;i++){
+      try{process.kill(orphan,0);}catch{break;}
+      await new Promise(resolve=>setTimeout(resolve,50));
+    }
+    assert.throws(()=>process.kill(orphan,0),{code:'ESRCH'});
+    ok=true;
+  } finally {await finish(ok?'passed':'failed');}
+}));

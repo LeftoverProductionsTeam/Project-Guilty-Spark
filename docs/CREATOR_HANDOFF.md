@@ -122,3 +122,18 @@ Keep this build private. Multi-page GPU writeback, broader runtime gameplay, pas
 - **Level editor > Asset Library > All sources > All locations**. Choose an indexed result to load its map before placing assets. Discovery does not guarantee that a donor has all resources needed for import.
 - **Settings & tools > Interface Studio > Window > Menus & panels**. Reset glass restores the default blur. Use solid panels to remove transparency.
 - **Forerunner > Firefight > Authored Encounter > MCC Singleplayer**. Choose zombie_apocalypse_enhanced_kit with Extra Enemies set to None. The restored forest map is separate. The current two-terminal MegaWorld cache is megaworld_19_extraction_supply, c0837526. Keep its adjacent mode file with it.
+
+## Windows development workload limits
+
+Spark and Forerunner reserve one intensive job at a time on the same Windows account. This applies to guarded development commands, not normal editing or unrelated applications. An admission refusal leaves Latest installed. Do not remove an existing lock or retry in a loop. Check the owner and its recorded processes before investigating an interrupted session.
+
+| Resource | Before starting | While running |
+|---|---|---|
+| Free RAM and available commit | At least 8 GiB each | Stop below 5 GiB each |
+| Free GPU memory | At least 4 GiB | Stop below 2 GiB |
+| Free disk on monitored volumes | At least 12 GiB and existing storage checks | Stop below 8 GiB |
+| CPU and GPU usage | Below 65% CPU and 35% GPU | Stop after three busy samples at 90% CPU or 95% GPU |
+
+Admission also needs readable memory counters and NVIDIA GPU telemetry on Windows. Missing measurements pause work. The normal sample interval is five seconds. Desktop and Cargo commands have a 15-minute limit. Other guarded test sessions have a 10-minute limit. A pressure stop ends owned work and requires a fresh admission. No automatic heavy retry runs.
+
+On December 13 the source-development run Ca2y19 stopped before batch validation completed. Its owner and both writer PIDs were gone. The next admitted workspace uses the existing managed recovery path. The earlier three-map retry has a completion marker but an incomplete receipt and a map, so preserve it for provenance review. The older Linux and passenger receipts were recovered without deleting project data. Spark and Forerunner refused one another's test leases. Disposable Windows processes verified job cleanup after success, failure, timeout and owner exit. These checks did not run a full game or build under pressure.
