@@ -127,6 +127,12 @@ Keep this build private. Multi-page GPU writeback, broader runtime gameplay, pas
 - **Settings & tools > Interface Studio > Window > Menus & panels**. Reset glass restores the default blur. Use solid panels to remove transparency.
 - **Forerunner > Firefight > Authored Encounter > MCC Singleplayer**. Choose zombie_apocalypse_enhanced_kit with Extra Enemies set to None. The restored forest map is separate. The current two-terminal MegaWorld cache is megaworld_19_extraction_supply, c0837526. Keep its adjacent mode file with it.
 
+## Prisoner native page check
+
+Windows Latest 1968be06, run prisoner-light-62384a. After stock CE source recovery and an initial build, open **Level Editor > Inspector > Scene > GPU lighting preview**. Choose **BSP 1 · Page 1**, native 256 × 256, keep 80% original lighting, then **Preview lightmap > Review GPU lightmap in working tags > Accept as new source revision**. Save and reopen. In the bottom runtime details choose **Build CE working tag edits**. The harness supplied the owned source, configured Invader and launched a private Forerunner session.
+
+Preview took 969 ms. Native readback preserved page 0 and changed page 1. Forerunner GL at 640×480 and 30 FPS matched all 65,536 page 1 texels (e5c50451-1) in cache 7fb5ccafa2194a8e47e673459e3e5c269f46758da789497057d31bd813d40fe8. Peak sampled desktop VRAM change was 449 MiB with a 223 MiB burst. The glass receives light without casting opaque shadows. Colored transmission, visual quality and other renderers remain unverified.
+
 ## Windows development workload limits
 
 Spark and Forerunner reserve one intensive job at a time on the same Windows account. This applies to guarded development commands, not normal editing or unrelated applications. An admission refusal leaves Latest installed. Do not remove an existing lock or retry in a loop. Check the owner and its recorded processes before investigating an interrupted session.

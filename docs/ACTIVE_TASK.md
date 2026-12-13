@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: fc992d0d Windows startup. Longest runtime evidence in CREATOR_HANDOFF.md.
-Next action: Recheck Prisoner page 1 after glass change. dfb122 blocked on glass floor. Longest 71198a GL matched 65536 pixels. See CREATOR_HANDOFF.md for QA budgets.
+Latest verified revision: 1968be06 Windows startup. Longest runtime evidence in CREATOR_HANDOFF.md.
+Next action: Prisoner 62384a page 1 GL passed, page 0 preserved. D3D11/Vulkan and visual review open. See CREATOR_HANDOFF.md.
 
 ## Acceptance
 
