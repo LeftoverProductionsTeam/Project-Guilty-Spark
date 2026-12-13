@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 8e8179180c Build Latest.bat --verify-only Windows startup and staging passed. Latest exe unchanged. No jobs active.
-Next action: Validate native lightmap writeback with compatible editable tags, then verify in Forerunner.
+Latest verified revision: 048c5569 native HMT and lightmap readback. No jobs active.
+Next action: Native GPU page writeback and Forerunner squad briefing acceptance.
 
 ## Acceptance
 
