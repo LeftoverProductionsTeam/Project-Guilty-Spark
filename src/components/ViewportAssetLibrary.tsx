@@ -76,7 +76,7 @@ export default function ViewportAssetLibrary({
   const [query, setQuery] = useMapState(projectId, 'viewport.library.query', ''),
     [source, setSource] = useMapState(projectId, 'viewport.library.source', 'all'),
     [kind, setKind] = useMapState(projectId, 'viewport.library.kind', 'all');
-  const [storedPreviewSize, setPreviewSize] = useMapState(projectId, 'viewport.library.previewSize', 80);
+  const [storedPreviewSize, setPreviewSize] = useMapState(projectId, 'viewport.library.previewSize', 96);
   const previewSize = Math.min(160, Math.max(48, storedPreviewSize));
   const sources = useMemo(
     () => [...new Map(assets.map((item) => [item.sourceId, item.sourceTitle+(item.sourceEdition ? ' · '+item.sourceEdition : '')])).entries()],
@@ -92,15 +92,20 @@ export default function ViewportAssetLibrary({
     }
     return grouped;
   },[inventory,sources]);
+  const [location,setLocation]=useState('');
+  const scope=availableMaps.has(location)?location:'';
   const searchableMaps=useMemo(()=>{
-    const groups=[...availableMaps.values()].map(maps=>maps.filter(map=>!map.archive));
+    const groups=(scope?[availableMaps.get(scope)!]:[...availableMaps.values()]).map(maps=>maps.filter(map=>!map.archive));
     groups.sort((a,b)=>Number(!!b[0]?.projectId)-Number(!!a[0]?.projectId));
     // Give each connected runtime a turn before scanning its next map.
     return groups.flatMap(maps=>maps.map((map,index)=>({map,index})))
       .sort((a,b)=>a.index-b.index).map(row=>row.map);
-  },[availableMaps]);
+  },[availableMaps,scope]);
   const term=query.trim().toLowerCase();
-  const indexKey=active&&activeSource==='all'&&term.length>=2&&term.length<=240?JSON.stringify([term,kind]):'';
+  const [indexPage,setIndexPage]=useState(0);
+  const [assetPage,setAssetPage]=useState(0);
+  useEffect(()=>{setIndexPage(0);setAssetPage(0);},[term,kind,activeSource,projectId,inventory,scope]);
+  const indexKey=active&&activeSource==='all'&&term.length<=240?JSON.stringify([term,kind,indexPage]):'';
   useEffect(()=>{
     if(!indexKey||!searchableMaps.length)return;
     let current=true;
@@ -109,7 +114,7 @@ export default function ViewportAssetLibrary({
     let timer=window.setTimeout(poll,140);
     async function poll() {
       try {
-        const result=await searchAssetSourceIndexes(ids,term,kind);
+        const result=await searchAssetSourceIndexes(ids,term,kind,indexPage*indexedHitLimit);
         if(!current)return;
         const hits=result.hits.flatMap(({sourceId,tag})=>{
           const map=byId.get(sourceId);
@@ -123,14 +128,16 @@ export default function ViewportAssetLibrary({
       }
     }
     return()=>{current=false;window.clearTimeout(timer);};
-  },[indexKey,searchableMaps,term,kind]);
+  },[indexKey,searchableMaps,term,kind,indexPage]);
   const indexed=indexKey&&indexSearch?.key===indexKey&&indexSearch.maps===searchableMaps?indexSearch:null;
   const searching=!!indexKey&&searchableMaps.length>0&&(!indexed||indexed.scanning);
   const shown = useMemo(
     () => filterViewportAssets(assets, source, kind, query),
     [assets, source, kind, query],
   );
-  const displayed = shown.slice(0, 150);
+  const pageSize=150;
+  const page=Math.max(0,Math.min(assetPage,Math.ceil(shown.length/pageSize)-1));
+  const displayed = shown.slice(page*pageSize,(page+1)*pageSize);
   const sourceIssues = [...new Set(displayed.flatMap(item=>item.placementIssue?[item.placementIssue]:[]))];
   const failedItems = displayed.filter(item=>placementFailures?.has(item.key));
   return (
@@ -195,20 +202,37 @@ export default function ViewportAssetLibrary({
         <small><strong>{item.name}</strong> · {placementFailures?.get(item.key)}</small>
         <button type="button" disabled={unavailable} onClick={()=>retryAsset?.(item.key)} aria-label={`Retry placing ${item.name}`}>Retry</button>
       </div>)}
-      {(searching||!!indexed?.hits.length||!!indexed?.unavailable) && <section className="indexed-asset-results" aria-label="Assets in other maps">
-        <small role="status">{searching?'Searching other maps…':(indexed?.hits.length??0)>indexedHitLimit?'Showing the first 60 matches in other maps':'Matches in other maps'}</small>
-        <div>
+      {!!indexKey&&searchableMaps.length>0 && <section className="indexed-asset-results" data-browsing={!term||undefined} aria-label="Assets in other maps">
+        <header className="asset-result-pages">
+          <small role="status">{searching?'Searching other maps…':term?'Matches in other maps':'Other maps'} · {searchableMaps.length} sources</small>
+          <select aria-label="Browse indexed maps by location" value={scope} onChange={e=>setLocation(e.target.value)}>
+            <option value="">All locations</option>
+            {[...availableMaps].filter(([,maps])=>maps.some(map=>!map.archive)).map(([name])=><option key={name} value={name}>{name}</option>)}
+          </select>
+          <small>{!searching&&!indexed?.hits.length?'No matching assets in these maps':'Choose an asset to load its map'}</small>
+          {(indexPage>0||(indexed?.hits.length??0)>indexedHitLimit)&&<>
+            <button disabled={!indexPage} onClick={()=>setIndexPage(indexPage-1)}>Previous</button>
+            <small>Page {indexPage+1}</small>
+            <button disabled={searching||(indexed?.hits.length??0)<=indexedHitLimit} onClick={()=>setIndexPage(indexPage+1)}>Next</button>
+          </>}
+        </header>
+        <div key={indexKey}>
           {indexed?.hits.slice(0,indexedHitLimit).map(({map,tag})=>{
             const name=tag.path.split(/[\\/]/).at(-1)??tag.path;
             return <button type="button" key={map.id+':'+tag.id} disabled={unavailable} onClick={()=>void chooseSource('discovered:'+map.id)}
-              title={tag.path} aria-label={`Load ${name} from ${map.name} · ${map.location}`}>
+              title={tag.path+' - '+map.name+' - '+map.location} aria-label={`Load ${name} from ${map.name} · ${map.location}`}>
               <strong>{name}</strong><small>{map.name} · {map.location}</small>
             </button>;
           })}
         </div>
         {!!indexed?.unavailable && !searching && <small>Search index unavailable for {indexed.unavailable} maps. Try opening a map directly.</small>}
       </section>}
-      <div className="viewport-asset-list">
+      {shown.length>pageSize&&<header className="asset-result-pages">
+        <small>Loaded assets {page*pageSize+1}–{page*pageSize+displayed.length} of {shown.length}</small>
+        <button disabled={!page} onClick={()=>setAssetPage(page-1)}>Previous assets</button>
+        <button disabled={(page+1)*pageSize>=shown.length} onClick={()=>setAssetPage(page+1)}>Next assets</button>
+      </header>}
+      <div className="viewport-asset-list" key={page}>
         {displayed.map((item) => {
           const block = item.placementIssue ?? placementFailures?.get(item.key);
           const disabled = unavailable || !!block;
@@ -256,9 +280,7 @@ export default function ViewportAssetLibrary({
         })}
       </div>
       {!shown.length && !indexed?.hits.length && !searching && <p>{kind==='doors'?'No doors in the loaded sources. Use Browse sources to load assets from a campaign map such as a10.':'No matching assets. Try another name, category or map.'}</p>}
-      {shown.length > 150 && (
-        <small>150 of {shown.length} shown. Narrow the search to find another asset.</small>
-      )}
+
       <p className="subtle">
         QuickForge/Workshop builds native tag placements and closed OBJ static scenery with assigned Halo
         materials. Imported compiled-map model additions/replacements still require a supported rebuild.

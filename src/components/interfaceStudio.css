@@ -64,4 +64,11 @@
 .gs-panel-sample-menu {display:grid;gap:var(--gs-ui-gap);padding:var(--gs-ui-gap);width:min(220px,100%);}
 .gs-panel-sample-menu>* {padding:2px var(--gs-ui-gap);}
 .gs-panel-sample-menu span:first-of-type {background:color-mix(in srgb,var(--accent) 20%,transparent);border-radius:5px;}
-.gs-panel-appearance input {min-width:0;width:100%;}
+.gs-panel-appearance input[type=range] {min-width:0;width:100%;}
+.gs-panel-appearance label {display:flex;gap:6px;flex-wrap:wrap;align-items:center;}
+.gs-panel-appearance input[type=checkbox] {width:auto;}
+.application .gs-panel-sample {
+  background:radial-gradient(ellipse at 32% 54%,#82be60,transparent 42%),
+    repeating-linear-gradient(100deg,#0b251b 0 15px,#417454 15px 20px,#172a21 20px 37px);
+  min-height:126px;
+}

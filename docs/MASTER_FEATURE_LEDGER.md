@@ -30,6 +30,8 @@ On the grounded Extraction pair 29de5d41 / 492597e3, normal walking and native U
 
 ## 12 December source and workflow reconciliation
 
+**Private creator check 0cb19bf1**. Windows x64 SHA-256 `88d952151054984f0fef06a98ba3134811dc9a4b20ec73b3dbcc73afad2b8762`. Forerunner 061c08b43e SHA-256 `a065b2ea16deadc4dadd846ce1d0c6ddcd86d691d8c65cdb8175b0a1c1b4b922` reported mission text support. Real Windows desktop. Saved room, campaign objective history, Timberland and Sidewinder route editing and restart with 676 source samples, MCC model animation and validated direct map copy export (SHA-256 45c596247b213ddb1532f2c3dadd6e3d484c5b1d2fabef4f177b376b7280f5c7). GPU preview blocked on Blood Gulch cap_moss01b. No native bake. No new gameplay acceptance. See [creator guide](CREATOR_HANDOFF.md).
+
 **Performance pass against c36e433c.** Local Windows Node 24.24 component timings in milliseconds. Medians of nine measured batches after two warmups. CE tag tables were read from original maps without changing them. Small uses Longest (2,343 tags, 403 catalog entries). Large uses Infinity, Death Island, Ice Fields, Gephyrophobia, Danger Canyon and Sidewinder (14,758 tags, 2,554 entries). Generated geometry and pixel workloads ran in memory.
 
 | Operation | Small before / after | Large before / after |

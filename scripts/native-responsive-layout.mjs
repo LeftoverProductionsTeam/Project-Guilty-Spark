@@ -327,10 +327,12 @@ export async function nativeResponsiveLayout({page,root,invoke,report,step,basel
 // Native controls and source metadata acceptance, not a compiled/gameplay pass.
 export async function nativeSeamRouteControls({page,root,invoke,report,step,run,invader,baseFile,donorFile}){
  const call=(command,args={})=>invoke(page,command,args),hash=async file=>createHash('sha256').update(await fs.readFile(file)).digest('hex');
+ const owners=new Set();
  const originals=await Promise.all([baseFile,donorFile].map(async file=>({file,sha256:await hash(file)})));
  try {
  const [base,donor]=await call('import_paths',{paths:[baseFile,donorFile]});
  if(!base?.project?.source||!donor?.project?.source)throw Error('Select two owned supported BSP sources');
+ owners.add(base.project.id);owners.add(donor.project.id);
  const bsp=donor.inspection.tags.find(tag=>tag.class==='sbsp');if(!bsp)throw Error('The donor has no BSP');
  const folder=path.join(root,'seam-donor-tags');
  const extracted=await run(path.join(invader,'invader-extract.exe'),['-m',path.dirname(donorFile),'-s',bsp.path+'.scenario_structure_bsp','-r','-t','seam-donor-tags',donorFile],{cwd:root,windowsHide:true,timeout:180000,maxBuffer:8*1024**2});
@@ -342,6 +344,7 @@ export async function nativeSeamRouteControls({page,root,invoke,report,step,run,
  const boot=await call('bootstrap');await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false,hekTagsDirectory:folder,invaderDirectory:invader}});
  await page.reload();await chooseTool(page,'Map library');await page.locator(`.map-card[data-project-id="${donor.project.id}"]`).click();await chooseTool(page,'Level editor');
  await expect(page.getByTestId('viewport').locator('canvas')).toBeVisible({timeout:60000});
+ await expect(page.locator('.world-layout[data-material-loading="false"][data-pending-materials="0"][data-reflection-loading="false"]')).toBeVisible({timeout:90000});
  await openDrawer(page,'Project setup');
  const setup=page.getByRole('region',{name:'Project setup panel',exact:true});
  for(const selector of ['.gs-map-tools','.gs-build-targets']){const details=setup.locator(selector);if(await details.getAttribute('open')===null){const summary=details.locator(':scope>summary');await revealPagedControl(summary);await summary.click();}}
@@ -351,17 +354,28 @@ export async function nativeSeamRouteControls({page,root,invoke,report,step,run,
  report.seamSaveFocus=await page.evaluate(()=>({active:document.activeElement?.outerHTML?.slice(0,350),historyOwner:document.activeElement?.closest('[data-history-project]')?.getAttribute('data-history-project')}));
  await page.getByLabel('File menu',{exact:true}).click();await page.getByRole('menu',{name:'File commands',exact:true}).getByRole('menuitem',{name:'Save',exact:true}).click();
  await expect.poll(async()=>{const project=(await call('open_project',{id:donor.project.id})).project;return project.buildTargets?.find(target=>target.id===project.activeBuildTarget)?.tagsDirectory;}).toBe(folder);
- await setup.getByRole('button',{name:'Close Project setup',exact:true}).click();await chooseTool(page,'Map library');await page.locator(`.map-card[data-project-id="${base.project.id}"]`).click();await chooseTool(page,'Level editor');await openDrawer(page,'Construction');
+ await setup.getByRole('button',{name:'Close Project setup',exact:true}).click();await chooseTool(page,'Map library');await page.locator(`.map-card[data-project-id="${base.project.id}"]`).click();await chooseTool(page,'Level editor');
+ await expect(page.locator('.world-layout[data-material-loading="false"][data-pending-materials="0"][data-reflection-loading="false"]')).toBeVisible({timeout:90000});
+ await page.getByRole('button',{name:'BSP Connections',exact:true}).click();
  const panel=page.getByRole('region',{name:'Construction panel',exact:true});
  const control=async(role,name)=>{const node=panel.getByRole(role,{name,exact:true,includeHidden:true});await revealPagedControl(node);return node;};
  const click=async name=>(await control('button',name)).click();
  const summary=panel.locator('.bsp-assembly>summary');await revealPagedControl(summary);if(await panel.locator('.bsp-assembly').getAttribute('open')===null)await summary.click();
  await (await control('combobox','BSP donor map')).selectOption(donor.project.id);
  await expect.poll(async()=>await panel.getByRole('button',{name:'Plan connected tunnel',exact:true,includeHidden:true}).isEnabled(),{timeout:180000}).toBe(true);
- await click('Plan connected tunnel');await expect(panel.getByRole('button',{name:'Make three-route seam',exact:true,includeHidden:true})).toBeAttached();await click('Make three-route seam');
+ await click('Plan connected tunnel');
+ await panel.locator('.bsp-route-options>summary').click();
+ await click('Make three-route seam');
  await (await control('combobox','Connection route')).selectOption('highGround');
  const width=await control('spinbutton','Tunnel width');await width.fill('4.5');await width.press('Enter');await click('Apply connection');
- const save=async()=>{await page.keyboard.press('Control+s');await expect.poll(async()=>(await call('read_workspace_history',{projectId:base.project.id})).history?.head.dirty).toBe(false);return (await call('open_project',{id:base.project.id})).project;};
+ // Apply checks the source asynchronously. An initially clean history is not a save receipt.
+ const dirty=async()=>(await call('read_workspace_history',{projectId:base.project.id})).history?.head.dirty;
+ const save=async()=>{
+  await expect.poll(dirty,{timeout:90000}).toBe(true);
+  await page.keyboard.press('Control+s');
+  await expect.poll(dirty).toBe(false);
+  return (await call('open_project',{id:base.project.id})).project;
+ };
  const saved=await save();expect(saved.bspAssembly.highGround.width).toBe(4.5);expect(saved.bspAssembly.highGround.points).toHaveLength(6);expect(saved.bspAssembly.infantryTunnel.points).toHaveLength(4);
  await page.keyboard.press('Control+z');expect((await save()).bspAssembly??null).toBeNull();
  await page.keyboard.press('Control+y');expect((await save()).bspAssembly).toEqual(saved.bspAssembly);
@@ -378,9 +392,9 @@ export async function nativeSeamRouteControls({page,root,invoke,report,step,run,
  expect(saved.source).toEqual(expectedSource);
  report.seamRoutes={projectId:base.project.id,donorDependencyFiles:fileCount,donorDependencyBytes:bytes,sourceHashes:originals.map(row=>row.sha256),savedPlan:saved.bspAssembly,sourceIdentityUnchanged:true,verifiedAudioScopeDiscovered:audioScopeDiscovered,oneActionUndoRedoImmediateSave:true,retainedRoute:true,donorProfileConfiguredThroughUi:true,nativeCompilation:false,gameplayVerified:false};
  await click('Preview joined seam & clearance');
- await expect.poll(async()=>await panel.locator('.bsp-error').count()?'blocked':(await panel.innerText()).includes('Source clearance checked at')?'checked':'working',{timeout:180000,intervals:[500,1000]}).not.toBe('working');
+ await expect.poll(async()=>await panel.locator('.bsp-error').count()?'blocked':(await panel.textContent()).includes('Source clearance checked at')?'checked':'working',{timeout:180000,intervals:[500,1000]}).not.toBe('working');
  const error=await panel.locator('.bsp-error').allTextContents();expect(error).toEqual([]);report.seamRoutes.sourceGeometry={accepted:error.length===0,errors:error,scope:'Derived source BSP and standing-biped samples; not a native compiler or vehicle/sniper acceptance'};
- if(!error.length){const text=await panel.textContent();report.seamRoutes.sourceGeometry.routes=['Primary connection','Infantry tunnel','High-ground route'].map(label=>{const found=text.match(new RegExp(label+': (\\d+) biped samples'));expect(found).toBeTruthy();return {label,bipedSamples:Number(found[1])};});}
+ if(!error.length){const text=await panel.textContent();report.seamRoutes.sourceGeometry.routes=['Primary connection','Infantry tunnel','High-ground route'].map(label=>{const found=text.match(new RegExp(label+': (\\d+) center samples'));expect(found).toBeTruthy();expect(Number(found[1])).toBeGreaterThan(0);return {label,centerSamples:Number(found[1])};});}
  await page.screenshot({path:path.join(root,'native-three-route-authoring.png'),fullPage:true,scale:'device'});
  for(const input of originals)expect(await hash(input.file)).toBe(input.sha256);report.seamRoutes.originalsUnchanged=true;
  step('Actual three-route Construction controls, saved metadata and own-author Undo; source geometry gate recorded separately',report.seamRoutes);
@@ -388,7 +402,7 @@ export async function nativeSeamRouteControls({page,root,invoke,report,step,run,
  } finally {
   const all=(await call('bootstrap')).entries;
   report.seamSavedProfiles=[];
-  for(const entry of all){const p=(await call('open_project',{id:entry.id})).project;const view=await call('read_workspace_history',{projectId:entry.id});const head=view.history?.snapshots?.find(row=>row.key===view.history.head.current)?.project;report.seamSavedProfiles.push({id:p.id,title:p.title,targets:p.buildTargets,active:p.activeBuildTarget,historyTargets:head?.buildTargets,historyDirty:view.history?.head?.dirty});}
+  for(const entry of all.filter(item=>owners.has(item.id))){const p=(await call('open_project',{id:entry.id})).project;const view=await call('read_workspace_history',{projectId:entry.id});const head=view.history?.snapshots?.find(row=>row.key===view.history.head.current)?.project;report.seamSavedProfiles.push({id:p.id,title:p.title,targets:p.buildTargets,active:p.activeBuildTarget,historyTargets:head?.buildTargets,historyDirty:view.history?.head?.dirty});}
   report.seamInputAudit=await Promise.all(originals.map(async input=>({file:path.basename(input.file),before:input.sha256,after:await hash(input.file)})));
   for(const input of report.seamInputAudit)expect(input.after).toBe(input.before);
   report.seamInputsUnchanged=true;

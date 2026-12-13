@@ -31,6 +31,8 @@ export interface InterfacePreferences {
   walkthroughEnabled:boolean;
   restoreWorkspaceLayout:boolean;
   panelOpacity:number;
+  panelBlur:number;
+  frostedPanels:boolean;
   windowOpacity:number;
   windowTint:string;
   windowTintStrength:number;
@@ -56,6 +58,8 @@ export const DEFAULT_INTERFACE: InterfacePreferences = {
   walkthroughEnabled:false,
   restoreWorkspaceLayout:false,
   panelOpacity:58,
+  panelBlur:20,
+  frostedPanels:true,
   windowOpacity:1,
   windowTint:'#65c5ff',
   windowTintStrength:0,
@@ -102,6 +106,9 @@ export function sanitizeInterfacePreferences(v: unknown): InterfacePreferences {
     shieldLoading:v.shieldLoading!==false,
     walkthroughEnabled:v.walkthroughEnabled===true,
     restoreWorkspaceLayout:v.restoreWorkspaceLayout===true,
+    panelBlur:typeof v.panelBlur==='number'&&Number.isFinite(v.panelBlur)
+      ? Math.max(0,Math.min(32,Math.round(v.panelBlur))) : DEFAULT_INTERFACE.panelBlur,
+    frostedPanels:typeof v.frostedPanels==='boolean'?v.frostedPanels:DEFAULT_INTERFACE.frostedPanels,
     panelOpacity:typeof v.panelOpacity==='number' && Number.isFinite(v.panelOpacity)
       ? Math.max(42,Math.min(100,Math.round(v.panelOpacity))) : DEFAULT_INTERFACE.panelOpacity,
     windowOpacity:typeof v.windowOpacity==='number'&&Number.isFinite(v.windowOpacity)?Math.max(.1,Math.min(1,v.windowOpacity)):1,
@@ -137,6 +144,8 @@ export function saveInterfacePreferences(preferences: InterfacePreferences, stor
 export function applyInterfacePreferences(preferences: InterfacePreferences, root: HTMLElement): void {
   root.dataset.gsPanels = preferences.panelOpacity === 100 ? 'solid' : 'glass';
   root.style.setProperty('--gs-panel-opacity', preferences.panelOpacity + '%');
+  root.dataset.gsFrosted = String(preferences.frostedPanels);
+  root.style.setProperty('--gs-panel-blur', preferences.panelBlur+'px');
   root.dataset.gsTheme = preferences.theme;
   root.dataset.gsReducedMotion = preferences.reducedMotion ? 'true' : 'false';
   root.dataset.gsWorkspaceTransitions=String(preferences.workspaceTransitions);

@@ -137,6 +137,99 @@ try {
     await expect(menu).toBeHidden();
     receipt.checks.push('Workspace menu opens without shifting content and closes with Escape');
   }
+  if (process.env.SPARK_MAP_TAB_SOURCES) {
+    await page.setViewportSize({width:1440,height:900});
+    const paths=JSON.parse(process.env.SPARK_MAP_TAB_SOURCES);
+    const originals=await Promise.all(paths.map(async file=>hash(await fs.readFile(file))));
+    const call=(command,args={})=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
+    await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false}});
+    const imported=await call('import_paths',{paths});
+    expect(imported.length).toBe(paths.length);
+    await page.reload();
+    for(const {project} of imported){
+      await chooseTool(page,'Map library');
+      await page.locator('.map-card[data-project-id="'+project.id+'"]').click();
+      await chooseTool(page,'Level editor');
+      await expect(page.getByTestId('viewport').locator('canvas')).toBeVisible({timeout:60000});
+      await expect(page.locator('.world-layout[data-material-loading="false"][data-pending-materials="0"][data-reflection-loading="false"]:visible')).toBeVisible({timeout:90000});
+      console.log('Map ready',project.title);
+    }
+    const tabs=page.locator('.map-tab:not([hidden])');
+    await expect(tabs).toHaveCount(4);
+    const title=await page.locator('.gs-workspace-window-title').boundingBox();
+    const bounds=await tabs.evaluateAll(items=>items.map(el=>{const r=el.getBoundingClientRect();return [r.left,r.right];}));
+    expect(bounds.filter(([,right])=>right<=title.x)).toHaveLength(2);
+    expect(bounds.filter(([left])=>left>=title.x+title.width)).toHaveLength(2);
+    const picker=page.getByLabel('Choose open map',{exact:true});
+    await picker.click();
+    const menu=await page.locator('.gs-map-switcher-popup').boundingBox();
+    expect(menu.width).toBeLessThanOrEqual(240);
+    await page.keyboard.press('Escape');
+    const library=page.getByRole('region',{name:'Asset library panel',exact:true});
+    const row=page.locator('.panel.hierarchy:visible .object-name').first();
+    const label=(await row.getAttribute('title')).split(' - Double-click')[0];
+    const placed=imported.at(-1).project.scene.find(item=>item.name===label);
+    expect(placed).toBeTruthy();
+    await row.dblclick();
+    const camera=page.locator('[data-gs-camera-pose]:visible').first();
+    const target=placed.position.map((v,i)=>i===2?v+.3:v);
+    await expect.poll(async()=>{
+      const actual=JSON.parse(await camera.getAttribute('data-gs-camera-pose')).target;
+      return Math.max(...actual.map((v,i)=>Math.abs(v-target[i])));
+    },{timeout:15000}).toBeLessThan(.002);
+    const other=library.getByRole('region',{name:'Assets in other maps',exact:true});
+    await expect(other).toBeVisible({timeout:30000});
+    const locations=await other.locator('select option').allTextContents();
+    console.log('Asset locations',locations);
+    const next=other.getByRole('button',{name:'Next',exact:true});
+    await expect(next).toBeEnabled({timeout:120000});
+    await next.click();
+    await expect(other.getByText('Page 2',{exact:true})).toBeVisible();
+    await expect(other.getByRole('button',{name:/^Load /}).first()).toBeVisible();
+    await other.getByRole('button',{name:'Previous',exact:true}).click();
+    await expect(other.getByText('Page 1',{exact:true})).toBeVisible();
+    const checkedLocations=[];
+    const locationFilter=other.getByLabel('Browse indexed maps by location');
+    for(const location of locations.filter(label=>/^(OpenCE|Chupathingy|Halo Custom Edition|MCC Halo 1)/i.test(label))){
+      await locationFilter.selectOption({label:location});
+      await expect(other.getByRole('button',{name:/^Load /}).first()).toContainText(location,{timeout:30000});
+      checkedLocations.push(location);
+    }
+    expect(checkedLocations.length).toBeGreaterThanOrEqual(2);
+    const inventory=await call('discover_asset_sources');
+    const counts={};
+    for(const item of inventory.maps)if(!item.archive)counts[item.location]=(counts[item.location]??0)+1;
+    console.log('Available sources',counts);
+    const glass=await library.evaluate(el=>getComputedStyle(el).backdropFilter);
+    const card=library.locator('.viewport-asset-list article').first();
+    await card.scrollIntoViewIfNeeded();
+    const box=await card.boundingBox();
+    console.log('Focus and card measurements',label,target,box,glass);
+    await page.screenshot({path:path.join(root,'map-tabs.png')});
+    expect(box.width).toBeGreaterThanOrEqual(144);
+    expect(box.height).toBeGreaterThanOrEqual(120);
+    expect(glass).toContain('blur(');
+    const [outlinerWindow]=await Promise.all([
+      page.context().waitForEvent('page',{timeout:30000}),
+      page.getByRole('button',{name:/^Detach (Objects|World Outliner)$/}).click()
+    ]);
+    outlinerWindow.on('pageerror',error=>errors.push(String(error)));
+    const second=outlinerWindow.locator('.panel.hierarchy:visible .object-name').nth(1);
+    const secondLabel=(await second.getAttribute('title',{timeout:30000})).split(' - Double-click')[0];
+    const secondPosition=imported.at(-1).project.scene.find(item=>item.name===secondLabel).position;
+    const secondTarget=secondPosition.map((v,i)=>i===2?v+.3:v);
+    expect(secondTarget).not.toEqual(target);
+    await second.dblclick();
+    await expect.poll(async()=>{
+      const actual=JSON.parse(await camera.getAttribute('data-gs-camera-pose')).target;
+      return Math.max(...actual.map((v,i)=>Math.abs(v-secondTarget[i])));
+    },{timeout:15000}).toBeLessThan(.002);
+    await outlinerWindow.getByRole('button',{name:'Return panel to workspace',exact:true}).click();
+    receipt.outliner={label,target,box,glass,secondLabel,secondTarget};
+    expect(await Promise.all(paths.map(async file=>hash(await fs.readFile(file))))).toEqual(originals);
+    receipt.mapTabs={bounds,title,menu,locations,checkedLocations,counts,originals};
+    receipt.checks.push('Four maps flank the centered title, indexed assets page in both directions with an empty search, originals unchanged');
+  }
   if (process.env.SPARK_CREATOR_HANDOFF_MAP) {
     const map = path.resolve(process.env.SPARK_CREATOR_HANDOFF_MAP);
     const original = hash(await fs.readFile(map));
@@ -165,6 +258,14 @@ try {
     await click('tab','Scene');
     const lighting=page.getByRole('region',{name:'GPU lighting preview',exact:true});
     await expect(lighting).toBeVisible({timeout:30000});
+    const previewPage=lighting.getByRole('button',{name:'Preview lightmap',exact:true});
+    await expect(page.locator('.world-layout[data-material-loading="false"][data-pending-materials="0"]:visible')).toBeVisible({timeout:90000});
+    if(await previewPage.isEnabled()){
+      await lighting.getByLabel('GPU draft resolution').selectOption('256');
+      await previewPage.click();
+      await expect(lighting.getByRole('img',{name:/GPU preview/})).toBeVisible({timeout:60000});
+      receipt.checks.push('Rendered a GPU direct-light draft in the desktop viewport');
+    }
     console.log('LIGHTING',await lighting.innerText());
     await expect(page.getByRole('button',{name:'Bake lighting & rebuild',exact:true,includeHidden:true})).toHaveCount(1);
     await record('Lighting');

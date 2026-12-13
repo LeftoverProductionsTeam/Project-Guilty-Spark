@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import {useEffect,useRef,type ReactNode} from 'react';
+import {requestedPanel} from '../detachedPanels';
 import { useMapState } from '../mapSession';
 
 export function matchesOutlinerSearch(query: string, ...labels: (string | undefined)[]) {
@@ -45,4 +46,27 @@ export default function OutlinerGroup({projectId, label, count, searching, selec
       <div className="outliner-children">{children}</div>
     </details>
   </section>;
+}
+
+// Camera state remains local. Only a deliberate double-click in a detached
+// Outliner sends a one-shot request to the visible editor for this project.
+export function useOutlinerFocus(projectId:string, editor:'world'|'forge', active:boolean,
+  focus:(kind:string,id:string)=>void) {
+  const handle=useRef(focus);
+  handle.current=focus;
+  const channel=useRef<BroadcastChannel|null>(null);
+  const panel=requestedPanel();
+  useEffect(()=>{
+    if(!active||(panel&&panel!=='objects')||typeof BroadcastChannel==='undefined')return;
+    const bus=new BroadcastChannel('spark:frame:'+editor+':'+projectId);
+    channel.current=bus;
+    if(!panel)bus.onmessage=({data})=>{
+      if(typeof data?.kind==='string'&&typeof data.id==='string')handle.current(data.kind,data.id);
+    };
+    return()=>{channel.current=null;bus.close();};
+  },[projectId,editor,active,panel]);
+  return (kind:string,id:string)=>{
+    if(panel==='objects')channel.current?.postMessage({kind,id});
+    else handle.current(kind,id);
+  };
 }

@@ -149,6 +149,33 @@ fn scan(roots: &[(PathBuf, String, usize)]) -> Inventory {
     result.elapsed_ms = began.elapsed().as_millis() as u64;
     result
 }
+// Portable map folders are content sources only. Do not trust or register
+// an executable just because it lives beside a readable map.
+fn portable_map_roots(anchors: &[PathBuf]) -> Vec<(PathBuf, String, usize)> {
+    let mut found = Vec::new();
+    let mut visited = BTreeSet::new();
+    for anchor in anchors {
+        for parent in anchor.ancestors().take(8) {
+            if parent.parent().is_none() || !visited.insert(parent) { continue; }
+            if visited.len() > 256 || found.len() >= 64 { return found; }
+            let folder = parent.join("Runtimes");
+            if !folder.is_dir() || core::reject_links(&folder).is_err() { continue; }
+            let Ok(entries) = fs::read_dir(folder) else { continue; };
+            for entry in entries.take(128).flatten() {
+                if !entry.file_type().is_ok_and(|kind| kind.is_dir()) { continue; }
+                for sub in ["maps", "data/maps", "halo1/maps"] {
+                    let path = entry.path().join(sub);
+                    if path.is_dir() && core::reject_links(&path).is_ok() {
+                        found.push((path, entry.file_name().to_string_lossy().into_owned(), 1));
+                        if found.len() == 64 { return found; }
+                    }
+                }
+            }
+        }
+    }
+    found
+}
+
 fn roots(state: &AppState) -> Reply<Vec<(PathBuf, String, usize)>> {
     let installation = lock(&state.installation)?.clone();
     let detected = runtime_connections::owned_map_roots(state)?;
@@ -160,13 +187,14 @@ fn roots(state: &AppState) -> Reply<Vec<(PathBuf, String, usize)>> {
     if let Some(mcc) = installation.mcc_path {
         roots.push((mcc.join("halo1/maps"), "MCC Halo 1".into(), 1));
     }
+    let mut fallbacks = Vec::new();
     for registration in registrations {
         let data = registration.data_root.as_ref().unwrap_or(&registration.root);
         let version = if registration.reviewed_companion.is_some() { Some("Forerunner") } else { registration.version.as_deref() };
         let label = runtime_connections::map_source_label(registration.runtime_id, version);
         roots.extend(runtime::map_directories(registration.runtime_id).iter().map(|(folder,_)|
             (data.join(folder), label.into(), 1)));
-        roots.push((
+        fallbacks.push((
             registration.data_root.unwrap_or(registration.root),
             label.into(),
             3,
@@ -183,8 +211,10 @@ fn roots(state: &AppState) -> Reply<Vec<(PathBuf, String, usize)>> {
             3,
         ));
     }
+    let mut anchors: Vec<_> = roots.iter().map(|(path,_,_)|path.clone()).collect();
+    let mut linked_parents = BTreeSet::new();
     if let Some(profile) = std::env::var_os("USERPROFILE") {
-        roots.push((
+        fallbacks.push((
             PathBuf::from(profile).join("Downloads"),
             "Downloads".into(),
             3,
@@ -194,7 +224,7 @@ fn roots(state: &AppState) -> Reply<Vec<(PathBuf, String, usize)>> {
         if let Ok(project) = library.get(&entry.id) {
             if let Some(source) = project.source {
                 if let Some(parent) = source.original_path.parent() {
-                    roots.push((parent.to_path_buf(), "Linked map folder".into(), 0));
+                    linked_parents.insert(parent.to_path_buf());
                 }
             }
         }
@@ -210,6 +240,7 @@ fn roots(state: &AppState) -> Reply<Vec<(PathBuf, String, usize)>> {
     .into_iter()
     .flatten()
     {
+        anchors.push(start.clone());
         for parent in start.ancestors().take(8) {
             let ce = parent.join("Halo Custom Edition");
             if ce.join("haloce.exe").is_file() {
@@ -217,6 +248,11 @@ fn roots(state: &AppState) -> Reply<Vec<(PathBuf, String, usize)>> {
             }
         }
     }
+    anchors.extend(linked_parents.iter().cloned());
+    roots.extend(portable_map_roots(&anchors));
+    roots.extend(linked_parents.into_iter().map(|path|(path, "Linked map folder".into(), 0)));
+    // Prioritize map folders over broader installation and download scans.
+    roots.extend(fallbacks);
     Ok(roots)
 }
 fn discover(state: &AppState) -> Reply<Inventory> {
@@ -313,8 +349,8 @@ pub(super) struct IndexSearch {
 }
 
 #[tauri::command]
-pub(super) async fn search_asset_source_indexes(app: tauri::AppHandle, source_ids: Vec<String>, term: String, kind: String) -> Reply<IndexSearch> {
-    if source_ids.len() > 5120 || !(2..=240).contains(&term.len()) ||
+pub(super) async fn search_asset_source_indexes(app: tauri::AppHandle, source_ids: Vec<String>, term: String, kind: String, offset: Option<u32>) -> Reply<IndexSearch> {
+    if source_ids.len() > 5120 || term.len() > 240 ||
         !["all","models","sounds","doors","scen","weap","vehi","eqip","bipd","ctrl"].contains(&kind.as_str()) {
         return Err("Asset Library search exceeds its supported filters or bounds".into());
     }
@@ -335,7 +371,7 @@ pub(super) async fn search_asset_source_indexes(app: tauri::AppHandle, source_id
                 }
             }
         }
-        result.hits = lock(&state.library)?.search_asset_source_indexes(&ready, &term.to_ascii_lowercase(), &kind).map_err(error)?;
+        result.hits = lock(&state.library)?.search_asset_source_indexes(&ready, &term.to_ascii_lowercase(), &kind, offset.unwrap_or_default()).map_err(error)?;
         Ok(result)
     }).await.map_err(error)?
 }

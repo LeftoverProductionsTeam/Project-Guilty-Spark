@@ -165,6 +165,7 @@ export default function NativeTagOperations({
   inline = false,
   hudReview,
   openReview = false,
+  gpuArtwork,
   firstPersonWeaponModel = false,
   onVrPointPreview,
 }: {
@@ -181,6 +182,7 @@ export default function NativeTagOperations({
   inline?: boolean;
   hudReview?: HudDuplicateSource;
   openReview?: boolean;
+  gpuArtwork?: {size:number;read:()=>Promise<ArrayBuffer>};
   firstPersonWeaponModel?: boolean;
   onVrPointPreview?: (point: VrPointPreview | null) => void;
 }) {
@@ -607,7 +609,13 @@ export default function NativeTagOperations({
           {context.class==='mod2'&&<NativeModelMarkers key={context.tagSha256} context={context} firstPersonWeaponModel={firstPersonWeaponModel} onVrPointPreview={onVrPointPreview} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {context.materialEmission&&<NativeLightEmission key={context.tagSha256} context={context} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {context.class==='bitm'&&!artworkDimensions&&<p className="subtle">Choose a supported single 2D bitmap to replace its artwork.</p>}
-          {artworkDimensions&&<div ref={artworkDrop} className="material-image-drop"
+          {gpuArtwork&&artworkDimensions&&(
+            artworkDimensions.every(n=>n===gpuArtwork.size)
+              ? <button type="button" disabled={!canReplaceArtwork}
+                  onClick={()=>artworkReader.current(gpuArtwork.read)}>Review GPU lightmap in working tags</button>
+              : <p role="status">The working page is {artworkDimensions.join(' x ')}. Choose that GPU resolution or use Bake lighting &amp; rebuild.</p>
+          )}
+          {!gpuArtwork&&artworkDimensions&&<div ref={artworkDrop} className="material-image-drop"
             onDragOver={event=>{if(canReplaceArtwork&&event.dataTransfer.types.includes('Files'))event.preventDefault();}}
             onDrop={event=>{
               if(!canReplaceArtwork||!event.dataTransfer.files.length)return;

@@ -1,3 +1,4 @@
+import {useOutlinerFocus} from './OutlinerGroup';
 import OutlinerGroup, { matchesOutlinerSearch, outlinerRange } from './OutlinerGroup';
 import NativeTriggerVolumeOverlay from './NativeTriggerVolumeOverlay';
 import {NATIVE_VOLUME_VIEW} from '../nativeTriggerVolume';
@@ -1047,6 +1048,18 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     setTab('encounters');setMode('translate');
     if(frameStart){setWrlFocus(false);setFrame(value=>value+1);}
   }
+  const frameFromTree=useOutlinerFocus(project.id,'forge',activity.active,(kind,id)=>{
+    if(kind==='brush'&&doc.workshop?.brushes.some(item=>item.id===id)){
+      setWorkshopSelection({brushId:id});setBspMode(true);setFrameBrush(value=>value+1);return;
+    }
+    if(kind==='node'&&nodes.some(item=>item.value.id===id))select(id,false,false);
+    else if(kind==='mesh'&&project.scene.some(item=>item.id===id&&item.assetId)){
+      setWorkshopSelected(id);setSelected([]);setSelectedZone(null);
+    }else if(kind==='zone'&&project.firefight?.spawnZones.some(item=>item.id===id)){
+      setWorkshopSelected(null);setSelectedZone(id);setSelected([]);
+    }else return;
+    setBspMode(false);setCameraMode('orbit');setWrlFocus(false);setFrame(value=>value+1);
+  });
   function select(id: string | null, additive: boolean, showPanel = true, range?: string[]) {
     if(performance.now()<nativeAiSelectionGuard.current)return;
     if(id)setNativeVolume(v=>v?.active?{...v,active:false}:v);if(id)setNativeAiStart(value=>value?.active?{...value,active:false}:value);
@@ -1815,7 +1828,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
               {brushes.map(brush => <button key={brush.id} type="button" className="outliner-marker"
                 aria-pressed={bspMode && workshopSelection?.brushId===brush.id}
                 onClick={() => {setWorkshopSelection({brushId:brush.id});setBspMode(true);}}
-                onDoubleClick={() => setFrameBrush(version => version+1)}>{brush.name}</button>)}
+                onDoubleClick={() => frameFromTree('brush',brush.id)}>{brush.name}</button>)}
             </OutlinerGroup>;
           })()}
           {[...new Set(nodes.map(nodeCategory))].map(group => {
@@ -1841,7 +1854,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                           select(range[0], false, false, range);
                         } else select(node.value.id,event.ctrlKey || event.metaKey,false);
                       }}
-                      onDoubleClick={() => {setCameraMode('orbit');setWrlFocus(false);setFrame(value => value+1);}}
+                      onDoubleClick={() => frameFromTree('node',node.value.id)}
                       title={node.value.name}
                     >
                       <span>
@@ -1902,7 +1915,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                       className="forge-tree-select"
                       title={object.name}
                       aria-pressed={!bspMode && workshopSelected===object.id}
-                      onDoubleClick={() => {setCameraMode('orbit');setWrlFocus(false);setFrame(value => value+1);}}
+                      onDoubleClick={() => frameFromTree('mesh',object.id)}
                       onClick={() => {
                         setBspMode(false);
                         setWorkshopSelected(object.id);
@@ -1941,7 +1954,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   className={`forge-tree-select ${selectedZone === zone.id ? 'selected' : ''}`}
                   key={zone.id}
                   aria-pressed={!bspMode && selectedZone===zone.id}
-                  onDoubleClick={() => {setCameraMode('orbit');setWrlFocus(false);setFrame(value => value+1);}}
+                  onDoubleClick={() => frameFromTree('zone',zone.id)}
                   onClick={() => {
                     setBspMode(false);
                     setWorkshopSelected(null);

@@ -1,6 +1,6 @@
 # Spark creator handoff
 
-Windows desktop, build 7c2d6571. Use the monitor button at the upper left to switch workspaces. This guide distinguishes actions exercised in the packaged app from remaining acceptance gates. Work in a new project. Keep the original map, the editable project and any compiled output separate.
+Windows desktop, private build 0cb19bf1. Use the monitor button at the upper left to switch workspaces. This guide distinguishes actions exercised in the packaged app from remaining acceptance gates. Work in a new project. Keep the original map, the editable project and any compiled output separate.
 
 ## Inspect a multiplayer map
 
@@ -40,14 +40,55 @@ In **Creator Studio → Game modes**, use **Map mode**. The checked blank projec
 1. In **Level editor → BSP Workshop → Halo material paths & player starts → Lighting & fog**, choose **Use environment preview**. Adjust ambient brightness and tint, sun color, brightness, bearing and elevation. The backdrop is a preview.
 2. Check the message beside **Bake lighting & rebuild**. On the blank project the app requested an existing Halo sky tag. Use a sky from the matching editable tags and resolve missing material references. A source map can help preview textures without providing the editable dependencies.
 3. **Bake quality** offers **Draft radiosity** and **Final radiosity**. Both selections were tested. The native bake requires a configured compatible Halo toolchain. Use Draft for a first check and reserve Final for reviewed geometry. The desktop run stopped before baking.
-4. On an imported map, **Level editor → Inspector → Scene → GPU lighting preview** checks the BSP and page. Blood Gulch listed 15 pages and reported unsupported materials. A smaller resolution cannot fix a material mismatch. The GPU path only previews opaque environment surfaces with original page UVs. It does not write playable lightmaps.
+4. On an imported map, **Level editor → Inspector → Scene → GPU lighting preview** checks the BSP and page. Blood Gulch listed 15 pages and reported unsupported materials. A smaller resolution cannot fix a material mismatch. The GPU path only previews opaque environment surfaces with original page UVs. On a dedicated single-page bitmap the GPU output can now enter native artwork review. The browser test reached the PNG handoff with simulated desktop commands. Multi-page writeback and in-game rendering remain unverified.
 
 ## Check a build
 
 **Build & playtest → Build** showed **Check conversion routes**, **Configure engine targets** and **Connect source files…** on Blood Gulch. Check the destination before acting. The default in the isolated profile offered MCC conversion even though the source was CE. Do not treat conversion as a CE rebuild. **Portability Lab** is separate. The build screen opening does not mean an output exists.
+
+## Edit assets
+
+- **Tag editor → Map source → All tag classes** lets you narrow the imported map to **Bitmap (bitm)** or **Animation graph (antr)**. Check the map name first. A shared definition can affect several placements. Replacement artwork and animation playback still need in-game review.
+- **Asset workshop → Shape & paint** (checked on the immediately preceding c1d7fd10 build) edits a project mesh. Choose **Mesh**, change **Blade profile** and **Width**, then use **Paint mesh** and **Brush**. Check Undo before saving. Reopen the project and verify the paint before attempting a native build.
+
+## Connect maps
+
+1. Import compatible maps separately. The desktop test used Custom Edition Timberland as the base and Sidewinder as the donor. Invader extracted 69 donor dependency files during test setup. You need the matching editable donor source. Automatic extraction from this screen was not verified.
+2. Open the donor in **Level editor → Tools → Project setup**. Select **Halo Custom Edition** under **New engine target runtime**, click **Add runtime target** and set **Editable Halo Tags folder** to the working donor tags. Choose **File → Save**.
+3. Open the base in **Level editor → BSP Connections**. At narrow widths use the chain icon with that tooltip. Pick **BSP donor map → Sidewinder**, then **Plan connected tunnel → More route options → Make three-route seam**.
+4. Set **Connection route → High-ground route** and adjust **Tunnel width**. The check used 4.5. Press Enter and **Apply connection**. Let validation finish before Ctrl+S. Ctrl+Z and Ctrl+Y removed and restored the plan.
+5. Choose **Preview joined seam & clearance**. Review individual routes in **Preview details**. After a full restart the plan and source identities matched. The preview passed 200 primary, 221 infantry and 255 high-ground center samples. Native compilation, switches and vehicle traversal remain unverified.
+
+## Script and rehearse
+
+- **Creator Studio → Logic / Events** opens the rules editor. For a door, use **From trigger** and **To door / device** to select placed objects. Check **Enter → Open** and **Leave → Close** before **Add sequence**. These controls were visible. Native script execution remains open. **Export CE script pack** produces source for a matching scenario. A script pack alone cannot be launched as a map.
+- **Creator Studio → Cinematic timeline** opens the scene editor. In **Machinima**, hold the right mouse button and use WASD to move the rehearsal camera. Q and E change elevation. Check the final timing in the compiled map.
+- **Creator Studio → Mission director** on a recovered mission with squad bindings offers **Use this title and objective for the squad briefing**. Keep titles within 24 characters and objectives within 80. Use printable ASCII without percent signs. **Check briefing support** checks the registered runtime. A mismatch means you should verify the installed executable before exporting. This check was exercised in a browser fixture. A live briefing remains unverified.
+
+## Preview animation and export a map copy
+
+1. In **Tag editor**, search for **cyborg_mp** and filter to **Biped**. Select the model, open **Animation** and check **Native animation**. Pause, open **Materials**, then return to **Animation** and resume. The MCC Blood Gulch check found 16 clips and 19 bones.
+2. For a supported numeric edit, change the value in **Properties** and leave the field. Check Ctrl+Z and Ctrl+Y. Under **Save a map copy**, select **Review save plan**. Proceed with **Save validated map copy** only when the plan says **Direct map copy**.
+3. Under **Export map or share…**, choose the matching **Map export runtime** and **Export to mods folder**. If the desired edition is absent, check conversion compatibility in **Build & playtest**. Changing the filename cannot convert the format.
+4. Invader independently read back the edited value and verified the exported cache checksum. The second export reused the same file. This path preserves the original map. It does not compile new geometry.
 
 ## Limits of this handoff
 
 The desktop check opened **BSP Connections** on Blood Gulch and confirmed **Megaworld Atlas** in Workshop. It did not merge a world. The blank project did not expose regional flight stops, stores or squad bindings. There is no verified end-to-end walkthrough for those operations in this build. Do not substitute supply routes for passenger flights.
 
 The saved room and campaign objective were read back from the native project. The test did not build a cache, launch Forerunner, validate cooperative or VR sessions, or exercise every mode. Do not distribute the test as a playable map.
+
+## Owner review
+
+1. In a disposable project, check the upper-left monitor on your display at your usual Windows scale, both restored and maximized.
+2. Check that the saved project reopens with your intended materials, transforms and objectives before editing any original project.
+3. Reserve gameplay sign-off until a native build is available. Compare lighting and movement in both directions, then test passenger pickup, mission text, inventory and return with a second player. Use the headset for physical interactions.
+
+Keep this build private. Native GPU writeback, paired runtime gameplay, passenger transportation, ZIP installation, multiplayer and VR are still open. No personal project or release folder needs to be replaced for this review.
+
+## Editor and map checks
+
+- **Level editor > World Outliner**. Double-click a placed object to center the viewport. Checked docked and detached in Blood Gulch. Camera recording and VR retain control of their cameras.
+- **Level editor > Asset Library > All sources > All locations**. Choose an indexed result to load its map before placing assets. Discovery does not guarantee that a donor has all resources needed for import.
+- **Settings & tools > Interface Studio > Window > Menus & panels**. Reset glass restores the default blur. Use solid panels to remove transparency.
+- **Forerunner > Firefight > Authored Encounter > MCC Singleplayer**. Choose zombie_apocalypse_enhanced_kit with Extra Enemies set to None. The restored forest map is separate. The current two-terminal MegaWorld cache is megaworld_19_extraction_supply, c0837526. Keep its adjacent mode file with it.

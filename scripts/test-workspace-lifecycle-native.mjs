@@ -2685,22 +2685,23 @@ try{
     if(process.env.SPARK_LIFECYCLE_EXPORT==='1'){
       const exporter=smart.locator('.map-export');await exporter.locator('summary').click();
       const modDirectory=path.join(root,'library/Mods');expect(await fs.stat(modDirectory).catch(()=>null)).toBeNull();
-      await exporter.getByLabel('Map export runtime',{exact:true}).selectOption('haloCustomEdition');
-      await exporter.getByRole('button',{name:'Export to mods folder',exact:true}).click();
-      await expect(exporter).toContainText('different native cache format');
+      const destinations=exporter.getByLabel('Map export runtime',{exact:true});
+      await expect(destinations).toBeEnabled();
+      await expect(destinations.locator('option[value="mccSteam"]')).toHaveCount(1);
+      await expect(destinations.locator('option[value="haloCustomEdition"]')).toHaveCount(0);
       expect(await fs.stat(modDirectory).catch(()=>null)).toBeNull();
       await exporter.getByLabel('Map export runtime',{exact:true}).selectOption('mccSteam');
       await exporter.getByRole('button',{name:'Export to mods folder',exact:true}).click();
       await expect(exporter.getByRole('status')).toContainText('Native map exported and hash-verified.');
-      const outputPath=await exporter.getByRole('status').locator('code').innerText();
+      const outputPath=await exporter.getByRole('status').locator('code').first().innerText();
       const exportHash=crypto.createHash('sha256').update(await fs.readFile(outputPath)).digest('hex');expect(exportHash).toBe(build.sha256);
       const before=await fs.readdir(modDirectory);
       await exporter.getByRole('button',{name:'Export to mods folder',exact:true}).click();
       await expect(exporter.getByRole('status')).toContainText('Existing identical export verified.');
       expect(await fs.readdir(modDirectory)).toEqual(before);
       expect((await run(tool('invader-info'),['-T','crc32_mismatched',outputPath],{windowsHide:true,timeout:30000})).stdout.trim()).toBe('0');
-      report.nativeExport={output:outputPath,sha256:exportHash,reused:true,incompatibleRuntimeRefusedBeforeFolderCreation:true};
-      step('Actual desktop exports the native map into the configured default, reuses identical bytes and refuses unsupported target before allocation');
+      report.nativeExport={output:outputPath,sha256:exportHash,reused:true,incompatibleRuntimeFilteredBeforeFolderCreation:true};
+      step('Actual desktop exports the native map into the configured default, reuses identical bytes and filters unsupported target before allocation');
     }
     // Opening a built cache deliberately activates a new document. Complete
     // source-owned export before this handoff, then verify the independent map.

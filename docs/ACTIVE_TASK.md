@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: df15e221 editor performance and regression checks. No jobs active.
-Next action: Profile native startup, compilation, peers and VR. GPU writeback and squad acceptance remain open.
+Latest verified revision: 0cb19bf1c72482acf9274d1961b1ece86859fee8 private Windows creator check. No jobs active.
+Next action: Verify direct GPU lighting on native single-page CE working tags, then compiled pixels and Forerunner rendering. Multi-page tags remain protected. Joined-world and gameplay gates remain open in CREATOR_HANDOFF.md.
 
 ## Acceptance
 

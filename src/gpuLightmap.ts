@@ -1,4 +1,4 @@
-/** Shared-renderer GPU DIRECT-LIGHT DRAFT, not a native Halo lightmap writer.
+/** Shared-renderer direct lighting. Native artwork goes through the reviewed bitmap operation.
  * Uses existing BSP lightmap UVs. No re-unwrapping, source mutation, alternate
  * renderer, fallback material, indirect light, emissive transport or object shadows.
  * Native encoding/chart padding/mips/readback remain separate acceptance gates.
@@ -62,6 +62,30 @@ export function gpuLightmapRendererIssue(renderer: THREE.WebGLRenderer, resoluti
     return 'This GPU needs readable floating-point targets to preview lightmaps.';
   if(renderer.capabilities.reversedDepthBuffer)return 'GPU lighting previews require the standard depth mode.';
   if(Math.max(1024,resolution)>renderer.capabilities.maxTextureSize)return 'This resolution exceeds the viewport GPU texture limit.';
+}
+
+export function nativePageBitmap(mesh:Pick<MeshData,'materialRanges'>, bsp:number, page:number) {
+  // BitmapArtwork replaces a complete tag. A second BSP or page must never
+  // inherit this bake. NativeTagOperations additionally checks the HEK layout.
+  if(page!==0)return;
+  const ranges=mesh.materialRanges??[];
+  const receivers=ranges.filter(r=>r.bspIndex===bsp&&r.lightmapPage===page);
+  const id=receivers[0]?.lightmapBitmapTagId;
+  if(id==null||!Number.isSafeInteger(id)||id<0||
+    receivers.some(r=>r.lightmapBitmapTagId!==id||!r.hasLightmapUvs)||
+    ranges.some(r=>r.lightmapBitmapTagId===id&&(r.bspIndex!==bsp||r.lightmapPage!==0)))return;
+  return id;
+}
+
+export function nativeLightmapRgba(draft:Pick<GpuLightmapDraft,'size'|'pixels'>) {
+  // The shader maps native V=0 to GL row zero. Halo reads V=0 at the
+  // first bitmap row. Keep this order, unlike the display-only preview.
+  const bgr=encodeAetherLightmapPage(draft);
+  const rgba=new Uint8ClampedArray(draft.size*draft.size*4);
+  for(let i=18,j=0;i<bgr.length;i+=3,j+=4){
+    rgba[j]=bgr[i+2];rgba[j+1]=bgr[i+1];rgba[j+2]=bgr[i];rgba[j+3]=255;
+  }
+  return rgba;
 }
 
 /** An ordinary image for the matching BSP page in Aether. The GPU returns

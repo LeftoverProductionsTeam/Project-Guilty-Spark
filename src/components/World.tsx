@@ -1,4 +1,4 @@
-import OutlinerGroup, { matchesOutlinerSearch, outlinerRange } from './OutlinerGroup';
+import OutlinerGroup, { useOutlinerFocus, matchesOutlinerSearch, outlinerRange } from './OutlinerGroup';
 import { isReviewedCeSpatialSource } from '../sourcePreflight';
 import {ambienceCluster} from '../editorAudio';
 import type {AmbienceBsp} from '../editorAudio';
@@ -338,7 +338,7 @@ function FrameCamera({
     if(!focusBounds&&additionalBounds)box.union(new THREE.Box3(new THREE.Vector3(...additionalBounds.min),new THREE.Vector3(...additionalBounds.max)));
     if (box.isEmpty()) box.setFromCenterAndSize(new THREE.Vector3(), new THREE.Vector3(10, 10, 10));
     const center = box.getCenter(new THREE.Vector3());
-    const size = Math.max(...box.getSize(new THREE.Vector3()).toArray(), 5);
+    const size = Math.max(...box.getSize(new THREE.Vector3()).toArray(), focusBounds ? 1.8 : 5);
     camera.up.set(0, 0, 1);
     camera.position.copy(center).add(new THREE.Vector3(size * 0.7, -size * 0.85, size * 0.65));
     camera.lookAt(center);
@@ -2069,10 +2069,23 @@ export default function World({
     setGroupSelection(next.length > 1 ? next : []);
     if (next.some(id => !viewportProject.scene.some(object => object.id === id))) setBsp(-1);
   };
-  const focusOutlinerObject = (object: SceneObject) => {
-    selectOutlinerObjects([object.id]);
-    frameOutliner();
-  };
+  const focusOutliner=useOutlinerFocus(project.id,'world',activity.active&&!cinematic&&!xrActive,(kind,id)=>{
+    if(cameraLocked||externalCameraAuthority||cinematic||xrActive)return;
+    if(kind==='object'){
+      const object=project.scene.find(item=>item.id===id);
+      if(!object)return;
+      selectOutlinerObjects([id]);
+      const size=Math.max(1,...object.scale)*(object.kind==='Vehicle'?5:1.8);
+      frameOutliner([object.position[0],object.position[1],object.position[2]+.3],[size,size,0]);
+    }else if(kind==='marker'){
+      const marker=nativeMarkers.find(item=>item.id===id);
+      if(marker?.position){setSelected(id,undefined,false);frameOutliner(marker.position,marker.dimensions);}
+    }else if(kind==='bsp'){
+      const index=Number(id);
+      if(!Number.isInteger(index)||index<0||index>=(inspection?.mesh.parts?.length??0))return;
+      setSelected(null,undefined,false);setBsp(index);frameOutliner();
+    }
+  });
   const selectNativeMarker = (id: string) => setSelected(id, undefined, false);
 
   const campaignForgeMap = inspection?.header.version === 5 && inspection.header.scenarioType === 0 &&
@@ -2575,8 +2588,10 @@ export default function World({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
+            {!cinematic&&<button className="small-button" type="button" aria-label="Selected properties"
+              title="Inspect selection. Double-click a row to frame it." disabled={!chosen&&!selectedMarker}
+              onClick={() => inspector.show('details')}>Properties</button>}
           </div>
-          {(!cinematic && (chosen || selectedMarker)) && <button className="small-button" type="button" onClick={() => inspector.show('details')}>Selected properties</button>}
           <div className="object-list">
             {(() => {
               const parts = (inspection?.mesh.parts ?? []).map((part,index) => ({part,index}))
@@ -2584,7 +2599,7 @@ export default function World({
               return parts.length > 0 && <OutlinerGroup projectId={project.id} searching={!!query.trim()} label="Terrain / BSPs" count={parts.length}>
                 {parts.map(({part,index}) => <button key={index} type="button" className="outliner-marker"
                   aria-pressed={bsp===index} onClick={() => {setSelected(null,undefined,false);setBsp(index);}}
-                  onDoubleClick={() => frameOutliner()}>{part.name}</button>)}
+                  onDoubleClick={() => focusOutliner('bsp',String(index))}>{part.name}</button>)}
                 {parts.length > 1 && <button type="button" className="outliner-marker" aria-pressed={bsp===-1}
                   onClick={() => {setSelected(null,undefined,false);setBsp(-1);}}>All BSPs</button>}
               </OutlinerGroup>;
@@ -2596,12 +2611,12 @@ export default function World({
                   const active = object.id === selected || groupSelection.includes(object.id);
                   return <div className={`object-row ${active ? 'selected' : ''}`} key={object.id}>
                     <button className="object-name" type="button" aria-pressed={active}
-                      title={authoredName(object) ? object.name : undefined}
+                      title={object.name+' - Double-click to frame in the viewport'}
                       onClick={event => {
                         const ids = event.shiftKey ? outlinerRange(objects.map(row => row.id), chosen?.id, object.id) : [object.id];
                         selectOutlinerObjects(ids, !event.shiftKey && (event.ctrlKey || event.metaKey));
                       }}
-                      onDoubleClick={() => focusOutlinerObject(object)}>
+                      onDoubleClick={() => focusOutliner('object',object.id)}>
                       <Box size={13} style={{color:colors[object.kind]}} />
                       <span>{authoredName(object) ?? object.name}</span>
                     </button>
@@ -2618,7 +2633,7 @@ export default function World({
               return markers.length > 0 && <OutlinerGroup projectId={project.id} searching={!!query.trim()} key={category} label={category} count={markers.length}>
                 {markers.map(marker => <button type="button" className="outliner-marker" key={marker.id}
                   aria-pressed={selected===marker.id} onClick={() => selectNativeMarker(marker.id)}
-                  onDoubleClick={() => { if (marker.position) frameOutliner(marker.position,marker.dimensions); }}>{marker.label}</button>)}
+                  onDoubleClick={() => focusOutliner('marker',marker.id)}>{marker.label}</button>)}
               </OutlinerGroup>;
             })}
           </div>
@@ -3419,7 +3434,7 @@ export default function World({
                 <div className="subtle">Editor preview at the object’s current placement.</div>
               </div>}
             </section>}
-            {!cinematic&&inspection&&<GpuLightmapDraft hasNativeSettings={!!onBakeLighting} renderer={gpuDraftRenderer} mesh={gpuDraftMesh} inspection={inspection}
+            {!cinematic&&inspection&&<GpuLightmapDraft project={project} dirty={nativeSourceDirty||!immersiveWritable} epoch={nativeSourceEpoch} hasNativeSettings={!!onBakeLighting} renderer={gpuDraftRenderer} mesh={gpuDraftMesh} inspection={inspection}
               environment={environment} active={activity.active} reserveBytes={reserveGpuDraftBytes}/>}
             <EnvironmentControls
               inline

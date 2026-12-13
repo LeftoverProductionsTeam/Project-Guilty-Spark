@@ -10,6 +10,11 @@ describe('local Halo interface profiles', () => {
     expect(sanitizeInterfacePreferences(null)).toEqual(DEFAULT_INTERFACE);
     expect(DEFAULT_INTERFACE.uiAudioEnabled).toBe(false);
   });
+  it('upgrades older profiles and keeps solid and custom glass choices', () => {
+    const profile={schemaVersion:1,panelOpacity:100};
+    expect(sanitizeInterfacePreferences(profile)).toMatchObject({panelOpacity:100,frostedPanels:true,panelBlur:20});
+    expect(sanitizeInterfacePreferences({...profile,frostedPanels:false,panelBlur:400})).toMatchObject({frostedPanels:false,panelBlur:32});
+  });
   it('validates and clamps untrusted persisted preferences', () => {
     const prefs = sanitizeInterfacePreferences({ schemaVersion: 1, theme: 'evil', uiAudioEnabled: true, uiVolume: 50, reducedMotion: true, cues: { select: { tagId: -10 } } });
     expect(prefs.theme).toBe('covenant');

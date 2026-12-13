@@ -31,8 +31,8 @@ interface AssetIndexSearch {
   remaining: number;
   unavailable: number;
 }
-export function searchAssetSourceIndexes(sourceIds: string[], term: string, kind: string) {
-  return call<AssetIndexSearch>('search_asset_source_indexes', {sourceIds, term, kind});
+export function searchAssetSourceIndexes(sourceIds: string[], term: string, kind: string, offset = 0) {
+  return call<AssetIndexSearch>('search_asset_source_indexes', {sourceIds, term, kind, ...(offset ? {offset} : {})});
 }
 
 export const assetSourceEvent = 'guilty-spark-asset-source-ready';

@@ -424,6 +424,7 @@ async function mockDesktop(page: Page, preferredHalo: 'mccSteam' | null = 'mccSt
       b: make('b', 'Synthetic candidate', 25),
       c: make('c', 'Synthetic third donor', 30),
     };
+    if(localStorage.getItem('spark-test-many-maps'))for(let i=1;i<=12;i++)projects['extra'+i]=make('extra'+i,'Region '+i,i);
     const forgeFixture=localStorage.getItem('spark-test-forge');
     if(forgeFixture)projects.a.project.quickForge=JSON.parse(forgeFixture);
     const appliedBsp = localStorage.getItem('spark-test-applied-bsp');
@@ -1496,6 +1497,12 @@ test('World Outliner selects placed groups and native markers, frames a placemen
  const red=outliner.getByRole('button',{name:'Red team transport',exact:true}), second=outliner.getByRole('button',{name:'Warthog 2',exact:true});
  await second.click({modifiers:['Control']});await expect(second).toHaveAttribute('aria-pressed','false');
  await expect(red).toHaveAttribute('aria-pressed','true');
+ await page.evaluate(()=>{
+  const bus=new BroadcastChannel('spark:frame:world:a');
+  bus.postMessage({kind:'object',id:'w2'});
+  bus.close();
+ });
+ await expect.poll(()=>page.locator('[data-gs-camera-pose]').first().getAttribute('data-gs-camera-pose').then(value=>JSON.parse(value!).target)).toEqual([6,0,.3]);
  await red.dblclick();await expect.poll(()=>page.locator('[data-gs-camera-pose]').first().getAttribute('data-gs-camera-pose').then(value=>JSON.parse(value!).target)).toEqual([0,0,.3]);
  await outliner.getByRole('button',{name:'Selected properties',exact:true}).click();
  await expect(outliner).toBeVisible();
@@ -2109,6 +2116,37 @@ test('narrow workspaces expose every drawer and Escape closes its options before
  await page.keyboard.press('Escape');await expect(drawer).toBeHidden();await expect.poll(()=>viewport.boundingBox()).toEqual(before);
 });
 
+test('map tabs flank the centered title and keep the active map reachable',async({page})=>{
+ await page.addInitScript(()=>localStorage.setItem('spark-test-many-maps','1'));
+ await mockDesktop(page);
+ await openFixture(page);
+ for(let i=1;i<=6;i++){
+  await chooseTool(page,'Map library');
+  await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Region '+i,exact:true})}).click();
+ }
+ await chooseTool(page,'Level editor');
+ for(const width of [1280,1920,2560,3440,800]){
+  await page.setViewportSize({width,height:850});
+  await page.waitForTimeout(220);
+  const slots=await page.locator('#gs-window-header').evaluate(h=>{
+   const title=h.querySelector('.gs-workspace-window-title')!.getBoundingClientRect();
+   const tabs=[...h.querySelectorAll('.map-tab:not([hidden])')].map(t=>t.getBoundingClientRect());
+   const end=h.querySelector('.gs-titlebar-drag-space')!.getBoundingClientRect().right;
+   const leftGap=title.left-Math.max(...tabs.map(t=>t.right).filter(x=>x<=title.left));
+   const rightGap=Math.min(...tabs.map(t=>t.left).filter(x=>x>=title.right))-title.right;
+   return {balance:Math.abs(leftGap-rightGap),before:tabs.filter(t=>t.right<=title.left).length,after:tabs.filter(t=>t.left>=title.right).length,
+    valid:tabs.every((t,i)=>t.right<=end&&(t.right<=title.left||t.left>=title.right)&&(!i||t.left>=tabs[i-1].right)),
+    bounds:[...tabs.map(t=>[t.left,t.right]),[title.left,title.right,end]]};
+  });
+  await page.getByRole('tab',{name:'Region 6',exact:true}).click({trial:true});
+  expect(slots.valid).toBe(true);
+  if(width>=1280){expect(slots.balance).toBeLessThan(2);expect(slots.before).toBeGreaterThanOrEqual(2);expect(slots.after).toBeGreaterThanOrEqual(2);}
+  await expect(page.getByRole('tab',{name:'Region 6',exact:true})).toBeInViewport();
+ }
+ await page.getByLabel('Choose open map',{exact:true}).click();
+ expect((await page.locator('.gs-map-switcher-popup').boundingBox())!.width).toBeLessThanOrEqual(240);
+});
+
 test('the single header reserves map-tab space and keeps overflow drawers reachable after portal mounting',async({page},testInfo)=>{
  await mockDesktop(page);await openFixture(page);await chooseTool(page,'Level editor');
  await chooseTool(page,'Map library');await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic candidate',exact:true})}).click();await chooseTool(page,'Level editor');
@@ -2117,7 +2155,8 @@ test('the single header reserves map-tab space and keeps overflow drawers reacha
   await page.setViewportSize({width,height:800});
   const header=page.locator('#gs-window-header');
   await expect.poll(()=>header.evaluate(element=>{
-   const rect=element.getBoundingClientRect(),children=[...element.children].map(child=>child.getBoundingClientRect()).filter(child=>child.width>0&&child.height>0);
+   // The fixed portrait extends into the transparent frame above the header.
+   const rect=element.getBoundingClientRect(),children=[...element.children].filter(child=>!child.matches('.gs-spark-navigation')).map(child=>child.getBoundingClientRect()).filter(child=>child.width>0&&child.height>0);
    return children.every((child,index)=>child.left>=rect.left-1&&child.right<=rect.right+1&&child.top>=rect.top-1&&child.bottom<=rect.bottom+1&&(!index||children[index-1].right<=child.left+1));
   })).toBe(true);
   const tabs=page.getByRole('tablist',{name:'Open maps',exact:true}),active=page.getByRole('tab',{name:'Synthetic candidate',exact:true});
@@ -2130,7 +2169,12 @@ test('the single header reserves map-tab space and keeps overflow drawers reacha
    return Math.abs(bounds.x+bounds.width/2-name.x-name.width/2)<=1 &&
     name.x>=space.x-1 && name.x+name.width<=space.x+space.width+1;
   }).toBe(true);
-  await expect.poll(async()=>{const list=await tabs.boundingBox(),button=await active.locator('..').boundingBox();return button!.x>=list!.x-1&&button!.x+button!.width<=list!.x+list!.width+1;}).toBe(true);
+  await expect.poll(async()=>{const list=await tabs.boundingBox(),button=await active.locator('..').boundingBox();
+   if(await tabs.getAttribute('data-split')) {
+    const heading=await title.boundingBox(),space=await drag.boundingBox();
+    return button!.x>=heading!.x+heading!.width&&button!.x+button!.width<=space!.x+space!.width;
+   }
+   return button!.x>=list!.x-1&&button!.x+button!.width<=list!.x+list!.width+1;}).toBe(true);
   if(width===1920){
    // Tabs keep a readable cap; the explicit drag region owns spare space.
    expect((await active.locator('..').boundingBox())!.width).toBeLessThanOrEqual(180);
@@ -5319,6 +5363,8 @@ test('Asset Library searches installed and saved map indexes before opening a do
   w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
    if(command==='discover_asset_sources')return{maps:[installed,archive,saved],notices:[],elapsedMs:1};
    if(command==='search_asset_source_indexes'){
+    if(!args.term)return {hits:args.offset===60?[{sourceId:installed.id,tag:{id:61,class:'scen',path:'last tree'}}]:
+     Array.from({length:61},(_,id)=>({sourceId:saved.id,tag:{id,class:'scen',path:'tree '+id}})),remaining:0,unavailable:0};
     w.__assetIndexRequests.push(args);
     const hits=[
      {sourceId:saved.id,tag:{id:1,class:'weap',path:'weapons/test'}},
@@ -5334,6 +5380,11 @@ test('Asset Library searches installed and saved map indexes before opening a do
  });
  await openDrawer(page,'Asset library');const library=page.getByRole('region',{name:'Asset library panel',exact:true});
  const search=library.getByRole('searchbox',{name:'Search loaded assets',exact:true});
+ const otherMaps=library.getByRole('region',{name:'Assets in other maps',exact:true});
+ await otherMaps.getByRole('button',{name:'Next',exact:true}).click();
+ await expect(otherMaps.getByRole('button',{name:/Load last tree/})).toBeVisible();
+ await otherMaps.getByRole('button',{name:'Previous',exact:true}).click();
+ await expect(otherMaps.getByRole('button',{name:/Load tree 0 /})).toBeVisible();
  await library.getByLabel('Asset library type',{exact:true}).selectOption('weap');
  await search.fill('test');
  const results=library.getByRole('region',{name:'Assets in other maps',exact:true});
@@ -7001,6 +7052,38 @@ test('Start here opens map creation before a project is loaded', async ({page}) 
   await wizard.getByRole('button',{name:'Close new map',exact:true}).click({timeout:8000});
   await expect(wizard).toHaveCount(0);
   await expect(page.getByRole('heading',{name:'Start here',exact:true})).toBeVisible();
+});
+
+test('GPU direct lighting reaches reviewed native bitmap artwork without display tone mapping',async({page})=>{
+ await mockDesktop(page);
+ await page.evaluate(()=>{
+  const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;
+  const {project,inspection:map}=w.__sparkMock.projects.a;
+  project.source.cacheVersion=map.header.version=609;
+  map.sha256=project.source.sha256='a'.repeat(64);
+  map.tags.push({id:998,class:'bitm',path:'test/lightmaps',references:[],fields:[]},
+    {id:999,class:'senv',path:'test/opaque',references:[],fields:[],shaderPreview:{kind:'environment'}});
+  map.renderMesh={positions:[0,0,0,2,0,0,0,2,0],indices:[0,1,2],normals:[0,0,1,0,0,1,0,0,1],
+    lightmapUvs:[.1,.1,.8,.1,.1,.8],label:'Single page',source:'synthetic',
+    materialRanges:[{bspIndex:0,indexStart:0,indexCount:3,lightmapPage:0,lightmapBitmapTagId:998,hasLightmapUvs:true,shaderTagId:999}]};
+  w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
+    if(command==='native_tag_context'&&args.tagId===998)return {class:'bitm',tag:'test/lightmaps.bitmap',history:[],tagSha256:'f'.repeat(64),bitmapArtworkDimensions:[256,256]};
+    if(command==='native_operation_preview'){
+      w.__gpuReview={id:args.tagId,op:args.operation,header:args.bitmapPng.slice(0,8)};
+      return {id:'test',fieldChanges:[],currentState:'before',tag:'test/lightmaps.bitmap',toolId:'invaderBitmap',detail:'Single page'};
+    }
+    return invoke(command,args);
+  };
+ });
+ await openFixture(page);await chooseTool(page,'Level editor');await openDrawer(page,'Inspector');
+ await page.getByRole('tab',{name:'Scene',exact:true}).click();
+ const gpu=page.getByRole('region',{name:'GPU lighting preview',exact:true});
+ await gpu.getByLabel('GPU draft resolution').selectOption('256');
+ await gpu.getByRole('button',{name:'Preview lightmap',exact:true}).click({timeout:10000});
+ await expect(gpu).toContainText('Lighting preview ready.',{timeout:22000});
+ await gpu.getByRole('button',{name:'Review GPU lightmap in working tags'}).click({timeout:8000});
+ await expect.poll(()=>page.evaluate(()=>(window as any).__gpuReview)).toMatchObject({
+  id:998,op:{kind:'bitmapArtwork',width:256,height:256,sourceSha256:'f'.repeat(64)},header:[137,80,78,71,13,10,26,10]});
 });
 
 for (const canBake of [false,true]) test(canBake?'World native lighting bake saves the supported map before compiling':'native lighting preview cannot masquerade as a bake without editable BSP source',async({page})=>{

@@ -376,7 +376,7 @@ impl Library {
         Ok(())
     }
 
-    pub fn search_asset_source_indexes(&self, sources: &[(String, String)], term: &str, kind: &str) -> Result<Vec<maps::AssetIndexHit>> {
+    pub fn search_asset_source_indexes(&self, sources: &[(String, String)], term: &str, kind: &str, offset: u32) -> Result<Vec<maps::AssetIndexHit>> {
         // The caller supplies the currently discovered source/revision pairs in
         // display order. Stale and disconnected entries cannot match.
         // Skip whole maps before json_each expands their rows. Match the same
@@ -392,16 +392,16 @@ impl Library {
              CROSS JOIN asset_source_indexes AS source
                 ON source.id=json_extract(wanted.value,'$[0]') AND source.revision=json_extract(wanted.value,'$[1]')
              CROSS JOIN json_each(source.entries) AS entry
-             WHERE instr(lower(source.entries),?4)>0
-               AND instr(lower(asset_path),?2)>0 AND (
+             WHERE (?2='' OR instr(lower(source.entries),?4)>0)
+               AND (?2='' OR instr(lower(asset_path),?2)>0) AND (
                  ?3='all' OR ?3=asset_class
                  OR (?3='sounds' AND asset_class IN ('snd!','lsnd'))
                  OR (?3='models' AND asset_class NOT IN ('snd!','lsnd'))
                  OR (?3='doors' AND asset_class IN ('mach','ctrl'))
              )
-             LIMIT 61",
+             LIMIT 61 OFFSET ?5",
         )?;
-        let entries = statement.query_map(params![serde_json::to_string(sources)?, term, kind, needle], |row| {
+        let entries = statement.query_map(params![serde_json::to_string(sources)?, term, kind, needle, offset], |row| {
             Ok(maps::AssetIndexHit {
                 source_id: row.get(0)?,
                 tag: maps::AssetIndexEntry { id: row.get(1)?, class: row.get(2)?, path: row.get(3)? },
@@ -1057,7 +1057,13 @@ mod asset_source_index_tests {
             library.save_asset_source_index(id,"current",&entries).unwrap();
         }
         let sources = [("c".into(),"current".into()),("a".into(),"stale".into()),("b".into(),"current".into())];
-        let search = |term,kind| library.search_asset_source_indexes(&sources,term,kind).unwrap();
+        let search = |term,kind| library.search_asset_source_indexes(&sources,term,kind,0).unwrap();
+        let all = search("", "all");
+        assert!(all.len()>1);
+        let rest = library.search_asset_source_indexes(&sources,"","all",1).unwrap();
+        assert_eq!(rest.len(), all.len()-1);
+        assert_eq!(rest[0].tag.id,all[1].tag.id);
+        assert_eq!(rest[0].source_id,all[1].source_id);
         let hits = search(r#"s\snow "p"#,"models");
         assert_eq!(hits.iter().map(|h|h.source_id.as_str()).collect::<Vec<_>>(),["c","b"]);
         assert_eq!(hits[0].tag.id,1);

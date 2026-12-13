@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { encodeAetherLightmapPage, gpuPageHasCompleteUvs, gpuPageOptions } from './gpuLightmap';
+import { nativePageBitmap, nativeLightmapRgba, encodeAetherLightmapPage, gpuPageHasCompleteUvs, gpuPageOptions } from './gpuLightmap';
 
 it('exports a bottom-origin BGR source page with padding and unchanged bake values', () => {
   const size = 256;
@@ -44,4 +44,21 @@ it('keeps padding precedence, page edges and invalid color checks',()=>{
   expect([...out.slice(18+3*(size-1),18+3*size)]).toEqual([0,0,0]);
   pixels[5]=NaN;
   expect(()=>encodeAetherLightmapPage({size,pixels})).toThrow(/color/);
+});
+
+it('keeps native V=0 on row zero with opaque padded RGB and no preview tone mapping',()=>{
+  const pixels=new Float32Array(256*256*4);
+  pixels.set([.25,.5,1.7,1]);
+  pixels.set([.9,0,.1,1],255*256*4);
+  const rgba=nativeLightmapRgba({pixels,size:256});
+  expect(Array.from(rgba.slice(0,8))).toEqual([64,128,255,255,64,128,255,255]);
+  expect(Array.from(rgba.slice(255*256*4,255*256*4+4))).toEqual([229,0,26,255]);
+});
+it('never routes a shared atlas, a second page, or ambiguous receivers through whole bitmap replacement',()=>{
+  const r={shaderTagId:1,bspIndex:0,lightmapIndex:0,lightmapPage:0,indexStart:0,indexCount:3,hasLightmapUvs:true,lightmapBitmapTagId:45};
+  expect(nativePageBitmap({materialRanges:[r]},0,0)).toBe(45);
+  for(const mismatch of [{bspIndex:1},{lightmapPage:1},{hasLightmapUvs:false},{lightmapBitmapTagId:46}]){
+    expect(nativePageBitmap({materialRanges:[r,{...r,...mismatch}]},0,0)).toBeUndefined();
+  }
+  expect(nativePageBitmap({materialRanges:[{...r,lightmapPage:1}]},0,1)).toBeUndefined();
 });

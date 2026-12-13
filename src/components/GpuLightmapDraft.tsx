@@ -1,11 +1,12 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {useThree} from '@react-three/fiber';
 import * as THREE from 'three';
-import type {MapInspection,MeshData,ShaderPreview,Vec3} from '../types';
+import NativeTagOperations from './NativeTagOperations';
+import type {Project,MapInspection,MeshData,ShaderPreview,Vec3} from '../types';
 import type {EditorEnvironment} from '../environment';
 import {sunlightPosition,toHex,validateEnvironment} from '../environment';
 import {inspectLightmapPages} from '../haloLightmap';
-import {bakeGpuLightmapDraft,encodeAetherLightmapPage,gpuPageHasCompleteUvs,gpuLightmapRendererIssue,gpuPageOptions} from '../gpuLightmap';
+import {bakeGpuLightmapDraft,encodeAetherLightmapPage,nativeLightmapRgba,nativePageBitmap,gpuPageHasCompleteUvs,gpuLightmapRendererIssue,gpuPageOptions} from '../gpuLightmap';
 import {downloadMedia} from '../machinimaCapture';
 import type {GpuLightmapDraft as Draft} from '../gpuLightmap';
 
@@ -39,7 +40,8 @@ async function displayPage(draft:Draft,signal:AbortSignal):Promise<Blob> {
   } finally {canvas.width=canvas.height=0;}
 }
 
-export default function GpuLightmapDraft({renderer,mesh,inspection,environment,active,reserveBytes,hasNativeSettings}:{
+export default function GpuLightmapDraft({project,dirty,epoch,renderer,mesh,inspection,environment,active,reserveBytes,hasNativeSettings}:{
+  project:Project;dirty:boolean;epoch:number;
   renderer:THREE.WebGLRenderer|null;mesh:MeshData|null;inspection:MapInspection|null;
   environment:EditorEnvironment;active:boolean;hasNativeSettings:boolean;reserveBytes:(bytes:number)=>()=>void;
 }) {
@@ -51,6 +53,9 @@ export default function GpuLightmapDraft({renderer,mesh,inspection,environment,a
   const page=pages.find(p=>selection?.source===inspection?.sha256&&p.key===selection?.key)
     ??pages.find(options.compatible)??pages.find(p=>p.withRealUvs)??pages[0];
   const complete=useMemo(()=>mesh&&page&&gpuPageHasCompleteUvs(mesh,page.bspIndex,page.page),[mesh,page]);
+  const bitmap=useMemo(()=>mesh&&page&&inspection&&project.source?.sha256===inspection.sha256&&
+    [609,13].includes(inspection.header.version)?nativePageBitmap(mesh,page.bspIndex,page.page):undefined,
+    [mesh,page,inspection,project.source?.sha256]);
   const blocker=page&&options.blocked.get(page.bspIndex);
   const material=useMemo(()=>blocker===undefined?undefined:inspection?.tags.find(t=>t.id===blocker)?.path,[inspection,blocker]);
   const [busy,setBusy]=useState(false),[status,setStatus]=useState(''),[preview,setPreview]=useState<{url:string;label:string}|null>(null);
@@ -87,6 +92,7 @@ export default function GpuLightmapDraft({renderer,mesh,inspection,environment,a
       url=URL.createObjectURL(blob);
       held.current={...output,url};
       setPreview({url,label:output.triangles+' triangles · '+output.coveredTexels+' covered texels · '+output.size+'²'});
+      setProgress(100);
       setStatus('Lighting preview ready.');
       output=undefined;url=undefined;
     } catch(error) {
@@ -95,6 +101,23 @@ export default function GpuLightmapDraft({renderer,mesh,inspection,environment,a
       output?.release();if(url)URL.revokeObjectURL(url);
       if(operation.current===controller){operation.current=null;setBusy(false);}
     }
+  }
+  async function nativeArtwork(){
+    const draft=held.current;
+    if(!draft||!active||draft.sourceSha256!==inspection?.sha256||draft.key!==page?.key||draft.size!==size)
+      throw Error('The lighting source changed. Bake the page again.');
+    const canvas=document.createElement('canvas');
+    canvas.width=canvas.height=size;
+    try{
+      const context=canvas.getContext('2d');
+      if(!context)throw Error('Cannot prepare lightmap pixels on this device.');
+      context.putImageData(new ImageData(nativeLightmapRgba(draft),size,size),0,0);
+      const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(
+        value=>value?resolve(value):reject(Error('Lightmap encoding failed.')),'image/png'));
+      const result=await blob.arrayBuffer();
+      if(held.current!==draft)throw Error('The lighting source changed. Bake the page again.');
+      return result;
+    }finally{canvas.width=canvas.height=0;}
   }
   let unavailable:string|undefined;
   if(!page?.withRealUvs)unavailable='Choose a BSP with existing lightmap UVs.';
@@ -121,7 +144,7 @@ export default function GpuLightmapDraft({renderer,mesh,inspection,environment,a
         {[256,512,1024].map(n=><option key={n} value={n}>{n} × {n}</option>)}
       </select>
       <button className="small-button" disabled={busy||!active||!!unavailable}
-        title={!renderer?'Open the Level Editor viewport first.':'Bake a display-only draft with the current lighting controls. Native files remain unchanged.'}
+        title={!renderer?'Open the Level Editor viewport first.':'Preview direct lighting. Review a compatible single-page bitmap separately before changing working tags.'}
         onClick={()=>void bake()}>Preview lightmap</button>
       {busy&&<button className="small-button" onClick={()=>{operation.current?.abort();setStatus('GPU draft cancelled');}}>Cancel</button>}
     </div>}
@@ -141,6 +164,11 @@ export default function GpuLightmapDraft({renderer,mesh,inspection,environment,a
           setStatus('Exported Aether source image for BSP '+(page.bspIndex+1)+', page '+page.page+'.');
         } catch(error){setStatus(error instanceof Error?error.message:String(error));}
       }}>Export Aether lightmap page</button>
+      {bitmap!==undefined&&inspection?.tags.some(t=>t.id===bitmap&&t.class==='bitm')
+        ? <><small>Direct light only. Linear RGB is limited to 8 bits. Values above 1 clip. Review before accepting.</small>
+          <NativeTagOperations key={preview.url} inline project={project} dirty={dirty} epoch={epoch} tagId={bitmap}
+            label="Native lightmap" gpuArtwork={{size,read:nativeArtwork}}/></>
+        : <small>Native review needs a dedicated, single-page CE or MCC bitmap. Use the native baker for shared pages.</small>}
     </figure>}
   </section>;
 }

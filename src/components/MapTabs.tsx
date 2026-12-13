@@ -33,7 +33,7 @@ export default function MapTabs({
   const tabs = useRef<HTMLDivElement>(null);
   const menu=useRef<HTMLDetailsElement>(null),pendingFocus=useRef<string|null>(null);
   const [query,setQuery]=useState('');
-  const [condensed,setCondensed]=useState(false);
+  const [layout,setLayout]=useState({left:1,right:0,start:0,end:0,width:0});
   const [pinned,setPinned]=useMapState<string[]>(`global:window:${native?getCurrentWindow().label:'browser'}`,'tabs.pinned',[]);
   const [context,setContext]=useState<{id:string;x:number;y:number}|null>(null);
   const contextRoot=useRef<HTMLDivElement>(null);
@@ -68,16 +68,42 @@ export default function MapTabs({
   useEffect(()=>{if(disabled&&drag.current)cancelPointer();},[disabled]);
   useLayoutEffect(()=>{
     const list=tabs.current;if(!list)return;
-    const resize=()=>{const gap=parseFloat(getComputedStyle(list).columnGap)||3;setCondensed(state.documents.length*144+Math.max(0,state.documents.length-1)*gap>list.clientWidth);};
-    resize();const observer=new ResizeObserver(resize);observer.observe(list);return()=>observer.disconnect();
+    const header=list.closest('header')??document.getElementById('gs-window-header');
+    const title=header?.querySelector('.gs-workspace-window-title');
+    const space=header?.querySelector('.gs-titlebar-drag-space');
+    if(!header||!title||!space)return;
+    const resize=()=>{
+      const strip=list.getBoundingClientRect(),label=title.getBoundingClientRect();
+      const zoom=strip.width/(list.offsetWidth||1)||1;
+      const count=state.documents.length;
+      const leftRoom=Math.min(list.clientWidth,(label.left-strip.left)/zoom-16);
+      const rightRoom=(space.getBoundingClientRect().right-label.right)/zoom-24;
+      const before=Math.max(1,Math.floor((leftRoom+3)/109));
+      const after=Math.max(0,Math.floor((rightRoom+3)/109));
+      const visible=Math.min(count,before+after);
+      const left=Math.min(before,Math.max(Math.ceil(visible/2),visible-after,Math.min(2,visible)));
+      const right=visible-left;
+      const start=Math.round((label.right-strip.left)/zoom+16);
+      const end=Math.round((label.left-strip.left)/zoom-16);
+      const width=right?Math.min(180,Math.floor(Math.min((rightRoom+3)/right,(leftRoom+3)/left))-3):0;
+      setLayout(old=>old.left===left&&old.right===right&&old.start===start&&old.end===end&&old.width===width?old:{left,right,start,end,width});
+    };
+    resize();
+    const observer=new ResizeObserver(resize);
+    for(const node of [header,list,title,space])observer.observe(node);
+    return()=>observer.disconnect();
   },[state.documents.length]);
+  const capacity=layout.left+layout.right;
+  const condensed=state.documents.length>capacity;
+  const active=state.documents.findIndex(d=>d.id===state.activeId);
+  const first=Math.max(0,Math.min(active-Math.floor(capacity/2),state.documents.length-capacity));
   useLayoutEffect(() => {
     const list=tabs.current;if(!list)return;
-    const reveal=()=>list.querySelector('[aria-selected="true"]')?.closest('.map-tab')?.scrollIntoView({block:'nearest',inline:'nearest'});
+    const reveal=()=>!layout.right&&list.querySelector('[aria-selected="true"]')?.closest('.map-tab')?.scrollIntoView({block:'nearest',inline:'nearest'});
     reveal();const observer=new ResizeObserver(reveal);observer.observe(list);
     if(pendingFocus.current===state.activeId){pendingFocus.current=null;list.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus();}
     return()=>observer.disconnect();
-  }, [state.activeId,state.documents.length]);
+  }, [state.activeId,state.documents.length,layout.right]);
   useEffect(()=>{
     const key=(event:KeyboardEvent)=>{
       if(disabled||event.defaultPrevented||event.isComposing||event.altKey||event.metaKey||!event.ctrlKey||hasKeyboardDialog())return;
@@ -92,10 +118,18 @@ export default function MapTabs({
     window.addEventListener('keydown',key,true);return()=>window.removeEventListener('keydown',key,true);
   },[state.activeId,state.documents,disabled,onSelect]);
   useLayoutEffect(()=>{if(context)contextRoot.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();},[context]);
+  const dragBounds=()=>{
+    const box=tabs.current?.getBoundingClientRect();
+    if(box&&layout.right&&tabs.current){
+      const last=tabs.current.children[first+capacity-1];
+      if(last)box.width=last.getBoundingClientRect().right-box.left;
+    }
+    return box;
+  };
   const returnId=state.activeId&&!isReadOnly(state.activeId)?state.activeId:null;
   if (!state.documents.length) return null;
   return (
-    <><div className="map-tab-bar" data-overflow={condensed?'dropdown':undefined} style={{width:Math.min(state.documents.length,8)*180+68+(onReturn&&returnId?32:0)}}>
+    <><div className="map-tab-bar" data-overflow={condensed?'dropdown':undefined} style={{width:state.documents.length*183+62+(onReturn&&returnId?32:0)}}>
       {state.documents.length>0&&<details ref={menu} className="gs-map-switcher" onToggle={event=>{
         if(event.currentTarget.open){for(const other of document.querySelectorAll<HTMLDetailsElement>('.gs-file-menu[open],.gs-panel-overflow[open],.gs-layout-menu[open],.gs-studio-menu[open]'))other.open=false;requestAnimationFrame(()=>menu.current?.querySelector('input')?.focus());}
       }} onKeyDown={event=>{
@@ -125,9 +159,13 @@ export default function MapTabs({
           <button className="gs-map-open-saved" role="menuitem" disabled={disabled} title="Browse all saved projects without closing the maps already open" onClick={()=>{if(menu.current)menu.current.open=false;onOpenSaved();}}>Open saved project…</button>
         </div>
       </details>}
-      <div ref={tabs} className="map-tabs" role="tablist" aria-label="Open maps">
-        {state.documents.map((d) => (
-          <div className={'map-tab' + (d.id === state.activeId ? ' active' : '')} hidden={condensed&&d.id!==state.activeId} key={d.id} data-map-tab-id={d.id} data-pinned={pinned.includes(d.id)||undefined} onContextMenu={e=>{e.preventDefault();setContext({id:d.id,x:Math.min(innerWidth-190,e.clientX),y:Math.min(innerHeight-130,e.clientY)});}}>
+      <div ref={tabs} className="map-tabs" data-split={layout.right>0||undefined} role="tablist" aria-label="Open maps">
+        {state.documents.map((d,index) => (
+          <div className={'map-tab' + (d.id === state.activeId ? ' active' : '')} hidden={index<first||index>=first+capacity}
+            style={layout.right ? {
+              position:'absolute',width:layout.width,
+              left:(index-first<layout.left?layout.end+3:layout.start)+(index-first-layout.left)*(layout.width+3)
+            }:undefined} key={d.id} data-map-tab-id={d.id} data-pinned={pinned.includes(d.id)||undefined} onContextMenu={e=>{e.preventDefault();setContext({id:d.id,x:Math.min(innerWidth-190,e.clientX),y:Math.min(innerHeight-130,e.clientY)});}}>
             <button
               role="tab"
               aria-label={(d.history.current?.title ?? d.queuedTitle)??'Untitled map'}
@@ -137,11 +175,11 @@ export default function MapTabs({
               disabled={disabled}
               onClick={() => {if(suppressClick.current===d.id){suppressClick.current=null;return;}onSelect(d.id);}}
               onPointerDown={event=>{if(event.button!==0||disabled||transferring.current)return;suppressClick.current=null;if(feedbackTimer.current)clearTimeout(feedbackTimer.current);setFeedback(null);drag.current={id:d.id,pointer:event.pointerId,x:event.clientX,y:event.clientY,element:event.currentTarget};event.currentTarget.setPointerCapture(event.pointerId);}}
-              onPointerMove={event=>{const origin=drag.current,strip=tabs.current?.getBoundingClientRect();if(!origin||origin.pointer!==event.pointerId||!strip)return;
+              onPointerMove={event=>{const origin=drag.current,strip=dragBounds();if(!origin||origin.pointer!==event.pointerId||!strip)return;
                 if(Math.hypot(event.clientX-origin.x,event.clientY-origin.y)<6)return;
                 const ready=shouldDetachTab(origin,{x:event.clientX,y:event.clientY},strip),tab=event.currentTarget.closest<HTMLElement>('.map-tab');tab?.setAttribute('data-dragging','true');tab?.toggleAttribute('data-detaching',ready);
                 setFeedback({id:d.id,title:(d.history.current?.title ?? d.queuedTitle)??'Untitled map',...point(event.clientX,event.clientY),phase:ready?'ready':'dragging'});}}
-              onPointerUp={event=>{const origin=resetPointer(),strip=tabs.current?.getBoundingClientRect();
+              onPointerUp={event=>{const origin=resetPointer(),strip=dragBounds();
                 if(origin&&strip&&origin.pointer===event.pointerId&&!disabled){
                   if(shouldDetachTab(origin,{x:event.clientX,y:event.clientY},strip)){suppressClick.current=d.id;void requestWindow(d.id,point(event.clientX,event.clientY));}
                   else{setFeedback(null);}
