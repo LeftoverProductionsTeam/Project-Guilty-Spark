@@ -19,11 +19,11 @@ export function GpuLightmapRenderer({onRenderer}:{onRenderer:(renderer:THREE.Web
 
 /** Preview and native review share the same linear PNG, including chart padding. */
 async function displayPage(draft:Draft,signal:AbortSignal):Promise<Blob> {
-  const canvas=document.createElement('canvas');canvas.width=canvas.height=draft.size;
+  const canvas=document.createElement('canvas');canvas.width=draft.size;canvas.height=draft.height??draft.size;
   try {
     const context=canvas.getContext('2d');
     if(!context)throw Error('Draft image preview is unavailable.');
-    context.putImageData(new ImageData(nativeLightmapRgba(draft),draft.size,draft.size),0,0);
+    context.putImageData(new ImageData(nativeLightmapRgba(draft),draft.size,draft.height??draft.size),0,0);
     signal.throwIfAborted();
     const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(Error('Draft image encoding failed.')),'image/png'));
     signal.throwIfAborted();
@@ -41,7 +41,8 @@ export default function GpuLightmapDraft({lightmaps,textures,extras,project,dirt
   const pages=useMemo(()=>inspectLightmapPages(mesh),[mesh]);
   const shaders=useMemo(()=>Object.fromEntries((inspection?.tags??[]).filter(t=>t.shaderPreview)
     .map(t=>[t.id,t.shaderPreview!])) as Record<number,ShaderPreview>,[inspection]);
-  const [selection,setSelection]=useState<{source?:string;key:string}>(),[size,setSize]=useState<64|128|256|512|1024>(512);
+  const [selection,setSelection]=useState<{source?:string;key:string}>(),[requestedSize,setSize]=useState<number>();
+  const [shadowSize,setShadowSize]=useState<512|1024|2048>(1024);
   const cutouts=useMemo(()=>{
     const masks:Record<number,{texture:THREE.Texture;scale:[number,number]}>={};
     for(const [key,shader] of Object.entries(shaders)){
@@ -59,6 +60,12 @@ export default function GpuLightmapDraft({lightmaps,textures,extras,project,dirt
   const candidate=page&&lightmaps?.[page.key];
   const original=candidate&&inspection&&candidate.userData.nativeLightmapSource===inspection.sha256&&
     candidate.userData.nativeLightmapKey===page?.key?candidate:undefined;
+  const image=original?.image as {width?:number;height?:number}|undefined;
+  const nativeSize=image?.width&&image.height&&gpuPageSizes.includes(image.width)&&gpuPageSizes.includes(image.height)
+    ?[image.width,image.height]:undefined;
+  const size=requestedSize??nativeSize?.[0]??512;
+  const height=requestedSize??nativeSize?.[1]??size;
+  const rectangular=nativeSize&&nativeSize[0]!==nativeSize[1];
   const complete=useMemo(()=>mesh&&page&&gpuPageHasCompleteUvs(mesh,page.bspIndex,page.page),[mesh,page]);
   const bitmap=useMemo(()=>mesh&&page&&inspection&&project.source?.sha256===inspection.sha256&&
     [609,13].includes(inspection.header.version)?nativePageTarget(inspection.renderMesh??mesh,page.bspIndex,page.page):undefined,
@@ -74,7 +81,7 @@ export default function GpuLightmapDraft({lightmaps,textures,extras,project,dirt
   useEffect(()=>{
     operation.current?.abort();discard();setPreview(null);setStatus('');
     return ()=>{operation.current?.abort();discard();};
-  },[renderer,mesh,inspection?.sha256,shaders,environment,page?.key,size,cutouts,original,retain]);
+  },[renderer,mesh,inspection?.sha256,shaders,environment,page?.key,size,height,shadowSize,cutouts,original,retain]);
   useEffect(()=>{if(!active&&operation.current){operation.current.abort();setStatus('GPU draft stopped while this editor is paused.');}},[active]);
 
   async function bake() {
@@ -88,7 +95,7 @@ export default function GpuLightmapDraft({lightmaps,textures,extras,project,dirt
         const c=new THREE.Color(toHex(color));return [c.r*power,c.g*power,c.b*power];
       };
       output=await bakeGpuLightmapDraft(renderer,mesh,shaders,{sourceSha256:inspection.sha256,bspIndex:page.bspIndex,
-        page:page.page,size,cutouts,ambient:linear(environment.ambientColor,environment.ambientIntensity),
+        page:page.page,size,height,shadowSize,cutouts,ambient:linear(environment.ambientColor,environment.ambientIntensity),
         original:original&&retain?{texture:original,weight:retain/100}:undefined,
         additionalLights:environment.additionalLights?.filter(l=>l.intensity>0).map(l=>({
           direction:skyLightDirection(l.azimuth,l.elevation,1),color:linear(l.color,l.intensity)})),
@@ -101,7 +108,7 @@ export default function GpuLightmapDraft({lightmaps,textures,extras,project,dirt
       controller.signal.throwIfAborted();
       url=URL.createObjectURL(blob);
       held.current={...output,url,blob};
-      setPreview({url,label:output.triangles+' triangles · '+output.coveredTexels+' covered texels · '+output.size+'²'});
+      setPreview({url,label:output.triangles+' triangles · '+output.coveredTexels+' covered texels · '+output.size+' × '+height});
       setProgress(100);
       setStatus('Lighting preview ready.');
       output=undefined;url=undefined;
@@ -114,7 +121,7 @@ export default function GpuLightmapDraft({lightmaps,textures,extras,project,dirt
   }
   async function nativeArtwork(){
     const draft=held.current;
-    if(!draft||!active||draft.sourceSha256!==inspection?.sha256||draft.key!==page?.key||draft.size!==size)
+    if(!draft||!active||draft.sourceSha256!==inspection?.sha256||draft.key!==page?.key||draft.size!==size||draft.height!==height)
       throw Error('The lighting source changed. Bake the page again.');
     const result=await draft.blob.arrayBuffer();
     if(held.current!==draft)throw Error('The lighting source changed. Bake the page again.');
@@ -126,7 +133,7 @@ export default function GpuLightmapDraft({lightmaps,textures,extras,project,dirt
   else if(blocker!==undefined&&shaders[blocker]?.alphaTest&&!cutouts[blocker])unavailable='Load the cutout texture for '+(material??'this surface')+' or use the native baker.';
   else if(blocker!==undefined)unavailable=(material?'Unsupported material: '+material+'. ':'A material is unsupported or missing. ')+'GPU previews require opaque environment materials.';
   else if(!renderer)unavailable='The viewport must be open.';
-  else unavailable=gpuLightmapRendererIssue(renderer,size);
+  else unavailable=gpuLightmapRendererIssue(renderer,Math.max(size,height),shadowSize);
   return <section className="gs-gpu-lightmap-draft" aria-label="GPU lighting preview">
     <h4>GPU lighting preview</h4>
     <p className="forge-hint">Preview sun, shadows and ambient light on one BSP page. Review the selected page in working tags, or use Bake lighting &amp; rebuild for native radiosity.</p>
@@ -142,12 +149,19 @@ export default function GpuLightmapDraft({lightmaps,textures,extras,project,dirt
     </label>:<small>Direct lighting only. No verified original page loaded. Use native radiosity for indoor bounce.</small>)}
     {!!pages.length && <div className="action-row" style={{display:'flex',flexWrap:'wrap',gap:5}}>
       <select aria-label="GPU draft native lightmap page" value={page?.key??''} disabled={busy}
-        onChange={e=>setSelection({source:inspection?.sha256,key:e.target.value})}>
+        onChange={e=>{setSize(undefined);setSelection({source:inspection?.sha256,key:e.target.value});}}>
         {pages.map(p=><option key={p.key} value={p.key}>BSP {p.bspIndex+1} · Page {p.page}{options.compatible(p)?'':' (preview unavailable)'}</option>)}
       </select>
-      <select aria-label="GPU draft resolution" value={size} disabled={busy}
-        onChange={e=>setSize(Number(e.target.value) as 64|128|256|512|1024)}>
-        {gpuPageSizes.map(n=><option key={n} value={n}>{n} × {n}</option>)}
+      <select aria-label="GPU draft resolution" value={size===height?size:'native'} disabled={busy}
+        onChange={e=>setSize(e.target.value==='native'?undefined:Number(e.target.value))}>
+        {rectangular&&nativeSize&&<option value="native">{nativeSize.join(' × ')} · native</option>}
+        {gpuPageSizes.filter(n=>n>=64||n===size||n===nativeSize?.[0]).map(n=><option key={n} value={n}>{n} × {n}{!rectangular&&n===nativeSize?.[0]?' · native':''}</option>)}
+      </select>
+      <select aria-label="Shadow quality" title="Higher quality sharpens shadows and uses more GPU memory. Page dimensions stay the same."
+        value={shadowSize} disabled={busy} onChange={e=>setShadowSize(Number(e.target.value) as 512|1024|2048)}>
+        <option value={512}>Shadows · Fast</option>
+        <option value={1024}>Shadows · Standard</option>
+        <option value={2048}>Shadows · Fine</option>
       </select>
       <button className="small-button" disabled={busy||!active||!!unavailable}
         title={!renderer?'Open the Level Editor viewport first.':'Preview direct lighting. Review the selected page separately before changing working tags.'}
@@ -163,7 +177,7 @@ export default function GpuLightmapDraft({lightmaps,textures,extras,project,dirt
         Source {inspection?.sha256.slice(0,12)}.</figcaption>
       <button className="small-button" type="button" onClick={()=>{
         const draft=held.current;
-        if(!draft||draft.sourceSha256!==inspection?.sha256||draft.key!==page?.key||draft.size!==size)return;
+        if(!draft||draft.sourceSha256!==inspection?.sha256||draft.key!==page?.key||draft.size!==size||draft.height!==height)return;
         try {
           const tga=encodeAetherLightmapPage(draft);
           downloadMedia('spark-'+draft.sourceSha256.slice(0,12)+'-bsp-'+page.bspIndex+'-page-'+page.page+'.tga',new Blob([tga],{type:'image/x-tga'}));
@@ -173,7 +187,7 @@ export default function GpuLightmapDraft({lightmaps,textures,extras,project,dirt
       {bitmap!==undefined&&inspection?.tags.some(t=>t.id===bitmap.id&&t.class==='bitm')
         ? <><small>Direct light only. Linear RGB is limited to 8 bits. Values above 1 clip. Review before accepting.</small>
           <NativeTagOperations key={preview.url} inline project={project} dirty={dirty} epoch={epoch} tagId={bitmap.id}
-            label="Native lightmap" gpuArtwork={{size,page:bitmap.page,indexed:bitmap.indexed,read:nativeArtwork}}/></>
+            label="Native lightmap" gpuArtwork={{size,height,page:bitmap.page,indexed:bitmap.indexed,read:nativeArtwork}}/></>
         : <small>Native review needs a CE or MCC lightmap with complete UVs and a single owning BSP. Otherwise use native radiosity.</small>}
     </figure>}
   </section>;

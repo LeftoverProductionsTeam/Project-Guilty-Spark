@@ -183,7 +183,7 @@ export default function NativeTagOperations({
   inline?: boolean;
   hudReview?: HudDuplicateSource;
   openReview?: boolean;
-  gpuArtwork?: {size:number;page:number;indexed:boolean;read:()=>Promise<ArrayBuffer>};
+  gpuArtwork?: {size:number;height:number;page:number;indexed:boolean;read:()=>Promise<ArrayBuffer>};
   firstPersonWeaponModel?: boolean;
   onVrPointPreview?: (point: VrPointPreview | null) => void;
 }) {
@@ -612,7 +612,7 @@ export default function NativeTagOperations({
           {context.materialEmission&&<NativeLightEmission key={context.tagSha256} context={context} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {context.class==='bitm'&&!artworkDimensions&&<p className="subtle">{gpuArtwork?'This working tag needs a matching 2D page. For multi-page lightmaps use extracted RGB565 pages without mipmaps, or Bake lighting & rebuild.':'Choose a supported single 2D bitmap to replace its artwork.'}</p>}
           {gpuArtwork&&artworkDimensions&&(
-            artworkDimensions.every(n=>n===gpuArtwork.size)
+            artworkDimensions[0]===gpuArtwork.size&&artworkDimensions[1]===gpuArtwork.height
               ? <button type="button" disabled={!canReplaceArtwork}
                   onClick={()=>artworkReader.current(gpuArtwork.read)}>Review GPU lightmap in working tags{indexedPage!==undefined?' · page '+indexedPage:''}</button>
               : <p role="status">The working page is {artworkDimensions.join(' × ')}. {artworkDimensions[0]===artworkDimensions[1]&&gpuPageSizes.includes(artworkDimensions[0])

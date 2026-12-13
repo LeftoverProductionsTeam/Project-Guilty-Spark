@@ -1085,7 +1085,14 @@ try{
 
   else if(hudSourceTags){
     if((!lightingSource&&!hudOnly&&!vrReloadMarker)||!launchOnly||!nativeMap||!invaderDirectory)throw Error('Native tag acceptance requires an owned CE cache, prepared tags and Invader');
-    const tags=await assertQaOutputPath(path.resolve(hudSourceTags),{reservationBytes:0});
+    const tags=lightingSource==='extract' ? await finishStorage.createScratch('lightmap-source')
+      : await assertQaOutputPath(path.resolve(hudSourceTags),{reservationBytes:0});
+    if(lightingSource==='extract'){
+      const input=path.resolve(nativeMap);
+      const {stdout,stderr}=await runOwned(path.resolve(invaderDirectory,'invader-extract.exe'),
+        ['-m',path.dirname(input),'-t',tags,input],{windowsHide:true,timeout:90000,maxBuffer:8000000});
+      if(/ERROR:/i.test(stdout+stderr))throw Error('Source extraction incomplete: '+(stdout+stderr).match(/ERROR:.*/i)?.[0]);
+    }
     const map=path.resolve(nativeMap),hash=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
     const originalSha=await hash(map);
     const [opened]=await invoke(main,'import_paths',{paths:[map]});
@@ -1147,20 +1154,27 @@ try{
       console.log('Build screen',(await main.locator('body').innerText()).slice(0,360));
       await main.getByRole('button',{name:/^(Save & )?build for Chupathingy/i}).click({timeout:8000});
       const parent=await buildAfter([]);
-      const ranges=opened.inspection.renderMesh.materialRanges.filter(r=>r.lightmapPage===0);
+      const page=Number(process.env.SPARK_LIFECYCLE_LIGHTMAP_PAGE??0);
+      const level=path.basename(map,'.map').toLowerCase();
+      expect(level).toMatch(/^[a-z0-9_]+$/);
+      const ranges=opened.inspection.renderMesh.materialRanges.filter(r=>r.bspIndex===0&&r.lightmapPage===page);
       const id=ranges[0].lightmapBitmapTagId;
       const bitmap=opened.inspection.tags.find(t=>t.id===id&&t.class==='bitm');
       const file=bitmap.path+'.bitmap';
       const context=()=>invoke(main,'native_tag_context',{projectId:project.id,tagId:id});
       const original=await context();
-      console.log('Source page',file,original.bitmapArtworkDimensions);
-      expect(original.bitmapArtworkDimensions).toEqual([256,256]);
+      const dimensions=original.lightmapPages??[original.bitmapArtworkDimensions];
+      console.log('Source page',file,page,dimensions);
+      expect(dimensions[page]).toBeTruthy();
+      const [size,height]=dimensions[page];
+      const count=size*height;
       await chooseTool(main,'Level editor');
       await openDrawer(main,'Inspector');
       await main.getByRole('tab',{name:'Scene',exact:true}).click();
       const gpu=main.getByRole('region',{name:'GPU lighting preview',exact:true});
       await expect(main.locator('.world-layout[data-material-loading="false"][data-pending-materials="0"]:visible')).toBeVisible();
-      await gpu.getByLabel('GPU draft resolution').selectOption('256');
+      await gpu.getByLabel('GPU draft native lightmap page').selectOption('bsp0:page'+page);
+      await gpu.getByLabel('GPU draft resolution').selectOption(size===height?String(size):'native');
       console.log('Lighting eligibility',await gpu.innerText());
       const lightingStart=performance.now();
       await gpu.getByRole('button',{name:'Preview lightmap',exact:true}).click({timeout:10000});
@@ -1178,23 +1192,34 @@ try{
       const invader=path.resolve(invaderDirectory);
       const pixels=async source=>{
         const bytes=await fs.readFile(source);
-        const start=172+bytes.readUInt32BE(92);
-        expect(bytes.readUInt32BE(112)).toBe(256*256*2);
-        return crypto.createHash('sha256').update(bytes.subarray(start,start+256*256*2)).digest('hex');
+        let start=172+bytes.readUInt32BE(92);
+        expect(bytes.readUInt32BE(160)).toBe(dimensions.length);
+        const result=dimensions.map(([w,h],i)=>{
+          const entry=bytes.length-48*(dimensions.length-i);
+          expect([bytes.readUInt16BE(entry+4),bytes.readUInt16BE(entry+6),bytes.readUInt16BE(entry+12)]).toEqual([w,h,6]);
+          expect(bytes.readUInt32BE(entry+24)).toBe(start-172-bytes.readUInt32BE(92));
+          const pixels=bytes.subarray(start,start+w*h*2);
+          start+=w*h*2;
+          return crypto.createHash('sha256').update(pixels).digest('hex');
+        });
+        expect(bytes.readUInt32BE(112)).toBe(start-172-bytes.readUInt32BE(92));
+        return result;
       };
       const scratch=await finishStorage.createScratch('lightmap-readback');
       await runOwned(path.join(invader,'invader-extract.exe'),['-t',scratch,'-s',file,built.output],{windowsHide:true,timeout:30000});
       const edited=await pixels(path.join(scratch,file));
-      expect(edited).not.toBe(await pixels(path.join(tags,file)));
+      const previous=await pixels(path.join(tags,file));
+      expect(edited[page]).not.toBe(previous[page]);
+      expect(edited.filter((_,i)=>i!==page)).toEqual(previous.filter((_,i)=>i!==page));
       expect(await hash(map)).toBe(originalSha);
       expect(await hash(path.join(tags,file))).toBe(original.tagSha256);
-      report.lighting={file,originalSha,revised,edited,cache:built.sha256};
+      report.lighting={file,page,dimensions,originalSha,revised,edited,previous,cache:built.sha256};
       if(process.env.SPARK_LIFECYCLE_FORERUNNER){
-        expect(path.basename(map).toLowerCase()).toBe('longest.map');
+        const installed='maps_ce/'+level+'.map';
         const base=path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER),dir=await finishStorage.createScratch('lighting-game');
         for(const name of ['maps','maps_ce','logs','saves'])await fs.mkdir(path.join(dir,name));
         for(const file of ['maps/ui.map','maps_ce/loc.map','maps_ce/bitmaps.map','maps_ce/sounds.map','forerunner.exe','openxr_loader.dll','SDL3.dll'])await fs.copyFile(path.join(base,file),path.join(dir,file));
-        await fs.copyFile(built.output,path.join(dir,'maps_ce/longest.map'));
+        await fs.copyFile(built.output,path.join(dir,installed));
         const env={...Object.fromEntries(Object.entries(process.env).filter(([k])=>!k.startsWith('HALO_'))),
           HALO_DATA_ROOT:dir,
           HALO_LOG_ROOT:path.join(dir,'logs'),
@@ -1202,7 +1227,7 @@ try{
           HALO_CONFIG_FILE:path.join(dir,'config.toml'),
           HALO_HIDDEN_WINDOW:'1',
           HALO_NO_AUDIO:'1',
-          HALO_NETWORK_TEST:'local:longest@ce',
+          HALO_NETWORK_TEST:'local:'+level+'@ce',
           HALO_NETWORK_TEST_START:'2',
           HALO_TEST_INPUT:'bot:7',
           HALO_EXIT_AFTER:'22',
@@ -1226,29 +1251,30 @@ try{
           HALO_SCREENSHOT_DIR:path.join(dir,'logs'),
           HALO_SCREENSHOT_EVERY:'180',
           HALO_SCREENSHOT_LIMIT:'7'};
-        expect(await hash(path.join(dir,'maps_ce/longest.map'))).toBe(built.sha256);
+        expect(await hash(path.join(dir,installed))).toBe(built.sha256);
         console.log('Private rendering stage',dir);
         const {stdout,stderr}=await runOwned(path.join(dir,'forerunner.exe'),[],{cwd:dir,env,windowsHide:true,encoding:'utf8',timeout:45000,maxBuffer:16000000});
         const log=stdout+stderr;
-        console.log(log.split('\n').filter(l=>/longest|scene capture|renderer=|failed to load/i.test(l)).slice(-10));
-        expect(log).toContain('scene capture: longest@ce BSP 0');
+        console.log(log.split('\n').filter(l=>/scene capture|renderer=|failed to load/i.test(l)).slice(-10));
+        expect(log).toContain('scene capture: '+level+'@ce BSP 0');
         const scene=await fs.readFile(path.join(dir,'lighting.obj'),'utf8');
         const pages=new Set(Array.from(scene.matchAll(/ lightmap ([0-9a-f]{8}) ([0-9]+) /g),m=>m[1]+'-'+m[2]).filter(v=>!v.startsWith('ffffffff')));
-        expect(pages.size).toBe(1);
-        const tga=await fs.readFile(path.join(dir,'lighting.obj-'+[...pages][0]+'.tga'));
-        expect(tga.length).toBe(18+256*256*4);
+        const matching=[...pages].filter(key=>key.endsWith('-'+page));
+        expect(matching.length).toBe(1);
+        const tga=await fs.readFile(path.join(dir,'lighting.obj-'+matching[0]+'.tga'));
+        expect(tga.length).toBe(18+count*4);
         const bitmapBytes=await fs.readFile(path.join(scratch,file));
-        const raw=bitmapBytes.subarray(172+bitmapBytes.readUInt32BE(92));
+        const raw=bitmapBytes.subarray(172+bitmapBytes.readUInt32BE(92)+dimensions.slice(0,page).reduce((n,[w,h])=>n+2*w*h,0));
         const histogram=new Map();
-        for(let i=0;i<65536;i++){
+        for(let i=0;i<count;i++){
           const word=raw.readUInt16LE(i*2);
           histogram.set(word,(histogram.get(word)??0)+1);
         }
         console.log('GPU native page', {colors:histogram.size,black:histogram.get(0)??0,oldAmbient:histogram.get(0x0862)??0});
         const difference=flip=>{
           let errors=0;
-          for(let i=0;i<65536;i++){
-            const texel=raw.readUInt16LE(i*2),j=18+4*(flip?i^0xff00:i);
+          for(let i=0;i<count;i++){
+            const texel=raw.readUInt16LE(i*2),j=18+4*(flip?(i^(count-size)):i);
             const rgb=(tga[j]>>3)|((tga[j+1]>>2)<<5)|((tga[j+2]>>3)<<11);
             if(rgb!==texel)errors++;
           }
@@ -1259,9 +1285,9 @@ try{
         console.log('GPU page runtime mismatch count',errors,'frame bytes',(await fs.stat(frame)).size);
         expect(errors).toBe(0);
         expect((await fs.stat(frame)).size).toBeGreaterThan(100000);
-        report.lighting.runtime={executable:await hash(path.join(dir,'forerunner.exe')),renderer:log.match(/renderer=([\w-]+)/)?.[1],frame:await hash(frame),page:[...pages][0],errors};
+        report.lighting.runtime={executable:await hash(path.join(dir,'forerunner.exe')),renderer:log.match(/renderer=([\w-]+)/)?.[1],frame:await hash(frame),page:matching[0],errors};
       }
-      step('Single CE GPU lightmap reviewed, accepted, reopened, compiled and extracted',report.lighting);
+      step('Selected CE GPU lightmap reviewed, accepted, reopened, compiled and extracted',report.lighting);
     }else if(vrReloadMarker){
       await main.getByRole('button',{name:'Build for Chupathingy',exact:true}).click();
       const parent=await buildAfter([]);

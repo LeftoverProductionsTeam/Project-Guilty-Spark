@@ -1,6 +1,21 @@
 import { expect, it } from 'vitest';
 import { nativePageTarget, nativePageBitmap, nativeLightmapRgba, encodeAetherLightmapPage, gpuPageHasCompleteUvs, gpuPageOptions } from './gpuLightmap';
 
+it('preserves rectangular page dimensions and the last row in both native and Aether output',()=>{
+  for(const [size,height] of [[256,128],[64,128],[32,8]]){
+    const pixels=new Float32Array(size*height*4);
+    pixels.set([1,.5,0,1],pixels.length-4);
+    const draft={size,height,pixels};
+    const tga=encodeAetherLightmapPage(draft),view=new DataView(tga.buffer);
+    expect([view.getUint16(12,true),view.getUint16(14,true)]).toEqual([size,height]);
+    expect([...tga.slice(-3)]).toEqual([0,128,255]);
+    const rgba=nativeLightmapRgba(draft);
+    expect(rgba.length).toBe(pixels.length);
+    expect([...rgba.slice(-4)]).toEqual([255,128,0,255]);
+    expect(()=>encodeAetherLightmapPage({...draft,height:size})).toThrow();
+  }
+});
+
 it('exports a bottom-origin BGR source page with padding and unchanged bake values', () => {
   const size = 256;
   const pixels = new Float32Array(size*size*4);

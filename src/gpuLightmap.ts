@@ -8,13 +8,16 @@ import type {MeshData, ShaderPreview, Vec3} from './types';
 import {lightmapPageKey} from './haloLightmap';
 
 type Cutouts = Record<number,{texture:THREE.Texture;scale:[number,number]}>;
-export const gpuPageSizes:readonly number[]=[64,128,256,512,1024];
+export const gpuPageSizes:readonly number[]=[8,16,32,64,128,256,512,1024];
 export interface GpuLightmapRequest {
   cutouts?:Cutouts;
   sourceSha256:string;
   bspIndex:number;
   page:number;
-  size:64|128|256|512|1024;
+  /** Width in texels. Older square requests omit height. */
+  size:number;
+  height?:number;
+  shadowSize?:512|1024|2048;
   /** Explicit LINEAR colors and relative powers; not native radiosity units. */
   ambient:Vec3;
   sunlight:Vec3;
@@ -30,6 +33,7 @@ export interface GpuLightmapDraft {
   sourceSha256:string;
   key:string;
   size:number;
+  height?:number;
   pixels:Float32Array;
   coveredTexels:number;
   triangles:number;
@@ -69,12 +73,13 @@ export function gpuPageOptions(mesh:Pick<MeshData,'materialRanges'> | null, shad
   };
 }
 
-export function gpuLightmapRendererIssue(renderer: THREE.WebGLRenderer, resolution: number): string | undefined {
+export function gpuLightmapRendererIssue(renderer: THREE.WebGLRenderer, resolution: number, shadowSize=1024): string | undefined {
   if(!renderer.capabilities.isWebGL2||!renderer.extensions.has('EXT_color_buffer_float')||
       !renderer.extensions.has('EXT_float_blend')||!renderer.capabilities.textureTypeReadable(THREE.FloatType))
     return 'This GPU needs readable floating-point targets to preview lightmaps.';
   if(renderer.capabilities.reversedDepthBuffer)return 'GPU lighting previews require the standard depth mode.';
-  if(Math.max(1024,resolution)>renderer.capabilities.maxTextureSize)return 'This resolution exceeds the viewport GPU texture limit.';
+  if(![512,1024,2048].includes(shadowSize))return 'Choose a supported shadow quality.';
+  if(Math.max(shadowSize,resolution)>renderer.capabilities.maxTextureSize)return 'This resolution exceeds the viewport GPU texture limit.';
 }
 
 export function nativePageBitmap(mesh:Pick<MeshData,'materialRanges'>, bsp:number, page:number) {
@@ -94,11 +99,11 @@ export function nativePageTarget(mesh:Pick<MeshData,'materialRanges'>, bsp:numbe
   return {id,indexed,page};
 }
 
-export function nativeLightmapRgba(draft:Pick<GpuLightmapDraft,'size'|'pixels'>) {
+export function nativeLightmapRgba(draft:Pick<GpuLightmapDraft,'size'|'height'|'pixels'>) {
   // The shader maps native V=0 to GL row zero. Halo reads V=0 at the
   // first bitmap row. Keep this order for preview and writeback.
   const bgr=encodeAetherLightmapPage(draft);
-  const rgba=new Uint8ClampedArray(draft.size*draft.size*4);
+  const rgba=new Uint8ClampedArray(draft.size*(draft.height??draft.size)*4);
   for(let i=18,j=0;i<bgr.length;i+=3,j+=4){
     rgba[j]=bgr[i+2];rgba[j+1]=bgr[i+1];rgba[j+2]=bgr[i];rgba[j+3]=255;
   }
@@ -108,18 +113,18 @@ export function nativeLightmapRgba(draft:Pick<GpuLightmapDraft,'size'|'pixels'>)
 /** An ordinary image for the matching BSP page in Aether. The GPU returns
  * bottom-up rows, so the TGA specifies that origin and can keep the row order.
  * Lighting is mapped to linear 8-bit channels without display tone mapping. */
-export function encodeAetherLightmapPage(draft: Pick<GpuLightmapDraft,'size'|'pixels'>): Uint8Array<ArrayBuffer> {
-  const {size,pixels}=draft;
-  if (!gpuPageSizes.includes(size) || pixels.length!==size*size*4) {
+export function encodeAetherLightmapPage(draft: Pick<GpuLightmapDraft,'size'|'height'|'pixels'>): Uint8Array<ArrayBuffer> {
+  const {size,height=size,pixels}=draft;
+  if (!gpuPageSizes.includes(size) || !gpuPageSizes.includes(height) || pixels.length!==size*height*4) {
     throw Error('Choose a baked GPU lightmap page.');
   }
-  const output=new Uint8Array(18+size*size*3);
+  const output=new Uint8Array(18+size*height*3);
   const header=new DataView(output.buffer);
   output[2]=2;
   header.setUint16(12,size,true);
-  header.setUint16(14,size,true);
+  header.setUint16(14,height,true);
   output[16]=24;
-  const coverage=new Uint8Array(size*size);
+  const coverage=new Uint8Array(size*height);
   const encode=(channel:number)=>Math.round(Math.min(1,Math.max(0,channel))*255);
   for(let i=0;i<coverage.length;i++){
     const p=i*4;
@@ -180,7 +185,7 @@ const lightFragment=[
   'precision highp float;',
   'in vec3 worldPoint; in vec3 worldNormal; out vec4 result;',
   'uniform mat4 shadowMatrix; uniform sampler2D depthPage;',
-  'uniform sampler2D originalPage; uniform float keep; uniform float directWeight; uniform float pageSize;',
+  'uniform sampler2D originalPage; uniform float keep; uniform float directWeight; uniform vec2 pageSize;',
   'uniform vec3 sunDirection; uniform vec3 ambient; uniform vec3 sunlight;',
   'uniform float shadowTexel; uniform float normalBias;',
   'void main(){ vec3 n=normalize(worldNormal);',
@@ -231,8 +236,10 @@ export async function bakeGpuLightmapDraft(
   cancelled(request,renderer);
   const key=lightmapPageKey(request.bspIndex,request.page);
   if(!/^[a-f0-9]{64}$/i.test(request.sourceSha256))throw Error('A verified source SHA-256 is required.');
-  if(!gpuPageSizes.includes(request.size))throw Error('Choose a supported draft resolution.');
-  const rendererIssue=gpuLightmapRendererIssue(renderer,request.size);
+  const height=request.height??request.size;
+  if(!gpuPageSizes.includes(request.size)||!gpuPageSizes.includes(height))throw Error('Choose a supported draft resolution.');
+  const shadowSize=request.shadowSize??1024;
+  const rendererIssue=gpuLightmapRendererIssue(renderer,Math.max(request.size,height),shadowSize);
   if(rendererIssue)throw Error(rendererIssue);
   const lights=[{direction:request.directionToSun,color:request.sunlight},...request.additionalLights??[]];
   if(lights.length>8)throw Error('Use at most seven additional sky lights.');
@@ -248,11 +255,10 @@ export async function bakeGpuLightmapDraft(
   if(!Number.isSafeInteger(vertices)||vertices<3||!mesh.normals||mesh.normals.length!==mesh.positions.length||
       !mesh.lightmapUvs||mesh.lightmapUvs.length!==vertices*2||!receivers.length)
     throw Error('This BSP page needs real positions, normals and native lightmap UVs.');
-  const shadowSize=1024;
   // Conservative transient+retained payload estimate: CPU/GPU geometry, two GPU
   // targets, depth, tiled readback, float result and a display image. No disk cache.
   const bytes=mesh.positions.length*8*2+mesh.lightmapUvs.length*16+mesh.indices.length*16+
-    request.size**2*56+shadowSize**2*24+Math.max(request.size,shadowSize)*32*16;
+    request.size*height*56+shadowSize**2*24+Math.max(request.size,shadowSize)*32*16;
   if(!Number.isSafeInteger(bytes))throw Error('Invalid draft allocation size.');
   const releaseReservation=request.reserveBytes(bytes);
   let released=false;
@@ -348,7 +354,7 @@ export async function bakeGpuLightmapDraft(
     const coverage=makeMaterial(uvVertex,'precision highp float; out vec4 result; void main(){result=vec4(1.0);}',{
       depthTest:false,depthWrite:false,transparent:true,blending:THREE.CustomBlending,
       blendEquation:THREE.AddEquation,blendSrc:THREE.OneFactor,blendDst:THREE.OneFactor});
-    pageTarget=new THREE.WebGLRenderTarget(request.size,request.size,{type:THREE.FloatType,format:THREE.RGBAFormat,
+    pageTarget=new THREE.WebGLRenderTarget(request.size,height,{type:THREE.FloatType,format:THREE.RGBAFormat,
       minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter,depthBuffer:false,generateMipmaps:false});
     shadowTarget=new THREE.WebGLRenderTarget(shadowSize,shadowSize,{type:THREE.FloatType,format:THREE.RGBAFormat,
       minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter,depthBuffer:true,generateMipmaps:false});
@@ -376,14 +382,14 @@ export async function bakeGpuLightmapDraft(
     renderPass(pageTarget,coverage,true,0);
     // Synchronous reads finish before the next slice. Poison reused storage
     // so a failed read can never be mistaken for the preceding slice.
-    const scratch=new Float32Array(shadowSize*32*4);
-    for(let y=0;y<request.size;y+=32) {
+    const scratch=new Float32Array(Math.max(request.size,shadowSize)*32*4);
+    for(let y=0;y<height;y+=32) {
       cancelled(request,renderer);
-      const rows=Math.min(32,request.size-y),tile=scratch.subarray(0,request.size*rows*4).fill(NaN);
+      const rows=Math.min(32,height-y),tile=scratch.subarray(0,request.size*rows*4).fill(NaN);
       isolated(renderer,()=>renderer.readRenderTargetPixels(pageTarget!,0,y,request.size,rows,tile));
       for(let i=0;i<tile.length;i+=4)if(!Number.isFinite(tile[i])||tile[i]>1.001)
         throw Error('Native lightmap charts overlap at this resolution; no draft was adopted.');
-      request.progress?.('Checking lightmap UVs',20+Math.floor(25*(y+rows)/request.size));
+      request.progress?.('Checking lightmap UVs',20+Math.floor(25*(y+rows)/height));
       await yieldUi();
     }
     // Reuse the depth target. Ambient and existing indoor lighting contribute once.
@@ -398,7 +404,7 @@ export async function bakeGpuLightmapDraft(
       let shadowTexels=0;
       for(let y=0;y<shadowSize;y+=32) {
         cancelled(request,renderer);
-        const tile=scratch.fill(NaN);
+        const tile=scratch.subarray(0,shadowSize*32*4).fill(NaN);
         isolated(renderer,()=>renderer.readRenderTargetPixels(shadowTarget!,0,y,shadowSize,32,tile));
         for(let i=0;i<tile.length;i+=4) {
           if(!Number.isFinite(tile[i])||tile[i]<0||tile[i]>1)throw Error('Invalid GPU shadow depth.');
@@ -412,7 +418,7 @@ export async function bakeGpuLightmapDraft(
         ...(iLight?{transparent:true,blending:THREE.CustomBlending,blendEquation:THREE.AddEquation,
           blendSrc:THREE.OneFactor,blendDst:THREE.OneFactor,blendSrcAlpha:THREE.ZeroFactor,blendDstAlpha:THREE.OneFactor}:{}),
         uniforms:{
-        originalPage:{value:request.original?.texture??shadowTarget.texture},pageSize:{value:request.size},
+        originalPage:{value:request.original?.texture??shadowTarget.texture},pageSize:{value:new THREE.Vector2(request.size,height)},
         keep:{value:iLight?0:keep},directWeight:{value:1-keep},
         shadowMatrix:{value:shadowMatrix},depthPage:{value:shadowTarget.texture},sunDirection:{value:direction},
         ambient:{value:iLight?new THREE.Vector3():new THREE.Vector3(...request.ambient)},sunlight:{value:new THREE.Vector3(...light.color)},
@@ -420,24 +426,24 @@ export async function bakeGpuLightmapDraft(
       }});
       renderPass(pageTarget,lighting,true,iLight?null:0);
     }
-    const pixels=new Float32Array(request.size**2*4);
+    const pixels=new Float32Array(request.size*height*4);
     let coveredTexels=0;
-    for(let y=0;y<request.size;y+=32) {
+    for(let y=0;y<height;y+=32) {
       cancelled(request,renderer);
-      const rows=Math.min(32,request.size-y),tile=pixels.subarray(y*request.size*4,(y+rows)*request.size*4);
+      const rows=Math.min(32,height-y),tile=pixels.subarray(y*request.size*4,(y+rows)*request.size*4);
       isolated(renderer,()=>renderer.readRenderTargetPixels(pageTarget!,0,y,request.size,rows,tile));
       for(let i=0;i<tile.length;i+=4) {
         if(tile[i+3]>0.5)coveredTexels++;
         for(let c=0;c<4;c++)if(!Number.isFinite(tile[i+c])||tile[i+c]<0||tile[i+c]>100)
           throw Error('GPU draft produced invalid irradiance; no draft was adopted.');
       }
-      request.progress?.('Rendering the lightmap page',75+Math.floor(15*(y+rows)/request.size));
+      request.progress?.('Rendering the lightmap page',75+Math.floor(15*(y+rows)/height));
       await yieldUi();
     }
     cancelled(request,renderer);
     if(!coveredTexels)throw Error('No native page texels were rasterized.');
     accepted=true;
-    return {sourceSha256:request.sourceSha256,key,size:request.size,pixels,coveredTexels,
+    return {sourceSha256:request.sourceSha256,key,size:request.size,height,pixels,coveredTexels,
       triangles:receivers.reduce((n,r)=>n+r.indexCount/3,0),release};
   } finally {
     geometry.dispose();materials.forEach(m=>m.dispose());pageTarget?.dispose();shadowTarget?.dispose();

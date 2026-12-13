@@ -279,6 +279,118 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "Requires stock CE Prisoner, Invader and managed scratch"]
+    fn prisoner_page_survives_invader_compile() {
+        use super::super::{reviewed_difference, Operation};
+        use std::{fs, path::PathBuf, process::Command};
+        let get = |key| PathBuf::from(std::env::var_os(key).unwrap());
+        let map = get("SPARK_NATIVE_WIRING_MAP");
+        let invader = get("SPARK_NATIVE_WIRING_INVADER");
+        let temp = tempfile::tempdir_in(get("SPARK_GENERATED_ROOT")).unwrap();
+        let banks = map.parent().unwrap().to_str().unwrap();
+        let tool = |name: &str, args: &[&str]| {
+            let result = Command::new(invader.join(format!("invader-{name}.exe")))
+                .current_dir(temp.path())
+                .args(args)
+                .output()
+                .unwrap();
+            let stderr = String::from_utf8_lossy(&result.stderr);
+            assert!(
+                result.status.success() && !stderr.contains("ERROR:"),
+                "{name}: {stderr}"
+            );
+            String::from_utf8(result.stdout).unwrap()
+        };
+        let relative = "levels/test/prisoner/prisoner.bitmap";
+        let tags = temp.path().join("tags");
+        let data = temp.path().join("data/levels/test/prisoner");
+        fs::create_dir(&tags).unwrap();
+        fs::create_dir_all(&data).unwrap();
+        tool(
+            "extract",
+            &["-m", banks, "-t", "tags", map.to_str().unwrap()],
+        );
+        let original = fs::read(tags.join(relative)).unwrap();
+        assert_eq!(dimensions(&original).unwrap(), [[256, 256]; 2]);
+        let fields = || tool("edit", &["-t", "tags", "-L", relative]);
+        let before = fields();
+        // Distinct deterministic rows exercise the native encoder independently of WebGL.
+        let mut image = vec![0u8; 18];
+        image[2] = 2;
+        image[13] = 1;
+        image[15] = 1;
+        image[16] = 24;
+        for y in 0..=255u8 {
+            for x in 0..=255u8 {
+                image.extend([40, x, y]);
+            }
+        }
+        let artwork = data.join("prisoner.tga");
+        fs::write(&artwork, image).unwrap();
+        let op = Operation::BitmapArtwork {
+            source_sha256: crate::maps::hash_file(&tags.join(relative)).unwrap(),
+            artwork_sha256: crate::maps::hash_file(&artwork).unwrap(),
+            width: 256,
+            height: 256,
+            lightmap_page: Some(1),
+        };
+        let args = op
+            .arguments_with_fields(&tags, "bitm", relative, &before)
+            .unwrap();
+        tool(
+            "bitmap",
+            &args.iter().map(String::as_str).collect::<Vec<_>>(),
+        );
+        let encoded = fs::read(tags.join(relative)).unwrap();
+        let result = merge(&original, &encoded, 1, [256; 2]).unwrap();
+        fs::write(tags.join(relative), &result).unwrap();
+        reviewed_difference(&before, &fields(), &op).unwrap();
+        tool(
+            "build",
+            &[
+                "-t",
+                "tags",
+                "-R",
+                banks,
+                "-r",
+                "check",
+                "-g",
+                "gbx-custom",
+                "-o",
+                "prisoner.map",
+                "levels/test/prisoner/prisoner",
+            ],
+        );
+        fs::create_dir(temp.path().join("readback")).unwrap();
+        tool(
+            "extract",
+            &[
+                "-t",
+                "readback",
+                "-m",
+                banks,
+                "-s",
+                &relative.replace('/', "\\"),
+                "prisoner.map",
+            ],
+        );
+        let output = fs::read(temp.path().join("readback").join(relative)).unwrap();
+        let images = pages(&output, false).unwrap();
+        assert!(
+            output[images[0].pixels.clone()]
+                == original[pages(&original, false).unwrap()[0].pixels.clone()]
+        );
+        assert!(
+            output[images[1].pixels.clone()]
+                == encoded[pages(&encoded, true).unwrap()[0].pixels.clone()]
+        );
+        assert!(
+            output[images[1].pixels.clone()]
+                != original[pages(&original, false).unwrap()[1].pixels.clone()]
+        );
+    }
+
+    #[test]
     fn rejects_bad_checksums_overlaps_formats_and_wrong_targets() {
         let mut source = fixture(&[256, 64], 10);
         let image = fixture(&[64], 20);
