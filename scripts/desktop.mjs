@@ -61,6 +61,7 @@ async function validateAndPromote(context, releaseDir, verification) {
   await runDevelopmentCommand(process.execPath, [
     'scripts/release/smoke-windows.mjs', executable, exported.sourceCommit, smoke,
   ], context);
+  if (verification && verification !== '--verify-only') await context.beginRendering?.();
   if (verification === '--verify-monitor') await runDevelopmentCommand(process.execPath, [
     'scripts/test-native-monitor-portrait.mjs', executable, path.join(context.directory, 'playtest-monitor'),
   ], context);

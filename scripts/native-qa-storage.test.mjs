@@ -1157,7 +1157,12 @@ test('shared intensive lease refuses competing owners and retains replacements',
 test('shared intensive limits gate admission, hard pressure and sustained load',()=>{
   const base={cpu:64,gpu:34,ram:8192,commit:8192,vram:4096,disk:12288};
   assert.equal(intensivePressure(base,true),0);
-  for(const [key,v] of Object.entries({cpu:65,gpu:35,ram:8191,commit:8191,vram:4095,disk:12287}))
+  assert.equal(intensivePressure({...base,cpu:96,gpu:99},true),0);
+  assert.equal(intensivePressure({...base,gpu:100,vram:1024},true,0,false),0);
+  assert.equal(intensivePressure({...base,gpu:100,vram:512},false,2,false),0);
+  assert.throws(()=>intensivePressure({...base,vram:511},false,0,false));
+  assert.throws(()=>intensivePressure({...base,cpu:90},false,2,false));
+  for(const [key,v] of Object.entries({ram:8191,commit:8191,vram:4095,disk:12287}))
     assert.throws(()=>intensivePressure({...base,[key]:v},true));
   for(const [key,v] of Object.entries({ram:5119,commit:5119,vram:2047,disk:8191,gpu:NaN}))
     assert.throws(()=>intensivePressure({...base,[key]:v},false));

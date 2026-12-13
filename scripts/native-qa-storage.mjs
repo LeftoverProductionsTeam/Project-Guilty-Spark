@@ -1491,16 +1491,19 @@ async function recoverDevelopmentRoot(base, legacy) {
  * No cache survives a completed operation. Nested wrappers reuse ONLY the
  * live nonce-bound workspace supplied by their parent, never an arbitrary path.
  */
-export function intensivePressure(sample, admission, consecutive = 0) {
+export function intensivePressure(sample, admission, consecutive = 0, rendering = true) {
   const {cpu, gpu, ram, commit, vram, disk} = sample;
   if (![cpu,gpu,ram,commit,vram,disk].every(v=>Number.isFinite(v)&&v>=0) || cpu>100 || gpu>100)
     throw Error('Missing or invalid Windows resource readings');
-  const busy=cpu >= (admission?65:90) || gpu >= (admission?35:95);
+  // One utilization sample cannot distinguish a transient spike from contention.
+  // CPU builds and startup smoke tests don't compete for rendering time.
+  const busy=!admission && (cpu>=90 || (rendering && gpu>=95));
+  const videoReserve=rendering ? (admission?4096:2048) : (admission?1024:512);
   const streak=busy?consecutive+1:0;
   // All headroom measurements are MiB, including available commit.
-  if (Math.min(ram,commit)<(admission?8192:5120) || vram<(admission?4096:2048) ||
-      disk<(admission?12288:8192) || streak>=(admission?1:3))
-    throw Error('Spark paused to keep Windows responsive. Close intensive tasks and retry. '+JSON.stringify(sample));
+  if (Math.min(ram,commit)<(admission?8192:5120) || vram<videoReserve ||
+      disk<(admission?12288:8192) || streak>=3)
+    throw Error('Spark paused to keep Windows responsive. Resource headroom is low or contention persisted. '+JSON.stringify(sample));
   return streak;
 }
 
@@ -1568,13 +1571,15 @@ export async function withDevelopmentWorkspace(workflow,action,options) {
   if (process.platform!=='win32' || process.env.SPARK_BUILD_WORKSPACE)
     return runWorkspace(workflow,action,options);
   return withIntensiveLease(process.env.LOCALAPPDATA,workflow,async()=>{
-    intensivePressure(await windowsResources(),true);
+    const rendering=/gpu|multiplayer|stress|runtime|workspace-lifecycle|sparklink/i.test(workflow);
+    intensivePressure(await windowsResources(),true,0,rendering);
     return runWorkspace(workflow,async context=>{
       for(const name of ['CARGO_BUILD_JOBS','RAYON_NUM_THREADS','RUST_TEST_THREADS','CMAKE_BUILD_PARALLEL_LEVEL'])
         context.env[name]=String(Math.min(4,Math.max(1,parseInt(context.env[name],10)||4)));
       if(!context.commandGuard)throw Error('Windows QA process containment unavailable. Build paused.');
       context.deadlineSeconds=workflow.startsWith('desktop')||workflow==='cargo'?900:600;
-      const guard=monitorIntensive(context.trackProcess,context.deadlineSeconds,[context.directory],context.commandGuard);
+      const guard=monitorIntensive(context.trackProcess,context.deadlineSeconds,[context.directory],context.commandGuard,rendering);
+      context.beginRendering=guard.beginRendering;
       context.trackProcess=guard.trackProcess;
       context.checkPressure=guard.check;
       try {return await action(context);}
@@ -1613,7 +1618,7 @@ async function inheritedWorkspace(){
     return directory;
 }
 
-function monitorIntensive(track,seconds,roots,meter) {
+function monitorIntensive(track,seconds,roots,meter,rendering=true) {
   const children=new Set();
   let failure,pending,streak=0,stopping;
   const stop=error=>{
@@ -1626,11 +1631,16 @@ function monitorIntensive(track,seconds,roots,meter) {
   const deadline=setTimeout(()=>{void stop(Error('QA time limit reached')).catch(console.error);},seconds*1000);
   const timer=setInterval(()=>{
     if(pending||stopping)return;
-    pending=windowsResources(roots,meter).then(sample=>{streak=intensivePressure(sample,false,streak);})
+    pending=windowsResources(roots,meter).then(sample=>{streak=intensivePressure(sample,false,streak,rendering);})
       .catch(error=>stop(error)).catch(console.error).finally(()=>{pending=undefined;});
   },5000);
   timer.unref();deadline.unref();
   return {
+    async beginRendering(){
+      if(failure)throw failure;
+      intensivePressure(await windowsResources(roots,meter),true);
+      rendering=true;
+    },
     check(){if(failure)throw failure;},
     async trackProcess(child){
       if(stopping){await stopQaProcess(child);throw failure??Error('QA is closing');}
