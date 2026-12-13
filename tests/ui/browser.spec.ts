@@ -256,6 +256,15 @@ test('Workspace glass follows user settings across menus and window sizes',async
   await page.getByRole('tab',{name:'Window',exact:true}).click();
   const slider=page.getByLabel('Panel opacity',{exact:true});
   await expect(slider).toHaveValue('58');
+  const palette=()=>page.locator('.application').evaluate(el=>getComputedStyle(el).backgroundImage);
+  const glass=await palette();
+  await slider.press('End');
+  await expect(slider).toHaveValue('100');
+  await expect(page.getByLabel('Frosted glass',{exact:true})).toBeChecked();
+  expect(await palette()).toBe(glass);
+  await slider.press('ArrowLeft');
+  await expect(slider).toHaveValue('99');
+  expect(await palette()).toBe(glass);
   await slider.press('Home');
   await expect(slider).toHaveValue('42');
   await page.reload();

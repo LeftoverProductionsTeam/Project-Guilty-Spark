@@ -55,6 +55,7 @@ interface ContextValue {
   reveal: (id: string) => void;
   detach?: (id:string, anchor?:PanelDragAnchor)=>Promise<boolean>;
   canDetach?: (id:string)=>boolean;
+  editHere?:()=>void;
   detached: string|null;
   insets:{left:number;right:number;top:number;bottom:number};
 }
@@ -86,6 +87,7 @@ export default function WorkspacePanels({
   onNewWindow,
   onLaunchTools,
   fileActions = [],
+  onEditHere,
   onDetachPanel,
   canDetachPanel,
   onSaveLayout,
@@ -106,6 +108,7 @@ export default function WorkspacePanels({
   onNewWindow?:()=>void;
   onLaunchTools?:()=>void;
   fileActions?: WorkspaceFileAction[];
+  onEditHere?:()=>void;
   onDetachPanel?:(id:string, anchor?:PanelDragAnchor)=>Promise<boolean>;
   canDetachPanel?:(id:string)=>boolean;
   onSaveLayout?:()=>void;
@@ -188,6 +191,7 @@ export default function WorkspacePanels({
       panels: layout.panels,
       registered: descriptors,
       peek,
+      editHere:onEditHere,
       detach:onDetachPanel,
       canDetach:canDetachPanel,
       detached,insets:padding,
@@ -214,7 +218,7 @@ export default function WorkspacePanels({
         setRaw((old) => changePanel(normalizeLayout(old), panel, { open: true }, workspace === 'level'));
       },
     }),
-    [windowLayoutId, workspace, host, layout, peek, setRaw, contentHosts, attachContent,onDetachPanel,canDetachPanel,detached,registerFileActions,padding,descriptors,normalizeLayout],
+    [windowLayoutId, workspace, host, layout, peek, setRaw, contentHosts, attachContent,onEditHere,onDetachPanel,canDetachPanel,detached,registerFileActions,padding,descriptors,normalizeLayout],
   );
   useEffect(() => {
     const open = (event: Event) => {
@@ -567,7 +571,12 @@ export function WorkspacePanel({
         <span
           className="gs-panel-drag"
           onPointerDown={(e) => {
-            if (e.button !== 0 || detached || detaching || !section.current || !context.host) return;
+            if (e.button !== 0 || detaching || !section.current || !context.host) return;
+            if (detached) {
+              e.preventDefault();
+              if (native) void getCurrentWindow().startDragging().catch(error=>setDetachError(String(error)));
+              return;
+            }
             e.preventDefault();
             e.currentTarget.setPointerCapture(e.pointerId);
             const rect=section.current.getBoundingClientRect(),layer=context.host.getBoundingClientRect();
@@ -585,10 +594,13 @@ export function WorkspacePanel({
           onPointerMove={(e) => {
             const origin = drag.current;
             if (origin?.pointer !== e.pointerId) return;
+            if (!(e.buttons & 1)) { finishDrag(e,true); return; }
             if (!origin.moved && Math.hypot(e.clientX-origin.x,e.clientY-origin.y)<4) return;
             origin.moved = true;
-            if (detachAction && isPanelTearOff(origin, e)) {
+            if (detachAction && !context.editHere && isPanelTearOff(origin, e)) {
               drag.current = null;
+              // Hand pointer capture back before the native window starts moving.
+              if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
               detach(origin.anchor, origin.placement);
               return;
             }
@@ -605,7 +617,8 @@ export function WorkspacePanel({
           <PanelLeftClose size={15} />
           <span className="gs-panel-title" title={title}>{title}</span>
         </span>
-        {detachAction&&<button aria-label={`Detach ${label}`} title={`Move ${label} to a separate native editing window`} disabled={detaching} onClick={()=>detach()}><SquareArrowOutUpRight size={14}/></button>}
+        {context.editHere&&(detached||detachAction)&&<button className="gs-edit-here" title="Move editing to this window to change the map or detach another panel" onClick={context.editHere}>Edit here</button>}
+        {detachAction&&!context.editHere&&<button aria-label={`Detach ${label}`} title={`Move ${label} to a separate native editing window`} disabled={detaching} onClick={()=>detach()}><SquareArrowOutUpRight size={14}/></button>}
         {!detached&&<details className="gs-panel-options">
           <summary aria-label={`${label} drawer options`} title="Drawer position and size"><SlidersHorizontal size={14}/></summary>
       <div className="gs-panel-placement">

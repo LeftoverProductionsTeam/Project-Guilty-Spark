@@ -142,7 +142,7 @@ export function saveInterfacePreferences(preferences: InterfacePreferences, stor
   }
 }
 export function applyInterfacePreferences(preferences: InterfacePreferences, root: HTMLElement): void {
-  root.dataset.gsPanels = preferences.panelOpacity === 100 ? 'solid' : 'glass';
+  root.dataset.gsPanels = preferences.frostedPanels ? 'glass' : 'solid';
   root.style.setProperty('--gs-panel-opacity', preferences.panelOpacity + '%');
   root.dataset.gsFrosted = String(preferences.frostedPanels);
   root.style.setProperty('--gs-panel-blur', preferences.panelBlur+'px');

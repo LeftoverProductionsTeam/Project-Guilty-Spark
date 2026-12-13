@@ -1583,6 +1583,26 @@ test('side drawer tabs overlay the Level Editor viewport when open and closed',a
  }
 });
 
+test('detached Inspector leaves Return clear and its own grip moves the window',async({page})=>{
+ await page.setViewportSize({width:400,height:650});
+ await mockDesktop(page);
+ await page.addInitScript(()=>{
+   const api=(window as any).__TAURI_INTERNALS__,invoke=api.invoke;
+   api.invoke=(command:string,args:any)=>invoke(command,command==='open_project'?{id:'a'}:args);
+ });
+ await page.goto('/?project=00000000-0000-4000-8000-000000000001&workspace=quickforge&panel=forge-inspector');
+ const returning=page.getByRole('button',{name:'Return panel to workspace'});
+ await expect(returning).toBeVisible();
+ for(const width of [400,480,620]){
+   await page.setViewportSize({width,height:650});
+   const title=await page.locator('.gs-workspace-window-title').boundingBox();
+   if(title)expect(title.x+title.width).toBeLessThanOrEqual((await returning.boundingBox())!.x);
+   expect((await returning.boundingBox())!.x).toBeGreaterThan(0);
+ }
+ await page.locator('[data-detached="true"] .gs-panel-drag').click({timeout:6000});
+ await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.calls.some((c:any)=>c.command==='plugin:window|start_dragging'))).toBe(true);
+});
+
 test('the Outliner docks inside the editor and tears off at the window edge',async({page})=>{
  await page.setViewportSize({width:1500,height:900});
  await mockDesktop(page);await openFixture(page);await chooseTool(page,'Level editor');
@@ -1602,6 +1622,8 @@ test('the Outliner docks inside the editor and tears off at the window edge',asy
  await page.mouse.up();
  await expect(panel).toHaveAttribute('data-dock','left');
  expect(await handoffs()).toHaveLength(0);
+ await page.keyboard.press('F11');
+ await expect(page.locator('html')).toHaveAttribute('data-gs-fullscreen','true');
  await dragTo(6,220);
  await expect.poll(handoffs).toEqual([{id:'a',workspace:'quickforge',originWorkspace:'quickforge',panel:'objects',
   panelDrag:{offsetX:expect.any(Number),offsetY:expect.any(Number)}}]);

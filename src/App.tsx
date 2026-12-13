@@ -1157,6 +1157,14 @@ export default function App() {
     }catch(error){notice(String(error),'error');return false;}
     finally{closingDocuments.current.delete(id);setBusy(false);}
   }
+  async function editHere(id:string){
+    try {
+      await call('take_project_document',{id});
+      const next=await windowHistories.current.attach(id);
+      setWindowWriters(old=>({...old,[id]:next.status.writable}));
+      if(next.history)dispatchDocument({type:'window-history',id,history:next.history});
+    }catch(error){notice(String(error),'error');}
+  }
   async function detachWorkspacePanel(panel:string,anchor?:PanelDragAnchor):Promise<boolean>{
     if(!native||busy||activeJob||!canDetachPanel(workspaceRef.current,panel,!!current))return false;
     const id=current?.id;
@@ -2240,6 +2248,7 @@ export default function App() {
                   ]:[]),
                 ]}
                 onDetachPanel={detachWorkspacePanel}
+                onEditHere={current&&windowWriters[current.id]===false&&!activeJob&&!busy?()=>void editHere(current.id):undefined}
                 canDetachPanel={panel=>canDetachPanel(workspace,panel,!!current)}
                 onNavigationToggle={toggleNavigation}
                 navigationOpen={sidebarOpen}
@@ -2311,7 +2320,7 @@ export default function App() {
                   )}
                   {native&&current&&<div className="gs-edit-history-controls" role="group" aria-label="Workspace window ownership">
                     <span>{windowWriters[current.id]===false?'Following the editing window':'Editing here · window history'}</span>
-                    {windowWriters[current.id]===false?<button onClick={()=>void (async()=>{try{await call('take_project_document',{id:current.id});const next=await windowHistories.current.attach(current.id);setWindowWriters(old=>({...old,[current.id]:next.status.writable}));if(next.history)dispatchDocument({type:'window-history',id:current.id,history:next.history});}catch(e){notice(String(e),'error');}})()}>Edit here</button>:<button disabled={busy||!!activeJob} onClick={()=>void (async()=>{try{await save(false,current.id);await windowHistories.current.flush(current.id);await call('open_project_window',{id:current.id,workspace:workspaceRef.current,observe:true});}catch(e){notice(String(e),'error');}})()}>Open another view</button>}
+                    {windowWriters[current.id]===false?<button onClick={()=>void editHere(current.id)}>Edit here</button>:<button disabled={busy||!!activeJob} onClick={()=>void (async()=>{try{await save(false,current.id);await windowHistories.current.flush(current.id);await call('open_project_window',{id:current.id,workspace:workspaceRef.current,observe:true});}catch(e){notice(String(e),'error');}})()}>Open another view</button>}
                   </div>}
                   {native&&current&&windowRecoveryWarnings[current.id]&&<Notice>
                     Automatic recovery could not be updated. Keep this window open until you can save your edits. {windowRecoveryWarnings[current.id]}

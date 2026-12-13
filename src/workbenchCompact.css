@@ -1055,9 +1055,10 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
   @media (prefers-reduced-transparency:no-preference) and (forced-colors:none) {
     :root[data-gs-panels="glass"][data-gs-frosted="true"] {
       --gs-glass-fill:color-mix(in srgb,#0c1717 var(--gs-panel-opacity),transparent);
-      --gs-glass-edge:#dafff336;
-      --gs-glass-sheen:linear-gradient(118deg,#ecfff815,transparent 50%,#dbfff507);
-      --gs-glass-filter:blur(var(--gs-panel-blur,20px)) saturate(130%) brightness(.8);
+      --gs-glass-edge:#dafff34d;
+      --gs-glass-sheen:linear-gradient(180deg,#f4fffd12,transparent 36px),
+        linear-gradient(118deg,#ecfff814,transparent 38%,#dbfff506 80%,#dbfff510);
+      --gs-glass-filter:blur(var(--gs-panel-blur,20px)) saturate(140%) brightness(.68);
     }
     :root[data-gs-panels="glass"][data-gs-frosted="true"] .application.gs-drawers {
       --panel:#122423;
@@ -1079,17 +1080,18 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
       background:var(--gs-glass-sheen),var(--gs-glass-fill);
       border-color:var(--gs-glass-edge);
       backdrop-filter:var(--gs-glass-filter);
-      box-shadow:inset 0 1px #ffffff17,0 6px 18px #0003;
+      box-shadow:inset 0 1px #ffffff38,inset 1px 0 #e2fff10d,inset 0 -1px #0005,0 8px 24px #0005;
     }
     :root[data-gs-panels="glass"][data-gs-frosted="true"] .gs-workspace-panel :is(.gs-panel-content,.panel.hierarchy,.panel.inspector,.object-list,.outliner-children,.outliner-group,.panel-search,.viewport-asset-library,.viewport-asset-list) {
       background:transparent;
     }
     :root[data-gs-panels="glass"][data-gs-frosted="true"] .application.gs-drawers>.gs-compact-header {
-      background:linear-gradient(105deg,#caffee0e,transparent),#091815b8;
+      background:var(--gs-glass-sheen),var(--gs-glass-fill);
+      box-shadow:inset 0 1px #e5fff533;
       border-color:var(--gs-glass-edge);
     }
     :root[data-gs-panels="glass"][data-gs-frosted="true"] .gs-workspace-panel>header {
-      background:linear-gradient(105deg,#cffdec14,#e3fff904);
+      background:linear-gradient(105deg,#cffdec1c,#e3fff904);
       border-bottom:1px solid var(--gs-glass-edge);
     }
     :root[data-gs-panels="glass"][data-gs-frosted="true"] .gs-workspace-panel .object-name {

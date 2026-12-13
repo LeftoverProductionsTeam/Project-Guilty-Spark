@@ -120,12 +120,12 @@ export default function InterfaceStudio({
     {section==='window'&&<>
     <section className="analysis-card gs-panel-appearance">
       <h2>Menus &amp; panels</h2>
-      <label><input type="checkbox" checked={preferences.frostedPanels&&preferences.panelOpacity<100} onChange={event=>onChange({...preferences,frostedPanels:event.target.checked, panelOpacity:event.target.checked&&preferences.panelOpacity===100?DEFAULT_INTERFACE.panelOpacity:preferences.panelOpacity})}/>Frosted glass</label>
+      <label><input type="checkbox" checked={preferences.frostedPanels} onChange={event=>onChange({...preferences,frostedPanels:event.target.checked, panelOpacity:event.target.checked&&preferences.panelOpacity===100?DEFAULT_INTERFACE.panelOpacity:preferences.panelOpacity})}/>Frosted glass</label>
       <div className="gs-panel-sample" aria-hidden="true">
         <div className="gs-panel-sample-menu"><strong>Workspaces</strong><span>Level Editor</span><span>Tag Browser</span></div>
       </div>
-      <label>Panel opacity &middot; {!preferences.frostedPanels || preferences.panelOpacity === 100 ? 'Solid' : preferences.panelOpacity + '%'}
-        <input aria-label="Panel opacity" type="range" min="42" max="100" value={preferences.panelOpacity}
+      <label>Panel opacity &middot; {!preferences.frostedPanels ? 'Solid' : preferences.panelOpacity + '%'}
+        <input aria-label="Panel opacity" type="range" min="42" max="100" value={preferences.frostedPanels?preferences.panelOpacity:100}
           onChange={event=>onChange({...preferences,panelOpacity:event.target.valueAsNumber,frostedPanels:true})}/>
       </label>
       <label>Background blur &middot; {preferences.panelBlur}px
@@ -134,7 +134,7 @@ export default function InterfaceStudio({
       </label>
       <div className="button-row">
         <button type="button" onClick={()=>onChange({...preferences,panelOpacity:DEFAULT_INTERFACE.panelOpacity,panelBlur:DEFAULT_INTERFACE.panelBlur,frostedPanels:true})}>Reset glass</button>
-        <button type="button" onClick={()=>onChange({...preferences,panelOpacity:100})}>Use solid panels</button>
+        <button type="button" onClick={()=>onChange({...preferences,frostedPanels:false})}>Use solid panels</button>
       </div>
       <small>Adjust the glass behind menus, drawers and cards. Text stays sharp. System transparency settings can force solid panels.</small>
     </section>
