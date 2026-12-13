@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 1968be06 Windows startup. Longest runtime evidence in CREATOR_HANDOFF.md.
-Next action: Verify Previous/Next page controls, accept both Prisoner pages and compare GL/D3D11/Vulkan sequentially. 62384a verified only page 1 GL.
+Latest verified revision: edcdd73a startup and both Prisoner pages, GL/D3D11/Vulkan.
+Next action: Retest blank MCC logic using Include shader & dependencies. Trigger click passed, drag unverified.
 
 ## Acceptance
 

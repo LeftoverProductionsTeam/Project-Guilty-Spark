@@ -992,6 +992,21 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       alive = false;
     };
   }, [project.id, props.epoch, props.activeJob]);
+  async function includeShader(materialId:string,tagId:number){
+    const source=materialOpen, basis=latestProject.current.quickForge;
+    if(!source?.inspection||!source.project.source||source.inspection.sha256!==source.project.source.sha256)
+      throw Error('Open the original texture source in Map library before importing.');
+    const shader=resolveWorkshopShader(basis?.materials.find(m=>m.id===materialId)?.shaderPath??null,source,latestProject.current.nativeAssetImports);
+    if(!basis||basis.native||studioRole==='viewer'||!shader||shader.id!==tagId)
+      throw Error('Select the source shader again in an editable Workshop project.');
+    const valid=beginAssetImport();
+    const binding=await prepareAssetImport(latestProject.current,{class:'senv',path:shader.path,tagId,
+      sourceProjectId:source.project.id,sourceSha256:source.inspection.sha256});
+    if(!valid()||latestProject.current.quickForge!==basis)throw Error('Workshop changed during import. Select the shader again.');
+    const next={...basis,materials:basis.materials.map(m=>m.id===materialId?{...m,shaderPath:binding.nativePath}:m)};
+    if(edit({...attachAssetImport(latestProject.current,binding),quickForge:next},'Include source shader and dependencies')===false)
+      throw Error('The shader could not be applied. Check project access and try again.');
+  }
   function commit(next: QuickForgeDocument, description: string) {
     if (studioRole === 'viewer') {
       notify('This Live Studio participant is a viewer. Camera and selection remain available.', 'info');
@@ -2011,6 +2026,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
             onBakeLighting={bakeLighting}
             readOnly={studioRole === 'viewer'}
             materialSource={materialOpen}
+            onImportShader={doc.native||!native?undefined:includeShader}
             materialBindings={project.nativeAssetImports}
             textureSources={sources.map((s) => ({ id: s.id, title: s.title }))}
             onTextureSource={setMaterialSourceId}

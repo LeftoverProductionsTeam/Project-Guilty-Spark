@@ -127,6 +127,20 @@ Keep this build private. Multi-page GPU writeback, broader runtime gameplay, pas
 - **Settings & tools > Interface Studio > Window > Menus & panels**. Reset glass restores the default blur. Use solid panels to remove transparency.
 - **Forerunner > Firefight > Authored Encounter > MCC Singleplayer**. Choose zombie_apocalypse_enhanced_kit with Extra Enemies set to None. The restored forest map is separate. The current two-terminal MegaWorld cache is megaworld_19_extraction_supply, c0837526. Keep its adjacent mode file with it.
 
+## Bake several native pages in one build
+
+Verified on Windows Latest edcdd73a with Prisoner CE609. The automated session supplied the owned map, Invader and extracted source in an isolated library. Choose **Build & playtest → Build inputs & conversion → Engine build targets → Use this target** for the matching editable source. Save, resolve the stock CE corrections and **Build for Chupathingy**. Keep the original cache separate.
+
+1. Open **Level Editor → Inspector → Scene → GPU lighting preview**. Choose **BSP 1 · Page 0**, native **256 × 256**, **Shadows · Standard** and **Keep original lighting 80%**.
+2. Click **Preview lightmap → Review GPU lightmap in working tags → Accept as new source revision**. Check the page before accepting. A preview alone does not change the map.
+3. Choose **Next page**. Check the page number and native size. Repeat the preview, review and acceptance for **Page 1**. The page selector also allows direct selection. Each page is reviewed separately.
+4. Save with **Ctrl+S**. Reopen from **Map library**. In the bottom **Runtime and tool details** select **Build CE working tag edits** once. If UVs, materials or native dimensions are incompatible, inspect the displayed reason and use native radiosity where supported.
+
+Run edca1b changed both 256 × 256 pages. The native rebuild kept both edits. The isolated test launched the compiled cache in private Forerunner sessions at 640 × 480 and 30 FPS. D3D11, Vulkan and OpenGL each loaded both pages with zero RGB565 differences and a complete frame. The test used automated input. It did not exercise the ordinary launch button or assess artistic quality. Sampled desktop VRAM peaked 822 MiB above baseline.
+
+- Cache SHA-256 `b7ae2158284af0eff2c3f9467ec803209d9c92d0ef820dcb70510784aa070c86`
+- Forerunner SHA-256 `f5619c4d0424113d742ed28eb1654dc444703e8d6a633ca926e6bc8666faae95`
+
 ## Prisoner native page check
 
 Windows Latest 1968be06, run prisoner-light-62384a. After stock CE source recovery and an initial build, open **Level Editor > Inspector > Scene > GPU lighting preview**. Choose **BSP 1 · Page 1**, native 256 × 256, keep 80% original lighting, then **Preview lightmap > Review GPU lightmap in working tags > Accept as new source revision**. Save and reopen. In the bottom runtime details choose **Build CE working tag edits**. The harness supplied the owned source, configured Invader and launched a private Forerunner session.

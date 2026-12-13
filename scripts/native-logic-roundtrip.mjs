@@ -144,13 +144,13 @@ export async function nativeLogicRoundTrip({page,root,kit,tags,invader,cache,cal
  // observed clear floor point instead of treating a refused origin click as a placement.
  receipt.nativeAssetPointerDrop=await dragTo(paletteDoor,[6,2,0.05]);
  if(verifyEditedAsset){
-   const guidance=/This source has tag changes that are not in its native map yet/;
+   const guidance=/Save a validated map copy .*to use this edited donor|This source has tag changes that are not in its native map yet/i;
    const blocked=assets.locator('.asset-placement-unavailable');
    await expect(blocked.or(page.getByText(guidance)).first()).toBeVisible();
    if(await blocked.isVisible()){
      const summary=blocked.locator('summary');
      if(await summary.isVisible())await summary.click();
-     await expect(blocked.getByText(guidance)).toBeVisible();
+     await expect(blocked).toContainText(guidance);
      await expect(paletteDoor).toBeDisabled();
      receipt.blockedAssetGuidanceShown=true;
    }
@@ -212,7 +212,15 @@ export async function nativeLogicRoundTrip({page,root,kit,tags,invader,cache,cal
  await page.getByRole('textbox',{name:'Selected object name',exact:true}).fill('Corridor door');await page.getByRole('textbox',{name:'Selected object name',exact:true}).press('Tab');
  await expect(page.locator('.forge-viewport canvas')).toBeVisible();await save();
  let d=await state();expect(d.placements).toHaveLength(1);expect(d.placements[0].tagClass).toBe('mach');receipt.placedDoor=d.placements[0];
- await openDrawer(page,'Asset library');receipt.triggerPointerDrop=await dragTo(assets.getByRole('button',{name:'Trigger volume',exact:true}),[11,0,0.05]);
+ await openDrawer(page,'Asset library');
+ const triggerTool=assets.getByRole('button',{name:'Trigger volume',exact:true});
+ if(goldenTitle){
+   // The selected door supplies the exact position even when a narrow viewport
+   // clips the corridor. Exercise the ordinary selection-based placement.
+   await triggerTool.click();
+   await openDrawer(page,'Inspector');
+   receipt.triggerAtSelectedDoor=true;
+ }else receipt.triggerPointerDrop=await dragTo(triggerTool,[11,0,0.05]);
  await expect(page.getByRole('spinbutton',{name:'Trigger width',exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Cover both sides',exact:true}).click();
  await page.getByRole('button',{name:'Enter → Open',exact:true}).click();await save();
@@ -230,6 +238,25 @@ export async function nativeLogicRoundTrip({page,root,kit,tags,invader,cache,cal
  }else{await open();const d=await state();expect(d.placements).toEqual([receipt.placedDoor]);expect(d.logic.rules).toHaveLength(1);expect(d.logic.triggers).toHaveLength(1);expect(d.logic.devices[0].placementId).toBe(receipt.placedDoor.id);}
  // Build is in the shared bottom strip; an unpinned right drawer can cover it.
  for(const label of ['Inspector','Build tools']) {const panel=page.getByRole('region',{name:`${label} panel`,exact:true});if(await panel.isVisible())await panel.getByRole('button',{name:`Close ${label}`,exact:true}).click();}
+ if(goldenTitle){
+   await page.getByRole('button',{name:'BSP Workshop',exact:true}).click();
+   await page.locator('.bsp-source-list button').filter({hasText:'Room A'}).click();
+   const materials=page.locator('.bsp-source-fields details').filter({has:page.locator('summary',{hasText:'Halo material paths & player starts'})});
+   if(!await materials.evaluate(el=>el.open))await materials.locator(':scope > summary').click();
+   await page.getByLabel('Workshop texture source',{exact:true}).selectOption(source.project.id);
+   await page.getByRole('button',{name:'Include shader & dependencies',exact:true}).click();
+   await expect(materials).toContainText('Shader included',{timeout:90000});
+   await save();
+   const project=(await call('open_project',{id:created.project.id})).project;
+   const imported=project.nativeAssetImports.find(b=>b.tagClass==='senv'&&b.sourceProjectId===source.project.id);
+   expect(imported.fileCount).toBeGreaterThan(1);
+   const applied=async()=>(await state()).materials.some(m=>m.shaderPath===imported.nativePath);
+   expect(await applied()).toBe(true);
+   await page.keyboard.press('Control+z');await save();expect(await applied()).toBe(false);
+   await page.keyboard.press('Control+y');await save();expect(await applied()).toBe(true);
+   receipt.importedShader=imported;
+   await page.getByRole('button',{name:'Objects & gameplay',exact:true}).click();
+ }
  const authored=await state();receipt.nativeMaterialPaths=authored.materials.map(m=>({id:m.id,shaderPath:m.shaderPath}));receipt.nativeSkyPath=authored.skyPath;
  await page.getByRole('button',{name:'Build & check playtest',exact:true}).click();
  const began=performance.now(),phases=[];let lastPhase='';
@@ -239,6 +266,11 @@ export async function nativeLogicRoundTrip({page,root,kit,tags,invader,cache,cal
  // Follow the real Open built map workflow so its verified matching editable
  // tagset stays bound; importing only the cache path cannot reconstruct MCC resources.
  const built=await call('open_built_map',{projectId:created.project.id,buildId:receipt.nativeBuild.build.id});expect(built.inspection.scripts).toHaveLength(2);expect(built.inspection.tags.some(t=>t.class==='mach')).toBe(true);
+ if(receipt.importedShader){
+   const shader=built.inspection.tags.find(t=>t.class==='senv'&&t.path.replaceAll('\\','/').toLowerCase()===receipt.importedShader.nativePath.toLowerCase());
+   expect(shader).toBeTruthy();
+   expect(built.inspection.renderMesh.materialRanges.some(range=>range.shaderTagId===shader.id)).toBe(true);
+ }
  receipt.nativeOutputSha256=await hash(receipt.nativeBuild.build.output);receipt.nativeScriptNames=built.inspection.scripts.map(s=>s.name);
  if(verifyEditedAsset){
    const target=(await call('open_project',{id:created.project.id})).project,binding=target.nativeAssetImports.find(b=>b.sourceProjectId===source.project.id&&b.tagClass==='mach');

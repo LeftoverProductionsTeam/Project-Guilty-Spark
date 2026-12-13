@@ -20,7 +20,7 @@ import {BspSourcePicker, BspPartGizmo} from './BspSourceHandles';
 import BspWorkshopGuide from './BspWorkshopGuide';
 import {workshopPickGeometry, pickWorkshopOrtho, workshopPartSelection} from '../bspPicking';
 import type { WrlDiagnostics } from '../haloWrl';
-import { useWorkshopTextures } from '../useWorkshopTextures';
+import { resolveWorkshopShader, useWorkshopTextures } from '../useWorkshopTextures';
 import RendererQuality from './RendererQuality';
 import { useRendererQuality } from './RendererQuality';
 import { NumberField, HelpTip, Notice } from './ui';
@@ -88,6 +88,7 @@ interface Props {
   onBakeLighting?:(quality:"draft"|"final")=>Promise<void>;
   readOnly?: boolean;
   materialSource?: OpenProject | null;
+  onImportShader?: (materialId:string, tagId:number)=>Promise<void>;
   materialBindings?: import('../types').NativeAssetImport[];
   wrlOverlay?: WrlDiagnostics | null;
   textureSources?: { id: string; title: string }[];
@@ -781,6 +782,18 @@ export default function BspWorkshop(props: Props) {
   const brush = w?.brushes.find((b) => b.id === selection?.brushId),
     face = brush?.faces.find((f) => f.id === selection?.faceId),
     disabled = busy || props.readOnly;
+  const sharedMaterial=doc.materials.find(m=>m.id===(face?.materialId??materialId));
+  const sharedShader=resolveWorkshopShader(sharedMaterial?.shaderPath??null,props.materialSource,props.materialBindings);
+  const imported=props.materialBindings?.find(b=>b.tagClass==='senv'&&b.nativePath===sharedMaterial?.shaderPath);
+  async function importShader(){
+    if(disabled||operation.current||!props.onImportShader||!sharedMaterial||!sharedShader)return;
+    operation.current=true;
+    const release=beginProjectMutation(projectId);
+    setBusy(true);props.onBusy?.(true);setError('');
+    try{await props.onImportShader(sharedMaterial.id,sharedShader.id);}
+    catch(error){if(alive.current)setError(String(error));}
+    finally{release();operation.current=false;props.onBusy?.(false);if(alive.current)setBusy(false);}
+  }
   const portalPoints = useMemo(() => {
     const passage = w?.brushes.find(candidate => candidate.id === portalDraft?.brushId);
     if (!passage || !portalDraft) return null;
@@ -1573,7 +1586,8 @@ export default function BspWorkshop(props: Props) {
                     Shader used by the shared material
                     <select
                       aria-label="Assign source-map shader"
-                      defaultValue=""
+                      disabled={disabled}
+                      value={sharedShader?.path??''}
                       onChange={(e) => {
                         const path = e.target.value;
                         if (path)
@@ -1599,12 +1613,21 @@ export default function BspWorkshop(props: Props) {
                     </select>
                   </label>
                 )}
+                {imported?<small role="status">Shader included · {imported.fileCount} native files</small>
+                  :sharedShader&&props.onImportShader&&<div>
+                    <button type="button" className="small-button" disabled={disabled} onClick={()=>void importShader()}>
+                      Include shader &amp; dependencies
+                    </button>
+                    <small> Use this if your build tags lack the selected shader. All surfaces using this material will share its project copy.</small>
+                  </div>}
                 {doc.materials
                   .filter((m) => !m.name.startsWith('+'))
                   .map((m) => (
                     <label key={m.id}>
                       {m.name}
                       <input
+                        key={m.shaderPath??m.id}
+                        disabled={disabled}
                         aria-label={`Shader path ${m.id}`}
                         defaultValue={m.shaderPath ?? ''}
                         placeholder="levels/test/tutorial/shaders/example_tutorial_metal_floor"

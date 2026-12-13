@@ -6,7 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { withDevelopmentWorkspace, runDevelopmentCommand, exportDevelopmentBuild } from './native-qa-storage.mjs';
+import { validatedPlaytest, withDevelopmentWorkspace, runDevelopmentCommand, exportDevelopmentBuild } from './native-qa-storage.mjs';
 import { checkSourceEntrypoints } from './check-source-entrypoints.mjs';
 const [receiptFile, sourceMap, kit, tags, invader, acceptedProject] = process.argv.slice(2);
 const stages = (process.env.SPARK_VERIFY_STAGES ?? 'rust,frontend,browser,native').split(',');
@@ -15,7 +15,8 @@ if (stages.some((s) => !['rust', 'frontend', 'browser', 'native', 'compiler', 'g
   throw Error('Unknown source-only verification stage');
 if (stages.includes('native') && ![sourceMap, kit, tags, invader].every(Boolean))
   throw Error('Native verification requires the selected owned map, kit, small tag source and Invader paths');
-if (stages.some(s=>s==='compiler'||s==='geometry'||s==='logic') && ![acceptedProject, kit, tags, invader].every(Boolean))
+if ((stages.some(s=>s==='compiler'||s==='geometry') && !acceptedProject) ||
+    (stages.some(s=>s==='compiler'||s==='geometry'||s==='logic') && ![kit,tags,invader].every(Boolean)))
   throw Error(
     'Compiler verification requires the accepted Workshop project, small tag source, kit and Invader',
   );
@@ -25,12 +26,21 @@ if(stages.includes('geometry')&&!(await fs.stat(process.env.SPARK_GEOMETRY_BLEND
 // Explicitly selected QA executables may be reused only against the same full
 // runtime-source fingerprint. Test-script repairs do not need a second compiler
 // tree; production code changes invalidate reuse instead of testing stale UI.
+const runtimePaths=['src','src-tauri','crates','public','Cargo.toml','Cargo.lock','package.json','pnpm-lock.yaml','vite.config.ts','tsconfig.json','index.html','scripts/build-web.mjs','scripts/desktop.mjs','scripts/cargo.mjs'];
 async function runtimeFingerprint(){
- const names=[...new Set(execFileSync('git',['ls-files','-coz','--exclude-standard','--','src','src-tauri','crates','public','Cargo.toml','Cargo.lock','package.json','pnpm-lock.yaml','vite.config.ts','tsconfig.json','index.html','scripts/build-web.mjs','scripts/desktop.mjs','scripts/cargo.mjs'],{encoding:'utf8',windowsHide:true}).split('\0').filter(Boolean))].sort();
+ const names=[...new Set(execFileSync('git',['ls-files','-coz','--exclude-standard','--',...runtimePaths],{encoding:'utf8',windowsHide:true}).split('\0').filter(Boolean))].sort();
  const hash=crypto.createHash('sha256');for(const name of names){const info=await fs.lstat(name);if(!info.isFile()||info.isSymbolicLink())throw Error('Unsafe runtime source fingerprint input');hash.update(name+'\0');hash.update(await fs.readFile(name));}return hash.digest('hex');
 }
 const selectedApp=process.env.SPARK_VERIFY_REUSE_APP?path.resolve(process.env.SPARK_VERIFY_REUSE_APP):null;
-if(selectedApp){
+const installed=selectedApp===path.resolve('Latest','GuiltySpark.exe');
+async function checkInstalled(){
+ const receipt=await validatedPlaytest(path.dirname(selectedApp),{allowLauncher:true});
+ const git=(...args)=>execFileSync('git',args,{encoding:'utf8',windowsHide:true}).trim();
+ if(receipt.launcherName!=='Build Latest.bat'||git('diff','--name-only',receipt.sourceCommit,'--',...runtimePaths)||
+    git('ls-files','--others','--exclude-standard','--',...runtimePaths))throw Error('Installed build does not match current runtime sources');
+ return receipt;
+}
+if(selectedApp&&!installed){
  const manifest=JSON.parse(await fs.readFile(path.join(path.dirname(selectedApp),'manifest.json'),'utf8'));
  const file=manifest.files.find(file=>file.file===path.basename(selectedApp));
  if(!file||file.bytes!==(await fs.stat(selectedApp)).size||file.sha256!==crypto.createHash('sha256').update(await fs.readFile(selectedApp)).digest('hex')||manifest.runtimeSourceFingerprint!==await runtimeFingerprint())throw Error('Selected QA executable does not match its binary and current runtime-source identities');
@@ -47,6 +57,7 @@ try {
   await withDevelopmentWorkspace(
     'source-only-verification',
     async (context) => {
+      const installedReceipt=installed?await checkInstalled():null;
       const run = async (name, args, env = {}) => {
         const started = performance.now();
         await runDevelopmentCommand(process.execPath, args, { ...context, env: { ...context.env, ...env } });
@@ -275,6 +286,7 @@ try {
         if(!report.geometry?.complete)throw Error('Actual DCC/native round trip did not pass');
       }
       if(stages.includes('logic')){
+        await context.beginRendering?.();
         const cache=report['acceptance.json']?.externalEdit?.editedBuild?.output??sourceMap;
         if(!cache)throw Error('Native object/logic acceptance requires a compiled donor cache with the standard door');
         const output=path.join(context.directory,'qa','native-logic');await fs.mkdir(path.dirname(output),{recursive:true});
@@ -316,6 +328,8 @@ try {
         }
         if(!report.logic?.complete)throw Error('Actual native object/logic acceptance did not pass');
       }
+      if(installedReceipt&&(await checkInstalled()).sha256!==installedReceipt.sha256)
+        throw Error('Latest changed during acceptance');
     },
     {
       reservationBytes: stages.some((s) => s === 'rust' || s === 'native' || s === 'compiler' || s === 'geometry' || s === 'logic' || s === 'workspace' || s === 'runtime' || s === 'sparklink' || s === 'firefight')

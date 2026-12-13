@@ -2087,7 +2087,7 @@ const playtestLauncher = 'Build Latest.bat';
 const legacyLauncher = 'Update Latest.bat';
 const installedPlaytestFiles = [...playtestFiles, playtestLauncher];
 
-async function validatedPlaytest(directory, { allowLauncher = false } = {}) {
+export async function validatedPlaytest(directory, { allowLauncher = false } = {}) {
   await noLinks(directory);
   const entries = await fs.readdir(directory, { withFileTypes: true });
   const launcherName = allowLauncher
