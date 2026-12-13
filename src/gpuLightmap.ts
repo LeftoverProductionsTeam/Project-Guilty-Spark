@@ -52,8 +52,12 @@ export function gpuPageHasCompleteUvs(mesh:Pick<MeshData,'materialRanges'>,bspIn
 // Invader's FramebufferBlendFunction 3 adds light to the framebuffer.
 // Unlightmapped additive overlays do not cover the surfaces behind them.
 // Keep alpha-tested, unknown and receiving materials subject to normal checks.
-function additiveOverlay(page:number|undefined,shader:ShaderPreview|undefined){
-  return page===-1&&shader?.kind==='chicago'&&shader.framebufferBlend===3&&!shader.alphaTest;
+function nonOccludingOverlay(page:number|undefined,shader:ShaderPreview|undefined){
+  // Unlightmapped transparent glass transmits direct light in this draft.
+  // Its native tint and reflections stay in the runtime material pass.
+  if(page!==-1||!shader||shader.alphaTest)return false;
+  return (shader.kind==='glass'&&shader.alphaBlended&&!shader.decal)||
+    (shader.kind==='chicago'&&shader.framebufferBlend===3);
 }
 
 /** Check the whole BSP for shadow casters, including other lightmap pages. */
@@ -61,7 +65,7 @@ export function gpuPageOptions(mesh:Pick<MeshData,'materialRanges'> | null, shad
   const blocked = new Map<number,number>();
   const incomplete = new Set<string>();
   for (const range of mesh?.materialRanges ?? []) {
-    if(additiveOverlay(range.lightmapPage,shaders[range.shaderTagId]))continue;
+    if(nonOccludingOverlay(range.lightmapPage,shaders[range.shaderTagId]))continue;
     if (!blocked.has(range.bspIndex) && !supportsGpuLightmapMaterial(shaders[range.shaderTagId],!!cutouts[range.shaderTagId]))
       blocked.set(range.bspIndex,range.shaderTagId);
     if (!range.hasLightmapUvs) incomplete.add(range.bspIndex+':'+range.lightmapPage);
@@ -283,7 +287,7 @@ export async function bakeGpuLightmapDraft(
         throw Error('Invalid or overlapping BSP material index ranges.');
       end=range.indexStart+range.indexCount;
       const shader=shaders[range.shaderTagId];
-      if(additiveOverlay(range.lightmapPage,shader))continue;
+      if(nonOccludingOverlay(range.lightmapPage,shader))continue;
       const cutout=shader?.alphaTest?request.cutouts?.[range.shaderTagId]:undefined;
       if(!supportsGpuLightmapMaterial(shader,!!cutout))
         throw Error('GPU draft requires opaque environment materials: unsupported shader #'+range.shaderTagId+'. Use the native baker for this BSP.');

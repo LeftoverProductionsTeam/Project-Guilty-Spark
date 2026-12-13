@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 53af09eb Windows startup. Longest runtime evidence in CREATOR_HANDOFF.md.
-Next action: Packaged Prisoner with SPARK_LIFECYCLE_LIGHTMAP_TAGS=extract, SPARK_LIFECYCLE_LIGHTMAP_PAGE=1 and SPARK_LIFECYCLE_RECOVER_CE=1. Check GPU pixels in Forerunner.
+Latest verified revision: fc992d0d Windows startup. Longest runtime evidence in CREATOR_HANDOFF.md.
+Next action: Recheck Prisoner page 1 after glass change. dfb122 blocked on glass floor. Longest 71198a GL matched 65536 pixels. See CREATOR_HANDOFF.md for QA budgets.
 
 ## Acceptance
 

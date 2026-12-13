@@ -1055,6 +1055,7 @@ try{
     const captures=path.join(runtime,'captures'),saves=path.join(runtime,'saves');
     await fs.mkdir(captures);await fs.mkdir(saves);
     report.threeMap.stage='render and simulate the received map in Forerunner';
+    await finishStorage.beginRendering?.('playback');
     const env={...Object.fromEntries(Object.entries(process.env).filter(([key])=>!key.startsWith('HALO_'))),
       HALO_DATA_ROOT:runtime,HALO_SAVE_ROOT:saves,HALO_HIDDEN_WINDOW:'1',HALO_EXIT_AFTER:'28',
       HALO_NULL_RENDERER:'0',HALO_MAX_FPS:'30',HALO_NO_VSYNC:'1',HALO_NO_AUDIO:'1',
@@ -1215,6 +1216,7 @@ try{
       expect(await hash(path.join(tags,file))).toBe(original.tagSha256);
       report.lighting={file,page,dimensions,originalSha,revised,edited,previous,cache:built.sha256};
       if(process.env.SPARK_LIFECYCLE_FORERUNNER){
+        const compact=(await finishStorage.beginRendering?.(dimensions.length>1?'large':'capture'))?.compact;
         const installed='maps_ce/'+level+'.map';
         const base=path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER),dir=await finishStorage.createScratch('lighting-game');
         for(const name of ['maps','maps_ce','logs','saves'])await fs.mkdir(path.join(dir,name));
@@ -1231,9 +1233,9 @@ try{
           HALO_NETWORK_TEST_START:'2',
           HALO_TEST_INPUT:'bot:7',
           HALO_EXIT_AFTER:'22',
-          HALO_MAX_FPS:'60',
+          HALO_MAX_FPS:compact?'30':'60',
           HALO_FULLSCREEN:'false',
-          HALO_WINDOW_SIZE:'800x600',
+          HALO_WINDOW_SIZE:compact?'640x480':'800x600',
           HALO_NET_ONLINE:'false',
           HALO_NET_PUBLIC_LOBBY:'false',
           HALO_NET_REPORT_HOSTED:'false',
@@ -1255,6 +1257,8 @@ try{
         console.log('Private rendering stage',dir);
         const {stdout,stderr}=await runOwned(path.join(dir,'forerunner.exe'),[],{cwd:dir,env,windowsHide:true,encoding:'utf8',timeout:45000,maxBuffer:16000000});
         const log=stdout+stderr;
+        const allocation=log.match(/.*(?:GL_OUT_OF_MEMORY|VK_ERROR_OUT_OF_(?:HOST|DEVICE)_MEMORY|E_OUTOFMEMORY|DXGI_ERROR_DEVICE_(?:REMOVED|HUNG)|VK_ERROR_DEVICE_LOST|out of video memory).*/i);
+        if(allocation)throw Error('GPU allocation or device failure: '+allocation[0].slice(0,250));
         console.log(log.split('\n').filter(l=>/scene capture|renderer=|failed to load/i.test(l)).slice(-10));
         expect(log).toContain('scene capture: '+level+'@ce BSP 0');
         const scene=await fs.readFile(path.join(dir,'lighting.obj'),'utf8');
@@ -1280,7 +1284,7 @@ try{
           }
           return errors;
         };
-        const frame=path.join(dir,'logs','frame00720.bmp');
+        const frame=path.join(dir,'logs',compact?'frame00360.bmp':'frame00720.bmp');
         const errors=Math.min(difference(false),difference(true));
         console.log('GPU page runtime mismatch count',errors,'frame bytes',(await fs.stat(frame)).size);
         expect(errors).toBe(0);

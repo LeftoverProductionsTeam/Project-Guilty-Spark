@@ -134,10 +134,18 @@ Spark and Forerunner reserve one intensive job at a time on the same Windows acc
 | Resource | Before starting | While running |
 |---|---|---|
 | Free RAM and available commit | At least 8 GiB each | Stop below 5 GiB each |
-| Free GPU memory for builds and startup checks | At least 1 GiB | Stop below 512 MiB |
-| Free GPU memory for rendering and stress tests | At least 4 GiB | Stop below 2 GiB |
+| CPU builds and startup checks | No fixed VRAM reservation | RAM, commit, disk and sustained CPU checks continue |
+| Rendering | Size the planned phase from observed desktop usage | Stop at exhaustion or if another interval at the current depletion rate would exhaust VRAM |
 | Free disk on monitored volumes | At least 12 GiB and existing storage checks | Stop below 8 GiB |
 | Utilization | A single high reading does not block admission | Stop after three consecutive readings at or above 90% CPU. Rendering and stress tests also count readings at or above 95% GPU. |
+
+The following Windows QA estimates include one observed burst beyond the sampled peak. They are specific to the test workloads and do not define product hardware requirements.
+
+* Prisoner editor through material selection (dfb122) used 769 MiB at peak plus a 326 MiB burst allowance per editor. SparkLink plans for three editors.
+* Longest GL capture (71198a) dropped from 10,688 to 10,386 MiB free in one interval. The small capture allowance is 604 MiB in addition to the already open editor. The compiled 9772a16d page matched all 65,536 texels.
+* Forerunner measured up to 140 MiB for 640×480 single-client playback. Spark allows another full peak for a burst. The 22-page Vulkan capture peaked at 491 MiB with a 353 MiB burst. Multi-page checks use this larger allowance. Functional captures use 640×480 at 30 FPS for multiple pages or when only the smaller budget fits.
+
+These are sampled whole-desktop changes. Other applications can affect them. Two missed monitoring intervals also stop supervised work.
 
 Admission also needs readable memory counters and NVIDIA GPU telemetry on Windows. Missing measurements pause work. The normal sample interval is five seconds. Desktop and Cargo commands have a 15-minute limit. Other guarded test sessions have a 10-minute limit. A pressure stop ends owned work and requires a fresh admission. No automatic heavy retry runs.
 

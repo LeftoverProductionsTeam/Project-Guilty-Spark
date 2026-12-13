@@ -21,7 +21,7 @@ import {
   retainGeneratedSchemaState,
   readDevelopmentStorage,
   withDevelopmentWorkspace,
-  withIntensiveLease, intensivePressure, runDevelopmentCommand,
+  withIntensiveLease, capturePlan, editorBudget, intensivePressure, runDevelopmentCommand,
 } from './native-qa-storage.mjs';
 import { prepareDesktopArguments } from './desktop.mjs';
 import { safeQaCopy } from './qa-safe-copy.mjs';
@@ -1157,14 +1157,22 @@ test('shared intensive lease refuses competing owners and retains replacements',
 test('shared intensive limits gate admission, hard pressure and sustained load',()=>{
   const base={cpu:64,gpu:34,ram:8192,commit:8192,vram:4096,disk:12288};
   assert.equal(intensivePressure(base,true),0);
+  assert.equal(capturePlan(710).compact,true);
+  assert.equal(capturePlan(2200).compact,false);
+  assert.equal(intensivePressure({...base,vram:710},true,0,true,capturePlan(710).planned),0);
+  assert.throws(()=>intensivePressure({...base,vram:710},true,0,true,capturePlan(710,true).planned));
   assert.equal(intensivePressure({...base,cpu:96,gpu:99},true),0);
   assert.equal(intensivePressure({...base,gpu:100,vram:1024},true,0,false),0);
   assert.equal(intensivePressure({...base,gpu:100,vram:512},false,2,false),0);
-  assert.throws(()=>intensivePressure({...base,vram:511},false,0,false));
+  assert.equal(intensivePressure({...base,vram:0},false,0,false),0);
+  assert.equal(intensivePressure({...base,vram:1200},true,0,true,editorBudget()),0);
+  assert.throws(()=>intensivePressure({...base,vram:1200},true,0,true,editorBudget(3)));
+  assert.equal(intensivePressure({...base,vram:240},false,0,true,0,{vram:260}),0);
+  assert.throws(()=>intensivePressure({...base,vram:240},false,0,true,0,{vram:490}));
   assert.throws(()=>intensivePressure({...base,cpu:90},false,2,false));
-  for(const [key,v] of Object.entries({ram:8191,commit:8191,vram:4095,disk:12287}))
+  for(const [key,v] of Object.entries({ram:8191,commit:8191,vram:0,disk:12287}))
     assert.throws(()=>intensivePressure({...base,[key]:v},true));
-  for(const [key,v] of Object.entries({ram:5119,commit:5119,vram:2047,disk:8191,gpu:NaN}))
+  for(const [key,v] of Object.entries({ram:5119,commit:5119,vram:0,disk:8191,gpu:NaN}))
     assert.throws(()=>intensivePressure({...base,[key]:v},false));
   assert.equal(intensivePressure({...base,cpu:90},false,1),2);
   assert.equal(intensivePressure(base,false,2),0);

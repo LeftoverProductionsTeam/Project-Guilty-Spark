@@ -973,9 +973,12 @@ export async function beginQaStorage(root, options) {
   }
   const release=await acquireIntensiveLease(process.env.LOCALAPPDATA,options.workflow);
   try {
-    intensivePressure(await windowsResources([root]),true);
+    const initial=await windowsResources([root]);
+    const editor=/workspace-lifecycle|sparklink|native-.*(preview|roundtrip|edits|contexts|export)/i.test(options.workflow);
+    const rendering=editor||/gpu|multiplayer|playtest|runtime|stress/i.test(options.workflow);
+    intensivePressure(initial,true,0,rendering,editor?editorBudget(options.workflow==='sparklink-workshop'?3:1):0);
     const finish=await beginStorage(root,{...options,nativeAllocation:true});
-    const guard=monitorIntensive(finish.trackProcess,600,[root],finish.commandGuard);
+    const guard=monitorIntensive(finish.trackProcess,600,[root],finish.commandGuard,rendering,initial);
     let closing;
     const close=status=>{
       if(!['passed','failed','interrupted'].includes(status))throw Error('One explicit native QA outcome required');
@@ -988,7 +991,7 @@ export async function beginQaStorage(root, options) {
         } finally { await release(); }
       })();
     };
-    return Object.assign(close,finish,{trackProcess:guard.trackProcess,interrupt:(status='interrupted')=>{
+    return Object.assign(close,finish,{beginRendering:guard.beginRendering,trackProcess:guard.trackProcess,interrupt:(status='interrupted')=>{
       if(!['interrupted','failed'].includes(status))throw Error('Expected a failed or interrupted outcome');
       return close(status);
     }});
@@ -1491,17 +1494,34 @@ async function recoverDevelopmentRoot(base, legacy) {
  * No cache survives a completed operation. Nested wrappers reuse ONLY the
  * live nonce-bound workspace supplied by their parent, never an arbitrary path.
  */
-export function intensivePressure(sample, admission, consecutive = 0, rendering = true) {
+// Desktop-wide MiB deltas, not hardware requirements. Prisoner editor peaked
+// 769 below admission with a 326 MiB burst. Keep one interval for other apps.
+export function editorBudget(clients=1) {
+  if(!Number.isSafeInteger(clients)||clients<1)throw Error('Invalid editor count');
+  return clients*(769+326);
+}
+
+// Measured single-client free-memory changes plus one observed burst.
+export function capturePlan(free,large=false){
+  const largeCapture=491+353; // Forerunner Vulkan, 22 pages
+  const smallCapture=302+302; // Longest GL, 800x600
+  return {planned:large?largeCapture:smallCapture,compact:free<largeCapture||large};
+}
+
+export function intensivePressure(sample, admission, consecutive = 0, rendering = true, planned=0, previous) {
   const {cpu, gpu, ram, commit, vram, disk} = sample;
   if (![cpu,gpu,ram,commit,vram,disk].every(v=>Number.isFinite(v)&&v>=0) || cpu>100 || gpu>100)
     throw Error('Missing or invalid Windows resource readings');
   // One utilization sample cannot distinguish a transient spike from contention.
   // CPU builds and startup smoke tests don't compete for rendering time.
   const busy=!admission && (cpu>=90 || (rendering && gpu>=95));
-  const videoReserve=rendering ? (admission?4096:2048) : (admission?1024:512);
+  // Once allocated, avoid reserving the working set twice. Stop if another
+  // interval like the last would exhaust the remaining device memory.
+  const drop=Math.max(0,(previous?.vram??vram)-vram);
+  const exhausted=rendering&&(vram===0 || (admission?vram<planned:vram<=drop));
   const streak=busy?consecutive+1:0;
   // All headroom measurements are MiB, including available commit.
-  if (Math.min(ram,commit)<(admission?8192:5120) || vram<videoReserve ||
+  if (Math.min(ram,commit)<(admission?8192:5120) || exhausted ||
       disk<(admission?12288:8192) || streak>=3)
     throw Error('Spark paused to keep Windows responsive. Resource headroom is low or contention persisted. '+JSON.stringify(sample));
   return streak;
@@ -1572,13 +1592,14 @@ export async function withDevelopmentWorkspace(workflow,action,options) {
     return runWorkspace(workflow,action,options);
   return withIntensiveLease(process.env.LOCALAPPDATA,workflow,async()=>{
     const rendering=/gpu|multiplayer|stress|runtime|workspace-lifecycle|sparklink/i.test(workflow);
-    intensivePressure(await windowsResources(),true,0,rendering);
+    const initial=await windowsResources();
+    intensivePressure(initial,true,0,rendering,/sparklink/i.test(workflow)?editorBudget(3):0);
     return runWorkspace(workflow,async context=>{
       for(const name of ['CARGO_BUILD_JOBS','RAYON_NUM_THREADS','RUST_TEST_THREADS','CMAKE_BUILD_PARALLEL_LEVEL'])
         context.env[name]=String(Math.min(4,Math.max(1,parseInt(context.env[name],10)||4)));
       if(!context.commandGuard)throw Error('Windows QA process containment unavailable. Build paused.');
       context.deadlineSeconds=workflow.startsWith('desktop')||workflow==='cargo'?900:600;
-      const guard=monitorIntensive(context.trackProcess,context.deadlineSeconds,[context.directory],context.commandGuard,rendering);
+      const guard=monitorIntensive(context.trackProcess,context.deadlineSeconds,[context.directory],context.commandGuard,rendering,initial);
       context.beginRendering=guard.beginRendering;
       context.trackProcess=guard.trackProcess;
       context.checkPressure=guard.check;
@@ -1618,7 +1639,8 @@ async function inheritedWorkspace(){
     return directory;
 }
 
-function monitorIntensive(track,seconds,roots,meter,rendering=true) {
+function monitorIntensive(track,seconds,roots,meter,rendering,initial) {
+  let previous=initial, minimum=initial.vram, burst=0, last=performance.now();
   const children=new Set();
   let failure,pending,streak=0,stopping;
   const stop=error=>{
@@ -1631,15 +1653,28 @@ function monitorIntensive(track,seconds,roots,meter,rendering=true) {
   const deadline=setTimeout(()=>{void stop(Error('QA time limit reached')).catch(console.error);},seconds*1000);
   const timer=setInterval(()=>{
     if(pending||stopping)return;
-    pending=windowsResources(roots,meter).then(sample=>{streak=intensivePressure(sample,false,streak,rendering);})
+    pending=windowsResources(roots,meter).then(sample=>{
+      const now=performance.now();
+      if(now-last>15000)throw Error('Resource monitor missed two intervals. Pausing QA.');
+      last=now;
+      minimum=Math.min(minimum,sample.vram);
+      burst=Math.max(burst,previous.vram-sample.vram);
+      streak=intensivePressure(sample,false,streak,rendering,0,previous);
+      previous=sample;
+    })
       .catch(error=>stop(error)).catch(console.error).finally(()=>{pending=undefined;});
   },5000);
   timer.unref();deadline.unref();
   return {
-    async beginRendering(){
+    async beginRendering(kind="editor"){
       if(failure)throw failure;
-      intensivePressure(await windowsResources(roots,meter),true);
+      const sample=await windowsResources(roots,meter);
+      if(failure)throw failure;
+      const plan=capturePlan(sample.vram,kind==='large');
+      const planned=kind==='editor'?editorBudget():kind==='playback'?140+140:plan.planned;
+      intensivePressure(sample,true,0,true,planned);
       rendering=true;
+      return plan;
     },
     check(){if(failure)throw failure;},
     async trackProcess(child){
@@ -1657,6 +1692,7 @@ function monitorIntensive(track,seconds,roots,meter,rendering=true) {
       clearTimeout(deadline);clearInterval(timer);
       await pending;
       await stop();
+      if(rendering)console.log('QA desktop VRAM (MiB)',{start:initial.vram,minimum,peakDelta:initial.vram-minimum,burst});
       return failure;
     }
   };
