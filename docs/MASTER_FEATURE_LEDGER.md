@@ -30,6 +30,9 @@ On the grounded Extraction pair 29de5d41 / 492597e3, normal walking and native U
 
 ## 12 December source and workflow reconciliation
 
+**Private creator check, 7c2d6571.** [Desktop workflow guide](CREATOR_HANDOFF.md). The first private build blocked the very first Workshop room on SPAWN_MINIMUM. Workshop and viewport now defer missing starts and mode layout requirements to native build preflight. Packaged Windows SHA-256 ef57176a932d964682239835a646c9621bd15e212aa58e251befb4a12188f3ae passed SPARK_CREATOR_HANDOFF_MAP with CE Blood Gulch and a blank CE project. Readback found one room and one campaign objective after Undo, Redo and Save. Both radiosity options were selected. Blood Gulch's material mix blocked GPU preview across its 15 pages. GPU preparation now batches ranges and checks per-page UV completeness. No native GPU texture writeback, incremental bake, cache launch or Forerunner visual result was established. Installed Invader lightmap mesh import updates BSP vertices and UVs, not the baked texture payload. Keep the remaining grouped acceptance gates open.
+
+
 ### Creator independence check at 15bcbdb0
 
 | Workflow | Available through Spark | Remaining dependency or acceptance |

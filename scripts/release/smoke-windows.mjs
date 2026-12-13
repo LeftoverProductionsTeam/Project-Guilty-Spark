@@ -131,7 +131,7 @@ try {
     const record=async label=>{
       await page.waitForTimeout(350);
       const text=await page.locator('main:visible').first().innerText();
-      console.log('HANDOFF',label,text.slice(0,480));
+      console.log('HANDOFF',label);
       receipt.creatorVisits.push({label,text:text.slice(0,3000)});
     };
     receipt.creatorVisits=[];
@@ -165,6 +165,18 @@ try {
     if(!await shapes.evaluate(element=>element.open))await shapes.locator('summary').click();
     await expect(workshop.getByRole('button',{name:'Place BSP flat square',exact:true})).toBeVisible();
     await record('BSP shapes');
+    await shapes.locator('summary').click();
+    const materialSettings=workshop.locator('summary').filter({hasText:'Halo material paths & player starts'});
+    if(!await materialSettings.evaluate(element=>element.parentElement.open))await materialSettings.click();
+    const bakePanel=workshop.locator('.gs-native-bsp-lighting');
+    if(!await bakePanel.evaluate(element=>element.open))await bakePanel.locator(':scope > summary').click();
+    const quality=bakePanel.getByLabel('Native lighting bake quality',{exact:true});
+    for(const value of ['final','draft']){
+      await quality.selectOption(value);
+      await expect(quality).toHaveValue(value);
+    }
+    await expect(bakePanel.getByRole('button',{name:'Bake lighting & rebuild',exact:true})).toBeVisible();
+    await record('Workshop lighting');
     await page.getByRole('group',{name:'Geometry authoring mode'}).getByRole('button',{name:/^(QuickForge|Objects & gameplay)$/}).click();
     await chooseTool(page,'Creator Studio');
     await click('tab','Game modes');
@@ -203,6 +215,13 @@ try {
     await record('AI encounters');
     await chooseTool(page,'Machinima');
     await record('Machinima');
+    const savedEntry=(await invoke('bootstrap',{})).entries.find(e=>e.title==='Creator handoff');
+    expect(savedEntry).toBeTruthy();
+    const saved=(await invoke('open_project',{id:savedEntry.id})).project;
+    expect(saved.quickForge.workshop.brushes).toHaveLength(1);
+    expect(saved.quickForge.gameMode).toBe('campaign');
+    expect(saved.studio.missions).toHaveLength(1);
+    receipt.checks.push('Saved Workshop room and campaign objective read back from native project. Both radiosity qualities selected, no bake run.');
     expect(hash(await fs.readFile(map))).toBe(original);
     receipt.checks.push('Source inspection and blank CE project, King placement route and campaign objective history');
   }

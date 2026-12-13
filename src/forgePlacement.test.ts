@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {pointInsideForgeRoom} from './forge';
+import {blocksWorkshopEdit,pointInsideForgeRoom} from './forge';
 import type {QuickForgeDocument} from './forge';
 const document:QuickForgeDocument={schemaVersion:1,name:'Placement test',template:'customBlank',runtimeId:'haloCustomEdition',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[{id:'room',name:'Room',kind:'room',position:[0,0,4],rotation:[0,0,0],dimensions:[24,32,8],materialId:'m',visible:true,locked:false,steps:4,heights:[]}],materials:[],placements:[],spawns:[],objectives:[]};
 describe('QuickForge source placement containment',()=>{
@@ -38,4 +38,11 @@ describe('shared Workshop object authoring',()=>{
     expect(pointInsideForgeRoom(doc,worldVertex(brush,[11,15,3]))).toBe(true);
     expect(pointInsideForgeRoom(doc,worldVertex(brush,[13,15,3]))).toBe(false);
   });
+});
+
+it('allows unfinished layouts in the Workshop without muting geometry or build errors',()=>{
+  const issues=['SPAWN_MINIMUM','CTF_SETUP','HILL_REQUIRED','ODDBALL_REQUIRED','RACE_CHECKPOINTS','WORKSHOP_DISCONNECTED','WORKSHOP_SPAWN_CLEARANCE','INVALID_FACE','UNKNOWN_ERROR'].map(code=>({code,severity:'error' as const}));
+  expect(issues.filter(blocksWorkshopEdit).map(issue=>issue.code)).toEqual(['INVALID_FACE','UNKNOWN_ERROR']);
+  expect(issues.every(issue=>issue.severity==='error')).toBe(true);
+  expect(blocksWorkshopEdit({severity:'warning',code:'INFO'})).toBe(false);
 });

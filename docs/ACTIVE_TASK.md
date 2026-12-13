@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 15bcbdb0 UI and native script checks in MASTER_FEATURE_LEDGER.md. No jobs active.
-Next action: Select compatible loose tags, build saved campaign arrivals and team Conquest, verify in Forerunner with two clients.
+Latest verified revision: 7c2d6571 Windows room and mission readback, docs/CREATOR_HANDOFF.md. No jobs active.
+Next action: Validate native lightmap writeback with compatible editable tags, then verify in Forerunner.
 
 ## Acceptance
 
