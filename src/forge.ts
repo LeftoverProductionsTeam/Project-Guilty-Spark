@@ -103,6 +103,16 @@ export interface GeometryIssue {
   brushIds: string[];
   triangleIndices: number[];
 }
+// A room can precede starts, objectives and connections. Keep those findings
+// in the full native report for build preflight, including after every edit.
+const incompleteLayout = new Set([
+  'WORKSHOP_DISCONNECTED', 'WORKSHOP_SPAWN_CLEARANCE', 'SPAWN_MINIMUM',
+  'CTF_SETUP', 'HILL_REQUIRED', 'ODDBALL_REQUIRED', 'RACE_CHECKPOINTS',
+]);
+export function blocksWorkshopEdit(issue: Pick<GeometryIssue,'severity'|'code'>) {
+  return issue.severity === 'error' && !incompleteLayout.has(issue.code);
+}
+
 export interface GeometryReport {
   logicPreview?:NativeLogicSource;
   valid: boolean;

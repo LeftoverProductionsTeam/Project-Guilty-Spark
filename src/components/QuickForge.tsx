@@ -27,6 +27,7 @@ import LevelInspector, { useFollowInspectedSelection, useLevelInspector } from '
 import { useWorkspaceActivity } from './WorkspaceActivity';
 import SmartEditPanel from './SmartEditPanel';
 import { runtimeTextureSource, defaultPreviewMaterials, usesRuntimeDefaultPreview } from '../runtimeTexturePreview';
+import { blocksWorkshopEdit } from '../forge';
 import type { ForgeMaterial } from '../forge';
 import { retainAssetSource } from '../assetSources';
 import RenderFeatures from './RenderFeatures';
@@ -1654,8 +1655,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       const result = await call<GeometryReport>('quickforge_validate', {document:candidate});
       if (!assetAlive.current || latestProject.current.quickForge !== doc)
         throw Error('The map changed during validation. Select the geometry again.');
-      const blockers = result.issues.filter(issue =>
-        issue.severity === 'error' && !['WORKSHOP_DISCONNECTED', 'WORKSHOP_SPAWN_CLEARANCE'].includes(issue.code));
+      const blockers = result.issues.filter(blocksWorkshopEdit);
       if (blockers.length) throw Error(blockers.map(issue => issue.message).join('\n'));
       if (!commit(candidate, description)) throw Error('The current window can no longer edit the map.');
       return true;

@@ -6,7 +6,7 @@ import path from 'node:path';
 import net from 'node:net';
 import crypto from 'node:crypto';
 import { execFileSync, spawn } from 'node:child_process';
-import { chooseTool, dragWorkspaceDrawer, openDrawer, revealPagedControl } from '../../tests/ui/helpers/navigation.ts';
+import { chooseTool, createMultiplayerMap, dragWorkspaceDrawer, openDrawer, revealPagedControl } from '../../tests/ui/helpers/navigation.ts';
 const [application, commit, output] = process.argv.slice(2);
 if (process.platform !== 'win32' || !application || !/^[a-f0-9]{40}$/.test(commit ?? '') || !output)
   throw Error('smoke-windows <packaged executable> <full source commit> <fresh evidence directory>');
@@ -115,6 +115,97 @@ try {
   await cdp.detach();
   receipt.checks.push('embedded frontend bytes match build');
 
+  if (process.env.SPARK_CREATOR_HANDOFF_MAP) {
+    const map = path.resolve(process.env.SPARK_CREATOR_HANDOFF_MAP);
+    const original = hash(await fs.readFile(map));
+    const invoke = (command,args)=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
+    await invoke('save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false}});
+    const [opened] = await invoke('import_paths',{paths:[map]});
+    await page.reload();
+    await page.setViewportSize({width:1600,height:960});
+    const click = async (role,name,scope=page)=>{
+      const control=scope.getByRole(role,{name,exact:true,includeHidden:true}).first();
+      await revealPagedControl(control);
+      await control.click({timeout:10000});
+    };
+    const record=async label=>{
+      await page.waitForTimeout(350);
+      const text=await page.locator('main:visible').first().innerText();
+      console.log('HANDOFF',label,text.slice(0,480));
+      receipt.creatorVisits.push({label,text:text.slice(0,3000)});
+    };
+    receipt.creatorVisits=[];
+    await chooseTool(page,'Map library');
+    await page.locator('.map-card[data-project-id="'+opened.project.id+'"]').click();
+    await chooseTool(page,'Level editor');
+    await expect(page.getByTestId('viewport').locator('canvas')).toBeVisible({timeout:60000});
+    await openDrawer(page,'Inspector');
+    await click('tab','Scene');
+    const lighting=page.getByRole('region',{name:'GPU lighting preview',exact:true});
+    await expect(lighting).toBeVisible({timeout:30000});
+    console.log('LIGHTING',await lighting.innerText());
+    await expect(page.getByRole('button',{name:'Bake lighting & rebuild',exact:true,includeHidden:true})).toHaveCount(1);
+    await record('Lighting');
+    await click('button','BSP Connections');
+    await record('BSP Connections');
+    await chooseTool(page,'Tag editor');
+    await record('Tag editor');
+    await chooseTool(page,'Build & playtest');
+    await record('Build & playtest');
+    await createMultiplayerMap(page,'Creator handoff','haloCustomEdition');
+    await chooseTool(page,'Level editor');
+    await record('Blank level');
+    await click('button','BSP Workshop',page.getByRole('group',{name:'Geometry authoring mode'}));
+    await click('button','Start with one room');
+    const workshop=page.getByRole('region',{name:'Native BSP Workshop'});
+    await expect(workshop).toBeVisible({timeout:15000});
+    await expect(workshop).toHaveAttribute('data-source-valid','false');
+    await record('BSP Workshop');
+    const shapes=workshop.locator('.bsp-shape-toolbar details');
+    if(!await shapes.evaluate(element=>element.open))await shapes.locator('summary').click();
+    await expect(workshop.getByRole('button',{name:'Place BSP flat square',exact:true})).toBeVisible();
+    await record('BSP shapes');
+    await page.getByRole('group',{name:'Geometry authoring mode'}).getByRole('button',{name:/^(QuickForge|Objects & gameplay)$/}).click();
+    await chooseTool(page,'Creator Studio');
+    await click('tab','Game modes');
+    const modes=page.getByLabel('Map mode',{exact:true});
+    await modes.selectOption('king');
+    await record('King');
+    await click('button','Place hills in Level Editor');
+    await expect(page.getByRole('button',{name:/Add four-corner hill/})).toBeFocused();
+    await chooseTool(page,'Creator Studio');
+    for(const mode of ['firefight','zombie','campaign']){
+      await modes.selectOption(mode);
+      await expect(modes).toHaveValue(mode);
+      await record(mode);
+    }
+    for(const tab of ['Logic / Events','Extraction','Cinematic timeline','Mission director']){
+      await click('tab',tab);
+      await record(tab);
+    }
+    await click('button','Place mission area');
+    const trigger=page.getByRole('region',{name:'Asset library panel',exact:true}).getByRole('button',{name:'Trigger volume',exact:true});
+    await expect(trigger).toBeFocused();
+    await trigger.click();
+    const inspector=page.getByRole('region',{name:'Campaign objective'});
+    await expect(inspector).toBeVisible();
+    await inspector.getByText('Use campaign starting loadout').click();
+    await inspector.getByText('Add objective',{exact:true}).click();
+    await expect(inspector).toContainText('Used by');
+    await page.keyboard.press('Control+z');
+    await expect(inspector.getByText('Add objective',{exact:true})).toBeVisible();
+    await page.keyboard.press('Control+y');
+    await expect(inspector).toContainText('Used by');
+    await inspector.getByText('Open Mission Director').click();
+    await page.keyboard.press('Control+s');
+    await record('Campaign objective');
+    await click('button','Place AI encounters');
+    await record('AI encounters');
+    await chooseTool(page,'Machinima');
+    await record('Machinima');
+    expect(hash(await fs.readFile(map))).toBe(original);
+    receipt.checks.push('Source inspection and blank CE project, King placement route and campaign objective history');
+  }
   if (process.env.SPARK_VERIFY_BACKGROUND_DISCOVERY) {
     expect(typeof boot.discoveringInstallations).toBe('boolean');
     await expect(page.getByRole('region',{name:'Starting Project Guilty Spark'})).toBeHidden();

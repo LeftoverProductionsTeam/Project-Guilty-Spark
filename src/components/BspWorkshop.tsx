@@ -54,6 +54,7 @@ import {
   dot,
 } from '../bspWorkshop';
 import type { BspBrush, BspTool, BspView, WorkshopSelection, WorkshopPrimitive } from '../bspWorkshop';
+import { blocksWorkshopEdit } from '../forge';
 import type { ForgeMesh, GeometryReport, QuickForgeDocument } from '../forge';
 import type { Vec3, OpenProject } from '../types';
 import '../bspWorkshop.css';
@@ -740,10 +741,7 @@ export default function BspWorkshop(props: Props) {
           basis = latest.current;
           continue;
         }
-        const blockers = report.issues.filter(
-          (i) =>
-            i.severity === 'error' && !['WORKSHOP_DISCONNECTED', 'WORKSHOP_SPAWN_CLEARANCE'].includes(i.code),
-        );
+        const blockers = report.issues.filter(blocksWorkshopEdit);
         if (blockers.length) throw Error(blockers.map((i) => i.message).join('\n'));
         props.onCommit(candidate, label);
         setRetainedDraft(null);
