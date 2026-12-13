@@ -1,4 +1,4 @@
-import { assertQaOutputPath, beginQaStorage, waitForQaExit, stopQaProcess } from './native-qa-storage.mjs';
+import { windowsResources, intensivePressure, capturePlan, assertQaOutputPath, beginQaStorage, waitForQaExit, stopQaProcess } from './native-qa-storage.mjs';
 // Opt-in real desktop acceptance. Separate WebViews, native ownership and disk
 // journals; never substitutes IPC responses or touches the user's projects.
 import fs from 'node:fs/promises';
@@ -80,6 +80,39 @@ if(geometryOnly)await finishStorage.createScratch('independent-model-tags');
 if(process.env.SPARK_QA_MEGAWORLD_COMPILE==='1')await finishStorage.createScratch('assembly-donor-tags');
 if(process.env.SPARK_QA_MEGAWORLD_TARGET==='chupathingyCe')await finishStorage.createScratch('assembly-base-tags');
 if(process.env.SPARK_LIFECYCLE_SEAM_ROUTES==='1')await finishStorage.createScratch('seam-donor-tags');
+function privateCaptureEnv(dir,renderer,level,sceneName,shots,compact){
+  return {...Object.fromEntries(Object.entries(process.env).filter(([k])=>!k.startsWith('HALO_'))),
+    HALO_DATA_ROOT:dir,HALO_RENDERER:renderer,HALO_CACHE_ROOT:path.join(dir,'cache'),HALO_NO_VSYNC:'1',
+    HALO_LOG_ROOT:path.join(dir,'logs'),
+    HALO_SAVE_ROOT:path.join(dir,'saves'),
+    HALO_CONFIG_FILE:path.join(dir,'config.toml'),
+    HALO_HIDDEN_WINDOW:'1',
+    HALO_NO_AUDIO:'1',
+    HALO_NETWORK_TEST:'local:'+level,
+    HALO_NETWORK_TEST_START:'2',
+    HALO_TEST_INPUT:'bot:7',
+    HALO_EXIT_AFTER:'22',
+    HALO_MAX_FPS:compact?'30':'60',
+    HALO_FULLSCREEN:'false',
+    HALO_WINDOW_SIZE:compact?'640x480':'800x600',
+    HALO_NET_ONLINE:'false',
+    HALO_NET_PUBLIC_LOBBY:'false',
+    HALO_NET_REPORT_HOSTED:'false',
+    HALO_NET_REPORT_GAMES:'false',
+    HALO_NET_REPORT_EVENTS:'false',
+    HALO_NET_ALLOW_UPNP:'false',
+    HALO_MAP_TORRENTS:'false',
+    HALO_WORKSHOP_MAPS:'false',
+    HALO_USAGE_STATS:'false',
+    HALO_UPDATE_AUTO:'false',
+    HALO_CRASH_REPORTS:'no',
+    HALO_DISCORD_REGISTER_LAUNCH:'false',
+    HALO_PATHTRACE_SCENE:sceneName,
+    HALO_PATHTRACE_TEXTURES:'1',
+    HALO_SCREENSHOT_DIR:shots,
+    HALO_SCREENSHOT_EVERY:'180',
+    HALO_SCREENSHOT_LIMIT:'7'};
+}
 const runOwned=async(...args)=>{const pending=promisify(execFile)(...args);if(pending.child)await finishStorage.trackProcess(pending.child);return pending;};
 const interrupt=async()=>{try{await finishStorage.interrupt();}finally{process.exit(130);}};
 process.once('SIGINT',interrupt);process.once('SIGTERM',interrupt);
@@ -1235,37 +1268,7 @@ try{
           const compact=(await finishStorage.beginRendering?.(dimensions.length>1?'large':'capture'))?.compact;
           const sceneName='lighting-'+renderer+'.obj',shots=path.join(dir,'logs',renderer);
           await fs.mkdir(shots);
-          const env={...Object.fromEntries(Object.entries(process.env).filter(([k])=>!k.startsWith('HALO_'))),
-            HALO_DATA_ROOT:dir,HALO_RENDERER:renderer,HALO_CACHE_ROOT:path.join(dir,'cache'),HALO_NO_VSYNC:'1',
-            HALO_LOG_ROOT:path.join(dir,'logs'),
-            HALO_SAVE_ROOT:path.join(dir,'saves'),
-            HALO_CONFIG_FILE:path.join(dir,'config.toml'),
-            HALO_HIDDEN_WINDOW:'1',
-            HALO_NO_AUDIO:'1',
-            HALO_NETWORK_TEST:'local:'+level+'@ce',
-            HALO_NETWORK_TEST_START:'2',
-            HALO_TEST_INPUT:'bot:7',
-            HALO_EXIT_AFTER:'22',
-            HALO_MAX_FPS:compact?'30':'60',
-            HALO_FULLSCREEN:'false',
-            HALO_WINDOW_SIZE:compact?'640x480':'800x600',
-            HALO_NET_ONLINE:'false',
-            HALO_NET_PUBLIC_LOBBY:'false',
-            HALO_NET_REPORT_HOSTED:'false',
-            HALO_NET_REPORT_GAMES:'false',
-            HALO_NET_REPORT_EVENTS:'false',
-            HALO_NET_ALLOW_UPNP:'false',
-            HALO_MAP_TORRENTS:'false',
-            HALO_WORKSHOP_MAPS:'false',
-            HALO_USAGE_STATS:'false',
-            HALO_UPDATE_AUTO:'false',
-            HALO_CRASH_REPORTS:'no',
-            HALO_DISCORD_REGISTER_LAUNCH:'false',
-            HALO_PATHTRACE_SCENE:sceneName,
-            HALO_PATHTRACE_TEXTURES:'1',
-            HALO_SCREENSHOT_DIR:shots,
-            HALO_SCREENSHOT_EVERY:'180',
-            HALO_SCREENSHOT_LIMIT:'7'};
+          const env=privateCaptureEnv(dir,renderer,level+'@ce',sceneName,shots,compact);
           expect(await hash(path.join(dir,installed))).toBe(built.sha256);
           console.log('Private rendering stage',dir);
           const {stdout,stderr}=await runOwned(path.join(dir,'forerunner.exe'),[],{cwd:dir,env,windowsHide:true,encoding:'utf8',timeout:45000,maxBuffer:16000000});
@@ -2333,6 +2336,53 @@ try{
     if(goldenTitle) {
       const cache=report.logicRoundTrip.nativeBuild.build.output;
       await finishStorage.retain(cache,'Golden Map compiled through the real editor');
+      if(process.env.SPARK_LIFECYCLE_FORERUNNER){
+        const build=report.logicRoundTrip.nativeBuild.build;
+        const exported=await invoke(main,'storage_export_map',{projectId:id,buildId:build.id,runtimeId:'mccSteam',share:true});
+        const pair=JSON.parse(await fs.readFile(exported.modeMetadata,'utf8'));
+        expect(pair).toMatchObject({cacheSha256:build.sha256,mode:'multiplayer',cacheVersion:13,scenarioType:1});
+        const digest=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
+        const evidence=report.logicRoundTrip.localMatch={cache:build.sha256,mode:await digest(exported.modeMetadata),zip:await digest(exported.shareZip)};
+        const base=path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER),dir=await finishStorage.createScratch('creator-game');
+        const leaf=path.basename(exported.output),name=path.basename(leaf,'.map');
+        expect(leaf).toBe(pair.fileName);
+        for(const folder of ['maps','mcc_maps','logs','saves'])await fs.mkdir(path.join(dir,folder));
+        for(const file of ['maps/ui.map','forerunner.exe','openxr_loader.dll','SDL3.dll'])await fs.copyFile(path.join(base,file),path.join(dir,file));
+        for(const file of [exported.output,exported.modeMetadata])await fs.copyFile(file,path.join(dir,'mcc_maps',path.basename(file)));
+        const exe=path.join(dir,'forerunner.exe'),staged=path.join('mcc_maps',leaf);
+        expect(await digest(path.join(dir,staged))).toBe(build.sha256);
+        evidence.runtime=await digest(exe);
+        const selector='mcc_maps\\'+name,shots=path.join(dir,'logs');
+        const env=privateCaptureEnv(dir,'d3d11',selector+':slayer','creator.obj',shots,true);
+        const opts={cwd:dir,env,windowsHide:true,encoding:'utf8',timeout:45000,maxBuffer:16000000};
+        const validation=JSON.parse((await runOwned(exe,['--spark-check-map',staged],opts)).stdout);
+        expect(validation).toMatchObject({mode:'multiplayer',cacheVersion:13,scenarioType:1});
+        evidence.validated=true;
+        if(finishStorage.beginRendering)await finishStorage.beginRendering('capture');
+        else {
+          // The source-only parent owns the monitored editor lease. Recheck
+          // incremental free memory with the editor still open before launch.
+          const sample=await windowsResources([dir]);
+          intensivePressure(sample,true,0,true,capturePlan(sample.vram).planned);
+        }
+        const {stdout,stderr}=await runOwned(exe,[],opts),log=stdout+stderr;
+        evidence.events=log.split('\n').filter(l=>/scene capture|renderer=|failed to load|player.*spawn|game time|network test/i.test(l)).slice(-12).map(l=>l.slice(0,250));
+        expect(log).toContain('renderer=bgfx-d3d11');
+        expect(log).not.toContain('(incomplete capture)');
+        expect(log).toContain('mcc: loaded '+selector+' (');
+        expect(log).toContain('scene capture: '+name+' BSP 0,');
+        const positions=Array.from(log.matchAll(/network test: tick (\d+) player 0: \(([^)]+)\)/g));
+        expect(new Set(positions.map(m=>m[2])).size).toBeGreaterThan(1);
+        evidence.tick=Number(positions.at(-1)[1]);
+        evidence.scene=log.split('\n').find(l=>l.includes('scene capture: '+name+' BSP 0,'))?.trim();
+        const frame=path.join(shots,'frame00360.bmp');
+        const pixels=await fs.readFile(frame);
+        expect(pixels.toString('ascii',0,2)).toBe('BM');
+        expect(pixels.readUInt32LE(2)).toBe(pixels.length);
+        expect(pixels.length).toBe(pixels.readUInt32LE(10)+640*480*4);
+        evidence.frame=await digest(frame);
+        step('Private creator export and Forerunner local match capture',evidence);
+      }
     }
     if(process.env.SPARK_LOGIC_GAME_REVIEW==='1')report.logicRoundTrip.standaloneProcessTrial=await reviewNativeScene(id,'authored',true);
   }

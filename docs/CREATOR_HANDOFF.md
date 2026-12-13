@@ -21,6 +21,33 @@ For a playable rebuild you need a matching editing kit, a working copy of its ed
 3. Open **Shapes** for additional pieces. The desktop check reached the flat square tool. Use **Objects & gameplay** to return to placing gameplay objects. Save with Ctrl+S.
 4. A room can now be edited before player starts exist. Build preflight still requires at least four starts for an arena or one for a native solo scenario. A room with no start is intentionally unbuildable. Fix the reported issues before compiling.
 
+## Build a room with a source shader and a working door rule
+
+Windows Latest 9f73368b. The desktop test supplied a clean MCC project, owned B40 donor, matching H1A Editing Kit, editable tags and Invader in isolated storage. It selected a shader by path before including it. The separate CE lighting workflow below uses different inputs.
+
+1. In **Level editor → BSP Workshop → Two rooms + corridor + ramp**, select **Corridor**. The test used Scale Y 0.3375 and Z 0.35. Switch to **Objects & gameplay → Build tools**. Select each of the four player starts and use **Inspector → Properties** to put them in playable space.
+2. In **Asset library**, select the donor map and filter for doors. Drag **door small** onto the viewport. In **Inspector → Properties** set its position to (14, 0, 0) and Rotation Z to 0 for this layout.
+3. With the door selected, click **Asset library → Trigger volume**. In **Inspector**, click **Cover both sides → Enter → Open**. Save with Ctrl+S. Ctrl+Z removes the link and Ctrl+Y restores it.
+4. Return to **BSP Workshop → Room A → Halo material paths & player starts**. Set **Texture source map** to B40. Check that the shared material uses **b40_metal plate floor ext**, then click **Include shader & dependencies**. Confirm **Shader included**. All surfaces using this material share the edit. Undo and Redo restore the assignment and its binding together.
+5. Save. Choose **Objects & gameplay → Build & check playtest**. If Tool asks for a shader type, check the named material and include its source dependencies. New imports avoid names that Tool truncates or reads as numbered permutations.
+
+The compiled MCC cache contained the imported shader on BSP geometry, a manual door, a 6 × 3 × 3 trigger and two scripts. Invader reported no CRC mismatch. Closing and restarting Spark preserved the saved scene, imports, Undo position and current build. The source map hash was unchanged. This test used native radiosity.
+
+### Private Windows acceptance on December 13
+
+The installed app reached its workspace in 800 ms. The native build check took 43.3 seconds. The 221-second desktop run included setup, edits, compilation, a process restart and a private match. The harness invoked Spark’s export command to produce the credited ZIP and matching pair. It launched a private copy of the installed Forerunner at 640 × 480, 30 FPS. D3D11 captured creator_check BSP 0 with 98 vertices and 58 triangles. The player changed position through tick 450. Frame 360 passed bitmap size checks. This does not establish human door interaction, ZIP recipient installation or a one-click launch from the editor.
+
+| Checked artifact | SHA-256 |
+| --- | --- |
+| Spark 9f73368b38fa7b416783dcf8741333fcadf454da | 519ed03554fa15c7023557fe4a5eb139d1942b37291f96e5dc794f8b1232bdb0 |
+| Forerunner cfa90ebdc0 | 010e6a826fedcf44854268d8336f3599f614147557369c131ae93a96a41241f1 |
+| MCC cache | 276a8074844da516d86f1434dacf681beb298735ea8afcfd2611befa37d5f706 |
+| Mode | 562967468670a5be82d6a45b7ec3a0ba6ef96f7009dfe65c79e1b974b7e87849 |
+| Private ZIP | 6997aca6f388ffb5f4d081dbbcca53681579b95891c2a9acdcc09119dabb492f |
+| Frame 360 | bfaa5e52537a98bdd878b24a34868cf4439001a8530112975dd93fe9169aefba |
+
+QA disposed of temporary build artifacts. The hashes identify the run. The ZIP was never published.
+
 ## Choose gameplay
 
 In **Creator Studio → Game modes**, use **Map mode**. The checked blank project could change between King of the Hill, Firefight, Zombie Apocalypse and Campaign / scripted solo. These are starting rules. Changing the mode alone does not populate the level.
@@ -52,13 +79,13 @@ Windows Latest 8b21e2c9 completed these steps on Longest. Start with an imported
 5. Select **Review GPU lightmap in working tags**. Review the bitmap change. Choose **Accept as new source revision** and save with **Ctrl+S**. Reopen the saved project from **Map library**. Use native tag restore to reverse an accepted source edit. Project Undo covers separate project changes.
 6. In **Runtime and tool details**, click **Build CE working tag edits**. Verify the new build. The acceptance run used a separate private Forerunner local match with CE resource files. A one-click transfer from this target was not tested.
 
-**Page controls in Windows 53af09eb.** Choose the BSP and page first. A verified original texture supplies its native dimensions, including rectangular pages. The shadow setting changes the shadow texture independently. Fast uses 512 pixels per side, Standard uses 1024 and Fine uses 2048. On a compatible multi-page RGB565 lightmap, review one page at a time. Keep the working source revision for the next edit. When the page size or layout is unsupported, use **Bake lighting & rebuild**. Multi-page gameplay readback is pending.
+**Page controls in Windows 53af09eb.** Choose the BSP and page first. A verified original texture supplies its native dimensions, including rectangular pages. The shadow setting changes the shadow texture independently. Fast uses 512 pixels per side, Standard uses 1024 and Fine uses 2048. On a compatible multi-page RGB565 lightmap, review one page at a time. Keep the working source revision for the next edit. When the page size or layout is unsupported, use **Bake lighting & rebuild**. For the later two-page runtime result, see the Prisoner run edca1b below.
 
-**Prisoner native check.** Invader compiled a separate CE cache after the reviewed stock CE corrections. On extraction, page 1 matched the encoded test image and page 0 matched the original bytes. This check used deterministic image rows. The desktop GPU and Forerunner check is still pending.
+**Prisoner native check.** Invader compiled a separate CE cache after the reviewed stock CE corrections. On extraction, page 1 matched the encoded test image and page 0 matched the original bytes. This check used deterministic image rows. The later edca1b run used actual GPU output and three Forerunner renderers.
 
 **Limits.** The Longest check covers the original lighting blend, direct sun, shadows and ambient light on one existing single-page bitmap. Additional sky lights have a separate GPU shadow pass. A controlled red light produced the expected pixel in the browser test. The GPU does not calculate new indoor bounce or emissive transport. It does not generate UVs. Blood Gulch listed 15 pages and reported unsupported materials. Lowering resolution cannot resolve unsupported materials. Use **Bake lighting & rebuild** with the matching native toolchain when eligible. Native radiosity has its own acceptance requirements.
 
-**Windows Latest 8b21e2c9.** Longest preview took 1.19 seconds for 2,140 triangles across nine ranges. The packaged application saved, reopened and compiled the accepted edit. Invader extracted 794 RGB565 colors. All 65,536 pixels matched the OpenGL local match on Forerunner 998a0448f7. The previous flat ambient value went from 45,280 pixels to zero. Both versions had 19,071 black pixels. Forerunner confirmed all 131,072 bytes on D3D11 and Vulkan with the same map and runtime hashes. In the same corridor view, the median of per-pixel mean RGB rose from 5.33 to 35.33 out of 255. The walkway and doorway became visible. The earlier Vulkan and newer D3D11 captures used different builds, so this comparison only establishes legibility. Multi-page editing and regional seams remain open. The original map and editable source bitmap retained their hashes.
+**Windows Latest 8b21e2c9.** Longest preview took 1.19 seconds for 2,140 triangles across nine ranges. The packaged application saved, reopened and compiled the accepted edit. Invader extracted 794 RGB565 colors. All 65,536 pixels matched the OpenGL local match on Forerunner 998a0448f7. The previous flat ambient value went from 45,280 pixels to zero. Both versions had 19,071 black pixels. Forerunner confirmed all 131,072 bytes on D3D11 and Vulkan with the same map and runtime hashes. In the same corridor view, the median of per-pixel mean RGB rose from 5.33 to 35.33 out of 255. The walkway and doorway became visible. The earlier Vulkan and newer D3D11 captures used different builds, so this comparison only establishes legibility. The later two-page check covers Prisoner. Regional seams remain open. The original map and editable source bitmap retained their hashes.
 
 | Private artifact | SHA-256 |
 |---|---|
