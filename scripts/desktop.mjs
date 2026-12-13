@@ -81,7 +81,7 @@ async function validateAndPromote(context, releaseDir, verification) {
     throw Error('Candidate source changed during native validation');
   await fs.writeFile(path.join(destination, 'BUILD.json'), JSON.stringify(exported, null, 2), { flag: 'wx' });
   await fs.copyFile(path.join(smoke, 'startup.json'), path.join(destination, 'startup.json'));
-  return promoteValidatedPlaytest(destination);
+  return promoteValidatedPlaytest(destination, { verifyOnly: verification === '--verify-only' });
 }
 async function main() {
   const request = process.argv.slice(2);
@@ -100,8 +100,8 @@ async function main() {
       };
       const config = JSON.stringify(embeddedFrontendConfig(context.env.SPARK_FRONTEND_DIST));
       const verification = request[1];
-      if (playtest && (process.platform !== 'win32' || request.length > 2 || ![undefined, '--verify-monitor', '--verify-shape-paint', '--verify-creator'].includes(verification)))
-        throw Error('Use desktop playtest [--verify-monitor | --verify-shape-paint | --verify-creator] on Windows');
+      if (playtest && (process.platform !== 'win32' || request.length > 2 || ![undefined, '--verify-only', '--verify-monitor', '--verify-shape-paint', '--verify-creator'].includes(verification)))
+        throw Error('Use desktop playtest [--verify-only | --verify-monitor | --verify-shape-paint | --verify-creator] on Windows');
       const { args, exportTo } = prepareDesktopArguments(playtest ? ['build', '--no-bundle'] : request, config, {
         owned: Boolean(process.env.SPARK_BUILD_WORKSPACE),
       });
@@ -111,7 +111,7 @@ async function main() {
         context,
       );
       if (playtest)
-        console.log(JSON.stringify({ promoted: await validateAndPromote(context, path.join(context.env.CARGO_TARGET_DIR, 'release'), verification) }));
+        console.log(JSON.stringify({ [verification === '--verify-only' ? 'verified' : 'promoted']: await validateAndPromote(context, path.join(context.env.CARGO_TARGET_DIR, 'release'), verification) }));
       if (exportTo)
         console.log(
           JSON.stringify({

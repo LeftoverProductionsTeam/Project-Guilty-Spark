@@ -1,39 +1,59 @@
 @echo off
-setlocal
-title Guilty Spark - Update Latest
+setlocal EnableExtensions DisableDelayedExpansion
+title Guilty Spark - Build Latest
+set "SPARK_PAUSE=1"
+set "SPARK_CHECK="
+:args
+if "%~1"=="" goto :start
+if /i "%~1"=="--no-pause" (
+    set "SPARK_PAUSE="
+) else if /i "%~1"=="--verify-only" (
+    set "SPARK_CHECK=--verify-only"
+) else (
+    echo Usage: Build Latest.bat [--verify-only] [--no-pause]
+    exit /b 2
+)
+shift
+goto :args
 
+:start
 pushd "%~dp0.." || exit /b 1
-set "SPARK_UPDATE_EXIT=1"
 if not exist "scripts\desktop.mjs" (
     echo Could not find the Guilty Spark source checkout.
-    goto :done
+    goto :failed
 )
-
-set "SPARK_UPDATE_RUNTIME=%USERPROFILE%\.cache\codex-runtimes\codex-primary-runtime\dependencies"
-if exist "%SPARK_UPDATE_RUNTIME%\node\bin\node.exe" set "PATH=%PATH%;%SPARK_UPDATE_RUNTIME%\node\bin"
-if exist "%SPARK_UPDATE_RUNTIME%\native\git\cmd\git.exe" set "PATH=%PATH%;%SPARK_UPDATE_RUNTIME%\native\git\cmd"
-
+set "TOOLS=%USERPROFILE%\.cache\codex-runtimes\codex-primary-runtime\dependencies"
+if exist "%TOOLS%\node\bin\node.exe" set "PATH=%TOOLS%\node\bin;%PATH%"
+if exist "%TOOLS%\native\git\cmd\git.exe" set "PATH=%TOOLS%\native\git\cmd;%PATH%"
 where node.exe >nul 2>nul || (
     echo Node.js is required to build Guilty Spark.
-    goto :done
+    goto :failed
 )
 where git.exe >nul 2>nul || (
     echo Git is required to verify the build source.
-    goto :done
+    goto :failed
 )
-
+if not exist "node_modules\@tauri-apps\cli\tauri.js" (
+    echo Install the project's frontend dependencies before building.
+    goto :failed
+)
 echo Building and checking Guilty Spark...
-echo.
-node.exe scripts\desktop.mjs playtest
-set "SPARK_UPDATE_EXIT=%ERRORLEVEL%"
-echo.
-if "%SPARK_UPDATE_EXIT%"=="0" (
-    echo Latest update complete.
-) else (
-    echo Latest update failed. See the build output above.
+if defined SPARK_CHECK echo Verification only. Latest will stay installed.
+rem Read the entire finish block before the installer swaps this batch file.
+(
+    node.exe scripts\desktop.mjs playtest %SPARK_CHECK%
+    if errorlevel 1 (
+        echo Latest build failed. See the build output above.
+        popd
+        if defined SPARK_PAUSE pause
+        exit /b 1
+    )
+    if defined SPARK_CHECK (echo Verification complete.) else (echo Latest update complete.)
+    popd
+    if defined SPARK_PAUSE pause
+    exit /b 0
 )
-
-:done
+:failed
 popd
-if /i not "%~1"=="--no-pause" pause
-exit /b %SPARK_UPDATE_EXIT%
+if defined SPARK_PAUSE pause
+exit /b 1

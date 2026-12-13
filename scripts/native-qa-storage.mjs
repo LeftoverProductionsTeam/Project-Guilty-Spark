@@ -1832,14 +1832,17 @@ export async function exportDevelopmentBuild(release, destination) {
 }
 
 const playtestFiles = ['BUILD.json', 'GuiltySpark.exe', 'startup.json'];
-const playtestLauncher = 'Update Latest.bat';
+const playtestLauncher = 'Build Latest.bat';
+const legacyLauncher = 'Update Latest.bat';
 const installedPlaytestFiles = [...playtestFiles, playtestLauncher];
 
 async function validatedPlaytest(directory, { allowLauncher = false } = {}) {
   await noLinks(directory);
   const entries = await fs.readdir(directory, { withFileTypes: true });
-  const hasLauncher = allowLauncher && entries.some(row => row.name === playtestLauncher);
-  const expected = hasLauncher ? installedPlaytestFiles : playtestFiles;
+  const launcherName = allowLauncher
+    ? entries.find(row => row.name === playtestLauncher || row.name === legacyLauncher)?.name
+    : undefined;
+  const expected = launcherName ? [...playtestFiles, launcherName] : playtestFiles;
   if (entries.length !== expected.length ||
       entries.some(row => !row.isFile() || !expected.includes(row.name))) {
     throw Error('Playtest folder contains unrelated files. Profiles and user content are protected.');
@@ -1864,15 +1867,15 @@ async function validatedPlaytest(directory, { allowLauncher = false } = {}) {
       await fileHash(exe) !== file.sha256) {
     throw Error('Playtest promotion requires a clean build and matching native Windows startup evidence');
   }
-  const launcherSha256 = hasLauncher ? await fileHash(path.join(directory, playtestLauncher)) : null;
-  return { sourceCommit: build.sourceCommit, sha256: file.sha256, launcherSha256 };
+  const launcherSha256 = launcherName ? await fileHash(path.join(directory, launcherName)) : null;
+  return { sourceCommit: build.sourceCommit, sha256: file.sha256, launcherName, launcherSha256 };
 }
 
 async function retirePlaytest(directory) {
-  const { launcherSha256 } = await validatedPlaytest(directory, { allowLauncher: true });
+  const { launcherName } = await validatedPlaytest(directory, { allowLauncher: true });
   const size = await measure(directory, 513 * 1024 ** 2);
   const files = ['GuiltySpark.exe', 'BUILD.json', 'startup.json'];
-  if (launcherSha256) files.push(playtestLauncher);
+  if (launcherName) files.push(launcherName);
   if (size.sharedFiles !== 0 || size.files !== files.length || size.directories !== 1)
     throw Error('Unexpected playtest contents. The older build was preserved.');
   // Delete the executable first so a Windows sharing violation keeps both receipts.
@@ -1882,7 +1885,7 @@ async function retirePlaytest(directory) {
 }
 
 // Install the verified executable and receipts with the source-controlled launcher.
-export async function promoteValidatedPlaytest(candidate) {
+export async function promoteValidatedPlaytest(candidate, { verifyOnly = false } = {}) {
   candidate = await canonicalOutputPath(candidate);
   if (contains(projectRoot, candidate) || contains(candidate, projectRoot))
     throw Error('Choose the startup-verified candidate from isolated build output');
@@ -1894,7 +1897,7 @@ export async function promoteValidatedPlaytest(candidate) {
   const checkInstalled = async directory => {
     const installed = await validatedPlaytest(directory, { allowLauncher: true });
     if (installed.sourceCommit !== sourceCommit || installed.sha256 !== sha256 ||
-      installed.launcherSha256 !== launcherSha256)
+      installed.launcherName !== playtestLauncher || installed.launcherSha256 !== launcherSha256)
       throw Error('Staged playtest differs from its verified application or launcher');
   };
   const latest = path.join(projectRoot, 'Latest');
@@ -1913,7 +1916,7 @@ export async function promoteValidatedPlaytest(candidate) {
       const latestBefore = await present(latest)
         ? await validatedPlaytest(latest, { allowLauncher: true }) : null;
       if (latestBefore?.sourceCommit === sourceCommit && latestBefore.sha256 === sha256 &&
-        latestBefore.launcherSha256 === launcherSha256)
+        latestBefore.launcherName === playtestLauncher && latestBefore.launcherSha256 === launcherSha256)
         return { latest, ...identity, reclaimedBytes: 0 };
       if (latestBefore && !isEarlierPlaytestCommit(latestBefore.sourceCommit, identity.sourceCommit))
         throw Error('Candidate does not descend from the current validated Spark build');
@@ -1927,6 +1930,12 @@ export async function promoteValidatedPlaytest(candidate) {
         await fs.copyFile(path.join(candidate, name), path.join(incoming, name), fs.constants.COPYFILE_EXCL);
       await fs.copyFile(launcher, path.join(incoming, playtestLauncher), fs.constants.COPYFILE_EXCL);
       await checkInstalled(incoming);
+      if (verifyOnly) {
+        // Exercise real staging and readback without replacing the owner's build.
+        await retirePlaytest(incoming);
+        await fs.rmdir(scratch);
+        return { latest, ...identity, stagedOnly: true };
+      }
       if (latestBefore) {
         await fs.rename(latest, retired);
         displaced = true;
