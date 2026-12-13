@@ -3434,7 +3434,7 @@ export default function World({
                 <div className="subtle">Editor preview at the object’s current placement.</div>
               </div>}
             </section>}
-            {!cinematic&&inspection&&<GpuLightmapDraft project={project} dirty={nativeSourceDirty||!immersiveWritable} epoch={nativeSourceEpoch} hasNativeSettings={!!onBakeLighting} renderer={gpuDraftRenderer} mesh={gpuDraftMesh} inspection={inspection}
+            {!cinematic&&inspection&&<GpuLightmapDraft textures={shaderTextures} extras={sourceExtraTextures} project={project} dirty={nativeSourceDirty||!immersiveWritable} epoch={nativeSourceEpoch} hasNativeSettings={!!onBakeLighting} renderer={gpuDraftRenderer} mesh={gpuDraftMesh} inspection={inspection}
               environment={environment} active={activity.active} reserveBytes={reserveGpuDraftBytes}/>}
             <EnvironmentControls
               inline

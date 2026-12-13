@@ -1,6 +1,6 @@
 # Spark creator handoff
 
-Windows desktop, private build 0cb19bf1. Use the monitor button at the upper left to switch workspaces. This guide distinguishes actions exercised in the packaged app from remaining acceptance gates. Work in a new project. Keep the original map, the editable project and any compiled output separate.
+Windows desktop, private checks on 0cb19bf1 and 263cb6b1. Use the monitor button at the upper left to switch workspaces. This guide distinguishes actions exercised in the packaged app from remaining acceptance gates. Work in a new project. Keep the original map, the editable project and any compiled output separate.
 
 ## Inspect a multiplayer map
 
@@ -40,7 +40,7 @@ In **Creator Studio → Game modes**, use **Map mode**. The checked blank projec
 1. In **Level editor → BSP Workshop → Halo material paths & player starts → Lighting & fog**, choose **Use environment preview**. Adjust ambient brightness and tint, sun color, brightness, bearing and elevation. The backdrop is a preview.
 2. Check the message beside **Bake lighting & rebuild**. On the blank project the app requested an existing Halo sky tag. Use a sky from the matching editable tags and resolve missing material references. A source map can help preview textures without providing the editable dependencies.
 3. **Bake quality** offers **Draft radiosity** and **Final radiosity**. Both selections were tested. The native bake requires a configured compatible Halo toolchain. Use Draft for a first check and reserve Final for reviewed geometry. The desktop run stopped before baking.
-4. On an imported map, **Level editor → Inspector → Scene → GPU lighting preview** checks the BSP and page. Blood Gulch listed 15 pages and reported unsupported materials. A smaller resolution cannot fix a material mismatch. The GPU path only previews opaque environment surfaces with original page UVs. On a dedicated single-page bitmap the GPU output can now enter native artwork review. The browser test reached the PNG handoff with simulated desktop commands. Multi-page writeback and in-game rendering remain unverified.
+4. On an imported map, **Level editor → Inspector → Scene → GPU lighting preview** checks the BSP and page. Blood Gulch listed 15 pages and reported unsupported materials. A smaller resolution cannot fix a material mismatch. Direct lighting requires original lightmap UVs. The native radiosity option remains available when materials are unsupported. On a dedicated single-page bitmap the GPU output can now enter native artwork review. The browser test reached the PNG handoff with simulated desktop commands. Multi-page writeback and in-game rendering remain unverified.
 
 ## Check a build
 

@@ -62,3 +62,19 @@ it('never routes a shared atlas, a second page, or ambiguous receivers through w
   }
   expect(nativePageBitmap({materialRanges:[{...r,lightmapPage:1}]},0,1)).toBeUndefined();
 });
+
+it('distinguishes additive unlit overlays from receivers, cutouts and other blending',()=>{
+  const surface={shaderTagId:1,bspIndex:0,lightmapIndex:0,lightmapPage:0,indexStart:0,indexCount:3,hasLightmapUvs:true,lightmapBitmapTagId:55};
+  const range={...surface,shaderTagId:2,indexStart:3,lightmapPage:-1,hasLightmapUvs:false};
+  const mesh={materialRanges:[surface,range]};
+  const shader={kind:'chicago',framebufferBlend:3,alphaTest:false};
+  const options=()=>gpuPageOptions(mesh,{1:{kind:'environment'},2:shader} as unknown as Record<number,import('./types').ShaderPreview>);
+  expect(options().blocked.size).toBe(0);
+  expect(nativePageBitmap(mesh,0,0)).toBe(55);
+  shader.alphaTest=true;
+  expect(options().blocked.get(0)).toBe(2);
+  shader.alphaTest=false;shader.framebufferBlend=0;
+  expect(options().blocked.get(0)).toBe(2);
+  shader.framebufferBlend=3;range.lightmapPage=0;
+  expect(options().blocked.get(0)).toBe(2);
+});

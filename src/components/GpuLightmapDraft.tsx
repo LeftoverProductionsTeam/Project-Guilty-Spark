@@ -40,7 +40,8 @@ async function displayPage(draft:Draft,signal:AbortSignal):Promise<Blob> {
   } finally {canvas.width=canvas.height=0;}
 }
 
-export default function GpuLightmapDraft({project,dirty,epoch,renderer,mesh,inspection,environment,active,reserveBytes,hasNativeSettings}:{
+export default function GpuLightmapDraft({textures,extras,project,dirty,epoch,renderer,mesh,inspection,environment,active,reserveBytes,hasNativeSettings}:{
+  textures:Record<number,THREE.Texture>;extras:Record<string,THREE.Texture>;
   project:Project;dirty:boolean;epoch:number;
   renderer:THREE.WebGLRenderer|null;mesh:MeshData|null;inspection:MapInspection|null;
   environment:EditorEnvironment;active:boolean;hasNativeSettings:boolean;reserveBytes:(bytes:number)=>()=>void;
@@ -49,12 +50,22 @@ export default function GpuLightmapDraft({project,dirty,epoch,renderer,mesh,insp
   const shaders=useMemo(()=>Object.fromEntries((inspection?.tags??[]).filter(t=>t.shaderPreview)
     .map(t=>[t.id,t.shaderPreview!])) as Record<number,ShaderPreview>,[inspection]);
   const [selection,setSelection]=useState<{source?:string;key:string}>(),[size,setSize]=useState<256|512|1024>(512);
-  const options=useMemo(()=>gpuPageOptions(mesh,shaders),[mesh,shaders]);
+  const cutouts=useMemo(()=>{
+    const masks:Record<number,{texture:THREE.Texture;scale:[number,number]}>={};
+    for(const [key,shader] of Object.entries(shaders)){
+      if(!shader.alphaTest||shader.kind!=='environment')continue;
+      const separate=extras[key+':alphaMask']??extras[key+':normalMap'];
+      const texture=separate??textures[Number(key)];
+      if(texture)masks[Number(key)]={texture,scale:separate?[1,1]:shader.uvScale??[1,1]};
+    }
+    return masks;
+  },[textures,extras,shaders]);
+  const options=useMemo(()=>gpuPageOptions(mesh,shaders,cutouts),[mesh,shaders,cutouts]);
   const page=pages.find(p=>selection?.source===inspection?.sha256&&p.key===selection?.key)
     ??pages.find(options.compatible)??pages.find(p=>p.withRealUvs)??pages[0];
   const complete=useMemo(()=>mesh&&page&&gpuPageHasCompleteUvs(mesh,page.bspIndex,page.page),[mesh,page]);
   const bitmap=useMemo(()=>mesh&&page&&inspection&&project.source?.sha256===inspection.sha256&&
-    [609,13].includes(inspection.header.version)?nativePageBitmap(mesh,page.bspIndex,page.page):undefined,
+    [609,13].includes(inspection.header.version)?nativePageBitmap(inspection.renderMesh??mesh,page.bspIndex,page.page):undefined,
     [mesh,page,inspection,project.source?.sha256]);
   const blocker=page&&options.blocked.get(page.bspIndex);
   const material=useMemo(()=>blocker===undefined?undefined:inspection?.tags.find(t=>t.id===blocker)?.path,[inspection,blocker]);
@@ -67,7 +78,7 @@ export default function GpuLightmapDraft({project,dirty,epoch,renderer,mesh,insp
   useEffect(()=>{
     operation.current?.abort();discard();setPreview(null);setStatus('');
     return ()=>{operation.current?.abort();discard();};
-  },[renderer,mesh,inspection?.sha256,shaders,environment,page?.key,size]);
+  },[renderer,mesh,inspection?.sha256,shaders,environment,page?.key,size,cutouts]);
   useEffect(()=>{if(!active&&operation.current){operation.current.abort();setStatus('GPU draft stopped while this editor is paused.');}},[active]);
 
   async function bake() {
@@ -81,7 +92,7 @@ export default function GpuLightmapDraft({project,dirty,epoch,renderer,mesh,insp
         const c=new THREE.Color(toHex(color));return [c.r*power,c.g*power,c.b*power];
       };
       output=await bakeGpuLightmapDraft(renderer,mesh,shaders,{sourceSha256:inspection.sha256,bspIndex:page.bspIndex,
-        page:page.page,size,ambient:linear(environment.ambientColor,environment.ambientIntensity),
+        page:page.page,size,cutouts,ambient:linear(environment.ambientColor,environment.ambientIntensity),
         sunlight:linear(environment.sunColor,environment.sunIntensity),directionToSun:sunlightPosition(environment,1),
         signal:controller.signal,reserveBytes,progress:(stage,value)=>{
           if(!controller.signal.aborted){setStatus(stage);setProgress(value);}
@@ -122,12 +133,13 @@ export default function GpuLightmapDraft({project,dirty,epoch,renderer,mesh,insp
   let unavailable:string|undefined;
   if(!page?.withRealUvs)unavailable='Choose a BSP with existing lightmap UVs.';
   else if(!complete)unavailable='Some surfaces on this page lack lightmap UVs. Choose another page or rebuild the BSP lightmaps.';
+  else if(blocker!==undefined&&shaders[blocker]?.alphaTest&&!cutouts[blocker])unavailable='Load the cutout texture for '+(material??'this surface')+' or use the native baker.';
   else if(blocker!==undefined)unavailable=(material?'Unsupported material: '+material+'. ':'A material is unsupported or missing. ')+'GPU previews require opaque environment materials.';
   else if(!renderer)unavailable='The viewport must be open.';
   else unavailable=gpuLightmapRendererIssue(renderer,size);
   return <section className="gs-gpu-lightmap-draft" aria-label="GPU lighting preview">
     <h4>GPU lighting preview</h4>
-    <p className="forge-hint">Preview sun, shadows and ambient light on one BSP page. To update lighting in a playable map, use Bake lighting &amp; rebuild below on a supported map.</p>
+    <p className="forge-hint">Preview sun, shadows and ambient light on one BSP page. Review a single-page bake in working tags, or use Bake lighting &amp; rebuild for native radiosity.</p>
     {unavailable && <small role="status">{unavailable}</small>}
     {hasNativeSettings&&unavailable&&<button type="button" className="small-button" onClick={event=>{
       const quality=event.currentTarget.closest('.gs-world-environment-panel')?.querySelector<HTMLSelectElement>('.gs-native-lighting-bake select');

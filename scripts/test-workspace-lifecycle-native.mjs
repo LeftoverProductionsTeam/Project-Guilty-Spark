@@ -19,7 +19,8 @@ const assetReuse=process.env.SPARK_LIFECYCLE_ASSET_REUSE==='1';
 const weaponHudOnly=process.env.SPARK_LIFECYCLE_HUD_WEAPON==='1';
 const counterHudOnly=process.env.SPARK_LIFECYCLE_HUD_COUNTER==='1';
 const hudOnly=counterHudOnly||weaponHudOnly||process.env.SPARK_LIFECYCLE_HUD==='1';
-const hudSourceTags=process.env.SPARK_LIFECYCLE_HUD_TAGS;
+const lightingSource=process.env.SPARK_LIFECYCLE_LIGHTMAP_TAGS;
+const hudSourceTags=lightingSource||process.env.SPARK_LIFECYCLE_HUD_TAGS;
 const vrReloadMarker=process.env.SPARK_LIFECYCLE_VR_RELOAD_MARKER==='1';
 const hudCrosshair=process.env.SPARK_LIFECYCLE_HUD_CROSSHAIR==='1';
 const hudRemove=process.env.SPARK_LIFECYCLE_HUD_CROSSHAIR_REMOVE==='1'||process.env.SPARK_LIFECYCLE_HUD_STATIC_REMOVE==='1';
@@ -66,7 +67,7 @@ if((previewOnly||contextOnly)&&(!inputInfo||inputInfo.size>128*1024*1024))throw 
 const reservationBytes=assetReuse||hudSourceTags?2*1024**3:hudOnly?1024**3:rebuildOnly?4*1024**3:(previewOnly||contextOnly||geometryOnly&&process.env.SPARK_GEOMETRY_HANDOFF_ONLY==='1')?1024**3:logicOnly?2*1024**3:4*1024**3;
 await fs.mkdir(await assertQaOutputPath(root,{reservationBytes}));
 const app=path.join(root,'application','GuiltySpark-workspace-lifecycle.exe');
-const report={schemaVersion:1,appSha256:crypto.createHash('sha256').update(await fs.readFile(path.resolve(source))).digest('hex'),mockedIpc:false,detachMethod,scope:assetReuse?'native-three-map-assets':hudSourceTags?'native-hud-source':weaponHudOnly?'native-hud-weapon-meter':hudOnly?'native-hud-layout':walkthroughOnly?'native-guided-walkthrough':process.env.SPARK_LIFECYCLE_PROJECT_SWITCH==='1'?'native-project-switching':launchOnly?'native-layout-only':geometryOnly?'native-geometry-roundtrip':logicOnly?'native-logic-roundtrip':contextOnly?'native-asset-contexts':previewOnly?'native-source-preview':nativeOnly?'native-edit-only':'workspace-lifecycle',physicalMonitorDisconnectTested:false,physicalSecondaryMonitorTransferTested:false,cases:[],errors:[],complete:false};
+const report={schemaVersion:1,appSha256:crypto.createHash('sha256').update(await fs.readFile(path.resolve(source))).digest('hex'),mockedIpc:false,detachMethod,scope:assetReuse?'native-three-map-assets':lightingSource?'native-lightmap-source':hudSourceTags?'native-hud-source':weaponHudOnly?'native-hud-weapon-meter':hudOnly?'native-hud-layout':walkthroughOnly?'native-guided-walkthrough':process.env.SPARK_LIFECYCLE_PROJECT_SWITCH==='1'?'native-project-switching':launchOnly?'native-layout-only':geometryOnly?'native-geometry-roundtrip':logicOnly?'native-logic-roundtrip':contextOnly?'native-asset-contexts':previewOnly?'native-source-preview':nativeOnly?'native-edit-only':'workspace-lifecycle',physicalMonitorDisconnectTested:false,physicalSecondaryMonitorTransferTested:false,cases:[],errors:[],complete:false};
 const finishStorage=await beginQaStorage(root,{workflow:geometryOnly?'native-geometry-roundtrip':logicOnly?'native-logic-roundtrip':contextOnly?'native-asset-contexts':previewOnly?'native-source-preview':repeatedEdits?`native-${editCount}-edits`:nativeOnly?'native-edit-export':'workspace-lifecycle',appSha256:report.appSha256,reservationBytes});
 await finishStorage.createScratch('application');
 await fs.copyFile(path.resolve(source),app,fs.constants.COPYFILE_EXCL);
@@ -968,7 +969,7 @@ try{
   }
 
   else if(hudSourceTags){
-    if((!hudOnly&&!vrReloadMarker)||!launchOnly||!nativeMap||!invaderDirectory)throw Error('Native tag acceptance requires an owned CE cache, prepared tags and Invader');
+    if((!lightingSource&&!hudOnly&&!vrReloadMarker)||!launchOnly||!nativeMap||!invaderDirectory)throw Error('Native tag acceptance requires an owned CE cache, prepared tags and Invader');
     const tags=await assertQaOutputPath(path.resolve(hudSourceTags),{reservationBytes:0});
     const map=path.resolve(nativeMap),hash=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
     const originalSha=await hash(map);
@@ -979,7 +980,7 @@ try{
     const project=opened.project, target=crypto.randomUUID(), tagName='weapons/pistol/pistol.weapon_hud_interface';
     const hashTag=()=>hash(path.join(tags,tagName)),originalTagSha=await hashTag();
     project.activeBuildTarget=null;
-    project.buildTargets=[{id:target,name:'CE HUD source',runtimeId:'chupathingyCe',builder:'invader-ce',hekDirectory:null,hekFlavor:null,tagsDirectory:tags,invaderDirectory:path.resolve(invaderDirectory),ceCompatibleTagset:true,openSauce:false}];
+    project.buildTargets=[{id:target,name:lightingSource?'CE lighting source':'CE HUD source',runtimeId:'chupathingyCe',builder:'invader-ce',hekDirectory:null,hekFlavor:null,tagsDirectory:tags,invaderDirectory:path.resolve(invaderDirectory),ceCompatibleTagset:true,openSauce:false}];
     await invoke(main,'save_project',{project});
     const openProject=async()=>{
       await chooseTool(main,'Map library');
@@ -1014,7 +1015,51 @@ try{
     await targets.getByRole('button',{name:'Use this target',exact:true}).click();
     await main.keyboard.press('Control+s');
     await expect.poll(async()=>(await read()).project.activeBuildTarget).toBe(target);
-    if(vrReloadMarker){
+    if(lightingSource){
+      await main.getByRole('button',{name:'Build for Chupathingy',exact:true}).click();
+      const parent=await buildAfter([]);
+      const ranges=opened.inspection.renderMesh.materialRanges.filter(r=>r.lightmapPage===0);
+      const id=ranges[0].lightmapBitmapTagId;
+      const bitmap=opened.inspection.tags.find(t=>t.id===id&&t.class==='bitm');
+      const file=bitmap.path+'.bitmap';
+      const context=()=>invoke(main,'native_tag_context',{projectId:project.id,tagId:id});
+      const original=await context();
+      console.log('Source page',file,original.bitmapArtworkDimensions);
+      expect(original.bitmapArtworkDimensions).toEqual([256,256]);
+      await chooseTool(main,'Level editor');
+      await openDrawer(main,'Inspector');
+      await main.getByRole('tab',{name:'Scene',exact:true}).click();
+      const gpu=main.getByRole('region',{name:'GPU lighting preview',exact:true});
+      await expect(main.locator('.world-layout[data-material-loading="false"][data-pending-materials="0"]:visible')).toBeVisible();
+      await gpu.getByLabel('GPU draft resolution').selectOption('256');
+      console.log('Lighting eligibility',await gpu.innerText());
+      await gpu.getByRole('button',{name:'Preview lightmap',exact:true}).click({timeout:10000});
+      await expect(gpu).toContainText('Lighting preview ready.');
+      await gpu.getByRole('button',{name:'Review GPU lightmap in working tags'}).click();
+      const accept=gpu.getByRole('button',{name:'Accept as new source revision',exact:true});
+      await accept.click();
+      await expect.poll(async()=>(await context()).tagSha256).not.toBe(original.tagSha256);
+      const revised=(await context()).tagSha256;
+      await main.keyboard.press('Control+s');
+      await main.reload();await openProject();
+      expect((await context()).tagSha256).toBe(revised);
+      const built=await buildReviewedTags(parent);
+      const invader=path.resolve(invaderDirectory);
+      const pixels=async source=>{
+        const bytes=await fs.readFile(source);
+        const start=172+bytes.readUInt32BE(92);
+        expect(bytes.readUInt32BE(112)).toBe(256*256*2);
+        return crypto.createHash('sha256').update(bytes.subarray(start,start+256*256*2)).digest('hex');
+      };
+      const scratch=await finishStorage.createScratch('lightmap-readback');
+      await runOwned(path.join(invader,'invader-extract.exe'),['-t',scratch,'-s',file,built.output],{windowsHide:true,timeout:30000});
+      const edited=await pixels(path.join(scratch,file));
+      expect(edited).not.toBe(await pixels(path.join(tags,file)));
+      expect(await hash(map)).toBe(originalSha);
+      expect(await hash(path.join(tags,file))).toBe(original.tagSha256);
+      report.lighting={file,originalSha,revised,edited,cache:built.sha256};
+      step('Single CE GPU lightmap reviewed, accepted, reopened, compiled and extracted',report.lighting);
+    }else if(vrReloadMarker){
       await main.getByRole('button',{name:'Build for Chupathingy',exact:true}).click();
       const parent=await buildAfter([]);
       const weapon=opened.inspection.tags.find(row=>row.class==='weap'&&row.path===tag.path);

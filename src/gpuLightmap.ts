@@ -7,7 +7,9 @@ import * as THREE from 'three';
 import type {MeshData, ShaderPreview, Vec3} from './types';
 import {lightmapPageKey} from './haloLightmap';
 
+type Cutouts = Record<number,{texture:THREE.Texture;scale:[number,number]}>;
 export interface GpuLightmapRequest {
+  cutouts?:Cutouts;
   sourceSha256:string;
   bspIndex:number;
   page:number;
@@ -31,8 +33,8 @@ export interface GpuLightmapDraft {
   release:()=>void;
 }
 
-export function supportsGpuLightmapMaterial(shader: ShaderPreview | undefined): boolean {
-  return shader?.kind === 'environment' && !shader.alphaTest && !shader.alphaBlended && !shader.decal;
+export function supportsGpuLightmapMaterial(shader: ShaderPreview | undefined, hasMask=false): boolean {
+  return shader?.kind === 'environment' && (!shader.alphaTest||hasMask) && !shader.alphaBlended && !shader.decal;
 }
 
 export function gpuPageHasCompleteUvs(mesh:Pick<MeshData,'materialRanges'>,bspIndex:number,page:number) {
@@ -40,12 +42,20 @@ export function gpuPageHasCompleteUvs(mesh:Pick<MeshData,'materialRanges'>,bspIn
   return !!receivers?.length&&receivers.every(r=>r.hasLightmapUvs===true);
 }
 
-/** All BSP surfaces can cast shadows, including those outside the selected page. */
-export function gpuPageOptions(mesh:Pick<MeshData,'materialRanges'> | null, shaders:Record<number,ShaderPreview>) {
+// Invader's FramebufferBlendFunction 3 adds light to the framebuffer.
+// Unlightmapped additive overlays do not cover the surfaces behind them.
+// Keep alpha-tested, unknown and receiving materials subject to normal checks.
+function additiveOverlay(page:number|undefined,shader:ShaderPreview|undefined){
+  return page===-1&&shader?.kind==='chicago'&&shader.framebufferBlend===3&&!shader.alphaTest;
+}
+
+/** Check the whole BSP for shadow casters, including other lightmap pages. */
+export function gpuPageOptions(mesh:Pick<MeshData,'materialRanges'> | null, shaders:Record<number,ShaderPreview>,cutouts:Cutouts={}) {
   const blocked = new Map<number,number>();
   const incomplete = new Set<string>();
   for (const range of mesh?.materialRanges ?? []) {
-    if (!blocked.has(range.bspIndex) && !supportsGpuLightmapMaterial(shaders[range.shaderTagId]))
+    if(additiveOverlay(range.lightmapPage,shaders[range.shaderTagId]))continue;
+    if (!blocked.has(range.bspIndex) && !supportsGpuLightmapMaterial(shaders[range.shaderTagId],!!cutouts[range.shaderTagId]))
       blocked.set(range.bspIndex,range.shaderTagId);
     if (!range.hasLightmapUvs) incomplete.add(range.bspIndex+':'+range.lightmapPage);
   }
@@ -73,7 +83,7 @@ export function nativePageBitmap(mesh:Pick<MeshData,'materialRanges'>, bsp:numbe
   const id=receivers[0]?.lightmapBitmapTagId;
   if(id==null||!Number.isSafeInteger(id)||id<0||
     receivers.some(r=>r.lightmapBitmapTagId!==id||!r.hasLightmapUvs)||
-    ranges.some(r=>r.lightmapBitmapTagId===id&&(r.bspIndex!==bsp||r.lightmapPage!==0)))return;
+    ranges.some(r=>r.lightmapBitmapTagId===id&&(r.bspIndex!==bsp||(r.lightmapPage!==0&&r.lightmapPage!==-1))))return;
   return id;
 }
 
@@ -145,6 +155,15 @@ const shadowVertex=[
   'precision highp float; in vec3 position;',
   'uniform mat4 projectionMatrix; uniform mat4 modelViewMatrix;',
   'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+].join('\n');
+const cutoutVertex=[
+  'precision highp float; in vec3 position; in vec2 uv; out vec2 maskUv;',
+  'uniform mat4 projectionMatrix; uniform mat4 modelViewMatrix; uniform vec2 maskScale;',
+  'void main(){maskUv=uv*maskScale; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+].join('\n');
+const cutoutFragment=[
+  'precision highp float; in vec2 maskUv; out vec4 result; uniform sampler2D maskPage;',
+  'void main(){if(texture(maskPage,maskUv).a<0.5)discard;result=vec4(gl_FragCoord.z,0.0,0.0,1.0);}',
 ].join('\n');
 const shadowFragment=[
   'precision highp float; out vec4 result;',
@@ -218,7 +237,7 @@ export async function bakeGpuLightmapDraft(
   const shadowSize=1024;
   // Conservative transient+retained payload estimate: CPU/GPU geometry, two GPU
   // targets, depth, tiled readback, float result and a display image. No disk cache.
-  const bytes=mesh.positions.length*8*2+mesh.lightmapUvs.length*8+mesh.indices.length*16+
+  const bytes=mesh.positions.length*8*2+mesh.lightmapUvs.length*16+mesh.indices.length*16+
     request.size**2*56+shadowSize**2*24+Math.max(request.size,shadowSize)*32*16;
   if(!Number.isSafeInteger(bytes))throw Error('Invalid draft allocation size.');
   const releaseReservation=request.reserveBytes(bytes);
@@ -234,6 +253,7 @@ export async function bakeGpuLightmapDraft(
     const total=sorted.reduce((n,r)=>n+r.indexCount,0);
     let end=-1;
     const selectedIndices:number[]=[];
+    const shadowGroups:{start:number;count:number;shader:number}[]=[];
     const pageGroups:{start:number;count:number}[]=[];
     const box=new THREE.Box3();
     for(const range of sorted) {
@@ -243,7 +263,9 @@ export async function bakeGpuLightmapDraft(
         throw Error('Invalid or overlapping BSP material index ranges.');
       end=range.indexStart+range.indexCount;
       const shader=shaders[range.shaderTagId];
-      if(!supportsGpuLightmapMaterial(shader))
+      if(additiveOverlay(range.lightmapPage,shader))continue;
+      const cutout=shader?.alphaTest?request.cutouts?.[range.shaderTagId]:undefined;
+      if(!supportsGpuLightmapMaterial(shader,!!cutout))
         throw Error('GPU draft requires opaque environment materials: unsupported shader #'+range.shaderTagId+'. Use the native baker for this BSP.');
       const receiver=range.lightmapPage===request.page;
       if(receiver&&range.hasLightmapUvs!==true)throw Error('A page material has no verified secondary UVs.');
@@ -251,6 +273,8 @@ export async function bakeGpuLightmapDraft(
       for(let i=range.indexStart;i<end;i++) {
         const vertex=mesh.indices[i];
         if(!Number.isSafeInteger(vertex)||vertex<0||vertex>=vertices)throw Error('BSP vertex reference is outside the source buffer.');
+        if(cutout&&(!mesh.uvs||mesh.uvs.length!==vertices*2||!Number.isFinite(mesh.uvs[vertex*2])||!Number.isFinite(mesh.uvs[vertex*2+1])))
+          throw Error('A cutout needs native texture coordinates to cast shadows.');
         const p=vertex*3,x=mesh.positions[p],y=mesh.positions[p+1],z=mesh.positions[p+2];
         const nx=mesh.normals[p],ny=mesh.normals[p+1],nz=mesh.normals[p+2];
         if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(z)||Math.max(Math.abs(x),Math.abs(y),Math.abs(z))>1e6||
@@ -270,6 +294,10 @@ export async function bakeGpuLightmapDraft(
         }
         selectedIndices.push(vertex);
       }
+      const shadowShader=cutout?range.shaderTagId:-1;
+      const previous=shadowGroups.at(-1);
+      if(previous?.shader===shadowShader)previous.count+=range.indexCount;
+      else shadowGroups.push({start,count:range.indexCount,shader:shadowShader});
       if(receiver)pageGroups.push({start,count:range.indexCount});
     }
     const positions=new Float32Array(mesh.positions),normals=new Float32Array(mesh.normals),uvs=new Float32Array(mesh.lightmapUvs);
@@ -298,6 +326,16 @@ export async function bakeGpuLightmapDraft(
         side:THREE.DoubleSide,toneMapped:false,...extra});materials.push(material);return material;
     };
     const blocker=makeMaterial(shadowVertex,shadowFragment);
+    const shadowMaterials=[blocker],maskSlots=new Map<number,number>();
+    for(const {shader} of shadowGroups){
+      if(shader<0||maskSlots.has(shader))continue;
+      const mask=request.cutouts![shader];
+      maskSlots.set(shader,shadowMaterials.length);
+      shadowMaterials.push(makeMaterial(cutoutVertex,cutoutFragment,{uniforms:{
+        maskPage:{value:mask.texture},maskScale:{value:new THREE.Vector2(...mask.scale)}
+      }}));
+    }
+    if(maskSlots.size)geometry.setAttribute('uv',new THREE.Float32BufferAttribute(mesh.uvs!,2));
     const coverage=makeMaterial(uvVertex,'precision highp float; out vec4 result; void main(){result=vec4(1.0);}',{
       depthTest:false,depthWrite:false,transparent:true,blending:THREE.CustomBlending,
       blendEquation:THREE.AddEquation,blendSrc:THREE.OneFactor,blendDst:THREE.OneFactor});
@@ -318,7 +356,10 @@ export async function bakeGpuLightmapDraft(
         if(pageOnly) {
           // Groups are honored for material arrays, not a single material.
           pageGroups.forEach(g=>geometry.addGroup(g.start,g.count,0));
-        } else geometry.addGroup(0,selectedIndices.length,0);
+        } else {
+          surface.material=shadowMaterials;
+          shadowGroups.forEach(g=>geometry.addGroup(g.start,g.count,maskSlots.get(g.shader)??0));
+        }
         renderer.render(scene,camera);
       });
     };
