@@ -70,13 +70,20 @@ public static class SparkPhysicalMain {
                 throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
             var line=new StringBuilder();
             for(int i=4;i<args.Length;i++)line.Append(Quote(args[i])).Append(' ');
-            var start=new ProcessStartInfo(args[3],line.ToString()) { UseShellExecute=false,CreateNoWindow=true };
+            var start=new ProcessStartInfo(args[3],line.ToString()) { UseShellExecute=false,CreateNoWindow=true,
+                RedirectStandardOutput=true,RedirectStandardError=true };
             var clock=Stopwatch.StartNew();
             using(var child=Process.Start(start)) {
+                // A hidden Windows child otherwise loses the invoking terminal.
+                // Drain both pipes concurrently without accumulating compiler logs.
+                var stdout=child.StandardOutput.BaseStream.CopyToAsync(Console.OpenStandardOutput());
+                var stderr=child.StandardError.BaseStream.CopyToAsync(Console.OpenStandardError());
                 while(!child.WaitForExit(250)) {
                     if(owner.HasExited)return 125;
                     if(clock.Elapsed.TotalSeconds>=seconds)return 124;
                 }
+                // A grandchild may hold a pipe open. Always reach job teardown.
+                System.Threading.Tasks.Task.WaitAll(new[]{stdout,stderr},1000);
                 return child.ExitCode;
             }
         }

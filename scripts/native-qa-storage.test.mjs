@@ -1180,6 +1180,10 @@ test('Windows QA job drains descendants on success, failure and timeout',
     assert.ok(finish.commandGuard);
     const memory=execFileSync(finish.commandGuard.executable,['--memory'],{encoding:'utf8',windowsHide:true}).trim().split(/\s+/).map(Number);
     assert.ok(memory.length===2&&memory.every(n=>Number.isSafeInteger(n)&&n>=0));
+    const message=execFileSync(finish.commandGuard.executable,
+      ['--run-owned',String(process.pid),'8',process.execPath,'-e',"process.stdout.write('build output')"],
+      {encoding:'utf8',windowsHide:true,timeout:10000});
+    assert.equal(message,'build output');
     const scratch=await finish.createScratch('clients');
     for(const [mode,code] of [['success',0],['failure',7],['timeout',124]]){
       const pidFile=path.join(scratch,mode+'.txt');
