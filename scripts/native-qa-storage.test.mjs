@@ -1107,3 +1107,30 @@ test('sealed inventory admits monitored large trees and retains the same hard en
       await finish('passed');
     }
   }));
+
+for (const changed of [false,true]) test('busy candidate cleanup '+(changed?'protects changed files':'retries a released executable'),
+  {skip:process.platform!=='win32'}, async t => fixture(async parent => {
+    const root=path.join(parent,'run-busy');
+    await fs.mkdir(root);
+    const finish=await beginQaStorage(root,options(parent));
+    const file=path.join(await finish.createScratch('application'),'GuiltySpark.exe');
+    await fs.writeFile(file,'verified');
+    const unlink=fs.unlink;
+    let attempts=0;
+    t.mock.method(fs,'unlink',async target=>{
+      if (path.resolve(target)===file && ++attempts===1) {
+        if(changed) await fs.writeFile(file,'modified');
+        throw Object.assign(Error('Windows sharing violation'),{code:'EBUSY'});
+      }
+      return unlink(target);
+    });
+    if(changed){
+      await assert.rejects(finish('passed'),/Busy scratch changed/);
+      assert.equal(await fs.readFile(file,'utf8'),'modified');
+      assert.equal(attempts,1);
+    }else{
+      await finish('passed');
+      assert.equal(attempts,2);
+      await assert.rejects(fs.stat(file),{code:'ENOENT'});
+    }
+  }));

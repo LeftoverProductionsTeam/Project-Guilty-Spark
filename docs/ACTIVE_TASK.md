@@ -8,7 +8,7 @@ Next action: Verify indexed lightmap editing before enabling multi-page GPU writ
 
 ## Acceptance
 
-8b21e2c9 retains original indoor light. Forerunner received 9772a16d for D3D11 and Vulkan. Check visual quality and emissive sources.
+8b21e2c9 retains original indoor light. 9772a16d passed GL, D3D11, Vulkan and corridor legibility. New emissive transport remains open.
 
 0401894a CE Longest GPU page 0 passed Save, reopen, compile and GL, D3D11 and Vulkan gameplay readback. See CREATOR_HANDOFF.md for hashes. Older status below.
 

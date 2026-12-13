@@ -731,6 +731,25 @@ async function scratchRegistry(root, value) {
   await atomicJson(path.join(root, 'scratch-ownership.json'), value);
 }
 async function unlinkOwned(file, row) {
+  // Windows may keep a just-exited executable mapped during startup checks.
+  // Revalidate ownership and contents after each wait, before retrying.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await unlinkOwnedOnce(file, row);
+      return;
+    } catch (error) {
+      if (process.platform !== 'win32' || error.code !== 'EBUSY' || attempt >= 7) throw error;
+      await new Promise(resolve => setTimeout(resolve, 25 * 2 ** attempt));
+      await noLinks(file);
+      const info = await fs.lstat(file, { bigint: true });
+      if (!info.isFile() || info.nlink !== 1n || String(info.dev) !== row.dev ||
+          String(info.ino) !== row.ino || Number(info.size) !== row.bytes ||
+          String(info.mtimeNs) !== row.modified || (await fileHash(file)) !== row.sha256)
+        throw Error('Busy scratch changed during cleanup; retained');
+    }
+  }
+}
+async function unlinkOwnedOnce(file, row) {
   try {
     await fs.unlink(file);
   } catch (error) {
