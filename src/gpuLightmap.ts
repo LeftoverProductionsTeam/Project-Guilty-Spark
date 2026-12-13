@@ -35,6 +35,11 @@ export function supportsGpuLightmapMaterial(shader: ShaderPreview | undefined): 
   return shader?.kind === 'environment' && !shader.alphaTest && !shader.alphaBlended && !shader.decal;
 }
 
+export function gpuPageHasCompleteUvs(mesh:Pick<MeshData,'materialRanges'>,bspIndex:number,page:number) {
+  const receivers=mesh.materialRanges?.filter(r=>r.bspIndex===bspIndex&&r.lightmapPage===page);
+  return !!receivers?.length&&receivers.every(r=>r.hasLightmapUvs===true);
+}
+
 export function gpuLightmapRendererIssue(renderer: THREE.WebGLRenderer, resolution: number): string | undefined {
   if(!renderer.capabilities.isWebGL2||!renderer.extensions.has('EXT_color_buffer_float')||
       !renderer.extensions.has('EXT_float_blend')||!renderer.capabilities.textureTypeReadable(THREE.FloatType))
@@ -183,6 +188,8 @@ export async function bakeGpuLightmapDraft(
   let accepted=false;
   try {
     const sorted=[...ranges].sort((a,b)=>a.indexStart-b.indexStart);
+    // Budget work across the entire BSP, including maps with many tiny ranges.
+    const total=sorted.reduce((n,r)=>n+r.indexCount,0);
     let end=-1;
     const selectedIndices:number[]=[];
     const pageGroups:{start:number;count:number}[]=[];
@@ -209,7 +216,11 @@ export async function bakeGpuLightmapDraft(
           throw Error('Invalid native position or normal.');
         box.min.set(Math.min(box.min.x,x),Math.min(box.min.y,y),Math.min(box.min.z,z));
         box.max.set(Math.max(box.max.x,x),Math.max(box.max.y,y),Math.max(box.max.z,z));
-        if((i-range.indexStart)%32766===0){cancelled(request,renderer);await yieldUi();}
+        if(selectedIndices.length%32766===0){
+          request.progress?.('Preparing BSP surfaces',Math.floor(15*selectedIndices.length/total));
+          await yieldUi();
+          cancelled(request,renderer);
+        }
         if(receiver) {
           const u=mesh.lightmapUvs[vertex*2],v=mesh.lightmapUvs[vertex*2+1];
           if(!Number.isFinite(u)||!Number.isFinite(v)||u<0||u>1||v<0||v>1)
@@ -220,7 +231,10 @@ export async function bakeGpuLightmapDraft(
       if(receiver)pageGroups.push({start,count:range.indexCount});
     }
     const positions=new Float32Array(mesh.positions),normals=new Float32Array(mesh.normals),uvs=new Float32Array(mesh.lightmapUvs);
+    request.progress?.('Checking UV triangles',15);
+    let trianglesChecked=0;
     for(const group of pageGroups)for(let i=group.start;i<group.start+group.count;i+=3) {
+      if(++trianglesChecked%16384===0){await yieldUi();cancelled(request,renderer);}
       const a=selectedIndices[i]*2,b=selectedIndices[i+1]*2,c=selectedIndices[i+2]*2;
       if(Math.abs((uvs[b]-uvs[a])*(uvs[c+1]-uvs[a+1])-(uvs[b+1]-uvs[a+1])*(uvs[c]-uvs[a]))<1e-12)
         throw Error('Degenerate native lightmap UV triangle; repair the atlas before baking.');
@@ -274,6 +288,7 @@ export async function bakeGpuLightmapDraft(
       isolated(renderer,()=>renderer.readRenderTargetPixels(pageTarget!,0,y,request.size,rows,tile));
       for(let i=0;i<tile.length;i+=4)if(!Number.isFinite(tile[i])||tile[i]>1.001)
         throw Error('Native lightmap charts overlap at this resolution; no draft was adopted.');
+      request.progress?.('Checking lightmap UVs',20+Math.floor(25*(y+rows)/request.size));
       await yieldUi();
     }
     request.progress?.('Rendering sun shadows', 45);
@@ -287,6 +302,7 @@ export async function bakeGpuLightmapDraft(
         if(!Number.isFinite(tile[i])||tile[i]<0||tile[i]>1)throw Error('Invalid GPU shadow depth.');
         if(tile[i+3]>0.5)shadowTexels++;
       }
+      request.progress?.('Rendering sun shadows',45+Math.floor(30*(y+32)/shadowSize));
       await yieldUi();
     }
     if(!shadowTexels)throw Error('The GPU shadow pass produced no BSP coverage.');
@@ -308,6 +324,7 @@ export async function bakeGpuLightmapDraft(
         for(let c=0;c<4;c++)if(!Number.isFinite(tile[i+c])||tile[i+c]<0||tile[i+c]>100)
           throw Error('GPU draft produced invalid irradiance; no draft was adopted.');
       }
+      request.progress?.('Rendering the lightmap page',75+Math.floor(15*(y+rows)/request.size));
       await yieldUi();
     }
     cancelled(request,renderer);

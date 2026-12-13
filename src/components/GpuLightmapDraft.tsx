@@ -5,7 +5,7 @@ import type {MapInspection,MeshData,ShaderPreview,Vec3} from '../types';
 import type {EditorEnvironment} from '../environment';
 import {sunlightPosition,toHex,validateEnvironment} from '../environment';
 import {inspectLightmapPages} from '../haloLightmap';
-import {bakeGpuLightmapDraft,encodeAetherLightmapPage,gpuLightmapRendererIssue,supportsGpuLightmapMaterial} from '../gpuLightmap';
+import {bakeGpuLightmapDraft,encodeAetherLightmapPage,gpuPageHasCompleteUvs,gpuLightmapRendererIssue,supportsGpuLightmapMaterial} from '../gpuLightmap';
 import {downloadMedia} from '../machinimaCapture';
 import type {GpuLightmapDraft as Draft} from '../gpuLightmap';
 
@@ -48,8 +48,9 @@ export default function GpuLightmapDraft({renderer,mesh,inspection,environment,a
     .map(t=>[t.id,t.shaderPreview!])) as Record<number,ShaderPreview>,[inspection]);
   const [pageKey,setPageKey]=useState(''),[size,setSize]=useState<256|512|1024>(512);
   const page=pages.find(p=>p.key===pageKey)??pages.find(p=>p.withRealUvs)??pages[0];
-  const unsupportedMaterial=mesh?.materialRanges?.find(range =>
-    range.bspIndex===page?.bspIndex && !supportsGpuLightmapMaterial(shaders[range.shaderTagId]));
+  const complete=useMemo(()=>mesh&&page&&gpuPageHasCompleteUvs(mesh,page.bspIndex,page.page),[mesh,page]);
+  const unsupportedMaterial=useMemo(()=>mesh?.materialRanges?.find(range =>
+    range.bspIndex===page?.bspIndex && !supportsGpuLightmapMaterial(shaders[range.shaderTagId])),[mesh,page,shaders]);
   const [busy,setBusy]=useState(false),[status,setStatus]=useState(''),[preview,setPreview]=useState<{url:string;label:string}|null>(null);
   const [progress,setProgress]=useState(0);
   const operation=useRef<AbortController|null>(null),held=useRef<(Draft & {url:string})|null>(null);
@@ -59,7 +60,7 @@ export default function GpuLightmapDraft({renderer,mesh,inspection,environment,a
   useEffect(()=>{
     operation.current?.abort();discard();setPreview(null);setStatus('');
     return ()=>{operation.current?.abort();discard();};
-  },[renderer,mesh,inspection?.sha256,environment,page?.key,size]);
+  },[renderer,mesh,inspection?.sha256,shaders,environment,page?.key,size]);
   useEffect(()=>{if(!active&&operation.current){operation.current.abort();setStatus('GPU draft stopped while this editor is paused.');}},[active]);
 
   async function bake() {
@@ -95,13 +96,15 @@ export default function GpuLightmapDraft({renderer,mesh,inspection,environment,a
   }
   let unavailable:string|undefined;
   if(!page?.withRealUvs)unavailable='Choose a BSP with existing lightmap UVs.';
+  else if(!complete)unavailable='Some surfaces on this page lack lightmap UVs. Choose another page or rebuild the BSP lightmaps.';
   else if(unsupportedMaterial)unavailable='This BSP uses materials the GPU preview cannot process. GPU previews require opaque environment materials.';
   else if(!renderer)unavailable='The viewport must be open.';
   else unavailable=gpuLightmapRendererIssue(renderer,size);
   return <section className="gs-gpu-lightmap-draft" aria-label="GPU lighting preview">
     <h4>GPU lighting preview</h4>
     <p className="forge-hint">Preview sun, shadows and ambient light on one BSP page. To update lighting in a playable map, use Bake lighting &amp; rebuild below on a supported map.</p>
-    {unavailable && <small>{unavailable}</small>}
+    {unavailable && <small role="status">{unavailable}</small>}
+    {page&&!unavailable&&<small>GPU preview available · {page.triangles.toLocaleString()} triangles · {page.materials} material ranges</small>}
     {!!pages.length && <div className="action-row" style={{display:'flex',flexWrap:'wrap',gap:5}}>
       <select aria-label="GPU draft native lightmap page" value={page?.key??''} disabled={busy}
         onChange={e=>setPageKey(e.target.value)}>
