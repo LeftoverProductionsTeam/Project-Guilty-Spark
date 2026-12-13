@@ -1,6 +1,6 @@
 # Spark creator handoff
 
-Windows desktop, private checks on 0cb19bf1 and 263cb6b1. Use the monitor button at the upper left to switch workspaces. This guide distinguishes actions exercised in the packaged app from remaining acceptance gates. Work in a new project. Keep the original map, the editable project and any compiled output separate.
+Windows desktop, private checks on 0cb19bf1, 263cb6b1 and 0401894a. Use the monitor button at the upper left to switch workspaces. This guide distinguishes actions exercised in the packaged app from remaining acceptance gates. Work in a new project. Keep the original map, the editable project and any compiled output separate.
 
 ## Inspect a multiplayer map
 
@@ -40,7 +40,23 @@ In **Creator Studio → Game modes**, use **Map mode**. The checked blank projec
 1. In **Level editor → BSP Workshop → Halo material paths & player starts → Lighting & fog**, choose **Use environment preview**. Adjust ambient brightness and tint, sun color, brightness, bearing and elevation. The backdrop is a preview.
 2. Check the message beside **Bake lighting & rebuild**. On the blank project the app requested an existing Halo sky tag. Use a sky from the matching editable tags and resolve missing material references. A source map can help preview textures without providing the editable dependencies.
 3. **Bake quality** offers **Draft radiosity** and **Final radiosity**. Both selections were tested. The native bake requires a configured compatible Halo toolchain. Use Draft for a first check and reserve Final for reviewed geometry. The desktop run stopped before baking.
-4. On an imported map, **Level editor → Inspector → Scene → GPU lighting preview** checks the BSP and page. Blood Gulch listed 15 pages and reported unsupported materials. A smaller resolution cannot fix a material mismatch. Direct lighting requires original lightmap UVs. The native radiosity option remains available when materials are unsupported. On a dedicated single-page bitmap the GPU output can now enter native artwork review. The browser test reached the PNG handoff with simulated desktop commands. Multi-page writeback and in-game rendering remain unverified.
+
+## Bake a CE lightmap with the GPU
+
+Windows Latest 0401894a completed these steps on Longest. Start with an imported CE609 project and a matching editable CE tagset. The desktop check supplied the imported project, extracted tags and Invader paths automatically. You need the source dependencies and existing page UVs. Keep your original files separate.
+
+1. In **Build & playtest > Build inputs & conversion > Engine build targets**, select the Chupathingy CE target with the matching tags and Invader. Click **Use this target** and save.
+2. If Invader rejects the known stock CE gunner tag, open **Stock CE source recovery > Review known CE corrections**. Read the three corrections. They change undefined data. If acceptable, choose **Create separate corrected CE tagset > Use corrected source for this CE target**. Wait for the folder to change and save. Do not apply this to unknown tag versions.
+3. Choose **Build for Chupathingy**. Wait for the source build to validate.
+4. In **Level editor > Inspector > Scene > GPU lighting preview**, wait for materials. On Longest choose the first BSP, page 0 and **256 x 256**. Click **Preview lightmap**. Check shadows and illumination before changing the source.
+5. Select **Review GPU lightmap in working tags**. Review the bitmap change. Choose **Accept as new source revision** and save with **Ctrl+S**. Reopen the saved project from **Map library**. Use native tag restore to reverse an accepted source edit. Project Undo covers separate project changes.
+6. In **Runtime and tool details**, click **Build CE working tag edits**. Verify the new build. The acceptance run used a separate private Forerunner local match with CE resource files. A one-click transfer from this target was not tested.
+
+**Limits.** This check covers direct sun, shadows and ambient light on one existing single-page bitmap. It does not generate UVs. Blood Gulch listed 15 pages and reported unsupported materials. Lowering resolution cannot resolve unsupported materials. Use **Bake lighting & rebuild** with the matching native toolchain when eligible. Native radiosity has its own acceptance requirements.
+
+**Runtime evidence.** Forerunner OpenGL loaded the compiled Longest BSP 0 in a local game. All 65,536 decoded pixels on page e4c50351-0 matched the extracted R5G6B5 image. The captured gameplay frame is evidence of rendering, not an artistic quality review.
+
+Both builds produced cache SHA256 `52fbb5359cb53b07f8d2f5ac45f65ca5c07ea68a6ec652b5da2e1c56abea618b`. The extracted pixel SHA256 was `c362b5a81617778de462831ee7bd7524e5efa36a8ad9aef2a8fbb61722c7e42a`. Forerunner executable SHA256 was `12a9ad61c3c70e11113768123285c06c5f6dd52e29d441aec6de8af332613f09`.
 
 ## Check a build
 
@@ -84,7 +100,7 @@ The saved room and campaign objective were read back from the native project. Th
 2. Check that the saved project reopens with your intended materials, transforms and objectives before editing any original project.
 3. Reserve gameplay sign-off until a native build is available. Compare lighting and movement in both directions, then test passenger pickup, mission text, inventory and return with a second player. Use the headset for physical interactions.
 
-Keep this build private. Native GPU writeback, paired runtime gameplay, passenger transportation, ZIP installation, multiplayer and VR are still open. No personal project or release folder needs to be replaced for this review.
+Keep this build private. Multi-page GPU writeback, broader runtime gameplay, passenger transportation, ZIP installation, multiplayer and VR are still open. No personal project or release folder needs to be replaced for this review.
 
 ## Editor and map checks
 

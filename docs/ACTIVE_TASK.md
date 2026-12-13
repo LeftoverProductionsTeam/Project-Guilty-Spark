@@ -3,14 +3,14 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 0cb19bf1c72482acf9274d1961b1ece86859fee8 private Windows creator check. No jobs active.
-Next action: Verify direct GPU lighting on native single-page CE working tags, then compiled pixels and Forerunner rendering. Multi-page tags remain protected. Joined-world and gameplay gates remain open in CREATOR_HANDOFF.md.
+Latest verified revision: 0401894a Windows Latest. No native job active.
+Next action: Check other renderers and safe multi-page GPU writeback. See CREATOR_HANDOFF.md for open workflows.
 
 ## Acceptance
 
-UI after d525288e: grouped switcher, shared glass and Interface Studio opacity. Edge 5/5 (850-3440px), profile tests 8/8. Native window review pending. Latest unchanged.
+0401894a CE Longest GPU page 0 passed Save, reopen, compile and GL gameplay readback. See CREATOR_HANDOFF.md for hashes. Older status below.
 
-For the desktop fixes, search and place real assets from connected runtimes, replace bitmap artwork in Details, compile and check it in Forerunner. Confirm selected-object properties, GPU draft and native bake. Test the corrected regional sky, terrain treatment, HUD, objective guidance and terminal Use on the same 19-map candidate.
+Open desktop gates include cross-map placement, bitmap swaps and integrated regional visuals, HUD, guidance and terminal Use.
 
 For the open VR requirement, open or create a map from a headset, author terrain, placements, sound and gameplay, and complete Save, native compilation and Forerunner playtesting. Existing desktop-only workspace routes must be labeled before the handoff. Before feature freeze, the ordinary creation, Save, native build, playtest and sharing routes must pass on their supported targets. Keep native file validation, runtime gameplay, peer and platform results separate.
 

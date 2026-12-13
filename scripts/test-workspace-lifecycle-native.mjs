@@ -1016,7 +1016,21 @@ try{
     await main.keyboard.press('Control+s');
     await expect.poll(async()=>(await read()).project.activeBuildTarget).toBe(target);
     if(lightingSource){
-      await main.getByRole('button',{name:'Build for Chupathingy',exact:true}).click();
+      if(process.env.SPARK_LIFECYCLE_RECOVER_CE==='1'){
+        const recovery=targets.getByLabel('Stock CE source recovery',{exact:true});
+        await recovery.locator(':scope>summary').click({timeout:8000});
+        const click=name=>recovery.getByRole('button',{name,exact:true}).click({timeout:10000});
+        await click('Review known CE corrections');
+        await click('Create separate corrected CE tagset');
+        await expect(recovery.getByRole('status')).toContainText('Separate CE source ready',{timeout:120000});
+        await click('Use corrected source for this CE target');
+        await expect(targets.getByRole('textbox',{name:/Editable Halo Tags folder/})).not.toHaveValue(tags);
+        await main.keyboard.press('Control+s');
+        await expect.poll(async()=>(await read()).project.buildTargets.find(t=>t.id===target).tagsDirectory).not.toBe(tags);
+        console.log('Selected separate recovered source');
+      }
+      console.log('Build screen',(await main.locator('body').innerText()).slice(0,360));
+      await main.getByRole('button',{name:/^(Save & )?build for Chupathingy/i}).click({timeout:8000});
       const parent=await buildAfter([]);
       const ranges=opened.inspection.renderMesh.materialRanges.filter(r=>r.lightmapPage===0);
       const id=ranges[0].lightmapBitmapTagId;
@@ -1058,6 +1072,72 @@ try{
       expect(await hash(map)).toBe(originalSha);
       expect(await hash(path.join(tags,file))).toBe(original.tagSha256);
       report.lighting={file,originalSha,revised,edited,cache:built.sha256};
+      if(process.env.SPARK_LIFECYCLE_FORERUNNER){
+        expect(path.basename(map).toLowerCase()).toBe('longest.map');
+        const base=path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER),dir=await finishStorage.createScratch('lighting-game');
+        for(const name of ['maps','maps_ce','logs','saves'])await fs.mkdir(path.join(dir,name));
+        for(const file of ['maps/ui.map','maps_ce/loc.map','maps_ce/bitmaps.map','maps_ce/sounds.map','forerunner.exe','openxr_loader.dll','SDL3.dll'])await fs.copyFile(path.join(base,file),path.join(dir,file));
+        await fs.copyFile(built.output,path.join(dir,'maps_ce/longest.map'));
+        const env={...Object.fromEntries(Object.entries(process.env).filter(([k])=>!k.startsWith('HALO_'))),
+          HALO_DATA_ROOT:dir,
+          HALO_LOG_ROOT:path.join(dir,'logs'),
+          HALO_SAVE_ROOT:path.join(dir,'saves'),
+          HALO_CONFIG_FILE:path.join(dir,'config.toml'),
+          HALO_HIDDEN_WINDOW:'1',
+          HALO_NO_AUDIO:'1',
+          HALO_NETWORK_TEST:'local:longest@ce',
+          HALO_NETWORK_TEST_START:'2',
+          HALO_TEST_INPUT:'bot:7',
+          HALO_EXIT_AFTER:'22',
+          HALO_MAX_FPS:'60',
+          HALO_FULLSCREEN:'false',
+          HALO_WINDOW_SIZE:'800x600',
+          HALO_NET_ONLINE:'false',
+          HALO_NET_PUBLIC_LOBBY:'false',
+          HALO_NET_REPORT_HOSTED:'false',
+          HALO_NET_REPORT_GAMES:'false',
+          HALO_NET_REPORT_EVENTS:'false',
+          HALO_NET_ALLOW_UPNP:'false',
+          HALO_MAP_TORRENTS:'false',
+          HALO_WORKSHOP_MAPS:'false',
+          HALO_USAGE_STATS:'false',
+          HALO_UPDATE_AUTO:'false',
+          HALO_CRASH_REPORTS:'no',
+          HALO_DISCORD_REGISTER_LAUNCH:'false',
+          HALO_PATHTRACE_SCENE:'lighting.obj',
+          HALO_PATHTRACE_TEXTURES:'1',
+          HALO_SCREENSHOT_DIR:path.join(dir,'logs'),
+          HALO_SCREENSHOT_EVERY:'180',
+          HALO_SCREENSHOT_LIMIT:'7'};
+        expect(await hash(path.join(dir,'maps_ce/longest.map'))).toBe(built.sha256);
+        console.log('Private rendering stage',dir);
+        const {stdout,stderr}=await runOwned(path.join(dir,'forerunner.exe'),[],{cwd:dir,env,windowsHide:true,encoding:'utf8',timeout:45000,maxBuffer:16000000});
+        const log=stdout+stderr;
+        console.log(log.split('\n').filter(l=>/longest|scene capture|renderer=|failed to load/i.test(l)).slice(-10));
+        expect(log).toContain('scene capture: longest@ce BSP 0');
+        const scene=await fs.readFile(path.join(dir,'lighting.obj'),'utf8');
+        const pages=new Set(Array.from(scene.matchAll(/ lightmap ([0-9a-f]{8}) ([0-9]+) /g),m=>m[1]+'-'+m[2]).filter(v=>!v.startsWith('ffffffff')));
+        expect(pages.size).toBe(1);
+        const tga=await fs.readFile(path.join(dir,'lighting.obj-'+[...pages][0]+'.tga'));
+        expect(tga.length).toBe(18+256*256*4);
+        const bitmapBytes=await fs.readFile(path.join(scratch,file));
+        const raw=bitmapBytes.subarray(172+bitmapBytes.readUInt32BE(92));
+        const difference=flip=>{
+          let errors=0;
+          for(let i=0;i<65536;i++){
+            const texel=raw.readUInt16LE(i*2),j=18+4*(flip?i^0xff00:i);
+            const rgb=(tga[j]>>3)|((tga[j+1]>>2)<<5)|((tga[j+2]>>3)<<11);
+            if(rgb!==texel)errors++;
+          }
+          return errors;
+        };
+        const frame=path.join(dir,'logs','frame00720.bmp');
+        const errors=Math.min(difference(false),difference(true));
+        console.log('GPU page runtime mismatch count',errors,'frame bytes',(await fs.stat(frame)).size);
+        expect(errors).toBe(0);
+        expect((await fs.stat(frame)).size).toBeGreaterThan(100000);
+        report.lighting.runtime={executable:await hash(path.join(dir,'forerunner.exe')),renderer:log.match(/renderer=([\w-]+)/)?.[1],frame:await hash(frame),page:[...pages][0],errors};
+      }
       step('Single CE GPU lightmap reviewed, accepted, reopened, compiled and extracted',report.lighting);
     }else if(vrReloadMarker){
       await main.getByRole('button',{name:'Build for Chupathingy',exact:true}).click();
