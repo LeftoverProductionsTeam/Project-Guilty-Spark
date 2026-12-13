@@ -46,7 +46,13 @@ export function mergeAssetSources(
 ): AssetSourceDocument[] {
   const present = new Set(primary.map((row) => row.history.current?.id));
   return [
-    ...primary,
+    ...primary.map(row => {
+      const current = row.history.current;
+      if (row.inspection || !current?.source?.sha256) return row;
+      const match = background.find(open => open.project.id === current.id &&
+        open.inspection?.sha256 === current.source?.sha256);
+      return match?.inspection ? {...row, inspection: match.inspection} : row;
+    }),
     ...background
       .filter((row) => !present.has(row.project.id))
       .map((row) => ({ history: { current: row.project }, inspection: row.inspection })),

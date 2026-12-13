@@ -29,6 +29,7 @@ import {texturePreviewBudget} from '../resourceBudgets';
 import {copySceneObject,readSceneObject,clipboardModel,cloneSceneObject} from '../sceneClipboard';
 import { textureResourceScope,bitmapResourceSha256 } from '../textureResourceScope';
 import {fillRuntimeTexturePreviews} from '../runtimeTexturePreview';
+import { resolveIndexedAsset, type IndexedAsset } from '../viewportAssets';
 import { useAssetLibrarySources } from '../useAssetLibrarySources';
 import { prepareAssetImport, attachAssetImport, prepareSoundImport, useAssetImportGuard, useAssetPlacementFailures } from '../nativeAssetImport';
 import Mesh, {LibraryModelPreview} from './HaloMesh';
@@ -1183,15 +1184,17 @@ export default function World({
   const drop=activity.active&&(!libraryDrop?.placedId||project.scene.some(object=>object.id===libraryDrop.placedId)) ? libraryDrop : null;
   const {preview:dropPreview,sceneModels:ownedModels}=useLibraryModelDrop(drop,models,resourceScopes);
   const assemblyTerrainKey=assembly?forgeModelKey({sourceProjectId:assembly.open.project.id,sourceSha256:assembly.open.inspection!.sha256,tagId:assembly.surfaces[0].tagId}):'';
-  async function dropAsset(key: string, position: Vec3, replaceId?: string | null):Promise<boolean> {
+  async function dropAsset(key: string, position: Vec3, replaceId?: string | null, indexed?: IndexedAsset):Promise<boolean> {
     if(!activity.active||!library||library.busy||assetBusy)return false;
     if (placementFailures.failures.has(key)) return false;
-    const item=catalog.find(candidate=>candidate.key===key)??draggedAsset(key);
-    if(!item){notify('The source map is no longer open. Reopen it before placing this asset.');return false;}
-    if(item.placementIssue){notify(item.placementIssue);return false;}
     const valid=beginAssetImport();
     setAssetBusy(true);
     try {
+      const item = indexed ? await resolveIndexedAsset(indexed) : catalog.find(value=>value.key===key) ?? draggedAsset(key);
+      if(!valid())return false;
+      if(item)key=item.key;
+      if(!item){notify('The source map is no longer open. Reopen it before placing this asset.');return false;}
+      if(item.placementIssue){notify(item.placementIssue);return false;}
       if (item.kind === 'model') {
         if (!replaceId) setLibraryDrop({asset:item.asset,position:libraryModelDropPoint(projectValue.current,position)});
         const binding = await prepareAssetImport(projectValue.current, item.asset);
@@ -1220,7 +1223,10 @@ export default function World({
       }
       return valid();
     } catch (reason) {
-      if (valid()) placementFailures.record(key,reason);
+      if (valid()) {
+        if(!indexed)placementFailures.record(key,reason);
+        if(indexed)notify(String(reason));
+      }
       return false;
     } finally {
       if(valid()){
@@ -1230,7 +1236,7 @@ export default function World({
     }
   }
   async function dropFiles(paths:string[],position:Vec3){if(!library||library.busy)return;for(const path of paths){if(!alive.current)return;if(/\.obj$/i.test(path))await library.onImportModel(position,path);else if(await library.onImportSound(position,path))revealPanel('map-sounds');}}
-  const assetDrag=useViewportAssetDrop(project.id,viewportElement,dropPoint,(key,position)=>void dropAsset(key,position),library?(paths,position)=>void dropFiles(paths,position):undefined);
+  const assetDrag=useViewportAssetDrop(project.id,viewportElement,dropPoint,(key,position,indexed)=>void dropAsset(key,position,undefined,indexed),library?(paths,position)=>void dropFiles(paths,position):undefined);
   const viewPoint=()=>{const rect=viewportElement.current?.getBoundingClientRect();return rect?dropPoint.current?.(rect.x+rect.width/2,rect.y+rect.height/2)??undefined:undefined;};
   const [query, setQuery] = useMapState(project.id,'world.query','');
   const [mode, setModeState] = useMapState<'translate' | 'rotate' | 'scale'>(project.id,'world.mode','translate');
@@ -3217,8 +3223,11 @@ export default function World({
       {!cinematic && library && (
         <WorkspacePanel id="asset-library" label="Asset library" title="Asset Library" defaultDock="bottom" defaultSize={260} defaultOpen>
           <ViewportAssetLibrary
+            documents={librarySources}
+            openTag={library.onOpenSourceTag}
             projectId={project.id}
             assets={catalog}
+            acceptClick={assetDrag.acceptClick}
             begin={assetDrag.begin}
             activate={assetDrag.activate}
             canReplace={!!chosen}

@@ -11,6 +11,7 @@ import {beginProjectMutation} from '../projectMutation';
 import {PREFERRED_RUNTIME, runtimeNames, type OpenCeFlavor} from '../runtimeWorkbench';
 import HeaderRuntime from './HeaderRuntime';
 import { isHmvPlacementGroup, type HmvPlacementProperties } from '../forgeHmv';
+import { resolveIndexedAsset, type IndexedAsset } from '../viewportAssets';
 import { useAssetLibrarySources } from '../useAssetLibrarySources';
 import {openMapPreviewSource} from '../mapPreviewSource';
 import { publishTextureResources, useTextureResourceScope } from '../textureResourceScope';
@@ -580,18 +581,20 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     setTagRevision((value) => value + 1);
     inspector.show('tag');
   }
-  async function dropLibraryAsset(key: string, point: Vec3, replaceId?: string | null) {
+  async function dropLibraryAsset(key: string, point: Vec3, replaceId?: string | null, indexed?: IndexedAsset) {
     if (!activity.active || !library || assetBusy || library.busy) return;
     if (placementFailures.failures.has(key)) return;
-    const item = catalog.find((value) => value.key === key) ?? draggedAsset(key);
-    if (!item) {
-      notify('Reopen the source map before placing this asset.', 'error');
-      return;
-    }
-    if(item.placementIssue){notify(item.placementIssue,'error');return;}
     const valid=beginAssetImport();
     setAssetBusy(true);
     try {
+      const item = indexed ? await resolveIndexedAsset(indexed) : catalog.find(value=>value.key===key) ?? draggedAsset(key);
+      if(!valid())return false;
+      if(item)key=item.key;
+      if (!item) {
+        notify('Reopen the source map before placing this asset.', 'error');
+        return;
+      }
+      if(item.placementIssue){notify(item.placementIssue,'error');return;}
       if (item.kind === 'model') {
         const position=snapPoint(point, gridSnap ? snap : 0);
         if (!replaceId) setLibraryDrop({asset:item.asset,position:libraryModelDropPoint(latestProject.current,position)});
@@ -630,7 +633,10 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       }
       return true;
     } catch (reason) {
-      if (valid()) placementFailures.record(key,reason);
+      if (valid()) {
+        if(!indexed)placementFailures.record(key,reason);
+        if(indexed)notify(String(reason),'error');
+      }
     } finally {
       if (valid()) {
         setLibraryDrop(current=>current?.placedId ? current : null);
@@ -650,7 +656,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     project.id,
     viewportElement,
     dropPoint,
-    (key, point) => void dropLibraryAsset(key, point),
+    (key,point,indexed)=>void dropLibraryAsset(key,point,undefined,indexed),
     library ? (paths, point) => void dropFiles(paths, point) : undefined,
   );
   const viewPoint = () => {
@@ -1783,6 +1789,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       {library && (
         <WorkspacePanel id="asset-library" label="Asset library" title="Asset Library" defaultDock="bottom" defaultSize={260} defaultOpen>
           <ViewportAssetLibrary
+            documents={librarySources}
+            openTag={library.onOpenSourceTag}
             projectId={project.id}
             assets={catalog}
             scenarioTools={<div className="button-row forge-logic-drop-tools">
@@ -1795,6 +1803,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                 <Box size={15}/>Flat BSP square
               </button>
             </div>}
+            acceptClick={assetDrag.acceptClick}
             begin={assetDrag.begin}
             activate={assetDrag.activate}
             canReplace={

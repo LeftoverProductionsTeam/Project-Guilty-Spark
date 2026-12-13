@@ -376,6 +376,19 @@ impl Library {
         Ok(())
     }
 
+    pub fn missing_asset_indexes(&self, sources: &[(String, String)]) -> Result<usize> {
+        // The bounded disk cache can evict a map after discovery has finished.
+        let missing: i64 = self.db.query_row(
+            "SELECT count(*) FROM json_each(?1) AS wanted
+             LEFT JOIN asset_source_indexes AS source
+               ON source.id=json_extract(wanted.value,'$[0]')
+               AND source.revision=json_extract(wanted.value,'$[1]')
+             WHERE source.id IS NULL",
+            [serde_json::to_string(sources)?], |row| row.get(0),
+        )?;
+        Ok(missing as usize)
+    }
+
     pub fn search_asset_source_indexes(&self, sources: &[(String, String)], term: &str, kind: &str, offset: u32) -> Result<Vec<maps::AssetIndexHit>> {
         // The caller supplies the currently discovered source/revision pairs in
         // display order. Stale and disconnected entries cannot match.
@@ -393,10 +406,11 @@ impl Library {
                 ON source.id=json_extract(wanted.value,'$[0]') AND source.revision=json_extract(wanted.value,'$[1]')
              CROSS JOIN json_each(source.entries) AS entry
              WHERE (?2='' OR instr(lower(source.entries),?4)>0)
-               AND (?2='' OR instr(lower(asset_path),?2)>0) AND (
-                 ?3='all' OR ?3=asset_class
-                 OR (?3='sounds' AND asset_class IN ('snd!','lsnd'))
-                 OR (?3='models' AND asset_class NOT IN ('snd!','lsnd'))
+               AND (?2='' OR (instr(lower(entry.value),?4)>0 AND
+                    (instr(lower(asset_path),?2)>0 OR (?3='tags' AND instr(lower(asset_class),?2)>0)))) AND (
+                 ?3='tags' OR ?3=asset_class
+                 OR (?3 IN ('all','sounds') AND asset_class IN ('snd!','lsnd'))
+                 OR (?3 IN ('all','models') AND asset_class IN ('scen','weap','eqip','vehi','bipd','itmc','mach','ctrl'))
                  OR (?3='doors' AND asset_class IN ('mach','ctrl'))
              )
              LIMIT 61 OFFSET ?5",
@@ -1052,11 +1066,13 @@ mod asset_source_index_tests {
         let entries = [
             maps::AssetIndexEntry { id: 1, class: "scen".into(), path: r#"Trees\Snow "Pine""#.into() },
             maps::AssetIndexEntry { id: 2, class: "snd!".into(), path: "wind/pine".into() },
+            maps::AssetIndexEntry { id: 3, class: "bitm".into(), path: "textures/pine".into() },
         ];
         for id in ["a","b","c"] {
             library.save_asset_source_index(id,"current",&entries).unwrap();
         }
         let sources = [("c".into(),"current".into()),("a".into(),"stale".into()),("b".into(),"current".into())];
+        assert_eq!(library.missing_asset_indexes(&sources).unwrap(), 1);
         let search = |term,kind| library.search_asset_source_indexes(&sources,term,kind,0).unwrap();
         let all = search("", "all");
         assert!(all.len()>1);
@@ -1068,6 +1084,9 @@ mod asset_source_index_tests {
         assert_eq!(hits.iter().map(|h|h.source_id.as_str()).collect::<Vec<_>>(),["c","b"]);
         assert_eq!(hits[0].tag.id,1);
         assert_eq!(search("pine","all").len(),4);
+        assert_eq!(search("pine","tags").len(),6);
+        assert_eq!(search("bitm","tags").len(),2);
+        assert_eq!(search("pine","models").len(),2);
         assert_eq!(search("pine","sounds").len(),2);
         assert!(search("scen","all").is_empty());
         assert!(search("missing","all").is_empty());

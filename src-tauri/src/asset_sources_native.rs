@@ -25,6 +25,7 @@ pub(super) struct Candidate {
 pub(super) struct Catalog {
     rows: BTreeMap<String, Candidate>,
     indexed: BTreeMap<String, bool>,
+    pending: Vec<String>,
     indexing: bool,
 }
 #[derive(Serialize)]
@@ -37,7 +38,7 @@ pub(super) struct Inventory {
 
 impl Candidate {
     fn index_revision(&self) -> String {
-        format!("1:{}:{:?}:{:?}", self.bytes, self.modified, self.cache_version)
+        format!("2:{}:{:?}:{:?}", self.bytes, self.modified, self.cache_version)
     }
 
     fn same_file(&self, other: &Self) -> bool {
@@ -91,6 +92,7 @@ fn scan(roots: &[(PathBuf, String, usize)]) -> Inventory {
                 let Ok(kind) = entry.file_type() else { continue; };
                 let path = entry.path();
                 if kind.is_dir() {
+                    if entry.file_name().to_string_lossy().eq_ignore_ascii_case("maps_quarantine") { continue; }
                     if level < *depth && pending.len() < 2048 && core::reject_links(&path).is_ok() {
                         pending.push((path, level + 1));
                     }
@@ -163,10 +165,10 @@ fn portable_map_roots(anchors: &[PathBuf]) -> Vec<(PathBuf, String, usize)> {
             let Ok(entries) = fs::read_dir(folder) else { continue; };
             for entry in entries.take(128).flatten() {
                 if !entry.file_type().is_ok_and(|kind| kind.is_dir()) { continue; }
-                for sub in ["maps", "data/maps", "halo1/maps"] {
+                for sub in ["maps", "maps_ce", "maps_pc", "maps_md", "mcc_maps", "custom_maps", "data/maps", "halo1/maps"] {
                     let path = entry.path().join(sub);
                     if path.is_dir() && core::reject_links(&path).is_ok() {
-                        found.push((path, entry.file_name().to_string_lossy().into_owned(), 1));
+                        found.push((path, format!("{} · {sub}",entry.file_name().to_string_lossy()), 3));
                         if found.len() == 64 { return found; }
                     }
                 }
@@ -176,6 +178,25 @@ fn portable_map_roots(anchors: &[PathBuf]) -> Vec<(PathBuf, String, usize)> {
     found
 }
 
+// Prefer explicit content directories before any broad installation scan.
+// Companion builds can keep an independent data root and named map packs.
+fn runtime_folders(root:&Path, runtime_id:runtime::RuntimeId, label:&str) -> Vec<(PathBuf,String,usize)> {
+    let mut folders=runtime::map_directories(runtime_id).iter()
+        .map(|(folder,_)|(*folder).to_owned()).collect::<BTreeSet<_>>();
+    if root.parent().is_some() && core::reject_links(root).is_ok() {
+        folders.extend(["maps","mcc_maps","custom_maps","data/maps","halo1/maps"].map(str::to_owned));
+        if let Ok(entries)=fs::read_dir(root) {
+            for entry in entries.take(512).flatten(){
+                let name=entry.file_name().to_string_lossy().into_owned();
+                if !name.eq_ignore_ascii_case("maps_quarantine") && name.to_ascii_lowercase().starts_with("maps_") && entry.file_type().is_ok_and(|ty|ty.is_dir()){
+                    folders.insert(name);
+                }
+            }
+        }
+    }
+    folders.into_iter().map(|name|(root.join(&name),format!("{label} · {name}"),3)).collect()
+}
+
 fn roots(state: &AppState) -> Reply<Vec<(PathBuf, String, usize)>> {
     let installation = lock(&state.installation)?.clone();
     let detected = runtime_connections::owned_map_roots(state)?;
@@ -183,24 +204,28 @@ fn roots(state: &AppState) -> Reply<Vec<(PathBuf, String, usize)>> {
     let registrations: Vec<runtime::RuntimeRegistration> =
         library.setting("runtimeRegistrations").map_err(error)?;
     let linked: Vec<PathBuf> = library.setting("assetSourceFolders").map_err(error)?;
-    let mut roots = vec![(state.root.join("inbox"), "Spark downloads".into(), 3)];
+    drop(library);
+    let mut roots = Vec::new();
     if let Some(mcc) = installation.mcc_path {
-        roots.push((mcc.join("halo1/maps"), "MCC Halo 1".into(), 1));
+        roots.push((mcc.join("halo1/maps"), "MCC Halo 1".into(), 3));
     }
     let mut fallbacks = Vec::new();
     for registration in registrations {
         let data = registration.data_root.as_ref().unwrap_or(&registration.root);
         let version = if registration.reviewed_companion.is_some() { Some("Forerunner") } else { registration.version.as_deref() };
         let label = runtime_connections::map_source_label(registration.runtime_id, version);
-        roots.extend(runtime::map_directories(registration.runtime_id).iter().map(|(folder,_)|
-            (data.join(folder), label.into(), 1)));
+        roots.extend(runtime_folders(data,registration.runtime_id,label));
+        if data != &registration.root {
+            roots.extend(runtime_folders(&registration.root,registration.runtime_id,label));
+        }
         fallbacks.push((
             registration.data_root.unwrap_or(registration.root),
             label.into(),
             3,
         ));
     }
-    roots.extend(detected.into_iter().map(|(path,label)|(path,label,1)));
+    roots.extend(detected.into_iter().map(|(path,label)|(path,label,3)));
+    roots.push((state.root.join("inbox"), "Spark downloads".into(), 3));
     for folder in linked.into_iter().take(16) {
         roots.push((
             folder.clone(),
@@ -220,6 +245,7 @@ fn roots(state: &AppState) -> Reply<Vec<(PathBuf, String, usize)>> {
             3,
         ));
     }
+    let library=lock(&state.library)?;
     for entry in library.list().map_err(error)? {
         if let Ok(project) = library.get(&entry.id) {
             if let Some(source) = project.source {
@@ -313,6 +339,15 @@ fn update_catalog(app: &tauri::AppHandle, state: &AppState, inventory: &Inventor
     let unchanged: BTreeSet<_> = rows.iter().filter_map(|(id, row)|
         catalog.rows.get(id).filter(|old| row.same_file(old)).map(|_| id.clone())).collect();
     catalog.indexed.retain(|id, ok| *ok && unchanged.contains(id));
+    // Sort once per refresh, cheapest saved maps first. A refresh may
+    // include the worker's in-flight row, so skip completed IDs on pop.
+    let mut pending: Vec<_> = rows.values()
+        .filter(|row| !row.archive && !catalog.indexed.contains_key(&row.id))
+        .collect();
+    pending.sort_unstable_by_key(|&row| std::cmp::Reverse((
+        row.project_id.is_none(), row.bytes, &row.name, &row.id,
+    )));
+    catalog.pending = pending.into_iter().map(|row| row.id.clone()).collect();
     catalog.rows = rows;
     if catalog.indexing { return Ok(()); }
     catalog.indexing = true;
@@ -323,12 +358,10 @@ fn update_catalog(app: &tauri::AppHandle, state: &AppState, inventory: &Inventor
         loop {
             let candidate = {
                 let Ok(mut catalog) = state.asset_sources.lock() else { return; };
-                let next = catalog.rows.values()
-                    .filter(|row| !row.archive && !catalog.indexed.contains_key(&row.id))
-                    .min_by_key(|&row| (row.project_id.is_none(), row.bytes, &row.name, &row.id))
-                    .cloned();
-                let Some(next) = next else { catalog.indexing = false; return; };
-                next
+                let Some(id) = catalog.pending.pop() else { catalog.indexing = false; return; };
+                if catalog.indexed.contains_key(&id) { continue; }
+                let Some(row) = catalog.rows.get(&id) else { continue; };
+                row.clone()
             };
             let result = index_candidate(&state, &candidate).is_ok();
             let Ok(mut catalog) = state.asset_sources.lock() else { return; };
@@ -351,7 +384,7 @@ pub(super) struct IndexSearch {
 #[tauri::command]
 pub(super) async fn search_asset_source_indexes(app: tauri::AppHandle, source_ids: Vec<String>, term: String, kind: String, offset: Option<u32>) -> Reply<IndexSearch> {
     if source_ids.len() > 5120 || term.len() > 240 ||
-        !["all","models","sounds","doors","scen","weap","vehi","eqip","bipd","ctrl"].contains(&kind.as_str()) {
+        !["all","tags","models","sounds","doors","scen","weap","vehi","eqip","bipd","ctrl","itmc"].contains(&kind.as_str()) {
         return Err("Asset Library search exceeds its supported filters or bounds".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
@@ -371,7 +404,9 @@ pub(super) async fn search_asset_source_indexes(app: tauri::AppHandle, source_id
                 }
             }
         }
-        result.hits = lock(&state.library)?.search_asset_source_indexes(&ready, &term.to_ascii_lowercase(), &kind, offset.unwrap_or_default()).map_err(error)?;
+        let library = lock(&state.library)?;
+        result.unavailable += library.missing_asset_indexes(&ready).map_err(error)?;
+        result.hits = library.search_asset_source_indexes(&ready, &term.to_ascii_lowercase(), &kind, offset.unwrap_or_default()).map_err(error)?;
         Ok(result)
     }).await.map_err(error)?
 }
@@ -551,6 +586,18 @@ pub(super) async fn read_local_texture_preview(path: PathBuf) -> Reply<tauri::ip
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn connected_map_packs_include_nested_content_without_browsing_unrelated_folders() {
+        let root=tempfile::tempdir().unwrap();
+        for folder in ["maps_ce","maps_custom","mcc_maps","maps_quarantine","unrelated"] {
+            let dir=root.path().join(folder).join("package/maps");
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join("fixture.zip"),b"index only").unwrap();
+        }
+        let found=scan(&runtime_folders(root.path(),runtime::RuntimeId::ChupathingyCe,"Companion"));
+        assert_eq!(found.maps.len(),3);
+        assert!(found.maps.iter().all(|m|m.location.starts_with("Companion · ")));
+    }
     #[test]
     fn automatic_preview_binding_preserves_newer_resource_choices_and_map_edits() {
         let mut imported = Project::new("original");

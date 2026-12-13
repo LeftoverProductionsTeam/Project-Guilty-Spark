@@ -8,7 +8,8 @@ import { native } from '../api';
 import type { CSSProperties, PointerEvent, ReactNode } from 'react';
 import { useMapState } from '../mapSession';
 import { useWorkspaceActivity } from './WorkspaceActivity';
-import { filterViewportAssets, resolveViewportAssetSource } from '../viewportAssets';
+import { assetGroups, filterViewportAssets } from '../viewportAssets';
+import type { AssetSourceDocument } from '../assetSources';
 import type { ViewportAsset } from '../viewportAssets';
 import type { MapDocument } from '../mapDocuments';
 import type { Vec3 } from '../types';
@@ -28,7 +29,10 @@ export interface ViewportLibraryControls {
 
 export default function ViewportAssetLibrary({
   projectId,
+  documents,
+  openTag,
   assets,
+  acceptClick,
   begin,
   activate,
   replace,
@@ -43,8 +47,11 @@ export default function ViewportAssetLibrary({
   retryAsset,
 }: {
   projectId: string;
+  documents: AssetSourceDocument[];
+  openTag: ViewportLibraryControls['onOpenSourceTag'];
   assets: ViewportAsset[];
-  begin: (item: ViewportAsset, event: PointerEvent) => void;
+  acceptClick: (event: {detail:number}) => boolean;
+  begin: (item: {key:string;indexed?:IndexedHit}, event: PointerEvent) => void;
   activate: (item: ViewportAsset, event?: {detail: number}) => void;
   replace: (item: ViewportAsset) => void;
   canReplace: boolean;
@@ -78,15 +85,17 @@ export default function ViewportAssetLibrary({
     [kind, setKind] = useMapState(projectId, 'viewport.library.kind', 'all');
   const [storedPreviewSize, setPreviewSize] = useMapState(projectId, 'viewport.library.previewSize', 96);
   const previewSize = Math.min(160, Math.max(48, storedPreviewSize));
-  const sources = useMemo(
-    () => [...new Map(assets.map((item) => [item.sourceId, item.sourceTitle+(item.sourceEdition ? ' · '+item.sourceEdition : '')])).entries()],
-    [assets],
-  );
-  const activeSource = resolveViewportAssetSource(assets, source);
+  const ordered = useMemo(()=>documents.slice().sort((a,b)=>Number(b.history.current?.id===projectId)-Number(a.history.current?.id===projectId)),[documents,projectId]);
+  const sources = useMemo(()=>ordered.flatMap(doc=>{
+    const p=doc.history.current;
+    return p && (doc.inspection || p.assets.length) ? [[p.id,p.title+' · '+(p.source?.engine??'Workshop source')] as const] : [];
+  }),[ordered]);
+  const activeSource = sources.some(([id])=>id===source)?source:'all';
   const availableMaps=useMemo(()=>{
     const grouped=new Map<string,AssetSourceCandidate[]>();
+    const ids=new Set(sources.map(([id])=>id));
     for(const map of inventory?.maps??[]){
-      if(map.projectId&&sources.some(([id])=>id===map.projectId))continue;
+      if(map.projectId&&ids.has(map.projectId))continue;
       const group=grouped.get(map.location)??[];
       group.push(map);grouped.set(map.location,group);
     }
@@ -131,12 +140,31 @@ export default function ViewportAssetLibrary({
   },[indexKey,searchableMaps,term,kind,indexPage]);
   const indexed=indexKey&&indexSearch?.key===indexKey&&indexSearch.maps===searchableMaps?indexSearch:null;
   const searching=!!indexKey&&searchableMaps.length>0&&(!indexed||indexed.scanning);
-  const shown = useMemo(
-    () => filterViewportAssets(assets, source, kind, query),
-    [assets, source, kind, query],
-  );
+  const shown = useMemo(()=>{
+    if(kind==='tags')return [];
+    if(activeSource!=='all'&&!assets.some(item=>item.sourceId===activeSource))return [];
+    const rows=filterViewportAssets(assets,activeSource,kind,query);
+    if(activeSource!=='all'||rows[0]?.sourceId===projectId)return rows;
+    return rows.filter(row=>row.sourceId===projectId).concat(rows.filter(row=>row.sourceId!==projectId));
+  },[assets,activeSource,kind,query,projectId]);
+  const tagRows=useMemo(()=>kind!=='tags'?[]:ordered.flatMap(doc=>{
+    const project=doc.history.current;
+    if(!project||!doc.inspection||(activeSource!=='all'&&project.id!==activeSource))return [];
+    return doc.inspection.tags.filter(tag=>!term||tag.path.toLowerCase().includes(term)||tag.class.includes(term))
+      .map(tag=>({tag,id:project.id,title:project.title}));
+  }),[kind,ordered,activeSource,term]);
+  const byTag = useMemo(()=>{
+    const rows=new Map<string,ViewportAsset>();
+    if(kind==='tags')for(const item of assets) {
+      if(item.placementIssue)continue;
+      const id=item.kind==='model'?item.asset.tagId:item.kind==='sound'?item.tagId:null;
+      if(id!==null)rows.set(item.sourceId+':'+id,item);
+    }
+    return rows;
+  },[kind,assets]);
+  const total=kind==='tags'?tagRows.length:shown.length;
   const pageSize=150;
-  const page=Math.max(0,Math.min(assetPage,Math.ceil(shown.length/pageSize)-1));
+  const page=Math.max(0,Math.min(assetPage,Math.ceil(total/pageSize)-1));
   const displayed = shown.slice(page*pageSize,(page+1)*pageSize);
   const sourceIssues = [...new Set(displayed.flatMap(item=>item.placementIssue?[item.placementIssue]:[]))];
   const failedItems = displayed.filter(item=>placementFailures?.has(item.key));
@@ -169,6 +197,8 @@ export default function ViewportAssetLibrary({
           onChange={(event) => setKind(event.target.value)}
         >
           <option value="all">Models and sounds</option>
+          <option value="tags">All map tags</option>
+          <option value="itmc">Item collections</option>
           <option value="models">All models</option>
           <option value="scen">Scenery</option>
           <option value="vehi">Vehicles</option>
@@ -209,7 +239,7 @@ export default function ViewportAssetLibrary({
             <option value="">All locations</option>
             {[...availableMaps].filter(([,maps])=>maps.some(map=>!map.archive)).map(([name])=><option key={name} value={name}>{name}</option>)}
           </select>
-          <small>{!searching&&!indexed?.hits.length?'No matching assets in these maps':'Choose an asset to load its map'}</small>
+          <small>{!searching&&!indexed?.hits.length?'No matching assets in these maps':kind==='tags'?'Drag objects or sounds · Click to load map':'Drag to place · Click to load map'}</small>
           {(indexPage>0||(indexed?.hits.length??0)>indexedHitLimit)&&<>
             <button disabled={!indexPage} onClick={()=>setIndexPage(indexPage-1)}>Previous</button>
             <small>Page {indexPage+1}</small>
@@ -219,20 +249,35 @@ export default function ViewportAssetLibrary({
         <div key={indexKey}>
           {indexed?.hits.slice(0,indexedHitLimit).map(({map,tag})=>{
             const name=tag.path.split(/[\\/]/).at(-1)??tag.path;
-            return <button type="button" key={map.id+':'+tag.id} disabled={unavailable} onClick={()=>void chooseSource('discovered:'+map.id)}
+            const placeable=Object.hasOwn(assetGroups,tag.class)||tag.class==='snd!'||tag.class==='lsnd';
+            return <button type="button" key={map.id+':'+tag.id} disabled={unavailable}
+              onPointerDown={placeable?event=>begin({key:'indexed:'+map.id+':'+tag.id,indexed:{map,tag}},event):undefined}
+              onClick={event=>{if(!placeable||acceptClick(event))void chooseSource('discovered:'+map.id)}}
               title={tag.path+' - '+map.name+' - '+map.location} aria-label={`Load ${name} from ${map.name} · ${map.location}`}>
-              <strong>{name}</strong><small>{map.name} · {map.location}</small>
+              <strong>{kind==='tags'?tag.class+' · ':''}{name}</strong><small>{map.name} · {map.location}</small>
             </button>;
           })}
         </div>
         {!!indexed?.unavailable && !searching && <small>Search index unavailable for {indexed.unavailable} maps. Try opening a map directly.</small>}
       </section>}
-      {shown.length>pageSize&&<header className="asset-result-pages">
-        <small>Loaded assets {page*pageSize+1}–{page*pageSize+displayed.length} of {shown.length}</small>
+      {total>pageSize&&<header className="asset-result-pages">
+        <small>{kind==='tags'?'Map tags':'Loaded assets'} {page*pageSize+1}–{Math.min(total,(page+1)*pageSize)} of {total}</small>
         <button disabled={!page} onClick={()=>setAssetPage(page-1)}>Previous assets</button>
-        <button disabled={(page+1)*pageSize>=shown.length} onClick={()=>setAssetPage(page+1)}>Next assets</button>
+        <button disabled={(page+1)*pageSize>=total} onClick={()=>setAssetPage(page+1)}>Next assets</button>
       </header>}
-      <div className="viewport-asset-list" key={page}>
+      {kind==='tags'&&<section className="library-tag-results" aria-label="Loaded map tags">
+        <small>{total} tags · Drag objects or sounds · Click to edit the source.</small>
+        {tagRows.slice(page*pageSize,(page+1)*pageSize).map(({tag,id,title})=>{
+          const key=id+':'+tag.id, item=byTag.get(key);
+          return <button key={key} type="button" disabled={unavailable}
+            title={title+' · '+tag.path+(item?' · Drag to place':' · Open tag')}
+            onPointerDown={item?event=>begin(item,event):undefined}
+            onClick={event=>{if(!item||acceptClick(event))void openTag(id,tag.id).catch(error=>setSourceError(String(error)))}}>
+            <code>{tag.class}</code><span>{tag.path}</span><small>{title}</small>
+          </button>;
+        })}
+      </section>}
+      {kind!=='tags'&&<div className="viewport-asset-list" key={page}>
         {displayed.map((item) => {
           const block = item.placementIssue ?? placementFailures?.get(item.key);
           const disabled = unavailable || !!block;
@@ -279,8 +324,8 @@ export default function ViewportAssetLibrary({
             </article>
           );
         })}
-      </div>
-      {!shown.length && !indexed?.hits.length && !searching && <p>{kind==='doors'?'No doors in the loaded sources. Use Browse sources to load assets from a campaign map such as a10.':'No matching assets. Try another name, category or map.'}</p>}
+      </div>}
+      {!total && !indexed?.hits.length && !searching && <p>{kind==='doors'?'No doors in the loaded sources. Use Browse sources to load assets from a campaign map such as a10.':'No matching assets. Try another name, category or map.'}</p>}
 
       <p className="subtle">
         QuickForge/Workshop builds native tag placements and closed OBJ static scenery with assigned Halo

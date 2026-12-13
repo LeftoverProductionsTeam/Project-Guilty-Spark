@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MutableRefObject, PointerEvent as ReactPointerEvent } from 'react';
+import type { IndexedAsset } from './viewportAssets';
 import type { Vec3 } from './types';
 
 /** Pointer-driven drags also work when WebView2's native file drop owns HTML5 DnD. */
@@ -7,7 +8,7 @@ export function useViewportAssetDrop(
   projectId: string,
   viewport: MutableRefObject<HTMLElement | null>,
   point: MutableRefObject<((x: number, y: number) => Vec3 | null) | null>,
-  drop: (key: string, point: Vec3) => void,
+  drop: (key: string, point: Vec3, indexed?: IndexedAsset) => void,
   files?: (paths: string[], point: Vec3) => void,
 ) {
   const [dragging, setDragging] = useState(false),
@@ -16,7 +17,7 @@ export function useViewportAssetDrop(
   callback.current = drop;
   const fileCallback = useRef(files);
   fileCallback.current = files;
-  const pending = useRef<{ id: number; key: string; x: number; y: number; moved: boolean } | null>(null),
+  const pending = useRef<{ id: number; key: string; indexed?: IndexedAsset; x: number; y: number; moved: boolean } | null>(null),
     suppressClick = useRef(false);
   useEffect(() => {
     const begin=(event:Event)=>{const d=(event as CustomEvent).detail;if(d?.projectId===projectId&&typeof d.key==='string'&&d.key.length<512&&[d.pointer,d.x,d.y].every(Number.isFinite)){suppressClick.current=false;pending.current={id:d.pointer,key:d.key,x:d.x,y:d.y,moved:false};}};
@@ -60,7 +61,7 @@ export function useViewportAssetDrop(
           // The search field may still have focus when the drag starts on a thumbnail.
           // Move focus to the destination so editor shortcuts apply after the drop.
           viewport.current?.focus({preventScroll:true});
-          callback.current(current.key, hit);
+          callback.current(current.key, hit, current.indexed);
         }
       }
       clear();
@@ -110,15 +111,22 @@ export function useViewportAssetDrop(
       window.removeEventListener('guilty-spark-asset-file-drop', fileDrop);
     };
   }, [projectId, viewport, point]);
+  const acceptClick = (event?: {detail: number}) => {
+    const suppressed = suppressClick.current && event?.detail !== 0;
+    suppressClick.current = false;
+    return !suppressed;
+  };
   return {
+    acceptClick,
     dragging,
     target,
-    begin: (item: {key: string}, event: ReactPointerEvent) => {
+    begin: (item: {key: string; indexed?: IndexedAsset}, event: ReactPointerEvent) => {
       if (event.button === 0) {
         suppressClick.current = false;
         pending.current = {
           id: event.pointerId,
           key: item.key,
+          indexed: item.indexed,
           x: event.clientX,
           y: event.clientY,
           moved: false,
@@ -126,10 +134,7 @@ export function useViewportAssetDrop(
       }
     },
     activate: (item: {key: string}, event?: {detail: number}, at?: Vec3) => {
-      if (suppressClick.current && event?.detail !== 0) {
-        suppressClick.current = false;
-        return;
-      }
+      if (!acceptClick(event)) return;
       if (at) {callback.current(item.key, at); return;}
       const rect = viewport.current?.getBoundingClientRect();
       if (!rect) return;

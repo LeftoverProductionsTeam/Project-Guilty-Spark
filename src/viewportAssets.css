@@ -253,6 +253,12 @@
   z-index: 2;
   background: var(--panel);
 }
+.library-tag-results {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:4px;overflow:auto;min-height:72px;}
+.library-tag-results > small {grid-column:1/-1;}
+.application .library-tag-results button {display:grid;grid-template-columns:5ch minmax(0,1fr) auto;gap:6px;align-items:center;text-align:left;}
+.library-tag-results :is(span,small){white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.library-tag-results button small{max-width:14ch;color:var(--muted);}
+.indexed-asset-results button[title] {touch-action:none;user-select:none;}
 .indexed-asset-results {
   display: grid;
   gap: 5px;

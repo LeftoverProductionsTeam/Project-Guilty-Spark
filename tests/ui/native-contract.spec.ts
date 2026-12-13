@@ -5380,6 +5380,51 @@ test('connected runtime and legacy donors load from the main asset selector and 
  await page.keyboard.press('Control+s');expect(await page.evaluate(()=>(window as any).__sparkMock.projects.a.project.scene)).toEqual([]);
 });
 
+test('Asset Library lists non-placement tags and drops an unopened indexed model once',async({page})=>{
+ await mockDesktop(page);
+ await page.evaluate(()=>{(window as any).__sparkMock.projects.a.inspection.tags.push({id:909,index:1,class:'bitm',path:'textures/fern',external:false,fields:[],references:[]});});
+ await openFixture(page);await chooseTool(page,'Level editor');
+ await page.evaluate(()=>{
+   const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;
+   w.__assetOpenRequests=[];
+   const map={id:'ce-map',name:'donor.map',location:'Companion · maps_ce',engine:'Halo Custom Edition',cacheVersion:609,archive:false,bytes:100};
+   w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
+     if(command==='discover_asset_sources')return {maps:[map],notices:[],elapsedMs:1};
+     if(command==='search_asset_source_indexes')return {hits:[{sourceId:map.id,tag:{id:1,class:'weap',path:'weapons/test'}}],remaining:0,unavailable:0};
+     if(command==='open_asset_source'){w.__assetOpenRequests.push(args.sourceId);return [w.__sparkMock.projects.b];}
+     return invoke(command,args);
+   };
+   window.dispatchEvent(new Event('guilty-spark-runtime-connections-changed'));
+ });
+ await openDrawer(page,'Asset library');
+ const library=page.getByRole('region',{name:'Asset library panel',exact:true});
+ const kind=library.getByLabel('Asset library type',{exact:true});
+ const mapSelect=library.getByLabel('Asset library map',{exact:true});
+ await mapSelect.selectOption('a');
+ await kind.selectOption('tags');
+ const tags=library.getByRole('region',{name:'Loaded map tags'});
+ const count=await page.evaluate(()=>(window as any).__sparkMock.projects.a.inspection.tags.length);
+ await expect(tags.getByRole('button')).toHaveCount(count);
+ await expect(tags.getByText('textures/fern')).toBeVisible();
+ await mapSelect.selectOption('all');
+ await kind.selectOption('all');
+ const hit=library.getByRole('button',{name:'Load test from donor.map · Companion · maps_ce'});
+ await expect(hit).toBeVisible();
+ const drag=async()=>{
+   await hit.scrollIntoViewIfNeeded();const source=await hit.boundingBox(),viewport=await page.getByTestId('viewport').boundingBox();
+   await page.mouse.move(source!.x+source!.width/2,source!.y+source!.height/2);
+   await page.mouse.down();await page.mouse.move(viewport!.x+viewport!.width*.3,viewport!.y+viewport!.height*.5,{steps:10});
+   await expect(page.locator('.viewport-asset-drop-hint:visible')).toBeVisible();
+ };
+ await drag();await page.keyboard.press('Escape');await page.mouse.up();
+ expect(await page.evaluate(()=>(window as any).__assetOpenRequests)).toEqual([]);
+ await drag();await page.mouse.up();
+ await expect(page.locator('.viewport-object-actions strong')).toHaveText('test');
+ expect(await page.evaluate(()=>(window as any).__assetOpenRequests)).toEqual(['ce-map']);
+ expect(await page.evaluate(()=>(window as any).__sparkMock.calls.filter((c:any)=>c.command==='prepare_native_asset_import').map((c:any)=>c.args.sourceProjectId))).toEqual(['b']);
+ await expect(library.getByLabel('Asset library map',{exact:true})).toHaveValue('all');
+});
+
 test('Asset Library searches installed and saved map indexes before opening a donor',async({page})=>{
  await mockDesktop(page);await openFixture(page);await chooseTool(page,'Level editor');
  await page.evaluate(()=>{

@@ -1243,9 +1243,8 @@ pub fn inspect_asset_index(path: &Path) -> Result<Vec<AssetIndexEntry>> {
     };
     header.tag_offset = 0;
     let (_, tags) = read_cache_tag_directory(&Reader(&data), &header)?;
-    Ok(tags.into_iter().filter_map(|tag| {
-        matches!(tag.class.as_str(), "scen" | "weap" | "eqip" | "vehi" | "bipd" | "itmc" | "mach" | "ctrl" | "snd!" | "lsnd")
-            .then_some(AssetIndexEntry { id: tag.id, class: tag.class, path: tag.path })
+    Ok(tags.into_iter().map(|tag| AssetIndexEntry {
+        id: tag.id, class: tag.class, path: tag.path
     }).collect())
 }
 

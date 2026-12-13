@@ -3,6 +3,7 @@ import type { Asset, Project, SceneObject, Vec3, MapInspection } from './types';
 import { catalogAssets, placeAsset, pointInsideForgeRoom } from './forge';
 import type { ForgeAsset, ForgeModel, ForgePlacement } from './forge';
 import { isHmvPlacementGroup } from './forgeHmv';
+import { loadAssetSource, type AssetIndexEntry, type AssetSourceCandidate } from './assetSources';
 import { call } from './api';
 import { profileStart, profileEnd } from './profiling.ts';
 import { createEmitter } from './spatialAudio';
@@ -43,6 +44,21 @@ export type ViewportAsset = { placementIssue?: string } & (
       sourceSha256: string;
       looping: boolean;
     });
+export type IndexedAsset = {map: AssetSourceCandidate; tag: AssetIndexEntry};
+
+// Only resolve the source after the pointer hits a valid surface. The cached
+// index is a hint, never authority for placing an asset from a changed map.
+export async function resolveIndexedAsset({map,tag}:IndexedAsset):Promise<ViewportAsset> {
+  const [open]=await loadAssetSource(map.id);
+  const item=viewportAssetCatalog([{history:{current:open.project},inspection:open.inspection}]).find(row=>
+    row.path===tag.path && (row.kind==='model'
+      ? row.asset.tagId===tag.id && row.asset.class===tag.class
+      : row.kind==='sound' && row.tagId===tag.id && (row.looping?'lsnd':'snd!')===tag.class));
+  if(!item)throw Error('This source no longer matches its index. Refresh Browse sources and select the asset again.');
+  if(item.placementIssue)throw Error(item.placementIssue);
+  return item;
+}
+
 /** Fall back to loaded assets without overwriting the remembered donor. */
 export function resolveViewportAssetSource(assets: readonly ViewportAsset[], source: string): string {
   return source === 'all' || assets.some(asset => asset.sourceId === source) ? source : 'all';
@@ -75,7 +91,7 @@ export function filterViewportAssets(assets: readonly ViewportAsset[], source: s
     (!search || assetText(item).includes(search)));
 }
 
-const assetGroups = {
+export const assetGroups = {
   scen:'Scenery', vehi:'Vehicles', weap:'Weapons', eqip:'Equipment', bipd:'Bipeds',
   itmc:'Item collections', mach:'Machines', ctrl:'Controls',
 };

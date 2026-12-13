@@ -99,6 +99,15 @@ it('a floor-surface drop is lifted just inside sealed playable space and an exis
   const airborne = placeLibraryModel({ ...project, quickForge }, asset, [2, 3, 4]);
   expect(airborne.project.quickForge?.placements[0].position).toEqual([2, 3, 4]);
 });
+it('attaches an inspected donor to a waiting map only when the file hash matches', () => {
+  const draft = {...project, source:{...project.source,sha256:binding.sourceSha256}} as Project;
+  const row = {history:{current:draft},inspection:null};
+  const donor = {project,inspection:{sha256:binding.sourceSha256}} as OpenProject;
+  const [merged] = mergeAssetSources([row],[donor]);
+  expect(merged.history.current).toBe(draft);
+  expect(merged.inspection).toBe(donor.inspection);
+  expect(mergeAssetSources([row],[{project,inspection:{sha256:'stale'}} as OpenProject])[0]).toBe(row);
+});
 it('loaded background sources cannot replace an open map draft', () => {
   const open = { history: { current: { ...project, title: 'Draft stays here' } }, inspection: null };
   const result = mergeAssetSources(

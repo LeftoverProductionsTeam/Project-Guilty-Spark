@@ -150,7 +150,7 @@ Keep this build private. Multi-page GPU writeback, broader runtime gameplay, pas
 
 
 - **Level editor > World Outliner**. Double-click a placed object to center the viewport. Checked docked and detached in Blood Gulch. Camera recording and VR retain control of their cameras.
-- **Level editor > Asset Library > All sources > All locations**. Choose an indexed result to load its map before placing assets. Discovery does not guarantee that a donor has all resources needed for import.
+- **Level editor > Asset Library > All sources > All locations**. Drag a compatible model or sound from an indexed map into the viewport. Spark opens the source on drop and checks dependencies. Click a result to browse its map. Choose **All map tags** and select the current map to see its full tag list. Selecting a loaded tag opens its source for editing. Tags such as bitmaps and shaders need a material or object assignment. If a source has no index, use **Browse sources** to open it directly.
 - **Settings & tools > Interface Studio > Window > Menus & panels**. Reset glass restores the default blur. Use solid panels to remove transparency.
 - **Forerunner > Firefight > Authored Encounter > MCC Singleplayer**. Choose zombie_apocalypse_enhanced_kit with Extra Enemies set to None. The restored forest map is separate. The current two-terminal MegaWorld cache is megaworld_19_extraction_supply, c0837526. Keep its adjacent mode file with it.
 
