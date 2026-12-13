@@ -462,6 +462,18 @@ fn select_mip(meta:&TopMipMetadata,level:usize)->Result<(TopMipMetadata,BitmapMi
 fn read_top_mip_metadata(bytes: &[u8], header: &MapHeader, tag_data: usize, index: usize) -> Result<TopMipMetadata> {
     read_image_metadata(bytes,header,tag_data,index,false)
 }
+/// Newly baked lightmaps must have their own readable page in the output
+/// cache. Preview fallbacks and external packs do not prove a successful bake.
+pub(crate) fn validate_baked_page(bytes: &[u8], header: &MapHeader, tag_data: usize, page: usize) -> Result<()> {
+    let meta = read_top_mip_metadata(bytes, header, tag_data, page)?;
+    if meta.external || meta.raw_offset < 2048 {
+        return invalid("The baked bitmap page has no embedded pixel payload");
+    }
+    select_mip(&meta, usize::from(meta.mipmaps))?;
+    Reader(bytes).bytes(meta.raw_offset, meta.declared_size)?;
+    Ok(())
+}
+
 pub(crate) fn validate_shader_bitmap(bytes: &[u8], header: &MapHeader, tag_data: usize) -> Result<()> {
     read_image_metadata(bytes, header, tag_data, 0, false).map(|_| ())
 }
@@ -972,6 +984,18 @@ mod tests {
         set32(&mut bytes,0x980+24,0x2000);set32(&mut bytes,0x980+28,16);
         bytes[0x2000..0x2010].copy_from_slice(&[1;16]);
         (bytes,MapHeader {version:7,engine:"Halo PC".into(),name:"fixture".into(),build:"synthetic".into(),scenario_type:1,file_size:0x2800,declared_size:0x2800,tag_offset:0x800,tag_size:0x400,crc32:0,flags:0,demo_layout:false,compressed:false,extended:false,legacy_tag_size_repair:false})
+    }
+    #[test]
+    fn baked_page_checks_actual_slot_and_complete_pixel_chain() {
+        let (mut data,header)=fixture(14,0);
+        validate_baked_page(&data,&header,0x900,0).unwrap();
+        assert!(validate_baked_page(&data,&header,0x900,1).is_err());
+        assert!(validate_baked_page(&data[..0x2007],&header,0x900,0).is_err());
+        data[0x980+20]=2;
+        assert!(validate_baked_page(&data,&header,0x900,0).is_err());
+        data[0x980+20]=0;
+        data[0x98f]=1;
+        assert!(validate_baked_page(&data,&header,0x900,0).is_err());
     }
     #[test]
     fn mcc_sampler_count_requires_native_pack_agreement_without_relabelling_pixels(){

@@ -1999,6 +1999,18 @@ mod tests {
         };
         let original=maps::HudSourceTag{sha256:"a".repeat(64),messages:vec![maps::NativeHudMessage{name:"original_prompt".into(),panels:vec![maps::NativeHudPanel::Text("Use ".into()),maps::NativeHudPanel::Button(9),maps::NativeHudPanel::Text(" to deploy.".into())]}]};
         let original_plan=crate::firefight::format_native_hud_append(vec![],Some(&original),&[]).unwrap().unwrap();let original=write("original",&original_plan.source);
+        let mut squad=mission_project("Recover the technology.");
+        let beat=&mut squad.studio.as_mut().unwrap().missions[0];
+        beat.squad_number=Some(2);
+        beat.squad_briefing=Some(true);
+        beat.hud_objective=None;
+        let briefing=prepare_mission_hud_append(&squad,&tags,"hud_messages (original.hud_message_text) dependency",None,&tool_sha).unwrap().unwrap();
+        let native=write("squad_briefing",&briefing.source);
+        assert_eq!(native.messages,briefing.messages);
+        assert_eq!(native.messages[0],original.messages[0]);
+        assert_eq!(native.messages[1].name,"sq02_title");
+        assert_eq!(native.messages[2].name,"sq02_brief");
+        assert_eq!(native.messages[2].panels,vec![maps::NativeHudPanel::Text("Recover technology".into())]);
         let fields="hud_messages (original.hud_message_text) dependency";let mut project=mission_project("Recover the technology.");let plan=prepare_mission_hud_append(&project,&tags,fields,None,&tool_sha).unwrap().unwrap();let mission=write(&plan.review.output_tag_path,&plan.source);assert_eq!(mission.messages,plan.messages);assert_eq!(mission.messages[0],original.messages[0]);
         let mut owner=GeneratedHudSource{tag_path:plan.review.output_tag_path.clone(),tag_sha256:mission.sha256,messages:mission.messages,owned_names:vec!["gs_mission_obj_1".into()]};
         let fields=format!("hud_messages ({}.hud_message_text) dependency",owner.tag_path);project.studio.as_mut().unwrap().missions[0].hud_text=Some("Return with the technology.".into());

@@ -5,7 +5,7 @@ import type {MapInspection,MeshData,ShaderPreview,Vec3} from '../types';
 import type {EditorEnvironment} from '../environment';
 import {sunlightPosition,toHex,validateEnvironment} from '../environment';
 import {inspectLightmapPages} from '../haloLightmap';
-import {bakeGpuLightmapDraft,encodeAetherLightmapPage,gpuPageHasCompleteUvs,gpuLightmapRendererIssue,supportsGpuLightmapMaterial} from '../gpuLightmap';
+import {bakeGpuLightmapDraft,encodeAetherLightmapPage,gpuPageHasCompleteUvs,gpuLightmapRendererIssue,gpuPageOptions} from '../gpuLightmap';
 import {downloadMedia} from '../machinimaCapture';
 import type {GpuLightmapDraft as Draft} from '../gpuLightmap';
 
@@ -39,18 +39,20 @@ async function displayPage(draft:Draft,signal:AbortSignal):Promise<Blob> {
   } finally {canvas.width=canvas.height=0;}
 }
 
-export default function GpuLightmapDraft({renderer,mesh,inspection,environment,active,reserveBytes}:{
+export default function GpuLightmapDraft({renderer,mesh,inspection,environment,active,reserveBytes,hasNativeSettings}:{
   renderer:THREE.WebGLRenderer|null;mesh:MeshData|null;inspection:MapInspection|null;
-  environment:EditorEnvironment;active:boolean;reserveBytes:(bytes:number)=>()=>void;
+  environment:EditorEnvironment;active:boolean;hasNativeSettings:boolean;reserveBytes:(bytes:number)=>()=>void;
 }) {
   const pages=useMemo(()=>inspectLightmapPages(mesh),[mesh]);
   const shaders=useMemo(()=>Object.fromEntries((inspection?.tags??[]).filter(t=>t.shaderPreview)
     .map(t=>[t.id,t.shaderPreview!])) as Record<number,ShaderPreview>,[inspection]);
-  const [pageKey,setPageKey]=useState(''),[size,setSize]=useState<256|512|1024>(512);
-  const page=pages.find(p=>p.key===pageKey)??pages.find(p=>p.withRealUvs)??pages[0];
+  const [selection,setSelection]=useState<{source?:string;key:string}>(),[size,setSize]=useState<256|512|1024>(512);
+  const options=useMemo(()=>gpuPageOptions(mesh,shaders),[mesh,shaders]);
+  const page=pages.find(p=>selection?.source===inspection?.sha256&&p.key===selection?.key)
+    ??pages.find(options.compatible)??pages.find(p=>p.withRealUvs)??pages[0];
   const complete=useMemo(()=>mesh&&page&&gpuPageHasCompleteUvs(mesh,page.bspIndex,page.page),[mesh,page]);
-  const unsupportedMaterial=useMemo(()=>mesh?.materialRanges?.find(range =>
-    range.bspIndex===page?.bspIndex && !supportsGpuLightmapMaterial(shaders[range.shaderTagId])),[mesh,page,shaders]);
+  const blocker=page&&options.blocked.get(page.bspIndex);
+  const material=useMemo(()=>blocker===undefined?undefined:inspection?.tags.find(t=>t.id===blocker)?.path,[inspection,blocker]);
   const [busy,setBusy]=useState(false),[status,setStatus]=useState(''),[preview,setPreview]=useState<{url:string;label:string}|null>(null);
   const [progress,setProgress]=useState(0);
   const operation=useRef<AbortController|null>(null),held=useRef<(Draft & {url:string})|null>(null);
@@ -97,18 +99,22 @@ export default function GpuLightmapDraft({renderer,mesh,inspection,environment,a
   let unavailable:string|undefined;
   if(!page?.withRealUvs)unavailable='Choose a BSP with existing lightmap UVs.';
   else if(!complete)unavailable='Some surfaces on this page lack lightmap UVs. Choose another page or rebuild the BSP lightmaps.';
-  else if(unsupportedMaterial)unavailable='This BSP uses materials the GPU preview cannot process. GPU previews require opaque environment materials.';
+  else if(blocker!==undefined)unavailable=(material?'Unsupported material: '+material+'. ':'A material is unsupported or missing. ')+'GPU previews require opaque environment materials.';
   else if(!renderer)unavailable='The viewport must be open.';
   else unavailable=gpuLightmapRendererIssue(renderer,size);
   return <section className="gs-gpu-lightmap-draft" aria-label="GPU lighting preview">
     <h4>GPU lighting preview</h4>
     <p className="forge-hint">Preview sun, shadows and ambient light on one BSP page. To update lighting in a playable map, use Bake lighting &amp; rebuild below on a supported map.</p>
     {unavailable && <small role="status">{unavailable}</small>}
+    {hasNativeSettings&&unavailable&&<button type="button" className="small-button" onClick={event=>{
+      const quality=event.currentTarget.closest('.gs-world-environment-panel')?.querySelector<HTMLSelectElement>('.gs-native-lighting-bake select');
+      quality?.scrollIntoView({block:'nearest'});quality?.focus();
+    }}>Native bake settings</button>}
     {page&&!unavailable&&<small>GPU preview available · {page.triangles.toLocaleString()} triangles · {page.materials} material ranges</small>}
     {!!pages.length && <div className="action-row" style={{display:'flex',flexWrap:'wrap',gap:5}}>
       <select aria-label="GPU draft native lightmap page" value={page?.key??''} disabled={busy}
-        onChange={e=>setPageKey(e.target.value)}>
-        {pages.map(p=><option key={p.key} value={p.key}>BSP {p.bspIndex+1} · Page {p.page}</option>)}
+        onChange={e=>setSelection({source:inspection?.sha256,key:e.target.value})}>
+        {pages.map(p=><option key={p.key} value={p.key}>BSP {p.bspIndex+1} · Page {p.page}{options.compatible(p)?'':' (preview unavailable)'}</option>)}
       </select>
       <select aria-label="GPU draft resolution" value={size} disabled={busy}
         onChange={e=>setSize(Number(e.target.value) as 256|512|1024)}>

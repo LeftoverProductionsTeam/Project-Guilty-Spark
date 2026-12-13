@@ -40,6 +40,22 @@ export function gpuPageHasCompleteUvs(mesh:Pick<MeshData,'materialRanges'>,bspIn
   return !!receivers?.length&&receivers.every(r=>r.hasLightmapUvs===true);
 }
 
+/** All BSP surfaces can cast shadows, including those outside the selected page. */
+export function gpuPageOptions(mesh:Pick<MeshData,'materialRanges'> | null, shaders:Record<number,ShaderPreview>) {
+  const blocked = new Map<number,number>();
+  const incomplete = new Set<string>();
+  for (const range of mesh?.materialRanges ?? []) {
+    if (!blocked.has(range.bspIndex) && !supportsGpuLightmapMaterial(shaders[range.shaderTagId]))
+      blocked.set(range.bspIndex,range.shaderTagId);
+    if (!range.hasLightmapUvs) incomplete.add(range.bspIndex+':'+range.lightmapPage);
+  }
+  return {
+    blocked,
+    compatible: (p:{bspIndex:number;page:number;withRealUvs:boolean}) =>
+      p.withRealUvs && !blocked.has(p.bspIndex) && !incomplete.has(p.bspIndex+':'+p.page),
+  };
+}
+
 export function gpuLightmapRendererIssue(renderer: THREE.WebGLRenderer, resolution: number): string | undefined {
   if(!renderer.capabilities.isWebGL2||!renderer.extensions.has('EXT_color_buffer_float')||
       !renderer.extensions.has('EXT_float_blend')||!renderer.capabilities.textureTypeReadable(THREE.FloatType))

@@ -7017,6 +7017,8 @@ for (const canBake of [false,true]) test(canBake?'World native lighting bake sav
  await expect(draft).toContainText('Preview sun, shadows and ambient light on one BSP page.');
  if(canBake){
   await expect(draft).toContainText('GPU previews require opaque environment materials.');
+  await draft.getByRole('button',{name:'Native bake settings'}).click();
+  await expect(panel.getByLabel('Native lighting bake quality')).toBeFocused();
   await expect(draft.getByRole('button',{name:'Preview lightmap',exact:true})).toBeDisabled();
  }else await expect(draft).toContainText('Choose a BSP with existing lightmap UVs.');
  await expect(panel.locator(':scope > summary')).toHaveCount(0);
@@ -9491,6 +9493,10 @@ for(const mode of ['shared','flags','objects','covenant','insertion','covenant-i
   for(let index=7;index<9;index++){const add=page.getByRole('button',{name:'Add beat',exact:true});await revealPagedControl(add);await add.click();const row=page.locator('.studio-mission-record').nth(index);await row.getByRole('combobox',{name:'Mission objective scope '+(index+1),exact:true}).selectOption('2');await row.getByRole('combobox',{name:'Mission trigger '+(index+1),exact:true}).selectOption(index===7?'triggerVolume':'forerunnerExtractionSettled');if(index===7)await row.getByLabel('Scenario trigger-volume identifier',{exact:true}).fill('be_insert');}
  }
  if(mode==='flags'){
+  const briefing=page.getByRole('checkbox',{name:'Use as squad briefing 1',exact:true});
+  await revealPagedControl(briefing);await briefing.check();await briefing.focus();
+  await page.keyboard.press('Control+z');await expect(briefing).not.toBeChecked();
+  await page.keyboard.press('Control+y');await expect(briefing).toBeChecked();
   const reset=page.getByRole('checkbox',{name:'Reset this squad’s objectives on confirmed deployment',exact:true}).first();
   await revealPagedControl(reset);await reset.check();await reset.focus();
   await page.keyboard.press('Control+z');await expect(reset).not.toBeChecked();

@@ -44,6 +44,10 @@ function namespaceMission(source:string,scope:number,dependencies:string[]):stri
 /** Same mission writer for shared and independent native squad operations. */
 export function exportHaloCeMission(studio:CreatorStudioDocument,options:MissionExportOptions={}):ScriptExport{
  const errors=validateCreatorStudio(studio);if(errors.length)throw Error(errors.join('; '));
+ for(const m of studio.missions)if(m.squadBriefing){
+      if([m.title,m.objective].some((value,i)=>typeof value!=='string'||!value.trim()||value.length>(i?80:24)||/[^ -~]|%/.test(value)))
+        throw Error('Terminal briefing needs a title up to 24 characters and an objective up to 80. Use printable ASCII without percent signs.');
+ }
  if(!studio.missions.some(beat=>beat.squadNumber!=null))return exportMissionFlow(studio,options);
  if(!options.forerunner)throw Error('Independent squad objectives require the reviewed Forerunner native feature; legacy exports cannot execute these queries.');
  const scopes=new Map<number,{beats:CreatorStudioDocument['missions'];indices:number[]}>();
@@ -501,7 +505,7 @@ export interface NativeMissionBinding {
 }
 
 // Exhaustive against the saved beat type: new creator fields must remain reviewable.
-const nativeMissionBeatFields={resetOnDeployment:true,earlyExtraction:true,guidance:true,squadNumber:true,allowSharedPresentation:true,id:true,title:true,objective:true,trigger:true,encounterName:true,encounterTeam:true,transportInsertion:true,triggerRef:true,weaponPath:true,createWeaponObject:true,timerSeconds:true,hudObjective:true,hudText:true,checkpoint:true,completeMission:true,nextLevel:true,conditionVolume:true,conditionGroup:true,conditionVisitDuring:true,conditionOutside:true,soundCue:true,minimumSurvivors:true,escortRequiresPlayer:true,escortRoute:true,escortFailure:true,conditionResult:true,cinematicCue:true} satisfies Record<keyof CreatorStudioDocument['missions'][number],true>;
+const nativeMissionBeatFields={resetOnDeployment:true,earlyExtraction:true,guidance:true,squadNumber:true,squadBriefing:true,allowSharedPresentation:true,id:true,title:true,objective:true,trigger:true,encounterName:true,encounterTeam:true,transportInsertion:true,triggerRef:true,weaponPath:true,createWeaponObject:true,timerSeconds:true,hudObjective:true,hudText:true,checkpoint:true,completeMission:true,nextLevel:true,conditionVolume:true,conditionGroup:true,conditionVisitDuring:true,conditionOutside:true,soundCue:true,minimumSurvivors:true,escortRequiresPlayer:true,escortRoute:true,escortFailure:true,conditionResult:true,cinematicCue:true} satisfies Record<keyof CreatorStudioDocument['missions'][number],true>;
 async function nativeMissionHash(body:string):Promise<string> {
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(body)))]
     .map(value=>value.toString(16).padStart(2,'0')).join('');
@@ -538,7 +542,7 @@ async function readNativeMissionModule(module:{filename:string;content:string}):
     (beat.timerSeconds!=null&&typeof beat.timerSeconds!=='number')||
     (beat.hudText!=null&&typeof beat.hudText!=='string')||
     (beat.nextLevel!=null&&typeof beat.nextLevel!=='string')||
-    [beat.hudObjective,beat.checkpoint,beat.completeMission].some(value=>value!=null&&typeof value!=='boolean')))
+    [beat.squadBriefing,beat.hudObjective,beat.checkpoint,beat.completeMission].some(value=>value!=null&&typeof value!=='boolean')))
     throw Error('Attached mission contains unsupported beat fields. Keep the original source for explicit review.');
   if(binding.cinematicIntro!==undefined&&(typeof binding.cinematicIntro!=='boolean'||binding.cinematic===undefined))throw Error('Prepared cinematic activation has no valid camera snapshot.');
   if(binding.cinematic===undefined&&binding.missions.some(beat=>beat.cinematicCue!=null))throw Error('Prepared mission scenes are missing their reviewed camera shots.');
@@ -559,7 +563,7 @@ async function readNativeMissionModule(module:{filename:string;content:string}):
 /** Rust Option values serialize as null; absence has the same authored meaning. */
 export function sameMissionData(a:NativeMissionBinding['missions'],b:NativeMissionBinding['missions']):boolean {
   const normalize=(values:NativeMissionBinding['missions'])=>values.map(beat=>({...beat,
-    squadNumber:beat.squadNumber??null,allowSharedPresentation:beat.allowSharedPresentation??null,earlyExtraction:beat.earlyExtraction===true,resetOnDeployment:beat.resetOnDeployment===true,guidance:beat.guidance?{flag:beat.guidance.flag??null,object:beat.guidance.object??null,height:beat.guidance.height}:null,
+    squadNumber:beat.squadNumber??null,squadBriefing:beat.squadBriefing===true,allowSharedPresentation:beat.allowSharedPresentation??null,earlyExtraction:beat.earlyExtraction===true,resetOnDeployment:beat.resetOnDeployment===true,guidance:beat.guidance?{flag:beat.guidance.flag??null,object:beat.guidance.object??null,height:beat.guidance.height}:null,
     transportInsertion:beat.transportInsertion??null,encounterTeam:beat.encounterTeam??null,triggerRef:beat.triggerRef??null,weaponPath:beat.weaponPath??null,createWeaponObject:beat.createWeaponObject??null,timerSeconds:beat.timerSeconds??null,minimumSurvivors:beat.minimumSurvivors??null,escortRequiresPlayer:beat.escortRequiresPlayer===true,escortRoute:beat.escortRoute??null,escortFailure:beat.escortFailure??null,conditionResult:beat.conditionResult??null,
     hudObjective:beat.hudObjective??null,hudText:beat.hudText??null,checkpoint:beat.checkpoint??null,completeMission:beat.completeMission??null,nextLevel:beat.nextLevel??null,conditionVolume:beat.conditionVolume??null,conditionGroup:beat.conditionGroup??null,conditionVisitDuring:beat.conditionVisitDuring??null,conditionOutside:beat.conditionOutside??null,soundCue:beat.soundCue??null,cinematicCue:beat.cinematicCue??null}));
   return sameJson(normalize(a),normalize(b));

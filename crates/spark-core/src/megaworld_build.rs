@@ -553,9 +553,8 @@ fn build_partition_cache(
         )?;
     }
     let lightmap_pages = if bake {
-        crate::native_lighting::verify_cache(project, &path, &map)?;
-        Some((0..map.mesh.parts.len()).map(|slot| crate::native_lighting::verify_bsp_lightmaps(&path, &map, slot))
-            .collect::<Result<Vec<_>>>()?)
+        crate::native_lighting::verify_environment(project, &path, &map)?;
+        Some(crate::native_lighting::verify_pages(&path, &map, 0..expected_count)?)
     } else { None };
     if maps::hash_file(&path)? != map.sha256 { return invalid("Compiled partition cache changed during validation"); }
     let receipt = serde_json::json!({"target": target.engine, "path": path, "sha256": map.sha256,

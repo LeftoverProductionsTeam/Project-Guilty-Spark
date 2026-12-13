@@ -144,6 +144,7 @@ impl MissionGuidance {fn target(&self)->Option<&str>{match(&self.flag,&self.obje
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MissionBeat {
+    #[serde(default,skip_serializing_if="Option::is_none")] pub squad_briefing:Option<bool>,
     #[serde(default,skip_serializing_if="Option::is_none")] pub squad_number:Option<u8>,
     #[serde(default,skip_serializing_if="Option::is_none")] pub allow_shared_presentation:Option<bool>,
     #[serde(default,skip_serializing_if="Option::is_none")] pub guidance:Option<MissionGuidance>,
@@ -324,7 +325,22 @@ fn supported_recovered_extraction_control(beat: &MissionBeat) -> bool {
 }
 
 fn mission_scope_last(missions:&[MissionBeat],index:usize)->bool{missions[index+1..].iter().all(|other|other.squad_number!=missions[index].squad_number)}
+fn validate_squad_briefings(missions:&[MissionBeat])->Result<()> {
+    let mut seen = std::collections::BTreeSet::new();
+    for beat in missions.iter().filter(|b| b.squad_briefing == Some(true)) {
+        let Some(number @ 1..=22) = beat.squad_number else { return invalid("Choose a numbered squad for the terminal briefing"); };
+        if !seen.insert(number) { return invalid(format!("Choose only one terminal briefing for squad {number:02}")); }
+        for (field,value,limit) in [("title",&beat.title,24),("briefing",&beat.objective,80)] {
+            if value.trim().is_empty() || value.len()>limit || !value.bytes().all(|c| matches!(c,32..=126) && c!=b'%') {
+                return invalid(format!("Squad {number:02} {field} needs 1 to {limit} printable ASCII characters without percent signs"));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn validate_mission_scopes(missions:&[MissionBeat])->Result<()>{
+ validate_squad_briefings(missions)?;
  if missions.iter().any(|beat|beat.guidance.as_ref().is_some_and(|g|g.target().is_none_or(|name|!script_ident(name))||!g.height.is_finite()||g.height.abs()>100.)){return invalid("Mission guidance needs one native flag or object and a finite height");}
  if missions.iter().any(|beat|beat.squad_number.is_some_and(|number|!(1..=22).contains(&number))){return invalid("Squad numbers must be 1 through 22");}
  if let Some((index,beat))=missions.iter().enumerate().find(|(_,beat)|beat.early_extraction==Some(true)){
@@ -526,6 +542,14 @@ pub fn native_mission_binding(project:&crate::project::Project,doc:&crate::quick
 /// A recovered native mission may lack Studio metadata. Admit the existing
 /// engine mode from its compiled callback/markers, never from a project label.
 pub const SQUAD_OBJECTIVES_FEATURE:&str="extraction.squad_objectives.v1";
+pub const MISSION_TEXT_FEATURE:&str="extraction.mission_text.v1";
+fn has_squad_text(cache:&std::path::Path,map:&crate::maps::MapInspection)->Result<bool> {
+    let Some(hud)=crate::maps::scenario_hud_messages(cache,map)? else {return Ok(false)};
+    Ok(hud.messages.iter().any(|message| {
+        let Some(digits)=message.name.strip_prefix("sq").and_then(|tail|tail.strip_suffix("_title").or_else(||tail.strip_suffix("_brief"))) else {return false};
+        digits.len()==2 && digits.bytes().all(|c|c.is_ascii_digit()) && matches!(digits.parse::<u8>(),Ok(1..=22))
+    }))
+}
 pub const SQUAD_BEGIN_FEATURE:&str="extraction.squad_begin.v1";
 pub const FACTION_LANDING_ZONES_FEATURE: &str = "extraction.faction_landing_zones.v1";
 pub const PELICAN_RETURN_PAD_FEATURE: &str = "extraction.pelican_return_pad.v1";
@@ -621,7 +645,7 @@ pub fn compiled_extraction_requirements(cache:&std::path::Path,map:&crate::maps:
             let mut features = vec![MEGAWORLD_EXTRACTION_FEATURE.into()];
             if has_arrival { features.push(HQ_ARRIVAL_FEATURE.into()); }
             features.extend(hover_features);
-            if has_squad_scripts { features.push(SQUAD_OBJECTIVES_FEATURE.into()); }
+            if has_squad_scripts { features.push(SQUAD_OBJECTIVES_FEATURE.into()); if has_squad_text(cache,map)? { features.push(MISSION_TEXT_FEATURE.into()); } }
             if !begins.is_empty() { features.push(SQUAD_BEGIN_FEATURE.into()); }
             return Ok(Some(features));
         }
@@ -645,7 +669,7 @@ pub fn compiled_extraction_requirements(cache:&std::path::Path,map:&crate::maps:
     if callbacks.is_empty()&&!squad&&hover_features.is_empty(){return Ok(None);}
     let faction_landing_zones = crate::native_logic::validate_compiled_extraction_layout(map, &markers)?;
     let mut features = Vec::new();
-    if squad { features.push(SQUAD_OBJECTIVES_FEATURE.into()); }
+    if squad { features.push(SQUAD_OBJECTIVES_FEATURE.into()); if has_squad_text(cache,map)? { features.push(MISSION_TEXT_FEATURE.into()); } }
     features.extend(hover_features);
     if !begins.is_empty() { features.push(SQUAD_BEGIN_FEATURE.into()); }
     if faction_landing_zones { features.push(FACTION_LANDING_ZONES_FEATURE.into()); }
@@ -816,8 +840,14 @@ pub fn native_mission_hud(binding:&NativeMissionBinding)->Result<Option<crate::f
 /// Formatting a HUD never asserts that a handwritten script displays it.
 pub fn mission_hud_messages(missions:&[MissionBeat])->Result<Vec<crate::firefight::NativeRoundHudMessage>> {
     if missions.len()>128{return invalid("Mission HUD supports at most128objectives");}
+    validate_squad_briefings(missions)?;
     let mut messages=vec![];
     for (index,beat) in missions.iter().enumerate() {
+        if let (Some(true),Some(number)) = (beat.squad_briefing,beat.squad_number) {
+            for (suffix,text) in [("title",&beat.title),("brief",&beat.objective)] {
+                messages.push(crate::firefight::NativeRoundHudMessage{name:format!("sq{number:02}_{suffix}"),text:text.clone()});
+            }
+        }
         if beat.trigger=="escort" {
             messages.push(crate::firefight::NativeRoundHudMessage{name:format!("gs_mission_fail_{}",index+1),text:match beat.escort_failure.as_deref(){Some("continue")=>"Rescue failed: not enough survivors. Continuing the operation.".into(),Some("retryCheckpoint")=>"Rescue failed. Returning to the last safe checkpoint.".into(),_=>"Rescue failed: not enough survivors. Restart or revise the operation.".into()}});
         }
@@ -1573,6 +1603,23 @@ mod tests {
         for name in ["forerunner_squad_1_players","forerunner_squad_00_players","forerunner_squad_23_players","forerunner_squad_ab_players"]{assert!(squad_interface_number(name,"forerunner_squad_","_players").is_err());}
         assert_eq!(squad_interface_number("forerunner_extraction_complete","forerunner_squad_","_players").unwrap(),None);
         assert_eq!(squad_interface_number("extraction_squad_01_ready","extraction_squad_","_ready").unwrap(),Some(1));
+    }
+
+    #[test]
+    fn squad_briefing_uses_native_messages_without_shared_hud() {
+        let mut beat:MissionBeat=serde_json::from_value(serde_json::json!({"id":"defend","title":"Guard","objective":"Hold the gate","trigger":"manual","encounterName":"","squadNumber":2,"squadBriefing":true})).unwrap();
+        let generate=|b:&MissionBeat|super::mission_hud_messages(std::slice::from_ref(b));
+        let messages=generate(&beat).unwrap();
+        assert_eq!(messages[0].name,"sq02_title");
+        assert_eq!(messages[1].name,"sq02_brief");
+        assert_eq!(messages[1].text,"Hold the gate");
+        let plan=crate::firefight::format_native_hud_append(messages,None,&[]).unwrap().unwrap();
+        assert_eq!(plan.messages.len(),2);
+        assert!(super::mission_hud_messages(&[beat.clone(),beat.clone()]).is_err());
+        beat.objective="a".repeat(81); assert!(generate(&beat).is_err());
+        beat.objective="100%".into(); assert!(generate(&beat).is_err());
+        beat.objective="Hold".into();beat.squad_number=None;assert!(generate(&beat).is_err());
+        beat.squad_briefing=None;assert!(generate(&beat).unwrap().is_empty());
     }
 
     #[test]

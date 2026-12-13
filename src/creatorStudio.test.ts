@@ -556,6 +556,17 @@ it('authors independent native squad operations without rewriting literals or sh
  expect(script.warnings.join(' ')).not.toMatch(/not independent squad|No .*independent squad quest/);
  const saved=JSON.parse(JSON.stringify(studio));expect(exportHaloCeMission(saved,{forerunner:true})).toEqual(script);
 });
+it('binds a single Forerunner opening briefing without opting into shared HUD',()=>{
+ const studio=emptyCreatorStudio();studio.missions=[{id:'fight',title:'Fight',objective:'Fight',trigger:'encounterCleared',encounterName:'guards',squadNumber:1},{id:'end',title:'End',objective:'End',trigger:'forerunnerExtractionSettled',triggerRef:'extraction_activate',encounterName:'',squadNumber:1}];
+ const generate=()=>exportHaloCeMission(studio,{forerunner:true});
+ const original=structuredClone(studio.missions);
+ studio.missions[0].squadBriefing=true;
+ expect(sameMissionData(original,studio.missions)).toBe(false);
+ expect(generate().content).not.toContain('hud_set_objective_text');
+ studio.missions[1].squadBriefing=true;expect(generate).toThrow(/one terminal briefing/);
+ delete studio.missions[1].squadBriefing;
+ studio.missions[0].objective='a'.repeat(81);expect(generate).toThrow(/80/);
+});
 it('refuses unsafe squad mission ownership and preserves the authored source fields',()=>{
  const studio=emptyCreatorStudio();studio.missions=[{id:'fight',title:'Fight',objective:'Fight',trigger:'encounterCleared',encounterName:'guards',squadNumber:1},{id:'end',title:'End',objective:'End',trigger:'forerunnerExtractionSettled',triggerRef:'extraction_activate',encounterName:'',squadNumber:1}];
  const generate=()=>exportHaloCeMission(studio,{forerunner:true});

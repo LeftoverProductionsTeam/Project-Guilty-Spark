@@ -117,6 +117,7 @@ export function missionCameraUsers(studio:Pick<CreatorStudioDocument,'missions'>
 export interface MissionBeat {
   /** Absent: shared mission.01–22: native Forerunner operation membership. */
   squadNumber?:number|null;
+  squadBriefing?:boolean|null;
   allowSharedPresentation?:boolean|null;
   /** Final shared settlement beat can open evacuation after the first physical arrival. */
   earlyExtraction?:boolean|null;
@@ -275,9 +276,10 @@ export function connectBlackEchoObjectives(project:Project,nextId:()=>string,nat
  const terminal=insertion?.trigger==='deviceActivated'&&insertion.triggerRef==='extraction_deploy'&&insertion.transportInsertion==null;
  const authoredArrival=insertion?.trigger==='triggerVolume'&&insertion.transportInsertion!=null&&scriptIdent.test(insertion.triggerRef??'');
  if(beats.length!==7||!(starterArea||terminal||authoredArrival)||beats[1].trigger!=='escort'||beats[1].triggerRef!=='be_survivors'||beats[2].trigger!=='encounterCleared'||beats[4].trigger!=='encounterCleared'||beats[4].encounterName!=='be_flood'||beats[5].trigger!=='encounterCleared'||!['manual','weaponOwned'].includes(beats[3].trigger)||!['manual','forerunnerExtractionSettled'].includes(beats[6].trigger))throw Error('Open the seven-step Black Echo blueprint; preserve other authored missions.');
- const terminalObjective='Activate the native deployment terminal to begin the operation. Runtime insertion and physical flight remain separate gameplay checks.';
+ const terminalObjective='Use the deployment terminal to begin your mission.';
+ const previousTerminalObjective='Activate the native deployment terminal to begin the operation. Runtime insertion and physical flight remain separate gameplay checks.';
  // Only upgrade the old generated terminal objective. A creator's own terminal or pad binding stays intact.
- const generatedStart=insertion.squadNumber==null&&(starterArea||(terminal&&insertion.objective===terminalObjective));
+ const generatedStart=insertion.squadNumber==null&&(starterArea||(terminal&&(insertion.objective===terminalObjective||insertion.objective===previousTerminalObjective)));
  const forge=base.quickForge;
  const covenant=beats[1].encounterTeam==='covenant';
  let arrival:{transport:'pelican'|'spirit';pad:string;aircraft:string}|null=null;
@@ -323,7 +325,7 @@ export function connectBlackEchoObjectives(project:Project,nextId:()=>string,nat
    (pickup.squadNumber??0)===(containment.squadNumber??0)&&pickup.conditionVolume==null&&pickup.conditionResult==null;
  const missions=beats.map((beat,index):MissionBeat=>{
   if(index===0&&arrival)return {...beat,trigger:'triggerVolume',triggerRef:arrival.pad,transportInsertion:arrival.transport,
-   objective:beat.objective===terminalObjective||beat.objective==='Reach the insertion area and review the operation briefing.'
+   objective:beat.objective===terminalObjective||beat.objective===previousTerminalObjective||beat.objective==='Reach the insertion area and review the operation briefing.'
      ?'Ride the '+arrival.aircraft+' to the field. Disembark after it lands to begin the rescue.':beat.objective,
    hudText:beat.hudText==='Squad insertion'?'Ride the '+arrival.aircraft+' to the field and disembark.':beat.hudText};
   if(index===0&&starterArea)return {...beat,trigger:'deviceActivated',triggerRef:'extraction_deploy',objective:terminalObjective};
@@ -484,10 +486,17 @@ export function validateCreatorStudio(doc: CreatorStudioDocument): string[] {
     if (!recordId.test(id) || ids.has(id)) return false;
     ids.add(id); return true;
   };
+  const briefings=new Set<number>();
   for (const m of doc.missions) {
+    if(m.squadBriefing===true) {
+      if(m.squadNumber==null) failures.push('Choose a numbered squad for the terminal briefing.');
+      else if(briefings.has(m.squadNumber)) failures.push('Choose only one terminal briefing for squad '+m.squadNumber+'.');
+      else briefings.add(m.squadNumber);
+    }
     try{missionCinematicShots(doc,m);}catch(error){failures.push(String(error));}
     if (!unique(m.id) || !safeText(m.title, 120) || !safeText(m.objective, 2048) || !safeText(m.encounterName, 128) || !triggerValues.has(m.trigger) ||
       (m.squadNumber!=null&&(!Number.isInteger(m.squadNumber)||m.squadNumber<1||m.squadNumber>22)) ||
+      (m.squadBriefing!=null&&typeof m.squadBriefing!=='boolean') ||
       (m.allowSharedPresentation!=null&&typeof m.allowSharedPresentation!=='boolean') ||
       (m.resetOnDeployment!=null&&(typeof m.resetOnDeployment!=='boolean'||m.trigger!=='forerunnerExtractionSettled'||m.squadNumber==null)) ||
       (m.earlyExtraction!=null&&(typeof m.earlyExtraction!=='boolean'||m.trigger!=='forerunnerExtractionSettled'||m.squadNumber!=null)) ||

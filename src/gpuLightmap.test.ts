@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { encodeAetherLightmapPage, gpuPageHasCompleteUvs } from './gpuLightmap';
+import { encodeAetherLightmapPage, gpuPageHasCompleteUvs, gpuPageOptions } from './gpuLightmap';
 
 it('exports a bottom-origin BGR source page with padding and unchanged bake values', () => {
   const size = 256;
@@ -22,4 +22,15 @@ it('requires every receiver on the selected BSP page to have verified UVs',()=>{
   expect(gpuPageHasCompleteUvs(mesh,0,2)).toBe(false);
   mesh.materialRanges.push({...surface,indexStart:3,hasLightmapUvs:false});
   expect(gpuPageHasCompleteUvs(mesh,0,0)).toBe(false);
+});
+
+it('chooses a complete page in a compatible BSP without dropping unsupported shadow casters',()=>{
+  const range={shaderTagId:1,bspIndex:0,lightmapIndex:0,lightmapPage:0,indexStart:0,indexCount:3,hasLightmapUvs:true};
+  const mesh={materialRanges:[range,{...range,shaderTagId:0,lightmapPage:-1},
+    {...range,bspIndex:1,hasLightmapUvs:false},{...range,bspIndex:1,lightmapPage:1}]};
+  const options=gpuPageOptions(mesh,{1:{kind:'environment'} as import('./types').ShaderPreview});
+  const first={bspIndex:0,page:0,withRealUvs:true};
+  const good={...first,bspIndex:1,page:1};
+  expect(options.blocked.get(0)).toBe(0);
+  expect([first,{...first,bspIndex:1},good].find(options.compatible)).toBe(good);
 });

@@ -99,30 +99,60 @@ pub(crate) fn apply(project:&Project,tags:&Path,scenario:&str,edit:&Path,runner:
     Ok(())
 }
 pub(crate) fn verify_bsp_lightmaps(path: &Path, inspection: &maps::MapInspection, bsp_index: usize) -> Result<usize> {
-    let render = maps::render_bsp_source(path, inspection, bsp_index)?;
-    let pages = render.material_ranges.iter().filter_map(|range| {
-        (range.lightmap_page >= 0 && range.has_lightmap_uvs).then_some(())?;
-        let tag_id = range.lightmap_bitmap_tag_id?;
-        inspection.tags.iter().any(|tag| tag.id == tag_id && tag.class == "bitm")
-            .then_some((tag_id, range.lightmap_page))
-    }).collect::<std::collections::BTreeSet<_>>();
-    if pages.is_empty() {
-        return invalid(format!("Native lighting bake produced no readable lightmap pages and UVs for BSP {bsp_index}"));
-    }
-    Ok(pages.len())
+    let counts = verify_pages(path, inspection, std::iter::once(bsp_index))?;
+    Ok(counts[0])
+}
+
+// The input identity covers every region. Keep only one region mesh resident
+// and inspect shared pages once per BSP instead of once per material.
+pub(crate) fn verify_pages(path: &Path, inspection: &maps::MapInspection, indices: impl Iterator<Item=usize>) -> Result<Vec<usize>> {
+    let (header, bytes, hash) = maps::read_cache_snapshot(path)?;
+    if hash != inspection.sha256 { return invalid("Lighting output changed after inspection"); }
+    let bitmaps: std::collections::HashMap<_,_> = inspection.tags.iter()
+        .filter(|t| t.class == "bitm" && !t.external)
+        .filter_map(|t| Some((t.id, t.data_offset?))).collect();
+    let mut indices = indices.peekable();
+    if indices.peek().is_none() { return invalid("No BSPs found for lighting verification"); }
+    indices.map(|index| {
+        let render = maps::render_bsp_snapshot(&bytes, &header, inspection, index)?;
+        let mut pages = std::collections::BTreeSet::new();
+        for range in &render.material_ranges {
+            let page = range.lightmap_page;
+            if page == -1 { continue; }
+            let bsp = index + 1;
+            if page < 0 || !range.has_lightmap_uvs {
+                return invalid(format!("BSP {bsp}, lightmap page {page} has invalid coordinates. Rebuild its lightmap UVs."));
+            }
+            let Some(&offset) = range.lightmap_bitmap_tag_id.and_then(|id| bitmaps.get(&id)) else {
+                return invalid(format!("BSP {bsp}, lightmap page {page} needs an embedded bitmap. Rebuild the lightmaps."));
+            };
+            if pages.insert((offset, page)) {
+                crate::bitmap_preview::validate_baked_page(&bytes, &header, offset, page as usize)
+                    .map_err(|e| SparkError::Invalid(format!("BSP {bsp}, lightmap page {page}: {e}")))?;
+            }
+        }
+        if pages.is_empty() {
+            return invalid(format!("Native lighting bake produced no readable lightmap pages and UVs for BSP {}", index + 1));
+        }
+        Ok(pages.len())
+    }).collect()
 }
 
 pub(crate) fn verify_cache(project:&Project,path:&Path,inspection:&maps::MapInspection)->Result<()> {
-    let Some(request)=request(project)else{return Ok(())};
-    let actual=crate::appearance::inspect(path,&inspection.sha256,inspection)?;
-    if actual.sky_path.as_ref().map(|p|p.replace('\\',"/"))!=Some(sky_path(project)?){return invalid("Compiled scenario did not retain its authored lighting sky");}
+    if request(project).is_none() { return Ok(()); }
+    verify_environment(project,path,inspection)?;
     if project.native_lighting.is_some() && project.bsp_assembly.is_none() {
-        for (index, _) in maps::scenario_bsp_tag_paths(path, inspection)?.iter().enumerate() {
-            verify_bsp_lightmaps(path, inspection, index)?;
-        }
+        verify_pages(path, inspection, 0..maps::scenario_bsp_tag_paths(path, inspection)?.len())?;
     } else {
         verify_bsp_lightmaps(path, inspection, 0)?;
     }
+    Ok(())
+}
+
+pub(crate) fn verify_environment(project:&Project,path:&Path,inspection:&maps::MapInspection)->Result<()> {
+    let Some(request)=request(project)else{return Ok(())};
+    let actual=crate::appearance::inspect(path,&inspection.sha256,inspection)?;
+    if actual.sky_path.as_ref().map(|p|p.replace('\\',"/"))!=Some(sky_path(project)?){return invalid("Compiled scenario did not retain its authored lighting sky");}
     let e=actual.environment.ok_or_else(||SparkError::Invalid("Compiled native sky could not be independently read".into()))?;let wanted=&request.environment;
     for (a,b) in [(e.ambient_color,wanted.ambient_color),(e.sun_color,wanted.sun_color),(e.fog_color,wanted.fog_color)] {floats(&a.iter().map(f32::to_string).collect::<Vec<_>>().join(","),&b)?;}
     floats(&format!("{},{},{},{}",e.ambient_intensity,e.sun_intensity,e.sun_azimuth,e.sun_elevation),&[wanted.ambient_intensity,wanted.sun_intensity,wanted.sun_azimuth,wanted.sun_elevation])?;
@@ -141,6 +171,26 @@ pub(crate) fn verify_cache(project:&Project,path:&Path,inspection:&maps::MapInsp
 }
 #[cfg(test)] mod tests {
     use super::*;
+    #[test]
+    #[ignore = "requires a local Halo map with embedded BSP lighting"]
+    fn read_owned_baked_pages() {
+        let path = std::path::PathBuf::from(std::env::var_os("SPARK_LIGHTING_CACHE").expect("SPARK_LIGHTING_CACHE"));
+        let map = maps::inspect_map(&path,None).unwrap();
+        let count = maps::scenario_bsp_tag_paths(&path,&map).unwrap().len();
+        assert!(count > 0);
+        assert!(verify_pages(&path,&map,0..0).is_err());
+        let result = verify_pages(&path,&map,0..count);
+        if std::env::var_os("SPARK_EXPECT_SHARED_LIGHTMAP").is_some() {
+            let render = maps::render_bsp_source(&path,&map,0).unwrap();
+            let id = render.material_ranges.iter().find(|r| r.lightmap_page == 0).unwrap().lightmap_bitmap_tag_id.unwrap();
+            assert!(map.tags.iter().any(|t| t.id == id && t.class == "bitm" && t.external));
+            assert!(result.unwrap_err().to_string().contains("needs an embedded bitmap"));
+            eprintln!("{} {} shared stock page correctly excluded from bake receipts",map.header.name,map.sha256);
+            return;
+        }
+        let pages = result.unwrap();
+        eprintln!("{} {} pages per BSP {pages:?}",map.header.name,map.sha256);
+    }
     #[test] fn lighting_uses_real_native_fields_and_excludes_preview_backdrop(){
         let r=NativeLighting{sky_path:"sky/example".into(),environment:EditorEnvironment::default(),quality:"draft".into()};r.validate().unwrap();
         let values=r.values();assert_eq!(values.len(),12);assert!(values.iter().any(|(k,_)|k=="indoor_ambient_radiosity_power"));assert!(!values.iter().any(|(k,_)|k.contains("sky_color")||k.contains("preview")));assert_eq!(r.lightmap_quality(),["0","0.1"]);
