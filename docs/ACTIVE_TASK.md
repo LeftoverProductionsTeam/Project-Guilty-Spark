@@ -3,7 +3,7 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 2c16fa76 Windows Latest. Fullscreen Outliner and Inspector detached and returned on Longest at 400 logical pixels. Physical cross-monitor drag untested.
+Latest verified revision: e6c1f6c0 Windows Latest. Native Longest viewport and drawer checks passed. See CREATOR_HANDOFF.md. No jobs active.
 Next action: Verify indexed lightmap editing before enabling multi-page GPU writeback. See CREATOR_HANDOFF.md for open workflows.
 
 ## Acceptance

@@ -104,6 +104,11 @@ Keep this build private. Multi-page GPU writeback, broader runtime gameplay, pas
 
 ## Editor and map checks
 
+**Reclaim viewport space.** In **Level Editor > Inspector > Details**, open **Inspector drawer options** and enable **Collapse empty Details when docked**. Select a placed object, then choose **Deselect object**. Select another object in **World Outliner** to bring Details back. Use **Inspector size** in the same options to resize it. This option applies to the imported map view. Floating and detached Inspectors stay open.
+
+**Windows e6c1f6c0.** Longest reopened with a saved 379-pixel Inspector setting, the collapse preference and a persistent thumbnail hit. The viewport loaded 61 shader textures, including 50 with multiple original levels. The window showed no document overflow at 900, 1280, 1920, 2560, 3440 and 3840 logical pixels. Windows and WebView scaling affect the content width. Both fullscreen drawers detached and returned. Physical cross-monitor movement remains a separate check.
+
+
 - **Level editor > World Outliner**. Double-click a placed object to center the viewport. Checked docked and detached in Blood Gulch. Camera recording and VR retain control of their cameras.
 - **Level editor > Asset Library > All sources > All locations**. Choose an indexed result to load its map before placing assets. Discovery does not guarantee that a donor has all resources needed for import.
 - **Settings & tools > Interface Studio > Window > Menus & panels**. Reset glass restores the default blur. Use solid panels to remove transparency.

@@ -882,7 +882,7 @@ try{
     await expect(main.getByTestId('viewport')).toBeVisible();
     if(process.env.SPARK_LIFECYCLE_VERIFY_VIEWPORT==='1'){
       const label=await main.evaluate(()=>window.__TAURI_INTERNALS__.metadata.currentWindow.label);
-      const size=width=>invoke(main,'plugin:window|set_size',{label,value:{Logical:{width,height:800}}});
+      const size=width=>invoke(main,'plugin:window|set_size',{label,value:{Logical:{width,height:width===3840?2160:800}}});
       const loaded=()=>expect(main.locator('.world-layout[data-material-loading="false"][data-pending-materials="0"]:visible')).toBeVisible();
       await loaded();
       for(const width of [900,1280,1920,2560,3440,3840,1280]){
@@ -907,6 +907,10 @@ try{
       const inspect=panel(main);
       await inspect.getByRole('tab',{name:'Details',exact:true}).click();
       await inspect.getByLabel('Inspector drawer options',{exact:true}).click();
+      const mipData=main.locator('canvas[data-gs-original-mips]:visible').first();
+      await expect.poll(async()=>JSON.parse(await mipData.getAttribute('data-gs-original-mips')??'[]').some(m=>m.levels>1&&!m.generated)).toBe(true);
+      console.log('Viewport mip chains',await mipData.getAttribute('data-gs-original-mips'));
+      await inspect.getByLabel('Inspector size',{exact:true}).fill('379');
       await inspect.getByLabel('Collapse empty Details when docked').check();
       await inspect.getByLabel('Inspector drawer options',{exact:true}).click();
       await main.getByRole('button',{name:'Deselect object',exact:true}).click();
@@ -942,6 +946,12 @@ try{
       if(!await library.isVisible())await openDrawer(main,'Asset Library');
       await expect(main.locator('.library-asset-preview[data-preview-source="disk"] img').first()).toBeVisible();
       step('Persistent model thumbnail hit after reopening the source');
+      if(!await inspect.isVisible())await openDrawer(main,'Inspector');
+      await inspect.getByLabel('Inspector drawer options',{exact:true}).click();
+      await expect(inspect.getByLabel('Inspector size',{exact:true})).toHaveValue('379');
+      await expect(inspect.getByLabel('Collapse empty Details when docked')).toBeChecked();
+      await inspect.getByLabel('Inspector drawer options',{exact:true}).click();
+      step('Original shader mip chains, saved Inspector width and collapse preference');
     }
     for(const name of ['Objects','Inspector']){
       const drawer=main.getByRole('region',{name:name+' panel',exact:true});
