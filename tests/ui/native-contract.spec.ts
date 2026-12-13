@@ -2160,6 +2160,7 @@ test('Level Editor combines map and viewport controls in one compact toolbar',as
  await expect(tools.getByRole('combobox',{name:'Editing target',exact:true})).toHaveValue('auto');
  await tools.getByRole('combobox',{name:'Editing target',exact:true}).selectOption('source');
  await expect(tools.getByRole('combobox',{name:'Editing target',exact:true})).toHaveValue('source');
+ await expect(tools.getByText('BSP Connections',{exact:true})).toBeVisible();
  await tools.getByRole('button',{name:'BSP Connections',exact:true}).click();
  const construction=page.getByRole('region',{name:'Construction panel',exact:true});
  await expect(construction).toBeVisible();
@@ -9502,6 +9503,12 @@ for(const mode of ['shared','flags','objects','covenant','insertion','covenant-i
   await revealPagedControl(briefing);await briefing.check();await briefing.focus();
   await page.keyboard.press('Control+z');await expect(briefing).not.toBeChecked();
   await page.keyboard.press('Control+y');await expect(briefing).toBeChecked();
+  const support=first.getByRole('button',{name:'Check briefing support',exact:true});
+  await page.evaluate(()=>{const w=window as any,prev=w.__TAURI_INTERNALS__.invoke;
+    w.__TAURI_INTERNALS__.invoke=(cmd:string,args:any)=>cmd==='list_runtime_registrations'?Promise.resolve([]):prev(cmd,args);});
+  await support.click();
+  await expect(first.getByText(/Review a Forerunner build with terminal/)).toBeVisible();
+
   const reset=page.getByRole('checkbox',{name:'Reset this squad’s objectives on confirmed deployment',exact:true}).first();
   await revealPagedControl(reset);await reset.check();await reset.focus();
   await page.keyboard.press('Control+z');await expect(reset).not.toBeChecked();

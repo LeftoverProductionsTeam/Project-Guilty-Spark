@@ -9,20 +9,20 @@ const hostForgePhysicsFeature = 'forge.hmv_host_physics.v1';
 
 export function verifyForerunnerLocalForge(requiresPhysics = false) {
   const required = requiresPhysics ? [localForgeFeature, localForgePhysicsFeature] : [localForgeFeature];
-  return verifyForerunnerForge(required, 'Local Forge', requiresPhysics ? 'Local Forge Fixed and Phased physics' : 'Local Forge support');
+  return verifyForerunnerFeatures(required, 'Local Forge', requiresPhysics ? 'Local Forge Fixed and Phased physics' : 'Local Forge support');
 }
 
 export function verifyForerunnerLivePlacement(mode: 'local' | 'lan') {
   const feature = mode === 'lan' ? 'forge.hmv_live_fixed_network_objects.v1' : 'forge.hmv_live_fixed_scenery.v1';
-  return verifyForerunnerForge([feature], 'Live Link', mode === 'lan' ? 'private LAN Live Link' : 'live scenery placement');
+  return verifyForerunnerFeatures([feature], 'Live Link', mode === 'lan' ? 'private LAN Live Link' : 'live scenery placement');
 }
 
 export function verifyForerunnerCampaignScenery() {
-  return verifyForerunnerForge(['forge.hmv_live_campaign_scenery.v1'], 'Campaign Live Link', 'campaign scenery Live Link');
+  return verifyForerunnerFeatures(['forge.hmv_live_campaign_scenery.v1'], 'Campaign Live Link', 'campaign scenery Live Link');
 }
 
 export function verifyForerunnerHostPhysics() {
-  return verifyForerunnerForge(['forge.hmv_base_placements.v1', hostForgePhysicsFeature],
+  return verifyForerunnerFeatures(['forge.hmv_base_placements.v1', hostForgePhysicsFeature],
     'Hosted Forge', 'hosted Forge Fixed and Phased physics');
 }
 
@@ -31,7 +31,7 @@ export async function verifyForerunnerGuestForge(requiresPhysics: boolean) {
   const livePhysics = 'forge.live_physics.v1';
   const required = ['forge.hmv_base_placements.v1', 'forge.guest_rotate.v1'];
   if (requiresPhysics) required.push(hostForgePhysicsFeature);
-  const profile = await verifyForerunnerForge(required, 'guest Forge',
+  const profile = await verifyForerunnerFeatures(required, 'guest Forge',
     requiresPhysics ? 'guest Forge editing and hosted Fixed and Phased physics' : 'guest Forge editing', [placements, livePhysics]);
   const features = profile.reviewedCompanion?.capabilities.native_features ?? [];
   return {
@@ -41,7 +41,12 @@ export async function verifyForerunnerGuestForge(requiresPhysics: boolean) {
   };
 }
 
-async function verifyForerunnerForge(required: string[], mode: string, support: string, preferred: string[] = []) {
+export function verifyForerunnerBriefings() {
+  return verifyForerunnerFeatures(['extraction.squad_objectives.v1','extraction.mission_text.v1'],
+    'squad briefing','terminal and Field Kit briefing support');
+}
+
+async function verifyForerunnerFeatures(required: string[], mode: string, support: string, preferred: string[] = []) {
   const { call } = await import('./api');
   const profiles = await call<RuntimeRegistration[]>('list_runtime_registrations');
   const candidates = profiles.filter(profile => profile.runtimeId === 'openCe'

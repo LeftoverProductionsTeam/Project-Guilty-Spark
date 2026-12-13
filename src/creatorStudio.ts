@@ -473,6 +473,15 @@ export function engineCameraShots(studio: CreatorStudioDocument): CameraShot[] {
   return cameraTakeShots(studio.shots,take);
 }
 
+export function squadBriefingIssue(beat:MissionBeat):string|undefined {
+  if(!beat.squadBriefing)return;
+  for(const [field,text,limit] of [['Title',beat.title,24],['Objective',beat.objective,80]] as const){
+    if(!text.trim())return field+' cannot be blank in a squad briefing.';
+    if(text.length>limit)return field+' exceeds the '+limit+' character limit by '+(text.length-limit)+'.';
+    if(/[^ -~]|%/.test(text))return field+' must use printable ASCII without line breaks or percent signs.';
+  }
+}
+
 export function validateCreatorStudio(doc: CreatorStudioDocument): string[] {
   const failures: string[] = [];
   if(doc.cinematicTriggerVolume!=null&&(typeof doc.cinematicTriggerVolume!=='string'||! /^[A-Za-z_][A-Za-z0-9_]{0,30}$/.test(doc.cinematicTriggerVolume)))return ['Cinematic trigger area needs a native script identifier'];

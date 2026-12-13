@@ -85,10 +85,10 @@ export default function LevelEditorWorkspace({
         <option value="live">Live Halo</option>
       </select>
       {project?.source && !project.quickForge && !live && !showCreating &&
-        <IconButton label="BSP Connections" onClick={() => {
+        <button type="button" aria-label="BSP Connections" title="Connect maps and edit terrain seams" className="gs-connect-maps" onClick={() => {
           writeMapSession(project.id, 'bsp.open', true);
           revealPanel('construction');
-        }}><Link2 size={15} /></IconButton>}
+        }}><Link2 size={15} /><span>BSP Connections</span></button>}
       {!project?.quickForge && !live && !showCreating &&
         <button type="button" onClick={onOpenWorkshop}>BSP Workshop</button>}
       <IconButton label="New QuickForge map" onClick={() => {

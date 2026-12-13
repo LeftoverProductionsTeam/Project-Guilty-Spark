@@ -5,7 +5,7 @@
  *  and never evaluated as arbitrary HaloScript by this application.
  */
 import type { CameraShot, CreatorStudioDocument } from './creatorStudio';
-import { moveMissionObjective, emptyCreatorStudio, isCampaignRetryCheckpoint, missionBranchGroups, validateCreatorStudio, missionSoundProblems, missionCinematicShots,validMissionWeaponPath } from './creatorStudio.ts';
+import { squadBriefingIssue, moveMissionObjective, emptyCreatorStudio, isCampaignRetryCheckpoint, missionBranchGroups, validateCreatorStudio, missionSoundProblems, missionCinematicShots,validMissionWeaponPath } from './creatorStudio.ts';
 import {extractionLayout, missionExtractionFields, setNativeLogicName} from './nativeLogic.ts';
 import { inspectScenarioBindings } from './scenarioBindings.ts';
 import { sameJson } from './semanticJson.ts';
@@ -44,9 +44,9 @@ function namespaceMission(source:string,scope:number,dependencies:string[]):stri
 /** Same mission writer for shared and independent native squad operations. */
 export function exportHaloCeMission(studio:CreatorStudioDocument,options:MissionExportOptions={}):ScriptExport{
  const errors=validateCreatorStudio(studio);if(errors.length)throw Error(errors.join('; '));
- for(const m of studio.missions)if(m.squadBriefing){
-      if([m.title,m.objective].some((value,i)=>typeof value!=='string'||!value.trim()||value.length>(i?80:24)||/[^ -~]|%/.test(value)))
-        throw Error('Terminal briefing needs a title up to 24 characters and an objective up to 80. Use printable ASCII without percent signs.');
+ for(const [i,beat] of studio.missions.entries()){
+   const problem=squadBriefingIssue(beat);
+   if(problem)throw Error('Objective '+(i+1)+' / Squad '+beat.squadNumber+' - '+problem);
  }
  if(!studio.missions.some(beat=>beat.squadNumber!=null))return exportMissionFlow(studio,options);
  if(!options.forerunner)throw Error('Independent squad objectives require the reviewed Forerunner native feature; legacy exports cannot execute these queries.');

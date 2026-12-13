@@ -675,6 +675,15 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
   align-items:center;
   gap:var(--gs-ui-gap);
 }
+.level-map-tools .gs-connect-maps {
+  display:inline-flex;
+  align-items:center;
+  gap:var(--gs-ui-gap);
+  white-space:nowrap;
+}
+@media(max-width:1100px) {
+  .level-map-tools .gs-connect-maps span {display:none}
+}
 .level-map-tools select {
   width:86px;
   font-size:11px;

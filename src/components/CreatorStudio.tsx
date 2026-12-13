@@ -14,7 +14,7 @@ import MissionSourceReview from './MissionSourceReview';
 import { ArrowDown, ArrowUp, Camera, ClipboardCheck, Download, Film, Flag, Plus, Server, ShieldCheck, Trash2 } from 'lucide-react';
 import type { LibraryEntry, MapInspection, Project, Vec3 } from '../types';
 import {
-  emptyCreatorStudio, exportStudioEvidence, validateCreatorStudio, extractionTerminalReview, addBlackEchoDraft, connectBlackEchoObjectives, defaultBlackEchoOptions, missionSoundImport, missionBranchGroups, missionCollectionSources, missionCinematicShots, missionCameraUsers, isCampaignRetryCheckpoint, moveMissionObjective,
+  squadBriefingIssue, emptyCreatorStudio, exportStudioEvidence, validateCreatorStudio, extractionTerminalReview, addBlackEchoDraft, connectBlackEchoObjectives, defaultBlackEchoOptions, missionSoundImport, missionBranchGroups, missionCollectionSources, missionCinematicShots, missionCameraUsers, isCampaignRetryCheckpoint, moveMissionObjective,
 } from '../creatorStudio';
 import type { CameraShot, CreatorStudioDocument, MissionBeat, PlaytestRecord, BlackEchoOptions } from '../creatorStudio';
 import { Notice, NumberField, PageTitle, Pill } from './ui';
@@ -30,7 +30,7 @@ import { inspectScenarioBindings } from '../scenarioBindings';
 import MultiplayerWorkbench from './MultiplayerWorkbench';
 import {makeFiveModeTestPlan, seedFiveModePlaytests} from '../haloModeTestPlan';
 import {forgeTargets} from '../forge';
-import { OPEN_CAMPAIGN_SOURCE, type CampaignSourceRequest } from '../runtimeWorkbench';
+import { runtimeProfileLabel, verifyForerunnerBriefings, OPEN_CAMPAIGN_SOURCE, type CampaignSourceRequest } from '../runtimeWorkbench';
 import PowerupStudio from './PowerupStudio';
 import {NATIVE_AI_START_VIEW} from '../nativeAiStart';
 import type {NativeAiStartView} from '../nativeAiStart';
@@ -68,6 +68,27 @@ function VectorEditor({ title, value, onChange }: {
       <NumberField key={axis} label={`${title} ${axis}`} value={value[i]} min={-4096} max={4096}
         onCommit={(n) => onChange(value.map((p, index) => index === i ? n : p) as Vec3)} />)}
   </div></div>;
+}
+
+function SquadBriefingCheck({beat}:{beat:MissionBeat}) {
+  const [status,setStatus]=useState('');
+  const [checking,setChecking]=useState(false);
+  const issue=squadBriefingIssue(beat);
+  return <div className="studio-hint">
+    <small>Terminal title {beat.title.length}/24. Field Kit objective {beat.objective.length}/80. Save and prepare the mission again after editing.</small>
+    {issue&&<Notice>{issue}</Notice>}
+    {native&&<div className="action-row">
+      <button type="button" disabled={checking} onClick={async()=>{
+        setChecking(true);setStatus('');
+        try {
+          const profile=await verifyForerunnerBriefings();
+          setStatus(runtimeProfileLabel(profile)+' supports briefings. Choose this profile for playtesting.');
+        } catch(error) {setStatus(error instanceof Error?error.message:String(error));}
+        finally {setChecking(false);}
+      }}>{checking?'Checking runtime…':'Check briefing support'}</button>
+      {status&&<small role="status">{status}</small>}
+    </div>}
+  </div>;
 }
 
 /** Project-backed design tools; none of these controls execute commands in a game. */
@@ -496,7 +517,7 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
       <div className="studio-objective-grid">
       {studio.missions.map((beat, i) => <details className="studio-record studio-mission-record" key={beat.id} open={openBeats[beat.id]===true}
         onToggle={event=>{if(event.target!==event.currentTarget)return;const open=event.currentTarget.open;if(open!==(openBeats[beat.id]===true))setOpenBeats(previous=>previous[beat.id]===open?previous:{...previous,[beat.id]:open});}}>
-        <summary className="studio-beat-summary"><strong>{String(i + 1).padStart(2, '0')} · {beat.title || 'Untitled beat'}</strong><span>{({manual:'Manual',triggerVolume:'Area',weaponOwned:'Collection',forerunnerExtractionSettled:'Extraction',deviceActivated:'Terminal',encounterCleared:'Combat',escort:'Escort',timer:'Delay'} as const)[beat.trigger]}</span>{beat.hudObjective&&<small>HUD</small>}{beat.soundCue&&<small>Radio</small>}{beat.cinematicCue&&<small>Scene</small>}</summary>
+        <summary className="studio-beat-summary"><strong>{String(i + 1).padStart(2, '0')} · {beat.title || 'Untitled beat'}</strong><span>{({manual:'Manual',triggerVolume:'Area',weaponOwned:'Collection',forerunnerExtractionSettled:'Extraction',deviceActivated:'Terminal',encounterCleared:'Combat',escort:'Escort',timer:'Delay'} as const)[beat.trigger]}</span>{beat.squadBriefing&&<small>{squadBriefingIssue(beat)?'Check briefing':'Briefing'}</small>}{beat.hudObjective&&<small>HUD</small>}{beat.soundCue&&<small>Radio</small>}{beat.cinematicCue&&<small>Scene</small>}</summary>
         {openBeats[beat.id]===true&&<div className="studio-beat-body">
         <div className="studio-beat-list-tools studio-beat-order">
           <button type="button" disabled={i === 0} title="Move objective earlier" aria-label={'Move objective '+(i+1)+' earlier'} onClick={()=>reorderObjective(i,-1)}><ArrowUp size={13}/>Earlier</button>
@@ -513,10 +534,10 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
             disabled={!beat.squadBriefing&&(!forerunnerMission||!recoveredSource||studio.missions.some(other=>other.squadNumber===beat.squadNumber&&other.squadBriefing))}
             onChange={event=>updateBeat(beat.id,{squadBriefing:event.target.checked?true:undefined})}/>
             Use this title and objective for the squad briefing</label>
-          {beat.squadBriefing&&<small>The terminal shows both. The Field Kit opens with the objective. Title {beat.title.length}/24, objective {beat.objective.length}/80. Use plain English characters without percent signs. Save and prepare the native mission again to update the briefing.</small>}
-          <p className="studio-hint">Uses this squad's verified current-operation participants, not every player. Author its numbered terminal and readiness gate first. Every squad needs a final settled-extraction objective. Save and prepare the mission again after scope changes. Shared branches/rescue results cannot cross scopes; spawn-owning encounters and recreated weapons need separate owners.</p>
+          {beat.squadBriefing&&<SquadBriefingCheck beat={beat}/>}
+          <p className="studio-hint">Choose one briefing per squad. Set up its terminal and readiness gate in AI &amp; scenario. End each squad route with settled extraction.</p>
           <label><input type="checkbox" checked={beat.allowSharedPresentation??false} onChange={event=>updateBeat(beat.id,{allowSharedPresentation:event.target.checked})}/>Allow shared native HUD and radio for this objective</label>
-          <p className="studio-hint">These native channels are not isolated to the squad. Camera scenes, checkpoints and level endings stay in a separate shared campaign. Scoped rescue preserves its source AI team and follows a current squad participant; use allied actors. Native and multiplayer execution require testing.</p>
+          <p className="studio-hint">All players can see shared HUD messages and hear radio calls. Keep cameras, checkpoints and level endings in the shared campaign. Use allied actors for rescues.</p>
         </div>}
         <details className="studio-wide"><summary>Objective waypoint{beat.guidance?' · '+((beat.guidance.object??beat.guidance.flag)||'choose target'):''}</summary>
           <label><input type="checkbox" aria-label={'Show objective waypoint '+(i+1)} checked={beat.guidance!=null} disabled={(!forerunnerMission||!recoveredSource)&&beat.guidance==null} onChange={event=>updateBeat(beat.id,{guidance:event.target.checked?{flag:nativeAreas?.scenarioFlags?.find(row=>/^[A-Za-z_][A-Za-z0-9_]{0,30}$/.test(row.name))?.name??'',height:1}:undefined})}/>{beat.squadNumber==null?'Show a waypoint for this objective':'Show a personal waypoint for this squad'}</label>
