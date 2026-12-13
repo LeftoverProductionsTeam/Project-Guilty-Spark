@@ -1,7 +1,9 @@
+import {auditClassicNetgame,conquestMarker,conquestReview,makeFourPointHill} from './haloGametypeScenario';
 import {defaultNativePlayerProfile} from './firefight';
 import { expect, it } from 'vitest';
 import {
   setNativeLogicName,
+  setConquest,
   setDevicePositionControl,
   setNativeTransportSignals,
   transportSignalNames,
@@ -346,4 +348,26 @@ it('refuses invalid AI seating without changing the original generated or manual
  expect(()=>connectVehicleCrew(doc,'missing','crew','driver')).toThrow();expect(()=>connectVehicleCrew(doc,'ship','missing','driver')).toThrow();expect(()=>connectVehicleCrew(doc,'ship','crew','driver',{kind:'enter',triggerId:'missing'})).toThrow();
  expect(JSON.stringify(doc)).toBe(before);doc.campaignEncounters[0].difficulty!.normal=0;expect(()=>connectVehicleCrew(doc,'ship','crew','driver')).toThrow(/every difficulty/);doc.campaignEncounters[0].difficulty!.normal=2;
  doc.logic={schemaVersion:1,triggers:[],devices:[],rules:[],manualSource:'; owned source'};expect(()=>connectVehicleCrew(doc,'ship','crew','driver')).toThrow(/manual/);expect(doc.logic.manualSource).toBe('; owned source');
+});
+
+it('requires separate playable Conquest polygons and rechecks changes after enabling',()=>{
+ const hills=Array.from({length:6},(_,id)=>makeFourPointHill([id*10,0,1],id));
+ const king={...base,gameMode:'king' as const,objectives:hills.slice(0,2).flat()};
+ for(const objectives of [[],hills[0],hills.flat(),[...hills[0],hills[1][0]],[...hills[0],...makeFourPointHill([0,0,1],1)]]){
+   expect(()=>setConquest({...king,objectives},true)).toThrow();
+ }
+ const enabled=setConquest(king,true);
+ expect(conquestReview(enabled)).toMatchObject({enabled:true,problem:''});
+ expect(auditClassicNetgame({...enabled,objectives:hills[0]}).some(i=>i.code==='CONQUEST_LAYOUT')).toBe(true);
+ expect(conquestReview(setConquest(enabled,false)).enabled).toBe(false);
+ expect(()=>setConquest({...king,gameMode:'campaign'},true)).toThrow();
+ expect(()=>setConquest({...king,runtimeId:'haloPc'},true)).toThrow();
+});
+it('never replaces an existing Conquest script or removes a creator modification',()=>{
+ const king={...base,gameMode:'king' as const,objectives:[...makeFourPointHill([0,0,1],0),...makeFourPointHill([10,0,1],1)]};
+ for(const filename of ['custom.hsc',conquestMarker.filename]){
+   const custom=addHandwrittenSource(king,filename,conquestMarker.content+'; my notes');
+   expect(()=>setConquest(custom,true)).toThrow(/preserved/);
+   expect(setConquest(custom,false)).toBe(custom);
+ }
 });

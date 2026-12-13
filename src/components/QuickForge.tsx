@@ -5,7 +5,7 @@ import type {NativeVolumeView} from '../nativeTriggerVolume';
 import NativeAiStartOverlay from './NativeAiStartOverlay';
 import {NATIVE_AI_START_VIEW} from '../nativeAiStart';
 import type {NativeAiStartView} from '../nativeAiStart';
-import {addCampaignArrival,attachNativeCampaignMission,reorderCampaignMission} from '../haloScript';
+import {addCampaignArrival,attachNativeCampaignMission,nativeMissionBinding,reorderCampaignMission} from '../haloScript';
 import {beginProjectMutation} from '../projectMutation';
 import {PREFERRED_RUNTIME, runtimeNames, type OpenCeFlavor} from '../runtimeWorkbench';
 import HeaderRuntime from './HeaderRuntime';
@@ -1437,7 +1437,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   ];
   const xrWriter=useRef(xrEditable);
   xrWriter.current=xrEditable;
-  async function changeVrMission(change:(input:Project)=>Promise<Project>,description:string) {
+  async function changeCampaignMission(change:(input:Project)=>Promise<Project>,description:string) {
     const input=latestProject.current;
     if(!xrWriter.current||assetBusy||props.activeJob)throw Error('Finish the current edit or build first.');
     const release=beginProjectMutation(input.id);
@@ -1449,17 +1449,28 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     }finally{release();}
   }
   const vrNode=chosen.length===1&&!chosen[0].value.locked?chosen[0]:undefined;
-  const vrMission=doc.gameMode==='campaign'&&!doc.native&&['mccSteam','haloCustomEdition','chupathingyCe'].includes(doc.runtimeId)?{
+  const campaignMission=doc.gameMode==='campaign'&&!doc.native&&['mccSteam','haloCustomEdition','chupathingyCe'].includes(doc.runtimeId)?{
     objectives:project.studio?.missions??[],
     loadout:!doc.startingProfile&&doc.logic?.manualSource==null?()=>{
       if(xrEditable)commit({...doc,startingProfile:defaultNativePlayerProfile()},'Use campaign starting loadout');
     }:undefined,
-    add:vrNode?.type==='trigger'?(finish:boolean)=>changeVrMission(input=>addCampaignArrival(input,vrNode.value.id,finish,
+    add:vrNode?.type==='trigger'?(finish:boolean)=>changeCampaignMission(input=>addCampaignArrival(input,vrNode.value.id,finish,
       missionActivation,missionIntro==='source'?undefined:missionIntro==='enabled'),'Add campaign arrival'):undefined,
-    move:(id:string,direction:-1|1)=>changeVrMission(input=>reorderCampaignMission(input,id,direction),'Reorder mission objective'),
-    prepare:()=>changeVrMission(input=>attachNativeCampaignMission(input,missionActivation,
+    move:(id:string,direction:-1|1)=>changeCampaignMission(input=>reorderCampaignMission(input,id,direction),'Reorder mission objective'),
+    prepare:()=>changeCampaignMission(input=>attachNativeCampaignMission(input,missionActivation,
       missionIntro==='source'?undefined:missionIntro==='enabled'),'Prepare native campaign mission source'),
   }:undefined;
+  const selectedArrival=vrNode?.type==='trigger'&&vrNode.value.nativeName
+    ?campaignMission?.objectives.find(beat=>beat.triggerRef===vrNode.value.nativeName):undefined;
+  const missionEnds=campaignMission?.objectives.some(beat=>beat.completeMission||beat.trigger==='forerunnerExtractionSettled');
+  const [addingArrival,setAddingArrival]=useState(false);
+  async function addArrival(finish:boolean) {
+    if(!campaignMission?.add||addingArrival)return;
+    setAddingArrival(true);
+    try {await campaignMission.add(finish);}
+    catch(error){notify(error instanceof Error?error.message:String(error),'error');}
+    finally {setAddingArrival(false);}
+  }
   const buildBlocked=exporting||!!props.activeJob||!preflight.ready||scenarioRiskErrors||netgameBlocked;
   const vrSquad=vrCampaign&&vrNode?.type==='campaignStart'
     ?doc.campaignEncounters?.find(row=>row.name===vrNode.value.encounterName):undefined;
@@ -1540,10 +1551,23 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       setDiagnosticError(`Tool log rejected: ${String(e)}`);
     }
   }
-  const [modeViewport,setModeViewport]=useMapState<'firefight'|'extraction'|'encounters'|null>(project.id,'creator.modeViewport',null);
+  const hillTool=useRef<HTMLButtonElement>(null);
+  const areaTool=useRef<HTMLButtonElement>(null);
+  const [modeViewport,setModeViewport]=useMapState<'firefight'|'extraction'|'encounters'|'properties'|'areas'|'hills'|null>(project.id,'creator.modeViewport',null);
   useEffect(()=>{
     if(!activity.active||!modeViewport)return;
-    if(modeViewport==='firefight'||modeViewport==='encounters'){
+    if(modeViewport==='hills'){
+      setBspMode(false);
+      setCameraMode('orbit');
+      setTab('palette');
+      inspector.show('details');
+      requestAnimationFrame(()=>hillTool.current?.focus());
+    }else if(modeViewport==='areas'){
+      setBspMode(false);
+      setCameraMode('orbit');
+      revealPanel('asset-library');
+      requestAnimationFrame(()=>areaTool.current?.focus());
+    }else if(modeViewport==='firefight'||modeViewport==='encounters'||modeViewport==='properties'){
       setBspMode(false);
       setCameraMode('orbit');
       setTab(modeViewport);
@@ -1734,7 +1758,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
             projectId={project.id}
             assets={catalog}
             scenarioTools={<div className="button-row forge-logic-drop-tools">
-              <button {...draggable({type:'trigger'})} title="Drag onto a floor to create a resizable trigger box. Its Logic / Events controls open in the Inspector."
+              <button ref={areaTool} {...draggable({type:'trigger'})} title="Drag onto a floor to create a resizable trigger box. Its Logic / Events controls open in the Inspector."
                 onClick={()=>add({type:'trigger'},chosen[0]?.value.position??doc.spawns[0]?.position??[0,0,0])}>
                 <Box size={15}/>Trigger volume
               </button>
@@ -2289,7 +2313,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                           },
                           portal:vrWorkshopBrush?.role==='space'&&pickedFace&&surfaceMode==='face'?addPortalInVr:undefined,
                         }:undefined}
-                        assets={vrPalette} mission={vrMission} onWorkspace={props.onImmersiveWorkspace}
+                        assets={vrPalette} mission={campaignMission} onWorkspace={props.onImmersiveWorkspace}
                         onResetAssetFilters={library&&(xrQuery||xrSource!=='all'||xrKind!=='all')?()=>{
                           setXrQuery('');setXrSource('all');setXrKind('all');
                         }:undefined}
@@ -3023,6 +3047,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                           <button
                             type="button"
                             title="Place four editable hill boundary markers as a 5×5 convex square with one shared usage ID. Each corner is movable with XYZ arrows. Compiled Halo CE King game rules read these flags."
+                            ref={hillTool}
                             {...draggable({ type: 'hillPolygon' })}
                             onClick={() => addPolygonHill()}
                           >
@@ -3280,6 +3305,31 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                         </p>
                       )}
                     </>
+                  )}
+                  {tab==='properties'&&campaignMission&&vrNode?.type==='trigger'&&vrNode.value.visible&&(
+                    <section className="inspector-section" aria-label="Campaign objective">
+                      <strong>Campaign objective</strong>
+                      {selectedArrival?<p>Used by {selectedArrival.title}</p>
+                        :missionEnds?<p>The last objective already ends the mission.</p>
+                        :doc.logic?.manualSource!=null?<p>Custom script source is active. Review it before generating objectives.</p>
+                        :!xrEditable?<p>Use the editing window in orbit view to add objectives.</p>
+                        :campaignMission.loadout?<button type="button" disabled={assetBusy||!!props.activeJob}
+                          onClick={campaignMission.loadout}>Use campaign starting loadout</button>
+                        :<>
+                          <p>Complete this step when a player enters the area. {doc.logic?.handwrittenSources?.some(source=>source.content.startsWith(nativeMissionBinding))
+                            ?'Keeps the current mission start.':missionActivation==='manual'?'The mission starts by script.':'The mission starts with the map.'}</p>
+                          <div className="button-row">
+                            <button type="button" disabled={addingArrival||assetBusy||!!props.activeJob} onClick={()=>void addArrival(false)}>Add objective</button>
+                            <button type="button" disabled={addingArrival||assetBusy||!!props.activeJob} onClick={()=>void addArrival(true)}>End mission here</button>
+                          </div>
+                        </>}
+                      {props.onImmersiveWorkspace&&<button type="button" disabled={addingArrival} onClick={()=>{
+                        writeMapSession(project.id,'creator-studio-pane','mission');
+                        if(selectedArrival)writeMapSession(project.id,'creator-mission-expanded',{
+                          ...readMapSession<Record<string,boolean>>(project.id,'creator-mission-expanded',{}),[selectedArrival.id]:true});
+                        props.onImmersiveWorkspace?.('creator');
+                      }}>Open Mission Director</button>}
+                    </section>
                   )}
                   {tab === 'properties' && chosen.length <= 1 && (
                     <ForgeProperties

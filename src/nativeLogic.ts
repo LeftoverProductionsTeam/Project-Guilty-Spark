@@ -1,3 +1,4 @@
+import {conquestMarker,conquestReview} from './haloGametypeScenario.ts';
 import type { ForgeNode, QuickForgeDocument } from './forge';
 import type { Vec3 } from './types';
 
@@ -438,6 +439,18 @@ export function addHandwrittenSource(
     );
   logic.handwrittenSources = [...modules, { filename, content }];
   return { ...doc, logic };
+}
+export function setConquest(doc:QuickForgeDocument,enabled:boolean):QuickForgeDocument {
+  const review=conquestReview(doc);
+  if(review.enabled===enabled)return doc;
+  if(enabled){
+    if(review.problem)throw Error(review.problem);
+    return addHandwrittenSource(doc,conquestMarker.filename,conquestMarker.content);
+  }
+  const logic=logicDocument(doc);
+  logic.handwrittenSources=logic.handwrittenSources?.filter(s=>
+    s.filename!==conquestMarker.filename||s.content!==conquestMarker.content);
+  return {...doc,logic};
 }
 export function centerDoorTrigger(
   doc: QuickForgeDocument,

@@ -193,7 +193,7 @@ if(process.env.SPARK_NATIVE_MISSION_AUDIO==='1') {
 }
 
 
-if(process.env.SPARK_NATIVE_TRANSPORT==='1'){
+if(process.env.SPARK_NATIVE_TRANSPORT==='1'||process.env.SPARK_NATIVE_ARRIVALS==='1'||process.env.SPARK_NATIVE_CONQUEST==='1'){
  const fs=await import('node:fs/promises'),path=await import('node:path'),crypto=await import('node:crypto');
  const {promisify}=await import('node:util'),{execFile}=await import('node:child_process'),exec=promisify(execFile);
  const {withDevelopmentWorkspace}=await import('./native-qa-storage.mjs');
@@ -204,6 +204,28 @@ if(process.env.SPARK_NATIVE_TRANSPORT==='1'){
   const run=async(tool,args)=>{const value=await exec(path.join(invader,tool+'.exe'),['-t',tags,...args],{cwd:root,windowsHide:true,maxBuffer:1024*1024});assert.ok(!/ERROR:|Failed to/i.test(value.stdout+'\n'+value.stderr),value.stderr);return value.stdout.trim();};
   const scenario='transport.scenario',encounters=['pilot_pelican','pilot_spirit','be_covenant','be_marines','be_flood','be_defense'];
   const volumes=['extraction_return','extraction_zone','spirit_zone','be_survivors','be_containment','pelican_return','spirit_return'],devices=['extraction_deploy','extraction_activate'];
+  if(process.env.SPARK_NATIVE_CONQUEST==='1'){
+   const {makeFourPointHill}=await import('../src/haloGametypeScenario.ts');
+   const {setConquest}=await import('../src/nativeLogic.ts');
+   const objectives=[...makeFourPointHill([0,0,1],0),...makeFourPointHill([20,0,1],1)];
+   const flags=['-N','-S','type','multiplayer','-I','netgame_flags',String(objectives.length),'end'];
+   for(const [i,hill] of objectives.entries()){
+    const field='netgame_flags['+i+'].';
+    flags.push('-S',field+'type','hill_flag','-S',field+'usage_id',String(hill.team),'-S',field+'position',hill.position.join(','));
+   }
+   await run('invader-edit',[...flags,'king.scenario']);
+   const scriptDir=path.join(data,'scripts');
+   const module=setConquest({gameMode:'king',runtimeId:'haloCustomEdition',objectives},true).logic.handwrittenSources[0];
+   await fs.writeFile(path.join(scriptDir,module.filename),module.content);
+   for(const engine of ['gbx-custom','mcc-cea']){
+    await run('invader-script',['-d',data,'-g',engine,'-E','king']);
+    assert.equal(await run('invader-edit',['-G','scripts[*].name','king.scenario']),'gs_conquest');
+    assert.deepEqual((await run('invader-edit',['-G','netgame_flags[*].usage_id','king.scenario'])).split(/\r?\n/).map(Number),objectives.map(o=>o.team));
+    console.log('PASS: Conquest declaration and two native hill IDs',engine);
+   }
+   if(process.env.SPARK_NATIVE_TRANSPORT!=='1'&&process.env.SPARK_NATIVE_ARRIVALS!=='1')return;
+   await fs.unlink(path.join(scriptDir,module.filename));
+  }
   await run('invader-edit',['-N',scenario]);
   await run('invader-edit',['-n','-S','type','singleplayer','-I','vehicles','2','end','-I','controls','2','end','-I','object_names','4','end','-I','encounters',String(encounters.length),'end','-I','command_lists','3','end','-I','trigger_volumes',String(volumes.length),'end','-I','device_groups','6','end',scenario]);
   const args=[];
@@ -216,6 +238,32 @@ if(process.env.SPARK_NATIVE_TRANSPORT==='1'){
   for(const [i,name]of encounters.entries())args.push('-S','encounters['+i+'].name',name);
   for(const [i,name]of devices.entries())args.push('-S','object_names['+(i+2)+'].name',name,'-S','controls['+i+'].name',String(i+2));
   await run('invader-edit',['-n',...args,scenario]);
+  if(process.env.SPARK_NATIVE_ARRIVALS==='1'){
+   const {addCampaignArrival}=await import('../src/haloScript.ts');
+   const {defaultNativePlayerProfile}=await import('../src/firefight.ts');
+   const {addLogicTrigger}=await import('../src/nativeLogic.ts');
+   const first=addLogicTrigger({gameMode:'campaign',runtimeId:'haloCustomEdition',startingProfile:defaultNativePlayerProfile(),
+     placements:[],campaignEncounters:[]},[0,0,1.5]);
+   const last=addLogicTrigger(first.document,[10,0,1.5]);
+   const start=await addCampaignArrival({quickForge:last.document},first.id,false,'startup');
+   const finished=await addCampaignArrival(start,last.id,true,'manual');
+   const module=finished.quickForge.logic.handwrittenSources.find(item=>item.filename==='gs_mission.hsc');
+   const names=finished.studio.missions.map(beat=>beat.triggerRef);
+   assert.match(module.content,/\(game_won\)/);
+   await run('invader-edit',['-n','-S','trigger_volumes[0].name',names[0],'-S','trigger_volumes[1].name',names[1],scenario]);
+   await fs.writeFile(path.join(data,'scripts',module.filename),module.content);
+   await fs.writeFile(path.join(data,'scripts','gs_logic.hsc'),'(global boolean gs_logic_ready true)\n');
+   for(const engine of ['gbx-custom','mcc-cea']){
+    await run('invader-script',['-d',data,'-g',engine,'-E','transport']);
+    const scripts=(await run('invader-edit',['-G','scripts[*].name',scenario])).split(/\r?\n/);
+    assert.deepEqual(new Set(scripts),new Set(['gs_mission','gs_mission_bootstrap']));
+    assert.deepEqual((await run('invader-edit',['-G','trigger_volumes[*].name',scenario])).split(/\r?\n/).slice(0,2),names);
+    console.log('PASS: two arrival triggers and native mission startup',engine,scripts);
+   }
+   if(process.env.SPARK_NATIVE_TRANSPORT!=='1')return;
+   await fs.unlink(path.join(data,'scripts','gs_logic.hsc'));
+   await run('invader-edit',['-n','-S','trigger_volumes[0].name',volumes[0],'-S','trigger_volumes[1].name',volumes[1],scenario]);
+  }
   const shared=emptyCreatorStudio();
   shared.missions=[
    {id:'deploy',title:'Deploy',objective:'Report to the field terminal',trigger:'deviceActivated',triggerRef:'extraction_deploy',encounterName:'',guidance:{object:'extraction_deploy',height:0.35}},

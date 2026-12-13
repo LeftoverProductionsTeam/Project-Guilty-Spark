@@ -276,6 +276,13 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
     }catch(problem){if(generation===nativeAreaGeneration.current)setError(String(problem));}
     finally{if(generation===nativeAreaGeneration.current)setReadingNativeAreas(false);}
   }
+  function openCampaignViewport(view:'areas'|'encounters'){
+    if(!onLevelEditor)return;
+    writeMapSession(project.id,'level.target','source');
+    writeMapSession(project.id,'level.creating',false);
+    writeMapSession(project.id,'creator.modeViewport',view);
+    onLevelEditor();
+  }
   function selectSourceObject(id:string){
     if(!onLevelEditor)return;
     const device=readMapSession<NativeDeviceView|null>(project.id,NATIVE_DEVICE_VIEW,null);if(device?.active)writeMapSession(project.id,NATIVE_DEVICE_VIEW,{...device,active:false});
@@ -283,6 +290,9 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
     if(actor?.active)writeMapSession(project.id,NATIVE_AI_START_VIEW,{...actor,active:false});
     const volume=readMapSession<NativeVolumeView|null>(project.id,NATIVE_VOLUME_VIEW,null);if(volume?.active)writeMapSession(project.id,NATIVE_VOLUME_VIEW,{...volume,active:false});
     const camera=readMapSession<{active:boolean}|null>(project.id,'world.cutscene-camera',null);if(camera?.active)writeMapSession(project.id,'world.cutscene-camera',{...camera,active:false});
+    writeMapSession(project.id,'level.target','source');
+    writeMapSession(project.id,'level.creating',false);
+    writeMapSession(project.id,'creator.modeViewport','properties');
     writeMapSession(project.id,'forge.selection',[id]);writeMapSession(project.id,'forge.zone',null);
     writeMapSession(project.id,'forge.sourceSurface',null);writeMapSession(project.id,'forge.workshopSelection',null);
     writeMapSession(project.id,'forge.mode','translate');writeMapSession(project.id,'forge.frame',readMapSession<number>(project.id,'forge.frame',0)+1);
@@ -389,15 +399,20 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
     </div>
     {error && <Notice>{error}</Notice>}
     {pane==='modes'&&<GameModeAuthoring project={project} inspection={inspection} entries={entries} edit={edit} onSave={onSave} readOnly={readOnly}
+      onSelectObject={onLevelEditor?selectSourceObject:undefined}
       onBuild={onBuild} onLevelEditor={onLevelEditor} onObjectives={()=>setPane('mission')} onScenario={onScenario}
       onTransport={native?()=>openCampaignSource('transport'):undefined}/>}
     {pane==='powerups'&&<PowerupStudio project={project} inspection={inspection} edit={edit} onBuild={onBuild}/>}
     {pane === 'mission' && <section className="analysis-card">
-      <div className="studio-heading"><div><h2><Flag size={18}/> Mission director</h2><p>Ordered objectives and scenario triggers with a Halo CE .hsc source generator. Every trigger must exist in your editable scenario.</p></div>
+      <div className="studio-heading"><div><h2><Flag size={18}/> Mission director</h2><p>Order objectives and choose what completes each step. {project.quickForge?.gameMode==='campaign'&&!recoveredSource&&onLevelEditor&&'To add a destination, drag a Trigger volume onto the map and choose Add objective in the Inspector.'}</p></div>
         <button className="primary" type="button" disabled={studio.missions.length >= 128} onClick={() => {const id=freshId();change({ ...studio,
           missions: [...studio.missions, { id, title: `Beat ${studio.missions.length + 1}`, objective: '', trigger: 'manual', encounterName: '' }] }, 'Add mission beat');setOpenBeats(previous=>({...previous,[id]:true}));}}><Plus size={15}/> Add beat</button></div>
       <div className="analysis-actions" aria-label="Campaign authoring tools">
         {onLevelEditor&&<button type="button" onClick={onLevelEditor}>Level editor</button>}
+        {!recoveredSource&&project.quickForge?.gameMode==='campaign'&&onLevelEditor&&<>
+          <button type="button" onClick={()=>openCampaignViewport('areas')}>Place mission area</button>
+          <button type="button" onClick={()=>openCampaignViewport('encounters')}>Place AI encounters</button>
+        </>}
         {recoveredSource&&<><button type="button" onClick={()=>openCampaignTool('areas')}>Mission areas</button>
           <button type="button" onClick={()=>openCampaignTool('encounters')}>AI encounters</button>
           <button type="button" onClick={()=>openCampaignTool('flights')}>Insertion flight paths</button></>}
@@ -713,8 +728,8 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
     {pane === 'server' && <MultiplayerWorkbench studio={studio} forge={project.quickForge} onChange={change} notify={notify} onError={setError} onOpenRuntimes={onOpenRuntimes} />}
     {pane === 'mission' && project.firefight && <section className="analysis-card">
       <h2><Flag size={18}/> Firefight encounter script</h2>
-      <p>Export conservative finite waves as HaloScript. You must create matching AI encounters in Sapien; multiplayer, score, revives, and infection are not exported.</p>
-      <div className="analysis-actions"><button type="button" onClick={()=>exportScript('firefight')}><Download size={15}/> Export waves .hsc</button><button type="button" onClick={()=>exportScript('firefight',true)}>Export encounter binding list</button></div>
+      <p>Use Game modes to configure waves and spawn zones. The optional script export below needs matching scenario encounters and omits multiplayer, scoring, revives and infection.</p>
+      <div className="analysis-actions"><button type="button" onClick={()=>{writeMapSession(project.id,'creator.modeSection','rules');setPane('modes');}}>Edit Firefight rules</button><button type="button" onClick={()=>exportScript('firefight')}><Download size={15}/> Export waves .hsc</button><button type="button" onClick={()=>exportScript('firefight',true)}>Export encounter binding list</button></div>
     </section>}
     {pane === 'playtest' && <section className="analysis-card">
       <div className="studio-heading"><div><h2><ClipboardCheck size={18}/> Playtest lab</h2><p>Build your latest changes, run the map and record the result.</p></div>

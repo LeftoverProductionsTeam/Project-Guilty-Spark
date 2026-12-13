@@ -692,6 +692,13 @@ export async function addCampaignArrival(project:Project,triggerId:string,finish
   }]};
   const issues=validateCreatorStudio(next);
   if(issues.length)throw Error(issues.join(' '));
+  // A map reopened on another machine may have different editor defaults.
+  // Adding a destination must not change how an attached mission starts.
+  const attached=doc.logic?.handwrittenSources?.some(source=>source.content.startsWith(nativeMissionBinding));
+  if(attached){
+    const {binding}=await reviewNativeCampaignMission(project);
+    return attachNativeCampaignMission({...project,quickForge,studio:next},binding.activation);
+  }
   return attachNativeCampaignMission({...project,quickForge,studio:next},activation,intro);
 }
 

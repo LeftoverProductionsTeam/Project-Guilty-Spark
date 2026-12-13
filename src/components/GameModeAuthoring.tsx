@@ -1,7 +1,8 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
 import type {LibraryEntry, MapInspection, Project} from '../types';
 import {forgeModes, forgeNodes, type ForgeMode} from '../forge';
-import {isLogicTarget} from '../nativeLogic';
+import {conquestReview} from '../haloGametypeScenario';
+import {isLogicTarget,setConquest} from '../nativeLogic';
 import {useMapState, writeMapSession} from '../mapSession';
 import Firefight from './Firefight';
 import { isSoloSurvivalMode } from '../firefight';
@@ -10,7 +11,7 @@ import AtlasExtraction, {ExtractionSupply} from './AtlasExtraction';
 import type { NativeScenarioTool } from './NativeTagOperations';
 
 export default function GameModeAuthoring({
-  project, inspection, entries, edit, onSave, readOnly, onBuild, onLevelEditor, onObjectives, onScenario, onTransport,
+  project, inspection, entries, edit, onSave, readOnly, onBuild, onLevelEditor, onObjectives, onScenario, onTransport, onSelectObject,
 }: {
   project: Project;
   inspection: MapInspection | null;
@@ -23,6 +24,7 @@ export default function GameModeAuthoring({
   onObjectives:()=>void;
   onScenario:()=>void;
   onTransport?:()=>void;
+  onSelectObject?:(id:string)=>void;
 }) {
   const latestProject=useRef(project);
   latestProject.current=project;
@@ -43,6 +45,8 @@ export default function GameModeAuthoring({
   const compatibleSupply=compiledLoot&&inspection.header.version===13;
   const soloSource=recovery&&!!inspection&&inspection.sha256===project.source?.sha256&&
     inspection.header.scenarioType===0&&inspection.header.version===609&&!inspection.header.extended;
+  const conquest=useMemo(()=>doc&&!doc.native?conquestReview(doc):null,[doc]);
+  const [modeError,setModeError]=useState('');
   const survival=isSoloSurvivalMode(doc?.gameMode);
   const waves=project.firefight?.waves.length??0;
   const objectives=project.studio?.missions.length??0;
@@ -54,12 +58,12 @@ export default function GameModeAuthoring({
     writeMapSession(project.id,'scenario.tool',tool);
     onScenario();
   }
-  function inViewport(view:'firefight'|'extraction'|'encounters'|'construction') {
+  function inViewport(view:'firefight'|'extraction'|'encounters'|'construction'|'hills') {
     if(!onLevelEditor)return;
     writeMapSession(project.id,'level.target','source');
     writeMapSession(project.id,'level.creating',false);
     if(fresh) {
-      writeMapSession(project.id,'forge.inspector',view==='firefight'?'firefight':'encounters');
+      writeMapSession(project.id,'forge.inspector',view==='hills'?'palette':view==='firefight'?'firefight':'encounters');
     }
     writeMapSession(project.id,'creator.modeViewport',view);
     onLevelEditor();
@@ -91,6 +95,22 @@ export default function GameModeAuthoring({
           {survival?'Place AI spawn zones':'Open AI encounters'}
         </button>
       </div>
+      {doc&&conquest&&(doc.gameMode==='king'||conquest.enabled)&&<section aria-label="Forerunner Conquest">
+        <strong>Forerunner Conquest</strong>
+        <p>Use team King of the Hill on matching Forerunner builds. Capture each hill to drain the other team's tickets.</p>
+        <div className="analysis-actions">
+          {onLevelEditor&&<button type="button" onClick={()=>inViewport('hills')}>Place hills in Level Editor</button>}
+          <span>{conquest.count} hills</span>
+          <button type="button" disabled={readOnly||(!conquest.enabled&&!!conquest.problem)} onClick={()=>{
+            setModeError('');
+            try{
+              edit({...project,quickForge:setConquest(doc,!conquest.enabled)},conquest.enabled?'Remove Conquest marker':'Enable Conquest');
+            }catch(error){setModeError(error instanceof Error?error.message:String(error));}
+          }}>{conquest.enabled?'Remove Conquest marker':'Enable Conquest'}</button>
+        </div>
+        {conquest.problem&&<p>{conquest.problem}</p>}
+        {modeError&&<p role="alert">{modeError}</p>}
+      </section>}
       {(survival||project.firefight)&&<div>
         {waves>0&&<dl className="studio-fields">
           <div><dt>Native victory</dt><dd>Clear every wave and survive</dd></div>
@@ -104,7 +124,7 @@ export default function GameModeAuthoring({
             inViewport('firefight');
           }:undefined}/>}
       </div>}
-      {!project.firefight&&!survival&&<p>
+      {!project.firefight&&!survival&&doc?.gameMode!=='king'&&<p>
         {fresh?'Choose Firefight or Zombie Apocalypse to design waves, spawn zones, starting gear and score. Campaign objectives use the mission director.':
           'Open an editable Firefight or Zombie Apocalypse level to author a standalone round. Use the mission director for objectives or Extraction for regional pools.'}
       </p>}
@@ -124,16 +144,15 @@ export default function GameModeAuthoring({
           <option value="">Map events</option>
           {targets.map(node=><option key={node.value.id} value={node.value.id}>{node.value.name}</option>)}
         </select></label>}
+        {target&&onSelectObject&&<button type="button" onClick={()=>onSelectObject(target.value.id)}>
+          Edit {target.type==='trigger'?'area':'object'} in Level Editor
+        </button>}
         <LogicEvents document={doc} node={target} initiallyOpen
           missionGatedExtraction={project.studio?.missions.some(beat=>beat.trigger==='forerunnerExtractionSettled')}
           commit={(next,description)=>edit({...project,quickForge:next},description)} onSelect={id=>{
             const pickup=doc.placements.find(item=>item.id===id&&(item.tagClass==='weap'||item.tagClass==='eqip'));
-            if(!pickup||!onLevelEditor){setLogicId(id);return;}
-            writeMapSession(project.id,'level.target','source');
-            writeMapSession(project.id,'level.creating',false);
-            writeMapSession(project.id,'forge.selection',[id]);
-            writeMapSession(project.id,'forge.inspector','properties');
-            onLevelEditor();
+            if(pickup&&onSelectObject)onSelectObject(id);
+            else setLogicId(id);
           }}/>
       </div>:<p>{readOnly?'Use the editing window to edit connections.':'Use the recovered scenario controls to edit native triggers and devices.'}</p>}
     </>}

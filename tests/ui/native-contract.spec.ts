@@ -12584,3 +12584,103 @@ test('Machinima dialogue follows the playhead and edits follow project Undo', as
   await page.locator('.director-timeline').getByRole('button',{name:'Last',exact:true}).click();
   await expect(caption).not.toHaveText('Wait for my signal.');
 });
+
+test('Campaign areas become native objectives from the Inspector with history and Save',async({page})=>{
+ await mockDesktop(page);
+ await page.evaluate(()=>{
+   const p=(window as any).__sparkMock.projects.a.project;
+   p.quickForge={schemaVersion:1,name:'Arrival',template:'customBlank',runtimeId:'haloCustomEdition',gameMode:'campaign',
+     skyPath:null,buildQuality:'draft',geometry:[],materials:[],placements:[],spawns:[],objectives:[],
+     logic:{schemaVersion:1,triggers:['Courtyard','Hangar'].map((name,i)=>({
+       name,id:'area'+i,position:[i*10,0,2],rotation:[0,0,0],dimensions:[3,3,3],visible:true,locked:false
+     })),devices:[],rules:[]}};
+ });
+ await openFixture(page);
+ const inspector=page.getByRole('region',{name:'Campaign objective',exact:true});
+ async function selectArea(name:string){
+   await chooseTool(page,'Creator Studio');
+   await page.getByRole('tab',{name:'Game modes',exact:true}).click();
+   await page.getByRole('tab',{name:'Logic / Events',exact:true}).click();
+   await page.getByLabel('Trigger or object',{exact:true}).selectOption({label:name});
+   await page.getByRole('button',{name:'Edit area in Level Editor',exact:true}).click();
+   await expect(inspector).toBeVisible();
+ }
+ await selectArea('Courtyard');
+ await inspector.getByText('Use campaign starting loadout').click();
+ await inspector.getByText('Add objective',{exact:true}).click();
+ await expect(inspector).toContainText('Used by Courtyard');
+ await page.keyboard.press('Control+z');
+ await expect(inspector.getByText('Add objective',{exact:true})).toBeVisible();
+ await page.keyboard.press('Control+y');
+ await expect(inspector).toContainText('Used by Courtyard');
+ await selectArea('Hangar');
+ await inspector.getByText('End mission here').click();
+ await expect(inspector).toContainText('Used by Hangar');
+ await inspector.getByText('Open Mission Director').click();
+ await expect(page.locator('.studio-mission-record[open]')).toContainText('Hangar');
+ await page.keyboard.press('Control+s');
+ await expect.poll(()=>page.evaluate(()=>{
+   const p=(window as any).__sparkMock.saved;
+   return p?.studio?.missions?.length===2&&p.studio.missions[1].completeMission&&
+     p.studio.missions.every((beat:any,i:number)=>beat.triggerRef&&beat.triggerRef===p.quickForge.logic.triggers[i].nativeName&&
+       p.quickForge.logic.handwrittenSources.some((s:any)=>s.filename==='gs_mission.hsc'&&s.content.includes(beat.triggerRef)));
+ })).toBe(true);
+});
+
+test('Campaign placement opens trigger tools and build setup opens the actual folders',async({page})=>{
+ await mockDesktop(page);
+ await page.evaluate(()=>{
+  (window as any).__sparkMock.projects.a.project.quickForge={
+    schemaVersion:1,name:'New level',template:'customBlank',runtimeId:'haloCustomEdition',gameMode:'campaign',
+    skyPath:null,buildQuality:'draft',geometry:[],materials:[],placements:[],spawns:[],objectives:[]
+  };
+ });
+ await openFixture(page);
+ await chooseTool(page,'Settings & tools');
+ await page.getByRole('tab',{name:'Interface Studio',exact:true}).click();
+ await chooseTool(page,'Creator Studio');
+ await page.getByRole('tab',{name:'Mission director',exact:true}).click();
+ await page.getByRole('button',{name:'Place mission area',exact:true}).click();
+ const trigger=page.getByRole('region',{name:'Asset library panel',exact:true}).getByRole('button',{name:'Trigger volume',exact:true});
+ await expect(trigger).toBeFocused();
+ await trigger.click();
+ await expect(page.getByRole('region',{name:'Campaign objective'})).toBeVisible();
+ await page.locator('.forge-build-summary').click();
+ const configure=page.getByRole('button',{name:'Configure build tools',exact:true});
+ await revealPagedControl(configure);
+ await configure.click();
+ await expect(page.getByRole('textbox',{name:'Map Builder',exact:true})).toBeVisible();
+ await expect(page.getByRole('textbox',{name:'Editable Halo Tags',exact:true})).toBeVisible();
+});
+
+test('Forerunner Conquest uses King hills and preserves other scripts through history and Save',async({page})=>{
+ await mockDesktop(page);
+ await page.evaluate(()=>{
+  const p=(window as any).__sparkMock.projects.a.project;
+  p.quickForge={schemaVersion:1,name:'Territories',template:'customBlank',runtimeId:'haloCustomEdition',gameMode:'slayer',
+    skyPath:null,buildQuality:'draft',geometry:[],materials:[],placements:[],spawns:[],
+    objectives:[0,1].flatMap(team=>[[0,0],[4,0],[4,4],[0,4]].map(([x,y],sequence)=>({
+      name:'Hill '+team,id:'point'+team+sequence,team,sequence,kind:'hill',position:[x+team*20,y,1],facing:0,locked:false,visible:true
+    }))),logic:{schemaVersion:1,triggers:[],devices:[],rules:[],handwrittenSources:[{filename:'local.hsc',content:'; mine'}]}};
+ });
+ await openFixture(page);
+ await chooseTool(page,'Creator Studio');
+ await page.getByRole('tab',{name:'Game modes',exact:true}).click();
+ await page.getByLabel('Map mode',{exact:true}).selectOption('king');
+ const area=page.getByRole('region',{name:'Forerunner Conquest'});
+ await area.getByText('Place hills in Level Editor').click();
+ await expect(page.getByRole('button',{name:/Add four-corner hill/})).toBeFocused();
+ await chooseTool(page,'Creator Studio');
+ await area.getByText('Enable Conquest').click();
+ await expect(area.getByText('Remove Conquest marker')).toBeVisible();
+ await page.keyboard.press('Control+z');
+ await expect(area.getByText('Enable Conquest')).toBeVisible();
+ await page.keyboard.press('Control+y');
+ await expect(area.getByText('Remove Conquest marker')).toBeVisible();
+ await page.keyboard.press('Control+s');
+ const sources=()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge.logic.handwrittenSources);
+ await expect.poll(sources).toEqual([{filename:'local.hsc',content:'; mine'},{filename:'gs_conquest.hsc',content:expect.stringContaining('gs_conquest')}]);
+ await area.getByText('Remove Conquest marker').click();
+ await page.keyboard.press('Control+s');
+ await expect.poll(sources).toEqual([{filename:'local.hsc',content:'; mine'}]);
+});

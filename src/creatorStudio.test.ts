@@ -201,7 +201,8 @@ it('turns selected controller trigger volumes into a native arrival and mission 
  expect(draft.studio!.missions).toHaveLength(0);
  expect(arrival.studio!.missions[0].triggerRef).toBe(arrival.quickForge!.logic!.triggers[0].nativeName);
  await expect(addCampaignArrival(arrival,'a',false,'startup')).rejects.toThrow('already');
- const finish=await addCampaignArrival(arrival,'b',true,'startup');
+ const finish=await addCampaignArrival(arrival,'b',true,'manual');
+ expect((await reviewNativeCampaignMission(finish)).binding.activation).toBe('startup');
  const {binding,module}=await reviewNativeCampaignMission(finish);
  expect(binding.missions[1]).toMatchObject({triggerRef:'owned_exit',completeMission:true});
  expect(module.content).toMatch(/volume_test_objects[\s\S]*owned_exit[\s\S]*game_won/);

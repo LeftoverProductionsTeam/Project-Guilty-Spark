@@ -84,6 +84,35 @@ export function hillAreas(objectives: readonly ForgeObjective[]): HillArea[] {
   });
 }
 
+// Forerunner game_engine_king.c checks this declaration only in team King.
+// Scoring, replication and capture times belong to the game.
+export const conquestMarker = {
+  filename:'gs_conquest.hsc',
+  content:'; Spark Forerunner Conquest marker\n(script static boolean gs_conquest true)\n',
+} as const;
+type ConquestSource = Pick<QuickForgeDocument,'objectives'|'gameMode'> &
+  Partial<Pick<QuickForgeDocument,'logic'|'runtimeId'|'native'>>;
+export function conquestReview(doc:ConquestSource) {
+  const sources=doc.logic?.handwrittenSources??[];
+  const owned=sources.filter(s=>s.filename===conquestMarker.filename&&s.content===conquestMarker.content);
+  const enabled=owned.length===1;
+  const reserved=(text:string)=>/\bgs_conquest\b/i.test(text.replace(/;[^\r\n]*/g,''));
+  const hills=hillAreas(doc.objectives);
+  const footprints=hills.map(h=>JSON.stringify(h.polygon));
+  const problem=doc.native||!['haloCustomEdition','chupathingyCe','mccSteam'].includes(doc.runtimeId??'')
+    ?'Use an editable CE or MCC multiplayer map.'
+    :doc.gameMode!=='king'?'Choose King of the Hill in Map mode.'
+    :doc.logic?.manualSource!=null?'Review the custom startup script in Logic / Events first.'
+    :owned.length>1||sources.some(s=>s!==owned[0]&&(s.filename.toLowerCase()===conquestMarker.filename||reserved(s.content)))
+    ?'A custom script already uses gs_conquest. Your source is preserved.'
+    :hills.length<2||hills.length>5?'Place two to five hills with separate IDs.'
+    :hills.some(h=>h.shape!=='polygon'||!Number.isInteger(h.usageId)||h.usageId<0||h.usageId>15)
+    ?'Give each hill three to eight corners enclosing an area and an ID from 0 to 15.'
+    :new Set(footprints).size!==hills.length?'Move the overlapping hills to separate locations.'
+    :'';
+  return {enabled,problem,count:hills.length};
+}
+
 export function validSpawnForMode(s: ForgeSpawn, mode: ClassicGameMode): boolean {
   const allowed=s.gameModes??[];
   return allowed.includes('allGames') || allowed.some(m=>m===mode || mode==='slayer' && m==='teamSlayer');
@@ -91,10 +120,13 @@ export function validSpawnForMode(s: ForgeSpawn, mode: ClassicGameMode): boolean
 
 /** Engine-level crash/format guards. All authorable markers count, even if
  * visually hidden: QuickForge's hidden flag does not remove a scenario entry. */
-export function auditClassicNetgame(doc: Pick<QuickForgeDocument,'objectives'|'spawns'|'gameMode'>): NetgameFinding[] {
+export function auditClassicNetgame(doc: ConquestSource & Pick<QuickForgeDocument,'spawns'>): NetgameFinding[] {
   const issues: NetgameFinding[] = [];
   const fail=(code:string,message:string,ids:string[]=[])=>issues.push({severity:'error',code,message,ids});
   const warn=(code:string,message:string,ids:string[]=[])=>issues.push({severity:'warning',code,message,ids});
+  const conquest=doc.logic?.handwrittenSources?.some(s=>s.filename===conquestMarker.filename)?conquestReview(doc):null;
+  if(conquest?.enabled&&conquest.problem)
+    fail('CONQUEST_LAYOUT','Conquest: '+conquest.problem+' Adjust it or remove the marker in Creator Studio > Game modes.',doc.objectives.filter(o=>o.kind==='hill').map(o=>o.id));
   const flags = doc.objectives;
   if (flags.length>200) fail('CE_FLAG_LIMIT','Classic HEK supports at most 200 scenario netgame flags.');
   const ctf=flags.filter(o=>o.kind==='ctfFlag');
