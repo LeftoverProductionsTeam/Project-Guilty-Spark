@@ -1254,13 +1254,14 @@ export default function BspAssembly({
               </div>
               </details>
               <div className="bsp-settings">
-                <label>
-                  Donor editable tags
+                {draft.preserveDonorBsp ? <small>The intact region uses the original donor map.</small> :
+                <div className="bsp-donor-source">
+                  <label>Donor editable tags
                   <input
                     aria-label="Donor editable tags"
                     value={draft.donorTagsDirectory}
-                    onChange={(e) => update({ donorTagsDirectory: e.target.value })}
-                  />
+                    onChange={(e) => update({ donorTagsDirectory: e.target.value.trim() ? e.target.value : '' })}
+                  /></label>
                   <button
                     type="button"
                     disabled={!native || busy}
@@ -1277,8 +1278,12 @@ export default function BspAssembly({
                   >
                     Browse donor tags
                   </button>
-                  {!draft.donorTagsDirectory.trim() && <small>Connect matching editable tags before building this map.</small>}
-                </label>
+                  {draft.donorSource.cacheVersion===609 && (buildRuntime==='haloCustomEdition'||buildRuntime==='chupathingyCe'||buildRuntime==='mccSteam')
+                      ? draft.donorTagsDirectory.trim()
+                        ? <button type="button" disabled={busy} onClick={()=>update({donorTagsDirectory:''})}>Use original donor map</button>
+                        : <small>Invader will recover the region and its dependencies from the original CE map. Keep its resource maps connected.</small>
+                      : !draft.donorTagsDirectory.trim() && <small>Connect matching editable tags before building this map.</small>}
+                </div>}
                 <label>
                   {ridge?'Cliff path material':routeDraft!.openRoad ? 'Road material' : 'Tunnel material'}
                   <input

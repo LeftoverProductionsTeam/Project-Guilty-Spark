@@ -3,14 +3,14 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 5e4e4161 Windows startup. Longest GPU runtime evidence in CREATOR_HANDOFF.md.
-Next action: Packaged Prisoner page 1 via SPARK_LIFECYCLE_LIGHTMAP_TAGS=extract and SPARK_LIFECYCLE_LIGHTMAP_PAGE=1. Verify GPU pixels in Forerunner.
+Latest verified revision: 53af09eb Windows startup. Longest runtime evidence in CREATOR_HANDOFF.md.
+Next action: Packaged Prisoner with SPARK_LIFECYCLE_LIGHTMAP_TAGS=extract, SPARK_LIFECYCLE_LIGHTMAP_PAGE=1 and SPARK_LIFECYCLE_RECOVER_CE=1. Check GPU pixels in Forerunner.
 
 ## Acceptance
 
 8b21e2c9 retains original indoor light. 9772a16d passed GL, D3D11, Vulkan and corridor legibility. New emissive transport remains open.
 
-Guard checks passed for lock exclusion and job cleanup. CPU and rendering guards separated. Preserve ThreeMap-Retry. See CREATOR_HANDOFF.md.
+CE donor recovery and explicit tag precedence passed. Shared guard and cleanup passed. Preserve ThreeMap-Retry. See CREATOR_HANDOFF.md.
 
 Open desktop gates include cross-map placement, bitmap swaps and integrated regional visuals, HUD, guidance and terminal Use.
 

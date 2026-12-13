@@ -210,6 +210,15 @@ pub fn preflight(project:&Project,inspection:&MapInspection)->Result<Toolchain>{
     let tools=Toolchain{h1a_directory:target.hek_directory,base_tags_directory:target.hek_tags_directory,invader_directory:target.invader_directory,..Default::default()};
     if tools.base_tags_directory.as_ref().is_none_or(|p|!p.is_dir())||crate::conversion::native_tool(&tools).is_none(){return invalid("Select matching extracted CE source tags and the installed H1A authoring kit");}
     for name in ["invader-edit","invader-build","invader-info","invader-dependency","invader-refactor"]{if build::tool_path(&tools,name).is_none(){return invalid(format!("{name} is required for connected CE source"));}}
+    if !plan.preserve_donor_bsp {
+        if plan.donor_tags_directory.as_os_str().is_empty() {
+            if plan.donor_source.resource_directory.is_none() || build::tool_path(&tools,"invader-extract").is_none() {
+                return invalid("Connect the original CE resource maps and Invader, or choose matching editable donor tags in BSP Connections");
+            }
+        } else if !plan.donor_tags_directory.is_dir() {
+            return invalid("The selected donor tags folder is unavailable. Reconnect it or clear it to recover the original CE region");
+        }
+    }
     if plan.separate_native_bsps {
         if build::tool_path(&tools, "invader-extract").is_none() {
             return invalid("Separate native BSPs require Invader extraction for placement and ambience readback");
@@ -330,7 +339,7 @@ fn partition_preview(
             let edit = build::tool_path(&tools, "invader-edit").unwrap();
             crate::bsp_compile::apply_base_transforms(project, inspection, &edit, &runner, &workspace, &tags)?;
         }
-        let prepared = crate::bsp_compile::prepare_partition_structure(project, inspection, &tools, &runner, &workspace, &tags, stage, cache_target(project).unwrap().version, GameplayLimits::partition(cache_target(project).unwrap().version), retained_connector)?;
+        let prepared = crate::bsp_compile::prepare_partition_structure(project, inspection, &tools, &runner, &workspace, &tags, stage, cache_target(project).unwrap().version, GameplayLimits::partition(cache_target(project).unwrap().version), retained_connector, None)?;
         let receipt = if bind {
             let caches = build_partition_probes(project, inspection, &prepared, &tools, &runner, &workspace, &tags, bake)?;
             serde_json::json!({"partitions": prepared.receipt, "caches": caches, "lightingBaked": bake,
@@ -630,8 +639,9 @@ pub fn run_with_reviewed_runtime(
     // Rebuilding painted detail transforms is not implemented. Refuse before
     // generating replacement geometry rather than dropping authored instances.
     let donor=maps::inspect_map(&plan.donor_source.preserved_path,plan.donor_source.resource_directory.as_deref())?;
+    let donor_tags=crate::bsp_compile::connected_donor_tags(plan,&donor,&tools,&runner,&dir)?;
     let mut detail=vec![];
-    for (cache,i,root,index) in [(&source.preserved_path,inspection,base_tags,0),(&plan.donor_source.preserved_path,&donor,&plan.donor_tags_directory,plan.donor_bsp_index)]{
+    for (cache,i,root,index) in [(&source.preserved_path,inspection,base_tags,0),(&plan.donor_source.preserved_path,&donor,&donor_tags,plan.donor_bsp_index)]{
         if plan.preserve_donor_bsp { continue; }
         if inspection.mesh.parts.len() > 1 && i.sha256 == inspection.sha256 { continue; }
         let path=maps::scenario_bsp_tag_paths(cache,i)?.into_iter().nth(index).ok_or_else(||SparkError::Invalid("Native source BSP slot is unavailable".into()))?;
@@ -648,7 +658,7 @@ pub fn run_with_reviewed_runtime(
         let import_hashes = crate::native_asset_imports::stage(import_root, project, &tags)?;
         let parts = crate::bsp_compile::prepare_partition_structure(project, inspection, &tools, &runner, &dir, &tags,
             crate::bsp_compile::PartitionStage::Lighting, target.version,
-            if target.version == 609 { GameplayLimits::partition(target.version) } else { limits }, retained_connector)?;
+            if target.version == 609 { GameplayLimits::partition(target.version) } else { limits }, retained_connector, Some(&donor_tags))?;
         let cache = build_partition_cache(project, inspection, &parts, &tools, &runner, &dir, &tags, &dir.join("output"), target, true)?;
         if cancel.load(Ordering::Relaxed) { return invalid("Build cancelled"); }
         if crate::tool_transaction::inventory(base_tags)? != hashes {
@@ -682,7 +692,7 @@ pub fn run_with_reviewed_runtime(
         return Ok(record);
     }
     let import_hashes=crate::native_asset_imports::stage(import_root,project,&tags)?;
-    crate::bsp_compile::prepare_native_with_limits(project,inspection,&tools,&runner,&dir,&tags,target.version,limits)?;
+    crate::bsp_compile::prepare_native_with_limits(project,inspection,&tools,&runner,&dir,&tags,target.version,limits,Some(&donor_tags))?;
     // Donor scenery keeps its stable native array slots. Append authored rows
     // afterward through the existing Invader schema, never cache offsets.
     crate::native_asset_imports::append_scenario(project,inspection,&tags,&edit,&dir,&runner)?;

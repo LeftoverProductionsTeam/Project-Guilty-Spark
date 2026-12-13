@@ -52,7 +52,11 @@ Windows Latest 8b21e2c9 completed these steps on Longest. Start with an imported
 5. Select **Review GPU lightmap in working tags**. Review the bitmap change. Choose **Accept as new source revision** and save with **Ctrl+S**. Reopen the saved project from **Map library**. Use native tag restore to reverse an accepted source edit. Project Undo covers separate project changes.
 6. In **Runtime and tool details**, click **Build CE working tag edits**. Verify the new build. The acceptance run used a separate private Forerunner local match with CE resource files. A one-click transfer from this target was not tested.
 
-**Limits.** This check covers the original lighting blend, direct sun, shadows and ambient light on one existing single-page bitmap. Additional sky lights have a separate GPU shadow pass. A controlled red light produced the expected pixel in the browser test. The GPU does not calculate new indoor bounce or emissive transport. It does not generate UVs. Blood Gulch listed 15 pages and reported unsupported materials. Lowering resolution cannot resolve unsupported materials. Use **Bake lighting & rebuild** with the matching native toolchain when eligible. Native radiosity has its own acceptance requirements.
+**Page controls in Windows 53af09eb.** Choose the BSP and page first. A verified original texture supplies its native dimensions, including rectangular pages. The shadow setting changes the shadow texture independently. Fast uses 512 pixels per side, Standard uses 1024 and Fine uses 2048. On a compatible multi-page RGB565 lightmap, review one page at a time. Keep the working source revision for the next edit. When the page size or layout is unsupported, use **Bake lighting & rebuild**. Multi-page gameplay readback is pending.
+
+**Prisoner native check.** Invader compiled a separate CE cache after the reviewed stock CE corrections. On extraction, page 1 matched the encoded test image and page 0 matched the original bytes. This check used deterministic image rows. The desktop GPU and Forerunner check is still pending.
+
+**Limits.** The Longest check covers the original lighting blend, direct sun, shadows and ambient light on one existing single-page bitmap. Additional sky lights have a separate GPU shadow pass. A controlled red light produced the expected pixel in the browser test. The GPU does not calculate new indoor bounce or emissive transport. It does not generate UVs. Blood Gulch listed 15 pages and reported unsupported materials. Lowering resolution cannot resolve unsupported materials. Use **Bake lighting & rebuild** with the matching native toolchain when eligible. Native radiosity has its own acceptance requirements.
 
 **Windows Latest 8b21e2c9.** Longest preview took 1.19 seconds for 2,140 triangles across nine ranges. The packaged application saved, reopened and compiled the accepted edit. Invader extracted 794 RGB565 colors. All 65,536 pixels matched the OpenGL local match on Forerunner 998a0448f7. The previous flat ambient value went from 45,280 pixels to zero. Both versions had 19,071 black pixels. Forerunner confirmed all 131,072 bytes on D3D11 and Vulkan with the same map and runtime hashes. In the same corridor view, the median of per-pixel mean RGB rose from 5.33 to 35.33 out of 255. The walkway and doorway became visible. The earlier Vulkan and newer D3D11 captures used different builds, so this comparison only establishes legibility. Multi-page editing and regional seams remain open. The original map and editable source bitmap retained their hashes.
 
@@ -78,8 +82,8 @@ Both builds produced cache SHA256 `52fbb5359cb53b07f8d2f5ac45f65ca5c07ea68a6ec65
 
 ## Connect maps
 
-1. Import compatible maps separately. The desktop test used Custom Edition Timberland as the base and Sidewinder as the donor. Invader extracted 69 donor dependency files during test setup. You need the matching editable donor source. Automatic extraction from this screen was not verified.
-2. Open the donor in **Level editor → Tools → Project setup**. Select **Halo Custom Edition** under **New engine target runtime**, click **Add runtime target** and set **Editable Halo Tags folder** to the working donor tags. Choose **File → Save**.
+1. Import compatible maps separately. The desktop test used Custom Edition Timberland as the base and Sidewinder as the donor. Invader extracted 69 donor dependency files during test setup. For that test, the editable donor folder was supplied. The connected CE build can now recover missing donor source when the folder is empty. This path needs Invader and the donor's original resource maps. The native check imported stock Timberland and Sidewinder, recovered the Sidewinder BSP and dependencies, inspected detail data and confirmed explicit source precedence. The packaged combined-map build remains pending.
+2. To use an edited donor instead, open the donor in **Level editor → Tools → Project setup**. Select **Halo Custom Edition** under **New engine target runtime**, click **Add runtime target** and set **Editable Halo Tags folder** to the working donor tags. Choose **File → Save**.
 3. Open the base in **Level editor → BSP Connections**. At narrow widths use the chain icon with that tooltip. Pick **BSP donor map → Sidewinder**, then **Plan connected tunnel → More route options → Make three-route seam**.
 4. Set **Connection route → High-ground route** and adjust **Tunnel width**. The check used 4.5. Press Enter and **Apply connection**. Let validation finish before Ctrl+S. Ctrl+Z and Ctrl+Y removed and restored the plan.
 5. Choose **Preview joined seam & clearance**. Review individual routes in **Preview details**. After a full restart the plan and source identities matched. The preview passed 200 primary, 221 infantry and 255 high-ground center samples. Native compilation, switches and vehicle traversal remain unverified.
@@ -130,9 +134,10 @@ Spark and Forerunner reserve one intensive job at a time on the same Windows acc
 | Resource | Before starting | While running |
 |---|---|---|
 | Free RAM and available commit | At least 8 GiB each | Stop below 5 GiB each |
-| Free GPU memory | At least 4 GiB | Stop below 2 GiB |
+| Free GPU memory for builds and startup checks | At least 1 GiB | Stop below 512 MiB |
+| Free GPU memory for rendering and stress tests | At least 4 GiB | Stop below 2 GiB |
 | Free disk on monitored volumes | At least 12 GiB and existing storage checks | Stop below 8 GiB |
-| CPU and GPU usage | Below 65% CPU and 35% GPU | Stop after three busy samples at 90% CPU or 95% GPU |
+| Utilization | A single high reading does not block admission | Stop after three consecutive readings at or above 90% CPU. Rendering and stress tests also count readings at or above 95% GPU. |
 
 Admission also needs readable memory counters and NVIDIA GPU telemetry on Windows. Missing measurements pause work. The normal sample interval is five seconds. Desktop and Cargo commands have a 15-minute limit. Other guarded test sessions have a 10-minute limit. A pressure stop ends owned work and requires a fresh admission. No automatic heavy retry runs.
 

@@ -588,7 +588,8 @@ async fn plan_bsp_assembly(app:tauri::AppHandle,project_id:String,donor_project_
         // Planning uses the original compiled geometry. Build preflight still
         // requires the matching editable dependencies for a native rebuild.
         let tags = base.bsp_assembly.as_ref()
-            .filter(|plan|plan.donor_project_id==donor_project_id&&!plan.donor_tags_directory.as_os_str().is_empty())
+            // An empty saved path explicitly selects recovery from the original donor.
+            .filter(|plan|plan.donor_project_id==donor_project_id)
             .map(|plan|plan.donor_tags_directory.clone())
             .or(editing_tools(&state,&donor)?.base_tags_directory)
             .unwrap_or_default();

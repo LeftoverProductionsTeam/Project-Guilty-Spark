@@ -345,11 +345,36 @@ mod tests {
         let result = merge(&original, &encoded, 1, [256; 2]).unwrap();
         fs::write(tags.join(relative), &result).unwrap();
         reviewed_difference(&before, &fields(), &op).unwrap();
+        // Use the same reviewed, hash-pinned stock CE corrections as the desktop.
+        use crate::ce_source_recovery as recovery;
+        let plan = recovery::review(&tags).unwrap();
+        let corrected = recovery::create(
+            &plan,
+            &temp.path().join("corrected"),
+            std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            |recipe| {
+                let name = match recipe.tool {
+                    recovery::Tool::Edit => "edit",
+                    recovery::Tool::Repair => "bludgeon",
+                };
+                let args = recipe.args.iter().map(String::as_str).collect::<Vec<_>>();
+                Ok(recovery::NativeRecord {
+                    recipe: recipe.clone(),
+                    executable_sha256: crate::maps::hash_file(
+                        &invader.join(format!("invader-{name}.exe")),
+                    )?,
+                    stdout: tool(name, &args),
+                    stderr: String::new(),
+                })
+            },
+        )
+        .unwrap();
+        recovery::verify(&corrected).unwrap();
         tool(
             "build",
             &[
                 "-t",
-                "tags",
+                corrected.tags_directory.to_str().unwrap(),
                 "-R",
                 banks,
                 "-r",

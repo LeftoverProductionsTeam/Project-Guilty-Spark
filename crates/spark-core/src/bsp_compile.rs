@@ -1297,6 +1297,28 @@ fn bind_partition_scenario(
 
 // Return only loose immutable-layout input from the reviewed cache. Native
 // dependency extraction and the existing namespacer handle all tag references.
+/// Recover a blank donor selection before the painted-detail check. Only use
+/// a fresh job-owned root, never the process directory or the base tagset.
+pub(crate) fn connected_donor_tags(
+    plan: &bsp_assembly::BspAssembly, donor: &MapInspection,
+    tools: &Toolchain, runner: &Runner, workspace: &Path,
+) -> Result<PathBuf> {
+    if plan.preserve_donor_bsp || !plan.donor_tags_directory.as_os_str().is_empty() {
+        return Ok(plan.donor_tags_directory.clone());
+    }
+    let source = &plan.donor_source;
+    if source.cache_version != 609 || donor.sha256 != source.sha256 {
+        return invalid("Automatic BSP recovery needs the original Custom Edition donor map");
+    }
+    let bsp = bsp_tag(&source.preserved_path, donor, plan.donor_bsp_index)?;
+    let scenery = crate::bsp_scenery::plan(plan, donor)?;
+    let empty = workspace.join("empty-donor-input");
+    let tags = workspace.join("connected-donor-tags");
+    fs::create_dir(&empty)?;
+    recover_missing_roots(&empty, &tags, &bsp, &scenery, Some((source, donor)), tools, runner, workspace)?;
+    Ok(tags)
+}
+
 fn extract_intact_donor(
     plan: &bsp_assembly::BspAssembly, donor: &MapInspection, donor_bsp: &str,
     tools: &Toolchain, runner: &Runner, workspace: &Path,
@@ -1720,6 +1742,7 @@ pub(crate) fn prepare_partition_structure(
     project: &Project, inspection: &MapInspection, tools: &Toolchain,
     runner: &Runner, workspace: &Path, tags: &Path, stage: PartitionStage, cache_version: u32, limits: crate::megaworld_build::GameplayLimits,
     retained_connector: Option<bsp_assembly::PreservedConnector>,
+    prepared_donor: Option<&Path>,
 ) -> Result<PreparedPartitions> {
     let bind = matches!(stage, PartitionStage::Collision | PartitionStage::Lighting);
     let base_tags = if stage == PartitionStage::StructureCheck {
@@ -1767,8 +1790,13 @@ pub(crate) fn prepare_partition_structure(
     let donor_source_bsp = bsp_tag(&plan.donor_source.preserved_path, &donor, plan.donor_bsp_index)?;
     let extracted = plan.preserve_donor_bsp.then(||
         extract_intact_donor(plan, &donor, &donor_source_bsp, tools, runner, workspace)).transpose()?;
+    let probe_tags;
+    let root = if let Some(root) = prepared_donor { root } else {
+        probe_tags = connected_donor_tags(plan, &donor, tools, runner, workspace)?;
+        &probe_tags
+    };
     let (donor_root, skies) = extracted.as_ref().map_or(
-        (plan.donor_tags_directory.as_path(), &[][..]), |(root, skies)| (root.as_path(), skies.as_slice()));
+        (root, &[][..]), |(root, skies)| (root.as_path(), skies.as_slice()));
     namespace_materials(donor_root, &donor_source_bsp, 1, &added_geometry, &scenery,
         tools, runner, workspace, tags, Some((&plan.donor_source, &donor)), skies, preserve_shader_paths)?;
     let parent = format!("levels\\spark\\assembly_{}", &project.id[..8]);
@@ -2055,12 +2083,13 @@ pub fn prepare_native(
     cache_version: u32,
 ) -> Result<()> {
     prepare_native_with_limits(project, inspection, tools, runner, workspace, tags, cache_version,
-        crate::megaworld_build::GameplayLimits::native(cache_version))
+        crate::megaworld_build::GameplayLimits::native(cache_version), None)
 }
 
 pub(crate) fn prepare_native_with_limits(
     project: &Project, inspection: &MapInspection, tools: &Toolchain, runner: &Runner,
     workspace: &Path, tags: &Path, cache_version: u32, limits: crate::megaworld_build::GameplayLimits,
+    prepared_donor: Option<&Path>,
 ) -> Result<()> {
     let Some(assembly) = &project.bsp_assembly else { return Ok(()); };
     assembly.validate()?;
@@ -2150,7 +2179,7 @@ pub(crate) fn prepare_native_with_limits(
         false,
     )?;
     let donor_hashes = namespace_materials(
-        &assembly.donor_tags_directory,
+        prepared_donor.unwrap_or(&assembly.donor_tags_directory),
         &donor_bsp,
         1,
         &geometry,
@@ -2274,6 +2303,36 @@ pub(crate) fn prepare_native_with_limits(
 
 #[cfg(test)] mod source_precedence_tests {
  use super::*;
+ #[test]
+ #[ignore="Requires owned Timberland and Sidewinder CE caches, Invader and supervised scratch"]
+ fn recovers_selected_ce_region_before_detail_check(){
+    let generated=PathBuf::from(std::env::var_os("SPARK_GENERATED_ROOT").unwrap());
+    let maps=PathBuf::from(std::env::var_os("SPARK_CE_MAPS").unwrap());
+    let tools=Toolchain{invader_directory:Some(PathBuf::from(std::env::var_os("SPARK_NATIVE_WIRING_INVADER").unwrap())),..Default::default()};
+    let temp=tempfile::tempdir_in(generated).unwrap();
+    let root=temp.path();
+    let library=crate::library::Library::open(&root.join("library")).unwrap();
+    let (base,first)=library.import_map(&maps.join("timberland.map"),Some(&maps)).unwrap();
+    let (donor,second)=library.import_map(&maps.join("sidewinder.map"),Some(&maps)).unwrap();
+    let mut plan=bsp_assembly::plan(&base,&first,&donor,&second,0,PathBuf::new()).unwrap();
+    let cancel=std::sync::atomic::AtomicBool::new(false);
+    let runner=Runner{id:"donor-test",project:&base.id,cancel:&cancel,event:&|_|{}};
+    let tags=connected_donor_tags(&plan,&second,&tools,&runner,root).unwrap();
+    let bsp=bsp_tag(&plan.donor_source.preserved_path,&second,0).unwrap();
+    let file=tags.join(safe_relative(&format!("{bsp}.scenario_structure_bsp")).unwrap());
+    assert!(file.is_file());
+    assert!(crate::tag_exchange::inventory(&tags).unwrap().0.len()>1);
+    let edit=find_tool(&tools,"invader-edit").unwrap();
+    crate::bsp_detail::snapshot(&file,&edit,|args|{
+        let mut a=vec!["-t".into(),tags.to_string_lossy().into_owned()];
+        a.extend_from_slice(args);a.push(format!("{bsp}.scenario_structure_bsp"));
+        runner.run(&edit,&a,root,"detail-preflight",8)
+    }).unwrap();
+    plan.donor_tags_directory=root.join("explicit");
+    fs::create_dir(&plan.donor_tags_directory).unwrap();
+    assert_eq!(connected_donor_tags(&plan,&second,&tools,&runner,root).unwrap(),plan.donor_tags_directory);
+    crate::tag_exchange::verify_source_snapshot(&plan.donor_source,Some(&maps)).unwrap();
+ }
  #[test] fn recovery_uses_authored_tags_first_and_reports_the_exact_missing_dependency(){
   let root=tempfile::tempdir().unwrap();let source=root.path().join("authored");let recovered=root.path().join("recovered");fs::create_dir(&source).unwrap();fs::create_dir(&recovered).unwrap();
   fs::write(source.join("boulder.scenery"),b"authored edit").unwrap();fs::write(recovered.join("boulder.scenery"),b"original").unwrap();
