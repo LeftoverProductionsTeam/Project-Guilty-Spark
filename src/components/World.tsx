@@ -1726,6 +1726,10 @@ export default function World({
         try{withinTextureBudget(texture);}catch(e){failed++;failures.push({bitmapTagId:task.bitmapTagId,imageIndex:task.imageIndex,code:'budget-exceeded',reason:String(e)});continue;}
         if(task.kind==='shader') {const metadata=inspection.tags.find(t=>t.id===task.shaderTagId)?.shaderPreview;
           if(metadata){texture.userData.alphaTest=metadata.alphaTest;texture.repeat.set(...metadata.uvScale);}}
+        if(task.kind==='lightmap'&&!found.compatibleRuntime){
+          texture.userData.nativeLightmapSource=inspection.sha256;
+          texture.userData.nativeLightmapKey=task.key;
+        }
         texture.userData.rgbaBytes=byteCount;
         if(found.recoveredResourceProjectId)texture.userData.originalResourceProject=found.recoveredResourceProjectId;
         if(found.compatibleRuntime)texture.userData.runtimePreview={runtime:found.compatibleRuntime,sourceSha256:found.compatibleSourceSha256,bitmapTagId:found.compatibleBitmapTagId};
@@ -3435,7 +3439,7 @@ export default function World({
                 <div className="subtle">Editor preview at the object’s current placement.</div>
               </div>}
             </section>}
-            {!cinematic&&inspection&&<GpuLightmapDraft textures={shaderTextures} extras={sourceExtraTextures} project={project} dirty={nativeSourceDirty||!immersiveWritable} epoch={nativeSourceEpoch} hasNativeSettings={!!onBakeLighting} renderer={gpuDraftRenderer} mesh={gpuDraftMesh} inspection={inspection}
+            {!cinematic&&inspection&&<GpuLightmapDraft lightmaps={lightmapTextures} textures={shaderTextures} extras={sourceExtraTextures} project={project} dirty={nativeSourceDirty||!immersiveWritable} epoch={nativeSourceEpoch} hasNativeSettings={!!onBakeLighting} renderer={gpuDraftRenderer} mesh={gpuDraftMesh} inspection={inspection}
               environment={environment} active={activity.active} reserveBytes={reserveGpuDraftBytes}/>}
             <EnvironmentControls
               inline

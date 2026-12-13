@@ -18,6 +18,8 @@ export interface GpuLightmapRequest {
   ambient:Vec3;
   sunlight:Vec3;
   directionToSun:Vec3;
+  additionalLights?:{direction:Vec3;color:Vec3}[];
+  original?:{texture:THREE.Texture;weight:number};
   signal:AbortSignal;
   /** Existing viewport budget admission. Held until the caller releases output. */
   reserveBytes:(bytes:number)=>()=>void;
@@ -89,7 +91,7 @@ export function nativePageBitmap(mesh:Pick<MeshData,'materialRanges'>, bsp:numbe
 
 export function nativeLightmapRgba(draft:Pick<GpuLightmapDraft,'size'|'pixels'>) {
   // The shader maps native V=0 to GL row zero. Halo reads V=0 at the
-  // first bitmap row. Keep this order, unlike the display-only preview.
+  // first bitmap row. Keep this order for preview and writeback.
   const bgr=encodeAetherLightmapPage(draft);
   const rgba=new Uint8ClampedArray(draft.size*draft.size*4);
   for(let i=18,j=0;i<bgr.length;i+=3,j+=4){
@@ -173,6 +175,7 @@ const lightFragment=[
   'precision highp float;',
   'in vec3 worldPoint; in vec3 worldNormal; out vec4 result;',
   'uniform mat4 shadowMatrix; uniform sampler2D depthPage;',
+  'uniform sampler2D originalPage; uniform float keep; uniform float directWeight; uniform float pageSize;',
   'uniform vec3 sunDirection; uniform vec3 ambient; uniform vec3 sunlight;',
   'uniform float shadowTexel; uniform float normalBias;',
   'void main(){ vec3 n=normalize(worldNormal);',
@@ -182,7 +185,9 @@ const lightFragment=[
   'for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){',
   'vec2 uv=clamp(p.xy+vec2(float(x),float(y))*shadowTexel,vec2(0.0),vec2(1.0));',
   'visibility+=p.z<=texture(depthPage,uv).r+0.00001?1.0:0.0; }',
-  'result=vec4(ambient+sunlight*max(dot(n,sunDirection),0.0)*(visibility/9.0),1.0); }',
+  'vec3 direct=ambient+sunlight*max(dot(n,sunDirection),0.0)*(visibility/9.0);',
+  'vec3 prior=keep>0.0?textureLod(originalPage,gl_FragCoord.xy/pageSize,0.0).rgb:vec3(0.0);',
+  'result=vec4(directWeight*direct+keep*prior,1.0); }',
 ].join('\n');
 
 function cancelled(request:GpuLightmapRequest,renderer:THREE.WebGLRenderer) {
@@ -224,10 +229,14 @@ export async function bakeGpuLightmapDraft(
   if(![256,512,1024].includes(request.size))throw Error('Choose a supported draft resolution.');
   const rendererIssue=gpuLightmapRendererIssue(renderer,request.size);
   if(rendererIssue)throw Error(rendererIssue);
-  for(const color of [request.ambient,request.sunlight])if(color.length!==3||color.some(v=>!Number.isFinite(v)||v<0||v>50))
-    throw Error('GPU lighting requires finite nonnegative linear channels up to 50.');
-  if(request.directionToSun.length!==3||request.directionToSun.some(v=>!Number.isFinite(v))||
-      Math.hypot(...request.directionToSun)<0.001)throw Error('A finite sun direction is required.');
+  const lights=[{direction:request.directionToSun,color:request.sunlight},...request.additionalLights??[]];
+  if(lights.length>8)throw Error('Use at most seven additional sky lights.');
+  const keep=request.original?.weight??0;
+  if(!Number.isFinite(keep)||keep<0||keep>1)throw Error('Choose a valid original lighting contribution.');
+  for(const color of [request.ambient,...lights.map(light=>light.color)])if(color.length!==3||color.some(v=>!Number.isFinite(v)||v<0||v>50))
+    throw Error('Invalid lighting color or intensity.');
+  for(const {direction} of lights)if(direction.length!==3||direction.some(v=>!Number.isFinite(v))||
+      Math.hypot(...direction)<0.001)throw Error('A finite sun direction is required.');
 
   const vertices=mesh.positions.length/3,ranges=mesh.materialRanges?.filter(r=>r.bspIndex===request.bspIndex)??[];
   const receivers=ranges.filter(r=>r.lightmapPage===request.page);
@@ -315,12 +324,7 @@ export async function bakeGpuLightmapDraft(
     geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(selectedIndices),1));
     const sphere=box.getBoundingSphere(new THREE.Sphere()),radius=sphere.radius*1.02;
     if(!Number.isFinite(radius)||radius<0.001)throw Error('BSP bounds cannot frame the lighting pass.');
-    const direction=new THREE.Vector3(...request.directionToSun).normalize();
     const camera=new THREE.OrthographicCamera(-radius,radius,radius,-radius,Math.max(radius/4096,0.0001),radius*4);
-    camera.up.set(Math.abs(direction.z)>0.99?1:0,0,Math.abs(direction.z)>0.99?0:1);
-    camera.position.copy(sphere.center).addScaledVector(direction,radius*2);
-    camera.lookAt(sphere.center);camera.updateMatrixWorld();camera.updateProjectionMatrix();
-    const shadowMatrix=new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     const makeMaterial=(vertexShader:string,fragmentShader:string,extra:THREE.ShaderMaterialParameters={})=>{
       const material=new THREE.RawShaderMaterial({glslVersion:THREE.GLSL3,vertexShader,fragmentShader,
         side:THREE.DoubleSide,toneMapped:false,...extra});materials.push(material);return material;
@@ -345,13 +349,13 @@ export async function bakeGpuLightmapDraft(
       minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter,depthBuffer:true,generateMipmaps:false});
     const surface=new THREE.Mesh(geometry,[blocker]);surface.frustumCulled=false;
     const scene=new THREE.Scene();scene.add(surface);
-    const renderPass=(target:THREE.WebGLRenderTarget,material:THREE.RawShaderMaterial,pageOnly:boolean,clear:number)=>{
+    const renderPass=(target:THREE.WebGLRenderTarget,material:THREE.RawShaderMaterial,pageOnly:boolean,clear:number|null)=>{
       cancelled(request,renderer);
       isolated(renderer,()=>{
         renderer.setRenderTarget(target);renderer.setViewport(0,0,target.width,target.height);
         const gl=renderer.getContext();
         if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('GPU draft target is incomplete.');
-        renderer.setClearColor(clear,0);renderer.clear(true,true,false);
+        if(clear!==null){renderer.setClearColor(clear,0);renderer.clear(true,true,false);}
         surface.material=[material];geometry.clearGroups();
         if(pageOnly) {
           // Groups are honored for material arrays, not a single material.
@@ -377,28 +381,40 @@ export async function bakeGpuLightmapDraft(
       request.progress?.('Checking lightmap UVs',20+Math.floor(25*(y+rows)/request.size));
       await yieldUi();
     }
-    request.progress?.('Rendering sun shadows', 45);
-    renderPass(shadowTarget,blocker,false,0xffffff);
-    let shadowTexels=0;
-    for(let y=0;y<shadowSize;y+=32) {
-      cancelled(request,renderer);
-      const tile=scratch.fill(NaN);
-      isolated(renderer,()=>renderer.readRenderTargetPixels(shadowTarget!,0,y,shadowSize,32,tile));
-      for(let i=0;i<tile.length;i+=4) {
-        if(!Number.isFinite(tile[i])||tile[i]<0||tile[i]>1)throw Error('Invalid GPU shadow depth.');
-        if(tile[i+3]>0.5)shadowTexels++;
+    // Reuse the depth target. Ambient and existing indoor lighting contribute once.
+    for(const [iLight,light] of lights.entries()){
+      const direction=new THREE.Vector3(...light.direction).normalize();
+      camera.up.set(Math.abs(direction.z)>0.99?1:0,0,Math.abs(direction.z)>0.99?0:1);
+      camera.position.copy(sphere.center).addScaledVector(direction,radius*2);
+      camera.lookAt(sphere.center);camera.updateMatrixWorld();camera.updateProjectionMatrix();
+      const shadowMatrix=new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+      const stage=iLight?'Rendering sky light '+iLight:'Rendering sun shadows';
+      renderPass(shadowTarget,blocker,false,0xffffff);
+      let shadowTexels=0;
+      for(let y=0;y<shadowSize;y+=32) {
+        cancelled(request,renderer);
+        const tile=scratch.fill(NaN);
+        isolated(renderer,()=>renderer.readRenderTargetPixels(shadowTarget!,0,y,shadowSize,32,tile));
+        for(let i=0;i<tile.length;i+=4) {
+          if(!Number.isFinite(tile[i])||tile[i]<0||tile[i]>1)throw Error('Invalid GPU shadow depth.');
+          if(tile[i+3]>0.5)shadowTexels++;
+        }
+        request.progress?.(stage,45+Math.floor(30*(iLight+(y+32)/shadowSize)/lights.length));
+        await yieldUi();
       }
-      request.progress?.('Rendering sun shadows',45+Math.floor(30*(y+32)/shadowSize));
-      await yieldUi();
+      if(!shadowTexels)throw Error('The GPU shadow pass produced no BSP coverage.');
+      const lighting=makeMaterial(uvVertex,lightFragment,{depthTest:false,depthWrite:false,
+        ...(iLight?{transparent:true,blending:THREE.CustomBlending,blendEquation:THREE.AddEquation,
+          blendSrc:THREE.OneFactor,blendDst:THREE.OneFactor,blendSrcAlpha:THREE.ZeroFactor,blendDstAlpha:THREE.OneFactor}:{}),
+        uniforms:{
+        originalPage:{value:request.original?.texture??shadowTarget.texture},pageSize:{value:request.size},
+        keep:{value:iLight?0:keep},directWeight:{value:1-keep},
+        shadowMatrix:{value:shadowMatrix},depthPage:{value:shadowTarget.texture},sunDirection:{value:direction},
+        ambient:{value:iLight?new THREE.Vector3():new THREE.Vector3(...request.ambient)},sunlight:{value:new THREE.Vector3(...light.color)},
+        shadowTexel:{value:1/shadowSize},normalBias:{value:radius/(shadowSize*4)},
+      }});
+      renderPass(pageTarget,lighting,true,iLight?null:0);
     }
-    if(!shadowTexels)throw Error('The GPU shadow pass produced no BSP coverage.');
-    const lighting=makeMaterial(uvVertex,lightFragment,{depthTest:false,depthWrite:false,uniforms:{
-      shadowMatrix:{value:shadowMatrix},depthPage:{value:shadowTarget.texture},sunDirection:{value:direction},
-      ambient:{value:new THREE.Vector3(...request.ambient)},sunlight:{value:new THREE.Vector3(...request.sunlight)},
-      shadowTexel:{value:1/shadowSize},normalBias:{value:radius/(shadowSize*4)},
-    }});
-    request.progress?.('Rendering the lightmap page', 75);
-    renderPass(pageTarget,lighting,true,0);
     const pixels=new Float32Array(request.size**2*4);
     let coveredTexels=0;
     for(let y=0;y<request.size;y+=32) {

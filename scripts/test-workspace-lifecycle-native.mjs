@@ -1162,8 +1162,10 @@ try{
       await expect(main.locator('.world-layout[data-material-loading="false"][data-pending-materials="0"]:visible')).toBeVisible();
       await gpu.getByLabel('GPU draft resolution').selectOption('256');
       console.log('Lighting eligibility',await gpu.innerText());
+      const lightingStart=performance.now();
       await gpu.getByRole('button',{name:'Preview lightmap',exact:true}).click({timeout:10000});
       await expect(gpu).toContainText('Lighting preview ready.');
+      console.log('GPU preview ms',Math.round(performance.now()-lightingStart));
       await gpu.getByRole('button',{name:'Review GPU lightmap in working tags'}).click();
       const accept=gpu.getByRole('button',{name:'Accept as new source revision',exact:true});
       await accept.click();
@@ -1237,6 +1239,12 @@ try{
         expect(tga.length).toBe(18+256*256*4);
         const bitmapBytes=await fs.readFile(path.join(scratch,file));
         const raw=bitmapBytes.subarray(172+bitmapBytes.readUInt32BE(92));
+        const histogram=new Map();
+        for(let i=0;i<65536;i++){
+          const word=raw.readUInt16LE(i*2);
+          histogram.set(word,(histogram.get(word)??0)+1);
+        }
+        console.log('GPU native page', {colors:histogram.size,black:histogram.get(0)??0,oldAmbient:histogram.get(0x0862)??0});
         const difference=flip=>{
           let errors=0;
           for(let i=0;i<65536;i++){

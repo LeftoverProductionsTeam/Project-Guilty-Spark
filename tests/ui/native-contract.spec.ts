@@ -7089,6 +7089,9 @@ test('GPU direct lighting reaches reviewed native bitmap artwork without display
   const {project,inspection:map}=w.__sparkMock.projects.a;
   project.source.cacheVersion=map.header.version=609;
   map.sha256=project.source.sha256='a'.repeat(64);
+  project.worldEnvironment={previewEnabled:true,skyColor:[0,0,0],ambientColor:[0,0,0],ambientIntensity:0,
+    sunColor:[1,1,1],sunIntensity:0,sunAzimuth:0,sunElevation:45,additionalLights:[{color:[1,0,0],intensity:0.5,azimuth:0,elevation:90}],
+    fogEnabled:false,fogColor:[0,0,0],fogNear:0,fogFar:100};
   map.tags.push({id:998,class:'bitm',path:'test/lightmaps',references:[],fields:[]},
     {id:999,class:'senv',path:'test/opaque',references:[],fields:[],shaderPreview:{kind:'environment'}});
   map.renderMesh={positions:[0,0,0,2,0,0,0,2,0],indices:[0,1,2],normals:[0,0,1,0,0,1,0,0,1],
@@ -7097,7 +7100,10 @@ test('GPU direct lighting reaches reviewed native bitmap artwork without display
   w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
     if(command==='native_tag_context'&&args.tagId===998)return {class:'bitm',tag:'test/lightmaps.bitmap',history:[],tagSha256:'f'.repeat(64),bitmapArtworkDimensions:[256,256]};
     if(command==='native_operation_preview'){
-      w.__gpuReview={id:args.tagId,op:args.operation,header:args.bitmapPng.slice(0,8)};
+      const image=await createImageBitmap(new Blob([new Uint8Array(args.bitmapPng)],{type:'image/png'}));
+      const context=new OffscreenCanvas(256,256).getContext('2d')!;
+      context.drawImage(image,0,0);image.close();
+      w.__gpuReview={pixel:[...context.getImageData(64,64,1,1).data],id:args.tagId,op:args.operation,header:args.bitmapPng.slice(0,8)};
       return {id:'test',fieldChanges:[],currentState:'before',tag:'test/lightmaps.bitmap',toolId:'invaderBitmap',detail:'Single page'};
     }
     return invoke(command,args);
@@ -7111,7 +7117,7 @@ test('GPU direct lighting reaches reviewed native bitmap artwork without display
  await expect(gpu).toContainText('Lighting preview ready.',{timeout:22000});
  await gpu.getByRole('button',{name:'Review GPU lightmap in working tags'}).click({timeout:8000});
  await expect.poll(()=>page.evaluate(()=>(window as any).__gpuReview)).toMatchObject({
-  id:998,op:{kind:'bitmapArtwork',width:256,height:256,sourceSha256:'f'.repeat(64)},header:[137,80,78,71,13,10,26,10]});
+  pixel:[128,0,0,255],id:998,op:{kind:'bitmapArtwork',width:256,height:256,sourceSha256:'f'.repeat(64)},header:[137,80,78,71,13,10,26,10]});
 });
 
 for (const canBake of [false,true]) test(canBake?'World native lighting bake saves the supported map before compiling':'native lighting preview cannot masquerade as a bake without editable BSP source',async({page})=>{
