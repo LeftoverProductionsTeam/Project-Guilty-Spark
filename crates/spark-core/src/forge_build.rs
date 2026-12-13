@@ -225,6 +225,10 @@ pub fn audit_material_bindings(document:&quickforge::QuickForgeDocument,files:im
         let Some(path)=&material.shader_path else{continue};
         let normalized=path.replace('\\',"/").to_ascii_lowercase();
         let name=normalized.rsplit('/').next().unwrap_or(&normalized);
+        if name.len()>31 {
+            blockers.push(format!("Material '{}' uses '{}'. Halo Tool limits shader names to 31 bytes. Select a shorter shader in BSP Workshop or import a new source shader with its dependencies.",material.name,name));
+            continue;
+        }
         let expected=format!("{normalized}.shader_environment");
         let candidates=shaders.get(name).map(Vec::as_slice).unwrap_or(&[]);
         if candidates.len()!=1 || candidates[0]!=expected {

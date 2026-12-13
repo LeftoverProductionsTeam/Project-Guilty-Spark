@@ -89,6 +89,19 @@ fn folder(root: &Path, target: &str, id: &str) -> Result<PathBuf> {
     Ok(folder)
 }
 fn native_path(id: &str, path: &str, class: &str) -> String {
+    let original = legacy_native_path(id, path, class);
+    // Tool matches JMS materials by leaf and silently truncates at 31 bytes.
+    if class == "senv" {
+        if let Some((parent, name)) = original.rsplit_once('/') {
+            if name.len() > 31 {
+                return format!("{parent}/gs_{}", &id.replace('-', "")[..28]);
+            }
+        }
+    }
+    original
+}
+
+fn legacy_native_path(id: &str, path: &str, class: &str) -> String {
     let original = path.replace('\\', "/").to_ascii_lowercase();
     let prefix = format!("gs_assets_{}", id.replace('-', ""));
     if class == "senv" {
@@ -124,7 +137,9 @@ pub fn validate(bindings: &[Binding]) -> Result<()> {
         safe_relative(&b.native_path)?;
         tag_exchange::extension(&b.tag_class)?;
         let expected = native_path(&b.id, &b.tag_path, &b.tag_class);
-        if b.native_path.replace('\\', "/") != expected {
+        let stored = b.native_path.replace('\\', "/");
+        if stored != expected && !(b.tag_class == "senv"
+            && stored == legacy_native_path(&b.id, &b.tag_path, &b.tag_class)) {
             return invalid("Native asset import namespace differs from its identity");
         }
     }
@@ -1015,6 +1030,16 @@ pub(crate) fn append_scenario(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shader_leaves_fit_tool_without_renaming_other_imports() {
+        let id = uuid::Uuid::new_v4().to_string();
+        let name = "levels/b40/b40_metal plate floor ext";
+        let path = native_path(&id, name, "senv");
+        assert_eq!(path.rsplit('/').next().unwrap().len(), 31);
+        assert_eq!(native_path(&id, "rock", "senv"), legacy_native_path(&id, "rock", "senv"));
+        assert_eq!(native_path(&id, name, "scen"), legacy_native_path(&id, name, "scen"));
+    }
 
     #[test]
     fn used_imports_require_their_actual_origin_revision_while_unused_history_stays_independent() {

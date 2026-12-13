@@ -780,15 +780,15 @@ impl Runner<'_> {
         let mut output = String::new();
         let mut errors = vec![];
         let mut compile_errors = vec![];
+        let mut interactive_shader=false;
         let mut last_budget_check=Instant::now();
         let result = loop {
             if last_budget_check.elapsed()>=Duration::from_secs(2){
                 if let Some(budget)=&budget{if let Err(problem)=budget.check(){let _=child.kill();let _=child.wait();break Err(problem);}}
                 last_budget_check=Instant::now();
             }
-            let mut interactive_shader=false;
-            for (err, line) in rx.try_iter() {
-                if protected_write_phase&&line.to_ascii_lowercase().contains("choose a type for the shader") {interactive_shader=true;}
+            for (err, line) in rx.try_iter().take(1024) {
+                if protected_write_phase&&line.to_ascii_lowercase().contains("choose a type for the shader") {interactive_shader=true;break;}
                 if !err {
                     output.push_str(&line);
                     output.push('\n');
@@ -854,6 +854,7 @@ impl Runner<'_> {
             incomplete_output.store(true, Ordering::Relaxed);
         }
         for (err, line) in rx.try_iter() {
+            if interactive_shader {break;}
             if !err {
                 output.push_str(&line);
                 output.push('\n');
@@ -2103,7 +2104,7 @@ mod tests {
         let start = Instant::now();
         let result = runner.run(Path::new("powershell.exe"), &[
             "-NoProfile".into(),"-NonInteractive".into(),"-Command".into(),
-            "while ($true) { [Console]::Out.WriteLine('choose a type for the shader'); Start-Sleep -Milliseconds 20 }".into()
+            "while ($true) { [Console]::Out.WriteLine('choose a type for the shader') }".into()
         ],dir.path(),"bsp-structure",0);
         assert!(result.unwrap_err().to_string().contains("interactive shader type"));
         assert!(start.elapsed()<Duration::from_secs(15));

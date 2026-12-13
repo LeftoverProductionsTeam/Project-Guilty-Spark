@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: edcdd73a startup and both Prisoner pages, GL/D3D11/Vulkan.
-Next action: Retest blank MCC logic using Include shader & dependencies. Trigger click passed, drag unverified.
+Latest verified revision: 2cec8cc2 startup, shader and door imports with history. Prisoner two-page runtime on edcdd73a.
+Next action: Rebuild and verify blank MCC logic after Tool truncated the long imported shader name.
 
 ## Acceptance
 
