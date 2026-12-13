@@ -6521,6 +6521,7 @@ test('corner Monitor has silhouette feedback without a square frame and leaves F
   const orb=await portrait.boundingBox(),file=await page.getByLabel('File menu',{exact:true}).boundingBox();
   expect(file!.x-orb!.x-orb!.width).toBeGreaterThanOrEqual(-1);expect(file!.x-orb!.x-orb!.width).toBeLessThanOrEqual(12);
   await expect(portrait).toHaveCSS('filter',/drop-shadow/);
+  await expect(portrait).toHaveCSS('mask-image',/radial-gradient.*closest-side.*0\) 100%/);
  }
  await monitor.press('Enter');await expect(page.locator('.gs-navigation-drawer')).toBeVisible();
  const corner=await portrait.boundingBox();

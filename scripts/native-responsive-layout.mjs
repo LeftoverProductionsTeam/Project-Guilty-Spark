@@ -340,7 +340,9 @@ export async function nativeSeamRouteControls({page,root,invoke,report,step,run,
   if(info.isDirectory())await walk(file);else if(info.isFile()){fileCount++;bytes+=info.size;if(fileCount>4096||bytes>256*1024**2)throw Error('Donor dependency closure exceeds its bounded fixture');}else throw Error('Unexpected donor dependency type');
  }};await walk(folder);
  const boot=await call('bootstrap');await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false,hekTagsDirectory:folder,invaderDirectory:invader}});
- await page.reload();await chooseTool(page,'Map library');await page.locator(`.map-card[data-project-id="${donor.project.id}"]`).click();await openDrawer(page,'Project setup');
+ await page.reload();await chooseTool(page,'Map library');await page.locator(`.map-card[data-project-id="${donor.project.id}"]`).click();await chooseTool(page,'Level editor');
+ await expect(page.getByTestId('viewport').locator('canvas')).toBeVisible({timeout:60000});
+ await openDrawer(page,'Project setup');
  const setup=page.getByRole('region',{name:'Project setup panel',exact:true});
  for(const selector of ['.gs-map-tools','.gs-build-targets']){const details=setup.locator(selector);if(await details.getAttribute('open')===null){const summary=details.locator(':scope>summary');await revealPagedControl(summary);await summary.click();}}
  const targetRuntime=setup.getByRole('combobox',{name:'New engine target runtime',exact:true,includeHidden:true});await revealPagedControl(targetRuntime);await targetRuntime.selectOption('haloCustomEdition');
