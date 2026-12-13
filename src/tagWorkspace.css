@@ -59,8 +59,6 @@
 .tag-selection-layout.is-sound .tag-native-tools > details[open] {grid-column:1/-1;}
 .tag-properties-pane :is(.gs-tag-lineage,.gs-tag-migration) {padding:0;margin:var(--gs-ui-gap) 0;border-radius:6px;font-size:11px;}
 .gs-lineage-disclosure > summary,.gs-migration-disclosure > summary {display:flex;align-items:center;flex-wrap:wrap;gap:var(--gs-ui-gap);padding:var(--gs-ui-gap);cursor:pointer;list-style:none;}
-.gs-lineage-disclosure > summary::before,.gs-migration-disclosure > summary::before {content:'▸';font-size:10px;}
-.gs-lineage-disclosure[open] > summary::before,.gs-migration-disclosure[open] > summary::before {content:'▾';}
 .gs-lineage-disclosure > summary small,.gs-migration-disclosure > summary small {color:var(--muted);margin-left:auto;font-size:10px;}
 .gs-lineage-disclosure > :not(summary),.gs-migration-disclosure > :not(summary) {margin:var(--gs-ui-gap);}
 .tag-properties-pane .gs-lineage-heading {justify-content:flex-end;}

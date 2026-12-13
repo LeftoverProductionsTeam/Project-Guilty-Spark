@@ -246,7 +246,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     fork.buildTargets=[{id:target,name:'Reviewed Black Echo CE source',runtimeId:'chupathingyCe',builder:'invader-ce',hekDirectory:null,hekFlavor:null,tagsDirectory:tags,invaderDirectory:invader,ceCompatibleTagset:true,openSauce:false}];
     await call('save_project',{project:fork});await page.reload();await chooseTool(page,'Map library');await open(fork.title);
     record=report.ceMission={projectId:fork.id,originalSha,scenarioPath:scenario,stage:'select CE source target',gameplayVerified:false};
-    await chooseTool(page,'Build & playtest');const inputs=page.locator('.build-conversion');if(await inputs.getAttribute('open')===null)await inputs.locator(':scope > summary').click();const targets=inputs.locator('.gs-build-targets');if(await targets.getAttribute('open')===null)await targets.locator(':scope > summary').click();await targets.getByRole('button',{name:'Use this target',exact:true}).click();await save(fork.id);
+    await chooseTool(page,'Build & playtest');const inputs=page.locator('.build-conversion');await expect(inputs).toBeVisible();const targets=inputs.locator('.gs-build-targets');if(await targets.getAttribute('open')===null)await targets.locator(':scope > summary').click();await targets.getByRole('button',{name:'Use this target',exact:true}).click();await save(fork.id);
     expect((await state(fork.id)).project.activeBuildTarget).toBe(target);
     await page.getByRole('button',{name:'Build for Chupathingy',exact:true}).click();parent=await waitBuild([]);expect(parent.target).toBe('gbx-custom');record.parent=parent;
     if(ceMissionRecoveryBuild){

@@ -294,8 +294,8 @@ export default function ConnectGames({
         {report?.kits.length === 0 && <p role="status">No editing kit found.</p>}
         {!!report?.kits.length && <details>
           <summary>File checks and diagnostics</summary>
-          {report.kits.map(kit => <details key={kit.root}>
-            <summary>{kit.generation.startsWith('h1aEk') ? 'MCC tools' : 'Editing kit'} · <span className="path-text">{kit.root}</span></summary>
+          {report.kits.map(kit => <section key={kit.root}>
+            <h3>{kit.generation.startsWith('h1aEk') ? 'MCC tools' : 'Editing kit'} · <span className="path-text">{kit.root}</span></h3>
             <p>{kit.editableTags}</p>
             {kit.sdkArchive && <p><strong>SDK archive</strong> · {kit.sdkArchive.state} <small className="path-text">{kit.sdkArchive.path}</small></p>}
             <p>{kit.sourceData}</p>
@@ -304,7 +304,7 @@ export default function ConnectGames({
               <small className="path-text">{tool.path ?? 'File missing'}</small>
             </li>)}</ul>
             <details><summary>File identities</summary><pre>{JSON.stringify(kit, null, 2)}</pre></details>
-          </details>)}
+          </section>)}
         </details>}
       </section>}
     </>

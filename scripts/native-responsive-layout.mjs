@@ -183,7 +183,7 @@ export async function nativeWorkbenchWidths({page,root,invoke,report,step,baseli
    }
    if(workspace==='Build & playtest'){
     const inputs=surface.locator('.build-conversion');
-    if(await inputs.getAttribute('open')===null)await inputs.locator(':scope > summary').click();
+    await expect(inputs).toBeVisible();
     const targets=inputs.locator('.gs-build-targets');
     if(await targets.getAttribute('open')===null)await targets.locator(':scope > summary').click();
     if(!await targets.locator('.build-target-profile').count()){
@@ -207,7 +207,7 @@ export async function nativeWorkbenchWidths({page,root,invoke,report,step,baseli
      surface:box(surface),primary:box(primary?surface.querySelector(primary):null),
      viewport:box(surface.querySelector('[data-testid=viewport] canvas,.forge-viewport canvas,.director-stage canvas,.asset-preview canvas,.tag-model-preview canvas')),
      horizontalToolbarOverflow:[...surface.querySelectorAll('.viewport-toolbar')].reduce((max,toolbar)=>Math.max(max,toolbar.scrollWidth-toolbar.clientWidth),0),
-     buildGroups:[...surface.querySelectorAll('.build-target,.build-conversion,.build-sidebar')].map(box),
+     buildGroups:[...surface.querySelectorAll('.build-target,.build-conversion-setup,.build-sidebar')].map(box),
      shellOverflow:document.documentElement.scrollWidth-innerWidth,
      workspaceOverflow:surface.scrollWidth-surface.clientWidth,
      wideControls:nodes.filter(node=>node.offsetWidth>Math.max(580,surface.clientWidth*.72)&&!node.matches('[type=range]')).slice(0,10)

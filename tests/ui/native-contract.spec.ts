@@ -2511,7 +2511,7 @@ async function mockBitmapRepair(page:Page){
 test('bitmap repair reviews exact sources, selects a separate target and refreshes saved checks',async({page})=>{
  await mockBitmapRepair(page);const repair=page.getByRole('region',{name:'Classic bitmap dependency repair',exact:true});await expect(repair).toContainText('427 of 430');await expect(page.getByRole('button',{name:'Convert map to MCC',exact:true})).toBeDisabled();
  const uiDependencies=page.getByRole('checkbox',{name:'Use MCC multiplayer UI dependencies',exact:true,includeHidden:true});
- await page.getByText('Build inputs & conversion',{exact:false}).first().click();
+ await expect(uiDependencies).toBeVisible();
  await revealPagedControl(uiDependencies);await uiDependencies.check();await revealPagedControl(repair.getByRole('textbox',{name:'Matching classic tags folder',exact:true,includeHidden:true}));await repair.getByRole('textbox',{name:'Matching classic tags folder',exact:true}).fill('C:/classic/tags');await repair.getByRole('button',{name:'Save & review matching bitmap tags',exact:true}).click();await expect(repair.getByRole('heading',{name:'Review 3 matching source files',exact:true})).toBeVisible();await revealPagedControl(repair.getByRole('button',{name:'Cancel review',exact:true,includeHidden:true}));await repair.getByRole('button',{name:'Cancel review',exact:true}).click();expect(await page.evaluate(()=>(window as any).__sparkMock.repairCreated)).toBeUndefined();
  await repair.getByRole('button',{name:'Save & review matching bitmap tags',exact:true}).click();await revealPagedControl(repair.getByRole('button',{name:'Create separate repaired tagset',exact:true,includeHidden:true}));await repair.getByRole('button',{name:'Create separate repaired tagset',exact:true}).click();await revealPagedControl(repair.getByRole('button',{name:'Use repaired tagset for this map',exact:true,includeHidden:true}));await repair.getByRole('button',{name:'Use repaired tagset for this map',exact:true}).click();await revealPagedControl(page.getByRole('button',{name:'Save & refresh checks',exact:true,includeHidden:true}));await page.getByRole('button',{name:'Save & refresh checks',exact:true}).click();await expect(page.getByRole('button',{name:'Convert map to MCC',exact:true})).toBeEnabled();
  const saved=await page.evaluate(()=>(window as any).__sparkMock.saved);expect(saved.activeBuildTarget).toBeTruthy();expect(saved.buildTargets[0].tagsDirectory).toBe('prepared-tags');expect(saved.conversionProfile).toBe('mcc-multiplayer-ui');expect(saved.source.sha256).toBe('a'.repeat(64));expect(saved.scene).toEqual([]);
@@ -3703,7 +3703,7 @@ test('downloaded maps can open directly in the MCC conversion flow',async({page}
   await mockDesktop(page);await openFixture(page);
   await page.evaluate(()=>{const w=window as any,original=w.__TAURI_INTERNALS__.invoke;w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>command==='import_dialog'?[await original('open_project',{id:'b'})]:original(command,args);});
   await chooseTool(page,"Community maps");await page.getByRole('tab',{name:'Download & import',exact:true}).click();await page.getByRole('button',{name:'Import & check conversion',exact:true}).click();await expect(page.getByRole('heading',{name:'Build & playtest',exact:true})).toBeVisible();
-  await expect(page.locator('.build-conversion>summary')).toHaveText('Build inputs & conversion');await expect(page.getByRole('button',{name:'Convert map to MCC',exact:true})).toBeVisible();
+  await expect(page.locator('.build-conversion')).toBeVisible();await expect(page.getByRole('button',{name:'Convert map to MCC',exact:true})).toBeVisible();
   const calls=await page.evaluate(()=>(window as any).__sparkMock.calls);expect(calls.some((c:any)=>c.command==='compatibility'&&c.args.id==='b')).toBe(true);expect(calls.some((c:any)=>c.command==='start_build')).toBe(false);
 });
 
@@ -3714,7 +3714,7 @@ test('mixed native imports open the valid map and report the rejected file',asyn
     return original(command,args);
   };});
   await chooseTool(page,'Community maps');await page.getByRole('tab',{name:'Download & import',exact:true}).click();await page.getByRole('button',{name:'Import & check conversion',exact:true}).click();
-  await expect(page.locator('.build-conversion>summary')).toHaveText('Build inputs & conversion');await expect(page.getByRole('button',{name:'Convert map to MCC',exact:true})).toBeVisible();
+  await expect(page.locator('.build-conversion')).toBeVisible();await expect(page.getByRole('button',{name:'Convert map to MCC',exact:true})).toBeVisible();
   await expect(page.getByText(/1 project opened\. 1 file could not be opened\./)).toBeVisible();
   await expect(page.getByText(/broken\.map: The map is truncated\./)).toBeVisible();
   expect(await page.evaluate(()=>(window as any).__importBatchArgs.includeReport)).toBe(true);
@@ -5649,9 +5649,9 @@ test('BSP Shapes drops editable source stairs and preserves one-action Undo and 
 test('Build keeps blockers visible, compacts details and clears the Monitor from the Library breadcrumb',async({page})=>{
  await mockDesktop(page);await page.evaluate(()=>{const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;w.__sparkMock.projects.a.project.source.cacheVersion=13;w.__sparkMock.projects.a.inspection.header.version=13;w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>command==='compatibility'?{target:'MCC',pipeline:'Synthetic contract',ready:true,blockers:[],warnings:['Game playtest remains separate']}:invoke(command,args);});await openFixture(page);await chooseTool(page,'Build & playtest');
  const build=page.locator('.build-page');await expect(build.getByRole('button',{name:'Convert map to MCC',exact:true})).toBeEnabled();
- await expect(build.locator('.build-conversion')).not.toHaveAttribute('open','');await expect(build.locator('.build-resources')).not.toHaveAttribute('open','');
- await expect(build.locator('.compatibility')).not.toHaveAttribute('open','');await expect(build.locator('.build-history')).not.toHaveAttribute('open','');
- await expect(build.locator('.log-panel')).not.toHaveAttribute('open','');
+ await expect(build.locator('.build-conversion > summary,.build-resources > summary,.build-existing-cache > summary')).toHaveCount(0);
+ await expect(build.locator('.gs-build-targets > summary')).toBeVisible();
+ await expect(build.locator('.build-history,.log-panel')).toHaveCount(0);
  for(const [width,height] of [[800,600],[1280,720],[1920,1080],[2560,1080]]){
   await page.setViewportSize({width,height});const monitor=await page.locator('.gs-spark-emblem').boundingBox(),library=await page.locator('.editor-bar .breadcrumb').getByRole('button',{name:'Library',exact:true}).boundingBox();
   expect(library!.x).toBeGreaterThan(monitor!.x+monitor!.width+3);
@@ -5662,16 +5662,13 @@ test('Build keeps blockers visible, compacts details and clears the Monitor from
   await expect(build.getByRole('button',{name:'Launch in Steam',exact:true})).toBeInViewport({ratio:1});
   const resource=await build.locator('.build-resources').boundingBox();expect(resource!.height).toBeLessThan(60);
  }
- await build.locator('.build-resources>summary').click();await expect(build.getByRole('button',{name:'Choose source resources…',exact:true})).toBeVisible();
- await build.locator('.compatibility>summary').click();await expect(build.locator('.compatibility')).toHaveAttribute('open','');
- await build.locator('.compatibility>summary').click();
+ await expect(build.getByRole('button',{name:'Choose source resources…',exact:true})).toBeVisible();
  await page.evaluate(()=>{const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>command==='compatibility'?{target:'MCC',pipeline:'Synthetic contract',ready:false,blockers:['Matching source bitmap bank is required','Missing sounds.map'],warnings:['Gameplay is checked separately']}:invoke(command,args);});
  await build.getByRole('button',{name:'Refresh checks',exact:true}).click();await expect(build.getByRole('region',{name:'What to fix before building'}).getByText('Matching source bitmap bank is required',{exact:true})).toBeVisible();await expect(build.getByRole('button',{name:'Convert map to MCC',exact:true})).toBeDisabled();
  await expect(build.locator('.compatibility')).not.toHaveAttribute('open','');
  await build.getByRole('button',{name:'Review checks',exact:true}).click();
  await expect(build.getByText('Missing sounds.map',{exact:true})).toBeVisible();
- await build.locator('.log-panel>summary').click();
- await expect(build.getByRole('log',{name:'Build log'})).toBeVisible();
+ await expect(build.locator('.compatibility > summary')).toBeFocused();
 });
 
 
@@ -5697,9 +5694,11 @@ test('expanded Build controls keep 5 px spacing during conversion', async ({ pag
   const resources = build.locator('.build-resources');
   const targets = conversion.locator('.gs-build-targets');
   const readiness = build.getByRole('region', { name: 'Playtest readiness', exact: true });
-  await conversion.locator(':scope > summary').click();
-  await resources.locator(':scope > summary').click();
-  await targets.locator(':scope > summary').click();
+  const heading=targets.locator(':scope > summary');
+  await expect(heading).toHaveCSS('list-style-type','none');
+  await expect.poll(()=>heading.evaluate(el=>getComputedStyle(el,'::after').content)).toContain('+');
+  await heading.focus();await page.keyboard.press('Enter');
+  await expect.poll(()=>heading.evaluate(el=>getComputedStyle(el,'::after').content)).toContain('−');
   await readiness.locator('.build-checklist > summary').click();
   for (const panel of [conversion, resources, targets]) {
     const spacing = await panel.evaluate(element => {
@@ -5710,7 +5709,7 @@ test('expanded Build controls keep 5 px spacing during conversion', async ({ pag
           node.getBoundingClientRect().top - nodes[index].getBoundingClientRect().bottom),
       };
     });
-    expect(spacing.padding).toBe('5px');
+    expect(spacing.padding).toBe(panel===conversion?'0px':'5px');
     for (const gap of spacing.gaps) expect(gap).toBeCloseTo(5, 1);
   }
   const toggle = conversion.locator('.toggle-setting');
@@ -5752,10 +5751,8 @@ test('Build places useful controls beside the inputs and reflows them at narrow 
   await chooseTool(page, 'Build & playtest');
   const build = page.locator('.build-page');
   const inputs = build.locator('.build-conversion');
-  await inputs.locator(':scope > summary').click();
   await inputs.locator('.gs-build-targets > summary').click();
   const resources = build.locator('.build-resources');
-  await resources.locator(':scope > summary').click();
   const paths = inputs.locator('.build-target-path');
   const buttons = paths.getByRole('button');
   const tags = inputs.getByRole('textbox', { name: 'Editable Halo Tags folder', exact: true });
@@ -5771,7 +5768,7 @@ test('Build places useful controls beside the inputs and reflows them at narrow 
 
   for(const width of [1920,3440]){
     await page.setViewportSize({width,height:1080});
-    const groups=await build.locator('.build-target,.build-conversion,.build-sidebar').evaluateAll(items=>items.map(item=>item.getBoundingClientRect().toJSON()));
+    const groups=await build.locator('.build-target,.build-conversion-setup,.build-sidebar').evaluateAll(items=>items.map(item=>item.getBoundingClientRect().toJSON()));
     expect(new Set(groups.map(group=>group.y)).size).toBe(1);
     expect(new Set(groups.map(group=>group.x)).size).toBe(3);
   }

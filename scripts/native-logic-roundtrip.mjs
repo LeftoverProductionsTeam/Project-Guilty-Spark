@@ -948,7 +948,7 @@ export async function nativeThreeMapAssetReuse({page,root,tags,invader,cache,cal
   await open(id);
   await chooseTool(page,'Build & playtest');
   const inputs=page.locator('.build-conversion'),targets=inputs.locator('.gs-build-targets');
-  if(await inputs.getAttribute('open')===null)await inputs.locator(':scope > summary').click();
+  await expect(inputs).toBeVisible();
   if(await targets.getAttribute('open')===null)await targets.locator(':scope > summary').click();
   await targets.getByRole('button',{name:'Use this target',exact:true}).click();
   await save(id);

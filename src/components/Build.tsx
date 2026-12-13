@@ -79,14 +79,11 @@ export default function Build({
   const [validatingCache, setValidatingCache] = useState(false);
   const [preparing,setPreparing]=useState(false);
   const [view,setView]=useMapState<'build'|'portability'>(project.id,'build.view','build');
-  const [inputsOpen,setInputsOpen]=useMapState(project.id,'build.inputsOpen',false),
-    [resourcesOpen,setResourcesOpen]=useMapState(project.id,'build.resourcesOpen',false),
-    [historyOpen,setHistoryOpen]=useMapState(project.id,'build.historyOpen',false);
-  const inputsPanel=useRef<HTMLDetailsElement>(null);
+  const [historyOpen,setHistoryOpen]=useMapState(project.id,'build.historyOpen',false);
+  const inputsPanel=useRef<HTMLDivElement>(null);
   function configureTargets(runtime?: RuntimeId) {
     if (runtime) writeMapSession(project.id,'tools.newRuntime',runtime);
     writeMapSession(project.id,'tools.targetsOpen',true);
-    setInputsOpen(true);
     setView('build');
     requestAnimationFrame(()=>inputsPanel.current?.querySelector<HTMLSelectElement>('[aria-label="New engine target runtime"]')?.focus());
   }
@@ -272,15 +269,38 @@ export default function Build({
               <button onClick={reviewChecks}>Review checks</button>
               {/resource|sounds\.map|bitmaps\.map/i.test(report.blockers[0])&&<button onClick={onResources}>Locate original resources</button>}
             </section>}
+            {(report || issues.length > 0) && (
+              <details ref={reportPanel} className="compatibility" open={reportOpen} onToggle={event=>setReportOpen(event.currentTarget.open)}>
+                <summary>Compatibility report <Pill tone={report?.ready && !issues.length ? 'green' : 'amber'}>{report?.blockers.length ?? 0} blockers · {report?.warnings.length ?? 0} notes{issues.length > 0 && ' · '+issues.length+' check errors'}</Pill></summary>
+                {report && <p className="subtle">Cache {ceTarget?609:13} · {report.pipeline}</p>}
+                {issues.map(issue => <Notice key={issue}>{issue}</Notice>)}
+                {report?.blockers.map((b, i) => (
+                  <div className="report-line blocked" key={i}>
+                    <Circle size={10} />
+                    <p>{b}</p>
+                  </div>
+                ))}
+                {report?.warnings.map((w, i) => (
+                  <div className="report-line" key={i}>
+                    <Circle size={9} />
+                    <p>{w}</p>
+                  </div>
+                ))}
+                {((report?.blockers.length ?? 0) > 0 || issues.length > 0) && (
+                  <button className="small-button" onClick={onSettings}>
+                    Configure paths
+                    <ArrowRight size={13} />
+                  </button>
+                )}
+              </details>
+            )}
           </section>
           <section className="surface build-conversion-setup" aria-label="Conversion and source setup">
             <h2>Conversion &amp; source setup</h2>
             <div className="build-setup-actions">
               <button type="button" onClick={()=>setView('portability')}><ArrowLeftRight size={14}/>Check conversion routes</button>
-              {!xboxSource&&<button type="button" onClick={()=>configureTargets()}>Configure engine targets</button>}
-              {!xboxSource&&<button type="button" disabled={!!activeJob} onClick={onResources}>{dirty?'Save & connect source files…':'Connect source files…'}</button>}
             </div>
-            {!xboxSource&&<details ref={inputsPanel} className="surface build-conversion" open={inputsOpen} onToggle={event=>setInputsOpen(event.currentTarget.open)}><summary>Build inputs &amp; conversion</summary>
+            {!xboxSource&&<div ref={inputsPanel} className="build-conversion">
               <p>{separateBsps ? (ceTarget
                 ? 'Build two native BSPs from the matching editable region tags. CE609 includes donor pickups and retains the base starts and flags.'
                 : 'Build two native BSPs from the matching editable region tags. The MCC13 output includes donor starts, pickups and teleporters. Regional gameplay needs a runtime with reviewed support.') : ceTarget?`${project.bspAssembly?"Rebuild the connected CE regions":"Use the matching editable CE tags to compile this scenario"}, producing a standard CE cache for ${targetName}. Select the scenario’s own tagset in Engine build targets. Spark preserves the original files and checks pending edits before building.`:"Extract the original map’s custom tags, layer them over a verified copy of your legal MCC SDK tags, and compile a native MCC cache. Source maps and SDK master tags stay unchanged. The game load is a separate check."}</p>
@@ -292,7 +312,23 @@ export default function Build({
               {project.source?.sha256==='b38f35508188872b2535888193de80f766d92d3b8d53a8ada7be4fc9808a996d'&&<label>Zombie Apocalypse conversion profile<select aria-label="Zombie Apocalypse conversion profile" value={project.conversionProfile??'faithful'} onChange={e=>edit({...project,conversionProfile:e.target.value as Project['conversionProfile']},'Choose Zombie Apocalypse conversion profile')}><option value="faithful">Faithful · require the two original missing custom audio cues</option><option value="zombie-recovery">Recovery edition · omit two unavailable cues and disable one corrupt placement</option></select></label>}
               {project.conversionProfile==='zombie-recovery'&&<Notice>The recovery edition retains the actual vehicle-based zombie spawners and valid mixed-class placements. Two missing custom sounds and the corrupt first placement are recorded as omissions. Runtime behavior still needs testing.</Notice>}
               {!ceTarget&&!project.bspAssembly&&project.source?.cacheVersion===609&&data.entries.find(entry=>entry.id===project.id)?.scenarioType===1&&<label className="toggle-setting"><input aria-label="Use MCC multiplayer UI dependencies" type="checkbox" checked={project.conversionProfile==='mcc-multiplayer-ui'} onChange={e=>edit({...project,conversionProfile:e.target.checked?'mcc-multiplayer-ui':'faithful'},'Choose MCC multiplayer UI compatibility')}/><span>Use MCC multiplayer UI dependencies<small>Replaces the CE startup multiplayer UI collection with your installed MCC SDK version. Custom entries under that collection are not retained. The change is recorded; custom UI/HUD and game loading still need testing.</small></span></label>}
-            </details>}
+            </div>}
+          {[13,609].includes(project.source?.cacheVersion??0) && !project.ceWorldTranslation && !project.quickForge && !project.firefight && !project.assets.length && !project.nativeAssetImports?.length && !project.nativeLighting && !project.bspAssembly && !project.animationAssignments?.length && !project.powerups?.length && !project.tagDuplicates?.length && !project.tagRenames?.length && !project.studio?.engineMachinima?.enabled && (!project.conversionProfile || project.conversionProfile === 'faithful') && (
+            <section className="build-existing-cache">
+              <p className="subtle">
+                {project.source?.cacheVersion === 609
+                  ? 'Spark checks the original CE cache and creates an exact export copy.'
+                  : 'Invader checks the original MCC cache before Spark creates an exact export copy.'}
+              </p>
+              <button
+                disabled={dirty || !!activeJob || validatingCache || project.tagEdits.length > 0}
+                onClick={() => void validateCache()}
+              >
+                <FileCheck2 size={14} />
+                {validatingCache ? 'Validating cache…' : project.source?.cacheVersion === 609 ? 'Validate existing CE cache' : 'Validate existing MCC cache'}
+              </button>
+            </section>
+          )}
           </section>
         </div>
         <aside className="build-sidebar">
@@ -356,16 +392,7 @@ export default function Build({
               <CheckRow ok={!!readiness?.steamAvailable} label="Steam available" />
               <CheckRow ok={!dirty && !!readiness?.packageValid} label="Package matches saved edits" />
             </details>
-            <details className="mod-mode-note">
-              <summary><Pill tone="amber">Anti-cheat disabled required</Pill></summary>
-              <p>
-                In Steam, choose <strong>Play Halo: MCC Anti-Cheat Disabled (Mods and Limited Services)</strong>. Then select your map in MCC.
-              </p>
-              <small>
-                Guilty Spark opens Steam’s normal launch workflow. It cannot verify or silently select the
-                anti-cheat mode.
-              </small>
-            </details>
+            <p className="mod-mode-note" title="Guilty Spark cannot select or verify the anti-cheat mode.">In Steam, choose <strong>Anti-Cheat Disabled (Mods and Limited Services)</strong>.</p>
             <button
               className="primary launch-button"
               disabled={!canLaunch}
@@ -376,47 +403,15 @@ export default function Build({
             </button>
           </section>
         </>}
-          {(report || issues.length > 0) && (
-            <details ref={reportPanel} className="surface compatibility" open={reportOpen} onToggle={event=>setReportOpen(event.currentTarget.open)}>
-              <summary>Compatibility report <Pill tone={report?.ready && !issues.length ? 'green' : 'amber'}>{report?.blockers.length ?? 0} blockers · {report?.warnings.length ?? 0} notes{issues.length > 0 && ' · '+issues.length+' check errors'}</Pill></summary>
-              {report && <p className="subtle">Cache {ceTarget?609:13} · {report.pipeline}</p>}
-              {issues.map(issue => <Notice key={issue}>{issue}</Notice>)}
-              {report?.blockers.map((b, i) => (
-                <div className="report-line blocked" key={i}>
-                  <Circle size={10} />
-                  <p>{b}</p>
-                </div>
-              ))}
-              {report?.warnings.map((w, i) => (
-                <div className="report-line" key={i}>
-                  <Circle size={9} />
-                  <p>{w}</p>
-                </div>
-              ))}
-              {((report?.blockers.length ?? 0) > 0 || issues.length > 0) && (
-                <button className="small-button" onClick={onSettings}>
-                  Configure paths
-                  <ArrowRight size={13} />
-                </button>
-              )}
-            </details>
-          )}
-          <details className="surface build-resources" open={resourcesOpen} onToggle={event=>setResourcesOpen(event.currentTarget.open)}>
-            <summary>Source resources</summary>
-            <p className="subtle"><code className="path-text">
-              {project.source?.resourceDirectory ??
-                data.settings.resourceDirectory ??
-                'Choose the matching resource folder'}
-            </code></p>
-            <p className="subtle">
-              Select the matching original bitmaps.map, sounds.map and loc.map directory for this project.
-              Unrelated runtime resource sets can change assets or fail extraction.
-            </p>
-            <button disabled={!!activeJob} onClick={onResources}>
+          <section className="surface build-resources" aria-label="Source resources">
+            <code className="path-text" title={project.source?.resourceDirectory ?? data.settings.resourceDirectory ?? undefined}>
+              {project.source?.resourceDirectory ?? data.settings.resourceDirectory ?? 'Match bitmaps.map, sounds.map and loc.map'}
+            </code>
+            <button disabled={!!activeJob} onClick={onResources} title="Choose the original resource folder for this map. Mismatched files can change assets or prevent extraction.">
               <FolderOpen size={14} />
               {dirty ? 'Save & choose source resources…' : 'Choose source resources…'}
             </button>
-          </details>
+          </section>
           {!!report?.bitmapDependencies?.required&&<ConversionBitmapRepair project={project} settings={data.settings} audit={report.bitmapDependencies} disabled={!!activeJob} onSave={onSave} onUse={next=>edit(next,'Use repaired bitmap dependency tagset')}/>}
           {isReviewedCeSpatialSource(project.source) && <section className="surface build-existing-cache">
             <h3>CE spatial copy</h3>
@@ -425,24 +420,7 @@ export default function Build({
               <FileCheck2 size={14} />{validatingCache ? 'Validating cache…' : dirty ? 'Save & build CE spatial copy' : 'Build CE spatial copy'}
             </button>
           </section>}
-          {[13,609].includes(project.source?.cacheVersion??0) && !project.ceWorldTranslation && !project.quickForge && !project.firefight && !project.assets.length && !project.nativeAssetImports?.length && !project.nativeLighting && !project.bspAssembly && !project.animationAssignments?.length && !project.powerups?.length && !project.tagDuplicates?.length && !project.tagRenames?.length && !project.studio?.engineMachinima?.enabled && (!project.conversionProfile || project.conversionProfile === 'faithful') && (
-            <details className="surface build-existing-cache">
-              <summary>Check an unchanged {project.source?.cacheVersion===609?'CE':'MCC'} cache</summary>
-              <p className="subtle">
-                {project.source?.cacheVersion === 609
-                  ? 'Spark checks the original CE cache and creates an exact export copy.'
-                  : 'Invader checks the original MCC cache before Spark creates an exact export copy.'}
-              </p>
-              <button
-                disabled={dirty || !!activeJob || validatingCache || project.tagEdits.length > 0}
-                onClick={() => void validateCache()}
-              >
-                <FileCheck2 size={14} />
-                {validatingCache ? 'Validating cache…' : project.source?.cacheVersion === 609 ? 'Validate existing CE cache' : 'Validate existing MCC cache'}
-              </button>
-            </details>
-          )}
-          <details className="surface log-panel" open={outputOpen} onToggle={event=>setOutputOpen(event.currentTarget.open)}>
+          {(activeJob || projectLogs.length > 0) && <details className="surface log-panel" open={outputOpen} onToggle={event=>setOutputOpen(event.currentTarget.open)}>
             <summary>Build output {last && <Pill>{last.phase}</Pill>}</summary>
             <div className="build-log" role="log" aria-label="Build log">
               {projectLogs.length ? (
@@ -460,11 +438,10 @@ export default function Build({
                 </div>
               )}
             </div>
-          </details>
-          <details className="surface build-history" open={historyOpen} onToggle={event=>setHistoryOpen(event.currentTarget.open)}>
+          </details>}
+          {project.builds.length > 0 && <details className="surface build-history" open={historyOpen} onToggle={event=>setHistoryOpen(event.currentTarget.open)}>
             <summary>Build history <Pill>{project.builds.length} jobs</Pill></summary>
-            {project.builds.length ? (
-              project.builds
+            {project.builds
                 .slice()
                 .reverse()
                 .map((b) => (
@@ -487,11 +464,8 @@ export default function Build({
                     </div>
                     <Pill tone={b.status === 'validated' ? 'green' : 'amber'}>{b.status}</Pill>
                   </div>
-                ))
-            ) : (
-              <p className="subtle">No builds have been run for this project.</p>
-            )}
-          </details>
+                ))}
+          </details>}
           <button
             className="small-button"
             onClick={() => void onAction(() => call('reveal_folder', { kind: 'project', id: project.id }))}

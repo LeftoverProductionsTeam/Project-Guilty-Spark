@@ -979,15 +979,15 @@ try {
     const build = page.locator('.build-page');
     const inputs = build.locator('.build-conversion');
     const resources = build.locator('.build-resources');
-    await inputs.locator(':scope > summary').click();
-    await resources.locator(':scope > summary').click();
+    await expect(inputs.locator(':scope > summary')).toHaveCount(0);
+    await expect(resources.locator(':scope > summary')).toHaveCount(0);
     for (const panel of [inputs, resources]) {
       const spacing = await panel.evaluate(element => {
         const rows = Array.from(element.children).filter(node => node.getClientRects().length > 0);
         return rows.slice(1).map((node, index) =>
           node.getBoundingClientRect().top - rows[index].getBoundingClientRect().bottom);
       });
-      expect(spacing.length).toBeGreaterThan(2);
+      expect(spacing.length).toBeGreaterThan(panel === resources ? 0 : 2);
       for (const gap of spacing) expect(gap).toBeCloseTo(5, 1);
     }
     const conversionOption = inputs.locator('.toggle-setting');

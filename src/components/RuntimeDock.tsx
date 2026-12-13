@@ -1393,7 +1393,7 @@ export default function RuntimeDock({
               <MissionSourceReview project={project} edit={onEdit} onActivation={setRecoveredActivation}
                 exportLocal={()=>downloadLocalText('mission-draft.json',exportStudioEvidence(project.studio??emptyCreatorStudio(),project),'application/json')}
                 nativeSource={{key:JSON.stringify([scriptSourceKey,missionModule,pickedMissionModule?.sha256,modules?.sourceSha256,nativeCameras?.tagIdentity]),disabled:busy||working||dirty||moduleBusy||!pickedMissionModule||!!pickedMissionModule.unavailable||!missionSourceKind,read:readRecoveredMissionReview,verify:verifyRecoveredMissionReview,applied:recoveredMissionAdopted}}/>
-              {missionModule&&<details open><summary>Review original controller ownership</summary>
+              {missionModule&&<section><h4>Review original controller ownership</h4>
                 <button type="button" disabled={busy||working||dirty||moduleBusy||!pickedMissionModule||!!pickedMissionModule.unavailable} onClick={()=>void readMissionComposition()}>Read original mission module</button>
                 {(!pickedMissionModule||pickedMissionModule.unavailable)&&<p>{pickedMissionModule?.unavailable??'The selected module is unavailable in this source. Read native mission source, then choose an available module or the new-module workflow.'}</p>}
                 {reviewedMissionOriginal&&<>
@@ -1405,7 +1405,7 @@ export default function RuntimeDock({
                   {missionDeclarations.some(row=>row.kind==='script'&&row.name==='forerunner_extraction_complete')&&<label><input type="checkbox" checked={replaceMissionCallback} disabled={busy||working||moduleBusy||missionCompositionLocked} onChange={event=>{setReplaceMissionCallback(event.target.checked);setMissionOwnershipConfirmed(false);setRecoveredMissionPlan(null);}}/>Replace the dormant extraction callback body with the new mission's settlement gate; original callback side effects are replaced.</label>}
                   <label><input type="checkbox" aria-label="Confirm original mission ownership" checked={missionOwnershipConfirmed} disabled={busy||working||moduleBusy} onChange={event=>{setMissionOwnershipConfirmed(event.target.checked);setRecoveredMissionPlan(null);}}/>I reviewed the selected controller changes and remaining startup/continuous scripts for competing gameplay ownership.</label>
                 </>}
-              </details>}
+              </section>}
               <button type="button" disabled={busy||working||dirty||moduleBusy||!modules?.missionReview||!nativeCameras||!missionSourceKind||!!missionModule&&(!reviewedMissionOriginal||!missionOwnershipConfirmed)} onClick={()=>void prepareRecoveredMission()}>Prepare recovered mission draft</button>
               {nativeRecoveredMissionDraft&&<button type="button" disabled={busy||working||moduleBusy} onClick={()=>{if(selectedScript){const end=selectedScript.content.indexOf('\n',recoveredMissionPrefix.length);keepScriptDraft({...selectedScript,content:selectedScript.content.slice(end+1),reviewed:false});setRecoveredMissionPlan(null);}}}>Use mission draft as manual HaloScript</button>}
               {nativeRecoveredMissionDraft&&!currentRecoveredMissionIdentity&&<small>Mission or source review is stale. Read source and prepare again before compiling.</small>}

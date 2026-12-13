@@ -72,7 +72,7 @@ In **Creator Studio → Game modes**, use **Map mode**. The checked blank projec
 
 Windows Latest 8b21e2c9 completed these steps on Longest. Start with an imported CE609 project and a matching editable CE tagset. The desktop check supplied the imported project, extracted tags and Invader paths automatically. You need the source dependencies and existing page UVs. Keep your original files separate.
 
-1. In **Build & playtest > Build inputs & conversion > Engine build targets**, select the Chupathingy CE target with the matching tags and Invader. Click **Use this target** and save.
+1. In **Build & playtest > Engine build targets**, select the Chupathingy CE target with the matching tags and Invader. Click **Use this target** and save.
 2. If Invader rejects the known stock CE gunner tag, open **Stock CE source recovery > Review known CE corrections**. Read the three corrections. They change undefined data. If acceptable, choose **Create separate corrected CE tagset > Use corrected source for this CE target**. Wait for the folder to change and save. Do not apply this to unknown tag versions.
 3. Choose **Build for Chupathingy**. Wait for the source build to validate.
 4. In **Level editor > Inspector > Scene > GPU lighting preview**, wait for materials. On Longest choose the first BSP, page 0 and **256 x 256**. For interiors, start with **Keep original lighting** at 80%. This retains most of the existing indoor light and shadows. Reduce it to see more of the edited sky lighting. Zero uses only direct light and ambient. If the slider is missing, wait for the original page to load. A replacement or a page borrowed from another runtime cannot supply this input. Click **Preview lightmap** to inspect the actual RGB image before compression.
@@ -100,7 +100,7 @@ Both builds produced cache SHA256 `52fbb5359cb53b07f8d2f5ac45f65ca5c07ea68a6ec65
 
 ## Check a build
 
-**Build & playtest → Build** showed **Check conversion routes**, **Configure engine targets** and **Connect source files…** on Blood Gulch. Check the destination before acting. The default in the isolated profile offered MCC conversion even though the source was CE. Do not treat conversion as a CE rebuild. **Portability Lab** is separate. The build screen opening does not mean an output exists.
+**Build & playtest → Build** showed **Check conversion routes**, **Engine build targets** and **Choose source resources…** on Blood Gulch. Check the destination before acting. The default in the isolated profile offered MCC conversion even though the source was CE. Do not treat conversion as a CE rebuild. **Portability Lab** is separate. The build screen opening does not mean an output exists.
 
 ## Edit assets
 
@@ -156,7 +156,7 @@ Keep this build private. Multi-page GPU writeback, broader runtime gameplay, pas
 
 ## Bake several native pages in one build
 
-Verified on Windows Latest edcdd73a with Prisoner CE609. The automated session supplied the owned map, Invader and extracted source in an isolated library. Choose **Build & playtest → Build inputs & conversion → Engine build targets → Use this target** for the matching editable source. Save, resolve the stock CE corrections and **Build for Chupathingy**. Keep the original cache separate.
+Verified on Windows Latest edcdd73a with Prisoner CE609. The automated session supplied the owned map, Invader and extracted source in an isolated library. Choose **Build & playtest → Engine build targets → Use this target** for the matching editable source. Save, resolve the stock CE corrections and **Build for Chupathingy**. Keep the original cache separate.
 
 1. Open **Level Editor → Inspector → Scene → GPU lighting preview**. Choose **BSP 1 · Page 0**, native **256 × 256**, **Shadows · Standard** and **Keep original lighting 80%**.
 2. Click **Preview lightmap → Review GPU lightmap in working tags → Accept as new source revision**. Check the page before accepting. A preview alone does not change the map.

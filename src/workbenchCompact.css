@@ -82,8 +82,6 @@
 }
 .application .creator-studio .studio-beat-summary {display:flex;align-items:center;gap:var(--gs-ui-gap);min-height:34px;padding:var(--gs-ui-gap);cursor:pointer;list-style:none;}
 .application .creator-studio .studio-beat-summary::-webkit-details-marker {display:none;}
-.application .creator-studio .studio-beat-summary::before {content:'▸';flex:none;color:var(--accent);}
-.application .creator-studio .studio-mission-record[open]>.studio-beat-summary::before {content:'▾';}
 .application .creator-studio .studio-beat-summary strong {flex:1;min-width:0;overflow-wrap:anywhere;font-size:12px;}
 .application .creator-studio .studio-beat-summary span,.application .creator-studio .studio-beat-summary small {flex:none;font-size:11px;color:var(--muted);}
 .application .creator-studio .studio-beat-body {padding:4px var(--gs-ui-gap) var(--gs-ui-gap);border-top:1px solid var(--line);}
@@ -133,6 +131,13 @@
 .application .build-tools>.smart-edit[open]{order:1;flex:1 0 100%;}
 .application .build-tools>.page-actions{margin-inline-start:auto;flex-wrap:wrap;}
 .application .build-conversion-setup{display:grid;gap:var(--gs-ui-gap);}
+.application .build-conversion-setup > h2{font-size:14px;line-height:1.4;}
+.application .build-page :is(.build-conversion,.build-resources,.build-existing-cache){display:grid;min-width:0;grid-template-columns:minmax(0,1fr);gap:var(--gs-ui-gap);}
+.application .build-target > .compatibility {grid-column:1/-1;min-width:0;border-top:1px solid var(--line);padding-top:var(--gs-ui-gap);font-size:12px;}
+.application .build-conversion-setup>.build-existing-cache{border-top:1px solid var(--line);padding-top:var(--gs-ui-gap);}
+.application .build-page .build-sidebar .surface h3{font-size:12px;line-height:20px;}
+.application .build-page .build-conversion .gs-build-targets{border:0;border-block-start:1px solid var(--line);border-radius:0;padding:var(--gs-ui-gap) 0 0;}
+.application .build-page .gs-build-targets .build-target-profile{border:0;border-radius:0;padding-inline:0;}
 .application .build-setup-actions{display:flex;flex-wrap:wrap;gap:var(--gs-ui-gap);}
 .application .build-columns{display:grid;grid-template-columns:minmax(0,1fr) clamp(285px,32%,760px);gap:var(--gs-ui-gap);align-items:start;}
 .application .build-columns[hidden]{display:none;}
@@ -166,6 +171,7 @@
 .application .gs-build-targets .build-target-profile-actions{display:flex;flex-wrap:wrap;gap:var(--gs-ui-gap);}
 .application .gs-build-targets .build-target-profile > button{justify-self:start;}
 .application .build-page details.surface>summary .pill,.application .build-checklist>summary .pill{margin-inline-start:5px;}
+.application .build-page .build-resources .path-text{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;min-width:0;display:block;line-height:14px;}
 .application .build-page .build-conversion>small{display:block;}
 .application .build-page :is(.build-conversion,.build-resources,.build-existing-cache,.compatibility)>button{display:flex;width:fit-content;max-width:100%;}
 .application .build-page .target-heading{gap:var(--gs-ui-gap);flex-wrap:wrap;}
@@ -190,7 +196,7 @@
 .application .build-page .runtime-rebuild-controls>.analysis-actions{grid-area:1/2;margin:0;flex-wrap:wrap;}
 .application .build-page .runtime-rebuild-controls>:not(strong,.analysis-actions){grid-column:1/-1;margin:0;overflow-wrap:anywhere;}
 .application .build-page .runtime-rebuild-controls summary{cursor:pointer;}
-@media(max-width:900px){
+@media(max-width:740px){
   .application .build-page .build-columns{grid-template-columns:minmax(0,1fr);}
 }
 @media(max-width:760px){
@@ -1120,4 +1126,67 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
   backdrop-filter:var(--gs-glass-filter);
   border-color:var(--gs-glass-edge);
   box-shadow:inset 0 1px #ffffff24,0 4px 12px #0003;
+}
+
+/* Keep optional workflows accessible without stacking inset cards or disclosure triangles. */
+.application :is(.main-content,.gs-workspace-panel,.runtime-details-dialog,.runtime-dock,.modal) details details:not([role="menu"]) {
+  border:0;
+  border-block-start:1px solid var(--line);
+  border-radius:0;
+  padding-inline:0;
+  margin-inline:0;
+  box-shadow:none;
+  background:transparent;
+}
+.application :is(.main-content,.gs-workspace-panel,.runtime-details-dialog,.runtime-dock,.modal) details > summary:not([aria-haspopup]):not(:has(+ [role="group"][aria-label="Drop-in BSP shapes"])) {
+  --gs-section-sign:'+';
+  cursor:pointer;
+  list-style:none;
+  padding-inline-end:1.4rem;
+  position:relative;
+  overflow-wrap:anywhere;
+  &::after {
+    content:var(--gs-section-sign) / '';
+    position:absolute;
+    inset-inline-end:.25rem;
+    top:50%;
+    transform:translateY(-50%);
+    font:600 14px/1 system-ui;
+    color:var(--cyan);
+    pointer-events:none;
+  }
+}
+.application :is(.main-content,.gs-workspace-panel,.runtime-details-dialog,.runtime-dock,.modal) details[open] > summary:not([aria-haspopup]):not(:has(+ [role="group"][aria-label="Drop-in BSP shapes"])) {
+  --gs-section-sign:'−';
+}/* Flatten optional editor sections without changing menus or the Outliner tree. */
+.application :is(.main-content,.gs-workspace-panel,.runtime-details-dialog,.runtime-dock,.modal) {
+  details:not(.gs-panel-options,.bsp-shape-toolbar > details):not(:has(> .outliner-group-header, > [aria-haspopup], > [role="menu"])) {
+    &:is(details details) {
+      border:0;
+      border-block-start:1px solid var(--line);
+      border-radius:0;
+      padding-inline:0;
+      margin-inline:0;
+      box-shadow:none;
+      background:transparent;
+    }
+    > summary {
+      cursor:pointer;
+      list-style:none;
+      padding-inline-end:1.4rem;
+      position:relative;
+      overflow-wrap:anywhere;
+    }
+    > summary::after {
+      content:'+' / '';
+      position:absolute;
+      inset-inline-end:.25rem;
+      top:50%;
+      transform:translateY(-50%);
+      font:600 14px/1 system-ui;
+      color:var(--cyan);
+      pointer-events:none;
+    }
+    &[open] > summary::after {content:'−' / '';}
+  }
 }

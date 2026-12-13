@@ -1166,7 +1166,7 @@ try{
     await openProject();
     await chooseTool(main,'Build & playtest');
     const inputs=main.locator('.build-conversion'),targets=inputs.locator('.gs-build-targets');
-    if(await inputs.getAttribute('open')===null)await inputs.locator(':scope > summary').click();
+    await expect(inputs).toBeVisible();
     if(await targets.getAttribute('open')===null)await targets.locator(':scope > summary').click();
     await targets.getByRole('button',{name:'Use this target',exact:true}).click();
     await main.keyboard.press('Control+s');
@@ -2262,7 +2262,7 @@ try{
     await expect(main.getByText('Checking saved map dependencies…',{exact:true})).toHaveCount(0,{timeout:60000});
     const build=main.locator('.build-page'),breadcrumb=await main.locator('.editor-bar .breadcrumb').getByRole('button',{name:'Library',exact:true}).boundingBox(),monitor=await main.locator('.gs-spark-emblem').boundingBox();
     expect(breadcrumb.x).toBeGreaterThan(monitor.x+monitor.width+3);const buildBounds=await build.locator('.build-columns').boundingBox();expect(buildBounds.height).toBeLessThan(710);
-    await expect(build.locator('.build-conversion')).not.toHaveAttribute('open','');await expect(build.locator('.build-resources')).not.toHaveAttribute('open','');
+    await expect(build.locator('.build-conversion > summary, .build-resources > summary')).toHaveCount(0);
     await main.screenshot({path:path.join(root,'runtime-catalog-build.png')});report.crossRuntime.buildWorkflow={compactBounds:buildBounds,breadcrumbClearOfMonitor:true,sourceAndHistoryDetailsExpandable:true};
     step('Native Build keeps its controls compact and the Library breadcrumb clear of the cached Monitor');
     const sourceId=report.crossRuntime.sourceProjectIds[0];await chooseTool(main,'Map library');await main.locator(`.map-card[data-project-id="${sourceId}"]`).click();await chooseTool(main,'Tag editor');
