@@ -7,6 +7,7 @@ export interface PanelPlacement {
   x: number;
   y: number;
   pinned: boolean;
+  collapseEmpty?: boolean;
 }
 export interface WorkspaceLayout {
   version: 1;
@@ -49,6 +50,7 @@ export function cleanLayout(input: unknown, levelWorkspace = false): WorkspaceLa
       x: bounded(raw.x, 0, 4096, 60),
       y: bounded(raw.y, 0, 2160, 40),
       pinned: raw.pinned === true,
+      ...(id===inspectorPanelId && raw.collapseEmpty===true ? {collapseEmpty:true} : {}),
     };
   }
   if (levelWorkspace) {

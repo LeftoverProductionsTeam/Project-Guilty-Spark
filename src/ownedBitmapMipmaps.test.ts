@@ -2,7 +2,7 @@ import {beforeEach,describe,expect,it,vi} from 'vitest';
 import {decodeOwnedBitmapBatch} from './ownedBitmapBatch';
 import type {VerifiedBatchImage} from './ownedBitmapBatch';
 const read=vi.hoisted(()=>vi.fn());vi.mock('./nativePreviewResources',()=>({nativePreviewResource:read}));
-import {readOwnedBitmapMipmaps} from './ownedBitmapMipmaps';
+import {readOwnedBitmapMipmaps,readReplacementTexture} from './ownedBitmapMipmaps';
 const hash='a'.repeat(64),target={bitmapTagId:42,imageIndex:0,sourceSha256:hash,resourceSha256:null};
 function base():VerifiedBatchImage{return{bitmapTagId:42,imageIndex:0,mipLevel:0,mipLevels:3,nativeMipmaps:2,imageCount:1,image:{width:4,height:4,format:'BGRA8',pixels:Uint8Array.from(Array.from({length:16},()=>[240,16,32,255]).flat())},sourceKind:'internal-cache',error:null};}
 function result(level:number,size=4/2**level){
@@ -12,6 +12,15 @@ function result(level:number,size=4/2**level){
 }
 beforeEach(()=>read.mockReset());
 describe('source-owned texture mip chains',()=>{
+ it('keeps the original lower levels for Inspector replacements and stops after selection changes',async()=>{
+  const project={id:'test',source:{sha256:hash,cacheVersion:609}} as Parameters<typeof readReplacementTexture>[0];
+  read.mockResolvedValueOnce(result(0).preview).mockResolvedValueOnce({sourceSha256:hash,items:[result(1),result(2)]});
+  const texture=await readReplacementTexture(project,42,()=>true);
+  expect(texture?.levels.map(m=>m.width)).toEqual([4,2,1]);
+  read.mockResolvedValueOnce(result(0).preview);
+  expect(await readReplacementTexture(project,42,()=>false)).toBeNull();
+  expect(read).toHaveBeenCalledTimes(3);
+ });
  it('retains exact distinct authored lower pixels, source requests and base ownership',async()=>{
   const original=base(),images=new Map([['42:0',original]]);read.mockResolvedValue({sourceSha256:hash,items:[result(1),result(2)]});
   const output=(await readOwnedBitmapMipmaps('owned',[target],images)).get('42:0')!;

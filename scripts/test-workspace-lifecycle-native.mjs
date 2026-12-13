@@ -880,6 +880,69 @@ try{
     await main.locator('.map-card[data-project-id="'+opened.project.id+'"]').click();
     await chooseTool(main,'Level editor');
     await expect(main.getByTestId('viewport')).toBeVisible();
+    if(process.env.SPARK_LIFECYCLE_VERIFY_VIEWPORT==='1'){
+      const label=await main.evaluate(()=>window.__TAURI_INTERNALS__.metadata.currentWindow.label);
+      const size=width=>invoke(main,'plugin:window|set_size',{label,value:{Logical:{width,height:800}}});
+      const loaded=()=>expect(main.locator('.world-layout[data-material-loading="false"][data-pending-materials="0"]:visible')).toBeVisible();
+      await loaded();
+      for(const width of [900,1280,1920,2560,3440,3840,1280]){
+        await size(width);
+        await expect.poll(async()=>Math.abs((await invoke(main,'plugin:window|inner_size',{label})).width/
+          await invoke(main,'plugin:window|scale_factor',{label})-width)).toBeLessThan(3);
+        await main.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true)))));
+        const metrics=await main.getByTestId('viewport').evaluate(el=>{
+          const rect=el.getBoundingClientRect();
+          return {width:innerWidth,height:innerHeight,viewport:Math.round(rect.width),overflow:document.documentElement.scrollWidth-innerWidth};
+        });
+        console.log('Window',width,metrics);
+        expect(metrics.viewport).toBeGreaterThan(metrics.width*.35);
+        expect(metrics.overflow).toBeLessThanOrEqual(1);
+      }
+      const outliner=main.getByRole('region',{name:'Objects panel',exact:true});
+      if(!await outliner.isVisible())await openDrawer(main,'Objects');
+      const object=outliner.locator('.object-row .object-name:visible').first();
+      if(!await object.isVisible())await outliner.locator('details:has(.object-row) > summary').first().click();
+      await object.click();
+      if(!await panel(main).isVisible())await openDrawer(main,'Inspector');
+      const inspect=panel(main);
+      await inspect.getByRole('tab',{name:'Details',exact:true}).click();
+      await inspect.getByLabel('Inspector drawer options',{exact:true}).click();
+      await inspect.getByLabel('Collapse empty Details when docked').check();
+      await inspect.getByLabel('Inspector drawer options',{exact:true}).click();
+      await main.getByRole('button',{name:'Deselect object',exact:true}).click();
+      await expect(inspect).toBeHidden();
+      await object.click();
+      await expect(inspect).toBeVisible();
+      step('Docked Inspector collapses on deselection and restores with the next object');
+      const thumbnails=main.locator('.library-asset-preview img');
+      const library=main.locator('.viewport-asset-library:visible');
+      if(!await library.isVisible())await openDrawer(main,'Asset Library');
+      await expect(thumbnails.first()).toBeVisible();
+      const saved=()=>main.evaluate(async()=>{
+        const db=await new Promise((resolve,reject)=>{
+          const request=indexedDB.open('spark-model-previews');
+          request.onsuccess=()=>resolve(request.result);
+          request.onerror=()=>reject(request.error);
+        });
+        try{
+          if(!db.objectStoreNames.contains('cards'))return 0;
+          return await new Promise(resolve=>{
+            const request=db.transaction('cards').objectStore('cards').count();
+            request.onsuccess=()=>resolve(request.result);
+          });
+        }finally{db.close();}
+      });
+      await expect.poll(saved,{timeout:12000}).toBeGreaterThan(0);
+      console.log('Cached thumbnails',await saved());
+      await main.reload();
+      await chooseTool(main,'Map library');
+      await main.locator('.map-card[data-project-id="'+opened.project.id+'"]').click();
+      await chooseTool(main,'Level editor');
+      await loaded();
+      if(!await library.isVisible())await openDrawer(main,'Asset Library');
+      await expect(main.locator('.library-asset-preview[data-preview-source="disk"] img').first()).toBeVisible();
+      step('Persistent model thumbnail hit after reopening the source');
+    }
     for(const name of ['Objects','Inspector']){
       const drawer=main.getByRole('region',{name:name+' panel',exact:true});
       if(!await drawer.isVisible())await openDrawer(main,name);

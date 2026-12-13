@@ -6,56 +6,123 @@ import {librarySoundEmitters} from '../viewportAssets';
 import {useWorkspaceActivity} from './WorkspaceActivity';
 import {useTextureResourceScope} from '../textureResourceScope';
 const thumbs=new Map<string,string>();
+// This WebView cache holds only rendered previews. Never use it to authorize placement.
+const maxCards=128,maxUrl=192*1024;
+let database:Promise<IDBDatabase|null>|undefined;
+function previewCache(){
+  return database??=new Promise<IDBDatabase|null>(resolve=>{
+    const request=indexedDB.open('spark-model-previews',1);
+    request.onupgradeneeded=()=>request.result.createObjectStore('cards').createIndex('age','time');
+    request.onsuccess=()=>resolve(request.result);
+    request.onerror=request.onblocked=()=>resolve(null);
+  }).catch(()=>null);
+}
+async function cachedPreview(key:string){
+  const db=await previewCache();
+  if(!db)return '';
+  return new Promise<string>(resolve=>{
+    const request=db.transaction('cards').objectStore('cards').get(key);
+    request.onsuccess=()=>{
+      const url=request.result?.url;
+      resolve(typeof url==='string'&&url.length<=maxUrl&&url.startsWith('data:image/png;base64,')?url:'');
+    };
+    request.onerror=()=>resolve('');
+  }).catch(()=>'');
+}
+function remember(key:string,url:string){
+  thumbs.set(key,url);
+  while(thumbs.size>maxCards)thumbs.delete(thumbs.keys().next().value!);
+}
+async function persist(key:string,url:string){
+  if(url.length>maxUrl||!url.startsWith('data:image/png;base64,'))return;
+  const db=await previewCache();
+  if(!db)return;
+  const cards=db.transaction('cards','readwrite').objectStore('cards');
+  cards.put({time:Date.now(),url},key);
+  const count=cards.count();
+  count.onsuccess=()=>{
+    let excess=count.result-maxCards;
+    if(excess<=0)return;
+    const oldest=cards.index('age').openKeyCursor();
+    oldest.onsuccess=()=>{
+      const row=oldest.result;
+      if(row){cards.delete(row.primaryKey);if(--excess>0)row.continue();}
+    };
+  };
+}
 let running=0;
-const queue:(()=>void)[]=[];
-function schedule(action:()=>Promise<void>){return new Promise<void>((resolve,reject)=>{const start=()=>{running++;void action().then(resolve,reject).finally(()=>{running--;queue.shift()?.();});};if(running<2)start();else queue.push(start);});}
+const queue:{start:()=>void;priority:()=>number}[]=[];
+function schedule(action:()=>Promise<void>,priority:()=>number){
+  return new Promise<void>((resolve,reject)=>{
+    const start=()=>{
+      running++;
+      void action().then(resolve,reject).finally(()=>{
+        running--;
+        queue.sort((a,b)=>b.priority()-a.priority());
+        queue.shift()?.start();
+      });
+    };
+    if(running<2)start();else queue.push({start,priority});
+  });
+}
 export default function LibraryAssetPreview({ item }: { item: ViewportAsset }) {
   const scope=useTextureResourceScope(item.sourceId);
-  const cacheKey=item.key+':'+scope;
-  return <AssetPreview key={cacheKey} item={item} cacheKey={cacheKey}/>;
+  const cacheKey=item.kind==='model'?JSON.stringify([item.key,item.asset.sourceSha256,scope]):item.key;
+  const persistent=item.kind==='model'&&!!scope&&/^[a-f0-9]{64}$/i.test(item.asset.sourceSha256);
+  return <AssetPreview key={cacheKey} item={item} cacheKey={cacheKey} persistent={persistent}/>;
 }
-function AssetPreview({item,cacheKey}:{item:ViewportAsset;cacheKey:string}) {
+function AssetPreview({item,cacheKey,persistent}:{item:ViewportAsset;cacheKey:string;persistent:boolean}) {
   const host = useRef<HTMLDivElement>(null),
-    complete = useRef<((url: string) => void) | null>(null);
+    complete = useRef<((url: string, completeMaterials?:boolean) => void) | null>(null);
   const [src, setSrc] = useState(thumbs.get(cacheKey) ?? ''),
+    [diskHit,setDiskHit]=useState(false),
     [error, setError] = useState(''),
     [render, setRender] = useState(false);
   const activity=useWorkspaceActivity();
   useEffect(() => {
     if(item.kind!=='model'||src||!activity.active||!activity.graphicsResident)return;
     let active=true,visible=false,scheduled=false,finished=false;
+    let hovered=false;
+    const priority=()=>!active||!visible?-1:hovered?2:1;
     const startVisible = () => {
       if(!active||!visible||scheduled||finished)return;
       scheduled=true;
-      void schedule(async () => {
+      void (async()=>{
+        const memory=thumbs.get(cacheKey);
+        const cached=memory || (persistent?await cachedPreview(cacheKey):'');
         if(!active||!visible)return;
-        setError('');
-        await new Promise<void>((resolve, reject) => {
-          const timer = setTimeout(() => {
-            finished=true;
-            complete.current=null;
-            if(active)setRender(false);
-            reject(Error('Model preview timed out. Open the source to inspect its missing resources.'));
-          },30000);
-          complete.current = (url) => {
-            clearTimeout(timer);
-            complete.current=null;
-            finished=true;
-            if(active){
-              if(url){
-                thumbs.set(cacheKey,url);
-                while(thumbs.size>128)thumbs.delete(thumbs.keys().next().value!);
-                setSrc(url);
-              }else{
-                setError('Model unavailable in this source map.');
+        if(cached){finished=true;setDiskHit(!memory);remember(cacheKey,cached);setSrc(cached);return;}
+        await schedule(async()=>{
+          if(!active||!visible)return;
+          setError('');
+          await new Promise<void>((resolve, reject) => {
+            const timer = setTimeout(() => {
+              finished=true;
+              complete.current=null;
+              if(active)setRender(false);
+              reject(Error('Model preview timed out. Open the source to inspect its missing resources.'));
+            },30000);
+            complete.current = (url, completeMaterials) => {
+              clearTimeout(timer);
+              complete.current=null;
+              finished=true;
+              if(active){
+                if(url){
+                  if(completeMaterials)remember(cacheKey,url);
+                  if(persistent&&completeMaterials)void persist(cacheKey,url).catch(()=>{});
+                  setSrc(url);
+                }else{
+                  setError('Model unavailable in this source map.');
+                }
+                setRender(false);
               }
-              setRender(false);
-            }
-            resolve();
-          };
-          setRender(true);
-        });
-      }).catch(error=>{
+              resolve();
+            };
+            setRender(true);
+          });
+        },priority);
+      })().catch(error=>{
+        finished=true;
         if(active)setError(String(error));
       }).finally(()=>{
         scheduled=false;
@@ -66,19 +133,27 @@ function AssetPreview({item,cacheKey}:{item:ViewportAsset;cacheKey:string}) {
       visible=rows.some(row=>row.isIntersecting);
       if(visible)startVisible();
     });
-    if(host.current)observer.observe(host.current);
+    const element=host.current;
+    const enter=()=>{hovered=true;},leave=()=>{hovered=false;};
+    if(element){
+      observer.observe(element);
+      element.addEventListener('pointerenter',enter);
+      element.addEventListener('pointerleave',leave);
+    }
     return ()=>{
       active=false;
       observer.disconnect();
+      element?.removeEventListener('pointerenter',enter);
+      element?.removeEventListener('pointerleave',leave);
       complete.current?.('');
       setRender(false);
     };
-  }, [cacheKey, src, activity.active, activity.graphicsResident]);
+  }, [cacheKey, persistent, src, activity.active, activity.graphicsResident]);
   return (
-    <div className="library-asset-preview" ref={host}>
+    <div className="library-asset-preview" ref={host} data-preview-source={diskHit?'disk':undefined}>
       {item.kind === 'model' ? (
         render ? (
-          <NativeModelPreview asset={item.asset} live={false} thumbnail onSnapshot={(url) => complete.current?.(url)} />
+          <NativeModelPreview asset={item.asset} live={false} thumbnail onSnapshot={(url,ok) => complete.current?.(url,ok)} />
         ) : src ? (
           <img
             src={src}
@@ -88,7 +163,8 @@ function AssetPreview({item,cacheKey}:{item:ViewportAsset;cacheKey:string}) {
             height="128"
           />
         ) : (
-          <small>{error ? 'Model unavailable' : 'Reading source model…'}</small>
+          error ? <small title={error} role="alert">Preview unavailable</small> :
+            <small aria-label={'Loading '+item.name} className="asset-thumb-loading">Loading&hellip;</small>
         )
       ) : item.kind === 'sound' ? (
         <>
@@ -101,7 +177,7 @@ function AssetPreview({item,cacheKey}:{item:ViewportAsset;cacheKey:string}) {
       ) : (
         <small>{item.kind === 'mesh' ? 'Custom model' : 'Custom sound'}</small>
       )}
-      {error && <small role="alert">{error}</small>}
+
     </div>
   );
 }

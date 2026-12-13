@@ -1244,8 +1244,14 @@ test('one Inspector serves placed details and shared tag edits without resizing 
  await actions.getByRole('button',{name:'Transform',exact:true}).click();
  await expect(details).toHaveAttribute('aria-selected','true');
  await expect(assetToggle).toBeVisible();
+ await drawer.getByLabel('Inspector drawer options',{exact:true}).click();
+ await drawer.getByRole('checkbox',{name:'Collapse empty Details when docked'}).check();
+ await drawer.getByLabel('Inspector drawer options',{exact:true}).click();
  await actions.getByRole('button',{name:'Deselect object',exact:true}).click();
  await expect(actions).toHaveCount(0);
+ await expect(drawer).toBeHidden();
+ await page.getByRole('button',{name:'Selected test weapon',exact:true}).click();
+ await expect(drawer).toBeVisible();
 });
 
 test('Details edits the selected pickup texture and the tag tab follows selection',async({page})=>{

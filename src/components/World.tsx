@@ -79,7 +79,7 @@ import {nativeBumpedReflection,withEditedReflections} from '../nativeShaderTextu
 import {nativeEdgePick,donorPoint} from '../seamEdges';
 import {nativeSurfacePicks,type NativeSurfacePick,type NativeSurfaceSelection} from '../nativeSurfacePick';
 import {configureSourceTexture} from '../sourceTexture';
-import {readOwnedBitmapMipmaps} from '../ownedBitmapMipmaps';
+import {readOwnedBitmapMipmaps,readReplacementTexture} from '../ownedBitmapMipmaps';
 import {playerStartCamera} from '../sourceCamera';
 import {sourceSpartan} from '../sourceSpartan';
 import SceneEnvironment from './SceneEnvironment';
@@ -98,7 +98,7 @@ import { createPreviewEvidence } from '../qaEvidence';
 import { loadUserShaderTexture } from '../haloTexture';
 import { decodeHaloDds } from '../haloDds';
 import { call, native } from '../api';
-import { decodeOwnedBitmapPreview, readOwnedBitmapImage } from '../ownedBitmapPreview';
+import { decodeOwnedBitmapPreview } from '../ownedBitmapPreview';
 import { MAX_OWNED_PREVIEWS_PER_CLICK, materialPreviewBatch,canRequestBitmapMetadata } from '../ownedMaterialBatch';
 import type { OwnedMaterialPreviewTask } from '../ownedMaterialBatch';
 import {bitmapImageKey, decodeOwnedBitmapBatch, uniqueBitmapTargets, MAX_NATIVE_BATCH_RGBA_BYTES} from '../ownedBitmapBatch';
@@ -1551,17 +1551,18 @@ export default function World({
         if (!current) return;
         if (liveBitmaps.current.has(key)) continue;
         try {
-          const {image} = await readOwnedBitmapImage(source, bitmap, 0);
-          if (!current) return;
+          const result=await readReplacementTexture(source,bitmap,()=>current);
+          if (!current||!result) return;
+          const {image,levels,warning}=result;
           const texture = new THREE.DataTexture(image.pixels, image.width, image.height, THREE.RGBAFormat);
-          configureSourceTexture(texture, role === 'base' ? 'shader' : 'detail', [image]);
+          configureSourceTexture(texture, role === 'base' ? 'shader' : 'detail', levels);
           const appearance = role === 'base' ? inspection?.tags.find(tag => tag.id === shader)?.shaderPreview : undefined;
           if (appearance) {
             texture.userData.alphaTest = appearance.alphaTest;
             texture.repeat.set(...appearance.uvScale);
           }
           withinTextureBudget(texture);
-          liveBitmaps.current.set(key, {scope:bitmapScope, bitmap, texture});
+          liveBitmaps.current.set(key, {scope:bitmapScope, bitmap, texture, error:warning});
         } catch {
           if (!current) return;
           liveBitmaps.current.set(key, {scope:bitmapScope, bitmap, error:'Bitmap preview unavailable'});
@@ -3324,7 +3325,7 @@ export default function World({
           </>}
         </div>
       </WorkspacePanel>}
-      <LevelInspector state={inspector} selectionKey={selectedDefinition?.key}
+      <LevelInspector state={inspector} selectionKey={selectedDefinition?.key} emptyDetails={!selectedDefinition&&!cinematic&&selectedId===undefined&&!pickTarget}
         onDetachTag={onDetachTags&&tagContext?.inspection?anchor=>{
           const id=readMapSession<number|null>(tagContext.project.id,'viewport.tags.selected',tagRequest);
           return id===null?Promise.resolve(false):onDetachTags(tagContext.project.id,id,anchor);

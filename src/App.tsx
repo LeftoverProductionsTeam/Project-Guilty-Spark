@@ -2427,6 +2427,8 @@ export default function App() {
             settings={data.settings}
             dirty={unsaved}
             working={busy || !!activeJob}
+            activeStep={activeJob ? logs.slice().reverse().find(row=>row.jobId===activeJob) : undefined}
+            recoveryError={current ? windowHistoryErrors[current.id] : undefined}
             epoch={epoch+(activeMap?.savedRevision??0)}
             onSave={() => save(true)}
             onNavigate={(next) => (next === 'settings' ? openDependencySetup() : setWorkspace(next))}

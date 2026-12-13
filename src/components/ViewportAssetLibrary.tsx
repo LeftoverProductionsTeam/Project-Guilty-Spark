@@ -236,12 +236,13 @@ export default function ViewportAssetLibrary({
         {displayed.map((item) => {
           const block = item.placementIssue ?? placementFailures?.get(item.key);
           const disabled = unavailable || !!block;
+          const description=[item.name,item.path,[item.sourceTitle,item.sourceEdition].filter(Boolean).join(' \u00b7 ')].join('\n');
           return (
             <article key={item.key}>
               <div
                 className="asset-preview-drag"
                 aria-disabled={disabled}
-                title={block ?? (disabled ? undefined : `Drag ${item.name} into the viewport`)}
+                title={[description,block??(disabled?'':'Drag into the viewport')].filter(Boolean).join('\n')}
                 onDragStart={event => event.preventDefault()}
                 onPointerDownCapture={event => {
                   if (!disabled && !(event.target as HTMLElement).closest('button,input,select,textarea,a')) {
@@ -258,7 +259,7 @@ export default function ViewportAssetLibrary({
                     disabled={disabled}
                     onClick={() => replace(item)}
                     aria-label={'Replace selected with '+item.name}
-                    title="Replace selected"
+                    title={'Replace selection with '+item.name}
                   >
                     <ArrowLeftRight size={14} aria-hidden="true" />
                   </button>
@@ -270,7 +271,7 @@ export default function ViewportAssetLibrary({
                 disabled={disabled}
                 onPointerDown={(event) => begin(item, event)}
                 onClick={(event) => activate(item, event)}
-                title={[item.name, item.path, [item.sourceTitle, item.sourceEdition].filter(Boolean).join(' · ')].join('\n')}
+                title={description}
                 aria-label={'Add '+item.name+' at view'}
               >
                 <strong>{item.name}</strong>

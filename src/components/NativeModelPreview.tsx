@@ -1,7 +1,7 @@
 import { texturePreviewBudget } from '../resourceBudgets';
 import SceneEffects from './SceneEffects';
 import {native} from '../api';
-import {readOwnedBitmapImage} from '../ownedBitmapPreview';
+import {readReplacementTexture} from '../ownedBitmapMipmaps';
 import type { Project } from '../types';
 import { DEFAULT_RENDER_FEATURES } from '../renderFeatures';
 const showcaseFeatures = {
@@ -290,7 +290,7 @@ export default function NativeModelPreview({
   reflectionEdits?: Project['tagEdits'];
   bitmapPreview?: {project:Pick<Project,'id'|'source'>;swaps:ReadonlyArray<{shader:number;bitmap:number;role:string}>};
   environment?: EditorEnvironment | null;
-  onSnapshot?: (url: string) => void;
+  onSnapshot?: (url: string, completeMaterials?: boolean) => void;
   thumbnail?: boolean;
 }) {
   const placement = useMemo(
@@ -347,12 +347,15 @@ export default function NativeModelPreview({
         if (!active) return;
         if (!used.has(shader)) continue;
         try {
-          const {image} = await readOwnedBitmapImage(request.project, bitmap, 0);
-          if (!active) return;
-          if (bytes + image.pixels.byteLength > texturePreviewBudget()) throw Error('Texture preview budget exceeded');
-          bytes += image.pixels.byteLength;
+          const result=await readReplacementTexture(request.project,bitmap,()=>active);
+          if (!active||!result) return;
+          const {image,levels,warning}=result;
+          if(warning)failed=true;
+          const size=levels.reduce((total,level)=>total+level.pixels.byteLength,0);
+          if (bytes + size > texturePreviewBudget()) throw Error('Texture preview budget exceeded');
+          bytes += size;
           const texture = new THREE.DataTexture(image.pixels,image.width,image.height,THREE.RGBAFormat);
-          configureSourceTexture(texture, role==='base'?'shader':'detail', [image]);
+          configureSourceTexture(texture, role==='base'?'shader':'detail', levels);
           if (role === 'base') {
             const metadata = model.shaderMetadata[shader];
             if (metadata) texture.repeat.set(...metadata.uvScale);
@@ -508,7 +511,7 @@ export default function NativeModelPreview({
               vrPoint={vrPoint}
             />
             <FirstUsableFrame key={frameKey} ready={usable} onReady={()=>setFirstFrame(frameKey)}/>
-            {onSnapshot && <Snapshot ready={!!view.ready&&(!!environment||sourceLighting?.key===key)} onSnapshot={onSnapshot} thumbnail={thumbnail} />}
+            {onSnapshot && <Snapshot ready={!!view.ready&&(!!environment||sourceLighting?.key===key)} onSnapshot={url=>onSnapshot(url,!view.textureWarnings?.length)} thumbnail={thumbnail} />}
           </Suspense>
         </Canvas>
       ) : (

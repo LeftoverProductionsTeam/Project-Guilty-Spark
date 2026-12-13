@@ -34,11 +34,12 @@ export function useFollowInspectedSelection(selection:InspectedSelection|null, r
 }
 
 export default function LevelInspector({
-  state, children, tag, scene, forge, onDetachTag, selectionKey,
+  state, children, tag, scene, forge, onDetachTag, selectionKey, emptyDetails,
 }: {
   state: ReturnType<typeof useLevelInspector>;
   children?: ReactNode;
   selectionKey?: string|null;
+  emptyDetails?:boolean;
   tag?: ReactNode;
   scene?: ReactNode;
   forge?: ReactNode;
@@ -60,12 +61,14 @@ export default function LevelInspector({
 
   return (
     <WorkspacePanel id={inspectorPanelId} label="Inspector" title="Inspector"
+      emptyDetails={selected?.id==='details'?emptyDetails:undefined}
       defaultDock="right" defaultSize={340} defaultOpen={tag != null}
       onDetach={selected?.id === 'tag' ? onDetachTag : undefined}>
       {views.length > 1 && (
         <div ref={tabs} className="level-inspector-tabs" role="tablist" aria-label="Inspector views">
           {views.map(({ id: view, label }, index) => (
             <button key={view} type="button" role="tab" id={id + '-' + view}
+              title={{details:'Edit the selected placement or surface',tag:'Edit the definition used by all matching objects',scene:'Lighting, fog and rendering',forge:'Gameplay and live editing'}[view]}
               aria-selected={selected?.id === view} aria-controls={id + '-pane-' + view}
               tabIndex={selected?.id === view ? 0 : -1} onClick={() => state.select(view)}
               onKeyDown={event => {

@@ -3,7 +3,8 @@
 import {nativePreviewResource} from './nativePreviewResources';
 import {bitmapImageKey,decodeOwnedBitmapBatch,MAX_NATIVE_BITMAP_BATCH,MAX_NATIVE_BATCH_RGBA_BYTES} from './ownedBitmapBatch';
 import type {VerifiedBatchImage,OwnedBitmapBatchResponse} from './ownedBitmapBatch';
-import type {OwnedBitmapTarget} from './ownedBitmapPreview';
+import {bitmapResourceSha256} from './textureResourceScope';
+import {readOwnedBitmapImage,type OwnedBitmapTarget} from './ownedBitmapPreview';
 export async function readOwnedBitmapMipmaps(projectId:string,targets:readonly OwnedBitmapTarget[],base:ReadonlyMap<string,VerifiedBatchImage>,current:()=>boolean=()=>true){
  if(targets.length>MAX_NATIVE_BITMAP_BATCH)throw Error('Original mip request exceeds image batch bound');
  const result=new Map<string,VerifiedBatchImage>(),pending:OwnedBitmapTarget[]=[],keys=new Set<string>();let bytes=0;
@@ -40,4 +41,19 @@ export async function readOwnedBitmapMipmaps(projectId:string,targets:readonly O
  }
  for(const entry of result.values())if(entry.image){const count=entry.mipLevels??1;if(entry.mipError||entry.originalMipmaps!.length!==count||Array.from({length:count},(_,i)=>entry.originalMipmaps![i]).some(i=>!i)){entry.originalMipmaps=[entry.image];entry.mipError??='Original texture detail incomplete; base image retained.';}}
  return result;
+}
+
+// Inspector swaps use the same authenticated source levels as the original material.
+export async function readReplacementTexture(project:Parameters<typeof readOwnedBitmapImage>[0],bitmapTagId:number,current:()=>boolean){
+  const {preview,image}=await readOwnedBitmapImage(project,bitmapTagId,0);
+  if(!current())return null;
+  const key=bitmapImageKey(bitmapTagId,0);
+  const target={bitmapTagId,imageIndex:0,sourceSha256:preview.sourceSha256,resourceSha256:bitmapResourceSha256(project.source)};
+  const chain=await readOwnedBitmapMipmaps(project.id,[target],new Map([[key,{
+    bitmapTagId,imageIndex:0,mipLevel:0,mipLevels:preview.mipLevels,nativeMipmaps:preview.nativeMipmaps,
+    imageCount:preview.imageCount,image,sourceKind:preview.sourceKind??'internal-cache',error:null,
+  }]]),current);
+  if(!current())return null;
+  const original=chain.get(key)!;
+  return {image,levels:original.originalMipmaps??[image],warning:original.mipError};
 }

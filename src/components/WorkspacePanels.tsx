@@ -475,6 +475,7 @@ export function WorkspacePanel({
   defaultSize,
   title = label,
   children,
+  emptyDetails,
   onDetach,
 }: {
   id: string;
@@ -484,6 +485,7 @@ export function WorkspacePanel({
   defaultSize?: number;
   title?: string;
   children: ReactNode;
+  emptyDetails?:boolean;
   onDetach?:(anchor?:PanelDragAnchor)=>Promise<boolean>;
 }) {
   const {active,scope}=useWorkspaceActivity();
@@ -499,6 +501,26 @@ export function WorkspacePanel({
     ...(defaultDock ? { dock: defaultDock } : {}),
   };
   const detached=context?.detached===id;
+  const autoClosed=useRef(false);
+  const lastEmpty=useRef<boolean|undefined>(undefined);
+  useEffect(()=>{
+    if(!context||!active||detached||!placement.collapseEmpty||placement.dock==='float'){
+      lastEmpty.current=undefined;
+      autoClosed.current=false;
+      return;
+    }
+    if(placement.open)autoClosed.current=false;
+    if(lastEmpty.current===emptyDetails)return;
+    lastEmpty.current=emptyDetails;
+    if(emptyDetails&&placement.open){
+      autoClosed.current=true;
+      context.update(id,{open:false});
+    }else if(emptyDetails===false&&autoClosed.current){
+      autoClosed.current=false;
+      if(!Object.values(context.panels).some(p=>p.open&&p.dock===placement.dock))context.update(id,{open:true});
+    }
+  },[active,context,detached,emptyDetails,id,placement]);
+
   const detachAction=native&&!context?.detached
     ? onDetach??(context?.canDetach?.(id)&&context?.detach?(anchor?:PanelDragAnchor)=>context.detach!(id,anchor):undefined)
     : undefined;
@@ -633,6 +655,10 @@ export function WorkspacePanel({
           <option value="bottom">Bottom edge</option>
           <option value="float">Floating</option>
         </select>
+        {id===inspectorPanelId&&emptyDetails!==undefined&&<label title="Reopens on selection unless another drawer occupies this edge">
+          <input type="checkbox" checked={!!placement.collapseEmpty} onChange={event=>context.update(id,{collapseEmpty:event.target.checked})}/>
+          Collapse empty Details when docked
+        </label>}
         <small>Docked drawers make space for the editor. Choose Floating or detach for a separate view.</small>
         <label>
           {placement.dock === 'bottom'||placement.dock==='top' ? 'Height' : 'Width'}

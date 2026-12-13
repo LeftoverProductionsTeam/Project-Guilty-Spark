@@ -70,6 +70,7 @@ export default function RuntimeDock({
   settings,
   dirty,
   working,
+  activeStep, recoveryError,
   epoch,
   onSave,
   onNavigate,
@@ -81,6 +82,8 @@ export default function RuntimeDock({
   settings: Settings;
   dirty: boolean;
   working: boolean;
+  activeStep?: {phase:string;progress:number;message:string};
+  recoveryError?:string;
   epoch: number;
   onSave: () => Promise<void>;
   onNavigate: (workspace: Workspace) => void;
@@ -993,9 +996,12 @@ export default function RuntimeDock({
             title={sourceLink?'Open '+sourceLink.title+' in its retained Level Editor. Current source may contain later edits; this compiled map stays separate.':'Check the retained native source link. If unavailable, use File → Open saved project; no source is reconstructed from this cache.'}
             onClick={()=>void (sourceLink?openEditableSource():inspectSource())}
           >{sourceBusy===sourceKey?'Checking source…':sourceLink?'Edit source':'Check editable source'}</button>}
-          <span className="runtime-dock-save">
-            {working ? 'Working…' : dirty ? 'Unsaved changes' : 'Saved'}
-          </span>
+          {project&&<span className="runtime-dock-save" role="status"
+            title={recoveryError||activeStep?.message||'Ctrl+S Save | Ctrl+Z Undo | Ctrl+Y Redo | F1 Help'}>
+            {recoveryError?'Recovery warning':activeStep?
+              ((activeStep.phase==='compile'?'Compiling':activeStep.phase==='verify'?'Validating':'Working')+' '+activeStep.progress+'%'):
+            working ? 'Working…' : dirty ? 'Unsaved changes' : 'Saved'}
+          </span>}
           {!!toolTags.report?.changedFiles && (
             <button className="runtime-dock-tag-changes" onClick={() => setDetails(true)}>
               {toolTags.report.changedFiles} saved tool edit{toolTags.report.changedFiles === 1 ? '' : 's'}
