@@ -250,6 +250,7 @@ export async function nativeLogicRoundTrip({page,root,kit,tags,invader,cache,cal
    const project=(await call('open_project',{id:created.project.id})).project;
    const imported=project.nativeAssetImports.find(b=>b.tagClass==='senv'&&b.sourceProjectId===source.project.id);
    expect(imported.fileCount).toBeGreaterThan(1);
+   expect(imported.nativePath).not.toMatch(/[0-9]$/);
    expect(Buffer.byteLength(imported.nativePath.split(/[\\/]/).at(-1))).toBeLessThanOrEqual(31);
    const applied=async()=>(await state()).materials.some(m=>m.shaderPath===imported.nativePath);
    expect(await applied()).toBe(true);

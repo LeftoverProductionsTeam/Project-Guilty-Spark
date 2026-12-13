@@ -780,7 +780,7 @@ impl Runner<'_> {
         let mut output = String::new();
         let mut errors = vec![];
         let mut compile_errors = vec![];
-        let mut interactive_shader=false;
+        let mut interactive_shader=None;
         let mut last_budget_check=Instant::now();
         let result = loop {
             if last_budget_check.elapsed()>=Duration::from_secs(2){
@@ -788,7 +788,7 @@ impl Runner<'_> {
                 last_budget_check=Instant::now();
             }
             for (err, line) in rx.try_iter().take(1024) {
-                if protected_write_phase&&line.to_ascii_lowercase().contains("choose a type for the shader") {interactive_shader=true;break;}
+                if protected_write_phase&&line.to_ascii_lowercase().contains("choose a type for the shader") {interactive_shader=Some(line.trim().chars().take(200).collect::<String>());break;}
                 if !err {
                     output.push_str(&line);
                     output.push('\n');
@@ -807,7 +807,11 @@ impl Runner<'_> {
             // Tool loops forever on EOF at this prompt. It is waiting for
             // input, rather than writing a tag. Reject the owned job instead
             // of inventing an empty shader or leaving an unbounded process.
-            if interactive_shader{let _=child.kill();let _=child.wait();break invalid("Halo Tool could not resolve a material and requested an interactive shader type. The isolated job was stopped; repair its shader binding before rebuilding");}
+            if let Some(prompt)=&interactive_shader {
+                let _=child.kill();
+                let _=child.wait();
+                break invalid(format!("Halo Tool requested an interactive shader type ({prompt}). Select a matching shader in BSP Workshop before rebuilding."));
+            }
             let cancel_requested = self.cancel.load(Ordering::Relaxed);
             let soft_timed_out = start.elapsed() > soft_limit;
             if protected_write_phase {
@@ -854,7 +858,7 @@ impl Runner<'_> {
             incomplete_output.store(true, Ordering::Relaxed);
         }
         for (err, line) in rx.try_iter() {
-            if interactive_shader {break;}
+            if interactive_shader.is_some() {break;}
             if !err {
                 output.push_str(&line);
                 output.push('\n');

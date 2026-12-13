@@ -89,6 +89,16 @@ fn folder(root: &Path, target: &str, id: &str) -> Result<PathBuf> {
     Ok(folder)
 }
 fn native_path(id: &str, path: &str, class: &str) -> String {
+    let original = bounded_native_path(id, path, class);
+    // Tool treats trailing digits as material permutation numbers, even within a UUID.
+    if class == "senv" && original.ends_with(|c: char| c.is_ascii_digit()) {
+        let (parent, _) = original.rsplit_once('/').unwrap();
+        return format!("{parent}/gs_{}z", &id.replace('-', "")[..27]);
+    }
+    original
+}
+
+fn bounded_native_path(id: &str, path: &str, class: &str) -> String {
     let original = legacy_native_path(id, path, class);
     // Tool matches JMS materials by leaf and silently truncates at 31 bytes.
     if class == "senv" {
@@ -139,7 +149,8 @@ pub fn validate(bindings: &[Binding]) -> Result<()> {
         let expected = native_path(&b.id, &b.tag_path, &b.tag_class);
         let stored = b.native_path.replace('\\', "/");
         if stored != expected && !(b.tag_class == "senv"
-            && stored == legacy_native_path(&b.id, &b.tag_path, &b.tag_class)) {
+            && (stored == legacy_native_path(&b.id, &b.tag_path, &b.tag_class)
+                || stored == bounded_native_path(&b.id, &b.tag_path, &b.tag_class))) {
             return invalid("Native asset import namespace differs from its identity");
         }
     }
@@ -1036,6 +1047,8 @@ mod tests {
         let id = uuid::Uuid::new_v4().to_string();
         let name = "levels/b40/b40_metal plate floor ext";
         let path = native_path(&id, name, "senv");
+        assert!(!path.ends_with(|c: char| c.is_ascii_digit()));
+        assert!(native_path(&id, "shaders/rock1", "senv").ends_with('z'));
         assert_eq!(path.rsplit('/').next().unwrap().len(), 31);
         assert_eq!(native_path(&id, "rock", "senv"), legacy_native_path(&id, "rock", "senv"));
         assert_eq!(native_path(&id, name, "scen"), legacy_native_path(&id, name, "scen"));
