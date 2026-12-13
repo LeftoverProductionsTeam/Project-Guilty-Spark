@@ -41,6 +41,7 @@ export interface GpuLightmapDraft {
 }
 
 export function supportsGpuLightmapMaterial(shader: ShaderPreview | undefined, hasMask=false): boolean {
+  if(shader?.kind==='glass')return !!shader.alphaBlended&&!shader.alphaTest&&!shader.decal;
   return shader?.kind === 'environment' && (!shader.alphaTest||hasMask) && !shader.alphaBlended && !shader.decal;
 }
 
@@ -290,7 +291,7 @@ export async function bakeGpuLightmapDraft(
       if(nonOccludingOverlay(range.lightmapPage,shader))continue;
       const cutout=shader?.alphaTest?request.cutouts?.[range.shaderTagId]:undefined;
       if(!supportsGpuLightmapMaterial(shader,!!cutout))
-        throw Error('GPU draft requires opaque environment materials: unsupported shader #'+range.shaderTagId+'. Use the native baker for this BSP.');
+        throw Error('GPU draft cannot bake shader #'+range.shaderTagId+'. Use the native baker for this BSP.');
       const receiver=range.lightmapPage===request.page;
       if(receiver&&range.hasLightmapUvs!==true)throw Error('A page material has no verified secondary UVs.');
       const start=selectedIndices.length;
@@ -318,11 +319,14 @@ export async function bakeGpuLightmapDraft(
         }
         selectedIndices.push(vertex);
       }
+      // Transparent glass receives irradiance at its native UVs but must not
+      // black out the room below it. Keep the index gap between opaque spans.
+      if(receiver)pageGroups.push({start,count:range.indexCount});
+      if(shader?.kind==='glass')continue;
       const shadowShader=cutout?range.shaderTagId:-1;
       const previous=shadowGroups.at(-1);
-      if(previous?.shader===shadowShader)previous.count+=range.indexCount;
+      if(previous?.shader===shadowShader&&previous.start+previous.count===start)previous.count+=range.indexCount;
       else shadowGroups.push({start,count:range.indexCount,shader:shadowShader});
-      if(receiver)pageGroups.push({start,count:range.indexCount});
     }
     const positions=new Float32Array(mesh.positions),normals=new Float32Array(mesh.normals),uvs=new Float32Array(mesh.lightmapUvs);
     request.progress?.('Checking UV triangles',15);

@@ -98,7 +98,13 @@ it('distinguishes additive unlit overlays from receivers, cutouts and other blen
   Object.assign(shader,{kind:'glass',alphaBlended:true});
   expect(options().blocked.size).toBe(0);
   range.lightmapPage=0;
+  expect(options().blocked.size).toBe(0);
+  expect(gpuPageHasCompleteUvs(mesh,0,0)).toBe(false);
+  range.hasLightmapUvs=true;
+  expect(gpuPageHasCompleteUvs(mesh,0,0)).toBe(true);
+  shader.alphaTest=true;
   expect(options().blocked.get(0)).toBe(2);
+  shader.alphaTest=false;
   shader.kind='chicago';shader.framebufferBlend=3;range.lightmapPage=0;
   expect(options().blocked.get(0)).toBe(2);
 });

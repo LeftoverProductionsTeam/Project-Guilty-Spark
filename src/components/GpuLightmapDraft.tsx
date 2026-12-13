@@ -131,7 +131,7 @@ export default function GpuLightmapDraft({lightmaps,textures,extras,project,dirt
   if(!page?.withRealUvs)unavailable='Choose a BSP with existing lightmap UVs.';
   else if(!complete)unavailable='Some surfaces on this page lack lightmap UVs. Choose another page or rebuild the BSP lightmaps.';
   else if(blocker!==undefined&&shaders[blocker]?.alphaTest&&!cutouts[blocker])unavailable='Load the cutout texture for '+(material??'this surface')+' or use the native baker.';
-  else if(blocker!==undefined)unavailable=(material?'Unsupported material: '+material+'. ':'A material is unsupported or missing. ')+'GPU previews require opaque environment materials.';
+  else if(blocker!==undefined)unavailable=(material?'Unsupported material: '+material+'. ':'A material is unsupported or missing. ')+'Choose a compatible BSP or use Bake lighting & rebuild.';
   else if(!renderer)unavailable='The viewport must be open.';
   else unavailable=gpuLightmapRendererIssue(renderer,Math.max(size,height),shadowSize);
   return <section className="gs-gpu-lightmap-draft" aria-label="GPU lighting preview">
