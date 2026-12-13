@@ -8,6 +8,8 @@ Next action: Author HQ arrivals and a connected Atlas flight in Spark, then test
 
 ## Acceptance
 
+UI after d525288e: grouped switcher, shared glass and Interface Studio opacity. Edge 5/5 (850-3440px), profile tests 8/8. Native window review pending. Latest unchanged.
+
 For the desktop fixes, search and place real assets from connected runtimes, replace bitmap artwork in Details, compile and check it in Forerunner. Confirm selected-object properties, GPU draft and native bake. Test the corrected regional sky, terrain treatment, HUD, objective guidance and terminal Use on the same 19-map candidate.
 
 For the open VR requirement, open or create a map from a headset, author terrain, placements, sound and gameplay, and complete Save, native compilation and Forerunner playtesting. Existing desktop-only workspace routes must be labeled before the handoff. Before feature freeze, the ordinary creation, Save, native build, playtest and sharing routes must pass on their supported targets. Keep native file validation, runtime gameplay, peer and platform results separate.

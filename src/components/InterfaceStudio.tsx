@@ -117,7 +117,23 @@ export default function InterfaceStudio({
       <button type="button" onClick={()=>onChange({...preferences,glowPrimary:DEFAULT_INTERFACE.glowPrimary,glowSecondary:DEFAULT_INTERFACE.glowSecondary,glowIntensity:DEFAULT_INTERFACE.glowIntensity})}>Reset glow colors</button>
     </section>
     </>}
-    {section==='window'&&<section className="analysis-card gs-window-appearance">
+    {section==='window'&&<>
+    <section className="analysis-card gs-panel-appearance">
+      <h2>Menus &amp; panels</h2>
+      <div className="gs-panel-sample" aria-hidden="true">
+        <div className="gs-panel-sample-menu"><strong>Workspaces</strong><span>Level Editor</span><span>Tag Browser</span></div>
+      </div>
+      <label>Panel opacity &middot; {preferences.panelOpacity === 100 ? 'Solid' : preferences.panelOpacity + '%'}
+        <input aria-label="Panel opacity" type="range" min="65" max="100" value={preferences.panelOpacity}
+          onChange={event=>onChange({...preferences,panelOpacity:event.target.valueAsNumber})}/>
+      </label>
+      <div className="button-row">
+        <button type="button" onClick={()=>onChange({...preferences,panelOpacity:DEFAULT_INTERFACE.panelOpacity})}>Reset glass</button>
+        <button type="button" onClick={()=>onChange({...preferences,panelOpacity:100})}>Use solid panels</button>
+      </div>
+      <small>Changes menus, drawers and workspace cards. Text and the viewport stay sharp. Reduced transparency uses solid panels.</small>
+    </section>
+    <section className="analysis-card gs-window-appearance">
       <h2>Window glass</h2>
       <label className="interface-control"><input type="checkbox" disabled={!native} checked={desktopOrb===true} onChange={event=>setDesktopOrb(event.target.checked)}/>Show desktop Spark companion</label>
       <small>Optional shortcut to Open Work. Drag to move; Esc or × hides it. Uses your saved monitor portrait.</small>
@@ -131,7 +147,7 @@ export default function InterfaceStudio({
       </label>
       <button onClick={()=>onChange({...preferences,windowOpacity:1,windowTintStrength:0})}>Reset window glass</button>
       <small>Ctrl+Alt+O restores full opacity and clears the tint. These settings stay on this device.</small>
-    </section>}
+    </section></>}
     {section==='art'&&<section className="analysis-card interface-bitmap-workshop">
       <h2><ImageIcon size={19}/> Workbench header image</h2>
       <p>Search the open map for artwork. Choose a result to preview it in your header.</p>

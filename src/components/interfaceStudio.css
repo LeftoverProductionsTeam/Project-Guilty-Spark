@@ -24,8 +24,8 @@
 .application .interface-compact .gs-glow-preview>span{padding:5px var(--gs-ui-gap);border-radius:5px;font-size:10px;}
 .application .interface-compact .gs-glow-color-grid input[type=color]{width:42px;height:28px;}
 .application .interface-compact .gs-glow-workshop>button{font-size:11px;}
-.application .interface-compact .gs-window-appearance>label{display:grid;grid-template-columns:minmax(110px,1fr) minmax(80px,1fr);gap:var(--gs-ui-gap);margin:var(--gs-ui-gap) 0;align-items:center;font-size:11px;}
-.application .interface-compact .gs-window-appearance>small{display:block;font-size:10px;margin-top:5px;}
+.application .interface-compact :is(.gs-window-appearance,.gs-panel-appearance)>label:not(.interface-control){display:grid;grid-template-columns:minmax(110px,1fr) minmax(80px,1fr);gap:var(--gs-ui-gap);margin:var(--gs-ui-gap) 0;align-items:center;font-size:11px;}
+.application .interface-compact :is(.gs-window-appearance,.gs-panel-appearance)>small{display:block;font-size:10px;margin-top:5px;}
 .application .interface-compact .interface-local{margin:0;font-size:10px;}
 .application .interface-section-sounds,.application .interface-section-art,.application .interface-section-window{grid-template-columns:minmax(0,850px);}
 .application .interface-compact .interface-cue-row{padding:var(--gs-ui-gap);gap:var(--gs-ui-gap);}
@@ -53,3 +53,15 @@
 .interface-audio-picker > :is(.sound-inspector) { grid-column:1/-1; }
 .interface-audio-picker :is(input,select) { min-width:0; max-width:100%; }
 .interface-compact .sound-assign { display:flex; flex-wrap:wrap; align-items:center; gap:var(--gs-ui-gap); }
+
+.application .interface-compact .interface-section-window {
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));max-width:1120px;
+}
+.gs-panel-sample {
+  display:grid;place-items:center;padding:10px;border-radius:8px;
+  background:linear-gradient(115deg,#0b1627 15%,var(--accent) 36%,#142840 36% 66%,#58d7b8 66%,#102639);
+}
+.gs-panel-sample-menu {display:grid;gap:var(--gs-ui-gap);padding:var(--gs-ui-gap);width:min(220px,100%);}
+.gs-panel-sample-menu>* {padding:2px var(--gs-ui-gap);}
+.gs-panel-sample-menu span:first-of-type {background:color-mix(in srgb,var(--accent) 20%,transparent);border-radius:5px;}
+.gs-panel-appearance input {min-width:0;width:100%;}

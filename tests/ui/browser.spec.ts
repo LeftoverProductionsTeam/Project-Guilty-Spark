@@ -248,3 +248,40 @@ test('the application Monitor portrait and glowing menu are available before any
  await expect.poll(()=>page.locator('.gs-spark-emblem').evaluate(node=>getComputedStyle(node).filter)).not.toBe(idle);
  const favicon=page.locator('link[rel=icon]');await expect(favicon).toHaveAttribute('type','image/png');
 });
+
+test('Workspace glass follows user settings across menus and window sizes',async({page})=>{
+  await page.goto('/');
+  await chooseTool(page,'Settings & tools');
+  await page.getByRole('tab',{name:'Interface Studio',exact:true}).click();
+  await page.getByRole('tab',{name:'Window',exact:true}).click();
+  const slider=page.getByLabel('Panel opacity',{exact:true});
+  await expect(slider).toHaveValue('78');
+  await slider.press('Home');
+  await expect(slider).toHaveValue('65');
+  await page.reload();
+  await expect(page.locator('html')).toHaveCSS('--gs-panel-opacity','65%');
+  await page.getByRole('button',{name:'Toggle workspace navigation',exact:true}).click();
+  const nav=page.locator('.gs-navigation-drawer');
+  await expect(nav).toHaveCSS('backdrop-filter',/blur/);
+  await expect(nav.locator('.gs-nav-home>.sidebar-label')).toBeVisible();
+  for(const width of [850,1024,1280,1920,2560,3440]){
+    await page.setViewportSize({width,height:800});
+    await expect.poll(()=>nav.locator('.gs-nav-groups').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(width<980?1:2);
+    expect(await nav.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+  }
+  await page.getByRole('button',{name:'Toggle workspace navigation',exact:true}).click();
+  await chooseTool(page,'Settings & tools');
+  await page.getByRole('tab',{name:'Interface Studio',exact:true}).click();
+  await page.getByRole('button',{name:'Use solid panels'}).click();
+  const preview=page.locator('.gs-panel-sample-menu');
+  await expect(preview).toHaveCSS('backdrop-filter','none');
+  await expect(page.getByLabel('Whole window transparency')).toHaveValue('0');
+  await page.getByRole('button',{name:'Reset glass'}).click();
+  await expect(preview).toHaveCSS('backdrop-filter',/blur/);
+  await page.getByLabel('File menu',{exact:true}).click();
+  const menu=page.getByRole('menu',{name:'File commands',exact:true});
+  await expect(menu).toHaveCSS('backdrop-filter',/blur/);
+  const session=await page.context().newCDPSession(page);
+  await session.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-transparency',value:'reduce'}]});
+  await expect(menu).toHaveCSS('backdrop-filter','none');
+});
