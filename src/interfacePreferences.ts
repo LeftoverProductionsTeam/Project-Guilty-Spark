@@ -30,6 +30,8 @@ export interface InterfacePreferences {
   shieldLoading:boolean;
   walkthroughEnabled:boolean;
   restoreWorkspaceLayout:boolean;
+  glassColor:string;
+  backgroundDim:number;
   panelOpacity:number;
   panelBlur:number;
   frostedPanels:boolean;
@@ -57,7 +59,9 @@ export const DEFAULT_INTERFACE: InterfacePreferences = {
   shieldLoading:true,
   walkthroughEnabled:false,
   restoreWorkspaceLayout:false,
-  panelOpacity:58,
+  glassColor:'#324857',
+  backgroundDim:38,
+  panelOpacity:72,
   panelBlur:20,
   frostedPanels:true,
   windowOpacity:1,
@@ -108,6 +112,9 @@ export function sanitizeInterfacePreferences(v: unknown): InterfacePreferences {
     restoreWorkspaceLayout:v.restoreWorkspaceLayout===true,
     panelBlur:typeof v.panelBlur==='number'&&Number.isFinite(v.panelBlur)
       ? Math.max(0,Math.min(32,Math.round(v.panelBlur))) : DEFAULT_INTERFACE.panelBlur,
+    glassColor:color(v.glassColor,DEFAULT_INTERFACE.glassColor),
+    backgroundDim:typeof v.backgroundDim==='number' && Number.isFinite(v.backgroundDim)
+      ? Math.max(0,Math.min(90,Math.round(v.backgroundDim))) : DEFAULT_INTERFACE.backgroundDim,
     frostedPanels:typeof v.frostedPanels==='boolean'?v.frostedPanels:DEFAULT_INTERFACE.frostedPanels,
     panelOpacity:typeof v.panelOpacity==='number' && Number.isFinite(v.panelOpacity)
       ? Math.max(42,Math.min(100,Math.round(v.panelOpacity))) : DEFAULT_INTERFACE.panelOpacity,
@@ -143,6 +150,8 @@ export function saveInterfacePreferences(preferences: InterfacePreferences, stor
 }
 export function applyInterfacePreferences(preferences: InterfacePreferences, root: HTMLElement): void {
   root.dataset.gsPanels = preferences.frostedPanels ? 'glass' : 'solid';
+  root.style.setProperty('--gs-glass-color',preferences.glassColor);
+  root.style.setProperty('--gs-background-dim',preferences.backgroundDim+'%');
   root.style.setProperty('--gs-panel-opacity', preferences.panelOpacity + '%');
   root.dataset.gsFrosted = String(preferences.frostedPanels);
   root.style.setProperty('--gs-panel-blur', preferences.panelBlur+'px');

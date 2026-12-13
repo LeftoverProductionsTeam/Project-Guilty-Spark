@@ -301,3 +301,24 @@ test('Workspace glass follows user settings across menus and window sizes',async
   await session.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-transparency',value:'reduce'}]});
   await expect(menu).toHaveCSS('backdrop-filter','none');
 });
+
+test('workspace artwork lasts across reload and can be removed without changing the map',async({page})=>{
+  await page.goto('/');
+  async function settings(){
+    await chooseTool(page,'Settings & tools');
+    await page.getByRole('tab',{name:'Interface Studio',exact:true}).click();
+    await page.getByRole('tablist',{name:'Interface categories'}).getByRole('tab',{name:'Window',exact:true}).click();
+  }
+  await settings();
+  const artwork=await page.evaluate(()=>document.createElement('canvas').toDataURL().split(',')[1]);
+  await expect(page.getByRole('button',{name:'Choose image',exact:true})).toBeEnabled();
+  await page.locator('#gs-wallpaper-file').setInputFiles({name:'sky.png',mimeType:'image/png',buffer:Buffer.from(artwork,'base64')});
+  await expect(page.locator('html')).toHaveAttribute('data-gs-wallpaper','true');
+  await page.getByLabel('Background dimming',{exact:true}).fill('61');
+  await page.reload();
+  await settings();
+  await expect(page.getByLabel('Background dimming',{exact:true})).toHaveValue('61');
+  await expect(page.getByRole('img',{name:'Workspace background preview'})).toHaveCSS('background-image',/blob:/);
+  await page.getByRole('button',{name:'Remove image',exact:true}).click();
+  await expect(page.locator('html')).not.toHaveAttribute('data-gs-wallpaper','true');
+});

@@ -83,6 +83,7 @@ import type {ViewportAsset} from './viewportAssets';
 import {createEmitter,emptySoundScene} from './spatialAudio';
 import { browserBootstrap, call, native } from './api';
 import { applyInterfacePreferences, readInterfacePreferences, saveInterfacePreferences, INTERFACE_STORAGE_KEY } from './interfacePreferences';
+import { useWorkspaceBackground } from './useWorkspaceBackground';
 import type { CueName, LocalCueReference } from './interfacePreferences';
 import {useInterfaceScale} from './useInterfaceScale';
 import { UiCuePlayer } from './uiCuePlayer';
@@ -225,6 +226,7 @@ export default function App() {
   const [focusTagId, setFocusTagId] = useMapState<number | null>(activeMap?.id??'no-map','tags.focus',null);
   useEffect(()=>{if(activeMap&&mapWorkspaces.includes(workspace))writeMapSession(activeMap.id,'workspace',workspace);},[activeMap?.id,workspace]);
   const [interfacePreferences, setInterfacePreferences] = useState(readInterfacePreferences);
+  const background=useWorkspaceBackground();
   const uiScaleStatus=useInterfaceScale(interfacePreferences.uiScale);
   useEffect(()=>{if(!native)return;const update=()=>{void call('set_inspection_cache_budget',{bytes:(previewBudgets().inspectionMiB??256)*1024**2}).catch(()=>{});};update();window.addEventListener('spark-preview-budgets',update);const changed=(event:StorageEvent)=>{if(event.key==='spark.previewBudgets.v1')update();};window.addEventListener('storage',changed);return()=>{window.removeEventListener('spark-preview-budgets',update);window.removeEventListener('storage',changed);};},[]);
   const interfacePreferencesRef = useRef(interfacePreferences);
@@ -1847,7 +1849,7 @@ export default function App() {
     if (workspace === 'features') return <Features project={current} openMaps={documents.documents.length} navigate={setWorkspace}/>;
     if (workspace === 'community') return <CommunityThanks/>;
     if (workspace === 'map-finder') return <CommunityMaps onImport={()=>void importFiles()} onImportConvert={()=>void importFiles(undefined,'build')} currentMapTitle={current?.source?current.title:null} onConvertCurrent={()=>setWorkspace('build')} onLibrary={()=>setWorkspace('library')} busy={busy} onDownloaded={openDownloadedMaps} targetLabel={data.settings.preferredHalo==='mccSteam'||!data.settings.preferredHalo?'MCC Halo 1':data.settings.preferredHalo}/>;
-    if (workspace === 'interface' || workspace === 'settings' && settingsTab === 'interface') return <SettingsPanel tab="interface" onTab={selectSettingsTab}><InterfaceStudio key={current?.id} scaleStatus={uiScaleStatus}
+    if (workspace === 'interface' || workspace === 'settings' && settingsTab === 'interface') return <SettingsPanel tab="interface" onTab={selectSettingsTab}><InterfaceStudio background={background} key={current?.id} scaleStatus={uiScaleStatus}
       preferences={interfacePreferences} onChange={setInterfacePreferences} onPreview={cue=>{
         audioPlayer.current ??= new UiCuePlayer();
         return audioPlayer.current.play(cue,interfacePreferencesRef.current,true);

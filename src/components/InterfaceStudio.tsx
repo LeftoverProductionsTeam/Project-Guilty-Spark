@@ -20,11 +20,12 @@ const themes: { id: ThemeName; title: string; description: string }[] = [
 const eventLabels: Record<CueName, string> = { select: 'Menu navigation', confirm: 'Confirm / save', warning: 'Warning / error' };
 
 export default function InterfaceStudio({
-  preferences, onChange, onPreview, onOpenTags, canBrowseSounds,
+  background, preferences, onChange, onPreview, onOpenTags, canBrowseSounds,
   bitmapTags, bitmapStatus, bitmapLoading, bitmapUrl, onChooseBitmap, onClearBitmap,
   soundSource, onAssignSound, onOpenMap, onSoundResources,
   homeModelSettings,scaleStatus,
 }: {
+  background: ReturnType<typeof import('../useWorkspaceBackground').useWorkspaceBackground>;
   preferences: InterfacePreferences;
   onChange: (next: InterfacePreferences) => void;
   onPreview: (cue: CueName) => Promise<void>;
@@ -62,7 +63,7 @@ export default function InterfaceStudio({
     <PageTitle eyebrow="INTERFACE STUDIO · LOCAL PROFILE"
       title="Make the workbench yours."
       description="Appearance and optional Halo menu sounds. Changes are saved on this device."
-      actions={<button onClick={() => onChange({ ...DEFAULT_INTERFACE, cues: {} })}><RotateCcw size={14}/> Restore defaults</button>}/>
+      actions={<button disabled={background.busy} onClick={() => {onChange({ ...DEFAULT_INTERFACE, cues: {} });if(background.hasImage)void background.choose(null);}}><RotateCcw size={14}/> Restore defaults</button>}/>
     <nav className="interface-sections" role="tablist" aria-label="Interface categories" onKeyDown={event=>{
       if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
       const tabs=[...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')],at=tabs.indexOf(document.activeElement as HTMLButtonElement);
@@ -100,7 +101,7 @@ export default function InterfaceStudio({
       <label className="interface-control"><input type="checkbox" checked={preferences.shieldLoading} onChange={e=>onChange({...preferences,shieldLoading:e.target.checked})}/>Shield loading animation</label>
       <label className="interface-control"><input type="checkbox" checked={preferences.restoreWorkspaceLayout} onChange={e=>onChange({...preferences,restoreWorkspaceLayout:e.target.checked})}/>Restore my saved workspace layout on launch</label>
       </div>
-      <small className="interface-palette-note">Original palettes. Use Header art for a verified image from your maps.</small>
+      <small className="interface-palette-note"><button type="button" onClick={()=>setSection("window")}>Glass &amp; background</button> Use Header art for map images.</small>
     </section>
     <section className="analysis-card gs-glow-workshop" aria-label="Dark Glow colors">
       <h2><Palette size={19}/> Dark Glow</h2>
@@ -124,6 +125,10 @@ export default function InterfaceStudio({
       <div className="gs-panel-sample" aria-hidden="true">
         <div className="gs-panel-sample-menu"><strong>Workspaces</strong><span>Level Editor</span><span>Tag Browser</span></div>
       </div>
+      <label>Glass color
+        <input aria-label="Glass color" type="color" value={preferences.glassColor} disabled={!preferences.frostedPanels}
+          onChange={e=>onChange({...preferences,glassColor:e.target.value})}/>
+      </label>
       <label>Panel opacity &middot; {!preferences.frostedPanels ? 'Solid' : preferences.panelOpacity + '%'}
         <input aria-label="Panel opacity" type="range" min="42" max="100" value={preferences.frostedPanels?preferences.panelOpacity:100}
           onChange={event=>onChange({...preferences,panelOpacity:event.target.valueAsNumber,frostedPanels:true})}/>
@@ -133,10 +138,30 @@ export default function InterfaceStudio({
           onChange={event=>onChange({...preferences,panelBlur:event.target.valueAsNumber})}/>
       </label>
       <div className="button-row">
-        <button type="button" onClick={()=>onChange({...preferences,panelOpacity:DEFAULT_INTERFACE.panelOpacity,panelBlur:DEFAULT_INTERFACE.panelBlur,frostedPanels:true})}>Reset glass</button>
+        <button type="button" onClick={()=>onChange({...preferences,glassColor:DEFAULT_INTERFACE.glassColor,panelOpacity:DEFAULT_INTERFACE.panelOpacity,panelBlur:DEFAULT_INTERFACE.panelBlur,frostedPanels:true})}>Reset glass</button>
         <button type="button" onClick={()=>onChange({...preferences,frostedPanels:false})}>Use solid panels</button>
       </div>
       <small>Adjust the glass behind menus, drawers and cards. Text stays sharp. System transparency settings can force solid panels.</small>
+    </section>
+    <section className="analysis-card gs-panel-appearance gs-wallpaper-settings">
+      <h2><ImageIcon size={16}/> Workspace background</h2>
+      {background.hasImage&&<div className="gs-wallpaper-preview" role="img" aria-label="Workspace background preview"/>}
+      <div className="button-row">
+        <button type="button" disabled={background.busy} onClick={()=>document.getElementById('gs-wallpaper-file')?.click()}>
+          {background.busy?'Loading…':background.hasImage?'Change image':'Choose image'}
+        </button>
+        <input hidden id="gs-wallpaper-file" type="file" accept="image/jpeg,image/png,image/webp" onChange={event=>{
+          const file=event.target.files?.[0];event.target.value='';if(file)void background.choose(file);
+        }}/>
+        {background.hasImage&&<button type="button" disabled={background.busy} onClick={()=>void background.choose(null)}>Remove image</button>}
+      </div>
+      <small>PNG, JPEG or WebP up to 16 MB. Saved on this device only.</small>
+      {background.error&&<small role="alert">{background.error}</small>}
+      <label>Background dimming &middot; {preferences.backgroundDim}%
+        <input aria-label="Background dimming" type="range" min="0" max="90" value={preferences.backgroundDim}
+          onChange={event=>onChange({...preferences,backgroundDim:event.target.valueAsNumber})}/>
+      </label>
+      <small>Keep Window transparency at 0% to hide apps behind Spark. Use Panel opacity for easier reading.</small>
     </section>
     <section className="analysis-card gs-window-appearance">
       <h2>Window glass</h2>

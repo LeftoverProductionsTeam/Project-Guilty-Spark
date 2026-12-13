@@ -15,6 +15,12 @@ describe('local Halo interface profiles', () => {
     expect(sanitizeInterfacePreferences(profile)).toMatchObject({panelOpacity:100,frostedPanels:true,panelBlur:20});
     expect(sanitizeInterfacePreferences({...profile,frostedPanels:false,panelBlur:400})).toMatchObject({frostedPanels:false,panelBlur:32});
   });
+  it('keeps glass color and background dimming separate from whole-window tint',()=>{
+    const profile={schemaVersion:1,glassColor:'#374553',backgroundDim:48,windowTint:'#ffffff'};
+    expect(sanitizeInterfacePreferences(profile)).toMatchObject(profile);
+    expect(sanitizeInterfacePreferences({...profile,glassColor:'url(bad)',backgroundDim:150}))
+      .toMatchObject({glassColor:DEFAULT_INTERFACE.glassColor,backgroundDim:90});
+  });
   it('validates and clamps untrusted persisted preferences', () => {
     const prefs = sanitizeInterfacePreferences({ schemaVersion: 1, theme: 'evil', uiAudioEnabled: true, uiVolume: 50, reducedMotion: true, cues: { select: { tagId: -10 } } });
     expect(prefs.theme).toBe('covenant');

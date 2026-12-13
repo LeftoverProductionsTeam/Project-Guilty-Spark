@@ -1054,29 +1054,30 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
 @supports (backdrop-filter:blur(1px)) {
   @media (prefers-reduced-transparency:no-preference) and (forced-colors:none) {
     :root[data-gs-panels="glass"][data-gs-frosted="true"] {
-      --gs-glass-fill:color-mix(in srgb,#0c1717 var(--gs-panel-opacity),transparent);
-      --gs-glass-edge:#dafff34d;
+      --gs-glass-ink:color-mix(in srgb,var(--gs-glass-color) 32%,#020406);
+      --gs-glass-fill:color-mix(in srgb,var(--gs-glass-ink) var(--gs-panel-opacity),transparent);
+      --gs-glass-edge:#f4faff57;
       --gs-glass-sheen:linear-gradient(180deg,#f4fffd12,transparent 36px),
         linear-gradient(118deg,#ecfff814,transparent 38%,#dbfff506 80%,#dbfff510);
-      --gs-glass-filter:blur(var(--gs-panel-blur,20px)) saturate(140%) brightness(.68);
+      --gs-glass-filter:blur(var(--gs-panel-blur,20px)) saturate(122%) brightness(.57);
     }
     :root[data-gs-panels="glass"][data-gs-frosted="true"] .application.gs-drawers {
-      --panel:#122423;
-      --surface:#1c3330;
-      --line:#bfffe339;
-      --muted:#bad2ca;
-      background:radial-gradient(ellipse at 8% 6%,#578879bc,transparent 47%),
-        radial-gradient(ellipse at 78% 75%,#37855394,transparent 49%),#081311bd;
+      --panel:var(--gs-glass-ink);
+      --surface:color-mix(in srgb,var(--gs-glass-color) 44%,#080b10);
+      --line:#ecf6ff40;
+      --muted:#c4d2dc;
+      --gs-dim:color-mix(in srgb,#03070b var(--gs-background-dim),transparent);
+      background:linear-gradient(var(--gs-dim),var(--gs-dim)),
+        var(--gs-wallpaper,radial-gradient(ellipse at 8% 6%,var(--gs-glass-color),transparent 62%)) center/cover no-repeat,
+        radial-gradient(ellipse at 78% 85%,var(--gs-glass-color),#101720 75%);
     }
     :root[data-gs-panels="glass"][data-gs-frosted="true"] .application.gs-drawers>.main-content {
       background:transparent;
     }
     :root[data-gs-panels="glass"][data-gs-frosted="true"] .application :is(.gs-workspace-panel,.gs-navigation-drawer,.gs-panel-sample-menu,.gs-map-switcher-popup,[role="menu"]) {
-      --panel:#11211f;
-      --surface:#152925;
-      --line:#caffec32;
-      --muted:#bad2ca;
-      --accent:#80efc6;
+      --panel:var(--gs-glass-ink);
+      --line:#edf8ff42;
+      --muted:#d1dce3;
       background:var(--gs-glass-sheen),var(--gs-glass-fill);
       border-color:var(--gs-glass-edge);
       backdrop-filter:var(--gs-glass-filter);
@@ -1104,3 +1105,19 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
 }
 .application .panel.hierarchy .panel-search input {min-width:0;flex:1;}
 .application .panel.hierarchy .panel-search button {flex:none;width:auto;}
+
+/* Leave the scene renderer untouched. Only the workbench gets the photograph. */
+:root[data-gs-wallpaper] .application.gs-drawers {
+  --gs-dim:color-mix(in srgb,#03070b var(--gs-background-dim),transparent);
+}
+:root[data-gs-wallpaper][data-gs-panels="solid"] .application.gs-drawers>.main-content,
+:root[data-gs-wallpaper] .application :is(.gs-panel-sample,.gs-wallpaper-preview) {
+  background:linear-gradient(var(--gs-dim),var(--gs-dim)),var(--gs-wallpaper) center/cover no-repeat,#101720;
+}
+.gs-wallpaper-preview {height:126px;border:1px solid var(--line);border-radius:8px;}
+.gs-wallpaper-settings input[hidden] {display:none;}
+:root[data-gs-panels="glass"] .application :is(.gs-setup-editions,.interface-section-window>.analysis-card,.gs-get-started>.analysis-card) {
+  backdrop-filter:var(--gs-glass-filter);
+  border-color:var(--gs-glass-edge);
+  box-shadow:inset 0 1px #ffffff24,0 4px 12px #0003;
+}
