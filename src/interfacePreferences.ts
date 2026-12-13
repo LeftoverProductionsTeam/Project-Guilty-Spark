@@ -55,7 +55,7 @@ export const DEFAULT_INTERFACE: InterfacePreferences = {
   shieldLoading:true,
   walkthroughEnabled:false,
   restoreWorkspaceLayout:false,
-  panelOpacity:78,
+  panelOpacity:58,
   windowOpacity:1,
   windowTint:'#65c5ff',
   windowTintStrength:0,
@@ -103,7 +103,7 @@ export function sanitizeInterfacePreferences(v: unknown): InterfacePreferences {
     walkthroughEnabled:v.walkthroughEnabled===true,
     restoreWorkspaceLayout:v.restoreWorkspaceLayout===true,
     panelOpacity:typeof v.panelOpacity==='number' && Number.isFinite(v.panelOpacity)
-      ? Math.max(65,Math.min(100,Math.round(v.panelOpacity))) : DEFAULT_INTERFACE.panelOpacity,
+      ? Math.max(42,Math.min(100,Math.round(v.panelOpacity))) : DEFAULT_INTERFACE.panelOpacity,
     windowOpacity:typeof v.windowOpacity==='number'&&Number.isFinite(v.windowOpacity)?Math.max(.1,Math.min(1,v.windowOpacity)):1,
     windowTint:typeof v.windowTint==='string'&&/^#[0-9a-f]{6}$/i.test(v.windowTint)?v.windowTint.toLowerCase():DEFAULT_INTERFACE.windowTint,
     windowTintStrength:typeof v.windowTintStrength==='number'&&Number.isFinite(v.windowTintStrength)?Math.max(0,Math.min(.5,v.windowTintStrength)):0,

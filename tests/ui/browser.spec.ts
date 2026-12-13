@@ -255,19 +255,26 @@ test('Workspace glass follows user settings across menus and window sizes',async
   await page.getByRole('tab',{name:'Interface Studio',exact:true}).click();
   await page.getByRole('tab',{name:'Window',exact:true}).click();
   const slider=page.getByLabel('Panel opacity',{exact:true});
-  await expect(slider).toHaveValue('78');
+  await expect(slider).toHaveValue('58');
   await slider.press('Home');
-  await expect(slider).toHaveValue('65');
+  await expect(slider).toHaveValue('42');
   await page.reload();
-  await expect(page.locator('html')).toHaveCSS('--gs-panel-opacity','65%');
+  await expect(page.locator('html')).toHaveCSS('--gs-panel-opacity','42%');
+  const main=page.locator('.application > .main-content');
+  const inset=await main.evaluate(el=>getComputedStyle(el).paddingLeft);
   await page.getByRole('button',{name:'Toggle workspace navigation',exact:true}).click();
   const nav=page.locator('.gs-navigation-drawer');
+  await expect(main).toHaveCSS('padding-left',inset);
+  const heading=nav.locator('.gs-nav-heading');
+  const name=await heading.locator('strong').boundingBox(),action=await heading.locator('button').first().boundingBox();
+  expect(action!.x-name!.x-name!.width).toBeLessThanOrEqual(6);
   await expect(nav).toHaveCSS('backdrop-filter',/blur/);
   await expect(nav.locator('.gs-nav-home>.sidebar-label')).toBeVisible();
   for(const width of [850,1024,1280,1920,2560,3440]){
     await page.setViewportSize({width,height:800});
     await expect.poll(()=>nav.locator('.gs-nav-groups').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(width<980?1:2);
     expect(await nav.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+    expect((await nav.boundingBox())!.width).toBeLessThanOrEqual(352);
   }
   await page.getByRole('button',{name:'Toggle workspace navigation',exact:true}).click();
   await chooseTool(page,'Settings & tools');

@@ -6516,7 +6516,12 @@ test('corner Monitor has silhouette feedback without a square frame and leaves F
   expect(file!.x-orb!.x-orb!.width).toBeGreaterThanOrEqual(-1);expect(file!.x-orb!.x-orb!.width).toBeLessThanOrEqual(12);
   await expect(portrait).toHaveCSS('filter',/drop-shadow/);
  }
- await monitor.press('Enter');await expect(page.locator('.gs-navigation-drawer')).toBeVisible();await page.keyboard.press('Escape');await expect(monitor).toBeFocused();
+ await monitor.press('Enter');await expect(page.locator('.gs-navigation-drawer')).toBeVisible();
+ const corner=await portrait.boundingBox();
+ expect(corner!.x).toBeLessThanOrEqual(2);
+ expect(corner!.y).toBeLessThanOrEqual(2);
+ expect(corner!.width).toBeGreaterThanOrEqual(48);
+ await page.keyboard.press('Escape');await expect(monitor).toBeFocused();
 });
 
 test('a flat terrain connector preserves source boundaries and can be shaped through the same controls',async({page})=>{

@@ -115,6 +115,28 @@ try {
   await cdp.detach();
   receipt.checks.push('embedded frontend bytes match build');
 
+  if (process.env.SPARK_CHECK_WORKSPACE_GLASS === '1') {
+    const toggle=page.getByRole('button',{name:'Toggle workspace navigation',exact:true});
+    const menu=page.locator('.gs-navigation-drawer');
+    const main=page.locator('.application > .main-content');
+    const inset=()=>main.evaluate(el=>getComputedStyle(el).paddingLeft);
+    const before=await inset();
+    await toggle.click();
+    await expect(menu).toBeVisible();
+    expect(await inset()).toBe(before);
+    const bounds=await menu.boundingBox();
+    expect(bounds.width).toBeLessThanOrEqual(352);
+    const portrait=await page.locator('.gs-spark-emblem').boundingBox();
+    const glass=await menu.evaluate(el=>{
+      const style=getComputedStyle(el);
+      return {filter:style.backdropFilter,fill:style.backgroundColor,opacity:style.getPropertyValue('--gs-panel-opacity')};
+    });
+    receipt.workspaceMenu={bounds,portrait,glass};
+    await page.screenshot({path:path.join(root,'workspace-menu.png'),clip:{x:0,y:0,width:Math.ceil(bounds.x+bounds.width+5),height:Math.ceil(bounds.y+bounds.height+5)}});
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    receipt.checks.push('Workspace menu opens without shifting content and closes with Escape');
+  }
   if (process.env.SPARK_CREATOR_HANDOFF_MAP) {
     const map = path.resolve(process.env.SPARK_CREATOR_HANDOFF_MAP);
     const original = hash(await fs.readFile(map));

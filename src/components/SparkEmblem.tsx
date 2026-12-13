@@ -12,9 +12,9 @@ export default function SparkEmblem(){
     // that restoring or maximizing the window never covers editor controls.
     const update=()=>{
       const rect=target.getBoundingClientRect();
-      const size=Math.min(rect.width,Math.max(0,rect.bottom-2));
+      const size=Math.min(rect.width,rect.height,Math.max(0,rect.bottom));
       const left=rect.left+(rect.width-size)/2;
-      const top=rect.bottom-size-2;
+      const top=rect.bottom-size;
       setPosition(previous=>previous?.left===left&&previous.top===top&&previous.width===size
         ? previous : {left,top,width:size,height:size});
     };

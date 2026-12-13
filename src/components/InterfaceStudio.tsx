@@ -124,7 +124,7 @@ export default function InterfaceStudio({
         <div className="gs-panel-sample-menu"><strong>Workspaces</strong><span>Level Editor</span><span>Tag Browser</span></div>
       </div>
       <label>Panel opacity &middot; {preferences.panelOpacity === 100 ? 'Solid' : preferences.panelOpacity + '%'}
-        <input aria-label="Panel opacity" type="range" min="65" max="100" value={preferences.panelOpacity}
+        <input aria-label="Panel opacity" type="range" min="42" max="100" value={preferences.panelOpacity}
           onChange={event=>onChange({...preferences,panelOpacity:event.target.valueAsNumber})}/>
       </label>
       <div className="button-row">

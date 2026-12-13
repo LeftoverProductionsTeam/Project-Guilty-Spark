@@ -262,7 +262,7 @@
 :root .application.gs-drawers>.gs-compact-header .gs-spark-navigation::after{content:none!important;}
 .gs-spark-anchor{display:block;width:100%;height:100%;pointer-events:none;}
 .gs-spark-emblem{position:fixed;z-index:2147483647;pointer-events:none;display:grid;place-items:center;opacity:1;}
-.gs-spark-emblem img{width:100%;height:100%;max-width:none;object-fit:contain;pointer-events:none;filter:drop-shadow(0 2px 4px #0006);}
+.gs-spark-emblem img{width:100%;height:100%;max-width:none;object-fit:contain;transform:scale(1.22);pointer-events:none;filter:drop-shadow(0 2px 4px #0006);}
 .gs-spark-capture{position:fixed;left:-300px;top:80px;width:256px;height:256px;pointer-events:none;}
 .gs-spark-capture .native-model-preview{width:256px;height:256px;min-height:0;padding:0;border:0;background:transparent;}
 .gs-spark-capture .native-model-preview :is(.model-preview-loading,.native-model-animation-controls){display:none;}
@@ -272,7 +272,18 @@
 @media(prefers-reduced-motion:reduce){.gs-spark-loading{animation:none;}}
 .application.gs-drawers .gs-workspace-content .editor-bar{padding-left:76px;}
 .application .gs-settings-tabs{padding-left:72px;}
-.application.gs-drawers>.gs-navigation-drawer{top:62px;}
+/* Restored windows have a transparent 16px inset. Let the portrait fill
+   that corner without growing the title bar or covering the first editor row. */
+:root[data-gs-native-frame=true]:not([data-gs-maximized=true],[data-gs-fullscreen=true]) .gs-compact-header .gs-spark-navigation {
+  position:fixed;inset:1px auto auto 1px;width:48px;min-width:48px;height:48px;
+}
+:root[data-gs-native-frame=true]:not([data-gs-maximized=true],[data-gs-fullscreen=true]) .application.gs-drawers>.gs-compact-header {
+  padding-left:37px;
+}
+.application.gs-drawers>.gs-navigation-drawer{left:5px;top:calc(var(--gs-header-height) + 5px);}
+:root[data-gs-native-frame=true]:not([data-gs-maximized=true],[data-gs-fullscreen=true]) .application.gs-drawers>.gs-navigation-drawer {
+  top:calc(var(--gs-header-height) + 21px);
+}
 .gs-nav-heading .gs-current-workspace{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;letter-spacing:0;text-transform:none;color:var(--text);}
 .gs-nav-heading>button{flex:none;}
 .application.gs-drawers>.gs-navigation-drawer .nav-item{border:1px solid transparent;border-radius:4px;}
@@ -529,10 +540,10 @@ html[data-gs-fullscreen=true] #gs-header-workspace-tools .gs-panel-buttons butto
 body:has(.gs-spark-navigation:is(:hover,:focus-visible,[aria-expanded=true])) .gs-spark-emblem[data-portrait=true]{filter:drop-shadow(0 0 7px var(--gs-monitor-eye-color,#57dfff));}
 html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefers-reduced-motion:reduce){.gs-spark-emblem{transition:none;}}
 
-/* The workspace switcher also reserves space instead of obscuring the work. */
-.application.gs-drawers{--gs-nav-width:min(290px,max(240px,calc(100vw - 280px)));}
+/* Navigation floats above the active workspace without resizing its viewport. */
+.application.gs-drawers{--gs-nav-width:min(240px,calc(100vw - 10px));}
 :root .application.gs-drawers>.gs-navigation-drawer{width:var(--gs-nav-width);}
-.application[data-navigation-open='true']>.main-content{padding-left:calc(var(--gs-nav-width) + 12px);}
+
 
 /* Workspace groups stay compact on small windows. */
 :root .application.gs-drawers>.gs-navigation-drawer{bottom:auto;height:auto;max-height:calc(100dvh - 82px);padding:var(--gs-ui-gap);gap:4px;border-radius:8px;}
@@ -550,7 +561,7 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
 .application.gs-drawers>.gs-navigation-drawer .restoration-card,
 .application.gs-drawers>.gs-navigation-drawer .local-only{display:none;}
 .application.gs-drawers>.gs-navigation-drawer .sidebar-bottom{margin:0;padding:3px 0 0;}
-.application.gs-drawers>.gs-navigation-drawer .gs-nav-heading{padding:1px var(--gs-ui-gap) 5px;}
+.application.gs-drawers>.gs-navigation-drawer .gs-nav-heading{justify-content:flex-start;padding:0 var(--gs-ui-gap);}
 .application .gs-tools-menu .gs-page-body{display:block;}
 .application .gs-tools-menu .gs-page-body>section{display:block;padding:2px 0;border-bottom:1px solid var(--line);}
 .application .gs-tools-menu .gs-page-body>section:last-child{border-bottom:0;}
@@ -969,8 +980,9 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
 }
 @supports (backdrop-filter:blur(1px)) {
   :root[data-gs-panels="glass"] {
-    --gs-glass-fill:color-mix(in srgb,var(--panel) var(--gs-panel-opacity),transparent);
-    --gs-glass-filter:blur(18px) saturate(135%);
+    --gs-glass-fill:color-mix(in srgb,color-mix(in srgb,var(--panel) 45%,var(--bg)) var(--gs-panel-opacity),transparent);
+    --gs-glass-edge:color-mix(in srgb,var(--text) 28%,transparent);
+    --gs-glass-filter:blur(15px) saturate(145%) brightness(.82);
   }
 }
 @media (prefers-reduced-transparency:reduce), (forced-colors:active) {
@@ -1002,9 +1014,9 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
   border-color:var(--gs-glass-edge);
   background:var(--gs-glass-sheen),var(--gs-glass-fill);
 }
-.application.gs-drawers>.gs-navigation-drawer .gs-nav-group {align-content:start;}
+.application.gs-drawers>.gs-navigation-drawer .gs-nav-group {align-content:start;row-gap:2px;}
 @media(min-width:980px) {
-  .application.gs-drawers {--gs-nav-width:clamp(400px,32vw,480px);}
+  .application.gs-drawers {--gs-nav-width:352px;}
   .application.gs-drawers>.gs-navigation-drawer .gs-nav-groups {grid-template-columns:repeat(2,minmax(0,1fr));}
 }
 
