@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { nativePageBitmap, nativeLightmapRgba, encodeAetherLightmapPage, gpuPageHasCompleteUvs, gpuPageOptions } from './gpuLightmap';
+import { nativePageTarget, nativePageBitmap, nativeLightmapRgba, encodeAetherLightmapPage, gpuPageHasCompleteUvs, gpuPageOptions } from './gpuLightmap';
 
 it('exports a bottom-origin BGR source page with padding and unchanged bake values', () => {
   const size = 256;
@@ -56,6 +56,11 @@ it('keeps native V=0 on row zero with opaque padded RGB and no preview tone mapp
 });
 it('never routes a shared atlas, a second page, or ambiguous receivers through whole bitmap replacement',()=>{
   const r={shaderTagId:1,bspIndex:0,lightmapIndex:0,lightmapPage:0,indexStart:0,indexCount:3,hasLightmapUvs:true,lightmapBitmapTagId:45};
+  const mesh={materialRanges:[r,{...r,lightmapPage:1}]};
+  expect(nativePageTarget(mesh,0,1)).toEqual({id:45,page:1,indexed:true});
+  expect(nativePageTarget(mesh,0,0)?.indexed).toBe(true);
+  expect(nativePageTarget(mesh,0,2)).toBeUndefined();
+  expect(nativePageTarget({materialRanges:[r,{...r,bspIndex:1}]},0,0)).toBeUndefined();
   expect(nativePageBitmap({materialRanges:[r]},0,0)).toBe(45);
   for(const mismatch of [{bspIndex:1},{lightmapPage:1},{hasLightmapUvs:false},{lightmapBitmapTagId:46}]){
     expect(nativePageBitmap({materialRanges:[r,{...r,...mismatch}]},0,0)).toBeUndefined();

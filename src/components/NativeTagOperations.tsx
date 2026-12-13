@@ -3,6 +3,7 @@ import NativeModelMarkers, { type VrPointPreview } from './NativeModelMarkers';
 import NativeTransportAppend from './NativeTransportAppend';
 import NativeFactionKits from './NativeFactionKits';
 import NativeCommandLists from './NativeCommandLists';
+import {gpuPageSizes} from '../gpuLightmap';
 import {NATIVE_COMMAND_VIEW} from '../nativeOperations';
 import type {NativeCommandDraft} from '../nativeOperations';
 import NativeDevicePlacements from './NativeDevicePlacements';
@@ -182,7 +183,7 @@ export default function NativeTagOperations({
   inline?: boolean;
   hudReview?: HudDuplicateSource;
   openReview?: boolean;
-  gpuArtwork?: {size:number;read:()=>Promise<ArrayBuffer>};
+  gpuArtwork?: {size:number;page:number;indexed:boolean;read:()=>Promise<ArrayBuffer>};
   firstPersonWeaponModel?: boolean;
   onVrPointPreview?: (point: VrPointPreview | null) => void;
 }) {
@@ -401,7 +402,8 @@ export default function NativeTagOperations({
   }
   const artworkDrop=useRef<HTMLDivElement>(null);
   const artworkReader=useRef<(read:()=>Promise<ArrayBuffer>)=>void>(()=>{});
-  const artworkDimensions=context?.bitmapArtworkDimensions;
+  const indexedPage=gpuArtwork&&(gpuArtwork.indexed||context?.lightmapPages)?gpuArtwork.page:undefined;
+  const artworkDimensions=indexedPage===undefined?context?.bitmapArtworkDimensions:context?.lightmapPages?.[indexedPage];
   const canReplaceArtwork=!!artworkDimensions&&!!context?.tagSha256&&!busy&&!dirty;
   artworkReader.current=read=>{
     if(!canReplaceArtwork||!context?.tagSha256||!artworkDimensions)return;
@@ -447,11 +449,11 @@ export default function NativeTagOperations({
       }
       const artworkSha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buffer)),
         byte=>byte.toString(16).padStart(2,'0')).join('');
-      return {operation:{kind:'bitmapArtwork',width,height,sourceSha256,artworkSha256},bitmapPng:Array.from(new Uint8Array(buffer))};
+      return {operation:{kind:'bitmapArtwork',width,height,sourceSha256,artworkSha256,...(indexedPage===undefined?{}:{lightmapPage:indexedPage})},bitmapPng:Array.from(new Uint8Array(buffer))};
     });
   };
   useEffect(()=>{
-    if(!native||!canReplaceArtwork)return;
+    if(!native||!canReplaceArtwork||gpuArtwork)return;
     function drop(event:Event) {
       const {paths,x,y}=(event as CustomEvent<{paths:string[];x:number;y:number}>).detail;
       if(event.defaultPrevented||paths.length!==1||!artworkDrop.current?.contains(document.elementFromPoint(x,y)))return;
@@ -460,7 +462,7 @@ export default function NativeTagOperations({
     }
     window.addEventListener('guilty-spark-texture-file-drop',drop);
     return ()=>window.removeEventListener('guilty-spark-texture-file-drop',drop);
-  },[canReplaceArtwork]);
+  },[canReplaceArtwork,gpuArtwork]);
   function accept(restore = false) {
     if (!preview || dirty) return;
     void perform(async (current) => {
@@ -608,12 +610,13 @@ export default function NativeTagOperations({
           {context.class==='vehi'&&<NativeVehicleFlight context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {context.class==='mod2'&&<NativeModelMarkers key={context.tagSha256} context={context} firstPersonWeaponModel={firstPersonWeaponModel} onVrPointPreview={onVrPointPreview} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
           {context.materialEmission&&<NativeLightEmission key={context.tagSha256} context={context} blocked={busy||dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
-          {context.class==='bitm'&&!artworkDimensions&&<p className="subtle">Choose a supported single 2D bitmap to replace its artwork.</p>}
+          {context.class==='bitm'&&!artworkDimensions&&<p className="subtle">{gpuArtwork?'This working tag needs a matching 2D page. For multi-page lightmaps use extracted RGB565 pages without mipmaps, or Bake lighting & rebuild.':'Choose a supported single 2D bitmap to replace its artwork.'}</p>}
           {gpuArtwork&&artworkDimensions&&(
             artworkDimensions.every(n=>n===gpuArtwork.size)
               ? <button type="button" disabled={!canReplaceArtwork}
-                  onClick={()=>artworkReader.current(gpuArtwork.read)}>Review GPU lightmap in working tags</button>
-              : <p role="status">The working page is {artworkDimensions.join(' x ')}. Choose that GPU resolution or use Bake lighting &amp; rebuild.</p>
+                  onClick={()=>artworkReader.current(gpuArtwork.read)}>Review GPU lightmap in working tags{indexedPage!==undefined?' · page '+indexedPage:''}</button>
+              : <p role="status">The working page is {artworkDimensions.join(' × ')}. {artworkDimensions[0]===artworkDimensions[1]&&gpuPageSizes.includes(artworkDimensions[0])
+                  ?'Choose that resolution and preview again.':'Use Bake lighting & rebuild for this page size.'}</p>
           )}
           {!gpuArtwork&&artworkDimensions&&<div ref={artworkDrop} className="material-image-drop"
             onDragOver={event=>{if(canReplaceArtwork&&event.dataTransfer.types.includes('Files'))event.preventDefault();}}

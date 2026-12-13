@@ -6,7 +6,7 @@ import type {Project,MapInspection,MeshData,ShaderPreview,Vec3} from '../types';
 import type {EditorEnvironment} from '../environment';
 import {skyLightDirection,sunlightPosition,toHex,validateEnvironment} from '../environment';
 import {inspectLightmapPages} from '../haloLightmap';
-import {bakeGpuLightmapDraft,encodeAetherLightmapPage,nativeLightmapRgba,nativePageBitmap,gpuPageHasCompleteUvs,gpuLightmapRendererIssue,gpuPageOptions} from '../gpuLightmap';
+import {gpuPageSizes,bakeGpuLightmapDraft,encodeAetherLightmapPage,nativeLightmapRgba,nativePageTarget,gpuPageHasCompleteUvs,gpuLightmapRendererIssue,gpuPageOptions} from '../gpuLightmap';
 import {downloadMedia} from '../machinimaCapture';
 import type {GpuLightmapDraft as Draft} from '../gpuLightmap';
 
@@ -41,7 +41,7 @@ export default function GpuLightmapDraft({lightmaps,textures,extras,project,dirt
   const pages=useMemo(()=>inspectLightmapPages(mesh),[mesh]);
   const shaders=useMemo(()=>Object.fromEntries((inspection?.tags??[]).filter(t=>t.shaderPreview)
     .map(t=>[t.id,t.shaderPreview!])) as Record<number,ShaderPreview>,[inspection]);
-  const [selection,setSelection]=useState<{source?:string;key:string}>(),[size,setSize]=useState<256|512|1024>(512);
+  const [selection,setSelection]=useState<{source?:string;key:string}>(),[size,setSize]=useState<64|128|256|512|1024>(512);
   const cutouts=useMemo(()=>{
     const masks:Record<number,{texture:THREE.Texture;scale:[number,number]}>={};
     for(const [key,shader] of Object.entries(shaders)){
@@ -61,7 +61,7 @@ export default function GpuLightmapDraft({lightmaps,textures,extras,project,dirt
     candidate.userData.nativeLightmapKey===page?.key?candidate:undefined;
   const complete=useMemo(()=>mesh&&page&&gpuPageHasCompleteUvs(mesh,page.bspIndex,page.page),[mesh,page]);
   const bitmap=useMemo(()=>mesh&&page&&inspection&&project.source?.sha256===inspection.sha256&&
-    [609,13].includes(inspection.header.version)?nativePageBitmap(inspection.renderMesh??mesh,page.bspIndex,page.page):undefined,
+    [609,13].includes(inspection.header.version)?nativePageTarget(inspection.renderMesh??mesh,page.bspIndex,page.page):undefined,
     [mesh,page,inspection,project.source?.sha256]);
   const blocker=page&&options.blocked.get(page.bspIndex);
   const material=useMemo(()=>blocker===undefined?undefined:inspection?.tags.find(t=>t.id===blocker)?.path,[inspection,blocker]);
@@ -129,7 +129,7 @@ export default function GpuLightmapDraft({lightmaps,textures,extras,project,dirt
   else unavailable=gpuLightmapRendererIssue(renderer,size);
   return <section className="gs-gpu-lightmap-draft" aria-label="GPU lighting preview">
     <h4>GPU lighting preview</h4>
-    <p className="forge-hint">Preview sun, shadows and ambient light on one BSP page. Review a single-page bake in working tags, or use Bake lighting &amp; rebuild for native radiosity.</p>
+    <p className="forge-hint">Preview sun, shadows and ambient light on one BSP page. Review the selected page in working tags, or use Bake lighting &amp; rebuild for native radiosity.</p>
     {unavailable && <small role="status">{unavailable}</small>}
     {hasNativeSettings&&unavailable&&<button type="button" className="small-button" onClick={event=>{
       const quality=event.currentTarget.closest('.gs-world-environment-panel')?.querySelector<HTMLSelectElement>('.gs-native-lighting-bake select');
@@ -146,11 +146,11 @@ export default function GpuLightmapDraft({lightmaps,textures,extras,project,dirt
         {pages.map(p=><option key={p.key} value={p.key}>BSP {p.bspIndex+1} · Page {p.page}{options.compatible(p)?'':' (preview unavailable)'}</option>)}
       </select>
       <select aria-label="GPU draft resolution" value={size} disabled={busy}
-        onChange={e=>setSize(Number(e.target.value) as 256|512|1024)}>
-        {[256,512,1024].map(n=><option key={n} value={n}>{n} × {n}</option>)}
+        onChange={e=>setSize(Number(e.target.value) as 64|128|256|512|1024)}>
+        {gpuPageSizes.map(n=><option key={n} value={n}>{n} × {n}</option>)}
       </select>
       <button className="small-button" disabled={busy||!active||!!unavailable}
-        title={!renderer?'Open the Level Editor viewport first.':'Preview direct lighting. Review a compatible single-page bitmap separately before changing working tags.'}
+        title={!renderer?'Open the Level Editor viewport first.':'Preview direct lighting. Review the selected page separately before changing working tags.'}
         onClick={()=>void bake()}>Preview lightmap</button>
       {busy&&<button className="small-button" onClick={()=>{operation.current?.abort();setStatus('GPU draft cancelled');}}>Cancel</button>}
     </div>}
@@ -170,11 +170,11 @@ export default function GpuLightmapDraft({lightmaps,textures,extras,project,dirt
           setStatus('Exported Aether source image for BSP '+(page.bspIndex+1)+', page '+page.page+'.');
         } catch(error){setStatus(error instanceof Error?error.message:String(error));}
       }}>Export Aether lightmap page</button>
-      {bitmap!==undefined&&inspection?.tags.some(t=>t.id===bitmap&&t.class==='bitm')
+      {bitmap!==undefined&&inspection?.tags.some(t=>t.id===bitmap.id&&t.class==='bitm')
         ? <><small>Direct light only. Linear RGB is limited to 8 bits. Values above 1 clip. Review before accepting.</small>
-          <NativeTagOperations key={preview.url} inline project={project} dirty={dirty} epoch={epoch} tagId={bitmap}
-            label="Native lightmap" gpuArtwork={{size,read:nativeArtwork}}/></>
-        : <small>Native review needs a dedicated, single-page CE or MCC bitmap. Use the native baker for shared pages.</small>}
+          <NativeTagOperations key={preview.url} inline project={project} dirty={dirty} epoch={epoch} tagId={bitmap.id}
+            label="Native lightmap" gpuArtwork={{size,page:bitmap.page,indexed:bitmap.indexed,read:nativeArtwork}}/></>
+        : <small>Native review needs a CE or MCC lightmap with complete UVs and a single owning BSP. Otherwise use native radiosity.</small>}
     </figure>}
   </section>;
 }

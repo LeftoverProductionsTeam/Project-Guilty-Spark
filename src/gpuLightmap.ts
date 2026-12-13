@@ -8,12 +8,13 @@ import type {MeshData, ShaderPreview, Vec3} from './types';
 import {lightmapPageKey} from './haloLightmap';
 
 type Cutouts = Record<number,{texture:THREE.Texture;scale:[number,number]}>;
+export const gpuPageSizes:readonly number[]=[64,128,256,512,1024];
 export interface GpuLightmapRequest {
   cutouts?:Cutouts;
   sourceSha256:string;
   bspIndex:number;
   page:number;
-  size:256|512|1024;
+  size:64|128|256|512|1024;
   /** Explicit LINEAR colors and relative powers; not native radiosity units. */
   ambient:Vec3;
   sunlight:Vec3;
@@ -77,16 +78,20 @@ export function gpuLightmapRendererIssue(renderer: THREE.WebGLRenderer, resoluti
 }
 
 export function nativePageBitmap(mesh:Pick<MeshData,'materialRanges'>, bsp:number, page:number) {
-  // BitmapArtwork replaces a complete tag. A second BSP or page must never
-  // inherit this bake. NativeTagOperations additionally checks the HEK layout.
-  if(page!==0)return;
+  const target=nativePageTarget(mesh,bsp,page);
+  return target?.indexed?undefined:target?.id;
+}
+
+export function nativePageTarget(mesh:Pick<MeshData,'materialRanges'>, bsp:number, page:number) {
+  if(!Number.isInteger(page)||page<0||page>=256)return;
   const ranges=mesh.materialRanges??[];
   const receivers=ranges.filter(r=>r.bspIndex===bsp&&r.lightmapPage===page);
   const id=receivers[0]?.lightmapBitmapTagId;
   if(id==null||!Number.isSafeInteger(id)||id<0||
     receivers.some(r=>r.lightmapBitmapTagId!==id||!r.hasLightmapUvs)||
-    ranges.some(r=>r.lightmapBitmapTagId===id&&(r.bspIndex!==bsp||(r.lightmapPage!==0&&r.lightmapPage!==-1))))return;
-  return id;
+    ranges.some(r=>r.lightmapBitmapTagId===id&&r.bspIndex!==bsp))return;
+  const indexed=ranges.some(r=>r.lightmapBitmapTagId===id&&r.lightmapPage!==0&&r.lightmapPage!==-1);
+  return {id,indexed,page};
 }
 
 export function nativeLightmapRgba(draft:Pick<GpuLightmapDraft,'size'|'pixels'>) {
@@ -105,7 +110,7 @@ export function nativeLightmapRgba(draft:Pick<GpuLightmapDraft,'size'|'pixels'>)
  * Lighting is mapped to linear 8-bit channels without display tone mapping. */
 export function encodeAetherLightmapPage(draft: Pick<GpuLightmapDraft,'size'|'pixels'>): Uint8Array<ArrayBuffer> {
   const {size,pixels}=draft;
-  if (![256,512,1024].includes(size) || pixels.length!==size*size*4) {
+  if (!gpuPageSizes.includes(size) || pixels.length!==size*size*4) {
     throw Error('Choose a baked GPU lightmap page.');
   }
   const output=new Uint8Array(18+size*size*3);
@@ -226,7 +231,7 @@ export async function bakeGpuLightmapDraft(
   cancelled(request,renderer);
   const key=lightmapPageKey(request.bspIndex,request.page);
   if(!/^[a-f0-9]{64}$/i.test(request.sourceSha256))throw Error('A verified source SHA-256 is required.');
-  if(![256,512,1024].includes(request.size))throw Error('Choose a supported draft resolution.');
+  if(!gpuPageSizes.includes(request.size))throw Error('Choose a supported draft resolution.');
   const rendererIssue=gpuLightmapRendererIssue(renderer,request.size);
   if(rendererIssue)throw Error(rendererIssue);
   const lights=[{direction:request.directionToSun,color:request.sunlight},...request.additionalLights??[]];

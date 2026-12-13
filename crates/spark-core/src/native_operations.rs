@@ -4,6 +4,7 @@ use crate::{invalid, safe_relative, Result, SparkError};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest,Sha256};
 use std::path::Path;
+#[path="native_lightmap_page.rs"] pub mod lightmap_page;
 #[path="native_command_lists.rs"] mod command_lists;
 #[path="native_transport.rs"] mod transport;
 #[path="native_factions.rs"] mod factions;
@@ -261,6 +262,8 @@ pub enum Operation {
         source_sha256: String,
         #[serde(rename="artworkSha256")]
         artwork_sha256: String,
+        #[serde(default,rename="lightmapPage",skip_serializing_if="Option::is_none")]
+        lightmap_page: Option<u16>,
         width: u16,
         height: u16,
     },
@@ -537,7 +540,7 @@ impl Operation {
             return invalid("Native tag path is too long or begins with a command option");
         }
         match self {
-            Self::BitmapArtwork { source_sha256, artwork_sha256, width, height } => {
+            Self::BitmapArtwork { source_sha256, artwork_sha256, width, height, .. } => {
                 if class != "bitm" || !tag.ends_with(".bitmap") ||
                     ![width,height].iter().all(|size| size.is_power_of_two() && **size <= 2048) ||
                     ![source_sha256, artwork_sha256].iter().all(|hash| hash.len()==64 && hash.bytes().all(|b| b.is_ascii_hexdigit())) {
@@ -701,6 +704,9 @@ impl Operation {
             Self::BitmapArtwork { .. } => {
                 let data=tags.parent().ok_or_else(|| SparkError::Invalid("Bitmap candidate data directory is missing".into()))?.join("data");
                 let bitmap=tag.strip_suffix(".bitmap").ok_or_else(|| SparkError::Invalid("Expected a bitmap tag".into()))?;
+                if matches!(self, Self::BitmapArtwork { lightmap_page: Some(_), .. }) {
+                    args.extend(["-F","16-bit","-M","0","-u","light_map"].map(String::from));
+                }
                 args.extend(["-d".into(),data.to_string_lossy().into_owned(),bitmap.replace('/',"\\")]);
                 return Ok(args);
             }
@@ -863,7 +869,7 @@ pub fn verify_encounter_revision_base(expected:&str,actual:&str)->Result<()> {
 impl Operation {
     pub fn arguments_with_fields(&self,tags:&Path,class:&str,tag:&str,before:&str)->Result<Vec<String>> {
         self.validate(class,tag)?;
-        if let Self::BitmapArtwork { width, height, .. } = self {
+        if let Self::BitmapArtwork { width, height, lightmap_page: None, .. } = self {
             verify_bitmap_artwork_layout(before,*width,*height)?;
         }
         if let Self::ModelMarker { marker, .. } = self {
@@ -1358,6 +1364,15 @@ pub fn reviewed_difference(
     after: &str,
     operation: &Operation,
 ) -> Result<Vec<FieldDifference>> {
+    if let Operation::BitmapArtwork { width, height, lightmap_page: Some(index), .. } = operation {
+        if before != after || usize::from(*index) >= array_listing(before,"bitmap_data")?.count {
+            return invalid("Lightmap metadata changed or the requested page is missing");
+        }
+        return Ok(vec![FieldDifference {
+            before:format!("Lightmap page {index} · {width} × {height}"),
+            after:"Replaced this page only. Other pages and layout preserved.".into(),
+        }]);
+    }
     if let Operation::BitmapArtwork { width, height, .. } = operation {
         verify_bitmap_artwork_layout(before,*width,*height)?;
         verify_bitmap_artwork_layout(after,*width,*height)?;

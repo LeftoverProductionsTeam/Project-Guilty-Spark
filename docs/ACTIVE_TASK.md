@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 8b21e2c9 Windows Latest. CE Longest blended page passed OpenGL. See CREATOR_HANDOFF.md.
-Next action: Keep heavy QA paused. After resource clearance verify Build Latest.bat --verify-only --no-pause and indexed GPU pages.
+Next action: GPU above 35% start limit. Indexed RGB565 review wired. Pending guarded Rust tests, two-page desktop writeback, cache and Forerunner checks before Latest.
 
 ## Acceptance
 

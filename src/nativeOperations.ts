@@ -120,7 +120,7 @@ export interface NativeModelMarker {
 }
 
 export type NativeOperation =
-  | {kind:'bitmapArtwork';sourceSha256:string;artworkSha256:string;width:number;height:number}
+  | {kind:'bitmapArtwork';lightmapPage?:number;sourceSha256:string;artworkSha256:string;width:number;height:number}
   | { kind: 'modelMarker'; marker: NativeModelMarker; sourceSha256: string }
   | { kind: 'materialEmission'; emission: { power: number; color: [number, number, number] }; sourceSha256: string }
   | {kind:'machineSettings';settings:NativeMachineSettings;sourceSha256:string}
@@ -139,6 +139,7 @@ export type NativeOperation =
   | {kind:'encounterSquadFiringGroups';encounter:number;squad:number;encounterName:string;squadName:string;groups:NativeCombatSource['groups'];sourceSha256:string}
   | ({kind:'appendEncounter'}&Omit<NativeEncounterAppend,'grid'|'starts'|'behavior'|'patrol'|'combat'>) | {kind:'appendEncounters';encounters:NativeEncounterAppend[];sourceRules?:FirefightConfig};
 export interface NativeTagContext {
+  lightmapPages?: [number, number][] | null;
   bitmapArtworkDimensions?: [number, number] | null;
   missionSource?:{encounters:{name:string;initiallyCreated:boolean}[];weapons:NativeMissionWeapon[]}|null;missionSourceIssue?:string|null;
   vehicleFlight?:NativeVehicleFlight|null;vehicleFlightIssue?:string|null;

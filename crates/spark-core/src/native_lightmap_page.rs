@@ -1,0 +1,298 @@
+//! Range checks for patching extracted lightmap pages. Layout follows Invader's
+//! HEK bitmap.json and generate_hek_tag_data.py. Invader encodes the pixels.
+use crate::{invalid, Result, SparkError};
+use std::ops::Range;
+
+struct Page {
+    size: [u16; 2],
+    pixels: Range<usize>,
+}
+
+fn checksum(tag: &[u8]) -> [u8; 4] {
+    let mut crc = flate2::Crc::new();
+    crc.update(&tag[64..]);
+    (!crc.sum()).to_be_bytes()
+}
+
+fn pages(tag: &[u8], replacement: bool) -> Result<Vec<Page>> {
+    let word = |p: usize| u16::from_be_bytes([tag[p], tag[p + 1]]);
+    let long = |p: usize| u32::from_be_bytes(tag[p..p + 4].try_into().unwrap()) as usize;
+    if tag.len() < 172
+        || &tag[36..40] != b"bitm"
+        || long(44) != 64
+        || word(56) != 7
+        || &tag[60..64] != b"blam"
+        || word(64) != 0
+        || word(66) != 3
+        || word(68) != 4
+        || tag[40..44] != checksum(tag)
+    {
+        return invalid("Expected a verified HEK 16-bit 2D lightmap");
+    }
+    let (plate, bytes, sequences, count) = (long(92), long(112), long(148), long(160));
+    if !(1..=256).contains(&count)
+        || sequences > 257
+        || replacement != (count == 1)
+        || 172u64 + plate as u64 + bytes as u64 + (sequences * 64 + count * 48) as u64
+            != tag.len() as u64
+    {
+        return invalid(
+            "Unsupported lightmap layout or embedded source artwork. Use native radiosity",
+        );
+    }
+    let start = 172 + plate;
+    let table = start + bytes;
+    for i in 0..sequences {
+        let seq = table + i * 64;
+        let empty_tail = i == count && word(seq + 32) == u16::MAX && word(seq + 34) == 0;
+        if long(seq + 52) != 0
+            || (!empty_tail && (word(seq + 32) as usize != i || word(seq + 34) != 1 || i >= count))
+        {
+            return invalid("Unsupported lightmap sequence");
+        }
+    }
+    let mut offset = start;
+    let mut result = Vec::with_capacity(count);
+    for i in 0..count {
+        let p = table + sequences * 64 + i * 48;
+        let size = [word(p + 4), word(p + 6)];
+        if &tag[p..p + 4] != b"bitm"
+            || size.iter().any(|n| !n.is_power_of_two() || *n > 2048)
+            || word(p + 8) != 1
+            || word(p + 10) != 0
+            || word(p + 12) != 6
+            || word(p + 14) != 1
+            || word(p + 20) != 0
+            || long(p + 24) != offset - start
+        {
+            return invalid("Expected contiguous RGB565 pages without mipmaps");
+        }
+        let end = offset + usize::from(size[0]) * usize::from(size[1]) * 2;
+        if end > table {
+            return invalid("Truncated lightmap page");
+        }
+        result.push(Page {
+            size,
+            pixels: offset..end,
+        });
+        offset = end;
+    }
+    if offset != table {
+        return invalid("Unaccounted lightmap bytes");
+    }
+    Ok(result)
+}
+
+// Invader stores a big-endian length followed by a zlib stream of BGRA pixels.
+// Only accept the standard stacked, blue-bordered plate. Never discard an
+// embedded plate or leave it stale when changing processed pixels.
+fn artwork(tag: &[u8], width: usize, height: usize) -> Result<Vec<u8>> {
+    use std::io::Read;
+    let len = u32::from_be_bytes(tag[92..96].try_into().unwrap()) as usize;
+    let bytes = width as u64 * height as u64 * 4;
+    if len < 5
+        || bytes > 32 * 1024 * 1024
+        || u16::from_be_bytes([tag[88], tag[89]]) as usize != width
+        || u16::from_be_bytes([tag[90], tag[91]]) as usize != height
+        || u32::from_be_bytes(tag[172..176].try_into().unwrap()) as u64 != bytes
+    {
+        return invalid("Unexpected lightmap source plate dimensions");
+    }
+    let mut data = Vec::new();
+    let mut decoder = flate2::read::ZlibDecoder::new(&tag[176..172 + len]);
+    decoder.by_ref().take(bytes + 1).read_to_end(&mut data)?;
+    if data.len() as u64 != bytes || decoder.total_in() != (len - 4) as u64 {
+        return invalid("Invalid lightmap source plate");
+    }
+    Ok(data)
+}
+
+fn stacked(tag: &[u8], pages: &[Page]) -> Result<(Vec<u8>, usize)> {
+    let w = pages.iter().map(|p| p.size[0] as usize).max().unwrap() + 2;
+    let h = pages.iter().map(|p| p.size[1] as usize + 2).sum::<usize>() + 2;
+    let data = artwork(tag, w, h)?;
+    let mut y = 0;
+    for page in pages {
+        let end = y + page.size[1] as usize + 2;
+        for row in y..end {
+            let line = &data[row * w * 4..(row + 1) * w * 4];
+            let border = if row == y || row + 1 == end {
+                0
+            } else {
+                page.size[0] as usize + 1
+            };
+            if line[..4] != [255, 0, 0, 0]
+                || line[border * 4..]
+                    .chunks_exact(4)
+                    .any(|p| p != [255, 0, 0, 0])
+            {
+                return invalid("Unrecognized lightmap page borders. Use native radiosity");
+            }
+        }
+        y = end;
+    }
+    if data[y * w * 4..]
+        .chunks_exact(4)
+        .any(|p| p != [255, 0, 0, 0])
+    {
+        return invalid("Unexpected artwork below the last lightmap page");
+    }
+    Ok((data, w))
+}
+
+fn replace_plate(result: &mut Vec<u8>, start: usize, data: &[u8]) -> Result<()> {
+    use std::io::Write;
+    let mut encoder = flate2::write::ZlibEncoder::new(
+        (data.len() as u32).to_be_bytes().to_vec(),
+        flate2::Compression::fast(),
+    );
+    encoder.write_all(data)?;
+    let plate = encoder.finish()?;
+    result[92..96].copy_from_slice(&(plate.len() as u32).to_be_bytes());
+    result.splice(172..start, plate);
+    Ok(())
+}
+
+pub fn dimensions(tag: &[u8]) -> Result<Vec<[u16; 2]>> {
+    let layout = pages(tag, false)?;
+    if layout[0].pixels.start > 172 {
+        stacked(tag, &layout)?;
+    }
+    Ok(layout.into_iter().map(|p| p.size).collect())
+}
+
+pub fn merge(tag: &[u8], encoded: &[u8], index: u16, size: [u16; 2]) -> Result<Vec<u8>> {
+    let original = pages(tag, false)?;
+    let target = original
+        .get(usize::from(index))
+        .ok_or_else(|| SparkError::Invalid("Missing lightmap page".into()))?;
+    let source = &pages(encoded, true)?[0];
+    if target.size != size || source.size != size {
+        return invalid("Bake at the selected page's native resolution");
+    }
+    let mut result = tag.to_vec();
+    result[target.pixels.clone()].copy_from_slice(&encoded[source.pixels.clone()]);
+    if original[0].pixels.start > 172 {
+        let (mut plate, stride) = stacked(tag, &original)?;
+        let [w, h] = size.map(usize::from);
+        let pixels = artwork(encoded, w, h)?;
+        let y = 1 + original[..usize::from(index)]
+            .iter()
+            .map(|p| p.size[1] as usize + 2)
+            .sum::<usize>();
+        for (i, row) in pixels.chunks_exact(w * 4).enumerate() {
+            let start = ((y + i) * stride + 1) * 4;
+            plate[start..start + w * 4].copy_from_slice(row);
+        }
+        replace_plate(&mut result, original[0].pixels.start, &plate)?;
+    }
+    let crc = checksum(&result);
+    result[40..44].copy_from_slice(&crc);
+    Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn seal(data: &mut [u8]) {
+        let crc = checksum(data);
+        data[40..44].copy_from_slice(&crc);
+    }
+
+    fn fixture(sizes: &[u16], color: u8) -> Vec<u8> {
+        let bytes = sizes
+            .iter()
+            .map(|&n| usize::from(n).pow(2) * 2)
+            .sum::<usize>();
+        let table = 172 + bytes;
+        let mut tag = vec![0; table + sizes.len() * 112];
+        tag[36..40].copy_from_slice(b"bitm");
+        tag[47] = 64;
+        tag[57] = 7;
+        tag[60..64].copy_from_slice(b"blam");
+        tag[67] = 3;
+        tag[69] = 4;
+        tag[112..116].copy_from_slice(&(bytes as u32).to_be_bytes());
+        tag[151] = sizes.len() as u8;
+        tag[163] = sizes.len() as u8;
+        tag[172..table].fill(color);
+        let mut offset = 0u32;
+        for (i, &n) in sizes.iter().enumerate() {
+            tag[table + i * 64 + 33] = i as u8;
+            tag[table + i * 64 + 35] = 1;
+            let p = table + sizes.len() * 64 + i * 48;
+            tag[p..p + 4].copy_from_slice(b"bitm");
+            tag[p + 4..p + 6].copy_from_slice(&n.to_be_bytes());
+            tag[p + 6..p + 8].copy_from_slice(&n.to_be_bytes());
+            tag[p + 9] = 1;
+            tag[p + 13] = 6;
+            tag[p + 15] = 1;
+            tag[p + 24..p + 28].copy_from_slice(&offset.to_be_bytes());
+            offset += u32::from(n).pow(2) * 2;
+        }
+        seal(&mut tag);
+        tag
+    }
+
+    #[test]
+    fn edits_only_selected_pixels_and_checksum_across_revisions() {
+        let original = fixture(&[256, 64, 128], 10);
+        let changed = merge(&original, &fixture(&[64], 20), 1, [64; 2]).unwrap();
+        let mut expected = original.clone();
+        let start = 172 + 256 * 256 * 2;
+        expected[start..start + 64 * 64 * 2].fill(20);
+        seal(&mut expected);
+        assert_eq!(changed, expected);
+        let next = merge(&changed, &fixture(&[256], 30), 0, [256; 2]).unwrap();
+        expected[172..start].fill(30);
+        seal(&mut expected);
+        assert_eq!(next, expected);
+        assert_eq!(dimensions(&next).unwrap(), [[256; 2], [64; 2], [128; 2]]);
+    }
+
+    #[test]
+    fn keeps_stacked_source_artwork_in_sync() {
+        let mut original = fixture(&[128, 64], 10);
+        let mut single = fixture(&[64], 20);
+        let mut plate = [255, 0, 0, 0].repeat(130 * 198);
+        for row in 1..129 {
+            plate[(row * 130 + 1) * 4..(row * 130 + 129) * 4].fill(10);
+        }
+        for (data, w, h, art) in [
+            (&mut original, 130, 198, plate.clone()),
+            (&mut single, 64, 64, vec![20; 64 * 64 * 4]),
+        ] {
+            data[89] = w;
+            data[91] = h;
+            replace_plate(data, 172, &art).unwrap();
+            seal(data);
+        }
+        let changed = merge(&original, &single, 1, [64; 2]).unwrap();
+        for row in 131..195 {
+            plate[(row * 130 + 1) * 4..(row * 130 + 65) * 4].fill(20);
+        }
+        let layout = pages(&changed, false).unwrap();
+        assert_eq!(stacked(&changed, &layout).unwrap().0, plate);
+        assert!(changed[layout[0].pixels.clone()].iter().all(|v| *v == 10));
+        assert!(changed[layout[1].pixels.clone()].iter().all(|v| *v == 20));
+    }
+
+    #[test]
+    fn rejects_bad_checksums_overlaps_formats_and_wrong_targets() {
+        let mut source = fixture(&[256, 64], 10);
+        let image = fixture(&[64], 20);
+        assert!(merge(&source, &image, 0, [64; 2]).is_err());
+        assert!(merge(&source, &image, 2, [64; 2]).is_err());
+        assert!(merge(&source, &source, 1, [64; 2]).is_err());
+        source[172] ^= 1;
+        assert!(dimensions(&source).is_err());
+        let last = source.len() - 48;
+        for field in [13, 15, 21, 25] {
+            let mut broken = source.clone();
+            broken[last + field] ^= 1;
+            seal(&mut broken);
+            assert!(dimensions(&broken).is_err());
+        }
+    }
+}

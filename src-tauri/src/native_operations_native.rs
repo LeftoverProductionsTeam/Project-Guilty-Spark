@@ -240,6 +240,7 @@ pub(super) struct Context {
     tags_directory: PathBuf,
     tag_sha256:String,
     bitmap_artwork_dimensions: Option<[u16; 2]>,
+    lightmap_pages: Option<Vec<[u16; 2]>>,
     machine_settings:Option<recipes::NativeMachineSettings>,machine_settings_issue:Option<String>,
     control_settings:Option<recipes::NativeControlSettings>,control_settings_issue:Option<String>,control_requires_player_activation:bool,
     bounding_radius: Option<f64>,
@@ -1052,7 +1053,14 @@ pub(super) async fn native_tag_context(
         } else {
             None
         };
+        let lightmap_pages = if source.class == "bitm" && bitmap_artwork_dimensions.is_none()
+            && values.contains("light_map (*)") {
+            bounded_read(&source.tags.join(core::safe_relative(&source.tag).map_err(error)?),MAX_TAG)
+                .ok().filter(|data| hash_bytes(data) == hash)
+                .and_then(|data| recipes::lightmap_page::dimensions(&data).ok())
+        } else { None };
         Ok(Context {
+            lightmap_pages,
             bitmap_artwork_dimensions,
             player_start_limit,guidance_objects,guidance_object_issue,mission_source,mission_source_issue,vehicle_seats,vehicle_seat_issue,firefight_plan,firefight_plan_issue,hud_arrays,can_duplicate_hud,hud_structure_issue,scenario_squads,squad_edit_issue,protected_squad_encounters,scenario_start_squads,scenario_player_starts,player_start_edit_issue,command_source,command_source_issue,protected_command_lists,scenario_devices,scenario_device_groups,scenario_control_names,scenario_control_name_issue,device_edit_issue,scenario_volumes,trigger_edit_issue,scenario_flags,flag_edit_issue,scenario_cameras,camera_edit_issue,scenario_command_lists,command_list_issue,start_edit_issue,scenario_combat,combat_edit_issue,
             source_target: source.build.target.clone(),
@@ -1260,6 +1268,11 @@ pub(super) async fn native_operation_preview(
     if let Some(field)=operation.field(){if recipes::number(&before_fields,field).map_err(error)?==operation.target().unwrap(){return Err("This native value already matches. No serialization or repair was performed.".into());}}
     if matches!(operation,recipes::Operation::LensFlareScaleRepair)&&!recipes::broken_lens_scale(recipes::number(&before_fields,"rotation_function_scale").map_err(error)?){return Err("This lens flare does not have the reviewed 360-to-zero repair precondition. No repair ran.".into());}
     let relative=core::safe_relative(&source.tag).map_err(error)?;let before=bounded_read(&source.tags.join(&relative),MAX_TAG)?;
+    if let recipes::Operation::BitmapArtwork { lightmap_page: Some(index), width, height, .. } = &operation {
+        if recipes::lightmap_page::dimensions(&before).map_err(error)?.get(usize::from(*index)) != Some(&[*width,*height]) {
+            return Err("Select a working lightmap page with the same resolution".into());
+        }
+    }
     let before_sha256=hash_bytes(&before);
     if let Some(source_sha256)=operation.expected_source_sha256() {if !source_sha256.eq_ignore_ascii_case(&before_sha256){return Err("Native source changed after selection; refresh before editing. No writer ran.".into());}}
     let id=uuid::Uuid::new_v4().to_string();let directory=root(&state,&id)?;
@@ -1320,6 +1333,12 @@ pub(super) async fn native_operation_preview(
             let diagnostic=if problem.trim().is_empty(){&out}else{&problem};
             return Err(format!("{} rejected an isolated candidate batch: {}. Starting source remains unchanged; no partial append was selected.",operation.tool_id(),diagnostic.chars().take(600).collect::<String>()));
         }
+    }
+    if let recipes::Operation::BitmapArtwork { lightmap_page: Some(index), width, height, .. } = &operation {
+        let output = candidate.join(&relative);
+        let encoded = bounded_read(&output, MAX_TAG)?;
+        let merged = recipes::lightmap_page::merge(&before,&encoded,*index,[*width,*height]).map_err(error)?;
+        project::atomic_write(&output,&merged,false).map_err(error)?;
     }
     if let Some(args)=operation.readback_arguments(&candidate,&source.class,&source.tag,&before_fields).map_err(error)? {
         let mut readback=String::new();
