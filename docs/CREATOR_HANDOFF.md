@@ -1,5 +1,19 @@
 # Spark creator handoff
 
+## Windows workflow checks, December 17
+
+On packaged revision `3c49ec3d`, the following paths were exercised in an isolated desktop library.
+
+- **Maps → Open saved project… → Saved projects** opens a project alongside current edits. Use **Ctrl+Shift+P → Open windows → Workspace in this window** to change workspaces. The File menu stayed clickable with several maps open. A second view of the same document was read-only while the original retained editing ownership.
+- **Settings & tools → Interface Studio → Restore my saved workspace layout on launch**, then **View → Save arrangement**. The Studio arrangement restored both maps and their separate Undo histories after restart. Settings search and scroll restoration also passed. The Maps and Open work controls were checked at eight sizes from 800 × 600 through 5120 × 1440 and the Maps menu in fullscreen.
+- With ChupathingyCE selected in Studio, **Runtime & Tools → More actions → Host** opens private dedicated server setup. This check stopped before launching a server.
+
+Earlier checks in this pass used Blood Gulch. At `cf7c87ab`, **World Outliner → Vehicles → Selected properties** supported group movement and **Build & playtest → Build CE spatial copy** produced independently checked group and whole-map copies. Gameplay remains unverified. At `a8c75579`, **Asset Library → select the current map → search warthog → Vehicles** supported dragging a Warthog into the viewport, Undo, Redo, Save and reopen. First placement still took 15.2 seconds. Blender interchange and Workshop shape and paint passed separate project checks without a native game build.
+
+**Lighting limitation.** Blood Gulch BSP 1, page 0 rejected the GPU preview at native 256 × 128 with overlapping coverage at texel (164, 11). No draft was applied. Other pages require their own checks.
+
+## Earlier creator walkthroughs
+
 Windows desktop, private checks on 0cb19bf1, 263cb6b1 and 0401894a. Use the monitor button at the upper left to switch workspaces. This guide distinguishes actions exercised in the packaged app from remaining acceptance gates. Work in a new project. Keep the original map, the editable project and any compiled output separate.
 
 ## Inspect a multiplayer map
