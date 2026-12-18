@@ -1520,6 +1520,18 @@ fn scenario_issues(doc:&QuickForgeDocument)->Vec<GeometryIssue> {
             }
         }
     }
+    if doc.game_mode == "king" && doc.logic.as_ref().is_some_and(|logic|
+        logic.handwritten_sources.iter().any(|s| s.filename == "gs_conquest.hsc"
+            && s.content.lines().any(|line| line.trim() == "(script static boolean gs_conquest true)"))) {
+        for (team, name) in [(0, "red"), (1, "blue")] {
+            if !doc.spawns.iter().any(|s| s.team == team &&
+                s.game_modes.iter().any(|m| m == "king" || m == "allGames")) {
+                issues.push(issue("CONQUEST_TEAM_START",
+                    format!("No {name} King start. In Creator Studio > Game modes, allow King at player starts and assign both teams."),
+                    doc.spawns.iter().map(|s| s.id.clone()).collect()));
+            }
+        }
+    }
     if doc.game_mode == "king" && !doc.objectives.iter().any(|o| o.kind == "hill") {
         issues.push(issue(
             "HILL_REQUIRED",

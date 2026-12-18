@@ -1,7 +1,7 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
 import type {LibraryEntry, MapInspection, Project} from '../types';
 import {forgeModes, forgeNodes, type ForgeMode} from '../forge';
-import {conquestReview} from '../haloGametypeScenario';
+import {conquestReview,CLASSIC_GAME_MODES,validSpawnForMode} from '../haloGametypeScenario';
 import {isLogicTarget,setConquest} from '../nativeLogic';
 import {useMapState, writeMapSession} from '../mapSession';
 import Firefight from './Firefight';
@@ -46,6 +46,9 @@ export default function GameModeAuthoring({
   const soloSource=recovery&&!!inspection&&inspection.sha256===project.source?.sha256&&
     inspection.header.scenarioType===0&&inspection.header.version===609&&!inspection.header.extended;
   const conquest=useMemo(()=>doc&&!doc.native?conquestReview(doc):null,[doc]);
+  const spawnMode=CLASSIC_GAME_MODES.find(mode=>mode===(doc?.gameMode==='teamSlayer'?'slayer':doc?.gameMode));
+  const eligible=doc&&spawnMode?doc.spawns.filter(s=>validSpawnForMode(s,spawnMode)):[];
+  const expandable=doc&&spawnMode?doc.spawns.filter(s=>!s.locked&&s.gameModes.length<4&&!validSpawnForMode(s,spawnMode)):[];
   const [modeError,setModeError]=useState('');
   const survival=isSoloSurvivalMode(doc?.gameMode);
   const waves=project.firefight?.waves.length??0;
@@ -82,6 +85,24 @@ export default function GameModeAuthoring({
       disabled={readOnly} onChange={event=>edit({...project,quickForge:{...doc,gameMode:event.target.value as ForgeMode}},'Change map game mode')}>
       {Object.entries(forgeModes).map(([value,label])=><option key={value} value={value}>{label}</option>)}
     </select></label>}
+    {fresh&&spawnMode&&doc.spawns.length>0&&eligible.length<doc.spawns.length&&
+      <div className="analysis-actions">
+        <span role="status">{eligible.length} of {doc.spawns.length} starts allow {forgeModes[doc.gameMode]}.</span>
+        {expandable.length>0&&<button type="button" disabled={readOnly} title="Keep existing multiplayer modes, positions and teams. Skip locked starts and full filters."
+          onClick={()=>edit({...project,quickForge:{...doc,spawns:doc.spawns.map(s=>expandable.includes(s)
+            ?{...s,gameModes:[...s.gameModes,spawnMode]}:s)}},'Allow current mode at player starts')}>
+          Allow this mode at {expandable.length} starts</button>}
+        {eligible.length+expandable.length<doc.spawns.length&&<small>For locked or full starts, select a player start in Level Editor and review its mode filters.</small>}
+      </div>}
+    {fresh&&spawnMode&&eligible.length>1&&(conquest?.enabled||doc.gameMode==='teamSlayer'||doc.gameMode==='ctf')&&
+      ![0,1].every(team=>eligible.some(s=>s.team===team))&&
+      <div className="analysis-actions">
+        <span>Both teams need player starts. Team changes apply to every mode using these starts.</span>
+        {!eligible.some(s=>s.locked)&&<button type="button" disabled={readOnly} onClick={()=>{
+          let index=0;
+          edit({...project,quickForge:{...doc,spawns:doc.spawns.map(s=>eligible.includes(s)?{...s,team:index++%2}:s)}},'Alternate red and blue player starts');
+        }}>Alternate red and blue starts</button>}
+      </div>}
     <div className="studio-tabs" role="tablist" aria-label="Game mode tools">
       <button type="button" role="tab" aria-selected={activeSection==='rules'} onClick={()=>setSection('rules')}>Rules</button>
       <button type="button" role="tab" aria-selected={section==='events'} onClick={()=>setSection('events')}>Logic / Events</button>

@@ -121,6 +121,7 @@ import EnvironmentControls from './EnvironmentControls';
 import { environmentValue, validateEnvironment } from '../environment';
 import { inspectScenarioRisks } from '../scenarioSafety';
 import {
+  CLASSIC_GAME_MODES, validSpawnForMode,
   auditClassicNetgame,
   classicModeChecklist,
   hillAreas,
@@ -4476,31 +4477,22 @@ function ForgeProperties({
             </p>
           )}
           {node.type === 'spawn' && (
-            <label className="forge-field">
-              Spawn game mode
-              <select
-                value={node.value.gameModes[0] ?? doc.gameMode}
-                disabled={['campaign','firefight','zombie'].includes(doc.gameMode)}
-                title={['campaign','firefight','zombie'].includes(doc.gameMode)
-                  ? 'Solo maps use unfiltered player starts. Your multiplayer filters are kept for a mode change.'
-                  : 'Choose the multiplayer modes that can use this player start.'}
-                onChange={(e) =>
-                  changeNode(
-                    (n) =>
-                      n.type === 'spawn' ? { ...n, value: { ...n.value, gameModes: [e.target.value] } } : n,
-                    'Set spawn mode',
-                  )
-                }
-              >
-                <option value="allGames">All five CE multiplayer modes</option>
-                {Object.entries(forgeModes).map(([id, name]) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-              {['campaign','firefight','zombie'].includes(doc.gameMode)&&<span className="forge-hint">Solo maps use unfiltered starts. Multiplayer filters are kept for a mode change.</span>}
-            </label>
+            <fieldset disabled={node.value.locked||['campaign','firefight','zombie'].includes(doc.gameMode)}>
+              <legend>Spawn game modes</legend>
+              {['campaign','firefight','zombie'].includes(doc.gameMode)
+                ?<small>Solo maps use unfiltered starts. Multiplayer filters are kept for a mode change.</small>
+                :CLASSIC_GAME_MODES.map(mode=>{
+                  const current=CLASSIC_GAME_MODES.filter(m=>validSpawnForMode(node.value,m));
+                  const checked=current.includes(mode);
+                  return <label key={mode}><input type="checkbox" checked={checked}
+                    disabled={checked&&current.length===1}
+                    onChange={e=>{
+                      const updated=e.target.checked?[...current,mode]:current.filter(m=>m!==mode);
+                      const gameModes=updated.length===CLASSIC_GAME_MODES.length?['allGames']:updated;
+                      changeNode(n=>n.type==='spawn'?{...n,value:{...n.value,gameModes}}:n,'Set spawn modes');
+                    }}/>{mode==='slayer'?'Slayer / Team Slayer':forgeModes[mode]}</label>;
+                })}
+            </fieldset>
           )}
         </fieldset>
       ) : chosen.length > 1 ? (

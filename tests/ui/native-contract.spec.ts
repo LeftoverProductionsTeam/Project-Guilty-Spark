@@ -12911,7 +12911,8 @@ test('Forerunner Conquest uses King hills and preserves other scripts through hi
  await page.evaluate(()=>{
   const p=(window as any).__sparkMock.projects.a.project;
   p.quickForge={schemaVersion:1,name:'Territories',template:'customBlank',runtimeId:'haloCustomEdition',gameMode:'slayer',
-    skyPath:null,buildQuality:'draft',geometry:[],materials:[],placements:[],spawns:[],
+    skyPath:null,buildQuality:'draft',geometry:[],materials:[],placements:[],
+    spawns:[0,1,2,3].map(i=>({id:'start'+i,name:'Start '+i,team:0,position:[i,0,0],gameModes:['slayer'],facing:0,visible:true,locked:false})),
     objectives:[],logic:{schemaVersion:1,triggers:[],devices:[],rules:[],handwrittenSources:[{filename:'local.hsc',content:'; mine'}]}};
  });
  await openFixture(page);
@@ -12919,6 +12920,7 @@ test('Forerunner Conquest uses King hills and preserves other scripts through hi
  await page.getByRole('tab',{name:'Game modes',exact:true}).click();
  await page.getByLabel('Map mode',{exact:true}).selectOption('king');
  const area=page.getByRole('region',{name:'Forerunner Conquest'});
+ await page.getByText('Allow this mode at 4 starts').click();
  for(let i=0;i<2;i++){
    await area.getByText('Place hills in Level Editor').click();
    const add=page.getByRole('button',{name:/Add four-corner hill/});
@@ -12940,6 +12942,7 @@ test('Forerunner Conquest uses King hills and preserves other scripts through hi
  await page.keyboard.press('Control+s');
  await expect.poll(sources).toEqual([{filename:'local.hsc',content:'; mine'}]);
  await area.getByText('Enable Conquest').click();
+ await page.getByText('Alternate red and blue starts').click();
  await page.getByRole('tab',{name:'Logic / Events',exact:true}).click();
  const author=page.getByRole('region',{name:'Game mode authoring'});
     await author.getByRole('button',{name:'Add sequence',exact:true}).click();
@@ -12959,6 +12962,7 @@ test('Forerunner Conquest uses King hills and preserves other scripts through hi
  await page.keyboard.press('Control+s');
  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge.logic.rules[0]?.actions[0]))
    .toEqual({kind:'hillLock',hill:0,locked:false,initiallyLocked:true});
+ expect(await page.evaluate(()=>(window as any).__sparkMock.saved.quickForge.spawns.map((s:any)=>[s.team,...s.gameModes]))).toEqual([0,1,0,1].map(team=>[team,'slayer','king']));
  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge.logic.rules[0]?.event))
    .toEqual({kind:'conquest',signal:'gs_hill_1_red_progress',percent:65});
  await page.getByRole('tab',{name:'Rules',exact:true}).click();

@@ -877,3 +877,20 @@ fn conquest_locks_compile_and_preserve_the_starting_state() {
         println!("Compiled visual lock and output rules on {engine}");
     }
 }
+
+#[test]
+fn conquest_requires_king_starts_for_each_team() {
+    let mut d = conquest_level();
+    assert!(d.spawns.len() >= 2);
+    for (index, spawn) in d.spawns.iter_mut().enumerate() {
+        spawn.game_modes = vec!["slayer".into()];
+        spawn.team = (index % 2) as _;
+    }
+    let missing = |d:&q::QuickForgeDocument| q::validate(d).unwrap().issues.iter()
+        .filter(|issue| issue.code == "CONQUEST_TEAM_START").count();
+    assert_eq!(missing(&d), 2);
+    d.spawns[0].game_modes.push("king".into());
+    assert_eq!(missing(&d), 1);
+    d.spawns[1].game_modes = vec!["allGames".into()];
+    assert_eq!(missing(&d), 0);
+}

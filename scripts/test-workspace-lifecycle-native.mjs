@@ -68,7 +68,7 @@ const reservationBytes=assetReuse||hudSourceTags?2*1024**3:hudOnly?1024**3:rebui
 await fs.mkdir(await assertQaOutputPath(root,{reservationBytes}));
 const app=path.join(root,'application','GuiltySpark-workspace-lifecycle.exe');
 const report={schemaVersion:1,appSha256:crypto.createHash('sha256').update(await fs.readFile(path.resolve(source))).digest('hex'),mockedIpc:false,detachMethod,scope:assetReuse?'native-three-map-assets':lightingSource?'native-lightmap-source':hudSourceTags?'native-hud-source':weaponHudOnly?'native-hud-weapon-meter':hudOnly?'native-hud-layout':walkthroughOnly?'native-guided-walkthrough':process.env.SPARK_LIFECYCLE_PROJECT_SWITCH==='1'?'native-project-switching':launchOnly?'native-layout-only':geometryOnly?'native-geometry-roundtrip':logicOnly?'native-logic-roundtrip':contextOnly?'native-asset-contexts':previewOnly?'native-source-preview':nativeOnly?'native-edit-only':'workspace-lifecycle',physicalMonitorDisconnectTested:false,physicalSecondaryMonitorTransferTested:false,cases:[],errors:[],complete:false};
-const finishStorage=await beginQaStorage(root,{workflow:geometryOnly?'native-geometry-roundtrip':logicOnly?'native-logic-roundtrip':contextOnly?'native-asset-contexts':previewOnly?'native-source-preview':repeatedEdits?`native-${editCount}-edits`:nativeOnly?'native-edit-export':'workspace-lifecycle',appSha256:report.appSha256,reservationBytes});
+const finishStorage=await beginQaStorage(root,{workflow:geometryOnly?'native-geometry-roundtrip':logicOnly?'native-logic-roundtrip':contextOnly?'native-asset-contexts':previewOnly?'native-source-preview':repeatedEdits?`native-${editCount}-edits`:nativeOnly?'native-edit-export':'workspace-lifecycle',appSha256:report.appSha256,reservationBytes,nativeAllocation:process.env.SPARK_LIFECYCLE_FIRST_ROOM==='1'});
 await finishStorage.createScratch('application');
 await fs.copyFile(path.resolve(source),app,fs.constants.COPYFILE_EXCL);
 await finishStorage.createScratch('library');
@@ -193,7 +193,12 @@ async function verifyCreatorMatch(build,exported){
   expect(await digest(path.join(dir,staged))).toBe(build.sha256);
   evidence.runtime=await digest(exe);
   const selector='mcc_maps\\'+name,shots=path.join(dir,'logs');
-  const env=privateCaptureEnv(dir,'d3d11',selector+':slayer','creator.obj',shots,true);
+  const conquest=process.env.SPARK_LIFECYCLE_CONQUEST==='1';
+  if(conquest){
+    console.log('Packaged Conquest requirements',pair.requiredNativeFeatures);
+    expect(pair.requiredNativeFeatures).toEqual(expect.arrayContaining(['mode.conquest_outputs.v1','mode.conquest_locks.v1']));
+  }
+  const env=privateCaptureEnv(dir,'d3d11',selector+(conquest?':team_king':':slayer'),'creator.obj',shots,true);
   const opts={cwd:dir,env,windowsHide:true,encoding:'utf8',timeout:45000,maxBuffer:16000000};
   const validation=JSON.parse((await runOwned(exe,['--spark-check-map',staged],opts)).stdout);
   expect(validation).toMatchObject({mode:'multiplayer',cacheVersion:13,scenarioType:1});
@@ -202,16 +207,21 @@ async function verifyCreatorMatch(build,exported){
   else {
     // The source-only parent owns the monitored editor lease. Recheck
     // incremental free memory with the editor still open before launch.
-    const sample=await windowsResources([dir]);
+    const sample=await windowsResources([dir],finishStorage.commandGuard);
     intensivePressure(sample,true,0,true,capturePlan(sample.vram).planned);
   }
   const {stdout,stderr}=await runOwned(exe,[],opts),log=stdout+stderr;
+  if(conquest){
+    console.log('Team King launch',log.split('\n').filter(l=>/conquest|team_king|gs_hill/i.test(l)).slice(-12));
+    expect(log).toContain('network test: game 1, team_king');
+  }
   evidence.events=log.split('\n').filter(l=>/scene capture|renderer=|failed to load|player.*spawn|game time|network test/i.test(l)).slice(-12).map(l=>l.slice(0,250));
   expect(log).toContain('renderer=bgfx-d3d11');
   expect(log).not.toContain('(incomplete capture)');
   expect(log).toContain('mcc: loaded '+selector+' (');
   expect(log).toContain('scene capture: '+name+' BSP 0,');
   const positions=Array.from(log.matchAll(/network test: tick (\d+) player 0: \(([^)]+)\)/g));
+  if(conquest)console.log('King player samples',positions.length,evidence.events.slice(-2));
   expect(new Set(positions.map(m=>m[2])).size).toBeGreaterThan(1);
   evidence.tick=Number(positions.at(-1)[1]);
   evidence.scene=log.split('\n').find(l=>l.includes('scene capture: '+name+' BSP 0,'))?.trim();
@@ -2200,27 +2210,26 @@ try{
     console.log('PERF',JSON.stringify(timing));
     report.performancePass=timing;
   }
-  if(process.env.SPARK_LIFECYCLE_CONQUEST==='1'){
-    if(!launchOnly)throw Error('Use the isolated layout profile');
-    const title='Conquest workflow';
-    await createMultiplayerMap(main,title,'haloCustomEdition');
-    await chooseTool(main,'Level editor');
-    await main.getByRole('group',{name:'Geometry authoring mode'}).getByRole('button',{name:'BSP Workshop',exact:true}).click();
-    const start=main.getByRole('button',{name:'Start with one room',exact:true,includeHidden:true});
-    await revealPagedControl(start);
-    await start.click();
+  async function authorConquest(title){
     const modes=async()=>{
       await chooseTool(main,'Creator Studio');
       await main.getByRole('tab',{name:'Game modes',exact:true}).click();
     };
     await modes();
     await main.getByLabel('Map mode',{exact:true}).selectOption('king');
+    const allow=main.getByRole('button',{name:'Allow this mode at 4 starts'});
+    await allow.click();
+    await main.keyboard.press('Control+z');
+    await expect(allow).toBeVisible();
+    await main.keyboard.press('Control+y');
+    await expect(allow).toHaveCount(0);
     for(let i=0;i<2;i++){
       await main.getByRole('button',{name:'Place hills in Level Editor'}).click();
       await main.getByRole('button',{name:/Add four-corner hill/}).click();
       await modes();
     }
     await main.getByRole('button',{name:'Enable Conquest'}).click();
+    await main.getByRole('button',{name:'Alternate red and blue starts'}).click();
     await main.getByRole('tab',{name:'Logic / Events',exact:true}).click();
     const author=main.getByRole('region',{name:'Game mode authoring'});
     await author.getByRole('button',{name:'Add sequence',exact:true}).click();
@@ -2241,8 +2250,10 @@ try{
     await expect(author.getByLabel('Hill 1 starts locked (all sequences)')).toBeChecked();
     const {project}=await invoke(main,'open_project',{id});
     expect(project.quickForge.objectives.filter(o=>o.kind==='hill')).toHaveLength(8);
+    expect(project.quickForge.spawns.map(s=>s.team)).toEqual([0,1,0,1]);
+    expect(project.quickForge.spawns.every(s=>s.gameModes.includes('king')&&s.gameModes.includes('slayer'))).toBe(true);
     expect(project.quickForge.workshop.brushes).toHaveLength(1);
-    step('Blank CE room, two separate King hills and Conquest unlock rule saved and reopened');
+    step('Blank room, two separate King hills and Conquest unlock rule saved and reopened');
   }
   if(process.env.SPARK_LIFECYCLE_FIRST_ROOM==='1'){
     if(!launchOnly||!invaderDirectory||!process.env.SPARK_LOGIC_TAGS||!process.env.SPARK_LOGIC_KIT)throw Error('Use the isolated H1A dependencies for first room QA');
@@ -2285,6 +2296,7 @@ try{
     expect(starts).toHaveLength(4);
     expect(new Set(starts.map(s=>s.position.join(','))).size).toBe(4);
     step('Created and saved four room starts after Undo/Redo');
+    if(process.env.SPARK_LIFECYCLE_CONQUEST==='1')await authorConquest(title);
     await chooseTool(main,'Build & playtest');
     const build=main.getByRole('button',{name:'Build & check playtest',exact:true});
     await expect(build).toBeEnabled({timeout:10000});
