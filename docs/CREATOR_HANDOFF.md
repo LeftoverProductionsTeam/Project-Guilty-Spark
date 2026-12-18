@@ -1,5 +1,16 @@
 # Spark creator handoff
 
+## Workspace switching, December 18
+
+Windows Latest `54132ec9` passed the same packaged desktop route as `635bc934`. The shader checks stayed enabled. The thumbnail canvas now waits for parallel shader linking where supported. Each cell compares the median of three visits before and after the change.
+
+| Original MCC map | Map Library click to second animation frame | Level Editor click to second animation frame | Automated round trip including menu actions |
+| --- | ---: | ---: | ---: |
+| Blood Gulch | 64 → 52 ms | 88 → 83 ms | 923 → 737 ms |
+| Pillar of Autumn | 128 → 75 ms | 282 → 234 ms | 1,557 → 1,415 ms |
+
+The first campaign Map Library switch took 303 ms, followed by 73 and 75 ms. These are local WebView timings. The automated round trip also includes locating controls and waiting for material readiness. Thumbnail shader log reads totaled 1,386.5 ms across 18 checks before and 5.6 ms across 13 checks afterward on the campaign run. Counts vary with the thumbnails in flight. Both runs preserved search counts and material counts. Each updated map produced a nonblank thumbnail after returning. This checks basic rendering, not pixel equivalence.
+
 ## Windows viewport performance, December 18
 
 Installed revision `635bc934` passed the packaged desktop run with isolated imports of the original MCC maps. Open **Map Library → map card → Level Editor**, select the current map in **Asset Library**, search, clear, then switch to Map Library and back. Times include automated menu clicks. Readiness requires source shaders, an empty material queue and idle reflection and material loaders.

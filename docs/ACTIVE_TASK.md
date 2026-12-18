@@ -3,10 +3,12 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 635bc934 Windows Latest verified, including MCC a10 and Blood Gulch. See CREATOR_HANDOFF.md for separate gameplay evidence.
-Next action: Profile editor to Map Library navigation separately from menu clicks on a10. Retain door and recipient installation gates.
+Latest verified revision: 54132ec9 Windows Latest verified on MCC a10 and Blood Gulch. See CREATOR_HANDOFF.md for timings and separate gameplay evidence.
+Next action: Isolate the first campaign Map Library frame spike from subsequent fast switches. Keep door and recipient installation gates separate.
 
 ## Acceptance
+
+Workspace performance from 635bc934. Async thumbnail linking, scroll snapshots and indexed sound tags. 19 unit tests, two browser checks and both guarded desktop runs passed. First campaign library click took 303 ms. All operations finished and QA storage disposed.
 
 Performance pass from 847166f9 restored MCC a10 render geometry, removed temporary lighting buffers and reused map thumbnails. Nine native tests passed, one ignored. Guarded build and desktop checks completed and disposed. No active runs. Workspace timing remains variable. Full prior checkpoint and open acceptance criteria remain in git at 635bc934:docs/ACTIVE_TASK.md. Earlier excerpts below are historical.
 
