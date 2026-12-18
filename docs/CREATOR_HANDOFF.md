@@ -99,6 +99,10 @@ In **Creator Studio → Game modes**, use **Map mode**. The checked blank projec
 
 ## Create a campaign objective
 
+**Timed progression and scripted steps** — In **Creator Studio → Game modes → Map mode**, choose **Campaign / scripted solo**. Open **Mission director → Add beat**. Set **Trigger → Timer (automatic delay)** and enter **Delay (seconds)**. The generated script advances after that delay once the step starts. **Manually advanced** waits for another script to call the displayed function.
+
+Removing a step can change the names of later manual callbacks. Check the old and new names before selecting **Remove and renumber**. **Cancel removal** preserves the existing sequence. Spark does not rewrite calls in external scripts. If you proceed, update the callers before rebuilding. On packaged Windows revision `18f00f99`, a 12-second delay followed by a manual step exercised cancellation, renumbering, deletion of the callback itself, ordinary timer removal, Undo/Redo and reopening after restart. This check covered editor state only.
+
 1. Select **Campaign / scripted solo**. Open **Creator Studio → Mission director → Place mission area**.
 2. Click **Trigger volume** in the Asset Library. In the Inspector's **Campaign objective** section choose **Use campaign starting loadout**, then **Add objective**.
 3. Confirm the area now says **Used by**. Ctrl+Z restores Add objective. Ctrl+Y restores the link.

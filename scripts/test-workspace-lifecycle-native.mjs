@@ -1826,6 +1826,17 @@ try{
     await expect(rows).toHaveCount(1);
     await main.keyboard.press('Control+z');
     await expect(rows).toHaveCount(2);
+    await click('button','Remove beat 2');
+    await expect(warning.locator('code')).toHaveText(['gs_complete_2']);
+    await click('button','Remove and delete callback');
+    await expect(rows).toHaveCount(1);
+    await click('button','Remove beat 1');
+    await expect(rows).toHaveCount(0);
+    await expect(warning).toHaveCount(0);
+    await main.keyboard.press('Control+z');
+    await expect(rows).toHaveCount(1);
+    await main.keyboard.press('Control+z');
+    await expect(rows).toHaveCount(2);
     await main.keyboard.press('Control+s');
     await expect(main.getByRole('button',{name:'Saved',exact:true}).first()).toBeVisible();
     const entry=(await invoke(main,'bootstrap')).entries.find(e=>e.title===title);
