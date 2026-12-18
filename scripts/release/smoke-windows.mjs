@@ -204,6 +204,28 @@ try {
           .toEqual(JSON.parse(process.env.SPARK_VIEWPORT_EXPECT_COUNTS));
       }
       await page.waitForTimeout(900);
+      if(process.env.SPARK_CHECK_SHELF){
+        receipt.assetShelf=[];
+        for(const [width,height] of [[1440,900],[1280,720],[1024,768],[800,600],[1366,768],[1920,1080],[2560,1080],[3840,2160]]){
+          await page.setViewportSize({width,height});
+          await page.waitForTimeout(240);
+          const layout=await page.locator('[data-panel-id="asset-library"]:visible').evaluate(panel=>{
+            const view=panel.querySelector('.gs-page-viewport'),box=view.getBoundingClientRect();
+            const first=panel.querySelector('.viewport-asset-list article');
+            const row=[...panel.querySelectorAll('.viewport-asset-list article')].filter(el=>el.offsetTop===first.offsetTop);
+            const bounds=row.map(el=>el.getBoundingClientRect());
+            const screen=document.querySelector('[data-testid="viewport"] canvas').getBoundingClientRect();
+            const metric=selector=>Math.round(panel.querySelector(selector)?.getBoundingClientRect().height??0);
+            return {panel:panel.clientHeight,usable:view.clientHeight,toolbar:metric('.asset-library-toolbar'),other:metric('.indexed-asset-results'),
+              cards:row.length,top:Math.round(bounds[0].top-box.top),cardHeight:Math.round(bounds[0].height),
+              bottomClearance:Math.floor(box.top+view.clientHeight-Math.max(...bounds.map(b=>b.bottom))),
+              overflow:view.scrollWidth-view.clientWidth,scroll:view.scrollTop,scene:[Math.round(screen.width),Math.round(screen.height)]};
+          });
+          console.log('SHELF '+JSON.stringify({width,height,...layout}));
+          receipt.assetShelf.push({width,height,...layout});
+        }
+        await page.setViewportSize({width:1440,height:900});
+      }
       const field=page.locator('.viewport-asset-library:visible input[type=search]').first();
       const filter=async()=>field.evaluate(async el=>{
         const times=[];
