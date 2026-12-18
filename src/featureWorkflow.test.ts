@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('./mapSession', () => ({ writeMapSession: vi.fn() }));
 import { writeMapSession } from './mapSession';
+import { filterWorkspaceFinder, taskItems } from './workspaceFinder';
 import { SPARK_FEATURES } from './featureCatalog';
 import { featureWorkflowTarget, openFeatureWorkflow } from './featureWorkflow';
 import type { Project } from './types';
@@ -8,6 +9,11 @@ import { readFileSync, readdirSync } from 'node:fs';
 
 describe('guided demo entrypoints', () => {
   it.each([
+    ['viewport-assets', 'level.requestedDrawer', 'asset-library'],
+    ['game-modes', 'creator.modeSection', 'rules'],
+    ['visual-logic', 'creator.modeSection', 'events'],
+    ['extraction', 'creator.modeSection', 'extraction'],
+    ['cinematic-timeline', 'creator-studio-pane', 'cinematic'],
     ['portability-lab', 'build.view', 'portability'],
     ['build', 'build.view', 'build'],
     ['custom-powerups', 'creator-studio-pane', 'powerups'],
@@ -98,4 +104,20 @@ describe('guided demo entrypoints', () => {
       expect(record.scope.length).toBeGreaterThan(20);
     }
   });
+});
+
+it('makes each supported guide reachable by name and keeps research separate', () => {
+  for (const feature of SPARK_FEATURES) {
+    const match = filterWorkspaceFinder(taskItems,feature.title).some(item=>item.feature===feature);
+    expect(match,feature.title).toBe(feature.status!=='Research');
+  }
+});
+it.each([
+  ['how do I make a tunnel','bsp-workshop'],
+  ['where is the asset library','viewport-assets'],
+  ['change the sky','environment'],
+  ['visual scripting','visual-logic'],
+  ['aircraft waypoints','extraction'],
+])('finds %s', (query,id) => {
+  expect(filterWorkspaceFinder(taskItems,query)[0]?.feature?.id).toBe(id);
 });

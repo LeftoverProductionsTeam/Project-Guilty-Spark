@@ -127,7 +127,7 @@ import Library from './components/Library';
 import CommunityMaps from './components/CommunityMaps';
 import type {MapDownloadAction} from './components/MapDownload';
 import DependencyPanel from './components/DependencyPanel';
-import WorkspaceFinder from './components/WorkspaceFinder';
+const WorkspaceFinder = lazy(() => import('./components/WorkspaceFinder'));
 import WorkbenchGuide from './components/WorkbenchGuide';
 import LevelEditorWorkspace from './components/LevelEditorWorkspace';
 import {workspaceCatalog as nav, mapWorkspaces, navGroups, finderItems, canonicalWorkspace, workspaceLabel} from './workspaceCatalog';
@@ -2004,7 +2004,7 @@ export default function App() {
   }
   const orbWorkspace = workspace === 'world' ? 'quickforge' : workspace === 'interface' ? 'settings' : canonicalWorkspace(workspace);
   const orbWorkspaceTitle = workspaceLabel(orbWorkspace);
-  const windowTitles: Partial<Record<Workspace, string>> = { quickforge: 'Level Editor', tags: 'Tag Browser', runtimes: 'Multiplayer Hub' };
+  const windowTitles: Partial<Record<Workspace, string>> = { quickforge: 'Level Editor', tags: 'Tag editor', runtimes: 'Online' };
   const windowTitle = windowTitles[orbWorkspace] ?? workspaceLabel(workspace);
   const WindowTitle = ['build', 'tags', 'runtimes', 'features', 'map-finder', 'learning', 'community'].includes(workspace) ? 'h1' : 'span';
   return (
@@ -2439,7 +2439,7 @@ export default function App() {
             </div>
           )}
           {showFinder && !help && !createModal && (
-            <WorkspaceFinder
+            <Suspense fallback={<div role="status">Opening search…</div>}><WorkspaceFinder
               items={finderItems}
               launchOnly={showFinder==='launch'}
               runtime={dependencyRuntime}
@@ -2453,7 +2453,7 @@ export default function App() {
                 setWorkspace(target);
               }}
               onClose={() => setShowFinder(false)}
-            />
+            /></Suspense>
           )}
           {(createModal==='multiplayer'||createModal==='megaworld'||createModal==='workshop')&&<div className="modal-backdrop"><div className="modal new-map-modal" role="dialog" aria-modal="true" aria-label={createModal==='workshop'?'New BSP Workshop level':createModal==='multiplayer'?'New Multiplayer Map':'New MegaWorld'}>
             <button className="modal-close" aria-label="Close new map" disabled={busy} onClick={()=>setCreateModal(false)}><X size={18}/></button>

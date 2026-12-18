@@ -1,7 +1,8 @@
+import { workspaceLabel } from '../workspaceCatalog';
 import { useMapState } from '../mapSession';
 import type { Workspace } from '../types';
 import type { Project } from '../types';
-import { SPARK_FEATURES, searchFeatures } from '../featureCatalog';
+import { SPARK_FEATURES, searchFeatures, taskLabel, taskSummary } from '../featureCatalog';
 import { featureWorkflowTarget, openFeatureWorkflow } from '../featureWorkflow';
 import { Pill } from './ui';
 import { academyTerms } from '../learningGlossary';
@@ -128,30 +129,6 @@ const guideReferences: Record<string, readonly string[]> = {
   'convert': ['portability-lab', 'build'],
   'missions': ['tags', 'native-door-logic', 'native-ai-research'],
 };
-const destinations: Partial<Record<Workspace, string>> = {
-  interface: 'Interface Studio',
-  library: 'Map library',
-  settings: 'Settings & tools',
-  live: 'Live Lab',
-  world: 'Level editor',
-  quickforge: 'Level editor',
-  build: 'Build & playtest',
-  machinima: 'Machinima',
-  runtimes: 'Multiplayer Hub',
-  firefight: 'Firefight rules',
-  tags: 'Tag Browser',
-  creator: 'Creator Studio',
-  assets: 'Asset workshop',
-  scenario: 'AI & scenario',
-  compare: 'Compare variants',
-  preservation: 'Preservation record',
-  learning: 'Learning center',
-  'how-to': 'Learning center',
-  academy: 'Learning center',
-  'get-started': 'Start here',
-  'map-finder': 'Community maps',
-  community: 'Community Thanks',
-};
 export default function HowTo({
   openGlossary,
   navigate,
@@ -218,7 +195,7 @@ export default function HowTo({
                     onClick={() => setSelected(item.id)}
                     title={item.summary}
                   >
-                    {item.title}
+                    {taskLabel(item)}
                   </button>
                 ))}
               </nav>
@@ -230,10 +207,10 @@ export default function HowTo({
                 data-workflow={guide.id}
               >
                 <div className="learning-guide-heading">
-                  <h2 id="learning-guide-title">{guide.title}</h2>
+                  <h2 id="learning-guide-title">{taskLabel(guide)}</h2>
                   <Pill>{guide.status}</Pill>
                 </div>
-                <p>{guide.summary}</p>
+                <p>{taskSummary(guide)}</p>
                 {(guide.needsProject || guide.prerequisites?.length || guide.status==='Halo tools required') && <p className="learning-guide-requirements">
                   <b>You’ll need: </b>
                   {guide.prerequisites?.join(' · ') ??
@@ -242,7 +219,7 @@ export default function HowTo({
                         ? 'An open compatible map'
                         : 'Your owned Halo installation for native content',
                       ...(guide.status === 'Halo tools required'
-                        ? ['Matching native tools and editable source']
+                        ? ['The editing tools and source files for this version of Halo']
                         : []),
                     ].join(' · ')}
                 </p>}
@@ -264,7 +241,7 @@ export default function HowTo({
                       ? guide.workshopEntry
                         ? 'Create or open source map'
                         : 'Choose a map first'
-                      : `Open ${destinations[guide.workspace] ?? guide.workspace}`}
+                      : `Open ${workspaceLabel(guide.workspace==='world'?'quickforge':guide.workspace)}`}
                   </button>}
                   {guide.status === 'Halo tools required' && (
                     <button onClick={() => navigate('settings')}>Tool setup</button>

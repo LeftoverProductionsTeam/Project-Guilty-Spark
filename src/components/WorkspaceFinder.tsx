@@ -6,7 +6,9 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { ArrowRight, Command, Search, X } from 'lucide-react';
 import type { Workspace } from '../types';
 import type { WorkspaceFinderItem } from '../workspaceFinder';
-import { filterWorkspaceFinder } from '../workspaceFinder';
+import { featureWorkflowTarget, openFeatureWorkflow, readFeatureGuide } from '../featureWorkflow';
+import { workspaceLabel } from '../workspaceCatalog';
+import { taskItems, filterWorkspaceFinder } from '../workspaceFinder';
 
 export default function WorkspaceFinder({items,onNavigate,onClose,project=null,settings,onSettings,onSetupFlavor,launchOnly=false,runtime,onRuntimeChange}: {
   launchOnly?:boolean;runtime:RuntimeId;onRuntimeChange:(runtime:RuntimeId)=>void;
@@ -21,7 +23,7 @@ export default function WorkspaceFinder({items,onNavigate,onClose,project=null,s
   const resultList=useRef<HTMLDivElement>(null);
   const dialog=useRef<HTMLDivElement>(null);
   const titleId=useId();
-  const results=launchOnly?[]:filterWorkspaceFinder(items,query,24);
+  const results=launchOnly?[]:filterWorkspaceFinder(query.trim()?[...items,...taskItems]:items,query,24);
   const activeIndex=Math.max(0,Math.min(selected,Math.max(0,results.length-1)));
   const resultStatusId=useId();
   const externalId=useId();
@@ -31,7 +33,7 @@ export default function WorkspaceFinder({items,onNavigate,onClose,project=null,s
     field.current?.focus();
     return()=>{if(previous instanceof HTMLElement&&previous.isConnected)previous.focus();};
   },[]);
-  useEffect(()=>{setSelected(0);},[query]);
+  useEffect(()=>{resultList.current?.scrollTo(0,0);},[query]);
   const closeRef=useRef(onClose);
   closeRef.current=onClose;
   useEffect(()=>{
@@ -48,6 +50,17 @@ export default function WorkspaceFinder({items,onNavigate,onClose,project=null,s
     return()=>{document.removeEventListener('keydown',onKey,true);};
   },[]);
   const navigate=(id:Workspace)=>{onNavigate(id);onClose();};
+  const needsMap=(item:WorkspaceFinderItem)=>!!item.feature && item.feature.workspace!=='library' && featureWorkflowTarget(item.feature,project)==='library';
+  const describe=(item:WorkspaceFinderItem)=>{
+    if(!item.feature)return item.help;
+    if(needsMap(item))return item.feature.workshopEntry?'Guide · Create or open an editable level first':'Guide · Open a map first';
+    return 'Open '+workspaceLabel(item.id==='world'?'quickforge':item.id);
+  };
+  const open=(item:WorkspaceFinderItem)=>{
+    if(!item.feature)return navigate(item.id);
+    if(needsMap(item))readFeatureGuide(item.feature.id,navigate);
+    else openFeatureWorkflow(item.feature,project,navigate);
+  };
   const moveResult=(direction:number)=>{
     if(!results.length)return;
     const next=Math.min(Math.max(activeIndex+direction,0),results.length-1);
@@ -60,18 +73,20 @@ export default function WorkspaceFinder({items,onNavigate,onClose,project=null,s
         external.current?.scrollIntoView({block:"start"});
         external.current?.focus({preventScroll:true});
       }}>External tools</button>}<button className="icon-button" onClick={onClose} aria-label="Close workspace search"><X size={18}/></button></div>
-      <div className="gs-finder-field"><Search size={19}/><input ref={field} aria-label={launchOnly?"Search Halo tools":"Search workspaces"} aria-describedby={launchOnly?undefined:resultStatusId} aria-controls="gs-finder-results" placeholder={launchOnly?"Search installed tools and setup…":"Search tools, setup, maps, tags…"} value={query} onChange={event=>{setSelected(0);setQuery(event.target.value);}}
+      <div className="gs-finder-field"><Search size={19}/><input ref={field} aria-label={launchOnly?"Search Halo tools":"Search workspaces"} aria-describedby={launchOnly?undefined:resultStatusId} aria-controls="gs-finder-results" placeholder={launchOnly?"Search installed tools and setup…":"Try “make a tunnel”, “visual scripting” or “change the sky”…"} value={query} onChange={event=>{setSelected(0);setQuery(event.target.value);}}
         onKeyDown={e=>{
           if(e.key==='ArrowDown'){e.preventDefault();moveResult(1);}
           else if(e.key==='ArrowUp'){e.preventDefault();moveResult(-1);}
-          else if(e.key==='Enter'&&results.length){e.preventDefault();navigate(results[activeIndex].id);}
+          else if(e.key==='Enter'&&results.length){e.preventDefault();open(results[activeIndex]);}
         }}/><kbd>Esc</kbd></div>
-      {!launchOnly&&<span id={resultStatusId} className="gs-sr-only" role="status" aria-live="polite">{results.length} matching workspaces. {results.length ? `Selected: ${results[activeIndex].label}.` : 'Try a shorter query.'}</span>}
+      {!launchOnly&&<span id={resultStatusId} className="gs-sr-only" role="status" aria-live="polite">{results.length} results. {results.length ? `Selected: ${results[activeIndex].label}. ${describe(results[activeIndex])}.` : 'Try a shorter query.'}</span>}
       <div ref={resultList} id="gs-finder-results" className="gs-finder-results" aria-label="Tool results">
         {!launchOnly&&<div className="gs-finder-workspaces" aria-label="Matching workspaces">
-        {results.map((item,index)=><button key={`${item.id}:${item.label}`} className={activeIndex===index?'gs-finder-item active':'gs-finder-item'} aria-label={item.label} aria-description={item.help} title={item.help} aria-current={activeIndex===index?'true':undefined} onMouseEnter={()=>setSelected(index)} onClick={()=>navigate(item.id)}>
-          <strong>{item.label}</strong><ArrowRight size={16}/>
-        </button>)}
+        {results.map((item,index)=><div className="gs-finder-row" key={item.feature?.id??'workspace-'+item.id}><button className={activeIndex===index?'gs-finder-item active':'gs-finder-item'} aria-label={item.label} aria-description={describe(item)} aria-current={activeIndex===index?'true':undefined} onMouseEnter={()=>setSelected(index)} onClick={()=>open(item)}>
+          <span><strong>{item.label}</strong><small>{describe(item)}</small></span><ArrowRight size={16}/>
+        </button>
+          {item.feature&&!needsMap(item)&&<button type="button" aria-label={'Guide for '+item.label} onClick={()=>readFeatureGuide(item.feature!.id,navigate)}>Guide</button>}
+        </div>)}
         {!results.length&&<div className="gs-finder-empty" role="status">No workspace matches. Try a simpler term such as “maps”, “tags”, or “build”.</div>}
         </div>}
         {settings&&<section ref={external} id={externalId} tabIndex={-1} className="gs-finder-installed" aria-label="External tools"><HeaderRuntime label="Halo runtime" ariaLabel="Tool launcher runtime" className="field" includeCompatibility value={runtime} onChange={onRuntimeChange} onSetupFlavor={onSetupFlavor ? flavor => { onClose(); onSetupFlavor(flavor); } : undefined}/><ToolEcosystem compact launchFirst={launchOnly} heading={launchOnly?"Tools for selected Halo":"Installed tools & downloads"} project={project} settings={settings} runtime={runtime} search={query} onSettings={()=>{onClose();onSettings?.();}} onOpenWorkspace={navigate}/></section>}

@@ -11,7 +11,7 @@ test('every feature has a searchable compact guide with preserved scope and work
   await expect(search).toBeVisible();
   const category = page.getByRole('combobox', { name: 'Workflow category' });
   await category.selectOption('BSP Workshop');
-  await page.getByRole('button', { name: 'Rooms, corridors & named BSP volumes', exact: true }).click();
+  await page.getByRole('button', { name: 'Build rooms and tunnels', exact: true }).click();
   const guide = page.locator('.learning-guide');
   await expect(guide).toContainText('Volume name');
   await expect(guide).toContainText('Two rooms + corridor + ramp');
@@ -21,7 +21,7 @@ test('every feature has a searchable compact guide with preserved scope and work
   await chooseTool(page, 'Learning center');
   await expect(guide).toHaveAttribute('data-workflow', 'bsp-workshop');
   await expect(category).toHaveValue('BSP Workshop');
-  await page.getByRole('button', { name: 'Door & two-way trigger demo', exact: true }).click();
+  await page.getByRole('button', { name: 'Make a door open automatically', exact: true }).click();
   await expect(guide).toContainText('Cover both sides');
   await guide.getByText('Supported scope & remaining checks', { exact: true }).click();
   await expect(guide).toContainText('H1A Standalone');
@@ -35,6 +35,7 @@ test('every feature has a searchable compact guide with preserved scope and work
   const count = await page.evaluate(
     async () => (await import('/src/featureCatalog.ts')).SPARK_FEATURES.length,
   );
+  await page.getByRole('button',{name:'Show all guides',exact:true}).click();
   await expect(list.getByRole('button')).toHaveCount(count);
   const titles = await list.getByRole('button').allTextContents();
   expect(new Set(titles).size).toBe(count);
@@ -43,4 +44,19 @@ test('every feature has a searchable compact guide with preserved scope and work
   await expect(guide.getByRole('heading', { name: titles.at(-1), exact: true })).toBeVisible();
   expect(await list.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+});
+
+test('task search explains missing maps and opens the exact guide',async({page})=>{
+  await page.goto('/');
+  await expect(page.locator('#gs-window-header')).toBeVisible();
+  await page.keyboard.press('Control+k');
+  const field=page.getByRole('textbox',{name:'Search workspaces'});
+  await field.fill('how do I make a tunnel');
+  await expect(page.locator('.gs-finder-item.active')).toContainText('Create or open an editable level first');
+  await field.press('Enter');
+  await expect(page.locator('.learning-guide')).toHaveAttribute('data-workflow','bsp-workshop');
+  await page.keyboard.press('Control+k');
+  await field.fill('visual scripting');
+  await field.press('Enter');
+  await expect(page.locator('.learning-guide')).toHaveAttribute('data-workflow','visual-logic');
 });

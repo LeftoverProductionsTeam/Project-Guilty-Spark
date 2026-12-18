@@ -909,7 +909,7 @@ test('discovery workspaces center their titles and put useful next actions first
   const log=page.getByRole('article').filter({has:page.getByRole('heading',{name:'Find a hole in your BSP',exact:true})});
   await expect(log.getByRole('link',{name:'Reclaimers Library'})).toHaveAttribute('href','https://c20.reclaimers.net/h1/guides/levels/bsp-troubleshooting/');
   await log.getByRole('button',{name:'Spark guide',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'Geometry, BSP connections & collision',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Edit terrain and check collision',exact:true})).toBeVisible();
   await expect(page.getByRole('complementary',{name:'Related field logs',exact:true})).toBeVisible();
   await page.getByRole('tab',{name:'Field logs',exact:true}).click();
   await expect(page.getByRole('searchbox',{name:'Search field logs',exact:true})).toHaveValue('seam');
@@ -927,11 +927,11 @@ test('one Learning center retains guides, glossary and Academy while returning t
   await page.keyboard.press('Escape');
   await expect(page.getByRole('tablist',{name:'Learning sections'}).getByRole('tab')).toHaveCount(4);
   await page.getByRole('searchbox',{name:'Find a demo or workflow',exact:true}).fill('Classic maps to MCC');
-  await page.getByRole('button',{name:'Classic maps to MCC',exact:true}).click();
+  await page.getByRole('button',{name:'Convert a classic map for MCC',exact:true}).click();
   await page.getByRole('button',{name:'Open Build & playtest',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Build & playtest',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Back to previous workspace',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'Classic maps to MCC',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Convert a classic map for MCC',exact:true})).toBeVisible();
   await page.getByRole('tab',{name:'Glossary',exact:true}).click();
   await page.getByRole('searchbox',{name:'Search glossary',exact:true}).fill('Race vehicle');
   await expect(page.locator('.gs-glossary dt')).toHaveText(['Race vehicle and teleporter flags']);
@@ -961,7 +961,7 @@ test('one Learning center retains guides, glossary and Academy while returning t
   await page.getByRole('tab',{name:'Guides',exact:true}).focus();await page.keyboard.press('End');
   await expect(page.getByRole('tab',{name:'Academy',exact:true})).toBeFocused();
   await page.getByRole('tab',{name:'Guides',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'Classic maps to MCC',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Convert a classic map for MCC',exact:true})).toBeVisible();
   await page.setViewportSize({width:800,height:650});
   expect(await page.locator('.learning-center').evaluate(element=>element.scrollWidth<=element.clientWidth)).toBe(true);
 });
@@ -2300,7 +2300,7 @@ test('the Editing target stays clear of the Monitor and Live Lab can return to t
   await expect(page.locator('.level-source-view:visible')).toBeVisible();
   await expect(map).toHaveAttribute('aria-selected','true');
  }
- await chooseTool(page,'Tag editor');await expect(title).toHaveText('Tag Browser');
+ await chooseTool(page,'Tag editor');await expect(title).toHaveText('Tag editor');
  await returnToEditor.click();await expect(target).toHaveValue('source');
  await page.getByRole('button',{name:'Toggle workspace navigation',exact:true}).click();
  await page.getByRole('complementary',{name:'Workspace navigation',exact:true}).getByRole('button',{name:'Find tools',exact:true}).click();
@@ -2882,7 +2882,7 @@ test('Multiplayer Hub leads with open games on the selected runtime and routes t
   await chooseTool(page,'Online');
   const header=page.locator('#gs-window-header');
   const hub=page.locator('.online-page');
-  const title=header.getByRole('heading',{name:'Multiplayer Hub',exact:true});
+  const title=header.getByRole('heading',{name:'Online',exact:true});
   const select=hub.getByRole('combobox',{name:'Runtime adapter',exact:true});
   await expect(hub.getByRole('heading',{name:'Multiplayer Hub',exact:true})).toHaveCount(0);
   await expect(hub.getByText('Local installation verified',{exact:true})).toBeVisible();
@@ -3525,7 +3525,7 @@ test('active workspace titles stay centered beside window controls and open map 
   await openFixture(page);
   const header=page.locator('#gs-window-header');
   const title=header.locator('.gs-workspace-window-title');
-  for(const [workspace,label] of [['Tag editor','Tag Browser'],['Build & playtest','Build & playtest'],
+  for(const [workspace,label] of [['Tag editor','Tag editor'],['Build & playtest','Build & playtest'],
     ['Level editor','Level Editor'],['Live Lab','Live Lab'],['Map library','Map library'],['Settings & tools','Settings & tools']]){
     await chooseTool(page,workspace);
     await expect(title).toHaveText(label);
@@ -13157,4 +13157,25 @@ test('Asset Library pages across loaded tag sources in active map order',async({
  await expect(rows.first()).toHaveAttribute('title',/original: page_fixture\/b\/1\)/);
  await search.fill('page_fixture/b/1');
  await expect(rows.first()).toContainText('custom/renamed');
+});
+test('task search switches map tools and restores the Asset Library',async({page})=>{
+ await mockDesktop(page);
+ await openFixture(page);
+ const find=async(query:string)=>{
+   await page.keyboard.press('Control+k');
+   const field=page.getByRole('textbox',{name:'Search workspaces',exact:true});
+   await field.fill(query);
+   await field.press('Enter');
+ };
+ for(const [query,tab] of [['visual scripting','Logic / Events'],['extraction','Extraction'],['game mode','Rules'],['cutscene','Cinematic timeline']]){
+   await find(query);
+   await expect(page.getByRole('tab',{name:tab,exact:true,selected:true})).toBeVisible();
+ }
+ await find('asset library');
+ const shelf=page.getByRole('region',{name:'Asset library panel',exact:true});
+ await expect(shelf).toBeVisible();
+ await shelf.getByRole('button',{name:/Close Asset library/i}).click();
+ await expect(shelf).toBeHidden();
+ await find('asset library');
+ await expect(shelf).toBeVisible();
 });

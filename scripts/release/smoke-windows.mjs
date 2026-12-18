@@ -216,13 +216,13 @@ try {
     }
     if (process.env.SPARK_CHECK_GUIDE_LINKS === '1') {
       for (const [title, tab] of [
-        ['Custom power-up pickups', 'Custom power-ups'],
-        ['Game types & private sessions', 'Halo server'],
-        ['Mission, AI & Firefight authoring', 'Mission director'],
-        ['Portability Lab and Engine Preflight', 'Portability Lab'],
-        ['Builds, receipts & packages', 'Build'],
+        ['Create a power-up', 'Custom power-ups'],
+        ['Host a private game', 'Halo server'],
+        ['Plan a mission', 'Mission director'],
+        ['Check map compatibility', 'Portability Lab'],
+        ['Build and test a map', 'Build'],
         ['Download maps inside Spark', 'Download & import'],
-        ['Visual community map catalog', 'Featured maps'],
+        ['Browse community maps', 'Featured maps'],
       ]) {
         await chooseTool(page, 'Learning center');
         const search = page.getByRole('searchbox', { name: 'Find a demo or workflow' });

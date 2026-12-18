@@ -293,6 +293,24 @@ async function verifyWorkshopPassage(){
  expect((await fs.stat(exported.sources.jmsPath)).isFile()).toBe(true);
  report.archivedSourceSha256=await hash(exported.sources.jmsPath);
  report.cases.push({name:legacy?'Converted a QuickForge cave through Workshop, kept the room and starts, saved, reopened and exported':'Added a doorway portal, arched passage and flat-floor cavern, then saved, reopened and exported with original brushes intact',passed:true});
+ if(process.env.SPARK_QA_FINDER){
+  const find=async query=>{
+   await page.keyboard.press('Control+k');
+   const field=page.getByRole('textbox',{name:'Search workspaces',exact:true});
+   await field.fill(query);
+   await field.press('Enter');
+  };
+  for(const [query,tab] of [['visual scripting','Logic / Events'],['extraction','Extraction'],['game mode','Rules'],['cutscene','Cinematic timeline']]){
+   await find(query);
+   await expect(page.getByRole('tab',{name:tab,exact:true,selected:true})).toBeVisible();
+  }
+  await find('asset library');
+  await expect(page.locator('[data-panel-id=asset-library]:visible .asset-library-toolbar')).toBeVisible();
+  await find('make a tunnel');
+  await expect(workshop).toBeVisible();
+  expect((await saved()).workshop).toEqual(document.workshop);
+  report.cases.push({name:'Task search opened game logic, Extraction, rules, cinematics, assets and Workshop without changing saved geometry',passed:true});
+ }
  if(process.env.SPARK_QA_BSP_TAGS){
   const {settings}=await call('bootstrap');
   await call('save_settings',{settings:{...settings,hekDirectory:process.env.SPARK_QA_BSP_KIT,

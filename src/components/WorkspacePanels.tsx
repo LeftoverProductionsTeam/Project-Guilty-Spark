@@ -128,6 +128,7 @@ export default function WorkspacePanels({
     return()=>animation?.cancel();
   },[id,workspace]);
   const windowLayoutId=native?`${id}:window:${getCurrentWindow().label}`:id;
+  const [requestedDrawer,setRequestedDrawer] = useMapState(id,'level.requestedDrawer','');
   const [raw, setRaw] = useMapState<WorkspaceLayout>(windowLayoutId, `layout.${workspace}`, () => readMapSession<WorkspaceLayout>(id,`layout.${workspace}`,{
     version: 1,
     focus: false,
@@ -217,6 +218,12 @@ export default function WorkspacePanels({
     }),
     [windowLayoutId, workspace, host, layout, peek, setRaw, contentHosts, attachContent,onEditHere,onDetachPanel,canDetachPanel,detached,registerFileActions,padding,descriptors,normalizeLayout],
   );
+  // Wait for the level editor to register the drawer, including on a cold workspace switch.
+  useEffect(() => {
+    if (workspace !== 'level' || detached || !requestedDrawer || !descriptors.some(item=>item.id===requestedDrawer)) return;
+    setRequestedDrawer('');
+    context.reveal(requestedDrawer);
+  }, [context, descriptors, workspace, detached, requestedDrawer, setRequestedDrawer]);
   useEffect(() => {
     const open = (event: Event) => {
       const panel = (event as CustomEvent).detail?.id;

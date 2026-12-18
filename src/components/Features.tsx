@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowRight, BookOpen } from 'lucide-react';
-import { SPARK_FEATURES, searchFeatures } from '../featureCatalog';
+import { SPARK_FEATURES, searchFeatures, taskLabel, taskSummary } from '../featureCatalog';
 import { featureWorkflowTarget, openFeatureWorkflow, readFeatureGuide } from '../featureWorkflow';
 import type { Project, Workspace } from '../types';
 import { workspaceLabel } from '../workspaceCatalog';
@@ -23,27 +23,7 @@ const essentials = [
 const categories=[...new Set(SPARK_FEATURES.map(feature=>feature.category))].sort();
 const resultPageSize = 12;
 
-const toolNames: Partial<Record<Workspace, string>> = {
-  world: 'Level Editor',
-  runtimes: 'Multiplayer Hub',
-  quickforge: 'Level Editor',
-  live: 'Live Lab',
-  machinima: 'Machinima',
-  build: 'Build & playtest',
-  'get-started': 'Start here',
-  library: 'Map library',
-  'how-to': 'Learning center',
-  learning: 'Learning center',
-  academy: 'Learning center',
-  tags: 'Tag Browser',
-  assets: 'Asset workshop',
-  compare: 'Compare variants',
-  creator: 'Creator Studio',
-  scenario: 'AI & scenario',
-  firefight: 'Firefight rules',
-  preservation: 'Preservation record',
-  interface: 'Interface Studio',
-};
+const toolNames: Partial<Record<Workspace, string>> = {world:'Level Editor', quickforge:'Level Editor'};
 export default function Features({project, openMaps, navigate}: {
   project: Project | null;
   openMaps: number;
@@ -89,14 +69,14 @@ export default function Features({project, openMaps, navigate}: {
           const target=featureWorkflowTarget(feature,project);
           const needsMap=target==='library'&&feature.workspace!=='library';
           return <article className="analysis-card feature-card" key={feature.id}>
-            <h2>{feature.title}</h2>
-            <p>{feature.summary}</p>
+            <h2>{useDirectory ? taskLabel(feature) : feature.title}</h2>
+            <p>{useDirectory ? taskSummary(feature) : feature.summary}</p>
             <div className="feature-card-actions">
               {feature.status!=='Research' && <button onClick={()=>openFeatureWorkflow(feature,project,navigate)}>
                 {needsMap ? feature.workshopEntry ? 'Create or open source map' : 'Choose a map first'
                   : `Open ${toolNames[feature.workspace]??workspaceLabel(feature.workspace)}`}<ArrowRight size={13}/>
               </button>}
-              <button onClick={()=>readFeatureGuide(feature.id,navigate)} title={`Read guide for ${feature.title}`}>
+              <button onClick={()=>readFeatureGuide(feature.id,navigate)} title={`Read guide for ${useDirectory ? taskLabel(feature) : feature.title}`}>
                 <BookOpen size={13}/> {showResearch?'Read research notes':'Read guide'}
               </button>
             </div>

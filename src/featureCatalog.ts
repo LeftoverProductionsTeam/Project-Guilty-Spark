@@ -26,6 +26,26 @@ const f = (
   limit?: string,
 ): SparkFeature => ({ id, title, category, summary, status, workspace, needsProject, steps, limit });
 export const SPARK_FEATURES: readonly SparkFeature[] = [
+  f('game-modes', 'Create a game mode', 'Gameplay', 'Choose the rules and goals for your map.', 'Authoring', 'creator', true, [
+    'Open an editable map and choose Creator Studio → Game modes → Rules.',
+    'Use Objectives to plan the mission. For enemies, choose Open AI encounters or Place AI spawn zones on a survival map.',
+    'Save the project. Use Build & playtest to check which rules your version of Halo can run.',
+  ]),
+  f('visual-logic', 'Connect events and actions', 'Gameplay', 'Make something happen when a player enters an area or uses an object.', 'Authoring', 'creator', true, [
+    'Open Creator Studio → Game modes → Logic / Events on an editable level.',
+    'Choose a trigger or object, or use Map events for the whole level. On a recovered map, use Trigger areas or Controls & machines where available.',
+    'Choose what starts the event and what happens next. Save and test the interaction in a new build.',
+  ]),
+  f('extraction', 'Set up Extraction', 'Gameplay', 'Plan objectives, supplies and transport for a Forerunner mission.', 'Authoring', 'creator', true, [
+    'Open Creator Studio → Game modes → Extraction and choose Extraction objectives.',
+    'On a supported recovered map, use Pickup & return areas and Aircraft waypoints to plan the trip.',
+    'Use Faction terminals & kits where available. Save and build the map before testing both teams in Forerunner.',
+  ]),
+  f('cinematic-timeline', 'Plan a cutscene', 'Gameplay', 'Arrange camera shots for a mission.', 'Authoring', 'creator', true, [
+    'Open Creator Studio → Cinematic timeline.',
+    'Choose Edit cameras visually to adjust shots in Machinima.',
+    'Save the shots. For a supported campaign, use Mission director to include them in the intro.',
+  ]),
   f(
     'multi-map-batch-editing', 'Multi Map Batch Editing', 'Projects & testing',
     'Review one numeric native tag edit across saved maps and compile a separate set of MCC caches.',
@@ -658,15 +678,116 @@ export const SPARK_FEATURES: readonly SparkFeature[] = [
     ],
   ),
 ];
+// Creators use both the editor's terminology and everyday names for the same task.
+const taskNames: Record<string, [string, string]> = {
+  'multi-map-batch-editing': ['Change the same value on several maps', ''],
+  'community-dedicated': ['Host a Chupathingy server', ''],
+  'native-home-showcase': ['Preview Halo characters', ''],
+  'smart-edit': ['Save changes to a map copy', ''],
+  'workspace-drawers': ['Arrange panels and work in fullscreen', ''],
+  'recording-director': ['Record from a separate window', ''],
+  'visual-catalog': ['Browse community maps', ''],
+  'external-saves': ['Check for edits made outside Spark', ''],
+  'visibility-zones': ['Control which connected areas are visible', ''],
+  'tag-duplicates': ['Duplicate a campaign tag', ''],
+  'native-sprint': ['Use Shift to sprint', ''],
+  'native-shoulder': ['Set up an over-the-shoulder camera', ''],
+  'bsp-audio': ['Set background sounds for an area', ''],
+  'native-loop-emitters': ['Place repeating sounds', ''],
+  'source-recovery': ['Recover files from a saved map', ''],
+  'snapshots': ['Restore a saved version', ''],
+  'interchange': ['Import or export 3D models', ''],
+  'vehicles': ['Resize a vehicle during play', ''],
+  'effects': ['Adjust highlights and other visual effects', ''],
+  'game-modes': ['Create a game mode', 'gametype game type custom modes rules teams scoring conquest'],
+  'visual-logic': ['Connect events and actions', 'visual scripting scripts logic triggers conditions map events'],
+  'extraction': ['Set up Extraction', 'aircraft waypoints pickup evacuation terminals faction supply loot transport insertion'],
+  'cinematic-timeline': ['Plan a cutscene', 'cinematic timeline camera shots cinematics'],
+  'bsp-workshop': ['Build rooms and tunnels', 'bsp workshop room make tunnel curved stairs ramps bridges cave shapes geometry'],
+  'native-door-logic': ['Make a door open automatically', 'trigger volume door switch'],
+  'native-vehicle-script-names': ['Name a vehicle for mission events', 'pelican spirit transport'],
+  'bsp-connections': ['Connect two maps with a tunnel', 'merge combine maps join bsp connections'],
+  'megaworld-atlas': ['Plan regions in MegaWorld', 'atlas'],
+  'native-external-roundtrip': ['Bring outside tag edits back into Spark', 'baboon invader'],
+  'native-firefight-round': ['Build a solo Firefight round', 'zombie apocalypse survival enemies waves'],
+  'native-asset-import': ['Import models and the files they need', 'cross map drag drop asset library dependencies'],
+  'sparklink-native': ['Edit a shared map with SparkLink', 'collaboration'],
+  'viewport-assets': ['Place objects from the Asset Library', 'drag drop place scenery weapons vehicles'],
+  'interface': ['Customize the workspace', 'glass background image colors opacity theme'],
+  'environment': ['Change the sky, lighting and fog', 'sun light bake lightmaps shadows'],
+  'appearance': ['Preview textures and lighting', 'materials lightmaps decals'],
+  'tags': ['Edit weapons, vehicles and materials', 'replace swap texture bitmap tag editor'],
+  'build': ['Build and test a map', 'compile package export playtest'],
+  'sessions': ['Host a private game', 'halo server multiplayer'],
+  'missions': ['Plan a mission', 'objectives campaign mission director'],
+  'library': ['Open a map', 'create new blank level'],
+  'ui-maps': ['Inspect menus and the HUD', 'interface'],
+  'transform': ['Move, rotate and snap objects', 'undo redo scale'],
+  'portability-lab': ['Check map compatibility', 'portability lab conversion'],
+  'extract': ['Import and export tags', 'dependencies'],
+  'forerunner-connection': ['Connect Forerunner', 'setup'],
+  'dependency-guide': ['Find missing tools and files', 'dependencies install'],
+  'live-recovery': ['Reconnect to a live game', 'live link'],
+  'working-tag-build': ['Build edits from Sapien and Guerilla', 'working tags'],
+  'quick-camera': ['Switch between first and third person', 'camera'],
+  'custom-powerups': ['Create a power-up', 'powerups pickups'],
+  'collaborate': ['Work together in SparkLink', 'live studio collaborative editing'],
+  'animations': ['Import and preview character animations', 'biped animation'],
+  'models': ['Place models and player starts', 'spawn'],
+  'viewer': ['Explore a map in the Level editor', 'viewport'],
+  'engine-camera': ['Record in-game camera shots', 'machinima'],
+  'geometry': ['Edit terrain and check collision', 'bsp construction'],
+  'compare': ['Compare two map versions', 'variants'],
+  'live': ['Edit objects in a running MCC game', 'livelink live link'],
+  'convert': ['Convert a classic map for MCC', 'conversion'],
+  'learn': ['Follow a lesson or look up a word', 'glossary tutorials'],
+};
+const descriptions: Record<string, string> = {
+  "multi-map-batch-editing": "Review a number across saved maps before building separate MCC copies.",
+  "bsp-workshop": "Draw rooms and connect them with passages, stairs and ramps.",
+  "native-door-logic": "Place a door and choose where players stand to open it.",
+  "native-vehicle-script-names": "Give a vehicle a unique name so mission events can find it.",
+  "bsp-connections": "Choose the two areas to join and plan a passage between them.",
+  "megaworld-atlas": "Compare regions and plan where players can cross between maps.",
+  "native-external-roundtrip": "Review changes from a separate working copy before bringing them into Spark.",
+  "native-firefight-round": "Set the waves, decide when a round ends and choose how it restarts.",
+  "sparklink-native": "Share supported edits and scenery with another Spark editor.",
+  "smart-edit": "Review which changes can go straight into a separate copy.",
+  "geometry": "Draw rooms and terrain or connect a section from another map.",
+  "extract": "Collect a tag and the files it needs before moving it to another project.",
+  "missions": "Plan objectives, enemy encounters and waves for a mission.",
+  "sessions": "Pick game types and map rotations, then check the server setup.",
+  "source-recovery": "Recover available tags, models, scripts and text from a preserved copy.",
+  "snapshots": "Keep earlier versions so you can return to them after experimenting.",
+  "environment": "Preview the sky, sunlight and fog before rebuilding the map.",
+  "appearance": "Inspect textures, baked lighting and decals in the Level editor.",
+  "transform": "Use the handles or type exact values to move, turn and resize objects.",
+  "transfer": "Copy supported models and other assets into another open project.",
+  "live": "Move and resize supported objects while playing Halo 1 in MCC.",
+  "collaborate": "Work on the same editable level with another creator.",
+  "sound": "Listen to sounds from the map and its matching sound files."
+};
+export function taskSummary(feature: SparkFeature) {
+  return descriptions[feature.id] ?? feature.summary;
+}
+export function taskLabel(feature: SparkFeature) {
+  return taskNames[feature.id]?.[0] ?? feature.title;
+}
+export function taskKeywords(feature: SparkFeature) {
+  return [feature.title, feature.category, ...(taskNames[feature.id] ?? [])].join(' ');
+}
+export function searchWords(input: string) {
+  const words = input.trim().toLowerCase().slice(0,120).split(/\s+/).filter(Boolean);
+  const meaningful = words.filter(word => !/^(how|do|i|can|my|the|a|an|to|where|is|in|for|you)$/.test(word));
+  return meaningful.length ? meaningful : words;
+}
+const guideIndex = SPARK_FEATURES.map(feature =>
+  [taskKeywords(feature), taskSummary(feature), feature.summary, ...feature.steps].join(' ').toLowerCase(),
+);
 export function searchFeatures(query: string, category = 'All'): SparkFeature[] {
-  const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
-  return SPARK_FEATURES.filter(
-    (f) =>
-      (category === 'All' || f.category === category) &&
-      words.every((word) =>
-        `${f.title} ${f.summary} ${f.category} ${f.steps.join(' ')} ${f.limit ?? ''}`
-          .toLowerCase()
-          .includes(word),
-      ),
+  const words = searchWords(query);
+  return SPARK_FEATURES.filter((feature, index) =>
+    (category === 'All' || feature.category === category) &&
+    words.every(word => guideIndex[index].includes(word)),
   );
 }
