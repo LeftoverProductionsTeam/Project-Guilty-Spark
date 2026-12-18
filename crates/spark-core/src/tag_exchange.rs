@@ -203,7 +203,7 @@ fn retain_asset_closure(tags: &Path, files: &[ExtractedFile], wanted: &std::coll
 /// No automatic overwrite, injection, modification of game folders or map conversion is supported.
 /// Classes whose native recursive extraction can be checked against one scoped dependency tree.
 pub fn supports_mcc_asset_audio_recovery(cache_version: u32, class: &str) -> bool {
-    cache_version == 13 && matches!(class, "mach" | "ctrl" | "senv" | "weap" | "eqip" | "itmc")
+    cache_version == 13 && matches!(class, "mach" | "ctrl" | "senv" | "weap" | "eqip" | "itmc" | "actv")
 }
 
 pub fn extract_selected_tag(
@@ -253,11 +253,14 @@ pub fn extract_selected_tag(
     // keep schema-1 reuse and recursive dependency extraction. Known legacy
     // normalization uses schema 3 and its exact derived-input hash.
     let whole_cache=tag.class=="scnr";
-    let direct_asset=matches!(tag.class.as_str(),"actv"|"vehi");
     // An MCC map can refer to audio outside the selected material/machine.
     // Admit these scopes only after Invader checks the actual dependency graph.
     let scoped_mcc = supports_mcc_asset_audio_recovery(source.cache_version, &tag.class)
         && !resources.join("sounds.map").is_file();
+    // Actor variants need direct extraction. With external MCC audio, seed
+    // just the root and follow the checked loose-tag graph in batches below.
+    let scoped_actor = scoped_mcc && tag.class == "actv";
+    let direct_asset = !scoped_actor && matches!(tag.class.as_str(),"actv"|"vehi");
     let dependency_reader = if whole_cache { None } else { build::tool_path(tools, "invader-dependency") };
     if (direct_asset || scoped_mcc) && dependency_reader.is_none() {
         return invalid("invader-dependency is required to recover the complete native asset closure");
@@ -309,15 +312,16 @@ pub fn extract_selected_tag(
         let extract_args = vec!["--tags".into(), tags.to_string_lossy().into_owned(), "--maps".into(), resources.to_string_lossy().into_owned()];
         let mut arguments = extract_args.clone();
         if whole_cache||direct_asset {arguments.push("--non-mp-globals".into());}
+        else if scoped_actor {arguments.extend(["--search".into(),query.clone()]);}
         else {arguments.extend(["--recursive".into(),"--search".into(),query.clone()]);}
         arguments.push(extraction_input.to_string_lossy().into_owned());
         // The probe may leave missing sounds in scratch. Admission requires
         // the final strict extraction and independent dependency readback below.
-        let extraction_phase = if scoped_mcc { "asset-extract-probe" } else { "extract" };
+        let extraction_phase = if scoped_mcc && !scoped_actor { "asset-extract-probe" } else { "extract" };
         let partial = match runner.run(&executable,&arguments,&staging,extraction_phase,70) {
             Ok(_) => None,
             Err(reason @ SparkError::IncompleteTagExtraction(_))
-                if !direct_asset && dependency_reader.is_some() => Some(reason),
+                if !direct_asset && !scoped_actor && dependency_reader.is_some() => Some(reason),
             Err(reason) => return Err(reason),
         };
         if let Some(reader) = dependency_reader.as_ref().filter(|_| scoped_mcc || partial.is_some()) {
@@ -380,7 +384,7 @@ pub fn extract_selected_tag(
                 let input = staging.join("mcc-asset-audio-input.map");
                 project::atomic_write(&input, &bytes, false)?;
                 project::atomic_write(&staging.join("mcc-audio-extraction.json"), &serde_json::to_vec_pretty(&report)?, false)?;
-                if retried.is_empty() {
+                if retried.is_empty() && !scoped_actor {
                     let mut recover_args = arguments[..arguments.len() - 1].to_vec();
                     recover_args.push("--overwrite".into());
                     recover_args.push(input.to_string_lossy().into_owned());
@@ -413,7 +417,7 @@ pub fn extract_selected_tag(
             }
             let (files, _) = inventory_with_limit(&tags, MAX_FILES)?;
             let wanted = direct_asset_closure(&query, &checked, &files)?;
-            if partial.is_some() {
+            if partial.is_some() || scoped_actor {
                 retain_asset_closure(&tags, &files, &wanted)?;
             }
         }

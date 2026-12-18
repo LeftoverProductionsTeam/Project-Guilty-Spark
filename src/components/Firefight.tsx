@@ -1,6 +1,7 @@
 import {useWorkspaceFileActions} from './WorkspacePanels';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import NativePlayerProfileEditor from './NativePlayerProfileEditor';
+import MapSourceDrop from './MapSourceDrop';
 import { ArrowDown, ArrowUp, Copy, Plus, ShieldCheck, Trash2, Play, Flag, Download } from 'lucide-react';
 import { isSoloSurvivalMode, defaultNativePlayerProfile, nativeFirefightHudSource, reconcileFirefightSource, type NativePlayerProfile } from '../firefight';
 import { beginProjectMutation } from '../projectMutation';
@@ -65,7 +66,8 @@ export default function Firefight({
   const updateBinding=(wave:number,group:number,name:string)=>{setOwnershipReviewed(false);setBindingDraft({...nativeBinding,names:nativeBinding.names.map((names,w)=>w===wave?names.map((value,g)=>g===group?name:value):names)});};
   const tagKey=(path:string)=>path.replaceAll('\\','/').toLowerCase();
   const sourceMatches=!!catalog&&(!config||config.sourceSha256===catalog.defaultConfig.sourceSha256);
-  const boundSource=sources.find(entry=>entry.sha256===config?.sourceSha256);
+  const boundSource=sources.find(entry=>entry.sha256===config?.sourceSha256&&!entry.sessionOnly)
+    ??sources.find(entry=>entry.sha256===config?.sourceSha256);
   const eligibleEnemies=sourceMatches?(catalog?.enemies??[]).filter(candidate=>!config?.enemies.some(enemy=>tagKey(enemy.actorVariantPath)===tagKey(candidate.actorVariantPath))):[];
   const missingActors=config?.enemies.filter(enemy=>catalog&&!catalog.enemies.some(candidate=>tagKey(candidate.actorVariantPath)===tagKey(enemy.actorVariantPath)))??[];
   const missingWeapons=[...new Set(config?.nativePlayerProfile?[config.nativePlayerProfile.primaryWeapon,...(config.nativePlayerProfile.secondaryWeapon?[config.nativePlayerProfile.secondaryWeapon]:[])].map(tagKey):[])]
@@ -310,7 +312,14 @@ export default function Firefight({
           ))}
         </select>
       </label>
-      {config&&<p className="subtle">Rules source: {boundSource?.title??(config.sourceSha256?config.sourceSha256.slice(0,12)+'…':'not bound')}. Browsing another map does not change these rules.</p>}
+      {native&&<MapSourceDrop single actorSource disabled={busy} onImported={rows=>{
+        const selected=rows.find(row=>row.sha256===config?.sourceSha256)??rows[0];
+        setSourceId(selected.id);
+        return selected.title+' added to the library. '+(config&&selected.sha256!==config.sourceSha256?'Review the new source before applying it.':'');
+      }}/>}
+      {config&&<p className="subtle">Rules source: {boundSource?.title??(config.sourceSha256?config.sourceSha256.slice(0,12)+'…':'not bound')}.{' '}
+        {boundSource?.sessionOnly?'This map is open for this session only. Save the source map or add it here to keep it after restart.':
+          !boundSource&&config.sourceSha256?'Add the original map here to reconnect your saved waves.':'Browsing another map does not change these rules.'}</p>}
       {config&&catalog&&!sourceMatches&&<details open className="forge-details">
         <summary>Review a different actor source</summary>
         <p className="subtle">Keep your waves, zones, counts, scores and authored IDs. Choose replacements for missing assets below, then explicitly apply this source. Native dependencies still need their own extraction/build path.</p>
@@ -331,9 +340,9 @@ export default function Firefight({
       </details>}
       {config&&editableNativeRound&&<section className="forge-details" aria-label="Source enemies and weapons">
         <div className="analysis-actions">
-          <button disabled={!canIncludeAssets} title="Bring the enemies used in your waves into this project." onClick={()=>void includeSourceAssets('enemies')}>Import enemies</button>
+          <button disabled={!canIncludeAssets} title={canIncludeAssets?'Import the enemies used in your waves and their dependencies. MCC sounds may require the original classic sound bank.':includeAssetsHint} onClick={()=>void includeSourceAssets('enemies')}>Import enemies</button>
           <button disabled={!canIncludeAssets||!config.nativePlayerProfile||missingWeapons.length>0}
-            title="Bring in the starting weapons you chose from this map." onClick={()=>void includeSourceAssets('weapons')}>Import starting weapons</button>
+            title={!canIncludeAssets?includeAssetsHint:!config.nativePlayerProfile?'Choose Use solo native rules and review Player loadout first.':missingWeapons.length?'Select weapons available in this actor map.':'Bring in the starting weapons you chose from this map.'} onClick={()=>void includeSourceAssets('weapons')}>Import starting weapons</button>
           {retainedRulesImports.length>0&&<small role="status">{retainedRulesImports.length} imported</small>}
         </div>
         {sourceMatches&&missingWeapons.length>0&&<p className="subtle">Starting weapons outside this map are checked against the editing kit at build time.</p>}

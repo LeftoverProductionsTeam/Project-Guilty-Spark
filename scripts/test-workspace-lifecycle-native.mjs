@@ -1789,6 +1789,11 @@ try{
   if(process.env.SPARK_LIFECYCLE_FIREFIGHT_SOURCE==='1'){
     if(!launchOnly||!nativeMap)throw Error('Use a private Firefight source review and an owned actor catalog');
     const title='Solo source review';
+    if(process.env.SPARK_LIFECYCLE_FIREFIGHT_IMPORTS==='1'){
+      const {settings}=await invoke(main,'bootstrap');
+      const mccDirectory=path.resolve(path.dirname(nativeMap),'../..');
+      await invoke(main,'save_settings',{settings:{...settings,invaderDirectory,mccDirectory}});
+    }
     const [donor]=await invoke(main,'import_paths',{paths:[path.resolve(nativeMap)]});
     await main.reload();
     await createMultiplayerMap(main,title,'haloCustomEdition');
@@ -1870,6 +1875,36 @@ try{
     await main.keyboard.press('Control+z');
     await expect(restoredExport).toBeEnabled();
     step('Firefight export readiness follows saved rules after restart and Undo/Redo');
+    if(process.env.SPARK_LIFECYCLE_FIREFIGHT_IMPORTS==='1'){
+      const selector=main.getByLabel('Firefight actor source',{exact:true});
+      await expect(main.getByText(/Add the original map here to reconnect/)).toBeVisible({timeout:5000});
+      const drop=main.locator('.map-source-drop').filter({hasText:'Browse for actor map'}).first();
+      await revealPagedControl(drop);
+      await drop.scrollIntoViewIfNeeded();
+      const box=await drop.boundingBox();
+      expect(await main.evaluate(detail=>!window.dispatchEvent(new CustomEvent('guilty-spark-map-source-drop',{
+        cancelable:true,detail,
+      })),{paths:[path.resolve(nativeMap)],x:box.x+box.width/2,y:box.y+box.height/2})).toBe(true);
+      await expect(selector).not.toHaveValue('',{timeout:15000});
+      await expect(button('Import enemies')).toBeEnabled({timeout:12000});
+      await expect(restoredCount).toHaveValue('8');
+      await expect(restoredExport).toBeEnabled();
+      step('Reconnected missing actor map without changing saved rules');
+      let imported=0;
+      for(const action of ['Import enemies','Import starting weapons']){
+        const item=button(action);
+        await expect(item).toBeEnabled({timeout:5000});
+        await click(action);
+        await expect(item).toBeEnabled({timeout:90000});
+        const region=main.getByRole('region',{name:'Source enemies and weapons'});
+        await expect(region, (await main.locator('.notice,[role=alert]').allTextContents()).join(' ').slice(0,650)).toContainText(++imported+' imported',{timeout:3000});
+      }
+      await main.keyboard.press('Control+s');
+      await expect(main.getByRole('button',{name:'Saved',exact:true}).first()).toBeVisible();
+      const saved=await invoke(main,'open_project',{id});
+      expect(saved.project.nativeAssetImports.map(row=>row.tagClass).sort()).toEqual(['actv','weap']);
+      step('Imported and saved the wave actor and starting weapon from the reconnected map');
+    }
   }
   if(process.env.SPARK_LIFECYCLE_FIREFIGHT_WAVES==='1'){
     if(!launchOnly||!nativeMap)throw Error('Firefight checks require an owned actor source and isolated library');
