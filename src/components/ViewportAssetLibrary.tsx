@@ -45,6 +45,7 @@ export default function ViewportAssetLibrary({
   materialTools,
   placementFailures,
   retryAsset,
+  dismissFailure,
 }: {
   projectId: string;
   documents: AssetSourceDocument[];
@@ -61,7 +62,8 @@ export default function ViewportAssetLibrary({
   importing?: boolean;
   scenarioTools?: ReactNode;
   materialTools?: ReactNode;
-  placementFailures?: ReadonlyMap<string, string>;
+  placementFailures?: ReadonlyMap<string, import('../nativeAssetImport').FailedPlacement>;
+  dismissFailure?: (key:string)=>void;
   retryAsset?: (key: string) => void;
 }) {
   const [inventory, setInventory] = useState<AssetSourceInventory | null>(null), [sourceBusy, setSourceBusy] = useState(false), [sourceError, setSourceError] = useState('');
@@ -190,7 +192,7 @@ export default function ViewportAssetLibrary({
   const handlers=useRef({begin,replace,activate});
   useLayoutEffect(()=>{handlers.current={begin,replace,activate};},[begin,replace,activate]);
   const cards=useMemo(()=>displayed.map((item) => {
-          const block = item.placementIssue ?? placementFailures?.get(item.key);
+          const block = item.placementIssue ?? placementFailures?.get(item.key)?.reason;
           const disabled = unavailable || !!block;
           const description=[item.name,item.path,[item.sourceTitle,item.sourceEdition].filter(Boolean).join(' \u00b7 ')].join('\n');
           return (
@@ -236,7 +238,12 @@ export default function ViewportAssetLibrary({
           );
         }), [displayed,placementFailures,canReplace,unavailable]);
   const sourceIssues = [...new Set(displayed.flatMap(item=>item.placementIssue?[item.placementIssue]:[]))];
-  const failedItems = displayed.filter(item=>placementFailures?.has(item.key));
+  const failedItems = useMemo(()=>{
+    if(!placementFailures?.size)return [];
+    const failed=assets.filter(item=>placementFailures.has(item.key)).map(({key,name})=>({key,name}));
+    for(const [key,{indexed}] of placementFailures)if(indexed)failed.push({key,name:indexed.tag.path});
+    return failed;
+  },[assets,placementFailures]);
   return (
     <div className="viewport-asset-library" aria-busy={unavailable}
       style={{'--asset-preview-size': `${previewSize}px`} as CSSProperties}>
@@ -292,8 +299,11 @@ export default function ViewportAssetLibrary({
       {kind==='doors'&&<p className="subtle">Drag a door preview onto the map, then drop a Trigger volume nearby. Select either to connect an action in the Inspector.</p>}
       {sourceIssues.map(issue=><small className="asset-placement-unavailable" key={issue}>{issue}</small>)}
       {failedItems.map(item=><div className="asset-placement-unavailable" role="status" key={item.key}>
-        <small><strong>{item.name}</strong> · {placementFailures?.get(item.key)}</small>
-        <button type="button" disabled={unavailable} onClick={()=>retryAsset?.(item.key)} aria-label={`Retry placing ${item.name}`}>Retry</button>
+        <small><strong>{item.name}</strong> · {placementFailures?.get(item.key)?.reason}</small>
+        <button type="button" disabled={unavailable} onClick={()=>retryAsset?.(item.key)} aria-label={placementFailures?.get(item.key)?.repairMelee?undefined:`Retry placing ${item.name}`}>
+          {placementFailures?.get(item.key)?.repairMelee?'Import with repaired melee sound':'Retry'}
+        </button>
+        <button type="button" disabled={unavailable} onClick={()=>dismissFailure?.(item.key)} aria-label={`Dismiss failed placement of ${item.name}`}>Dismiss</button>
       </div>)}
       {!!indexKey&&searchableMaps.length>0 && <section className="indexed-asset-results" data-browsing={!term||undefined} aria-label="Assets in other maps">
         <header className="asset-result-pages">

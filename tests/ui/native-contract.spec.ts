@@ -5367,28 +5367,30 @@ test('asset categories and pointer cancellation preserve the destination until a
  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.nativeAssetImports?.length)).toBe(1);
 });
 
-test('failed native dependency preparation leaves no placement and permits a deliberate retry',async({page})=>{
+for(const repair of [false,true])test('failed native dependency preparation leaves no placement and permits a deliberate '+(repair?'melee repair':'retry'),async({page})=>{
  await mockDesktop(page);await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic candidate',exact:true})}).click();
  await chooseTool(page,'Map library');await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();
  await openDrawer(page,'Asset library');const library=page.getByRole('region',{name:'Asset library panel',exact:true});await library.getByLabel('Asset library map',{exact:true}).selectOption('b');
- await page.evaluate(()=>{
+ await page.evaluate(repair=>{
   const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;
   let fail=true;
   w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
    if(command==='prepare_native_asset_import'&&fail){
     fail=false;
-    const message='Native donor dependencies missing: bitmaps.map';
+    const message=repair?'Choose Import with repaired melee sound to use a compatible copy.':'Native donor dependencies missing: bitmaps.map';
     await w.__sparkMock.emit('spark:job',{projectId:args.projectId,jobId:'failed-drop',phase:'asset-import-failed',
       progress:100,severity:'error',message,timestamp:new Date().toISOString()});
     throw Error(message);
    }
+   if(command==='prepare_native_asset_import')w.__retriedWithRepair=!!args.repairLegacyPistolSound;
    return invoke(command,args);
   };
- });
+ },repair);
  const button=library.getByRole('button',{name:'Add test at view',exact:true});await button.click();
- await expect(library.getByRole('status').filter({hasText:'Error: Native donor dependencies missing: bitmaps.map'})).toBeVisible();
+ await expect(library.getByRole('status').filter({hasText:repair?'corrected melee sound reference':'Error: Native donor dependencies missing: bitmaps.map'})).toBeVisible();
  await expect(page.locator('.toast').filter({hasText:'Native donor dependencies missing: bitmaps.map'})).toHaveCount(0);
- await expect(page.locator('.viewport-object-actions')).toHaveCount(0);await expect(button).toBeDisabled();await library.getByRole('button',{name:'Retry placing test',exact:true}).click();await expect(button).toBeEnabled();await button.click();await expect(page.locator('.viewport-object-actions strong')).toHaveText('test');
+ await expect(page.locator('.viewport-object-actions')).toHaveCount(0);await expect(button).toBeDisabled();await library.getByRole('button',{name:repair?'Import with repaired melee sound':'Retry placing test',exact:true}).click();await expect(button).toBeEnabled();await expect(page.locator('.viewport-object-actions strong')).toHaveText('test');
+ expect(await page.evaluate(()=>(window as any).__retriedWithRepair)).toBe(repair);
 });
 
 test('Asset Library marks an uncompiled edited donor as preview-only before drag',async({page})=>{

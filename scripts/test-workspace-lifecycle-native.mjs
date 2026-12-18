@@ -1231,6 +1231,42 @@ try{
         await expect.poll(async()=>(await read()).project.buildTargets.find(t=>t.id===target).tagsDirectory).not.toBe(tags);
         console.log('Selected separate recovered source');
       }
+      const donorMap=process.env.SPARK_LIFECYCLE_NATIVE_DONOR;
+      let donorSha,binding;
+      if(donorMap){
+        donorSha=await hash(donorMap);
+        const {settings}=await invoke(main,'bootstrap');
+        await invoke(main,'save_settings',{settings:{...settings,invaderDirectory:path.resolve(invaderDirectory),autoBuild:false}});
+        await chooseTool(main,'Level editor');
+        const library=main.locator('.viewport-asset-library:visible');
+        if(!await library.isVisible())await openDrawer(main,'Asset Library');
+        const indexed=library.getByRole('region',{name:'Assets in other maps'});
+        await indexed.getByLabel('Browse indexed maps by location').selectOption('MCC Halo 1');
+        await library.getByLabel('Asset library type').selectOption('weap');
+        await library.getByLabel('Search loaded assets').fill('weapons/pistol/pistol');
+        const hit=indexed.getByRole('button',{name:/Load pistol from bloodgulch.*MCC Halo 1/i}).first();
+        await hit.scrollIntoViewIfNeeded();
+        const box=await hit.boundingBox(),view=await main.getByTestId('viewport').boundingBox();
+        await main.mouse.move(box.x+box.width/2,box.y+box.height/2);
+        await main.mouse.down();
+        await main.mouse.move(view.x+view.width/2,view.y+view.height/2,{steps:12});
+        await main.mouse.up();
+        const placed=main.locator('.viewport-object-actions strong').filter({hasText:/^pistol$/i});
+        try{await placed.or(library.getByRole('button',{name:/Retry placing/})).first().waitFor({timeout:90000});
+          await expect(placed).toBeVisible();
+        }catch(e){console.log('DONOR error',await library.locator('.asset-placement-unavailable').allInnerTexts(),await main.locator('.toast').allInnerTexts());throw e;}
+        await main.keyboard.press('Control+s');
+        await expect.poll(async()=>(await read()).project.nativeAssetImports?.length).toBe(1);
+        binding=(await read()).project.nativeAssetImports[0];
+        console.log('DONOR saved',JSON.stringify(binding));
+        expect(binding.sourceSha256).toBe(donorSha);
+        expect(binding.fileCount).toBeGreaterThan(1);
+        await main.reload();await openProject();
+        const restored=(await read()).project;
+        expect(restored.nativeAssetImports[0]).toEqual(binding);
+        expect(restored.scene.some(row=>row.sourceModel?.tagId===binding.tagId)).toBe(true);
+        await chooseTool(main,'Build & playtest');
+      }
       console.log('Build screen',(await main.locator('body').innerText()).slice(0,360));
       await main.getByRole('button',{name:/^(Save & )?build for Chupathingy/i}).click({timeout:8000});
       const parent=await buildAfter([]);
@@ -1239,7 +1275,17 @@ try{
       expect(level).toMatch(/^[a-z0-9_]+$/);
       const art=['1','inspector'].includes(process.env.SPARK_LIFECYCLE_NATIVE_ART);
       let built,dimensions,targetsToBake,scratch,file;
-      if(art){
+      if(donorMap){
+        const [compiled]=await invoke(main,'import_paths',{paths:[parent.output]});
+        expect(compiled.inspection.tags.some(t=>t.class===binding.tagClass&&t.path.replaceAll('\\','/')===binding.nativePath.replaceAll('\\','/'))).toBe(true);
+        expect(await hash(map)).toBe(originalSha);
+        expect(await hash(donorMap)).toBe(donorSha);
+        built=parent;
+        dimensions=[];
+        report.lighting={binding,cache:parent.sha256};
+        console.log('DONOR cache',parent.sha256);
+        step('Indexed MCC weapon saved, reopened and compiled into CE with its dependency tree',{binding,cache:parent.sha256});
+      }else if(art){
         const tagsById=new Map(opened.inspection.tags.map(tag=>[tag.id,tag]));
         const coverage=new Map();
         for(const {shaderTagId,indexCount} of opened.inspection.renderMesh.materialRanges)
@@ -1405,6 +1451,17 @@ try{
           expect(log).not.toContain('(incomplete capture)');
           expect(log.match(/renderer=([\w-]+)/)?.[1]).toBe(renderer==='gl'?'gl':'bgfx-'+renderer);
           expect(log).toContain('scene capture: '+level+'@ce BSP 0');
+          if(donorMap){
+            const frame=path.join(shots,compact?'frame00360.bmp':'frame00720.bmp');
+            const pixels=await fs.readFile(frame);
+            expect(pixels.toString('ascii',0,2)).toBe('BM');
+            expect(pixels.readUInt32LE(2)).toBe(pixels.length);
+            expect(new Set(pixels.subarray(pixels.readUInt32LE(10))).size).toBeGreaterThan(40);
+            const capture={renderer,frame:await hash(frame),runtime:await hash(path.join(dir,'forerunner.exe')),cache:built.sha256};
+            console.log('DONOR capture',JSON.stringify(capture));
+            report.lighting.captures.push(capture);
+            continue;
+          }
           if(art){
             const count=(bytes,start)=>{
               let total=0;
@@ -1469,7 +1526,25 @@ try{
           }
         }
       }
-      step(art?'Native DDS artwork reviewed, reopened and compiled':'Selected CE GPU lightmap reviewed, accepted, reopened, compiled and extracted',report.lighting);
+      if(!donorMap)step(art?'Native DDS artwork reviewed, reopened and compiled':'Selected CE GPU lightmap reviewed, accepted, reopened, compiled and extracted',report.lighting);
+      else if(report.lighting.captures?.length)step('Private CE gameplay captured on the cross-edition cache',report.lighting);
+      if(donorMap&&process.env.SPARK_LIFECYCLE_DONOR_ZIP==='1'){
+        await chooseTool(main,'Online');
+        await main.getByRole('button',{name:'Browse games',exact:true}).click();
+        await main.getByRole('button',{name:'Share this project’s build',exact:true}).click();
+        const share=main.locator('section.map-export');
+        await share.getByRole('combobox',{name:'Map export runtime',exact:true}).selectOption('openCe');
+        await share.getByRole('button',{name:'Create mod ZIP',exact:true}).click();
+        const result=share.locator('code').filter({hasText:/\.zip$/});
+        await expect(result).toBeVisible({timeout:120000});
+        const zip=(await result.innerText()).trim();
+        const [received]=await invoke(main,'import_paths',{paths:[zip]});
+        expect(received.inspection.sha256).toBe(parent.sha256);
+        expect(await hash(map)).toBe(originalSha);
+        expect(await hash(donorMap)).toBe(donorSha);
+        console.log('DONOR ZIP',await hash(zip));
+        step('Private project ZIP reimports the compiled CE donor cache');
+      }
     }else if(vrReloadMarker){
       await main.getByRole('button',{name:'Build for Chupathingy',exact:true}).click();
       const parent=await buildAfter([]);

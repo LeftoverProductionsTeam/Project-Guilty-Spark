@@ -403,7 +403,7 @@ pub fn prepare_with_legacy_pistol_sound(
         return invalid("This melee sound repair applies only to the reviewed original Zombie Apocalypse pistol.");
     }
     if reviewed_pistol && !repair_pistol_sound {
-        return invalid("The original Zombie Apocalypse pistol needs a melee sound repair. Choose Import with repaired melee sound in Firefight to use a compatible copy.");
+        return invalid("The original Zombie Apocalypse pistol needs a melee sound repair. Choose Import with repaired melee sound to use a compatible copy.");
     }
     if !matches!(
         tag.class.as_str(),

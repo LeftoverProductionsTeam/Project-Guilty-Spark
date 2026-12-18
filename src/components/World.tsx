@@ -1025,7 +1025,7 @@ export default function World({
   const tagContext=tagSource===project.id?{project,inspection}:tagDocument?.history.current?{project:tagDocument.history.current,inspection:tagDocument.inspection}:null;
   const librarySources = useAssetLibrarySources(library?.documents ?? []);
   const catalog = useMemo(() => viewportAssetCatalog(librarySources), [librarySources]);
-  const placementFailures = useAssetPlacementFailures();
+  const placementFailures = useAssetPlacementFailures(project.id);
   const [xrLibraryQuery,setXrLibraryQuery]=useMapState(project.id,'viewport.library.query','',xrActive||xrOpening);
   const [xrLibrarySource,setXrLibrarySource]=useMapState(project.id,'viewport.library.source','all',xrActive||xrOpening);
   const [xrLibraryKind,setXrLibraryKind]=useMapState(project.id,'viewport.library.kind','all',xrActive||xrOpening);
@@ -1189,20 +1189,20 @@ export default function World({
   const drop=activity.active&&(!libraryDrop?.placedId||project.scene.some(object=>object.id===libraryDrop.placedId)) ? libraryDrop : null;
   const {preview:dropPreview,sceneModels:ownedModels}=useLibraryModelDrop(drop,models,resourceScopes);
   const assemblyTerrainKey=assembly?forgeModelKey({sourceProjectId:assembly.open.project.id,sourceSha256:assembly.open.inspection!.sha256,tagId:assembly.surfaces[0].tagId}):'';
-  async function dropAsset(key: string, position: Vec3, replaceId?: string | null, indexed?: IndexedAsset):Promise<boolean> {
+  async function dropAsset(key: string, position: Vec3, replaceId?: string | null, indexed?: IndexedAsset, repairMelee=false):Promise<boolean> {
     if(!activity.active||!library||library.busy||assetBusy)return false;
-    if (placementFailures.failures.has(key)) return false;
     const valid=beginAssetImport();
     setAssetBusy(true);
     try {
       const item = indexed ? await resolveIndexedAsset(indexed) : catalog.find(value=>value.key===key) ?? draggedAsset(key);
       if(!valid())return false;
+      placementFailures.dismiss(key);
       if(item)key=item.key;
       if(!item){notify('The source map is no longer open. Reopen it before placing this asset.');return false;}
       if(item.placementIssue){notify(item.placementIssue);return false;}
       if (item.kind === 'model') {
         if (!replaceId) setLibraryDrop({asset:item.asset,position:libraryModelDropPoint(projectValue.current,position)});
-        const binding = await prepareAssetImport(projectValue.current, item.asset);
+        const binding = await prepareAssetImport(projectValue.current, item.asset, repairMelee);
         if(!valid())return false;
         const placed = placeLibraryModel(
           attachAssetImport(projectValue.current, binding),
@@ -1229,8 +1229,7 @@ export default function World({
       return valid();
     } catch (reason) {
       if (valid()) {
-        if(!indexed)placementFailures.record(key,reason);
-        if(indexed)notify(String(reason));
+        placementFailures.record(key,reason,position,replaceId,key.startsWith('indexed:')?indexed:undefined);
       }
       return false;
     } finally {
@@ -3272,7 +3271,8 @@ export default function World({
               })
             }
             placementFailures={placementFailures.failures}
-            retryAsset={placementFailures.retry}
+            retryAsset={key=>placementFailures.retry(key,dropAsset)}
+            dismissFailure={placementFailures.dismiss}
             materialTools={terrainShader && terrainBitmap && immersiveWritable && <section className="terrain-material-inspector" aria-label="Replace shared material bitmap">
               <div className="terrain-material-actions">
                 <strong title={terrainShader.path}>Replace shared bitmap</strong>

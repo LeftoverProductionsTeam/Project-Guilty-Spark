@@ -544,7 +544,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   }, [project.id, revealPanel]);
   const librarySources = useAssetLibrarySources(library?.documents ?? []);
   const catalog = useMemo(() => viewportAssetCatalog(librarySources), [librarySources]);
-  const placementFailures = useAssetPlacementFailures();
+  const placementFailures = useAssetPlacementFailures(project.id);
   const [xrQuery,setXrQuery]=useMapState(project.id,'viewport.library.query','',xrActive||xrOpening);
   const [xrSource,setXrSource]=useMapState(project.id,'viewport.library.source','all',xrActive||xrOpening);
   const [xrKind,setXrKind]=useMapState(project.id,'viewport.library.kind','all',xrActive||xrOpening);
@@ -582,14 +582,14 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     setTagRevision((value) => value + 1);
     inspector.show('tag');
   }
-  async function dropLibraryAsset(key: string, point: Vec3, replaceId?: string | null, indexed?: IndexedAsset) {
+  async function dropLibraryAsset(key: string, point: Vec3, replaceId?: string | null, indexed?: IndexedAsset, repairMelee=false) {
     if (!activity.active || !library || assetBusy || library.busy) return;
-    if (placementFailures.failures.has(key)) return;
     const valid=beginAssetImport();
     setAssetBusy(true);
     try {
       const item = indexed ? await resolveIndexedAsset(indexed) : catalog.find(value=>value.key===key) ?? draggedAsset(key);
       if(!valid())return false;
+      placementFailures.dismiss(key);
       if(item)key=item.key;
       if (!item) {
         notify('Reopen the source map before placing this asset.', 'error');
@@ -599,7 +599,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       if (item.kind === 'model') {
         const position=snapPoint(point, gridSnap ? snap : 0);
         if (!replaceId) setLibraryDrop({asset:item.asset,position:libraryModelDropPoint(latestProject.current,position)});
-        const binding = await prepareAssetImport(latestProject.current, item.asset);
+        const binding = await prepareAssetImport(latestProject.current, item.asset, repairMelee);
         if (!valid()) return;
         const placed = placeLibraryModel(
           attachAssetImport(latestProject.current, binding),
@@ -635,8 +635,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       return true;
     } catch (reason) {
       if (valid()) {
-        if(!indexed)placementFailures.record(key,reason);
-        if(indexed)notify(String(reason),'error');
+        placementFailures.record(key,reason,point,replaceId,key.startsWith('indexed:')?indexed:undefined);
       }
     } finally {
       if (valid()) {
@@ -1822,7 +1821,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
               })
             }
             placementFailures={placementFailures.failures}
-            retryAsset={placementFailures.retry}
+            retryAsset={key=>placementFailures.retry(key,dropLibraryAsset)}
+            dismissFailure={placementFailures.dismiss}
             importing={assetBusy}
             busy={library.busy || assetBusy}
           />

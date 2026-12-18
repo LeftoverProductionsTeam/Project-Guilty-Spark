@@ -1,27 +1,46 @@
 import { isSoloSurvivalMode } from './firefight';
 import {useEffect, useRef, useState} from 'react';
 import { call, native } from './api';
-import type { ViewportAsset } from './viewportAssets';
-import type { NativeAssetImport, OpenProject, Project } from './types';
+import type { IndexedAsset, ViewportAsset } from './viewportAssets';
+import type { NativeAssetImport, OpenProject, Project, Vec3 } from './types';
 
-export function useAssetPlacementFailures() {
-  const [failures,setFailures] = useState<ReadonlyMap<string,string>>(()=>new Map());
+export interface FailedPlacement {
+  reason:string;
+  position:Vec3;
+  replaceId?:string|null;
+  indexed?:IndexedAsset;
+  repairMelee:boolean;
+}
+
+export function useAssetPlacementFailures(projectId:string) {
+  const [failures,setFailures] = useState<ReadonlyMap<string,FailedPlacement>>(()=>new Map());
+  useEffect(()=>setFailures(previous=>previous.size?new Map():previous),[projectId]);
+  function dismiss(key:string) {
+    setFailures(previous=>{
+      if(!previous.has(key))return previous;
+      const next=new Map(previous);
+      next.delete(key);
+      return next;
+    });
+  }
   return {
-    failures,
-    record(key:string, reason:unknown) {
+    failures,dismiss,
+    record(key:string, reason:unknown, position:Vec3, replaceId?:string|null, indexed?:IndexedAsset) {
       setFailures(previous=>{
         const next=new Map(previous);
-        next.set(key,String(reason));
+        const message=String(reason);
+        const repairMelee=message.includes('Choose Import with repaired melee sound');
+        next.set(key,{reason:repairMelee?'The original Zombie Apocalypse pistol needs a corrected melee sound reference. Repair applies only to the imported copy.':message,
+          position:[...position],replaceId,indexed,repairMelee});
         if(next.size>64)next.delete(next.keys().next().value!);
         return next;
       });
     },
-    retry(key:string) {
-      setFailures(previous=>{
-        const next=new Map(previous);
-        next.delete(key);
-        return next;
-      });
+    retry(key:string,drop:(key:string,point:Vec3,replaceId?:string|null,indexed?:IndexedAsset,repairMelee?:boolean)=>Promise<unknown>){
+      const failed=failures.get(key);
+      if(!failed)return;
+      dismiss(key);
+      void drop(key,failed.position,failed.replaceId,failed.indexed,failed.repairMelee);
     },
   };
 }
