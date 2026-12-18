@@ -148,7 +148,7 @@ pub fn verify(receipt: &Receipt) -> Result<()> {
     }
     Ok(())
 }
-fn check_output(plan: &Plan, output: &transaction::Inventory) -> Result<()> {
+pub(crate) fn check_output(plan: &Plan, output: &transaction::Inventory) -> Result<()> {
     let mut expected = plan.inventory.clone();
     for c in &plan.corrections {
         expected.insert(c.tag.into(), c.after_sha256.into());

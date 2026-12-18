@@ -478,6 +478,17 @@ pub fn compatibility(
         warnings.push("Conversion layers extracted custom tags over a verified copy of the selected MCC SDK tagset. All writes stay in a fresh job; the source and SDK masters remain unchanged.".into());
         if crate::conversion::is_yoyorast_v1(&inspection.sha256){warnings.push("Yoyorast V1 uses the tested MCC stock-shader and multiplayer UI adaptation. Every changed derived tag is recorded in conversion-manifest.json.".into());}
     }
+    if project.conversion_profile.as_deref() == Some("stock-ce-recovery") {
+        if native || inspection.header.version != 609 || inspection.header.scenario_type != 1 {
+            blockers.push("Stock vehicle repairs require a CE multiplayer map and Invader MCC conversion. Clear Repair stock CE vehicle tags to use another route.".into());
+        }
+        for name in ["invader-bludgeon", "invader-edit"] {
+            if tool_path(tools, name).is_none() {
+                blockers.push(format!("Choose an Invader folder containing {name} for stock vehicle repairs."));
+            }
+        }
+        warnings.push("Seven vehicle fields will change in the build copy. Only exact reviewed stock tags qualify.".into());
+    }
     if project.conversion_profile.as_deref()==Some("mcc-multiplayer-ui"){
         if !native{blockers.push("The MCC multiplayer UI profile requires the native H1A compiler".into());}
         if let Err(error)=crate::conversion::use_mcc_multiplayer_ui(&inspection.sha256,inspection.header.version,inspection.header.scenario_type,project.conversion_profile.as_deref()){blockers.push(error.to_string());}
@@ -1585,6 +1596,25 @@ fn run_build_with_retention(
                 .is_file()
         {
             return invalid("Extractor did not produce the indexed scenario; refusing to compile a different map");
+        }
+        if project.conversion_profile.as_deref() == Some("stock-ce-recovery") {
+            use crate::ce_source_recovery::{self as recovery, Tool};
+            if native.is_some() || inspection.header.version != 609 || inspection.header.scenario_type != 1 {
+                return invalid("Stock vehicle repairs require Invader conversion of a CE multiplayer map");
+            }
+            let plan = recovery::review(&tag_dir)?;
+            for recipe in recovery::recipes(&tag_dir) {
+                let name = match recipe.tool {
+                    Tool::Repair => "invader-bludgeon",
+                    Tool::Edit => "invader-edit",
+                };
+                let exe = tool_path(tools, name)
+                    .ok_or_else(|| SparkError::Invalid(format!("Missing {name} for stock CE recovery")))?;
+                runner.run(&exe, &recipe.args, &dir, "vehicle-recovery", 30)?;
+            }
+            recovery::check_output(&plan, &crate::tool_transaction::inventory(&tag_dir)?)?;
+            project::atomic_write(&dir.join("stock-ce-recovery.json"), &serde_json::to_vec_pretty(&plan)?, false)?;
+            runner.emit("vehicle-recovery", "Verified seven stock vehicle field repairs in the build copy", 32, "warning");
         }
         if !project.native_asset_imports.is_empty(){let root=jobs_root.parent().ok_or_else(||SparkError::Invalid("Managed job root is missing".into()))?;crate::native_asset_imports::stage(root,project,&tag_dir)?;}
         if embedded_loot {

@@ -1233,6 +1233,13 @@ try {
     const basename=shader.path.split(/[/\\]/).at(-1);
     await expect(page.getByRole('heading',{name:basename,exact:true})).toBeVisible();
     await chooseTool(page,'Build & playtest');
+    if(originalHash==='81764a451b60d93cb3f2471c4efb6e7bc313e1c2f7105e0184f297e2a0ab475c'){
+      const repair=page.getByRole('checkbox',{name:'Repair stock CE vehicle tags'});
+      await expect(repair).toBeVisible();
+      await expect(repair).not.toBeChecked();
+      await repair.check();
+      await expect(repair).toBeChecked();
+    }
     const build=page.getByRole('button',{name:/^(Save & convert to MCC|Convert map to MCC)$/});
     await expect(build).toBeEnabled({timeout:30000});
     await build.click();

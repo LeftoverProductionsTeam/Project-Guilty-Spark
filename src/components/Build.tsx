@@ -334,6 +334,15 @@ export default function Build({
                 ? 'Build two native BSPs from the matching editable region tags. CE609 includes donor pickups and retains the base starts and flags.'
                 : 'Build two native BSPs from the matching editable region tags. The MCC13 output includes donor starts, pickups and teleporters. Regional gameplay needs a runtime with reviewed support.') : ceTarget?`${project.bspAssembly?"Rebuild the connected CE regions":"Use the matching editable CE tags to compile this scenario"}, producing a standard CE cache for ${targetName}. Select the scenario’s own tagset in Engine build targets. Spark preserves the original files and checks pending edits before building.`:"Extract the original map’s custom tags, layer them over a verified copy of your legal MCC SDK tags, and compile a native MCC cache. Source maps and SDK master tags stay unchanged. The game load is a separate check."}</p>
               <BuildTargets project={project} defaults={data.settings} onSave={onSave} onChange={next=>edit(next,'Configure map conversion target')}/>
+              {(project.conversionProfile==='stock-ce-recovery' || (!ceTarget && !unsupportedTarget && !project.bspAssembly &&
+                project.source?.cacheVersion===609 && data.entries.find(entry=>entry.id===project.id)?.scenarioType===1 &&
+                (!project.conversionProfile || project.conversionProfile==='faithful') &&
+                (target ? target.builder==='invader-mcc' : !data.settings.hekDirectory || data.settings.hekFlavor!=='h1aEk'))) &&
+                <label className="toggle-setting">
+                  <input aria-label="Repair stock CE vehicle tags" type="checkbox" checked={project.conversionProfile==='stock-ce-recovery'}
+                    onChange={e=>edit({...project,conversionProfile:e.target.checked?'stock-ce-recovery':'faithful'},'Choose stock CE vehicle repairs')}/>
+                  <span>Repair stock CE vehicle tags<small>For Invader MCC builds that fail on the Warthog gunner or Scorpion. Resets three grenade settings, fixes the headlight image and clears three invalid effect links in the build copy. Behavior can change. Modified or missing tags stop the build.</small></span>
+                </label>}
               {!ceTarget&&!unsupportedTarget&&<>
               <button disabled={!native||preparing||!!activeJob} onClick={()=>{setPreparing(true);void onAction(async()=>{await call('prepare_mcc_conversion_tools',{projectId:project.id});onRefresh();},'MCC tools and editable tags are prepared. Your choices are saved.').finally(()=>setPreparing(false));}}>{preparing?'Preparing installed MCC tools…':'Prepare installed MCC tools'}</button>
               <small className="subtle">Find Halo: CE Mod Tools in the Tools section of your Steam Library.</small>

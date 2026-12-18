@@ -272,7 +272,7 @@ export interface Project {
   animations?: import('./animation').AnimationAsset[];
   animationAssignments?: import('./animation').AnimationAssignment[];
   renderFeatures?: import('./renderFeatures').RenderFeatures | null;
-  conversionProfile?: 'faithful' | 'zombie-recovery' | 'mcc-multiplayer-ui' | null;
+  conversionProfile?: 'faithful' | 'zombie-recovery' | 'mcc-multiplayer-ui' | 'stock-ce-recovery' | null;
   sourceSceneVersion?: number;
   worldEnvironment?: import('./environment').EditorEnvironment | null;
   nativeLighting?: import("./environment").NativeLighting | null;
