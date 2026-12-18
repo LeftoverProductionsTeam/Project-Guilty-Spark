@@ -357,3 +357,94 @@
 .construction-options .forge-logic-drop-tools {margin-top:4px}
 .viewport-asset-library :is(.library-category-icon,.viewport-asset-source svg,.library-tag-results svg) {color:var(--accent);flex:none;pointer-events:none}
 .library-tag-results code {display:inline-flex;align-items:center;gap:3px}
+
+/* The dock reserves a full first row for previews. Background discoveries
+   get a separate column so they never push loaded assets below the fold. */
+.asset-library-imports button svg,.asset-preview-size > svg {display:none;}
+.asset-result-nav {display:inline-flex;gap:4px;align-items:center;}
+.asset-results[data-cards] .indexed-asset-results .asset-result-pages > select {max-width:100%;flex:1 1 90px;}
+.asset-results, .loaded-asset-results, .asset-card-window, .asset-shapes {display:contents;}
+.gs-paged-surface[data-surface="asset-library"] > .gs-page-viewport {
+  container: asset-drawer / size;
+}
+@container asset-drawer (min-width: 620px) {
+  .viewport-asset-library:has(.asset-results[data-cards]) {
+    height:100cqh;
+    box-sizing:border-box;
+  }
+  .viewport-asset-library > .asset-results[data-cards] {
+    display:flex;
+    flex:1 1 auto;
+    min-height:calc(var(--asset-preview-size) + 34px);
+    gap:var(--gs-ui-gap);
+  }
+  .asset-results[data-cards] .loaded-asset-results {
+    display:flex;
+    flex:1;
+    min-width:0;
+    flex-direction:column;
+    gap:var(--gs-ui-gap);
+  }
+  .loaded-asset-results > .asset-result-pages {
+    order:1;
+    flex-shrink:0;
+  }
+  .loaded-asset-results .asset-card-window {
+    display:block;
+    flex:1;
+    min-height:calc(var(--asset-preview-size) + 34px);
+    container:asset-rows / size;
+  }
+  .asset-card-window .viewport-asset-list {
+    --row-size:calc(var(--asset-preview-size) + 34px + var(--gs-ui-gap));
+    max-height:100%;
+    max-height:calc(round(down, 100cqh + var(--gs-ui-gap), var(--row-size)) - var(--gs-ui-gap));
+    overflow:auto;
+    scrollbar-width:thin;
+    scroll-snap-type:y proximity;
+    align-content:start;
+  }
+  .application .asset-card-window .viewport-asset-list article {scroll-snap-align:start;min-height:calc(var(--asset-preview-size) + 34px);}
+  .asset-results[data-cards] > :is(.indexed-asset-results,.asset-shapes) {
+    display:flex;
+    flex-direction:column;
+    flex:0 0 clamp(216px,26%,440px);
+    border-left:1px solid var(--line);
+    padding-left:var(--gs-ui-gap);
+    min-width:0;
+    overflow:auto;
+    scrollbar-width:thin;
+    gap:var(--gs-ui-gap);
+  }
+  .asset-results[data-cards] .indexed-asset-results {order:2;}
+  .asset-results[data-cards] .indexed-asset-results > div {
+    max-height:none;
+    overflow:visible;
+    flex:none;
+    grid-template-columns:minmax(0,1fr);
+  }
+  .asset-results[data-cards] .asset-index-hint {display:none;}
+  .asset-results[data-cards] .asset-shapes {order:1;}
+  .asset-results[data-cards] .asset-shapes .forge-logic-drop-tools {max-height:none;overflow:visible;flex:none;}
+}
+@container asset-drawer (min-width:620px) and (max-width:1000px) {
+  .viewport-asset-library .asset-library-toolbar > input[type=search] {flex-basis:100px;}
+  .viewport-asset-library .asset-library-toolbar > select {flex-basis:94px;}
+  .viewport-asset-library .asset-preview-size {flex-basis:112px;}
+}
+
+
+@container asset-drawer (min-width:620px) and (max-width:900px) {
+  .asset-library-imports button span, .asset-preview-size > span {display:none;}
+  .asset-library-imports button svg,.asset-preview-size > svg {display:block;}
+  .viewport-asset-library .asset-library-toolbar > select {flex-basis:122px;}
+  .viewport-asset-library .asset-preview-size {flex-basis:98px;}
+}
+@container asset-drawer (min-width:620px) and (max-width:760px) {
+  .viewport-asset-library .asset-library-toolbar > select:first-of-type {flex-basis:82px;}
+  .viewport-asset-library .asset-preview-size {flex-basis:75px;}
+}
+.application:has(.gs-workspace-shell[data-workspace="level"] [data-panel-id="asset-library"][data-dock="bottom"]) .toast {
+  top:calc(var(--gs-header-height) + 10px);
+  bottom:auto;
+}

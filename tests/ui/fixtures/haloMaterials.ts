@@ -237,11 +237,12 @@ export async function renderComponentGlassChecks(){
     state.gl.render(state.scene,camera);
     const pixel=new Uint8Array(4);state.gl.readRenderTargetPixels(target,16,16,1,1,pixel);
     const mesh=state.scene.children.find(child=>child instanceof THREE.Mesh) as THREE.Mesh|undefined;
-    return{pixel:[...pixel],clearPixel:[...clearPixel],groups:mesh?.geometry.groups.length,geometry:mesh?.geometry.uuid,draws:state.gl.info.render.calls,triangles:state.gl.info.render.triangles};
+    return{pixel:[...pixel],clearPixel:[...clearPixel],materialIds:Array.isArray(mesh?.material)?mesh.material.map(m=>m.uuid):[],groups:mesh?.geometry.groups.length,geometry:mesh?.geometry.uuid,draws:state.gl.info.render.calls,triangles:state.gl.info.render.triangles};
   };
   const props={data,shaderTextures:{7:texture},shaderMetadata:{7:metadata},extraTextures:{'7:reflectionCube':cube}};
   const model=await read(createElement(HaloMesh,props));
-  const completed=await read(createElement(HaloMesh,{...props,shaderTextures:{7:texture}}));
+  const completed=await read(createElement(HaloMesh,{...props,shaderTextures:{7:texture,99:texture},extraTextures:{...props.extraTextures,'99:reflectionCube':cube}}));
+  const changed=await read(createElement(HaloMesh,{...props,extraTextures:{}}));
   const neutral=await read(createElement(HaloMesh,{...props,shaderMetadata:{7:{...metadata,glassTint:[1,1,1]}}}));
   const modelGreen=await read(createElement(HaloMesh,{...props,greenScreen:true}));
   const doc={schemaVersion:1,name:'glass regression',template:'fixture',runtimeId:'chupathingy',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[],materials:[{id:'glass',name:'source glass',shaderPath:'fixture/glass',color:[1,1,1]}],placements:[],spawns:[],objectives:[]} as import('../../../src/forge').QuickForgeDocument;
@@ -261,7 +262,7 @@ export async function renderComponentGlassChecks(){
   const unknownMesh=state!.scene.children.find(child=>child instanceof THREE.Mesh) as THREE.Mesh;
   const unknownMaps=(unknownMesh.material as THREE.MeshStandardMaterial[]).filter(material=>material.map===dial).length;
   root.unmount();await new Promise(resolve=>setTimeout(resolve,600));target.dispose();texture.dispose();cube.dispose();dial.dispose();
-  return{model,completed,neutral,modelGreen,bsp,bspGreen,meterEmpty,meterFilled,meterUnknown,meterState,disposedSampler,unknownMaps,errors};
+  return{model,completed,changed,neutral,modelGreen,bsp,bspGreen,meterEmpty,meterFilled,meterUnknown,meterState,disposedSampler,unknownMaps,errors};
 }
 
 /** The World object and baked BSP must share material math without sharing light ownership. */

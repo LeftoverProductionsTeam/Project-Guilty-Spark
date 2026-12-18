@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Box, Crosshair, Car, UserRound, Package, Boxes, Settings2, DoorOpen, Volume2, Music, Image, Paintbrush, FileBox, Layers } from 'lucide-react';
+import { ArrowLeftRight, Scaling, Box, Crosshair, Car, UserRound, Package, Boxes, Settings2, DoorOpen, Volume2, Music, Image, Paintbrush, FileBox, Layers } from 'lucide-react';
 import { searchMapTags } from '../tagRenames';
 import AssetSourceBrowser from './AssetSourceBrowser';
 import LibraryAssetPreview from './LibraryAssetPreview';
@@ -95,8 +95,24 @@ export default function ViewportAssetLibrary({
   const [query, setQuery] = useMapState(projectId, 'viewport.library.query', ''),
     [source, setSource] = useMapState(projectId, 'viewport.library.source', 'all'),
     [kind, setKind] = useMapState(projectId, 'viewport.library.kind', 'all');
-  const [storedPreviewSize, setPreviewSize] = useMapState(projectId, 'viewport.library.previewSize', 96);
-  const previewSize = Math.min(160, Math.max(48, storedPreviewSize));
+  const [storedPreviewSize, setPreviewSize] = useMapState(projectId, 'viewport.library.previewSize', 0);
+  const [autoSize,setAutoSize] = useState(96);
+  const shelf=useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{
+    const drawer=shelf.current?.closest('.gs-page-viewport');
+    if(storedPreviewSize || !drawer)return;
+    // Leave room for search, the name under each preview and the page controls.
+    // Do not write a temporary fit into the creator's saved zoom preference.
+    const resize=new ResizeObserver(([entry])=>{
+      const {height,width}=entry.contentRect;
+      if(!height||!width)return;
+      const fit=Math.floor((height-96)/8)*8;
+      setAutoSize(width<620?96:Math.max(48,Math.min(96,fit)));
+    });
+    resize.observe(drawer);
+    return ()=>resize.disconnect();
+  },[storedPreviewSize]);
+  const previewSize = Math.min(160, Math.max(48, storedPreviewSize || autoSize));
   const ordered = useMemo(()=>documents.slice().sort((a,b)=>Number(b.history.current?.id===projectId)-Number(a.history.current?.id===projectId)),[documents,projectId]);
   const sources = useMemo(()=>ordered.flatMap(doc=>{
     const p=doc.history.current;
@@ -281,7 +297,7 @@ export default function ViewportAssetLibrary({
     return failed;
   },[assets,placementFailures]);
   return (
-    <div className="viewport-asset-library" aria-busy={unavailable}
+    <div ref={shelf} className="viewport-asset-library" aria-busy={unavailable}
       style={{'--asset-preview-size': `${previewSize}px`} as CSSProperties}>
       <div className="asset-library-toolbar">
         <input aria-label="Search loaded assets" type="search" value={query}
@@ -317,13 +333,14 @@ export default function ViewportAssetLibrary({
         </select>
 
         {browser}
-        {(importModel || importSound) && <div className="asset-library-imports">
-          {importModel && <button type="button" aria-label="Import OBJ model" disabled={unavailable} onClick={importModel}>Import OBJ</button>}
-          {importSound && <button type="button" aria-label="Import WAV / OGG sound" disabled={unavailable} onClick={importSound}>Import audio</button>}
+        {(importModel || importSound) && <div className="asset-library-imports" title="Build the map to include supported models. Added sounds play in the editor mix.">
+          {importModel && <button type="button" aria-label="Import OBJ model" disabled={unavailable} onClick={importModel} title="Import OBJ model"><Box size={15}/><span>Import OBJ</span></button>}
+          {importSound && <button type="button" aria-label="Import WAV / OGG sound" disabled={unavailable} onClick={importSound} title="Import WAV or OGG sound"><Music size={15}/><span>Import audio</span></button>}
         </div>}
-        {kind!=='tags'&&<label className="asset-preview-size">
+        {kind!=='tags'&&<label className="asset-preview-size" title="Preview size">
+          <Scaling size={14} aria-hidden="true"/>
           <span>Preview size</span>
-          <input type="range" min={48} max={160} step={8} value={previewSize}
+          <input type="range" aria-label="Preview size" min={48} max={160} step={8} value={previewSize}
             onChange={event => setPreviewSize(Number(event.target.value))} />
         </label>}
       </div>
@@ -332,7 +349,6 @@ export default function ViewportAssetLibrary({
       {sourceError && <small role="alert">{sourceError}</small>}
       {activeSource==='all'&&tooLong&&searchableMaps.length>0&&<small role="status">Searching loaded maps only. Shorten the path to 240 UTF-8 bytes to include unopened maps.</small>}
       {materialTools}
-      {scenarioTools}
       {kind==='doors'&&<p className="subtle">Drag a door preview onto the map, then drop a Trigger volume nearby. Select either to connect an action in the Inspector.</p>}
       {sourceIssues.map(issue=><small className="asset-placement-unavailable" key={issue}>{issue}</small>)}
       {failedItems.map(item=><div className="asset-placement-unavailable" role="status" key={item.key}>
@@ -342,50 +358,55 @@ export default function ViewportAssetLibrary({
         </button>
         <button type="button" disabled={unavailable} onClick={()=>dismissFailure?.(item.key)} aria-label={`Dismiss failed placement of ${item.name}`}>Dismiss</button>
       </div>)}
-      {!!indexKey&&searchableMaps.length>0 && <section className="indexed-asset-results" data-browsing={!term||undefined} data-icon-grid={!total||undefined} aria-label="Assets in other maps">
-        <header className="asset-result-pages">
-          <small role="status">{searching?'Searching other maps…':term?'Matches in other maps':'Other maps'} · {searchableMaps.length} sources</small>
-          <select aria-label="Browse indexed maps by location" value={scope} onChange={e=>setLocation(e.target.value)}>
-            <option value="">All locations</option>
-            {[...availableMaps].filter(([,maps])=>maps.some(map=>!map.archive)).map(([name])=><option key={name} value={name}>{name}</option>)}
-          </select>
-          <small>{!searching&&!indexed?.hits.length?(indexed?.unavailable?'Incomplete search':'No matching assets in these maps'):kind==='tags'?'Drag objects or sounds · Click to load map':'Drag to place · Click for map previews'}</small>
-          {(indexPage>0||(indexed?.hits.length??0)>indexedHitLimit)&&<>
-            <button disabled={!indexPage} onClick={()=>setIndexPage(indexPage-1)}>Previous</button>
-            <small>Page {indexPage+1}</small>
-            <button disabled={searching||(indexed?.hits.length??0)<=indexedHitLimit} onClick={()=>setIndexPage(indexPage+1)}>Next</button>
-          </>}
-        </header>
-        <div key={indexKey}>
-          {indexed?.hits.slice(0,indexedHitLimit).map(({map,tag})=>{
-            const name=tag.path.split(/[\\/]/).at(-1)??tag.path;
-            const Icon=tagIcons.get(tag.class)??FileBox;
-            const placeable=Object.hasOwn(assetGroups,tag.class)||tag.class==='snd!'||tag.class==='lsnd';
-            return <button type="button" key={map.id+':'+tag.id} disabled={unavailable}
-              onPointerDown={placeable?event=>begin({key:'indexed:'+map.id+':'+tag.id,indexed:{map,tag}},event):undefined}
-              onClick={event=>{if(!placeable||acceptClick(event))void chooseSource('discovered:'+map.id)}}
-              title={tag.path+' · '+tag.class+' · '+map.name+' · '+map.location+(placeable?' · Drag to place or click to load map previews':' · Click to load the source map')} aria-label={`Load ${name} from ${map.name} · ${map.location}`}>
-              <Icon aria-hidden="true" size={16}/><strong>{kind==='tags'?tag.class+' · ':''}{name}</strong><small>{map.name} · {map.location}</small>
-            </button>;
-          })}
-        </div>
-        {!!indexed?.unavailable && !searching && <small role="status">
-          {indexed.unavailable} {indexed.unavailable===1?'map unavailable':'maps unavailable'}. Open a map directly or{' '}
-          <button type="button" disabled={unavailable} onClick={()=>void refreshSources(true)}>Retry search</button>
-        </small>}
-      </section>}
-      {total>pageSize&&<header className="asset-result-pages">
-        <small>{kind==='tags'?'Map tags':'Loaded assets'} {page*pageSize+1}–{Math.min(total,(page+1)*pageSize)} of {total}</small>
-        <button disabled={!page} onClick={()=>setAssetPage(page-1)}>Previous assets</button>
-        <button disabled={(page+1)*pageSize>=total} onClick={()=>setAssetPage(page+1)}>Next assets</button>
-      </header>}
-      {kind==='tags'&&<section className="library-tag-results" aria-label="Loaded map tags">
-        <small>{total} tags · Drag objects or sounds · Click to edit the source.</small>
-        {tagButtons}
-      </section>}
-      {kind!=='tags'&&<div className="viewport-asset-list" key={page}>
-        {cards}
-      </div>}
+      <div className="asset-results" data-cards={kind!=='tags'&&!!total||undefined}>
+        {scenarioTools&&<div className="asset-shapes">{scenarioTools}</div>}
+        {!!indexKey&&searchableMaps.length>0 && <section className="indexed-asset-results" data-browsing={!term||undefined} data-icon-grid={!total||undefined} aria-label="Assets in other maps" title="Drag to place or click to load the source map">
+          <header className="asset-result-pages">
+            <small role="status">{searching?'Searching other maps…':term?'Other matches':'Other maps'} · {searchableMaps.length}</small>
+            <select aria-label="Browse indexed maps by location" value={scope} onChange={e=>setLocation(e.target.value)}>
+              <option value="">All locations</option>
+              {[...availableMaps].filter(([,maps])=>maps.some(map=>!map.archive)).map(([name])=><option key={name} value={name}>{name}</option>)}
+            </select>
+            <small className={indexed?.hits.length?"asset-index-hint":undefined}>{!searching&&!indexed?.hits.length?(indexed?.unavailable?'Incomplete search':'No matching assets in these maps'):kind==='tags'?'Drag objects or sounds · Click to load map':'Drag to place · Click for map previews'}</small>
+            {(indexPage>0||(indexed?.hits.length??0)>indexedHitLimit)&&<span className="asset-result-nav">
+              <button disabled={!indexPage} onClick={()=>setIndexPage(indexPage-1)}>Previous</button>
+              <small>Page {indexPage+1}</small>
+              <button disabled={searching||(indexed?.hits.length??0)<=indexedHitLimit} onClick={()=>setIndexPage(indexPage+1)}>Next</button>
+            </span>}
+          </header>
+          <div key={indexKey}>
+            {indexed?.hits.slice(0,indexedHitLimit).map(({map,tag})=>{
+              const name=tag.path.split(/[\\/]/).at(-1)??tag.path;
+              const Icon=tagIcons.get(tag.class)??FileBox;
+              const placeable=Object.hasOwn(assetGroups,tag.class)||tag.class==='snd!'||tag.class==='lsnd';
+              return <button type="button" key={map.id+':'+tag.id} disabled={unavailable}
+                onPointerDown={placeable?event=>begin({key:'indexed:'+map.id+':'+tag.id,indexed:{map,tag}},event):undefined}
+                onClick={event=>{if(!placeable||acceptClick(event))void chooseSource('discovered:'+map.id)}}
+                title={tag.path+' · '+tag.class+' · '+map.name+' · '+map.location+(placeable?' · Drag to place or click to load map previews':' · Click to load the source map')} aria-label={`Load ${name} from ${map.name} · ${map.location}`}>
+                <Icon aria-hidden="true" size={16}/><strong>{kind==='tags'?tag.class+' · ':''}{name}</strong><small>{map.name} · {map.location}</small>
+              </button>;
+            })}
+          </div>
+          {!!indexed?.unavailable && !searching && <small role="status">
+            {indexed.unavailable} {indexed.unavailable===1?'map unavailable':'maps unavailable'}. Open a map directly or{' '}
+            <button type="button" disabled={unavailable} onClick={()=>void refreshSources(true)}>Retry search</button>
+          </small>}
+        </section>}
+        {(!!total||kind==='tags')&&<div className="loaded-asset-results">
+          {total>pageSize&&<header className="asset-result-pages">
+            <small>{kind==='tags'?'Map tags':'Loaded assets'} {page*pageSize+1}–{Math.min(total,(page+1)*pageSize)} of {total}</small>
+            <button disabled={!page} onClick={()=>setAssetPage(page-1)}>Previous assets</button>
+            <button disabled={(page+1)*pageSize>=total} onClick={()=>setAssetPage(page+1)}>Next assets</button>
+          </header>}
+          {kind==='tags'&&<section className="library-tag-results" aria-label="Loaded map tags">
+            <small>{total} tags · Drag objects or sounds · Click to edit the source.</small>
+            {tagButtons}
+          </section>}
+          {kind!=='tags'&&<div className="asset-card-window">
+            <div className="viewport-asset-list" key={page}>{cards}</div>
+          </div>}
+        </div>}
+      </div>
       {!total&&!indexed?.hits.length&&!searching&&!sourceBusy&&<div className="button-row">
         {!indexed?.unavailable&&<small role="status">{kind==='doors'?'No doors in the loaded sources. Use Browse sources to load assets from a campaign map such as a10.':
           term?'No matching assets. Try another name, category or map.':activeSource!=='all'?'No assets in this category for the selected map.':'Use Browse sources to open a map or choose a different category.'}</small>}
@@ -395,11 +416,7 @@ export default function ViewportAssetLibrary({
         </button>}
       </div>}
 
-      {!!total&&<p className="subtle">
-        QuickForge/Workshop builds native tag placements and closed OBJ static scenery with assigned Halo
-        materials. Imported compiled-map model additions/replacements still require a supported rebuild.
-        Sounds here use the editor’s saved spatial mix.
-      </p>}
+
     </div>
   );
 }

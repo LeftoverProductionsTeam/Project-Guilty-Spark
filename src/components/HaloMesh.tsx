@@ -106,6 +106,19 @@ export default function HaloMesh({
     () => [...new Set((data.materialRanges ?? []).map(materialKey))],
     [data, lightmapTextures, hasSecondUvs],
   );
+  // A batch updates the shared dictionaries for the whole level. Only
+  // rebuild this mesh's materials when one of its own bindings changes.
+  // Texture IDs are unique within the renderer, including manual swaps.
+  const bindings = useMemo(() => {
+    let signature='';
+    for(const {tagId} of legend){
+      signature+='|'+tagId+'='+(shaderTextures[tagId]?.id??'-');
+      for(const [role,texture] of Object.entries(extraForShader(extraTextures,tagId))){
+        signature+=';'+role+'='+texture.id;
+      }
+    }
+    return signature;
+  },[legend,shaderTextures,extraTextures]);
   const materials = useMemo(() => {
     if(!legend.length)return null;
     const values:THREE.Material[]=[new THREE.MeshStandardMaterial({color:'#526e79',side:THREE.DoubleSide,roughness:0.85})];
@@ -139,7 +152,7 @@ export default function HaloMesh({
       slots.set(key,passes.map((_,i)=>values.length+i));values.push(...passes);
     }
     return{values,slots};
-  },[legend,materialKeys,shaderTextures,lightmapTextures,materialLens,shaderMetadata,data.changeColors,data.stationaryFunctionValues,extraTextures,sky,sourceObject,wireframe]);
+  },[legend,materialKeys,bindings,lightmapTextures,materialLens,shaderMetadata,data.changeColors,data.stationaryFunctionValues,sky,sourceObject,wireframe]);
   useEffect(()=>{
     for(const material of materials?.values??[])material.userData.haloObjectLighting=localLighting??null;
     invalidate();

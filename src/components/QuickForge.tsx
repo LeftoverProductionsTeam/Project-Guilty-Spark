@@ -24,7 +24,7 @@ import NativePlayerProfileEditor from './NativePlayerProfileEditor';
 import { defaultNativePlayerProfile } from '../firefight';
 import TerrainMaterialDetails from './TerrainMaterialDetails';
 import { resolveWorkshopShader } from '../useWorkshopTextures';
-import { LevelPanelShortcuts, LevelToolbarSlot, WorkspacePanel, WorkspacePanelAddon, useWorkspaceFileActions, useRevealWorkspacePanel, useWorkspacePanelOpen } from './WorkspacePanels';
+import { defaultAssetShelfHeight, LevelPanelShortcuts, LevelToolbarSlot, WorkspacePanel, WorkspacePanelAddon, useWorkspaceFileActions, useRevealWorkspacePanel, useWorkspacePanelOpen } from './WorkspacePanels';
 import LevelInspector, { useFollowInspectedSelection, useLevelInspector } from './LevelInspector';
 import { useWorkspaceActivity } from './WorkspaceActivity';
 import SmartEditPanel from './SmartEditPanel';
@@ -1872,7 +1872,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
         <SmartEditPanel project={project} onSave={props.onSave} notify={notify} />
       </WorkspacePanelAddon>
       {library && (
-        <WorkspacePanel id="asset-library" label="Asset library" title="Asset Library" defaultDock="bottom" defaultSize={260} defaultOpen>
+        <WorkspacePanel id="asset-library" label="Asset library" title="Asset Library" defaultDock="bottom" defaultSize={defaultAssetShelfHeight} defaultOpen>
           <ViewportAssetLibrary
             documents={librarySources}
             openTag={library.onOpenSourceTag}

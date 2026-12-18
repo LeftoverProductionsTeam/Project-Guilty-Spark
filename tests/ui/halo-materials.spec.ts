@@ -75,6 +75,9 @@ test('shared model and BSP components preserve glass pass order, chroma mode and
     expect(frame.groups).toBe(2);expect(frame.draws).toBe(2);expect(frame.triangles).toBe(4);
   }
   expect(result.completed.geometry).toBe(result.model.geometry);
+  expect(result.model.materialIds.length).toBeGreaterThan(0);
+  expect(result.completed.materialIds).toEqual(result.model.materialIds);
+  expect(result.changed.materialIds).not.toEqual(result.model.materialIds);
   for(const [channel,expected]of[128,106,110,255].entries())expect(Math.abs(result.neutral.pixel[channel]-expected)).toBeLessThanOrEqual(1);
   expect(result.neutral.groups).toBe(1);expect(result.neutral.draws).toBe(1);
   for(const frame of[result.modelGreen,result.bspGreen]){expect(frame.pixel).toEqual([0,255,0,255]);expect(frame.draws).toBe(1);expect(frame.triangles).toBe(2);}

@@ -50,6 +50,21 @@ async function persist(key:string,url:string){
     };
   };
 }
+// One visibility pass for the grid. Only intersecting previews may read
+// from disk or take a renderer slot, including after a filter or dock resize.
+const watchers = new WeakMap<Element, (visible: boolean)=>void>();
+let observer: IntersectionObserver | undefined;
+function watchPreview(element: Element, update: (visible: boolean)=>void) {
+  observer ??= new IntersectionObserver(rows=>{
+    for(const row of rows) watchers.get(row.target)?.(row.isIntersecting && row.intersectionRect.height>0 && row.intersectionRect.width>0);
+  },{threshold:[0,0.001]});
+  watchers.set(element,update);
+  observer.observe(element);
+  return ()=>{
+    watchers.delete(element);
+    observer?.unobserve(element);
+  };
+}
 let running=0;
 const queue:{start:()=>void;priority:()=>number}[]=[];
 function schedule(action:()=>Promise<void>,priority:()=>number){
@@ -147,20 +162,16 @@ function AssetPreview({item,cacheKey,persistent}:{item:ModelItem;cacheKey:string
         startVisible();
       });
     };
-    const observer = new IntersectionObserver(rows=>{
-      visible=rows.some(row=>row.isIntersecting);
-      if(visible)startVisible();
-    });
     const element=host.current;
+    const stop=element && watchPreview(element,value=>{visible=value;if(value)startVisible();});
     const enter=()=>{hovered=true;},leave=()=>{hovered=false;};
     if(element){
-      observer.observe(element);
       element.addEventListener('pointerenter',enter);
       element.addEventListener('pointerleave',leave);
     }
     return ()=>{
       active=false;
-      observer.disconnect();
+      stop?.();
       element?.removeEventListener('pointerenter',enter);
       element?.removeEventListener('pointerleave',leave);
       complete.current?.('');

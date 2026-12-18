@@ -32,9 +32,10 @@ interface Descriptor {
   defaultOpen?: boolean;
   defaultSize?: number;
 }
+export const defaultAssetShelfHeight=236;
 const levelDrawers = [
   {...worldOutliner, label:'World Outliner'},
-  {ids:['asset-library'], label:'Asset Library', dock:'bottom', size:260},
+  {ids:['asset-library'], label:'Asset Library', dock:'bottom', size:defaultAssetShelfHeight},
   {ids:[inspectorPanelId], label:'Inspector', dock:'right', size:340},
 ] as const;
 export interface WorkspaceFileAction {

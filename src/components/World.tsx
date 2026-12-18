@@ -132,7 +132,7 @@ import { validateSceneTransform } from '../sourcePreflight';
 import type { ViewMode } from '../renderView';
 import RightMouseFly from './RightMouseFly';
 import EnvironmentControls from './EnvironmentControls';
-import{LevelPanelShortcuts,LevelToolbarSlot,WorkspacePanel,useRevealWorkspacePanel,useWorkspacePanelOpen}from'./WorkspacePanels';
+import{defaultAssetShelfHeight,LevelPanelShortcuts,LevelToolbarSlot,WorkspacePanel,useRevealWorkspacePanel,useWorkspacePanelOpen}from'./WorkspacePanels';
 import LevelInspector, { useFollowInspectedSelection, useLevelInspector } from './LevelInspector';
 import NativeTagOperations from './NativeTagOperations';
 import AtlasExtraction,{ExtractionSupply} from './AtlasExtraction';
@@ -3266,7 +3266,7 @@ export default function World({
         </footer>
       </section>
       {!cinematic && library && (
-        <WorkspacePanel id="asset-library" label="Asset library" title="Asset Library" defaultDock="bottom" defaultSize={260} defaultOpen>
+        <WorkspacePanel id="asset-library" label="Asset library" title="Asset Library" defaultDock="bottom" defaultSize={defaultAssetShelfHeight} defaultOpen>
           <ViewportAssetLibrary
             documents={librarySources}
             openTag={library.onOpenSourceTag}

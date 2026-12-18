@@ -1771,6 +1771,55 @@ test('terrain picks show material details and replace a shared bitmap through th
  await expect(base).toHaveAttribute('data-bitmap-tag','13');
 });
 
+test('Level editor fits complete first-row previews before and after other maps appear',async({page},testInfo)=>{
+ await mockDesktop(page);
+ await page.evaluate(()=>{
+  const w=window as any,source=w.__sparkMock.projects.a;
+  source.inspection.tags.push(...Array.from({length:180},(_,i)=>({id:900+i,index:20+i,class:'weap',path:'weapons/first_'+i,external:false,fields:[],references:[]})));
+ });
+ await openFixture(page);await chooseTool(page,'Level editor');
+ const library=page.locator('[data-panel-id="asset-library"]:visible');
+ const measure=()=>library.evaluate(panel=>{
+   const viewport=panel.querySelector('.gs-page-viewport')!,list=panel.querySelector('.viewport-asset-list')!;
+   const box=viewport.getBoundingClientRect(),grid=list.getBoundingClientRect();
+   const cards=[...list.querySelectorAll('article')].map(el=>el.getBoundingClientRect());
+   const first=cards[0];
+   return {top:first.top-box.top,clearance:Math.min(box.top+viewport.clientHeight,grid.top+list.clientHeight)-first.bottom,
+     partial:cards.filter(c=>c.top<grid.top+list.clientHeight-1&&c.bottom>grid.top+list.clientHeight+1).length,
+     overflow:viewport.scrollWidth-viewport.clientWidth,scroll:viewport.scrollTop,
+     toolbar:panel.querySelector('.asset-library-toolbar')!.clientHeight,
+     row:first.height,grid:list.clientHeight,inner:viewport.clientHeight};
+ });
+ await expect(library.locator('.viewport-asset-list article')).toHaveCount(150);
+ await expect.poll(async()=>(await measure()).clearance).toBeGreaterThanOrEqual(-1);
+ await page.evaluate(()=>{
+  const w=window as any,invoke=w.__TAURI_INTERNALS__.invoke;
+  const map={id:'ce-map',name:'donor.map',location:'Custom Edition',engine:'Halo Custom Edition',cacheVersion:609,archive:false,bytes:100};
+  w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
+   if(command==='discover_asset_sources')return {maps:[map],notices:[],elapsedMs:1};
+   if(command==='search_asset_source_indexes')return {hits:Array.from({length:61},(_,id)=>({sourceId:map.id,tag:{id,class:'scen',path:'tree '+id}})),remaining:0,unavailable:0};
+   return invoke(command,args);
+  };
+  window.dispatchEvent(new Event('guilty-spark-runtime-connections-changed'));
+ });
+ await expect(library.getByRole('button',{name:/Load tree 0 /})).toBeVisible();
+ for(const [width,height] of [[1440,900],[1280,720],[1024,768],[800,600],[720,600],[1366,768],[1920,1080],[2560,1080]]){
+   await page.setViewportSize({width,height});
+   await page.waitForTimeout(180);
+   const sizes=await measure();
+   if(width===800||width===1440){
+     const path=testInfo.outputPath('asset-row-'+width+'.png');
+     await page.screenshot({path});
+     console.log('SHELF_SCREEN',path);
+   }
+   expect.soft(sizes.clearance).toBeGreaterThanOrEqual(-1);
+   expect.soft(sizes.top).toBeGreaterThanOrEqual(0);
+   expect.soft(sizes.partial).toBe(0);
+   expect.soft(sizes.overflow).toBe(0);
+   expect.soft(sizes.scroll).toBe(0);
+ }
+});
+
 test('Asset Library has a compact toolbar and remembers preview size through placement and reopen',async({page})=>{
  await page.setViewportSize({width:1500,height:900});
  await mockDesktop(page);
