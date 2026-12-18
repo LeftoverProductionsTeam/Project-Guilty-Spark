@@ -1,6 +1,22 @@
 # Spark creator handoff
 
-## Windows Latest 27462bb6 · Asset Library shapes and icons
+## Windows Latest 8f566c6f · Asset Library construction
+
+**Level editor → BSP Workshop → Asset Library** on editable Workshop source. Drag a Room, Corridor, Arched tunnel or Curved tunnel into the Top view. The dashed outline follows the grid. Drop with the ends overlapping playable space. Use **Move**, **Rotate**, **Scale**, **Face** and **Material** to refine individual volumes. A doorway cuts a solid. A room represents playable air. A floor, ceiling, cliff or bridge adds solid geometry inside that air. Model drops are separate object placements.
+
+**Tunnel settings & saved volumes** controls subsequent drops. The dot marks the entrance, 0° runs along +Y, and only Curved tunnel uses Bend. A tight inner turn needs more length or less width. Select a volume, choose **Save volume** and drag the saved entry to reuse it on this device. Match its materials in the destination first. A curve consists of several individually editable volumes. Saving one section captures only that section.
+
+For gameplay, switch to **Objects & gameplay** for triggers and player starts. AI spawn zones require Firefight. For two compatible imported maps, use **BSP Connections** and **Add both BSPs to Atlas**. The Workshop shelf does not convert compiled regions into editable brushes.
+
+**Installed test** · Started with a disposable blank project using the desktop project command. Chose **Two rooms + corridor + ramp**, dragged **Arched tunnel** to Top, saved a volume, set Position to (0, 7, 0), added a Cavern at (36, 0, 0) and an exact doorway portal. Saved, reopened and exported JMS. Under **Halo material paths & player starts**, assigned the tutorial metal floor and Blood Gulch sky. **Build & check playtest** ran the native fast radiosity pipeline. The MCC cache passed independent CRC, 12 seam rays and 99 floor samples.
+
+A private D3D11 Forerunner client used scripted movement keys in local Slayer. From (32, -4, 0) it crossed the corridor, reached Room A and walked north into the new passage to (0.453, 10.800, 0) at full health. No teleport. This verifies the tested route only. The test used a separate guarded launch and does not establish visual lighting quality, GPU bake acceptance or automatic connections between imported BSPs.
+
+- Spark SHA-256 `3d2db59dd2c6d007118a4ab3c8130324ed437d6c2eed0b8306d2bdc4ef57b99b`
+- Workshop cache SHA-256 `a45ec56fe48d3501ac196e310e2c985a87aa451bbd20fcba21340a0e48f9c43d`
+- Forerunner Latest executable checked after the run `ed4c0e6cafa54426aa588927cf4d3222002af07e74f012fa81c8d633f971bc7a`
+
+## Windows 27462bb6 · Asset Library shapes and icons
 
 In **Level editor → Asset Library**, an unopened map shows asset type icons. Hover for the path and source. Click the item to load its map for previews. Use **Asset library map** to narrow the loaded models to one source. Icons identify types. Individual model previews require readable source resources.
 
