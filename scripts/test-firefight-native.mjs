@@ -724,6 +724,11 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
       ]:[]),
     ];
    }
+   const countReview=creatorModeReview&&!zombieModeReview&&!enhancedZombieReview;
+   if(countReview){
+    p.firefight.waves[0].groups[0].count=2;
+    p.firefight.waves[1].groups[0].count=1;
+   }
    const seed=path.join(output,'authored-round.gsproject');await fs.writeFile(seed,JSON.stringify(p),{flag:'wx'});
    await page.getByRole('button',{name:'Close map '+created.project.title,exact:true}).click();
    const [imported]=await call('import_paths',{paths:[seed]});const id=imported.project.id,title=imported.project.title;
@@ -741,6 +746,16 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     const panel=page.getByRole('region',{name:'Game mode authoring',exact:true});
     await panel.getByLabel('Map mode',{exact:true}).selectOption(zombieModeReview?'zombie':'firefight');
     const titleField=panel.getByRole('textbox',{name:'Rules title',exact:true});
+    if(countReview){
+      for(const [i,count] of [1,2].entries()){
+        const field=panel.getByRole('spinbutton',{name:'Wave '+(i+1)+' enemy 1 count',exact:true});
+        await revealPagedControl(field);await field.fill(String(count));await field.press('Tab');
+        p.firefight.waves[i].groups[0].count=count;
+      }
+      const faction=panel.getByLabel('Wave 1 enemy 1 faction',{exact:true});
+      await revealPagedControl(faction);await faction.selectOption('covenant');
+      p.firefight.waves[0].groups[0].faction='covenant';
+    }
     if(originalZombie){
      await panel.getByRole('combobox',{name:'Firefight actor source',exact:true}).selectOption(originalZombie.project.id);
      const preset=panel.getByRole('button',{name:'Standard Zombie Waves',exact:true});
@@ -880,6 +895,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
    await page.keyboard.press('Control+z');await expect.poll(source).toBeUndefined();
    await page.keyboard.press('Control+y');await expect.poll(source).toBe(expected);await save(id);
    const savedRules=(await state(id)).project.firefight;
+   if(countReview){expect(savedRules.waves.map(w=>w.groups[0].count)).toEqual([1,2]);expect(expected).toContain('(ai_set_team gs_w01_g01 covenant)');}
    if(originalZombie){
     const normalize=value=>value.replaceAll('\\','/').toLowerCase();
     expect(savedRules.enemies.map(enemy=>normalize(enemy.actorVariantPath))).toEqual([originalZombieActor]);
@@ -1044,13 +1060,16 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     }
    }
    // The actual stale-rules guard must retain the previous-good compiled cache.
-   await chooseTool(page,'Firefight rules');const rulesTitle=page.getByRole('textbox',{name:'Rules title',exact:true});await rulesTitle.fill('Changed after prepare');await rulesTitle.press('Tab');await save(id);
+   await chooseTool(page,'Firefight rules');
+   const editedField=countReview?page.getByRole('spinbutton',{name:'Wave 2 enemy 1 count',exact:true}):page.getByRole('textbox',{name:'Rules title',exact:true});
+   await revealPagedControl(editedField);await editedField.fill(countReview?'3':'Changed after prepare');await editedField.press('Tab');await save(id);
    await chooseTool(page,'Level editor');await button.click();
    let refused;await expect.poll(async()=>{refused=await call('quickforge_build_report',{projectId:id});return refused?.status;},{timeout:60000}).toBe('blocked');
    expect(refused.blockers.join(' ')).toContain('rules changed after');expect(refused.toolIdentities).toEqual({});expect(await hash(map)).toBe(compiled.build.sha256);
    report.staleConfig={blocked:true,noCompilerStarted:true,previousGoodMapUnchanged:true,blockers:refused.blockers};
    await chooseTool(page,'Firefight rules');await page.keyboard.press('Control+z');await save(id);
    expect((await state(id)).project.firefight.title).toBe(p.firefight.title);
+   if(countReview)expect((await state(id)).project.firefight.waves[1].groups[0].count).toBe(2);
    await page.screenshot({path:path.join(output,'firefight-built.png')});
    if(process.env.SPARK_NATIVE_AI_START_REVIEW==='1'){
     // Reopen an owned compiled map as separate source. Its original authoring

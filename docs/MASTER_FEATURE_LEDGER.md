@@ -4,6 +4,8 @@ Original Master Engineering Prompts #04–#28 remain in scope alongside Product 
 
 ## Final Product Completion acceptance
 
+- Windows 4a919d8e. See CREATOR_HANDOFF.md for Firefight six-wave desktop persistence and the separate 1/2 native Relay Sweep test. One active host actor observed in wave one. Later waves, Zombie and peer replication remain open.
+
 Windows a941e374 passed [linked teleporter placement with King objectives](CREATOR_HANDOFF.md), project reopen, MCC compilation and local playback. In-game traversal and multiplayer behavior remain open.
 
 Windows Latest 69afcc1e passed [reviewed export and private Team King playback](CREATOR_HANDOFF.md) after Save, reopen and native compilation. Simulated controllers exercised multiplayer start filters and grouped objectives. Separate 57be9355 GPU verification compared both Prisoner pages across three backends. These results leave headset, broader lighting, networking and recipient installation checks open.

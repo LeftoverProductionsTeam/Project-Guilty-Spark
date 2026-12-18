@@ -1,6 +1,23 @@
 # Spark creator handoff
 
-## Windows Latest 857582a6 · Finding tags and assets
+## Windows Latest 4a919d8e · Firefight wave planning
+
+1. Import a map with AI actors. In **Firefight rules → Get enemies from**, choose that map and select **Create custom waves**.
+2. Set **Waves per round**, **Rounds per set** and **Sets**. Press Tab to commit each number. Six waves, two rounds and two sets play 24 waves. Score and difficulty continue across sets. Endless mode repeats without a final set.
+3. In each wave choose **Enemy type** and **Quantity**. Add another group for a mixed wave. Leave the faction on the actor default unless you want to override its team. A friendly survivor can prevent the wave from clearing. Choose the spawn locations and check the population against **Maximum alive**.
+4. **Add wave** starts with the last lineup. Duplicate preserves boss and score settings too. Use the arrows to move a wave. Reducing the wave count trims the end of the list. Undo restores it. A boss label alone does not change the actor.
+5. Select **Validate rules & actors**, then **Preview waves → Preview rule sequence**. Check the first eight waves or fewer. Save with **Ctrl+S**. Reopen the project to continue editing.
+6. For native solo, use **Use solo native rules** before final tuning. Check the resulting values. It supports a finite schedule of up to 32 waves per round and 32 total rounds, eight groups per wave and 32 simultaneous enemies. Groups spawn together. Interval queues, endless play, scaling, revives and automatic resupply are simulation settings. Native solo has one life. After an edit, prepare the round again and rebuild before playtesting.
+
+Packaged Windows check with MCC a10 actors passed six waves, two rounds per set and two sets, independent group edits, ordering, Undo/Redo, preview event paging, Save and reopen after restart. This checks the plan, not 24 waves of gameplay.
+
+**Native verification** · In an existing isolated solo fixture, **Creator Studio → Game modes → Map mode → Firefight** changed the two group quantities from 2/1 to 1/2, set wave one to Covenant and wave two to 150% scoring. **Save mode → Use solo native rules → Prepare native solo round**, Undo/Redo, Save, restart and **Level editor → Build & check playtest** produced Relay Sweep. Independent extraction confirmed both quantities. Changing the second quantity to 3 blocked compilation before any tools ran and kept the previous map intact. Undo restored 2.
+
+- MCC13 map SHA-256 `90df8919b9f6907fb6282a44890d0a23bbd92211b21f5b52d1dacaa05c66bb6d`
+- Mode receipt SHA-256 `4f42380029dd548109091a3b58ecf9fe71991741fb53ccb7b03d82de2d7d346c`
+- Private Forerunner D3D11 local co-op, extra spawns off. No actors through tick 60, one active host actor by tick 90. Automated player had no kill at tick 960. Still check wave clearance, two enemies in wave two, victory and remote peer agreement. This temporary fixture was disposed.
+
+## Windows 857582a6 · Finding tags and assets
 
 - In **Tag editor → Search tags**, enter a path, part of a name or a class. Either slash style works. Large classes show 100 entries at a time. Use the range selector to jump to a page or the arrows to step through it. Hover over an entry for its full path. If nothing matches, **Clear search and class filter** resets both filters.
 - In **Level editor → Asset Library**, choose **All map tags** for the complete list. Choose one map to narrow the search or **All sources** to include other maps. **Next assets** advances through loaded tags in groups of 150. The separate results from unopened maps update as indexing progresses. Preview size applies to thumbnail views.
@@ -316,7 +333,7 @@ In **Creator Studio → Game modes**, use **Map mode**. The checked blank projec
 ### Author and preview Firefight waves
 
 1. Import a campaign map with actor variants. On a new editable level, choose **Creator Studio → Game modes → Map mode → Firefight**.
-2. Open **Firefight rules → Get enemies from**, select the imported map and choose **Create custom waves**. Use **Wave** to add a wave. The arrow buttons move a wave earlier or later. **Duplicate wave and enemy groups** copies its settings so you can change the counts independently.
+2. Open **Firefight rules → Get enemies from**, select the imported map and choose **Create custom waves**. Use **Add wave** to add a wave. The arrow buttons move a wave earlier or later. **Duplicate wave and enemy groups** copies its settings so you can change the counts independently.
 3. Choose **Validate rules & actors**. If a wave is empty, use **Add group** on that wave or undo the removal. Validate again after editing.
 4. Choose **Preview waves → Preview rule sequence**. The default runs one round up to eight waves. Select a number for a shorter preview or to cross into another configured round. **Next events** and **Previous events** page through the event log in groups of 100. Save with **Ctrl+S**.
 

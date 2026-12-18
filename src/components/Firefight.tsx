@@ -71,8 +71,14 @@ export default function Firefight({
   const sourceMatches=!!catalog&&(!config||config.sourceSha256===catalog.defaultConfig.sourceSha256);
   const boundSource=sources.find(entry=>entry.sha256===config?.sourceSha256&&!entry.sessionOnly)
     ??sources.find(entry=>entry.sha256===config?.sourceSha256);
-  const eligibleEnemies=sourceMatches?(catalog?.enemies??[]).filter(candidate=>!config?.enemies.some(enemy=>tagKey(enemy.actorVariantPath)===tagKey(candidate.actorVariantPath))):[];
-  const missingActors=config?.enemies.filter(enemy=>catalog&&!catalog.enemies.some(candidate=>tagKey(candidate.actorVariantPath)===tagKey(enemy.actorVariantPath)))??[];
+  const {eligibleEnemies,missingActors}=useMemo(()=>{
+    const available=new Set(catalog?.enemies.map(enemy=>tagKey(enemy.actorVariantPath)));
+    const selected=new Set(config?.enemies.map(enemy=>tagKey(enemy.actorVariantPath)));
+    return {
+      eligibleEnemies:sourceMatches?(catalog?.enemies??[]).filter(enemy=>!selected.has(tagKey(enemy.actorVariantPath))):[],
+      missingActors:catalog?(config?.enemies??[]).filter(enemy=>!available.has(tagKey(enemy.actorVariantPath))):[],
+    };
+  },[sourceMatches,catalog,config?.enemies]);
   const missingWeapons=[...new Set(config?.nativePlayerProfile?[config.nativePlayerProfile.primaryWeapon,...(config.nativePlayerProfile.secondaryWeapon?[config.nativePlayerProfile.secondaryWeapon]:[])].map(tagKey):[])]
     .filter(path=>catalog&&!(catalog.weapons??[]).some(candidate=>tagKey(candidate)===path));
   const latestProject=useRef(project);latestProject.current=project;
@@ -323,9 +329,9 @@ export default function Firefight({
       {config&&<p className="subtle">Rules source: {boundSource?.title??(config.sourceSha256?config.sourceSha256.slice(0,12)+'…':'not bound')}.{' '}
         {boundSource?.sessionOnly?'This map is open for this session only. Save the source map or add it here to keep it after restart.':
           !boundSource&&config.sourceSha256?'Add the original map here to reconnect your saved waves.':'Browsing another map does not change these rules.'}</p>}
-      {config&&catalog&&(!sourceMatches||missingActors.length>0)&&<details open className="forge-details">
-        <summary>{sourceMatches?'Replace unavailable wave actors':'Review a different actor source'}</summary>
-        {sourceMatches&&<p>Choose an actor with a unit and an actor definition. Vehicle seat settings alone cannot spawn an enemy.</p>}
+      {config&&catalog&&(!sourceMatches||missingActors.length>0||missingWeapons.length>0)&&<details open className="forge-details">
+        <summary>{sourceMatches?(missingActors.length?'Replace unavailable wave actors':'Replace unavailable starting weapons'):'Review a different actor source'}</summary>
+        {sourceMatches&&missingActors.length>0&&<p>Choose an actor with a unit and an actor definition. Vehicle seat settings alone cannot spawn an enemy.</p>}
         <p className="subtle">Keep your waves, zones, counts, scores and authored IDs. Choose replacements for missing assets below, then explicitly apply this source. Native dependencies still need their own extraction/build path.</p>
         {!sourceMatches&&boundSource&&<button disabled={busy} onClick={()=>setSourceId(boundSource.id)}>Return to rules source</button>}
         {missingActors.map(enemy=><label className="forge-field" key={enemy.id}>Replace {enemy.name}<code className="wrap-code">{enemy.actorVariantPath}</code>

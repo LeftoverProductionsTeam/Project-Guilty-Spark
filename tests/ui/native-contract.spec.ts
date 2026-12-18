@@ -10312,6 +10312,11 @@ test('Creator Studio Firefight controls preserve keyboard edits through Undo, Re
  const loadout=panel.getByText('Player loadout',{exact:true});
  await revealPagedControl(loadout);await loadout.click();
  const startingWeapon=panel.getByRole('combobox',{name:'Starting weapon from this map',exact:true});
+ const primary=panel.getByLabel('Primary weapon tag',{exact:true});
+ await revealPagedControl(primary);await primary.fill('weapons/missing/missing');await primary.press('Tab');
+ const replacement=panel.getByLabel('Source replacement weapon weapons/missing/missing',{exact:true});
+ await revealPagedControl(replacement);await replacement.focus();
+ await page.keyboard.press('Control+z');await expect(replacement).toHaveCount(0);
  await revealPagedControl(startingWeapon);await startingWeapon.selectOption({label:'shotgun'});
  await expect(panel.getByLabel('Primary weapon tag',{exact:true})).toHaveValue('weapons/shotgun/shotgun');
  await page.keyboard.press('Control+z');await expect(startingWeapon).toHaveValue('weapons/pistol/pistol');
