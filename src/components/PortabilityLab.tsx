@@ -29,6 +29,7 @@ export default function PortabilityLab({
   onBuild?: (runtime?:RuntimeId) => void;
   onSettings: () => void;
 }) {
+  const [filter,setFilter]=useState('');
   const [profiles, setProfiles] = useState<PortabilityProfile[]>([]),
     [targets, setTargets] = useMapState<string[]>(project.id, 'portability.targets', ['halo1-mcc-steam']);
   const [report, setReport] = useState<PortabilityReport | null>(null),
@@ -89,20 +90,16 @@ export default function PortabilityLab({
   const selectedBuild = builds.find(build => build.id === buildId);
   return (
     <section className="portability-lab" aria-label="Portability Lab">
-      <p>
-        Inspect native compatibility before preparing a separate conversion. Original maps and native tags
-        stay preserved; Spark editing metadata remains outside game tags.
-      </p>
-      <ol className="portability-steps" aria-label="Portability workflow">
-        {['Inspect', 'Compare', 'Prepare', 'Convert', 'Build', 'Validate', 'Play'].map((step) => (
-          <li key={step}>{step}</li>
-        ))}
-      </ol>
+      <p>Select Halo versions, then choose <strong>Inspect portability</strong>. This checks compatibility without changing your build or play target.</p>
       <div className="portability-controls">
         <section className="surface portability-inspection" aria-label="Inspect target runtimes">
           <fieldset className="portability-targets" disabled={busy}>
-            <legend>Target runtimes · choose up to eight</legend>
-            {profiles.map((profile) => (
+            <legend>Compare Halo versions · {targets.length} of 8 selected</legend>
+            <div className="portability-filter">
+              <input type="search" aria-label="Find a Halo version" placeholder="Find a version or platform…" value={filter} onChange={e=>setFilter(e.target.value)}/>
+              <button type="button" disabled={!targets.length} onClick={()=>{setTargets([]);setReport(null);setExported(null)}}>Clear selection</button>
+            </div>
+            {profiles.filter(p=>targets.includes(p.profileId)||[p.label,p.target.platform,p.target.architecture].join(' ').toLowerCase().includes(filter.trim().toLowerCase())).map((profile) => (
               <label key={profile.profileId}>
                 <input
                   aria-label={profile.label}
@@ -122,7 +119,7 @@ export default function PortabilityLab({
                 <span>
                   {profile.label}
                   <small>
-                    {profile.target.platform} · {profile.target.architecture}
+                    {[profile.target.platform,profile.target.architecture].filter(x=>x&&x!=='unknown').join(' · ')}
                   </small>
                 </span>
               </label>
@@ -174,7 +171,7 @@ export default function PortabilityLab({
             {onBuild&&<button onClick={()=>onBuild()}>{activeTarget?.builder === 'invader-ce' ? 'Custom Edition build workflow' : 'MCC build workflow'}</button>}
           </div>
         </section>
-        <section className="surface portability-comparison">
+        {!!builds.length&&<section className="surface portability-comparison">
           <h3>Compare a validated derived build</h3>
           <p>
             Compare native class/path identities and inspected fields. Repacked offsets and datum IDs are
@@ -269,7 +266,7 @@ export default function PortabilityLab({
               </details>
             </>
           )}
-        </section>
+        </section>}
       </div>
       {error && <Notice tone="error">{error}</Notice>}
       {exported && (

@@ -5,6 +5,52 @@ import { useEffect, useId, useState } from 'react';
 import { call, native } from '../api';
 import { useMapState } from '../mapSession';
 import type { EngineBuildTarget, Project, RuntimeId, RuntimeRegistration, Settings } from '../types';
+export function addBuildTarget(project: Project, defaults: Settings | undefined, select: boolean, selection: RuntimeId | 'forerunner'): Project {
+    const targets = project.buildTargets ?? [];
+    const vrCampaign = project.quickForge?.template === "vrCampaign" && project.quickForge.gameMode === "campaign";
+    // Campaign playback uses Forerunner's CE609 loader. Only the kit
+    // directory can be shared with MCC. Its tag source needs CE review.
+    const campaignTarget = selection === 'forerunner' && vrCampaign;
+    const runtimeId = selection === 'forerunner' ? (campaignTarget ? 'haloCustomEdition' : 'openCe') : selection;
+    const useH1a = runtimeId === 'mccSteam' || (campaignTarget && defaults?.hekFlavor === 'h1aEk');
+    const id = crypto.randomUUID();
+    return {
+      ...project,
+      buildTargets: [
+        ...targets,
+        {
+          id,
+          name: selection === 'forerunner' ? 'Forerunner' : runtimeNames[runtimeId],
+          runtimeId,
+          builder:
+            runtimeId === 'mccSteam'
+              ? 'h1a-tool'
+              : ['haloCustomEdition','chupathingyCe'].includes(runtimeId)
+                ? 'invader-ce'
+                : 'unsupported',
+          hekDirectory:
+            defaults?.hekFlavor === (useH1a ? 'h1aEk' : 'legacyHek')
+              ? (defaults.hekDirectory ?? null)
+              : null,
+          hekFlavor:
+            useH1a ? 'h1aEk' : ['haloCustomEdition','chupathingyCe'].includes(runtimeId) ? 'legacyHek' : null,
+          tagsDirectory:
+            defaults?.hekFlavor === (runtimeId === 'mccSteam' ? 'h1aEk' : 'legacyHek')
+              ? (defaults.hekTagsDirectory ?? null)
+              : null,
+          invaderDirectory: defaults?.invaderDirectory ?? null,
+          ceCompatibleTagset: false,
+          openSauce: false,
+        },
+      ],
+      activeBuildTarget: select ? id : project.activeBuildTarget ?? id,
+      quickForge: select && project.quickForge ? {...project.quickForge,runtimeId} : project.quickForge,
+    };
+}
+export function selectBuildTarget(project:Project,t:EngineBuildTarget):Project {
+  return {...project,activeBuildTarget:t.id,quickForge:project.quickForge?{...project.quickForge,runtimeId:t.runtimeId}:project.quickForge};
+}
+
 export default function BuildTargets({
   project,
   onChange,
@@ -54,45 +100,6 @@ export default function BuildTargets({
     onChange({
       ...project,
       buildTargets: targets.map((t) => (t.id === target.id ? { ...t, ...change } : t)),
-    });
-  }
-  function add(selection: RuntimeId | 'forerunner') {
-    // Campaign playback uses Forerunner's CE609 loader. Only the kit
-    // directory can be shared with MCC. Its tag source needs CE review.
-    const campaignTarget = selection === 'forerunner' && vrCampaign;
-    const runtimeId = selection === 'forerunner' ? (campaignTarget ? 'haloCustomEdition' : 'openCe') : selection;
-    const useH1a = runtimeId === 'mccSteam' || (campaignTarget && defaults?.hekFlavor === 'h1aEk');
-    const id = crypto.randomUUID();
-    onChange({
-      ...project,
-      buildTargets: [
-        ...targets,
-        {
-          id,
-          name: selection === 'forerunner' ? 'Forerunner' : runtimeNames[runtimeId],
-          runtimeId,
-          builder:
-            runtimeId === 'mccSteam'
-              ? 'h1a-tool'
-              : ['haloCustomEdition','chupathingyCe'].includes(runtimeId)
-                ? 'invader-ce'
-                : 'unsupported',
-          hekDirectory:
-            defaults?.hekFlavor === (useH1a ? 'h1aEk' : 'legacyHek')
-              ? (defaults.hekDirectory ?? null)
-              : null,
-          hekFlavor:
-            useH1a ? 'h1aEk' : ['haloCustomEdition','chupathingyCe'].includes(runtimeId) ? 'legacyHek' : null,
-          tagsDirectory:
-            defaults?.hekFlavor === (runtimeId === 'mccSteam' ? 'h1aEk' : 'legacyHek')
-              ? (defaults.hekTagsDirectory ?? null)
-              : null,
-          invaderDirectory: defaults?.invaderDirectory ?? null,
-          ceCompatibleTagset: false,
-          openSauce: false,
-        },
-      ],
-      activeBuildTarget: project.activeBuildTarget ?? id,
     });
   }
   async function browse(t: EngineBuildTarget, key: 'hekDirectory' | 'tagsDirectory' | 'invaderDirectory') {
@@ -149,7 +156,7 @@ export default function BuildTargets({
             ))}
           </select>
         </label>
-        <button className="small-button" disabled={targets.length >= 16} onClick={() => add(newRuntime)}>
+        <button className="small-button" disabled={targets.length >= 16} onClick={() => onChange(addBuildTarget(project,defaults,false,newRuntime))}>
           Add runtime target
         </button>
       </div>
@@ -230,13 +237,7 @@ export default function BuildTargets({
             <button
               className="small-button"
               onClick={() =>
-                onChange({
-                  ...project,
-                  activeBuildTarget: t.id,
-                  quickForge: project.quickForge
-                    ? { ...project.quickForge, runtimeId: t.runtimeId }
-                    : project.quickForge,
-                })
+                onChange(selectBuildTarget(project,t))
               }
             >
               Use this target

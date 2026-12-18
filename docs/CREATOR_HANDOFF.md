@@ -100,6 +100,10 @@ Both builds produced cache SHA256 `52fbb5359cb53b07f8d2f5ac45f65ca5c07ea68a6ec65
 
 ## Check a build
 
+**Build & playtest → Build → Play with** selects the runtime for the Play Halo action. On supported source maps, **Build for** selects the output and tool profile. Select a saved profile or a setup option, confirm the kit and editable tags, and save. **Runtime & tools → Details → Check compatibility** shows one operation and its requirements at a time.
+
+For Xbox maps, use **Check conversion routes → Find a Halo version**, check the desired versions, then choose **Inspect portability**. Comparison preserves the active build target. Use **Open a compatible source map** to start a native build.
+
 **Build & playtest → Build** showed **Check conversion routes**, **Engine build targets** and **Choose source resources…** on Blood Gulch. Check the destination before acting. The default in the isolated profile offered MCC conversion even though the source was CE. Do not treat conversion as a CE rebuild. **Portability Lab** is separate. The build screen opening does not mean an output exists.
 
 ## Edit assets

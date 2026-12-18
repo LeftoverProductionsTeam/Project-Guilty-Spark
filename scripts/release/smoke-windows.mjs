@@ -137,6 +137,52 @@ try {
     await expect(menu).toBeHidden();
     receipt.checks.push('Workspace menu opens without shifting content and closes with Escape');
   }
+  if (process.env.SPARK_VERSION_PICKER_MAPS) {
+    const paths=JSON.parse(process.env.SPARK_VERSION_PICKER_MAPS);
+    const originals=await Promise.all(paths.map(async file=>hash(await fs.readFile(file))));
+    const call=(command,args)=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
+    await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false}});
+    const maps=await call('import_paths',{paths});
+    expect(maps.length).toBe(2);
+    await page.reload();
+    for(const {project} of maps){
+      await chooseTool(page,'Map library');
+      await page.locator('.map-card[data-project-id="'+project.id+'"]').click();
+      await chooseTool(page,'Build & playtest');
+      const build=page.locator('.build-page:visible');
+      const runtime=build.getByLabel('Play with',{exact:true});
+      await runtime.selectOption('openCe');
+      for(const width of [780,1280,1920,2560,3440]){
+        await page.setViewportSize({width,height:850});
+        await expect(runtime).toBeInViewport();
+        expect(await build.locator('.build-version-choices').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+      }
+      await page.getByRole('button',{name:'Runtime and tool details',exact:true}).click();
+      const dialog=page.locator('.runtime-overview');
+      await expect(dialog.getByLabel('Play with',{exact:true})).toHaveValue('openCe');
+      await expect(dialog.locator('.runtime-checks')).toBeVisible();
+      console.log('Runtime panel',project.title,await dialog.boundingBox());
+      await dialog.getByRole('button',{name:'Close runtime details'}).click();
+      if(project.source.cacheVersion===5){
+        await expect(build.getByRole('region',{name:'Xbox source options'})).toBeVisible();
+        await expect(build.getByRole('button',{name:'Launch in Steam'})).toHaveCount(0);
+        await build.getByRole('button',{name:'Check conversion routes'}).click();
+        const lab=build.locator('.portability-lab');
+        await lab.getByRole('button',{name:'Clear selection'}).click();
+        await lab.getByLabel('Find a Halo version').fill('Custom Edition');
+        await lab.getByRole('checkbox',{name:'Halo Custom Edition',exact:true}).check();
+        await expect(lab.getByRole('button',{name:'Inspect portability'})).toBeEnabled();
+      }else{
+        expect(project.source.cacheVersion).toBe(609);
+        await build.getByLabel('Build for',{exact:true}).selectOption('add:haloCustomEdition');
+        await expect(build.getByRole('button',{name:/Build for Custom Edition/i})).toBeVisible();
+        await expect(runtime).toHaveValue('openCe');
+      }
+      console.log('Version picker verified',project.title,project.source.cacheVersion);
+    }
+    expect(await Promise.all(paths.map(async file=>hash(await fs.readFile(file))))).toEqual(originals);
+    receipt.checks.push('Xbox compatibility choices, CE target switching and runtime controls across five widths');
+  }
   if (process.env.SPARK_MAP_TAB_SOURCES) {
     await page.setViewportSize({width:1440,height:900});
     const paths=JSON.parse(process.env.SPARK_MAP_TAB_SOURCES);

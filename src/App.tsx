@@ -1960,6 +1960,7 @@ export default function App() {
       case 'build':
         return current.quickForge ? <QuickForge key={current.id} project={current} buildWorkspace shareBuild={shareBuildProjectId === current.id} data={data} edit={edit} onDefaultMaterials={materials=>materialDefaults(current!.id,materials)} onSharedDocument={document=>dispatch({type:'forge-remote',projectId:current!.id,document})} onCreate={createQuickForge} onSave={persist=>save(persist===true,current.id)} onBuild={buildQuickForge} onConnectBuild={openCompiledForConnections} onBakeLighting={bakeProjectLighting} immersiveWritable={!native||windowWriters[current.id]===true} onImmersiveWorkspace={setWorkspace} onImmersiveHistory={kind=>applyHistory(kind,current.id)} onImmersivePlaytest={(...args)=>immersivePlaytest(current.id,...args)} onSetupFlavor={openCommunityFlavorSetup} onRuntimes={() => setWorkspace('runtimes')} onReviewAiStart={()=>reviewAiStart(current.id)} onReviewTrigger={()=>reviewAiStart(current.id,'world.trigger-volume')} onSettings={openBuildFolders} notify={notice} logs={logs} activeJob={activeJob} epoch={epoch+(activeMap?.savedRevision??0)} dirty={history.dirty} /> : current.source ? (
           <Build
+            onSetupFlavor={openCommunityFlavorSetup}
             key={current.id}
             shareBuild={shareBuildProjectId === current.id}
             edit={edit}
@@ -2424,6 +2425,7 @@ export default function App() {
             </EditorAudioProvider>
           </main>
           {ready&&<RuntimeDock
+            onSetupFlavor={openCommunityFlavorSetup}
             onEdit={edit}
             project={current}
             settings={data.settings}

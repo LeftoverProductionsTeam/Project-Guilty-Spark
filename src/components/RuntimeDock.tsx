@@ -48,6 +48,7 @@ import BspAudioEditor, { type BspAudioRequest } from './BspAudioEditor';
 import BaboonTools from './BaboonTools';
 import NativeTagOperations from './NativeTagOperations';
 import '../runtimeWorkbench.css';
+import HeaderRuntime from './HeaderRuntime';
 
 const secondaryActions = new Set(['testScene','publish','host','legacy']);
 const actions = [
@@ -66,6 +67,7 @@ type ScriptEditorAttachment=NativeScriptAttachment&{sourceKey:string;reviewed:bo
 
 export default function RuntimeDock({
   onEdit,
+  onSetupFlavor,
   project,
   settings,
   dirty,
@@ -78,6 +80,7 @@ export default function RuntimeDock({
   onOpenSourceProject,
 }: {
   project: Project | null;
+  onSetupFlavor?: (flavor:import('../runtimeWorkbench').OpenCeFlavor)=>void;
   onEdit: (project:Project,description:string)=>void;
   settings: Settings;
   dirty: boolean;
@@ -141,6 +144,7 @@ export default function RuntimeDock({
       return value?{key:reportKey,value}:null;});
   }
 
+  const [operation,setOperation]=useState("");
   const [showMoreActions,setShowMoreActions]=useState(false);
   const [details, setDetails] = useState(false),
     [busy, setBusy] = useState(false),
@@ -460,8 +464,13 @@ export default function RuntimeDock({
     const listener = (event: Event) => {
       if ((event as CustomEvent<{ projectId: string }>).detail?.projectId === project?.id) void refresh();
     };
+    const connections=()=>void refresh();
+    window.addEventListener('guilty-spark-runtime-connections-changed',connections);
     window.addEventListener('guilty-spark-native-source-changed', listener);
-    return () => window.removeEventListener('guilty-spark-native-source-changed', listener);
+    return () => {
+      window.removeEventListener('guilty-spark-runtime-connections-changed',connections);
+      window.removeEventListener('guilty-spark-native-source-changed', listener);
+    };
   }, [project?.id, refresh]);
   // A refresh of the same map/runtime must not erase its verified source key.
   // Busy still fences actions; changed source identities invalidate selections.
@@ -983,6 +992,8 @@ export default function RuntimeDock({
       if (sourceKey === currentScriptSourceKey.current) setBusy(false);
     }
   }
+  const capabilities=report?.report?.capabilities??[];
+  const inspected=capabilities.find(item=>item.operation===operation)??capabilities[0];
   const selected = Object.hasOwn(runtimeNames, runtime) ? runtime : 'mccSteam';
   return (
     <>
@@ -1091,7 +1102,7 @@ export default function RuntimeDock({
       <div className="modal-backdrop">
         <section
           ref={detailsDialog}
-          className="modal runtime-details-dialog"
+          className="modal runtime-details-dialog runtime-overview"
           role="dialog"
           aria-modal="true"
           aria-labelledby="runtime-details-title"
@@ -1128,46 +1139,31 @@ export default function RuntimeDock({
               </button>
             </Notice>
           )}
-          {report?.sourceIssue && (
-            <Notice tone="info">
-              {report.sourceIssue}{' '}
-              <button
-                onClick={() => {
-                  setDetails(false);
-                  onNavigate(project?.quickForge ? 'quickforge' : project ? 'build' : 'library');
-                }}
-              >
-                Open map / build sources
-              </button>
-            </Notice>
-          )}
-          {report?.toolsIssue && (
-            <Notice tone="info">
-              {report.toolsIssue}{' '}
-              <button
-                onClick={() => {
-                  setDetails(false);
-                  onNavigate('settings');
-                }}
-              >
-                Set up matching tools
-              </button>
-            </Notice>
-          )}
-          <div className="button-row">
-            <button disabled={busy || !native} onClick={() => void refresh()}>
-              <RefreshCw size={13} />
-              Refresh inspection
-            </button>
-            <button
-              onClick={() => {
-                setDetails(false);
-                routeServers('servers');
-              }}
-            >
-              Play &amp; servers
-            </button>
+          <div className="runtime-shortcuts">
+            <fieldset disabled={busy||working||!native}>
+              <HeaderRuntime className="runtime-choice" value={selected} label="Play with" ariaLabel="Play with" includeCompatibility onSetupFlavor={onSetupFlavor?flavor=>{setDetails(false);onSetupFlavor(flavor)}:undefined} onChange={setRuntime}/>
+            </fieldset>
+            <strong>{project?.title??'No map open'}</strong>
+            <button disabled={busy||!native} onClick={()=>void refresh()}><RefreshCw size={13}/>Refresh inspection</button>
           </div>
+          <div className="button-row runtime-next">
+            {!needsCampaignBuild&&<button className="primary" onClick={()=>{
+              setDetails(false);
+              onNavigate(project?.quickForge?'quickforge':project?'build':'library');
+            }}>{project?.quickForge?'Open Level Editor':project?'Build & playtest':'Open a map'}</button>}
+            <button onClick={()=>{setDetails(false);onNavigate('settings')}}>Settings &amp; tools</button>
+            <button onClick={()=>{setDetails(false);routeServers('servers')}}>Play &amp; servers</button>
+            <button onClick={()=>{setDetails(false);routeServers('hosting')}}>Host game</button>
+            {actions.map(([id,label,Icon])=>{
+              const action=report?.actions.find(a=>a.id===id);
+              if(!native||!action||!['play','editLevel','editTags','testScene'].includes(id)||action.availability!=='ready'||(!project&&id!=='play'))return null;
+              return <button key={id} disabled={dirty||busy||working} title={action.description}
+                onClick={()=>{setDetails(false);void act(action)}}><Icon size={13}/>{label}</button>;
+            })}
+          </div>
+          {project&&report?.sourceIssue&&!needsCampaignBuild&&<p className="runtime-issue"><strong>Source</strong> {report.sourceIssue}</p>}
+          {project&&report?.toolsIssue&&<p className="runtime-issue"><strong>Tools</strong> {report.toolsIssue}</p>}
+          {!project&&native&&<p className="subtle">Open a map to check its source and editing tools. Changing the runtime here sets the play target.</p>}
           {workingSourceAvailable && <small>Working source: {workingTarget==='gbx-custom'?'Custom Edition · Invader native rebuild':'MCC Halo 1 · H1A native rebuild'}. Source format is independent of the hosting runtime.</small>}
           {authoringPending && report?.workingSource && <Notice>
             Campaign or Firefight authoring is saved but not compiled. The retained source belongs to the earlier build. For campaign objectives, use Creator Studio → Prepare recovered mission source, then review and compile below. For new encounters, use Build new Firefight groups & controller below to review and stage groups plus source together. For existing encounters, export the current bound controller in Firefight rules → Advanced script export, then attach it below. For an existing controller, edit/review its original module through Open script source folder and choose Compile scripts &amp; build. A tag-only build cannot apply these rules.
@@ -1488,33 +1484,27 @@ export default function RuntimeDock({
           </details>}
           {report && (
             <>
-              <p className="subtle">
-                {report.report.target.family} · {report.report.target.edition} ·{' '}
-                {report.report.target.distribution} · {report.report.target.platform} /{' '}
-                {report.report.target.architecture}
-              </p>
-              <div className="runtime-capability-list">
-                {report.report.capabilities.map((item) => (
-                  <div key={item.operation}>
-                    <strong>{item.operation.replace(/([A-Z])/g, ' $1')}</strong>
-                    <span>
-                      {availabilityLabel[item.availability]} · {evidenceLabel[item.evidenceLevel]}
-                    </span>
-                    <p>{item.detail}</p>
-                    {item.gates.length > 0 && <small>{item.gates.map((g) => g.detail).join(' ')}</small>}
-                  </div>
-                ))}
-              </div>
+              {inspected&&<section className="runtime-checks" aria-label="Runtime compatibility">
+                <label>Check compatibility
+                  <select value={inspected.operation} onChange={e=>setOperation(e.target.value)}>
+                    {capabilities.map(item=><option key={item.operation} value={item.operation}>
+                      {item.operation.replace(/([A-Z])/g,' $1').trim()} · {availabilityLabel[item.availability]}
+                    </option>)}
+                  </select>
+                </label>
+                <div>
+                  <strong>{availabilityLabel[inspected.availability]} · {evidenceLabel[inspected.evidenceLevel]}</strong>
+                  <p>{inspected.detail}</p>
+                  {[...new Set([...inspected.gates.map(g=>g.detail),inspected.nextAction])].filter(line=>line&&line!==inspected.detail).map(line=><p key={line}>{line}</p>)}
+                </div>
+              </section>}
               <details>
-                <summary>Retained runtime and research targets ({report.profiles.length})</summary>
-                {report.profiles.map((profile) => (
-                  <p key={profile.profileId}>
-                    <strong>{profile.label}</strong> ·{' '}
-                    {profile.implementedAdapter ? 'Operation-specific adapter' : 'Research target'}
-                    <br />
-                    <small>{profile.detail}</small>
-                  </p>
-                ))}
+                <summary>Runtime information · {report.profiles.length} profiles</summary>
+                <p>{Object.values(report.report.target).filter(v=>v&&v!=='unknown').join(' · ')}</p>
+                {report.profiles.map(profile=><p key={profile.profileId}>
+                  <strong>{profile.label}</strong> · {profile.implementedAdapter?'Operation-specific adapter':'Research target'}
+                  <br/><small>{profile.detail}</small>
+                </p>)}
               </details>
               {report.processes.map((process) => (
                 <p key={process.id}>

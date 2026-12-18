@@ -22,7 +22,8 @@ import type { Bootstrap, CompatibilityReport, JobEvent, Project, Readiness, Runt
 import { call, native } from '../api';
 import { CheckRow, Notice, Pill } from './ui';
 import { runtimeNames } from '../runtimeWorkbench';
-import BuildTargets from './BuildTargets';
+import HeaderRuntime from './HeaderRuntime';
+import BuildTargets, {addBuildTarget,selectBuildTarget} from './BuildTargets';
 import RuntimeLiveRebuild from './RuntimeLiveRebuild';
 import SmartEditPanel from './SmartEditPanel';
 import MapExport from './MapExport';
@@ -41,6 +42,7 @@ export default function Build({
   onValidateExisting,
   onAction,
   onSettings,
+  onSetupFlavor,
   onOnline,
   onRefresh,
   onResources,
@@ -61,6 +63,7 @@ export default function Build({
   onValidateExisting: (spatialEdit?: boolean) => Promise<string>;
   onAction: (f: () => Promise<unknown>, success?: string) => Promise<void>;
   onSettings: () => void;
+  onSetupFlavor?: (flavor:import('../runtimeWorkbench').OpenCeFlavor)=>void;
   onOnline: () => void;
   onRefresh: () => void;
   onResources: () => void;
@@ -110,6 +113,20 @@ export default function Build({
     }
   }
   const target=project.buildTargets?.find(t=>t.id===project.activeBuildTarget);
+  const [playRuntime,setPlayRuntime]=useMapState<RuntimeId>(project.id,'hosting.runtime',project.quickForge?.runtimeId??data.settings.preferredHalo??'mccSteam');
+  const configured=project.buildTargets??[];
+  function chooseBuildVersion(value:string){
+    if(value==='default')edit({...project,activeBuildTarget:null},'Use default MCC tools');
+    else if(value==='compare')setView('portability');
+    else if(value.startsWith('add:')){
+      const runtime=value.slice(4) as RuntimeId;
+      edit(addBuildTarget(project,data.settings,true,runtime),'Set up '+runtimeNames[runtime]);
+      configureTargets(runtime);
+    }else{
+      const profile=configured.find(t=>t.id===value);
+      if(profile)edit(selectBuildTarget(project,profile),'Build for '+profile.name);
+    }
+  }
   const ceTarget=target?.builder==='invader-ce'&&['haloCustomEdition','chupathingyCe'].includes(target.runtimeId);
   const xboxSource=project.source?.cacheVersion===5;
   const unsupportedTarget=target?.builder==='unsupported';
@@ -185,6 +202,17 @@ export default function Build({
           <button role="tab" aria-selected={view==='build'} onClick={()=>setView('build')}>Build</button>
           <button role="tab" aria-selected={view==='portability'} onClick={()=>setView('portability')}>Portability Lab</button>
         </div>
+        <fieldset className="build-version-choices" disabled={!!activeJob}>
+          {view==='build'&&!xboxSource&&<label>Build for
+            <select aria-label="Build for" value={target?.id??'default'} onChange={e=>chooseBuildVersion(e.target.value)}>
+              <option value="default">MCC Halo 1 · default</option>
+              {configured.length>0&&<optgroup label="Saved targets">{configured.map(t=><option key={t.id} value={t.id}>{t.name}{t.name!==runtimeNames[t.runtimeId]?' · '+runtimeNames[t.runtimeId]:''}{t.builder==='unsupported'?' (no compiler)':''}</option>)}</optgroup>}
+              {configured.length<16&&<optgroup label="Set up a build">{(['haloCustomEdition','chupathingyCe','mccSteam'] as const).filter(id=>!configured.some(t=>t.runtimeId===id&&t.builder!=='unsupported')).map(id=><option key={id} value={'add:'+id}>{runtimeNames[id]} · set up</option>)}</optgroup>}
+              <option value="compare">Compare other versions…</option>
+            </select>
+          </label>}
+          <HeaderRuntime className="runtime-choice" label="Play with" ariaLabel="Play with" includeCompatibility onSetupFlavor={onSetupFlavor} value={playRuntime} onChange={setPlayRuntime}/>
+        </fieldset>
         <SmartEditPanel project={project} onSave={onSave} notify={message=>{void onAction(async()=>{onRefresh();return message;},message);}}/>
         <div className="page-actions">
             {openable && <><button onClick={()=>onOpenCompiled(openable.id)}><FolderOpen size={14}/>{['mcc-direct','ce-direct','ce-spatial'].includes(openable.target)?'Open edited map copy':'Open compiled map'}</button><button onClick={()=>{writeMapSession(project.id,'portability.compare-build',openable.id);setView('portability');}}>Review native changes</button></>}
@@ -220,7 +248,7 @@ export default function Build({
                 <Hammer size={24} />
               </div>
               <div>
-                <h2>{ceTarget||unsupportedTarget?`Halo 1 · ${targetName}`:"Halo 1 · The Master Chief Collection"}</h2>
+                <h2>{xboxSource?"Halo Xbox · inspect and preserve":ceTarget||unsupportedTarget?`Halo 1 · ${targetName}`:"Halo 1 · The Master Chief Collection"}</h2>
               </div>
               <Pill tone={checking ? '' : report?.ready ? 'green' : 'amber'}>
                 {xboxSource?'Xbox source':unsupportedTarget?'Compiler unavailable':checking?'Checking build inputs…':report?.ready?'Ready to build':report?'Build blocked':'Build checks unavailable'}
@@ -260,7 +288,7 @@ export default function Build({
               </>
             )}
             {xboxSource&&<section className="build-next-step" aria-label="Xbox source options">
-              <p>Xbox maps can be inspected and preserved. Building for MCC or Custom Edition requires a compatible source map.</p>
+              <p>Play with selects the runtime only. Building for MCC or Custom Edition requires a compatible source map.</p>
               <button type="button" onClick={onSourceLibrary}>Open a compatible source map</button>
               {report&&<button type="button" onClick={reviewChecks}>Review checks</button>}
             </section>}
@@ -296,16 +324,17 @@ export default function Build({
             )}
           </section>
           <section className="surface build-conversion-setup" aria-label="Conversion and source setup">
-            <h2>Conversion &amp; source setup</h2>
+            <h2>{xboxSource?"Compare Halo versions":"Conversion & source setup"}</h2>
             <div className="build-setup-actions">
+              {!xboxSource&&<button type="button" onClick={()=>configureTargets()}>Configure build tools</button>}
               <button type="button" onClick={()=>setView('portability')}><ArrowLeftRight size={14}/>Check conversion routes</button>
             </div>
             {!xboxSource&&<div ref={inputsPanel} className="build-conversion">
-              <p>{separateBsps ? (ceTarget
+              <p>{unsupportedTarget?"This profile has no native compiler. Choose MCC, Custom Edition or Chupathingy under Build for, or inspect compatibility in Portability Lab.":separateBsps ? (ceTarget
                 ? 'Build two native BSPs from the matching editable region tags. CE609 includes donor pickups and retains the base starts and flags.'
                 : 'Build two native BSPs from the matching editable region tags. The MCC13 output includes donor starts, pickups and teleporters. Regional gameplay needs a runtime with reviewed support.') : ceTarget?`${project.bspAssembly?"Rebuild the connected CE regions":"Use the matching editable CE tags to compile this scenario"}, producing a standard CE cache for ${targetName}. Select the scenario’s own tagset in Engine build targets. Spark preserves the original files and checks pending edits before building.`:"Extract the original map’s custom tags, layer them over a verified copy of your legal MCC SDK tags, and compile a native MCC cache. Source maps and SDK master tags stay unchanged. The game load is a separate check."}</p>
               <BuildTargets project={project} defaults={data.settings} onSave={onSave} onChange={next=>edit(next,'Configure map conversion target')}/>
-              {!ceTarget&&<>
+              {!ceTarget&&!unsupportedTarget&&<>
               <button disabled={!native||preparing||!!activeJob} onClick={()=>{setPreparing(true);void onAction(async()=>{await call('prepare_mcc_conversion_tools',{projectId:project.id});onRefresh();},'MCC tools and editable tags are prepared. Your choices are saved.').finally(()=>setPreparing(false));}}>{preparing?'Preparing installed MCC tools…':'Prepare installed MCC tools'}</button>
               <small className="subtle">Find Halo: CE Mod Tools in the Tools section of your Steam Library.</small>
               </>}
@@ -332,7 +361,7 @@ export default function Build({
           </section>
         </div>
         <aside className="build-sidebar">
-          {ceTarget?<section className="surface"><h3>{targetName} playtest</h3><p>{readiness?.currentBuildMessage??'Save and build before starting a playtest.'}</p><button type="button" className="small-button" onClick={onOnline}>Open Online <ArrowRight size={13}/></button></section>:<>
+          {xboxSource||unsupportedTarget?<section className="surface"><h3>Play &amp; servers</h3><p>Check available games and compatible maps for this runtime. The original map stays unchanged.</p><button type="button" onClick={onOnline}>Open Online <ArrowRight size={13}/></button></section>:ceTarget?<section className="surface"><h3>{targetName} playtest</h3><p>{readiness?.currentBuildMessage??'Save and build before starting a playtest.'}</p><button type="button" className="small-button" onClick={onOnline}>Open Online <ArrowRight size={13}/></button></section>:<>
           <section className="surface" aria-label="Local MCC package">
             <details className="build-checklist">
               <summary>Local MCC package <Pill tone={readiness?.packageValid && !dirty ? "green" : "muted"}>{readiness?.packageValid && !dirty ? "Installed" : canInstallPackage ? "Ready to install" : "Setup required"}</Pill></summary>

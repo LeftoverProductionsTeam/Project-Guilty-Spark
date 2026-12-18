@@ -39,6 +39,10 @@
   grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
   gap: var(--gs-ui-gap);
 }
+.portability-filter {grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;}
+.portability-targets .portability-filter input[type="search"] {width:min(310px,100%);min-width:0;margin:0;}
+.portability-controls:not(:has(.portability-comparison)) {grid-template-columns:minmax(0,1fr);}
+.portability-targets label:has(:checked) {background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent);}
 .portability-targets label {
   display: flex;
   gap: var(--gs-ui-gap);

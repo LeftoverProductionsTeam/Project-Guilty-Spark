@@ -3519,6 +3519,41 @@ test('active workspace titles stay centered beside window controls and open map 
   }
 });
 
+test('Build separates the map compiler, play runtime and compact compatibility checks',async({page})=>{
+  await mockDesktop(page);
+  await page.evaluate(()=>{
+    const w=window as any, invoke=w.__TAURI_INTERNALS__.invoke;
+    w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
+      const result=await invoke(command,args);
+      if(command==='runtime_workbench_report')result.report.capabilities=['detect','editTags','build'].map(operation=>({
+        operation,availability:'setupRequired',evidenceLevel:'implemented',detail:operation+' information',
+        gates:[{code:'test',detail:'Missing kit'}],nextAction:'Missing kit'
+      }));
+      return result;
+    };
+  });
+  await openFixture(page);await chooseTool(page,'Build & playtest');
+  const build=page.locator('.build-page:visible');
+  const version=build.getByLabel('Build for',{exact:true});
+  await version.selectOption('add:haloCustomEdition');
+  await expect(build.getByRole('button',{name:/Build for Custom Edition/i})).toBeVisible();
+  const saved=await version.inputValue();
+  await build.getByLabel('Play with',{exact:true}).selectOption('openCe');
+  await expect(version).toHaveValue(saved);
+  await page.getByRole('button',{name:'Runtime and tool details',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'OpenCE · runtime & tools'});
+  await expect(dialog.getByLabel('Play with',{exact:true})).toHaveValue('openCe');
+  await dialog.getByLabel('Check compatibility').selectOption('build');
+  await expect(dialog.getByText('build information')).toBeVisible();
+  await expect(dialog.getByText('Missing kit',{exact:true})).toHaveCount(1);
+  await expect(dialog.getByText('detect information')).toHaveCount(0);
+  await dialog.getByRole('button',{name:'Close runtime details'}).click();
+  await version.selectOption('default');
+  await expect(build.getByRole('button',{name:/convert to MCC/i})).toBeVisible();
+  await version.selectOption(saved);
+  await expect(build.locator('.build-target-profile')).toHaveCount(1);
+});
+
 test('Xbox source shows actionable compatibility and library options instead of convert',async({page})=>{
   await mockDesktop(page);
   await page.evaluate(()=>{
@@ -3543,6 +3578,8 @@ test('Xbox source shows actionable compatibility and library options instead of 
   await chooseTool(page,'Build & playtest');
   const build=page.locator('.build-page');
   const xbox=build.getByRole('region',{name:'Xbox source options'});
+  await expect(build.getByLabel('Play with',{exact:true})).toBeVisible();
+  await expect(build.getByRole('button',{name:'Launch in Steam'})).toHaveCount(0);
   await expect(xbox).toContainText('Building for MCC or Custom Edition requires a compatible source map.');
   await expect(build.getByRole('button',{name:'Convert map to MCC',exact:true})).toHaveCount(0);
   await xbox.getByRole('button',{name:'Review checks',exact:true}).click();

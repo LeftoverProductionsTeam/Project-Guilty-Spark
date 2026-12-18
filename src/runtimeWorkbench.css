@@ -145,26 +145,26 @@
   overflow: auto;
   font-size: 11px;
 }
-.runtime-capability-list {
-  margin: var(--gs-ui-gap) 0;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--gs-ui-gap);
+.modal.runtime-overview:not(:has(.native-script-attachment,.bsp-audio-editor)) {
+  width:min(680px,94vw);
 }
-.runtime-capability-list > div {
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  padding: var(--gs-ui-gap);
-  font-size: 12px;
+.runtime-shortcuts fieldset,.build-version-choices {
+  display:flex;flex-wrap:wrap;align-items:center;min-width:0;gap:10px;padding:0;border:0;margin:0;
 }
-.runtime-capability-list > div > strong {
-  display: block;
-  text-transform: capitalize;
+.application .build-version-choices label {display:flex;align-items:center;gap:5px;min-width:0;font-weight:600;}
+.application .build-version-choices select {min-width:0;width:auto;max-width:min(225px,54vw);}
+.runtime-shortcuts,.runtime-checks {
+  display:flex; flex-wrap:wrap; gap:8px; align-items:center;
 }
-.runtime-capability-list > div > span {
-  color: var(--accent);
-  font-size: 10px;
+.runtime-shortcuts label,.runtime-checks label {
+  display:grid; gap:3px; font-size:12px; min-width:0; max-width:100%;
 }
+.runtime-shortcuts strong {flex:1;min-width:10ch;overflow-wrap:anywhere;}
+.runtime-overview .runtime-issue,.runtime-checks p {margin:3px 0;line-height:1.45;overflow-wrap:anywhere;}
+.runtime-issue strong,.runtime-checks strong {color:var(--accent);}
+.runtime-checks {align-items:start;border-block:1px solid var(--line);padding:9px 0;margin-block:6px;}
+.runtime-checks > div {flex:1 1 260px;min-width:0;}
+.runtime-checks select,.runtime-shortcuts select {max-width:100%;min-width:0;}
 .runtime-launch-paths dd {
   overflow-wrap: anywhere;
   margin: 3px 0 var(--gs-ui-gap);
