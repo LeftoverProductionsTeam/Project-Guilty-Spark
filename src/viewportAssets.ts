@@ -70,11 +70,14 @@ export function viewportNativeAssetMatchesType(tagClass: string, kind: string) {
 }
 
 // Keep derived text off the drag payload and release it with its catalog row.
+export function assetSearchText(value:string) {
+  return value.toLowerCase().replaceAll('\\','/');
+}
 const searchText = new WeakMap<ViewportAsset,string>();
 function assetText(item:ViewportAsset) {
   let text=searchText.get(item);
   if(text===undefined) {
-    text=(item.name+' '+item.path).toLowerCase();
+    text=assetSearchText(item.name+' '+item.path);
     searchText.set(item,text);
   }
   return text;
@@ -82,7 +85,7 @@ function assetText(item:ViewportAsset) {
 
 export function filterViewportAssets(assets: readonly ViewportAsset[], source: string, kind: string, query: string) {
   const active = resolveViewportAssetSource(assets, source);
-  const search = query.trim().toLowerCase();
+  const search = assetSearchText(query.trim());
   return assets.filter(item =>
     (active === 'all' || item.sourceId === active) &&
     (item.kind==='model'?viewportNativeAssetMatchesType(item.asset.class,kind):

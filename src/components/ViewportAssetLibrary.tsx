@@ -8,7 +8,7 @@ import { native } from '../api';
 import type { CSSProperties, PointerEvent, ReactNode } from 'react';
 import { useMapState } from '../mapSession';
 import { useWorkspaceActivity } from './WorkspaceActivity';
-import { assetGroups, filterViewportAssets } from '../viewportAssets';
+import { assetGroups, assetSearchText, filterViewportAssets } from '../viewportAssets';
 import type { AssetSourceDocument } from '../assetSources';
 import type { ViewportAsset } from '../viewportAssets';
 import type { MapDocument } from '../mapDocuments';
@@ -78,7 +78,11 @@ export default function ViewportAssetLibrary({
     catch (error) {setSourceError(String(error));}
     finally {loading.current = false; setSourceBusy(false);}
   }
-  async function refreshSources() {if(native)try{setInventory(await discoverAssetSources());}catch(error){setSourceError(String(error));}}
+  async function refreshSources(force=false) {
+    if(!native)return;
+    try{setInventory(await discoverAssetSources(force));setSourceError('');}
+    catch(error){setSourceError(String(error));}
+  }
   const unavailable = busy || sourceBusy;
   const [query, setQuery] = useMapState(projectId, 'viewport.library.query', ''),
     [source, setSource] = useMapState(projectId, 'viewport.library.source', 'all'),
@@ -110,11 +114,12 @@ export default function ViewportAssetLibrary({
     return groups.flatMap(maps=>maps.map((map,index)=>({map,index})))
       .sort((a,b)=>a.index-b.index).map(row=>row.map);
   },[availableMaps,scope]);
-  const term=query.trim().toLowerCase();
+  const term=assetSearchText(query.trim());
+  const tooLong=useMemo(()=>new TextEncoder().encode(term).length>240,[term]);
   const [indexPage,setIndexPage]=useState(0);
   const [assetPage,setAssetPage]=useState(0);
   useEffect(()=>{setIndexPage(0);setAssetPage(0);},[term,kind,activeSource,projectId,inventory,scope]);
-  const indexKey=activeSource==='all'&&term.length<=240?JSON.stringify([term,kind,indexPage]):'';
+  const indexKey=activeSource==='all'&&!tooLong?JSON.stringify([term,kind,indexPage]):'';
   useEffect(()=>{
     if(!active||!indexKey||!searchableMaps.length)return;
     // A parked panel keeps its completed page. A new inventory, query or
@@ -153,7 +158,7 @@ export default function ViewportAssetLibrary({
   const tagRows=useMemo(()=>kind!=='tags'?[]:ordered.flatMap(doc=>{
     const project=doc.history.current;
     if(!project||!doc.inspection||(activeSource!=='all'&&project.id!==activeSource))return [];
-    return doc.inspection.tags.filter(tag=>!term||tag.path.toLowerCase().includes(term)||tag.class.includes(term))
+    return doc.inspection.tags.filter(tag=>!term||assetSearchText(tag.path).includes(term)||tag.class.includes(term))
       .map(tag=>({tag,id:project.id,title:project.title}));
   }),[kind,ordered,activeSource,term]);
   const byTag = useMemo(()=>{
@@ -281,6 +286,7 @@ export default function ViewportAssetLibrary({
       {importing && <small role="status">Checking asset dependencies…</small>}
       {sourceBusy && <small role="status">Reading source assets…</small>}
       {sourceError && <small role="alert">{sourceError}</small>}
+      {activeSource==='all'&&tooLong&&searchableMaps.length>0&&<small role="status">Searching loaded maps only. Shorten the path to 240 UTF-8 bytes to include unopened maps.</small>}
       {materialTools}
       {scenarioTools}
       {kind==='doors'&&<p className="subtle">Drag a door preview onto the map, then drop a Trigger volume nearby. Select either to connect an action in the Inspector.</p>}
@@ -296,7 +302,7 @@ export default function ViewportAssetLibrary({
             <option value="">All locations</option>
             {[...availableMaps].filter(([,maps])=>maps.some(map=>!map.archive)).map(([name])=><option key={name} value={name}>{name}</option>)}
           </select>
-          <small>{!searching&&!indexed?.hits.length?'No matching assets in these maps':kind==='tags'?'Drag objects or sounds · Click to load map':'Drag to place · Click to load map'}</small>
+          <small>{!searching&&!indexed?.hits.length?(indexed?.unavailable?'Incomplete search':'No matching assets in these maps'):kind==='tags'?'Drag objects or sounds · Click to load map':'Drag to place · Click to load map'}</small>
           {(indexPage>0||(indexed?.hits.length??0)>indexedHitLimit)&&<>
             <button disabled={!indexPage} onClick={()=>setIndexPage(indexPage-1)}>Previous</button>
             <small>Page {indexPage+1}</small>
@@ -315,7 +321,10 @@ export default function ViewportAssetLibrary({
             </button>;
           })}
         </div>
-        {!!indexed?.unavailable && !searching && <small>Search index unavailable for {indexed.unavailable} maps. Try opening a map directly.</small>}
+        {!!indexed?.unavailable && !searching && <small role="status">
+          {indexed.unavailable} {indexed.unavailable===1?'map unavailable':'maps unavailable'}. Open a map directly or{' '}
+          <button type="button" disabled={unavailable} onClick={()=>void refreshSources(true)}>Retry search</button>
+        </small>}
       </section>}
       {total>pageSize&&<header className="asset-result-pages">
         <small>{kind==='tags'?'Map tags':'Loaded assets'} {page*pageSize+1}–{Math.min(total,(page+1)*pageSize)} of {total}</small>
@@ -337,7 +346,7 @@ export default function ViewportAssetLibrary({
       {kind!=='tags'&&<div className="viewport-asset-list" key={page}>
         {cards}
       </div>}
-      {!total && !indexed?.hits.length && !searching && <p>{kind==='doors'?'No doors in the loaded sources. Use Browse sources to load assets from a campaign map such as a10.':'No matching assets. Try another name, category or map.'}</p>}
+      {!total && !indexed?.hits.length && !indexed?.unavailable && !searching && <p>{kind==='doors'?'No doors in the loaded sources. Use Browse sources to load assets from a campaign map such as a10.':'No matching assets. Try another name, category or map.'}</p>}
 
       <p className="subtle">
         QuickForge/Workshop builds native tag placements and closed OBJ static scenery with assigned Halo

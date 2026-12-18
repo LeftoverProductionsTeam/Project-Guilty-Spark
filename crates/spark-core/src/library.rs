@@ -395,7 +395,11 @@ impl Library {
         // Skip whole maps before json_each expands their rows. Match the same
         // escaping used by save_asset_source_index (including path separators).
         // A hit in a key or class still has to pass the exact path filter.
-        let quoted = serde_json::to_string(term)?;
+        // Match both Halo and filesystem separators without rewriting persisted
+        // paths. Pre-filter JSON on the longest literal segment before expansion.
+        let term = term.replace('\\', "/");
+        let segment = term.split('/').max_by_key(|part| part.len()).unwrap_or_default();
+        let quoted = serde_json::to_string(segment)?;
         let needle = &quoted[1..quoted.len() - 1];
         let mut statement = self.db.prepare_cached(
             "SELECT source.id, json_extract(entry.value,'$.id'),
@@ -407,7 +411,7 @@ impl Library {
              CROSS JOIN json_each(source.entries) AS entry
              WHERE (?2='' OR instr(lower(source.entries),?4)>0)
                AND (?2='' OR (instr(lower(entry.value),?4)>0 AND
-                    (instr(lower(asset_path),?2)>0 OR (?3='tags' AND instr(lower(asset_class),?2)>0)))) AND (
+                    (instr(replace(lower(asset_path),char(92),'/'),?2)>0 OR (?3='tags' AND instr(lower(asset_class),?2)>0)))) AND (
                  ?3='tags' OR ?3=asset_class
                  OR (?3 IN ('all','sounds') AND asset_class IN ('snd!','lsnd'))
                  OR (?3 IN ('all','models') AND asset_class IN ('scen','weap','eqip','vehi','bipd','itmc','mach','ctrl'))
@@ -1083,6 +1087,9 @@ mod asset_source_index_tests {
         let hits = search(r#"s\snow "p"#,"models");
         assert_eq!(hits.iter().map(|h|h.source_id.as_str()).collect::<Vec<_>>(),["c","b"]);
         assert_eq!(hits[0].tag.id,1);
+        assert_eq!(search(r#"s/snow "p"#,"models").len(),2);
+        assert_eq!(search(r"textures\pine","tags").len(),2);
+        assert!(search(r"wrong\pine","tags").is_empty());
         assert_eq!(search("pine","all").len(),4);
         assert_eq!(search("pine","tags").len(),6);
         assert_eq!(search("bitm","tags").len(),2);

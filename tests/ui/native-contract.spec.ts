@@ -5447,6 +5447,7 @@ test('Asset Library lists non-placement tags and drops an unopened indexed model
    const map={id:'ce-map',name:'donor.map',location:'Companion · maps_ce',engine:'Halo Custom Edition',cacheVersion:609,archive:false,bytes:100};
    w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
      if(command==='discover_asset_sources')return {maps:[map],notices:[],elapsedMs:1};
+     if(command==='search_asset_source_indexes'&&args.term==='weapons/test'&&!w.__indexReady)return {hits:[],remaining:0,unavailable:1};
      if(command==='search_asset_source_indexes')return {hits:[{sourceId:map.id,tag:{id:1,class:'weap',path:'weapons/test'}}],remaining:0,unavailable:0};
      if(command==='open_asset_source'){w.__assetOpenRequests.push(args.sourceId);return [w.__sparkMock.projects.b];}
      return invoke(command,args);
@@ -5462,9 +5463,18 @@ test('Asset Library lists non-placement tags and drops an unopened indexed model
  const tags=library.getByRole('region',{name:'Loaded map tags'});
  const count=await page.evaluate(()=>(window as any).__sparkMock.projects.a.inspection.tags.length);
  await expect(tags.getByRole('button')).toHaveCount(count);
+ const search=library.getByLabel('Search loaded assets');
+ await search.fill('textures\\fern');
  await expect(tags.getByText('textures/fern')).toBeVisible();
+ await search.fill('weapons\\test');
  await mapSelect.selectOption('all');
  await kind.selectOption('all');
+ const retry=library.getByRole('button',{name:'Retry search',exact:true});
+ await expect(retry).toBeVisible();
+ await expect(library.getByText('No matching assets in these maps')).toHaveCount(0);
+ await page.evaluate(()=>{(window as any).__indexReady=true;});
+ await retry.click();
+ await expect(search).toHaveValue('weapons\\test');
  const hit=library.getByRole('button',{name:'Load test from donor.map · Companion · maps_ce'});
  await expect(hit).toBeVisible();
  const drag=async()=>{

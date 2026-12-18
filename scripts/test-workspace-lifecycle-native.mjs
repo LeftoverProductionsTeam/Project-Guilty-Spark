@@ -1237,7 +1237,7 @@ try{
       const page=Number(process.env.SPARK_LIFECYCLE_LIGHTMAP_PAGE??0);
       const level=path.basename(map,'.map').toLowerCase();
       expect(level).toMatch(/^[a-z0-9_]+$/);
-      const art=process.env.SPARK_LIFECYCLE_NATIVE_ART==='1';
+      const art=['1','inspector'].includes(process.env.SPARK_LIFECYCLE_NATIVE_ART);
       let built,dimensions,targetsToBake,scratch,file;
       if(art){
         const tagsById=new Map(opened.inspection.tags.map(tag=>[tag.id,tag]));
@@ -1256,21 +1256,48 @@ try{
         expect(original?.bitmapArtworkDimensions).toBeTruthy();
         const [w,h]=original.bitmapArtworkDimensions;
         console.log('ART target',shader.path,id,original.tag,w,h);
+        const inspectorArt=process.env.SPARK_LIFECYCLE_NATIVE_ART==='inspector';
+        if(inspectorArt){
+          await chooseTool(main,'Level editor');
+          const inspector=main.getByRole('region',{name:'Inspector panel',exact:true});
+          if(!await inspector.isVisible())await openDrawer(main,'Inspector');
+          const canvas=main.getByTestId('viewport').locator('canvas').first();
+          await expect(canvas).toHaveAttribute('data-gs-camera-pose',/target/,{timeout:30000});
+          const bounds=await canvas.boundingBox();
+          const picker=inspector.locator('.material-bitmap-swap').getByRole('combobox',{name:'Bitmap',exact:true}).first();
+          const coordinates=[.5,.4,.6,.3,.7,.2,.8,.1,.9];
+          search:for(const y of coordinates)for(const x of coordinates){
+            await main.mouse.click(bounds.x+x*bounds.width,bounds.y+y*bounds.height);
+            await main.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+            if(await picker.isVisible()&&await picker.inputValue()===String(id)){
+              console.log('ART surface',x,y);
+              break search;
+            }
+          }
+          await expect(picker).toHaveValue(String(id));
+        }else{
         await chooseTool(main,'Tag editor');
         await main.getByRole('combobox',{name:'Filter tag class',exact:true}).selectOption(shader.class);
         await main.getByRole('textbox',{name:'Search tags',exact:true}).fill(shader.path);
         await main.locator('.tag-row').first().click();
         await main.getByRole('tab',{name:'Properties',exact:true}).click();
+        }
         const slot=main.locator('.material-bitmap-swap:visible').filter({has:main.getByRole('combobox',{name:'Bitmap',exact:true})});
         await expect(slot.getByRole('combobox')).toHaveValue(String(id));
-        await slot.getByRole('button',{name:'Replace artwork in native build'}).click();
         const width=w/Math.min(w,h),height=h/Math.min(w,h);
         const dds=Buffer.alloc(128+width*height*2);
         dds.write('DDS ');
         for(const [offset,value] of [[4,124],[12,height],[16,width],[20,2*width],[76,32],[80,0x41],[88,16],[92,0x0f00],[96,0x00f0],[100,0x000f],[104,0xf000]])dds.writeUInt32LE(value,offset);
         for(let i=128;i<dds.length;i+=2)dds.writeUInt16LE(0xff0f,i);
+        const image={name:'surface.dds',mimeType:'image/vnd-ms.dds',buffer:dds};
+        if(inspectorArt){
+          await slot.getByLabel('Preview a local bitmap').setInputFiles(image);
+          await expect(main.getByTestId('viewport')).toHaveAttribute('data-viewport-local-textures',/surface.dds/);
+        }
+        await slot.getByRole('button',{name:'Replace artwork in native build'}).click();
         await expect(slot.getByLabel('Compile replacement bitmap artwork')).toBeEnabled();
-        await slot.getByLabel('Compile replacement bitmap artwork').setInputFiles({name:'surface.dds',mimeType:'image/vnd-ms.dds',buffer:dds});
+        if(inspectorArt)await slot.getByRole('button',{name:/Review viewport image/}).click();
+        else await slot.getByLabel('Compile replacement bitmap artwork').setInputFiles(image);
         const accept=slot.getByRole('button',{name:'Accept as new source revision'});
         try{await accept.click({timeout:20000});}catch(e){console.log('ART review',(await slot.innerText()).slice(-700));throw e;}
         await expect.poll(async()=>(await context()).tagSha256).not.toBe(original.tagSha256);
@@ -1908,6 +1935,35 @@ try{
     if(!launchOnly)throw Error('Project-switch acceptance uses the existing bounded launch-only fixture');
     const {nativeProjectSwitching}=await import('./native-project-switching.mjs');
     await nativeProjectSwitching({page:main,root,invoke,report,step,openProject,inspector,x,setX,state,acknowledged,pages,nextPage,baseline:process.env.SPARK_PROJECT_SWITCH_BASELINE==='1',restart:async()=>{for(const page of pages().reverse())if(!page.isClosed())await close(page,'save');await waitForQaExit(child);await browser.close();await launchNative();return main;}});
+  }
+  if(process.env.SPARK_LIFECYCLE_ASSET_SEARCH==='1'){
+    if(!launchOnly||!nativeMap||!process.env.SPARK_LIFECYCLE_COMPARE_MAP)throw Error('Select an isolated destination and donor');
+    const files=[nativeMap,process.env.SPARK_LIFECYCLE_COMPARE_MAP].map(f=>path.resolve(f));
+    const digest=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
+    const hashes=await Promise.all(files.map(digest));
+    const [destination,donor]=await main.evaluate(async paths=>{
+      const entries=await window.__TAURI_INTERNALS__.invoke('import_paths',{paths});
+      return entries.map(({project,inspection})=>({id:project.id,title:project.title,path:inspection.tags.find(tag=>tag.class==='weap'&&tag.path.endsWith('pistol'))?.path}));
+    },files);
+    expect(donor.path).toBeTruthy();
+    await main.reload();
+    await chooseTool(main,'Map library');
+    await main.locator('.map-card[data-project-id="'+destination.id+'"]').click();
+    await chooseTool(main,'Level editor');
+    const library=main.locator('.viewport-asset-library:visible');
+    if(!await library.isVisible())await openDrawer(main,'Asset Library');
+    const search=library.getByLabel('Search loaded assets');
+    const indexed=library.getByRole('region',{name:'Assets in other maps'});
+    for(const separator of ['/','\\']){
+      await search.fill(donor.path.replaceAll('\\','/').replaceAll('/',separator));
+      const hit=indexed.getByRole('button',{name:/Load pistol from bloodgulch/i}).first();
+      await expect(hit).toBeVisible({timeout:30000});
+    }
+    await indexed.getByRole('button',{name:/Load pistol from bloodgulch/i}).first().click();
+    await expect(library.getByLabel('Asset library map')).toHaveValue(donor.id,{timeout:30000});
+    await expect(library.locator('.library-asset-preview').first()).toBeVisible();
+    expect(await Promise.all(files.map(digest))).toEqual(hashes);
+    step('Both path separators find an unopened donor and load its assets without changing either source');
   }
   if(process.env.SPARK_LIFECYCLE_ARTWORK==='1'){
     if(!launchOnly||!nativeMap)throw Error('Use an isolated launch with an owned Blood Gulch map');

@@ -112,6 +112,7 @@ it('reuses inspected assets across scene edits and invalidates donor restriction
   const original=rows(p);
   expect(rows({...p,scene:[]})[0]).toBe(original[0]);
   expect(filterViewportAssets(original,'all','all','TREES/oak')).toEqual([original[0]]);
+  expect(filterViewportAssets(original,'all','all','TREES\\oak')).toEqual([original[0]]);
   expect(rows({...p,title:'New source'})[0].sourceTitle).toBe('New source');
   expect(rows({...p,tagEdits:[{tagId:1,fieldKey:'radius',value:1}]})[0].placementIssue).toMatch(/edited donor/);
   expect(rows(p)[0].placementIssue).toBeUndefined();
