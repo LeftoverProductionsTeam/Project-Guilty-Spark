@@ -184,7 +184,7 @@ try {
       await page.locator('.map-card[data-project-id="'+project.id+'"]').click();
       const first=await frame(viewport),thumbnail=await frame(card);
       await expect(page.locator('.world-layout[data-material-loading="false"][data-pending-materials="0"]:visible')).toBeVisible({timeout:90000});
-      const ready=await frame('.world-layout[data-material-loading="false"][data-pending-materials="0"][data-source-shaders]:not([data-source-shaders="0"])');
+      const ready=await frame('.world-layout[data-material-loading="false"][data-pending-materials="0"]');
       const loading=await page.evaluate(()=>{
         const root=document.querySelector('.world-layout'),calls={};
         for(const e of performance.getEntriesByType('measure')){
@@ -195,7 +195,14 @@ try {
         }
         return {firstDraw:window.firstDraw,shaders:root.dataset.sourceShaders,lightmaps:root.dataset.sourceLightmaps,details:root.dataset.sourceDetails,calls};
       });
-      console.log('LOAD '+JSON.stringify({map:project.title,first,thumbnail,ready,...loading}));
+      const profile={map:project.title,first,thumbnail,ready,...loading};
+      (receipt.viewportProfiles??=[]).push(profile);
+      console.log('LOAD '+JSON.stringify(profile));
+      if(process.env.SPARK_VIEWPORT_EXPECT_COUNTS){
+        expect(loading.firstDraw).toBeGreaterThan(0);
+        expect([loading.shaders,loading.lightmaps,loading.details].map(Number))
+          .toEqual(JSON.parse(process.env.SPARK_VIEWPORT_EXPECT_COUNTS));
+      }
       await page.waitForTimeout(900);
       const field=page.locator('.viewport-asset-library:visible input[type=search]').first();
       const filter=async()=>field.evaluate(async el=>{

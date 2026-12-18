@@ -135,7 +135,8 @@ import { canDetachPanel, requestedPanel } from './detachedPanels';
 import type { PanelDragAnchor } from './detachedPanels';
 import Tags from './components/Tags';
 import Build from './components/Build';
-const World = lazy(() => import('./components/World'));
+const loadWorld = () => import('./components/World');
+const World = lazy(loadWorld);
 const Assets = lazy(() => import('./components/Workspaces').then((m) => ({ default: m.Assets })));
 const Preferences = lazy(() => import('./components/Workspaces').then((m) => ({ default: m.Preferences })));
 const Preservation = lazy(() => import('./components/Workspaces').then((m) => ({ default: m.Preservation })));
@@ -620,17 +621,22 @@ export default function App() {
         }
       }
       if (open.inspection) {
-        try {
-          // The overview is drawn from immutable source collision geometry.
-          // Reopening the same cache should not redraw and encode a PNG.
-          const key = `spark:thumbnail:${open.inspection.sha256}`;
-          if (!localStorage.getItem(key)?.startsWith('data:image/png;base64,')) {
-            const preview = thumbnail(open.inspection.mesh);
-            if (preview) localStorage.setItem(key, preview);
+        // The library overview is only needed on return. Do not draw and
+        // synchronously encode a PNG between opening a map and its first frame.
+        const {sha256,mesh} = open.inspection;
+        const cacheOverview=()=>{
+          try {
+            const key = `spark:thumbnail:${sha256}`;
+            if (!localStorage.getItem(key)?.startsWith('data:image/png;base64,')) {
+              const preview = thumbnail(mesh);
+              if (preview) localStorage.setItem(key, preview);
+            }
+          } catch {
+            /* Geometry preview caching must not block imports. */
           }
-        } catch {
-          /* Geometry preview caching must not block imports. */
-        }
+        };
+        if (typeof window.requestIdleCallback==='function') window.requestIdleCallback(cacheOverview,{timeout:2500});
+        else setTimeout(cacheOverview,500);
       }
     },
     [notice],
@@ -1782,6 +1788,7 @@ export default function App() {
           onNew={() => setCreateModal(true)}
           onNewMap={() => setCreateModal('multiplayer')}
           onFindMaps={() => setWorkspace('map-finder')}
+          onMapIntent={() => { void loadWorld().catch(()=>{/* The editor handles import errors on open. */}); }}
           onOpen={(e) => void openProject(e.id)}
           onInbox={() => void action(() => call('reveal_folder', { kind: 'inbox' }))}
           onInitializeInbox={() =>

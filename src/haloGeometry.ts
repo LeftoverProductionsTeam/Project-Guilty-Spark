@@ -10,9 +10,10 @@ export function renderIndices(mesh: MeshData): number[] {
   const result = mesh.indices.slice(),
     p = mesh.positions,
     n = mesh.normals;
+  const valid = (v: number) => Number.isSafeInteger(v) && v >= 0 && v + 2 < p.length;
   for (let i = 0; i + 2 < result.length; i += 3) {
-    const [a, b, c] = result.slice(i, i + 3).map((v) => v * 3);
-    if ([a, b, c].some((v) => !Number.isSafeInteger(v) || v < 0 || v + 2 >= p.length)) continue;
+    const a = result[i]*3, b = result[i+1]*3, c = result[i+2]*3;
+    if (!valid(a) || !valid(b) || !valid(c)) continue;
     const ux = p[b] - p[a],
       uy = p[b + 1] - p[a + 1],
       uz = p[b + 2] - p[a + 2];

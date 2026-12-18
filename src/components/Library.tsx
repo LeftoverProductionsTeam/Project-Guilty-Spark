@@ -31,6 +31,7 @@ export default function Library({
   onNewMap,
   onFindMaps,
   onOpen,
+  onMapIntent,
   onInbox,
   onInitializeInbox,
   onRuntime,
@@ -46,6 +47,7 @@ export default function Library({
   onNewMap: () => void;
   onFindMaps: () => void;
   onOpen: (e: LibraryEntry) => void;
+  onMapIntent: () => void;
   onInbox: () => void;
   onInitializeInbox: () => void;
   onRuntime: (id: RuntimeId) => void;
@@ -185,6 +187,8 @@ export default function Library({
             }
             return (
               <button key={entry.id} className="map-card" data-project-id={entry.id} disabled={busy} onClick={() => onOpen(entry)}
+                onPointerEnter={entry.sha256 && entry.scenarioType!==2 ? onMapIntent : undefined}
+                onFocus={entry.sha256 && entry.scenarioType!==2 ? onMapIntent : undefined}
                 draggable={native && batchOpen && supportsBatchMap(entry) && !busy}
                 onDragStart={event => {
                   if (!event.currentTarget.draggable) return;

@@ -13,6 +13,40 @@ const EMPTY_SHADER_TEXTURES: Record<number, THREE.Texture> = {};
 const EMPTY_LIGHTMAP_TEXTURES: Record<string, THREE.Texture> = {};
 const EMPTY_SHADER_METADATA: Record<number, ShaderPreview> = {};
 const EMPTY_EXTRA_TEXTURES: Record<string, THREE.Texture> = {};
+// Positions, winding and UVs are independent of streamed materials. Placed
+// copies of a model can also share the immutable CPU arrays. Keep each mesh's
+// GPU attributes, draw groups, picking indices and disposal independent.
+function prepareBuffers(data: MeshData, secondUvs: boolean) {
+  const indices=renderIndices(data);
+  const index=indices.some(i=>i>=65535)?new Uint32Array(indices):new Uint16Array(indices);
+  return {
+    index,
+    position:new Float32Array(data.positions),
+    normal:data.normals?.length===data.positions.length ? new Float32Array(data.normals) : null,
+    uv:data.uvs?.length===data.positions.length/3*2 ? new Float32Array(data.uvs) : null,
+    uv1:secondUvs && data.lightmapUvs ? new Float32Array(data.lightmapUvs) : new Float32Array(data.positions.length/3*2),
+  };
+}
+const modelBuffers = new WeakMap<MeshData, ReturnType<typeof prepareBuffers>>();
+// Shader slots share one read-only texture dictionary per update. Index it
+// once instead of scanning every detail texture for every placed model.
+const shaderExtras = new WeakMap<Record<string, THREE.Texture>, Map<string, Record<string, THREE.Texture>>>();
+function extraForShader(textures: Record<string, THREE.Texture>, tag: number) {
+  let index=shaderExtras.get(textures);
+  if(!index){
+    index=new Map<string,Record<string,THREE.Texture>>();
+    for(const [key,texture] of Object.entries(textures)){
+      const separator=key.indexOf(':');
+      if(separator<1)continue;
+      const id=key.slice(0,separator);
+      let roles=index.get(id);
+      if(!roles)index.set(id,roles={});
+      roles[key.slice(separator+1)]=texture;
+    }
+    shaderExtras.set(textures,index);
+  }
+  return index.get(String(tag))??EMPTY_EXTRA_TEXTURES;
+}
 export default function HaloMesh({
   data,
   wireframe = false,
@@ -50,7 +84,7 @@ export default function HaloMesh({
   batchBsp?: boolean;
   pickable?: boolean;
 }) {
-  const {invalidate}=useThree();
+  const invalidate=useThree(state=>state.invalidate);
   const matte=useMemo(()=>greenScreen?createChromaMaterial():null,[greenScreen]);
   useEffect(()=>()=>matte?.dispose(),[matte]);
   const fallback = useMemo(() => new THREE.MeshStandardMaterial({
@@ -83,8 +117,7 @@ export default function HaloMesh({
       let passes:THREE.Material[];
       const metadata=shaderMetadata[tag],meterInputs=nativeMeterInputs(metadata,data.stationaryFunctionValues),meterUnavailable=metadata?.kind==='meter'&&!meterInputs;
       if(!meterUnavailable&&(shaderTextures[tag]||glassWithoutDiffuse(metadata))&&!materialLens&&!wireframe){
-        const extra:Record<string,THREE.Texture>={};
-        for(const [key,texture] of Object.entries(extraTextures))if(key.startsWith(`${tag}:`))extra[key.slice(key.indexOf(':')+1)]=texture;
+        const extra=extraForShader(extraTextures,tag);
         const source=shaderMetadata[tag],change=source?.changeColorSource?data.changeColors?.[source.changeColorSource-1]:undefined;
         passes=createHaloMaterialPasses(shaderTextures[tag]??null,lightMap,source?.kind==='meter'?{...source,meterInputs:meterInputs!}:change?{...source,changeColor:change}:source,extra,sky);
       }else if (!shaderTextures[tag] && !lightMap && !materialLens) {
@@ -115,28 +148,24 @@ export default function HaloMesh({
   // Rebuild groups only if the ordered native pass layout actually changes.
   const materialLayout=materials?[...materials.slots].map(([key,slots])=>key+':'+slots.join(',')).join(';'):'';
   const opaqueLayout = (materials?.values ?? [fallback]).map(material => material.transparent ? '0' : '1').join('');
+  const buffers = useMemo(()=>{
+    if (!sourceObject) return prepareBuffers(data,hasSecondUvs);
+    let prepared=modelBuffers.get(data);
+    if(!prepared){
+      prepared=prepareBuffers(data,hasSecondUvs);
+      modelBuffers.set(data,prepared);
+    }
+    return prepared;
+  },[data,sourceObject,hasSecondUvs]);
   const geometry = useMemo(() => {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(data.positions, 3));
-    g.setIndex(renderIndices(data));
-    if (data.normals?.length === data.positions.length) {
-      g.setAttribute('normal', new THREE.Float32BufferAttribute(data.normals, 3));
-    } else {
-      g.computeVertexNormals();
-    }
-    if (data.uvs?.length === (data.positions.length / 3) * 2) {
-      g.setAttribute('uv', new THREE.Float32BufferAttribute(data.uvs, 2));
-    }
-    if (hasSecondUvs && data.lightmapUvs) {
-      // Modern Three uses channel=1/uv1 for lightMap; also set uv2 for
-      // older renderer integrations. These are original cached UVs.
-      g.setAttribute('uv1', new THREE.Float32BufferAttribute(data.lightmapUvs, 2));
-      g.setAttribute('uv2', new THREE.Float32BufferAttribute(data.lightmapUvs, 2));
-    } else
-      g.setAttribute(
-        'uv1',
-        new THREE.Float32BufferAttribute(new Float32Array((data.positions.length / 3) * 2), 2),
-      );
+    g.setAttribute('position',new THREE.BufferAttribute(buffers.position,3));
+    g.setIndex(new THREE.BufferAttribute(buffers.index,1));
+    if(buffers.normal) g.setAttribute('normal',new THREE.BufferAttribute(buffers.normal,3));
+    else g.computeVertexNormals();
+    if(buffers.uv) g.setAttribute('uv',new THREE.BufferAttribute(buffers.uv,2));
+    g.setAttribute('uv1',new THREE.BufferAttribute(buffers.uv1,2));
+    if(hasSecondUvs) g.setAttribute('uv2',new THREE.BufferAttribute(buffers.uv1,2));
     if (legend.length && data.materialRanges?.length) {
       const materialIndex = materials?.slots;
       let next = 0;
@@ -150,7 +179,7 @@ export default function HaloMesh({
       if (next < data.indices.length) g.addGroup(next, data.indices.length - next, 0);
     }
     return g;
-  }, [data, legend, materialLayout, hasSecondUvs]);
+  }, [buffers, data, legend, materialLayout, hasSecondUvs]);
   const batches = useMemo(() => {
     if (wireframe || sky || greenScreen) return null;
     const opaque = Array.from(opaqueLayout, bit => bit === '1');
