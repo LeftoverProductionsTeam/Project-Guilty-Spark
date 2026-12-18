@@ -3,10 +3,12 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 319e2794 Windows Latest verified on MCC a10 and Blood Gulch. See CREATOR_HANDOFF.md for timings and separate gameplay evidence.
-Next action: Trace intermittent campaign Map Library click work independently of thumbnail queue activity. Keep door and recipient installation gates separate.
+Latest verified revision: 2139eb76 Windows Latest. Packaged Blood Gulch Warthog DDS preview, native review entry and clear verified.
+Next action: Verify Review viewport image through working tags, cache compilation and Forerunner rendering. Retain campaign map click profiling, door and recipient installation gates.
 
 ## Acceptance
+
+Artwork review controls and DDS conversion passed focused checks. See CREATOR_HANDOFF.md for packaged coverage and remaining gameplay checks.
 
 From 54132ec9, isolated the Monitor menu and kept open Outliner content with its warm editor. Nine browser checks passed after aligning two old test expectations with existing layout and opacity. Guarded Windows build and three packaged runs passed and disposed. No active operations. Campaign editor returns took 139–146 ms. One Map Library switch took 228 ms.
 

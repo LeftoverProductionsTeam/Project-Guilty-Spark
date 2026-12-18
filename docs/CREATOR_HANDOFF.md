@@ -1,5 +1,14 @@
 # Spark creator handoff
 
+## Reuse viewport artwork, December 18
+
+Windows Latest 2139eb76, executable SHA-256 `6296c215dae0fd60e56543c3d4e6ddff5fda8b290e4acaf65e9f701b45358ecc`.
+
+1. In Level editor, select a Warthog in the World Outliner. Open Inspector → Details → Textures & materials. Choose or drop image previews a local base texture. The preview lasts only in the editor.
+2. Select Replace artwork in native build and check the bitmap path. Every material referencing that bitmap shares the replacement. Clear preview closes the review. This path through opening and clearing was verified on packaged MCC Blood Gulch.
+3. With compatible MCC or Custom Edition working tags and a saved project, look for Review viewport image beside Choose or drop artwork. Use a still PNG, JPEG, WebP or supported DDS top mip up to 16 MiB with matching proportions. If no dimensions are available, check the working source and bitmap type before proceeding.
+4. Review the proposal before Accept as new source revision. Save and use Build working tag edits. The focused browser test checked the converted DDS pixels and target sent for review. Native acceptance, rebuild and Forerunner rendering of this replacement remain open.
+
 ## Warm editor navigation, December 18
 
 Windows Latest `319e2794` keeps an open Outliner and its markers with the warm editor. Opening the Monitor menu updates the navigation controls independently. Closing a map or retiring its graphics still releases the retained work.
