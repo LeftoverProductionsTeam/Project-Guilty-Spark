@@ -1812,6 +1812,14 @@ try{
     await chooseTool(main,'Firefight rules');
     await main.getByLabel('Firefight actor source',{exact:true}).selectOption(donor.project.id);
     await click('Create custom waves');
+    if(process.env.SPARK_LIFECYCLE_FIREFIGHT_IMPORTS==='1'){
+      const actors=donor.inspection.tags.filter(t=>t.class==='actv');
+      const actor=actors.find(t=>t.references.some(r=>r.class==='bipd')&&t.references.some(r=>r.class==='actr'));
+      const enemy=main.getByLabel('Wave 1 enemy 1',{exact:true});
+      expect(actor).toBeTruthy();
+      await expect(enemy.locator('option:checked')).toHaveText(actor.path.split(/[\\/]/).at(-1));
+      await expect(enemy).not.toContainText('warthog gunner');
+    }
     await click('Use solo native rules');
     const zone=main.getByRole('spinbutton',{name:'AI zone 1 X',exact:true});
     await zone.fill('3');await zone.press('Tab');
@@ -1890,6 +1898,8 @@ try{
       await expect(restoredCount).toHaveValue('8');
       await expect(restoredExport).toBeEnabled();
       step('Reconnected missing actor map without changing saved rules');
+      const sourceId=await selector.inputValue();
+      const before=(await invoke(main,'open_project',{id})).project.nativeAssetImports??[];
       let imported=0;
       for(const action of ['Import enemies','Import starting weapons']){
         const item=button(action);
@@ -1901,9 +1911,39 @@ try{
       }
       await main.keyboard.press('Control+s');
       await expect(main.getByRole('button',{name:'Saved',exact:true}).first()).toBeVisible();
+      await close(main,'save');await waitForQaExit(child);await browser.close();await launchNative();
+      await chooseTool(main,'Map library');
+      await main.locator('.map-card[data-project-id="'+id+'"]').click();
+      await chooseTool(main,'Firefight rules');
+      await expect(main.getByLabel('Firefight actor source',{exact:true})).toHaveValue(sourceId,{timeout:8000});
+      await expect(main.getByRole('region',{name:'Source enemies and weapons'})).toContainText('2 imported');
       const saved=await invoke(main,'open_project',{id});
-      expect(saved.project.nativeAssetImports.map(row=>row.tagClass).sort()).toEqual(['actv','weap']);
+      const imports=saved.project.nativeAssetImports;
+      for(const row of before)expect(imports).toContainEqual(row);
+      const added=imports.filter(row=>!before.some(original=>original.id===row.id));
+      console.log('Imported roots',added.map(row=>[row.tagPath,row.fileCount]));
+      expect(added.map(row=>row.tagClass).sort()).toEqual(['actv','weap']);
+      for(const row of added){
+        expect(row.sourceProjectId).toBe(sourceId);
+        expect(row.sourceSha256).toBe(saved.project.firefight.sourceSha256);
+        expect(row.fileCount).toBeGreaterThan(0);
+        expect(row.receiptSha256).toMatch(/^[0-9a-f]{64}$/i);
+      }
       step('Imported and saved the wave actor and starting weapon from the reconnected map');
+      await click('Export native round sources');
+      await expect(button('Export native round sources')).toBeEnabled({timeout:25000});
+      const finalReport=await invoke(main,'quickforge_build_report',{projectId:id});
+      expect(finalReport.jobId).not.toBe(updated.jobId);
+      await verifyExport(finalReport,8);
+      await chooseTool(main,'Build & playtest');
+      await expect(main.getByLabel('Build runtime target',{exact:true})).toHaveValue('haloCustomEdition',{timeout:8000});
+      const build=button('Build & check playtest');
+      await expect(build).toBeEnabled({timeout:15000});
+      await click('Build & check playtest');
+      await expect.poll(async()=>{const job=await invoke(main,'quickforge_build_report',{projectId:id});return job?.jobId!==finalReport.jobId&&['failed','validated','blocked'].includes(job?.status);},{timeout:60000}).toBe(true);
+      const job=await invoke(main,'quickforge_build_report',{projectId:id});
+      console.log('Native build',job.status,job.blockers.slice(0,5));
+      expect(added.find(row=>row.tagClass==='actv').fileCount).toBeGreaterThan(1);
     }
   }
   if(process.env.SPARK_LIFECYCLE_FIREFIGHT_WAVES==='1'){

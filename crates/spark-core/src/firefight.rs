@@ -427,7 +427,7 @@ pub fn validate_assets(config: &FirefightConfig, inspection: &MapInspection) -> 
     let actors: BTreeSet<_> = inspection
         .tags
         .iter()
-        .filter(|t| t.class == "actv")
+        .filter(|t| wave_actor(t, inspection.header.version))
         .map(|t| tag_key(&t.path))
         .collect();
     let equipment: BTreeSet<_> = inspection
@@ -582,11 +582,18 @@ pub fn available_weapons(inspection: &MapInspection) -> Vec<String> {
     inspection.tags.iter().filter(|tag| tag.class == "weap")
         .map(|tag| tag_key(&tag.path)).collect::<BTreeSet<_>>().into_iter().collect()
 }
+// MCC vehicle seat overrides can be actor variants with no standalone
+// definition or unit. Keep them in the tag browser, out of spawn lists.
+fn wave_actor(tag: &crate::maps::Tag, version: u32) -> bool {
+    tag.class == "actv" && (version != 13 ||
+        (tag.references.iter().any(|r| r.class == "actr") &&
+         tag.references.iter().any(|r| matches!(r.class.as_str(), "bipd" | "vehi"))))
+}
 pub fn available_enemies(inspection: &MapInspection) -> Vec<EnemyType> {
     inspection
         .tags
         .iter()
-        .filter(|t| t.class == "actv")
+        .filter(|t| wave_actor(t, inspection.header.version))
         .map(|t| EnemyType {
             id: format!("enemy-{:08x}", t.id),
             name: t.path.rsplit(['\\', '/']).next().unwrap_or(&t.path).into(),

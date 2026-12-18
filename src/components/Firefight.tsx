@@ -82,8 +82,8 @@ export default function Firefight({
     ['mccSteam','haloCustomEdition','chupathingyCe'].includes(project.quickForge.runtimeId);
   const prepared=editableNativeRound&&!!config&&!!roundSource&&!roundIssue;
   const canExportSources=native&&!!onSave&&prepared&&!busy;
-  const canIncludeAssets=native&&!!onSave&&editableNativeRound&&!!config&&sourceMatches&&!busy;
-  const includeAssetsHint=!native?'Recursive source imports require the desktop app.':!onSave?'Use the owning editable window and wait for the current build.':!editableNativeRound?'Open an editable Firefight or Zombie Survival level.':!sourceMatches?'Choose and apply the rules source first.':'Extracts referenced actors, starting weapons and their dependencies from this exact map through installed Invader tools. Originals stay unchanged; native compilation and gameplay remain separate.';
+  const canIncludeAssets=native&&!!onSave&&editableNativeRound&&!!config&&sourceMatches&&!missingActors.length&&!busy;
+  const includeAssetsHint=!native?'Recursive source imports require the desktop app.':!onSave?'Use the owning editable window and wait for the current build.':!editableNativeRound?'Open an editable Firefight or Zombie Survival level.':!sourceMatches?'Choose and apply the rules source first.':missingActors.length?'Replace unavailable wave actors before importing.':'Extracts referenced actors, starting weapons and their dependencies from this exact map through installed Invader tools. Originals stay unchanged; native compilation and gameplay remain separate.';
   const retainedRulesImports=(project.nativeAssetImports??[]).filter(binding=>binding.sourceSha256===config?.sourceSha256&&['actv','weap'].includes(binding.tagClass));
   const sourceExportHint=!native?'Native source export is available in the desktop app.':!onSave?'Use the owning editable window and wait for the active build to finish.':roundIssue?roundIssue:!prepared?'Use solo native rules, review the loadout, then Prepare native solo round in this editable level.':'Saves this map and exports geometry, scenario commands, dependencies and HaloScript. Source export does not compile or launch Halo.';
   const staleExport=!!sourceExport&&(sourceExport.receipt.current===false||sourceExport.input.quickForge!==project.quickForge||sourceExport.input.firefight!==config||sourceExport.input.nativeAssetImports!==project.nativeAssetImports);
@@ -320,10 +320,11 @@ export default function Firefight({
       {config&&<p className="subtle">Rules source: {boundSource?.title??(config.sourceSha256?config.sourceSha256.slice(0,12)+'…':'not bound')}.{' '}
         {boundSource?.sessionOnly?'This map is open for this session only. Save the source map or add it here to keep it after restart.':
           !boundSource&&config.sourceSha256?'Add the original map here to reconnect your saved waves.':'Browsing another map does not change these rules.'}</p>}
-      {config&&catalog&&!sourceMatches&&<details open className="forge-details">
-        <summary>Review a different actor source</summary>
+      {config&&catalog&&(!sourceMatches||missingActors.length>0)&&<details open className="forge-details">
+        <summary>{sourceMatches?'Replace unavailable wave actors':'Review a different actor source'}</summary>
+        {sourceMatches&&<p>Choose an actor with a unit and an actor definition. Vehicle seat settings alone cannot spawn an enemy.</p>}
         <p className="subtle">Keep your waves, zones, counts, scores and authored IDs. Choose replacements for missing assets below, then explicitly apply this source. Native dependencies still need their own extraction/build path.</p>
-        {boundSource&&<button disabled={busy} onClick={()=>setSourceId(boundSource.id)}>Return to rules source</button>}
+        {!sourceMatches&&boundSource&&<button disabled={busy} onClick={()=>setSourceId(boundSource.id)}>Return to rules source</button>}
         {missingActors.map(enemy=><label className="forge-field" key={enemy.id}>Replace {enemy.name}<code className="wrap-code">{enemy.actorVariantPath}</code>
           <select aria-label={'Source replacement for '+enemy.name} disabled={busy} value={actorRemap[enemy.id]??''} onChange={event=>setActorRemap(old=>({...old,[enemy.id]:event.target.value}))}>
             <option value="" disabled>Choose an actor from this source</option>
