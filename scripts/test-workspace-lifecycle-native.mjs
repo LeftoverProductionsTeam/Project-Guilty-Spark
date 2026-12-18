@@ -1883,6 +1883,35 @@ try{
       return samples;
     },opened.campaign?['pistol','','plasma rifle','']:['warthog','','sniper','']);
     timing.roundTrips=[];
+    await main.evaluate(()=>{
+      window.switchFrames=[];
+      window.shaderChecks={};
+      const proto=WebGL2RenderingContext.prototype,check=proto.getProgramInfoLog;
+      proto.getProgramInfoLog=function(...args){
+        const start=performance.now();
+        const result=check.apply(this,args);
+        const name=this.canvas.closest?.('.library-asset-preview')?'asset':this.canvas.closest?.('.library-showcase')?'showcase':this.canvas.closest?.('.world-layout')?'world':'other';
+        const values=window.shaderChecks[name]??=[0,0];values[0]++;values[1]+=performance.now()-start;
+        return result;
+      };
+      const onClick=event=>{
+        const button=event.target.closest('button');
+        if(!button)return;
+        const menu=button.closest('.gs-navigation-drawer');
+        const label=menu?button.textContent.trim():button.getAttribute('aria-label');
+        if(!menu&&label!=='Toggle workspace navigation')return;
+        const start=performance.now();
+        requestAnimationFrame(()=>requestAnimationFrame(()=>{
+          window.switchFrames.push([menu?label:'menu',Math.round(performance.now()-start)]);
+        }));
+      };
+      window.addEventListener('click',onClick,true);
+      window.stopSwitchProfile=()=>{
+        window.removeEventListener('click',onClick,true);
+        proto.getProgramInfoLog=check;
+        return window.shaderChecks;
+      };
+    });
     for(let i=0;i<3;i++){
       const switched=performance.now();
       await chooseTool(main,'Map library');
@@ -1891,6 +1920,22 @@ try{
       await ready();
       timing.roundTrips.push([Math.round(libraryAt-switched),Math.round(performance.now()-libraryAt)]);
     }
+    timing.frames=await main.evaluate(async()=>{
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      return window.switchFrames;
+    });
+    timing.shaderChecks=await main.evaluate(()=>window.stopSwitchProfile());
+    const preview=library.locator('.library-asset-preview img').first();
+    await preview.waitFor();
+    timing.previewColors=await preview.evaluate(async image=>{
+      await image.decode();
+      const canvas=document.createElement('canvas');
+      canvas.width=64;canvas.height=48;
+      const ctx=canvas.getContext('2d');
+      ctx.drawImage(image,0,0,64,48);
+      return new Set(new Uint32Array(ctx.getImageData(0,0,64,48).data.buffer)).size;
+    });
+    expect(timing.previewColors).toBeGreaterThan(1);
     console.log('PERF',JSON.stringify(timing));
     report.performancePass=timing;
   }

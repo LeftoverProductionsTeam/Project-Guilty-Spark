@@ -250,9 +250,11 @@ export class EditorAudioSession {
             }
           });
     }
+    const soundTags = new Set<number>();
+    for (const tag of inspection?.tags ?? []) if (tag.class === 'ssce') soundTags.add(tag.id);
     const placedKey = JSON.stringify(
       configuration.project.scene
-        .filter((object) => inspection?.tags.some((tag) => tag.id === object.tagId && tag.class === 'ssce'))
+        .filter((object) => object.tagId !== null && soundTags.has(object.tagId))
         .map((object) => [object.id, object.tagId, object.position]),
     );
     if (placedKey !== this.placedKey) {

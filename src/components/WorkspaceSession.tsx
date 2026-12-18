@@ -20,16 +20,30 @@ export default function WorkspaceSession({
     const key = `scroll.${workspace}`,
       positions = {...readMapSession<Record<string, [number, number]>>(id, key, {})};
     let frame=0,timer:ReturnType<typeof setTimeout>|undefined;
-    const touched=new WeakMap<HTMLElement,string>();
+    const touched=new Map<HTMLElement,{key:string;index:number}>();
     const observed=new WeakSet<Element>();
-    const targets = () =>
-      [host.closest('main'), ...host.querySelectorAll<HTMLElement>('*')].filter(
-        (e): e is HTMLElement => e instanceof HTMLElement && e.clientHeight>0 &&
-          (!!e.dataset.scrollId || (/auto|scroll/.test(getComputedStyle(e).overflowY)&&e.scrollHeight>e.clientHeight+4) || (/auto|scroll/.test(getComputedStyle(e).overflowX)&&e.scrollWidth>e.clientWidth+4)),
-      );
+    const scrollable = (e:Element|null): e is HTMLElement => {
+        if(!(e instanceof HTMLElement)||!e.clientHeight)return false;
+        if(e.dataset.scrollId)return true;
+        const style=getComputedStyle(e);
+        return (/auto|scroll/.test(style.overflowY)&&e.scrollHeight>e.clientHeight+4) ||
+          (/auto|scroll/.test(style.overflowX)&&e.scrollWidth>e.clientWidth+4);
+    };
+    const targets = () => [host.closest('main'), ...host.querySelectorAll('*')].filter(scrollable);
     const name = (e: HTMLElement, index: number) =>
       e.tagName === 'MAIN' ? 'main' : e.dataset.scrollId||e.id||`${e.tagName}:${e.className}:${index}`;
-    const snapshot=()=>targets().forEach((e,index)=>{const id=name(e,index);if(touched.get(e)===id)positions[id]=[e.scrollTop,e.scrollLeft];});
+    // Only user-touched scrollers can change saved positions. A viewport
+    // flush must not force layout on every asset card and outliner row.
+    const snapshot=()=>{
+      for(const [e,record] of touched){
+        if(!e.isConnected||(!host.contains(e)&&e!==host.closest('main'))){
+          touched.delete(e);
+          continue;
+        }
+        if(e.clientHeight&&name(e,record.index)===record.key)
+          positions[record.key]=[e.scrollTop,e.scrollLeft];
+      }
+    };
     const flush=()=>{
       if(timer!==undefined)clearTimeout(timer);
       timer=undefined;
@@ -40,10 +54,15 @@ export default function WorkspaceSession({
     };
     const restore=()=>{
       frame=0;
-      targets().forEach((e,index)=>{
+      for(const e of touched.keys())if(!e.isConnected||(!host.contains(e)&&e!==host.closest('main')))touched.delete(e);
+      // With no saved offsets only explicitly named surfaces need a reset.
+      // Keep full ordered discovery for legacy index-based scroll keys.
+      const elements=Object.keys(positions).length?targets():
+        Array.from(host.querySelectorAll<HTMLElement>('[data-scroll-id]')).filter(e=>e.clientHeight);
+      elements.forEach((e,index)=>{
         if(!observed.has(e)){observed.add(e);resize.observe(e);if(e.firstElementChild)resize.observe(e.firstElementChild);}
         const id=name(e,index),p=positions[id]??(e.dataset.scrollId?[0,0]:undefined);
-        if(touched.get(e)!==id&&Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)){
+        if(touched.get(e)?.key!==id&&Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)){
           e.scrollTop=p[0];e.scrollLeft=p[1];
         }
       });
@@ -53,8 +72,20 @@ export default function WorkspaceSession({
     const mutation=new MutationObserver(schedule);
     mutation.observe(host,{childList:true,subtree:true,attributes:true,attributeFilter:['open','hidden']});
     const interact=(event:Event)=>{
-      const target=event.target;if(!(target instanceof Node))return;
-      targets().forEach((e,index)=>{if(e.contains(target)||(e.dataset.scrollId&&e.parentElement?.contains(target)))touched.set(e,name(e,index));});
+      const target=event.target;if(!(target instanceof Element))return;
+      // Named scrollers use stable keys. Only anonymous scrollers need
+      // the original document-order lookup, and only on first interaction.
+      let ordered:HTMLElement[]|undefined;
+      const touch=(e:Element|null)=>{
+        if(!scrollable(e))return;
+        const previous=touched.get(e);
+        if(previous&&previous.key===name(e,previous.index))return;
+        const index=e.dataset.scrollId||e.id||e.tagName==='MAIN'?0:(ordered??=targets()).indexOf(e);
+        if(index>=0)touched.set(e,{key:name(e,index),index});
+      };
+      for(let e:Element|null=target;e&&e!==host;e=e.parentElement)touch(e);
+      touch(host.closest('main'));
+      for(const e of host.querySelectorAll('[data-scroll-id]'))if(e.parentElement?.contains(target))touch(e);
     };
     const scroll=()=>{
       snapshot();if(timer!==undefined)clearTimeout(timer);timer=setTimeout(flush,150);

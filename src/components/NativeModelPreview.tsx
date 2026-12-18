@@ -1,5 +1,5 @@
 import { texturePreviewBudget } from '../resourceBudgets';
-import SceneEffects from './SceneEffects';
+import SceneEffects, {useShaderPreparation} from './SceneEffects';
 import {native} from '../api';
 import {readReplacementTexture} from '../ownedBitmapMipmaps';
 import type { Project } from '../types';
@@ -49,17 +49,21 @@ import type { ModelViewPreset } from '../modelPreviewCamera';
 import type { MeshData } from '../types';
 import { loadOwnedCollision } from '../useEndToFloor';
 
-function Snapshot({ ready, onSnapshot, thumbnail }: { ready: boolean; onSnapshot: (url: string) => void; thumbnail: boolean }) {
-  const { gl } = useThree(),
+function Snapshot({ ready, onSnapshot, thumbnail }: { ready: boolean; onSnapshot: (url: string) => void; thumbnail?: object }) {
+  const prepared=useShaderPreparation(thumbnail);
+  const { gl,scene,camera } = useThree(),
     frames = useRef(0),
     done = useRef(false);
   useFrame(() => {
-    if (!ready || done.current) return;
+    if (!ready || done.current || !prepared()) return;
+    // A thumbnail owns this canvas. Do not draw partially loaded materials
+    // or count frames spent waiting for their programs to link.
+    if(thumbnail)gl.render(scene,camera);
     if (++frames.current > (thumbnail ? 1 : 3)) {
       done.current = true;
       requestAnimationFrame(() => onSnapshot(gl.domElement.toDataURL('image/png')));
     }
-  });
+  },thumbnail?1:0);
   return null;
 }
 function FirstUsableFrame({ready,onReady}:{ready:boolean;onReady:()=>void}){
@@ -511,7 +515,7 @@ export default function NativeModelPreview({
               vrPoint={vrPoint}
             />
             <FirstUsableFrame key={frameKey} ready={usable} onReady={()=>setFirstFrame(frameKey)}/>
-            {onSnapshot && <Snapshot ready={!!view.ready&&(!!environment||sourceLighting?.key===key)} onSnapshot={url=>onSnapshot(url,!view.textureWarnings?.length)} thumbnail={thumbnail} />}
+            {onSnapshot && <Snapshot ready={!!view.ready&&lightingReady} onSnapshot={url=>onSnapshot(url,!view.textureWarnings?.length)} thumbnail={thumbnail?view:undefined} />}
           </Suspense>
         </Canvas>
       ) : (

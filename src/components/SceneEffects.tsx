@@ -13,7 +13,7 @@ export default function SceneEffects({
   materialRevision?: object;
 }) {
   const profile = renderFeatures(settings),
-    { gl, scene, camera, size, viewport, invalidate } = useThree();
+    { gl, scene, camera, size, viewport } = useThree();
   const pipeline = useMemo(
     () =>
       profile.enabled
@@ -40,14 +40,28 @@ export default function SceneEffects({
     },
     [scene, gl],
   );
+  const prepared = useShaderPreparation(pipeline ? undefined : materialRevision);
+  useFrame(() => {
+    if (!prepared()) return;
+    if (pipeline) {
+      pipeline.composer.render();
+    } else gl.render(scene, camera);
+  }, 1);
+  return null;
+}
+
+// Call from the frame loop after the scene has mounted. Drivers without
+// parallel linking keep the normal synchronous path and shader diagnostics.
+export function useShaderPreparation(materialRevision?: object) {
+  const {gl,scene,camera,invalidate}=useThree();
   const preparation = useRef<{ revision: object; frameReady: boolean } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useLayoutEffect(() => () => {
     clearTimeout(timer.current);
     preparation.current = null;
-  }, [gl, camera, pipeline, materialRevision]);
-  useFrame(() => {
-    if (materialRevision && !pipeline && !gl.xr.isPresenting && !gl.getContext().isContextLost() &&
+  }, [gl, scene, camera, materialRevision]);
+  return () => {
+    if (materialRevision && !gl.xr.isPresenting && !gl.getContext().isContextLost() &&
       gl.extensions.has('KHR_parallel_shader_compile')) {
       if (preparation.current?.revision !== materialRevision) {
         const batch = { revision: materialRevision, frameReady: false };
@@ -67,11 +81,8 @@ export default function SceneEffects({
           ready();
         }
       }
-      if (!preparation.current?.frameReady) return;
+      return preparation.current?.frameReady;
     }
-    if (pipeline) {
-      pipeline.composer.render();
-    } else gl.render(scene, camera);
-  }, 1);
-  return null;
+    return true;
+  };
 }
