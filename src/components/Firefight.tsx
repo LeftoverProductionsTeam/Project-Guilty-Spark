@@ -1,7 +1,7 @@
 import {useWorkspaceFileActions} from './WorkspacePanels';
 import { useEffect, useRef, useState } from 'react';
 import NativePlayerProfileEditor from './NativePlayerProfileEditor';
-import { Plus, ShieldCheck, Trash2, Play, Flag, Download } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, Plus, ShieldCheck, Trash2, Play, Flag, Download } from 'lucide-react';
 import { isSoloSurvivalMode, defaultNativePlayerProfile, nativeFirefightHudSource, reconcileFirefightSource, type NativePlayerProfile } from '../firefight';
 import { beginProjectMutation } from '../projectMutation';
 import { attachAssetImport, prepareFirefightImports } from '../nativeAssetImport';
@@ -49,9 +49,14 @@ export default function Firefight({
   const [weaponRemap,setWeaponRemap]=useState<Record<string,string>>({});
   const [validation, setValidation] = useState<FirefightValidation | null>(null);
   const [simulation, setSimulation] = useState<FirefightSimulation | null>(null);
+  const [previewLimit, setPreviewLimit] = useState(0);
+  const [eventOffset, setEventOffset] = useState(0);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const config = project.firefight;
+  const roundLength = config?.waves.length ?? 0;
+  const maxPreview = config?.endless ? 8 : Math.min(8, roundLength * (config?.rounds ?? 1));
+  const previewWaves = Math.min(previewLimit || roundLength, maxPreview);
   const bindingKey=JSON.stringify(config??null);
   const [bindingDraft,setBindingDraft]=useMapState<{configKey:string;names:string[][];activation:'manual'|'startup'}>(project.id,'firefight.nativeEncounterBindings',{configKey:'',names:[],activation:'manual'});
   const nativeBinding=bindingDraft?.configKey===bindingKey&&Array.isArray(bindingDraft.names)&&bindingDraft.names.length===(config?.waves.length??0)&&bindingDraft.names.every((names,w)=>Array.isArray(names)&&names.length===config?.waves[w]?.groups.length&&names.every(name=>typeof name==='string'&&name.length<=31))&&['manual','startup'].includes(bindingDraft.activation)?bindingDraft:{configKey:bindingKey,names:config?.waves.map(wave=>wave.groups.map(()=>''))??[],activation:'manual' as const};
@@ -110,6 +115,7 @@ export default function Firefight({
   useEffect(() => {
     setValidation(null);
     setSimulation(null);
+    setEventOffset(0);
   }, [config,sourceId]);
   useEffect(()=>{setActorRemap({});setWeaponRemap({});},[sourceId,config?.sourceSha256]);
   function change(next: FirefightConfig, description: string) {
@@ -161,6 +167,26 @@ export default function Firefight({
         'Edit AI spawn zone',
       );
   }
+  function arrangeWave(index: number, action: -1 | 1 | 'copy') {
+    if (!config || busy) return;
+    const waves = [...config.waves];
+    const wave = waves[index];
+    if (!wave) return;
+    if (action === 'copy') {
+      if (waves.length >= 64) return;
+      const copyName = wave.name + ' (copy)';
+      waves.splice(index + 1, 0, {
+        ...wave, id: crypto.randomUUID(), name: new TextEncoder().encode(copyName).length <= 160 ? copyName : wave.name,
+        groups: wave.groups.map(group => ({ ...group })),
+      });
+    } else {
+      if (!waves[index + action]) return;
+      waves[index] = waves[index + action];
+      waves[index + action] = wave;
+    }
+    change({ ...config, waves }, action === 'copy' ? 'Duplicate Firefight wave' : 'Move Firefight wave');
+  }
+
   async function run(kind: 'validate' | 'preview') {
     if (!config) return;
     setBusy(true);
@@ -171,7 +197,9 @@ export default function Firefight({
         if(latestProject.current.firefight!==config)throw Error('Rules changed during validation. Validate the current rules again.');
         setValidation(result);
       } else {
-        const result=await call<FirefightSimulation>('firefight_preview',{config,completedWaves:1});
+        setSimulation(null);
+        setEventOffset(0);
+        const result=await call<FirefightSimulation>('firefight_preview',{config,completedWaves:previewWaves});
         if(latestProject.current.firefight!==config)throw Error('Rules changed during preview. Preview the current rules again.');
         setSimulation(result);
       }
@@ -425,7 +453,7 @@ export default function Firefight({
             <h3>Wave timeline</h3>
             <button
               className="small-button"
-              disabled={!config.enemies.length}
+              disabled={!config.enemies.length || config.waves.length >= 64}
               onClick={() =>
                 change(
                   {
@@ -468,6 +496,12 @@ export default function Firefight({
                     )
                   }
                 />
+                <button type="button" disabled={busy || index===0} title="Move wave earlier"
+                  aria-label={`Move wave ${index+1} earlier`} onClick={()=>arrangeWave(index,-1)}><ArrowUp size={13}/></button>
+                <button type="button" disabled={busy || index===config.waves.length-1} title="Move wave later"
+                  aria-label={`Move wave ${index+1} later`} onClick={()=>arrangeWave(index,1)}><ArrowDown size={13}/></button>
+                <button type="button" disabled={busy || config.waves.length>=64} title="Duplicate wave and enemy groups"
+                  aria-label={`Duplicate wave ${index+1}`} onClick={()=>arrangeWave(index,'copy')}><Copy size={13}/></button>
                 <button
                   aria-label={`Remove wave ${index + 1}`}
                   onClick={() =>
@@ -589,6 +623,7 @@ export default function Firefight({
                 </label>
                 <button
                   className="small-button"
+                  disabled={!config.enemies.length || wave.groups.length >= 16}
                   onClick={() =>
                     change(
                       {
@@ -730,7 +765,14 @@ export default function Firefight({
               <ShieldCheck size={14} />
               Validate rules & actors
             </button>
-            <button disabled={busy} onClick={() => void run('preview')}>
+            <label>Preview waves
+              <select disabled={busy || !roundLength} value={previewLimit ? previewWaves : 0}
+                onChange={event=>{setPreviewLimit(Number(event.target.value));setSimulation(null);setEventOffset(0);}}>
+                <option value={0}>{roundLength>8?'First 8 waves':`One round (${roundLength})`}</option>
+                {Array.from({length:maxPreview},(_,i)=><option key={i} value={i+1}>{i+1}</option>)}
+              </select>
+            </label>
+            <button disabled={busy || !roundLength} onClick={() => void run('preview')}>
               <Play size={14} />
               Preview rule sequence
             </button>
@@ -806,8 +848,15 @@ export default function Firefight({
                 Wave {simulation.state.waveNumber} · round {simulation.state.roundNumber} · virtual score{' '}
                 {simulation.state.score}
               </p>
-              <ol>
-                {simulation.events.slice(0, 100).map((event, i) => (
+              {simulation.events.length > 100 && (
+                <div className="analysis-actions">
+                  <button type="button" disabled={!eventOffset} onClick={()=>setEventOffset(eventOffset-100)}>Previous events</button>
+                  <small role="status">Showing {eventOffset+1}–{Math.min(eventOffset+100,simulation.events.length)} of {simulation.events.length} events</small>
+                  <button type="button" disabled={eventOffset+100>=simulation.events.length} onClick={()=>setEventOffset(eventOffset+100)}>Next events</button>
+                </div>
+              )}
+              <ol key={eventOffset} start={eventOffset+1}>
+                {simulation.events.slice(eventOffset, eventOffset+100).map((event, i) => (
                   <li key={i}>
                     <time>{(event.atMs / 1000).toFixed(1)}s</time>
                     <strong>{event.kind}</strong>
@@ -815,9 +864,6 @@ export default function Firefight({
                   </li>
                 ))}
               </ol>
-              {simulation.events.length > 100 && (
-                <small>Showing the first 100 of {simulation.events.length} events.</small>
-              )}
               {simulation.diagnostics.map((text, i) => (
                 <p key={i}>{text}</p>
               ))}
