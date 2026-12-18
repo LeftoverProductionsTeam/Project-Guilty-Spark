@@ -1422,7 +1422,7 @@ try {
       const dock=page.getByRole('contentinfo',{name:'Runtime & Tools Dock',exact:true});
       const surfaces=[shell.locator('.level-editor-context:visible'),toolbar,
         shell.locator('[data-panel-id=objects]:visible > header'),
-        shell.locator('[data-panel-id=object-tags]:visible > header'),
+        shell.locator('[data-panel-id=inspector]:visible > header'),
         shell.locator('[data-panel-id=asset-library]:visible .asset-library-toolbar'),
         dock.locator('.runtime-dock-actions')];
       for (const surface of surfaces) await expect.poll(()=>surface.evaluate(element=>getComputedStyle(element).gap)).toBe('5px');
@@ -1483,8 +1483,8 @@ try {
     if (detailsAcceptance) {
       await expect(page.locator('[data-panel-id=objects]:visible')).toHaveAttribute('data-dock','left');
       await expect(page.locator('[data-panel-id=asset-library]:visible')).toHaveAttribute('data-dock','bottom');
-      await expect(page.locator('[data-panel-id=object-tags]:visible')).toHaveAttribute('data-dock','right');
-      for (const [edge,name] of [['Left','World Outliner'],['Right','Tag Editor'],['Bottom','Asset Library']]) {
+      await expect(page.locator('[data-panel-id=inspector]:visible')).toHaveAttribute('data-dock','right');
+      for (const [edge,name] of [['Left','World Outliner'],['Right','Inspector'],['Bottom','Asset Library']]) {
         const toggle = page.getByRole('group',{name:edge+' drawers',exact:true}).getByRole('button',{name,exact:true});
         await toggle.click();
         await expect(toggle).toHaveAttribute('aria-expanded','false');
@@ -1553,7 +1553,7 @@ try {
       await expect(x).toHaveValue(nextX);
       await page.keyboard.press('Control+z');
       await expect(x).toHaveValue(oldX);
-      await details.getByRole('button',{name:'Open shared tag',exact:true}).click();
+      await details.getByRole('button',{name:'Edit object definition',exact:true}).click();
       await expect(page.getByRole('tabpanel',{name:'Shared tag',exact:true})).toBeVisible();
       await expect(details.getByRole('tabpanel',{name:'Details',exact:true})).toBeHidden();
       if (process.env.SPARK_OUTLINER_RANGE_ACCEPTANCE==='1') {
@@ -1786,6 +1786,18 @@ try {
     const viewport = page.getByTestId('viewport');
     const to = await viewport.locator('canvas').boundingBox();
     if (!from || !to) throw Error('Warthog preview or map viewport has no visible bounds');
+    await page.evaluate(async projectId=>{
+      const api=window.__TAURI_INTERNALS__;
+      window.assetPhases={};
+      const handler=api.transformCallback(({payload})=>{
+        if(payload.projectId!==projectId)return;
+        const now=Date.parse(payload.timestamp);
+        const row=window.assetPhases[payload.phase]??={count:0,start:now,end:now};
+        row.count++;
+        row.end=now;
+      });
+      await api.invoke('plugin:event|listen',{event:'spark:job',target:{kind:'Any'},handler});
+    },id);
     await page.mouse.move(from.x+from.width/2,from.y+from.height/2);
     await page.mouse.down();
     await page.mouse.move(to.x+to.width*.38,to.y+to.height*.48,{steps:18});
@@ -1799,6 +1811,8 @@ try {
       return await count.innerText();
     },{timeout:90000}).toBe(`${before+1} objects`);
     const dragImportMs = Math.round(performance.now()-dropStarted);
+    receipt.assetPhases=await page.evaluate(()=>window.assetPhases);
+    console.log('ASSET_PHASES',JSON.stringify(receipt.assetPhases));
     await page.getByTestId('viewport').click({position:{x:40,y:8}});await page.keyboard.press('Control+z');
     await expect(count).toHaveText(`${before} objects`);await page.keyboard.press('Control+y');
     await expect(count).toHaveText(`${before+1} objects`);await page.keyboard.press('Control+s');

@@ -702,9 +702,27 @@ impl Runner<'_> {
             && args.iter().any(|arg| arg == "-L");
         // Inventory and detail output is machine input for validation.
         // Emitting it line by line can stall the WebView and rotate useful logs.
-        let log_tool_line = |stderr: bool, line: &str| {
-            stderr || (!scenario_review && !matches!(phase, "bsp-detail" | "sdk-inventory")
-                && (phase != "bsp-index" || !line.bytes().all(|byte| byte.is_ascii_digit())))
+        // Keep the complete output for validation below. A single vehicle can emit
+        // thousands of successful tag names and fields, each a separate IPC event.
+        let mut last_progress = None::<Instant>;
+        let mut log_tool_line = |stderr: bool, line: &str| {
+            if stderr { return true; }
+            if scenario_review || matches!(phase, "bsp-detail" | "sdk-inventory")
+                || (phase == "bsp-index" && line.bytes().all(|byte| byte.is_ascii_digit())) {
+                return false;
+            }
+            let inventory = matches!(phase, "asset-dependencies" | "asset-native-readback" | "asset-references")
+                || (matches!(phase, "extract" | "asset-extract-probe") && line.starts_with("Extracted "));
+            if !inventory { return true; }
+            let lower = line.to_ascii_lowercase();
+            if ["error", "warn", "failed", "missing", "broken", "not found"].iter().any(|word| lower.contains(*word)) {
+                return true;
+            }
+            if last_progress.is_some_and(|time| time.elapsed() < Duration::from_millis(200)) {
+                return false;
+            }
+            last_progress = Some(Instant::now());
+            true
         };
         let (tx, rx) = std::sync::mpsc::channel();
         let incomplete_output = Arc::new(AtomicBool::new(false));
