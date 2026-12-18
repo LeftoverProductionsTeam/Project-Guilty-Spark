@@ -2,6 +2,12 @@
 
 ## Desktop creator checks, December 18
 
+Packaged Windows revision `3951acfc`
+
+- **Asset workshop → Shape & paint → Paint mesh**. On a new CE multiplayer project, adjust the plow dimensions and use **Replace base texture** to choose a PNG. **Undo paint** and **Redo paint** cover strokes and texture changes within the current mesh. A fresh stroke clears redo. Check **Surface material** and **Collision preview → Collision thickness**, then choose **Apply shape & paint**. Use Ctrl+Z and Ctrl+Y for the applied project draft, then Ctrl+S. The test checked saved brush and base pixels, material and thickness, then reopened the draft after restart. This checks the draft only. Native attachment compilation and gameplay are separate.
+- **Start here → OpenCE Flavors**. With a registered OpenCE installation, choose a flavor. Return with **Change Halo or tools** if setup is on its tools step. The selection survived application restart. Setup controls were checked at eight window sizes from 800 × 600 to 5120 × 1440.
+- **Tools → Launch Halo tools…** opens the runtime picker. **Settings & tools → Storage & Cache** also supports searching for **Reusable preview cache** and pressing Enter to reveal the control. The desktop check covered navigation and control visibility without starting an external editor.
+
 - **Level Editor → click terrain → Inspector → Terrain surface → Shared material → Browse replacement for base bitmap**. Choose **Asset Library → Replace shared material bitmap → Bitmap**. Every surface using the shader shares the change. Preview, undo, redo, save and reopen.
 - **Build & playtest → Conversion & source setup → Repair stock CE vehicle tags**. Use only for the matching CE multiplayer vehicle errors with Invader MCC conversion, original CE resource maps, Invader Edit and Bludgeon. Leave off for normal builds. The opt-in resets three Warthog grenade fields, fixes a Scorpion headlight index and removes three invalid effect links in the extracted copy. All three tags and the lens bitmap must match. For custom tags, leave recovery off and fix the source instead. Choose **Save & convert to MCC → Open compiled map**.
 
