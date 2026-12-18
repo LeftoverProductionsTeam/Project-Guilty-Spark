@@ -1,6 +1,21 @@
 # Spark creator handoff
 
-## Windows Latest a941e374
+## Windows Latest 857582a6 · Finding tags and assets
+
+- In **Tag editor → Search tags**, enter a path, part of a name or a class. Either slash style works. Large classes show 100 entries at a time. Use the range selector to jump to a page or the arrows to step through it. Hover over an entry for its full path. If nothing matches, **Clear search and class filter** resets both filters.
+- In **Level editor → Asset Library**, choose **All map tags** for the complete list. Choose one map to narrow the search or **All sources** to include other maps. **Next assets** advances through loaded tags in groups of 150. The separate results from unopened maps update as indexing progresses. Preview size applies to thumbnail views.
+- **Scan now** retries a failed external map connection immediately. Working connections still check every two seconds.
+
+**Windows check.** Build Latest.bat installed `857582a666061aea87ae4433af28b004c8c65ce1`. GuiltySpark.exe SHA-256 `c088836ca9b2dfd7dc608d396938f4665b1f4e43fda93e67e386b57de5463759`. The packaged app loaded both owned maps, displayed nonblank asset previews, performed eight search/clear operations and returned from Map library to Level editor three times per map.
+
+| Single run per build | Background index searches | Material readiness | Search and clear on Latest |
+|---|---:|---:|---:|
+| CE Blood Gulch | 10 → 3 | 5.18 → 5.26 s | 13–30 ms |
+| MCC A10 | 25 → 6 | 17.96 → 18.02 s | 26–49 ms |
+
+The comparison starts at 12db50eb, which already includes tag paging. Background work fell without a measurable overall load or workspace switching improvement. In the separate 4,000-match browser fixture, time from search entry through two animation frames fell from 1,045 to 63 ms for a broad match and from 791 to 46 ms for one result. Synthetic timings do not predict desktop frame rates.
+
+## Windows a941e374
 
 **Place a linked teleporter in a multiplayer room.** Follow [the blank-room walkthrough](#from-a-blank-room-to-a-private-team-king-match) through the first hill. In **Creator Studio → Game modes → Rules → Forerunner Conquest → Place hills in Level Editor**, choose **Add linked teleporter pair**. Click for automatic placement or drag to set the entrance. In the test, Ctrl+Z removed the pair and Ctrl+Y restored it. Repeat **Place hills in Level Editor** for the second hill, then finish the walkthrough and [check the export](#check-your-export-before-sharing).
 
