@@ -3,10 +3,12 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 54132ec9 Windows Latest verified on MCC a10 and Blood Gulch. See CREATOR_HANDOFF.md for timings and separate gameplay evidence.
-Next action: Isolate the first campaign Map Library frame spike from subsequent fast switches. Keep door and recipient installation gates separate.
+Latest verified revision: 319e2794 Windows Latest verified on MCC a10 and Blood Gulch. See CREATOR_HANDOFF.md for timings and separate gameplay evidence.
+Next action: Trace intermittent campaign Map Library click work independently of thumbnail queue activity. Keep door and recipient installation gates separate.
 
 ## Acceptance
+
+From 54132ec9, isolated the Monitor menu and kept open Outliner content with its warm editor. Nine browser checks passed after aligning two old test expectations with existing layout and opacity. Guarded Windows build and three packaged runs passed and disposed. No active operations. Campaign editor returns took 139–146 ms. One Map Library switch took 228 ms.
 
 Workspace performance from 635bc934. Async thumbnail linking, scroll snapshots and indexed sound tags. 19 unit tests, two browser checks and both guarded desktop runs passed. First campaign library click took 303 ms. All operations finished and QA storage disposed.
 

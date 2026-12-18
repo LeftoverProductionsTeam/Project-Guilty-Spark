@@ -1,5 +1,20 @@
 # Spark creator handoff
 
+## Warm editor navigation, December 18
+
+Windows Latest `319e2794` keeps an open Outliner and its markers with the warm editor. Opening the Monitor menu updates the navigation controls independently. Closing a map or retiring its graphics still releases the retained work.
+
+Packaged desktop timings below measure a click to the second animation frame in milliseconds, in visit order. Each launch opened the original MCC map, waited for materials, filtered the Asset Library and cleared the search before three round trips. The menu column covers opening the Monitor from the editor.
+
+| Map and build | Menu | Map Library | Level Editor |
+| --- | --- | --- | --- |
+| Pillar of Autumn, 54132ec9 | 73 / 78 / 76 | 273 / 220 / 74 | 209 / 235 / 246 |
+| Pillar of Autumn, 319e2794 | 54 / 46 / 51 | 58 / 228 / 104 | 139 / 139 / 146 |
+| Pillar of Autumn, 319e2794 fresh launch | 47 / 54 / 46 | 54 / 44 / 44 | 141 / 145 / 143 |
+| Blood Gulch, 319e2794 | 34 / 18 / 29 | 44 / 36 / 36 | 65 / 62 / 66 |
+
+Each updated run retained the earlier material and search counts and returned a nonblank thumbnail. One campaign visit still took 228 ms. WebView reported 218 ms in its click handler, including 11 ms of forced layout. The delay can occur after the first visit. These figures describe editor interaction and exclude test driver lookup time.
+
 ## Workspace switching, December 18
 
 Windows Latest `54132ec9` passed the same packaged desktop route as `635bc934`. The shader checks stayed enabled. The thumbnail canvas now waits for parallel shader linking where supported. Each cell compares the median of three visits before and after the change.
