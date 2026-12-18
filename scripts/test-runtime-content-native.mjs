@@ -180,8 +180,22 @@ async function verifyWorkshopPassage(){
  await page.keyboard.press('Control+s');
  await expect.poll(async()=>(await saved()).workshop?.brushes.length).toBeGreaterThan(1);
  const original=(await saved()).workshop.brushes;
- await workshop.locator('.bsp-shape-toolbar summary').click();
- await workshop.getByRole('button',{name:'Place BSP arched tunnel',exact:true}).click();
+ const library=page.getByRole('region',{name:'Asset library panel',exact:true});
+ if(!await library.isVisible())await openDrawer(page,'Asset library');
+ const tunnel=library.getByRole('button',{name:'Arched tunnel',exact:true});
+ const targetView=workshop.getByLabel('top orthographic editing view',{exact:true});
+ await expect.poll(async()=>{
+   const first=await targetView.boundingBox();
+   await page.waitForTimeout(250);
+   return JSON.stringify(first)===JSON.stringify(await targetView.boundingBox());
+ }).toBe(true);
+ await tunnel.hover();
+ const from=await tunnel.boundingBox(),to=await workshop.getByLabel('top orthographic editing view',{exact:true}).boundingBox();
+ await page.mouse.move(from.x+from.width/2,from.y+from.height/2);
+ await page.mouse.down();
+ await page.mouse.move(to.x+to.width/2,to.y+to.height/2,{steps:12});
+ await expect(workshop.getByText('Drop shape into a BSP view',{exact:true})).toBeVisible();
+ await page.mouse.up();
  const createdPassage=workshop.locator('.bsp-source-list').getByRole('button').filter({hasText:'Arched tunnel'});
  await expect(createdPassage).toBeVisible({timeout:25000});
  await createdPassage.click();

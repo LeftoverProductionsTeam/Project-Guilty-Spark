@@ -5518,6 +5518,7 @@ test('Asset Library lists non-placement tags and drops an unopened indexed model
  await expect(search).toHaveValue('weapons\\test');
  const hit=library.getByRole('button',{name:'Load test from donor.map · Companion · maps_ce'});
  await expect(hit).toBeVisible();
+ await expect(hit.locator('svg.lucide-crosshair')).toBeVisible();
  const drag=async()=>{
    await hit.scrollIntoViewIfNeeded();const source=await hit.boundingBox(),viewport=await page.getByTestId('viewport').boundingBox();
    await page.mouse.move(source!.x+source!.width/2,source!.y+source!.height/2);
@@ -5771,6 +5772,29 @@ test('BSP flat square drops as editable textured source and saves in one step',a
 test('BSP Shapes drops editable source stairs and preserves one-action Undo and immediate Save',async({page})=>{
  await page.addInitScript(()=>localStorage.setItem('spark-test-forge',JSON.stringify({schemaVersion:1,name:'Synthetic forge',template:'emptyArena',runtimeId:'mccSteam',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[],materials:[{id:'metal',name:'Metal',color:'#777777',shaderPath:'levels/test/metal',uScale:1,vScale:1}],placements:[],spawns:[],objectives:[],workshop:{schemaVersion:1,brushes:[],portals:[]}})));
  await mockDesktop(page);await openFixture(page);await chooseTool(page,'Level editor');const workshop=page.getByLabel('Native BSP Workshop',{exact:true});
+ await openDrawer(page,'Asset library');
+ const shelf=page.getByRole('region',{name:'Asset library panel',exact:true});
+ const tunnel=shelf.getByRole('button',{name:'Arched tunnel',exact:true});
+ const targetView=workshop.getByLabel('top orthographic editing view',{exact:true});
+ await expect.poll(async()=>{
+   const first=await targetView.boundingBox();
+   await page.waitForTimeout(250);
+   return JSON.stringify(first)===JSON.stringify(await targetView.boundingBox());
+ }).toBe(true);
+ await tunnel.hover();
+ const from=await tunnel.boundingBox(),to=await workshop.getByLabel('top orthographic editing view',{exact:true}).boundingBox();
+ await page.mouse.move(from!.x+from!.width/2,from!.y+from!.height/2);
+ await page.mouse.down();
+ await page.mouse.move(to!.x+to!.width*.4,to!.y+to!.height*.5,{steps:12});
+ await expect(workshop.getByText('Drop shape into a BSP view',{exact:true})).toBeVisible();
+ await page.mouse.up();
+ await expect(workshop.locator('.bsp-source-list button')).toHaveCount(1);
+ await expect(workshop.getByLabel('Volume name',{exact:true})).toHaveValue(/Arched tunnel/);
+ await page.keyboard.press('Control+s');
+ await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge.workshop.brushes[0]?.position[0])).not.toBe(undefined);
+ expect(await page.evaluate(()=>(window as any).__sparkMock.saved.quickForge.workshop.brushes[0].position[0])).not.toBe(0);
+ await page.locator('.runtime-dock-heading').click();await page.keyboard.press('Control+z');
+ await expect(workshop.locator('.bsp-source-list button')).toHaveCount(0);
  await workshop.locator('.bsp-shape-toolbar summary').click();for(const kind of ['room','wall','box','ramp','stairs'])await expect(workshop.getByRole('button',{name:'Place BSP '+kind,exact:true})).toBeEnabled();
  const source=await workshop.getByRole('button',{name:'Place BSP stairs',exact:true}).boundingBox(),top=await workshop.getByLabel('top orthographic editing view',{exact:true}).boundingBox();
  await page.mouse.move(source!.x+source!.width/2,source!.y+source!.height/2);await page.mouse.down();await page.mouse.move(top!.x+top!.width*.4,top!.y+top!.height*.5,{steps:12});await expect(workshop.getByText('Drop shape into a BSP view',{exact:true})).toBeVisible();await page.mouse.up();

@@ -1,4 +1,4 @@
-import { ArrowLeftRight } from 'lucide-react';
+import { ArrowLeftRight, Box, Crosshair, Car, UserRound, Package, Boxes, Settings2, DoorOpen, Volume2, Music, Image, Paintbrush, FileBox, Layers } from 'lucide-react';
 import { searchMapTags } from '../tagRenames';
 import AssetSourceBrowser from './AssetSourceBrowser';
 import LibraryAssetPreview from './LibraryAssetPreview';
@@ -17,6 +17,11 @@ import type { Vec3 } from '../types';
 import '../viewportAssets.css';
 type IndexedHit = {map: AssetSourceCandidate; tag: AssetIndexEntry};
 const indexedHitLimit = 60;
+const tagIcons=new Map<string,typeof Box>([
+  ['weap',Crosshair],['vehi',Car],['bipd',UserRound],['scen',Box],['eqip',Package],['itmc',Boxes],
+  ['mach',Settings2],['ctrl',DoorOpen],['snd!',Volume2],['lsnd',Music],['bitm',Image],['sbsp',Layers],
+  ['mod2',Box],['mode',Box],['senv',Paintbrush],['soso',Paintbrush],
+]);
 
 export interface ViewportLibraryControls {
   documents: MapDocument[];
@@ -334,14 +339,14 @@ export default function ViewportAssetLibrary({
         </button>
         <button type="button" disabled={unavailable} onClick={()=>dismissFailure?.(item.key)} aria-label={`Dismiss failed placement of ${item.name}`}>Dismiss</button>
       </div>)}
-      {!!indexKey&&searchableMaps.length>0 && <section className="indexed-asset-results" data-browsing={!term||undefined} aria-label="Assets in other maps">
+      {!!indexKey&&searchableMaps.length>0 && <section className="indexed-asset-results" data-browsing={!term||undefined} data-icon-grid={!total||undefined} aria-label="Assets in other maps">
         <header className="asset-result-pages">
           <small role="status">{searching?'Searching other maps…':term?'Matches in other maps':'Other maps'} · {searchableMaps.length} sources</small>
           <select aria-label="Browse indexed maps by location" value={scope} onChange={e=>setLocation(e.target.value)}>
             <option value="">All locations</option>
             {[...availableMaps].filter(([,maps])=>maps.some(map=>!map.archive)).map(([name])=><option key={name} value={name}>{name}</option>)}
           </select>
-          <small>{!searching&&!indexed?.hits.length?(indexed?.unavailable?'Incomplete search':'No matching assets in these maps'):kind==='tags'?'Drag objects or sounds · Click to load map':'Drag to place · Click to load map'}</small>
+          <small>{!searching&&!indexed?.hits.length?(indexed?.unavailable?'Incomplete search':'No matching assets in these maps'):kind==='tags'?'Drag objects or sounds · Click to load map':'Drag to place · Click for map previews'}</small>
           {(indexPage>0||(indexed?.hits.length??0)>indexedHitLimit)&&<>
             <button disabled={!indexPage} onClick={()=>setIndexPage(indexPage-1)}>Previous</button>
             <small>Page {indexPage+1}</small>
@@ -351,12 +356,13 @@ export default function ViewportAssetLibrary({
         <div key={indexKey}>
           {indexed?.hits.slice(0,indexedHitLimit).map(({map,tag})=>{
             const name=tag.path.split(/[\\/]/).at(-1)??tag.path;
+            const Icon=tagIcons.get(tag.class)??FileBox;
             const placeable=Object.hasOwn(assetGroups,tag.class)||tag.class==='snd!'||tag.class==='lsnd';
             return <button type="button" key={map.id+':'+tag.id} disabled={unavailable}
               onPointerDown={placeable?event=>begin({key:'indexed:'+map.id+':'+tag.id,indexed:{map,tag}},event):undefined}
               onClick={event=>{if(!placeable||acceptClick(event))void chooseSource('discovered:'+map.id)}}
-              title={tag.path+' - '+map.name+' - '+map.location} aria-label={`Load ${name} from ${map.name} · ${map.location}`}>
-              <strong>{kind==='tags'?tag.class+' · ':''}{name}</strong><small>{map.name} · {map.location}</small>
+              title={tag.path+' · '+tag.class+' · '+map.name+' · '+map.location+(placeable?' · Drag to place or click to load map previews':' · Click to load the source map')} aria-label={`Load ${name} from ${map.name} · ${map.location}`}>
+              <Icon aria-hidden="true" size={16}/><strong>{kind==='tags'?tag.class+' · ':''}{name}</strong><small>{map.name} · {map.location}</small>
             </button>;
           })}
         </div>
@@ -379,11 +385,11 @@ export default function ViewportAssetLibrary({
       </div>}
       {!total && !indexed?.hits.length && !indexed?.unavailable && !searching && <p>{kind==='doors'?'No doors in the loaded sources. Use Browse sources to load assets from a campaign map such as a10.':'No matching assets. Try another name, category or map.'}</p>}
 
-      <p className="subtle">
+      {!!total&&<p className="subtle">
         QuickForge/Workshop builds native tag placements and closed OBJ static scenery with assigned Halo
         materials. Imported compiled-map model additions/replacements still require a supported rebuild.
         Sounds here use the editor’s saved spatial mix.
-      </p>
+      </p>}
     </div>
   );
 }

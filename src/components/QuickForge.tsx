@@ -48,6 +48,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMapState, writeMapSession, readMapSession } from '../mapSession';
 import {
   Box,
+  Cuboid, Mountain, Square, Triangle, BrickWall, DoorOpen, Circle, CircleDashed, SquareDashed, ChartNoAxesColumnIncreasing,
   Copy,
   Download,
   Eye,
@@ -109,7 +110,8 @@ import ImmersiveMapEditor,{VrPlaytestOptions} from './ImmersiveMapEditor';
 import type {ImmersiveControl,ImmersivePlaytest} from './ImmersiveMapEditor';
 import CampaignEncounters, {addEncounterStart,checkedEncounters,newEncounter,stockEnemies} from './CampaignEncounters';
 import {campaignStartId} from '../nativeOperations';
-import BspWorkshop from './BspWorkshop';
+import BspWorkshop, {WORKSHOP_SHAPES} from './BspWorkshop';
+
 import LogicEvents from './LogicEvents';
 import { addLogicTrigger, type NativeLogicSource } from '../nativeLogic';
 import {workshopSurfaceSelection, worldVertex, workshopPivot, moveWorkshopVertices,
@@ -153,6 +155,10 @@ import { createTagExchangeBundle, parseTagExchangeBundle, resolveTagExchangeBund
 import { downloadLocalText } from '../exportHelpers';
 import type { SculptMode } from '../terrain';
 import '../forge.css';
+
+const shapeIcons = {floor:Square,room:Cuboid,box:Cuboid,wall:BrickWall,stairs:ChartNoAxesColumnIncreasing,ramp:Triangle,
+  archedTunnel:DoorOpen,cavern:Mountain,sphere:Circle,sphereCut:CircleDashed,boxCut:SquareDashed,
+  caveTunnel:DoorOpen,terrain:Mountain,platform:Layers3};
 
 const templates = [
   {
@@ -653,11 +659,22 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       else if (await library.onImportSound(point, path)) revealPanel('map-sounds');
     }
   }
+  const libraryShapes=useRef<ReturnType<typeof useViewportAssetDrop>|null>(null);
   const assetDrag = useViewportAssetDrop(
     project.id,
     viewportElement,
     dropPoint,
-    (key,point,indexed)=>void dropLibraryAsset(key,point,undefined,indexed),
+    (key,point,indexed)=>{
+      const shape=!indexed&&doc.workshop&&WORKSHOP_SHAPES.find(([kind])=>key==='shape:'+kind);
+      if(!shape){void dropLibraryAsset(key,point,undefined,indexed);return;}
+      if(doc.native||studioRole==='viewer'||assetBusy||library?.busy||bspBusy||surfaceBusy)return;
+      const material=doc.materials.find(m=>!m.name.startsWith('+'));
+      if(!material){notify('Choose a BSP material before placing shapes.','error');return;}
+      try {
+        const placed=placeWorkshopPrimitive(doc,shape[0],snapPoint(point,gridSnap?snap:0),material.id);
+        void applyWorkshopSource(placed.document,'Place Workshop '+shape[1]);
+      }catch(error){notify(String(error),'error');}
+    },
     library ? (paths, point) => void dropFiles(paths, point) : undefined,
   );
   const viewPoint = () => {
@@ -1817,10 +1834,26 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                 onClick={()=>add({type:'trigger'},chosen[0]?.value.position??doc.spawns[0]?.position??[0,0,0])}>
                 <Box size={15}/>Trigger volume
               </button>
-              <button {...draggable({type:'brush',kind:'floor'})} title="Drag a flat square into the level. Use BSP Workshop to extrude it and assign a material."
-                onClick={()=>add({type:'brush',kind:'floor'},chosen[0]?.value.position??doc.spawns[0]?.position??[0,0,0])}>
-                <Box size={15}/>Flat BSP square
-              </button>
+              {!doc.native&&doc.workshop&&WORKSHOP_SHAPES.map(([kind,label,,hint])=>{
+                const Icon=shapeIcons[kind];
+                const item={key:bspMode?kind:'shape:'+kind};
+                const drop=()=>bspMode?libraryShapes.current:assetDrag;
+                return <button key={kind} type="button" disabled={studioRole==='viewer'||library.busy||bspBusy||assetBusy||surfaceBusy}
+                  title={hint??'Drag into a BSP view or click to add at the origin. Move and resize in BSP Workshop.'}
+                  onPointerDown={event=>drop()?.begin(item,event)}
+                  onClick={event=>drop()?.activate(item,event,[0,0,0])}>
+                  <Icon size={15}/>{kind==='floor'?'Flat BSP square':label}
+                </button>;
+              })}
+              {!doc.native&&!doc.workshop&&!bspMode&&(Object.keys(brushNames) as BrushKind[]).map(kind=>{
+                const Icon=shapeIcons[kind];
+                return <button key={kind} type="button" disabled={studioRole==='viewer'||library.busy||assetBusy} {...draggable({type:'brush',kind})}
+                  title={'Drag into the level or click to add '+brushNames[kind]+'.'}
+                  onClick={()=>add({type:'brush',kind},chosen[0]?.value.position??doc.spawns[0]?.position??[0,0,0])}>
+                  <Icon size={15}/>{kind==='floor'?'Flat BSP square':kind==='caveTunnel'?'Cave tunnel':kind==='terrain'?'Terrain':brushNames[kind]}
+                </button>;
+              })}
+              {!doc.native&&!doc.workshop&&bspMode&&<button type="button" onClick={()=>setBspMode(false)}>Show construction shapes</button>}
             </div>}
             acceptClick={assetDrag.acceptClick}
             begin={assetDrag.begin}
@@ -2034,6 +2067,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
         {bspMode ? (
           <>
           <BspWorkshop
+            libraryShapes={libraryShapes}
             projectId={project.id}
             frameBrush={frameBrush}
             atlasLayout={project.megaworldLayout}

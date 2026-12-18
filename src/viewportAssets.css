@@ -273,7 +273,7 @@
 }
 .application .indexed-asset-results > div > button {
   display:grid;
-  grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);
+  grid-template-columns:16px minmax(0,1fr) minmax(0,1.15fr);
   text-align:left;
   align-items:center;
   min-width:0;
@@ -291,3 +291,43 @@
 .viewport-asset-library .asset-result-pages{display:flex;align-items:center;flex-wrap:wrap;gap:6px;}
 .viewport-asset-library .asset-result-pages button{min-height:22px;padding:2px 6px;width:auto;}
 .viewport-asset-library .asset-result-pages select{width:auto;max-width:min(100%,210px);min-height:22px;}
+
+.viewport-asset-library .forge-logic-drop-tools {
+  display:flex;
+  flex-wrap:nowrap;
+  overflow-x:auto;
+  gap:4px;
+  scrollbar-width:thin;
+}
+.viewport-asset-library .forge-logic-drop-tools button {
+  flex:none;
+  touch-action:none;
+  user-select:none;
+}
+.viewport-asset-library :is(.forge-logic-drop-tools,.indexed-asset-results) button svg {
+  color:var(--accent);
+  flex:none;
+  pointer-events:none;
+}
+.indexed-asset-results[data-icon-grid] > div {
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,calc(92px + var(--asset-preview-size) * .55)),1fr));
+  max-height:none;
+}
+.application .indexed-asset-results[data-icon-grid] > div > button {
+  height:auto;
+  grid-template-columns:auto minmax(0,1fr);
+  grid-template-rows:auto auto;
+  gap:2px 7px;
+  padding:5px;
+  border-radius:7px;
+}
+.indexed-asset-results[data-icon-grid] > div button svg {
+  grid-row:span 2;
+  width:clamp(24px,calc(var(--asset-preview-size) * .38),56px);
+  height:auto;
+  aspect-ratio:1;
+  padding:5px;
+  background:color-mix(in srgb,var(--accent) 10%,transparent);
+  border-radius:5px;
+}
+.indexed-asset-results[data-icon-grid] > div small {text-align:left;}

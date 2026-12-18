@@ -3,7 +3,7 @@ import {environmentValue} from '../environment';
 import SceneEnvironment from './SceneEnvironment';
 import MegaworldAtlas from './MegaworldAtlas';
 import { sourceSurfaceEnvironment } from '../environment';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent, MutableRefObject } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
 import {useViewportAssetDrop} from '../useViewportAssetDrop';
@@ -59,7 +59,7 @@ import type { ForgeMesh, GeometryReport, QuickForgeDocument } from '../forge';
 import type { Vec3, OpenProject } from '../types';
 import '../bspWorkshop.css';
 
-const WORKSHOP_SHAPES: readonly [WorkshopPrimitive, string, string, string?][] = [
+export const WORKSHOP_SHAPES: readonly [WorkshopPrimitive, string, string, string?][] = [
   ['room','Room','Place BSP room'],
   ['box','Box','Place BSP box'],
   ['wall','Wall','Place BSP wall'],
@@ -73,6 +73,7 @@ const WORKSHOP_SHAPES: readonly [WorkshopPrimitive, string, string, string?][] =
   ['boxCut','Box cut','Place BSP box cut','Carve a rectangular opening through solid brushes inside an editable room. Scale adjusts width, depth and height.'],
 ];
 interface Props {
+  libraryShapes?: React.Ref<ReturnType<typeof useViewportAssetDrop>>;
   atlasLayout?: import('../megaworldLayout').MegaworldLayout | null;
   onAtlasLayout: (layout: import('../megaworldLayout').MegaworldLayout, description:string) => void;
   projectId: string;
@@ -643,6 +644,7 @@ export default function BspWorkshop(props: Props) {
     catch(error){setError(String(error));}
   };
   const shapeDrop=useViewportAssetDrop(projectId+'-shapes',shapeViewport,shapePoint,placeShape);
+  useImperativeHandle(props.libraryShapes,()=>shapeDrop,[shapeDrop]);
   useEffect(() => {
     if (!droppedSquare || !activity.active || props.readOnly || busy) return;
     setDroppedSquare(null);
