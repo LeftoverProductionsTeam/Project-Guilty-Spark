@@ -115,6 +115,15 @@ Windows build `e3153aaa` used the MCC a10 actor catalog. The desktop check cover
 
 Windows build `ced3c937` passed missing-start recovery, export with six enemies, and a second export with eight. Both geometry hashes matched their receipts. Both scenario plans contained commands and both scripts included the expected wave counts and startup routine. After restarting Spark and reopening through **Map library**, Undo and Redo restored the corresponding export availability. This check ended at source export. Native compilation still needs matching editable dependencies, and gameplay remains unverified for this round.
 
+### Reconnect a Firefight actor map and import the loadout
+
+1. Open **Firefight rules**. If the source map was only open for the previous session, drop the original map on **Drop an actor map here** beside **Get enemies from**. Spark adds it to the library. Matching content reconnects the existing waves. A different source needs explicit review.
+2. Check the enemy in each wave. The MCC picker requires an actor definition and a unit. If an older wave uses a seat override, choose a replacement under **Replace unavailable wave actors** and apply the source. Review the loadout and prepare the round again after changing rules.
+3. Choose **Import enemies** and **Import starting weapons** with Invader configured. Keep the original MCC installation available for its classic audio bank. Press **Ctrl+S**. The imported count covers the selected actors and weapons, including their dependencies under each import.
+4. Choose **Export native round sources**, then **Build & playtest → Build & check playtest**. For a missing tag tree, open **Build tools** and select compatible editable tags containing `globals/globals.globals`. The MCC kit archive alone cannot supply a reviewed Custom Edition base tagset.
+
+Windows build `30b6034a` was checked with MCC a10 and a new Custom Edition room. The desktop test dispatched the map drop through Spark's drop handler, imported the Captain and pistol, reopened the project after a second restart, verified both receipts and existing shader bindings, and exported the eight-actor round. Build checks correctly stopped at the missing Custom Edition tag tree. No playable cache or in-game behavior was verified for this round.
+
 ## Create a campaign objective
 
 **Timed progression and scripted steps** — In **Creator Studio → Game modes → Map mode**, choose **Campaign / scripted solo**. Open **Mission director → Add beat**. Set **Trigger → Timer (automatic delay)** and enter **Delay (seconds)**. The generated script advances after that delay once the step starts. **Manually advanced** waits for another script to call the displayed function.
