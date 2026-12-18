@@ -1,6 +1,14 @@
 # Spark creator handoff
 
-## Windows Latest 16091a80 · Asset Library previews
+## Windows Latest 71170a6b · Workspace titles
+
+Click the upper-left monitor and choose a workspace. Its name appears in the center of the title bar. Open **Settings & tools → Interface Studio** to see the title change for that editor too. Map names stay on their tabs.
+
+The Windows build checked all 20 workspace names at widths of 1,000 and 1,440 pixels with Custom Edition Blood Gulch open. The checks verified centering, fit and separation from the controls. Browser layout checks covered 720 through 3,440 pixels and a detached Inspector at 400, 480 and 620 pixels.
+
+A separate installed test passed Warthog drag-and-drop, Undo, Redo, Save and reopen after waiting for the preview. First placement took 12.35 seconds. The original map hash stayed unchanged. Dragging before the preview loads remains unverified.
+
+## Windows 16091a80 · Asset Library previews
 
 Open **Level editor → Asset Library** and adjust **Preview size**. Models now fit the available picture area independently of any camera adjustments made in the Tag editor. Existing previews refresh as they come into view.
 

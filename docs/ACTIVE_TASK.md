@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 16091a80 Windows Latest. Blood Gulch thumbnail fit, placement, Undo, Redo, Save and reopen passed. See CREATOR_HANDOFF.md.
-Next action: Profile the 14.39 s first placement, other guide links, format 17 textures and workspace return requests. Keep imported section dragging, grouped prefabs, immediate Save, GPU bake and runtime checks open.
+Latest verified revision: 71170a6b Windows Latest. All 20 workspace titles centered on Blood Gulch. Placement after preview, Undo, Redo, Save and reopen passed. See CREATOR_HANDOFF.md.
+Next action: Check drag before preview and profile 12.35 s first placement, guide links, format 17 textures and workspace return requests. Keep imported section dragging, grouped prefabs, immediate Save, GPU bake, peer, VR, campaign and runtime checks open.
 
 ## Acceptance
 
