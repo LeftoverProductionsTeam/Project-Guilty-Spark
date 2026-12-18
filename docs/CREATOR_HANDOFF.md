@@ -1,6 +1,18 @@
 # Spark creator handoff
 
-## Windows Latest 8f566c6f · Asset Library construction
+## Windows Latest 8582a665 · Curved tunnel joins
+
+In **Level editor → BSP Workshop → Asset Library → Tunnel settings & saved volumes**, set **Entrance °** to 90 and keep the default 60° bend. Drag **Curved tunnel** into the Top view. For the two-room setup below, place its center at X −10, Y 1, Z 0 to extend Room A west. Three dashed sections preview before release. Each remains editable. Use **Undo** to remove the entire new bend in one step.
+
+Windows desktop verification covered the layout below plus this bend, geometry validation, Save, reopen and JMS export. The first trial caught overlapping triangles at coincident caps. The corrected joints overlap slightly inside the bend, keeping both outer ends fixed. The same installed build also passed native fast radiosity, MCC compilation, independent CRC, 20 seam clearance rays and 165 floor samples. In a separate local D3D11 Slayer run, scripted movement keys took the player from (−5, −4, 0) into the straight passage at Y 9.824, back through Room A and into the last curved section at (−11.629, −0.825, 0) at full health. This checks collision on the walked route. It does not verify GPU lighting, headset use, automatic inter-map joining or the entire cavern. Wait for Room B to appear before saving the initial layout. An earlier automated Save during setup timed out.
+
+- MCC cache SHA-256 278900ddbdd0f6b855fa47cf3afba0eb01d3cf9b3389a6640aacc97184e83726
+- Tested Forerunner executable SHA-256 dd479333da240952085e559f3b4ee158da4a53b67138a7e3bae23c4ce605f4d0
+
+- Installed Spark SHA-256 `717bf19cc8c9828f78268145a6bc3692cb76fe9c5398746bf16fc74380d9c81a`
+- Exported geometry SHA-256 `5d3350c5b6346d996f68a0e3aa012bdf4f026bb80817a3f28c02641e08e5171b`
+
+## Windows 8f566c6f · Asset Library construction
 
 **Level editor → BSP Workshop → Asset Library** on editable Workshop source. Drag a Room, Corridor, Arched tunnel or Curved tunnel into the Top view. The dashed outline follows the grid. Drop with the ends overlapping playable space. Use **Move**, **Rotate**, **Scale**, **Face** and **Material** to refine individual volumes. A doorway cuts a solid. A room represents playable air. A floor, ceiling, cliff or bridge adds solid geometry inside that air. Model drops are separate object placements.
 

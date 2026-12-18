@@ -177,8 +177,10 @@ async function verifyWorkshopPassage(){
  }else{
  await page.getByRole('button',{name:'BSP Workshop',exact:true}).click();
  await page.getByRole('button',{name:'Two rooms + corridor + ramp',exact:true}).click();
+ await expect(workshop.locator('.bsp-source-list')).toContainText('Room B',{timeout:25000});
+ await expect(workshop.locator('.bsp-source-fields')).toHaveAttribute('aria-busy','false',{timeout:25000});
  await page.keyboard.press('Control+s');
- await expect.poll(async()=>(await saved()).workshop?.brushes.length).toBeGreaterThan(1);
+ await expect.poll(async()=>(await saved()).workshop?.brushes.length??0,{timeout:15000}).toBeGreaterThan(1);
  const original=(await saved()).workshop.brushes;
  const library=page.getByRole('region',{name:'Asset library panel',exact:true});
  if(!await library.isVisible())await openDrawer(page,'Asset library');
