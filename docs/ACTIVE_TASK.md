@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 477d1b1a Windows Latest. Indexed MCC pistol on CE Longest saved, reopened, compiled, rendered in D3D11 and ZIP reimported. Inspector native DDS through Vulkan on 83e161b7.
-Next action: Compile visual Conquest events and test Team King ownership, contests, progress and tickets with a guest. Verify pickup and firing, loaded donor dependency preview and recipient installation. Retain campaign click profiling and door gates.
+Latest verified revision: 2761cb1c Windows Latest. Blank MCC room, sky, two hills, King team starts and Conquest unlock rule saved, reopened, compiled and exported. Local Forerunner D3D11 player movement through tick 420. See CREATOR_HANDOFF.md for hashes.
+Next action: Verify host and guest hill lock, capture and unlock plus rejoin. Retain independent campaign, weapon use, loaded donor, recipient install, lighting, door and VR gates.
 
 ## Acceptance
 

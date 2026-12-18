@@ -4,6 +4,8 @@ Original Master Engineering Prompts #04–#28 remain in scope alongside Product 
 
 ## Final Product Completion acceptance
 
+December 18 — Windows Latest 2761cb1c passed [blank-room Conquest setup through private Team King playback](CREATOR_HANDOFF.md). The first run exposed Slayer-only starts. The corrected workflow retained Slayer, added King and split the starts between teams. Fourteen native player samples showed movement. Guest synchronization and unlock behavior are not accepted.
+
 December 18 — [Packaged donor and Conquest checks](CREATOR_HANDOFF.md). Windows Latest 477d1b1a compiled and rendered the indexed MCC weapon fixture on CE Longest and reimported the private archive. Whole-desktop free VRAM fell by up to 461 MiB during this run. Visual Conquest event editing and native source generation passed separately. In-game weapon use, fresh recipient installation and live Team King events remain open.
 
 December 18 follow-up — [Creator workflow evidence](CREATOR_HANDOFF.md) covers native Inspector artwork through Vulkan, multi-width desktop navigation and loading an indexed MCC donor. Five rows gained scoped evidence. Broader batch, cross-edition and accessibility requirements remain open.

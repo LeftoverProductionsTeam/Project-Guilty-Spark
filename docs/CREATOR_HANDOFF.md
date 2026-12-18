@@ -1,5 +1,30 @@
 # Spark creator handoff
 
+## From a blank room to a private Team King match
+
+Windows Latest `2761cb1cf597c72faad2ab33706c51fa8836802e`. The packaged desktop run used an isolated profile with the installed H1A Editing Kit, matching editable tags and Invader already configured. Use the MCC target here. The CE room also passed Save and reopen on 98b2cbec.
+
+1. In **Map library → Create a map**, choose Steam MCC / Halo 1 and the custom blank template. Name the project and choose **Create editable map**.
+2. In **Level editor → BSP Workshop → Start with one room**, open **Halo material paths & player starts**. Set **Halo sky tag** to `levels/test/bloodgulch/bloodgulch` with matching kit tags. Choose **Place 4 player starts in room**. Ctrl+Z and Ctrl+Y undo and redo placement. Save with Ctrl+S.
+3. In **Creator Studio → Game modes**, change **Map mode** to **King of the Hill**. Choose **Allow this mode at 4 starts**. This preserves Slayer. Locked starts and starts with four filters are skipped. Review individual starts in the Level Editor Inspector when needed.
+4. Under **Rules → Forerunner Conquest**, click **Place hills in Level Editor → Add four-corner hill**. Return to Game modes and repeat once. Clicks look for separate positions using room geometry. Drag for a specific position. Check the corners and floor yourself on uneven terrain.
+5. Choose **Enable Conquest → Alternate red and blue starts**. This updates the team for every mode sharing these starts. The build checks for a King start on each team.
+6. In **Logic / Events → Add sequence**, set **When** to **Conquest signal** and select **Hill 0 · Red owns**. Set step 1 to **Lock or unlock hill**, choose hill 1, leave **Hill 1 starts locked (all sequences)** checked and choose **Unlock hill**. The starting state is shared across rules for that hill. Keep **Once** checked for a permanent unlock.
+7. Save, reopen from **Map library**, and check the sequence. Choose **Build & playtest → Build & check playtest**. After validation, use **Export map or share → Create mod ZIP** with MCC selected. Use **Team King** in a compatible Forerunner host. Exporting a mode file does not choose the match variant.
+
+The initial map compiled with Slayer-only starts but no player positions appeared in Team King. With both filters and alternating teams, the exported cache and mode passed Forerunner validation. Private D3D11 playback recorded 14 position samples, movement and full health at tick 420. The harness staged the pair and supplied local player input. It did not test a menu launch, second player, capture, unlock or network replication. The observed whole-desktop free VRAM drop peaked at 577 MiB for this run. QA disposed of its scratch files.
+
+| Run identity | SHA-256 |
+|---|---|
+| GuiltySpark.exe | `0275cf953b5c77ed4dc94e12639a56cb42117e4f67075b11491483e3b310a575` |
+| Forerunner | `a5ccf6649dcd910e890174fc9ac4e8d8a0049628e28f0e14b45a84b7804c1fe7` |
+| MCC cache | `b95e6bc1036cb2a799bbbb55fe2c32acfaeca0595eed2ec7bbe384ca837edff5` |
+| Mode | `927596bce585f963c24699a0b4310bab2c4367985e816c1c675fbc5524418b28` |
+| ZIP | `1dec84ec7b0e7b812139ec8a1e0c1c10a4392050498e4eb3954ebb33c7677230` |
+| Frame | `7d45fc03892e3f9240ab2998cb32b2eac47e56e13ade670f71330ddc901a6c25` |
+
+**Remaining acceptance for this workflow** — With a second client, verify that hill 1 cannot score before red captures hill 0, then check that both players see it unlock and score. Rejoin and verify state. A physical VR session is separate from this desktop check.
+
 ## Indexed weapon from a second edition
 
 Verified on Windows Latest b315e441 and 477d1b1a. The test profile supplied editable CE Longest, the matching tags and Invader. MCC Blood Gulch was indexed and unopened.
@@ -24,7 +49,7 @@ On 477d1b1a the placement retained 252 staged files and its source binding acros
 
 ## Conquest rule setup
 
-Editor and native generation checks on 477d1b1a. Live multiplayer acceptance remains open.
+Editor and native generation checks on 477d1b1a. See the newer Team King check above for single-client gameplay. Two-client scoring remains open.
 
 1. Use an editable multiplayer scenario with an empty device group table. In **Creator Studio → Game modes**, set **Map mode** to King of the Hill. Under **Rules → Forerunner Conquest**, use **Place hills in Level Editor**. Give each hill its own ID from 0 to 15. Use two to five separate hills with three to eight corners each.
 2. Return to **Rules → Enable Conquest**. In **Logic / Events → Add sequence**, set **When** to **Conquest signal**. Pick a hill or team signal and configure the sequence action. Save with Ctrl+S.
