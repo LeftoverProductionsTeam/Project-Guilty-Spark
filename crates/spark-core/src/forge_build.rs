@@ -493,7 +493,11 @@ pub fn run_prepared_job(
                 expected_outputs:vec![format!("tags/{}.scenario",sources.scenario_path.replace('\\',"/"))]});
             project::atomic_write(&sources.scenario_plan_path,&serde_json::to_vec_pretty(&sources.commands)?,false)?;
         }
-        sources.blockers.extend(source_blockers.clone());
+        for blocker in &source_blockers {
+            if !sources.blockers.contains(blocker) {
+                sources.blockers.push(blocker.clone());
+            }
+        }
         // Include resolved model shader classes in the native build receipt.
         sources.dependencies.extend(requirements.iter().filter(|dependency|dependency.kind=="modelShader").cloned());
         match crate::native_audio::plan(project) {
@@ -501,7 +505,7 @@ pub fn run_prepared_job(
             Err(error)=>receipt.blockers.push(error.to_string()),
             _=>(),
         }
-        if project.firefight.is_some() && document.game_mode!="campaign" && native_round.is_none(){sources.blockers.push("This source has no valid prepared native Firefight round. In Firefight rules, choose Use solo native rules, review Player loadout, then Prepare native solo round and Save before exporting or rebuilding. Multiplayer AI requires a separately supported runtime integration.".into());}
+        if project.firefight.is_some() && document.game_mode!="campaign" && !crate::firefight::has_native_round_source(document){sources.blockers.push("This source has no valid prepared native Firefight round. In Firefight rules, choose Use solo native rules, review Player loadout, then Prepare native solo round and Save before exporting or rebuilding. Multiplayer AI requires a separately supported runtime integration.".into());}
         receipt.blockers.extend(sources.blockers.clone());
         receipt.sources=Some(sources.clone());
         custom.export(&sources.directory)?;

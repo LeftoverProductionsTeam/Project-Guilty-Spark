@@ -1085,6 +1085,22 @@ function nativeRoundModule(config: FirefightConfig): string {
     '\\u' + character.charCodeAt(0).toString(16).padStart(4, '0'));
   return nativeRoundBinding + binding + '\r\n' + source.content + nativeRoundBootstrap;
 }
+/** Check the generated binding without rewriting a creator's script body. */
+export function firefightSourceIssue(content: string, rules: FirefightConfig): string | null {
+  const header = content.split('\n', 1)[0];
+  if (!header.startsWith(nativeRoundBinding)) {
+    return 'This script is handwritten. Preserve or rename gs_firefight.hsc in Logic / Events before preparing a generated round.';
+  }
+  try {
+    // Native saves can serialize absent optional fields as null.
+    const omitNull = (_key: string, value: unknown) => value === null ? undefined : value;
+    const bound = JSON.parse(header.slice(nativeRoundBinding.length), omitNull);
+    if (sameJson(bound, JSON.parse(JSON.stringify(rules, omitNull)))) return null;
+    return 'Rules changed. Choose Prepare native solo round again before exporting or building.';
+  } catch {
+    return 'The saved rule binding is unreadable. Preserve the script in Logic / Events before preparing a replacement.';
+  }
+}
 export function attachNativeFirefightRound(project: Project): Project {
   const doc = project.quickForge, config = project.firefight;
   if (!doc || !config || !isSoloSurvivalMode(doc.gameMode) ||

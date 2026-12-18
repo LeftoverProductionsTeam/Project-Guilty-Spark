@@ -1,11 +1,11 @@
 import {useWorkspaceFileActions} from './WorkspacePanels';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import NativePlayerProfileEditor from './NativePlayerProfileEditor';
 import { ArrowDown, ArrowUp, Copy, Plus, ShieldCheck, Trash2, Play, Flag, Download } from 'lucide-react';
 import { isSoloSurvivalMode, defaultNativePlayerProfile, nativeFirefightHudSource, reconcileFirefightSource, type NativePlayerProfile } from '../firefight';
 import { beginProjectMutation } from '../projectMutation';
 import { attachAssetImport, prepareFirefightImports } from '../nativeAssetImport';
-import { exportHaloCeFirefightRound, matchGeneratedFirefightGroups, scriptManifest, attachNativeFirefightRound, nativeSoloFirefightRules } from '../haloScript';
+import { exportHaloCeFirefightRound, matchGeneratedFirefightGroups, scriptManifest, firefightSourceIssue, attachNativeFirefightRound, nativeSoloFirefightRules } from '../haloScript';
 import { sourceZip } from '../sourceZip';
 import {useMapState} from '../mapSession';
 import { call, native } from '../api';
@@ -74,15 +74,16 @@ export default function Firefight({
   const activeProject=useRef<string|null>(project.id);
   useEffect(()=>{activeProject.current=project.id;return()=>{activeProject.current=null;};},[project.id]);
   const [sourceExport,setSourceExport]=useState<{receipt:QuickForgeBuildReceipt;input:Project}|null>(null);
-  const prepared=!!project.quickForge&&!project.quickForge.native&&isSoloSurvivalMode(project.quickForge.gameMode)&&
-    !!project.quickForge.logic?.handwrittenSources?.some(source=>source.filename==='gs_firefight.hsc');
-  const canExportSources=native&&!!onSave&&prepared&&!busy;
+  const roundSource=project.quickForge?.logic?.handwrittenSources?.find(source=>source.filename==='gs_firefight.hsc');
+  const roundIssue=useMemo(()=>roundSource&&config?firefightSourceIssue(roundSource.content,config):null,[roundSource,config]);
   const editableNativeRound=!!project.quickForge&&!project.quickForge.native&&isSoloSurvivalMode(project.quickForge.gameMode)&&
     ['mccSteam','haloCustomEdition','chupathingyCe'].includes(project.quickForge.runtimeId);
+  const prepared=editableNativeRound&&!!config&&!!roundSource&&!roundIssue;
+  const canExportSources=native&&!!onSave&&prepared&&!busy;
   const canIncludeAssets=native&&!!onSave&&editableNativeRound&&!!config&&sourceMatches&&!busy;
   const includeAssetsHint=!native?'Recursive source imports require the desktop app.':!onSave?'Use the owning editable window and wait for the current build.':!editableNativeRound?'Open an editable Firefight or Zombie Survival level.':!sourceMatches?'Choose and apply the rules source first.':'Extracts referenced actors, starting weapons and their dependencies from this exact map through installed Invader tools. Originals stay unchanged; native compilation and gameplay remain separate.';
   const retainedRulesImports=(project.nativeAssetImports??[]).filter(binding=>binding.sourceSha256===config?.sourceSha256&&['actv','weap'].includes(binding.tagClass));
-  const sourceExportHint=!native?'Native source export is available in the desktop app.':!onSave?'Use the owning editable window and wait for the active build to finish.':!prepared?'Use solo native rules, review the loadout, then Prepare native solo round in this editable level.':'Saves this map and exports geometry, scenario commands, dependencies and HaloScript. Source export does not compile or launch Halo.';
+  const sourceExportHint=!native?'Native source export is available in the desktop app.':!onSave?'Use the owning editable window and wait for the active build to finish.':roundIssue?roundIssue:!prepared?'Use solo native rules, review the loadout, then Prepare native solo round in this editable level.':'Saves this map and exports geometry, scenario commands, dependencies and HaloScript. Source export does not compile or launch Halo.';
   const staleExport=!!sourceExport&&(sourceExport.receipt.current===false||sourceExport.input.quickForge!==project.quickForge||sourceExport.input.firefight!==config||sourceExport.input.nativeAssetImports!==project.nativeAssetImports);
   useWorkspaceFileActions('firefight:'+project.id,config?[
     {id:'firefight-source-assets',label:'Include Firefight source assets…',hint:includeAssetsHint,disabled:!canIncludeAssets,run:()=>void includeSourceAssets()},
@@ -256,8 +257,8 @@ export default function Firefight({
         throw Error('The round or geometry changed while saving. Prepare the intended round, then export again.');
       const receipt=await call<QuickForgeBuildReceipt>('quickforge_export',{projectId:input.id,expectedProject:input});
       setSourceExport({receipt,input});
-      if(receipt.status!=='exported'||!receipt.sources||receipt.blockers.length)
-        setError(receipt.blockers.join(' | ')||'Source export did not finish. Inspect its job diagnostics; no compiled map was created.');
+      if(!receipt.blockers.length&&(receipt.status!=='exported'||!receipt.sources))
+        setError('Source export did not finish. Inspect its job diagnostics. No compiled map was created.');
     } catch(problem){setError(String(problem));}finally{setBusy(false);}
   }
   function downloadSource(contents:BlobPart,name:string,type:string) {
@@ -820,8 +821,8 @@ export default function Firefight({
             </>}
             {sourceExport.receipt.blockers.map((message,index)=><p key={index}>{message}</p>)}
           </details>}
-          {project.quickForge?.logic?.handwrittenSources?.some(source => source.filename === 'gs_firefight.hsc') &&
-            <p role="status" className="subtle">Native solo source attached. Save and build to validate. Changed rules need preparing again; manual source edits are protected.</p>}
+          {roundIssue ? <Notice>{roundIssue}</Notice> : prepared &&
+            <p role="status" className="subtle">Native solo source attached. Save and build to validate. Manual source edits are protected.</p>}
           {validation && (
             <div className="forge-rule-result">
               <Pill tone={validation.valid ? 'green' : 'amber'}>

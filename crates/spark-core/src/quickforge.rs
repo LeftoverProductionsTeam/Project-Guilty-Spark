@@ -1499,7 +1499,7 @@ fn scenario_issues(doc:&QuickForgeDocument)->Vec<GeometryIssue> {
     if doc.spawns.len() < if solo_round { 1 } else { 4 } {
         issues.push(issue(
             "SPAWN_MINIMUM",
-            if solo_round { "A native solo scenario needs at least one player start" }
+            if solo_round { "A native solo scenario needs at least one player start. In Level Editor, open Objects & gameplay → Inspector → Palette and place a Player start." }
             else { "A QuickForge arena needs at least four player starts" },
             vec![],
         ));
@@ -2218,7 +2218,13 @@ pub fn source_requirements(doc: &QuickForgeDocument) -> Result<(Vec<ForgeDepende
 pub fn export_sources(doc: &QuickForgeDocument, output: &Path) -> Result<SourceExport> {
     let validation = validate(doc)?;
     if !validation.valid {
-        return invalid("QuickForge geometry validation failed; fix the reported geometry and scenario issues before export");
+        let mut errors = validation.issues.iter().filter(|issue| issue.severity == "error");
+        let mut reasons = errors.by_ref().take(4).map(|issue| issue.message.as_str())
+            .collect::<Vec<_>>().join("\n");
+        if errors.next().is_some() {
+            reasons.push_str("\nReview remaining issues in the Level Editor.");
+        }
+        return invalid(format!("QuickForge geometry validation failed. {reasons}"));
     }
     reject_links(output)?;
     if output.exists() {
