@@ -2,6 +2,15 @@
 
 ## Desktop creator checks, December 18
 
+### Edit a shared numeric field in two maps
+
+1. Open **Map library → Multi Map Batch Editing**. Drag a saved map card into the batch and drop another source map into the same area. Check that both are selected.
+2. Under **Shared tag fields → Tag or field**, search for `weapons/pistol/pistol ready-time`. Choose **Ready time**, enter **1.5** in **New value** and choose **Review every map**. Check the current and proposed seconds for each map.
+3. For a stock CE multiplayer conversion failing on the Warthog gunner grenade type, select **Repair stock CE vehicle tags** and review again. This optional Invader route checks the exact Warthog and Scorpion tags and lens bitmap in each copy. It changes seven fields and may affect gameplay. Leave it off for custom vehicle tags.
+4. Choose **Build and verify batch**. Check each row for **verified**. **Open batch output** becomes available after all outputs pass. The batch creates local MCC copies and leaves the source projects untouched.
+
+On Windows build `4048ec40`, CE Blood Gulch and Beaver Creek both compiled with the reviewed repairs. Numeric readback confirmed 1.5 seconds on both maps. Original SHA-256 values were unchanged. With repairs off, Blood Gulch reported the invalid grenade type and tag path, Beaver Creek showed **not built**, and Spark released no partial batch. The isolated outputs were cleaned up after testing. In-game timing and vehicle behavior remain unverified.
+
 - **Map library → Multi Map Batch Editing → drop source maps → Maps → Search open maps**. On Windows build `95baf23f`, entering **MCC** found Wizard and **Custom Edition** found Beaver Creek before either tab loaded. Press Enter to open the first result. The search covers open and queued tabs. Use **Maps → Open saved project…** for other saved projects. Queueing maps from multiple editions does not establish support for a mixed-edition batch build.
 - **Tag editor → edit a field → right-click the map tab → Move to another window**. On `3951acfc`, an unsaved Wizard pistol radius edit transferred with Undo/Redo history. Canceling either close prompt retained the edit. Save preserved it across reopening and Discard dropped a subsequent change. Twenty inspection and close cycles left no saved project copies. A direct edited cache export passed independent extraction and readback. This check did not launch the game.
 
