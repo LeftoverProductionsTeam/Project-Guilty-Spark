@@ -1954,13 +1954,21 @@ try{
     if(!await library.isVisible())await openDrawer(main,'Asset Library');
     const search=library.getByLabel('Search loaded assets');
     const indexed=library.getByRole('region',{name:'Assets in other maps'});
+    const locations=indexed.getByLabel('Browse indexed maps by location');
+    await expect(locations).toBeVisible();
+    console.log('ASSET locations',await locations.innerText(),destination,donor);
+    await locations.selectOption('MCC Halo 1',{timeout:5000});
     for(const separator of ['/','\\']){
       await search.fill(donor.path.replaceAll('\\','/').replaceAll('/',separator));
-      const hit=indexed.getByRole('button',{name:/Load pistol from bloodgulch/i}).first();
+      const hit=indexed.getByRole('button',{name:/Load pistol from bloodgulch.*MCC Halo 1/i}).first();
       await expect(hit).toBeVisible({timeout:30000});
     }
-    await indexed.getByRole('button',{name:/Load pistol from bloodgulch/i}).first().click();
-    await expect(library.getByLabel('Asset library map')).toHaveValue(donor.id,{timeout:30000});
+    await indexed.getByRole('button',{name:/Load pistol from bloodgulch.*MCC Halo 1/i}).first().click();
+    const selected=library.getByLabel('Asset library map');
+    await expect(selected).not.toHaveValue('all',{timeout:30000});
+    const sourceId=await selected.inputValue();
+    const sha=await main.evaluate(async id=>(await window.__TAURI_INTERNALS__.invoke('open_project',{id})).inspection.sha256,sourceId);
+    expect(sha).toBe(hashes[1]);
     await expect(library.locator('.library-asset-preview').first()).toBeVisible();
     expect(await Promise.all(files.map(digest))).toEqual(hashes);
     step('Both path separators find an unopened donor and load its assets without changing either source');

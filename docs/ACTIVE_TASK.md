@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 83e161b7 Windows Latest. Longest CE native DDS replacement verified through D3D11 on Forerunner.
-Next action: Check the Inspector Review viewport image shortcut through the same source workflow. Retain campaign map click profiling, door and recipient installation gates.
+Latest verified revision: faa23f1c Windows Latest. Cross-map search and loaded donor SHA verified. Inspector native DDS through Vulkan on 83e161b7.
+Next action: Exercise the exact loaded donor through dependency preview, placement and native compile. Keep cross-edition incompatibilities explicit. Retain campaign map click profiling, door and recipient installation gates.
 
 ## Acceptance
 

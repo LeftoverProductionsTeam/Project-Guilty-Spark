@@ -1,5 +1,19 @@
 # Spark creator handoff
 
+## Find assets across installed maps, December 18
+
+Latest faa23f1c Windows SHA-256 c255b5d90cf73bb72f9114e19e22133857fd66696b7ee21a4a31f99e6cdc5d08.
+
+1. Open CE Longest in Level editor → Asset Library. Keep All sources selected. Under Assets in other maps, set Browse indexed maps by location to MCC Halo 1.
+2. Search for weapons/pistol/pistol or weapons\pistol\pistol. Click the Blood Gulch result to load its assets. Packaged QA verified the selected source against the MCC cache SHA-256 and checked both original files were unchanged.
+3. If indexing fails, Retry search requests a fresh inventory while retaining the query. A simulated index failure and recovery passed. Dragging an indexed result requests dependency preparation for a supported destination. Loading a source alone does not prove its assets can compile in a different edition.
+
+## Inspector to native replacement, December 18
+
+On 83e161b7 use the Longest source setup below. In Level editor select a metal flat generic surface. Open Inspector → Details → Textures & materials → Choose or drop image. Choose a DDS, then Replace artwork in native build → Review viewport image → Accept as new source revision. Save, reopen and use Build CE working tag edits as below.
+
+The packaged Inspector run produced the identical cache hash as the Tag editor route. Forerunner Vulkan decoded 65,536 matching magenta pixels and showed the replacement in a private offline match with up to 23,905 matching frame pixels. The test harness supplied the source profile, extraction and game launch. The shared bitmap affects all surfaces using it.
+
 ## Native replacement on Custom Edition, December 18
 
 Windows Latest 83e161b7, executable SHA-256 8190b42ce1a5d954602a911c7e9dbfa959eb94a1fd00dafbdb3e5e826af2cbb1.
@@ -7,7 +21,7 @@ Windows Latest 83e161b7, executable SHA-256 8190b42ce1a5d954602a911c7e9dbfa959eb
 1. Start with an imported CE Longest and a matching CE source target configured with Invader. The isolated test supplied the extracted tags and profile. In Build & playtest select Use this target and save. For the tested stock tags use Stock CE source recovery → Review known CE corrections → Create separate corrected CE tagset → Use corrected source for this CE target. Save and build for Chupathingy.
 2. In Tag editor filter by the environment shader class and search for levels/b30/shaders/metal flat generic. Select the shader → Properties → Bitmap → Replace artwork in native build. Verify the shared target path. Choose or drop artwork accepts a compatible DDS top mip. The test used an opaque square DDS resized to 256 × 256. The replacement preserves the DXT5 layout with eight mipmaps.
 3. Select Accept as new source revision, save and reopen from Map library. In Runtime and tool details select Build CE working tag edits. If compression would change the interpretation of visible colors, review the source alpha and target format. The validator rejects ambiguous blocks.
-4. A private automated Forerunner D3D11 offline match loaded cache SHA-256 46d85eb22a54084b9deeacb4d85f8b69191587b134685112dd2afc83c0a3281c. Runtime SHA-256 15855bb2543e24291c25318d7aadadd837427e3c211072afcc4892a844208c0c. All 65,536 captured texture pixels matched the magenta test range. Twelve frames exceeded 500 matching pixels, peaking at 61,849. The test checked original cache and source bitmap hashes and discarded temporary files. Launch used the QA harness. The Inspector shortcut, other renderers and other bitmap formats need separate end-to-end verification.
+4. A private automated Forerunner D3D11 offline match loaded cache SHA-256 46d85eb22a54084b9deeacb4d85f8b69191587b134685112dd2afc83c0a3281c. Runtime SHA-256 15855bb2543e24291c25318d7aadadd837427e3c211072afcc4892a844208c0c. All 65,536 captured texture pixels matched the magenta test range. Twelve frames exceeded 500 matching pixels, peaking at 61,849. The test checked original cache and source bitmap hashes and discarded temporary files. Launch used the QA harness. See the Inspector Vulkan result above. Other bitmap formats need separate end-to-end verification.
 
 ## Reuse viewport artwork, December 18
 
