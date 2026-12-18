@@ -206,8 +206,7 @@ export default function Tags({
   const [liveBitmap,setLiveBitmap]=useState<{context:string;shader:number;bitmap:number}|null>(null);
   const replacementBitmaps=useMemo(()=>tags.filter(t=>t.class==='bitm'&&t.path.toLowerCase().includes(bitmapQuery.trim().toLowerCase())).slice(0,100),[tags,bitmapQuery]);
   const bitmap = relatedTag(`bitmap:${material?.id??'asset'}`,bitmaps);
-  const otherBitmaps = material && materialField ? bitmaps.filter(tag => tag.id !== fieldValue(project, material, materialField)) : [];
-  const otherBitmap = relatedTag(`other-bitmap:${material?.id}`,otherBitmaps);
+  const [inspectPixels,setInspectPixels] = useState(false);
   const sound = relatedTag('sound',related?.sounds??[]);
   const logicPlacements = project.quickForge?.placements.filter(placement=>placement.tagId===selectedTag?.id&&placement.sourceProjectId===project.id&&placement.sourceSha256===project.source?.sha256)??[];
   const logicPlacement = logicPlacements.find(placement=>placement.id===String(relatedSelection[`${contextKey}:logic`]))??logicPlacements[0];
@@ -297,6 +296,11 @@ export default function Tags({
         {options.map(tag=><option key={tag.id} value={tag.id}>{shortPath(renamedTagPath(project,tag))} · {tag.class}</option>)}
       </select>
     </label>;};
+    const pixels = bitmap && openedContext('Materials') && (!materialField || inspectPixels) && <>
+      {pick(`bitmap:${material?.id??'asset'}`,bitmaps,bitmap)}
+      <BitmapPreview key={`${project.id}:${inspection?.sha256}:${bitmap.id}`} project={project} tagId={bitmap.id} cube={tags.some(tag=>tag.shaderPreview?.reflection?.bitmapTagId===bitmap.id)}/>
+      {materialField && <button type="button" onClick={()=>navigateToTag(bitmap.id)}>View bitmap</button>}
+    </>;
     return <>
       <div className="tag-context-panel" role="tabpanel" id="tag-panel-Materials" aria-labelledby="tag-context-Materials" hidden={context!=='Materials'}>
         {related.error&&<Notice>{related.error}</Notice>}
@@ -318,12 +322,6 @@ export default function Tags({
             <dt>Reflection</dt><dd>{material.shaderPreview?.reflection?'Source cubemap':'None indexed'}</dd>
             {selectedModel&&<><dt>Preview</dt><dd>{previewShaderIds.includes(material.id)?'Used by this model':'Other referenced shader'}</dd></>}
           </dl>
-          {!!otherBitmaps.length && <label className="tag-context-pick">Other bitmaps
-            <select aria-label="Other material bitmaps" value={otherBitmap?.id ?? ''} onChange={event=>setRelatedSelection(previous=>({...previous,[contextKey+':other-bitmap:'+material.id]:Number(event.currentTarget.value)}))}>
-              {otherBitmaps.map(tag => <option key={tag.id} value={tag.id}>{shortPath(renamedTagPath(project,tag))}</option>)}
-            </select>
-            {otherBitmap && <button type="button" onClick={()=>navigateToTag(otherBitmap.id)}>View bitmap</button>}
-          </label>}
           {material.id!==selectedTag.id && <button className="small-button" onClick={()=>navigateToTag(material.id)}>Open shader tag</button>}
           </details>
         </>}
@@ -337,8 +335,10 @@ export default function Tags({
           </select>
           <small>Preview only. Use Native Output to save a shader change.</small>
         </fieldset>}
-        {!materialField && pick(`bitmap:${material?.id??'asset'}`,bitmaps,bitmap)}
-        {!materialField&&bitmap&&openedContext('Materials')&&<BitmapPreview key={`${project.id}:${inspection?.sha256}:${bitmap.id}`} project={project} tagId={bitmap.id} cube={tags.some(tag=>tag.shaderPreview?.reflection?.bitmapTagId===bitmap.id)}/>}
+        {materialField ? bitmap && <details open={inspectPixels} onToggle={event=>setInspectPixels(event.currentTarget.open)}>
+          <summary>Inspect bitmap pixels &amp; reflections</summary>
+          {pixels}
+        </details> : pixels}
         {!material&&!bitmap&&!related.error&&<p className="subtle">{selectedTag.class==='coll' && !appearanceOwner ? 'No renderable object in this map references this collision model.' : 'No render material found for this tag.'}</p>}
         {related.warning&&<p className="subtle">{related.warning}</p>}
       </div>

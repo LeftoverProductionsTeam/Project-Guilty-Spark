@@ -2866,12 +2866,15 @@ try{
         const radius=main.getByRole('spinbutton',{name:'Bounding radius',exact:true}),prior=await radius.inputValue();if(!contextReadOnly)await radius.fill('0.225');
         await tabs.getByRole('tab',{name:'Materials',exact:true}).click();const materialSelector=main.getByRole('combobox',{name:'Asset material',exact:true});await expect(materialSelector).toBeVisible();
         const selectedShader=Number(await materialSelector.inputValue()),usedShaders=(await preview.getAttribute('data-model-shader-ids')).split(',').map(Number);expect(usedShaders).toContain(selectedShader);
+        const inspectPixels=main.getByText('Inspect bitmap pixels & reflections',{exact:true});
+        if(await inspectPixels.isVisible())await inspectPixels.click();
+        const inspector=main.locator('.gs-bitmap-preview:not(.gs-bitmap-compact):visible');
         const selectedBitmap=Number(await main.getByRole('combobox',{name:'Asset bitmap',exact:true}).inputValue());expect(opened.inspection.tags.find(tag=>tag.id===selectedShader).references.filter(ref=>ref.class==='bitm').map(ref=>ref.targetId)).toContain(selectedBitmap);
-        await expect(main.getByRole('region',{name:'Original bitmap preview',exact:true}).getByLabel('Verified original bitmap pixels',{exact:true})).toHaveAttribute('data-source-sha256',originalHash,{timeout:90000});
+        await expect(inspector.getByLabel('Verified original bitmap pixels',{exact:true})).toHaveAttribute('data-source-sha256',originalHash,{timeout:90000});
         await main.screenshot({path:path.join(root,'native-context-materials.png')});
         const reflectionId=opened.inspection.tags.find(tag=>tag.id===selectedShader).shaderPreview?.reflection?.bitmapTagId;expect(reflectionId).toBeTruthy();
         await main.getByRole('combobox',{name:'Asset bitmap',exact:true}).selectOption(String(reflectionId));
-        const faceSelector=main.getByRole('combobox',{name:'Cubemap face',exact:true}),pixels=main.getByRole('region',{name:'Original bitmap preview',exact:true}).getByLabel('Verified original bitmap pixels',{exact:true}),faces=[];
+        const faceSelector=main.getByRole('combobox',{name:'Cubemap face',exact:true}),pixels=inspector.getByLabel('Verified original bitmap pixels',{exact:true}),faces=[];
         await expect(faceSelector.locator('option')).toHaveCount(6);
         for(let index=0;index<6;index++){
           await faceSelector.selectOption(String(index));await expect(pixels).toHaveAttribute('data-cube-face',String(index));await expect(pixels).toHaveAttribute('data-source-sha256',originalHash);
