@@ -113,6 +113,19 @@ export function conquestReview(doc:ConquestSource) {
   return {enabled,problem,count:hills.length};
 }
 
+export function conquestSignals(doc:ConquestSource) {
+  const {enabled,problem}=conquestReview(doc);
+  if(!enabled||problem)return [];
+  const options=['red','blue'].map(team=>({signal:'gs_tickets_'+team,label:'Tickets remaining · '+team}));
+  for(const {usageId} of hillAreas(doc.objectives)){
+    for(const [suffix,label] of [['red','Red owns'],['blue','Blue owns'],['contested','Contested'],
+      ['red_progress','Red capture progress'],['blue_progress','Blue capture progress']]){
+      options.push({signal:'gs_hill_'+usageId+'_'+suffix,label:'Hill '+usageId+' · '+label});
+    }
+  }
+  return options;
+}
+
 export function validSpawnForMode(s: ForgeSpawn, mode: ClassicGameMode): boolean {
   const allowed=s.gameModes??[];
   return allowed.includes('allGames') || allowed.some(m=>m===mode || mode==='slayer' && m==='teamSlayer');

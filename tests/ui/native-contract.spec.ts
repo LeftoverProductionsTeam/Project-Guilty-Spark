@@ -12936,4 +12936,18 @@ test('Forerunner Conquest uses King hills and preserves other scripts through hi
  await area.getByText('Remove Conquest marker').click();
  await page.keyboard.press('Control+s');
  await expect.poll(sources).toEqual([{filename:'local.hsc',content:'; mine'}]);
+ await area.getByText('Enable Conquest').click();
+ await page.getByRole('tab',{name:'Logic / Events',exact:true}).click();
+ await page.getByRole('button',{name:'Add sequence',exact:true}).click();
+ await page.getByLabel('Logic event',{exact:true}).selectOption('conquest');
+ await page.getByLabel('Conquest signal',{exact:true}).selectOption('gs_hill_1_red_progress');
+ const threshold=page.getByLabel('Conquest threshold',{exact:true});
+ await threshold.fill('65');
+ await threshold.press('Enter');
+ await page.keyboard.press('Control+s');
+ await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge.logic.rules[0]?.event))
+   .toEqual({kind:'conquest',signal:'gs_hill_1_red_progress',percent:65});
+ await page.getByRole('tab',{name:'Rules',exact:true}).click();
+ await area.getByText('Remove Conquest marker').click();
+ await expect(area.getByRole('alert')).toContainText('Change or remove the Conquest events');
 });

@@ -773,3 +773,44 @@ fn survival_wave_releases_one_dormant_pickup_and_rejects_duplicate_ownership() {
     rule.once = false;
     assert!(l::validate(&doc).unwrap_err().to_string().contains("Once enabled"));
 }
+
+#[test]
+fn conquest_outputs_follow_hill_ids_and_reset_repeating_events() {
+    let mut d = level();
+    d.game_mode = "king".into();
+    d.objectives.clear();
+    for team in [3, 7] {
+        for (sequence, (x,y)) in [(0,0),(3,0),(0,3)].into_iter().enumerate() {
+            d.objectives.push(q::ForgeObjective {
+                id: format!("h{team}_{sequence}"), name: "Hill".into(), team,
+                kind: "hill".into(), sequence: sequence as u16, facing: 0.,
+                visible: true, locked: false, position: [(team*5+x) as f32, y as f32, 0.],
+            });
+        }
+    }
+    let logic = d.logic.as_mut().unwrap();
+    logic.handwritten_sources.push(l::HandwrittenSource {
+        filename: "gs_conquest.hsc".into(), content: "(script static boolean gs_conquest true)\n".into(),
+    });
+    let base = logic.rules.remove(0);
+    for (i,signal) in ["gs_tickets_blue","gs_hill_7_blue_progress","gs_tickets_blue","gs_hill_3_contested"].iter().enumerate() {
+        let mut rule = base.clone();
+        rule.id = format!("rule{i}");
+        rule.once = false;
+        rule.event = l::Event::Conquest { signal: signal.to_string(), percent: 40 };
+        logic.rules.push(rule);
+    }
+    let source = l::generate(&d).unwrap().unwrap().content;
+    assert!(source.contains("(sleep_until (<= (device_group_get gs_tickets_blue) 0.400000) 1)"));
+    assert!(source.contains("(sleep_until (not (>= (device_group_get gs_hill_7_blue_progress) 0.400000)) 1)"));
+    let groups: Vec<_> = l::scenario_commands(&d, "levels\\test").unwrap().into_iter()
+        .filter(|cmd|cmd.phase=="logic-groups").collect();
+    assert_eq!(groups.len(),3);
+    assert!(groups[2].args.iter().any(|arg|arg=="gs_tickets_blue"));
+    assert!(groups[2].args.windows(2).any(|p|p[0].ends_with(".initial_value") && p[1]=="1"));
+    assert_eq!(l::conquest_features(&d).unwrap(), ["mode.conquest_outputs.v1","mode.conquest_progress.v1"]);
+    d.logic.as_mut().unwrap().rules[1].enabled = false;
+    assert_eq!(l::conquest_features(&d).unwrap(), ["mode.conquest_outputs.v1"]);
+    d.logic.as_mut().unwrap().rules[0].event = l::Event::Conquest {signal:"gs_hill_4_red".into(),percent:50};
+    assert!(l::generate(&d).is_err());
+}

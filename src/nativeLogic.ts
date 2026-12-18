@@ -17,6 +17,7 @@ export type LogicEvent =
   | { kind: 'enter' | 'exit'; triggerId: string }
   | { kind: 'timer'; seconds: number }
   | { kind: 'waveCleared'; wave: number }
+  | { kind: 'conquest'; signal: string; percent: number }
   | { kind: 'vehicleOccupied' | 'vehicleEmpty'; targetId: string };
 export type LogicAction =
   | { kind: 'devicePosition' | 'devicePower'; targetId: string; value: number }
@@ -448,6 +449,7 @@ export function setConquest(doc:QuickForgeDocument,enabled:boolean):QuickForgeDo
     return addHandwrittenSource(doc,conquestMarker.filename,conquestMarker.content);
   }
   const logic=logicDocument(doc);
+  if(logic.rules.some(rule=>rule.event.kind==='conquest'))throw Error('Change or remove the Conquest events in Logic / Events before removing the marker.');
   logic.handwrittenSources=logic.handwrittenSources?.filter(s=>
     s.filename!==conquestMarker.filename||s.content!==conquestMarker.content);
   return {...doc,logic};

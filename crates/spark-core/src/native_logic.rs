@@ -76,6 +76,7 @@ pub enum Event {
     Exit { trigger_id: String },
     Timer { seconds: f32 },
     WaveCleared { wave: u8 },
+    Conquest { signal: String, percent: u8 },
     VehicleOccupied { target_id: String },
     VehicleEmpty { target_id: String },
 }
@@ -221,6 +222,64 @@ pub fn verify_vehicle_crew_seats(doc:&QuickForgeDocument,vehicle_id:&str,labels:
   for i in matches{if !reserved.insert(i){return invalid("Enabled AI seating connections overlap the same vehicle seats. Use distinct labels or combine the crew into one encounter; no source was changed");}}
  }}}Ok(())
 }
+// Forerunner writes these groups on Team King snapshots. Only create outputs
+// actually used by enabled visual rules. Device links follow the signal table.
+fn conquest_outputs(doc: &QuickForgeDocument) -> Result<BTreeSet<String>> {
+    let mut outputs = BTreeSet::new();
+    let Some(logic) = &doc.logic else { return Ok(outputs) };
+    for rule in &logic.rules {
+        let Event::Conquest { signal, percent } = &rule.event else { continue };
+        if doc.native.is_some() || doc.game_mode != "king" || logic.manual_source.is_some()
+            || !logic.handwritten_sources.iter().any(|s| s.filename == "gs_conquest.hsc"
+                && s.content.lines().any(|line| line.trim() == "(script static boolean gs_conquest true)"))
+        {
+            return invalid("Enable Conquest on an editable King map in Creator Studio > Game modes before using Conquest events.");
+        }
+        let mut hills = std::collections::BTreeMap::new();
+        for point in doc.objectives.iter().filter(|o| o.kind == "hill" && o.visible) {
+            *hills.entry(crate::quickforge::objective_usage_id(point)).or_insert(0usize) += 1;
+        }
+        if !(2..=5).contains(&hills.len()) || hills.iter().any(|(&id,n)| id > 15 || !(3..=8).contains(n)) {
+            return invalid("Conquest events need two to five hills with IDs 0–15 and three to eight corners each.");
+        }
+        if !matches!(signal.as_str(), "gs_tickets_red" | "gs_tickets_blue")
+            && !hills.keys().any(|id| ["red","blue","contested","red_progress","blue_progress"]
+                .iter().any(|suffix| signal == &format!("gs_hill_{id}_{suffix}")))
+        {
+            return invalid(format!("Choose a valid Conquest signal for '{}'. Its hill may have been removed.", rule.name));
+        }
+        if !(1..=99).contains(percent) {
+            return invalid("Set the Conquest threshold between 1 and 99 percent.");
+        }
+        if rule.enabled { outputs.insert(signal.clone()); }
+    }
+    Ok(outputs)
+}
+
+pub fn conquest_features(doc: &QuickForgeDocument) -> Result<Vec<String>> {
+    let outputs = conquest_outputs(doc)?;
+    let mut features = Vec::new();
+    if !outputs.is_empty() { features.push("mode.conquest_outputs.v1".into()); }
+    if outputs.iter().any(|s| s.ends_with("_progress")) {
+        features.push("mode.conquest_progress.v1".into());
+    }
+    Ok(features)
+}
+
+fn signal_groups(doc: &QuickForgeDocument) -> Result<Vec<(String, f32)>> {
+    let mut groups: Vec<_> = transport_signal_groups(doc).into_iter().map(|s| (s, 0.)).collect();
+    for signal in conquest_outputs(doc)? {
+        let initial = if signal.starts_with("gs_tickets_") { 1. } else { 0. };
+        groups.push((signal, initial));
+    }
+    Ok(groups)
+}
+
+fn conquest_condition(signal: &str, percent: u8) -> String {
+    let op = if signal.starts_with("gs_tickets_") { "<=" } else { ">=" };
+    format!("({op} (device_group_get {signal}) {})", real(f32::from(percent) / 100.))
+}
+
 pub fn validate(doc: &QuickForgeDocument) -> Result<()> {
     if let Some(profile)=crate::quickforge::campaign_profile(doc) {
         crate::firefight::native_player_profile_arguments(profile,0,crate::quickforge::CAMPAIGN_PROFILE_NAME)?;
@@ -318,6 +377,7 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<()> {
             return invalid("Native switch wiring needs an editable machine and a bound, non-Extraction control.");
         }
     }
+    conquest_outputs(doc)?;
     let campaign_sequence = doc.native.is_none() && doc.game_mode == "campaign";
     let mut crew_owners=BTreeSet::new();
     let mut supply_owners=BTreeSet::new();
@@ -513,6 +573,7 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
                 format!("  (sleep_until {} 1)", volume(logic, trigger_id)),
                 format!("  (sleep_until (not {}) 1)", volume(logic, trigger_id)),
             ]),
+            Event::Conquest { signal, percent } => lines.push(format!("  (sleep_until {} 1)", conquest_condition(signal, *percent))),
             Event::Timer { seconds } => lines.extend(sleep_lines(*seconds)),
             Event::WaveCleared { wave } => lines.push(format!(
                 "  (sleep_until (and (= gs_ff_round 1) (= gs_ff_wave {wave}) (= gs_ff_state 3)) 1)"
@@ -567,6 +628,7 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
         }
         if !rule.once {
             let reset = match &rule.event {
+                Event::Conquest { signal, percent } => Some(conquest_condition(signal, *percent)),
                 Event::Enter { trigger_id } => Some(volume(logic, trigger_id)),
                 Event::VehicleOccupied { target_id } => Some(vehicle_occupied(doc, target_id)),
                 _ => None,
@@ -616,16 +678,16 @@ pub fn verify_marker_readback(doc:&QuickForgeDocument,read:&crate::maps::Scenari
     validate(doc)?;
     let Some(logic)=effective_logic(doc) else{return Ok(());};
     if read.names.len()!=logic.devices.len()+doc.placements.iter().filter(|p|p.native_name.is_some()).count()+supply_ids(&logic).count()||read.volumes.len()!=logic.triggers.len(){return invalid("Compiled Logic marker inventory differs from authored source");}
-    let signals = transport_signal_groups(doc);
+    let signals = signal_groups(doc)?;
     let controls = position_group_controls(&logic);
-    let groups = signals.iter().map(|name| (name.clone(), 0.))
+    let groups = signals.iter().cloned()
         .chain(controls.iter().map(|control| (native_name("dg", &control.placement_id), control.initial_position)));
-    if (doc.placements.iter().any(|p| p.transport_signals.is_some()) || !controls.is_empty()) &&
+    if (!signals.is_empty() || doc.placements.iter().any(|p| p.transport_signals.is_some()) || !controls.is_empty()) &&
         (read.groups.len() != signals.len() + controls.len() ||
         read.groups.iter().zip(groups).any(|(actual, (name, value))| actual.name != name ||
             (actual.initial_value - value).abs() > 0.000001 || !actual.initial_value.is_finite() || actual.flags != 0))
     {
-        return invalid("Compiled native device groups differ from the reviewed transport or switch wiring definitions");
+        return invalid("Compiled native device groups differ from the reviewed signals or switch wiring");
     }
     if !signals.is_empty() && read.devices.iter().any(|device|
         [device.power_group, device.position_group].into_iter().any(|group| match group {
@@ -868,9 +930,9 @@ pub fn scenario_commands(doc: &QuickForgeDocument, scenario: &str) -> Result<Vec
         args,
         expected_outputs: vec![format!("tags/{}", tag.replace('\\', "/"))],
     };
-    let signals = transport_signal_groups(doc);
+    let signals = signal_groups(doc)?;
     let controls = position_group_controls(logic);
-    let groups = signals.iter().map(|name| (name.clone(), 0.))
+    let groups = signals.iter().cloned()
         .chain(controls.iter().map(|control| (native_name("dg", &control.placement_id), control.initial_position)));
     for (index, (name, initial_value)) in groups.enumerate() {
         let mut args=vec!["-I".into(),"device_groups".into(),"1".into(),"end".into()];
@@ -1115,7 +1177,7 @@ pub(crate) fn compile(
         }}}
     }
     let controls = position_group_controls(logic);
-    let signal_count = transport_signal_groups(doc).len();
+    let signal_count = signal_groups(doc)?.len();
     for (i, binding) in logic.devices.iter().enumerate() {
         let placement = doc.placements.iter().find(|p| p.id == binding.placement_id).unwrap();
         let array = if placement.tag_class == "ctrl" { "controls" } else { "machines" };
@@ -1314,7 +1376,7 @@ pub fn verify_compiled(doc: &QuickForgeDocument, map: &crate::maps::MapInspectio
     let Some(source) = generate(doc)? else {
         return Ok(None);
     };
-    let read=if effective_logic(doc).is_some_and(|logic|!logic.devices.is_empty()||!logic.triggers.is_empty()||doc.placements.iter().any(|p|p.native_name.is_some()||p.transport_signals.is_some())||supply_ids(&logic).next().is_some()) {
+    let read=if !conquest_outputs(doc)?.is_empty() || effective_logic(doc).is_some_and(|logic|!logic.devices.is_empty()||!logic.triggers.is_empty()||doc.placements.iter().any(|p|p.native_name.is_some()||p.transport_signals.is_some())||supply_ids(&logic).next().is_some()) {
         let read=crate::maps::scenario_logic_readback(output,map)?;
         verify_marker_readback(doc,&read)?;Some(read)
     }else{None};

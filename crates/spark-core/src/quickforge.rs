@@ -407,7 +407,7 @@ fn mode(s: &str) -> bool {
 /// spawns, and Race numbers checkpoints. Older Guilty Spark projects wrote
 /// the original sequence for hill/oddball while storing team=-1, so preserve
 /// those records until explicitly migrated in the editor.
-fn objective_usage_id(o: &ForgeObjective) -> u16 {
+pub(crate) fn objective_usage_id(o: &ForgeObjective) -> u16 {
     if o.kind == "raceCheckpoint" || (o.team < 0 && (o.kind == "hill" || o.kind == "oddball")) {
         o.sequence
     } else {

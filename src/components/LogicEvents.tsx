@@ -1,3 +1,4 @@
+import {conquestSignals} from '../haloGametypeScenario';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ForgeNode, QuickForgeDocument } from '../forge';
 import {
@@ -415,7 +416,7 @@ export default function LogicEvents({
             </div>
           )}
           </>}
-          <RuleSequences rules={rules} logic={logic} trigger={trigger} selectedVehicle={vehicleSelected ? node.value.id : ''}
+          <RuleSequences signals={conquestSignals(doc)} rules={rules} logic={logic} trigger={trigger} selectedVehicle={vehicleSelected ? node.value.id : ''}
             doors={doors} pickups={doc.placements.filter(p=>p.tagClass==='weap'||p.tagClass==='eqip')} selectedDoor={target} vehicles={namedVehicles} groups={groups} inactiveGroups={inactiveGroups}
             dormantScripts={dormantScripts} campaign={campaign} survival={!doc.native && isSoloSurvivalMode(doc.gameMode)} onSelect={onSelect} changeRule={changeRule}
             addSequence={event=>{
@@ -625,6 +626,7 @@ export default function LogicEvents({
 }
 
 type SequenceProps = {
+  signals: ReturnType<typeof conquestSignals>;
   rules: LogicRule[];
   logic?: QuickForgeDocument['logic'];
   trigger: string;
@@ -644,10 +646,11 @@ type SequenceProps = {
   removeRule: (id:string)=>void;
 };
 
-function RuleSequences({rules,logic,trigger,selectedVehicle,doors,pickups,selectedDoor,vehicles,groups,inactiveGroups,dormantScripts,
+function RuleSequences({signals,rules,logic,trigger,selectedVehicle,doors,pickups,selectedDoor,vehicles,groups,inactiveGroups,dormantScripts,
   campaign,survival,onSelect,changeRule,addSequence,removeRule}:SequenceProps) {
   const firstVehicle = vehicles.find(vehicle=>vehicle.id===selectedVehicle) ?? vehicles[0];
   const eventFor = (kind:LogicEvent['kind']):LogicEvent => {
+    if (kind==='conquest') return {kind,signal:signals[0].signal,percent:50};
     if (kind==='timer') return {kind, seconds:1};
     if (kind==='waveCleared') return {kind, wave:1};
     if (kind==='enter' || kind==='exit') return {kind, triggerId:trigger};
@@ -693,6 +696,7 @@ function RuleSequences({rules,logic,trigger,selectedVehicle,doors,pickups,select
             <option value="enter" disabled={!trigger}>Player enters volume</option>
             <option value="exit" disabled={!trigger}>Player leaves volume</option>
             <option value="timer">Timer</option>
+            {(signals.length>0||rule.event.kind==="conquest")&&<option disabled={!signals.length} value="conquest">Conquest signal</option>}
             {(survival||rule.event.kind==='waveCleared')&&<option value="waveCleared" disabled={!survival}>Survival wave cleared</option>}
             {(firstVehicle || 'targetId' in rule.event) && <>
               <option value="vehicleOccupied" disabled={!firstVehicle}>Vehicle becomes occupied</option>
@@ -702,6 +706,19 @@ function RuleSequences({rules,logic,trigger,selectedVehicle,doors,pickups,select
           {rule.event.kind==='timer' ? <label>Seconds<NumberField label="Logic timer seconds"
             value={rule.event.seconds} min={0.034} max={3600}
             onCommit={seconds=>changeRule(rule.id,r=>({...r,event:{kind:'timer',seconds}}))}/></label>
+            : rule.event.kind==='conquest' ? <>
+              <label>Signal<select aria-label="Conquest signal" value={rule.event.signal}
+                onChange={e=>changeRule(rule.id,r=>({...r,event:{kind:'conquest',signal:e.target.value,percent:50}}))}>
+                {!signals.some(s=>s.signal===('signal' in rule.event ? rule.event.signal : ''))&&
+                  <option disabled value={rule.event.signal}>Check hills in Game modes</option>}
+                {signals.map(s=><option key={s.signal} value={s.signal}>{s.label}</option>)}
+              </select></label>
+              {(rule.event.signal.startsWith('gs_tickets_')||rule.event.signal.endsWith('_progress'))&&
+                <label>{rule.event.signal.startsWith('gs_tickets_')?'At or below (%)':'At or above (%)'}
+                  <NumberField label="Conquest threshold" min={1} max={99} value={rule.event.percent}
+                    onCommit={percent=>changeRule(rule.id,r=>r.event.kind==='conquest'?{...r,event:{...r.event,percent:Math.round(percent)}}:r)}/>
+                </label>}
+            </>
             : rule.event.kind==='waveCleared' ? <label title="Runs once when this wave is cleared in the first round. Connect a placed door to open a barricade, stocked supply room or new area.">
               Wave<NumberField label="Cleared wave number" value={rule.event.wave} min={1} max={32}
                 onCommit={wave=>changeRule(rule.id,r=>({...r,event:{kind:'waveCleared',wave:Math.round(wave)}}))}/>

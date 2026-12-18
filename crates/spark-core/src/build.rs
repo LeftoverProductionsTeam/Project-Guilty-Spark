@@ -235,6 +235,13 @@ fn write_map_mode(
     let name = output.file_name().and_then(|name| name.to_str())
         .ok_or_else(|| SparkError::Invalid("Exported map filename is unavailable".into()))?;
     let mut native_features = extraction.unwrap_or_default();
+    if let Some(doc) = &project.quick_forge {
+        let features = crate::native_logic::conquest_features(doc)?;
+        if mode != "multiplayer" && !features.is_empty() {
+            return Err(SparkError::Invalid("Conquest signals require multiplayer output.".into()));
+        }
+        native_features.extend(features);
+    }
     if map.header.version == 13 && maps::mcc13_sky_reference_count(output, &map)? > 8 {
         native_features.push(crate::runtime::MCC13_EXPANDED_SKY_FEATURE.to_owned());
     }
