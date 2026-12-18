@@ -144,6 +144,7 @@ try {
     await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false}});
     const maps=await call('import_paths',{paths});
     expect(maps.length).toBe(2);
+    maps.sort((a,b)=>a.project.source.cacheVersion-b.project.source.cacheVersion);
     await page.reload();
     for(const {project} of maps){
       await chooseTool(page,'Map library');
@@ -152,6 +153,7 @@ try {
       const build=page.locator('.build-page:visible');
       const runtime=build.getByLabel('Play with',{exact:true});
       await runtime.selectOption('openCe');
+      await expect(runtime).toHaveValue('openCe');
       for(const width of [780,1280,1920,2560,3440]){
         await page.setViewportSize({width,height:850});
         await expect(runtime).toBeInViewport();
