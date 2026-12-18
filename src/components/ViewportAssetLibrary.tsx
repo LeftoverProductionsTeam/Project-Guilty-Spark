@@ -386,7 +386,14 @@ export default function ViewportAssetLibrary({
       {kind!=='tags'&&<div className="viewport-asset-list" key={page}>
         {cards}
       </div>}
-      {!total && !indexed?.hits.length && !indexed?.unavailable && !searching && <p>{kind==='doors'?'No doors in the loaded sources. Use Browse sources to load assets from a campaign map such as a10.':'No matching assets. Try another name, category or map.'}</p>}
+      {!total&&!indexed?.hits.length&&!searching&&!sourceBusy&&<div className="button-row">
+        {!indexed?.unavailable&&<small role="status">{kind==='doors'?'No doors in the loaded sources. Use Browse sources to load assets from a campaign map such as a10.':
+          term?'No matching assets. Try another name, category or map.':activeSource!=='all'?'No assets in this category for the selected map.':'Use Browse sources to open a map or choose a different category.'}</small>}
+        {(term||scope||activeSource!=='all'||kind!=='all'||indexPage>0)&&<button type="button"
+          onClick={()=>{setQuery('');setKind('all');setSource('all');setLocation('');setIndexPage(0);setAssetPage(0);}}>
+          Clear asset filters
+        </button>}
+      </div>}
 
       {!!total&&<p className="subtle">
         QuickForge/Workshop builds native tag placements and closed OBJ static scenery with assigned Halo

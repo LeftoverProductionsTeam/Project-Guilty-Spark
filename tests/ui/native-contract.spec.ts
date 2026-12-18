@@ -5505,6 +5505,13 @@ test('Asset Library lists non-placement tags and drops an unopened indexed model
  const count=await page.evaluate(()=>(window as any).__sparkMock.projects.a.inspection.tags.length);
  await expect(tags.getByRole('button')).toHaveCount(count);
  const search=library.getByLabel('Search loaded assets');
+ await search.fill('no-such-tag');
+ await library.getByRole('button',{name:'Clear asset filters'}).click();
+ await expect(search).toHaveValue('');
+ await expect(kind).toHaveValue('all');
+ await expect(mapSelect).toHaveValue('all');
+ await mapSelect.selectOption('a');
+ await kind.selectOption('tags');
  await search.fill('textures\\fern');
  await expect(tags.getByText('textures/fern')).toBeVisible();
  await search.fill('weapons\\test');
@@ -7983,7 +7990,11 @@ test('Tools launches for the selected Halo while the monitor switches workspaces
  const input=surface.getByRole('spinbutton',{name:'Reusable preview cache',exact:true,includeHidden:true});
  await expect(input).toBeHidden();
  const search=surface.getByRole('searchbox',{name:'Find in Settings storage',exact:true});
- await search.fill('Reusable preview cache');await search.press('Enter');
+ await search.fill('no-such-control');
+ await expect(surface.getByText('No matching control',{exact:true})).toBeVisible();
+ await search.fill('Reusable preview cache');
+ await expect(surface.getByText('Enter to expand',{exact:true})).toBeVisible();
+ await search.press('Enter');
  await expect(input).toBeFocused();await expect(input).toBeInViewport();
 });
 
@@ -8011,6 +8022,32 @@ test('workspace compaction scrolls one continuous page and restores its place af
  await expect.poll(()=>view.evaluate((node,top)=>Math.abs(node.scrollTop-top),saved)).toBeLessThan(2);
  await page.reload();await chooseTool(page,'Settings & tools');await page.getByRole('tab',{name:'Interface Studio',exact:true}).click();
  await expect.poll(()=>view.evaluate((node,top)=>Math.abs(node.scrollTop-top),saved)).toBeLessThan(2);
+ const scanStats=await view.evaluate(async node=>{
+   const next=()=>new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
+   const original=window.getComputedStyle;
+   let reads=0;
+   const samples=[];
+   const rows=document.createElement('div');
+   try {
+     for(const count of [0,2000]){
+       if(count){
+         for(let i=0;i<count;i++)rows.append(document.createElement('button'));
+         node.querySelector('.gs-page-body')!.append(rows);
+       }
+       await next();await next();
+       reads=0;
+       window.getComputedStyle=function(...args){reads++;return original.apply(window,args);};
+       for(let i=0;i<10;i++){
+         const change=i%2?document.createTextNode(''):document.createElement('span');node.append(change);change.remove();
+         await next();await next();
+       }
+       window.getComputedStyle=original;
+       samples.push({count,reads});
+     }
+   }finally{window.getComputedStyle=original;rows.remove();}
+   return samples;
+ });
+ expect(scanStats[1].reads).toBeLessThan(scanStats[0].reads+2000);
  await surface.getByRole('searchbox',{name:'Find in Settings interface',exact:true}).fill('Reset glow colors');
  const action=surface.getByRole('button',{name:'Reset glow colors',exact:true});await expect(action).toBeInViewport();
  await action.click();

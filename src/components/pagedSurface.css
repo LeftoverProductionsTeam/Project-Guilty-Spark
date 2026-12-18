@@ -8,3 +8,5 @@
 .gs-settings-workspace>[role=tabpanel]>.gs-paged-surface{width:100%;}
 .gs-surface-search{display:flex;align-items:center;flex:none;padding-block:var(--gs-ui-gap);border-top:1px solid var(--line);}
 .application .gs-surface-search>input{width:min(100%,260px);min-width:60px;min-height:23px;padding:1px var(--gs-ui-gap);font-size:11px;}
+
+.gs-surface-search>small{font-size:11px;color:var(--muted);margin-inline-start:5px;line-height:1.15;}

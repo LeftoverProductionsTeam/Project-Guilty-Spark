@@ -83,15 +83,30 @@ function assetText(item:ViewportAsset) {
   return text;
 }
 
+// Desktop and VR share immutable catalog snapshots. Keep one narrowed result
+// per live snapshot. Backspacing and switching sources restart from all rows.
+const lastFilter=new WeakMap<readonly ViewportAsset[],{
+  source:string;kind:string;search:string;rows:ViewportAsset[];
+}>();
 export function filterViewportAssets(assets: readonly ViewportAsset[], source: string, kind: string, query: string) {
   const active = resolveViewportAssetSource(assets, source);
   const search = assetSearchText(query.trim());
-  return assets.filter(item =>
+  const previous=lastFilter.get(assets);
+  if(previous && previous.source===active && previous.kind===kind && search.includes(previous.search)){
+    if(search===previous.search)return previous.rows;
+    const rows=previous.rows.filter(item=>assetText(item).includes(search));
+    lastFilter.set(assets,{source:active,kind,search,rows});
+    return rows;
+  }
+  const rows=assets.filter(item =>
     (active === 'all' || item.sourceId === active) &&
     (item.kind==='model'?viewportNativeAssetMatchesType(item.asset.class,kind):
       item.kind==='sound'?viewportNativeAssetMatchesType(item.looping?'lsnd':'snd!',kind):
       kind==='all'||kind===(item.kind==='mesh'?'models':'sounds')) &&
     (!search || assetText(item).includes(search)));
+  if(search)lastFilter.set(assets,{source:active,kind,search,rows});
+  else lastFilter.delete(assets);
+  return rows;
 }
 
 export const assetGroups = {

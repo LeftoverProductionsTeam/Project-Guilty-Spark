@@ -52,13 +52,24 @@ export default function WorkspaceSession({
       snapshot();
       writeMapSession(id,key,positions);
     };
+    // Anonymous scrollers in older sessions use their index in the full
+    // ordered list. Stable panel IDs never require measuring every row.
+    const savedKeys=new Set(Object.keys(positions));
+    const orderedRestore=[...savedKeys].some(key=>/^[A-Z][A-Z0-9-]*:.*:\d+$/.test(key));
+    const namedTargets=()=>{
+      const result:HTMLElement[]=[];
+      const main=host.closest('main');
+      if(main&&savedKeys.has('main'))result.push(main);
+      for(const element of host.querySelectorAll<HTMLElement>('[data-scroll-id],[id]')){
+        if(element instanceof HTMLElement&&(element.dataset.scrollId||savedKeys.has(element.id))&&element.clientHeight)
+          result.push(element);
+      }
+      return result;
+    };
     const restore=()=>{
       frame=0;
       for(const e of touched.keys())if(!e.isConnected||(!host.contains(e)&&e!==host.closest('main')))touched.delete(e);
-      // With no saved offsets only explicitly named surfaces need a reset.
-      // Keep full ordered discovery for legacy index-based scroll keys.
-      const elements=Object.keys(positions).length?targets():
-        Array.from(host.querySelectorAll<HTMLElement>('[data-scroll-id]')).filter(e=>e.clientHeight);
+      const elements=orderedRestore?targets():namedTargets();
       elements.forEach((e,index)=>{
         if(!observed.has(e)){observed.add(e);resize.observe(e);if(e.firstElementChild)resize.observe(e.firstElementChild);}
         const id=name(e,index),p=positions[id]??(e.dataset.scrollId?[0,0]:undefined);
@@ -69,8 +80,18 @@ export default function WorkspaceSession({
     };
     const schedule=()=>{if(!frame)frame=requestAnimationFrame(restore);};
     const resize=new ResizeObserver(schedule);
-    const mutation=new MutationObserver(schedule);
-    mutation.observe(host,{childList:true,subtree:true,attributes:true,attributeFilter:['open','hidden']});
+    const mutation=new MutationObserver(records=>{
+      // Text-only updates (progress, counters) cannot introduce a scroller.
+      // ResizeObserver still handles changes in the text's layout.
+      if(frame)return;
+      for(const record of records){
+        if(record.type==='attributes'){schedule();return;}
+        for(const nodes of [record.addedNodes,record.removedNodes]){
+          for(const node of nodes)if(node.nodeType===1){schedule();return;}
+        }
+      }
+    });
+    mutation.observe(host,{childList:true,subtree:true,attributes:true,attributeFilter:['open','hidden','data-scroll-id','id']});
     const interact=(event:Event)=>{
       const target=event.target;if(!(target instanceof Element))return;
       // Named scrollers use stable keys. Only anonymous scrollers need

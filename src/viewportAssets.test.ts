@@ -121,3 +121,15 @@ it('reuses inspected assets across scene edits and invalidates donor restriction
   expect(updated[0].placementIssue).toMatch(/More than one/);
   expect(updated[2].placementIssue).toBeUndefined();
 });
+
+it('narrows a loaded asset search and resets on edits, source or category changes',()=>{
+ const rows=Array.from({length:30000},(_,i)=>({kind:'model' as const,sourceId:i%2?'Ice':'Gulch',sourceTitle:'Donor',key:String(i),asset,name:i%100===0?'Pelican':'Crate',path:'props/'+i}));
+ const queries=['p','pe','pel','peli','pelic','pelica','pelican'];
+ for(const q of queries)expect(filterViewportAssets(rows,'all','models',q)).toHaveLength(q==='p'?30000:300);
+ expect(filterViewportAssets(rows,'all','models','p')).toHaveLength(30000);
+ expect(filterViewportAssets(rows,'all','models','pelican')).toHaveLength(300);
+ expect(filterViewportAssets(rows,'Ice','models','pelican')).toHaveLength(0);
+ expect(filterViewportAssets(rows,'all','sounds','pelican')).toHaveLength(0);
+ expect(filterViewportAssets(rows,'all','models','crate')).toHaveLength(29700);
+ expect(filterViewportAssets(rows,'all','models','')).toHaveLength(30000);
+});

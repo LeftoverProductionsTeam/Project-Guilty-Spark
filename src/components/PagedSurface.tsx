@@ -12,6 +12,7 @@ export default function PagedSurface({
  const [height,setHeight]=useState(maxHeight);
  const [overflow,setOverflow]=useState(false);
  const [query,setQuery]=useState('');
+ const [hint,setHint]=useState('');
 
  useLayoutEffect(()=>{
   const view=viewport.current,content=body.current;
@@ -35,18 +36,21 @@ export default function PagedSurface({
   setQuery(value);
   const search=value.trim().toLocaleLowerCase();
   const content=body.current;
-  if(!search||!content)return;
-  const matches=[...content.querySelectorAll<HTMLElement>('button,a[href],input,select,textarea,summary')].filter(node=>{
-   if(node.closest('[hidden],[inert],[aria-hidden="true"]'))return false;
+  if(!search||!content){setHint('');return;}
+  const matches:HTMLElement[]=[];
+  for(const node of content.querySelectorAll<HTMLElement>('button,a[href],input,select,textarea,summary')){
+   if(node.closest('[hidden],[inert],[aria-hidden="true"]'))continue;
    const label=node.getAttribute('aria-label')||node.closest('label')?.textContent||node.textContent||node.title;
-   return label.toLocaleLowerCase().replace(/\s+/g,' ').includes(search);
-  });
-  const visible=matches.find(node=>node.checkVisibility({visibilityProperty:true}));
-  if(visible){
-   visible.scrollIntoView({block:'nearest',inline:'nearest'});
-   if(reveal)visible.focus({preventScroll:true});
-   return;
+   if(!label.toLocaleLowerCase().replace(/\s+/g,' ').includes(search))continue;
+   if(node.checkVisibility({visibilityProperty:true})){
+    node.scrollIntoView({block:'nearest',inline:'nearest'});
+    if(reveal)node.focus({preventScroll:true});
+    setHint('Enter to focus');
+    return;
+   }
+   if(node.closest('details:not([open])'))matches.push(node);
   }
+  setHint(matches.length&&!reveal?'Enter to expand':'No matching control');
   if(!reveal)return;
   for(const match of matches){
    const disclosures:HTMLDetailsElement[]=[];
@@ -59,6 +63,7 @@ export default function PagedSurface({
     for(const details of disclosures)details.open=false;
     continue;
    }
+   setHint("Enter to focus");
    requestAnimationFrame(()=>{
     if(!match.isConnected)return;
     match.scrollIntoView({block:'nearest',inline:'nearest'});
@@ -76,6 +81,6 @@ export default function PagedSurface({
     view.scrollTop=event.key==='Home'?0:view.scrollHeight;
    }
   }}><div ref={body} className="gs-page-body">{children}</div></div>
-  {fill&&findControls&&(overflow||query)&&<div className="gs-surface-search"><input type="search" aria-label={'Find in '+label} placeholder="Find controls…" title="Press Enter to open a matching section and focus its control" value={query} onChange={event=>find(event.target.value)} onKeyDown={event=>{if(event.key==="Enter"){event.preventDefault();find(query,true);}}}/></div>}
+  {fill&&findControls&&(overflow||query)&&<div className="gs-surface-search"><input type="search" aria-label={'Find in '+label} placeholder="Find controls…" title="Press Enter to open a matching section and focus its control" value={query} onChange={event=>find(event.target.value)} onKeyDown={event=>{if(event.key==="Enter"){event.preventDefault();find(query,true);}}}/>{hint&&<small role="status">{hint}</small>}</div>}
  </div>;
 }
