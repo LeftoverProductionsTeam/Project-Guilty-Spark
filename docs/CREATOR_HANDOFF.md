@@ -1,6 +1,26 @@
 # Spark creator handoff
 
-## Windows Latest 6e0c3608 · Blood Gulch loading
+## Windows Latest b6a47cec · Level Editor and Asset Library
+
+Open **Map library → Blood Gulch** and use **Level Editor → Asset Library**. On a fresh layout, current map cards start under Search, with other maps alongside. Scroll inside the cards for more rows. **Preview size** overrides automatic fitting for this map. Large manual previews or a manually shortened panel may require more space. Drag the divider to resize.
+
+The installed Windows editor showed a complete first row without scrolling or horizontal overflow at 800 × 600, 1024 × 768, 1280 × 720, 1366 × 768, 1440 × 900, 1920 × 1080, 2560 × 1080 and 3840 × 2160. At 800 × 600, three complete cards replaced a completely hidden row and the scene kept its height. At the seven larger sizes the scene gained 24 px and the previous 30 px clipping was gone. The side column trades some cards per row for immediate access to other maps.
+
+| CE Blood Gulch, fresh profile | 6e0c3608 same check | b6a47cec packaged | b6a47cec installed |
+|---|---:|---:|---:|
+| First 3D draw | 663 ms | 690 ms | 726 ms |
+| First visible thumbnail | 1,550 ms | 1,380 ms | 1,499 ms |
+| Materials ready | 4,124 ms | 3,924 ms | 4,137 ms |
+| Thumbnail cache reads across the check | 49 | 37 | 37 |
+| Return from Build & playtest | 96–104 ms | 128–145 ms | 124–137 ms |
+
+Same 1440 × 900 timing method as below, with a subsequent window size sweep. Each run kept 124 shaders, 15 lightmaps and 176 detail textures. Thumbnail work fell. First draw and workspace return took longer in these samples. No overall load speedup established.
+
+Installed preview checks found 90% vertical fill without clipped edges for the assault rifle, pistol and Warthog. Vehicle drag added one placement (186 to 187), including dependency preparation and native readback in 12.3 s. Undo/Redo, Save, reopen, closed drawer and preview size restoration passed. Original map unchanged.
+
+Installed executable SHA-256 `fe5c04210ac666041aa1f165cc24ac65a9978799ae635de8bfbc23002ce2d204`.
+
+## Windows 6e0c3608 · Blood Gulch loading
 
 Choose **Map library → Blood Gulch**. Spark starts preparing Level Editor when a map card receives focus or the pointer enters it. It draws the library overview during idle time, shares prepared model data across placements, and reuses the verified bitmap directory while checking current file contents. No preview quality settings changed.
 
