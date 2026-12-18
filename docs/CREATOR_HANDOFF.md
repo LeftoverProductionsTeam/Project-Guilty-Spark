@@ -106,6 +106,15 @@ In **Creator Studio → Game modes**, use **Map mode**. The checked blank projec
 
 Windows build `e3153aaa` used the MCC a10 actor catalog. The desktop check covered duplication, independent counts, reordering, Undo/Redo, a blocked empty wave and recovery, two-, six- and eight-wave previews, event paging and reopening saved rules after restart. The source hash stayed unchanged. The simulator starts at wave one. It does not check actual spawn positions, AI navigation or game execution.
 
+### Export a solo Firefight round
+
+1. On a new Custom Edition level, open **Level editor → BSP Workshop → Start with one room**. Under **Halo material paths & player starts**, set **Halo sky tag** to a sky in your editable tags.
+2. Follow steps 1–2 above to create custom waves. Choose **Use solo native rules**. Place the AI zone away from the player start and inside the room. The test used **AI zone 1 X** set to **3** in the default room.
+3. Choose **Prepare native solo round**. In **Level editor → Objects & gameplay → Inspector → Palette**, place a **Player start**.
+4. Return to **Firefight rules → Export native round sources**. Spark saves the project and shows the scenario plan path on success. If a placement error appears, fix the named start or zone. After editing rules, choose **Prepare native solo round** again before exporting.
+
+Windows build `ced3c937` passed missing-start recovery, export with six enemies, and a second export with eight. Both geometry hashes matched their receipts. Both scenario plans contained commands and both scripts included the expected wave counts and startup routine. After restarting Spark and reopening through **Map library**, Undo and Redo restored the corresponding export availability. This check ended at source export. Native compilation still needs matching editable dependencies, and gameplay remains unverified for this round.
+
 ## Create a campaign objective
 
 **Timed progression and scripted steps** — In **Creator Studio → Game modes → Map mode**, choose **Campaign / scripted solo**. Open **Mission director → Add beat**. Set **Trigger → Timer (automatic delay)** and enter **Delay (seconds)**. The generated script advances after that delay once the step starts. **Manually advanced** waits for another script to call the displayed function.

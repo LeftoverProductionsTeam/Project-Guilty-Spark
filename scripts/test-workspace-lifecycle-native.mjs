@@ -1851,6 +1851,25 @@ try{
     expect(updated.jobId).not.toBe(receipt.jobId);
     await verifyExport(updated,8);
     step('Native Firefight source export and re-preparation after rule changes');
+    await close(main,'save');await waitForQaExit(child);await browser.close();await launchNative();
+    await chooseTool(main,'Map library');
+    await main.locator('.map-card[data-project-id="'+id+'"]').click();
+    await chooseTool(main,'Firefight rules');
+    const restoredCount=main.getByRole('spinbutton',{name:'Wave 1 enemy 1 count',exact:true});
+    await expect(restoredCount).toHaveValue('8');
+    const restoredExport=button('Export native round sources');
+    await expect(restoredExport).toBeEnabled();
+    await restoredCount.fill('7');await restoredCount.press('Tab');
+    await expect(restoredExport).toBeDisabled();
+    await main.keyboard.press('Control+z');
+    await expect(restoredCount).toHaveValue('8');
+    await expect(restoredExport).toBeEnabled();
+    await main.keyboard.press('Control+y');
+    await expect(restoredCount).toHaveValue('7');
+    await expect(restoredExport).toBeDisabled();
+    await main.keyboard.press('Control+z');
+    await expect(restoredExport).toBeEnabled();
+    step('Firefight export readiness follows saved rules after restart and Undo/Redo');
   }
   if(process.env.SPARK_LIFECYCLE_FIREFIGHT_WAVES==='1'){
     if(!launchOnly||!nativeMap)throw Error('Firefight checks require an owned actor source and isolated library');
