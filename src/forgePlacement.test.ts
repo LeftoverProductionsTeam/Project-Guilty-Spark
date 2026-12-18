@@ -1,5 +1,6 @@
 import {describe,it,expect} from 'vitest';
-import {blocksWorkshopEdit,pointInsideForgeRoom} from './forge';
+import {makeTeleporterPair} from './haloGametypeScenario';
+import {forgeAreaFits,teleportPlacement,blocksWorkshopEdit,pointInsideForgeRoom} from './forge';
 import type {QuickForgeDocument} from './forge';
 const document:QuickForgeDocument={schemaVersion:1,name:'Placement test',template:'customBlank',runtimeId:'haloCustomEdition',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[{id:'room',name:'Room',kind:'room',position:[0,0,4],rotation:[0,0,0],dimensions:[24,32,8],materialId:'m',visible:true,locked:false,steps:4,heights:[]}],materials:[],placements:[],spawns:[],objectives:[]};
 describe('QuickForge source placement containment',()=>{
@@ -45,4 +46,29 @@ it('allows unfinished layouts in the Workshop without muting geometry or build e
   expect(issues.filter(blocksWorkshopEdit).map(issue=>issue.code)).toEqual(['INVALID_FACE','UNKNOWN_ERROR']);
   expect(issues.every(issue=>issue.severity==='error')).toBe(true);
   expect(blocksWorkshopEdit({severity:'warning',code:'INFO'})).toBe(false);
+});
+
+describe('grouped objective clearance',()=>{
+  it('preserves the requested entrance and turns the exit away from walls',()=>{
+    expect(teleportPlacement(document,[10,0,0])).toEqual([[10,0,0],[6,0,0]]);
+    expect(forgeAreaFits(document,[10,0,0],2.5)).toBe(false);
+    expect(()=>teleportPlacement(document,[11.9,0,0])).toThrow(/open floor/);
+  });
+  it('uses the translated room floor and avoids solids and previous pairs',()=>{
+    const room=boxBrush('room','space',[15,-6,2],[25,6,6],'m');
+    const solid=boxBrush('block','solid',[23,-1,2],[25,1,5],'m');
+    const doc={...document,geometry:[],workshop:{schemaVersion:1 as const,brushes:[room,solid],portals:[]}};
+    const pair=teleportPlacement(doc);
+    expect(pair).toEqual([[20,0,2],[16,0,2]]);
+    let id=0;
+    const placed={...doc,objectives:makeTeleporterPair(pair[0],pair[1],0,()=>String(++id))};
+    expect(teleportPlacement(placed).every(p=>p[1]!==0||![16,20].includes(p[0]))).toBe(true);
+    expect(()=>teleportPlacement(placed,pair[0])).toThrow(/other teleporters/);
+  });
+  it('rejects a blocked exit without mutating the project',()=>{
+    const small=structuredClone(document);
+    small.geometry[0].dimensions=[3,3,8];
+    expect(()=>teleportPlacement(small)).toThrow(/four units/);
+    expect(small.objectives).toEqual([]);
+  });
 });

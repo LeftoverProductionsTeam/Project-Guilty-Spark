@@ -86,7 +86,7 @@ import {
   nodeRotation,
   forgePlayerStart,
   placeAsset,
-  pointInsideForgeRoom,
+  pointInsideForgeRoom, forgeAreaFits, teleportPlacement,
   patchForgeNode,
   removeForgeNodes,
   snapPoint,
@@ -112,7 +112,7 @@ import {campaignStartId} from '../nativeOperations';
 import BspWorkshop from './BspWorkshop';
 import LogicEvents from './LogicEvents';
 import { addLogicTrigger, type NativeLogicSource } from '../nativeLogic';
-import {pointInsideWorkshop,workshopSurfaceSelection, worldVertex, workshopPivot, moveWorkshopVertices,
+import {workshopSurfaceSelection, worldVertex, workshopPivot, moveWorkshopVertices,
   addWorkshopPortal, workshopPortalSection, extrudeFace, placeWorkshopPrimitive} from '../bspWorkshop';
 import type {BspBrush,WorkshopPrimitive,WorkshopSelection} from '../bspWorkshop';
 import {nearestWorkshopPart} from '../bspPicking';
@@ -677,8 +677,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   const cancelledPointer = useRef<number | null>(null);
   const pointerDrop = useRef<(item: PaletteItem, point: Vec3 | null) => void>(() => {});
   pointerDrop.current = (item, point) => {
-    if (item.type === 'hillPolygon' && !point) {
-      notify('Point to an editable map surface to place a King hill.', 'error');
+    if ((item.type === 'hillPolygon'||item.type === 'teleportPair') && !point) {
+      notify('Point to an editable map surface to place this objective.', 'error');
       return;
     }
     add(item, point ?? [0, 0, 0]);
@@ -1226,8 +1226,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       for(const dy of offsets)for(const dx of offsets){
         const [x,y,z]=snapPoint([cx+dx,cy+dy,floor],gridSnap?snap:0);
         if(occupied.some(b=>x+2.5>=b.left&&x-2.5<=b.right&&y+2.5>=b.bottom&&y-2.5<=b.top))continue;
-        if(source&&room&&![-2.5,0,2.5].every(u=>[-2.5,0,2.5].every(v=>
-          pointInsideWorkshop(source,[x+u,y+v,z+0.05])&&pointInsideWorkshop(source,[x+u,y+v,z+0.7]))))continue;
+        if(!forgeAreaFits(doc,[x,y,z],2.5))continue;
         return [x,y,z];
       }
     }
@@ -1240,7 +1239,9 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       return;
     }
     try {
-      const markers = makeFourPointHill(rawPoint?snapPoint(rawPoint, gridSnap ? snap : 0):nextHillCenter(), usageId, 2.5, 2.5);
+      const center=rawPoint?snapPoint(rawPoint, gridSnap ? snap : 0):nextHillCenter();
+      if(rawPoint&&!forgeAreaFits(doc,center,2.5))throw Error('The hill crosses a wall or solid. Choose a clear 5 × 5 area or place individual corners.');
+      const markers = makeFourPointHill(center, usageId, 2.5, 2.5);
       if(!commit({ ...doc, objectives: [...doc.objectives, ...markers] }, `Add polygonal King hill ${usageId}`))return false;
       setSelected([markers[0].id]);
       setTab('properties');
@@ -1252,15 +1253,14 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       notify(String(e), 'error');
     }
   }
-  function addTeleportPair(rawPoint: Vec3 = [0, 0, 0]) {
+  function addTeleportPair(rawPoint?: Vec3) {
     const channel = nextFreeTeleportChannel(doc);
     if (channel === null || doc.objectives.length + 2 > 200) {
       notify('No free teleporter channel (0–15) or netgame flag capacity.', 'error');
       return;
     }
     try {
-      const start = snapPoint(rawPoint, gridSnap ? snap : 0);
-      const end: [number, number, number] = [start[0] + 4, start[1], start[2]];
+      const [start,end] = teleportPlacement(doc,rawPoint?snapPoint(rawPoint, gridSnap ? snap : 0):undefined);
       const markers = makeTeleporterPair(start, end, channel);
       if(!commit(
         { ...doc, objectives: [...doc.objectives, ...markers] },
@@ -2297,9 +2297,9 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                       ].includes(item.type)
                     ) {
                       const hit = dropPoint.current?.(event.clientX, event.clientY) ?? ghost;
-                      if (item.type === 'hillPolygon' && !hit)
+                      if ((item.type === 'hillPolygon'||item.type === 'teleportPair') && !hit)
                         throw new Error(
-                          'Point to an editable map surface to place a King hill. No geometry is changed.',
+                          'Point to an editable map surface to place this objective. No geometry is changed.',
                         );
                       add(item, hit ?? [0, 0, 0]);
                     }

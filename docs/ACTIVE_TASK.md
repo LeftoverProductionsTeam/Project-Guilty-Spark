@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 69afcc1e Windows Latest. Blank MCC room saved, reopened, compiled, checked with reviewed Forerunner during ZIP export and exercised in local D3D11 Team King. Controller simulation covered start filters and grouped objectives. Separate 57be9355 Prisoner two-page check passed on three backends. See CREATOR_HANDOFF.md.
-Next action: Check guest hill lock, capture, unlock and rejoin. Test physical headset placement and tracking separately. Retain campaign, weapon use, recipient install, new lighting layouts, door and linked donor gates.
+Next action: Validate grouped objective clearance in the packaged build after nine placement tests. Continue guest hill scoring, headset, donor use and campaign acceptance.
 
 ## Acceptance
 

@@ -466,6 +466,40 @@ export function roomPlayerStarts(doc:QuickForgeDocument,room:BspBrush):ForgeSpaw
   throw Error('No clear layout fits here. Choose a larger room or place starts in Objects & gameplay → Inspector → Palette.');
 }
 
+/** Check the complete group before adding any markers to history. These are
+ * containment samples, not a substitute for native traversal checks. */
+export function forgeAreaFits(doc:QuickForgeDocument,[x,y,z]:Vec3,radius:number):boolean {
+  return [-radius,0,radius].every(dx=>[-radius,0,radius].every(dy=>
+    pointInsideForgeRoom(doc,[x+dx,y+dy,z+.05])&&pointInsideForgeRoom(doc,[x+dx,y+dy,z+.35])&&pointInsideForgeRoom(doc,[x+dx,y+dy,z+.7])));
+}
+
+export function teleportPlacement(doc:QuickForgeDocument,requested?:Vec3):[Vec3,Vec3] {
+  const used=doc.objectives.filter(o=>o.kind==='teleportFrom'||o.kind==='teleportTo');
+  const clear=(p:Vec3)=>used.every(o=>Math.hypot(...p.map((v,i)=>v-o.position[i]))>=1)&&forgeAreaFits(doc,p,.25);
+  const centers:Vec3[]=[];
+  if(requested)centers.push(requested);
+  else if(doc.workshop){
+    for(const room of doc.workshop.brushes){
+      if(room.role!=='space'||!room.vertices.length)continue;
+      const floor=room.faces.find(face=>worldFaceNormal(room,face)[2]<-0.99999);
+      if(floor)centers.push(workshopPivot(room,floor.vertices));
+    }
+  }else{
+    const room=doc.geometry.find(b=>b.kind==='room');
+    centers.push(room?[room.position[0],room.position[1],room.position[2]-room.dimensions[2]/2]:[0,0,0]);
+  }
+  const offsets=requested?[0]:[0,-2,2,-4,4];
+  for(const [x,y,z] of centers)for(const dy of offsets)for(const dx of offsets){
+    const start:Vec3=[x+dx,y+dy,z];
+    if(!clear(start))continue;
+    for(const [u,v] of [[4,0],[-4,0],[0,4],[0,-4]]){
+      const end:Vec3=[start[0]+u,start[1]+v,z];
+      if(clear(end))return [start,end];
+    }
+  }
+  throw Error('No clear teleporter pair here. Place the entrance on open floor with space for an exit four units away, clear of other teleporters.');
+}
+
 export function pointInsideForgeRoom(document:QuickForgeDocument,point:Vec3):boolean {
   if(!point.every(Number.isFinite))return false;
   if(document.workshop)return pointInsideWorkshop(document.workshop,point);
