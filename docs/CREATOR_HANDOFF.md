@@ -2,6 +2,9 @@
 
 ## Desktop creator checks, December 18
 
+- **Map library → Multi Map Batch Editing → drop source maps → Maps → Search open maps**. On Windows build `95baf23f`, entering **MCC** found Wizard and **Custom Edition** found Beaver Creek before either tab loaded. Press Enter to open the first result. The search covers open and queued tabs. Use **Maps → Open saved project…** for other saved projects. Queueing maps from multiple editions does not establish support for a mixed-edition batch build.
+- **Tag editor → edit a field → right-click the map tab → Move to another window**. On `3951acfc`, an unsaved Wizard pistol radius edit transferred with Undo/Redo history. Canceling either close prompt retained the edit. Save preserved it across reopening and Discard dropped a subsequent change. Twenty inspection and close cycles left no saved project copies. A direct edited cache export passed independent extraction and readback. This check did not launch the game.
+
 Packaged Windows revision `3951acfc`
 
 - **Asset workshop → Shape & paint → Paint mesh**. On a new CE multiplayer project, adjust the plow dimensions and use **Replace base texture** to choose a PNG. **Undo paint** and **Redo paint** cover strokes and texture changes within the current mesh. A fresh stroke clears redo. Check **Surface material** and **Collision preview → Collision thickness**, then choose **Apply shape & paint**. Use Ctrl+Z and Ctrl+Y for the applied project draft, then Ctrl+S. The test checked saved brush and base pixels, material and thickness, then reopened the draft after restart. This checks the draft only. Native attachment compilation and gameplay are separate.
