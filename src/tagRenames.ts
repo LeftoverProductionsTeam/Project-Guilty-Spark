@@ -1,6 +1,17 @@
 import type { MapInspection, Project, Tag } from './types';
 export interface TagRename { sourceTagId: number; path: string }
-const normalize = (path: string) => path.replaceAll('\\', '/').toLowerCase();
+export const normalizeTagPath = (path: string) => path.replaceAll('\\', '/').toLowerCase();
+const normalize=normalizeTagPath;
+const searchPaths=new WeakMap<Tag,{path:string,text:string}>();
+export function tagMatches(tag:Tag,term:string){
+  if(!term||tag.class.toLowerCase().includes(term))return true;
+  let row=searchPaths.get(tag);
+  if(row?.path!==tag.path){
+    row={path:tag.path,text:normalizeTagPath(tag.path)};
+    searchPaths.set(tag,row);
+  }
+  return row.text.includes(term);
+}
 export const renamedTagPath = (project: Project, tag: Tag) =>
   project.tagRenames?.find(rename => rename.sourceTagId === tag.id)?.path ?? tag.path;
 export function queueTagRename(project: Project, inspection: MapInspection, tag: Tag, name: string): Project {

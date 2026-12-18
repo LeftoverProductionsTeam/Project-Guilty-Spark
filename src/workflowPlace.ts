@@ -2,7 +2,7 @@ import type {Project} from './types';
 import type {WorkflowRoute} from './workflowHistory';
 import {readMapSession,writeMapSession} from './mapSession';
 
-const keys=['tags.selection','tags.focus','tags.query','tags.filter','tags.classes','world.selection','world.surface-selection','world.mode','world.bsp','world.view','world.ortho','world.fly','forge.selection','forge.sourceSurface','forge.tab','forge.bspWorkshop','forge.mode','bsp.selection','bsp.tool','bsp.maximized','creator-studio-pane',
+const keys=['tags.selection','tags.focus','tags.query','tags.filter','tags.classes','tags.pages','world.selection','world.surface-selection','world.mode','world.bsp','world.view','world.ortho','world.fly','forge.selection','forge.sourceSurface','forge.tab','forge.bspWorkshop','forge.mode','bsp.selection','bsp.tool','bsp.maximized','creator-studio-pane',
   ...['world','forge','machinima'].flatMap(channel=>['PerspectiveCamera','OrthographicCamera'].map(type=>`camera.${channel}.${type}`)),
   ...['top','front','side','perspective'].map(view=>`bsp.view.${view}`),
   ...['level','tags','assets','creator','machinima','build','preservation'].map(workspace=>`scroll.${workspace}`)];

@@ -13010,3 +13010,63 @@ test('Forerunner Conquest uses King hills and preserves other scripts through hi
  await area.getByText('Remove Conquest marker').click();
  await expect(area.getByRole('alert')).toContainText('Change or remove the Conquest events');
 });
+
+test('large tag browser search and navigation',async({page})=>{
+ await mockDesktop(page);
+ await page.evaluate(()=>{
+   const tags=(window as any).__sparkMock.projects.a.inspection.tags;
+   for(let i=0;i<4000;i++)tags.push({...tags[0],id:100000+i,path:'weapons\\catalog\\item_'+i});
+ });
+ await openFixture(page);
+ const search=page.getByLabel('Search tags',{exact:true});
+ const rows=page.locator('.tag-row');
+ for(const q of ['catalog','catalog\\item_3999','catalog']){
+   const start=Date.now();
+   await search.fill(q);
+   await expect(page.locator('.tag-browser .panel-foot, .panel-foot').filter({hasText:(q==='catalog'?'4000':'1')+' matching'}).first()).toBeVisible();
+   await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+   console.log('TAG PERF',q,Date.now()-start,await rows.count());
+ }
+ await expect(rows).toHaveCount(100);
+ await page.getByLabel('Weapon tag range',{exact:true}).selectOption('39');
+ await expect(rows.last()).toContainText('item_3999');
+ await page.getByRole('button',{name:'Previous Weapon tags'}).click();
+ await expect(rows.last()).toContainText('item_3899');
+ await search.fill('WEAPONS/catalog/item_3999');
+ await expect(rows).toHaveCount(1);
+ await rows.click();
+ await search.fill('');
+ await expect(page.locator('.tag-row.selected')).toContainText('item_3999');
+ await search.fill('no-such-tag');
+ await page.getByRole('button',{name:'Clear search and class filter'}).click();
+ await expect(search).toHaveValue('');
+});
+
+test('Asset Library pages across loaded tag sources in active map order',async({page})=>{
+ await mockDesktop(page);
+ await page.evaluate(()=>{
+   for(const [id,count] of [['a',154],['b',152]] as const){
+     const tags=(window as any).__sparkMock.projects[id].inspection.tags;
+     for(let i=0;i<count;i++)tags.push({...tags[0],id:20000+i,path:'page_fixture/'+id+'/'+i});
+   }
+ });
+ await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic candidate',exact:true})}).click();
+ await chooseTool(page,'Map library');
+ await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();
+ await openDrawer(page,'Asset library');
+ const library=page.getByRole('region',{name:'Asset library panel',exact:true});
+ await library.getByLabel('Asset library type',{exact:true}).selectOption('tags');
+ await library.getByLabel('Search loaded assets',{exact:true}).fill('page_fixture');
+ const rows=library.getByRole('region',{name:'Loaded map tags'}).getByRole('button');
+ await expect(rows).toHaveCount(150);
+ await expect(rows.first()).toContainText('page_fixture/a/0');
+ const next=library.getByRole('button',{name:'Next assets',exact:true});
+ await next.click();
+ await expect(rows.nth(3)).toContainText('page_fixture/a/153');
+ await expect(rows.nth(4)).toContainText('page_fixture/b/0');
+ await next.click();
+ await expect(rows).toHaveCount(6);
+ await expect(rows.last()).toContainText('page_fixture/b/151');
+ await library.getByLabel('Asset library map',{exact:true}).selectOption('b');
+ await expect(rows.first()).toContainText('page_fixture/b/0');
+});

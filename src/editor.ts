@@ -4,6 +4,29 @@ import {mergeForge,portableForge} from './forgeSession';
 import type {QuickForgeDocument,ForgeMaterial} from './forge';
 import {sameJson} from './semanticJson';
 import {withPreviewDefaults} from './forgeDefaultMaterials';
+// Inspections replace the tag array when a map is reloaded. Keep one index per
+// immutable snapshot, shared by the viewport, inspector and tag browser.
+interface TagIndex {
+  byId: ReadonlyMap<number,Tag>;
+  byClass: ReadonlyMap<string,readonly Tag[]>;
+}
+const tagIndexes=new WeakMap<readonly Tag[],TagIndex>();
+export function tagIndex(tags:readonly Tag[]):TagIndex {
+  const existing=tagIndexes.get(tags);
+  if(existing)return existing;
+  const byId=new Map<number,Tag>(),byClass=new Map<string,Tag[]>();
+  for(const item of tags){
+    if(!byId.has(item.id))byId.set(item.id,item);
+    const group=byClass.get(item.class);
+    if(group)group.push(item);else byClass.set(item.class,[item]);
+  }
+  const index={byId,byClass};
+  tagIndexes.set(tags,index);
+  return index;
+}
+export function lookupTag(tags:readonly Tag[]|undefined,id:number|null|undefined){
+  if(tags&&id!=null)return tagIndex(tags).byId.get(id);
+}
 export interface HistoryState {
   current: Project | null;
   past: Project[];

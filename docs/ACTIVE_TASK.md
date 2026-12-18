@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: a941e374 Windows Latest. Linked pair with two King hills, history, Save, reopen, native compilation, checked export and local Forerunner playback through tick 420 passed. QA workspace disposed. See CREATOR_HANDOFF.md.
-Next action: Verify teleporter entry and safe arrival, then guest hill lock, capture, unlock and rejoin. Test physical headset placement and tracking separately. Retain campaign, weapon use, recipient install, new lighting layouts, door and linked donor gates.
+Next action: Validate Windows Latest for paged tag searches and shared map lookups after 49 unit and 15 UI checks. Preserve outstanding traversal, peer, lighting and headset gates.
 
 ## Acceptance
 

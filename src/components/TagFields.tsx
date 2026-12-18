@@ -1,7 +1,7 @@
 import { materialBitmapRole } from './MaterialBitmapSwap';
 import { useId, useState } from 'react';
 import { ArrowRight, ChevronDown, FileCode2, RotateCcw } from 'lucide-react';
-import { classNames, effectiveReferenceId, fieldValue, formatNumber, shortPath } from '../editor';
+import { tagIndex, classNames, effectiveReferenceId, fieldValue, formatNumber, shortPath } from '../editor';
 import type { Project, Tag, TagField } from '../types';
 import { NumberField } from './ui';
 import { renamedTagPath } from '../tagRenames';
@@ -63,8 +63,9 @@ export default function TagFields({
   onNavigate?: (id: number) => void;
 }) {
   const prefix = useId();
+  const index=tagIndex(tags);
   const referencePath = (id:number) => {
-    const target=tags.find(candidate=>candidate.id===id);
+    const target=index.byId.get(id);
     return target ? renamedTagPath(project,target) : 'Unresolved reference · '+id;
   };
   const vehicleRules = tag.fields.filter(isVehicleRule);
@@ -95,7 +96,7 @@ export default function TagFields({
           changed = value !== field.value;
         const unitTeam = field.key === 'unit-default-team';
         const detailedReference = field.kind === 'reference' && ['proj', 'actv', 'vehi'].includes(field.targetClass ?? '');
-        const references=field.kind==='reference' ? tags.filter(candidate=>candidate.class===field.targetClass) : [];
+        const references=field.kind==='reference' ? index.byClass.get(field.targetClass??'')?.slice()??[] : [];
         const linked = (compact || detailedReference || tag.class === 'actv') && references.some(candidate=>candidate.id===value);
         if (compact && field.targetClass === 'bitm') references.sort((a,b)=>a.path.localeCompare(b.path));
         if(detailedReference)references.sort((a,b)=>shortPath(renamedTagPath(project,a)).localeCompare(shortPath(renamedTagPath(project,b)))||renamedTagPath(project,a).localeCompare(renamedTagPath(project,b)));

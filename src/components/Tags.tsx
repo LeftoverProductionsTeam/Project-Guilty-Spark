@@ -17,6 +17,7 @@ import {
   formatNumber,
   setTagValue,
   shortPath,
+  lookupTag, tagIndex,
 } from '../editor';
 import { Empty, Notice, Pill } from './ui';
 import Sound from './Sound';
@@ -35,7 +36,7 @@ import type {BaboonProjectFieldReview} from '../baboon';
 import NativeTagOperations from './NativeTagOperations';
 import SmartEditPanel from './SmartEditPanel';
 import TagRenamePanel from './TagRenamePanel';
-import { renamedTagPath } from '../tagRenames';
+import { renamedTagPath, normalizeTagPath as assetSearchText, tagMatches } from '../tagRenames';
 import { WorkspacePanel, useWorkspaceFileActions } from './WorkspacePanels';
 import { collisionMaterialOwner, defaultTagContext, inspectTagContexts, isTagContext, TAG_CONTEXTS } from '../tagContexts';
 import type { TagContext } from '../tagContexts';
@@ -83,6 +84,7 @@ export default function Tags({
   const [selected, setSelected] = useMapState<number | null>(project.id,'tags.selection',
     inspection?.tags.find((t) => t.class === 'weap')?.id ?? inspection?.tags[0]?.id ?? null,
   );
+  const [pages,setPages]=useMapState<Record<string,number>>(project.id,'tags.pages',{});
   const [expanded, setExpanded] = useMapState<Record<string,boolean>>(project.id,'tags.classes',{});
   const [advanced, setAdvanced] = useMapState(project.id,'tags.advanced',false);
   const [firstPersonView, setFirstPersonView] = useMapState(project.id, 'tags.preview.firstPerson', false);
@@ -141,7 +143,7 @@ export default function Tags({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusTagId, inspection?.sha256]);
   const tags = inspection?.tags ?? [];
-  const selectedTag = tags.find((t) => t.id === selected);
+  const selectedTag = lookupTag(tags,selected);
   const hasHudEdits=project.tagEdits.some(change=>change.fieldKey.startsWith('hud:'));
   async function extractSelectedTag() {
     if (!selectedTag) return;
@@ -251,23 +253,26 @@ export default function Tags({
       swaps.push({shader:temporaryShader, bitmap:temporaryBitmap, role:'base'});
     return swaps.length ? {project:bitmapSource,swaps} : undefined;
   }, [selectedModel,project.tagEdits,temporaryShader,temporaryBitmap,bitmapSource]);
-  const classes = useMemo(() => [...new Set(tags.map((t) => t.class))].sort(), [tags]);
-  const shown = useMemo(
-    () =>
-      tags.filter(
-        (t) =>
-          (filter === 'all' || t.class === filter) &&
-          (renamedTagPath(project,t).toLowerCase().includes(query.toLowerCase()) || t.path.toLowerCase().includes(query.toLowerCase()) ||
-            t.class.toLowerCase().includes(query.toLowerCase())),
-      ),
-    [tags, query, filter, project.tagRenames],
-  );
+  const classes = useMemo(() => [...tagIndex(tags).byClass.keys()].sort(), [tags]);
+  const paths=useMemo(()=>new Map(project.tagRenames?.map(r=>[r.sourceTagId,r.path])),[project.tagRenames]);
+  const edited=useMemo(()=>new Set(project.tagEdits.map(e=>e.tagId)),[project.tagEdits]);
+  const term=assetSearchText(query.trim());
+  const shown=useMemo(()=>{
+    if(!term&&filter==='all')return tags;
+    return tags.filter(t=>{
+      if(filter!=='all'&&t.class!==filter)return false;
+      const renamed=paths.get(t.id);
+      return tagMatches(t,term)||
+        (!!renamed&&assetSearchText(renamed).includes(term));
+    });
+  },[tags,term,filter,paths]);
   const grouped=useMemo(()=>{const groups=new Map<string,Tag[]>();for(const tag of shown){const group=groups.get(tag.class)??[];group.push(tag);groups.set(tag.class,group);}return [...groups].sort(([a],[b])=>a.localeCompare(b));},[shown]);
   // Referenced tags are often outside the active class/search filters.
   // Make the destination visible in the left browser, not just the inspector.
   function navigateToTag(id: number, nextContext?: TagContext) {
-    const tag = tags.find((candidate) => candidate.id === id);
+    const tag = lookupTag(tags,id);
     if (!tag) return;
+    setPages({});
     setQuery('');
     setFilter('all');
     // A large class might contain hundreds of entries. Do not hide a linked
@@ -454,8 +459,8 @@ export default function Tags({
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
-              const value=e.target.value.toLowerCase();
-              if(value.trim())setExpanded(old=>({...old,...Object.fromEntries(tags.filter(tag=>tag.path.toLowerCase().includes(value)||tag.class.toLowerCase().includes(value)).map(tag=>[tag.class,true]))}));
+              setPages({});
+              if(e.target.value.trim())setExpanded({});
             }}
           />
         </div>
@@ -464,6 +469,7 @@ export default function Tags({
           aria-label="Filter tag class"
           value={filter}
           onChange={(e) => {
+            setPages({});
             setFilter(e.target.value);
             if(e.target.value!=='all')setExpanded(old=>({...old,[e.target.value]:true}));
           }}
@@ -486,28 +492,41 @@ export default function Tags({
         <div className="tag-list" aria-label="Tags by class">
           {grouped.map(([c, members]) => {
             const open=expanded[c]??(!!query.trim()||filter===c||selectedTag?.class===c);
+            const size=100;
+            const last=Math.ceil(members.length/size)-1;
+            const current=Math.min(last,pages[c]??(selectedTag?.class===c&&!term?Math.max(0,Math.floor(members.indexOf(selectedTag)/size)):0));
+            const movePage=(index:number)=>setPages(old=>({...old,[c]:index}));
+            const label=classNames[c]??c;
             return <div className="tag-class-group" key={c}>
             <button className="tag-class-toggle" aria-label={`Toggle ${classNames[c]??c} class (${c})`} aria-expanded={open} aria-controls={`tag-class-${c}`} onClick={()=>setExpanded(old=>({...old,[c]:!open}))}>
               <ChevronRight size={14} className={open?'expanded':''}/><strong>{classNames[c]??c}</strong><code>{c}</code><span>{formatNumber(members.length)}</span>
             </button>
-            {open&&<div id={`tag-class-${c}`} role="group" aria-label={`${classNames[c]??c} tags`}>{members.map((t) => (
+            {open&&<div id={`tag-class-${c}`} role="group" aria-label={`${classNames[c]??c} tags`}>
+              {last>0&&<div className="tag-page-controls">
+                <button className="small-button" aria-label={'Previous '+label+' tags'} disabled={!current} onClick={()=>movePage(current-1)}>‹</button>
+                <select aria-label={label+' tag range'} value={current} onChange={e=>movePage(Number(e.target.value))}>
+                  {Array.from({length:last+1},(_,i)=><option key={i} value={i}>{i*size+1}–{Math.min((i+1)*size,members.length)} of {members.length}</option>)}
+                </select>
+                <button className="small-button" aria-label={'Next '+label+' tags'} disabled={current===last} onClick={()=>movePage(current+1)}>›</button>
+              </div>}
+              {members.slice(current*size,(current+1)*size).map((t) => (
             <button
               className={`tag-row ${selected === t.id ? 'selected' : ''}`}
               key={t.id}
-              aria-pressed={selected===t.id}
+              title={paths.get(t.id)??t.path} aria-pressed={selected===t.id}
               onClick={() => {setSelected(t.id);setExtractionReceipt(null);}}
             >
               <FileCode2 size={14}/>
               <span>
-                <strong>{shortPath(renamedTagPath(project,t))}</strong>
-                <small>{renamedTagPath(project,t).split(/[\\/]/).slice(0, -1).join(' / ')}</small>
+                <strong>{shortPath(paths.get(t.id)??t.path)}</strong>
+                <small>{(paths.get(t.id)??t.path).split(/[\\/]/).slice(0, -1).join(' / ')}</small>
               </span>
-              {(project.tagEdits.some((e) => e.tagId === t.id)||project.tagRenames?.some(rename=>rename.sourceTagId===t.id)) && <span className="edit-dot" />}
+              {(edited.has(t.id)||paths.has(t.id)) && <span className="edit-dot" />}
             </button>
           ))}</div>}
           </div>;
           })}
-          {shown.length === 0 && <div className="list-empty">No tags match this search.</div>}
+          {shown.length === 0 && <div className="list-empty">No tags match. <button onClick={()=>{setQuery('');setFilter('all');setPages({});}}>Clear search and class filter</button></div>}
         </div>
         <div className="panel-foot">{shown.length} matching · indexed from cache</div>
       </aside>
@@ -792,7 +811,7 @@ export default function Tags({
               <div className="reference-list">
                 <h3>Referenced tags</h3>
                 {selectedTag.references.map((ref) => {
-                  const target = tags.find((t) => t.id === effectiveReferenceId(project, selectedTag, ref));
+                  const target = lookupTag(tags,effectiveReferenceId(project, selectedTag, ref));
                   return (
                     <button
                       key={`${ref.offset}-${ref.targetId}`}
@@ -855,7 +874,7 @@ export default function Tags({
               {selectedTag.references.length > 0 && <div className="graph-trunk" />}
               {selectedTag.references.slice(0, 6).map((ref) => {
                 const targetId = effectiveReferenceId(project, selectedTag, ref);
-                const target = tags.find((t) => t.id === targetId);
+                const target = lookupTag(tags,targetId);
                 return (
                   <button
                     key={ref.offset}

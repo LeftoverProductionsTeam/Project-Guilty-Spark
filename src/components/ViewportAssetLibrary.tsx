@@ -1,4 +1,5 @@
 import { ArrowLeftRight } from 'lucide-react';
+import { tagMatches } from '../tagRenames';
 import AssetSourceBrowser from './AssetSourceBrowser';
 import LibraryAssetPreview from './LibraryAssetPreview';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -157,11 +158,11 @@ export default function ViewportAssetLibrary({
     if(activeSource!=='all'||rows[0]?.sourceId===projectId)return rows;
     return rows.filter(row=>row.sourceId===projectId).concat(rows.filter(row=>row.sourceId!==projectId));
   },[assets,activeSource,kind,query,projectId]);
-  const tagRows=useMemo(()=>kind!=='tags'?[]:ordered.flatMap(doc=>{
+  const tagGroups=useMemo(()=>kind!=='tags'?[]:ordered.flatMap(doc=>{
     const project=doc.history.current;
     if(!project||!doc.inspection||(activeSource!=='all'&&project.id!==activeSource))return [];
-    return doc.inspection.tags.filter(tag=>!term||assetSearchText(tag.path).includes(term)||tag.class.includes(term))
-      .map(tag=>({tag,id:project.id,title:project.title}));
+    const tags=doc.inspection.tags;
+    return [{tags:term?tags.filter(tag=>tagMatches(tag,term)):tags,id:project.id,title:project.title}];
   }),[kind,ordered,activeSource,term]);
   const byTag = useMemo(()=>{
     const rows=new Map<string,ViewportAsset>();
@@ -172,9 +173,18 @@ export default function ViewportAssetLibrary({
     }
     return rows;
   },[kind,assets]);
-  const total=kind==='tags'?tagRows.length:shown.length;
+  const total=kind==='tags'?tagGroups.reduce((n,g)=>n+g.tags.length,0):shown.length;
   const pageSize=150;
   const page=Math.max(0,Math.min(assetPage,Math.ceil(total/pageSize)-1));
+  const tagRows=useMemo(()=>{
+    let start=page*pageSize;
+    return tagGroups.flatMap(({tags,id,title})=>{
+      const from=start;
+      start-=tags.length;
+      if(from>=tags.length||from<=-pageSize)return [];
+      return tags.slice(Math.max(0,from),from+pageSize).map(tag=>({tag,id,title}));
+    });
+  },[tagGroups,page]);
   const displayed = useMemo(()=>shown.slice(page*pageSize,(page+1)*pageSize),[shown,page]);
   const sourceOptions = useMemo(()=><>
           {sources.map(([id, title]) => (
@@ -249,7 +259,7 @@ export default function ViewportAssetLibrary({
       style={{'--asset-preview-size': `${previewSize}px`} as CSSProperties}>
       <div className="asset-library-toolbar">
         <input aria-label="Search loaded assets" type="search" value={query}
-          onChange={event => setQuery(event.target.value)} placeholder="Search assets across maps…" />
+          onChange={event => setQuery(event.target.value)} placeholder={kind==='tags'?'Search tag paths or classes…':activeSource==='all'?'Search assets across maps…':'Search this map…'} />
         <select
           aria-label="Asset library map"
           value={activeSource}
@@ -284,11 +294,11 @@ export default function ViewportAssetLibrary({
           {importModel && <button type="button" aria-label="Import OBJ model" disabled={unavailable} onClick={importModel}>Import OBJ</button>}
           {importSound && <button type="button" aria-label="Import WAV / OGG sound" disabled={unavailable} onClick={importSound}>Import audio</button>}
         </div>}
-        <label className="asset-preview-size">
+        {kind!=='tags'&&<label className="asset-preview-size">
           <span>Preview size</span>
           <input type="range" min={48} max={160} step={8} value={previewSize}
             onChange={event => setPreviewSize(Number(event.target.value))} />
-        </label>
+        </label>}
       </div>
       {importing && <small role="status">Checking asset dependencies…</small>}
       {sourceBusy && <small role="status">Reading source assets…</small>}
@@ -343,7 +353,7 @@ export default function ViewportAssetLibrary({
       </header>}
       {kind==='tags'&&<section className="library-tag-results" aria-label="Loaded map tags">
         <small>{total} tags · Drag objects or sounds · Click to edit the source.</small>
-        {tagRows.slice(page*pageSize,(page+1)*pageSize).map(({tag,id,title})=>{
+        {tagRows.map(({tag,id,title})=>{
           const key=id+':'+tag.id, item=byTag.get(key);
           return <button key={key} type="button" disabled={unavailable}
             title={title+' · '+tag.path+(item?' · Drag to place':' · Open tag')}

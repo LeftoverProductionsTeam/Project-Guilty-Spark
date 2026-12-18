@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   effectiveReferenceId,
   fieldValue,
-  historyReducer,
+  historyReducer, tagIndex, lookupTag,
   initialHistory,
   replaceVector,
   setTagValue,
@@ -220,4 +220,13 @@ it('distinguishes nested edits from reordered native saves without losing concur
   const reordered={...changed.current!,tagEdits:[{value:3,fieldKey:'size',tagId:1}]};
   expect(historyReducer(pending,{type:'saved',project:reordered}).dirty).toBe(false);
   expect(historyReducer(pending,{type:'undo'}).current).toBe(original);
+});
+
+it('shares tag lookups per snapshot and keeps reused IDs separate across maps',()=>{
+  const a=[tag,{...tag,path:'duplicate'}],b=[{...tag,path:'new map'}];
+  expect(tagIndex(a)).toBe(tagIndex(a));
+  expect(lookupTag(a,tag.id)).toBe(tag);
+  expect(lookupTag(b,tag.id)).toBe(b[0]);
+  expect(lookupTag(a,null)).toBeUndefined();
+  expect(tagIndex(a).byClass.get(tag.class)).toEqual(a);
 });

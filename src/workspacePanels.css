@@ -899,3 +899,7 @@ html[data-gs-reduced-motion='true'] .gs-workspace-content{transition:none;}
 .selection-details-header { padding:var(--gs-ui-gap); display:grid; gap:4px; border-bottom:1px solid var(--line); }
 .selection-details-header strong { overflow-wrap:anywhere; }
 .selection-details-header small { color:var(--muted); }
+
+.tag-page-controls { display:flex;align-items:center;gap:4px;padding:3px 5px; }
+.tag-page-controls select { flex:1;min-width:0;font-size:11px; }
+.tag-page-controls button { flex:none;min-width:24px; }

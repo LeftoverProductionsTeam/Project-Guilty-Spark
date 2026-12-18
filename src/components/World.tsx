@@ -93,7 +93,7 @@ import ViewportPerformance from './ViewportPerformance';
 import {renderFeatures} from '../renderFeatures';
 import MapDecals from './MapDecals';
 import {decalTextureRequests} from '../mapDecals';
-import { fieldValue, formatNumber, replaceVector, setTagValue } from '../editor';
+import { lookupTag, fieldValue, formatNumber, replaceVector, setTagValue } from '../editor';
 import { hasRenderGeometry, levelSelection, resolveBspMesh, resolveObjectMesh, sceneModelMeshes, shaderLegend } from '../renderView';
 import { createPreviewEvidence } from '../qaEvidence';
 import { loadUserShaderTexture } from '../haloTexture';
@@ -260,7 +260,7 @@ function ViewportDropPoint({point,onReady}:{point:MutableRefObject<((x:number,y:
 }
 function SceneObjectVisual({object,inspection,assetMeshes,ownedModels,spawnModel,greenScreen=false,...props}:{object:SceneObject;inspection:MapInspection|null;assetMeshes:Record<string,MeshData>;ownedModels:Record<string,OwnedModelView>;spawnModel?:MeshData}&Omit<Parameters<typeof ObjectVisual>[0],'object'|'asset'>){
   const source=sourcePlacement(object),view=source?ownedModels[forgeModelKey(source)]:undefined;
-  const tag=greenScreen?inspection?.tags.find(tag=>tag.id===object.tagId):undefined,matte=greenScreen&&!isChromaSubject(source?.tagClass??tag?.class,object.kind,tag?.references);
+  const tag=greenScreen?lookupTag(inspection?.tags,object.tagId):undefined,matte=greenScreen&&!isChromaSubject(source?.tagClass??tag?.class,object.kind,tag?.references);
   if(source)return <ObjectVisual {...props} greenScreen={matte} object={object} asset={view?.mesh} shaderTextures={view?.shaderTextures} shaderMetadata={view?.shaderMetadata} extraTextures={view?.extraTextures}/>;
   return <ObjectVisual {...props} greenScreen={matte} object={object} asset={object.kind==='Player spawn'?spawnModel:resolveObjectMesh(inspection,object.tagId,object.assetId,assetMeshes)}/>;
 }
@@ -541,7 +541,7 @@ function Scene({
     else {
       report.bspIndex=sample.bspIndex;
       report.page=sample.lightmapKey.split(':page')[1];
-      report.shader=inspection?.tags.find(tag=>tag.id===sample.shaderTagId)?.path;
+      report.shader=lookupTag(inspection?.tags,sample.shaderTagId)?.path;
       if(lighting){
         report.primary=lighting.primary;
         report.message='Baked lighting sampled from the map.';
@@ -1566,7 +1566,7 @@ export default function World({
           const {image,levels,warning}=result;
           const texture = new THREE.DataTexture(image.pixels, image.width, image.height, THREE.RGBAFormat);
           configureSourceTexture(texture, role === 'base' ? 'shader' : 'detail', levels);
-          const appearance = role === 'base' ? inspection?.tags.find(tag => tag.id === shader)?.shaderPreview : undefined;
+          const appearance = role === 'base' ? lookupTag(inspection?.tags,shader)?.shaderPreview : undefined;
           if (appearance) {
             texture.userData.alphaTest = appearance.alphaTest;
             texture.repeat.set(...appearance.uvScale);
@@ -1635,7 +1635,7 @@ export default function World({
       const original=chain.get(bitmapImageKey(bitmapTagId,0))!;
       configureSourceTexture(texture,'shader',original.originalMipmaps??[image]);
       if(original.mipError)notify(original.mipError);
-      const metadata=inspection.tags.find(t=>t.id===shaderTagId)?.shaderPreview;
+      const metadata=lookupTag(inspection?.tags,shaderTagId)?.shaderPreview;
       if(metadata){texture.userData.alphaTest=metadata.alphaTest;texture.repeat.set(...metadata.uvScale);}
       texture.userData.rgbaBytes=texture.userData.rgbaBytes??image.pixels.byteLength;
       texture.name = `Read-only Halo cache bitmap ${image.format} #${bitmapTagId}`;
@@ -1747,7 +1747,7 @@ export default function World({
         const texture = new THREE.DataTexture(image.pixels,image.width,image.height,THREE.RGBAFormat);
         configureSourceTexture(texture,task.kind,found.originalMipmaps??[image]);
         try{withinTextureBudget(texture);}catch(e){failed++;failures.push({bitmapTagId:task.bitmapTagId,imageIndex:task.imageIndex,code:'budget-exceeded',reason:String(e)});continue;}
-        if(task.kind==='shader') {const metadata=inspection.tags.find(t=>t.id===task.shaderTagId)?.shaderPreview;
+        if(task.kind==='shader') {const metadata=lookupTag(inspection?.tags,task.shaderTagId)?.shaderPreview;
           if(metadata){texture.userData.alphaTest=metadata.alphaTest;texture.repeat.set(...metadata.uvScale);}}
         if(task.kind==='lightmap'&&!found.compatibleRuntime){
           texture.userData.nativeLightmapSource=inspection.sha256;
@@ -1859,7 +1859,7 @@ export default function World({
         texture.dispose(); notify('Source project or map changed during texture decoding; assignment discarded.'); return;
       }
       if(stillCurrent){
-        const shader=inspection?.tags.find(tag=>tag.id===tagId)?.shaderPreview;
+        const shader=lookupTag(inspection?.tags,tagId)?.shaderPreview;
         if(shader)texture.userData.alphaTest=shader.alphaTest;
         setInspectorImages(old=>{
           old[tagId]?.texture.dispose();
@@ -2029,7 +2029,7 @@ export default function World({
     if(!inspection||project.source?.sha256!==inspection.sha256||!object)return undefined;
     const model=object.sourceModel;
     if(model&&(model.projectId!==project.id||model.sourceSha256!==inspection.sha256))return undefined;
-    const tag=inspection.tags.find(entry=>entry.id===(model?.tagId??object.tagId));
+    const tag=lookupTag(inspection.tags,model?.tagId??object.tagId);
     return tag?.external?undefined:tag;
   },[inspection,project.id,project.scene,project.source?.sha256,selected]);
   const vrFields=useMemo(()=>vrTag?.fields
@@ -2215,7 +2215,7 @@ export default function World({
   const surfacePick = surfacePicks.at(-1);
   const terrain = !cinematic && selectedId === undefined && !pickTarget && !chosen &&
     surfacePick?.sourceHash === inspection?.sha256 ? surfacePick : undefined;
-  const terrainShader = terrain && inspection?.tags.find(tag => tag.id === terrain.shaderTagId);
+  const terrainShader = terrain && lookupTag(inspection?.tags,terrain.shaderTagId);
   const selectedDefinition = !cinematic&&selectedId===undefined&&(selected||terrain||selectedLevel!==null) ? {
     key: selected ?? (terrain?'surface:'+terrain.bspIndex+':'+terrain.triangle:'bsp:'+selectedLevel),
     sourceId: chosen?.sourceModel?.projectId??project.id,
@@ -3880,11 +3880,10 @@ export default function World({
               </label>
               <div className="material-lens-list">
                 {materials.map((entry) => {
-                  const tag = inspection?.tags.find((item) => item.id === entry.tagId);
+                  const tag = lookupTag(inspection?.tags,entry.tagId);
                   const bitmapRef = tag?.references?.find((r) => /^(base map|diffuse map)$/i.test(r.label));
-                  const bitmapTag = inspection?.tags.find(
-                    (t) => t.id === bitmapRef?.targetId && t.class === 'bitm',
-                  );
+                  const target = lookupTag(inspection?.tags,bitmapRef?.targetId);
+                  const bitmapTag = target?.class==='bitm'?target:undefined;
                   return (
                     <div className="material-lens-assignment" key={entry.tagId}>
                       <button
