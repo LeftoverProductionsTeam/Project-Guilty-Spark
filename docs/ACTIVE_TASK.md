@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: e52c8a75 Windows Latest. Installed SHA-256 5f2dfcb9b4e2ccdf39df5a83f084141221517add8963079c5aeaa99c1afcf184. All 73 guide entries and 71 actions exercised with no map open. MCC A10 native resource update profiles passed twice. See CREATOR_HANDOFF.md for timings and boundaries.
-Next action: When GPU contention clears, compare installed CE Blood Gulch and MCC A10 desktop rendering to b6a47cec with both material counts pinned. The earlier viewport test paused safely. Retain separate gameplay, physical VR, network and broader lighting checks. Reconciliation covered 475 identities, 25 numbered prompts and 35 supplements.
+Next action: Verify the shared map buffer change against e52c8a75 using identical native preview digests. 105 focused native tests and 48 loaded-map learning actions passed with simulated UI data for the latter. GPU rendering, gameplay and physical VR remain separate checks.
 
 ## Acceptance
 

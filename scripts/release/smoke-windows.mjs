@@ -138,6 +138,48 @@ try {
     await expect(menu).toBeHidden();
     receipt.checks.push('Workspace menu opens without shifting content and closes with Escape');
   }
+  if (process.env.SPARK_PROFILE_MAP_PREVIEWS) {
+    // Keep the WebView idle while measuring native batches. Hash DDS output in
+    // the app, without transferring artwork to the report or test runner.
+    const files=JSON.parse(process.env.SPARK_PROFILE_MAP_PREVIEWS);
+    receipt.previewProfiles=[];
+    for(const file of files){
+      const original=hash(await fs.readFile(file));
+      const report=await page.evaluate(async path=>{
+        const invoke=window.__TAURI_INTERNALS__.invoke;
+        const [{project,inspection}]=await invoke('import_paths',{paths:[path]});
+        const projectId=project.id;
+        await invoke(inspection.header.version===13?'connect_mcc_texture_resources':'auto_connect_classic_textures',
+          {projectId,knownInspectionSha256:inspection.sha256});
+        const requests=inspection.tags.filter(t=>t.class==='bitm').slice(0,8).map(t=>({bitmapTagId:t.id,imageIndex:0}));
+        let digest,images;
+        const ms=[];
+        for(let n=0;n<6;n++){
+          const start=performance.now();
+          const result=await invoke('preview_owned_cache_bitmap_batch',{projectId,requests});
+          ms.push(Math.round(performance.now()-start));
+          const valid=result.items.filter(i=>i.preview);
+          if(!valid.length || valid.some(i=>i.preview.sourceSha256!==inspection.sha256 || !i.preview.ddsBase64))
+            throw Error('Missing or mismatched native previews for '+project.title);
+          const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(valid)));
+          const current=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
+          if(n && digest!==current)throw Error('Preview data changed during repeated reads');
+          digest=current;
+          images=valid.length;
+        }
+        return {map:project.title,source:inspection.sha256,images,digest,ms};
+      }, file);
+      expect(report.source).toBe(original);
+      expect(hash(await fs.readFile(file))).toBe(original);
+      console.log('PREVIEWS '+JSON.stringify(report));
+      receipt.previewProfiles.push(report);
+    }
+    if(process.env.SPARK_EXPECT_MAP_PREVIEWS){
+      expect(receipt.previewProfiles.map(p=>[p.source,p.images,p.digest]))
+        .toEqual(JSON.parse(process.env.SPARK_EXPECT_MAP_PREVIEWS));
+    }
+    receipt.checks.push('Timed native bitmap batches and verified stable image data on unchanged inputs');
+  }
   if (process.env.SPARK_PROFILE_MCC_CONNECTION) {
     // Measure the real native response without starting a renderer or sending
     // the map mesh back over the test connection. Use the isolated QA library.

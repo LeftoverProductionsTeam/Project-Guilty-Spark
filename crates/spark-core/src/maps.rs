@@ -530,22 +530,25 @@ pub(crate) fn read_cache_snapshot(path: &Path) -> Result<(MapHeader, Vec<u8>, St
     let bytes=normalize_cache_snapshot(&header,bytes)?;
     Ok((header,bytes,sha256))
 }
+/// Share the Vec itself. Converting Vec<u8> into Arc<[u8]> allocates and
+/// copies every map byte for each independent texture, model or sound batch.
 /// One bounded immutable decompression cache. Every caller still reads and
 /// hashes the entire original file; a timestamp or path never proves identity.
 /// Serializing normalization also prevents simultaneous texture batches from
 /// each inflating the same Xbox campaign into another hundreds-of-MiB buffer.
-pub(crate) fn read_cache_snapshot_shared(path: &Path) -> Result<(MapHeader, Arc<[u8]>, String)> {
-    static XBOX: OnceLock<Mutex<Option<(String, Arc<[u8]>)>>> = OnceLock::new();
+pub(crate) fn read_cache_snapshot_shared(path: &Path) -> Result<(MapHeader, Arc<Vec<u8>>, String)> {
+    static XBOX: OnceLock<Mutex<Option<(String, Arc<Vec<u8>>)>>> = OnceLock::new();
     let (header, original, hash) = read_original_cache_snapshot(path)?;
     if header.version != 5 || !header.compressed || header.declared_size > 320 * 1024 * 1024 {
-        return Ok((header.clone(), Arc::from(normalize_cache_snapshot(&header, original)?), hash));
+        let bytes = normalize_cache_snapshot(&header, original)?;
+        return Ok((header, Arc::new(bytes), hash));
     }
     let mut cached = XBOX.get_or_init(|| Mutex::new(None)).lock()
         .map_err(|_| SparkError::Invalid("Xbox snapshot cache lock failed".into()))?;
     if let Some((identity, bytes)) = cached.as_ref().filter(|(identity, _)| identity == &hash) {
         return Ok((header, Arc::clone(bytes), identity.clone()));
     }
-    let bytes: Arc<[u8]> = Arc::from(normalize_cache_snapshot(&header, original)?);
+    let bytes = Arc::new(normalize_cache_snapshot(&header, original)?);
     *cached = Some((hash.clone(), Arc::clone(&bytes)));
     Ok((header, bytes, hash))
 }
@@ -553,13 +556,17 @@ pub(crate) fn read_cache_snapshot_shared(path: &Path) -> Result<(MapHeader, Arc<
 /// payload which will not be inspected. The original SHA remains the identity.
 pub(crate) fn read_original_cache_snapshot(path:&Path)->Result<(MapHeader,Vec<u8>,String)>{
     let file = File::open(path)?;
-    if file.metadata()?.len() > MAX_CACHE_BYTES {
+    let length = file.metadata()?.len();
+    if length > MAX_CACHE_BYTES {
         return invalid(format!("Cache exceeds this reader's {} MiB memory safety limit. Use installed tool adapters for larger maps.",MAX_CACHE_BYTES/1024/1024));
     }
-    let mut bytes = vec![];
-    file.take(MAX_CACHE_BYTES + 1).read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > MAX_CACHE_BYTES {
-        return invalid("Cache grew beyond the memory safety limit while reading");
+    // One extra byte detects a growing source without doubling a large allocation.
+    let mut bytes = Vec::new();
+    bytes.try_reserve_exact(length as usize + 1)
+        .map_err(|_| SparkError::Invalid("Insufficient memory to read this map. Close unused maps and retry.".into()))?;
+    file.take(length + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 != length {
+        return invalid("Map size changed while reading. Wait for the map to finish saving and reopen it.");
     }
     let header = parse_header(&bytes, bytes.len() as u64)?;
     if header.declared_size as u64 > MAX_CACHE_BYTES {
@@ -2727,7 +2734,7 @@ pub fn compiled_biped_uses_player_physics(
 }
 
 fn compiled_biped_span(path: &Path, map: &MapInspection, biped: &str, size: usize)
-    -> Result<(Arc<[u8]>, usize)> {
+    -> Result<(Arc<Vec<u8>>, usize)> {
     if !matches!(map.header.version, 609 | 13) || map.header.extended {
         return invalid("Compiled player physics readback requires standard CE609 or MCC13");
     }

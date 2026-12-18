@@ -1,3 +1,5 @@
+import {SPARK_FEATURES,taskLabel} from '../../src/featureCatalog';
+import {workspaceLabel} from '../../src/workspaceCatalog';
 import {readFile} from 'node:fs/promises';
 import {PerspectiveCamera,Vector3} from 'three';
 import {workshopExample} from '../../src/bspWorkshop';
@@ -13231,4 +13233,39 @@ test('task search switches map tools and restores the Asset Library',async({page
  await expect(shelf).toBeHidden();
  await find('asset library');
  await expect(shelf).toBeVisible();
+});
+
+test('loaded map guides open the advertised workspace and editing section',async({page})=>{
+  test.setTimeout(150000);
+  await mockDesktop(page);
+  await openFixture(page);
+  const sections:Record<string,string>={
+    'game-modes':'Rules','visual-logic':'Logic / Events',extraction:'Extraction',
+    'cinematic-timeline':'Cinematic timeline','custom-powerups':'Custom power-ups',
+    missions:'Mission director',sessions:'Halo server','portability-lab':'Portability Lab',
+    build:'Build',convert:'Build','working-tag-build':'Build',
+  };
+  const search=page.getByRole('searchbox',{name:'Find a demo or workflow'});
+  const guides=page.getByRole('navigation',{name:'Task guides'});
+  const errors:string[]=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  for(const feature of SPARK_FEATURES.filter(f=>f.needsProject && f.status!=='Research')){
+    await test.step(taskLabel(feature),async()=>{
+      await chooseTool(page,'Learning center');
+      await search.fill(taskLabel(feature));
+      await guides.getByRole('button',{name:taskLabel(feature),exact:true}).click();
+      const article=page.locator('.learning-guide');
+      await expect(article).toHaveAttribute('data-workflow',feature.id);
+      const launch=article.locator('button.primary');
+      const target=feature.workshopEntry?'library':feature.workspace==='world'?'quickforge':feature.workspace;
+      const label=workspaceLabel(target);
+      await expect(launch).toHaveText(feature.workshopEntry?'Create or open source map':'Open '+label);
+      await launch.click();
+      await expect(page.locator('.gs-workspace-window-title')).toHaveText(new RegExp('^'+label+'$','i'));
+      await expect(page.getByText('Loading workspace…',{exact:true})).toBeHidden();
+      if(sections[feature.id])await expect(page.getByRole('tab',{name:sections[feature.id],selected:true,exact:true})).toBeVisible();
+      await expect(page.locator('.learning-guide')).toBeHidden();
+      expect(errors).toEqual([]);
+    });
+  }
 });

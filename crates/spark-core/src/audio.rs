@@ -60,7 +60,7 @@ pub struct AudioPreview {
 
 struct SoundData {
     report: SoundInspection,
-    bytes: std::sync::Arc<[u8]>,
+    bytes: std::sync::Arc<Vec<u8>>,
     ranges: Vec<(usize, usize)>,
     external:std::collections::BTreeMap<usize,Vec<u8>>,
     descriptors: Vec<Option<usize>>,
@@ -150,7 +150,7 @@ fn sound_data(path: &Path, expected_sha256: &str, tag_id: u32,resources:Option<(
     }
     sound_data_snapshot(header,bytes,sha256,tag_id,resources,audio)
 }
-fn sound_data_snapshot(header:maps::MapHeader,bytes:std::sync::Arc<[u8]>,sha256:String,tag_id:u32,resources:Option<(&Path,&str)>,audio:Option<&crate::mcc_audio::Binding>)->Result<SoundData>{
+fn sound_data_snapshot(header:maps::MapHeader,bytes:std::sync::Arc<Vec<u8>>,sha256:String,tag_id:u32,resources:Option<(&Path,&str)>,audio:Option<&crate::mcc_audio::Binding>)->Result<SoundData>{
     if ![5,6, 7, 609,13].contains(&header.version) || header.extended {
         return invalid("Audio preview requires an unextended classic or MCC Halo 1 cache with supported sound metadata");
     }
