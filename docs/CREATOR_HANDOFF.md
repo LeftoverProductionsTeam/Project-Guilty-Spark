@@ -56,6 +56,13 @@ In **Map library → Create a map**, name the project, choose **Halo Custom Edit
 
 For a playable rebuild you need a matching editing kit, a working copy of its editable tags and compatible tools. A folder containing only the kit executable and its compressed archive does not supply loose tags. Keep a CE project paired with CE-compatible tags. Do not point a CE build at unrelated MCC resources. Resolve missing dependencies before starting an expensive bake.
 
+### Configure build folders and switch Halo versions
+
+- **Default tools** — With no active map profile, choose **Build & playtest → Build tools → Editable Halo Tags**. Select the extracted folder containing `globals/globals.globals`, choose **Check folder**, then **Apply preferences**. A missing or invalid globals header leaves the previous preference intact. Use **Apply preferences with partial tags** only when you intentionally need a subset for editing. A valid header alone cannot establish build compatibility.
+- **Map-specific tools** — In **Build & playtest → Engine build targets**, choose **Target runtime → Add runtime target**. The first profile becomes active. Adding another keeps the active selection. Click **Build tools** to open the selected profile's folders. Set **Authoring kit generation**, **Map Builder folder**, **Editable Halo Tags folder** and **Invader folder** for that runtime. Use **Ctrl+S** to save the map.
+
+Desktop checks on Windows builds `c95c0ff4` and `cb87c0b2` covered correcting an invalid default path, an explicit partial tag folder, switching a new Custom Edition map to MCC, Undo/Redo, and retaining two profiles after restart. The default-folder check used a verified globals tag from the installed kit. These checks cover configuration and saving. They did not compile or launch a map.
+
 ## Build your first room
 
 1. Switch to **Level editor → BSP Workshop → Start with one room**. Check that Room 1 appears in the source list. The empty space inside is playable air.
