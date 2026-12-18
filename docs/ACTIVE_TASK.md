@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 58fd6b03 Windows Latest. Six task shortcuts passed on a saved, reopened and exported Workshop level. See CREATOR_HANDOFF.md.
-Next action: Check other guide links on loaded maps, format 17 textures and workspace return requests. Keep imported section dragging, grouped prefabs, immediate Save, GPU bake and runtime checks open.
+Latest verified revision: 16091a80 Windows Latest. Blood Gulch thumbnail fit, placement, Undo, Redo, Save and reopen passed. See CREATOR_HANDOFF.md.
+Next action: Profile the 14.39 s first placement, other guide links, format 17 textures and workspace return requests. Keep imported section dragging, grouped prefabs, immediate Save, GPU bake and runtime checks open.
 
 ## Acceptance
 

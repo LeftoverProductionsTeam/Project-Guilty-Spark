@@ -1,6 +1,12 @@
 # Spark creator handoff
 
-## Windows Latest 58fd6b03 · Find a tool by task
+## Windows Latest 16091a80 · Asset Library previews
+
+Open **Level editor → Asset Library** and adjust **Preview size**. Models now fit the available picture area independently of any camera adjustments made in the Tag editor. Existing previews refresh as they come into view.
+
+The packaged Windows test on Custom Edition Blood Gulch measured the assault rifle, pistol and Warthog at 90% of the 96 px preview height with all edges clear. The slider reached 48 and 160 px, then retained 72 px after reopening. Warthog drag-and-drop, Undo, Redo and Save passed with the original map hash unchanged. First placement took 14.39 seconds in this isolated profile. Import speed remains a separate issue.
+
+## Windows 58fd6b03 · Find a tool by task
 
 Press **Ctrl+K** or click the upper-left monitor and choose **Find tools**. Type what you want to do. Use the arrow keys and Enter to open a result, or choose **Guide** for instructions. If you need to open a map first, the result tells you and opens the guide. To browse instead, open **Learning center → Guides → Show all guides**.
 
