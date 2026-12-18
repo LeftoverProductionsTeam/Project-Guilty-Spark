@@ -112,7 +112,7 @@ import {campaignStartId} from '../nativeOperations';
 import BspWorkshop from './BspWorkshop';
 import LogicEvents from './LogicEvents';
 import { addLogicTrigger, type NativeLogicSource } from '../nativeLogic';
-import {workshopSurfaceSelection, worldVertex, workshopPivot, moveWorkshopVertices,
+import {pointInsideWorkshop,workshopSurfaceSelection, worldVertex, workshopPivot, moveWorkshopVertices,
   addWorkshopPortal, workshopPortalSection, extrudeFace, placeWorkshopPrimitive} from '../bspWorkshop';
 import type {BspBrush,WorkshopPrimitive,WorkshopSelection} from '../bspWorkshop';
 import {nearestWorkshopPart} from '../bspPicking';
@@ -1211,19 +1211,40 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, [activity.active,doc, selected, selectedZone, project.firefight, cameraMode, bspMode, workshop,assetBusy,studioRole,nativeAiStart,nativeVolume,encounterPlacement,activeSculpt]);
-  function addPolygonHill(rawPoint: Vec3 = [0, 0, 0]) {
+  function nextHillCenter(): Vec3 {
+    const occupied=hillAreas(doc.objectives).map(({polygon})=>({
+      left:Math.min(...polygon.map(p=>p[0])),right:Math.max(...polygon.map(p=>p[0])),
+      bottom:Math.min(...polygon.map(p=>p[1])),top:Math.max(...polygon.map(p=>p[1])),
+    }));
+    const source=doc.workshop;
+    const rooms=source?.brushes.filter(b=>b.role==='space')??[];
+    const offsets=[0,5.5,-5.5];
+    for(const room of rooms.length?rooms:[null]){
+      const [cx,cy]=room?workshopPivot(room):[0,0];
+      const floor=room?Math.min(...room.vertices.map(v=>worldVertex(room,v)[2])):0;
+      for(const dy of offsets)for(const dx of offsets){
+        const [x,y,z]=snapPoint([cx+dx,cy+dy,floor],gridSnap?snap:0);
+        if(occupied.some(b=>x+2.5>=b.left&&x-2.5<=b.right&&y+2.5>=b.bottom&&y-2.5<=b.top))continue;
+        if(source&&room&&![-2.5,0,2.5].every(u=>[-2.5,0,2.5].every(v=>
+          pointInsideWorkshop(source,[x+u,y+v,z+0.05])&&pointInsideWorkshop(source,[x+u,y+v,z+0.7]))))continue;
+        return [x,y,z];
+      }
+    }
+    throw Error('No clear preset position. Drag Add four-corner hill onto an open area in the map.');
+  }
+  function addPolygonHill(rawPoint?: Vec3) {
     const usageId = nextFreeUsageId(doc, 'hill');
     if (usageId === null || doc.objectives.length + 4 > 200) {
       notify('No free hill index or not enough Halo CE netgame flag slots (200 maximum).', 'error');
       return;
     }
     try {
-      const markers = makeFourPointHill(snapPoint(rawPoint, gridSnap ? snap : 0), usageId, 2.5, 2.5);
+      const markers = makeFourPointHill(rawPoint?snapPoint(rawPoint, gridSnap ? snap : 0):nextHillCenter(), usageId, 2.5, 2.5);
       commit({ ...doc, objectives: [...doc.objectives, ...markers] }, `Add polygonal King hill ${usageId}`);
       setSelected([markers[0].id]);
       setTab('properties');
       notify(
-        `Added hill ${usageId}: 4 convex-hull corner markers, 5×5 world units. Source-only; compile the scenario in Halo Tool/Sapien.`,
+        `Added hill ${usageId}: 4 convex-hull corner markers, 5×5 world units. Check the corners, then compile in Build & playtest.`,
       );
     } catch (e) {
       notify(String(e), 'error');

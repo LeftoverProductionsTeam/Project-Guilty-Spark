@@ -108,7 +108,7 @@ export default function GameModeAuthoring({
             }catch(error){setModeError(error instanceof Error?error.message:String(error));}
           }}>{conquest.enabled?'Remove Conquest marker':'Enable Conquest'}</button>
         </div>
-        {conquest.enabled&&!conquest.problem&&<p>In Logic / Events, add a sequence and choose Conquest signal. Use ownership for completed captures. Progress resets after each phase. Host Team King in Forerunner.</p>}
+        {conquest.enabled&&!conquest.problem&&<p>In Logic / Events, add a sequence and choose Conquest signal. Use ownership for completed captures. Progress resets after each phase. Use the Lock or unlock hill step to gate the next hill. Host Team King in Forerunner.</p>}
         {conquest.problem&&<p>{conquest.problem}</p>}
         {modeError&&<p role="alert">{modeError}</p>}
       </section>}

@@ -1,4 +1,4 @@
-import {conquestSignals} from '../haloGametypeScenario';
+import {conquestSignals,hillAreas} from '../haloGametypeScenario';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ForgeNode, QuickForgeDocument } from '../forge';
 import {
@@ -416,7 +416,15 @@ export default function LogicEvents({
             </div>
           )}
           </>}
-          <RuleSequences signals={conquestSignals(doc)} rules={rules} logic={logic} trigger={trigger} selectedVehicle={vehicleSelected ? node.value.id : ''}
+          <RuleSequences hillIds={hillAreas(doc.objectives).map(h=>h.usageId)}
+            setStartLock={(hill,initiallyLocked)=>{
+              const current=latestDocument.current;
+              const next=logicDocument(current);
+              next.rules=next.rules.map(rule=>({...rule,actions:rule.actions.map(a=>
+                a.kind==='hillLock'&&a.hill===hill?{...a,initiallyLocked}:a)}));
+              commit({...current,logic:next},'Change starting hill lock');
+            }}
+            signals={conquestSignals(doc)} rules={rules} logic={logic} trigger={trigger} selectedVehicle={vehicleSelected ? node.value.id : ''}
             doors={doors} pickups={doc.placements.filter(p=>p.tagClass==='weap'||p.tagClass==='eqip')} selectedDoor={target} vehicles={namedVehicles} groups={groups} inactiveGroups={inactiveGroups}
             dormantScripts={dormantScripts} campaign={campaign} survival={!doc.native && isSoloSurvivalMode(doc.gameMode)} onSelect={onSelect} changeRule={changeRule}
             addSequence={event=>{
@@ -626,6 +634,8 @@ export default function LogicEvents({
 }
 
 type SequenceProps = {
+  hillIds:number[];
+  setStartLock:(hill:number,locked:boolean)=>void;
   signals: ReturnType<typeof conquestSignals>;
   rules: LogicRule[];
   logic?: QuickForgeDocument['logic'];
@@ -646,7 +656,7 @@ type SequenceProps = {
   removeRule: (id:string)=>void;
 };
 
-function RuleSequences({signals,rules,logic,trigger,selectedVehicle,doors,pickups,selectedDoor,vehicles,groups,inactiveGroups,dormantScripts,
+function RuleSequences({hillIds,setStartLock,signals,rules,logic,trigger,selectedVehicle,doors,pickups,selectedDoor,vehicles,groups,inactiveGroups,dormantScripts,
   campaign,survival,onSelect,changeRule,addSequence,removeRule}:SequenceProps) {
   const firstVehicle = vehicles.find(vehicle=>vehicle.id===selectedVehicle) ?? vehicles[0];
   const eventFor = (kind:LogicEvent['kind']):LogicEvent => {
@@ -657,6 +667,12 @@ function RuleSequences({signals,rules,logic,trigger,selectedVehicle,doors,pickup
     return {kind, targetId:firstVehicle!.id};
   };
   const actions: {label:string; action:LogicAction}[] = [{label:'Wait',action:{kind:'delay',seconds:1}}];
+  const initialState=(hill:number)=>{
+    const existing=logic?.rules.flatMap(rule=>rule.actions).find(a=>a.kind==='hillLock'&&a.hill===hill);
+    return existing?.kind==='hillLock'?existing.initiallyLocked:true;
+  };
+  if(signals.length&&hillIds.length)actions.push({label:'Lock or unlock hill',
+    action:{kind:'hillLock',hill:hillIds[0],locked:false,initiallyLocked:initialState(hillIds[0])}});
   if (doors[0]) {
     for (const [label,kind,value] of [
       ['Open door','devicePosition',1], ['Close door','devicePosition',0],
@@ -760,6 +776,23 @@ function RuleSequences({signals,rules,logic,trigger,selectedVehicle,doors,pickup
                 <button title="Remove step" aria-label={'Remove step '+(index+1)} disabled={rule.actions.length===1}
                   onClick={()=>changeRule(rule.id,r=>({...r,actions:r.actions.filter((_,i)=>i!==index)}))}>×</button>
               </div>
+              {action.kind==='hillLock' && <>
+                <label>Hill<select aria-label="Conquest target hill" value={action.hill}
+                  onChange={e=>{
+                    const hill=Number(e.target.value);
+                    updateAction(index,{...action,hill,initiallyLocked:initialState(hill)});
+                  }}>
+                  {!hillIds.includes(action.hill)&&<option disabled value={action.hill}>Check hill {action.hill} in Game modes</option>}
+                  {hillIds.map(id=><option key={id} value={id}>Hill {id}</option>)}
+                </select></label>
+                <label>When triggered<select aria-label="Conquest lock action" value={action.locked?'lock':'unlock'}
+                  onChange={e=>updateAction(index,{...action,locked:e.target.value==='lock'})}>
+                  <option value="unlock">Unlock hill</option><option value="lock">Lock hill</option>
+                </select></label>
+                <label><input type="checkbox" checked={action.initiallyLocked}
+                  onChange={e=>setStartLock(action.hill,e.target.checked)}/>Hill {action.hill} starts locked (all sequences)</label>
+                <small>Locked hills keep their owner. Capture and ticket drain pause until unlocked.</small>
+              </>}
               {action.kind==='delay' && <label>Seconds<NumberField label="Logic delay seconds"
                 value={action.seconds} min={0} max={3600} onCommit={seconds=>updateAction(index,{...action,seconds})}/></label>}
               {'value' in action && <div className="forge-sequence-target">

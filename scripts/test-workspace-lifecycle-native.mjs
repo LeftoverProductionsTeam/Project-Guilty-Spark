@@ -2200,6 +2200,50 @@ try{
     console.log('PERF',JSON.stringify(timing));
     report.performancePass=timing;
   }
+  if(process.env.SPARK_LIFECYCLE_CONQUEST==='1'){
+    if(!launchOnly)throw Error('Use the isolated layout profile');
+    const title='Conquest workflow';
+    await createMultiplayerMap(main,title,'haloCustomEdition');
+    await chooseTool(main,'Level editor');
+    await main.getByRole('group',{name:'Geometry authoring mode'}).getByRole('button',{name:'BSP Workshop',exact:true}).click();
+    const start=main.getByRole('button',{name:'Start with one room',exact:true,includeHidden:true});
+    await revealPagedControl(start);
+    await start.click();
+    const modes=async()=>{
+      await chooseTool(main,'Creator Studio');
+      await main.getByRole('tab',{name:'Game modes',exact:true}).click();
+    };
+    await modes();
+    await main.getByLabel('Map mode',{exact:true}).selectOption('king');
+    for(let i=0;i<2;i++){
+      await main.getByRole('button',{name:'Place hills in Level Editor'}).click();
+      await main.getByRole('button',{name:/Add four-corner hill/}).click();
+      await modes();
+    }
+    await main.getByRole('button',{name:'Enable Conquest'}).click();
+    await main.getByRole('tab',{name:'Logic / Events',exact:true}).click();
+    const author=main.getByRole('region',{name:'Game mode authoring'});
+    await author.getByRole('button',{name:'Add sequence',exact:true}).click();
+    await author.getByLabel('Logic event',{exact:true}).selectOption('conquest');
+    await author.getByLabel('Conquest signal',{exact:true}).selectOption('gs_hill_0_red');
+    await author.getByLabel('Sequence step 1',{exact:true}).selectOption('hillLock');
+    await author.getByLabel('Conquest target hill').selectOption('1');
+    await main.keyboard.press('Control+s');
+    await expect(main.getByText('Saved',{exact:true}).first()).toBeVisible();
+    const id=(await invoke(main,'bootstrap')).entries.find(e=>e.title===title).id;
+    await main.reload();
+    await chooseTool(main,'Map library');
+    await main.locator(`.map-card[data-project-id="${id}"]`).click();
+    await modes();
+    await main.getByRole('tab',{name:'Logic / Events',exact:true}).click();
+    await expect(author.getByLabel('Conquest signal',{exact:true})).toHaveValue('gs_hill_0_red');
+    await expect(author.getByLabel('Conquest target hill')).toHaveValue('1');
+    await expect(author.getByLabel('Hill 1 starts locked (all sequences)')).toBeChecked();
+    const {project}=await invoke(main,'open_project',{id});
+    expect(project.quickForge.objectives.filter(o=>o.kind==='hill')).toHaveLength(8);
+    expect(project.quickForge.workshop.brushes).toHaveLength(1);
+    step('Blank CE room, two separate King hills and Conquest unlock rule saved and reopened');
+  }
   if(process.env.SPARK_LIFECYCLE_FIRST_ROOM==='1'){
     if(!launchOnly||!invaderDirectory||!process.env.SPARK_LOGIC_TAGS||!process.env.SPARK_LOGIC_KIT)throw Error('Use the isolated H1A dependencies for first room QA');
     const {settings}=await invoke(main,'bootstrap');

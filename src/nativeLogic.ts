@@ -20,6 +20,7 @@ export type LogicEvent =
   | { kind: 'conquest'; signal: string; percent: number }
   | { kind: 'vehicleOccupied' | 'vehicleEmpty'; targetId: string };
 export type LogicAction =
+  | { kind: 'hillLock'; hill: number; locked: boolean; initiallyLocked: boolean }
   | { kind: 'devicePosition' | 'devicePower'; targetId: string; value: number }
   | { kind: 'releaseSupplies'; targetId: string }
   | { kind: 'aiVehicleLoad'; targetId: string; encounterName: string; seat: string }
@@ -449,7 +450,7 @@ export function setConquest(doc:QuickForgeDocument,enabled:boolean):QuickForgeDo
     return addHandwrittenSource(doc,conquestMarker.filename,conquestMarker.content);
   }
   const logic=logicDocument(doc);
-  if(logic.rules.some(rule=>rule.event.kind==='conquest'))throw Error('Change or remove the Conquest events in Logic / Events before removing the marker.');
+  if(logic.rules.some(rule=>rule.event.kind==='conquest'||rule.actions.some(a=>a.kind==='hillLock')))throw Error('Change or remove the Conquest events and hill lock actions in Logic / Events before removing the marker.');
   logic.handwrittenSources=logic.handwrittenSources?.filter(s=>
     s.filename!==conquestMarker.filename||s.content!==conquestMarker.content);
   return {...doc,logic};

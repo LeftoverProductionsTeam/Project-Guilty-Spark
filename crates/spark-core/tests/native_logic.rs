@@ -774,8 +774,7 @@ fn survival_wave_releases_one_dormant_pickup_and_rejects_duplicate_ownership() {
     assert!(l::validate(&doc).unwrap_err().to_string().contains("Once enabled"));
 }
 
-#[test]
-fn conquest_outputs_follow_hill_ids_and_reset_repeating_events() {
+fn conquest_level() -> q::QuickForgeDocument {
     let mut d = level();
     d.game_mode = "king".into();
     d.objectives.clear();
@@ -800,6 +799,12 @@ fn conquest_outputs_follow_hill_ids_and_reset_repeating_events() {
         rule.event = l::Event::Conquest { signal: signal.to_string(), percent: 40 };
         logic.rules.push(rule);
     }
+    d
+}
+
+#[test]
+fn conquest_outputs_follow_hill_ids_and_reset_repeating_events() {
+    let mut d = conquest_level();
     let source = l::generate(&d).unwrap().unwrap().content;
     assert!(source.contains("(sleep_until (<= (device_group_get gs_tickets_blue) 0.400000) 1)"));
     assert!(source.contains("(sleep_until (not (>= (device_group_get gs_hill_7_blue_progress) 0.400000)) 1)"));
@@ -813,4 +818,62 @@ fn conquest_outputs_follow_hill_ids_and_reset_repeating_events() {
     assert_eq!(l::conquest_features(&d).unwrap(), ["mode.conquest_outputs.v1"]);
     d.logic.as_mut().unwrap().rules[0].event = l::Event::Conquest {signal:"gs_hill_4_red".into(),percent:50};
     assert!(l::generate(&d).is_err());
+}
+
+#[test]
+fn conquest_locks_compile_and_preserve_the_starting_state() {
+    let mut d = conquest_level();
+    d.placements.clear();
+    let logic = d.logic.as_mut().unwrap();
+    logic.devices.clear();
+    logic.triggers.clear();
+    logic.rules.truncate(2);
+    for (i, rule) in logic.rules.iter_mut().enumerate() {
+        rule.actions = vec![l::Action::HillLock { hill: 3, locked: i == 0, initially_locked: true }];
+    }
+    d.objectives[0].visible = false;
+    assert_eq!(l::conquest_features(&d).unwrap(), ["mode.conquest_outputs.v1","mode.conquest_progress.v1","mode.conquest_locks.v1"]);
+    let source = l::generate(&d).unwrap().unwrap().content;
+    assert!(source.contains("(device_group_set gs_hill_3_locked 0.0)"));
+    let groups = l::scenario_commands(&d, "king").unwrap();
+    let locks: Vec<_> = groups.iter().filter(|cmd|cmd.args.iter().any(|arg|arg=="gs_hill_3_locked")).collect();
+    assert_eq!(locks.len(),1);
+    assert!(locks[0].args.windows(2).any(|p|p[0].ends_with(".initial_value") && p[1]=="1"));
+    let mut bad = d.clone();
+    bad.logic.as_mut().unwrap().rules[1].actions[0] = l::Action::HillLock {hill:3,locked:false,initially_locked:false};
+    assert!(l::generate(&bad).is_err());
+    bad.logic.as_mut().unwrap().rules[1].actions[0] = l::Action::HillLock {hill:4,locked:false,initially_locked:true};
+    assert!(l::generate(&bad).is_err());
+
+    let Some(edit) = std::env::var_os("SPARK_NATIVE_INVADER_EDIT") else {return};
+    let edit = std::path::PathBuf::from(edit);
+    let script = edit.with_file_name("invader-script.exe");
+    let root = tempfile::tempdir_in(std::env::var_os("SPARK_GENERATED_ROOT").unwrap()).unwrap();
+    let tags = root.path().join("tags");
+    let data = root.path().join("data");
+    let scripts = data.join("scripts");
+    std::fs::create_dir_all(&scripts).unwrap();
+    std::fs::create_dir(&tags).unwrap();
+    std::fs::write(scripts.join("logic.hsc"),source).unwrap();
+    let marker = &d.logic.as_ref().unwrap().handwritten_sources[0];
+    std::fs::write(scripts.join(&marker.filename),&marker.content).unwrap();
+    let run = |tool:&std::path::Path,args:&[String]| {
+        let result = std::process::Command::new(tool).current_dir(root.path()).arg("-t").arg(&tags).args(args).output().unwrap();
+        let errors = String::from_utf8_lossy(&result.stderr);
+        assert!(result.status.success() && !errors.contains("ERROR:"),"{errors}");
+        String::from_utf8(result.stdout).unwrap()
+    };
+    run(&edit,&["-N","-S","type","multiplayer","king.scenario"].map(str::to_owned));
+    for cmd in groups.iter().filter(|cmd|cmd.phase=="logic-groups") {
+        run(&edit,&cmd.args);
+    }
+    for engine in ["gbx-custom","mcc-cea"] {
+        run(&script,&["-d",&data.to_string_lossy(),"-g",engine,"-E","king"].map(str::to_owned));
+        let names = run(&edit,&["-G","scripts[*].name","king.scenario"].map(str::to_owned));
+        assert!(names.contains("gs_conquest") && names.contains("gs_logic_init"));
+        for rule in &d.logic.as_ref().unwrap().rules {
+            assert!(names.contains(&l::native_name("evt",&rule.id)));
+        }
+        println!("Compiled visual lock and output rules on {engine}");
+    }
 }

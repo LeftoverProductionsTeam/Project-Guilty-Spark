@@ -12912,18 +12912,21 @@ test('Forerunner Conquest uses King hills and preserves other scripts through hi
   const p=(window as any).__sparkMock.projects.a.project;
   p.quickForge={schemaVersion:1,name:'Territories',template:'customBlank',runtimeId:'haloCustomEdition',gameMode:'slayer',
     skyPath:null,buildQuality:'draft',geometry:[],materials:[],placements:[],spawns:[],
-    objectives:[0,1].flatMap(team=>[[0,0],[4,0],[4,4],[0,4]].map(([x,y],sequence)=>({
-      name:'Hill '+team,id:'point'+team+sequence,team,sequence,kind:'hill',position:[x+team*20,y,1],facing:0,locked:false,visible:true
-    }))),logic:{schemaVersion:1,triggers:[],devices:[],rules:[],handwrittenSources:[{filename:'local.hsc',content:'; mine'}]}};
+    objectives:[],logic:{schemaVersion:1,triggers:[],devices:[],rules:[],handwrittenSources:[{filename:'local.hsc',content:'; mine'}]}};
  });
  await openFixture(page);
  await chooseTool(page,'Creator Studio');
  await page.getByRole('tab',{name:'Game modes',exact:true}).click();
  await page.getByLabel('Map mode',{exact:true}).selectOption('king');
  const area=page.getByRole('region',{name:'Forerunner Conquest'});
- await area.getByText('Place hills in Level Editor').click();
- await expect(page.getByRole('button',{name:/Add four-corner hill/})).toBeFocused();
- await chooseTool(page,'Creator Studio');
+ for(let i=0;i<2;i++){
+   await area.getByText('Place hills in Level Editor').click();
+   const add=page.getByRole('button',{name:/Add four-corner hill/});
+   await expect(add).toBeFocused();
+   await add.click();
+   await chooseTool(page,'Creator Studio');
+   await expect(area.getByText((i+1)+' hills')).toBeVisible();
+ }
  await area.getByText('Enable Conquest').click();
  await expect(area.getByText('Remove Conquest marker')).toBeVisible();
  await page.keyboard.press('Control+z');
@@ -12938,13 +12941,24 @@ test('Forerunner Conquest uses King hills and preserves other scripts through hi
  await expect.poll(sources).toEqual([{filename:'local.hsc',content:'; mine'}]);
  await area.getByText('Enable Conquest').click();
  await page.getByRole('tab',{name:'Logic / Events',exact:true}).click();
- await page.getByRole('button',{name:'Add sequence',exact:true}).click();
- await page.getByLabel('Logic event',{exact:true}).selectOption('conquest');
- await page.getByLabel('Conquest signal',{exact:true}).selectOption('gs_hill_1_red_progress');
- const threshold=page.getByLabel('Conquest threshold',{exact:true});
+ const author=page.getByRole('region',{name:'Game mode authoring'});
+    await author.getByRole('button',{name:'Add sequence',exact:true}).click();
+ await author.getByLabel('Logic event',{exact:true}).selectOption('conquest');
+ await author.getByLabel('Conquest signal',{exact:true}).selectOption('gs_hill_1_red_progress');
+ const threshold=author.getByLabel('Conquest threshold',{exact:true});
  await threshold.fill('65');
  await threshold.press('Enter');
+ await author.getByLabel('Sequence step 1',{exact:true}).selectOption('hillLock');
+ await expect(author.getByLabel('Conquest target hill')).toHaveValue('0');
+ await expect(author.getByLabel('Conquest lock action')).toHaveValue('unlock');
+ const startLock=author.getByLabel('Hill 0 starts locked (all sequences)');
+ await expect(startLock).toBeChecked();
+ await startLock.uncheck();
+ await page.keyboard.press('Control+z');
+ await expect(startLock).toBeChecked();
  await page.keyboard.press('Control+s');
+ await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge.logic.rules[0]?.actions[0]))
+   .toEqual({kind:'hillLock',hill:0,locked:false,initiallyLocked:true});
  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge.logic.rules[0]?.event))
    .toEqual({kind:'conquest',signal:'gs_hill_1_red_progress',percent:65});
  await page.getByRole('tab',{name:'Rules',exact:true}).click();
