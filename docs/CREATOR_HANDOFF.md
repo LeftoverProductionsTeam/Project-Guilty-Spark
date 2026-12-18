@@ -1,5 +1,10 @@
 # Spark creator handoff
 
+## Desktop creator checks, December 18
+
+- **Level Editor → BSP Connections → Plan connected tunnel → Make three-route seam**. With matching CE tags for Timberland and Sidewinder, select **Connection route → High-ground route**, set **Tunnel width** to 4.5 and choose **Apply connection → Preview joined seam & clearance**. On `3c49ec3d` all three routes returned standing-player samples. Undo, Redo and reopening retained the plan. Vehicle traversal and in-game transitions remain unverified here.
+- **Tag Browser → Materials → Inspect bitmap pixels & reflections**. Select an editable shader with a bitmap, then inspect its original pixels. For a cubemap, switch between the six faces. On `7030d3ff` the packaged MCC Blood Gulch check compared source pixels and exercised all faces. The same session checked collision geometry, animation playback and sound controls. Machinima camera keys and green-screen settings survived an application restart. Sound quality and video export require separate checks.
+
 ## Windows workflow checks, December 17
 
 On packaged revision `3c49ec3d`, the following paths were exercised in an isolated desktop library.

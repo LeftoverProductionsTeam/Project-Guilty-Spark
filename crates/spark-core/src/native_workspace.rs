@@ -14,9 +14,8 @@ pub(crate) fn prepare_command(
     let extended = tool == "invader-extract.exe"
         || tool == "invader-dependency.exe" && matches!(phase, "ce-dependencies" | "asset-dependencies")
         || tool == "invader-edit.exe" && phase == "asset-native-readback"
-        || tool == "invader-build.exe" && phase == "compile-ce";
+        || tool == "invader-build.exe" && matches!(phase, "compile-ce" | "compile");
     let relative = match tool.as_str() {
-        "invader-build.exe" => phase == "compile-ce",
         "invader-refactor.exe" => matches!(phase, "asset-references" | "tag-renaming" | "xbox-model-references"),
         "invader-convert.exe" => phase == "xbox-model-to-pc",
         "invader-edit.exe" => matches!(phase, "asset-native-readback" | "asset-placement" | "tag-renaming"
@@ -109,5 +108,11 @@ mod tests {
         assert_eq!(&extraction[2..], &actual[2..]);
         let relative = extraction_arguments(&["--tags".into(), "tags".into()], &root, true).unwrap();
         assert_eq!(relative[1], extraction[1]);
+        for phase in ["compile", "compile-ce"] {
+            let (prepared, _) = super::prepare_command(
+                std::path::Path::new("invader-build.exe"), &root, &args, phase,
+            ).unwrap();
+            assert_eq!(prepared.as_ref(), Some(&extraction));
+        }
     }
 }
