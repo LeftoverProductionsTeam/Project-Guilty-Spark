@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 8e2996cb Windows Latest hash and six-wave desktop authoring with restart passed. Prior 4a919d8e native counts 1 and 2 verified, only first observed in gameplay.
-Next action: Verify second wave and victory through ordinary combat, then peer AI and Zombie behavior. Keep traversal, VR and lighting gates open.
+Latest verified revision: 12a10464 Windows Latest. Blood Gulch and a10 installed tag search, preview and switch checks passed. See CREATOR_HANDOFF.md for timing limits.
+Next action: Profile slow a10 material readiness and warm model search clears. Preserve Firefight second wave, Zombie AI, native lighting, traversal and VR gates.
 
 ## Acceptance
 

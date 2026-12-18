@@ -1,6 +1,24 @@
 # Spark creator handoff
 
-## Windows Latest 8e2996cb · Firefight source recovery
+## Windows Latest 12a10464 · Search original and pending names
+
+In **Level editor → Asset Library**, choose a loaded map and **All map tags**. Search by class or part of the path. After a rename, both the original and pending paths find the same tag. Look for **Renamed** and hover for the original path. Clicking opens the source tag. Use **Tag editor → Search tags** for the same search within a class. Undo restores the previous name. Unopened maps still use their on-disk index. A pending rename does not rewrite the source or make an incompatible asset placeable.
+
+**Verification.** Eight unit tests and two browser workflows passed, including the rename and cross-map pagination check. The packaged Windows app used unmodified MCC maps in isolated libraries, loaded materials, searched assets, switched workspaces three times, checked a nonblank thumbnail and searched **All map tags**. Pending rename lookup was tested in the browser fixture only.
+
+| Milliseconds, 8e2996cb → 12a10464 | Blood Gulch | a10 (9 BSPs) |
+|---|---:|---:|
+| Open to material readiness | 7348 → 6041 | 18213 → 18397 |
+| First visible preview after library access | 12 → 8 | 12 → 13 |
+| First pistol / plasma rifle searches | 85 / 87 → 73 / 57 | 101 / 79 → 91 / 71 |
+| Repeat pistol / plasma rifle searches | 85 / 82 → 65 / 49 | 83 / 83 → 70 / 70 |
+| Median Map library and Level editor round trip | 1028 → 774 | 1244 → 1259 |
+
+One run per build and map. First and repeat searches include two rendered frames. They count visible rows up to 150. Result counts, material totals and preview color counts matched. The a10 run did not demonstrate faster map loading or workspace switching. Its warm model search clears also took longer (37 / 36 → 78 / 62 ms). No OS cache flush or pixel comparison was performed.
+
+Installed SHA-256 `a368c466ee9f98c4da32e346009d54e649c0fdc2a70006dd30c5841e01eb21a9`.
+
+## Windows 8e2996cb · Firefight source recovery
 
 In **Creator Studio → Game modes → Firefight**, if the actors match but the loadout references a missing weapon, use **Replace unavailable starting weapons**. Select the matching weapon, then **Use this source for existing rules**. Review the loadout and save. The automated UI check verified the selector and Undo with focus on it. Replacement import and gameplay still need separate verification.
 
