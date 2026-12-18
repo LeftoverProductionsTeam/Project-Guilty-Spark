@@ -5611,7 +5611,9 @@ test('unavailable thumbnail models release their preview slots for the next asse
  await openFixture(page);await chooseTool(page,'Level editor');await openDrawer(page,'Asset library');
  const library=page.getByRole('region',{name:'Asset library panel',exact:true});
  await library.getByRole('searchbox',{name:'Search loaded assets',exact:true}).fill('queue_');
- await expect(library.getByText('Model unavailable in this source map.',{exact:true})).toHaveCount(2,{timeout:8000});
+ const failures=library.getByText('Preview unavailable',{exact:true});
+ await expect(failures).toHaveCount(2,{timeout:8000});
+ for(const failure of await failures.all())await expect(failure).toHaveAttribute('title','Model unavailable in this source map.');
  await expect(library.getByAltText('Actual textured Halo model: queue_c',{exact:true})).toBeVisible({timeout:8000});
  expect(await page.evaluate(()=>[...new Set<number>((window as any).__thumbnailReads)].sort())).toEqual([900,901,902]);
 });

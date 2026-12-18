@@ -86,7 +86,7 @@ function ModelThumbnail({item}:{item:ModelItem}){
   // Identical source bytes and texture pins can share thumbnails across
   // separate open documents. Unpinned resources stay document-local.
   const persistent=!!scope&&/^[a-f0-9]{64}$/i.test(item.asset.sourceSha256);
-  const cacheKey=JSON.stringify([persistent?item.asset.tagId:item.key,item.asset.sourceSha256,item.asset.class,item.asset.modelVariant,item.path,scope]);
+  const cacheKey=JSON.stringify(['framed-v2',persistent?item.asset.tagId:item.key,item.asset.sourceSha256,item.asset.class,item.asset.modelVariant,item.path,scope]);
   return <AssetPreview key={cacheKey} item={item} cacheKey={cacheKey} persistent={persistent}/>;
 }
 function AssetPreview({item,cacheKey,persistent}:{item:ModelItem;cacheKey:string;persistent:boolean}) {
@@ -170,7 +170,10 @@ function AssetPreview({item,cacheKey,persistent}:{item:ModelItem;cacheKey:string
   return (
     <div className="library-asset-preview" ref={host} data-preview-source={diskHit?'disk':undefined}>
       {render ? (
-          <NativeModelPreview asset={item.asset} live={false} thumbnail onSnapshot={(url,ok) => complete.current?.(url,ok)} />
+          <>
+            <small className="asset-thumb-loading">Loading&hellip;</small>
+            <NativeModelPreview asset={item.asset} live={false} thumbnail onSnapshot={(url,ok) => complete.current?.(url,ok)} />
+          </>
         ) : src ? (
           <img src={src} draggable={false} alt={'Actual textured Halo model: ' + item.name} width="192" height="128" />
         ) : error ? <small title={error} role="alert">Preview unavailable</small> :

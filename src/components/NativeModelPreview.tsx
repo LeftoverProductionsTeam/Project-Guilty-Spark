@@ -42,14 +42,30 @@ import SceneEnvironment from './SceneEnvironment';
 import '../nativeModelPreview.css';
 import { useWorkspaceActivity } from './WorkspaceActivity';
 import { readMapSession, writeMapSession } from '../mapSession';
-import { modelFitPosition, validModelPreviewCamera } from '../modelPreviewCamera';
+import { frameThumbnail, modelFitPosition, validModelPreviewCamera } from '../modelPreviewCamera';
 import ShieldLoading from './ShieldLoading';
 import ViewportActivity from './ViewportActivity';
 import type { ModelViewPreset } from '../modelPreviewCamera';
 import type { MeshData } from '../types';
 import { loadOwnedCollision } from '../useEndToFloor';
 
-function Snapshot({ ready, onSnapshot, thumbnail }: { ready: boolean; onSnapshot: (url: string) => void; thumbnail?: object }) {
+type ThumbnailFrame = {current: ReturnType<typeof frameThumbnail>};
+function capturePreview(canvas: HTMLCanvasElement, frame?: ThumbnailFrame) {
+  // Trim the unused axis once so object-fit can adapt to any card size, even
+  // when the user moves Preview size after the thumbnail is already cached.
+  if (!frame?.current) return canvas.toDataURL('image/png');
+  const x = Math.floor(canvas.width * (1 - frame.current.width) / 2);
+  const y = Math.floor(canvas.height * (1 - frame.current.height) / 2);
+  const crop = document.createElement('canvas');
+  crop.width = Math.max(1, canvas.width - 2 * x);
+  crop.height = Math.max(1, canvas.height - 2 * y);
+  const ctx = crop.getContext('2d');
+  if (!ctx) return canvas.toDataURL('image/png');
+  ctx.drawImage(canvas, -x, -y);
+  return crop.toDataURL('image/png');
+}
+
+function Snapshot({ ready, onSnapshot, thumbnail, frame }: { frame?: ThumbnailFrame; ready: boolean; onSnapshot: (url: string) => void; thumbnail?: object }) {
   const prepared=useShaderPreparation(thumbnail);
   const { gl,scene,camera } = useThree(),
     frames = useRef(0),
@@ -61,7 +77,7 @@ function Snapshot({ ready, onSnapshot, thumbnail }: { ready: boolean; onSnapshot
     if(thumbnail)gl.render(scene,camera);
     if (++frames.current > (thumbnail ? 1 : 3)) {
       done.current = true;
-      requestAnimationFrame(() => onSnapshot(gl.domElement.toDataURL('image/png')));
+      requestAnimationFrame(() => onSnapshot(capturePreview(gl.domElement, frame)));
     }
   },thumbnail?1:0);
   return null;
@@ -72,6 +88,7 @@ function FirstUsableFrame({ready,onReady}:{ready:boolean;onReady:()=>void}){
   return null;
 }
 function Model({
+  thumbnailFrame,
   view,
   live,
   showcase,
@@ -85,6 +102,7 @@ function Model({
   collision,
   vrPoint,
 }: {
+  thumbnailFrame?: ThumbnailFrame;
   view: OwnedModelView;
   live: boolean;
   showcase: boolean;
@@ -155,7 +173,7 @@ function Model({
   useEffect(() => {
     camera.up.set(0, 0, 1);
     const aspect=camera instanceof THREE.PerspectiveCamera?camera.aspect:1;
-    const stored=readMapSession<unknown>(identity.projectId,sessionKey,null);
+    const stored=thumbnailFrame?null:readMapSession<unknown>(identity.projectId,sessionKey,null);
     const restore=!showcase&&framing.revision===0&&validModelPreviewCamera(stored,identity.sourceHash,fit.radius)?stored:null;
     camera.position.fromArray(restore?.position??(portrait?[fit.radius*3.15,0,0]:modelFitPosition(fit.radius,aspect,42,framing.preset)));
     const target=new THREE.Vector3().fromArray(restore?.target??[0,0,0]);
@@ -165,10 +183,11 @@ function Model({
       camera.near = Math.max(0.001, fit.radius / 100);
       camera.far = fit.radius * 60;
       camera.updateProjectionMatrix();
+      if (thumbnailFrame) thumbnailFrame.current = frameThumbnail(camera, view.mesh.positions, fit.center);
     }
     invalidate();
-    if(!portrait)remember();
-  }, [camera, fit, invalidate, showcase,portrait,identity.projectId,identity.sourceHash,sessionKey,framing]);
+    if(!portrait&&!thumbnailFrame)remember();
+  }, [camera, fit, thumbnailFrame, view.mesh, invalidate, showcase,portrait,identity.projectId,identity.sourceHash,sessionKey,framing]);
   useFrame((_, dt) => {
     const model = group.current;
     if (!model || !active || manipulating.current || !interactiveShowcase) return;
@@ -259,7 +278,7 @@ function Model({
           vrPoint.move?.(local.toArray());
           invalidate();
         }}/>}
-    {(!showcase||interactiveShowcase)&&<OrbitControls ref={controls} makeDefault enabled={live}
+    {!thumbnailFrame&&(!showcase||interactiveShowcase)&&<OrbitControls ref={controls} makeDefault enabled={live}
       enablePan enableDamping enableZoom minDistance={fit.radius*(interactiveShowcase?1.4:.15)}
       maxDistance={fit.radius*(interactiveShowcase?7:25)}
       onStart={()=>{if(interactiveShowcase)manipulating.current=true;}}
@@ -302,6 +321,7 @@ export default function NativeModelPreview({
     [asset.sourceProjectId, asset.sourceSha256, asset.tagId,asset.modelVariant],
   );
   const activity=useWorkspaceActivity();
+  const thumbnailFrame = useRef<ReturnType<typeof frameThumbnail>>(null);
   const [framing,setFraming]=useState<{preset:ModelViewPreset;revision:number}>({preset:'fit',revision:0});
   const identity=useMemo(()=>({projectId:asset.sourceProjectId??'',sourceHash:asset.sourceSha256??'',tagId:asset.tagId??0}),[asset.sourceProjectId,asset.sourceSha256,asset.tagId]);
   const [retry,setRetry]=useState(0);
@@ -441,7 +461,7 @@ export default function NativeModelPreview({
   return (
     <div
       className={`native-model-preview${showcase ? ' native-model-showcase' : ''}`}
-      data-transparent-background={showcase}
+      data-transparent-background={showcase||thumbnail}
       data-model-portrait={portrait?'front':undefined}
       data-showcase-interactive={showcase&&!portrait&&live?'true':undefined}
       title={showcase&&!portrait&&live?'Drag to rotate · Scroll to zoom · Right-drag to move':undefined}
@@ -498,9 +518,10 @@ export default function NativeModelPreview({
         >
           <ViewportActivity continuous={continuousFrames && visible}/>
           <Suspense fallback={null}>
-            <SceneEnvironment value={value} maximumFogDensity={sourceLighting?.key===key?sourceLighting.value?.fogMaximumDensity??1:1} overrideLighting transparentBackground={showcase} />
+            <SceneEnvironment value={value} maximumFogDensity={sourceLighting?.key===key?sourceLighting.value?.fogMaximumDensity??1:1} overrideLighting transparentBackground={showcase||thumbnail} />
             {showcase && <SceneEffects settings={showcaseFeatures} transparentBackground />}
             <Model
+              thumbnailFrame={thumbnail?thumbnailFrame:undefined}
               view={view}
               live={live&&visible&&activity.active}
               showcase={showcase}
@@ -515,7 +536,7 @@ export default function NativeModelPreview({
               vrPoint={vrPoint}
             />
             <FirstUsableFrame key={frameKey} ready={usable} onReady={()=>setFirstFrame(frameKey)}/>
-            {onSnapshot && <Snapshot ready={!!view.ready&&lightingReady} onSnapshot={url=>onSnapshot(url,!view.textureWarnings?.length)} thumbnail={thumbnail?view:undefined} />}
+            {onSnapshot && <Snapshot frame={thumbnail?thumbnailFrame:undefined} ready={!!view.ready&&lightingReady} onSnapshot={url=>onSnapshot(url,!view.textureWarnings?.length)} thumbnail={thumbnail?view:undefined} />}
           </Suspense>
         </Canvas>
       ) : (

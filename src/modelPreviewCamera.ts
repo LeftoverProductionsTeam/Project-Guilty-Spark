@@ -1,3 +1,4 @@
+import { Matrix4, Vector3, type PerspectiveCamera } from 'three';
 export interface ModelPreviewCamera { sourceHash:string; position:[number,number,number]; target:[number,number,number] }
 export type ModelViewPreset='fit'|'front'|'side'|'top';
 export function modelFitPosition(radius:number,aspect:number,fov:number,preset:ModelViewPreset):[number,number,number]{
@@ -12,4 +13,33 @@ export function validModelPreviewCamera(value:unknown,sourceHash:string,radius:n
   const vector=(v:unknown):v is number[]=>Array.isArray(v)&&v.length===3&&v.every(n=>typeof n==='number'&&Number.isFinite(n)&&Math.abs(n)<=radius*30);
   return candidate.sourceHash===sourceHash&&vector(candidate.position)&&vector(candidate.target)
     &&Math.hypot(...candidate.position.map((v,i)=>v-candidate.target[i]))>=radius*.05;
+}
+
+// A sphere fit wastes most of a wide card on a long, low object. Measure the
+// centered mesh from the actual preview angle, then zoom and shift the lens
+// without changing perspective. Return the portion to keep in the cached PNG.
+export function frameThumbnail(camera: PerspectiveCamera, positions: ArrayLike<number>, center: Vector3) {
+  camera.clearViewOffset();
+  camera.zoom = 1;
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
+  const projection = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  const vertex = new Vector3();
+  let left = Infinity, right = -Infinity, bottom = Infinity, top = -Infinity;
+  for (let i = 0; i < positions.length; i += 3) {
+    vertex.fromArray(positions, i).sub(center).applyMatrix4(projection);
+    left = Math.min(left, vertex.x);
+    right = Math.max(right, vertex.x);
+    bottom = Math.min(bottom, vertex.y);
+    top = Math.max(top, vertex.y);
+  }
+  const width = right - left, height = top - bottom;
+  const span = Math.max(width, height);
+  if (!Number.isFinite(span) || span < 1e-6) return null;
+  // NDC spans two units. Leave 5% on each side for silhouettes and antialiasing.
+  const zoom = 1.8 / span;
+  camera.zoom = zoom;
+  const aspect = camera.aspect;
+  camera.setViewOffset(aspect, 1, (left + right) * zoom * aspect / 4, -(bottom + top) * zoom / 4, aspect, 1);
+  return { width: width / span, height: height / span };
 }

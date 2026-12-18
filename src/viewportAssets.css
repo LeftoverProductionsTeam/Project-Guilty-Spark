@@ -121,11 +121,26 @@
   white-space: nowrap;
 }
 .application .viewport-asset-list .library-asset-preview {
+  position:relative;
+  grid-template-columns:minmax(0,1fr);
   height:var(--asset-preview-size, 80px);
   min-height:var(--asset-preview-size, 80px);
 }
 .application .viewport-asset-list .library-asset-preview:has(.sound-audition) { height:auto; }
-.application .viewport-asset-list .library-asset-preview :is(img,.native-model-preview) {
+/* Generate one sharp thumbnail for every slider setting. Keep the capture
+   canvas out of the grid so it never enlarges or clips a small card. */
+.application .viewport-asset-list .library-asset-preview .native-model-preview {
+  position:absolute;
+  inset:0 auto auto 0;
+  width:256px;
+  height:160px;
+  min-height:0;
+  opacity:0;
+  pointer-events:none;
+}
+.application .viewport-asset-list .library-asset-preview img {
+  min-width:0;
+  object-fit:contain;
   height:var(--asset-preview-size, 80px);
   min-height:0;
 }

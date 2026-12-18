@@ -1837,6 +1837,37 @@ try {
     await library.getByRole('searchbox',{name:'Search loaded assets',exact:true}).fill('warthog');
     await library.getByLabel('Asset library type',{exact:true}).selectOption('vehi');
     const slider = library.getByRole('slider',{name:'Preview size',exact:true});
+    if (process.env.SPARK_CHECK_THUMBNAILS === '1') {
+      receipt.thumbnails = [];
+      for (const [type, name] of [['weap','assault rifle'], ['weap','pistol'], ['vehi','warthog']]) {
+        await library.getByLabel('Asset library type',{exact:true}).selectOption(type);
+        await library.getByRole('searchbox',{name:'Search loaded assets',exact:true}).fill(name);
+        const image = library.locator('.library-asset-preview img').filter({visible:true})
+          .and(library.getByRole('img',{name:new RegExp(name,'i')})).first();
+        await image.waitFor({timeout:30000});
+        const fit = await image.evaluate(async img=>{
+          await img.decode();
+          const canvas = document.createElement('canvas');
+          const w = canvas.width = img.naturalWidth, h = canvas.height = img.naturalHeight;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img,0,0);
+          const data=ctx.getImageData(0,0,w,h).data;
+          let l=w, r=-1, t=h, b=-1;
+          for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+            const i=(y*w+x)*4;
+            if(data[i+3]<32 || (data[3]===255 && data[i]===data[0] && data[i+1]===data[1] && data[i+2]===data[2]))continue;
+            l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);
+          }
+          const scale=Math.min(img.clientWidth/w,img.clientHeight/h);
+          return {card:[img.clientWidth,img.clientHeight],image:[w,h],edges:[l,t,w-1-r,h-1-b],
+            fill:Math.max((r-l+1)*scale/img.clientWidth,(b-t+1)*scale/img.clientHeight)};
+        });
+        console.log('THUMBNAIL',name,JSON.stringify(fit));
+        receipt.thumbnails.push({name,...fit});
+        expect(fit.fill).toBeGreaterThan(.75);
+        expect(Math.min(...fit.edges)).toBeGreaterThan(0);
+      }
+    }
     const preview = library.locator('.library-asset-preview').first();
     await expect(library.getByLabel('Find in Asset library drawer',{exact:true})).toHaveCount(0);
     await slider.press('Home');
