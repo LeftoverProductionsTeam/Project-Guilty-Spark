@@ -202,6 +202,30 @@ try {
     }
     expect(await Promise.all(paths.map(async file=>hash(await fs.readFile(file))))).toEqual(originals);
     receipt.checks.push('Profiled loaded maps, viewport gestures, asset search and workspace switches');
+    if (process.env.SPARK_CHECK_GUIDE_LINKS === '1') {
+      for (const [title, tab] of [
+        ['Custom power-up pickups', 'Custom power-ups'],
+        ['Game types & private sessions', 'Halo server'],
+        ['Mission, AI & Firefight authoring', 'Mission director'],
+        ['Portability Lab and Engine Preflight', 'Portability Lab'],
+        ['Builds, receipts & packages', 'Build'],
+        ['Download maps inside Spark', 'Download & import'],
+        ['Visual community map catalog', 'Featured maps'],
+      ]) {
+        await chooseTool(page, 'Learning center');
+        const search = page.getByRole('searchbox', { name: 'Find a demo or workflow' });
+        await search.fill(title);
+        await page.getByRole('navigation', { name: 'Task guides' }).getByRole('button', { name: title, exact: true }).click();
+        const guide = page.locator('.learning-guide');
+        await expect(guide.locator('h2')).toHaveText(title);
+        const open = guide.locator('button.primary');
+        await revealPagedControl(open);
+        await open.click();
+        await expect(page.getByRole('tab', { name: tab, exact: true, selected: true })).toBeVisible();
+        console.log('GUIDE', title, tab);
+      }
+      receipt.checks.push('Learning center opened seven selected editor sections on a loaded map');
+    }
   }
   if (process.env.SPARK_VERSION_PICKER_MAPS) {
     const paths=JSON.parse(process.env.SPARK_VERSION_PICKER_MAPS);

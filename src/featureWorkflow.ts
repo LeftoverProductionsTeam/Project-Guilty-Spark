@@ -14,6 +14,17 @@ export function openFeatureWorkflow(
   navigate: (workspace: Workspace) => void,
 ) {
   const target = featureWorkflowTarget(feature, project);
+  // Explicit guide links select their section. Normal workspace switches still resume the previous tab.
+  if (target === 'build' && project) {
+    writeMapSession(project.id, 'build.view', feature.id === 'portability-lab' ? 'portability' : 'build');
+  }
+  if (target === 'creator' && project) {
+    const panes: Record<string, string> = { 'custom-powerups': 'powerups', missions: 'mission', sessions: 'server' };
+    if (panes[feature.id]) writeMapSession(project.id, 'creator-studio-pane', panes[feature.id]);
+  }
+  if (target === 'map-finder') {
+    writeMapSession('global', 'community.section', feature.id === 'direct-download' ? 'import' : 'maps');
+  }
   if (target !== 'library' && project?.quickForge && feature.workshopEntry) {
     writeMapSession(project.id, 'forge.bspWorkshop', feature.workshopEntry !== 'objects');
     if (feature.workshopEntry !== 'objects') writeMapSession(project.id, 'bsp.tool', feature.workshopEntry);

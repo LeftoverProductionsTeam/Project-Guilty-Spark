@@ -7,6 +7,22 @@ import type { Project } from './types';
 import { readFileSync, readdirSync } from 'node:fs';
 
 describe('guided demo entrypoints', () => {
+  it.each([
+    ['portability-lab', 'build.view', 'portability'],
+    ['build', 'build.view', 'build'],
+    ['custom-powerups', 'creator-studio-pane', 'powerups'],
+    ['missions', 'creator-studio-pane', 'mission'],
+    ['sessions', 'creator-studio-pane', 'server'],
+    ['direct-download', 'community.section', 'import'],
+    ['visual-catalog', 'community.section', 'maps'],
+  ])('opens the intended section from %s', (id, key, value) => {
+    vi.mocked(writeMapSession).mockClear();
+    const feature = SPARK_FEATURES.find(item => item.id === id)!;
+    openFeatureWorkflow(feature, { id: 'map' } as Project, workspace => {
+      expect(workspace).toBe(feature.workspace);
+      expect(writeMapSession).toHaveBeenCalledWith(feature.needsProject ? 'map' : 'global', key, value);
+    });
+  });
   it('opens source geometry and object demos on the same map without inserting or replacing content', () => {
     vi.mocked(writeMapSession).mockClear();
     const project = {

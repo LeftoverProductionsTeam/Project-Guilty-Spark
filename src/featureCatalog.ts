@@ -595,7 +595,7 @@ export const SPARK_FEATURES: readonly SparkFeature[] = [
     'creator',
     true,
     [
-      'Open Creator Studio and choose the session or game-type workshop.',
+      'Open Creator Studio → Halo server to configure a private session.',
       'Select real maps and native game-type records.',
       'Export and review the handoff, then configure and test the game session.',
     ],
