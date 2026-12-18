@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 2761cb1c Windows Latest. Blank MCC room, sky, two hills, King team starts and Conquest unlock rule saved, reopened, compiled and exported. Local Forerunner D3D11 player movement through tick 420. See CREATOR_HANDOFF.md for hashes.
-Next action: Verify host and guest hill lock, capture and unlock plus rejoin. Retain independent campaign, weapon use, loaded donor, recipient install, lighting, door and VR gates.
+Latest verified revision: 69afcc1e Windows Latest. Blank MCC room saved, reopened, compiled, checked with reviewed Forerunner during ZIP export and exercised in local D3D11 Team King. Controller simulation covered start filters and grouped objectives. Separate 57be9355 Prisoner two-page check passed on three backends. See CREATOR_HANDOFF.md.
+Next action: Check guest hill lock, capture, unlock and rejoin. Test physical headset placement and tracking separately. Retain campaign, weapon use, recipient install, new lighting layouts, door and linked donor gates.
 
 ## Acceptance
 

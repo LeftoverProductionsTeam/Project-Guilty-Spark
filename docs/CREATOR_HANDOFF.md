@@ -1,8 +1,43 @@
 # Spark creator handoff
 
+## Windows Latest 69afcc1e
+
+**Build Latest.bat** installed `69afcc1e9ddb8ad873cffcf3ad62adf1a8cc2121`. The executable matched the completed startup manifest. This private creator build passed the blank-room workflow below with the optional Forerunner check enabled. Automation drove the packaged app, then staged the exported pair for an offline D3D11 Team King match with automated player input. Twelve position samples showed movement and full health at tick 420. The run did not exercise a menu launch, hill capture or peer synchronization.
+
+| Run identity | SHA-256 |
+|---|---|
+| GuiltySpark.exe | `4a5a2e62728630ea79da90546e04ee2a61baccd2432e3f95d3140c262f543b31` |
+| Forerunner | `a5ccf6649dcd910e890174fc9ac4e8d8a0049628e28f0e14b45a84b7804c1fe7` |
+| MCC cache | `a09cc91650f3417eaca03c58b5fdb355b762a0672a8185efd243442d304c5303` |
+| Mode | `c29594f89e4dc49f82c1a6f0ab907d2833fa3ff9193018b8da97f9a45e4bd260` |
+| Mod ZIP | `d778bc078675c25cf1703dbd5e4875ed0af9ff5b23ee6b3e23bb137af582872b` |
+| Frame | `b9ce6f0ddbdbe10ba725852507b00d90818e5296e462dca111c3e62161282bae` |
+
+### Check your export before sharing
+
+1. In **Settings & tools → Forerunner → Runtime folders…**, choose the **Saved engine profile** for your installed build. Use **Inspect registration → Read Forerunner capabilities → Review and save this Forerunner build**. Review again if the executable changes. The desktop acceptance run used a preconfigured test profile. The profile controls were exercised separately with a simulated runtime.
+2. Follow the room steps below through **Build & check playtest**. In **Build & playtest → Export map or share…**, select the destination matching the compiled cache. Enable **Check with Forerunner on export**, then choose **Create mod ZIP**. The checkbox appears for an active reviewed profile advertising the map checker. If missing, check the selected profile and its reported capabilities.
+3. Look for **Forerunner accepted the exported map and mode**. A rejection leaves the export intact. Resolve the reported mismatch, rebuild if the source changed, and check again before sharing. This checks the local pair. Test installation on a recipient separately.
+4. In **Online → Host game**, the OpenCE host setup lists **Playlist game type → Team King** among 17 variants. For a host started inside the game, also choose Team King there. The playlist selector was checked in the UI test. Network play remains open.
+
+### Set up multiplayer starts in VR
+
+On a QuickForge multiplayer project use **Level editor → Enter VR editing → Asset Library**. Choose **Gameplay → Player start** and point at a clear floor to place it. Open **Properties** and choose **Red** or **Blue** for **Team**. Use **Next field** or **Previous field** to find a mode, then **Enable** or **Disable**. Keep at least one mode enabled. For a King match, include King starts for both teams.
+
+In **Asset Library → Objectives**, place a **Four-corner hill** or **Teleporter pair**. Check all corners and both ends against the floor and walls. Undo and move the placement if necessary. Save before leaving. Simulated controller rays exercised placement, team and filter changes, Undo, Redo and Save. Physical controller tracking, legibility and headset comfort still require a headset.
+
+### Two-page lighting verification
+
+Follow [Bake several native pages in one build](#bake-several-native-pages-in-one-build). On Windows Spark `57be9355`, both 256 × 256 Prisoner pages were previewed (949 and 939 ms), accepted with 80% original lighting, saved, reopened and built into CE609 cache `b7ae2158284af0eff2c3f9467ec803209d9c92d0ef820dcb70510784aa070c86`. The original bitmap stayed intact. Forerunner `a5ccf6649dcd910e890174fc9ac4e8d8a0049628e28f0e14b45a84b7804c1fe7` rendered the result on D3D11, Vulkan and OpenGL. Decoded pages `e5c50451-0` and `e5c50451-1` matched the compiled RGB565 values on each backend (393,216 comparisons, zero differences). This verifies transfer on this fixture. New UV layouts, broader shader coverage and artistic lighting quality need separate checks.
+
+### External checks for these workflows
+
+- On a second machine, install the ZIP and join Team King. Compare locked hill scoring before and after red captures hill 0. Rejoin and compare both clients.
+- With a headset, check the start and objective steps above, controller aiming and readability. Reopen the saved project on desktop and compare the results.
+
 ## From a blank room to a private Team King match
 
-Windows Latest `2761cb1cf597c72faad2ab33706c51fa8836802e`. The packaged desktop run used an isolated profile with the installed H1A Editing Kit, matching editable tags and Invader already configured. Use the MCC target here. The CE room also passed Save and reopen on 98b2cbec.
+Earlier run on Windows Latest `2761cb1cf597c72faad2ab33706c51fa8836802e`. The packaged desktop run used an isolated profile with the installed H1A Editing Kit, matching editable tags and Invader already configured. Use the MCC target here. The CE room also passed Save and reopen on 98b2cbec.
 
 1. In **Map library → Create a map**, choose Steam MCC / Halo 1 and the custom blank template. Name the project and choose **Create editable map**.
 2. In **Level editor → BSP Workshop → Start with one room**, open **Halo material paths & player starts**. Set **Halo sky tag** to `levels/test/bloodgulch/bloodgulch` with matching kit tags. Choose **Place 4 player starts in room**. Ctrl+Z and Ctrl+Y undo and redo placement. Save with Ctrl+S.
