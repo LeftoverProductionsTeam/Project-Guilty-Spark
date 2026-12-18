@@ -882,12 +882,14 @@ export function exportHaloCeFirefight(config:FirefightConfig,binding?:NativeRoun
     const encounters=wave.groups.map((g,j)=>{
       if(!enemyIds.has(g.enemyId)||!Number.isInteger(g.count)||g.count<1||g.count>32)
         throw new Error(`Wave ${i+1} group ${j+1} has an invalid enemy reference/count.`);
+      if(g.faction!=null&&(!['human','covenant','flood'].includes(g.faction)))throw Error('Choose a valid wave faction.');
       const ref=references[i][j];
       deps.push(`ai_encounter:${ref}:expectedActors=${g.count}:enemy=${g.enemyId}`);return ref;
     });
     lines.push(`(script static void gs_wave_${String(i+1).padStart(2,'0')}`);
     for(const ref of encounters)lines.push(`  (ai_place ${ref})`);
     for(const ref of encounters)lines.push(`  (sleep_until (> (ai_living_count ${ref}) 0) 15)`);
+    wave.groups.forEach((group,i)=>{if(group.faction)lines.push(`  (ai_set_team ${encounters[i]} ${group.faction})`);});
     for(const ref of encounters)lines.push(`  (sleep_until (= (ai_living_count ${ref}) 0) 15)`);
     lines.push(')','');
   }
@@ -947,7 +949,7 @@ export function exportHaloCeFirefightRound(config:FirefightConfig,binding?:Nativ
     const groups=wave.groups.map((group,g)=>{
       const points=enemies.get(group.enemyId)?.points;
       if(typeof points!=='number'||!Number.isSafeInteger(points)||points<0||points>100000)throw Error('Native round enemy points must be 0-100000.');
-      return {ref:references[w][g],slot:`w${String(w+1).padStart(2,'0')}_g${String(g+1).padStart(2,'0')}`,count:group.count,
+      return {ref:references[w][g],faction:group.faction,slot:`w${String(w+1).padStart(2,'0')}_g${String(g+1).padStart(2,'0')}`,count:group.count,
         points:Math.floor(group.count*points*wave.scoreMultiplierMilli/1000)};
     });
     return {groups,count:groups.reduce((n,g)=>n+g.count,0),score:groups.reduce((n,g)=>n+g.points,0)};
@@ -1000,6 +1002,7 @@ export function exportHaloCeFirefightRound(config:FirefightConfig,binding?:Nativ
       `    (if (not ${ready}) ${feedback?'(begin (set gs_ff_failure 2) (set gs_ff_state 5))':'(set gs_ff_state 5)'})`,
       feedback?'    (if (<= (unit_get_health gs_ff_player) 0) (begin (set gs_ff_failure 3) (set gs_ff_state 5)))':'    (if (<= (unit_get_health gs_ff_player) 0) (set gs_ff_state 5))',
       '    (if (!= gs_ff_state 5) (begin',
+      ...wave.groups.flatMap(group=>group.faction?[`      (ai_set_team ${group.ref} ${group.faction})`]:[]),
       `      (sleep_until (or (= ${living} 0) (<= (unit_get_health gs_ff_player) 0)) 1 ${ticks(config.stuckTimeoutMs)})`,
       `      (if (and (= ${living} 0) (> (unit_get_health gs_ff_player) 0))`,
       '        (begin',`          (set gs_ff_score (+ gs_ff_score ${wave.score}))`,
@@ -1130,7 +1133,7 @@ export function attachNativeFirefightRound(project: Project): Project {
 }
 
 export function nativeSoloFirefightRules(config: FirefightConfig): FirefightConfig {
-  return {...config,playerCount:1,teamLives:1,allowRevives:false,rounds:1,endless:false,
+  return {...config,playerCount:1,teamLives:1,allowRevives:false,endless:false,
     preparationMs:1000,countdownMs:1000,intermissionMs:1000,spawnTimeoutMs:5000,stuckTimeoutMs:60000,
     maxSpawnAttempts:1,maxAlive:32,maxTotalPerWave:32,difficultyStepPercent:0,extraPlayerCountPercent:0,
     startingEquipment:[],replenishAmmoEachWave:false,supplyDropTags:[],nativePlayerProfile:config.nativePlayerProfile??defaultNativePlayerProfile()};

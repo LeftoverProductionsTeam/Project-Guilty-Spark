@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {emptyCreatorStudio} from './creatorStudio';
 import { attachNativeFirefightRound, exportHaloCeFirefightRound, exportPlannedFirefightRound, nativeRoundBinding, nativeSoloFirefightRules } from './haloScript';
 import type { Project } from './types';
-import { defaultNativePlayerProfile, type FirefightConfig } from './firefight';
+import { wavePopulation,resizeFirefightWaves,defaultNativePlayerProfile, type FirefightConfig } from './firefight';
 export function nativeRoundFixture():FirefightConfig {
   return {schemaVersion:1,title:'Native round',sourceSha256:null,seed:1,playerCount:1,teamLives:1,allowRevives:false,
     rounds:1,endless:false,preparationMs:1000,countdownMs:1000,intermissionMs:1000,spawnIntervalMs:500,
@@ -337,4 +337,22 @@ it('hands captured insertion troops to a shared escort without spawning duplicat
  expect(()=>exportHaloCeTransport({...options,crew:[{...options.crew[0],releaseAtInsertion:false}]})).toThrow(/Disembark/);
  expect(output.content).toContain('(global unit gs_pelican_troop_0 none)');expect(output.content).not.toContain('(global unit gs_pelican_troop_1 none)');expect(output.content).toContain('(unit_exit_vehicle gs_pelican_troop_unit)');expect(output.content).not.toContain('(vehicle_unload');expect(output.content).toContain('(set gs_pelican_troop_riders (vehicle_riders (unit extraction_pelican)))');expect(output.content).toContain('(list_get gs_pelican_troop_riders 31)');expect(output.content).toContain('(= (list_count (vehicle_riders (unit extraction_pelican))) 2)');expect(output.content.indexOf('(set gs_pelican_insertion_complete true)')).toBeGreaterThan(output.content.indexOf('(unit_exit_vehicle'));
  const studio=emptyCreatorStudio();studio.missions=[{id:'rescue',title:'Rescue',objective:'Escort landed troops',trigger:'escort',encounterName:'rescue',triggerRef:'rally',transportInsertion:'pelican',encounterTeam:'human',escortFailure:'continue'}];const source=exportHaloCeMission(studio,{forerunner:true});expect(source.content).toContain('(sleep_until gs_pelican_insertion_complete 1)');expect(source.content).not.toContain('(ai_place rescue)');expect(source.content).toContain('(< (ai_living_count rescue) 1)');expect(source.dependencies).toContain('transport_insertion:pelican:rescue');expect(()=>exportHaloCeMission(studio)).toThrow(/Forerunner/);expect(()=>exportHaloCeMission({...studio,missions:[{...studio.missions[0],squadNumber:1}]},{forerunner:true})).toThrow();
+});
+
+it('keeps independent wave quantities, finite sets and team commands through solo preparation',()=>{
+  const plan=resizeFirefightWaves({...nativeRoundFixture(),rounds:4,setCount:2},4);
+  plan.waves[3].groups[0].count=1;
+  plan.waves[3].groups[0].faction='flood';
+  expect(plan.waves[1].groups[0].count).toBe(3);
+  expect(new Set(plan.waves.map(w=>w.id)).size).toBe(4);
+  const solo=nativeSoloFirefightRules(plan);
+  expect(solo.rounds).toBe(4);
+  expect(solo.setCount).toBe(2);
+  expect(exportHaloCeFirefightRound(solo).content).toContain('(ai_set_team gs_w04_g01 flood)');
+  expect(resizeFirefightWaves(plan,2).waves).toEqual(plan.waves.slice(0,2));
+});
+it('matches per-group rounding, population caps and reserved reinforcements',()=>{
+  const c={...nativeRoundFixture(),playerCount:2,difficultyStepPercent:25,extraPlayerCountPercent:50,maxTotalPerWave:5};
+  const w={...c.waves[0],groups:[{enemyId:'elite',count:3},{enemyId:'elite',count:1}]};
+  expect(wavePopulation(c,w,2)).toEqual({base:4,total:5,requested:8});
 });

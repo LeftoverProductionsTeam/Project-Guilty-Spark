@@ -21,7 +21,7 @@ export interface WaveDefinition {
   name: string;
   boss: boolean;
   scoreMultiplierMilli: number;
-  groups: { enemyId: string; count: number; spawnZoneId?: string | null }[];
+  groups: { enemyId: string; count: number; faction?: 'human'|'covenant'|'flood'; spawnZoneId?: string | null }[];
 }
 export interface NativePlayerProfile {
   primaryWeapon:string; primaryLoaded:number; primaryReserved:number;
@@ -38,7 +38,9 @@ export interface FirefightConfig {
   playerCount: number;
   teamLives: number;
   allowRevives: boolean;
+  /** Total rounds, including all sets. Existing plans use a single set. */
   rounds: number;
+  setCount?: number;
   endless: boolean;
   preparationMs: number;
   countdownMs: number;
@@ -60,6 +62,32 @@ export interface FirefightConfig {
   nativePlayerProfile?: NativePlayerProfile;
   nativeHudMessages?: boolean;
 }
+/** Match spark-core's wave ticket allocation. Scaling rounds each group up,
+ * reserving at least one ticket for every subsequent group. */
+export function wavePopulation(config:FirefightConfig,wave:WaveDefinition,round:number){
+  const scale=100+config.difficultyStepPercent*(round-1);
+  const players=100+config.extraPlayerCountPercent*(config.playerCount-1);
+  let budget=config.maxTotalPerWave,base=0,requested=0,total=0;
+  for(const [i,group] of wave.groups.entries()){
+    const scaled=Math.ceil(group.count*scale*players/10000);
+    const count=Math.max(1,Math.min(scaled,budget-(wave.groups.length-i-1)));
+    base+=group.count;requested+=scaled;total+=count;budget-=count;
+  }
+  return {base,total,requested};
+}
+
+export function resizeFirefightWaves(config:FirefightConfig,count:number):FirefightConfig{
+  if(!Number.isInteger(count)||count<1||count>64)throw Error('Choose 1–64 waves per round.');
+  const waves=config.waves.slice(0,count);
+  while(waves.length<count){
+    const last=waves.at(-1);
+    const groups=last?.groups.length?last.groups.map(group=>({...group})):
+      config.enemies.length?[{enemyId:config.enemies[0].id,count:Math.min(6,config.maxTotalPerWave,config.maxAlive)}]:[];
+    waves.push({id:crypto.randomUUID(),name:'Wave '+(waves.length+1),boss:false,scoreMultiplierMilli:1000,groups});
+  }
+  return {...config,waves};
+}
+
 export interface NativeFirefightHudMessage {name:string;text:string}
 /** Standard HMT source for the opt-in fresh-scenario controller, not engine HUD RPC. */
 export function nativeFirefightHudMessages(config:FirefightConfig):NativeFirefightHudMessage[] {

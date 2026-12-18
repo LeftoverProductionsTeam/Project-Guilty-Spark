@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import NativePlayerProfileEditor from './NativePlayerProfileEditor';
 import MapSourceDrop from './MapSourceDrop';
 import { ArrowDown, ArrowUp, Copy, Plus, ShieldCheck, Trash2, Play, Flag, Download } from 'lucide-react';
-import { isSoloSurvivalMode, defaultNativePlayerProfile, nativeFirefightHudSource, reconcileFirefightSource, type NativePlayerProfile } from '../firefight';
+import { resizeFirefightWaves, wavePopulation, isSoloSurvivalMode, defaultNativePlayerProfile, nativeFirefightHudSource, reconcileFirefightSource, type NativePlayerProfile } from '../firefight';
 import { beginProjectMutation } from '../projectMutation';
 import { attachAssetImport, prepareFirefightImports } from '../nativeAssetImport';
 import { exportHaloCeFirefightRound, matchGeneratedFirefightGroups, scriptManifest, firefightSourceIssue, attachNativeFirefightRound, nativeSoloFirefightRules } from '../haloScript';
@@ -56,9 +56,12 @@ export default function Firefight({
   const [busy, setBusy] = useState(false);
   const config = project.firefight;
   const roundLength = config?.waves.length ?? 0;
+  const sets=config?.setCount??1;
+  const roundsPerSet=(config?.rounds??1)/sets;
+  const population=useMemo(()=>config?.waves.map(wave=>({first:wavePopulation(config,wave,1),last:wavePopulation(config,wave,config.rounds)}))??[],[config]);
   const maxPreview = config?.endless ? 8 : Math.min(8, roundLength * (config?.rounds ?? 1));
   const previewWaves = Math.min(previewLimit || roundLength, maxPreview);
-  const bindingKey=JSON.stringify(config??null);
+  const bindingKey=useMemo(()=>JSON.stringify(config??null),[config]);
   const [bindingDraft,setBindingDraft]=useMapState<{configKey:string;names:string[][];activation:'manual'|'startup'}>(project.id,'firefight.nativeEncounterBindings',{configKey:'',names:[],activation:'manual'});
   const nativeBinding=bindingDraft?.configKey===bindingKey&&Array.isArray(bindingDraft.names)&&bindingDraft.names.length===(config?.waves.length??0)&&bindingDraft.names.every((names,w)=>Array.isArray(names)&&names.length===config?.waves[w]?.groups.length&&names.every(name=>typeof name==='string'&&name.length<=31))&&['manual','startup'].includes(bindingDraft.activation)?bindingDraft:{configKey:bindingKey,names:config?.waves.map(wave=>wave.groups.map(()=>''))??[],activation:'manual' as const};
   const [ownershipReviewed,setOwnershipReviewed]=useState(false);
@@ -405,13 +408,12 @@ export default function Firefight({
               [
                 ['playerCount', 'Players', 1, 16],
                 ['teamLives', 'Team lives', 0, 999],
-                ['rounds', 'Rounds', 1, 100],
-                ['maxAlive', 'Maximum alive', 1, 256],
-                ['maxTotalPerWave', 'Wave enemy limit', 1, 4096],
-                ['spawnIntervalMs', 'Spawn interval (ms)', 1, 60000],
+                ['maxAlive', 'Maximum alive', 1, 128],
+                ['maxTotalPerWave', 'Wave enemy limit', 1, 2048],
+                ['spawnIntervalMs', 'Spawn interval (ms)', 50, 60000],
                 ['preparationMs', 'Preparation (ms)', 0, 600000],
                 ['countdownMs', 'Countdown (ms)', 0, 60000],
-                ['intermissionMs', 'Intermission (ms)', 0, 600000],
+                ['intermissionMs', 'Intermission (ms)', 100, 600000],
                 ['spawnTimeoutMs', 'Spawn timeout (ms)', 1000, 600000],
                 ['stuckTimeoutMs', 'Wave time limit (ms)', 1000, 600000],
                 ['difficultyStepPercent', 'Difficulty step (%)', 0, 500],
@@ -451,6 +453,7 @@ export default function Firefight({
             />
             Request ammo replenishment each wave (runtime integration required)
           </label>
+          <p className="subtle">Preview uses spawn intervals, scaling, lives and resupply rules. Native solo spawns groups together with one life. Boss marks a wave. Choose its stronger actors and score below.</p>
           <details>
             <summary>Enemy score rewards</summary>
             {config.enemies.map(enemy=><label key={enemy.id}>
@@ -465,29 +468,31 @@ export default function Firefight({
             <button
               className="small-button"
               disabled={!config.enemies.length || config.waves.length >= 64}
-              onClick={() =>
-                change(
-                  {
-                    ...config,
-                    waves: [
-                      ...config.waves,
-                      {
-                        id: crypto.randomUUID(),
-                        name: `Wave ${config.waves.length + 1}`,
-                        boss: false,
-                        scoreMultiplierMilli: 1000,
-                        groups: [{ enemyId: config.enemies[0].id, count: 6 }],
-                      },
-                    ],
-                  },
-                  'Add Firefight wave',
-                )
-              }
+              onClick={()=>change(resizeFirefightWaves(config,roundLength+1),'Add Firefight wave')}
             >
               <Plus size={13} />
-              Wave
+              Add wave
             </button>
           </div>
+          <div className="wave-plan-counts">
+            <label>Waves per round
+              <NumberField label="Waves per round" min={1} max={64} step={1} value={roundLength}
+                disabled={busy||!config.enemies.length}
+                onCommit={value=>change(resizeFirefightWaves(config,Math.round(value)),'Resize wave timeline')}/>
+            </label>
+            <label>Rounds per set
+              <NumberField label="Rounds" min={1} max={Math.floor(1000/sets)} step={1} value={roundsPerSet}
+                onCommit={value=>change({...config,rounds:Math.round(value)*sets},'Set rounds per set')}/>
+            </label>
+            <label>Sets
+              <NumberField label="Sets" min={1} max={Math.floor(1000/roundsPerSet)} step={1} value={sets} disabled={config.endless}
+                onCommit={value=>change({...config,setCount:Math.round(value),rounds:Math.round(value)*roundsPerSet},'Set Firefight sets')}/>
+            </label>
+          </div>
+          <p className="wave-total" role="status">{config.endless?'Endless rounds':config.rounds+' rounds · '+roundLength*config.rounds+' waves total'} · {population.reduce((n,row)=>n+row.first.total,0)} enemies in round 1 · {config.maxAlive} alive at once</p>
+          <p className="subtle">New waves copy the last lineup. Reducing the count removes waves from the end. Undo restores them. Sets repeat rounds with continuous difficulty and score.</p>
+          {roundIssue&&<Notice>{roundIssue}</Notice>}
+          {config.nativePlayerProfile&&(config.rounds>32||config.waves.length>32||config.endless)&&<Notice>Native solo needs a finite plan with at most 32 total rounds and 32 waves per round.</Notice>}
           {config.waves.map((wave, index) => (
             <article className="forge-wave" key={wave.id}>
               <div className="forge-wave-title">
@@ -514,7 +519,7 @@ export default function Firefight({
                 <button type="button" disabled={busy || config.waves.length>=64} title="Duplicate wave and enemy groups"
                   aria-label={`Duplicate wave ${index+1}`} onClick={()=>arrangeWave(index,'copy')}><Copy size={13}/></button>
                 <button
-                  aria-label={`Remove wave ${index + 1}`}
+                  disabled={roundLength===1} aria-label={`Remove wave ${index + 1}`}
                   onClick={() =>
                     change({ ...config, waves: config.waves.filter((w) => w.id !== wave.id) }, 'Remove wave')
                   }
@@ -522,9 +527,18 @@ export default function Firefight({
                   <Trash2 size={13} />
                 </button>
               </div>
+              <div className="wave-total">
+                {population[index].first.base} authored · {population[index].first.total} in round 1
+                {!config.endless&&config.rounds>1&&' · '+population[index].last.total+' in final round'}
+                {wave.boss?' · Boss':''}
+              </div>
+              {!wave.groups.length?<Notice>Add an enemy group before validating.</Notice>:
+                population[index].first.base>config.maxTotalPerWave?<Notice>Raise Wave enemy limit to {population[index].first.base} or reduce the group counts.</Notice>:
+                population[index].last.requested>population[index].last.total&&!config.endless?<Notice>Scaling reaches the wave limit. Later groups receive fewer enemies.</Notice>:null}
+              {population[index].first.base>config.maxAlive&&<p className="subtle">Preview queues reinforcements as slots open. Native solo must fit the whole wave within Maximum alive.</p>}
               {wave.groups.map((group, gi) => (
                 <div className="forge-wave-group" key={gi}>
-                  <select
+                  <label>Enemy type<select
                     aria-label={`Wave ${index + 1} enemy ${gi + 1}`}
                     value={group.enemyId}
                     onChange={(e) => {
@@ -556,12 +570,12 @@ export default function Firefight({
                   >
                     {config.enemies.map(enemy=><option key={enemy.id} value={enemy.id}>{enemy.name}</option>)}
                     {eligibleEnemies.length>0&&<optgroup label="Add from rules source">{eligibleEnemies.map(enemy=><option key={'catalog:'+enemy.id} value={'catalog:'+enemy.id}>{enemy.name}</option>)}</optgroup>}
-                  </select>
-                  <NumberField
+                  </select></label>
+                  <label>Quantity<NumberField
                     label={`Wave ${index + 1} enemy ${gi + 1} count`}
                     value={group.count}
                     min={1}
-                    max={4096}
+                    max={2048}
                     step={1}
                     onCommit={(value) =>
                       change(
@@ -581,7 +595,7 @@ export default function Firefight({
                         'Set wave enemy count',
                       )
                     }
-                  />
+                  /></label>
                   <button
                     aria-label={`Remove enemy group ${gi + 1} from wave ${index + 1}`}
                     onClick={() =>
@@ -598,6 +612,17 @@ export default function Firefight({
                   >
                     <Trash2 size={12} />
                   </button>
+                  <label className="forge-wave-zone">Faction
+                    <select aria-label={`Wave ${index+1} enemy ${gi+1} faction`} value={group.faction??''}
+                      onChange={event=>{
+                        const faction=(event.target.value||undefined) as typeof group.faction;
+                        change({...config,waves:config.waves.map(w=>w.id===wave.id?{...w,groups:w.groups.map((g,i)=>i===gi?{...g,faction}:g)}:w)},'Set wave faction');
+                      }}>
+                      <option value="">Actor default</option><option value="covenant">Covenant</option>
+                      <option value="human">Human / UNSC</option><option value="flood">Flood</option>
+                    </select>
+                    {group.faction&&<small>Native team only. Friendly survivors can prevent wave completion.</small>}
+                  </label>
                   <label className="forge-wave-zone">Spawn zone
                     <select aria-label={`Wave ${index + 1} enemy ${gi + 1} spawn zone`} value={group.spawnZoneId??''}
                       onChange={event=>change({...config,waves:config.waves.map(w=>w.id===wave.id?{...w,groups:w.groups.map((g,i)=>i===gi?{...g,spawnZoneId:event.target.value||undefined}:g)}:w)},'Assign wave enemy spawn zone')}>
@@ -634,14 +659,14 @@ export default function Firefight({
                 </label>
                 <button
                   className="small-button"
-                  disabled={!config.enemies.length || wave.groups.length >= 16}
+                  disabled={!config.enemies.length || wave.groups.length >= 16 || population[index].first.base>=config.maxTotalPerWave} title="Add another enemy type. Raise Wave enemy limit if this wave is full."
                   onClick={() =>
                     change(
                       {
                         ...config,
                         waves: config.waves.map((w) =>
                           w.id === wave.id
-                            ? { ...w, groups: [...w.groups, { enemyId: config.enemies[0].id, count: 3 }] }
+                            ? { ...w, groups: [...w.groups, { enemyId: config.enemies[0].id, count: Math.min(3,config.maxTotalPerWave-population[index].first.base) }] }
                             : w,
                         ),
                       },
@@ -765,7 +790,7 @@ export default function Firefight({
           <p className="subtle">For fresh native solo source, Prepare again after changing this option or the round timings. The native wave time limit runs from when the full wave is ready. For recovered solo source, Save, then Runtime Dock details → Firefight groups & controller → Prepare groups & controller; review the HUD append before building. The native build uses invader-string to create a separate standard HUD tag. After victory or a stopped round, use Halo’s pause menu to restart this cache or quit. This is team wave-clear scoring, not kill medals or multiplayer results. Original message indices are retained; unsupported lossless merges refuse without replacing source. Native UI/build/game acceptance is still pending.</p>
           <div className="analysis-actions">
             <button disabled={busy} onClick={() => change(nativeSoloFirefightRules(config), 'Use solo native Firefight rules')}
-              title="One player, one life, one finite round, one spawn attempt, bounded preparation/timeouts; no revives, scaling, starting-equipment overrides or resupply. Enemy groups, zones and any selected native player loadout are retained. A fresh profile starts with a pistol, ammunition, health and shields. Undo restores the previous rules.">
+              title="One player, one life, finite rounds, one spawn attempt, bounded preparation/timeouts; no revives, scaling, starting-equipment overrides or resupply. Enemy groups, zones and any selected native player loadout are retained. A fresh profile starts with a pistol, ammunition, health and shields. Undo restores the previous rules.">
               Use solo native rules
             </button>
             <button disabled={busy || !project.quickForge} onClick={prepareNativeRound}

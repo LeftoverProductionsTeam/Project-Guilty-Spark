@@ -1190,3 +1190,15 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
     &[open] > summary::after {content:'−' / '';}
   }
 }
+
+.application .firefight-plan {container-type:inline-size}
+.application .firefight-plan .wave-plan-counts {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,92px),1fr));gap:6px}
+.application .firefight-plan .forge-wave-group {grid-template-columns:minmax(0,1fr) minmax(76px,24%) auto;align-items:end}
+.application .firefight-plan .forge-wave-group label,.application .wave-plan-counts label {min-width:0;font-size:12px}
+.application .firefight-plan .forge-wave-group :is(select,input),.application .wave-plan-counts input {min-width:0;width:100%;font-size:12px}
+.application .firefight-plan .wave-total {font-size:12px;font-weight:600;margin:6px 0;color:var(--text)}
+.application .firefight-plan .forge-wave-footer,.application .firefight-plan .forge-wave-title {flex-wrap:wrap}
+.application .firefight-plan .forge-wave-title>input {flex:1 1 90px}
+@container (max-width:735px){
+  .application .firefight-plan .firefight-waves {grid-column:1;grid-row:1}
+}

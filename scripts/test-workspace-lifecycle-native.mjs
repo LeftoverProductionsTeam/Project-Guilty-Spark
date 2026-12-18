@@ -2602,11 +2602,15 @@ try{
   }
   if(process.env.SPARK_LIFECYCLE_FIREFIGHT_WAVES==='1'){
     if(!launchOnly||!nativeMap)throw Error('Firefight checks require an owned actor source and isolated library');
+    await chooseTool(main,'Map library');
     const title='Firefight sequence check';
     const source=path.resolve(nativeMap);
     const hashSource=async()=>crypto.createHash('sha256').update(await fs.readFile(source)).digest('hex');
     const original=await hashSource();
-    const [donor]=await invoke(main,'import_paths',{paths:[source]});
+    const donorId=await main.evaluate(async file=>{
+      const [opened]=await window.__TAURI_INTERNALS__.invoke('import_paths',{paths:[file]});
+      return opened.project.id;
+    },source);
     await main.reload();
     await createMultiplayerMap(main,title,'haloCustomEdition');
     await chooseTool(main,'Creator Studio');
@@ -2617,9 +2621,17 @@ try{
     await click('tab','Game modes');
     await main.getByLabel('Map mode',{exact:true}).selectOption('firefight');
     await chooseTool(main,'Firefight rules');
-    await main.getByLabel('Firefight actor source',{exact:true}).selectOption(donor.project.id);
+    await main.getByLabel('Firefight actor source',{exact:true}).selectOption(donorId);
     await click('button','Create custom waves');
-    for(let i=1;i<5;i++)await click('button','Wave');
+    const number=async(name,value)=>{
+      const field=main.getByRole('spinbutton',{name,exact:true});
+      await revealPagedControl(field);await field.fill(String(value));await field.press('Tab');await expect(field).toHaveValue(String(value));
+    };
+    await number('Waves per round',4);
+    await number('Rounds',2);
+    await number('Sets',2);
+    await click('button','Add wave');
+    await main.getByLabel('Wave 5 enemy 1 faction',{exact:true}).selectOption('covenant');
     const names=main.locator('.forge-wave-title input');
     await click('button','Duplicate wave 5');
     await expect(names).toHaveCount(6);
@@ -2672,6 +2684,9 @@ try{
     expect(reopened.project.firefight.waves[5].name).toBe('Last stand');
     const waves=reopened.project.firefight.waves;
     expect(new Set(waves.map(w=>w.id)).size).toBe(6);
+    expect(reopened.project.firefight.rounds).toBe(4);
+    expect(reopened.project.firefight.setCount).toBe(2);
+    expect(waves[4].groups[0].faction).toBe('covenant');
     expect(waves[4].groups[0].count).toBe(6);
     expect(waves[5].groups[0].count).toBe(7);
     expect(await hashSource()).toBe(original);

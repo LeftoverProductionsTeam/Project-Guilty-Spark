@@ -35,6 +35,8 @@ pub struct EnemyGroup {
     /// Optional authoring-only zone binding; legacy groups retain automatic placement.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spawn_zone_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub faction: Option<String>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -90,6 +92,9 @@ pub struct FirefightConfig {
     pub team_lives: u16,
     pub allow_revives: bool,
     pub rounds: u16,
+    /// Authoring groups of equal rounds. Native scripts run the flattened total.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub set_count: Option<u16>,
     pub endless: bool,
     pub preparation_ms: u32,
     pub countdown_ms: u32,
@@ -236,6 +241,7 @@ pub fn default_config() -> FirefightConfig {
         team_lives: 5,
         allow_revives: false,
         rounds: 3,
+        set_count: None,
         endless: false,
         preparation_ms: 1000,
         countdown_ms: 3000,
@@ -288,6 +294,9 @@ pub fn validate_document(config: &FirefightConfig) -> Result<()> {
                 .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
     }) {
         return invalid("Invalid source map SHA256");
+    }
+    if config.set_count.is_some_and(|sets| sets == 0 || sets > config.rounds || config.rounds % sets != 0) {
+        return invalid("Firefight sets must contain equal whole rounds");
     }
     if !(1..=16).contains(&config.player_count)
         || config.team_lives > 1000
@@ -356,6 +365,7 @@ pub fn validate_document(config: &FirefightConfig) -> Result<()> {
         let mut total = 0u32;
         for group in &wave.groups {
             if group.count == 0 || !identifier(&group.enemy_id)
+                || group.faction.as_deref().is_some_and(|team| !matches!(team,"human"|"covenant"|"flood"))
                 || group.spawn_zone_id.as_ref().is_some_and(|id| !identifier(id))
             {
                 return invalid("Wave group references an invalid enemy/zone ID or has zero count");
@@ -616,8 +626,8 @@ pub fn presets(inspection: &MapInspection) -> Vec<FirefightPreset> {
         let config=if missing_actor_variants.is_empty() {
             let mut c=default_config();c.title=format!("Fonzie's Zombie Apocalypse — {name}");c.source_sha256=Some(inspection.sha256.clone());c.endless=endless;
             c.enemies=paths.iter().filter_map(|p|available.iter().find(|e|tag_key(&e.actor_variant_path)==tag_key(p)).cloned()).collect();
-            c.waves.push(WaveDefinition{id:"wave-1".into(),name:"Opening wave".into(),boss:false,score_multiplier_milli:1000,groups:vec![EnemyGroup{enemy_id:c.enemies[0].id.clone(),count:8,spawn_zone_id:None}]});
-            c.waves.push(WaveDefinition{id:"wave-2".into(),name:if boss{"Boss wave"}else{"Escalation"}.into(),boss,score_multiplier_milli:if boss{2000}else{1250},groups:c.enemies.iter().enumerate().map(|(i,e)|EnemyGroup{enemy_id:e.id.clone(),count:if i==0{8}else{2},spawn_zone_id:None}).collect()});
+            c.waves.push(WaveDefinition{id:"wave-1".into(),name:"Opening wave".into(),boss:false,score_multiplier_milli:1000,groups:vec![EnemyGroup{enemy_id:c.enemies[0].id.clone(),count:8,spawn_zone_id:None,faction:None}]});
+            c.waves.push(WaveDefinition{id:"wave-2".into(),name:if boss{"Boss wave"}else{"Escalation"}.into(),boss,score_multiplier_milli:if boss{2000}else{1250},groups:c.enemies.iter().enumerate().map(|(i,e)|EnemyGroup{enemy_id:e.id.clone(),count:if i==0{8}else{2},spawn_zone_id:None,faction:None}).collect()});
             Some(c)
         } else {None};
         FirefightPreset{id:id.into(),name:name.into(),config,missing_actor_variants,detail:"Authored Firefight derivative using actual imported actor-variant paths. Original credits remain Patrick Davis/Fonzie/AnonDavis and collaborators. Draft spawn zone needs placement/pathfinding review; legacy spawner mechanics are not automatically converted. No gameplay/runtime integration.".into()}

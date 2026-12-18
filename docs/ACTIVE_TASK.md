@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 857582a6 Windows Latest verified. 61 unit and 15 UI checks passed. Packaged Blood Gulch and A10 searches, thumbnails and workspace returns passed. See CREATOR_HANDOFF.md for timings. QA scratch disposed.
-Next action: Profile native bitmap batches and A10 workspace return latency. Index queries dropped but total load time stayed flat. Retain traversal, peer, VR, lighting and campaign gates.
+Next action: Verify Firefight wave sizing, independent quantities, faction, set grouping, source invalidation and native acceptance. Baseline packaged six-wave restart passed after returning only the donor ID. 72 unit and one Creator Studio UI check passed. Retain other outstanding gates.
 
 ## Acceptance
 
