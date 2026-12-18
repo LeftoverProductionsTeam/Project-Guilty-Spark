@@ -27,6 +27,18 @@ interface Ambience {
   sourceSha256: string;
   bsps: AmbienceBsp[];
 }
+// The sky and listener use the same native cluster tree. Share only pending
+// inspections so a later open still verifies the source on disk.
+const inspecting=new Map<string,Promise<Ambience>>();
+export function inspectAmbience(projectId:string,hash:string,bspIndex?:number){
+  const key=JSON.stringify([projectId,hash,bspIndex]);
+  const pending=inspecting.get(key);
+  if(pending)return pending;
+  const request=call<Ambience>('inspect_map_ambience',{projectId,...(bspIndex===undefined?{}:{bspIndex})})
+    .finally(()=>inspecting.delete(key));
+  inspecting.set(key,request);
+  return request;
+}
 export interface EditorAudioStatus {
   phase: 'idle' | 'loading' | 'playing' | 'muted' | 'paused' | 'needsGesture' | 'unavailable' | 'finishing';
   voices: number;
@@ -221,7 +233,7 @@ export class EditorAudioSession {
       this.backgroundFailure = '';
       this.ambienceFailure = '';
       if (canInspect)
-        void call<Ambience>('inspect_map_ambience', { projectId: project.id, ...(bsp === undefined ? {} : { bspIndex: bsp }) })
+        void inspectAmbience(project.id,project.source!.sha256,bsp)
           .then((metadata) => {
             if (this.closed || revision !== this.ambienceRevision) return;
             if (metadata.sourceSha256 !== project.source!.sha256 || metadata.bsps.length > 16

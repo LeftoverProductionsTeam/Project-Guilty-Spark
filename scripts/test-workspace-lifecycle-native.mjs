@@ -1832,6 +1832,54 @@ try{
     const {nativeProjectSwitching}=await import('./native-project-switching.mjs');
     await nativeProjectSwitching({page:main,root,invoke,report,step,openProject,inspector,x,setX,state,acknowledged,pages,nextPage,baseline:process.env.SPARK_PROJECT_SWITCH_BASELINE==='1',restart:async()=>{for(const page of pages().reverse())if(!page.isClosed())await close(page,'save');await waitForQaExit(child);await browser.close();await launchNative();return main;}});
   }
+  if(process.env.SPARK_LIFECYCLE_PERF_PASS==='1'){
+    if(!launchOnly||!nativeMap)throw Error('Performance pass requires an isolated launch and an owned map');
+    const [opened]=await invoke(main,'import_paths',{paths:[path.resolve(nativeMap)]});
+    await main.reload();
+    await chooseTool(main,'Map library');
+    await main.evaluate(()=>{window.__GS_PROFILE__=true;performance.clearMeasures();});
+    const started=performance.now();
+    await main.locator('.map-card[data-project-id="'+opened.project.id+'"]').click();
+    await chooseTool(main,'Level editor');
+    const ready=()=>main.locator('.world-layout[data-material-loading="false"][data-pending-materials="0"][data-reflection-loading="false"]:not([data-source-shaders="0"]):visible').waitFor({timeout:90000});
+    await ready();
+    const timing={map:opened.project.title,readyMs:Math.round(performance.now()-started)};
+    console.log('PROFILE',await main.evaluate(()=>JSON.stringify(Object.entries(Object.groupBy(performance.getEntriesByType('measure'),e=>e.name)).map(([name,list])=>[name,list.length,Math.round(list.reduce((sum,e)=>sum+e.duration,0)),Math.round(list[0].startTime),Math.round(list.at(-1).startTime+list.at(-1).duration)]).sort((a,b)=>b[2]-a[2]).slice(0,14))));
+    timing.materials=await main.locator('.world-layout:visible').evaluate(el=>{
+      const d=el.dataset;
+      return [d.sourceShaders,d.sourceLightmaps,d.sourceDetails,d.sourceCubes];
+    });
+    const startLibrary=performance.now();
+    const library=main.locator('.viewport-asset-library:visible');
+    if(!await library.isVisible())await openDrawer(main,'Asset Library');
+    await library.locator('.library-asset-preview img').first().waitFor();
+    timing.firstPreviewMs=Math.round(performance.now()-startLibrary);
+    await library.getByLabel('Asset library map',{exact:true}).selectOption(opened.project.id);
+    timing.search=await library.evaluate(async node=>{
+      const input=node.querySelector('.asset-library-toolbar input');
+      const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+      const rows=()=>node.querySelectorAll('.viewport-asset-list article').length;
+      const initial=rows(),samples=[];
+      for(const term of ['warthog','','sniper','','warthog','','sniper','']){
+        await frame();
+        const start=performance.now();
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,term);
+        input.dispatchEvent(new Event('input',{bubbles:true}));
+        await frame();
+        while((term?(!rows()||rows()>=initial):rows()!==initial)&&performance.now()-start<3000)await frame();
+        if(term?(!rows()||rows()>=initial):rows()!==initial)throw Error('Unexpected search results for '+term+' '+rows()+'/'+initial+' '+input.value);
+        samples.push([rows(),Math.round(performance.now()-start)]);
+      }
+      return samples;
+    });
+    const switched=performance.now();
+    await chooseTool(main,'Map library');
+    await chooseTool(main,'Level editor');
+    await ready();
+    timing.roundTripMs=Math.round(performance.now()-switched);
+    console.log('PERF',JSON.stringify(timing));
+    report.performancePass=timing;
+  }
   if(process.env.SPARK_LIFECYCLE_FIRST_ROOM==='1'){
     if(!launchOnly||!invaderDirectory||!process.env.SPARK_LOGIC_TAGS||!process.env.SPARK_LOGIC_KIT)throw Error('Use the isolated H1A dependencies for first room QA');
     const {settings}=await invoke(main,'bootstrap');

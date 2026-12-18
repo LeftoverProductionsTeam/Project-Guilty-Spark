@@ -77,7 +77,7 @@ async function connect(source: OpenProject): Promise<ForgeAsset[]> {
 /** Cache immutable source identities, not GPU objects or unverified pixels.
  * Each mounted preview still performs its normal source/resource checks. */
 export function preloadHomeModels(data: Bootstrap): Promise<ForgeAsset[]> {
-  const key = JSON.stringify([data.dataDirectory, data.installation.mccPath]);
+  const key = showcaseSourceKey(data);
   let pending = sources.get(key);
   if (pending) return pending;
   pending = (async () => {
@@ -143,4 +143,11 @@ export function preloadHomeModels(data: Bootstrap): Promise<ForgeAsset[]> {
     () => sources.delete(key),
   );
   return pending;
+}
+
+function showcaseSourceKey(data:Bootstrap){
+  return JSON.stringify([data.dataDirectory,data.installation.mccPath]);
+}
+export function hasHomeModels(data:Bootstrap){
+  return sources.has(showcaseSourceKey(data));
 }

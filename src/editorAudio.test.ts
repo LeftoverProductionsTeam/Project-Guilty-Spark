@@ -15,7 +15,7 @@ vi.mock('./windowFocus', () => ({
   },
 }));
 vi.mock('./soundClipLoader', () => ({ loadMapSoundClip: hooks.load }));
-import { ambienceCluster, EditorAudioSession } from './editorAudio';
+import { ambienceCluster, EditorAudioSession, inspectAmbience } from './editorAudio';
 import type { AmbienceBsp } from './editorAudio';
 import { createEmitter, emptySoundScene, publishAudioListener } from './spatialAudio';
 import type { Project } from './types';
@@ -90,6 +90,19 @@ function configuration() {
 async function flush() {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 }
+it('shares only matching pending sky and audio inspections and retries failures',async()=>{
+  hooks.ipc.mockRejectedValueOnce(Error('source unavailable')).mockResolvedValue({bsps:[]});
+  const first=inspectAmbience('map','hash',0);
+  expect(inspectAmbience('map','hash',0)).toBe(first);
+  await expect(first).rejects.toThrow('source unavailable');
+  await Promise.all([
+    inspectAmbience('map','hash',0),inspectAmbience('map','hash',1),
+    inspectAmbience('map','changed',0),inspectAmbience('other','hash',0),
+  ]);
+  await inspectAmbience('map','hash',0);
+  expect(hooks.ipc).toHaveBeenCalledTimes(6);
+});
+
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('AudioContext', Context);

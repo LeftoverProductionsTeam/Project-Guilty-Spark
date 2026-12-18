@@ -117,7 +117,7 @@ export default function Library({
           </div>
         </div>
         <aside className="library-showcase" aria-label="Live Halo model showcase">
-          <HomeModel data={data} />
+          <HomeModel data={data} busy={busy} />
         </aside>
         <div className="library-browse">
           <div className="library-toolbar">

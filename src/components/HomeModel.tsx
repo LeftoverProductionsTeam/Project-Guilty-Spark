@@ -2,18 +2,20 @@ import { useEffect, useState } from 'react';
 import { native } from '../api';
 import type { Bootstrap } from '../types';
 import type { ForgeAsset } from '../forge';
-import { preloadHomeModels,preloadHomeCharacter } from '../homeShowcase';
+import { hasHomeModels,preloadHomeModels,preloadHomeCharacter } from '../homeShowcase';
 import {characterChoice,characterFromChoice,homeCharacters,matchesHomeCharacter} from '../homeCharacters';
 import NativeModelPreview from './NativeModelPreview';
 import {useMapState} from '../mapSession';
 import {sourceSurfaceEnvironment} from '../environment';
 import {showcaseKey} from './ShowcaseChoice';
+import {useWorkspaceActivity} from './WorkspaceActivity';
 
 // Home is a studio display, rather than an actor at the source map's sky origin.
 // Reuse neutral inspection lighting; native materials and map views stay intact.
 const homeLighting=sourceSurfaceEnvironment();
 
-export default function HomeModel({ data }: { data: Bootstrap }) {
+export default function HomeModel({ data,busy }: { data: Bootstrap;busy:boolean }) {
+  const {active}=useWorkspaceActivity();
   const [selection,setSelection]=useMapState('global','home.model','automatic');
   const [models, setModels] = useState<ForgeAsset[]>([]),
     [selectedModel,setSelectedModel]=useState<ForgeAsset|null>(null),
@@ -24,30 +26,36 @@ export default function HomeModel({ data }: { data: Bootstrap }) {
       setMessage('Connect Halo to preview a character.');
       return;
     }
-    setMessage('Loading character…');
-    const character = characterFromChoice(selection);
-    void preloadHomeModels(data).then(choices => {
-      if (!alive) return;
-      setModels(choices);
-      if (!character && !choices.length) setMessage('Link a campaign maps folder to preview characters.');
-    }).catch(() => {
-      if (alive && !character) setMessage('Halo models unavailable.');
-    });
-    if (character) {
-      void preloadHomeCharacter(data, character).then(asset => {
+    if(!active||busy)return;
+    function loadCharacter(){
+      setMessage('Loading character…');
+      const character = characterFromChoice(selection);
+      void preloadHomeModels(data).then(choices => {
         if (!alive) return;
-        setSelectedModel(asset);
-        if (!asset) setMessage(character === "johnson"
-          ? 'Johnson’s standing idle is unavailable.'
-          : 'Link a campaign maps folder to preview this character.');
+        setModels(choices);
+        if (!character && !choices.length) setMessage('Link a campaign maps folder to preview characters.');
       }).catch(() => {
-        if (!alive) return;
-        setSelectedModel(null);
-        setMessage('Character preview unavailable.');
+        if (alive && !character) setMessage('Halo models unavailable.');
       });
+      if (character) {
+        void preloadHomeCharacter(data, character).then(asset => {
+          if (!alive) return;
+          setSelectedModel(asset);
+          if (!asset) setMessage(character === "johnson"
+            ? 'Johnson’s standing idle is unavailable.'
+            : 'Link a campaign maps folder to preview this character.');
+        }).catch(() => {
+          if (!alive) return;
+          setSelectedModel(null);
+          setMessage('Character preview unavailable.');
+        });
+      }
     }
-    return () => {alive=false;};
-  }, [data.dataDirectory, data.installation.mccPath,data.settings.preferredHalo,selection]);
+    // A quick visit to open a map should not start reading campaign caches.
+    const timer=hasHomeModels(data)?undefined:setTimeout(loadCharacter,500);
+    if(timer===undefined)loadCharacter();
+    return () => {alive=false;clearTimeout(timer);};
+  }, [data.dataDirectory, data.installation.mccPath,data.settings.preferredHalo,selection,busy,active]);
   const character = characterFromChoice(selection);
   const model = character
     ? selectedModel && matchesHomeCharacter(selectedModel, character) ? selectedModel : null

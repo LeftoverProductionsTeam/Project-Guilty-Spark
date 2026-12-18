@@ -1,6 +1,6 @@
 import OutlinerGroup, { useOutlinerFocus, matchesOutlinerSearch, outlinerRange } from './OutlinerGroup';
 import { isReviewedCeSpatialSource } from '../sourcePreflight';
-import {ambienceCluster} from '../editorAudio';
+import {ambienceCluster,inspectAmbience} from '../editorAudio';
 import type {AmbienceBsp} from '../editorAudio';
 import {NATIVE_DEVICE_VIEW,deviceMatches,deviceIdentity,deviceScope,deviceTransform,deviceSceneObject,deviceObjectId,deviceDraft} from '../nativeDevicePlacement';
 import type {NativeDeviceView} from '../nativeDevicePlacement';
@@ -367,9 +367,7 @@ function CameraSky({region,onChange}:{region:CameraSkyRegion;onChange:(selection
   const position = useMemo(() => new THREE.Vector3(), []);
   useEffect(() => {
     let live = true;
-    void call<{sourceSha256:string;bsps:AmbienceBsp[]}>('inspect_map_ambience', {
-      projectId:region.projectId, bspIndex:region.bspIndex,
-    }).then(result => {
+    void inspectAmbience(region.projectId,region.hash,region.bspIndex).then(result => {
       const bsp = result.bsps.find(candidate => candidate.index === region.bspIndex);
       if (live && result.sourceSha256 === region.hash && bsp?.listenerTree) setPartition(bsp);
     }).catch(() => {});
@@ -1665,13 +1663,26 @@ export default function World({
     const recordedResource = bitmapResourceSha256(project.source);
     let tasks: MaterialTask[];
     try {
-      const plan = planWorldMaterialPreviews(inspection, materialModels,
+      const plan = ownedPreviewPlan ?? planWorldMaterialPreviews(inspection, materialModels,
         new Set(Object.keys(shaderTextures).map(Number)),new Set(Object.keys(lightmapTextures)),sourceAppearance?.skyMesh,new Set(Object.keys(extraTextures)),project.renderFeatures);
-      const planned = kind === 'shader' ? plan.shaderTasks : kind === 'lightmap' ? plan.lightmapTasks :
-        [...plan.shaderTasks.filter(t=>inspection.renderMesh!.materialRanges?.some(r=>r.shaderTagId===t.shaderTagId)), ...plan.lightmapTasks, ...plan.shaderTasks.filter(t=>!inspection.renderMesh!.materialRanges?.some(r=>r.shaderTagId===t.shaderTagId)),...plan.detailTasks];
-      tasks = planned.filter(task => task.kind !== 'shader' || !bitmapRequests.current.has(task.shaderTagId))
-        .filter(task=>!automatic||!automaticAttempts.current.has(task.key))
-        .slice(0,MAX_OWNED_PREVIEWS_PER_CLICK);
+      // Preserve BSP, lightmap, model and detail priority without rescanning
+      // every material range for every shader on each successive batch.
+      tasks=[];
+      const append=(group:readonly MaterialTask[],terrain?:boolean)=>{
+        for(const task of group){
+          if(tasks.length===MAX_OWNED_PREVIEWS_PER_CLICK)break;
+          if(automatic&&automaticAttempts.current.has(task.key))continue;
+          if(task.kind==='shader'&&(bitmapRequests.current.has(task.shaderTagId)||
+            (terrain!==undefined&&terrainShaders.has(task.shaderTagId)!==terrain)))continue;
+          tasks.push(task);
+        }
+      };
+      if(kind==='both'){
+        append(plan.shaderTasks,true);
+        append(plan.lightmapTasks);
+        append(plan.shaderTasks,false);
+        append(plan.detailTasks);
+      }else append(kind==='shader'?plan.shaderTasks:plan.lightmapTasks);
     } catch (error) { notify(`Automatic material planning refused: ${String(error)}`); return; }
     if (!tasks.length) {notify(`No additional verified ${kind} images are eligible for direct cache preview.`);return;}
     tasks.forEach(task=>automaticAttempts.current.add(task.key));
@@ -2298,6 +2309,7 @@ export default function World({
   }
   const materials = useMemo(() => shaderLegend(previewMesh), [previewMesh]);
   const availableLightmapPages = useMemo(() => inspectLightmapPages(previewMesh), [previewMesh]);
+  const terrainShaders=useMemo(()=>new Set(inspection?.renderMesh?.materialRanges?.map(r=>r.shaderTagId)),[inspection?.renderMesh]);
   const ownedPreviewPlan = useMemo(() => {
     if (!inspection?.renderMesh) return null;
     try {return planWorldMaterialPreviews(inspection, materialModels,
