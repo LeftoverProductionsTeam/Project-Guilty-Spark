@@ -274,7 +274,7 @@ export default function ImmersiveMapEditor(props:Props){
             ? bspMoving ? 'Point to the destination and press the trigger' : latest.bsp?.anchor ? 'BSP '+latest.bsp.mode+' selected' : 'Point at the BSP and press the trigger'
             : tool==='sculpt'?sculpt+' · Point at the selected terrain and press the trigger'
             : tool==='properties'
-            ? field ? field.label+' · '+(typeof field.value==='number'?Number(field.value.toPrecision(6)):field.value)+' '+field.unit : 'Select an object with editable numeric fields'
+            ? field ? field.label+' · '+(typeof field.value==='number'?Number(field.value.toPrecision(6)):field.value)+' '+field.unit : 'Select an object with editable properties'
             : tool==='place' ? asset ? 'Place '+asset.name : 'Choose an asset in the Asset Library'
             : tool==='move' ? 'Point at a surface and press the trigger to move'
             : chosen ? chosen.name : 'Point at an object and press the trigger');
@@ -324,6 +324,8 @@ export default function ImmersiveMapEditor(props:Props){
             const raw=keys[index];
             const key=raw?.[0]==='desktop'&&latest.desktop?['desktop',latest.desktop.label] as const:
               raw?.[0]==='build'&&latest.onCompile?['build','Compile map'] as const:
+              field?.key.startsWith('spawn-')&&raw?.[0]==='more'?['more',field.key==='spawn-team'?'Blue':'Enable'] as const:
+              field?.key.startsWith('spawn-')&&raw?.[0]==='less'?['less',field.key==='spawn-team'?'Red':'Disable'] as const:
               typeof field?.value==='string'&&raw?.[0]==='more'?['more','Next choice'] as const:
               typeof field?.value==='string'&&raw?.[0]==='less'?['less','Previous choice'] as const:raw;
             const enabled=!!key&&available(key[0]);
@@ -470,7 +472,7 @@ export default function ImmersiveMapEditor(props:Props){
                 try {if(await latest.onAdjust(field.key,command==='more'?1:-1))return;}
                 finally {waiting=false;}
               }
-              info.draw(field?'Value unchanged':'No editable numeric field');
+              info.draw(field?'Value unchanged':'No editable property');
               return;
             }
             if(command==='duplicate'||command==='remove'){

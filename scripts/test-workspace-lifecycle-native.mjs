@@ -1442,7 +1442,7 @@ try{
         report.lighting.captures=[];
         for(const renderer of new Set(renderers)){
           if(!['gl','d3d11','vulkan'].includes(renderer))throw Error('Unknown capture renderer');
-          const compact=(await finishStorage.beginRendering?.(dimensions.length>1?'large':'capture'))?.compact;
+          const compact=(await finishStorage.beginRendering?.(dimensions.length>1?'large':'capture'))?.compact??true;
           const sceneName='lighting-'+renderer+'.obj',shots=path.join(dir,'logs',renderer);
           await fs.mkdir(shots);
           const env=privateCaptureEnv(dir,renderer,level+'@ce',sceneName,shots,compact);
@@ -1515,7 +1515,7 @@ try{
             const difference=flip=>{
               let errors=0;
               for(let i=0;i<count;i++){
-                const texel=raw.readUInt16LE(i*2),j=18+4*(flip?(i^(count-size)):i);
+                const texel=raw.readUInt16LE(i*2),j=18+4*(flip?(height-1-Math.floor(i/size))*size+i%size:i);
                 const rgb=(tga[j]>>3)|((tga[j+1]>>2)<<5)|((tga[j+2]>>3)<<11);
                 if(rgb!==texel)errors++;
               }
@@ -1536,6 +1536,7 @@ try{
           }
         }
       }
+      if(!donorMap&&!art)console.log('GPU runtime evidence',JSON.stringify(report.lighting));
       if(!donorMap)step(art?'Native DDS artwork reviewed, reopened and compiled':'Selected CE GPU lightmap reviewed, accepted, reopened, compiled and extracted',report.lighting);
       else if(report.lighting.captures?.length)step('Private CE gameplay captured on the cross-edition cache',report.lighting);
       if(donorMap&&process.env.SPARK_LIFECYCLE_DONOR_ZIP==='1'){

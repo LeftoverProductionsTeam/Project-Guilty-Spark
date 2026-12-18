@@ -131,6 +131,12 @@ export function validSpawnForMode(s: ForgeSpawn, mode: ClassicGameMode): boolean
   return allowed.includes('allGames') || allowed.some(m=>m===mode || mode==='slayer' && m==='teamSlayer');
 }
 
+/** Five modes share four native filter slots. All five use the all-games token. */
+export function spawnModeFilters(start:ForgeSpawn,mode:ClassicGameMode,enabled:boolean):string[]{
+  const modes=CLASSIC_GAME_MODES.filter(m=>m===mode?enabled:validSpawnForMode(start,m));
+  return modes.length===CLASSIC_GAME_MODES.length?['allGames']:modes;
+}
+
 /** Engine-level crash/format guards. All authorable markers count, even if
  * visually hidden: QuickForge's hidden flag does not remove a scenario entry. */
 export function auditClassicNetgame(doc: ConquestSource & Pick<QuickForgeDocument,'spawns'>): NetgameFinding[] {

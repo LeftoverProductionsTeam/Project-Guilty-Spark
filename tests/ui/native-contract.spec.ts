@@ -4256,7 +4256,7 @@ test('live Ctrl+Z waits for an in-flight game receipt and then supports redo',as
 });
 
 
-test('QuickForge controller rays browse assets and reorder a campaign through Save, Undo and Redo',async({page})=>{
+async function prepareControllerFixture(page:Page){
  await mockDesktop(page);
  await page.evaluate(async profile=>{
   const w=window as any,p=w.__sparkMock.projects.a.project;
@@ -4317,6 +4317,42 @@ test('QuickForge controller rays browse assets and reorder a campaign through Sa
     requestSession:async()=>Object.assign(new EventTarget(),{async end(){this.dispatchEvent(new Event('end'));}})});
   Object.defineProperty(navigator,'xr',{value:xr,configurable:true});
  },defaultNativePlayerProfile());
+}
+
+test('QuickForge controller rays edit multiplayer starts and place grouped objectives',async({page})=>{
+ await prepareControllerFixture(page);
+ await page.evaluate(()=>{
+   const doc=(window as any).__sparkMock.projects.a.project.quickForge;
+   doc.gameMode='slayer';doc.template='customBlank';delete doc.startingProfile;
+ });
+ await openFixture(page);await chooseTool(page,'Level editor');
+ await page.getByRole('button',{name:'Enter VR editing',exact:true}).click();
+ const press=async(name:string,key?:string)=>{
+   await expect.poll(()=>page.evaluate(()=>(window as any).__vrButtons?.()??[])).toContain(name);
+   await page.evaluate(([command,choice])=>(window as any).__pressVR(command,choice),[name,key]);
+ };
+ const point=()=>page.evaluate(()=>(window as any).__pointAtRidge());
+ const saved=()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge);
+ await press('library');await press('clear-asset-filters');
+ await press('next-group');await press('choose','start');await point();
+ await press('properties');await press('more');
+ await press('prev');await press('prev');await press('more');
+ await press('save');
+ await expect.poll(async()=>(await saved())?.spawns[0]).toMatchObject({team:1,gameModes:['slayer','king']});
+ await press('undo');await press('save');
+ await expect.poll(async()=>(await saved()).spawns[0].gameModes).toEqual(['slayer']);
+ await press('redo');await press('save');
+ await expect.poll(async()=>(await saved()).spawns[0].gameModes).toEqual(['slayer','king']);
+ await press('select');await press('library');await press('next-group');await press('choose','hillPolygon');
+ await point();await press('save');
+ await expect.poll(async()=>(await saved()).objectives.filter((o:any)=>o.kind==='hill')).toHaveLength(4);
+ await press('library');await press('choose','teleportPair');await point();await press('save');
+ await expect.poll(async()=>(await saved()).objectives.map((o:any)=>o.kind)).toEqual(['hill','hill','hill','hill','teleportFrom','teleportTo']);
+ await press('exit');
+});
+
+test('QuickForge controller rays browse assets and reorder a campaign through Save, Undo and Redo',async({page})=>{
+ await prepareControllerFixture(page);
  await openFixture(page);await chooseTool(page,'Level editor');
  const enter=page.getByRole('button',{name:'Enter VR editing',exact:true});
  await expect(enter).toBeEnabled();await enter.click();

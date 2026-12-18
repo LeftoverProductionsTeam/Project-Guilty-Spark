@@ -121,7 +121,7 @@ import EnvironmentControls from './EnvironmentControls';
 import { environmentValue, validateEnvironment } from '../environment';
 import { inspectScenarioRisks } from '../scenarioSafety';
 import {
-  CLASSIC_GAME_MODES, validSpawnForMode,
+  CLASSIC_GAME_MODES, validSpawnForMode, spawnModeFilters,
   auditClassicNetgame,
   classicModeChecklist,
   hillAreas,
@@ -1241,12 +1241,13 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     }
     try {
       const markers = makeFourPointHill(rawPoint?snapPoint(rawPoint, gridSnap ? snap : 0):nextHillCenter(), usageId, 2.5, 2.5);
-      commit({ ...doc, objectives: [...doc.objectives, ...markers] }, `Add polygonal King hill ${usageId}`);
+      if(!commit({ ...doc, objectives: [...doc.objectives, ...markers] }, `Add polygonal King hill ${usageId}`))return false;
       setSelected([markers[0].id]);
       setTab('properties');
       notify(
         `Added hill ${usageId}: 4 convex-hull corner markers, 5×5 world units. Check the corners, then compile in Build & playtest.`,
       );
+      return true;
     } catch (e) {
       notify(String(e), 'error');
     }
@@ -1261,15 +1262,16 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       const start = snapPoint(rawPoint, gridSnap ? snap : 0);
       const end: [number, number, number] = [start[0] + 4, start[1], start[2]];
       const markers = makeTeleporterPair(start, end, channel);
-      commit(
+      if(!commit(
         { ...doc, objectives: [...doc.objectives, ...markers] },
         `Add paired CE teleporter channel ${channel}`,
-      );
+      ))return false;
       setSelected([markers[0].id]);
       setTab('properties');
       notify(
         `Created linked teleporter channel ${channel}. Move BOTH endpoints with XYZ handles; confirm terrain clearance in Halo.`,
       );
+      return true;
     } catch (e) {
       notify(String(e), 'error');
     }
@@ -1280,11 +1282,11 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       return;
     }
     commit(
-      { ...doc, spawns: doc.spawns.map((s) => ({ ...s, gameModes: ['allGames'] })) },
+      { ...doc, spawns: doc.spawns.map((s) => s.locked?s:({ ...s, gameModes: ['allGames'] })) },
       'Allow existing player starts for all five Halo CE modes',
     );
     notify(
-      'Enabled all-five-mode eligibility for authored starts. Review team indices and safe spawn distances in Sapien before game tests.',
+      'Enabled all five modes for unlocked starts. Check team assignments and spawn clearance before playtesting.',
     );
   }
   function add(item: PaletteItem, rawPoint: Vec3 = [0, 0, 0]) {
@@ -1309,12 +1311,10 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       return;
     }
     if (item.type === 'hillPolygon') {
-      addPolygonHill(point);
-      return;
+      return addPolygonHill(point);
     }
     if (item.type === 'teleportPair') {
-      addTeleportPair(point);
-      return;
+      return addTeleportPair(point);
     }
     let next = structuredClone(doc),
       id = '';
@@ -1462,6 +1462,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   useEffect(()=>{
     if(!xrEditable&&(xrActive||xrOpening))void xrControl?.stop().catch(error=>notify(String(error),'error'));
   },[xrEditable,xrActive,xrOpening,xrControl,notify]);
+  const multiplayer=!['campaign','firefight','zombie'].includes(doc.gameMode);
   const vrCanPlay=!!props.onImmersivePlaytest&&['campaign','firefight','zombie'].includes(doc.gameMode);
   const vrCampaign=doc.gameMode==='campaign'&&!doc.native&&!encounterPlacement;
   const actors=new Map<string,string>(stockEnemies.map(([name,path])=>[path,name]));
@@ -1477,7 +1478,11 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     {key:'start',item:{type:'spawn'},name:'Player start',group:'Gameplay'},
     {key:'trigger',item:{type:'trigger'},name:'Trigger volume',group:'Gameplay'},
     ...(project.firefight?[{key:'zone',item:{type:'zone'} as const,name:'AI spawn zone',group:'Gameplay'}]:[]),
-    ...(!['campaign','firefight','zombie'].includes(doc.gameMode)?objectiveItems.map(([kind,name])=>({
+    ...(multiplayer?[
+      {key:'hillPolygon',item:{type:'hillPolygon'} as const,name:'Four-corner hill',group:'Objectives'},
+      {key:'teleportPair',item:{type:'teleportPair'} as const,name:'Teleporter pair',group:'Objectives'},
+    ]:[]),
+    ...(multiplayer?objectiveItems.map(([kind,name])=>({
       key:'objective:'+kind,item:{type:'objective',kind} as const,name,group:'Objectives',
     })):[]),
     ...(vrCampaign?[...actors].map(([actor,name])=>({key:'actor:'+actor,actor,name,group:'AI · active at start',floorOnly:true})):[]),
@@ -2390,6 +2395,11 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                         }}
                         fields={[
                           ...(vrWorkshopBrush&&pickedMaterial?[{key:'bsp-material',label:'Face material',value:pickedMaterial.name,unit:''}]:[]),
+                          ...(vrNode?.type==='spawn'&&multiplayer?[
+                            {key:'spawn-team',label:'Team',value:vrNode.value.team===0?'Red':vrNode.value.team===1?'Blue':String(vrNode.value.team),unit:''},
+                            ...CLASSIC_GAME_MODES.map(mode=>({key:'spawn-'+mode,label:mode==='slayer'?'Slayer / Team':forgeModes[mode],
+                              value:validSpawnForMode(vrNode.value,mode)?'On':'Off',unit:''})),
+                          ]:[]),
                           ...(vrSquad?[{key:'activation',label:'Squad appears',value:vrSquad.startActive?'At map start':'When called',unit:''}]:[]),
                           ...(vrDims?vrDims.map((value,index)=>({key:String(index),label:['Width','Depth','Height'][index],value,unit:'units'})):[]),
                           ...(vrNode?.type==='brush'&&doc.materials.length>1?[{
@@ -2458,6 +2468,19 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                               row===vrSquad?{...row,startActive}:row));
                             commit({...doc,campaignEncounters},'Edit campaign encounter source');
                             return true;
+                          }
+                          if(vrNode.type==='spawn'&&multiplayer){
+                            const start=vrNode.value;
+                            if(key==='spawn-team'){
+                              const team=direction>0?1:0;
+                              if(start.team===team)return false;
+                              return changeNode(n=>n.type==='spawn'?{...n,value:{...n.value,team}}:n,'Set spawn team')===true;
+                            }
+                            const mode=CLASSIC_GAME_MODES.find(m=>key==='spawn-'+m);
+                            if(!mode||validSpawnForMode(start,mode)===(direction>0))return false;
+                            const gameModes=spawnModeFilters(start,mode,direction>0);
+                            if(!gameModes.length)return false;
+                            return changeNode(n=>n.type==='spawn'?{...n,value:{...n.value,gameModes}}:n,'Set spawn modes')===true;
                           }
                           if(!vrDims)return false;
                           if(key==='material'&&vrNode.type==='brush'){
@@ -3116,8 +3139,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                           </button>
                           <button
                             type="button"
-                            title="Opt all existing player starts into the five stock Halo CE multiplayer modes. Review teams/locations; this does not validate engine spawn clearance."
-                            disabled={!doc.spawns.length}
+                            title="Opt unlocked player starts into the five stock Halo CE multiplayer modes. Review teams/locations; this does not validate engine spawn clearance."
+                            disabled={!doc.spawns.some(s=>!s.locked&&!s.gameModes.includes('allGames'))}
                             onClick={enableAllGameStarts}
                           >
                             <Users size={17} /> Starts: all five modes
@@ -4487,8 +4510,7 @@ function ForgeProperties({
                   return <label key={mode}><input type="checkbox" checked={checked}
                     disabled={checked&&current.length===1}
                     onChange={e=>{
-                      const updated=e.target.checked?[...current,mode]:current.filter(m=>m!==mode);
-                      const gameModes=updated.length===CLASSIC_GAME_MODES.length?['allGames']:updated;
+                      const gameModes=spawnModeFilters(node.value,mode,e.target.checked);
                       changeNode(n=>n.type==='spawn'?{...n,value:{...n.value,gameModes}}:n,'Set spawn modes');
                     }}/>{mode==='slayer'?'Slayer / Team Slayer':forgeModes[mode]}</label>;
                 })}
