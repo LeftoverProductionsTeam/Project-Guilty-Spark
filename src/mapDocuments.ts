@@ -11,6 +11,8 @@ export interface MapDocument {
   savedRevision?: number;
   /** Imported map tab whose native inspection has yet to be opened. */
   queuedTitle?: string;
+  queuedEngine?: string;
+  queuedVersion?: number | null;
 }
 export interface MapDocuments {
   activeId: string | null;
@@ -22,7 +24,7 @@ export type DocumentAction =
   | { type: 'open'; open: OpenProject; activate?: boolean }
   | { type: 'external-revision'; previousId: string; open: OpenProject; replaceClean: boolean; keepActive?: boolean }
   | { type: 'resources'; project: Project; inspection?:MapInspection|null; kind?:'audio' }
-  | { type: 'queue'; entries: { id: string; title: string }[] }
+  | { type: 'queue'; entries: { id: string; title: string; engine?: string; version?: number | null }[] }
   | { type: 'select'; id: string }
   | { type:'reorder';ids:string[] }
   | { type: 'close'; id: string }
@@ -72,10 +74,11 @@ export function documentReducer(state: MapDocuments, action: DocumentAction): Ma
   if (action.type === 'queue') {
     const seen = new Set(state.documents.map(document => document.id));
     const documents = [...state.documents];
-    for (const { id, title } of action.entries) {
+    for (const { id, title, engine, version } of action.entries) {
       if (seen.has(id)) continue;
       seen.add(id);
-      documents.push({ id, queuedTitle: title, inspection: null, meshes: {}, history: { ...initialHistory, limit: state.limit } });
+      documents.push({ id, queuedTitle: title, queuedEngine: engine, queuedVersion: version,
+        inspection: null, meshes: {}, history: { ...initialHistory, limit: state.limit } });
     }
     return { ...state, documents };
   }

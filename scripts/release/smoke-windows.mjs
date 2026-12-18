@@ -591,6 +591,38 @@ try {
     receipt.checks.push('Centered Level Editor title and unified toolbar on an existing native Halo map');
   }
 
+  if (process.env.SPARK_QUEUED_MAP_SEARCH) {
+    const paths=JSON.parse(process.env.SPARK_QUEUED_MAP_SEARCH);
+    const hashes=await Promise.all(paths.map(async file=>hash(await fs.readFile(file))));
+    await chooseTool(page,'Map library');
+    await page.getByRole('button',{name:'Multi Map Batch Editing',exact:true}).click();
+    const drop=page.locator('[data-batch-source-drop]:visible');
+    await drop.scrollIntoViewIfNeeded();
+    const bounds=await drop.boundingBox();
+    expect(await page.evaluate(detail=>!window.dispatchEvent(new CustomEvent('guilty-spark-map-source-drop',{
+      cancelable:true,detail,
+    })),{paths,x:bounds.x+bounds.width/2,y:bounds.y+bounds.height/2})).toBe(true);
+    const picker=page.getByLabel('Choose open map',{exact:true});
+    await expect(picker).toContainText(String(paths.length),{timeout:60000});
+    await picker.click();
+    const popup=page.locator('.gs-map-switcher-popup');
+    const search=popup.getByRole('searchbox');
+    const rows=popup.getByRole('menuitemradio');
+    await expect(rows).toHaveCount(paths.length);
+    await search.fill('QuickForge');
+    await expect(rows).toHaveCount(0);
+    await search.fill('MCC');
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText(path.basename(paths[1],'.map'));
+    await search.fill('  custom edition  ');
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText(path.basename(paths[0],'.map'));
+    await search.press('Enter');
+    await expect(popup).toBeHidden();
+    await expect(page.locator('[data-map-tab-id] [aria-selected=true]')).toContainText(path.basename(paths[0],'.map'),{timeout:30000});
+    expect(await Promise.all(paths.map(async file=>hash(await fs.readFile(file))))).toEqual(hashes);
+    receipt.checks.push('Queued CE and MCC map search by edition and keyboard activation');
+  }
   if (process.env.SPARK_BATCH_LIBRARY_MAPS) {
     const maps=JSON.parse(process.env.SPARK_BATCH_LIBRARY_MAPS).map(file=>path.resolve(file));
     if (maps.length!==2 || new Set(maps).size!==2) throw Error('Batch smoke needs two distinct saved Custom Edition maps');

@@ -3,12 +3,26 @@ import {hasKeyboardDialog,navigateComposite,focusCompositeItem} from '../keyboar
 import { ChevronDown, CornerUpLeft, ExternalLink, Pin, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {createPortal} from 'react-dom';
-import type { MapDocuments } from '../mapDocuments';
+import type { MapDocument, MapDocuments } from '../mapDocuments';
 import { shouldDetachTab } from '../tabDetach';
 import {useMapState} from '../mapSession';
 import {native} from '../api';
 import {getCurrentWindow} from '@tauri-apps/api/window';
 import './mapTabsMenu.css';
+
+function mapEdition(doc: MapDocument) {
+  const project = doc.history.current;
+  return project?.source?.engine || doc.queuedEngine ||
+    (project?.quickForge ? 'QuickForge source' : project ? 'Project' : 'Loads on selection');
+}
+
+function matchesMap(doc: MapDocument, words: string[]) {
+  const project = doc.history.current;
+  const version = project?.source?.cacheVersion ?? doc.queuedVersion;
+  const aliases = version === 13 ? 'MCC Master Chief Collection' : version === 609 ? 'CE Custom Edition' : '';
+  const text = [project?.title ?? doc.queuedTitle, mapEdition(doc), version, aliases].join(' ').toLowerCase();
+  return words.every(word => text.includes(word));
+}
 export default function MapTabs({
   titleElement,
   state,
@@ -43,7 +57,8 @@ export default function MapTabs({
     const next=pinned.includes(id)?pinned.filter(value=>value!==id):[...pinned,id];setPinned(next);
     onReorder?.([...state.documents.filter(d=>next.includes(d.id)),...state.documents.filter(d=>!next.includes(d.id))].map(d=>d.id));
   };
-  const matches=state.documents.filter(d=>`${(d.history.current?.title ?? d.queuedTitle)} ${d.history.current?.source?.engine??'QuickForge'}`.toLowerCase().includes(query.toLowerCase()));
+  const words=query.trim().toLowerCase().split(/\s+/);
+  const matches=words[0] ? state.documents.filter(d=>matchesMap(d,words)) : state.documents;
   useEffect(()=>{
     const outside=(event:PointerEvent)=>{if(menu.current?.open&&!menu.current.contains(event.target as Node))menu.current.open=false;if(contextRoot.current&&!contextRoot.current.contains(event.target as Node))setContext(null);};
     const key=(event:KeyboardEvent)=>{if(event.key==='Escape')setContext(null);};
@@ -156,7 +171,7 @@ export default function MapTabs({
               if(state.activeId===d.id)requestAnimationFrame(()=>tabs.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus());
               else pendingFocus.current=d.id;
               onSelect(d.id);
-            }}><strong>{d.history.dirty&&<span aria-label="Unsaved changes">● </span>}{(d.history.current?.title ?? d.queuedTitle)}</strong><small>{d.history.current?.source?.engine??(d.queuedTitle?'Loads on selection':'QuickForge source')}</small></button>
+            }}><strong>{d.history.dirty&&<span aria-label="Unsaved changes">● </span>}{(d.history.current?.title ?? d.queuedTitle)}</strong><small>{mapEdition(d)}{d.queuedTitle&&d.queuedEngine?' · Loads on selection':''}</small></button>
             <button aria-label={'Move '+(d.history.current?.title ?? d.queuedTitle)+' to another window'} title={isReadOnly(d.id)?'Move this read-only view to a separate window':'Move this map and its history to a separate window'} disabled={disabled} onClick={()=>{if(menu.current)menu.current.open=false;void requestWindow(d.id);}}><ExternalLink size={13}/></button>
           </div>)}</div></PagedSurface>
           {!matches.length&&<p role="status">No open maps match.</p>}
