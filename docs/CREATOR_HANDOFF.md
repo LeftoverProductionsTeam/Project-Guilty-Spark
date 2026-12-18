@@ -1,6 +1,21 @@
 # Spark creator handoff
 
-## Windows Latest 71170a6b · Workspace titles
+## Windows Latest 6e0c3608 · Blood Gulch loading
+
+Choose **Map library → Blood Gulch**. Spark starts preparing Level Editor when a map card receives focus or the pointer enters it. It draws the library overview during idle time, shares prepared model data across placements, and reuses the verified bitmap directory while checking current file contents. No preview quality settings changed.
+
+| Time from click | 71170a6b | 6e0c3608 packaged | 6e0c3608 installed repeat |
+|---|---:|---:|---:|
+| First 3D draw | 853 ms | 567 ms | 596 ms |
+| First visible asset preview | 1,914 ms | 1,407 ms | 1,462 ms |
+| Material queue ready | 5,823 ms | 4,058 ms | 4,118 ms |
+| Return from Build & playtest to the open editor | 97–115 ms | 96–106 ms | 99–116 ms |
+
+Each Windows run used a fresh isolated profile, an already imported Custom Edition map and a 1440 × 900 viewport. First draw is the frame after the first indexed triangle draw in the viewport. Material readiness covers 124 shaders, 15 lightmaps and 176 detail textures. It excludes later thumbnail work. The original map hash stayed unchanged. Each return range covers four switches. No operating system cache flush. First open still exceeds 200 ms.
+
+Installed executable SHA-256 `6422ebe86b4c86a3f2a0f78c136954f5c5640cab164f85febacd379cbf48d329`.
+
+## Windows 71170a6b · Workspace titles
 
 Click the upper-left monitor and choose a workspace. Its name appears in the center of the title bar. Open **Settings & tools → Interface Studio** to see the title change for that editor too. Map names stay on their tabs.
 

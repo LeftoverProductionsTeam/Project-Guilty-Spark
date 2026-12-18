@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 71170a6b Windows Latest. All 20 workspace titles centered on Blood Gulch. Placement after preview, Undo, Redo, Save and reopen passed. See CREATOR_HANDOFF.md.
-Next action: Check drag before preview and profile 12.35 s first placement, guide links, format 17 textures and workspace return requests. Keep imported section dragging, grouped prefabs, immediate Save, GPU bake, peer, VR, campaign and runtime checks open.
+Latest verified revision: 6e0c3608 Windows Latest. CE Blood Gulch first 3D draw 567–596 ms, material queue 4.06–4.12 s, return to Level Editor 96–116 ms. See CREATOR_HANDOFF.md.
+Next action: Profile first canvas mount and first draw separately. First open still exceeds 200 ms. Retain drag before preview, first placement, guide links, format 17, imported section dragging, grouped prefabs, immediate Save, GPU bake, peer, VR, campaign and runtime checks.
 
 ## Acceptance
 
