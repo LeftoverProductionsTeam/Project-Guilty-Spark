@@ -1,13 +1,26 @@
 # Spark creator handoff
 
-## Windows Latest fcac9b54 · Workspace navigation and search
+## Windows Latest a337702e · Material loading and workspace return
+
+When a texture does not fit alongside others in a preview batch, Spark schedules it separately. This keeps the 64 MiB limit and prevents repeated automatic attempts when the image exceeds the limit on its own. A10’s missing Reach moa diffuse texture now loads. Other unsupported bitmap formats remain separate issues.
+
+| Installed desktop check | Materials ready | Map library → Level editor | Same canvas |
+|---|---:|---:|---|
+| CE Blood Gulch | 5.78 s | 293 ms | Yes |
+| MCC A10 | 19.30 s | 387 ms | Yes |
+
+Both successful runs verified all required primary shaders on visible models and BSP geometry, the Frame scene control and unchanged input hashes. They issued zero new preview calls on return. One earlier Blood Gulch switch made two model preview requests. The figures are single successful runs, not a speedup estimate. The desktop test now transfers only the inspection metadata needed for these checks. Import timings are not comparable with the earlier test.
+
+Installed Windows SHA-256 `119aa188b0dcd21d866d14ddc4af4b15c535d9569ed7eec76c9f09a33c05833c`.
+
+## Windows fcac9b54 · Workspace navigation and search
 
 **Find controls** shows when Enter will focus a control or open its enclosing section. If the Asset Library has no matching rows, **Clear asset filters** resets the query, category, map, location and page. A failed map scan still has its separate **Retry search** action.
 
 - In a browser fixture, after restoring Settings on reload, ten text updates caused 950 computed-style reads on the ordinary page and 20,960 with 2,000 additional buttons. The same updates caused zero reads on both after the change. This measures style queries, not frame rate. Legacy anonymous scroll keys still require ordered discovery.
 - Searching 30,000 synthetic loaded model rows from “p” through “pelican” took 7.41 ms before and 2.00 ms after (median of seven runs each). This excludes thumbnail generation, native indexing and painting. Desktop and VR share this filter.
 - Installed CE Blood Gulch opened with the required primary shaders. The material-ready check took 8.94 seconds in one run. Returning from Map library to Level editor took 260 ms with the same canvas and zero new owned preview calls. These single-run timings establish no load-time improvement.
-- MCC A10 remains open. Its large inspection overwhelmed the original desktop test transport. Returning only the metadata used by preview checks allowed the material queue to finish, but the scenery shader `scenery\\reach_moa\\shaders\\reach_moa` (3914926053) was missing from the loaded set. Further diagnostics stopped for low available RAM. Do not count that map as visually accepted.
+- MCC A10 failed on this earlier revision. Its large inspection overwhelmed the original desktop test transport. Returning only the metadata used by preview checks allowed the material queue to finish, but the scenery shader `scenery\\reach_moa\\shaders\\reach_moa` (3914926053) was missing from the loaded set. The follow-up isolated this to the combined preview budget and verified the fix on a337702e.
 
 Windows executable SHA-256 `e06ccd557d6b7cca6c7930bc0b3c4436331d56a275896c8e1942359ec7f1a7df`. The six focused browser checks and six asset unit tests passed. This pass did not measure every workspace, native compilation, multiplayer or headset performance.
 

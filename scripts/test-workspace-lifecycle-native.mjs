@@ -3678,7 +3678,7 @@ try{
       const mesh=m=>m&&({materialRanges:m.materialRanges,indices:{length:m.indices?.length}});
       return {failures:result.failures,projects:result.projects.map(({project,inspection:i})=>({
         project:{id:project.id,source:project.source,scene:project.scene,worldEnvironment:project.worldEnvironment},
-        inspection:{header:i.header,renderMesh:mesh(i.renderMesh),
+        inspection:{header:i.header,resources:i.resources,renderMesh:mesh(i.renderMesh),
           modelMeshes:Object.fromEntries(Object.entries(i.modelMeshes??{}).map(([id,m])=>[id,mesh(m)])),
           tags:i.tags.map(({id,path,class:cls,primaryBitmapStatus,references})=>({id,path,class:cls,primaryBitmapStatus,references:cls==='bipd'?references:references.filter(r=>r.class==='bitm'&&cls==='soso')}))}
       }))};
@@ -3791,7 +3791,7 @@ try{
     expect(nativeGeometry).toMatch(/[\d,]+ visible triangles/);
     if([6,7,609].includes(opened.inspection.header.version)){
       const required=opened.inspection.resources.some(resource=>resource.name==='bitmaps.map'&&resource.required);
-      const source=(await invoke(main,'open_project',{id:opened.project.id})).project.source;
+      const source=await main.evaluate(async id=>(await window.__TAURI_INTERNALS__.invoke('open_project',{id})).project.source,opened.project.id);
       const pinned=!!source.resourceSha256?.['bitmaps.map'];
       await expect(main.locator('.gs-texture-setup')).toHaveCount(required&&!pinned?1:0);
       report.sourceResourceGuidance={required,pinned,promptVisible:required&&!pinned,sourceHash:originalHash,hostingRuntimeIgnored:true};
