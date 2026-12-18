@@ -200,13 +200,17 @@ async function verifyWorkshopPassage(){
  await expect(createdPassage).toBeVisible({timeout:25000});
  await createdPassage.click();
  const position=workshop.getByRole('group',{name:'Position',exact:true});
- const y=position.getByRole('spinbutton',{name:'Y',exact:true});
- await y.fill('7');
- await y.press('Enter');
- await expect(workshop.locator('.bsp-source-fields')).toHaveAttribute('aria-busy','false',{timeout:25000});
+ // The view can be panned. Align the dragged tunnel with the original room
+ // before checking that the authored passage passes native connectivity checks.
+ for(const [axis,value] of [['X','0'],['Y','7'],['Z','0']]){
+  const field=position.getByRole('spinbutton',{name:axis,exact:true});
+  await field.fill(value);
+  await field.press('Enter');
+  await expect(workshop.locator('.bsp-source-fields')).toHaveAttribute('aria-busy','false',{timeout:25000});
+ }
  await page.keyboard.press('Control+s');
  try{
-  await expect.poll(async()=>(await saved()).workshop.brushes.at(-1)?.position[1],{timeout:15000}).toBe(7);
+  await expect.poll(async()=>(await saved()).workshop.brushes.at(-1)?.position,{timeout:15000}).toEqual([0,7,0]);
  }catch(error){
   throw Error('The passage move was not saved. '+(await workshop.getByRole('alert').allTextContents()).join(' '),{cause:error});
  }

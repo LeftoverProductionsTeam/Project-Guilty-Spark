@@ -3,7 +3,7 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 12a10464 Windows Latest. Blood Gulch and a10 installed tag search, preview and switch checks passed. See CREATOR_HANDOFF.md for timing limits.
+Latest verified revision: 27462bb6 Windows Latest. Installed library tunnel drag, alignment, cavern, portal, Save, reopen and JMS export passed. Native traversal remains open.
 Next action: Profile slow a10 material readiness and warm model search clears. Preserve Firefight second wave, Zombie AI, native lighting, traversal and VR gates.
 
 ## Acceptance

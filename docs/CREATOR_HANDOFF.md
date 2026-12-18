@@ -1,6 +1,14 @@
 # Spark creator handoff
 
-## Windows Latest 12a10464 · Search original and pending names
+## Windows Latest 27462bb6 · Asset Library shapes and icons
+
+In **Level editor → Asset Library**, an unopened map shows asset type icons. Hover for the path and source. Click the item to load its map for previews. Use **Asset library map** to narrow the loaded models to one source. Icons identify types. Individual model previews require readable source resources.
+
+On editable Workshop projects, open **BSP Workshop** and drag **Arched tunnel** from the Asset Library into the top view. For the **Two rooms + corridor + ramp** layout, select the tunnel and set **Position** to X 0, Y 7, Z 0. The tunnel floor aligns with Room A and overlaps its north wall. For other layouts position the passage so it overlaps the playable room volume. Check for disconnected rooms before export. **Cavern**, ramps, stairs, rooms and cuts use the same Workshop shapes. Simple QuickForge projects have their own **Cave tunnel** shell.
+
+Packaged Windows test with an isolated editable map passed tunnel drag, placement, cavern and portal creation, Save, reopen, geometry validation and JMS source export. Original brushes stayed intact. Browser checks included the indexed weapon icon, donor drop, off-center tunnel drop and Undo. Native gameplay traversal was not tested.
+
+## Windows 12a10464 · Search original and pending names
 
 In **Level editor → Asset Library**, choose a loaded map and **All map tags**. Search by class or part of the path. After a rename, both the original and pending paths find the same tag. Look for **Renamed** and hover for the original path. Clicking opens the source tag. Use **Tag editor → Search tags** for the same search within a class. Undo restores the previous name. Unopened maps still use their on-disk index. A pending rename does not rewrite the source or make an incompatible asset placeable.
 
