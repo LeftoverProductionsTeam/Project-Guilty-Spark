@@ -592,10 +592,10 @@ function sphereBrush(id: string, position: Vec3, material: string, role: 'space'
   return {id,name:flatFloor?'Cavern':role==='cut'?'Sphere cut':'Sphere cave',role,position:[...position],rotation:[0,0,0],scale:[1,1,1],
     worldUv:true,vertices,faces};
 }
-function archedTunnelBrush(id:string, position:Vec3, material:string):BspBrush {
+function archedTunnelBrush(id:string, position:Vec3, material:string,section?:number[][]):BspBrush {
   const radius = 2, springHeight = 1.5, halfLength = 4, segments = 8;
-  const profile = [[-radius, 0], [radius, 0]];
-  for (let i = 0; i <= segments; i++) {
+  const profile = section??[[-radius, 0], [radius, 0]];
+  if(!section)for (let i = 0; i <= segments; i++) {
     const angle = Math.PI * i / segments;
     profile.push([radius * Math.cos(angle), springHeight + radius * Math.sin(angle)]);
   }
@@ -613,6 +613,103 @@ function archedTunnelBrush(id:string, position:Vec3, material:string):BspBrush {
   ];
   return {id,name:'Arched tunnel',role:'space',position:[...position],rotation:[0,0,0],scale:[1,1,1],
     worldUv:true,vertices,faces};
+}
+
+export const sectionNames = {
+  ceiling:'Ceiling', platform:'Platform', bridge:'Land bridge', cliff:'Cliff', terrain:'Terrain slab',
+  corridor:'Corridor', doorway:'Doorway', gallery:'Forerunner hall', bend:'Curved tunnel',
+} as const;
+export const tunnelDefaults={width:4,height:3.5,length:8,bend:60,heading:0};
+export type TunnelOptions=typeof tunnelDefaults;
+export type VolumePrefab={id:string;brush:BspBrush;materials:QuickForgeDocument['materials']};
+export interface ConstructionOptions { tunnel:TunnelOptions; prefabs:VolumePrefab[] }
+
+export function saveVolumePrefab(doc:QuickForgeDocument,id:string):VolumePrefab {
+  const brush=doc.workshop?.brushes.find(b=>b.id===id);
+  if(!brush)throw Error('Select a Workshop volume first.');
+  const used=new Set(brush.faces.map(f=>f.materialId));
+  const materials=doc.materials.filter(m=>used.has(m.id));
+  if(materials.length!==used.size)throw Error('Repair missing materials before saving this volume.');
+  return structuredClone({id:crypto.randomUUID(),brush,materials});
+}
+
+// One convex brush per chord. Adjacent ends use the same radial plane,
+// including the spring line, so there are no extra solids at a bend.
+export function tunnelRings(options:TunnelOptions,curved:boolean){
+  const {width,height,length,heading}=options,bend=curved?options.bend:0;
+  if(![width,height,length,heading,bend].every(Number.isFinite)||width<1||height<1||length<1||
+    width>100||height>100||length>500||Math.abs(heading)>360||Math.abs(bend)>180)
+    throw Error('Use width and height 1–100, length 1–500, heading ±360° and bend ±180°.');
+  const segments=Math.max(1,Math.ceil(Math.abs(bend)/22.5)),angle=bend*Math.PI/180;
+  if(angle&&length/Math.abs(angle)<=width/2+0.25)throw Error('Inside bend is too tight. Increase length or reduce width or bend.');
+  const start=heading*Math.PI/180;
+  const rings=Array.from({length:segments+1},(_,i)=>{
+    const yaw=start+angle*i/segments;
+    const x=angle?length/angle*(Math.cos(yaw)-Math.cos(start+angle/2)):-Math.sin(start)*length*(i/segments-.5);
+    const y=angle?length/angle*(Math.sin(yaw)-Math.sin(start+angle/2)):Math.cos(start)*length*(i/segments-.5);
+    return {yaw,x,y};
+  });
+  return rings;
+}
+
+function passageParts(point:Vec3,material:string,options:TunnelOptions,curved:boolean){
+  const {width,height}=options;
+  const rings=tunnelRings(options,curved);
+  return rings.slice(1).map((end,i)=>{
+    const a=rings[i],brush=archedTunnelBrush(crypto.randomUUID(),point,material);
+    brush.vertices=brush.vertices.map(([x,y,z])=>{
+      const ring=y<0?a:end;
+      return [ring.x+x*width/4*Math.cos(ring.yaw),ring.y+x*width/4*Math.sin(ring.yaw),z*height/3.5];
+    });
+    if(curved&&options.bend)brush.name='Curved tunnel';
+    return brush;
+  });
+}
+
+export function placeLibrarySection(doc:QuickForgeDocument,key:string,point:Vec3,material:string,options:ConstructionOptions){
+  if(!doc.workshop||doc.native||!point.every(Number.isFinite)||!doc.materials.some(m=>m.id===material))
+    throw Error('Choose a Workshop surface and a valid material.');
+  let brushes:BspBrush[];
+  if(key==='bend'||key==='archedTunnel')brushes=passageParts(point,material,options.tunnel,key==='bend');
+  else if(key.startsWith('prefab:')){
+    const prefab=options.prefabs.find(p=>'prefab:'+p.id===key);
+    if(!prefab)throw Error('This saved volume is no longer available.');
+    const brush=structuredClone(prefab.brush);
+    brush.id=crypto.randomUUID();
+    const center=workshopPivot(brush),floor=Math.min(...brush.vertices.map(v=>worldVertex(brush,v)[2]));
+    brush.position=brush.position.map((n,i)=>n+point[i]-(i===2?floor:center[i])) as Vec3;
+    for(const face of brush.faces){
+      const source=prefab.materials.find(m=>m.id===face.materialId);
+      const match=source&&doc.materials.find(m=>source.shaderPath?m.shaderPath===source.shaderPath:m.name===source.name);
+      if(!match)throw Error('Add the prefab material '+(source?.shaderPath||source?.name||face.materialId)+' to this map first.');
+      face.materialId=match.id;
+    }
+    brushes=[brush];
+  }else if(Object.hasOwn(sectionNames,key)){
+    const id=crypto.randomUUID();
+    let brush:BspBrush;
+    switch(key){
+      case 'ceiling': brush=boxBrush(id,'solid',[-4,-4,3.75],[4,4,4],material);break;
+      case 'platform': brush=boxBrush(id,'solid',[-3,-3,0],[3,3,.75],material);break;
+      case 'bridge': brush=boxBrush(id,'solid',[-2,-6,-.6],[2,6,0],material);break;
+      case 'terrain': brush=boxBrush(id,'solid',[-5,-5,-1],[5,5,0],material);break;
+      case 'cliff':
+        brush=boxBrush(id,'solid',[-4,-2,0],[4,2,5],material);
+        for(const v of brush.vertices)if(v[2]>0){v[0]*=.8;v[1]*=.6;}
+        break;
+      case 'doorway': brush=boxBrush(id,'cut',[-1,-1,-.05],[1,1,2.6],material);break;
+      case 'gallery':
+        brush=archedTunnelBrush(id,point,material,[[-3,0],[3,0],[3,2.5],[1.6,4],[-1.6,4],[-3,2.5]]);
+        brush.scale=[1,1.5,1];
+        break;
+      default:brush=boxBrush(id,'space',[-2,-5,0],[2,5,3.5],material);
+    }
+    brushes=[{...brush,position:[...point],worldUv:true,name:sectionNames[key as keyof typeof sectionNames]}];
+  }else return placeWorkshopPrimitive(doc,key as WorkshopPrimitive,point,material);
+  if(doc.workshop.brushes.length+brushes.length>64)throw Error('Workshop allows 64 volumes. Reduce the bend or remove unused volumes.');
+  const all=[...doc.workshop.brushes];
+  for(const b of brushes){b.name=nextWorkshopName(all,b.name.slice(0,30));all.push(b);}
+  return {document:{...doc,workshop:{...doc.workshop,brushes:all}},brushId:brushes[0].id};
 }
 
 export function placeWorkshopPrimitive(doc:QuickForgeDocument,kind:WorkshopPrimitive,point:Vec3,materialId:string) {
@@ -640,8 +737,8 @@ export function placeWorkshopPrimitive(doc:QuickForgeDocument,kind:WorkshopPrimi
     if(kind==='stairs')primitive.steps=8;
     brushes=primitiveWorkshopBrushes(primitive).map(brush=>({...brush,worldUv:true}));
   }
-  if(doc.workshop.brushes.length+brushes.length>64)throw Error('Workshop supports at most64 source volumes.');
-  return {document:{...structuredClone(doc),workshop:{...structuredClone(doc.workshop),brushes:[...doc.workshop.brushes,...brushes]}},brushId:brushes[0].id};
+  if(doc.workshop.brushes.length+brushes.length>64)throw Error('Workshop supports at most 64 source volumes.');
+  return {document:{...doc,workshop:{...doc.workshop,brushes:[...doc.workshop.brushes,...brushes]}},brushId:brushes[0].id};
 }
 
 export function workshopFromPrimitives(doc: QuickForgeDocument): QuickForgeDocument {

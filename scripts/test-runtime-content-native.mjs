@@ -199,6 +199,11 @@ async function verifyWorkshopPassage(){
  const createdPassage=workshop.locator('.bsp-source-list').getByRole('button').filter({hasText:'Arched tunnel'});
  await expect(createdPassage).toBeVisible({timeout:25000});
  await createdPassage.click();
+ const shelf=library.locator('details.construction-options');
+ await shelf.locator('summary').click();
+ await shelf.getByRole('button',{name:/^Save volume · Arched tunnel/}).click();
+ await expect(shelf.getByRole('button',{name:/^Arched tunnel .* copy/}).first()).toBeVisible();
+ await shelf.locator('summary').click();
  const position=workshop.getByRole('group',{name:'Position',exact:true});
  // The view can be panned. Align the dragged tunnel with the original room
  // before checking that the authored passage passes native connectivity checks.
@@ -331,6 +336,13 @@ async function verifyWorkshopPassage(){
   const check=await promisify(execFile)(info,['-T','crc32_mismatched',build.build.output],{windowsHide:true,timeout:15000});
   expect(check.stdout.trim()).toBe('0');
   report.compiledCavernSha256=build.build.sha256;
+  if(process.env.SPARK_PRIVATE_MODE_HANDOFF){
+   const folder=await fs.realpath(process.env.SPARK_PRIVATE_MODE_HANDOFF);
+   const cache=path.join(folder,path.basename(build.build.output));
+   await fs.copyFile(build.build.output,cache,fs.constants.COPYFILE_EXCL);
+   expect(await hash(cache)).toBe(build.build.sha256);
+   report.compiledWorkshop={output:cache,spawns:document.spawns,routes};
+  }
   if(process.env.SPARK_QA_BSP_RETAIN==='1'){
    const delivery=await finish.createScratch('workshop-playtest');
    const output=path.join(delivery,path.basename(build.build.output));

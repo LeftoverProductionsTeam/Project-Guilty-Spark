@@ -217,15 +217,17 @@ export default function ViewportAssetLibrary({
   const handlers=useRef({begin,replace,activate,openTag,acceptClick});
   useLayoutEffect(()=>{handlers.current={begin,replace,activate,openTag,acceptClick};},[begin,replace,activate,openTag,acceptClick]);
   const tagButtons=useMemo(()=>tagRows.map(({tag,id,title,renamed})=>{
-          const key=id+':'+tag.id, item=byTag.get(key);
+          const key=id+':'+tag.id, item=byTag.get(key),Icon=tagIcons.get(tag.class)??FileBox;
           return <button key={key} type="button" disabled={unavailable}
             title={title+' · '+(renamed?renamed+' (original: '+tag.path+')':tag.path)+(item?' · Drag to place':' · Open tag')}
             onPointerDown={item?event=>handlers.current.begin(item,event):undefined}
             onClick={event=>{if(!item||handlers.current.acceptClick(event))void handlers.current.openTag(id,tag.id).catch(error=>setSourceError(String(error)))}}>
-            <code>{tag.class}</code><span>{renamed??tag.path}</span><small>{title}{renamed?' · Renamed':''}</small>
+            <code><Icon size={13} aria-hidden="true"/>{tag.class}</code><span>{renamed??tag.path}</span><small>{title}{renamed?' · Renamed':''}</small>
           </button>;
         }),[tagRows,byTag,unavailable]);
+  const CategoryIcon=tagIcons.get(kind)??(kind==='sounds'?Volume2:kind==='models'?Box:kind==='doors'?DoorOpen:kind==='tags'?FileBox:Boxes);
   const cards=useMemo(()=>displayed.map((item) => {
+          const Icon=item.kind==='model'?tagIcons.get(item.asset.class)??Box:item.kind==='mesh'?Box:Volume2;
           const block = item.placementIssue ?? placementFailures?.get(item.key)?.reason;
           const disabled = unavailable || !!block;
           const description=[item.name,item.path,[item.sourceTitle,item.sourceEdition].filter(Boolean).join(' \u00b7 ')].join('\n');
@@ -266,7 +268,7 @@ export default function ViewportAssetLibrary({
                 title={description}
                 aria-label={'Add '+item.name+' at view'}
               >
-                <strong>{item.name}</strong>
+                <Icon size={15} aria-hidden="true"/><strong>{item.name}</strong>
               </button>
             </article>
           );
@@ -294,6 +296,7 @@ export default function ViewportAssetLibrary({
           <option value="all">All sources</option>
           {sourceOptions}
         </select>
+        <CategoryIcon className="library-category-icon" size={16} aria-hidden="true"/>
         <select
           aria-label="Asset library type"
           value={kind}

@@ -12,7 +12,7 @@ export function useViewportAssetDrop(
   files?: (paths: string[], point: Vec3) => void,
 ) {
   const [dragging, setDragging] = useState(false),
-    [target, setTarget] = useState<{ x: number; y: number } | null>(null),
+    [target, setTarget] = useState<{ key:string; x: number; y: number } | null>(null),
     callback = useRef(drop);
   callback.current = drop;
   const fileCallback = useRef(files);
@@ -46,7 +46,7 @@ export function useViewportAssetDrop(
       if (!current.moved) return;
       setDragging(true);
       const rect = hitViewport(event);
-      setTarget(rect ? { x: event.clientX - rect.left, y: event.clientY - rect.top } : null);
+      setTarget(rect ? { key: current.key, x: event.clientX - rect.left, y: event.clientY - rect.top } : null);
       event.preventDefault();
     };
     const up = (event: PointerEvent) => {

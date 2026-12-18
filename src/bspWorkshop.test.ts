@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  placeWorkshopPrimitive,
+  placeWorkshopPrimitive,placeLibrarySection,saveVolumePrefab,tunnelDefaults,sectionNames,
   pointInsideWorkshop,
   boxBrush,
   clipBrush,
@@ -318,3 +318,32 @@ function worldFaceNormalForTest(brush:BspBrush,vertices:number[]) {
   const [a,b,c]=vertices.slice(0,3).map(index=>worldVertex(brush,brush.vertices[index]));
   return cross(sub(b,a),sub(c,a));
 }
+
+describe('Asset Library construction',()=>{
+ const doc={workshop:{schemaVersion:1,brushes:[],portals:[]},materials:[{id:'metal',name:'Metal',shaderPath:'test/metal'}],geometry:[]} as unknown as QuickForgeDocument;
+ const options={tunnel:tunnelDefaults,prefabs:[]};
+ it('joins curved tunnel rings at both turns and rejects a collapsed inner radius',()=>{
+   for(const bend of [-90,90]){
+     const parts=placeLibrarySection(doc,'bend',[3,1,0],'metal',{...options,tunnel:{...tunnelDefaults,bend,length:12,heading:35}}).document.workshop!.brushes;
+     expect(parts).toHaveLength(4);
+     for(let i=1;i<parts.length;i++)expect(parts[i-1].vertices.slice(11)).toEqual(parts[i].vertices.slice(0,11));
+     expect(new Set(parts.map(b=>b.name)).size).toBe(4);
+   }
+   expect(()=>placeLibrarySection(doc,'bend',[0,0,0],'metal',{...options,tunnel:{...tunnelDefaults,length:1}})).toThrow(/tight/);
+ });
+ it('creates editable sections and preserves the saved source through material remapping',()=>{
+   for(const key of Object.keys(sectionNames)){
+     const result=placeLibrarySection(doc,key,[0,0,0],'metal',options);
+     for(const brush of result.document.workshop!.brushes)expect(volume(brush)).toBeGreaterThan(0);
+   }
+   const straight=placeLibrarySection(doc,'archedTunnel',[0,0,0],'metal',{...options,tunnel:{...tunnelDefaults,width:6,height:5,length:14}});
+   const prefab=saveVolumePrefab(straight.document,straight.brushId);
+   expect(Math.max(...prefab.brush.vertices.map(v=>v[2]))).toBe(5);
+   expect(Math.max(...prefab.brush.vertices.map(v=>v[1]))).toBe(7);
+   const copy=placeLibrarySection({...doc,materials:[{...doc.materials[0],id:'local'}]},'prefab:'+prefab.id,[2,4,1],'local',{...options,prefabs:[prefab]});
+   expect(copy.brushId).not.toBe(straight.brushId);
+   expect(copy.document.workshop!.brushes[0].faces.every(f=>f.materialId==='local')).toBe(true);
+   expect(prefab.brush.faces[0].materialId).toBe('metal');
+   expect(doc.workshop!.brushes).toHaveLength(0);
+ });
+});

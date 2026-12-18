@@ -32,7 +32,7 @@ import { beginProjectMutation } from '../projectMutation';
 import { mergeForge } from '../forgeSession';
 import type { WorkshopPreview } from '../studioClient';
 import {
-  placeWorkshopPrimitive,
+  placeWorkshopPrimitive, placeLibrarySection,
   clipBrush,
   extrudeFace,
   worldVertex,
@@ -73,6 +73,7 @@ export const WORKSHOP_SHAPES: readonly [WorkshopPrimitive, string, string, strin
   ['boxCut','Box cut','Place BSP box cut','Carve a rectangular opening through solid brushes inside an editable room. Scale adjusts width, depth and height.'],
 ];
 interface Props {
+  construction?: import('../bspWorkshop').ConstructionOptions;
   libraryShapes?: React.Ref<ReturnType<typeof useViewportAssetDrop>>;
   atlasLayout?: import('../megaworldLayout').MegaworldLayout | null;
   onAtlasLayout: (layout: import('../megaworldLayout').MegaworldLayout, description:string) => void;
@@ -633,9 +634,11 @@ export default function BspWorkshop(props: Props) {
   const placeShape = (key: string, point: Vec3) => {
     if(!activity.active||props.readOnly||operation.current)return;
     try{
-      const placed=placeWorkshopPrimitive(latest.current,key as WorkshopPrimitive,point,materialId);
+      const placed=key.startsWith('library:')&&props.construction
+        ?placeLibrarySection(latest.current,key.slice(8),point,materialId,props.construction)
+        :placeWorkshopPrimitive(latest.current,key as WorkshopPrimitive,point,materialId);
       if(shapeMenu.current)shapeMenu.current.open=false;
-      void apply(placed.document,'Place Workshop '+key).then(committed=>{
+      void apply(placed.document,'Place Workshop '+key.replace(/^library:/,'')).then(committed=>{
         if(!committed||!alive.current)return;
         setSelection({brushId:placed.brushId});
         setTool('move');
@@ -699,10 +702,30 @@ export default function BspWorkshop(props: Props) {
       window.removeEventListener('guilty-spark-studio-status', receive);
     };
   }, [projectId]);
+  // Reuse the same snapped hit test and brush outlines as the final drop.
+  const [hoverPoint,setHoverPoint]=useState<Vec3|null>(null);
+  const hover=shapeDrop.target;
+  useEffect(()=>{
+    const bounds=shapeViewport.current?.getBoundingClientRect();
+    setHoverPoint(hover&&bounds?shapePoint.current?.(bounds.left+hover.x,bounds.top+hover.y)??null:null);
+  },[hover,grid]);
+  const previewKey=hover?.key;
+  const previewVolumes=useMemo(()=>{
+    if(!previewKey||!doc.workshop)return [];
+    try {
+      const placed=previewKey.startsWith('library:')&&props.construction
+        ?placeLibrarySection(doc,previewKey.slice(8),[0,0,0],materialId,props.construction)
+        :placeWorkshopPrimitive(doc,previewKey as WorkshopPrimitive,[0,0,0],materialId);
+      return placed.document.workshop!.brushes.slice(doc.workshop.brushes.length);
+    } catch {return [];} // The drop handler displays the specific validation error.
+  },[previewKey,doc,materialId,props.construction]);
   const ghosts = peerPreviews.flatMap((p) => {
     const b = w?.brushes.find((b) => b.id === p.brush.brushId);
     return b ? [{ ...b, position: p.brush.position, rotation: p.brush.rotation, scale: p.brush.scale }] : [];
   });
+  if(hoverPoint)for(const volume of previewVolumes){
+    ghosts.push({...volume,position:volume.position.map((n,i)=>n+hoverPoint[i]) as Vec3});
+  }
   useEffect(() => {
     alive.current = true;
     return () => {

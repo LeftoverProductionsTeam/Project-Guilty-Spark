@@ -255,7 +255,7 @@
 }
 .library-tag-results {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:4px;overflow:auto;min-height:72px;}
 .library-tag-results > small {grid-column:1/-1;}
-.application .library-tag-results button {display:grid;grid-template-columns:5ch minmax(0,1fr) auto;gap:6px;align-items:center;text-align:left;}
+.application .library-tag-results button {display:grid;grid-template-columns:calc(5ch + 16px) minmax(0,1fr) auto;gap:6px;align-items:center;text-align:left;}
 .library-tag-results :is(span,small){white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .library-tag-results button small{max-width:14ch;color:var(--muted);}
 .indexed-asset-results button[title] {touch-action:none;user-select:none;}
@@ -294,8 +294,9 @@
 
 .viewport-asset-library .forge-logic-drop-tools {
   display:flex;
-  flex-wrap:nowrap;
-  overflow-x:auto;
+  flex-wrap:wrap;
+  max-height:88px;
+  overflow:auto;
   gap:4px;
   scrollbar-width:thin;
 }
@@ -331,3 +332,13 @@
   border-radius:5px;
 }
 .indexed-asset-results[data-icon-grid] > div small {text-align:left;}
+
+.construction-options {font-size:12px; color:var(--muted); padding:2px 4px}
+.construction-options summary {cursor:pointer;color:var(--accent);font-weight:600}
+.construction-dimensions,.volume-prefab {display:flex;align-items:center;gap:4px}
+.construction-dimensions {flex-wrap:wrap;margin:4px 0}
+.construction-dimensions label {display:flex;align-items:center;gap:4px}
+.construction-dimensions label .number-field {width:72px}
+.construction-options .forge-logic-drop-tools {margin-top:4px}
+.viewport-asset-library :is(.library-category-icon,.viewport-asset-source svg,.library-tag-results svg) {color:var(--accent);flex:none;pointer-events:none}
+.library-tag-results code {display:inline-flex;align-items:center;gap:3px}

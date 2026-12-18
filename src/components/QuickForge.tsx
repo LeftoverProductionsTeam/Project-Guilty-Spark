@@ -115,7 +115,7 @@ import BspWorkshop, {WORKSHOP_SHAPES} from './BspWorkshop';
 import LogicEvents from './LogicEvents';
 import { addLogicTrigger, type NativeLogicSource } from '../nativeLogic';
 import {workshopSurfaceSelection, worldVertex, workshopPivot, moveWorkshopVertices,
-  addWorkshopPortal, workshopPortalSection, extrudeFace, placeWorkshopPrimitive} from '../bspWorkshop';
+  addWorkshopPortal, workshopPortalSection, extrudeFace, placeWorkshopPrimitive, placeLibrarySection, nextWorkshopName, saveVolumePrefab, sectionNames, tunnelDefaults, tunnelRings, type VolumePrefab} from '../bspWorkshop';
 import type {BspBrush,WorkshopPrimitive,WorkshopSelection} from '../bspWorkshop';
 import {nearestWorkshopPart} from '../bspPicking';
 import type {BspTool} from '../bspWorkshop';
@@ -156,7 +156,28 @@ import { downloadLocalText } from '../exportHelpers';
 import type { SculptMode } from '../terrain';
 import '../forge.css';
 
-const shapeIcons = {floor:Square,room:Cuboid,box:Cuboid,wall:BrickWall,stairs:ChartNoAxesColumnIncreasing,ramp:Triangle,
+function TunnelPlan({options}:{options:typeof tunnelDefaults}){
+  try{
+    const rings=tunnelRings(options,true);
+    const side=(d:number)=>rings.map(({x,y,yaw})=>[x+d*Math.cos(yaw),-y-d*Math.sin(yaw)]);
+    const edge=[...side(options.width/2),...side(-options.width/2).reverse()];
+    const extent=Math.max(...edge.flat().map(Math.abs))*1.2;
+    return <svg width={78} height={54} viewBox={[-extent,-extent,extent*2,extent*2].join(' ')} role="img" aria-label="Curved tunnel plan, dot marks entrance">
+      <title>Curved tunnel from above · dot marks entrance · straight ignores bend</title>
+      <polygon points={edge.join(' ')} fill="currentColor" fillOpacity=".2" stroke="currentColor" strokeWidth={1.5} vectorEffect="non-scaling-stroke"/>
+      <circle cx={rings[0].x} cy={-rings[0].y} r={extent*.105} fill="var(--accent)"/>
+    </svg>;
+  }catch(error){return <span role="alert">{(error as Error).message}</span>;}
+}
+
+const prefabStorage='spark.workshop.volumes.v1';
+function readVolumePrefabs():VolumePrefab[]{
+  try{
+    const saved=JSON.parse(localStorage.getItem(prefabStorage)??'[]');
+    return Array.isArray(saved)?saved.filter(p=>typeof p?.id==='string'&&typeof p.brush?.name==='string'&&Array.isArray(p.materials)):[];
+  }catch{return [];}
+}
+const shapeIcons = {ceiling:Layers3,bridge:Layers3,cliff:Mountain,corridor:Cuboid,doorway:DoorOpen,gallery:DoorOpen,bend:DoorOpen,floor:Square,room:Cuboid,box:Cuboid,wall:BrickWall,stairs:ChartNoAxesColumnIncreasing,ramp:Triangle,
   archedTunnel:DoorOpen,cavern:Mountain,sphere:Circle,sphereCut:CircleDashed,boxCut:SquareDashed,
   caveTunnel:DoorOpen,terrain:Mountain,platform:Layers3};
 
@@ -659,20 +680,37 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       else if (await library.onImportSound(point, path)) revealPanel('map-sounds');
     }
   }
+  const [tunnel,setTunnel]=useMapState(project.id,'bsp.tunnelOptions',()=>({...tunnelDefaults}));
+  const [prefabs,setPrefabs]=useState(readVolumePrefabs);
+  const construction={tunnel,prefabs};
+  const rememberPrefabs=(next:VolumePrefab[])=>{
+    try{localStorage.setItem(prefabStorage,JSON.stringify(next));setPrefabs(next);}
+    catch{notify('Could not save volumes on this device. Free local storage and try again.','error');}
+  };
+  const selectedVolume=doc.workshop?.brushes.find(b=>b.id===(bspMode?workshopSelection:surfaceSelection)?.brushId);
+  function saveSelectedVolume(){
+    if(!selectedVolume)return;
+    try{
+      const prefab=saveVolumePrefab(doc,selectedVolume.id);
+      const saved=readVolumePrefabs();
+      prefab.brush.name=nextWorkshopName(saved.map(p=>p.brush),selectedVolume.name.slice(0,26)+' copy');
+      rememberPrefabs([prefab,...saved]);
+    }catch(error){notify(String(error),'error');}
+  }
   const libraryShapes=useRef<ReturnType<typeof useViewportAssetDrop>|null>(null);
   const assetDrag = useViewportAssetDrop(
     project.id,
     viewportElement,
     dropPoint,
     (key,point,indexed)=>{
-      const shape=!indexed&&doc.workshop&&WORKSHOP_SHAPES.find(([kind])=>key==='shape:'+kind);
+      const shape=!indexed&&doc.workshop&&key.startsWith('shape:')&&key.slice(6);
       if(!shape){void dropLibraryAsset(key,point,undefined,indexed);return;}
       if(doc.native||studioRole==='viewer'||assetBusy||library?.busy||bspBusy||surfaceBusy)return;
       const material=doc.materials.find(m=>!m.name.startsWith('+'));
       if(!material){notify('Choose a BSP material before placing shapes.','error');return;}
       try {
-        const placed=placeWorkshopPrimitive(doc,shape[0],snapPoint(point,gridSnap?snap:0),material.id);
-        void applyWorkshopSource(placed.document,'Place Workshop '+shape[1]);
+        const placed=placeLibrarySection(doc,shape,snapPoint(point,gridSnap?snap:0),material.id,construction);
+        void applyWorkshopSource(placed.document,'Place Workshop '+shape).then(ok=>{if(ok)setSurfaceSelection({brushId:placed.brushId});});
       }catch(error){notify(String(error),'error');}
     },
     library ? (paths, point) => void dropFiles(paths, point) : undefined,
@@ -1771,6 +1809,17 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     writeMapSession(project.id, 'bsp.tool', tool);
     setBspMode(true);
   }
+  function sectionButton(kind:string,label:string,hint?:string){
+    const Icon=Object.hasOwn(shapeIcons,kind)?shapeIcons[kind as keyof typeof shapeIcons]:Cuboid;
+    const item={key:(bspMode?'library:':'shape:')+kind};
+    const drop=()=>bspMode?libraryShapes.current:assetDrag;
+    return <button key={kind} type="button" disabled={studioRole==='viewer'||library?.busy||bspBusy||assetBusy||surfaceBusy}
+      title={hint??'Drag into a BSP view or click to add at the origin. Move and resize in BSP Workshop.'}
+      onPointerDown={event=>drop()?.begin(item,event)}
+      onClick={event=>drop()?.activate(item,event,[0,0,0])}>
+      <Icon size={15}/>{kind==='floor'?'Flat BSP square':label}
+    </button>;
+  }
   const inspectorTag = library ? <>
           {tagProject && tagDocument?.inspection ? (
             <>
@@ -1829,22 +1878,17 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
             openTag={library.onOpenSourceTag}
             projectId={project.id}
             assets={catalog}
-            scenarioTools={<div className="button-row forge-logic-drop-tools">
-              <button ref={areaTool} {...draggable({type:'trigger'})} title="Drag onto a floor to create a resizable trigger box. Its Logic / Events controls open in the Inspector."
+            scenarioTools={<><div className="button-row forge-logic-drop-tools">
+              {bspMode?<button type="button" onClick={()=>setBspMode(false)}>Gameplay objects</button>:<button ref={areaTool} {...draggable({type:'trigger'})} title="Drag onto a floor to create a resizable trigger box. Its Logic / Events controls open in the Inspector."
                 onClick={()=>add({type:'trigger'},chosen[0]?.value.position??doc.spawns[0]?.position??[0,0,0])}>
                 <Box size={15}/>Trigger volume
-              </button>
-              {!doc.native&&doc.workshop&&WORKSHOP_SHAPES.map(([kind,label,,hint])=>{
-                const Icon=shapeIcons[kind];
-                const item={key:bspMode?kind:'shape:'+kind};
-                const drop=()=>bspMode?libraryShapes.current:assetDrag;
-                return <button key={kind} type="button" disabled={studioRole==='viewer'||library.busy||bspBusy||assetBusy||surfaceBusy}
-                  title={hint??'Drag into a BSP view or click to add at the origin. Move and resize in BSP Workshop.'}
-                  onPointerDown={event=>drop()?.begin(item,event)}
-                  onClick={event=>drop()?.activate(item,event,[0,0,0])}>
-                  <Icon size={15}/>{kind==='floor'?'Flat BSP square':label}
-                </button>;
-              })}
+              </button>}
+              {!doc.native&&doc.workshop&&WORKSHOP_SHAPES.map(([kind,label,,hint])=>sectionButton(kind,label,hint))}
+              {!doc.native&&doc.workshop&&Object.entries(sectionNames).map(([kind,label])=>sectionButton(kind,label))}
+              {!bspMode&&<>
+                <button type="button" {...draggable({type:'spawn'})} onClick={()=>add({type:'spawn'},viewPoint())}>Player start</button>
+                {project.firefight&&<button type="button" {...draggable({type:'zone'})} onClick={()=>add({type:'zone'},viewPoint())}>AI spawn zone</button>}
+              </>}
               {!doc.native&&!doc.workshop&&!bspMode&&(Object.keys(brushNames) as BrushKind[]).map(kind=>{
                 const Icon=shapeIcons[kind];
                 return <button key={kind} type="button" disabled={studioRole==='viewer'||library.busy||assetBusy} {...draggable({type:'brush',kind})}
@@ -1854,7 +1898,28 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                 </button>;
               })}
               {!doc.native&&!doc.workshop&&bspMode&&<button type="button" onClick={()=>setBspMode(false)}>Show construction shapes</button>}
-            </div>}
+            </div>
+            {doc.workshop&&!doc.native&&<details className="construction-options" onToggle={event=>{if(event.currentTarget.open)setPrefabs(readVolumePrefabs());}}>
+              <summary>Tunnel settings &amp; saved volumes · {prefabs.length}</summary>
+              <div className="construction-dimensions">
+                <TunnelPlan options={tunnel}/>
+                {([['width','Width',1,100],['height','Height',1,100],['length','Length',1,500],['heading','Entrance °',-360,360],['bend','Bend °',-180,180]] as const).map(([field,name,min,max])=>
+                  <label key={field}>{name}<NumberField label={'Tunnel '+field} value={tunnel[field]} min={min} max={max} onCommit={value=>setTunnel({...tunnel,[field]:value})}/></label>)}
+                <button type="button" onClick={()=>setTunnel({...tunnelDefaults})}>Reset tunnel</button>
+              </div>
+              <small>Next drop · 0° points along +Y. Bend applies to Curved tunnel only. Overlap both ends with rooms. Each bend section is editable.</small>
+              <div className="button-row forge-logic-drop-tools">
+                {sectionButton('archedTunnel','Straight')}{sectionButton('bend','Bend')}
+                <button type="button" disabled={!selectedVolume||studioRole==='viewer'} onClick={saveSelectedVolume}>
+                  {selectedVolume?'Save volume · '+selectedVolume.name:'Select a volume to save'}
+                </button>
+                {prefabs.map(({brush,id})=><span className="volume-prefab" key={id}>
+                  {sectionButton('prefab:'+id,brush.name,'Drag to place this saved volume. It needs matching materials in this map.')}
+                  <button type="button" aria-label={'Remove saved volume '+brush.name} title="Remove from this library only" onClick={()=>rememberPrefabs(readVolumePrefabs().filter(p=>p.id!==id))}>×</button>
+                </span>)}
+              </div>
+            </details>}
+            </>}
             acceptClick={assetDrag.acceptClick}
             begin={assetDrag.begin}
             activate={assetDrag.activate}
@@ -2067,7 +2132,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
         {bspMode ? (
           <>
           <BspWorkshop
-            libraryShapes={libraryShapes}
+            libraryShapes={libraryShapes} construction={construction}
             projectId={project.id}
             frameBrush={frameBrush}
             atlasLayout={project.megaworldLayout}
