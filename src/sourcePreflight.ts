@@ -39,7 +39,11 @@ export function preflightSourceExport(
   if (!/^[0-9a-f]{64}$/i.test(validation.sourceSha256)) blockers.push('Invalid source SHA-256 evidence in geometry report.');
   const mesh = snapshot.mesh;
   const brushes=doc.workshop?.brushes??doc.geometry;
-  if (!brushes.length || brushes.length > (doc.workshop?64:256)) blockers.push('Source world needs authored brushes within its compilation budget.');
+  const brushLimit=doc.workshop?64:256;
+  if (!brushes.length) blockers.push(doc.native ? 'No source brushes available. Check the native scenario and its BSP sources.'
+    : doc.workshop ? 'No geometry yet. Draw a room in Level editor → BSP Workshop.'
+    : 'No geometry yet. In Level editor → BSP Workshop, choose Start with one room.');
+  else if (brushes.length>brushLimit) blockers.push(`This world has ${brushes.length} brushes. Reduce it to ${brushLimit} before compiling.`);
   const ids = [...brushes, ...(doc.workshop?.portals??[]), ...doc.placements, ...doc.spawns, ...doc.objectives].map(node => node.id);
   if (new Set(ids).size !== ids.length) blockers.push('Duplicate editor object IDs could corrupt placement or geometry references.');
   const materials = new Set(doc.materials.map(material => material.id));
@@ -63,7 +67,7 @@ export function preflightSourceExport(
     blockers.push('Generated mesh counts disagree with Rust validation counts.');
   // A second, position-based mesh audit catches duplicated collision faces
   // caused by separate source brushes even when each has unique vertex indices.
-  if (!blockers.some(item=>/buffer|indices|bounds|array lengths|mesh coordinates/i.test(item))) {
+  if (brushes.length && !blockers.some(item=>/buffer|indices|bounds|array lengths|mesh coordinates/i.test(item))) {
     try {
       const review=auditQuickForgeMesh(doc.workshop?{...mesh,indices:mesh.parts.filter(p=>p.faceId).flatMap(p=>mesh.indices.slice(p.indexStart,p.indexStart+p.indexCount)),parts:[]}:mesh);
       meshIntegrity=review;

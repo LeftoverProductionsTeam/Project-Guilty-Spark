@@ -1786,6 +1786,48 @@ try{
     const {nativeProjectSwitching}=await import('./native-project-switching.mjs');
     await nativeProjectSwitching({page:main,root,invoke,report,step,openProject,inspector,x,setX,state,acknowledged,pages,nextPage,baseline:process.env.SPARK_PROJECT_SWITCH_BASELINE==='1',restart:async()=>{for(const page of pages().reverse())if(!page.isClosed())await close(page,'save');await waitForQaExit(child);await browser.close();await launchNative();return main;}});
   }
+  if(process.env.SPARK_LIFECYCLE_TARGET_SWITCH==='1'){
+    if(!launchOnly)throw Error('Target switching requires an isolated profile');
+    await createMultiplayerMap(main,'Build target review','haloCustomEdition');
+    await chooseTool(main,'Build & playtest');
+    const targets=main.locator('.forge-build-toolbar .gs-build-targets');
+    const summary=targets.locator(':scope > summary');
+    const runtime=main.getByLabel('Build runtime target',{exact:true});
+    await expect(runtime).toHaveValue('haloCustomEdition',{timeout:8000});
+    const checks=main.locator('.forge-build-diagnostics');
+    await expect(checks).toContainText('Start with one room',{timeout:8000});
+    await expect(checks).not.toContainText('malformed or oversized');
+    if(!await targets.evaluate(el=>el.open))await summary.click();
+    await targets.getByLabel('New engine target runtime',{exact:true}).selectOption('mccSteam');
+    await targets.getByRole('button',{name:'Add runtime target',exact:true}).click();
+    await expect(targets.getByRole('button',{name:'Use this target',exact:true})).toBeVisible({timeout:5000});
+    await expect(runtime).toHaveValue('mccSteam',{timeout:3000});
+    await main.keyboard.press('Control+s');
+    const saved=main.getByRole('button',{name:'Saved',exact:true}).first();
+    await expect(saved).toBeVisible({timeout:5000}).catch(async error=>{
+      console.log('Save feedback',(await main.locator('.toast,[role=alert],.notice').allTextContents()).join(' ').slice(-750));
+      throw error;
+    });
+    await main.keyboard.press('Control+z');
+    await expect(runtime).toHaveValue('haloCustomEdition',{timeout:4000});
+    await main.keyboard.press('Control+y');
+    await expect(runtime).toHaveValue('mccSteam',{timeout:4000});
+    if(await targets.evaluate(el=>el.open))await summary.click();
+    await main.getByRole('button',{name:'Configure build tools',exact:true}).click({timeout:5000});
+    await expect(targets.getByLabel('Editable Halo Tags folder',{exact:true})).toBeVisible({timeout:4000});
+    await targets.getByLabel('New engine target runtime',{exact:true}).selectOption('haloCustomEdition');
+    await targets.getByRole('button',{name:'Add runtime target',exact:true}).click();
+    await expect(runtime).toHaveValue('mccSteam');
+    await main.keyboard.press('Control+s');
+    await expect(saved).toBeVisible({timeout:5000});
+    const id=(await invoke(main,'bootstrap')).entries.find(e=>e.title==='Build target review').id;
+    await close(main,'save');await waitForQaExit(child);await browser.close();await launchNative();
+    const {project}=await invoke(main,'open_project',{id});
+    expect(project.buildTargets).toHaveLength(2);
+    expect(project.quickForge.runtimeId).toBe('mccSteam');
+    expect(project.buildTargets.find(t=>t.id===project.activeBuildTarget).runtimeId).toBe(project.quickForge.runtimeId);
+    step('Blank geometry guidance, target selection, Save, Undo/Redo and two profiles after restart');
+  }
   if(process.env.SPARK_LIFECYCLE_BUILD_SETUP==='1'){
     if(!launchOnly||!invaderDirectory)throw Error('Build setup needs the isolated profile and installed Invader path');
     await createMultiplayerMap(main,'Build setup review','haloCustomEdition');

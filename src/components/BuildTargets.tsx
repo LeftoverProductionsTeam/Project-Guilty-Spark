@@ -14,38 +14,34 @@ export function addBuildTarget(project: Project, defaults: Settings | undefined,
     const runtimeId = selection === 'forerunner' ? (campaignTarget ? 'haloCustomEdition' : 'openCe') : selection;
     const useH1a = runtimeId === 'mccSteam' || (campaignTarget && defaults?.hekFlavor === 'h1aEk');
     const id = crypto.randomUUID();
-    return {
-      ...project,
-      buildTargets: [
-        ...targets,
-        {
-          id,
-          name: selection === 'forerunner' ? 'Forerunner' : runtimeNames[runtimeId],
-          runtimeId,
-          builder:
-            runtimeId === 'mccSteam'
-              ? 'h1a-tool'
-              : ['haloCustomEdition','chupathingyCe'].includes(runtimeId)
-                ? 'invader-ce'
-                : 'unsupported',
-          hekDirectory:
-            defaults?.hekFlavor === (useH1a ? 'h1aEk' : 'legacyHek')
-              ? (defaults.hekDirectory ?? null)
-              : null,
-          hekFlavor:
-            useH1a ? 'h1aEk' : ['haloCustomEdition','chupathingyCe'].includes(runtimeId) ? 'legacyHek' : null,
-          tagsDirectory:
-            defaults?.hekFlavor === (runtimeId === 'mccSteam' ? 'h1aEk' : 'legacyHek')
-              ? (defaults.hekTagsDirectory ?? null)
-              : null,
-          invaderDirectory: defaults?.invaderDirectory ?? null,
-          ceCompatibleTagset: false,
-          openSauce: false,
-        },
-      ],
-      activeBuildTarget: select ? id : project.activeBuildTarget ?? id,
-      quickForge: select && project.quickForge ? {...project.quickForge,runtimeId} : project.quickForge,
+    const target: EngineBuildTarget = {
+      id,
+      name: selection === 'forerunner' ? 'Forerunner' : runtimeNames[runtimeId],
+      runtimeId,
+      builder:
+        runtimeId === 'mccSteam'
+          ? 'h1a-tool'
+          : ['haloCustomEdition','chupathingyCe'].includes(runtimeId)
+            ? 'invader-ce'
+            : 'unsupported',
+      hekDirectory:
+        defaults?.hekFlavor === (useH1a ? 'h1aEk' : 'legacyHek')
+          ? (defaults.hekDirectory ?? null)
+          : null,
+      hekFlavor:
+        useH1a ? 'h1aEk' : ['haloCustomEdition','chupathingyCe'].includes(runtimeId) ? 'legacyHek' : null,
+      tagsDirectory:
+        defaults?.hekFlavor === (runtimeId === 'mccSteam' ? 'h1aEk' : 'legacyHek')
+          ? (defaults.hekTagsDirectory ?? null)
+          : null,
+      invaderDirectory: defaults?.invaderDirectory ?? null,
+      ceCompatibleTagset: false,
+      openSauce: false,
     };
+    const next = {...project, buildTargets:[...targets,target]};
+    // Auto-selecting the first profile must update the document in the same
+    // history snapshot as the selector. Later additions keep the active one.
+    return select || !project.activeBuildTarget ? selectBuildTarget(next,target) : next;
 }
 export function selectBuildTarget(project:Project,t:EngineBuildTarget):Project {
   return {...project,activeBuildTarget:t.id,quickForge:project.quickForge?{...project.quickForge,runtimeId:t.runtimeId}:project.quickForge};
