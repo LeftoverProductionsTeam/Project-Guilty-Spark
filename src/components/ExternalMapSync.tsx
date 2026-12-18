@@ -135,7 +135,7 @@ export default function ExternalMapSync({
       <details>
         <summary>External editor files</summary>
         <p>
-          Save this working map from HMT, Eschaton or another editor. Spark checks metadata every 2 seconds,
+          Save this working map from HMT, Eschaton or another editor. Spark retries failed connections automatically within 30 seconds. Use Scan now to retry immediately. For connected maps it checks metadata every 2 seconds,
           waits for a stable save, then inspects changed bytes. Clean maps refresh as a new preserved
           revision; Spark authoring is kept separately. Loose SDK tag edits still need a map build.
         </p>

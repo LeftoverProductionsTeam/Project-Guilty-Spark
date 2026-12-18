@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: a941e374 Windows Latest. Linked pair with two King hills, history, Save, reopen, native compilation, checked export and local Forerunner playback through tick 420 passed. QA workspace disposed. See CREATOR_HANDOFF.md.
-Next action: Validate Windows Latest for paged tag searches and shared map lookups after 49 unit and 15 UI checks. Preserve outstanding traversal, peer, lighting and headset gates.
+Latest verified revision: 12db50eb Windows Latest. Packaged Blood Gulch and A10 searches, thumbnails and workspace return passed.
+Next action: Recheck packaged load and switch times after reducing background queries and monitor retries. Retain traversal, peer, VR, lighting and campaign gates.
 
 ## Acceptance
 

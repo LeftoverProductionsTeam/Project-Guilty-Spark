@@ -93,6 +93,7 @@ export interface ExternalSyncCallbacks {
  * every await so closing/changing a map cannot apply an old async response. */
 export class ExternalMapSyncController {
   private watches = new Map<string, { id: string; source: string }>();
+  private startFailures = new Map<string,{source:string;delay:number;retryAt:number}>();
   private active = true;
   private running = false;
   private idleWaiters: (() => void)[] = [];
@@ -120,6 +121,8 @@ export class ExternalMapSyncController {
         .documents()
         .filter((d) => d.project.source)
         .slice(0, 32);
+      for(const [id,failure] of this.startFailures)
+        if(!this.current(id,failure.source))this.startFailures.delete(id);
       for (const [id, watch] of this.watches)
         if (!this.current(id, watch.source)) {
           this.watches.delete(id);
@@ -132,7 +135,12 @@ export class ExternalMapSyncController {
         try {
           let watch = this.watches.get(id);
           if (!watch) {
+            // Only back off failed registrations. Keep monitoring working
+            // files at the normal cadence and always honor Scan now.
+            const failure=this.startFailures.get(id);
+            if(!forceMetadata&&failure&&Date.now()<failure.retryAt)continue;
             const started = await this.bridge.start(id);
+            this.startFailures.delete(id);
             if (!this.current(id, source)) {
               await this.bridge.stop(started.watchId).catch(() => {});
               continue;
@@ -155,6 +163,10 @@ export class ExternalMapSyncController {
           const failed = this.watches.get(id);
           this.watches.delete(id);
           if (failed) await this.bridge.stop(failed.id).catch(() => {});
+          else if(this.current(id,source)){
+            const delay=Math.min(30000,(this.startFailures.get(id)?.delay??2000)*2);
+            this.startFailures.set(id,{source,delay,retryAt:Date.now()+delay});
+          }
           if (this.current(id, source)) this.callbacks.error(id, String(error));
         }
       }
@@ -216,6 +228,7 @@ export class ExternalMapSyncController {
     this.active = false;
     for (const watch of this.watches.values()) void this.bridge.stop(watch.id).catch(() => {});
     this.watches.clear();
+    this.startFailures.clear();
     for (const resolve of this.idleWaiters.splice(0)) resolve();
   }
   private finish() {

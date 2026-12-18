@@ -98,16 +98,19 @@ export default function ViewportAssetLibrary({
     return p && (doc.inspection || p.assets.length) ? [[p.id,p.title+' · '+(p.source?.engine??'Workshop source')] as const] : [];
   }),[ordered]);
   const activeSource = sources.some(([id])=>id===source)?source:'all';
+  // A scene edit replaces document objects without changing the set of
+  // installed maps. Keep a completed index search across those edits.
+  const loadedIds=JSON.stringify(sources.map(([id])=>id).sort());
   const availableMaps=useMemo(()=>{
     const grouped=new Map<string,AssetSourceCandidate[]>();
-    const ids=new Set(sources.map(([id])=>id));
+    const ids=new Set<string>(JSON.parse(loadedIds));
     for(const map of inventory?.maps??[]){
       if(map.projectId&&ids.has(map.projectId))continue;
       const group=grouped.get(map.location)??[];
       group.push(map);grouped.set(map.location,group);
     }
     return grouped;
-  },[inventory,sources]);
+  },[inventory,loadedIds]);
   const [location,setLocation]=useState('');
   const scope=availableMaps.has(location)?location:'';
   const searchableMaps=useMemo(()=>{
@@ -131,6 +134,7 @@ export default function ViewportAssetLibrary({
     let current=true;
     const byId=new Map(searchableMaps.map(map=>[map.id,map]));
     const ids=[...byId.keys()];
+    let delay=400;
     let timer=window.setTimeout(poll,140);
     async function poll() {
       try {
@@ -142,7 +146,13 @@ export default function ViewportAssetLibrary({
         });
         const scanning=result.remaining>0;
         setIndexSearch({key:indexKey,maps:searchableMaps,hits,scanning,unavailable:result.unavailable});
-        if(scanning)timer=window.setTimeout(poll,400);
+        if(scanning){
+          // A full browse page already gives the creator something to use.
+          // Yield to material loading while background indexing catches up.
+          if(!term&&hits.length>=indexedHitLimit)delay=Math.min(3200,delay*2);
+          else delay=400;
+          timer=window.setTimeout(poll,delay);
+        }
       } catch {
         if(current)setIndexSearch({key:indexKey,maps:searchableMaps,hits:[],scanning:false,unavailable:ids.length});
       }

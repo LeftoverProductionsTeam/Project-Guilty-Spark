@@ -246,3 +246,19 @@ describe('external map revision monitoring', () => {
     value.controller.dispose();
   });
 });
+
+it('backs off failed starts but retries immediately on Scan now or source replacement',async()=>{
+  const start=vi.fn(async()=>report()).mockRejectedValueOnce(Error('offline')).mockRejectedValueOnce(Error('offline'));
+  const {controller,set,bridge}=setup({start});
+  await controller.poll();
+  await controller.poll();
+  expect(start).toHaveBeenCalledTimes(1);
+  await controller.poll(true);
+  expect(start).toHaveBeenCalledTimes(2);
+  set([document('old','b'.repeat(64))]);
+  await controller.poll();
+  await controller.poll();
+  expect(start).toHaveBeenCalledTimes(3);
+  expect(bridge.poll).toHaveBeenCalledTimes(2);
+  controller.dispose();
+});
