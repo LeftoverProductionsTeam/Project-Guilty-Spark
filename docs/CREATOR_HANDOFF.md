@@ -1,6 +1,12 @@
 # Spark creator handoff
 
-## Windows Latest 4a919d8e · Firefight wave planning
+## Windows Latest 8e2996cb · Firefight source recovery
+
+In **Creator Studio → Game modes → Firefight**, if the actors match but the loadout references a missing weapon, use **Replace unavailable starting weapons**. Select the matching weapon, then **Use this source for existing rules**. Review the loadout and save. The automated UI check verified the selector and Undo with focus on it. Replacement import and gameplay still need separate verification.
+
+The installed Windows build passed the six-wave MCC a10 authoring and restart check below. SHA-256 `c9bbdb835fa466eebec255c178cd79430b1f91332d9e6a1a1f0e040080e968ad`. The native export and gameplay evidence below belongs to 4a919d8e.
+
+## Windows 4a919d8e · Firefight wave planning
 
 1. Import a map with AI actors. In **Firefight rules → Get enemies from**, choose that map and select **Create custom waves**.
 2. Set **Waves per round**, **Rounds per set** and **Sets**. Press Tab to commit each number. Six waves, two rounds and two sets play 24 waves. Score and difficulty continue across sets. Endless mode repeats without a final set.

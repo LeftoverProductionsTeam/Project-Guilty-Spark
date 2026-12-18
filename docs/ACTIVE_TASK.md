@@ -3,7 +3,7 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 4a919d8e Windows Latest. Six-wave Save and restart passed. Relay Sweep native export 90df8919 validated counts 1 and 2 and stale edit rejection. D3D11 observed first wave only.
+Latest verified revision: 8e2996cb Windows Latest hash and six-wave desktop authoring with restart passed. Prior 4a919d8e native counts 1 and 2 verified, only first observed in gameplay.
 Next action: Verify second wave and victory through ordinary combat, then peer AI and Zombie behavior. Keep traversal, VR and lighting gates open.
 
 ## Acceptance
