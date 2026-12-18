@@ -70,6 +70,23 @@ Desktop checks on Windows builds `c95c0ff4` and `cb87c0b2` covered correcting an
 3. Open **Shapes** for additional pieces. The desktop check reached the flat square tool. Use **Objects & gameplay** to return to placing gameplay objects. Save with Ctrl+S.
 4. A room can now be edited before player starts exist. Build preflight still requires at least four starts for an arena or one for a native solo scenario. A room with no start is intentionally unbuildable. Fix the reported issues before compiling.
 
+### Compile and export a one-room MCC Slayer map
+
+1. Choose **Map library → Create a map → Steam MCC / Halo 1 → Custom Blank Project → Create editable map**. This run used the installed H1A kit, a verified subset of its extracted tags, Invader and the default room materials.
+2. In **Level editor → BSP Workshop**, choose **Start with one room**. Select the room and expand **Halo material paths & player starts**.
+3. Set **Halo sky tag** to `levels/test/bloodgulch/bloodgulch` and press Tab. Choose **Place 4 player starts in room**. The button appears for a selected room when the map has no starts. Check the positions. If the floor is uneven or crowded, place starts manually in **Objects & gameplay → Inspector → Palette → Player start**.
+4. Press **Ctrl+S** and confirm **Saved** in the bottom dock. Choose **Build & playtest → Build & check playtest**. After validation, open **Export map or share…** and choose **Create mod ZIP** with MCC selected.
+
+Windows Latest `ba9f5ad2` passed sky and start Undo/Redo, saved history, native compilation and ZIP export through the desktop UI. The test harness staged the exported map and matching mode file in a private Forerunner session. D3D11 captured BSP 0 with 24 vertices and 12 triangles. Automated input moved the player through tick 450. This run did not test one-click launch, ZIP installation by another player, human interaction or visual lighting quality. The QA files were temporary.
+
+| December 18 acceptance artifact | SHA-256 |
+| --- | --- |
+| First room MCC cache | `a9bf273a85fa4055c4d52f39109f6173cb3860e8c5cb0e5c71fbb26560c17ecf` |
+| Multiplayer mode file | `681ca3a7906ca863cda8d98dcdfa4741c836ef8c4056717ea3a29c5f49efb306` |
+| Local mod ZIP | `1f409e8d04f4ec812797252ca9ae3bbd51733afd092e08a5b5c4cbfa5852e1d9` |
+| Forerunner executable | `56aac6af0ac4a1a16531ba6fbd43277ac0d4a30fe2869ed6591fc1067ceb1caf` |
+| Frame 360 | `4cefbd5504f90216b95338edf62f6647024f27880fc98cddbcbc2d7719e9409d` |
+
 ## Build a room with a source shader and a working door rule
 
 Windows Latest 9f73368b. The desktop test supplied a clean MCC project, owned B40 donor, matching H1A Editing Kit, editable tags and Invader in isolated storage. It selected a shader by path before including it. The separate CE lighting workflow below uses different inputs.

@@ -178,6 +178,52 @@ async function inspector(page,select=false){
 }
 async function setX(page,value){await x(page).fill(String(value));await x(page).press('Tab');}
 async function acknowledged(page,id,value){await expect.poll(async()=>{const s=await state(page,id);return s.project?.quickForge.geometry[0]?.position[0];}).toBe(value);return state(page,id);}
+async function verifyCreatorMatch(build,exported){
+  const pair=JSON.parse(await fs.readFile(exported.modeMetadata,'utf8'));
+  expect(pair).toMatchObject({cacheSha256:build.sha256,mode:'multiplayer',cacheVersion:13,scenarioType:1});
+  const digest=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
+  const evidence={cache:build.sha256,mode:await digest(exported.modeMetadata),zip:await digest(exported.shareZip)};
+  const base=path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER),dir=await finishStorage.createScratch('creator-game');
+  const leaf=path.basename(exported.output),name=path.basename(leaf,'.map');
+  expect(leaf).toBe(pair.fileName);
+  for(const folder of ['maps','mcc_maps','logs','saves'])await fs.mkdir(path.join(dir,folder));
+  for(const file of ['maps/ui.map','forerunner.exe','openxr_loader.dll','SDL3.dll'])await fs.copyFile(path.join(base,file),path.join(dir,file));
+  for(const file of [exported.output,exported.modeMetadata])await fs.copyFile(file,path.join(dir,'mcc_maps',path.basename(file)));
+  const exe=path.join(dir,'forerunner.exe'),staged=path.join('mcc_maps',leaf);
+  expect(await digest(path.join(dir,staged))).toBe(build.sha256);
+  evidence.runtime=await digest(exe);
+  const selector='mcc_maps\\'+name,shots=path.join(dir,'logs');
+  const env=privateCaptureEnv(dir,'d3d11',selector+':slayer','creator.obj',shots,true);
+  const opts={cwd:dir,env,windowsHide:true,encoding:'utf8',timeout:45000,maxBuffer:16000000};
+  const validation=JSON.parse((await runOwned(exe,['--spark-check-map',staged],opts)).stdout);
+  expect(validation).toMatchObject({mode:'multiplayer',cacheVersion:13,scenarioType:1});
+  evidence.validated=true;
+  if(finishStorage.beginRendering)await finishStorage.beginRendering('capture');
+  else {
+    // The source-only parent owns the monitored editor lease. Recheck
+    // incremental free memory with the editor still open before launch.
+    const sample=await windowsResources([dir]);
+    intensivePressure(sample,true,0,true,capturePlan(sample.vram).planned);
+  }
+  const {stdout,stderr}=await runOwned(exe,[],opts),log=stdout+stderr;
+  evidence.events=log.split('\n').filter(l=>/scene capture|renderer=|failed to load|player.*spawn|game time|network test/i.test(l)).slice(-12).map(l=>l.slice(0,250));
+  expect(log).toContain('renderer=bgfx-d3d11');
+  expect(log).not.toContain('(incomplete capture)');
+  expect(log).toContain('mcc: loaded '+selector+' (');
+  expect(log).toContain('scene capture: '+name+' BSP 0,');
+  const positions=Array.from(log.matchAll(/network test: tick (\d+) player 0: \(([^)]+)\)/g));
+  expect(new Set(positions.map(m=>m[2])).size).toBeGreaterThan(1);
+  evidence.tick=Number(positions.at(-1)[1]);
+  evidence.scene=log.split('\n').find(l=>l.includes('scene capture: '+name+' BSP 0,'))?.trim();
+  const frame=path.join(shots,'frame00360.bmp');
+  const pixels=await fs.readFile(frame);
+  expect(pixels.toString('ascii',0,2)).toBe('BM');
+  expect(pixels.readUInt32LE(2)).toBe(pixels.length);
+  expect(pixels.length).toBe(pixels.readUInt32LE(10)+640*480*4);
+  evidence.frame=await digest(frame);
+  step('Private creator export and Forerunner local match capture',evidence);
+  return evidence;
+}
 async function close(page,choice){
   await page.getByRole('button',{name:'Close window',exact:true}).click();
   const review=page.getByRole('dialog',{name:'Save changes before closing?',exact:true});
@@ -1818,8 +1864,9 @@ try{
     await main.keyboard.press('Control+y');
     await expect(fields).toHaveCount(4,{timeout:5000});
     await main.keyboard.press('Control+s');
-    await expect(main.getByRole('button',{name:'Saved',exact:true}).first()).toBeVisible({timeout:8000});
+    await expect(main.locator('.runtime-dock').getByText('Saved',{exact:true})).toBeVisible({timeout:10000});
     const id=(await invoke(main,'bootstrap')).entries.find(e=>e.title===title).id;
+    await expect.poll(async()=>(await invoke(main,'read_workspace_history',{projectId:id})).history?.head.dirty).toBe(false);
     const {project}=await invoke(main,'open_project',{id});
     expect(project.quickForge.skyPath).toBe(value);
     const starts=project.quickForge.spawns;
@@ -1837,6 +1884,18 @@ try{
     expect(job.status,job.blockers.join(' ').slice(0,750)).toBe('validated');
     expect(job.current).toBe(true);
     step('New MCC room passed native compilation and source identity checks');
+    if(process.env.SPARK_LIFECYCLE_FORERUNNER){
+      const panel=main.locator('.map-export').filter({hasText:'Export map or share'}).first();
+      await panel.locator('summary').click({timeout:10000});
+      await expect(panel.getByLabel('Map export runtime')).toHaveValue('mccSteam');
+      await panel.getByRole('button',{name:'Create mod ZIP',exact:true}).click();
+      const files=panel.getByRole('status').locator('code');
+      await expect(files).toHaveCount(4,{timeout:25000});
+      const [shareZip,output,modeMetadata,credits]=await files.allTextContents();
+      expect((await fs.stat(credits)).size).toBeGreaterThan(0);
+      const match=await verifyCreatorMatch(job.build,{shareZip,output,modeMetadata});
+      console.log('First room match',JSON.stringify(match));
+    }
   }
   if(process.env.SPARK_LIFECYCLE_TARGET_SWITCH==='1'){
     if(!launchOnly)throw Error('Target switching requires an isolated profile');
@@ -2793,49 +2852,7 @@ try{
       if(process.env.SPARK_LIFECYCLE_FORERUNNER){
         const build=report.logicRoundTrip.nativeBuild.build;
         const exported=await invoke(main,'storage_export_map',{projectId:id,buildId:build.id,runtimeId:'mccSteam',share:true});
-        const pair=JSON.parse(await fs.readFile(exported.modeMetadata,'utf8'));
-        expect(pair).toMatchObject({cacheSha256:build.sha256,mode:'multiplayer',cacheVersion:13,scenarioType:1});
-        const digest=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
-        const evidence=report.logicRoundTrip.localMatch={cache:build.sha256,mode:await digest(exported.modeMetadata),zip:await digest(exported.shareZip)};
-        const base=path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER),dir=await finishStorage.createScratch('creator-game');
-        const leaf=path.basename(exported.output),name=path.basename(leaf,'.map');
-        expect(leaf).toBe(pair.fileName);
-        for(const folder of ['maps','mcc_maps','logs','saves'])await fs.mkdir(path.join(dir,folder));
-        for(const file of ['maps/ui.map','forerunner.exe','openxr_loader.dll','SDL3.dll'])await fs.copyFile(path.join(base,file),path.join(dir,file));
-        for(const file of [exported.output,exported.modeMetadata])await fs.copyFile(file,path.join(dir,'mcc_maps',path.basename(file)));
-        const exe=path.join(dir,'forerunner.exe'),staged=path.join('mcc_maps',leaf);
-        expect(await digest(path.join(dir,staged))).toBe(build.sha256);
-        evidence.runtime=await digest(exe);
-        const selector='mcc_maps\\'+name,shots=path.join(dir,'logs');
-        const env=privateCaptureEnv(dir,'d3d11',selector+':slayer','creator.obj',shots,true);
-        const opts={cwd:dir,env,windowsHide:true,encoding:'utf8',timeout:45000,maxBuffer:16000000};
-        const validation=JSON.parse((await runOwned(exe,['--spark-check-map',staged],opts)).stdout);
-        expect(validation).toMatchObject({mode:'multiplayer',cacheVersion:13,scenarioType:1});
-        evidence.validated=true;
-        if(finishStorage.beginRendering)await finishStorage.beginRendering('capture');
-        else {
-          // The source-only parent owns the monitored editor lease. Recheck
-          // incremental free memory with the editor still open before launch.
-          const sample=await windowsResources([dir]);
-          intensivePressure(sample,true,0,true,capturePlan(sample.vram).planned);
-        }
-        const {stdout,stderr}=await runOwned(exe,[],opts),log=stdout+stderr;
-        evidence.events=log.split('\n').filter(l=>/scene capture|renderer=|failed to load|player.*spawn|game time|network test/i.test(l)).slice(-12).map(l=>l.slice(0,250));
-        expect(log).toContain('renderer=bgfx-d3d11');
-        expect(log).not.toContain('(incomplete capture)');
-        expect(log).toContain('mcc: loaded '+selector+' (');
-        expect(log).toContain('scene capture: '+name+' BSP 0,');
-        const positions=Array.from(log.matchAll(/network test: tick (\d+) player 0: \(([^)]+)\)/g));
-        expect(new Set(positions.map(m=>m[2])).size).toBeGreaterThan(1);
-        evidence.tick=Number(positions.at(-1)[1]);
-        evidence.scene=log.split('\n').find(l=>l.includes('scene capture: '+name+' BSP 0,'))?.trim();
-        const frame=path.join(shots,'frame00360.bmp');
-        const pixels=await fs.readFile(frame);
-        expect(pixels.toString('ascii',0,2)).toBe('BM');
-        expect(pixels.readUInt32LE(2)).toBe(pixels.length);
-        expect(pixels.length).toBe(pixels.readUInt32LE(10)+640*480*4);
-        evidence.frame=await digest(frame);
-        step('Private creator export and Forerunner local match capture',evidence);
+        report.logicRoundTrip.localMatch=await verifyCreatorMatch(build,exported);
       }
     }
     if(process.env.SPARK_LOGIC_GAME_REVIEW==='1')report.logicRoundTrip.standaloneProcessTrial=await reviewNativeScene(id,'authored',true);
