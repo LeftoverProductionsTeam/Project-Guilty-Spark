@@ -226,15 +226,35 @@ pub fn retain_opaque_format(original: &[u8], encoded: &[u8]) -> Result<Option<Ve
     let mut result = Vec::with_capacity(encoded.len() + pixels.len());
     result.extend_from_slice(&encoded[..pixels.start]);
     result[112..116].copy_from_slice(&(source.len() as u32).to_be_bytes());
-    for block in encoded[pixels.clone()].chunks_exact(8) {
-        // BC1 three-color indices 2 and 3 change meaning in BC2/3.
-        if u16::from_le_bytes([block[0], block[1]]) <= u16::from_le_bytes([block[2], block[3]])
-            && block[4..].iter().any(|byte| byte & 0xaa != 0)
-        {
-            return invalid("DXT1 transparency or midpoint colors cannot be copied exactly. Choose artwork with a full alpha channel.");
+    let mut width = usize::from(u16::from_be_bytes([new[4], new[5]]));
+    let mut height = usize::from(u16::from_be_bytes([new[6], new[7]]));
+    let mips = u16::from_be_bytes([new[20], new[21]]);
+    if !width.is_power_of_two() || !height.is_power_of_two() || mips > 11 {
+        return invalid("Invalid compressed texture dimensions or mip count");
+    }
+    let mut blocks = encoded[pixels.clone()].chunks_exact(8);
+    for level in 0..=mips {
+        // Invader marks padding outside the last small mips as transparent.
+        // Only live texels must retain the same BC1 color interpretation.
+        let valid_columns = 0xaa_u8 >> (2 * (4 - width.min(4)));
+        for _ in 0..width.div_ceil(4) * height.div_ceil(4) {
+            let block = blocks.next().ok_or_else(|| SparkError::Invalid("Truncated bitmap mip".into()))?;
+            if u16::from_le_bytes([block[0], block[1]]) <= u16::from_le_bytes([block[2], block[3]])
+                && block[4..4 + height.min(4)].iter().any(|byte| byte & valid_columns != 0)
+            {
+                return invalid("Compressed midpoint or transparent pixels would change color. Use artwork with graded alpha or a DXT1 target.");
+            }
+            result.extend_from_slice(&[255; 8]);
+            result.extend_from_slice(block);
         }
-        result.extend_from_slice(&[255; 8]);
-        result.extend_from_slice(block);
+        if level < mips && width == 1 && height == 1 {
+            return invalid("Unexpected mip after the final bitmap pixel");
+        }
+        width = (width / 2).max(1);
+        height = (height / 2).max(1);
+    }
+    if blocks.next().is_some() {
+        return invalid("Unexpected compressed data after bitmap mip chain");
     }
     result.extend_from_slice(&encoded[pixels.end..]);
     let pos = result.len() - 48 + 12;
@@ -276,6 +296,16 @@ mod tests {
             assert_eq!(&result[188..], &original[188..]);
             assert_eq!(result[40..44], checksum(&result));
         }
+        // A 2x2 image in one 4x4 block has transparent padding on two sides.
+        for tag in [&mut original, &mut encoded] {
+            let pos = tag.len() - 48;
+            tag[pos + 5] = 2;
+            tag[pos + 7] = 2;
+            seal(tag);
+        }
+        encoded[176..180].copy_from_slice(&[0xf5, 0xf5, 0xff, 0xff]);
+        seal(&mut encoded);
+        assert!(retain_opaque_format(&original, &encoded).unwrap().is_some());
         encoded[176] = 2;
         seal(&mut encoded);
         assert!(retain_opaque_format(&original, &encoded).is_err());
