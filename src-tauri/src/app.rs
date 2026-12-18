@@ -207,7 +207,15 @@ struct Bootstrap {
 #[serde(rename_all = "camelCase")]
 struct OpenProject {
     project: Project,
-    inspection: Option<MapInspection>,
+    inspection: Option<Arc<MapInspection>>,
+}
+impl OpenProject {
+    // Automatic sound and MCC pack discovery update project bindings only.
+    // Callers without this exact inspection still receive the complete map.
+    fn resource_update(project: Project, inspection: Arc<MapInspection>, known: Option<&str>) -> Self {
+        let unchanged = known == Some(inspection.sha256.as_str());
+        Self { project, inspection: (!unchanged).then_some(inspection) }
+    }
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -507,7 +515,7 @@ async fn open_built_map(app:tauri::AppHandle,project_id:String,build_id:String)-
         // before listeners request the refreshed source list.
         drop(library);
         if !existed { let _=app.emit("spark:library-changed",()); }
-        Ok(OpenProject{project,inspection:Some(inspection)})
+        Ok(OpenProject{project,inspection:Some(Arc::new(inspection))})
     }).await.map_err(error)?
 }
 fn current_build(state: &AppState, project: &Project) -> Reply<BuildRecord> {
@@ -644,7 +652,7 @@ async fn create_megaworld_project(app:tauri::AppHandle,title:String,base_project
         // permanent descriptor or compiler workspace is created by New.
         lock(&state.library)?.save(&project,Some(&i)).map_err(error)?;
         lock(&state.inspections)?.insert(project.id.clone(),i.clone());
-        Ok(OpenProject{project,inspection:Some((*i).clone())})
+        Ok(OpenProject{project,inspection:Some(i)})
     }).await.map_err(error)?
 }
 #[tauri::command]
@@ -669,7 +677,8 @@ async fn open_bsp_assembly_donor(
         // Never adopt the saved donor UUID or overwrite its editable document.
         let (preview,inspection)=lock(&state.library)?.preview_source(source).map_err(error)?;
         if inspection.sha256!=source.sha256{return Err("Donor source changed during preview admission".into());}
-        lock(&state.inspections)?.insert(preview.id.clone(),Arc::new(inspection.clone()));
+        let inspection = Arc::new(inspection);
+        lock(&state.inspections)?.insert(preview.id.clone(), Arc::clone(&inspection));
         Ok(OpenProject{project:preview,inspection:Some(inspection)})
     }).await.map_err(error)?
 }
@@ -1043,7 +1052,7 @@ async fn open_project(app: tauri::AppHandle, id: String) -> Reply<OpenProject> {
         let state = app.state::<AppState>();
         let mut p = lock(&state.library)?.get(&id).map_err(error)?;
         let i = if p.source.is_some() {
-            Some((*inspect(&state, &p)?).clone())
+            Some(inspect(&state, &p)?)
         } else {
             None
         };
@@ -1130,16 +1139,16 @@ async fn project_build_history(app:tauri::AppHandle,id:String)->Reply<ProjectBui
     tauri::async_runtime::spawn_blocking(move||project_build_history_state(&app.state::<AppState>(),&id)).await.map_err(error)?
 }
 #[tauri::command]
-async fn connect_mcc_texture_resources(app:tauri::AppHandle,window:tauri::WebviewWindow,project_id:String)->Reply<OpenProject>{
+async fn connect_mcc_texture_resources(app:tauri::AppHandle,window:tauri::WebviewWindow,project_id:String,known_inspection_sha256:Option<String>)->Reply<OpenProject>{
     let owner=window.label().to_string();tauri::async_runtime::spawn_blocking(move||{let state=app.state::<AppState>();check_document_owner(&state,&project_id,&owner)?;let mut p=lock(&state.library)?.get(&project_id).map_err(error)?;let i=inspect(&state,&p)?;
         if i.header.version!=13{return Err("MCC texture packs require an MCC Halo 1 cache".into());}
         let source=p.source.as_ref().ok_or("Missing preserved map source")?;
-        if !core::bitmap_preview::mcc_uses_external_bitmaps(&source.preserved_path,&source.sha256,&i).map_err(error)?{return Ok(OpenProject{project:p,inspection:Some((*i).clone())});}
+        if !core::bitmap_preview::mcc_uses_external_bitmaps(&source.preserved_path,&source.sha256,&i).map_err(error)?{return Ok(OpenProject::resource_update(p,i,known_inspection_sha256.as_deref()));}
         let root=lock(&state.installation)?.mcc_path.clone().ok_or("Locate your MCC installation before connecting its texture packs")?;let directory=root.join("halo1/prebuild/paks");
         let hashes=core::mcc_textures::pin(&directory,&i.header.name).map_err(error)?;
         let library=lock(&state.library)?;p=library.get(&project_id).map_err(error)?;check_document_owner(&state,&project_id,&owner)?;
         let source=p.source.as_mut().ok_or("Missing preserved map source")?;if source.sha256!=i.sha256{return Err("Map source changed while connecting texture packs".into());}source.resource_directory=Some(directory);source.resource_sha256=hashes;library.save(&p,None).map_err(error)?;
-        Ok(OpenProject{project:p,inspection:Some((*i).clone())})
+        Ok(OpenProject::resource_update(p,i,known_inspection_sha256.as_deref()))
     }).await.map_err(error)?
 }
 #[tauri::command]
@@ -1328,7 +1337,7 @@ fn import_one(state: &AppState, path: &Path, open_in_editor: bool) -> Reply<Open
     let (p, i) = if ext == "gsproject" {
         let p = lock(&state.library)?.import_project(path).map_err(error)?;
         let i = if open_in_editor && p.source.is_some() {
-            Some((*inspect(state, &p)?).clone())
+            Some(inspect(state, &p)?)
         } else {
             None
         };
@@ -1337,7 +1346,8 @@ fn import_one(state: &AppState, path: &Path, open_in_editor: bool) -> Reply<Open
         let resources = settings.resource_directory.as_deref();
         if open_in_editor {
             let (p, i) = lock(&state.library)?.import_map(path, resources).map_err(error)?;
-            lock(&state.inspections)?.insert(p.id.clone(), Arc::new(i.clone()));
+            let i = Arc::new(i);
+            lock(&state.inspections)?.insert(p.id.clone(), Arc::clone(&i));
             (p, Some(i))
         } else {
             let library = lock(&state.library)?;
@@ -1390,12 +1400,13 @@ fn import_file_for_library(state: &AppState, path: &Path, open_in_editor: bool) 
                     }
                 }
                 lock(&state.library)?.save(&p, Some(&i)).map_err(error)?;
-                if open_in_editor {
-                    lock(&state.inspections)?.insert(p.id.clone(), Arc::new(i.clone()));
+                let inspection = open_in_editor.then(|| Arc::new(i));
+                if let Some(item) = &inspection {
+                    lock(&state.inspections)?.insert(p.id.clone(), Arc::clone(item));
                 }
                 opened.push(OpenProject {
                     project: p,
-                    inspection: open_in_editor.then_some(i),
+                    inspection,
                 });
             }
             Err(e) => diagnostics.push(format!("{}: {e}", candidate.entry_path)),
@@ -1806,14 +1817,14 @@ async fn connect_halo_textures(app:tauri::AppHandle,window:tauri::WebviewWindow,
     }).await.map_err(error)?
 }
 #[tauri::command]
-async fn auto_connect_sound_resources(app:tauri::AppHandle,window:tauri::WebviewWindow,project_id:String)->Reply<Option<OpenProject>> {
+async fn auto_connect_sound_resources(app:tauri::AppHandle,window:tauri::WebviewWindow,project_id:String,known_inspection_sha256:Option<String>)->Reply<Option<OpenProject>> {
     let owner=window.label().to_string();
     tauri::async_runtime::spawn_blocking(move||{
         let state=app.state::<AppState>();check_document_owner(&state,&project_id,&owner)?;
         let project=lock(&state.library)?.get(&project_id).map_err(error)?;
         let source=project.source.as_ref().ok_or("No preserved sound source")?;
         let inspected=inspect(&state,&project)?;
-        if source.audio_resources.is_some(){return Ok(Some(OpenProject{project,inspection:Some((*inspected).clone())}));}
+        if source.audio_resources.is_some(){return Ok(Some(OpenProject::resource_update(project,inspected,known_inspection_sha256.as_deref())));}
         // Self-contained caches need no shared-bank search. Check all native
         // descriptors against the preserved SHA rather than guessing from the
         // first few tags, or caching a stale negative discovery result.
@@ -1843,9 +1854,9 @@ async fn auto_connect_sound_resources(app:tauri::AppHandle,window:tauri::Webview
         check_document_owner(&state,&project_id,&owner)?;
         let latest_source=latest.source.as_mut().ok_or("Sound source disappeared")?;
         if latest_source.sha256!=source.sha256{return Err("Sound source changed during automatic resource discovery".into());}
-        if latest_source.audio_resources.is_some(){return Ok(Some(OpenProject{project:latest,inspection:Some((*inspected).clone())}));}
+        if latest_source.audio_resources.is_some(){return Ok(Some(OpenProject::resource_update(latest,inspected,known_inspection_sha256.as_deref())));}
         latest_source.audio_resources=Some(binding);library.save(&latest,None).map_err(error)?;
-        Ok(Some(OpenProject{project:latest,inspection:Some((*inspected).clone())}))
+        Ok(Some(OpenProject::resource_update(latest,inspected,known_inspection_sha256.as_deref())))
     }).await.map_err(error)?
 }
 #[tauri::command]

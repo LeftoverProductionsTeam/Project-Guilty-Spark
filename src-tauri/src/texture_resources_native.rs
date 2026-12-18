@@ -237,7 +237,8 @@ pub(super) fn save_binding(
     }
     library.save(&project, Some(&inspection)).map_err(error)?;
     drop(library);
-    lock(&state.inspections)?.insert(project.id.clone(), Arc::new(inspection.clone()));
+    let inspection = Arc::new(inspection);
+    lock(&state.inspections)?.insert(project.id.clone(), Arc::clone(&inspection));
     let _ = app.emit("spark:project-saved", &project.id);
     Ok(OpenProject {
         project,

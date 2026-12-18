@@ -282,7 +282,7 @@ export default function App() {
   useEffect(()=>{
     if(!native||!current?.source||current.source.audioResources)return;
     let disposed=false;
-    void call<OpenProject|null>('auto_connect_sound_resources',{projectId:current.id}).then(open=>{
+    void call<OpenProject|null>('auto_connect_sound_resources',{projectId:current.id,knownInspectionSha256:activeMap?.inspection?.sha256}).then(open=>{
       if(open&&!closingRef.current)dispatchDocument({type:'resources',project:open.project,kind:'audio'});
     }).catch(reason=>{if(!disposed)notice('Sound resources: '+String(reason),'error');});
     return()=>{disposed=true;};
@@ -608,7 +608,7 @@ export default function App() {
         const command=[6,7,609].includes(version)?'auto_connect_classic_textures':version===13&&(!open.project.source.resourceSha256?.['mcc-textures']||!open.project.source.resourceSha256?.['mcc-shared-bitmaps.map'])?'connect_mcc_texture_resources':null;
         const projectId = open.project.id;
         if (command && !pendingTextureConnections.current.has(projectId)) {
-          const connection = call<OpenProject | null>(command, { projectId }).then(result => {
+          const connection = call<OpenProject | null>(command, { projectId, ...(version===13 ? {knownInspectionSha256:open.inspection?.sha256} : {}) }).then(result => {
             if (result) dispatchDocument({ type: 'resources', project: result.project, inspection: result.inspection });
           }).catch(error => {
             if (version === 13) notice('MCC texture resources: ' + String(error), 'error');

@@ -169,7 +169,7 @@ test('preservation and runtime workspaces disclose unavailable evidence without 
   await expect(page.getByRole('heading', { name: 'Import two map variants' })).toBeVisible();
   await chooseTool(page,"Online");
   await expect(
-    page.getByText('Runtime discovery and file hashing require the desktop application.'),
+    page.getByText('Open the desktop app to check Halo installations, browse live games or host.'),
   ).toBeVisible();
   await expect(page.getByRole('button', { name: 'Recheck runtimes', exact: true })).toBeDisabled();
   await chooseTool(page,"Level editor");

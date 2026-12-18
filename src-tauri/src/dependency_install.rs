@@ -773,7 +773,7 @@ pub(super) async fn choose_dependency_path(
             return Ok(DependencyChoiceResult {
                 bootstrap: None,
                 opened: Some(
-                    super::connect_mcc_texture_resources(app.clone(), window.clone(), id).await?,
+                    super::connect_mcc_texture_resources(app.clone(), window.clone(), id, None).await?,
                 ),
             });
         }
@@ -820,7 +820,8 @@ pub(super) async fn choose_dependency_path(
             lock(&state.library)?
                 .save(&project, Some(&inspection))
                 .map_err(error)?;
-            lock(&state.inspections)?.insert(id, Arc::new(inspection.clone()));
+            let inspection = Arc::new(inspection);
+            lock(&state.inspections)?.insert(id, Arc::clone(&inspection));
             Ok(DependencyChoiceResult {
                 bootstrap: None,
                 opened: Some(OpenProject {

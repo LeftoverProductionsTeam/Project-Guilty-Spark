@@ -298,7 +298,8 @@ pub(super) async fn external_map_change_import(
         watches
             .bindings
             .insert((owner, project.id.clone()), watched_path.clone());
-        lock(&state.inspections)?.insert(project.id.clone(), Arc::new(inspection.clone()));
+        let inspection = Arc::new(inspection);
+        lock(&state.inspections)?.insert(project.id.clone(), Arc::clone(&inspection));
         Ok(ExternalRevision {
             previous_project_id,
             watched_path,

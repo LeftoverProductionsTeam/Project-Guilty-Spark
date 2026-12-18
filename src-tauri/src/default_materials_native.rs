@@ -11,10 +11,11 @@ async fn material_preview_source(app:tauri::AppHandle,window:tauri::WebviewWindo
         // preview. This does not change the stricter native build material route.
         let (selected,path)=asset_sources_native::default_material_map_for(&state,&runtimes)?;
         let (project,inspection)=lock(&state.library)?.preview_map(&path,path.parent()).map_err(error)?;
-        lock(&state.inspections)?.insert(project.id.clone(),Arc::new(inspection.clone()));
+        let inspection = Arc::new(inspection);
+        lock(&state.inspections)?.insert(project.id.clone(), Arc::clone(&inspection));
         Ok::<_,String>((selected,OpenProject{project,inspection:Some(inspection)}))
     }).await.map_err(error)??;
-    let open=if open.project.source.as_ref().is_some_and(|s|s.cache_version==13){connect_mcc_texture_resources(app,window,open.project.id).await?}
+    let open=if open.project.source.as_ref().is_some_and(|s|s.cache_version==13){connect_mcc_texture_resources(app,window,open.project.id,None).await?}
     else {texture_resources_native::auto_connect(app,window,open.project.id.clone()).await?.unwrap_or(open)};
     Ok((selected,open))
 }
@@ -88,7 +89,8 @@ pub(super) async fn prepare_default_halo_materials(
         let document=target.quick_forge.as_ref().ok_or("Default source materials belong to a QuickForge/BSP Workshop project")?;
         let path=asset_sources_native::default_material_map(&state,document.runtime_id)?;
         let (source,inspection)=lock(&state.library)?.import_map(&path,path.parent()).map_err(error)?;
-        lock(&state.inspections)?.insert(source.id.clone(),Arc::new(inspection.clone()));
+        let inspection = Arc::new(inspection);
+        lock(&state.inspections)?.insert(source.id.clone(), Arc::clone(&inspection));
         let source=native_resources_native::for_project(&state,&source,&inspection)?;
         let tools=editing_tools(&state,&source)?;
         let choices=[("surface","levels/test/bloodgulch/shaders/cap_metal",[0.35,0.4,0.42]),("grass","levels/test/bloodgulch/shaders/blood ground",[0.3,0.42,0.23])];

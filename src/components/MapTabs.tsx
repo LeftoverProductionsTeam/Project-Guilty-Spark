@@ -1,6 +1,6 @@
 import PagedSurface from './PagedSurface';
 import {hasKeyboardDialog,navigateComposite,focusCompositeItem} from '../keyboardNavigation';
-import { ChevronDown, CornerUpLeft, ExternalLink, Pin, X } from 'lucide-react';
+import { Layers, ChevronDown, CornerUpLeft, ExternalLink, Pin, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {createPortal} from 'react-dom';
 import type { MapDocument, MapDocuments } from '../mapDocuments';
@@ -158,7 +158,7 @@ export default function MapTabs({
         const next=event.key==='Home'?0:event.key==='End'?buttons.length-1:at<0?(event.key==='ArrowUp'?buttons.length-1:0):(at+(event.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length;
         if(buttons[next])focusCompositeItem(buttons[next]);
       }}>
-        <summary aria-label="Choose open map" title="Switch between open maps, or choose Open saved project to browse your library. The arrow moves a tab to another window." onClick={()=>{if(!menu.current?.open)setQuery('');}}>Maps <small>{state.documents.length}</small><ChevronDown size={11}/></summary>
+        <summary aria-label="Choose open map" title="Switch between open maps, or choose Open saved project to browse your library. The arrow moves a tab to another window." onClick={()=>{if(!menu.current?.open)setQuery('');}}><Layers className="map-switcher-icon" size={13} aria-hidden="true"/><span>Maps</span><small>{state.documents.length}</small><ChevronDown size={11}/></summary>
         <div className="gs-map-switcher-popup" role="menu" aria-label="Open map switcher">
           <input type="search" aria-label="Search open maps" placeholder="Map name or runtime…" value={query} maxLength={160} onChange={event=>setQuery(event.target.value)}/>
           <PagedSurface name="map-switcher" label="Open maps" maxHeight={360}><div className="gs-map-switcher-list">{matches.map(d=><div key={d.id} className="gs-map-choice-row">

@@ -122,6 +122,6 @@ pub(super) async fn import_megaworld_region(app:tauri::AppHandle,region_id:Strin
         if maps::hash_file(path).map_err(error)?!=region.cache_sha256{return Err("Atlas source changed; rescan before importing".into());}
         let (project,inspection)=lock(&state.library)?.import_map(path,path.parent()).map_err(error)?;
         if inspection.sha256!=region.cache_sha256||inspection.mesh.parts.get(region.bsp_index).is_none(){return Err("Imported region identity differs from the Atlas".into());}
-        Ok(OpenProject{project,inspection:Some(inspection)})
+        Ok(OpenProject{project,inspection:Some(Arc::new(inspection))})
     }).await.map_err(error)?
 }

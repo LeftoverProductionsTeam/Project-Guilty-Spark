@@ -134,9 +134,11 @@ export default function useEndToFloor(config: {
   useEffect(() => {
     const onAction = config.onAction;
     if (!onAction) return;
-    onAction(snap);
+    // The Inspector can render before the 3D view has accepted a selection.
+    // Do not expose an enabled button that would silently ignore the click.
+    onAction(config.enabled && activity.active && config.selectionKey ? snap : null);
     return () => onAction(null);
-  }, [config.onAction, snap]);
+  }, [config.onAction, config.enabled, config.selectionKey, activity.active, snap]);
 
   return snap;
 }

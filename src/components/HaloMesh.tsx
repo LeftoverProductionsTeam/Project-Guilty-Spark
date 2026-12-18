@@ -27,6 +27,9 @@ function prepareBuffers(data: MeshData, secondUvs: boolean) {
     uv1:secondUvs && data.lightmapUvs ? new Float32Array(data.lightmapUvs) : new Float32Array(data.positions.length/3*2),
   };
 }
+// Placement transforms are applied by the group. All instances of the same
+// source mesh have identical local bounds, even across material changes.
+const modelSpheres = new WeakMap<MeshData,THREE.Sphere>();
 const modelBuffers = new WeakMap<MeshData, ReturnType<typeof prepareBuffers>>();
 // Shader slots share one read-only texture dictionary per update. Index it
 // once instead of scanning every detail texture for every placed model.
@@ -92,7 +95,9 @@ export default function HaloMesh({
     wireframe, flatShading, transparent: wireframe, opacity: wireframe ? 0.65 : 1,
   }), [color, wireframe, flatShading]);
   useEffect(() => () => fallback.dispose(), [fallback]);
-  const needsMaterialLegend=materialLens||Object.keys(shaderTextures).length>0||Object.keys(lightmapTextures).length>0||Object.values(shaderMetadata).some(glassWithoutDiffuse);
+  const needsMaterialLegend=useMemo(()=>materialLens||Object.keys(shaderTextures).length>0||
+    Object.keys(lightmapTextures).length>0||Object.values(shaderMetadata).some(glassWithoutDiffuse),
+    [materialLens,shaderTextures,lightmapTextures,shaderMetadata]);
   const legend=useMemo(()=>needsMaterialLegend?shaderLegend(data):[],[data,needsMaterialLegend]);
   const hasSecondUvs = useMemo(() =>
     !!data.lightmapUvs &&
@@ -191,8 +196,16 @@ export default function HaloMesh({
       }
       if (next < data.indices.length) g.addGroup(next, data.indices.length - next, 0);
     }
+    if (sourceObject) {
+      const sphere=modelSpheres.get(data);
+      if (sphere) g.boundingSphere=sphere.clone();
+      else {
+        g.computeBoundingSphere();
+        if(g.boundingSphere)modelSpheres.set(data,g.boundingSphere.clone());
+      }
+    }
     return g;
-  }, [buffers, data, legend, materialLayout, hasSecondUvs]);
+  }, [buffers, data, legend, materialLayout, hasSecondUvs, sourceObject]);
   const batches = useMemo(() => {
     if (wireframe || sky || greenScreen) return null;
     const opaque = Array.from(opaqueLayout, bit => bit === '1');

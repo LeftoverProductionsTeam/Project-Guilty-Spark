@@ -189,7 +189,7 @@ try {
     const session=await page.context().newCDPSession(page);
     const heap=async()=>Math.round((await session.send('Runtime.getHeapUsage')).usedSize/1048576);
     console.log('STARTUP '+JSON.stringify({shellMs:Math.round(receipt.windowShellMs),bootstrapMs:Math.round(receipt.nativeBootstrapMs)}));
-    for(const {project} of maps){
+    for(const [mapIndex,{project}] of maps.entries()){
       await chooseTool(page,'Map library');
       await page.locator('.map-card[data-project-id="'+project.id+'"]').click();
       const first=await frame(viewport),thumbnail=await frame(card);
@@ -209,9 +209,11 @@ try {
       (receipt.viewportProfiles??=[]).push(profile);
       console.log('LOAD '+JSON.stringify(profile));
       if(process.env.SPARK_VIEWPORT_EXPECT_COUNTS){
+        const counts=JSON.parse(process.env.SPARK_VIEWPORT_EXPECT_COUNTS);
+        const expected=Array.isArray(counts[0])?counts[mapIndex]:counts;
         expect(loading.firstDraw).toBeGreaterThan(0);
         expect([loading.shaders,loading.lightmaps,loading.details].map(Number))
-          .toEqual(JSON.parse(process.env.SPARK_VIEWPORT_EXPECT_COUNTS));
+          .toEqual(expected);
       }
       await page.waitForTimeout(900);
       if(process.env.SPARK_CHECK_SHELF){

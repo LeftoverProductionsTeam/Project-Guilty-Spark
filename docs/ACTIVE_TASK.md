@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: b6a47cec Windows Latest. First row fits at eight desktop sizes. CE Blood Gulch vehicle drag, Save, reopen and preview checks passed. See CREATOR_HANDOFF.md.
-Next action: Profile first 3D draw (690–726 ms), editor return and 12.3 s first native drag. Retain drag before preview, guide links, format 17, imported section dragging, grouped prefabs, immediate Save, GPU bake, peer, VR, campaign and runtime checks.
+Latest verified revision: b6a47cec Windows Latest. CE Blood Gulch and MCC A10 before-change profiles passed on this build. Source changes below await promotion.
+Next action: Validate map inspection sharing, workspace switching and desktop controls. Continue UI workflow groups and reconcile the ledger, then run Build Latest.bat with the same CE Blood Gulch and MCC A10 checks. Preserve existing open gates.
 
 ## Acceptance
 

@@ -490,7 +490,7 @@ pub(super) async fn open_asset_source(
         if let Some(id) = candidate.project_id {
             let project = lock(&state.library)?.get(&id).map_err(error)?;
             let inspection = inspect(&state, &project)?;
-            return Ok(vec![OpenProject { project, inspection: Some((*inspection).clone()) }]);
+            return Ok(vec![OpenProject { project, inspection: Some(inspection) }]);
         }
         if candidate.archive {
             if preview_only==Some(true){return Err("Choose and import an archive before previewing its maps; background previews never extract archives".into());}
@@ -538,7 +538,8 @@ pub(super) async fn open_asset_source(
                 project = latest;
             }
         }
-        lock(&state.inspections)?.insert(project.id.clone(), Arc::new(inspection.clone()));
+        let inspection = Arc::new(inspection);
+        lock(&state.inspections)?.insert(project.id.clone(), Arc::clone(&inspection));
         Ok(vec![OpenProject {
             project,
             inspection: Some(inspection),

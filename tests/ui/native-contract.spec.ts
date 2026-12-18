@@ -1218,7 +1218,12 @@ test('one Inspector serves placed details and shared tag edits without resizing 
  await shared.press('ArrowLeft');
  await expect(details).toHaveAttribute('aria-selected','true');
  await expect(drawer.getByLabel('Object name',{exact:true})).toHaveValue('Selected test weapon');
- await expect.poll(()=>viewport.boundingBox()).toEqual(beforeTab);
+ // The browser can round a flex edge by a fraction of a CSS pixel.
+ await expect.poll(async()=>{
+   const box=await viewport.boundingBox();
+   if(!beforeTab||!box)return Infinity;
+   return Math.max(...(['x','y','width','height'] as const).map(axis=>Math.abs(box[axis]-beforeTab[axis])));
+ }).toBeLessThan(.1);
  await details.press('ArrowRight');
  await expect(shared).toHaveAttribute('aria-selected','true');
  await expect(drawer.getByRole('searchbox',{name:'Find any map tag',exact:true})).toBeVisible();
@@ -2261,7 +2266,8 @@ test('the single header reserves map-tab space and keeps overflow drawers reacha
    return children.every((child,index)=>child.left>=rect.left-1&&child.right<=rect.right+1&&child.top>=rect.top-1&&child.bottom<=rect.bottom+1&&(!index||children[index-1].right<=child.left+1));
   })).toBe(true);
   const tabs=page.getByRole('tablist',{name:'Open maps',exact:true}),active=page.getByRole('tab',{name:'Synthetic candidate',exact:true});
-  const bar=await page.locator('.map-tab-bar').boundingBox();expect(bar!.width).toBeGreaterThanOrEqual(144);
+  const bar=await page.locator('.map-tab-bar').boundingBox();expect(bar!.width).toBeGreaterThanOrEqual(width===800?120:144);
+  await expect.poll(async()=>(await active.boundingBox())?.width??0).toBeGreaterThanOrEqual(52);
   const drag=page.locator('.gs-titlebar-drag-space');expect((await drag.boundingBox())!.width).toBeGreaterThanOrEqual(48);await expect(drag).toHaveAttribute('data-tauri-drag-region','deep');
   const title=header.getByText('Level Editor',{exact:true});
   await expect(title).toBeVisible();

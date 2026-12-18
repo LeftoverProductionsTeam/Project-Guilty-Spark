@@ -445,6 +445,21 @@
   .viewport-asset-library .asset-preview-size {flex-basis:75px;}
 }
 .application:has(.gs-workspace-shell[data-workspace="level"] [data-panel-id="asset-library"][data-dock="bottom"]) .toast {
-  top:calc(var(--gs-header-height) + 10px);
+  /* Keep the dismiss button away from Inspector and drawer controls. */
+  top:calc(var(--gs-header-height) + 64px);
   bottom:auto;
+  right:auto;
+  left:50%;
+  translate:-50% 0;
+  width:max-content;
+  max-width:min(640px,60vw);
+}
+@supports (position-anchor:--level-view) {
+  .gs-workspace-shell[data-workspace="level"] [data-testid="viewport"] {anchor-name:--level-view;}
+  .application:has(.gs-workspace-shell[data-workspace="level"] [data-panel-id="asset-library"][data-dock="bottom"]) .toast {
+    position-anchor:--level-view;
+    top:calc(anchor(top, var(--gs-header-height)) + 10px);
+    left:anchor(center, 50%);
+    max-width:min(640px,calc(anchor-size(width,60vw) - 24px));
+  }
 }

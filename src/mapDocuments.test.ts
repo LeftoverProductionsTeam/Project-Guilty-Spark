@@ -60,6 +60,19 @@ describe('Independent open map documents',()=>{
     s=documentReducer(s,{type:'open',open:{project:next,inspection:decoded}});
     expect(s.documents[0].inspection).toBe(decoded);
   });
+  it('merges a lightweight pack update without replacing geometry or another map’s bindings',()=>{
+    const p={...project('a'),source:{cacheVersion:13,sha256:'a'.repeat(64),resourceSha256:{}}} as Project;
+    const inspection={sha256:p.source!.sha256} as import('./types').MapInspection;
+    const initial=documentReducer(emptyMapDocuments(100),{type:'open',open:{project:p,inspection}});
+    const source={...p.source!,resourceDirectory:'packs',resourceSha256:{'mcc-textures':'b'.repeat(64)}};
+    const state=documentReducer(initial,{type:'resources',project:{...p,source},inspection:null});
+    expect(state.documents[0].inspection).toBe(inspection);
+    expect(state.documents[0].history.current?.source).toMatchObject(source);
+    const stale={...source,sha256:'c'.repeat(64),resourceDirectory:'wrong'};
+    const next=documentReducer(state,{type:'resources',project:{...p,source:stale},inspection:null});
+    expect(next.documents[0].history.current?.source).toMatchObject(source);
+    expect(next.documents[0].inspection).toBe(inspection);
+  });
   it('refreshes recovered resource diagnostics only for the matching preserved map and keeps undo',()=>{
     const p={...project('a'),source:{sha256:'owned',resourceSha256:{}}} as Project;
     let s=open(emptyMapDocuments(100),p);

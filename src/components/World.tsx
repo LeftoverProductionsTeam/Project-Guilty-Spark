@@ -583,6 +583,44 @@ function Scene({
     onError: onSnapError,
   });
   const cameraStartId=startId||project.scene.find(o=>o.kind==='Player spawn')?.id;
+  // Keep placed meshes mounted through tool, status and panel changes.
+  // Event handlers still use the latest committed editor selection state.
+  const selectionActions = useRef({setSelected,onAddSelection});
+  useLayoutEffect(()=>{selectionActions.current={setSelected,onAddSelection};},[setSelected,onAddSelection]);
+  const pickShader = !cinematic && !onAddSelection;
+  const placements = useMemo(() => all
+    .filter((o) => o.id !== selected&&!(playerView&&o.id===cameraStartId&&o.kind==='Player spawn'))
+    .map((o) => (
+      <group
+        key={o.id}
+        userData={{assetSurface:true,sceneObjectId:o.id,viewportDrawCategory:o.kind==="Scenery"?"scenery":"objects"}}
+        position={o.position}
+        rotation={[o.rotation[2], o.rotation[1], o.rotation[0], 'ZYX']}
+        scale={o.scale}
+        onClick={(e) => {
+          if(e.button!==0||e.delta>5)return;
+          e.stopPropagation();
+          const {setSelected,onAddSelection}=selectionActions.current;
+          if (onAddSelection && (e.shiftKey || e.ctrlKey || e.metaKey)) onAddSelection(o.id);
+          else setSelected(o.id);
+        }}
+      >
+        <SceneObjectVisual
+          inspection={inspection} assetMeshes={assetMeshes} ownedModels={ownedModels} spawnModel={spawnModel}
+          shaderMetadata={shaderMetadata} extraTextures={extraTextures}
+          object={o} localLighting={nativeLights?.get(o.id)}
+          onShaderClick={pickShader ? shader => selectionActions.current.setSelected(o.id,shader,true) : undefined}
+          greenScreen={greenScreen}
+          selected={selectedObjectIds.has(o.id)}
+          size={markerSize}
+          wireframe={viewMode === 'wireframe'}
+          shaderTextures={viewMode==='render'?shaderTextures:EMPTY_SHADER_TEXTURES}
+        />
+      </group>
+    )),
+    [all,selected,playerView,cameraStartId,inspection,assetMeshes,ownedModels,spawnModel,
+     shaderMetadata,extraTextures,nativeLights,pickShader,greenScreen,selectedObjectIds,
+     markerSize,viewMode,shaderTextures]);
   return (
     <>
       <ViewportTelemetry/>
@@ -718,35 +756,7 @@ function Scene({
           enabled={!fly&&!cameraLocked&&!externalCameraAuthority}
           onDrag={moving=>moving ? onSceneDragStart?.() : onSceneDragEnd?.()}
           onChange={(_,point)=>onMoveSurface(point.map((axis,i)=>axis-surfaceMovePivot[i]) as Vec3)}/>}
-      {all
-        .filter((o) => o.id !== selected&&!(playerView&&o.id===cameraStartId&&o.kind==='Player spawn'))
-        .map((o) => (
-          <group
-            key={o.id}
-            userData={{assetSurface:true,sceneObjectId:o.id,viewportDrawCategory:o.kind==="Scenery"?"scenery":"objects"}}
-            position={o.position}
-            rotation={[o.rotation[2], o.rotation[1], o.rotation[0], 'ZYX']}
-            scale={o.scale}
-            onClick={(e) => {
-              if(e.button!==0||e.delta>5)return;
-              e.stopPropagation();
-              if (onAddSelection && (e.shiftKey || e.ctrlKey || e.metaKey)) onAddSelection(o.id);
-              else setSelected(o.id);
-            }}
-          >
-            <SceneObjectVisual
-              inspection={inspection} assetMeshes={assetMeshes} ownedModels={ownedModels} spawnModel={spawnModel}
-              shaderMetadata={shaderMetadata} extraTextures={extraTextures}
-              object={o} localLighting={nativeLights?.get(o.id)}
-              onShaderClick={cinematic || onAddSelection ? undefined : shader => setSelected(o.id,shader,true)}
-              greenScreen={greenScreen}
-              selected={selectedObjectIds.has(o.id)}
-              size={markerSize}
-              wireframe={viewMode === 'wireframe'}
-              shaderTextures={viewMode==='render'?shaderTextures:EMPTY_SHADER_TEXTURES}
-            />
-          </group>
-        ))}
+      {placements}
       {chosen?.visible && (
         <>
           <group userData={{assetSurface:true,sceneObjectId:chosen.id,viewportDrawCategory:chosen.kind==="Scenery"?"scenery":"objects"}} ref={group} position={chosen.position} rotation={[chosen.rotation[2],chosen.rotation[1],chosen.rotation[0],'ZYX']} scale={chosen.scale} onClick={event=>{if(event.button!==0||event.delta>5)return;event.stopPropagation();if(onAddSelection&&(event.shiftKey||event.ctrlKey||event.metaKey))onAddSelection(chosen.id);else setSelected(chosen.id);}}>
