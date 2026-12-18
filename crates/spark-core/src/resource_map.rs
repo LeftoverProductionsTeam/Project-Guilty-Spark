@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use std::{fs::File, io::{Read, Seek, SeekFrom}, path::Path};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
 
 const MAX_RESOURCE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const MAX_RESOURCES: usize = 65_535;
@@ -30,9 +31,9 @@ pub struct ResourceEntry {
 pub struct ResourceIndex {
     pub kind_code: u32,
     pub file_size: u64,
-    entries: Vec<ResourceEntry>,
+    entries: Arc<[ResourceEntry]>,
     // Immutable alongside entries; duplicates retain their count and are never silently resolved.
-    by_path: BTreeMap<String, (usize, usize)>,
+    by_path: Arc<BTreeMap<String, (usize, usize)>>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -165,8 +166,26 @@ fn open_verified_kind(path:&Path,expected_sha256:&str,name:&str,kind:u32)->Resul
     }
     let len = meta.len();
     verify_handle_hash(&mut file, expected_sha256)?;
+    // Cache only one immutable bitmap directory. A hit still reads and hashes
+    // the entire current handle above. No path, timestamp or open file is retained.
+    // Pixel readers continue to verify this handle again after their range reads.
+    static BITMAP_INDEX: Mutex<Option<(String, ResourceIndex)>> = Mutex::new(None);
+    if kind == 1 {
+        if let Ok(cache) = BITMAP_INDEX.lock() {
+            if let Some((_, index)) = cache.as_ref().filter(|(sha, index)| {
+                sha.eq_ignore_ascii_case(expected_sha256) && index.file_size == len
+            }) {
+                return Ok((file, index.clone()));
+            }
+        }
+    }
     let index = parse_index_kind(&mut file, len,kind)?;
     verify_handle_hash(&mut file, expected_sha256)?;
+    if kind == 1 {
+        if let Ok(mut cache) = BITMAP_INDEX.lock() {
+            *cache = Some((expected_sha256.to_owned(), index.clone()));
+        }
+    }
     Ok((file, index))
 }
 impl ResourceIndex {
@@ -178,7 +197,7 @@ impl ResourceIndex {
         for (i,entry) in entries.iter().enumerate() {
             let record=by_path.entry(entry.path.clone()).or_insert((i,0usize));record.1+=1;
         }
-        Self{kind_code,file_size,entries,by_path}
+        Self{kind_code,file_size,entries:entries.into(),by_path:Arc::new(by_path)}
     }
     pub fn entries(&self)->&[ResourceEntry]{&self.entries}
     fn exact(&self, requested: &str) -> Result<&ResourceEntry> {
@@ -383,6 +402,13 @@ mod tests {
         assert!(read_external_top_mip(&path,&sha,"test/wall/other",0x300,64,16).is_err());
         assert!(read_external_top_mip(&path,&sha,"test/wall/albedo",0x2ff,64,16).is_err());
         assert!(open_verified(&path,&"0".repeat(64)).is_err());
+        // Even an in-place, same-size edit outside the index must invalidate a warm hit.
+        let mut changed=std::fs::read(&path).unwrap();
+        changed[0x300]^=1;
+        std::fs::write(&path,&changed).unwrap();
+        assert!(open_verified(&path,&sha).is_err());
+        let updated=crate::hex_bytes(Sha256::digest(&changed));
+        assert_eq!(read_external_top_mip(&path,&updated,"test/wall/albedo",0x300,64,16).unwrap()[0],0x5b);
     }
     #[test] fn malformed_index_and_traversal_fail_closed() {
         let (tmp,_sha)=fixture();
