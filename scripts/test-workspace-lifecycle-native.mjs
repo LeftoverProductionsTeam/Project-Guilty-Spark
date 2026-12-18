@@ -1786,6 +1786,58 @@ try{
     const {nativeProjectSwitching}=await import('./native-project-switching.mjs');
     await nativeProjectSwitching({page:main,root,invoke,report,step,openProject,inspector,x,setX,state,acknowledged,pages,nextPage,baseline:process.env.SPARK_PROJECT_SWITCH_BASELINE==='1',restart:async()=>{for(const page of pages().reverse())if(!page.isClosed())await close(page,'save');await waitForQaExit(child);await browser.close();await launchNative();return main;}});
   }
+  if(process.env.SPARK_LIFECYCLE_FIRST_ROOM==='1'){
+    if(!launchOnly||!invaderDirectory||!process.env.SPARK_LOGIC_TAGS||!process.env.SPARK_LOGIC_KIT)throw Error('Use the isolated H1A dependencies for first room QA');
+    const {settings}=await invoke(main,'bootstrap');
+    const hekTagsDirectory=await assertQaOutputPath(path.resolve(process.env.SPARK_LOGIC_TAGS),{reservationBytes:0});
+    await invoke(main,'save_settings',{settings:{...settings,hekDirectory:process.env.SPARK_LOGIC_KIT,hekFlavor:'h1aEk',hekTagsDirectory,invaderDirectory}});
+    await main.reload();
+    const title='First room check';
+    await createMultiplayerMap(main,title);
+    await chooseTool(main,'Level editor');
+    await main.getByRole('group',{name:'Geometry authoring mode'}).getByRole('button',{name:'BSP Workshop',exact:true}).click();
+    await main.getByRole('button',{name:'Start with one room',exact:true}).click();
+    const materials=main.locator('summary').filter({hasText:'Halo material paths & player starts'});
+    if(!await materials.evaluate(el=>el.parentElement.open))await materials.click();
+    const sky=main.getByLabel('Halo sky tag',{exact:true});
+    const original=await sky.inputValue();
+    const value='levels/test/bloodgulch/bloodgulch';
+    await sky.fill(value);await sky.press('Tab');
+    await expect(main.locator('.bsp-source-fields[aria-busy="false"]')).toBeVisible();
+    await main.keyboard.press('Control+z');
+    await expect(sky).toHaveValue(original,{timeout:4000});
+    await main.keyboard.press('Control+y');
+    await expect(sky).toHaveValue(value,{timeout:4000});
+    step('Workshop sky choice follows Undo and Redo');
+    const place=main.getByRole('button',{name:'Place 4 player starts in room',exact:true});
+    await place.click({timeout:5000});
+    const fields=main.locator('.bsp-source-fields legend').filter({hasText:/^Player start /});
+    await expect(fields).toHaveCount(4,{timeout:5000});
+    await main.keyboard.press('Control+z');
+    await expect(fields).toHaveCount(0,{timeout:5000});
+    await main.keyboard.press('Control+y');
+    await expect(fields).toHaveCount(4,{timeout:5000});
+    await main.keyboard.press('Control+s');
+    await expect(main.getByRole('button',{name:'Saved',exact:true}).first()).toBeVisible({timeout:8000});
+    const id=(await invoke(main,'bootstrap')).entries.find(e=>e.title===title).id;
+    const {project}=await invoke(main,'open_project',{id});
+    expect(project.quickForge.skyPath).toBe(value);
+    const starts=project.quickForge.spawns;
+    expect(starts).toHaveLength(4);
+    expect(new Set(starts.map(s=>s.position.join(','))).size).toBe(4);
+    step('Created and saved four room starts after Undo/Redo');
+    await chooseTool(main,'Build & playtest');
+    const build=main.getByRole('button',{name:'Build & check playtest',exact:true});
+    await expect(build).toBeEnabled({timeout:10000});
+    await build.click();
+    const read=()=>invoke(main,'quickforge_build_report',{projectId:id});
+    await expect.poll(async()=>(await read())?.status??(await invoke(main,'bootstrap')).logs.find(e=>e.projectId===id&&e.phase==='failed')?.message,{timeout:200000,intervals:[1000,2000]}).toBeTruthy();
+    const job=await read();
+    if(!job)throw Error((await invoke(main,'bootstrap')).logs.find(e=>e.projectId===id&&e.phase==='failed')?.message);
+    expect(job.status,job.blockers.join(' ').slice(0,750)).toBe('validated');
+    expect(job.current).toBe(true);
+    step('New MCC room passed native compilation and source identity checks');
+  }
   if(process.env.SPARK_LIFECYCLE_TARGET_SWITCH==='1'){
     if(!launchOnly)throw Error('Target switching requires an isolated profile');
     await createMultiplayerMap(main,'Build target review','haloCustomEdition');

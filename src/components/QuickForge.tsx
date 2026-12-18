@@ -84,6 +84,7 @@ import {
   mapForgeNodes,
   nodeCategory,
   nodeRotation,
+  forgePlayerStart,
   placeAsset,
   pointInsideForgeRoom,
   patchForgeNode,
@@ -1334,17 +1335,9 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       id = brush.id;
     }
     if (item.type === 'spawn') {
-      id = crypto.randomUUID();
-      next.spawns.push({
-        id,
-        name: `Player start ${doc.spawns.length + 1}`,
-        position: [point[0], point[1], point[2] + 0.1],
-        facing: 0,
-        team: doc.gameMode === 'teamSlayer' || doc.gameMode === 'ctf' ? doc.spawns.length % 2 : 0,
-        gameModes: [doc.gameMode],
-        visible: true,
-        locked: false,
-      });
+      const start=forgePlayerStart(doc.gameMode,doc.spawns.length,point);
+      id=start.id;
+      next.spawns.push(start);
     }
     if (item.type === 'objective') {
       if (doc.objectives.length >= 200) {

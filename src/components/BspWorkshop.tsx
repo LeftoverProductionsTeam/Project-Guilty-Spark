@@ -54,7 +54,7 @@ import {
   dot,
 } from '../bspWorkshop';
 import type { BspBrush, BspTool, BspView, WorkshopSelection, WorkshopPrimitive } from '../bspWorkshop';
-import { blocksWorkshopEdit } from '../forge';
+import { blocksWorkshopEdit, roomPlayerStarts, workshopStartCount } from '../forge';
 import type { ForgeMesh, GeometryReport, QuickForgeDocument } from '../forge';
 import type { Vec3, OpenProject } from '../types';
 import '../bspWorkshop.css';
@@ -1649,6 +1649,8 @@ export default function BspWorkshop(props: Props) {
                 <label>
                   Halo sky tag
                   <input
+                    key={doc.skyPath??''}
+                    disabled={disabled}
                     defaultValue={doc.skyPath ?? ''}
                     onBlur={(e) => {
                       if ((doc.skyPath ?? '') !== e.target.value)
@@ -1656,6 +1658,14 @@ export default function BspWorkshop(props: Props) {
                     }}
                   />
                 </label>
+                {!doc.native&&!doc.spawns.length&&(brush?.role==='space'?
+                  <button disabled={disabled} title="Place starts inside this room. Check their positions before building." onClick={()=>{
+                    try {
+                      const spawns=roomPlayerStarts(doc,brush);
+                      void apply({...doc,spawns},'Place player starts in '+brush.name);
+                    }catch(problem){setError(String(problem));}
+                  }}>{workshopStartCount(doc.gameMode)===1?'Place player start in room':'Place 4 player starts in room'}</button>
+                  :<small>Select a room to place player starts.</small>)}
                 {doc.spawns.map((s) => (
                   <div key={s.id}>
                     {fields(

@@ -1,5 +1,5 @@
 import {campaignEncounterStarts,campaignStartId,campaignPatrolPoints,campaignPatrolId,campaignCombatPoints,campaignFiringId} from './nativeOperations';
-import { pointInsideWorkshop } from './bspWorkshop';
+import { pointInsideWorkshop, worldVertex, worldFaceNormal, workshopPivot, type BspBrush } from './bspWorkshop';
 import type { BuildRecord, OpenProject, RuntimeId, Vec3 } from './types';
 import type { EditorEnvironment } from './environment';
 import type { HmvPlacementProperties } from './forgeHmv';
@@ -426,6 +426,46 @@ export function placeAsset(asset: ForgeModel, position: Vec3): ForgePlacement {
 }
 /** Match the native sealed-room placement boundary, including rotated rooms.
  * This is source containment, not model contact or compiled Halo collision. */
+export function forgePlayerStart(mode:ForgeMode,index:number,point:Vec3,facing=0):ForgeSpawn {
+  return {
+    id:crypto.randomUUID(),name:`Player start ${index+1}`,
+    position:[point[0],point[1],point[2]+0.1],facing,
+    team:mode==='teamSlayer'||mode==='ctf'?index%2:0,
+    gameModes:[mode],visible:true,locked:false,
+  };
+}
+
+export function workshopStartCount(mode:ForgeMode) {
+  return ['campaign','firefight','zombie'].includes(mode)?1:4;
+}
+
+/** Seed only an empty room. Existing starts and gameplay objects stay untouched. */
+export function roomPlayerStarts(doc:QuickForgeDocument,room:BspBrush):ForgeSpawn[] {
+  const source=doc.workshop;
+  if(!source||doc.spawns.length||room.role!=='space'||!source.brushes.includes(room))
+    throw Error('Select an empty room without player starts.');
+  const floor=room.faces.find(face=>worldFaceNormal(room,face)[2]<-0.99999);
+  if(!floor)throw Error('Choose a room with a flat floor or place starts in Objects & gameplay → Inspector → Palette.');
+  const center=workshopPivot(room,floor.vertices);
+  const starts:ForgeSpawn[]=[];
+  const count=workshopStartCount(doc.gameMode);
+  const corners=floor.vertices.map(index=>worldVertex(room,room.vertices[index]));
+  const points:Vec3[]=count===1?[center]:corners.map(([x,y,z])=>[(center[0]+x)/2,(center[1]+y)/2,z]);
+  for(const point of points){
+    const start=forgePlayerStart(doc.gameMode,starts.length,point,
+      count===1?0:Math.atan2(center[1]-point[1],center[0]-point[0]));
+    const [x,y,z]=start.position;
+    if(starts.some(other=>Math.hypot(other.position[0]-x,other.position[1]-y)<1))continue;
+    if(doc.placements.some(other=>Math.hypot(other.position[0]-x,other.position[1]-y)<1))continue;
+    if(pointInsideWorkshop(source,[x,y,z-0.15]))continue;
+    if(![-0.25,0.25].every(dx=>[-0.25,0.25].every(dy=>[0,0.35,0.7].every(dz=>
+      pointInsideWorkshop(source,[x+dx,y+dy,z+dz])))))continue;
+    starts.push(start);
+    if(starts.length===count)return starts;
+  }
+  throw Error('No clear layout fits here. Choose a larger room or place starts in Objects & gameplay → Inspector → Palette.');
+}
+
 export function pointInsideForgeRoom(document:QuickForgeDocument,point:Vec3):boolean {
   if(!point.every(Number.isFinite))return false;
   if(document.workshop)return pointInsideWorkshop(document.workshop,point);
