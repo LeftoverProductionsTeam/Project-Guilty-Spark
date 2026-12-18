@@ -1,6 +1,21 @@
 # Spark creator handoff
 
-## Windows Latest a337702e · Material loading and workspace return
+## Windows Latest 58fd6b03 · Find a tool by task
+
+Press **Ctrl+K** or click the upper-left monitor and choose **Find tools**. Type what you want to do. Use the arrow keys and Enter to open a result, or choose **Guide** for instructions. If you need to open a map first, the result tells you and opens the guide. To browse instead, open **Learning center → Guides → Show all guides**.
+
+| Type | Opens on the tested editable level |
+|---|---|
+| visual scripting | Creator Studio → Game modes → Logic / Events |
+| extraction | Creator Studio → Game modes → Extraction |
+| game mode | Creator Studio → Game modes → Rules |
+| cutscene | Creator Studio → Cinematic timeline |
+| asset library | Level editor → Asset Library |
+| make a tunnel | Level editor → BSP Workshop |
+
+Windows Latest `58fd6b0383c28bcbad431b4c10fd754c39388208` · SHA-256 `7baac4037356270e2bb4954d30d4a0183edcd893d1713d129148f7998e8ab00f`. The installed app saved, reopened and exported a level with a doorway, arched passage and cavern. All six searches above reached their controls with saved geometry unchanged. The source export hash was `5d3350c5b6346d996f68a0e3aa012bdf4f026bb80817a3f28c02641e08e5171b`. This check covered navigation and editing. In-game traversal and execution of authored events remain separate checks.
+
+## Windows a337702e · Material loading and workspace return
 
 When a texture does not fit alongside others in a preview batch, Spark schedules it separately. This keeps the 64 MiB limit and prevents repeated automatic attempts when the image exceeds the limit on its own. A10’s missing Reach moa diffuse texture now loads. Other unsupported bitmap formats remain separate issues.
 
