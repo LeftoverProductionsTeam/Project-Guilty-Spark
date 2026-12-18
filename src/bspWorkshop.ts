@@ -633,8 +633,9 @@ export function saveVolumePrefab(doc:QuickForgeDocument,id:string):VolumePrefab 
   return structuredClone({id:crypto.randomUUID(),brush,materials});
 }
 
-// One convex brush per chord. Adjacent ends use the same radial plane,
-// including the spring line, so there are no extra solids at a bend.
+// One convex brush per chord. Interior joints overlap along each chord
+// so the native union never has to merge two coincident triangulated caps.
+export const tunnelJoinOverlap=0.05;
 export function tunnelRings(options:TunnelOptions,curved:boolean){
   const {width,height,length,heading}=options,bend=curved?options.bend:0;
   if(![width,height,length,heading,bend].every(Number.isFinite)||width<1||height<1||length<1||
@@ -657,9 +658,12 @@ function passageParts(point:Vec3,material:string,options:TunnelOptions,curved:bo
   const rings=tunnelRings(options,curved);
   return rings.slice(1).map((end,i)=>{
     const a=rings[i],brush=archedTunnelBrush(crypto.randomUUID(),point,material);
+    const yaw=(a.yaw+end.yaw)/2;
     brush.vertices=brush.vertices.map(([x,y,z])=>{
       const ring=y<0?a:end;
-      return [ring.x+x*width/4*Math.cos(ring.yaw),ring.y+x*width/4*Math.sin(ring.yaw),z*height/3.5];
+      const overlap=y<0?(i===0?0:-tunnelJoinOverlap):(end===rings.at(-1)?0:tunnelJoinOverlap);
+      return [ring.x+x*width/4*Math.cos(ring.yaw)-overlap*Math.sin(yaw),
+        ring.y+x*width/4*Math.sin(ring.yaw)+overlap*Math.cos(yaw),z*height/3.5];
     });
     if(curved&&options.bend)brush.name='Curved tunnel';
     return brush;

@@ -326,7 +326,14 @@ describe('Asset Library construction',()=>{
    for(const bend of [-90,90]){
      const parts=placeLibrarySection(doc,'bend',[3,1,0],'metal',{...options,tunnel:{...tunnelDefaults,bend,length:12,heading:35}}).document.workshop!.brushes;
      expect(parts).toHaveLength(4);
-     for(let i=1;i<parts.length;i++)expect(parts[i-1].vertices.slice(11)).toEqual(parts[i].vertices.slice(0,11));
+     for(let i=1;i<parts.length;i++){
+       const yaw=(35+bend*i/parts.length)*Math.PI/180;
+       parts[i-1].vertices.slice(11).forEach(([x,y,z],j)=>{
+         const [u,v,w]=parts[i].vertices[j];
+         expect(w).toBe(z);
+         expect((y-v)*Math.cos(yaw)-(x-u)*Math.sin(yaw)).toBeCloseTo(.1*Math.cos(Math.PI/16),6);
+       });
+     }
      expect(new Set(parts.map(b=>b.name)).size).toBe(4);
    }
    expect(()=>placeLibrarySection(doc,'bend',[0,0,0],'metal',{...options,tunnel:{...tunnelDefaults,length:1}})).toThrow(/tight/);

@@ -217,7 +217,7 @@ async function verifyWorkshopPassage(){
  try{
   await expect.poll(async()=>(await saved()).workshop.brushes.at(-1)?.position,{timeout:15000}).toEqual([0,7,0]);
  }catch(error){
-  throw Error('The passage move was not saved. '+(await workshop.getByRole('alert').allTextContents()).join(' '),{cause:error});
+  throw Error('The passage move was not saved. '+(await workshop.locator('.notice').allTextContents()).join(' '),{cause:error});
  }
  await workshop.locator('.bsp-shape-toolbar summary').click();
  await workshop.getByRole('button',{name:'Place BSP cavern',exact:true}).click();
@@ -240,7 +240,7 @@ async function verifyWorkshopPassage(){
  try{
   await expect(workshop.locator('footer')).toContainText('1 authored portals',{timeout:25000});
  }catch(error){
-  throw Error('The doorway portal did not apply. '+(await workshop.getByRole('alert').allTextContents()).join(' '),{cause:error});
+  throw Error('The doorway portal did not apply. '+(await workshop.locator('.notice').allTextContents()).join(' '),{cause:error});
  }
  await portalTools.locator('summary').click();
  await page.keyboard.press('Control+s');
@@ -249,6 +249,30 @@ async function verifyWorkshopPassage(){
  expect(authored.workshop.portals).toHaveLength(1);
  expect(authored.workshop.brushes.slice(0,-2)).toEqual(original);
  expect(authored.workshop.brushes.slice(-2).map(brush=>brush.role)).toEqual(['space','space']);
+ }
+ if(!legacy&&process.env.SPARK_QA_BSP_BEND==='1'){
+  const library=page.getByRole('region',{name:'Asset library panel',exact:true});
+  const shelf=library.locator('details.construction-options');
+  await shelf.locator('summary').click();
+  const heading=shelf.getByRole('spinbutton',{name:'Tunnel heading',exact:true});
+  await heading.fill('90');await heading.press('Tab');
+  await shelf.locator('summary').click();
+  const bend=library.getByRole('button',{name:'Curved tunnel',exact:true});
+  await bend.hover();
+  const target=workshop.locator('svg.bsp-ortho[data-bsp-view="top"]');
+  const xy=await target.evaluate(svg=>{
+    const p=new DOMPoint(-10,-1).matrixTransform(svg.getScreenCTM());
+    if(!svg.contains(document.elementFromPoint(p.x,p.y)))throw Error('Bend placement outside Top view');
+    return [p.x,p.y];
+  });
+  await page.mouse.down();await page.mouse.move(xy[0],xy[1],{steps:10});
+  await expect(target.locator('[data-workshop-preview]')).toHaveCount(3);
+  await page.mouse.up();
+  try{await expect(workshop.locator('.bsp-source-list button').filter({hasText:'Curved tunnel'})).toHaveCount(3,{timeout:12000});}
+  catch(error){throw Error('Curved tunnel drop: '+(await workshop.locator('.notice').allTextContents()).join(' ')+' '+(await workshop.locator('.bsp-source-list').innerText()).slice(-200),{cause:error});}
+  await page.keyboard.press('Control+s');
+  await expect.poll(async()=>(await saved()).workshop.brushes.slice(-3).map(b=>b.position)).toEqual(Array(3).fill([-10,1,0]));
+  report.bend=true;
  }
  const document=await saved();
  const validation=await call('quickforge_validate',{document});
@@ -307,6 +331,7 @@ async function verifyWorkshopPassage(){
    return nearest;
   };
   const routes=legacy?[]:[[[7,0],[9,0]],[[0,4],[0,10.25]],[[34,0],[37.9,0]]];
+  if(report.bend)routes.push([[-6,2],[-10,1]],[[-10,1],[-12.3,-1]]);
   for(const [start,end] of routes){
    for(const height of [.25,1.25])for(const [from,to] of [[start,end],[end,start]]){
     const origin=new Vector3(...from,height),delta=new Vector3(...to,height).sub(origin);
