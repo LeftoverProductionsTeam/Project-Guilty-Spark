@@ -1,5 +1,16 @@
 # Spark creator handoff
 
+## Windows viewport performance, December 18
+
+Installed revision `635bc934` passed the packaged desktop run with isolated imports of the original MCC maps. Open **Map Library → map card → Level Editor**, select the current map in **Asset Library**, search, clear, then switch to Map Library and back. Times include automated menu clicks. Readiness requires source shaders, an empty material queue and idle reflection and material loaders.
+
+| Map | Ready | Shaders / lightmaps / details / cubes | Median of three workspace round trips |
+| --- | ---: | --- | ---: |
+| Blood Gulch | 6.13 s | 124 / 15 / 178 / 11 | 951 ms |
+| Pillar of Autumn | 21.03 s | 171 / 309 / 277 / 14 | 2,039 ms |
+
+The prior build `847166f9` loaded Blood Gulch in 8.90 s with identical material counts and an 821 ms median round trip. Map opening times are single samples. Navigation needs further profiling. The prior build rejected the campaign render stream. The updated reader returned 364,774 triangles across nine BSPs. Repeated searches returned 15 Warthog and 14 sniper results on Blood Gulch, 44 pistol and nine plasma rifle results on Pillar of Autumn. Clearing restored 150 first-page cards each time. These checks cover the editor only.
+
 ## Desktop creator checks, December 18
 
 ### Edit a shared numeric field in two maps
