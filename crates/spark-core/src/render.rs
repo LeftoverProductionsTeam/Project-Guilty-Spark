@@ -258,37 +258,46 @@ pub(crate) fn bsp_render_geometry_selected(bytes:&[u8],header:&MapHeader,scenari
                 // when the material declares enough raw bytes and its *BSP-
                 // relative* pointer bounds-checks. Unavailable or malformed
                 // secondary UVs are never represented as actual lightmap data.
-                let lightmap_values = if lightmap_page >= 0 {
+                // Decode directly into the final streams. Roll back only the
+                // current material if a late vertex fails validation.
+                let uv_start=mesh.lightmap_uvs.len();
+                let incident_start=mesh.incident_radiosity.len();
+                let has_lightmap_uvs = if lightmap_page >= 0 {
                     lightmap_at.and_then(|at|r.bytes(at,vertices*lightmap_stride).ok())
                         .and_then(|bytes| {
                             let lm=Reader(bytes);
-                            let mut values=Vec::with_capacity(vertices*2);
+                            mesh.lightmap_uvs.reserve(vertices*2);
                             for vertex in 0..vertices {
                                 let at=vertex*lightmap_stride;
                                 let u=if compressed {crate::xbox_cache::signed_fraction(lm.u16(at+4).ok()? as u32,16)}else{lm.f32(at+12).ok()?};
                                 let v=if compressed {crate::xbox_cache::signed_fraction(lm.u16(at+6).ok()? as u32,16)}else{lm.f32(at+16).ok()?};
                                 if !u.is_finite() || !v.is_finite() || u.abs()>32.0 || v.abs()>32.0 {return None;}
-                                values.extend_from_slice(&[u,v]);
+                                mesh.lightmap_uvs.extend_from_slice(&[u,v]);
                             }
-                            Some(values)
-                        })
-                } else { None };
-                let has_lightmap_uvs=lightmap_values.is_some();
+                            Some(())
+                        }).is_some()
+                } else { false };
+                if !has_lightmap_uvs {
+                    mesh.lightmap_uvs.truncate(uv_start);
+                    mesh.lightmap_uvs.resize(uv_start+vertices*2,0.);
+                }
                 // The same native secondary vertex stream begins with incident
                 // radiosity. Its magnitude is confidence, so never normalize it
                 // or substitute the geometric surface normal. Invalid lighting
                 // data does not discard otherwise valid geometry/texture UVs.
                 let incident_values=if has_lightmap_uvs {lightmap_at.and_then(|at|r.bytes(at,vertices*lightmap_stride).ok()).and_then(|bytes|{
-                    let lm=Reader(bytes);let mut values=Vec::with_capacity(vertices*3);
+                    let lm=Reader(bytes);mesh.incident_radiosity.reserve(vertices*3);
                     for vertex in 0..vertices {let at=vertex*lightmap_stride;
                         let vector=if compressed {crate::xbox_cache::normal(lm.u32(at).ok()?)}else{[lm.f32(at).ok()?,lm.f32(at+4).ok()?,lm.f32(at+8).ok()?]};
                         if vector.iter().any(|v|!v.is_finite())||vector.iter().map(|v|v*v).sum::<f32>()>1.05{return None;}
-                        values.extend_from_slice(&vector);
-                    }Some(values)
+                        mesh.incident_radiosity.extend_from_slice(&vector);
+                    }Some(())
                 })}else{None};
                 let has_incident_radiosity=incident_values.is_some();
-                mesh.incident_radiosity.extend(incident_values.unwrap_or_else(||vec![0.;vertices*3]));
-                mesh.lightmap_uvs.extend(lightmap_values.unwrap_or_else(||vec![0.0; vertices*2]));
+                if !has_incident_radiosity {
+                    mesh.incident_radiosity.truncate(incident_start);
+                    mesh.incident_radiosity.resize(incident_start+vertices*3,0.);
+                }
                 let base=(mesh.positions.len()/3) as u32;
                 for v in 0..vertices {
                     let p = v * vertex_stride;
@@ -302,10 +311,10 @@ pub(crate) fn bsp_render_geometry_selected(bytes:&[u8],header:&MapHeader,scenari
                     let normal_length_sq = normal.iter().map(|x| (*x) * (*x)).sum::<f32>();
                     if position.iter().any(|x| x.abs() > 5000.0)
                         || !(0.5..=1.5).contains(&normal_length_sq)
-                        // Original Xbox a10 contains four authored UVs near
-                        // -2.1 million. Preserve those finite floats rather
-                        // than discarding all nine otherwise validated BSPs.
-                        || uv.iter().any(|x| x.abs() > if compressed {16_777_216.0}else{10_000.0})
+                        // Xbox and MCC a10 both carry four U values near
+                        // -2.1 million. Both use finite f32 base UVs. Keep
+                        // lightmap coordinates and other layouts strict.
+                        || uv.iter().any(|x| x.abs() > if compressed || header.version==13 {16_777_216.0}else{10_000.0})
                     {
                         return invalid("BSP render vertex stream is not validated for this cache; refusing to display potentially corrupted geometry");
                     }
@@ -978,6 +987,23 @@ mod geometry_tests {
         assert_eq!(mesh.material_ranges[0].lightmap_bitmap_tag_id,Some(0x8899));
         assert_eq!(mesh.material_ranges[0].index_count,3);
         assert_eq!(mesh.lightmap_uvs,vec![0.0;6]);
+        let mut mcc=b.clone();
+        let mut mcc_header=header.clone();
+        mcc_header.version=13;
+        put32(&mut mcc,tag,base+0x28);
+        put32(&mut mcc,0x800+4,3*56);
+        put32(&mut mcc,0x800+8,0x800);
+        // Move metadata after the separate MCC raw vertex pool.
+        mcc.copy_within(0x800..0xd00,0x3000);
+        put32(&mut mcc,row,0x3000);
+        put32(&mut mcc,row+4,0x500);
+        mcc.copy_within(0x4000..0x4000+3*56,0x800);
+        putf(&mut mcc,0x800+48,-2_098_191.5);
+        assert_eq!(bsp_render_geometry(&mcc,&mcc_header,scenario).unwrap().uvs[0],-2_098_191.5);
+        for invalid in [f32::NAN,17_000_000.] {
+            putf(&mut mcc,0x800+48,invalid);
+            assert!(bsp_render_geometry(&mcc,&mcc_header,scenario).is_err());
+        }
         // The original Xbox uses the same faces, with packed normals and
         // secondary UVs in its separately bounded compressed material stream.
         let mut xbox=b.clone();let mut xbox_header=header.clone();xbox_header.version=5;
@@ -1011,13 +1037,13 @@ mod geometry_tests {
         assert!(radiosity.material_ranges[0].has_incident_radiosity);
         assert_eq!(radiosity.incident_radiosity,[0.25,-0.5,0.125].repeat(3));
         assert_ne!(radiosity.incident_radiosity,radiosity.normals);
-        putf(&mut b,0x4000+3*56,f32::NAN);
+        putf(&mut b,0x4000+3*56+2*20,f32::NAN);
         let invalid_radiosity=bsp_render_geometry(&b,&header,scenario).unwrap();
         assert!(!invalid_radiosity.material_ranges[0].has_incident_radiosity);
         assert_eq!(invalid_radiosity.incident_radiosity,vec![0.;9]);
         assert!(invalid_radiosity.material_ranges[0].has_lightmap_uvs);
         assert_eq!(invalid_radiosity.lightmap_uvs,lit.lightmap_uvs);
-        putf(&mut b,0x4000+3*56+12,f32::INFINITY);
+        putf(&mut b,0x4000+3*56+2*20+12,f32::INFINITY);
         let corrupt=bsp_render_geometry(&b,&header,scenario).unwrap();
         assert!(!corrupt.material_ranges[0].has_lightmap_uvs);
         assert_eq!(corrupt.lightmap_uvs,vec![0.;6]);

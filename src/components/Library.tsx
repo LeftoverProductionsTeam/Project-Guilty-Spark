@@ -2,7 +2,7 @@ import HomeModel from './HomeModel';
 import HomeRuntimes from './HomeRuntimes';
 import FlagshipOverview from './FlagshipOverview';
 import MultiMapBatchEditing, { batchMapDragType, supportsBatchMap } from './MultiMapBatchEditing';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   ArrowDownToLine,
   Box,
@@ -60,11 +60,13 @@ export default function Library({
   const [layout, setLayout] = useMapState<'tiles' | 'list'>('global', 'library.layout', 'tiles');
   const [batchOpen, setBatchOpen] = useState(false);
   const batchButton = useRef<HTMLButtonElement>(null);
-  const entries = data.entries.filter(
-    (e) =>
+  const entries = useMemo(()=>{
+    if(filter==='all'&&!query)return data.entries;
+    const term=query.toLowerCase();
+    return data.entries.filter(e=>
       (filter === 'all' || (filter === 'maps' ? e.version !== null : e.version === null)) &&
-      `${e.title} ${e.creator} ${e.engine}`.toLowerCase().includes(query.toLowerCase()),
-  );
+      (!term || `${e.title} ${e.creator} ${e.engine}`.toLowerCase().includes(term)));
+  },[data.entries,filter,query]);
   return (
     <div className={`library-page library-layout-${layout}`}>
       <div className="library-overview">
@@ -192,7 +194,7 @@ export default function Library({
                 }}>
                 <div className="map-thumbnail">
                   {preview ? (
-                    <img draggable={false} src={preview} alt={`Collision geometry overview of ${entry.title}`} />
+                    <img draggable={false} loading="lazy" decoding="async" src={preview} alt={`Collision geometry overview of ${entry.title}`} />
                   ) : (
                     <div className="no-thumbnail">
                       <Box size={24} />

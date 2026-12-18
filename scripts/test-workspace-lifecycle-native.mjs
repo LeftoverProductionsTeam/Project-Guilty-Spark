@@ -1834,7 +1834,15 @@ try{
   }
   if(process.env.SPARK_LIFECYCLE_PERF_PASS==='1'){
     if(!launchOnly||!nativeMap)throw Error('Performance pass requires an isolated launch and an owned map');
-    const [opened]=await invoke(main,'import_paths',{paths:[path.resolve(nativeMap)]});
+    // Avoid copying millions of campaign vertex values into the QA driver.
+    const opened=await main.evaluate(async file=>{
+      const [{project,inspection}]=await window.__TAURI_INTERNALS__.invoke('import_paths',{paths:[file]});
+      const mesh=inspection.renderMesh;
+      return {project:{id:project.id,title:project.title},campaign:inspection.header.scenarioType===0,
+        triangles:(mesh?.indices.length??0)/3,ranges:mesh?.materialRanges?.length??0,
+        bsps:mesh?.parts.length,diagnostic:inspection.diagnostics.find(d=>d.code==='BSP_RENDER_UNAVAILABLE')};
+    },path.resolve(nativeMap));
+    console.log('GEOMETRY',JSON.stringify(opened));
     await main.reload();
     await chooseTool(main,'Map library');
     await main.evaluate(()=>{window.__GS_PROFILE__=true;performance.clearMeasures();});
@@ -1842,6 +1850,8 @@ try{
     await main.locator('.map-card[data-project-id="'+opened.project.id+'"]').click();
     await chooseTool(main,'Level editor');
     const ready=()=>main.locator('.world-layout[data-material-loading="false"][data-pending-materials="0"][data-reflection-loading="false"]:not([data-source-shaders="0"]):visible').waitFor({timeout:90000});
+    await main.locator('.world-layout:visible').waitFor();
+    if(!opened.ranges)throw Error('No native render ranges returned by map inspection');
     await ready();
     const timing={map:opened.project.title,readyMs:Math.round(performance.now()-started)};
     console.log('PROFILE',await main.evaluate(()=>JSON.stringify(Object.entries(Object.groupBy(performance.getEntriesByType('measure'),e=>e.name)).map(([name,list])=>[name,list.length,Math.round(list.reduce((sum,e)=>sum+e.duration,0)),Math.round(list[0].startTime),Math.round(list.at(-1).startTime+list.at(-1).duration)]).sort((a,b)=>b[2]-a[2]).slice(0,14))));
@@ -1855,12 +1865,12 @@ try{
     await library.locator('.library-asset-preview img').first().waitFor();
     timing.firstPreviewMs=Math.round(performance.now()-startLibrary);
     await library.getByLabel('Asset library map',{exact:true}).selectOption(opened.project.id);
-    timing.search=await library.evaluate(async node=>{
+    timing.search=await library.evaluate(async (node,terms)=>{
       const input=node.querySelector('.asset-library-toolbar input');
       const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
       const rows=()=>node.querySelectorAll('.viewport-asset-list article').length;
       const initial=rows(),samples=[];
-      for(const term of ['warthog','','sniper','','warthog','','sniper','']){
+      for(const term of [...terms,...terms]){
         await frame();
         const start=performance.now();
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,term);
@@ -1871,12 +1881,16 @@ try{
         samples.push([rows(),Math.round(performance.now()-start)]);
       }
       return samples;
-    });
-    const switched=performance.now();
-    await chooseTool(main,'Map library');
-    await chooseTool(main,'Level editor');
-    await ready();
-    timing.roundTripMs=Math.round(performance.now()-switched);
+    },opened.campaign?['pistol','','plasma rifle','']:['warthog','','sniper','']);
+    timing.roundTrips=[];
+    for(let i=0;i<3;i++){
+      const switched=performance.now();
+      await chooseTool(main,'Map library');
+      const libraryAt=performance.now();
+      await chooseTool(main,'Level editor');
+      await ready();
+      timing.roundTrips.push([Math.round(libraryAt-switched),Math.round(performance.now()-libraryAt)]);
+    }
     console.log('PERF',JSON.stringify(timing));
     report.performancePass=timing;
   }

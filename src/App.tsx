@@ -627,8 +627,13 @@ export default function App() {
       }
       if (open.inspection) {
         try {
-          const preview = thumbnail(open.inspection.mesh);
-          if (preview) localStorage.setItem(`spark:thumbnail:${open.inspection.sha256}`, preview);
+          // The overview is drawn from immutable source collision geometry.
+          // Reopening the same cache should not redraw and encode a PNG.
+          const key = `spark:thumbnail:${open.inspection.sha256}`;
+          if (!localStorage.getItem(key)?.startsWith('data:image/png;base64,')) {
+            const preview = thumbnail(open.inspection.mesh);
+            if (preview) localStorage.setItem(key, preview);
+          }
         } catch {
           /* Geometry preview caching must not block imports. */
         }
@@ -2412,7 +2417,8 @@ export default function App() {
                 ) : (
                   retainedWorkspaces()
                 )}
-                {ready&&visitedHome.current&&<RetainedLevelView id="home-library" active={workspace==='library'} graphicsResident>
+                {ready&&visitedHome.current&&<RetainedLevelView id="home-library" active={workspace==='library'} graphicsResident
+                  parkedInputs={[data,busy,current?.id]}>
                   <Suspense fallback={<div className="loading">Opening your library…</div>}>
                     <WorkspaceSession id="global" workspace="library">{libraryView()}</WorkspaceSession>
                   </Suspense>
