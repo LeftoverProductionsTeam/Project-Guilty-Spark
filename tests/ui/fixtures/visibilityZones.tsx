@@ -61,7 +61,7 @@ function Harness() {
           {JSON.stringify(projects[active])}
         </output>
       </header>
-      <WorkspacePanels id="visibility-zone-test" workspace="world" onNavigationToggle={()=>{}} navigationOpen={false}>
+      <WorkspacePanels id="visibility-zone-test" workspace="world">
       <World
         key={projects[active].id}
         project={projects[active]}

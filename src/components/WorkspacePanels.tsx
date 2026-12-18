@@ -5,7 +5,8 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { useWorkspaceActivity } from './WorkspaceActivity';
 import type { ReactNode, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Menu, Search, PanelLeftClose, X, RotateCcw, SlidersHorizontal, SquareArrowOutUpRight, Expand, Shrink, CornerUpLeft } from 'lucide-react';
+import {NavigationToggle} from './WorkspaceNavigation';
+import { Search, PanelLeftClose, X, RotateCcw, SlidersHorizontal, SquareArrowOutUpRight, Expand, Shrink, CornerUpLeft } from 'lucide-react';
 import { useMapState,readMapSession,writeMapSession } from '../mapSession';
 import {native} from '../api';
 import {getCurrentWindow} from '@tauri-apps/api/window';
@@ -81,8 +82,6 @@ export default function WorkspacePanels({
   children,
   actions,
   viewActions,
-  onNavigationToggle,
-  navigationOpen,
   onPopout,
   onNewWindow,
   onLaunchTools,
@@ -102,8 +101,6 @@ export default function WorkspacePanels({
   children: ReactNode;
   actions?: ReactNode;
   viewActions?: ReactNode;
-  onNavigationToggle: () => void;
-  navigationOpen: boolean;
   onPopout?:()=>void;
   onNewWindow?:()=>void;
   onLaunchTools?:()=>void;
@@ -308,16 +305,7 @@ export default function WorkspacePanels({
           </details>}
         </nav></HeaderTools>
         <HeaderTools><nav className="gs-workspace-tools" aria-label="Workspace panels">
-          {!windowHost&&<button
-            className="gs-navigation-toggle"
-            aria-label="Toggle workspace navigation"
-            aria-expanded={navigationOpen}
-            aria-controls="gs-workspace-navigation"
-            title="Workspaces (Ctrl+\)"
-            onClick={onNavigationToggle}
-          >
-            <Menu size={16} />
-          </button>}
+          {!windowHost&&<NavigationToggle/>}
           {detached&&<button className="gs-return-panel" aria-label="Return panel to workspace" title="Save and return this panel to its original workspace" onClick={()=>window.dispatchEvent(new Event('gs:return-panel-to-origin'))}><CornerUpLeft size={14}/>Return</button>}
           {(windowError || frameError) && <span role="alert">{windowError || frameError}</span>}
           <div className="gs-layout-actions">

@@ -20,7 +20,7 @@ import type {LearningSection,WorkflowRoute} from './workflowHistory';
 import {librarySoundEmitters} from './viewportAssets';
 import {beginProjectMutation,projectMutationPending,afterProjectMutation} from './projectMutation';
 import type { NativeLighting } from './environment';
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -118,7 +118,7 @@ import type {TransferSelection} from './components/AssetTransfer';
 import {readHistoryLimit,saveHistoryLimit} from './historyPreferences';
 import { firstVisitWorkspace, markFirstVisitSeen, WORKSPACE_TOOLTIPS } from './firstRun';
 import {ResizeEdges} from './components/WindowFrame';
-import SparkEmblem from './components/SparkEmblem';
+import {NavigationShell, NavigationDrawer, NavigationToggle} from './components/WorkspaceNavigation';
 import ShowcaseChoice from './components/ShowcaseChoice';
 import {startLaunchVoice} from './launchVoice';
 import HeaderRuntime from './components/HeaderRuntime';
@@ -210,12 +210,6 @@ export default function App() {
   useEffect(()=>writeMapSession('global','learning.section',learningSection),[learningSection]);
   const [sharedHistory,setSharedHistory]=useState<Record<string,{undo:boolean;redo:boolean}>>({});
   useEffect(()=>{const update=(event:Event)=>{const {projectId,view,paused}=(event as CustomEvent).detail??{};if(typeof projectId!=='string')return;setSharedHistory(old=>({...old,[projectId]:{undo:!paused&&!!view?.canUndo,redo:!paused&&!!view?.canRedo}}));};window.addEventListener('guilty-spark-studio-status',update);return()=>window.removeEventListener('guilty-spark-studio-status',update);},[]);
-  // Menu visibility belongs to this WebView, never shared persisted preferences.
-  const[sidebarOpen,setSidebarOpen]=useState(false);
-  useLayoutEffect(()=>{if(sidebarOpen)(document.querySelector<HTMLElement>('#gs-workspace-navigation [aria-current="page"]')??document.querySelector<HTMLElement>('#gs-workspace-navigation .nav-item'))?.focus();},[sidebarOpen]);
-  const toggleNavigation=()=>setSidebarOpen(open=>!open);
-  useEffect(()=>{if(!sidebarOpen)return;const dismiss=(event:globalThis.PointerEvent)=>{if((event.target as HTMLElement).closest('#gs-workspace-navigation,.gs-navigation-toggle'))return;setSidebarOpen(false);};document.addEventListener('pointerdown',dismiss,true);return()=>document.removeEventListener('pointerdown',dismiss,true);},[sidebarOpen,setSidebarOpen]);
-  useEffect(()=>{const key=(event:KeyboardEvent)=>{if(event.key==='Escape'&&sidebarOpen&&!document.querySelector('[role="dialog"]')){event.preventDefault();event.stopImmediatePropagation();setSidebarOpen(false);document.querySelector<HTMLButtonElement>('.gs-navigation-toggle')?.focus();}else if((event.ctrlKey||event.metaKey)&&event.code==='Backslash'&&!event.altKey&&!event.shiftKey){event.preventDefault();event.stopImmediatePropagation();setSidebarOpen(open=>!open);}};window.addEventListener('keydown',key,true);return()=>window.removeEventListener('keydown',key,true);},[sidebarOpen,setSidebarOpen]);
   const [settingsTab,setSettingsTabState]=useState<WorkflowRoute['settingsTab']>(()=>{const section=new URLSearchParams(location.search).get('section');return section==='dependencies'||section==='interface'||section==='storage'?section:'tools';});
   const workspaceRef=useRef(workspace),workspaceNavigation=useRef(0);
   workspaceRef.current=workspace;
@@ -2016,7 +2010,7 @@ export default function App() {
   return (
     <>
       <div className="gs-window-content" onKeyDown={navigateComposite}>
-        <div className="application gs-drawers" data-navigation-open={sidebarOpen} data-panel-window={requestedPanel(location.search,workspace)??undefined} inert={closing || undefined} onWheelCapture={event=>{const field=event.target;if(field instanceof HTMLInputElement&&field.type==='number'&&document.activeElement===field)field.blur();}}>
+        <NavigationShell className="application gs-drawers" data-panel-window={requestedPanel(location.search,workspace)??undefined} inert={closing || undefined} onWheelCapture={event=>{const field=event.target;if(field instanceof HTMLInputElement&&field.type==='number'&&document.activeElement===field)field.blur();}}>
           <header
             id="gs-window-header"
             className="app-header gs-compact-header"
@@ -2031,9 +2025,7 @@ export default function App() {
                 : undefined
             }
           >
-            <button className="brand gs-spark-navigation gs-navigation-toggle" onClick={()=>setSidebarOpen(value=>!value)} aria-label="Toggle workspace navigation" aria-expanded={sidebarOpen} aria-controls="gs-workspace-navigation" aria-keyshortcuts="Control+\" onKeyDown={event=>{if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();setSidebarOpen(true);}}}>
-              <SparkEmblem/>
-            </button>
+            <NavigationToggle monitor/>
             <div id="gs-header-file-tools"/>
             {documents.documents.length ? (
               <MapTabs
@@ -2092,16 +2084,8 @@ export default function App() {
             </details>
             <div id="gs-window-actions" className="gs-window-actions" />
           </header>
-          <aside
-            id="gs-workspace-navigation"
-            className="sidebar gs-navigation-drawer"
-            aria-label="Workspace navigation"
-            hidden={!sidebarOpen}
-            onClickCapture={(e) => {
-              if((e.target as HTMLElement).closest('.nav-item'))setSidebarOpen(false);
-            }}
-          >
-            <div className="sidebar-label gs-nav-heading"><strong className="gs-current-workspace" aria-label="Current workspace" aria-live="polite" title={`Current workspace: ${orbWorkspaceTitle}`}>{orbWorkspaceTitle}</strong><button aria-label="Open work & recent places" onClick={()=>{setSidebarOpen(false);window.dispatchEvent(new Event('gs:open-work'));}}>Open work</button><button onClick={()=>{setSidebarOpen(false);setShowFinder('all');}}>Find tools</button></div>
+          <NavigationDrawer>
+            <div className="sidebar-label gs-nav-heading"><strong className="gs-current-workspace" aria-label="Current workspace" aria-live="polite" title={`Current workspace: ${orbWorkspaceTitle}`}>{orbWorkspaceTitle}</strong><button aria-label="Open work & recent places" onClick={()=>{window.dispatchEvent(new Event('gs:open-work'));}}>Open work</button><button onClick={()=>{setShowFinder('all');}}>Find tools</button></div>
             <nav aria-label="Workspaces"><PagedSurface name="navigation" label="Workspaces" maxHeight={620} reserveBottom={145}><div className="gs-nav-groups">
               {navGroups.map(([group, ids]) => (
                 <div className={`gs-nav-group${group==='Home & first setup'?' gs-nav-home':''}`} key={group}>
@@ -2201,7 +2185,7 @@ export default function App() {
                 Local. Source-safe. Yours.
               </div>
             </div>
-          </aside>
+          </NavigationDrawer>
           <main className={`main-content workspace-${workspace}`}>
             <EditorAudioProvider
               project={current}
@@ -2255,8 +2239,6 @@ export default function App() {
                 onDetachPanel={detachWorkspacePanel}
                 onEditHere={current&&windowWriters[current.id]===false&&!activeJob&&!busy?()=>void editHere(current.id):undefined}
                 canDetachPanel={panel=>canDetachPanel(workspace,panel,!!current)}
-                onNavigationToggle={toggleNavigation}
-                navigationOpen={sidebarOpen}
                 id={current?.id ?? 'global'}
                 workspace={['world', 'quickforge', 'live'].includes(workspace) ? 'level' : workspace}
                 viewActions={current&&<EditorSoundControls projectId={current.id} />}
@@ -2576,7 +2558,7 @@ export default function App() {
               </div>
             </div>
           )}
-        </div>
+        </NavigationShell>
         <ResizeEdges />
         {closePrompt && (
           <div className="modal-backdrop">

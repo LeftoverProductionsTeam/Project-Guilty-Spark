@@ -1885,6 +1885,16 @@ try{
     timing.roundTrips=[];
     await main.evaluate(()=>{
       window.switchFrames=[];
+      window.switchBreakdown=[];
+      const observer=new PerformanceObserver(list=>{
+        for(const entry of list.getEntries()){
+          const {startTime,duration,renderStart,styleAndLayoutStart,scripts}=entry;
+          window.switchBreakdown.push({at:startTime,ms:Math.round(duration),render:renderStart?Math.round(startTime+duration-renderStart):0,
+            layout:styleAndLayoutStart?Math.round(startTime+duration-styleAndLayoutStart):0,
+            scripts:[...scripts].sort((a,b)=>b.duration-a.duration).slice(0,3).map(s=>[s.invoker,Math.round(s.duration),Math.round(s.forcedStyleAndLayoutDuration)])});
+        }
+      });
+      if(PerformanceObserver.supportedEntryTypes.includes('long-animation-frame'))observer.observe({type:'long-animation-frame'});
       window.shaderChecks={};
       const proto=WebGL2RenderingContext.prototype,check=proto.getProgramInfoLog;
       proto.getProgramInfoLog=function(...args){
@@ -1901,12 +1911,16 @@ try{
         const label=menu?button.textContent.trim():button.getAttribute('aria-label');
         if(!menu&&label!=='Toggle workspace navigation')return;
         const start=performance.now();
-        requestAnimationFrame(()=>requestAnimationFrame(()=>{
-          window.switchFrames.push([menu?label:'menu',Math.round(performance.now()-start)]);
-        }));
+        requestAnimationFrame(()=>{
+          const first=performance.now();
+          requestAnimationFrame(()=>{
+            window.switchFrames.push([menu?label:'menu',Math.round(performance.now()-start),Math.round(first-start),Math.round(start)]);
+          });
+        });
       };
       window.addEventListener('click',onClick,true);
       window.stopSwitchProfile=()=>{
+        observer.disconnect();
         window.removeEventListener('click',onClick,true);
         proto.getProgramInfoLog=check;
         return window.shaderChecks;
@@ -1925,6 +1939,8 @@ try{
       return window.switchFrames;
     });
     timing.shaderChecks=await main.evaluate(()=>window.stopSwitchProfile());
+    console.log('FRAMES',JSON.stringify(await main.evaluate(()=>window.switchBreakdown.filter(row=>
+      window.switchFrames.some(([label,ms,,start])=>label!=='menu'&&row.at<=start+ms&&row.at+row.ms>=start)))));
     const preview=library.locator('.library-asset-preview img').first();
     await preview.waitFor();
     timing.previewColors=await preview.evaluate(async image=>{

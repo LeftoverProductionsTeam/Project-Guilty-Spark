@@ -255,7 +255,7 @@ test('Workspace glass follows user settings across menus and window sizes',async
   await page.getByRole('tab',{name:'Interface Studio',exact:true}).click();
   await page.getByRole('tab',{name:'Window',exact:true}).click();
   const slider=page.getByLabel('Panel opacity',{exact:true});
-  await expect(slider).toHaveValue('58');
+  await expect(slider).toHaveValue('72');
   const palette=()=>page.locator('.application').evaluate(el=>getComputedStyle(el).backgroundImage);
   const glass=await palette();
   await slider.press('End');

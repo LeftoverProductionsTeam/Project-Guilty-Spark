@@ -45,7 +45,7 @@ import useEndToFloor from '../useEndToFloor';
 import type {DropBody} from '../useEndToFloor';
 import {draggedAsset} from '../assetDragRegistry';
 import {useRendererQuality} from './RendererQuality';
-import { Component, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Component, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode,MutableRefObject } from 'react';
 import { Canvas, useThree,useFrame } from '@react-three/fiber';
 import {
@@ -918,6 +918,13 @@ export default function World({
   const [requestedMaterial, setRequestedMaterial] = useState<number>();
   const revealPanel=useRevealWorkspacePanel();
   const outlinerOpen=useWorkspacePanelOpen('objects');
+  // The active workspace supplies the panel layout. Preserve the last open
+  // outliner only while its own editor is warm, including its marker meshes.
+  const warmOutliner=useRef(false);
+  useLayoutEffect(()=>{
+    if(activity.active||!activity.graphicsResident)warmOutliner.current=outlinerOpen;
+  },[activity.active,activity.graphicsResident,outlinerOpen]);
+  const keepOutliner=activity.active?outlinerOpen:activity.graphicsResident&&warmOutliner.current;
   const inspector = useLevelInspector(project.id);
   const aiPanelOpen=useWorkspacePanelOpen('ai-encounters');
   const [encounterPick,setEncounterPick]=useState<((point:Vec3)=>void)|null>(null);
@@ -2072,17 +2079,6 @@ export default function World({
     return [...ai, ...triggers];
   }, [inspection, project.source?.sha256]);
   const selectedMarker = nativeMarkers.find(marker => marker.id === selected);
-  const placementGroups = new Map<string, SceneObject[]>();
-  if (outlinerOpen || !library) {
-    for (const object of project.scene) {
-      const category = ({'Player spawn':'Player spawns', Scenery:'Scenery', Vehicle:'Vehicles', Weapon:'Weapons',
-        Equipment:'Equipment', Biped:'Bipeds', 'Netgame item':'Item spawns'} as Record<string,string>)[object.kind] ?? object.kind;
-      if (!matchesOutlinerSearch(query, category, object.kind, object.name, authoredName(object))) continue;
-      const group = placementGroups.get(category);
-      if (group) group.push(object);
-      else placementGroups.set(category, [object]);
-    }
-  }
   const selectOutlinerObjects = (ids: string[], additive = false) => {
     if (placingLoot || performance.now() < suppressMarqueeClick.current) return;
     const current = groupSelection.length ? groupSelection : chosen ? [chosen.id] : [];
@@ -2108,6 +2104,52 @@ export default function World({
       setSelected(null,undefined,false);setBsp(index);frameOutliner();
     }
   });
+
+  const toggleOutlinerObject=(object:SceneObject)=>edit({...project,scene:project.scene.map(value =>
+    value.id===object.id ? {...value,visible:!value.visible} : value)}, `Toggle visibility: ${object.name}`);
+  // Keep cached rows bound to current history, camera and selection actions.
+  const outlinerActions=useRef({select:selectOutlinerObjects,focus:focusOutliner,toggle:toggleOutlinerObject});
+  useLayoutEffect(()=>{
+    outlinerActions.current={select:selectOutlinerObjects,focus:focusOutliner,toggle:toggleOutlinerObject};
+  });
+  const showPlacements=keepOutliner||!library;
+  const placementRows=useMemo(()=>{
+    const placementGroups = new Map<string, SceneObject[]>();
+    if (showPlacements) {
+      for (const object of project.scene) {
+        const category = ({'Player spawn':'Player spawns', Scenery:'Scenery', Vehicle:'Vehicles', Weapon:'Weapons',
+          Equipment:'Equipment', Biped:'Bipeds', 'Netgame item':'Item spawns'} as Record<string,string>)[object.kind] ?? object.kind;
+        if (!matchesOutlinerSearch(query, category, object.kind, object.name, authoredName(object))) continue;
+        const group = placementGroups.get(category);
+        if (group) group.push(object);
+        else placementGroups.set(category, [object]);
+      }
+    }
+    const selectedIds=new Set(groupSelection);
+    return [...placementGroups].map(([category, objects]) =>
+      <OutlinerGroup projectId={project.id} searching={!!query.trim()} key={category} label={category} count={objects.length}
+        select={() => outlinerActions.current.select(objects.map(object => object.id))}>
+        {objects.map(object => {
+          const active = object.id === selected || selectedIds.has(object.id);
+          return <div className={`object-row ${active ? 'selected' : ''}`} key={object.id}>
+            <button className="object-name" type="button" aria-pressed={active}
+              title={object.name+' - Double-click to frame in the viewport'}
+              onClick={event => {
+                const ids = event.shiftKey ? outlinerRange(objects.map(row => row.id), chosen?.id, object.id) : [object.id];
+                outlinerActions.current.select(ids, !event.shiftKey && (event.ctrlKey || event.metaKey));
+              }}
+              onDoubleClick={() => outlinerActions.current.focus('object',object.id)}>
+              <Box size={13} style={{color:colors[object.kind]}} />
+              <span>{authoredName(object) ?? object.name}</span>
+            </button>
+            <button className="visibility" type="button" aria-label={`${object.visible ? 'Hide' : 'Show'} ${object.name}`}
+              onClick={() => outlinerActions.current.toggle(object)}>
+              {object.visible ? <Eye size={12} /> : <EyeOff size={12} />}
+            </button>
+          </div>;
+        })}
+      </OutlinerGroup>);
+  },[showPlacements,project.scene,project.id,query,authoredNames,originals,selected,groupSelection,chosen?.id]);
   const selectNativeMarker = (id: string) => setSelected(id, undefined, false);
 
   const campaignForgeMap = inspection?.header.version === 5 && inspection.header.scenarioType === 0 &&
@@ -2627,30 +2669,7 @@ export default function World({
                   onClick={() => {setSelected(null,undefined,false);setBsp(-1);}}>All BSPs</button>}
               </OutlinerGroup>;
             })()}
-            {[...placementGroups].map(([category, objects]) =>
-              <OutlinerGroup projectId={project.id} searching={!!query.trim()} key={category} label={category} count={objects.length}
-                select={() => selectOutlinerObjects(objects.map(object => object.id))}>
-                {objects.map(object => {
-                  const active = object.id === selected || groupSelection.includes(object.id);
-                  return <div className={`object-row ${active ? 'selected' : ''}`} key={object.id}>
-                    <button className="object-name" type="button" aria-pressed={active}
-                      title={object.name+' - Double-click to frame in the viewport'}
-                      onClick={event => {
-                        const ids = event.shiftKey ? outlinerRange(objects.map(row => row.id), chosen?.id, object.id) : [object.id];
-                        selectOutlinerObjects(ids, !event.shiftKey && (event.ctrlKey || event.metaKey));
-                      }}
-                      onDoubleClick={() => focusOutliner('object',object.id)}>
-                      <Box size={13} style={{color:colors[object.kind]}} />
-                      <span>{authoredName(object) ?? object.name}</span>
-                    </button>
-                    <button className="visibility" type="button" aria-label={`${object.visible ? 'Hide' : 'Show'} ${object.name}`}
-                      onClick={() => edit({...project,scene:project.scene.map(value =>
-                        value.id===object.id ? {...value,visible:!value.visible} : value)}, `Toggle visibility: ${object.name}`)}>
-                      {object.visible ? <Eye size={12} /> : <EyeOff size={12} />}
-                    </button>
-                  </div>;
-                })}
-              </OutlinerGroup>)}
+            {placementRows}
             {!cinematic && ['AI spawns','Trigger volumes'].map(category => {
               const markers = nativeMarkers.filter(marker => marker.category===category && matchesOutlinerSearch(query,category,marker.label));
               return markers.length > 0 && <OutlinerGroup projectId={project.id} searching={!!query.trim()} key={category} label={category} count={markers.length}>
@@ -2983,7 +3002,7 @@ export default function World({
                 <group position={mapPreviewOffset}>
                 {!cinematic && selectedLevelBoxes.map((box, index) =>
                   <box3Helper key={index} args={[box, 0x82ded0]} raycast={() => {}} />)}
-                {!cinematic && outlinerOpen && nativeMarkers.map(marker => marker.position && <mesh key={marker.id}
+                {!cinematic && keepOutliner && nativeMarkers.map(marker => marker.position && <mesh key={marker.id}
                   position={marker.position} quaternion={marker.rotation}
                   onClick={event => { if (event.button === 0 && event.delta <= 5 && !pickTarget && !placingLoot) {
                     event.stopPropagation(); selectNativeMarker(marker.id);

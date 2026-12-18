@@ -6720,11 +6720,12 @@ test('a flat terrain connector preserves source boundaries and can be shaped thr
 });
 
 
-test('workspace switcher and Tools stay compact single-column command lists',async({page})=>{
+test('workspace switcher and Tools stay compact with responsive navigation columns',async({page})=>{
  await mockDesktop(page);await openFixture(page);await chooseTool(page,'Level editor');
  for(const [width,height]of [[800,600],[1500,950]]){
   await page.setViewportSize({width,height});await page.getByRole('button',{name:'Toggle workspace navigation',exact:true}).click();const drawer=page.locator('.gs-navigation-drawer');await expect(drawer).toBeVisible();
-  const box=await drawer.boundingBox();expect(box!.width).toBeLessThanOrEqual(300);expect(box!.y+box!.height).toBeLessThanOrEqual(height-28);
+  const box=await drawer.boundingBox();expect(box!.width).toBeLessThanOrEqual(width<980?240:352);expect(box!.y+box!.height).toBeLessThanOrEqual(height-28);
+  expect(await drawer.locator('.gs-nav-groups').evaluate(node=>getComputedStyle(node).gridTemplateColumns.split(' ').length)).toBe(width<980?1:2);
   await auditPagedSurface(drawer.locator('[data-surface="navigation"]'));await page.keyboard.press('Escape');
   const tools=page.locator('.gs-tools-menu');await tools.locator('summary').click();await expect(tools.getByRole('menu',{name:'Workspace drawers',exact:true})).toBeVisible();
   expect((await tools.getByRole('menu',{name:'Workspace drawers',exact:true}).boundingBox())!.width).toBeLessThanOrEqual(270);await auditPagedSurface(tools.locator('[data-surface="tools-menu"]'));await page.keyboard.press('Escape');
