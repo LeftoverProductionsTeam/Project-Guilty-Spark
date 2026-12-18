@@ -232,8 +232,8 @@ export interface NativeDependencies {
   output: string;
   detail: string;
 }
-export function notifyNativeSource(projectId: string) {
-  window.dispatchEvent(new CustomEvent('guilty-spark-native-source-changed', { detail: { projectId } }));
+export function notifyNativeSource(projectId: string, reviewedTagId?: number | null) {
+  window.dispatchEvent(new CustomEvent('guilty-spark-native-source-changed', { detail: { projectId, reviewedTagId } }));
 }
 
 /** Source-only campaign proposal. Native writing and validation remain in the existing append recipe. */

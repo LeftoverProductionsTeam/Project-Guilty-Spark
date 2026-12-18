@@ -1004,7 +1004,22 @@ export default function World({
   },[project,sourceDevice,forgeLivePreview]);
   const nativeSourceScope=!cinematic&&nativeDevice?.active?deviceScope(nativeDevice):undefined;
   useEffect(()=>{let live=true;setVerifiedDevice('');if(!nativeDeviceIdentity||!nativeDevice||!native)return;const requested=nativeDevice;void call<NativeTagContext>('native_tag_context',{projectId:project.id}).then(context=>{if(!live)return;if(deviceMatches(requested,context)&&deviceSceneObject(requested,project,inspection))setVerifiedDevice(nativeDeviceIdentity);else{setNativeDevice(null);setLocalSelected(null);notify('Native device source/instance changed. Refresh source controls or rebuild/reopen its compiled map.');}}).catch(error=>{if(live){setNativeDevice(null);setLocalSelected(null);notify('Native device could not verify its source: '+String(error));}});return()=>{live=false;};},[nativeDeviceIdentity,project.id]);
-  useEffect(()=>{const changed=(event:Event)=>{if((event as CustomEvent<{projectId:string}>).detail?.projectId===project.id){if(nativeDeviceLatest.current?.active)setLocalSelected(null);setNativeDevice(null);}};window.addEventListener('guilty-spark-native-source-changed',changed);return()=>window.removeEventListener('guilty-spark-native-source-changed',changed);},[project.id]);
+  const keepTagReview = useRef(false);
+  useEffect(() => {
+    const changed = (event: Event) => {
+      const detail = (event as CustomEvent<{projectId:string; reviewedTagId?:number|null}>).detail;
+      if (detail?.projectId !== project.id) return;
+      if (nativeDeviceLatest.current?.active) {
+        // Invalidate the old placement, but leave the accepted tag open for review and restore.
+        keepTagReview.current = inspector.view === 'tag' && tagSource === project.id &&
+          detail.reviewedTagId != null && detail.reviewedTagId === readMapSession(project.id,'viewport.tags.selected',tagRequest);
+        setLocalSelected(null);
+      }
+      setNativeDevice(null);
+    };
+    window.addEventListener('guilty-spark-native-source-changed',changed);
+    return () => window.removeEventListener('guilty-spark-native-source-changed',changed);
+  },[project.id, inspector.view, tagRequest, tagSource]);
   const [nativeVolume,setNativeVolume]=useMapState<NativeVolumeView|null>(project.id,NATIVE_VOLUME_VIEW,()=>null);
   const [nativeCamera,setNativeCamera]=useMapState<NativeCameraView|null>(project.id,NATIVE_CAMERA_VIEW,()=>null);
   const [nativeAiStart,setNativeAiStart]=useMapState<NativeAiStartView|null>(project.id,NATIVE_AI_START_VIEW,()=>null);
@@ -2248,6 +2263,9 @@ export default function World({
       : chosen?.sourceModel?.tagId??chosen?.tagId??terrainShader?.id??null,
   } : null;
   useFollowInspectedSelection(selectedDefinition, selection=>{
+    const retain = keepTagReview.current;
+    keepTagReview.current = false;
+    if (retain && !selection) return;
     if(cinematic||selectedId!==undefined||new URLSearchParams(location.search).get('panel')==='object-tags')return;
     const picked=selectionShader.current;
     openObjectTag(selection?.tagId??null,selection?.sourceId??project.id,picked&&picked.id===selection?.key?picked.shader:undefined,false);

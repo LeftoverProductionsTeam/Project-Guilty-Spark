@@ -43,8 +43,15 @@ async function reconcileCurrent(){
  if(retainFinal&&table.some(row=>row.length!==headers.length||!allowed.has(acceptance.get(row[0]))))throw Error('Missing or invalid final acceptance classification');
  const identity=rows=>crypto.createHash('sha256').update(JSON.stringify(rows.map(row=>row.slice(0,4)))).digest('hex');
  const originalIdentity=identity(table),before=table.map(row=>row.slice(0,19));
+ // Compare the preserved identity columns with C63 (056bc69f), independent
+ // of the mutable evidence fields. Counting distinct IDs misses substitutions.
+ if(originalIdentity!=='a47797f3d35e6632c7889b0c1e084b56c05212653e01df53a2909fe5d3e9797a')
+   throw Error('Historical requirement ID, feature, document or topic differs from the 475-row C63 ledger');
  const manifest=JSON.parse(await fs.readFile('docs/Master Engineering Prompts/MANIFEST.json','utf8'));
  if(manifest.length!==25||manifest.some((row,index)=>row.index!==index+4))throw Error('Numbered prompt manifest differs');
+ const promptIdentity=crypto.createHash('sha256').update(JSON.stringify(manifest.map(item=>[item.index,item.filename,item.sha256]))).digest('hex');
+ if(promptIdentity!=='bccab83f509975da0e510bab5f04ef24952efa11ecf7e657002d27e2dac8d39c')
+   throw Error('Numbered prompt identities differ from the preserved #04–#28 manifest');
  for(const item of manifest){const bytes=await fs.readFile(path.join('docs/Master Engineering Prompts',item.filename));if(bytes.length!==item.bytes||crypto.createHash('sha256').update(bytes).digest('hex')!==item.sha256)throw Error('Preserved prompt changed: '+item.filename);}
  const names=execFileSync('rg',['--files','src','src-tauri/src','src-tauri/examples','crates','-g','*.ts','-g','*.tsx','-g','*.rs'],{encoding:'utf8',maxBuffer:1024**2}).trim().split(/\r?\n/).map(slash);
  const sources=new Map();for(const name of names){const stat=await fs.lstat(name);if(!stat.isFile()||stat.isSymbolicLink()||stat.size>4*1024**2)throw Error('Unexpected source '+name);sources.set(name,await fs.readFile(name,'utf8'));}
@@ -72,13 +79,24 @@ async function reconcileCurrent(){
  const line=(text,pos)=>text.slice(0,pos).split('\n').length;
  const handler=command=>{const registeredName=registered.get(command);if(!registeredName)return null;const parts=registeredName.split('::'),file=parts.length>1?`src-tauri/src/${parts.at(-2)}.rs`:'src-tauri/src/app.rs',text=sources.get(file);if(!text)return null;const match=new RegExp(String.raw`\bfn\s+`+command+String.raw`\b`).exec(text);return match?`${file}:${line(text,match.index)}::${command}`:null;};
  const expand=(file,depth=0,visited=new Set())=>{if(visited.has(file)||!sources.has(file))return visited;visited.add(file);if(depth>=2)return visited;for(const match of sources.get(file).matchAll(/from\s+['"](\.[^'"]+)['"]/g)){const base=slash(path.posix.normalize(path.posix.join(path.posix.dirname(file),match[1])));for(const name of [base,base+'.tsx',base+'.ts'])if(sources.has(name)){expand(name,depth+1,visited);break;}}return visited;};
- const reviews=[],out=table.map((row,index)=>{
-  const topic=row[3],family=workflowTopicAliases[topic]??topic,workflow=workflowTraces[family];if(!workflow)throw Error('Unmapped workflow '+row[0]+'/'+topic);
+ // Only the UI traversal is common. Keep declarations, missing files,
+ // acceptance and evidence owned by each individual requirement.
+ const families=new Map(),covered=new Set();
+ function workflowPaths(family,workflow){
+  if(families.has(family))return families.get(family);
   const roots=workflow.ui.map(name=>`src/components/${name}.tsx`);for(const file of roots)if(!sources.has(file))throw Error('Missing UI owner '+file);
   const files=new Set(roots.flatMap(file=>[...expand(file)]));
   const commands=[...files].flatMap(file=>ipc.get(file)??[]).filter(value=>handler(value.command));
   const uniqueCommands=[...new Map(commands.map(value=>[value.command,value])).values()].sort((a,b)=>a.command.localeCompare(b.command));
   const trace=(family==='research'?[]:uniqueCommands.slice(0,12)).map(value=>`${value.file}:${value.line}::${value.owner} -> ${value.command} -> ${handler(value.command)}`);
+  const paths={roots,uniqueCommands,trace};
+  families.set(family,paths);
+  return paths;
+ }
+ const reviews=[],out=table.map((row,index)=>{
+  const topic=row[3],family=workflowTopicAliases[topic]??topic,workflow=workflowTraces[family];if(!workflow)throw Error('Unmapped workflow '+row[0]+'/'+topic);
+  const {roots,uniqueCommands,trace}=workflowPaths(family,workflow);
+  for(const number of workflow.prompts)covered.add(number);
   const declared=row[6].split(';').map(value=>value.trim().replaceAll('`','')).filter(Boolean),core=[];const missing=[];
   for(let file of declared){if(file==='src-tauri/examples/qa_opence_ai')file+='.rs';if(sources.has(file)||file.startsWith('crates/')){let text=sources.get(file);if(!text){try{text=execFileSync('git',['show','HEAD:'+file],{encoding:'utf8',maxBuffer:4*1024**2});}catch{missing.push(file);continue;}}const functions=[...text.matchAll(/\bpub(?:\([^)]*\))?\s+(?:async\s+)?fn\s+([A-Za-z_]\w*)/g)].slice(0,12);core.push(functions.length?functions.map(match=>`${file}:${line(text,match.index)}::${match[1]}`).join('; '):file);}
    else if(declaredKinds.get(file)==='directory')core.push(file+' (existing source directory)');else if(!declaredKinds.has(file))missing.push(file);
@@ -92,10 +110,14 @@ async function reconcileCurrent(){
   return [...before[index],prompts,workflow.screen,workflow.state+'; '+roots.join('; '),trace.join('\n')||'No direct native command in this UI slice',core.join('; ')||'See preserved Implementation files; native implementation is not established by this row',workflow.result,related||'No overlapping family row',review];
  });
  if(identity(out)!==originalIdentity||out.some((row,index)=>JSON.stringify(row.slice(0,19))!==JSON.stringify(before[index])))throw Error('Integration changed an original requirement or evidence field');
- const result={requirements:out.length,numberedPrompts:manifest.length,identitySha256:originalIdentity,withNativeCommandPaths:reviews.filter(row=>row.commands>0).length,researchRows:reviews.filter(row=>row.family==='research').map(row=>row.id),unresolvedHistoricalOwners:reviews.filter(row=>row.missing.length),nativeGameplayNewlyAccepted:false};
+ const unlinked=manifest.filter(item=>!covered.has(item.index));
+ if(unlinked.length)throw Error('Unlinked master prompts: '+unlinked.map(item=>item.filename).join(', '));
+ const result={requirements:out.length,linkedPrompts:covered.size,workflowFamilies:families.size,numberedPrompts:manifest.length,identitySha256:originalIdentity,withNativeCommandPaths:reviews.filter(row=>row.commands>0).length,researchRows:reviews.filter(row=>row.family==='research').map(row=>row.id),unresolvedHistoricalOwners:reviews.filter(row=>row.missing.length),nativeGameplayNewlyAccepted:false};
  const serialized=[...headers.slice(0,19),...traceHeaders,...(retainFinal?[finalHeader]:[])];
  const reviewed=retainFinal?out.map(row=>[...row,acceptance.get(row[0])]):out;
  const csv=[serialized,...reviewed].map(row=>row.map(csvQuote).join(',')).join('\n')+'\n';
+ if(process.argv.includes('--check')&&result.unresolvedHistoricalOwners.length)
+   throw Error('Missing implementation paths for '+result.unresolvedHistoricalOwners.map(row=>row.id).join(', '));
  if(process.argv.includes('--check')){if(originalText!==csv)throw Error('Feature workflow cross-reference is stale. Reconcile the current ledger before accepting this check.');}
  else if(originalText!==csv)await fs.writeFile(ledgerPath,csv);
  const htmlArgument=process.argv.find(argument=>argument.startsWith('--html='));

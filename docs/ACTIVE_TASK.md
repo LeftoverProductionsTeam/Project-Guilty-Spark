@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: b6a47cec Windows Latest. CE Blood Gulch and MCC A10 before-change profiles passed on this build. Source changes below await promotion.
-Next action: Validate map inspection sharing, workspace switching and desktop controls. Continue UI workflow groups and reconcile the ledger, then run Build Latest.bat with the same CE Blood Gulch and MCC A10 checks. Preserve existing open gates.
+Latest verified revision: b6a47cec Windows Latest. Performance changes and terminal review fix passed type checking, 797 unit tests and affected workflow retests. All 475 historical identities and 25 numbered prompts reconciled.
+Next action: Run Build Latest.bat with CE Blood Gulch and MCC A10, confirm installed hash and compare desktop profiles. Keep physical VR, peer, gameplay and broader lighting acceptance separate.
 
 ## Acceptance
 

@@ -476,7 +476,7 @@ export default function NativeTagOperations({
         operationId: preview.id,
         restore,
       });
-      notifyNativeSource(projectId);
+      notifyNativeSource(projectId, inline ? selectedTagId : undefined);
       if (current !== generation.current) return;
       setAccepted(result);
       setPreview({ ...preview, currentState: restore ? 'before' : 'after' });

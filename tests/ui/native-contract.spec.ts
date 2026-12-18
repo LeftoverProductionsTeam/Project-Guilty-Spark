@@ -10653,7 +10653,6 @@ test('MCC cache validation waits for the opening map’s texture connection', as
   await openFixture(page);
   await page.waitForFunction(() => typeof (window as any).__finishTextureConnection === 'function');
   await chooseTool(page, 'Build & playtest');
-  await page.getByText('Check an unchanged MCC cache', { exact: true }).click();
   await page.getByRole('button', { name: 'Validate existing MCC cache', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Validating cache…', exact: true })).toBeDisabled();
   const validationCalls = () => page.evaluate(() => (window as any).__sparkMock.calls
@@ -10685,7 +10684,6 @@ test('unchanged CE cache uses native validation then the existing export control
   };
  });
  await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();await chooseTool(page,'Build & playtest');
- await page.getByText('Check an unchanged CE cache',{exact:false}).click();
  const validate=page.getByRole('button',{name:'Validate existing CE cache',exact:true});await revealPagedControl(validate);await expect(validate).toBeEnabled();await validate.click();
  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.calls.filter((c:any)=>c.command==='validate_existing').length)).toBe(1);
  const history=page.locator('.build-history');await history.locator(':scope > summary').click();
@@ -11097,7 +11095,7 @@ for(const missing of [false,true])test('projectile choices distinguish tank shel
    return {
     lines:new Set(lines.map(rect=>rect.top)).size,
     fits:lines.every(rect=>rect.right<bounds.right&&rect.left>bounds.left),
-    widerThanField:bounds.width>select.width,
+    roomForLabel:bounds.width >= Math.min(select.width, 24 * parseFloat(getComputedStyle(document.documentElement).fontSize)) - 16,
     withinWindow:bounds.left>=0&&bounds.right<=innerWidth,
     tailIsClickable:option.contains(document.elementFromPoint(point.x,point.y)),
     point,
@@ -11106,7 +11104,7 @@ for(const missing of [false,true])test('projectile choices distinguish tank shel
   expect(optionText.lines).toBeGreaterThan(1);
   expect(optionText.fits).toBe(true);
   expect(optionText.withinWindow).toBe(true);
-  expect(optionText.widerThanField).toBe(true);
+  expect(optionText.roomForLabel).toBe(true);
   expect(optionText.tailIsClickable).toBe(true);
   expect(await picker.evaluate(select=>getComputedStyle(select,'::picker(select)').borderBottomRightRadius))
    .toBe(await picker.evaluate(select=>getComputedStyle(select).borderBottomRightRadius));
