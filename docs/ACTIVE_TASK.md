@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: e52c8a75 Windows Latest. Installed SHA-256 5f2dfcb9b4e2ccdf39df5a83f084141221517add8963079c5aeaa99c1afcf184. All 73 guide entries and 71 actions exercised with no map open. MCC A10 native resource update profiles passed twice. See CREATOR_HANDOFF.md for timings and boundaries.
-Next action: Verify the shared map buffer change against e52c8a75 using identical native preview digests. 105 focused native tests and 48 loaded-map learning actions passed with simulated UI data for the latter. GPU rendering, gameplay and physical VR remain separate checks.
+Latest verified revision: 345e080f Windows Latest. CE Blood Gulch and MCC A10 passed native preview and loaded rendering checks. A follow-up guide sweep caught stale Interface Studio navigation. The fix passed a 51-action editor test, type checking and 797 unit tests.
+Next action: Verify setup links in the package after visiting Interface Studio. Keep first draw, shared resource reads, gameplay, VR and multiplayer checks separate. Ledger review covers 475 rows, 25 prompts, 35 supplements, 34 directive decisions and 73 guides.
 
 ## Acceptance
 

@@ -80,6 +80,34 @@ async function reconcileCurrent(){
  // ledger. Normalize checkout line endings only for these supplemental files.
  const archive='docs/Master Engineering Prompts';
  const ledger=await fs.readFile('docs/MASTER_FEATURE_LEDGER.md','utf8');
+ // Link the user-facing catalog to the historical rows independently of
+ // implementation traces. A guide or route alone never promotes a feature.
+ const {SPARK_FEATURES,taskLabel}=await import('../src/featureCatalog.ts');
+ const guideTable=ledger.split('## Learning center guide index')[1]?.split(/\r?\n## /)[0]??'';
+ const dataRows=text=>text.split(/\r?\n/).filter(line=>line.startsWith('|')).slice(2)
+   .map(line=>line.split('|').slice(1,-1).map(cell=>cell.trim()));
+ const indexed=new Map();
+ for(const [title,key,links,status] of dataRows(guideTable)){
+   const id=key.replaceAll('`','');
+   if(indexed.has(id))throw Error('Duplicate guide entry: '+id);
+   for(const ref of links.split(', ')){
+     if(!acceptance.has(ref))throw Error('Unknown requirement '+ref+' for guide '+id);
+   }
+   indexed.set(id,{title,status});
+ }
+ for(const feature of SPARK_FEATURES){
+   const recorded=indexed.get(feature.id);
+   if(recorded?.title!==taskLabel(feature)||recorded.status!==feature.status)
+     throw Error('Missing or changed Learning center guide: '+feature.id);
+   indexed.delete(feature.id);
+ }
+ if(indexed.size)throw Error('Guide IDs missing from Spark: '+[...indexed].join(', '));
+ const directives=dataRows(await fs.readFile('docs/DIRECTIVE_LEDGER.md','utf8'));
+ if(crypto.createHash('sha256').update(JSON.stringify(directives.slice(0,34).map(row=>row[0]))).digest('hex')!=='9771ea6611b44a69706589fb63e2338f4a90ada11b62550d65711fb5fa827f01')
+   throw Error('Check original directive identities against 345e080f');
+ if(new Set(directives.map(row=>row[0])).size!==directives.length ||
+    directives.some(row=>row.length!==7||!allowed.has(row.at(-1))))
+   throw Error('Duplicate directive or missing final acceptance in docs/DIRECTIVE_LEDGER.md');
  const supplements=(await fs.readdir(archive)).filter(file=>file.startsWith('GS_')).sort();
  const supplementText=[];
  for(const file of supplements){
@@ -126,7 +154,7 @@ async function reconcileCurrent(){
  if(identity(out)!==originalIdentity||out.some((row,index)=>JSON.stringify(row.slice(0,19))!==JSON.stringify(before[index])))throw Error('Integration changed an original requirement or evidence field');
  const unlinked=manifest.filter(item=>!covered.has(item.index));
  if(unlinked.length)throw Error('Unlinked master prompts: '+unlinked.map(item=>item.filename).join(', '));
- const result={requirements:out.length,linkedPrompts:covered.size,linkedSupplements:supplements.length,workflowFamilies:families.size,numberedPrompts:manifest.length,identitySha256:originalIdentity,withNativeCommandPaths:reviews.filter(row=>row.commands>0).length,researchRows:reviews.filter(row=>row.family==='research').map(row=>row.id),unresolvedHistoricalOwners:reviews.filter(row=>row.missing.length),nativeGameplayNewlyAccepted:false};
+ const result={requirements:out.length,linkedPrompts:covered.size,linkedSupplements:supplements.length,guideLinks:SPARK_FEATURES.length,directives:directives.length,workflowFamilies:families.size,numberedPrompts:manifest.length,identitySha256:originalIdentity,withNativeCommandPaths:reviews.filter(row=>row.commands>0).length,researchRows:reviews.filter(row=>row.family==='research').map(row=>row.id),unresolvedHistoricalOwners:reviews.filter(row=>row.missing.length),nativeGameplayNewlyAccepted:false};
  const serialized=[...headers.slice(0,19),...traceHeaders,...(retainFinal?[finalHeader]:[])];
  const reviewed=retainFinal?out.map(row=>[...row,acceptance.get(row[0])]):out;
  const csv=[serialized,...reviewed].map(row=>row.map(csvQuote).join(',')).join('\n')+'\n';

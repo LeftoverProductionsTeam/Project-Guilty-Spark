@@ -6,7 +6,7 @@ import HowTo from './HowTo';
 import ExternalBrowserLink from './ExternalBrowserLink';
 import { fieldLogs } from '../learningFieldLogs';
 import { useMapState } from '../mapSession';
-import { readFeatureGuide } from '../featureWorkflow';
+import { type FeatureNavigation, readFeatureGuide } from '../featureWorkflow';
 import '../learningCenter.css';
 
 const Academy = lazy(() => import('./Academy'));
@@ -23,7 +23,7 @@ export default function LearningCenter({ project, inspection, settings, section,
   settings: Partial<Settings>;
   section: LearningSection;
   onSection: (section: LearningSection) => void;
-  navigate: (workspace: Workspace) => void;
+  navigate: FeatureNavigation;
 }) {
   return <div className="analysis-page learning-center">
     <div className="learning-navigation">

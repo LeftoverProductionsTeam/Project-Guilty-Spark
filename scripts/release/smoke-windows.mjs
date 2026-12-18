@@ -2104,6 +2104,13 @@ try {
     const guides = page.getByRole('navigation', {name:'Task guides'});
     const article = page.locator('.learning-guide');
     const title = page.locator('.gs-workspace-window-title');
+    // Reproduce settings navigation after the appearance panel was used.
+    await chooseTool(page,'Settings & tools');
+    await page.getByRole('tab',{name:'Interface Studio',exact:true}).click();
+    const settingsGuides={
+      'ce-setup':'Dependencies & setup','dependency-guide':'Dependencies & setup',
+      'forerunner-connection':'Games & tools',
+    };
     const visits = [];
     for (const feature of SPARK_FEATURES) {
       await chooseTool(page, 'Learning center');
@@ -2134,6 +2141,9 @@ try {
       if (label==='Choose a map first' || label==='Create or open source map') expect(destination).toBe('Map library');
       else if (feature.id!=='learn') expect(label.toLowerCase()).toBe('open '+destination.toLowerCase());
       const width = await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
+      if(settingsGuides[feature.id]){
+        await expect(page.getByRole('tab',{name:settingsGuides[feature.id],exact:true,selected:true})).toBeVisible();
+      }
       expect(width, feature.id+' horizontal overflow').toBeLessThanOrEqual(1);
       visits.push([feature.id,label,destination,width]);
       console.log('ROUTE',feature.id,label,'=>',destination,width);

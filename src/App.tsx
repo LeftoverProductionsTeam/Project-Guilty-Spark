@@ -312,6 +312,11 @@ export default function App() {
   }
   function openDependencySetup(){setSettingsTab('dependencies');setWorkspace('settings');}
   function openCommunityFlavorSetup(flavor:import('./runtimeWorkbench').OpenCeFlavor){writeMapSession(current?.id??'global','hosting.runtime','openCe');writeMapSession('global','tools.dashboard','setup');writeMapSession('global','tools.enginePackage',flavor);writeMapSession('global','tools.downloadOpen',flavor!=='forerunner');if(flavor==='forerunner')writeMapSession('global','tools.connectRuntime','openCe');setDependencyRuntime('openCe');setSettingsTab('tools');setWorkspace('settings');}
+  const navigateGuide: import('./featureWorkflow').FeatureNavigation = (target,setup) => {
+    if (setup === 'forerunner') return openCommunityFlavorSetup('forerunner');
+    if (setup === 'dependencies') return openDependencySetup();
+    setWorkspace(target);
+  };
   function selectSettingsTab(tab:WorkflowRoute['settingsTab']){setSettingsTab(tab);setWorkspace('settings');}
   const [ownedHeaderArt,setOwnedHeaderArt] = useState<{url:string;tagId:number}|null>(null);
   const [ownedHeaderLoading,setOwnedHeaderLoading] = useState(false);
@@ -1837,7 +1842,7 @@ export default function App() {
     // Retained workspaces always receive their own latest document. Never bind
     // a hidden editor to whichever map happens to be active in this window.
     const workspace=target,current=map?.history.current??null,inspection=map?.inspection??null,meshes=map?.meshes??{},history=map?.history??{...initialHistory,limit:documents.limit},activeMap=map;
-    if (workspace === 'learning') return <LearningCenter project={current} inspection={inspection} settings={data.settings} section={learningSection} onSection={setLearningSection} navigate={setWorkspace}/>;
+    if (workspace === 'learning') return <LearningCenter project={current} inspection={inspection} settings={data.settings} section={learningSection} onSection={setLearningSection} navigate={navigateGuide}/>;
     if (workspace === 'get-started') return <GettingStarted onImport={() => void importFiles()} onCreateMap={() => setCreateModal('multiplayer')} importing={busy} onSetupFlavor={openCommunityFlavorSetup} onWalkthrough={()=>setInterfacePreferences(previous=>({...previous,walkthroughEnabled:true}))} data={data} onApply={applySettings} navigate={target => {
       markFirstVisitSeen();
       if (target === 'host-game') {
@@ -1848,7 +1853,7 @@ export default function App() {
         setWorkspace('academy');
       } else setWorkspace(target);
     }}/>;
-    if (workspace === 'features') return <Features project={current} openMaps={documents.documents.length} navigate={setWorkspace}/>;
+    if (workspace === 'features') return <Features project={current} openMaps={documents.documents.length} navigate={navigateGuide}/>;
     if (workspace === 'community') return <CommunityThanks/>;
     if (workspace === 'map-finder') return <CommunityMaps onImport={()=>void importFiles()} onImportConvert={()=>void importFiles(undefined,'build')} currentMapTitle={current?.source?current.title:null} onConvertCurrent={()=>setWorkspace('build')} onLibrary={()=>setWorkspace('library')} busy={busy} onDownloaded={openDownloadedMaps} targetLabel={data.settings.preferredHalo==='mccSteam'||!data.settings.preferredHalo?'MCC Halo 1':data.settings.preferredHalo}/>;
     if (workspace === 'interface' || workspace === 'settings' && settingsTab === 'interface') return <SettingsPanel tab="interface" onTab={selectSettingsTab}><InterfaceStudio background={background} key={current?.id} scaleStatus={uiScaleStatus}
@@ -2454,9 +2459,9 @@ export default function App() {
               settings={data.settings}
               onSettings={openDependencySetup}
               onSetupFlavor={openCommunityFlavorSetup}
-              onNavigate={(target) => {
+              onNavigate={(target,setup) => {
                 markFirstVisitSeen();
-                setWorkspace(target);
+                navigateGuide(target,setup);
               }}
               onClose={() => setShowFinder(false)}
             /></Suspense>

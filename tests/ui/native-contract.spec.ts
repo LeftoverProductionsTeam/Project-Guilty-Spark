@@ -13239,7 +13239,10 @@ test('loaded map guides open the advertised workspace and editing section',async
   test.setTimeout(150000);
   await mockDesktop(page);
   await openFixture(page);
+  await chooseTool(page,'Settings & tools');
+  await page.getByRole('tab',{name:'Interface Studio',exact:true}).click();
   const sections:Record<string,string>={
+    'ce-setup':'Dependencies & setup','forerunner-connection':'Games & tools','dependency-guide':'Dependencies & setup',
     'game-modes':'Rules','visual-logic':'Logic / Events',extraction:'Extraction',
     'cinematic-timeline':'Cinematic timeline','custom-powerups':'Custom power-ups',
     missions:'Mission director',sessions:'Halo server','portability-lab':'Portability Lab',
@@ -13249,7 +13252,7 @@ test('loaded map guides open the advertised workspace and editing section',async
   const guides=page.getByRole('navigation',{name:'Task guides'});
   const errors:string[]=[];
   page.on('pageerror',error=>errors.push(error.message));
-  for(const feature of SPARK_FEATURES.filter(f=>f.needsProject && f.status!=='Research')){
+  for(const feature of SPARK_FEATURES.filter(f=>(f.needsProject || f.workspace==='settings') && f.status!=='Research')){
     await test.step(taskLabel(feature),async()=>{
       await chooseTool(page,'Learning center');
       await search.fill(taskLabel(feature));

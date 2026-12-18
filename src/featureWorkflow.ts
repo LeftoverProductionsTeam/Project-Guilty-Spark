@@ -2,6 +2,8 @@ import type { SparkFeature } from './featureCatalog';
 import type { Project, Workspace } from './types';
 import { writeMapSession } from './mapSession';
 
+export type FeatureNavigation = (workspace:Workspace, setup?:'dependencies'|'forerunner')=>void;
+
 export function featureWorkflowTarget(feature: SparkFeature, project: Project | null): Workspace {
   return (feature.needsProject && !project) || (feature.workshopEntry && !project?.quickForge)
     ? 'library'
@@ -11,10 +13,14 @@ export function featureWorkflowTarget(feature: SparkFeature, project: Project | 
 export function openFeatureWorkflow(
   feature: SparkFeature,
   project: Project | null,
-  navigate: (workspace: Workspace) => void,
+  navigate: FeatureNavigation,
 ) {
   const target = featureWorkflowTarget(feature, project);
   // Explicit guide links select their section. Normal workspace switches still resume the previous tab.
+  if (target === 'settings') {
+    if (feature.id === 'forerunner-connection') return navigate(target,'forerunner');
+    if (feature.id === 'dependency-guide' || feature.id === 'ce-setup') return navigate(target,'dependencies');
+  }
   if (target === 'world' && project) {
     if (feature.id === 'viewport-assets' || feature.id === 'native-asset-import') {
       writeMapSession(project.id, 'level.target', 'source');

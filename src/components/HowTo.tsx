@@ -1,9 +1,8 @@
 import { workspaceLabel } from '../workspaceCatalog';
 import { useMapState } from '../mapSession';
-import type { Workspace } from '../types';
 import type { Project } from '../types';
 import { SPARK_FEATURES, searchFeatures, taskLabel, taskSummary } from '../featureCatalog';
-import { featureWorkflowTarget, openFeatureWorkflow } from '../featureWorkflow';
+import { type FeatureNavigation, featureWorkflowTarget, openFeatureWorkflow } from '../featureWorkflow';
 import { Pill } from './ui';
 import { academyTerms } from '../learningGlossary';
 import { fieldLogs } from '../learningFieldLogs';
@@ -135,7 +134,7 @@ export default function HowTo({
   section,
   project = null,
 }: {
-  navigate: (workspace: Workspace) => void;
+  navigate: FeatureNavigation;
   section: 'guides' | 'glossary';
   openGlossary: () => void;
   project?: Project | null;

@@ -4,9 +4,8 @@ import type { OpenCeFlavor } from '../runtimeWorkbench';
 import type {Project,Settings,RuntimeId} from '../types';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ArrowRight, Command, Search, X } from 'lucide-react';
-import type { Workspace } from '../types';
 import type { WorkspaceFinderItem } from '../workspaceFinder';
-import { featureWorkflowTarget, openFeatureWorkflow, readFeatureGuide } from '../featureWorkflow';
+import { type FeatureNavigation, featureWorkflowTarget, openFeatureWorkflow, readFeatureGuide } from '../featureWorkflow';
 import { workspaceLabel } from '../workspaceCatalog';
 import { taskItems, filterWorkspaceFinder } from '../workspaceFinder';
 
@@ -14,7 +13,7 @@ export default function WorkspaceFinder({items,onNavigate,onClose,project=null,s
   launchOnly?:boolean;runtime:RuntimeId;onRuntimeChange:(runtime:RuntimeId)=>void;
   project?:Project|null;settings?:Settings;onSettings?:()=>void;onSetupFlavor?:(flavor:OpenCeFlavor)=>void;
   items: readonly WorkspaceFinderItem[];
-  onNavigate: (id:Workspace)=>void;
+  onNavigate: FeatureNavigation;
   onClose:()=>void;
 }){
   const [query,setQuery]=useState('');
@@ -49,7 +48,7 @@ export default function WorkspaceFinder({items,onNavigate,onClose,project=null,s
     document.addEventListener('keydown',onKey,true);
     return()=>{document.removeEventListener('keydown',onKey,true);};
   },[]);
-  const navigate=(id:Workspace)=>{onNavigate(id);onClose();};
+  const navigate:FeatureNavigation=(id,setup)=>{onNavigate(id,setup);onClose();};
   const needsMap=(item:WorkspaceFinderItem)=>!!item.feature && item.feature.workspace!=='library' && featureWorkflowTarget(item.feature,project)==='library';
   const describe=(item:WorkspaceFinderItem)=>{
     if(!item.feature)return item.help;

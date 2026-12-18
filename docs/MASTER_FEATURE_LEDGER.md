@@ -121,6 +121,88 @@ Use these checks when the matching candidate and owned fixtures are ready. The r
 - [ ] With two physical monitors, verify drawer detachment, moving between monitors, disconnect and layout recovery. Exercise live capture on the supported setup.
 - [ ] On clean Windows and supported native Linux/macOS hosts, verify setup, owned-map editing, native build, package installation and safe rollback. Retail MCC Alpine play needs its matching Excession template. Legacy checks need owned fixtures for the advertised editions and architectures.
 
+## Learning center guide index
+
+Find a guide by its displayed name in **Learning center → Find a demo or workflow**. Use the related IDs to look up the original scope, linked numbered prompts, evidence and open checks in the [master CSV](MASTER_FEATURE_LEDGER.csv). The last column shows the label in Spark. Final acceptance is tracked separately in the CSV.
+
+These links identify related work. A single guide can cover part of a requirement or combine several. For later requirements such as Extraction persistence, aircraft transport and Forerunner integration, also consult the [supplemental directives](#later-directives-by-workflow).
+
+| Guide in Spark | Guide ID | Related requirements | Catalog label |
+| --- | --- | --- | --- |
+| Create a game mode | `game-modes` | C32-gametypes, P03-004 | Authoring |
+| Connect events and actions | `visual-logic` | P04-002, C63-native-door-logic | Authoring |
+| Set up Extraction | `extraction` | P04-002, C34-connected-world | Authoring |
+| Plan a cutscene | `cinematic-timeline` | P04-004 | Authoring |
+| Change the same value on several maps | `multi-map-batch-editing` | C41-smart-router, C33R-map-context | Halo tools required |
+| Native actor & multiplayer AI lab | `native-ai-research` | C34-ai-authority, C36-ai-sync | Research |
+| Original Zombie Apocalypse recovery | `zombie-original` | P03-008, C44-zombie-authority | Research |
+| Build rooms and tunnels | `bsp-workshop` | P03-001, P03-002, C32-bsp | Halo tools required |
+| Make a door open automatically | `native-door-logic` | C63-native-door-logic | Halo tools required |
+| Name a vehicle for mission events | `native-vehicle-script-names` | P04-002, P03-009 | Halo tools required |
+| Connect two maps with a tunnel | `bsp-connections` | C43-two-regions, C57-002 | Halo tools required |
+| Plan regions in MegaWorld | `megaworld-atlas` | C43-original-atlas | Authoring |
+| Bring outside tag edits back into Spark | `native-external-roundtrip` | C35-external-tags, C63-source-save-reconcile | Halo tools required |
+| Build a solo Firefight round | `native-firefight-round` | C51-002, P03-007 | Halo tools required |
+| Import models and the files they need | `native-asset-import` | C33-recursive, C33W-asset-transfer | Halo tools required |
+| Edit a shared map with SparkLink | `sparklink-native` | C39-core, C59-004 | Version specific |
+| Host a Chupathingy server | `community-dedicated` | C34-host-game | Version specific |
+| Host a private Custom Edition build | `ce-private-host` | C33R-hosting, C43-ce-launch-path | Version specific |
+| Connect or install Custom Edition | `ce-setup` | C33-setup | Version specific |
+| Preview Halo characters | `native-home-showcase` | C54-003, C54-004 | Version specific |
+| Save changes to a map copy | `smart-edit` | C41-smart-router, C41-direct-cache | Version specific |
+| Check map compatibility | `portability-lab` | C36-portability-lab | Built in |
+| Arrange panels and work in fullscreen | `workspace-drawers` | C35-drawers, C35-fullscreen | Built in |
+| Record from a separate window | `recording-director` | C35-director-window, C35-recording | Built in |
+| Browse community maps | `visual-catalog` | C35-catalog | Built in |
+| Connect Forerunner | `forerunner-connection` | C63-runtime-onboarding, C34-all-runtimes | Version specific |
+| Find missing tools and files | `dependency-guide` | C34U-dependency-guide | Built in |
+| Download maps inside Spark | `direct-download` | C32-catalog | Built in |
+| Check for edits made outside Spark | `external-saves` | C34U-external-hmt-refresh | Built in |
+| Place objects from the Asset Library | `viewport-assets` | C33W-asset-transfer, P07-004 | Built in |
+| Build edits from Sapien and Guerilla | `working-tag-build` | C34-working-tags | Halo tools required |
+| Control which connected areas are visible | `visibility-zones` | C34U-visibility-zones | Halo tools required |
+| Live Rebuild in Chupathingy | `live-rebuild` | C34-working-tags, C34-all-runtimes | Version specific |
+| Reconnect to a live game | `live-recovery` | C33-live | Version specific |
+| Switch between first and third person | `quick-camera` | C33R-third-person | Version specific |
+| Duplicate a campaign tag | `tag-duplicates` | C33R-campaign-dup | Halo tools required |
+| Inspect menus and the HUD | `ui-maps` | C33R-ui-maps | Authoring |
+| Use Shift to sprint | `native-sprint` | C33R-sprint | Version specific |
+| Set up an over-the-shoulder camera | `native-shoulder` | C33R-third-person | Version specific |
+| Create a power-up | `custom-powerups` | C33R-powerups | Halo tools required |
+| Set background sounds for an area | `bsp-audio` | C33R-sound-events | Halo tools required |
+| Sound events and spatial mixing | `spatial-audio` | C33R-sound-events | Built in |
+| Place repeating sounds | `native-loop-emitters` | C33R-sound-events | Halo tools required |
+| Remembered Halo & tool setup | `setup` | C33-setup, C33-onboarding | Built in |
+| Open a map | `library` | C33W-map-documents | Built in |
+| Multiple maps & windows | `tabs` | C33R-map-context, C53-003 | Built in |
+| Explore a map in the Level editor | `viewer` | C32-world, C33-controls | Built in |
+| Place models and player starts | `models` | C33-models, P03-009 | Built in |
+| Preview textures and lighting | `appearance` | C33-appearance, C33-textures | Built in |
+| Change the sky, lighting and fog | `environment` | C33-lighting | Built in |
+| Adjust highlights and other visual effects | `effects` | C33-appearance | Built in |
+| Map sound previews | `sound` | C33-sounds | Built in |
+| Move, rotate and snap objects | `transform` | C33-axis, C33-controls | Built in |
+| Edit terrain and check collision | `geometry` | C32-bsp, C33R-collision | Halo tools required |
+| Transfer assets between maps | `transfer` | C33R-asset-transfer | Built in |
+| Import or export 3D models | `interchange` | P04-006 | Built in |
+| Edit weapons, vehicles and materials | `tags` | C32-tag-roundtrip | Built in |
+| Import and export tags | `extract` | C33-recursive | Halo tools required |
+| Compare two map versions | `compare` | C36-roundtrip, C36-portability-lab | Built in |
+| Convert a classic map for MCC | `convert` | C33R-ce-download-convert | Halo tools required |
+| Build and test a map | `build` | P03-005, P07-002 | Halo tools required |
+| Edit objects in a running MCC game | `live` | C33-live | Version specific |
+| Resize a vehicle during play | `vehicles` | C33-scale | Version specific |
+| Work together in SparkLink | `collaborate` | C33-shared, C39-core | Built in |
+| Machinima camera workspace | `director` | C33W-director | Built in |
+| Import and preview character animations | `animations` | C33R-animations | Halo tools required |
+| Record in-game camera shots | `engine-camera` | C33R-machinima, C35-capture | Halo tools required |
+| Plan a mission | `missions` | P04-002 | Authoring |
+| Host a private game | `sessions` | C33R-hosting | Authoring |
+| Recover files from a saved map | `source-recovery` | C34-recovery | Halo tools required |
+| Restore a saved version | `snapshots` | C33-snapshots | Built in |
+| Customize the workspace | `interface` | C32-theme, C33-glass | Built in |
+| Follow a lesson or look up a word | `learn` | C32-academy, C33-onboarding | Built in |
+
 ## Later directives by workflow
 
 Use this index to find all 35 November supplements alongside the numbered prompts. A directive can affect multiple features. The [directive ledger](DIRECTIVE_LEDGER.md) groups the work into 34 decisions with separate evidence and remaining checks. Historical requests do not change current release permissions.

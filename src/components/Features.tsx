@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArrowRight, BookOpen } from 'lucide-react';
 import { SPARK_FEATURES, searchFeatures, taskLabel, taskSummary } from '../featureCatalog';
-import { featureWorkflowTarget, openFeatureWorkflow, readFeatureGuide } from '../featureWorkflow';
+import { type FeatureNavigation, featureWorkflowTarget, openFeatureWorkflow, readFeatureGuide } from '../featureWorkflow';
 import type { Project, Workspace } from '../types';
 import { workspaceLabel } from '../workspaceCatalog';
 import '../features.css';
@@ -27,7 +27,7 @@ const toolNames: Partial<Record<Workspace, string>> = {world:'Level Editor', qui
 export default function Features({project, openMaps, navigate}: {
   project: Project | null;
   openMaps: number;
-  navigate: (workspace: Workspace) => void;
+  navigate: FeatureNavigation;
 }) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('All');
