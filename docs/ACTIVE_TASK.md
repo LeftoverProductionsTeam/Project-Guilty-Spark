@@ -3,10 +3,12 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 2139eb76 Windows Latest. Packaged Blood Gulch Warthog DDS preview, native review entry and clear verified.
-Next action: Verify Review viewport image through working tags, cache compilation and Forerunner rendering. Retain campaign map click profiling, door and recipient installation gates.
+Latest verified revision: 83e161b7 Windows Latest. Longest CE native DDS replacement verified through D3D11 on Forerunner.
+Next action: Check the Inspector Review viewport image shortcut through the same source workflow. Retain campaign map click profiling, door and recipient installation gates.
 
 ## Acceptance
+
+Longest Tag editor DDS replacement, source accept, reopen, CE compilation and native Forerunner capture passed. See CREATOR_HANDOFF.md for exact scope.
 
 Artwork review controls and DDS conversion passed focused checks. See CREATOR_HANDOFF.md for packaged coverage and remaining gameplay checks.
 

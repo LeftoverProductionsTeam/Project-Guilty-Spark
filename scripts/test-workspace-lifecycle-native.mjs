@@ -1363,6 +1363,11 @@ try{
           const sceneName='lighting-'+renderer+'.obj',shots=path.join(dir,'logs',renderer);
           await fs.mkdir(shots);
           const env=privateCaptureEnv(dir,renderer,level+'@ce',sceneName,shots,compact);
+          if(art){
+            // Sample once per second while the bot turns past the metal walls.
+            env.HALO_SCREENSHOT_EVERY=compact?'30':'60';
+            env.HALO_SCREENSHOT_LIMIT='22';
+          }
           expect(await hash(path.join(dir,installed))).toBe(built.sha256);
           console.log('Private rendering stage',dir);
           const {stdout,stderr}=await runOwned(path.join(dir,'forerunner.exe'),[],{cwd:dir,env,windowsHide:true,encoding:'utf8',timeout:45000,maxBuffer:16000000});
@@ -1374,13 +1379,27 @@ try{
           expect(log.match(/renderer=([\w-]+)/)?.[1]).toBe(renderer==='gl'?'gl':'bgfx-'+renderer);
           expect(log).toContain('scene capture: '+level+'@ce BSP 0');
           if(art){
-            const frame=await fs.readFile(path.join(shots,compact?'frame00360.bmp':'frame00720.bmp'));
-            let magenta=0;
-            for(let i=frame.readUInt32LE(10);i<frame.length;i+=4)
-              if(frame[i]>60&&frame[i+2]>60&&frame[i+1]*3<Math.min(frame[i],frame[i+2]))magenta++;
-            console.log('ART rendered pixels',magenta,JSON.stringify(report.lighting));
-            expect(magenta).toBeGreaterThan(500);
-            report.lighting.captures.push({renderer,magenta,executable:await hash(path.join(dir,'forerunner.exe'))});
+            const count=(bytes,start)=>{
+              let total=0;
+              for(let i=start;i<bytes.length;i+=4)
+                if(bytes[i]>60&&bytes[i+2]>60&&bytes[i+1]*3<Math.min(bytes[i],bytes[i+2]))total++;
+              return total;
+            };
+            const frames={},textures={};
+            for(const name of await fs.readdir(shots)){
+              if(!/^frame\d+\.bmp$/.test(name))continue;
+              const bytes=await fs.readFile(path.join(shots,name));
+              frames[name]=count(bytes,bytes.readUInt32LE(10));
+            }
+            for(const name of await fs.readdir(dir)){
+              if(!name.startsWith(sceneName)||!name.endsWith('.tga'))continue;
+              const bytes=await fs.readFile(path.join(dir,name));
+              if(bytes.length===18+dimensions[0][0]*dimensions[0][1]*4)textures[name]=count(bytes,18);
+            }
+            console.log('ART runtime',JSON.stringify({frames,textures,source:report.lighting}));
+            expect(Object.values(textures)).toContain(dimensions[0][0]*dimensions[0][1]);
+            expect(Math.max(...Object.values(frames))).toBeGreaterThan(500);
+            report.lighting.captures.push({renderer,frames,textures,executable:await hash(path.join(dir,'forerunner.exe'))});
             continue;
           }
           const scene=await fs.readFile(path.join(dir,sceneName),'utf8');
