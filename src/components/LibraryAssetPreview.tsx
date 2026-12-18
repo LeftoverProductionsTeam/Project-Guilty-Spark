@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react';
+import {memo,useEffect,useRef,useState} from 'react';
 import type {ViewportAsset} from '../viewportAssets';
 import SoundAudition from './SoundAudition';
 import NativeModelPreview from './NativeModelPreview';
@@ -65,13 +65,31 @@ function schedule(action:()=>Promise<void>,priority:()=>number){
     if(running<2)start();else queue.push({start,priority});
   });
 }
-export default function LibraryAssetPreview({ item }: { item: ViewportAsset }) {
+export default memo(function LibraryAssetPreview({ item }: { item: ViewportAsset }) {
+  if(item.kind!=='model')return <div className="library-asset-preview">{item.kind === 'sound' ? (
+        <>
+          <SoundAudition tracks={async()=>{
+            if(!item.looping)return [{projectId:item.sourceId,tagId:item.tagId,sourceHash:item.sourceSha256}];
+            const emitters=await librarySoundEmitters(item,[0,0,0]);
+            return [...new Map(emitters.map(e=>[e.tagId,{projectId:e.sourceProjectId??item.sourceId,tagId:e.tagId,sourceHash:item.sourceSha256}])).values()];
+          }}/>
+        </>
+      ) : (
+        <small>{item.kind === 'mesh' ? 'Custom model' : 'Custom sound'}</small>
+      )}</div>;
+  return <ModelThumbnail item={item}/>;
+});
+
+type ModelItem=Extract<ViewportAsset,{kind:'model'}>;
+function ModelThumbnail({item}:{item:ModelItem}){
   const scope=useTextureResourceScope(item.sourceId);
-  const cacheKey=item.kind==='model'?JSON.stringify([item.key,item.asset.sourceSha256,scope]):item.key;
-  const persistent=item.kind==='model'&&!!scope&&/^[a-f0-9]{64}$/i.test(item.asset.sourceSha256);
+  // Identical source bytes and texture pins can share thumbnails across
+  // separate open documents. Unpinned resources stay document-local.
+  const persistent=!!scope&&/^[a-f0-9]{64}$/i.test(item.asset.sourceSha256);
+  const cacheKey=JSON.stringify([persistent?item.asset.tagId:item.key,item.asset.sourceSha256,item.asset.class,item.asset.modelVariant,item.path,scope]);
   return <AssetPreview key={cacheKey} item={item} cacheKey={cacheKey} persistent={persistent}/>;
 }
-function AssetPreview({item,cacheKey,persistent}:{item:ViewportAsset;cacheKey:string;persistent:boolean}) {
+function AssetPreview({item,cacheKey,persistent}:{item:ModelItem;cacheKey:string;persistent:boolean}) {
   const host = useRef<HTMLDivElement>(null),
     complete = useRef<((url: string, completeMaterials?:boolean) => void) | null>(null);
   const [src, setSrc] = useState(thumbs.get(cacheKey) ?? ''),
@@ -151,32 +169,12 @@ function AssetPreview({item,cacheKey,persistent}:{item:ViewportAsset;cacheKey:st
   }, [cacheKey, persistent, src, activity.active, activity.graphicsResident]);
   return (
     <div className="library-asset-preview" ref={host} data-preview-source={diskHit?'disk':undefined}>
-      {item.kind === 'model' ? (
-        render ? (
+      {render ? (
           <NativeModelPreview asset={item.asset} live={false} thumbnail onSnapshot={(url,ok) => complete.current?.(url,ok)} />
         ) : src ? (
-          <img
-            src={src}
-            draggable={false}
-            alt={'Actual textured Halo model: ' + item.name}
-            width="192"
-            height="128"
-          />
-        ) : (
-          error ? <small title={error} role="alert">Preview unavailable</small> :
-            <small aria-label={'Loading '+item.name} className="asset-thumb-loading">Loading&hellip;</small>
-        )
-      ) : item.kind === 'sound' ? (
-        <>
-          <SoundAudition tracks={async()=>{
-            if(!item.looping)return [{projectId:item.sourceId,tagId:item.tagId,sourceHash:item.sourceSha256}];
-            const emitters=await librarySoundEmitters(item,[0,0,0]);
-            return [...new Map(emitters.map(e=>[e.tagId,{projectId:e.sourceProjectId??item.sourceId,tagId:e.tagId,sourceHash:item.sourceSha256}])).values()];
-          }}/>
-        </>
-      ) : (
-        <small>{item.kind === 'mesh' ? 'Custom model' : 'Custom sound'}</small>
-      )}
+          <img src={src} draggable={false} alt={'Actual textured Halo model: ' + item.name} width="192" height="128" />
+        ) : error ? <small title={error} role="alert">Preview unavailable</small> :
+            <small aria-label={'Loading '+item.name} className="asset-thumb-loading">Loading&hellip;</small>}
 
     </div>
   );

@@ -1,5 +1,5 @@
 /** Per-map UI state, separate from authored edits and build fingerprints. */
-import { useSyncExternalStore } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { MapInspection, Project } from './types';
 const cache = new Map<string, Record<string, unknown>>(),
@@ -169,6 +169,7 @@ export function useMapState<T>(
   id: string,
   key: string,
   initial: T | (() => T),
+  listen = true,
 ): [T, Dispatch<SetStateAction<T>>] {
   const get = () => {
     const local=scoped(id,key),r = record(local);
@@ -188,7 +189,7 @@ export function useMapState<T>(
     return r[key] as T;
   };
   const value = useSyncExternalStore(
-    (callback) => subscribeMapSession([id],key,callback),
+    useCallback((callback:()=>void) => listen ? subscribeMapSession([id],key,callback) : () => {},[id,key,listen]),
     get,
     get,
   );

@@ -137,6 +137,72 @@ try {
     await expect(menu).toBeHidden();
     receipt.checks.push('Workspace menu opens without shifting content and closes with Escape');
   }
+  if(process.env.SPARK_VIEWPORT_PROFILE_MAPS){
+    const paths=JSON.parse(process.env.SPARK_VIEWPORT_PROFILE_MAPS);
+    const call=(command,args)=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
+    await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false}});
+    const originals=await Promise.all(paths.map(async file=>hash(await fs.readFile(file))));
+    const maps=await call('import_paths',{paths});
+    expect(maps.length).toBe(paths.length);
+    await page.setViewportSize({width:1440,height:900});
+    await page.addInitScript(()=>{
+      window.__GS_PROFILE__=true;
+      window.addEventListener('click',()=>{window.clickStart=performance.now()},true);
+      window.reads=0;
+      const get=IDBObjectStore.prototype.get;
+      IDBObjectStore.prototype.get=function(...args){if(this.name==='cards')window.reads++;return get.apply(this,args)};
+    });
+    await page.reload();
+    const frame=async selector=>page.evaluate(selector=>new Promise((resolve,reject)=>{
+      const start=performance.now();
+      const check=()=>{
+        const match=[...document.querySelectorAll(selector)].find(el=>el.getBoundingClientRect().width>0);
+        if(match)return requestAnimationFrame(()=>resolve(Math.round(performance.now()-window.clickStart)));
+        if(performance.now()-start>45000)return reject(Error('No visible '+selector));
+        requestAnimationFrame(check);
+      };
+      check();
+    }),selector);
+    const viewport='[data-testid="viewport"] canvas',card='.library-asset-preview img';
+    for(const {project} of maps){
+      await chooseTool(page,'Map library');
+      await page.locator('.map-card[data-project-id="'+project.id+'"]').click();
+      const first=await frame(viewport),thumbnail=await frame(card);
+      await expect(page.locator('.world-layout[data-material-loading="false"][data-pending-materials="0"]:visible')).toBeVisible({timeout:90000});
+      await page.waitForTimeout(900);
+      const field=page.locator('.viewport-asset-library:visible input[type=search]').first();
+      const filter=async()=>field.evaluate(async el=>{
+        const times=[];
+        for(const value of ['p','pi','pis','pist','pistol','','rifle','']){
+          const t=performance.now();
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,value);
+          el.dispatchEvent(new Event('input',{bubbles:true}));
+          await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+          times.push(Math.round(performance.now()-t));
+        }
+        return times;
+      });
+      const search=await filter();
+      const canvas=page.locator(viewport+':visible').first(),box=await canvas.boundingBox();
+      await page.mouse.move(box.x+box.width*.48,box.y+box.height*.45);
+      await page.evaluate(()=>{window.framesMs=[];let last=performance.now();function measure(){let now=performance.now();window.framesMs.push(now-last);last=now;window.frameHandle=requestAnimationFrame(measure)}measure()});
+      await page.mouse.down();
+      await page.mouse.move(box.x+box.width*.6,box.y+box.height*.52,{steps:40});
+      await page.mouse.up();
+      const frames=await page.evaluate(()=>{cancelAnimationFrame(window.frameHandle);return window.framesMs.slice(1).map(Math.round)});
+      const switches=[];
+      for(let i=0;i<4;i++){
+        await chooseTool(page,'Build & playtest');
+        const build=await frame('.build-page');
+        await chooseTool(page,'Level editor');
+        switches.push([build,await frame(viewport),await frame(card)]);
+      }
+      const data=await page.evaluate(()=>({reads:window.reads,ipc:performance.getEntriesByType('measure').filter(e=>/asset_source|preview_owned|catalog.assets/.test(e.name)).reduce((out,e)=>{out[e.name]=(out[e.name]??0)+1;return out},{})}));
+      console.log('PROFILE '+JSON.stringify({map:project.title,first,thumbnail,search,frames,switches,...data}));
+    }
+    expect(await Promise.all(paths.map(async file=>hash(await fs.readFile(file))))).toEqual(originals);
+    receipt.checks.push('Profiled loaded maps, viewport gestures, asset search and workspace switches');
+  }
   if (process.env.SPARK_VERSION_PICKER_MAPS) {
     const paths=JSON.parse(process.env.SPARK_VERSION_PICKER_MAPS);
     const originals=await Promise.all(paths.map(async file=>hash(await fs.readFile(file))));

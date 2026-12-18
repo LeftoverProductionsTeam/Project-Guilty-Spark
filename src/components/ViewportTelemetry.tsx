@@ -25,6 +25,7 @@ function worldDrawCategory(object: Object3D): DrawCategory {
 export default function ViewportTelemetry(){
   const {gl,camera,controls,scene,invalidate}=useThree();const previous=useRef('');
   const box=useRef(new Box3()),point=useRef(new Vector3()),vertex=useRef(new Vector3());
+  const nextSceneSample=useRef(0);
   const sample=useRef({seconds:0,frames:0,gizmo:'',decals:''});
   const rendered=useRef<{fps:number;frameMs:number}|null>(null);
   const drawSample = useRef<{ counts: ViewportDrawCounts; restore: () => void } | null>(null);
@@ -90,7 +91,13 @@ export default function ViewportTelemetry(){
     // GPU counters before gl.render describe the previous frame and can omit
     // the final resource upload when a demand-rendered viewport goes idle.
     gl.domElement.dataset.gsPerformance=JSON.stringify({...timing,drawCalls:gl.info.render.calls,triangles:gl.info.render.triangles,geometries:gl.info.memory.geometries,textures:gl.info.memory.textures,sampledAt:Date.now(),drawBreakdown:lastDrawSample.current});
-    sampleRenderedScene();
+    // Picker triangles and decal counts are diagnostics. Always capture
+    // the final demand frame, but avoid a scene walk per moving frame.
+    const now=performance.now();
+    if(gl.domElement.dataset.gsEditorActivity!=='interactive'||now>=nextSceneSample.current){
+      sampleRenderedScene();
+      nextSceneSample.current=now+100;
+    }
   }),[gl,camera,scene]);
   function sampleRenderedScene(){
     const stats=sample.current;

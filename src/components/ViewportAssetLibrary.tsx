@@ -1,7 +1,7 @@
 import { ArrowLeftRight } from 'lucide-react';
 import AssetSourceBrowser from './AssetSourceBrowser';
 import LibraryAssetPreview from './LibraryAssetPreview';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { discoverAssetSources, loadAssetSource, searchAssetSourceIndexes } from '../assetSources';
 import type { AssetIndexEntry, AssetSourceCandidate, AssetSourceInventory } from '../assetSources';
 import { native } from '../api';
@@ -114,9 +114,12 @@ export default function ViewportAssetLibrary({
   const [indexPage,setIndexPage]=useState(0);
   const [assetPage,setAssetPage]=useState(0);
   useEffect(()=>{setIndexPage(0);setAssetPage(0);},[term,kind,activeSource,projectId,inventory,scope]);
-  const indexKey=active&&activeSource==='all'&&term.length<=240?JSON.stringify([term,kind,indexPage]):'';
+  const indexKey=activeSource==='all'&&term.length<=240?JSON.stringify([term,kind,indexPage]):'';
   useEffect(()=>{
-    if(!indexKey||!searchableMaps.length)return;
+    if(!active||!indexKey||!searchableMaps.length)return;
+    // A parked panel keeps its completed page. A new inventory, query or
+    // pending scan still fetches through the native revision checks.
+    if(indexSearch?.key===indexKey&&indexSearch.maps===searchableMaps&&!indexSearch.scanning&&!indexSearch.unavailable)return;
     let current=true;
     const byId=new Map(searchableMaps.map(map=>[map.id,map]));
     const ids=[...byId.keys()];
@@ -137,7 +140,7 @@ export default function ViewportAssetLibrary({
       }
     }
     return()=>{current=false;window.clearTimeout(timer);};
-  },[indexKey,searchableMaps,term,kind,indexPage]);
+  },[active,indexKey,searchableMaps,term,kind,indexPage]);
   const indexed=indexKey&&indexSearch?.key===indexKey&&indexSearch.maps===searchableMaps?indexSearch:null;
   const searching=!!indexKey&&searchableMaps.length>0&&(!indexed||indexed.scanning);
   const shown = useMemo(()=>{
@@ -165,7 +168,68 @@ export default function ViewportAssetLibrary({
   const total=kind==='tags'?tagRows.length:shown.length;
   const pageSize=150;
   const page=Math.max(0,Math.min(assetPage,Math.ceil(total/pageSize)-1));
-  const displayed = shown.slice(page*pageSize,(page+1)*pageSize);
+  const displayed = useMemo(()=>shown.slice(page*pageSize,(page+1)*pageSize),[shown,page]);
+  const sourceOptions = useMemo(()=><>
+          {sources.map(([id, title]) => (
+            <option key={id} value={id}>
+              {title}
+            </option>
+          ))}
+          {[...availableMaps].map(([location, maps])=><optgroup key={location} label={location}>{maps.map(candidate => (
+            <option key={candidate.id} value={'discovered:'+candidate.id}>{candidate.name} · {candidate.engine}</option>
+          ))}</optgroup>)}
+  </>,[sources,availableMaps]);
+  const browser = useMemo(()=><AssetSourceBrowser summaryLabel="Browse sources" onLoaded={open=>setSource(open.project.id)} onInventory={setInventory}/>,[projectId]);
+  // Keep clicks and drops tied to the latest selection without rebuilding
+  // every preview on each scene edit or background search response.
+  const handlers=useRef({begin,replace,activate});
+  useLayoutEffect(()=>{handlers.current={begin,replace,activate};},[begin,replace,activate]);
+  const cards=useMemo(()=>displayed.map((item) => {
+          const block = item.placementIssue ?? placementFailures?.get(item.key);
+          const disabled = unavailable || !!block;
+          const description=[item.name,item.path,[item.sourceTitle,item.sourceEdition].filter(Boolean).join(' \u00b7 ')].join('\n');
+          return (
+            <article key={item.key}>
+              <div
+                className="asset-preview-drag"
+                aria-disabled={disabled}
+                title={[description,block??(disabled?'':'Drag into the viewport')].filter(Boolean).join('\n')}
+                onDragStart={event => event.preventDefault()}
+                onPointerDownCapture={event => {
+                  if (!disabled && !(event.target as HTMLElement).closest('button,input,select,textarea,a')) {
+                    event.preventDefault();
+                    handlers.current.begin(item, event);
+                  }
+                }}
+              >
+                <LibraryAssetPreview item={item} />
+                {canReplace && (item.kind === 'model' || item.kind === 'mesh') && (
+                  <button
+                    type="button"
+                    className="asset-preview-replace"
+                    disabled={disabled}
+                    onClick={() => handlers.current.replace(item)}
+                    aria-label={'Replace selected with '+item.name}
+                    title={'Replace selection with '+item.name}
+                  >
+                    <ArrowLeftRight size={14} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                className="viewport-asset-source"
+                disabled={disabled}
+                onPointerDown={(event) => handlers.current.begin(item, event)}
+                onClick={(event) => handlers.current.activate(item, event)}
+                title={description}
+                aria-label={'Add '+item.name+' at view'}
+              >
+                <strong>{item.name}</strong>
+              </button>
+            </article>
+          );
+        }), [displayed,placementFailures,canReplace,unavailable]);
   const sourceIssues = [...new Set(displayed.flatMap(item=>item.placementIssue?[item.placementIssue]:[]))];
   const failedItems = displayed.filter(item=>placementFailures?.has(item.key));
   return (
@@ -182,14 +246,7 @@ export default function ViewportAssetLibrary({
           onChange={(event) => void chooseSource(event.target.value)}
         >
           <option value="all">All sources</option>
-          {sources.map(([id, title]) => (
-            <option key={id} value={id}>
-              {title}
-            </option>
-          ))}
-          {[...availableMaps].map(([location, maps])=><optgroup key={location} label={location}>{maps.map(candidate => (
-            <option key={candidate.id} value={'discovered:'+candidate.id}>{candidate.name} · {candidate.engine}</option>
-          ))}</optgroup>)}
+          {sourceOptions}
         </select>
         <select
           aria-label="Asset library type"
@@ -210,7 +267,7 @@ export default function ViewportAssetLibrary({
           <option value="sounds">Sounds</option>
         </select>
 
-        <AssetSourceBrowser summaryLabel="Browse sources" onLoaded={open => setSource(open.project.id)} onInventory={setInventory} />
+        {browser}
         {(importModel || importSound) && <div className="asset-library-imports">
           {importModel && <button type="button" aria-label="Import OBJ model" disabled={unavailable} onClick={importModel}>Import OBJ</button>}
           {importSound && <button type="button" aria-label="Import WAV / OGG sound" disabled={unavailable} onClick={importSound}>Import audio</button>}
@@ -278,52 +335,7 @@ export default function ViewportAssetLibrary({
         })}
       </section>}
       {kind!=='tags'&&<div className="viewport-asset-list" key={page}>
-        {displayed.map((item) => {
-          const block = item.placementIssue ?? placementFailures?.get(item.key);
-          const disabled = unavailable || !!block;
-          const description=[item.name,item.path,[item.sourceTitle,item.sourceEdition].filter(Boolean).join(' \u00b7 ')].join('\n');
-          return (
-            <article key={item.key}>
-              <div
-                className="asset-preview-drag"
-                aria-disabled={disabled}
-                title={[description,block??(disabled?'':'Drag into the viewport')].filter(Boolean).join('\n')}
-                onDragStart={event => event.preventDefault()}
-                onPointerDownCapture={event => {
-                  if (!disabled && !(event.target as HTMLElement).closest('button,input,select,textarea,a')) {
-                    event.preventDefault();
-                    begin(item, event);
-                  }
-                }}
-              >
-                <LibraryAssetPreview item={item} />
-                {canReplace && (item.kind === 'model' || item.kind === 'mesh') && (
-                  <button
-                    type="button"
-                    className="asset-preview-replace"
-                    disabled={disabled}
-                    onClick={() => replace(item)}
-                    aria-label={'Replace selected with '+item.name}
-                    title={'Replace selection with '+item.name}
-                  >
-                    <ArrowLeftRight size={14} aria-hidden="true" />
-                  </button>
-                )}
-              </div>
-              <button
-                type="button"
-                className="viewport-asset-source"
-                disabled={disabled}
-                onPointerDown={(event) => begin(item, event)}
-                onClick={(event) => activate(item, event)}
-                title={description}
-                aria-label={'Add '+item.name+' at view'}
-              >
-                <strong>{item.name}</strong>
-              </button>
-            </article>
-          );
-        })}
+        {cards}
       </div>}
       {!total && !indexed?.hits.length && !searching && <p>{kind==='doors'?'No doors in the loaded sources. Use Browse sources to load assets from a campaign map such as a10.':'No matching assets. Try another name, category or map.'}</p>}
 

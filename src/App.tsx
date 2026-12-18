@@ -1823,7 +1823,8 @@ export default function App() {
     return [...visitedLevelViews.current].map(id=>{
     const map=documents.documents.find(map=>map.id===id),project=map?.history.current??null;
     const active=inLevelEditor&&id===(current?.id??'new');
-    return <RetainedLevelView key={id} id={id} active={active} graphicsResident={warm.has(id)} renderGraphics={!requestedPanel(location.search,workspace)}>
+    return <RetainedLevelView key={id} id={id} active={active} graphicsResident={warm.has(id)}
+      parkedInputs={[map,documents.documents,data,epoch,busy,activeJob,logs,windowWriters]} renderGraphics={!requestedPanel(location.search,workspace)}>
       <Suspense fallback={<div className="loading">Opening level editor…</div>}>
         <LevelEditorWorkspace defaultRuntime={data.settings.preferredHalo??undefined} entries={data.entries} onBuild={()=>setWorkspace('build')} project={project} inspection={map?.inspection??null} assetMeshes={map?.meshes??{}} intent={active?workspace as 'world'|'quickforge'|'live':'world'} onSourceEdit={edit} onImportMap={()=>void importFiles()} onContinue={id=>void openProject(id,'world')}
           onOpenWorkshop={()=>setCreateModal('workshop')} onEditingWorkspaceChange={setWorkspace} source={sourceView(map)} newMap={forgeView(null)} notify={notice} onBeforeResources={persist=>save(persist===true,project?.id)} onResourcesConnected={applyResourceMetadata}

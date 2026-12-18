@@ -39,6 +39,7 @@ export default function ViewportSession({
   requiresControls?: boolean;
 }) {
   const { camera, controls, gl } = useThree(),
+    lastPose = useRef<{id:string;key:string;text:string}|null>(null),
     elapsed = useRef(0),
     restored = useRef<{ camera: unknown; controls: unknown } | null>(null),
     flushRef = useRef<() => void>(() => {}),
@@ -78,7 +79,7 @@ export default function ViewportSession({
     }
     restored.current = { camera, controls };
   }, [id, key, camera, controls, contextReady]);
-  function save() {
+  function save(force = true) {
     if (
       !contextReady ||
       restored.current?.camera !== camera ||
@@ -96,15 +97,21 @@ export default function ViewportSession({
       ...('fov' in view?{fov:view.fov}:{}),
       target: orbit?.target ? rounded(orbit.target.toArray()) : undefined,
     };
+    const text=JSON.stringify(pose);
+    const last=lastPose.current;
+    // Texture arrivals can request hundreds of frames with an unchanged camera.
+    // Explicit flushes still reconcile session data with other windows.
+    if(!force&&last?.id===id&&last.key===key&&last.text===text&&gl.domElement.dataset.gsCameraPose===text)return;
     writeMapSession(id, key, pose);
-    gl.domElement.dataset.gsCameraPose = JSON.stringify(pose);
+    lastPose.current={id,key,text};
+    gl.domElement.dataset.gsCameraPose = text;
   }
   useFrame(({ frameloop }, delta) => {
     if (contextReady) flushRef.current = save;
     elapsed.current += delta;
     if (frameloop === 'demand' || elapsed.current > 0.25) {
       elapsed.current = 0;
-      save();
+      save(false);
     }
   });
   useEffect(() => {

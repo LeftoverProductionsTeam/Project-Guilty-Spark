@@ -544,9 +544,9 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   const librarySources = useAssetLibrarySources(library?.documents ?? []);
   const catalog = useMemo(() => viewportAssetCatalog(librarySources), [librarySources]);
   const placementFailures = useAssetPlacementFailures();
-  const [xrQuery,setXrQuery]=useMapState(project.id,'viewport.library.query','');
-  const [xrSource,setXrSource]=useMapState(project.id,'viewport.library.source','all');
-  const [xrKind,setXrKind]=useMapState(project.id,'viewport.library.kind','all');
+  const [xrQuery,setXrQuery]=useMapState(project.id,'viewport.library.query','',xrActive||xrOpening);
+  const [xrSource,setXrSource]=useMapState(project.id,'viewport.library.source','all',xrActive||xrOpening);
+  const [xrKind,setXrKind]=useMapState(project.id,'viewport.library.kind','all',xrActive||xrOpening);
   const [missionActivation]=useMapState<'manual'|'startup'>(project.id,'native-mission-startup','startup');
   const [missionIntro]=useMapState<'source'|'enabled'|'disabled'>(project.id,'native-mission-intro','source');
   const xrLibrary=useMemo(()=>immersiveLibrary(catalog.filter(asset=>!placementFailures.failures.has(asset.key)),xrSource,xrKind,xrQuery),

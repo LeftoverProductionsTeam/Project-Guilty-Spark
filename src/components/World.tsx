@@ -484,7 +484,7 @@ function Scene({
   const altDrag=useRef(false),{gl}=useThree();
   useEffect(()=>{const begin=(event:PointerEvent)=>{altDrag.current=event.altKey;};gl.domElement.addEventListener('pointerdown',begin,true);return()=>gl.domElement.removeEventListener('pointerdown',begin,true);},[gl]);
   const chosen = project.scene.find((o) => o.id === selected);
-  const all = project.scene.filter((o) => o.visible);
+  const all = useMemo(()=>project.scene.filter(o=>o.visible),[project.scene]);
   const selectedObjectIds = useMemo(() => new Set(groupSelection), [groupSelection]);
   useViewportMarquee(!!onMarquee && !fly && !cinematic && !cameraLocked && !pickTarget && !moveDonor,
     () => viewportTransform.current, (contains, additive) => onMarquee?.(contains, additive), onMarqueeEnd);
@@ -1021,9 +1021,9 @@ export default function World({
   const librarySources = useAssetLibrarySources(library?.documents ?? []);
   const catalog = useMemo(() => viewportAssetCatalog(librarySources), [librarySources]);
   const placementFailures = useAssetPlacementFailures();
-  const [xrLibraryQuery,setXrLibraryQuery]=useMapState(project.id,'viewport.library.query','');
-  const [xrLibrarySource,setXrLibrarySource]=useMapState(project.id,'viewport.library.source','all');
-  const [xrLibraryKind,setXrLibraryKind]=useMapState(project.id,'viewport.library.kind','all');
+  const [xrLibraryQuery,setXrLibraryQuery]=useMapState(project.id,'viewport.library.query','',xrActive||xrOpening);
+  const [xrLibrarySource,setXrLibrarySource]=useMapState(project.id,'viewport.library.source','all',xrActive||xrOpening);
+  const [xrLibraryKind,setXrLibraryKind]=useMapState(project.id,'viewport.library.kind','all',xrActive||xrOpening);
   const xrAssets=useMemo(()=>xrActive||xrOpening?immersiveLibrary(catalog.filter(asset=>!placementFailures.failures.has(asset.key)),xrLibrarySource,xrLibraryKind,xrLibraryQuery):[],
     [xrActive,xrOpening,catalog,placementFailures.failures,xrLibrarySource,xrLibraryKind,xrLibraryQuery]);
   useEffect(()=>{if((xrActive||xrOpening)&&(!activity.active||!immersiveWritable))void xrControl?.stop().catch(error=>notify(String(error)));},[xrActive,xrOpening,activity.active,immersiveWritable,xrControl,notify]);
