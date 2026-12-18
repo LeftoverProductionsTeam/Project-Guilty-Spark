@@ -132,14 +132,14 @@ const destinations: Partial<Record<Workspace, string>> = {
   interface: 'Interface Studio',
   library: 'Map library',
   settings: 'Settings & tools',
-  live: 'Level editor',
+  live: 'Live Lab',
   world: 'Level editor',
   quickforge: 'Level editor',
   build: 'Build & playtest',
   machinima: 'Machinima',
   runtimes: 'Multiplayer Hub',
   firefight: 'Firefight rules',
-  tags: 'Tag editor',
+  tags: 'Tag Browser',
   creator: 'Creator Studio',
   assets: 'Asset workshop',
   scenario: 'AI & scenario',
@@ -153,12 +153,14 @@ const destinations: Partial<Record<Workspace, string>> = {
   community: 'Community Thanks',
 };
 export default function HowTo({
+  openGlossary,
   navigate,
   section,
   project = null,
 }: {
   navigate: (workspace: Workspace) => void;
   section: 'guides' | 'glossary';
+  openGlossary: () => void;
   project?: Project | null;
 }) {
   const [query, setQuery] = useMapState('global', 'learning.glossarySearch', '');
@@ -256,7 +258,8 @@ export default function HowTo({
                   </details>
                 )}
                 <div className="button-row">
-                  {guide.status!=='Research' && <button className="primary" onClick={() => openFeatureWorkflow(guide, project, navigate)}>
+                  {guide.id==='learn' ? <button className="primary" onClick={openGlossary}>Open Glossary</button>
+                  : guide.status!=='Research' && <button className="primary" onClick={() => openFeatureWorkflow(guide, project, navigate)}>
                     {target === 'library' && guide.workspace !== 'library'
                       ? guide.workshopEntry
                         ? 'Create or open source map'

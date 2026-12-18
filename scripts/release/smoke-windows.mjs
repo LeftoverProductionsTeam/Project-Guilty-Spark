@@ -399,10 +399,19 @@ try {
     const previewPage=lighting.getByRole('button',{name:'Preview lightmap',exact:true});
     await expect(page.locator('.world-layout[data-material-loading="false"][data-pending-materials="0"]:visible')).toBeVisible({timeout:90000});
     if(await previewPage.isEnabled()){
-      await lighting.getByLabel('GPU draft resolution').selectOption('256');
+      // Preserve native aspect ratio, including Blood Gulch's 256 × 128 page.
+      const resolution = lighting.getByLabel('GPU draft resolution');
+      const nativeOption = resolution.locator('option').filter({hasText:'· native'});
+      if (await nativeOption.count()) await resolution.selectOption(await nativeOption.getAttribute('value'));
       await previewPage.click();
-      await expect(lighting.getByRole('img',{name:/GPU preview/})).toBeVisible({timeout:60000});
-      receipt.checks.push('Rendered a GPU direct-light draft in the desktop viewport');
+      const preview = lighting.getByRole('img',{name:/GPU preview/});
+      await expect(lighting.locator('progress')).toBeHidden({timeout:60000});
+      if (await preview.isVisible() && await preview.evaluate(node=>node.decode().then(()=>node.naturalWidth>0))) {
+        receipt.checks.push('Rendered a GPU direct-light draft in the desktop viewport');
+      } else {
+        // Finish independent authoring checks and fail the receipt with the actual panel message.
+        errors.push('Missing GPU draft after preview request: '+await lighting.innerText());
+      }
     }
     console.log('LIGHTING',await lighting.innerText());
     await expect(page.getByRole('button',{name:'Bake lighting & rebuild',exact:true,includeHidden:true})).toHaveCount(1);
@@ -1805,6 +1814,47 @@ try {
     expect(hash(await fs.readFile(map))).toBe(originalHash);
     receipt.assetLibrary = {mapSha256:originalHash,projectId:id,before,after:saved.length,search:true,placement:true,dragAndDrop:true,dragImportMs,undoRedo:true,saveReopen:true,savedClosedLayout:true,previewSizePersistence:true};
     receipt.checks.push('Asset Library discovery, search, native asset placement, Undo/Redo, Save/reopen and workspace preference persistence');
+  }
+  if (process.env.SPARK_GUIDE_SWEEP === '1') {
+    // Exercise navigation through the packaged controls. Do not start downloads,
+    // installs, hosted games or builds simply because a guide links to them.
+    const { SPARK_FEATURES } = await import('../../src/featureCatalog.ts');
+    const guides = page.getByRole('navigation', {name:'Task guides'});
+    const article = page.locator('.learning-guide');
+    const title = page.locator('.gs-workspace-window-title');
+    const visits = [];
+    for (const feature of SPARK_FEATURES) {
+      await chooseTool(page, 'Learning center');
+      await page.getByRole('searchbox', { name: 'Find a demo or workflow' }).fill('');
+      const all = page.getByRole('button', { name:'Show all guides', exact:true });
+      await guides.waitFor({state:'visible',timeout:10000});
+      if (await all.isVisible()) await all.click();
+      await expect(guides.getByRole('button')).toHaveCount(SPARK_FEATURES.length);
+      const entry = guides.getByRole('button', { name:feature.title, exact:true });
+      await revealPagedControl(entry);
+      await entry.click({timeout:5000});
+      await expect(article).toHaveAttribute('data-workflow',feature.id);
+      await expect(article.locator('ol li').first()).toBeVisible();
+      const button = article.locator('button.primary');
+      if (feature.status==='Research') {
+        await expect(button).toHaveCount(0);
+        visits.push([feature.id,'research']);
+        continue;
+      }
+      const label = await button.innerText({timeout:4000});
+      await revealPagedControl(button);
+      await button.click({timeout:5000});
+      await expect(article).toBeHidden();
+      if (feature.id==='learn') await expect(page.getByRole('tab',{name:'Glossary',selected:true})).toBeVisible();
+      await expect(page.getByText('Loading workspace…',{exact:true})).toBeHidden();
+      const destination = await title.textContent();
+      if (feature.workspace==='live'||feature.workspace==='tags') expect(label).toBe('Open '+destination);
+      const width = await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
+      visits.push([feature.id,label,destination,width]);
+      console.log('ROUTE',feature.id,label,'=>',destination,width);
+    }
+    receipt.guideRoutes=visits;
+    receipt.checks.push('Inspected '+visits.length+' guides and followed available launch buttons');
   }
   await page.screenshot({ path: path.join(root, 'startup.png') });
   await page.waitForTimeout(1500);

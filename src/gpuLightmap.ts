@@ -395,8 +395,13 @@ export async function bakeGpuLightmapDraft(
       cancelled(request,renderer);
       const rows=Math.min(32,height-y),tile=scratch.subarray(0,request.size*rows*4).fill(NaN);
       isolated(renderer,()=>renderer.readRenderTargetPixels(pageTarget!,0,y,request.size,rows,tile));
-      for(let i=0;i<tile.length;i+=4)if(!Number.isFinite(tile[i])||tile[i]>1.001)
-        throw Error('Native lightmap charts overlap at this resolution; no draft was adopted.');
+      for(let i=0;i<tile.length;i+=4) {
+        if(!Number.isFinite(tile[i])) throw Error('GPU coverage readback failed. Retry the preview or use native radiosity.');
+        if(tile[i]>1.001) {
+          const pixel=i/4;
+          throw Error(`BSP ${request.bspIndex+1}, page ${request.page} has overlapping lightmap charts at texel (${pixel%request.size}, ${y+Math.floor(pixel/request.size)}) at ${request.size} × ${height}. No draft was applied. Choose another page or repair the source UVs before baking this page.`);
+        }
+      }
       request.progress?.('Checking lightmap UVs',20+Math.floor(25*(y+rows)/height));
       await yieldUi();
     }
