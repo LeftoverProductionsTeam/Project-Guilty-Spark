@@ -148,7 +148,21 @@ try {
     await page.setViewportSize({width:1440,height:900});
     await page.addInitScript(()=>{
       window.__GS_PROFILE__=true;
-      window.addEventListener('click',()=>{window.clickStart=performance.now()},true);
+      window.addEventListener('click',event=>{
+        window.clickStart=performance.now();
+        if(!event.target.closest('.map-card'))return;
+        window.openStart=window.clickStart;
+        window.firstDraw=null;
+        const proto=WebGL2RenderingContext.prototype, draw=proto.drawElements;
+        proto.drawElements=function(...args){
+          const result=draw.apply(this,args);
+          if(args[0]===this.TRIANGLES&&this.canvas.closest?.('[data-testid="viewport"]')){
+            proto.drawElements=draw;
+            requestAnimationFrame(()=>{window.firstDraw=Math.round(performance.now()-window.openStart)});
+          }
+          return result;
+        };
+      },true);
       window.reads=0;
       const get=IDBObjectStore.prototype.get;
       IDBObjectStore.prototype.get=function(...args){if(this.name==='cards')window.reads++;return get.apply(this,args)};
@@ -170,6 +184,18 @@ try {
       await page.locator('.map-card[data-project-id="'+project.id+'"]').click();
       const first=await frame(viewport),thumbnail=await frame(card);
       await expect(page.locator('.world-layout[data-material-loading="false"][data-pending-materials="0"]:visible')).toBeVisible({timeout:90000});
+      const ready=await frame('.world-layout[data-material-loading="false"][data-pending-materials="0"][data-source-shaders]:not([data-source-shaders="0"])');
+      const loading=await page.evaluate(()=>{
+        const root=document.querySelector('.world-layout'),calls={};
+        for(const e of performance.getEntriesByType('measure')){
+          if(e.startTime<window.openStart)continue;
+          const key=e.name.replace(/^spark\.(ipc\.)?/,'');
+          const row=calls[key]??={count:0,start:Math.round(e.startTime-window.openStart),end:0,total:0};
+          row.count++;row.end=Math.round(e.startTime+e.duration-window.openStart);row.total+=Math.round(e.duration);
+        }
+        return {firstDraw:window.firstDraw,shaders:root.dataset.sourceShaders,lightmaps:root.dataset.sourceLightmaps,details:root.dataset.sourceDetails,calls};
+      });
+      console.log('LOAD '+JSON.stringify({map:project.title,first,thumbnail,ready,...loading}));
       await page.waitForTimeout(900);
       const field=page.locator('.viewport-asset-library:visible input[type=search]').first();
       const filter=async()=>field.evaluate(async el=>{
