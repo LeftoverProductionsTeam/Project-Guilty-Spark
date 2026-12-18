@@ -1,6 +1,17 @@
 # Spark creator handoff
 
-## Windows Latest 8582a665 · Curved tunnel joins
+## Windows Latest fcac9b54 · Workspace navigation and search
+
+**Find controls** shows when Enter will focus a control or open its enclosing section. If the Asset Library has no matching rows, **Clear asset filters** resets the query, category, map, location and page. A failed map scan still has its separate **Retry search** action.
+
+- In a browser fixture, after restoring Settings on reload, ten text updates caused 950 computed-style reads on the ordinary page and 20,960 with 2,000 additional buttons. The same updates caused zero reads on both after the change. This measures style queries, not frame rate. Legacy anonymous scroll keys still require ordered discovery.
+- Searching 30,000 synthetic loaded model rows from “p” through “pelican” took 7.41 ms before and 2.00 ms after (median of seven runs each). This excludes thumbnail generation, native indexing and painting. Desktop and VR share this filter.
+- Installed CE Blood Gulch opened with the required primary shaders. The material-ready check took 8.94 seconds in one run. Returning from Map library to Level editor took 260 ms with the same canvas and zero new owned preview calls. These single-run timings establish no load-time improvement.
+- MCC A10 remains open. Its large inspection overwhelmed the original desktop test transport. Returning only the metadata used by preview checks allowed the material queue to finish, but the scenery shader `scenery\\reach_moa\\shaders\\reach_moa` (3914926053) was missing from the loaded set. Further diagnostics stopped for low available RAM. Do not count that map as visually accepted.
+
+Windows executable SHA-256 `e06ccd557d6b7cca6c7930bc0b3c4436331d56a275896c8e1942359ec7f1a7df`. The six focused browser checks and six asset unit tests passed. This pass did not measure every workspace, native compilation, multiplayer or headset performance.
+
+## Windows 8582a665 · Curved tunnel joins
 
 In **Level editor → BSP Workshop → Asset Library → Tunnel settings & saved volumes**, set **Entrance °** to 90 and keep the default 60° bend. Drag **Curved tunnel** into the Top view. For the two-room setup below, place its center at X −10, Y 1, Z 0 to extend Room A west. Three dashed sections preview before release. Each remains editable. Use **Undo** to remove the entire new bend in one step.
 

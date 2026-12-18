@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 8582a665 Windows Latest. Installed Workshop bend, prefab save, portal, cavern, Save, reopen, JMS, native MCC compile and local Forerunner walking passed on 278900dd. See CREATOR_HANDOFF.md.
-Next action: Check immediate Save during layout creation, imported BSP and section dragging, grouped prefabs, GPU lighting, remaining asset and runtime acceptance gates.
+Latest verified revision: fcac9b54 Windows Latest. Shared workspace and Asset Library filter changes, packaged CE Blood Gulch checked. MCC A10 coverage failed.
+Next action: Diagnose MCC A10 shader 3914926053 under the resource guard. Keep immediate Save, BSP import, grouped volumes, GPU bake and runtime checks open.
 
 ## Acceptance
 

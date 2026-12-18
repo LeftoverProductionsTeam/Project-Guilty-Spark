@@ -3670,7 +3670,19 @@ try{
     const original=await fs.readFile(path.resolve(nativeMap)),originalHash=crypto.createHash('sha256').update(original).digest('hex');
     const importStarted=performance.now();
     const missing=path.join(root,'not-a-map.map');
-    const imported=await invoke(main,'import_paths',{paths:[missing,path.resolve(nativeMap),path.join(root,'also-missing.map')],includeReport:true});
+    const batch={paths:[missing,path.resolve(nativeMap),path.join(root,'also-missing.map')],includeReport:true};
+    // Preview assertions need shader bindings and counts. Sending every vertex,
+    // pixel and sample back over CDP can exhaust the WebView on campaign maps.
+    const imported=previewOnly&&!contextOnly&&!vehiclePreview?await main.evaluate(async args=>{
+      const result=await window.__TAURI_INTERNALS__.invoke('import_paths',args);
+      const mesh=m=>m&&({materialRanges:m.materialRanges,indices:{length:m.indices?.length}});
+      return {failures:result.failures,projects:result.projects.map(({project,inspection:i})=>({
+        project:{id:project.id,source:project.source,scene:project.scene,worldEnvironment:project.worldEnvironment},
+        inspection:{header:i.header,renderMesh:mesh(i.renderMesh),
+          modelMeshes:Object.fromEntries(Object.entries(i.modelMeshes??{}).map(([id,m])=>[id,mesh(m)])),
+          tags:i.tags.map(({id,path,class:cls,primaryBitmapStatus,references})=>({id,path,class:cls,primaryBitmapStatus,references:cls==='bipd'?references:references.filter(r=>r.class==='bitm'&&cls==='soso')}))}
+      }))};
+    },batch):await invoke(main,'import_paths',batch);
     expect(imported.projects).toHaveLength(1);expect(imported.failures.map(row=>path.basename(row.path))).toEqual(['not-a-map.map','also-missing.map']);
     expect(imported.failures.every(row=>row.message.length>0)).toBe(true);
     const [opened]=imported.projects;
@@ -3742,7 +3754,12 @@ try{
       });
       const requiredIds=[...new Set([opened.inspection.renderMesh,...renderedModels].flatMap(mesh=>mesh?.materialRanges??[]).map(range=>range.shaderTagId))];
       const requiredPrimaries=requiredIds.filter(id=>opened.inspection.tags.some(tag=>tag.id===id&&tag.primaryBitmapStatus==='resolved'));
-      const loaded=new Set(nativeViewport.sourceShaderIds.split(',').map(Number));for(const id of requiredPrimaries)expect(loaded.has(id)).toBe(true);
+      const loaded=new Set(nativeViewport.sourceShaderIds.split(',').map(Number));const missing=requiredPrimaries.filter(id=>!loaded.has(id));
+      if(missing.length){
+        const missingTags=opened.inspection.tags.filter(t=>missing.includes(t.id)).slice(0,6);
+        console.log('MISSING',missing.length,JSON.stringify(missingTags),await main.locator('.forge-tool-diagnostics').allTextContents());
+      }
+      expect(missing).toEqual([]);
       report.previewProfile.materialCoverage={allBspAndVisibleModelShaders:requiredIds,requiredPrimaries,loadedPrimaries:requiredPrimaries.filter(id=>loaded.has(id)),visibleObjects:opened.project.scene.filter(object=>object.visible).length,sourcePreserved:true};
       report.previewProfile.performance=await main.locator('.world-layout canvas').evaluate(canvas=>JSON.parse(canvas.dataset.gsPerformance??'null'));
       report.previewProfile.process=JSON.parse((await promisify(execFile)('pwsh.exe',['-NoProfile','-File',path.resolve('scripts/profile-process-tree.ps1'),'-RootProcessId',String(child.pid)],{windowsHide:true,timeout:30000,maxBuffer:1024*1024})).stdout);
@@ -3782,7 +3799,7 @@ try{
     await main.screenshot({path:path.join(root,'owned-native-bsp.png')});
     step(`Owned native cache ${expectedCacheVersion} opens in actual BSP viewport with source materials`,{nativeViewport,nativeGeometry,nativeObjectLighting,engineParityClaimed:false});
     if(previewOnly||contextOnly){
-      const actualSource=(await invoke(main,'open_project',{id:opened.project.id})).project.source;
+      const actualSource=await main.evaluate(async id=>(await window.__TAURI_INTERNALS__.invoke('open_project',{id})).project.source,opened.project.id);
       expect(actualSource.sha256).toBe(originalHash);expect(actualSource.cacheVersion).toBe(expectedCacheVersion);
       const spartan=opened.inspection.tags.find(tag=>tag.class==='bipd'&&tag.references.some(ref=>ref.label==='Model'&&ref.class===(expectedCacheVersion===5?'mode':'mod2')&&opened.inspection.tags.some(model=>model.id===ref.targetId&&model.class===ref.class&&/characters[\\/]cyborg(?:_mp)?[\\/]cyborg(?:_mp)?$/i.test(model.path))));
       if(opened.project.scene.some(object=>object.kind==='Player spawn')){expect(spartan).toBeTruthy();expect(opened.inspection.modelMeshes?.[spartan.id]?.indices.length).toBeGreaterThan(0);}

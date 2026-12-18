@@ -1478,6 +1478,9 @@ export default function World({
   const [textureFailures,setTextureFailures] = useState<TextureFailure[]>([]);
   const [automaticTextures,setAutomaticTextures]=useState(true);
   const automaticAttempts=useRef(new Set<string>());
+  // A bitmap that exceeded a combined budget may fit by itself. Never
+  // increase the pixel limit or retry a refusal from an isolated read.
+  const isolatedPreviews=useRef(new Set<string>());
   const automaticScope=useRef('');
   const bitmapRequests = useRef(new Set<number>());
   const autoPreviewEpoch = useRef(0);
@@ -1674,12 +1677,17 @@ export default function World({
       // Preserve BSP, lightmap, model and detail priority without rescanning
       // every material range for every shader on each successive batch.
       tasks=[];
+      let isolated=false;
       const append=(group:readonly MaterialTask[],terrain?:boolean)=>{
         for(const task of group){
-          if(tasks.length===MAX_OWNED_PREVIEWS_PER_CLICK)break;
+          if(isolated||tasks.length===MAX_OWNED_PREVIEWS_PER_CLICK)break;
           if(automatic&&automaticAttempts.current.has(task.key))continue;
           if(task.kind==='shader'&&(bitmapRequests.current.has(task.shaderTagId)||
             (terrain!==undefined&&terrainShaders.has(task.shaderTagId)!==terrain)))continue;
+          if(automatic&&isolatedPreviews.current.has(task.key)){
+            if(tasks.length)continue;
+            isolated=true;
+          }
           tasks.push(task);
         }
       };
@@ -1729,15 +1737,22 @@ export default function World({
       const decoded=await readOwnedBitmapMipmaps(projectAtStart,targets,baseImages,isCurrent);
       if(!isCurrent())return;
       let textureBytes=0;
+      const defer=(key:string)=>{
+        if(!automatic||tasks.length===1||isolatedPreviews.current.has(key))return false;
+        isolatedPreviews.current.add(key);
+        automaticAttempts.current.delete(key);
+        return true;
+      };
       for(const task of tasks){
         if(!isCurrent()){discard();return;}
         const found=decoded.get(bitmapImageKey(task.bitmapTagId,task.imageIndex));
+        if(!found?.image&&found?.errorCode==='budget-exceeded'&&defer(task.key))continue;
         if (!found?.image) {failed++;failures.push({bitmapTagId:task.bitmapTagId,imageIndex:task.imageIndex,
           code:found?.errorCode??'verification-failed',reason:found?.error??'No image returned'});continue;}
         const image=found.image;
         const byteCount=(found.originalMipmaps??[image]).reduce((n,m)=>n+m.pixels.byteLength,0);
         if(found.mipError){failed++;failures.push({bitmapTagId:task.bitmapTagId,imageIndex:task.imageIndex,code:'incomplete-original-mips',reason:found.mipError});}
-        if (byteCount > MAX_NATIVE_BATCH_RGBA_BYTES-textureBytes) {failed++;failures.push({bitmapTagId:task.bitmapTagId,imageIndex:task.imageIndex,code:'budget-exceeded',reason:'Decoded textures exceed the 64 MiB operation budget'});continue;}
+        if (byteCount > MAX_NATIVE_BATCH_RGBA_BYTES-textureBytes) {if(defer(task.key))continue;failed++;failures.push({bitmapTagId:task.bitmapTagId,imageIndex:task.imageIndex,code:'budget-exceeded',reason:'Decoded textures exceed the 64 MiB operation budget'});continue;}
         if (task.kind==='shader' && (texturesRef.current[task.shaderTagId] || shaderLoaded.has(task.shaderTagId))) {
           failed++;continue;
         }
@@ -2359,7 +2374,7 @@ export default function World({
   }, [inspection,materialModels,shaderTextures,lightmapTextures,extraTextures,sourceAppearance,project.renderFeatures]);
   useEffect(()=>{
     const scope=`${project.id}:${inspection?.sha256}:${textureScope}`;
-    if(automaticScope.current!==scope){automaticScope.current=scope;automaticAttempts.current.clear();}
+    if(automaticScope.current!==scope){automaticScope.current=scope;automaticAttempts.current.clear();isolatedPreviews.current.clear();}
     if(!native||!automaticTextures||autoPreviewLocked||!ownedPreviewPlan||!inspection?.renderMesh)return;
     const remaining=[...ownedPreviewPlan.shaderTasks,...ownedPreviewPlan.lightmapTasks,...ownedPreviewPlan.detailTasks].some(t=>!automaticAttempts.current.has(t.key));
     if(!remaining)return;let live=true;queueMicrotask(()=>{if(live)void previewVerifiedMaterialBatch('both',true);});return()=>{live=false;};
