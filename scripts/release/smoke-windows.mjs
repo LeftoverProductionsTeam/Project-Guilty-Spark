@@ -1821,6 +1821,20 @@ try {
   }
   // Optional scoped acceptance reuses this real desktop and its isolated profile.
   // Original caches remain read-only; placements are saved in the test project.
+  if (process.env.SPARK_TITLE_MAP) {
+    const map = path.resolve(process.env.SPARK_TITLE_MAP);
+    const original = hash(await fs.readFile(map));
+    const invoke = (command,args)=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
+    await invoke('save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false,resourceDirectory:path.dirname(map)}});
+    const [opened] = await invoke('import_paths',{paths:[map]});
+    await page.reload();
+    await chooseTool(page,'Map library');
+    await page.locator('.map-card[data-project-id="'+opened.project.id+'"]').click();
+    await expect(page.getByTestId('viewport')).toBeVisible({timeout:60000});
+    receipt.workspaceTitles=await checkWorkspaceTitles(page,[1000,1440]);
+    expect(hash(await fs.readFile(map))).toBe(original);
+    receipt.checks.push('Centered workspace names with an open map and unchanged original');
+  }
   if (process.env.SPARK_ASSET_LIBRARY_MAP) {
     const map = path.resolve(process.env.SPARK_ASSET_LIBRARY_MAP), originalHash = hash(await fs.readFile(map));
     const call = (command, args = {}) => page.evaluate(({command,args}) => window.__TAURI_INTERNALS__.invoke(command,args), {command,args});
@@ -1880,6 +1894,7 @@ try {
     const add = library.getByRole('button',{name:/^Add .*warthog.* at view$/i}).first();
     await expect(add).toBeEnabled();
     const picture = add.locator('..').locator('.asset-preview-drag');
+    await expect(picture.locator('img')).toBeVisible({timeout:30000});
     await revealPagedControl(picture);
     const from = await picture.boundingBox();
     const viewport = page.getByTestId('viewport');
@@ -1906,7 +1921,7 @@ try {
     const count = page.getByLabel('Viewport object count',{exact:true});
     await expect.poll(async () => {
       const blocked = library.locator('.asset-placement-unavailable');
-      if (await blocked.count()) return 'Placement refused: '+await blocked.first().getAttribute('title');
+      if (await blocked.count()) return 'Placement refused: '+await blocked.first().innerText();
       return await count.innerText();
     },{timeout:90000}).toBe(`${before+1} objects`);
     const dragImportMs = Math.round(performance.now()-dropStarted);
@@ -1925,7 +1940,6 @@ try {
     await expect(slider).toHaveValue('72');
     expect((await call('open_project',{id})).project.scene).toEqual(saved);
     expect(hash(await fs.readFile(map))).toBe(originalHash);
-    if(process.env.SPARK_CHECK_TITLES==='1')receipt.workspaceTitles=await checkWorkspaceTitles(page,[1000]);
     receipt.assetLibrary = {mapSha256:originalHash,projectId:id,before,after:saved.length,search:true,placement:true,dragAndDrop:true,dragImportMs,undoRedo:true,saveReopen:true,savedClosedLayout:true,previewSizePersistence:true};
     receipt.checks.push('Asset Library discovery, search, native asset placement, Undo/Redo, Save/reopen and workspace preference persistence');
   }
