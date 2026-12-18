@@ -138,6 +138,41 @@ try {
     await expect(menu).toBeHidden();
     receipt.checks.push('Workspace menu opens without shifting content and closes with Escape');
   }
+  if (process.env.SPARK_PROFILE_MCC_CONNECTION) {
+    // Measure the real native response without starting a renderer or sending
+    // the map mesh back over the test connection. Use the isolated QA library.
+    const file = path.resolve(process.env.SPARK_PROFILE_MCC_CONNECTION);
+    const original = hash(await fs.readFile(file));
+    const result = await page.evaluate(async path => {
+      const invoke = window.__TAURI_INTERNALS__.invoke;
+      const [{project,inspection}] = await invoke('import_paths', {paths:[path]});
+      const samples = [];
+      // Warm the resource cache. Include both orderings and a stale identity.
+      for (const kind of ['warm','full','reuse','reuse','stale']) {
+        const args = {projectId:project.id};
+        if (kind==='reuse' || kind==='warm') args.knownInspectionSha256 = inspection.sha256;
+        if (kind==='stale') args.knownInspectionSha256 = '0'.repeat(64);
+        const start = performance.now();
+        const updated = await invoke('connect_mcc_texture_resources', args);
+        samples.push({kind, ms:Math.round(performance.now()-start),
+          hash:updated.project.source.sha256, resources:updated.project.source.resourceSha256,
+          inspection:updated.inspection?.sha256 ?? null});
+      }
+      return {tags:inspection.tags.length, samples};
+    },file);
+    expect(result.tags).toBeGreaterThan(0);
+    const resources = result.samples[0].resources;
+    expect(resources['mcc-textures']).toBeTruthy();
+    for (const {kind,hash,inspection,resources:current} of result.samples) {
+      expect(hash).toBe(original);
+      expect(current).toEqual(resources);
+      expect(inspection).toBe(kind==='full'||kind==='stale'?original:null);
+    }
+    expect(hash(await fs.readFile(file))).toBe(original);
+    receipt.resourceProfile = result.samples.map(({kind,ms})=>({kind,ms}));
+    console.log('CONNECTION', JSON.stringify({tags:result.tags,samples:receipt.resourceProfile}));
+    receipt.checks.push('MCC resource-only updates retain the texture hashes and refresh stale inspections');
+  }
   if(process.env.SPARK_VIEWPORT_PROFILE_MAPS){
     const paths=JSON.parse(process.env.SPARK_VIEWPORT_PROFILE_MAPS);
     const call=(command,args)=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
@@ -2023,7 +2058,7 @@ try {
   if (process.env.SPARK_GUIDE_SWEEP === '1') {
     // Exercise navigation through the packaged controls. Do not start downloads,
     // installs, hosted games or builds simply because a guide links to them.
-    const { SPARK_FEATURES } = await import('../../src/featureCatalog.ts');
+    const { SPARK_FEATURES, taskLabel } = await import('../../src/featureCatalog.ts');
     const guides = page.getByRole('navigation', {name:'Task guides'});
     const article = page.locator('.learning-guide');
     const title = page.locator('.gs-workspace-window-title');
@@ -2035,10 +2070,11 @@ try {
       await guides.waitFor({state:'visible',timeout:10000});
       if (await all.isVisible()) await all.click();
       await expect(guides.getByRole('button')).toHaveCount(SPARK_FEATURES.length);
-      const entry = guides.getByRole('button', { name:feature.title, exact:true });
+      const entry = guides.getByRole('button', { name:taskLabel(feature), exact:true });
       await revealPagedControl(entry);
       await entry.click({timeout:5000});
       await expect(article).toHaveAttribute('data-workflow',feature.id);
+      await expect(article.locator('h2')).toHaveText(taskLabel(feature));
       await expect(article.locator('ol li').first()).toBeVisible();
       const button = article.locator('button.primary');
       if (feature.status==='Research') {
@@ -2053,8 +2089,10 @@ try {
       if (feature.id==='learn') await expect(page.getByRole('tab',{name:'Glossary',selected:true})).toBeVisible();
       await expect(page.getByText('Loading workspace…',{exact:true})).toBeHidden();
       const destination = await title.textContent();
-      if (feature.workspace==='live'||feature.workspace==='tags') expect(label).toBe('Open '+destination);
+      if (label==='Choose a map first' || label==='Create or open source map') expect(destination).toBe('Map library');
+      else if (feature.id!=='learn') expect(label.toLowerCase()).toBe('open '+destination.toLowerCase());
       const width = await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
+      expect(width, feature.id+' horizontal overflow').toBeLessThanOrEqual(1);
       visits.push([feature.id,label,destination,width]);
       console.log('ROUTE',feature.id,label,'=>',destination,width);
     }

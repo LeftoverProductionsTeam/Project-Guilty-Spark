@@ -76,6 +76,20 @@ async function reconcileCurrent(){
    }scan(source);ipc.set(file,calls);
   }snapshot.dispose();
  }finally{api.close();}
+ // The separately archived November directives are grouped in the decision
+ // ledger. Normalize checkout line endings only for these supplemental files.
+ const archive='docs/Master Engineering Prompts';
+ const ledger=await fs.readFile('docs/MASTER_FEATURE_LEDGER.md','utf8');
+ const supplements=(await fs.readdir(archive)).filter(file=>file.startsWith('GS_')).sort();
+ const supplementText=[];
+ for(const file of supplements){
+   if(!ledger.includes('](Master%20Engineering%20Prompts/'+file+')'))throw Error('Unlinked supplemental directive: '+file);
+   const filePath=path.join(archive,file), info=await fs.lstat(filePath);
+   if(!info.isFile()||info.size>4*1024**2)throw Error('Unexpected supplemental prompt '+file);
+   supplementText.push([file,(await fs.readFile(filePath,'utf8')).replaceAll('\r\n','\n')]);
+ }
+ if(crypto.createHash('sha256').update(JSON.stringify(supplementText)).digest('hex')!=='b5e2456bdc35776415b20a87295f96b0148affd1e1ac806d657b66b3e7b2bd0b')
+   throw Error('Archived supplemental directive set changed since e52c8a75. Review its workflow links and content.');
  const line=(text,pos)=>text.slice(0,pos).split('\n').length;
  const handler=command=>{const registeredName=registered.get(command);if(!registeredName)return null;const parts=registeredName.split('::'),file=parts.length>1?`src-tauri/src/${parts.at(-2)}.rs`:'src-tauri/src/app.rs',text=sources.get(file);if(!text)return null;const match=new RegExp(String.raw`\bfn\s+`+command+String.raw`\b`).exec(text);return match?`${file}:${line(text,match.index)}::${command}`:null;};
  const expand=(file,depth=0,visited=new Set())=>{if(visited.has(file)||!sources.has(file))return visited;visited.add(file);if(depth>=2)return visited;for(const match of sources.get(file).matchAll(/from\s+['"](\.[^'"]+)['"]/g)){const base=slash(path.posix.normalize(path.posix.join(path.posix.dirname(file),match[1])));for(const name of [base,base+'.tsx',base+'.ts'])if(sources.has(name)){expand(name,depth+1,visited);break;}}return visited;};
@@ -112,7 +126,7 @@ async function reconcileCurrent(){
  if(identity(out)!==originalIdentity||out.some((row,index)=>JSON.stringify(row.slice(0,19))!==JSON.stringify(before[index])))throw Error('Integration changed an original requirement or evidence field');
  const unlinked=manifest.filter(item=>!covered.has(item.index));
  if(unlinked.length)throw Error('Unlinked master prompts: '+unlinked.map(item=>item.filename).join(', '));
- const result={requirements:out.length,linkedPrompts:covered.size,workflowFamilies:families.size,numberedPrompts:manifest.length,identitySha256:originalIdentity,withNativeCommandPaths:reviews.filter(row=>row.commands>0).length,researchRows:reviews.filter(row=>row.family==='research').map(row=>row.id),unresolvedHistoricalOwners:reviews.filter(row=>row.missing.length),nativeGameplayNewlyAccepted:false};
+ const result={requirements:out.length,linkedPrompts:covered.size,linkedSupplements:supplements.length,workflowFamilies:families.size,numberedPrompts:manifest.length,identitySha256:originalIdentity,withNativeCommandPaths:reviews.filter(row=>row.commands>0).length,researchRows:reviews.filter(row=>row.family==='research').map(row=>row.id),unresolvedHistoricalOwners:reviews.filter(row=>row.missing.length),nativeGameplayNewlyAccepted:false};
  const serialized=[...headers.slice(0,19),...traceHeaders,...(retainFinal?[finalHeader]:[])];
  const reviewed=retainFinal?out.map(row=>[...row,acceptance.get(row[0])]):out;
  const csv=[serialized,...reviewed].map(row=>row.map(csvQuote).join(',')).join('\n')+'\n';

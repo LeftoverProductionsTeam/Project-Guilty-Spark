@@ -1,6 +1,30 @@
 # Spark creator handoff
 
-## Windows Latest b6a47cec · Level Editor and Asset Library
+## Windows Latest e52c8a75 · Loading and creator checks
+
+- **Level Editor → BSP Workshop**. Select Move and use the colored handles in the top, front and side views. Short panes keep the handles clear of the shape controls. Undo reverses the move.
+- **Level Editor → Object tags → Shared tag → Edit native terminal behavior**. With a native terminal selected from a mission, preview a change and choose **Accept as new source revision**. The old placement handles clear. The tag stays open so **Restore before-edit tag** is still available. This edits the shared definition. Mission roles remain separate.
+- **Build & playtest → Build → Validate existing CE cache** or **Validate existing MCC cache**. Open an unchanged eligible map first. MCC waits for texture connection. For CE, open **Build history → Export map** on the validated entry and choose the runtime. Validation of unchanged bytes does not compile edits.
+- **Learning center → Find a demo or workflow → Show all guides**. Choose a guide, then its action. If **Choose a map first** or **Create or open source map** appears, start in Map library. Try **Change the same value on several maps** for batch editing.
+
+The first three paths were exercised with simulated native responses in Edge. All 17 editor test files ran in groups. Failures were retested in focused runs. Type checking and 797 unit tests passed. In the installed Windows app, 73 guide entries opened with the correct heading. With no map open, 46 actions requested a map, two requested a source map, and 23 opened their other destinations, including the glossary. All 71 actions reached the expected screen without horizontal page overflow. The two research entries had no launch action. This verifies navigation, leaving feature-specific editing, live peers, gameplay and tracked controllers as separate checks.
+
+### Loading measurements
+
+Windows Latest source `e52c8a75ffb1183848c86f49bd17ffb8a6c2f67a`, executable SHA-256 `5f2dfcb9b4e2ccdf39df5a83f084141221517add8963079c5aeaa99c1afcf184`. Build Latest.bat, startup, packaged frontend comparison and installed executable hash passed.
+
+| MCC A10 texture connection in the installed app | First profile | Second profile |
+|---|---:|---:|
+| First call, matching source | 2,045 ms | 734 ms |
+| Full inspection requested | 2,038 ms | 2,192 ms |
+| Same map, reuse inspection | 690, 695 ms | 779, 706 ms |
+| Stale map identity, full inspection returned | 1,938 ms | 2,033 ms |
+
+Two isolated desktop profiles, same 3,747-tag map, timed native calls inside WebView2 via SPARK_PROFILE_MCC_CONNECTION. Matching hashes let Spark keep geometry in memory when connecting texture packs. All calls retained the same native resource hashes and the original map stayed unchanged. These timings measure one step within this revision.
+
+The optional two-map rendering test paused under sustained GPU contention. CE Blood Gulch reached first draw at 898 ms with 124 shaders, 15 lightmaps and 176 detail textures. The earlier b6a47cec run reached 895 ms. No full-load, frame pacing or workspace performance improvement can be inferred from this interrupted run. Next check when the GPU is available is a full CE Blood Gulch and MCC A10 run at 1440 × 900 with both resource counts verified.
+
+## Windows b6a47cec · Level Editor and Asset Library
 
 Open **Map library → Blood Gulch** and use **Level Editor → Asset Library**. On a fresh layout, current map cards start under Search, with other maps alongside. Scroll inside the cards for more rows. **Preview size** overrides automatic fitting for this map. Large manual previews or a manually shortened panel may require more space. Drag the divider to resize.
 
