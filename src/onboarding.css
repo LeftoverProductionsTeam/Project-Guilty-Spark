@@ -29,9 +29,6 @@
   margin: 0;
 }
 
-.gs-get-started > .page-title h1 {
-  margin: 0;
-}
 
 .application .gs-get-started :is(.page-actions, .analysis-actions) {
   display: flex;

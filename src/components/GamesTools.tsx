@@ -93,7 +93,7 @@ export default function GamesTools({
   return (
     <div className="analysis-page games-tools-page">
       <header className="games-tools-heading">
-        <h1>Games &amp; tools</h1>
+        <h2>Games &amp; tools</h2>
         <button disabled={!native || checking} onClick={() => void refresh()}>
           <RefreshCw size={14} />
           {checking ? 'Checking…' : 'Recheck connections'}

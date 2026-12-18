@@ -389,7 +389,7 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
     change({ ...studio, playtests: studio.playtests.map(p => p.id === id ? { ...p, ...patch } : p) }, 'Update manual playtest record');
   }
   return <div className="analysis-page creator-studio">
-    <PageTitle eyebrow="PROJECT GUILTY SPARK / CREATOR STUDIO" title="Creator Studio"
+    <PageTitle
       description="Design game modes, objectives and cutscenes, then build and playtest your map."
       actions={<div className="analysis-actions"><button type="button" onClick={report}><Download size={15}/> Export evidence JSON</button><button className="primary" type="button" onClick={exportSourcePack}><Download size={15}/> Export CE script pack</button></div>} />
     <details className="studio-guide" aria-label="Creator Studio quick start"><summary>How to get started</summary>

@@ -44,8 +44,8 @@ try{
   page.on('pageerror',e=>report.errors.push(String(e)));await expect(page.locator('.application')).toBeVisible({timeout:90000});
   const boot=await page.evaluate(()=>window.__TAURI_INTERNALS__.invoke('bootstrap'));
   expect(boot.applicationVersion).toBe(m.applicationVersion);expect(Array.isArray(boot.entries)).toBe(true);expect(boot.settings).toBeTruthy();
-  await expect(page.getByText('Loading workspace…',{exact:true})).toBeHidden({timeout:90000});await expect(page.locator('main h1').first()).toBeVisible({timeout:90000});
-  report.workspaceHeading=await page.locator('main h1').first().innerText();report.workspaceReadyMs=performance.now()-began;
+  await expect(page.getByText('Loading workspace…',{exact:true})).toBeHidden({timeout:90000});await expect(page.locator('main :is(.gs-get-started,.library-page):visible').first()).toBeVisible({timeout:90000});
+  report.workspaceHeading=await page.locator('#gs-window-header h1').innerText();report.workspaceReadyMs=performance.now()-began;
   if(mapFixture){
     const expected=sha(await fs.readFile(mapFixture));
     const command=reopenId?'open_project':'import_paths';

@@ -6,7 +6,7 @@ import {emptyCreatorStudio,blackEchoMission} from '../../src/creatorStudio';
 import {defaultNativePlayerProfile} from '../../src/firefight';
 import {crc32} from '../../src/sourceZip';
 import {auditPagedSurface,samePagedLayout} from './helpers/compactSurfaces';
-import { dragWorkspaceDrawer,chooseTool,openMissionBeats,openDrawer,openViewMenu,openStudioMenu,revealPagedControl} from './helpers/navigation';
+import { checkWorkspaceTitles,dragWorkspaceDrawer,chooseTool,openMissionBeats,openDrawer,openViewMenu,openStudioMenu,revealPagedControl} from './helpers/navigation';
 // These are synthetic IPC contract tests. They do not establish native runtime or gameplay verification.
 import { test, expect, type Page, type Locator } from '@playwright/test';
 
@@ -1622,7 +1622,11 @@ test('detached Inspector leaves Return clear and its own grip moves the window',
  for(const width of [400,480,620]){
    await page.setViewportSize({width,height:650});
    const title=await page.locator('.gs-workspace-window-title').boundingBox();
-   if(title)expect(title.x+title.width).toBeLessThanOrEqual((await returning.boundingBox())!.x);
+   const bar=(await page.locator('#gs-window-header').boundingBox())!;
+   expect(title).not.toBeNull();
+   expect(title!.x+title!.width/2).toBeCloseTo(bar.x+bar.width/2,0);
+   expect(title!.x+title!.width).toBeLessThanOrEqual((await returning.boundingBox())!.x);
+   expect(await page.locator('.gs-workspace-window-title').evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
    expect((await returning.boundingBox())!.x).toBeGreaterThan(0);
  }
  await page.locator('[data-detached="true"] .gs-panel-drag').click({timeout:6000});
@@ -2833,7 +2837,7 @@ test('external save review applies a decoded value to the original tab and suppo
   await page.evaluate(()=>{(window as any).__sparkMock.changedExternal=true;});
   await page.getByRole('button',{name:'Scan now',exact:true}).click();
   await page.getByRole('button',{name:'Review tag changes',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'Compare maps',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Compare variants',exact:true})).toBeVisible();
   await expect(page.getByLabel('Baseline map')).toHaveValue('a');
   await expect(page.getByLabel('Candidate map')).toHaveValue('d');
   await expect(page.getByRole('tab',{name:/Synthetic baseline/})).toHaveAttribute('aria-selected','true');
@@ -3085,7 +3089,7 @@ test('an open map still leaves every sidebar tool visible in a short window',asy
   expect(await page.locator('.sidebar').evaluate(element=>element.scrollHeight-element.clientHeight)).toBe(0);
   await expect(page.getByRole('button',{name:'Export .gsproject',exact:true})).toBeVisible();
   await chooseTool(page,"Settings & tools");await page.getByRole('tab',{name:'Interface Studio',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'Make the workbench yours.',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Interface Studio',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Toggle workspace navigation',exact:true}).click();
   await expect(page.locator('.sidebar').getByRole('button',{name:'Settings & tools',exact:true})).toHaveClass(/selected/);
 });
@@ -3318,7 +3322,7 @@ test('compact library keeps its search and layout when leaving and returning', a
   const content = page.locator('.gs-workspace-shell[data-workspace=library] .gs-workspace-content');
   await expect(content).toHaveCSS('padding-right', '0px');
   await expect(page.locator('.library-overview')).toHaveCSS('gap', '5px');
-  await expect(page.locator('.library-header').getByRole('heading', { name: 'Map library', exact: true })).toBeVisible();
+  await expect(page.locator('#gs-window-header').getByRole('heading', { name: 'Map library', exact: true })).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.getByRole('button', { name: 'Map list', exact: true }).click();
   await page.getByRole('textbox', { name: 'Search library', exact: true }).fill('baseline');
@@ -3523,23 +3527,8 @@ test('custom power-ups retain their tool tab, use map undo and require a rebuild
 test('active workspace titles stay centered beside window controls and open map tabs',async({page})=>{
   await mockDesktop(page);
   await openFixture(page);
-  const header=page.locator('#gs-window-header');
-  const title=header.locator('.gs-workspace-window-title');
-  for(const [workspace,label] of [['Tag editor','Tag editor'],['Build & playtest','Build & playtest'],
-    ['Level editor','Level Editor'],['Live Lab','Live Lab'],['Map library','Map library'],['Settings & tools','Settings & tools']]){
-    await chooseTool(page,workspace);
-    await expect(title).toHaveText(label);
-    for(const width of [800,1280,1920,2560,3440]){
-      await page.setViewportSize({width,height:840});
-      await expect.poll(()=>title.evaluate(element=>{
-        const box=element.getBoundingClientRect(),bar=element.closest('header')!,header=bar.getBoundingClientRect();
-        const left=bar.querySelector('.map-tab-bar')?.getBoundingClientRect();
-        const right=bar.querySelector('#gs-header-workspace-tools')?.getBoundingClientRect();
-        return {centered:Math.abs((box.left+box.right)-(header.left+header.right))<1,
-          fitsLeft:!left||left.right<=box.left, fitsRight:!right||right.left>=box.right};
-      })).toEqual({centered:true,fitsLeft:true,fitsRight:true});
-    }
-  }
+  test.setTimeout(90000);
+  await checkWorkspaceTitles(page,[720,800,1280,1920,2560,3440]);
 });
 
 test('Build separates the map compiler, play runtime and compact compatibility checks',async({page})=>{
@@ -8933,7 +8922,7 @@ test('recovered aircraft use the existing viewport and reviewed native placement
 test('AI scenario workspace keeps source tasks compact and drafts accessible across display sizes',async({page},testInfo)=>{
  await mockRecoveredMissionAreas(page,'vehicle');await chooseTool(page,'AI & scenario');
  const workspace=page.locator('.scenario-page'),source=workspace.getByRole('region',{name:'Native source authoring',exact:true}),operations=source.locator('.native-tag-operations');
- await expect(workspace.getByRole('heading',{name:'AI & scenario',exact:true})).toBeVisible();
+ await expect(page.locator('#gs-window-header').getByRole('heading',{name:'AI & scenario',exact:true})).toBeVisible();
  await expect(workspace.getByRole('region',{name:'Compiled map inspection',exact:true})).toBeVisible();
  const summary=operations.locator(':scope > summary');await summary.focus();await page.keyboard.press('Enter');
  const form=operations.locator('.native-device-placements');await form.locator(':scope > summary').focus();await page.keyboard.press('Enter');

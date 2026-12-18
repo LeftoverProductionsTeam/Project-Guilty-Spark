@@ -73,7 +73,6 @@ export default function Library({
         <div className="library-overview-controls">
           <header className="library-header">
             <PageTitle
-              title="Map library"
               actions={
                 <>
                   <button

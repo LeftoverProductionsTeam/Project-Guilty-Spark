@@ -711,7 +711,6 @@ export default function MachinimaWorkspace({
     <div className="machinima-workspace">
       <header className="director-heading">
         <div>
-          <span className="eyebrow">MACHINIMA · DIRECTOR WORKSPACE</span>
           <h2>
             <Clapperboard size={22} /> {project.title}
           </h2>

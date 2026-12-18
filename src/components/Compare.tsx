@@ -112,9 +112,6 @@ export default function Compare({
   return (
     <div className="analysis-page compare-page">
       <header className="compare-toolbar">
-        <h1 title="Compare decoded tag values and scenario structure. Original files stay intact.">
-          Compare maps
-        </h1>
         {maps.length >= 2 && (
           <div className="compare-selectors">
             <label>

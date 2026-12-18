@@ -299,8 +299,6 @@ export default function Firefight({
     <div className={compact ? 'firefight-compact' : 'analysis-page firefight-page' + (config ? '' : ' firefight-new')}>
       {!compact && (
         <PageTitle
-          eyebrow="FIREFIGHT / SURVIVAL AUTHORING"
-          title="Build a wave plan from real actors"
           description="Choose a map with the enemies you want, then build your waves or start from a preset."
         />
       )}

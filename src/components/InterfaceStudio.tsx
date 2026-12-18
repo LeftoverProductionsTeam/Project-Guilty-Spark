@@ -60,8 +60,7 @@ export default function InterfaceStudio({
   const sounds=matching(soundSource?.tags??[],soundQuery).slice(0,100);
   const assignTag=sounds.find(tag=>tag.id===soundTag) ?? (soundQuery.trim()?sounds[0]:undefined);
   return <div className="analysis-page interface-studio interface-compact">
-    <PageTitle eyebrow="INTERFACE STUDIO · LOCAL PROFILE"
-      title="Make the workbench yours."
+    <PageTitle
       description="Appearance and optional Halo menu sounds. Changes are saved on this device."
       actions={<button disabled={background.busy} onClick={() => {onChange({ ...DEFAULT_INTERFACE, cues: {} });if(background.hasImage)void background.choose(null);}}><RotateCcw size={14}/> Restore defaults</button>}/>
     <nav className="interface-sections" role="tablist" aria-label="Interface categories" onKeyDown={event=>{

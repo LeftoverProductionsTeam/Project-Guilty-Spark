@@ -82,18 +82,18 @@ export function PageTitle({
   actions,
 }: {
   eyebrow?: string;
-  title: string;
+  title?: string;
   description?: string;
   actions?: ReactNode;
 }) {
   return (
     <div className="page-title">
-      <div>
+      {(eyebrow || title || description) && <div>
         {eyebrow && <div className="eyebrow">{eyebrow}</div>}
-        <h1>{title}</h1>
+        {title && <h2>{title}</h2>}
         {description && <p>{description}</p>}
-      </div>
-      <div className="page-actions">{actions}</div>
+      </div>}
+      {actions && <div className="page-actions">{actions}</div>}
     </div>
   );
 }

@@ -222,7 +222,7 @@ test('Dark Glow saves custom colors and keeps text white on dark surfaces',async
   const strength=page.getByRole('slider',{name:'Glow strength',exact:true,includeHidden:true});await revealPagedControl(strength);await strength.focus();await strength.press('End');
   await expect.poll(()=>page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--gs-glow-primary').trim())).toBe('#ff5d9c');
   await expect(card).toHaveCSS('background-color',darkSurface);
-  await expect(page.getByRole('heading',{name:'Make the workbench yours.',includeHidden:true})).toHaveCSS('color','rgb(255, 255, 255)');
+  await expect(page.getByRole('heading',{name:'Interface Studio',includeHidden:true})).toHaveCSS('color','rgb(255, 255, 255)');
   await expect(page.getByRole('button',{name:'Restore defaults',exact:true,includeHidden:true})).toHaveCSS('color','rgb(255, 255, 255)');
   await choose('Primary glow color','#ffffff');
   await expect(page.getByRole('button',{name:'Restore defaults',exact:true,includeHidden:true})).toHaveCSS('color','rgb(255, 255, 255)');

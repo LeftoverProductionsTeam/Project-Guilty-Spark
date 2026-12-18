@@ -2004,9 +2004,9 @@ export default function App() {
   }
   const orbWorkspace = workspace === 'world' ? 'quickforge' : workspace === 'interface' ? 'settings' : canonicalWorkspace(workspace);
   const orbWorkspaceTitle = workspaceLabel(orbWorkspace);
-  const windowTitles: Partial<Record<Workspace, string>> = { quickforge: 'Level Editor', tags: 'Tag editor', runtimes: 'Online' };
-  const windowTitle = windowTitles[orbWorkspace] ?? workspaceLabel(workspace);
-  const WindowTitle = ['build', 'tags', 'runtimes', 'features', 'map-finder', 'learning', 'community'].includes(workspace) ? 'h1' : 'span';
+  const windowTitle = orbWorkspace === 'quickforge' ? 'Level Editor'
+    : workspace === 'settings' && settingsTab === 'interface' ? workspaceLabel('interface')
+    : workspaceLabel(workspace);
   return (
     <>
       <div className="gs-window-content" onKeyDown={navigateComposite}>
@@ -2029,7 +2029,6 @@ export default function App() {
             <div id="gs-header-file-tools"/>
             {documents.documents.length ? (
               <MapTabs
-                titleElement={WindowTitle}
                 state={documents}
                 disabled={busy || closing}
                 onSelect={selectMap}
@@ -2043,7 +2042,7 @@ export default function App() {
               />
             ) : null}
             <div className="gs-titlebar-drag-space" data-tauri-drag-region="deep">
-              <WindowTitle className="gs-workspace-window-title" title={windowTitle}>{windowTitle}</WindowTitle>
+              <h1 id="gs-workspace-title" className="gs-workspace-window-title">{windowTitle}</h1>
             </div>
             <div id="gs-header-workspace-tools"/>
             {(workspace==='live'||(!inLevelEditor&&current))&&
@@ -2186,7 +2185,7 @@ export default function App() {
               </div>
             </div>
           </NavigationDrawer>
-          <main className={`main-content workspace-${workspace}`}>
+          <main aria-labelledby="gs-workspace-title" className={`main-content workspace-${workspace}`}>
             <EditorAudioProvider
               project={current}
               inspection={inspection}

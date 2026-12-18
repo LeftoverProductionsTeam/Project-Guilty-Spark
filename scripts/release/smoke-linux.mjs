@@ -102,16 +102,16 @@ try {
           const version=boot.applicationVersion;
           const deadline=Date.now()+60000;
           while(Date.now()<deadline){
-            const heading=document.querySelector('main h1');
+            const heading=document.querySelector('main :is(.gs-get-started,.library-page)');
             const rect=heading?.getBoundingClientRect();
             if(rect&&rect.width>0&&rect.height>0&&!Array.from(document.querySelectorAll('.loading')).some(n=>n.textContent==='Loading workspace…'))break;
             await new Promise(r=>setTimeout(r,100));
           }
           const app=document.querySelector('.application');
           const rect=app?.getBoundingClientRect();
-          const heading=document.querySelector('main h1')?.getBoundingClientRect();
+          const heading=document.querySelector('main :is(.gs-get-started,.library-page)')?.getBoundingClientRect();
           return {version,ready:!!boot.settings&&Array.isArray(boot.entries),visible:!!rect&&rect.width>0&&rect.height>0,
-            workspaceReady:!!heading&&heading.width>0&&heading.height>0};
+            workspaceReady:!!document.querySelector("#gs-window-header h1")&&!!heading&&heading.width>0&&heading.height>0};
         })().then(done,e=>done({error:String(e)}));`,
         args: [],
       });

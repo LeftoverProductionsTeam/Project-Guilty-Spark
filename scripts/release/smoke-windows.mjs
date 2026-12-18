@@ -6,7 +6,7 @@ import path from 'node:path';
 import net from 'node:net';
 import crypto from 'node:crypto';
 import { execFileSync, spawn } from 'node:child_process';
-import { chooseTool, createMultiplayerMap, dragWorkspaceDrawer, openDrawer, revealPagedControl } from '../../tests/ui/helpers/navigation.ts';
+import { checkWorkspaceTitles, chooseTool, createMultiplayerMap, dragWorkspaceDrawer, openDrawer, revealPagedControl } from '../../tests/ui/helpers/navigation.ts';
 const [application, commit, output] = process.argv.slice(2);
 if (process.platform !== 'win32' || !application || !/^[a-f0-9]{40}$/.test(commit ?? '') || !output)
   throw Error('smoke-windows <packaged executable> <full source commit> <fresh evidence directory>');
@@ -80,7 +80,8 @@ try {
   if (nativeVersion !== version) throw Error('Packaged native version differs from source');
   // A visible shell and successful IPC do not prove that lazy workspace chunks loaded.
   await expect(page.getByText('Loading workspace…', { exact: true })).toBeHidden({ timeout: 90000 });
-  await expect(page.locator('main h1').first()).toBeVisible({ timeout: 90000 });
+  await expect(page.locator('#gs-window-header h1')).toBeVisible();
+  await expect(page.locator('main :is(.gs-get-started,.library-page):visible').first()).toBeVisible({ timeout: 90000 });
   receipt.workspaceReadyMs = performance.now() - launchedAt;
   receipt.workspaceReady = true;
   receipt.checks.push('initial workspace finished loading and its heading is visible');
@@ -880,7 +881,7 @@ try {
     const overview = library.locator('.library-overview');
     const showcase = overview.locator('.library-showcase');
     const runtimes = overview.getByRole('group', { name: 'Your Halo installations', exact: true });
-    await expect(header.getByRole('heading', { name: 'Map library', exact: true })).toBeVisible();
+    await expect(page.locator('#gs-window-header').getByRole('heading', { name: 'Map library', exact: true })).toBeVisible();
     await expect(overview).toHaveCSS('gap', '5px');
     await expect(page.locator('.gs-workspace-shell[data-workspace=library] .gs-workspace-content')).toHaveCSS('padding-right', '0px');
     const picker = showcase.getByRole('combobox', { name: 'Home model', exact: true });
@@ -930,9 +931,10 @@ try {
     const narrowStage = await showcase.boundingBox(), narrowModel = await canvas.boundingBox();
     expect(narrowModel.x + narrowModel.width / 2).toBeCloseTo(narrowStage.x + narrowStage.width / 2, 0);
     expect(narrowModel.height).toBeGreaterThan(185);
-    const narrowTitle = await header.getByRole('heading', { name: 'Map library', exact: true }).boundingBox();
+    const narrowTitle = await page.locator('#gs-window-header').getByRole('heading', { name: 'Map library', exact: true }).boundingBox();
     const narrowActions = await header.locator('.page-actions').boundingBox();
-    expect(narrowActions.y - (narrowTitle.y + narrowTitle.height)).toBeCloseTo(5, 0);
+    expect(narrowActions.y).toBeGreaterThanOrEqual(narrowTitle.y + narrowTitle.height);
+    expect(narrowActions.y).toBeCloseTo((await header.boundingBox()).y,0);
     const narrowRuntime = await runtimes.boundingBox();
     expect(narrowRuntime.x + narrowRuntime.width).toBeLessThan(narrowStage.x);
     expect(narrowStage.width).toBeLessThanOrEqual(230);
@@ -1923,6 +1925,7 @@ try {
     await expect(slider).toHaveValue('72');
     expect((await call('open_project',{id})).project.scene).toEqual(saved);
     expect(hash(await fs.readFile(map))).toBe(originalHash);
+    if(process.env.SPARK_CHECK_TITLES==='1')receipt.workspaceTitles=await checkWorkspaceTitles(page,[1000]);
     receipt.assetLibrary = {mapSha256:originalHash,projectId:id,before,after:saved.length,search:true,placement:true,dragAndDrop:true,dragImportMs,undoRedo:true,saveReopen:true,savedClosedLayout:true,previewSizePersistence:true};
     receipt.checks.push('Asset Library discovery, search, native asset placement, Undo/Redo, Save/reopen and workspace preference persistence');
   }

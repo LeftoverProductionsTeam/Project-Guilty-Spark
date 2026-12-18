@@ -79,15 +79,22 @@
 .application[data-panel-window] .gs-compact-header .gs-titlebar-drag-space {
   min-width:0;
   flex:1 1 0;
-  display:grid;
-  place-items:center;
-  grid-template-columns:minmax(0,1fr);
-  overflow:hidden;
 }
+/* Keep the title on the window centerline, even when Return and View
+   occupy more room than File. Place the window picker beside File. */
+.application[data-panel-window] .gs-compact-header > :is(.gs-spark-navigation,#gs-header-file-tools) {order:-2;}
+.application[data-panel-window] .gs-compact-header > .gs-open-work {order:-1;position:static;}
+.application[data-panel-window] .gs-compact-header .gs-open-work-popup {left:6px;right:auto;}
 .application[data-panel-window] .gs-compact-header .gs-workspace-window-title {
-  position:static;
-  translate:none;
-  max-inline-size:100%;
+  max-inline-size:min(360px,calc(100% - 360px));
+}
+@media(max-width:520px){
+  .application[data-panel-window] #gs-header-workspace-tools .gs-workspace-tools > button.gs-return-panel {
+    min-width:24px; width:24px; font-size:0; gap:0;
+  }
+  .application[data-panel-window] .gs-compact-header .gs-workspace-window-title {
+    max-inline-size:calc(100% - 320px);
+  }
 }
 .gs-workspace-panel[data-detached='true'] > .gs-panel-resize { display: none; }
 .gs-workspace-panel[data-detached='true'] > header { min-height: 28px; padding-block: 3px; }

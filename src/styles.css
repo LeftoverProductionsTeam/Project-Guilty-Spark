@@ -3002,7 +3002,6 @@ small {
   border-radius: 5px;
 }
 .scenario-page .page-title { align-items:flex-start; gap:var(--gs-ui-gap); margin-bottom:var(--gs-ui-gap); }
-.scenario-page .page-title h1 { font-size:21px; margin:0; }
 .scenario-page .page-title .eyebrow { margin-bottom:4px; }
 .scenario-page .page-title p { margin-top:5px; }
 .scenario-page .page-actions { flex-wrap:wrap; justify-content:flex-end; flex-shrink:1; gap:var(--gs-ui-gap); }
@@ -3497,7 +3496,7 @@ body:has(.file-drop-hint[data-drop-area="batch"]) [data-batch-source-drop] {
   .inbox-state {
     display: none;
   }
-  .page-title h1 {
+  .page-title h2 {
     font-size: 26px;
   }
   .page-actions button {

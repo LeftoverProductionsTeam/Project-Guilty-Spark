@@ -8,7 +8,7 @@
   gap: var(--gs-ui-gap);
   margin-bottom: var(--gs-ui-gap);
 }
-.games-tools-heading h1 {
+.games-tools-heading h2 {
   font-size: 17px;
   margin: 0;
 }

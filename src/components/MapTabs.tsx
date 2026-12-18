@@ -24,7 +24,6 @@ function matchesMap(doc: MapDocument, words: string[]) {
   return words.every(word => text.includes(word));
 }
 export default function MapTabs({
-  titleElement,
   state,
   disabled,
   onSelect,
@@ -35,7 +34,6 @@ export default function MapTabs({
   onReorder,
   onOpenSaved,
 }: {
-  titleElement?: 'h1' | 'span';
   state: MapDocuments;
   disabled: boolean;
   onSelect: (id: string) => void;
@@ -109,9 +107,7 @@ export default function MapTabs({
     const observer=new ResizeObserver(resize);
     for(const node of [header,list,title,space])observer.observe(node);
     return()=>observer.disconnect();
-  // Workspace changes can replace the title node. Measuring the detached
-  // node gives a zero rectangle and places the right tabs over File.
-  },[state.documents.length,titleElement]);
+  },[state.documents.length]);
   const capacity=layout.left+layout.right;
   const condensed=state.documents.length>capacity;
   const active=state.documents.findIndex(d=>d.id===state.activeId);

@@ -1,3 +1,4 @@
+import { expect } from '@playwright/test';
 import type { Page, Locator } from '@playwright/test';
 export async function openStudioMenu(page: Page) {
   const menu=page.locator('.gs-studio-menu');
@@ -68,4 +69,32 @@ export async function openMissionBeats(page:Page){
   const row=rows.nth(i);
   if(await row.getAttribute('open')===null){const summary=row.locator(':scope > summary');await revealPagedControl(summary);await summary.click();}
  }
+}
+
+export async function checkWorkspaceTitles(page: Page, widths: number[]) {
+  const names = ['Start here','Map library','Level editor','Live Lab','Tag editor','Asset workshop',
+    'Compare variants','Firefight rules','AI & scenario','Creator Studio','Machinima','Build & playtest',
+    'Online','Features & workflows','Community maps','Learning center','Community Thanks',
+    'Preservation record','Settings & tools','Interface Studio'];
+  const header=page.locator('#gs-window-header');
+  const title=header.locator('h1.gs-workspace-window-title');
+  for(const name of names){
+    if(name==='Interface Studio')await page.getByRole('tab',{name,exact:true}).click();
+    else await chooseTool(page,name);
+    await expect(title).toHaveText(name==='Level editor'?'Level Editor':name);
+    await expect(page.locator('main h1:visible')).toHaveCount(0);
+    for(const width of widths){
+      await page.setViewportSize({width,height:840});
+      await expect.poll(()=>title.evaluate(element=>{
+        const bar=element.closest('header')!,box=element.getBoundingClientRect(),header=bar.getBoundingClientRect();
+        const overlap=Array.from(bar.querySelectorAll('.map-tab, .gs-map-switcher, #gs-header-workspace-tools, .gs-level-editor-return, .gs-window-actions, .gs-open-work, .gs-studio-menu')).filter(control=>{
+          const rect=control.getBoundingClientRect();
+          return rect.width>0&&rect.left<box.right&&rect.right>box.left;
+        }).map(control=>control.id||control.className);
+        return {centered:Math.abs((box.left+box.right)-(header.left+header.right))<1,
+          visible:box.height>0&&box.width>0&&element.scrollWidth<=element.clientWidth,overlap};
+      }),{message:name+' at '+width}).toEqual({centered:true,visible:true,overlap:[]});
+    }
+  }
+  return names;
 }

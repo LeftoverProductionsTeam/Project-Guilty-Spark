@@ -126,9 +126,7 @@ export function Assets({
   return (
     <div className="workshop-page">
       <PageTitle
-        eyebrow="ASSET WORKSHOP"
-        title="Give an idea some shape."
-        description="Ingest and inspect your own geometry in a persistent local workspace."
+        description="Import a model, check its shape and edit its materials."
         actions={
           <>
             <button onClick={()=>setPartOpen(open=>!open)} aria-expanded={partOpen===true}>{partOpen?'Close shape & paint':'Shape & paint'}</button>
@@ -307,8 +305,6 @@ export function Scenario({ inspection, onWorld, onTag, onFirefight, projectId, p
   return (
     <div className="scenario-page">
       <PageTitle
-        eyebrow="MISSION WORKSPACE"
-        title="AI & scenario"
         description="Author encounters, placements and mission source. Inspect the compiled map below."
         actions={<>
           <button onClick={onWorld} title="Open this map in the Level Editor to select and move placements."><Waypoints size={15} />Open placements</button>
@@ -453,8 +449,6 @@ export function Preservation({ project, inspection, edit,readOnly,onBeforeSave,o
   return (
     <div className="preservation-page">
       <PageTitle
-        eyebrow="COMMUNITY & PRESERVATION"
-        title="Keep the story with the map."
         description="A record of the creator, community, source, and permission to preserve their work."
       />
       <div className="preservation-columns">

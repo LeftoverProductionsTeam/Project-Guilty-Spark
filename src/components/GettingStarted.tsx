@@ -23,7 +23,7 @@ export default function GettingStarted({
   const path = STARTER_PATHS.find(item => item.id === selected)!;
   return (
     <div className="analysis-page gs-get-started">
-      <PageTitle title="Start here" actions={<>
+      <PageTitle actions={<>
         <button onClick={onWalkthrough}>Start guided walkthrough</button>
         <button onClick={() => navigate('features')}>Explore Spark features &amp; workflows</button>
       </>} />
