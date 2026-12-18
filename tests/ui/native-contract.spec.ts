@@ -1262,6 +1262,7 @@ test('Details edits the selected pickup texture and the tag tab follows selectio
   const obj=(id:string,name:string,kind:string,tagId:number|null,position:number[])=>({id,name,kind,tagId,position,rotation:[0,0,0],scale:[1,1,1],visible:true,sourceOffset:8,rotationOffset:null,assetId:null});
   const tag=(id:number,klass:string,path:string,fields:any[]=[],references:any[]=[])=>({id,index:id,class:klass,path,dataOffset:100+id,external:false,fields,references});
   const field={key:'shader-base-bitmap',kind:'reference',label:'Base map',targetClass:'bitm',offset:100,value:31,min:0,max:4294967295};
+  open.inspection.header.version=609;
   open.project.scene=[obj('pickup','Test health pickup','Netgame item',22,[0,0,0]),obj('spawn','A test spawn','Player spawn',null,[8,0,0]),obj('another','Other object','Weapon',1,[-8,0,0])];
   open.inspection.objects=structuredClone(open.project.scene);
   open.inspection.tags.push(tag(22,'itmc','item collections/health',[ ],[{label:'Item',targetId:23,class:'eqip'}]),
@@ -1273,6 +1274,15 @@ test('Details edits the selected pickup texture and the tag tab follows selectio
   const bytes=await artwork.arrayBuffer();
   const invoke=w.__TAURI_INTERNALS__.invoke;
   w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
+   if(command==='native_tag_context'&&args.tagId===31)return {class:'bitm',tag:'powerups/red.bitmap',history:[],tagSha256:'f'.repeat(64),bitmapArtworkDimensions:[4,4]};
+   if(command==='native_operation_preview'){
+    const image=await createImageBitmap(new Blob([new Uint8Array(args.bitmapPng)]));
+    const ctx=document.createElement('canvas').getContext('2d')!;
+    ctx.drawImage(image,0,0);
+    w.artReview=[args.tagId,args.operation.kind,image.width,image.height,...ctx.getImageData(1,1,1,1).data];
+    image.close();
+    return {id:'test',tag:'powerups/red.bitmap',fieldChanges:[],currentState:'before',toolId:'invaderBitmap',detail:'Reviewed artwork'};
+   }
    if(command==='read_local_texture_preview')return bytes;
    if(command!=='preview_owned_cache_bitmap')return invoke(command,args);
    const data=new Uint8Array(130), view=new DataView(data.buffer);data.set([68,68,83,32]);
@@ -1290,7 +1300,17 @@ test('Details edits the selected pickup texture and the tag tab follows selectio
  const textures=details.getByRole('region',{name:'Textures & materials',exact:true});
  const bitmap=textures.getByRole('combobox',{name:'Bitmap',exact:true});
  await expect(bitmap).toHaveValue('31');
+ const dds=Buffer.alloc(130);
+ dds.write('DDS ');
+ for(const [offset,value] of [[4,124],[12,1],[16,1],[20,2],[76,32],[80,0x41],[88,16],[92,0x0f00],[96,0x00f0],[100,0x000f],[104,0xf000]])dds.writeUInt32LE(value,offset);
+ dds.writeUInt16LE(0xffaa,128);
+ await textures.getByLabel('Preview a local bitmap').setInputFiles({name:'mine.dds',mimeType:'image/vnd-ms.dds',buffer:dds});
+ await expect(textures.getByText('mine.dds',{exact:true})).toBeVisible();
+ await textures.getByRole('button',{name:'Replace artwork in native build'}).click();
+ await textures.getByRole('button',{name:/Review viewport image/}).click();
+ await expect.poll(()=>page.evaluate(()=>(window as any).artReview)).toEqual([31,'bitmapArtwork',4,4,255,170,170,255]);
  await bitmap.selectOption('32');await expect(bitmap).toHaveValue('32');
+ await expect(textures.locator('.native-tag-operations')).toHaveCount(0);
  const viewport=page.getByTestId('viewport');
  await expect(viewport).toHaveAttribute('data-viewport-bitmap-swaps','{"30":32}');
  const zone=textures.locator('.material-image-drop');await zone.scrollIntoViewIfNeeded();

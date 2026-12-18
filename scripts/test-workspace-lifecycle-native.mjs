@@ -1832,6 +1832,35 @@ try{
     const {nativeProjectSwitching}=await import('./native-project-switching.mjs');
     await nativeProjectSwitching({page:main,root,invoke,report,step,openProject,inspector,x,setX,state,acknowledged,pages,nextPage,baseline:process.env.SPARK_PROJECT_SWITCH_BASELINE==='1',restart:async()=>{for(const page of pages().reverse())if(!page.isClosed())await close(page,'save');await waitForQaExit(child);await browser.close();await launchNative();return main;}});
   }
+  if(process.env.SPARK_LIFECYCLE_ARTWORK==='1'){
+    if(!launchOnly||!nativeMap)throw Error('Use an isolated launch with an owned Blood Gulch map');
+    const id=await main.evaluate(async file=>(await window.__TAURI_INTERNALS__.invoke('import_paths',{paths:[file]}))[0].project.id,path.resolve(nativeMap));
+    await main.reload();
+    await chooseTool(main,'Map library');
+    await main.locator('.map-card[data-project-id="'+id+'"]').click();
+    await chooseTool(main,'Level editor');
+    await openDrawer(main,'Objects');
+    await main.getByRole('textbox',{name:'Search scene objects',exact:true}).fill('warthog');
+    await main.locator('.object-list .object-name').filter({hasText:/warthog/i}).first().click();
+    const inspector=main.getByRole('region',{name:'Inspector panel',exact:true});
+    if(!await inspector.isVisible())await openDrawer(main,'Inspector');
+    await inspector.getByRole('tab',{name:'Details',exact:true}).click();
+    const materials=inspector.getByRole('region',{name:'Textures & materials',exact:true});
+    const slot=materials.locator('.material-bitmap-swap').filter({has:main.getByLabel('Preview a local bitmap')});
+    const dds=Buffer.alloc(130);
+    dds.write('DDS ');
+    for(const [offset,value] of [[4,124],[12,1],[16,1],[20,2],[76,32],[80,0x41],[88,16],[92,0x0f00],[96,0x00f0],[100,0x000f],[104,0xf000]])dds.writeUInt32LE(value,offset);
+    dds.writeUInt16LE(0xffaa,128);
+    await slot.getByLabel('Preview a local bitmap').setInputFiles({name:'paint.dds',mimeType:'image/vnd-ms.dds',buffer:dds});
+    await expect(main.getByTestId('viewport')).toHaveAttribute('data-viewport-local-textures',/paint.dds/);
+    await slot.getByRole('button',{name:'Replace artwork in native build'}).click();
+    await expect(slot.locator('.native-tag-operations')).toBeVisible();
+    await slot.getByRole('button',{name:'Clear preview'}).click();
+    await expect(slot.locator('.native-tag-operations')).toHaveCount(0);
+    await expect(main.getByTestId('viewport')).toHaveAttribute('data-viewport-local-textures','{}');
+    console.log('ARTWORK packaged Warthog DDS preview, native review entry and clear passed');
+    report.artworkPreview=true;
+  }
   if(process.env.SPARK_LIFECYCLE_PERF_PASS==='1'){
     if(!launchOnly||!nativeMap)throw Error('Performance pass requires an isolated launch and an owned map');
     // Avoid copying millions of campaign vertex values into the QA driver.

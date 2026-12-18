@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {native} from '../api';
 import { classNames, effectiveReferenceId, setTagValue, shortPath } from '../editor';
 import { useMapState } from '../mapSession';
 import MaterialBitmapSwap, { materialBitmapField, materialBitmapFields, materialBitmapRole } from './MaterialBitmapSwap';
@@ -45,7 +44,6 @@ export default function ViewportTags({
   const [trail, setTrail] = useState<number[]>([]);
   const [query, setQuery] = useState('');
   const [workingTag, setWorkingTag] = useState<number | null>(null);
-  const [bitmapEdit,setBitmapEdit]=useState<{request:string;shaderId:number;id:number}|null>(null);
   const selected=materialsOnly ? requestedTagId : applied.current!==request && requestRevision>0 ? requestedTagId : savedSelected;
   useEffect(() => {
     if (materialsOnly||applied.current === request || requestedTagId === null && requestRevision===0) return;
@@ -150,13 +148,8 @@ export default function ViewportTags({
       )}
       {shader && bitmapFields.map(field => <MaterialBitmapSwap key={shader.id + ':' + field.key} project={project} shader={shader}
         field={field} tags={inspection.tags} localPreview={field.key==='shader-base-bitmap'?localPreview?.(shader):undefined}
-        onNativeBitmap={native&&[13,609].includes(inspection.header.version)
-          ? id=>setBitmapEdit(current=>current?.request===request&&current.shaderId===shader.id&&current.id===id
-            ? null : {request,shaderId:shader.id,id})
-          : undefined}
+        nativeEdit={{version:inspection.header.version,dirty,scope:request}}
         change={(field,value) => change(shader,field,value)} />)}
-      {bitmapEdit?.request===request&&bitmapEdit.shaderId===shader?.id&&<NativeTagOperations inline key={bitmapEdit.id} label="Native bitmap artwork"
-        project={project} tagId={bitmapEdit.id} dirty={dirty}/>}
   </>;
   if(materialsOnly){
     if(!bitmapFields.length&&!materials.length)return null;

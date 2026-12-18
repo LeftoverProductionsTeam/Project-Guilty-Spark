@@ -1,3 +1,4 @@
+import NativeTagOperations from './NativeTagOperations';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { RotateCcw, Upload } from 'lucide-react';
 import { call, native } from '../api';
@@ -32,7 +33,7 @@ export function materialBitmapField(tag: Tag | undefined) {
 }
 
 export interface LocalBitmapPreview {
-  name?: string;
+  file?: File;
   load: (file:File, valid:()=>boolean)=>Promise<void>;
   clear: ()=>void;
 }
@@ -40,13 +41,13 @@ export interface LocalBitmapPreview {
 const imageTypes: Readonly<Record<string,string|undefined>>={dds:'image/vnd-ms.dds',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp'};
 
 export default function MaterialBitmapSwap({
-  project, shader, field, tags, change, localPreview, onNativeBitmap,
+  project, shader, field, tags, change, localPreview, nativeEdit,
 }: {
   project: Project;
   shader: Tag;
   field: TagField;
   localPreview?: LocalBitmapPreview;
-  onNativeBitmap?: (tagId:number)=>void;
+  nativeEdit?: {version:number;dirty:boolean;scope?:string};
   tags: Tag[];
   change: (field: TagField, value: number) => void;
 }) {
@@ -140,21 +141,39 @@ export default function MaterialBitmapSwap({
         const file=event.dataTransfer.files[0];void loadImage(async()=>file);
       }}>
       <label title="Drop a PNG, JPEG, WebP or DDS to preview it on this material in the viewport.">
-        <Upload size={12} aria-hidden="true"/> {localPreview.name??'Choose or drop image'}
+        <Upload size={12} aria-hidden="true"/> {localPreview.file?.name??'Choose or drop image'}
         <input type="file" aria-label="Preview a local bitmap" accept=".dds,.png,.jpg,.jpeg,.webp"
           onChange={event=>{
             const file=event.currentTarget.files?.[0];event.currentTarget.value='';
             if(file)void loadImage(async()=>file);
           }}/>
       </label>
-      {localPreview.name&&<button type="button" onClick={()=>{
+      {localPreview.file?.name&&<button type="button" onClick={()=>{
         latest.current++;setLoading(false);setError('');localPreview.clear();
       }}>Clear preview</button>}
       <small>Viewport preview only</small>
     </div>}
-    {current&&onNativeBitmap&&<button type="button" onClick={()=>onNativeBitmap(current.id)}>
-      Replace artwork in native build
-    </button>}
+    {native&&current&&nativeEdit&&[13,609].includes(nativeEdit.version)&&
+      <ArtworkReview key={JSON.stringify([project.id,shader.id,field.key,current.id,nativeEdit.scope])}
+        project={project} bitmap={current} dirty={nativeEdit.dirty} file={localPreview?.file}/>}
     {(loading || error) && <small role="status">{loading ? 'Loading bitmap…' : error}</small>}
   </section>;
+}
+
+function ArtworkReview({project,bitmap,dirty,file}:{
+  project:Project; bitmap:{id:number;path:string}; dirty:boolean; file?:File;
+}) {
+  const [review,setReview]=useState<{file?:File}|null>(null);
+  const open=review!==null&&review.file===file;
+  useEffect(()=>setReview(null),[file]);
+  return <>
+    <button type="button" aria-expanded={open} onClick={()=>setReview(open?null:{file})}>
+      {open?'Close artwork review':'Replace artwork in native build'}
+    </button>
+    {open&&<>
+      <small>Replacing {bitmap.path} affects every material that uses this bitmap.</small>
+      <NativeTagOperations inline label="Native bitmap artwork" project={project}
+        tagId={bitmap.id} dirty={dirty} previewArtwork={file}/>
+    </>}
+  </>;
 }

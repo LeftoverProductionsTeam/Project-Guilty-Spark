@@ -1464,7 +1464,7 @@ export default function World({
     return () => {live = false;};
   }, [native, project.id, sourceSha, skyBsp, clusterIndex]);
   const [shaderTextures, setShaderTextures] = useState<Record<number, THREE.Texture>>({});
-  const [inspectorImages,setInspectorImages]=useState<Record<number,{name:string;texture:THREE.Texture}>>({});
+  const [inspectorImages,setInspectorImages]=useState<Record<number,{file:File;texture:THREE.Texture}>>({});
   const inspectorImagesRef=useRef(inspectorImages);
   inspectorImagesRef.current=inspectorImages;
   useEffect(()=>{
@@ -1864,7 +1864,7 @@ export default function World({
         if(shader)texture.userData.alphaTest=shader.alphaTest;
         setInspectorImages(old=>{
           old[tagId]?.texture.dispose();
-          return {...old,[tagId]:{name:file.name,texture}};
+          return {...old,[tagId]:{file,texture}};
         });
         setViewMode('render');
         return;
@@ -1882,7 +1882,7 @@ export default function World({
   function inspectorBitmapPreview(shader:Tag) {
     if(cinematic||!renderAvailable||!project.source)return undefined;
     return {
-      name:inspectorImages[shader.id]?.name,
+      file:inspectorImages[shader.id]?.file,
       load:(file:File,valid:()=>boolean)=>attachShaderTexture(shader.id,file,valid),
       clear:()=>setInspectorImages(old=>{
         if(!old[shader.id])return old;
@@ -2870,7 +2870,7 @@ export default function World({
           }}
           data-testid="viewport"
           data-map-translation={mapPreviewOffset ? JSON.stringify(mapPreviewOffset) : undefined}
-          data-viewport-local-textures={JSON.stringify(Object.fromEntries(Object.entries(inspectorImages).map(([id,image])=>[id,image.name])))}
+          data-viewport-local-textures={JSON.stringify(Object.fromEntries(Object.entries(inspectorImages).map(([id,image])=>[id,image.file.name])))}
           data-viewport-bitmap-swaps={viewMode==='render'||viewMode==='materials'?JSON.stringify(activeBitmapSwaps):undefined}
           data-bsp-donor-target={activity.active && !cinematic && immersiveWritable ? project.id : undefined}
         >
@@ -3280,6 +3280,8 @@ export default function World({
               </div>
               <p className="subtle">Applies to all surfaces using this shader. Choose a bitmap from this map.</p>
               <MaterialBitmapSwap key={terrainShader.id+':'+terrainBitmap.key} project={project}
+                nativeEdit={{version:inspection!.header.version,dirty:nativeSourceDirty||!immersiveWritable}}
+                localPreview={terrainBitmap.key==='shader-base-bitmap'?inspectorBitmapPreview(terrainShader):undefined}
                 shader={terrainShader} field={terrainBitmap} tags={inspection!.tags} change={editTerrainBitmap} />
             </section>}
             importing={assetBusy}

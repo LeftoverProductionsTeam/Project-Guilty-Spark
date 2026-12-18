@@ -1,3 +1,4 @@
+import { decodeHaloDds } from '../haloDds';
 import NativeVehicleFlight from './NativeVehicleFlight';
 import NativeModelMarkers, { type VrPointPreview } from './NativeModelMarkers';
 import NativeTransportAppend from './NativeTransportAppend';
@@ -164,6 +165,7 @@ export default function NativeTagOperations({
   onEncounterMarkers,
   label,
   inline = false,
+  previewArtwork,
   hudReview,
   openReview = false,
   gpuArtwork,
@@ -181,6 +183,7 @@ export default function NativeTagOperations({
   onEncounterMarkers?:(points:Vec3[])=>void;
   label?:string;
   inline?: boolean;
+  previewArtwork?: File;
   hudReview?: HudDuplicateSource;
   openReview?: boolean;
   gpuArtwork?: {size:number;height:number;page:number;indexed:boolean;read:()=>Promise<ArrayBuffer>};
@@ -419,14 +422,16 @@ export default function NativeTagOperations({
       const header=new DataView(source);
       const jpeg=source.byteLength>=3&&sourceBytes[0]===255&&sourceBytes[1]===216&&sourceBytes[2]===255;
       const webp=source.byteLength>=21&&header.getUint32(0)===0x52494646&&header.getUint32(8)===0x57454250;
-      if(!png&&!jpeg&&!webp)throw Error('Choose a readable PNG, JPEG or WebP image.');
+      const dds=source.byteLength>=4&&header.getUint32(0)===0x44445320?decodeHaloDds(source):null;
+      if(!png&&!jpeg&&!webp&&!dds)throw Error('Choose a readable PNG, JPEG, WebP or DDS image.');
       if(webp&&header.getUint32(12)===0x56503858&&(sourceBytes[20]&2)!==0){
         throw Error('Choose a still WebP image.');
       }
       let buffer=source;
       if(!png||header.getUint32(16)!==width||header.getUint32(20)!==height){
-        const image=await createImageBitmap(new Blob([source])).catch(()=>{
-          throw Error('Choose a readable PNG, JPEG or WebP image.');
+        const image=dds?await createImageBitmap(new ImageData(new Uint8ClampedArray(dds.pixels),dds.width,dds.height))
+          :await createImageBitmap(new Blob([source])).catch(()=>{
+          throw Error('Choose a readable PNG, JPEG, WebP or DDS image.');
         });
         try{
           if(image.width*image.height>16*1024*1024)throw Error('Artwork exceeds the 16 megapixel limit.');
@@ -627,16 +632,20 @@ export default function NativeTagOperations({
               if(event.dataTransfer.files.length===1&&file.size<=16*1024*1024)artworkReader.current(()=>file.arrayBuffer());
               else {invalidateProposal();setError('Choose one image up to 16 MiB.');}
             }}>
+            {previewArtwork&&<button type="button" disabled={!canReplaceArtwork}
+              onClick={()=>artworkReader.current(()=>previewArtwork.arrayBuffer())}>
+              Review viewport image · {previewArtwork.name}
+            </button>}
             <label>
               Choose or drop artwork
-              <input type="file" aria-label="Compile replacement bitmap artwork" accept=".png,.jpg,.jpeg,.webp" disabled={!canReplaceArtwork}
+              <input type="file" aria-label="Compile replacement bitmap artwork" accept=".png,.jpg,.jpeg,.webp,.dds" disabled={!canReplaceArtwork}
                 onChange={event=>{
                   const file=event.currentTarget.files?.[0];event.currentTarget.value='';
                   if(file&&file.size<=16*1024*1024)artworkReader.current(()=>file.arrayBuffer());
                   else if(file){invalidateProposal();setError('Choose an image up to 16 MiB.');}
                 }}/>
             </label>
-            <small>PNG, JPEG or WebP with matching proportions. Spark fits it to {artworkDimensions.join(' × ')} for the native build.</small>
+            <small>PNG, JPEG, WebP or DDS with matching proportions. Spark fits it to {artworkDimensions.join(' × ')} for the native build.</small>
           </div>}
           {context.class==='vehi'&&<details className="native-vehicle-seats"><summary>Native vehicle seats</summary><p className="subtle">Read-only native seat labels, in source order. In Campaign source, Logic / Events → AI vehicle seating uses a case-sensitive part of a label. Each matching row is one seat; duplicate labels are separate seats. Build verifies capacity. Actual occupancy, AI driving and animations require gameplay testing.</p>{context.vehicleSeatIssue&&<Notice>{context.vehicleSeatIssue}</Notice>}{context.vehicleSeats&&<><ol>{context.vehicleSeats.map((label,index)=><li key={index}><code>{label||'(unnamed seat)'}</code></li>)}</ol>{!context.vehicleSeats.length&&<p>This vehicle has no native seats.</p>}</>}</details>}
           {context.class==='scnr'&&<NativeFactionKits context={context} busy={busy} dirty={dirty} onPreview={makePreview} onDraftChange={invalidateProposal}/>}
