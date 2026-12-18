@@ -179,6 +179,11 @@ try {
       check();
     }),selector);
     const viewport='[data-testid="viewport"] canvas',card='.library-asset-preview img';
+    // Use the same WebView target for both samples. This is JavaScript heap,
+    // not native process RAM, GPU memory or a forced collection.
+    const session=await page.context().newCDPSession(page);
+    const heap=async()=>Math.round((await session.send('Runtime.getHeapUsage')).usedSize/1048576);
+    console.log('STARTUP '+JSON.stringify({shellMs:Math.round(receipt.windowShellMs),bootstrapMs:Math.round(receipt.nativeBootstrapMs)}));
     for(const {project} of maps){
       await chooseTool(page,'Map library');
       await page.locator('.map-card[data-project-id="'+project.id+'"]').click();
@@ -252,6 +257,7 @@ try {
       await page.mouse.move(box.x+box.width*.6,box.y+box.height*.52,{steps:40});
       await page.mouse.up();
       const frames=await page.evaluate(()=>{cancelAnimationFrame(window.frameHandle);return window.framesMs.slice(1).map(Math.round)});
+      const heapBeforeSwitchMiB=await heap();
       const switches=[];
       for(let i=0;i<4;i++){
         await chooseTool(page,'Build & playtest');
@@ -260,9 +266,12 @@ try {
         switches.push([build,await frame(viewport),await frame(card)]);
       }
       const data=await page.evaluate(()=>({reads:window.reads,ipc:performance.getEntriesByType('measure').filter(e=>/asset_source|preview_owned|catalog.assets/.test(e.name)).reduce((out,e)=>{out[e.name]=(out[e.name]??0)+1;return out},{})}));
-      console.log('PROFILE '+JSON.stringify({map:project.title,first,thumbnail,search,frames,switches,...data}));
+      const interaction={map:project.title,first,thumbnail,search,frames,switches,...data,heapBeforeSwitchMiB,heapAfterSwitchMiB:await heap()};
+      (receipt.viewportInteractions??=[]).push(interaction);
+      console.log('PROFILE '+JSON.stringify(interaction));
     }
     expect(await Promise.all(paths.map(async file=>hash(await fs.readFile(file))))).toEqual(originals);
+    await session.detach();
     receipt.checks.push('Profiled loaded maps, viewport gestures, asset search and workspace switches');
     if (paths.length>1) {
       await chooseTool(page,'Features & workflows');
