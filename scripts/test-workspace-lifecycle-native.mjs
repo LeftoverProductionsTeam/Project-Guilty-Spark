@@ -2309,14 +2309,25 @@ try{
     expect(job.current).toBe(true);
     step('New MCC room passed native compilation and source identity checks');
     if(process.env.SPARK_LIFECYCLE_FORERUNNER){
+      const engine=path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER);
+      const registration={id:'creator-export-check',runtimeId:'openCe',root:engine,executable:path.join(engine,'halo.exe'),dataRoot:engine,version:null,networkVersion:null};
+      const expectedExecutableSha256=crypto.createHash('sha256').update(await fs.readFile(registration.executable)).digest('hex');
+      await invoke(main,'register_runtime',{registration});
+      const discovery=await invoke(main,'inspect_companion_runtime',{registrationId:registration.id,expectedExecutableSha256});
+      await invoke(main,'register_runtime',{registration:{...registration,reviewedCompanion:{
+        executableSha256:discovery.executableSha256,dependencySha256:discovery.dependencySha256,capabilities:discovery.capabilities,
+      }}});
       const panel=main.locator('.map-export').filter({hasText:'Export map or share'}).first();
       await panel.locator('summary').click({timeout:10000});
       await expect(panel.getByLabel('Map export runtime')).toHaveValue('mccSteam');
+      await panel.getByLabel(/Check with Forerunner on export/).check({timeout:12000});
       await panel.getByRole('button',{name:'Create mod ZIP',exact:true}).click();
       const files=panel.getByRole('status').locator('code');
       await expect(files).toHaveCount(4,{timeout:25000});
       const [shareZip,output,modeMetadata,credits]=await files.allTextContents();
       expect((await fs.stat(credits)).size).toBeGreaterThan(0);
+      await expect(panel.getByText(/Forerunner accepted the exported map and mode/)).toBeVisible();
+      step('Packaged export checked the pair with the reviewed Forerunner executable');
       const match=await verifyCreatorMatch(job.build,{shareZip,output,modeMetadata});
       console.log('First room match',JSON.stringify(match));
     }

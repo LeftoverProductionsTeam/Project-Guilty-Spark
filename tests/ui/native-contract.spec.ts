@@ -2912,7 +2912,10 @@ test('Multiplayer Hub leads with open games on the selected runtime and routes t
   await expect(hub.getByRole('region',{name:'Community host adapter',exact:true})).toBeVisible();
   const gameType=hub.getByLabel('Community host game type',{exact:true});
   await expect(gameType).toHaveValue('slayer');
-  await gameType.fill('ctf');
+  await expect(gameType.locator('option')).toHaveCount(17);
+  await gameType.selectOption('team_king');
+  await expect(hub.getByText(/Conquest requires a marked map/)).toBeVisible();
+  await gameType.selectOption('ctf');
   await hub.getByRole('button',{name:'Open game to host',exact:true}).click();
   expect(await page.evaluate(()=>(window as any).__sparkMock.calls.filter((row:any)=>row.command==='launch_registered_runtime').map((row:any)=>row.args.runtimeId))).toEqual(['mccSteam','openCe']);
 });
@@ -10410,11 +10413,11 @@ for (const flow of ['imported map','QuickForge build','stale QuickForge build'] 
       }
       if (command === 'storage_map_export_options') {
         w.__sparkMock.calls.push({command,args});
-        return {cacheVersion:13,runtimes:['mccSteam','openCe']};
+        return {forerunnerSha256:flow==='QuickForge build'?'a'.repeat(64):null,cacheVersion:13,runtimes:['mccSteam','openCe']};
       }
       if (command === 'storage_export_map') {
         w.__sparkMock.calls.push({command,args});
-        return {shareZip:'Mods/test-share.zip',output:'Mods/test.map',sha256:current.sha256,bytes:128,cacheVersion:13,runtimeId:args.runtimeId,reused:false};
+        return {forerunnerCheck:args.checkForerunnerSha256?{Err:'Map needs a newer runtime'}:null,shareZip:'Mods/test-share.zip',output:'Mods/test.map',sha256:current.sha256,bytes:128,cacheVersion:13,runtimeId:args.runtimeId,reused:false};
       }
       return invoke(command,args);
     };
@@ -10442,7 +10445,9 @@ for (const flow of ['imported map','QuickForge build','stale QuickForge build'] 
   await expect(create).toBeEnabled();
   if (flow === 'imported map')
     await expect(page.getByRole('tab',{name:'Build',exact:true})).toHaveAttribute('aria-selected','true');
+  if(flow==='QuickForge build')await page.getByLabel(/Check with Forerunner on export/).check();
   await create.click();
+  if(flow==='QuickForge build')await expect(page.getByText(/Export saved.*Map needs a newer runtime/)).toBeVisible();
   await expect(page.getByText('Mods/test-share.zip',{exact:true})).toBeVisible();
   await expect(page.getByText('Your friend can open this ZIP in Online → Browse games → Shared map.',{exact:true})).toBeVisible();
   const calls = await page.evaluate(() => (window as any).__sparkMock.calls
@@ -10451,7 +10456,7 @@ for (const flow of ['imported map','QuickForge build','stale QuickForge build'] 
   expect(checks.length).toBeGreaterThan(0);
   for (const check of checks) expect(check.args).toEqual({projectId:'a',buildId:'share-current'});
   expect(calls.filter((entry: any) => entry.command === 'storage_export_map')).toEqual([
-    {command:'storage_export_map',args:{projectId:'a',buildId:'share-current',runtimeId:'mccSteam',share:true}},
+    {command:'storage_export_map',args:{projectId:'a',buildId:'share-current',runtimeId:'mccSteam',share:true,...(flow==='QuickForge build'?{checkForerunnerSha256:'a'.repeat(64)}:{})}},
   ]);
 });
 

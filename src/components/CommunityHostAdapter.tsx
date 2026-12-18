@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import CommunityDedicatedServer from './CommunityDedicatedServer';
 import { useMapState } from '../mapSession';
 import { Server, Save, RefreshCw, Unplug } from 'lucide-react';
@@ -51,7 +51,6 @@ export default function CommunityHostAdapter({
   onSetup: () => void;
   onSave?: () => Promise<void>;
 }) {
-  const gameTypesId = useId();
   const scope = project?.id ?? 'global',
     key = `hosting.community.${runtime}`;
   const [mode, setMode] = useMapState<'multiplayer' | 'campaign' | 'firefight'>(
@@ -83,7 +82,7 @@ export default function CommunityHostAdapter({
     setBusy(false);
     setError('');
     setMessage('');
-  }, [runtime, mode, players, map, variant, name]);
+  }, [runtime, mode, players, map, variant, name, address]);
   useEffect(
     () => () => {
       generation.current++;
@@ -244,26 +243,39 @@ export default function CommunityHostAdapter({
               />
             </label>
             <label>
-              Game type
-              <input
-                aria-label="Community host game type"
-                list={gameTypesId}
-                disabled={busy}
-                value={variant}
-                maxLength={39}
-                onChange={(e) => setVariant(e.target.value)}
-              />
-              <datalist id={gameTypesId}>
-                <option value="slayer">Slayer</option>
-                <option value="team_slayer">Team Slayer</option>
-                <option value="ctf">Capture the flag</option>
-                <option value="oddball">Oddball</option>
-                <option value="king">King of the hill</option>
-                <option value="race">Race</option>
-              </datalist>
+              Playlist game type
+              <select aria-label="Community host game type" disabled={busy} value={variant}
+                onChange={e=>setVariant(e.target.value)}>
+                <optgroup label="Territory and flags">
+                  <option value="king">King of the Hill</option>
+                  <option value="team_king">Team King</option>
+                  <option value="ctf">Capture the Flag</option>
+                  <option value="ironctf">Iron CTF</option>
+                </optgroup>
+                <optgroup label="Slayer">
+                  <option value="slayer">Slayer</option>
+                  <option value="team_slayer">Team Slayer</option>
+                  <option value="elimination">Elimination</option>
+                  <option value="stalker">Stalker</option>
+                </optgroup>
+                <optgroup label="Ball games">
+                  <option value="oddball">Oddball</option>
+                  <option value="team_oddball">Team Oddball</option>
+                  <option value="accumulation">Accumulation</option>
+                  <option value="bomb">Bomb</option>
+                  <option value="grifball">Grifball</option>
+                  <option value="grifball_open_pitch">Grifball Open Pitch</option>
+                </optgroup>
+                <optgroup label="Race">
+                  <option value="race">Race</option>
+                  <option value="team_race">Team Race</option>
+                  <option value="rally">Rally</option>
+                </optgroup>
+              </select>
             </label>
           </>
         )}
+        {mode==='multiplayer'&&<small>For host plans and dedicated playlists. In-game hosts choose the variant in Halo.{variant==='team_king'&&' Conquest requires a marked map and a compatible Forerunner host.'}</small>}
         <button disabled={!native || busy} onClick={() => void prepare()}>
           Check host adapter
         </button>

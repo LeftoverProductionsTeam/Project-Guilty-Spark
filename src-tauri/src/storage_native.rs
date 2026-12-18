@@ -92,6 +92,8 @@ pub(super) struct CreditedMapExport {
     mode_metadata: PathBuf,
     gameplay_mode: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
+    forerunner_check: Option<Reply<()>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     share_zip: Option<PathBuf>,
 }
 
@@ -188,6 +190,7 @@ pub(super) async fn storage_read_package_credits(
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct MapExportOptions {
+    forerunner_sha256: Option<String>,
     cache_version: u32,
     runtimes: Vec<runtime::RuntimeId>,
 }
@@ -204,13 +207,40 @@ pub(super) async fn storage_map_export_options(
         let runtimes = MAP_EXPORT_RUNTIMES.into_iter().filter(|&id|
             !header.extended && runtime::supports_map_version(id, header.version)
         ).collect();
-        Ok(MapExportOptions { cache_version: header.version, runtimes })
+        let forerunner_sha256 = runtime_registration(&state, runtime::RuntimeId::OpenCe).ok()
+            .and_then(|reg| reg.reviewed_companion)
+            .filter(|review| review.capabilities.process_entrypoints.iter().any(|p| p == "--spark-check-map"))
+            .map(|review| review.executable_sha256);
+        Ok(MapExportOptions { cache_version: header.version, runtimes, forerunner_sha256 })
     }).await.map_err(error)?
+}
+
+// Only the export writer supplies the native path. Recheck the saved review
+// and current registration before asking that exact build about the new pair.
+fn check_exported_pair(state: &AppState, expected: &str, map: &build::MapExport,
+    mode: &str, scenario_type: u16) -> Reply<()> {
+    let reg = runtime_registration(state, runtime::RuntimeId::OpenCe)?;
+    let review = reg.reviewed_companion.as_ref()
+        .ok_or("Review the Forerunner profile in Games & tools before checking exports.")?;
+    if review.executable_sha256 != expected || !review.capabilities.process_entrypoints.iter().any(|p| p == "--spark-check-map") {
+        return Err("Forerunner changed or lacks map checks. Review it again and reopen Export map or share.".into());
+    }
+    runtime_connections::verify_companion_review(&reg.executable, review)?;
+    let file = map.output.to_str().ok_or("Forerunner needs a Unicode export path.")?;
+    let bytes = runtime_connections::companion_query(&reg.executable, &["--spark-check-map", file])?;
+    let accepted: serde_json::Value = serde_json::from_slice(&bytes)
+        .map_err(|_| "Forerunner returned an unreadable map check. Check the registered version.")?;
+    if accepted["mode"] != mode || accepted["cacheVersion"] != map.cache_version ||
+        accepted["scenarioType"] != scenario_type || maps::hash_file(&reg.executable).map_err(error)? != expected {
+        return Err("Forerunner's result does not match the exported mode, cache or reviewed build. Review the profile and export again.".into());
+    }
+    Ok(())
 }
 
 #[tauri::command]
 pub(super) async fn storage_export_map(
     app: tauri::AppHandle, project_id: String, build_id: String, runtime_id: runtime::RuntimeId, share: Option<bool>,
+    check_forerunner_sha256: Option<String>,
 ) -> Reply<CreditedMapExport> {
     let key = export_runtime_key(runtime_id)?;
     tauri::async_runtime::spawn_blocking(move || {
@@ -300,7 +330,9 @@ pub(super) async fn storage_export_map(
         let share_zip = if share.unwrap_or(false) {
             Some(core::archive::write_share_zip(&store(&state)?, &result, &credits, &mode_metadata).map_err(error)?)
         } else { None };
-        Ok(CreditedMapExport { map: result, credits, mode_metadata, gameplay_mode, share_zip })
+        let forerunner_check = check_forerunner_sha256.as_deref().map(|sha|
+            check_exported_pair(&state, sha, &result, gameplay_mode, header.scenario_type));
+        Ok(CreditedMapExport { map: result, credits, mode_metadata, gameplay_mode, share_zip, forerunner_check })
     }).await.map_err(error)?
 }
 #[tauri::command]

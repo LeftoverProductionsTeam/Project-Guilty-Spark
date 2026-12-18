@@ -361,7 +361,7 @@ pub(super) struct CompanionDiscovery {
     dependency_sha256:Option<String>,
     review_issue:Option<String>,
 }
-fn companion_query(executable: &Path, arguments: &[&str]) -> Reply<Vec<u8>> {
+pub(super) fn companion_query(executable: &Path, arguments: &[&str]) -> Reply<Vec<u8>> {
     let mut command=steam::command(executable.to_string_lossy().as_ref());
     command.args(arguments).current_dir(executable.parent().ok_or("Runtime has no installation directory")?)
         .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
@@ -394,7 +394,9 @@ fn companion_query(executable: &Path, arguments: &[&str]) -> Reply<Vec<u8>> {
             .map_err(|_|"Runtime discovery output did not close before its deadline".to_string())?;
         output[index]=bytes?;
     }
-    if !status.success() {return Err(format!("Runtime rejected discovery ({status}): {}",String::from_utf8_lossy(&output[1]).chars().take(512).collect::<String>()));}
+    if !status.success() {
+        let operation = if arguments.first() == Some(&"--spark-check-map") { "map check" } else { "discovery" };
+        return Err(format!("Runtime rejected {operation} ({status}): {}",String::from_utf8_lossy(&output[1]).chars().take(512).collect::<String>()));}
     Ok(std::mem::take(&mut output[0]))
 }
 pub(super) fn query_companion_capabilities(executable:&Path,expected_sha256:&str)->Reply<CompanionCapabilities>{
