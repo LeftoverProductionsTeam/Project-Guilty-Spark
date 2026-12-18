@@ -421,7 +421,17 @@ pub fn run_prepared_job(
         }
     }
     let directory=jobs_root.join(job_id);
-    let selected_tags=tools.hek_tags_directory.clone().or_else(||tools.hek_directory.as_ref().map(|p|p.join("tags")));
+    let configured_tags=tools.hek_tags_directory.clone().or_else(||tools.hek_directory.as_ref().map(|p|p.join("tags")));
+    // A kit can be installed before its tag archive is extracted. Keep that
+    // case on the blocked-receipt path. Never stage a source that appeared
+    // after the storage reservation, or hide permission and link failures.
+    let selected_tags=match configured_tags.as_ref() {
+        Some(path) if !export_only => {
+            crate::reject_links(path)?;
+            path.try_exists()?.then(||path.clone())
+        }
+        _ => None,
+    };
     let runner=Runner{id:job_id,project:&project.id,cancel:&cancel,event:&on_event};
     let (mut requirements,mut source_blockers)=quickforge::source_requirements(document)?;
     if let Err(error)=&mission {source_blockers.push(error.to_string());}
@@ -462,7 +472,7 @@ pub fn run_prepared_job(
         }else{None}
     }else{None};
     let estimate=native_inputs.as_ref().map_or(16*1024*1024,|inputs|inputs.peak.reserved_bytes);
-    let staging_source=if export_only {None} else {selected_tags.as_deref()};
+    let staging_source=selected_tags.as_deref();
     let storage_lease=admit_native_job(&crate::storage::Store::for_output(&directory)?,&directory,staging_source,estimate)?;
     crate::reject_links(&jobs_root)?;fs::create_dir_all(&jobs_root)?;
     crate::reject_links(&directory)?;fs::create_dir(&directory)?;
@@ -521,8 +531,12 @@ pub fn run_prepared_job(
         let tool=tool_file(tools);
         if let Err(problem)=authoring_preflight(project,tools,document) {receipt.blockers.push(problem.to_string());}
         if tool.is_none(){receipt.blockers.push("Halo 1 Editing Kit Tool is missing. Select the separately installed matching HEK or H1A kit folder in Settings.".into());}
-        let tags=tools.hek_tags_directory.clone().or_else(||tools.hek_directory.as_ref().map(|p|p.join("tags")));
-        if tags.as_ref().is_none_or(|p|!p.is_dir()){receipt.blockers.push("Legal editable base tags are missing. Select the extracted HCEEK tags folder in Settings.".into());}
+        let tags=selected_tags;
+        if tags.as_ref().is_none_or(|p|!p.is_dir()){
+            let target=if document.runtime_id==RuntimeId::MccSteam {"MCC Halo 1"} else {"Custom Edition"};
+            let location=configured_tags.as_ref().map(|p|format!(" Checked {}",p.display())).unwrap_or_default();
+            receipt.blockers.push(format!("Editable {target} tags are missing. Open Build tools and select the extracted tags folder containing globals/globals.globals.{location}"));
+        }
         for name in ["invader-edit","invader-build","invader-info","invader-dependency"] {if name=="invader-build"&&document.runtime_id==RuntimeId::MccSteam{continue;}if invader(tools,name).is_none(){receipt.blockers.push(format!("{name} is missing from the selected Invader folder"));}}
         if crate::native_logic::has_source(document)&&invader(tools,"invader-script").is_none(){receipt.blockers.push("Logic / Events requires invader-script in the selected Invader folder before staging native sources".into());}
         if (mission_hud.is_some()||native_round.as_ref().is_some_and(|plan|plan.hud_tag_path.is_some()))&&invader(tools,"invader-string").is_none(){receipt.blockers.push("Native HUD messages require invader-string in the selected Invader folder; no native tag was fabricated".into());}

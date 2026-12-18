@@ -1940,9 +1940,13 @@ try{
       const build=button('Build & check playtest');
       await expect(build).toBeEnabled({timeout:15000});
       await click('Build & check playtest');
-      await expect.poll(async()=>{const job=await invoke(main,'quickforge_build_report',{projectId:id});return job?.jobId!==finalReport.jobId&&['failed','validated','blocked'].includes(job?.status);},{timeout:60000}).toBe(true);
+      await expect.poll(async()=>(await invoke(main,'quickforge_build_report',{projectId:id}))?.jobId,{timeout:30000}).not.toBe(finalReport.jobId);
       const job=await invoke(main,'quickforge_build_report',{projectId:id});
-      console.log('Native build',job.status,job.blockers.slice(0,5));
+      expect(job.status).toBe('blocked');
+      expect(job.blockers.some(message=>message.includes('Editable Custom Edition tags are missing'))).toBe(true);
+      await expect(main.locator('.forge-build-diagnostics')).toContainText('Open Build tools',{timeout:10000});
+      await expect(button('Configure build tools')).toBeEnabled();
+      step('Missing Custom Edition tags produced a build receipt with setup guidance');
       expect(added.find(row=>row.tagClass==='actv').fileCount).toBeGreaterThan(1);
     }
   }
