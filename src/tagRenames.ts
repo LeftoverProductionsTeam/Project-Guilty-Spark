@@ -12,6 +12,29 @@ export function tagMatches(tag:Tag,term:string){
   }
   return row.text.includes(term);
 }
+// Inspection arrays and rename lists are immutable. Retain just the last search
+// per snapshot so unrelated scene edits can reuse it without pinning closed maps.
+const searches=new WeakMap<readonly Tag[],{
+  renames:readonly TagRename[]|undefined;
+  paths:ReadonlyMap<number,string>;
+  term:string;
+  matches:readonly Tag[];
+}>();
+export function searchMapTags(tags:readonly Tag[],term:string,renames?:readonly TagRename[]){
+  const cached=searches.get(tags);
+  const last=cached?.renames===renames?cached:undefined;
+  if(last?.term===term)return last;
+  const paths=last?.paths??new Map(renames?.map(r=>[r.sourceTagId,r.path]));
+  const candidates=last&&term.includes(last.term)?last.matches:tags;
+  const matches=term?candidates.filter(tag=>{
+    if(tagMatches(tag,term))return true;
+    const renamed=paths.get(tag.id);
+    return renamed!==undefined&&normalize(renamed).includes(term);
+  }):tags;
+  const result={renames,paths,term,matches};
+  searches.set(tags,result);
+  return result;
+}
 export const renamedTagPath = (project: Project, tag: Tag) =>
   project.tagRenames?.find(rename => rename.sourceTagId === tag.id)?.path ?? tag.path;
 export function queueTagRename(project: Project, inspection: MapInspection, tag: Tag, name: string): Project {

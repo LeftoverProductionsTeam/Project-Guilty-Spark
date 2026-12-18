@@ -36,7 +36,7 @@ import type {BaboonProjectFieldReview} from '../baboon';
 import NativeTagOperations from './NativeTagOperations';
 import SmartEditPanel from './SmartEditPanel';
 import TagRenamePanel from './TagRenamePanel';
-import { renamedTagPath, normalizeTagPath as assetSearchText, tagMatches } from '../tagRenames';
+import { renamedTagPath, normalizeTagPath as assetSearchText, searchMapTags } from '../tagRenames';
 import { WorkspacePanel, useWorkspaceFileActions } from './WorkspacePanels';
 import { collisionMaterialOwner, defaultTagContext, inspectTagContexts, isTagContext, TAG_CONTEXTS } from '../tagContexts';
 import type { TagContext } from '../tagContexts';
@@ -254,18 +254,11 @@ export default function Tags({
     return swaps.length ? {project:bitmapSource,swaps} : undefined;
   }, [selectedModel,project.tagEdits,temporaryShader,temporaryBitmap,bitmapSource]);
   const classes = useMemo(() => [...tagIndex(tags).byClass.keys()].sort(), [tags]);
-  const paths=useMemo(()=>new Map(project.tagRenames?.map(r=>[r.sourceTagId,r.path])),[project.tagRenames]);
   const edited=useMemo(()=>new Set(project.tagEdits.map(e=>e.tagId)),[project.tagEdits]);
   const term=assetSearchText(query.trim());
-  const shown=useMemo(()=>{
-    if(!term&&filter==='all')return tags;
-    return tags.filter(t=>{
-      if(filter!=='all'&&t.class!==filter)return false;
-      const renamed=paths.get(t.id);
-      return tagMatches(t,term)||
-        (!!renamed&&assetSearchText(renamed).includes(term));
-    });
-  },[tags,term,filter,paths]);
+  const {matches:shown,paths}=useMemo(()=>searchMapTags(
+    filter==='all'?tags:tagIndex(tags).byClass.get(filter)??[],term,project.tagRenames
+  ),[tags,term,filter,project.tagRenames]);
   const grouped=useMemo(()=>{const groups=new Map<string,Tag[]>();for(const tag of shown){const group=groups.get(tag.class)??[];group.push(tag);groups.set(tag.class,group);}return [...groups].sort(([a],[b])=>a.localeCompare(b));},[shown]);
   // Referenced tags are often outside the active class/search filters.
   // Make the destination visible in the left browser, not just the inspector.

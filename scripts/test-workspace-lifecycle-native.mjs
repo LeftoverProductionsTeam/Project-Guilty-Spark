@@ -2208,6 +2208,19 @@ try{
       return new Set(new Uint32Array(ctx.getImageData(0,0,64,48).data.buffer)).size;
     });
     expect(timing.previewColors).toBeGreaterThan(1);
+    await library.getByLabel('Asset library type',{exact:true}).selectOption('tags');
+    const results=library.getByRole('region',{name:'Loaded map tags'}).getByRole('button');
+    await expect(results).toHaveCount(150);
+    timing.tagSearch=[];
+    for(const term of ['pistol','plasma rifle','pistol','plasma rifle']){
+      const start=performance.now();
+      await library.getByLabel('Search loaded assets').fill(term);
+      await expect(results.first()).toContainText(term,{ignoreCase:true});
+      await main.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      timing.tagSearch.push([term,await results.count(),Math.round(performance.now()-start)]);
+    }
+    await library.getByLabel('Search loaded assets').fill('');
+    await expect(results).toHaveCount(150);
     console.log('PERF',JSON.stringify(timing));
     report.performancePass=timing;
   }

@@ -13052,6 +13052,7 @@ test('Asset Library pages across loaded tag sources in active map order',async({
  await page.evaluate(()=>{
    for(const [id,count] of [['a',154],['b',152]] as const){
      const tags=(window as any).__sparkMock.projects[id].inspection.tags;
+     if(id==='b')(window as any).__sparkMock.projects[id].project.tagRenames=[{sourceTagId:20001,path:'custom/renamed'}];
      for(let i=0;i<count;i++)tags.push({...tags[0],id:20000+i,path:'page_fixture/'+id+'/'+i});
    }
  });
@@ -13074,4 +13075,11 @@ test('Asset Library pages across loaded tag sources in active map order',async({
  await expect(rows.last()).toContainText('page_fixture/b/151');
  await library.getByLabel('Asset library map',{exact:true}).selectOption('b');
  await expect(rows.first()).toContainText('page_fixture/b/0');
+ const search=library.getByLabel('Search loaded assets');
+ await search.fill('CUSTOM/renamed');
+ await expect(rows).toHaveCount(1);
+ await expect(rows.first()).toContainText('custom/renamed');
+ await expect(rows.first()).toHaveAttribute('title',/original: page_fixture\/b\/1\)/);
+ await search.fill('page_fixture/b/1');
+ await expect(rows.first()).toContainText('custom/renamed');
 });

@@ -1,5 +1,5 @@
 import { ArrowLeftRight } from 'lucide-react';
-import { tagMatches } from '../tagRenames';
+import { searchMapTags } from '../tagRenames';
 import AssetSourceBrowser from './AssetSourceBrowser';
 import LibraryAssetPreview from './LibraryAssetPreview';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -171,8 +171,8 @@ export default function ViewportAssetLibrary({
   const tagGroups=useMemo(()=>kind!=='tags'?[]:ordered.flatMap(doc=>{
     const project=doc.history.current;
     if(!project||!doc.inspection||(activeSource!=='all'&&project.id!==activeSource))return [];
-    const tags=doc.inspection.tags;
-    return [{tags:term?tags.filter(tag=>tagMatches(tag,term)):tags,id:project.id,title:project.title}];
+    const {matches:tags,paths}=searchMapTags(doc.inspection.tags,term,project.tagRenames);
+    return [{tags,paths,id:project.id,title:project.title}];
   }),[kind,ordered,activeSource,term]);
   const byTag = useMemo(()=>{
     const rows=new Map<string,ViewportAsset>();
@@ -188,11 +188,11 @@ export default function ViewportAssetLibrary({
   const page=Math.max(0,Math.min(assetPage,Math.ceil(total/pageSize)-1));
   const tagRows=useMemo(()=>{
     let start=page*pageSize;
-    return tagGroups.flatMap(({tags,id,title})=>{
+    return tagGroups.flatMap(({tags,paths,id,title})=>{
       const from=start;
       start-=tags.length;
       if(from>=tags.length||from<=-pageSize)return [];
-      return tags.slice(Math.max(0,from),from+pageSize).map(tag=>({tag,id,title}));
+      return tags.slice(Math.max(0,from),from+pageSize).map(tag=>({tag,id,title,renamed:paths.get(tag.id)}));
     });
   },[tagGroups,page]);
   const displayed = useMemo(()=>shown.slice(page*pageSize,(page+1)*pageSize),[shown,page]);
@@ -209,8 +209,17 @@ export default function ViewportAssetLibrary({
   const browser = useMemo(()=><AssetSourceBrowser summaryLabel="Browse sources" onLoaded={open=>setSource(open.project.id)} onInventory={setInventory}/>,[projectId]);
   // Keep clicks and drops tied to the latest selection without rebuilding
   // every preview on each scene edit or background search response.
-  const handlers=useRef({begin,replace,activate});
-  useLayoutEffect(()=>{handlers.current={begin,replace,activate};},[begin,replace,activate]);
+  const handlers=useRef({begin,replace,activate,openTag,acceptClick});
+  useLayoutEffect(()=>{handlers.current={begin,replace,activate,openTag,acceptClick};},[begin,replace,activate,openTag,acceptClick]);
+  const tagButtons=useMemo(()=>tagRows.map(({tag,id,title,renamed})=>{
+          const key=id+':'+tag.id, item=byTag.get(key);
+          return <button key={key} type="button" disabled={unavailable}
+            title={title+' · '+(renamed?renamed+' (original: '+tag.path+')':tag.path)+(item?' · Drag to place':' · Open tag')}
+            onPointerDown={item?event=>handlers.current.begin(item,event):undefined}
+            onClick={event=>{if(!item||handlers.current.acceptClick(event))void handlers.current.openTag(id,tag.id).catch(error=>setSourceError(String(error)))}}>
+            <code>{tag.class}</code><span>{renamed??tag.path}</span><small>{title}{renamed?' · Renamed':''}</small>
+          </button>;
+        }),[tagRows,byTag,unavailable]);
   const cards=useMemo(()=>displayed.map((item) => {
           const block = item.placementIssue ?? placementFailures?.get(item.key)?.reason;
           const disabled = unavailable || !!block;
@@ -363,15 +372,7 @@ export default function ViewportAssetLibrary({
       </header>}
       {kind==='tags'&&<section className="library-tag-results" aria-label="Loaded map tags">
         <small>{total} tags · Drag objects or sounds · Click to edit the source.</small>
-        {tagRows.map(({tag,id,title})=>{
-          const key=id+':'+tag.id, item=byTag.get(key);
-          return <button key={key} type="button" disabled={unavailable}
-            title={title+' · '+tag.path+(item?' · Drag to place':' · Open tag')}
-            onPointerDown={item?event=>begin(item,event):undefined}
-            onClick={event=>{if(!item||acceptClick(event))void openTag(id,tag.id).catch(error=>setSourceError(String(error)))}}>
-            <code>{tag.class}</code><span>{tag.path}</span><small>{title}</small>
-          </button>;
-        })}
+        {tagButtons}
       </section>}
       {kind!=='tags'&&<div className="viewport-asset-list" key={page}>
         {cards}

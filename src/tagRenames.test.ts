@@ -1,12 +1,24 @@
 import {describe, expect, it} from 'vitest';
 import type {MapInspection, Project, Tag} from './types';
 import {historyReducer, initialHistory} from './editor';
-import {queueTagRename, renamedTagPath} from './tagRenames';
+import {queueTagRename, renamedTagPath, searchMapTags} from './tagRenames';
 import {editRevisionKey} from './smartEdit';
 describe('native custom tag names', () => {
   const tag={id:1,class:'weap',path:'weapons/pistol/pistol'} as Tag;
   const inspection={sha256:'a'.repeat(64),header:{version:13},tags:[tag,{id:2,class:'weap',path:'weapons/other'}]} as MapInspection;
   const project={id:'a',source:{sha256:inspection.sha256},tagEdits:[],history:[],scene:[],assets:[]} as unknown as Project;
+  it('narrows, broadens and invalidates searches across rename, Undo and reload',()=>{
+    const tags=inspection.tags,renames=[{sourceTagId:1,path:'tools/Custom'}];
+    const first=searchMapTags(tags,'tools',renames);
+    expect(first.matches).toEqual([tag]);
+    expect(searchMapTags(tags,'tools',renames)).toBe(first);
+    expect(searchMapTags(tags,'tools/custom',renames).matches).toEqual([tag]);
+    expect(searchMapTags(tags,'weap',renames).matches).toEqual(tags);
+    expect(searchMapTags(tags,'pistol',renames).matches).toEqual([tag]);
+    expect(searchMapTags(tags,'tools')).toMatchObject({matches:[]});
+    expect(searchMapTags(tags,'',renames).matches).toBe(tags);
+    expect(searchMapTags(tags.slice(1),'tools',renames).matches).toEqual([]);
+  });
   it('keeps native IDs and original inspection immutable, persists names and supports undo/redo', () => {
     const before=JSON.stringify(inspection),next=queueTagRename(project,inspection,tag,'My pistol');
     expect(next.tagRenames).toEqual([{sourceTagId:1,path:'weapons/pistol/My pistol'}]);
