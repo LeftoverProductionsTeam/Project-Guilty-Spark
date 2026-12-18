@@ -202,6 +202,18 @@ try {
     }
     expect(await Promise.all(paths.map(async file=>hash(await fs.readFile(file))))).toEqual(originals);
     receipt.checks.push('Profiled loaded maps, viewport gestures, asset search and workspace switches');
+    if (paths.length>1) {
+      await chooseTool(page,'Features & workflows');
+      await expect(page.locator('.gs-workspace-shell')).toHaveAttribute('data-workspace','features');
+      await page.getByLabel('File menu',{exact:true}).click({timeout:5000});
+      await expect(page.getByRole('menu',{name:'File commands',exact:true})).toBeVisible();
+      await page.keyboard.press('Escape');
+      await chooseTool(page,'Level editor');
+      await page.getByLabel('File menu',{exact:true}).click({timeout:5000});
+      await expect(page.getByRole('menu',{name:'File commands',exact:true})).toBeVisible();
+      await page.keyboard.press('Escape');
+      receipt.checks.push('File menu reachable after switching between title types with multiple open maps');
+    }
     if (process.env.SPARK_CHECK_GUIDE_LINKS === '1') {
       for (const [title, tab] of [
         ['Custom power-up pickups', 'Custom power-ups'],

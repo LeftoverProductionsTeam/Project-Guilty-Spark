@@ -2037,6 +2037,7 @@ export default function App() {
             <div id="gs-header-file-tools"/>
             {documents.documents.length ? (
               <MapTabs
+                titleElement={WindowTitle}
                 state={documents}
                 disabled={busy || closing}
                 onSelect={selectMap}

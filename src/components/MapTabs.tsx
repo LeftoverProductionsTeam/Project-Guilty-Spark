@@ -10,6 +10,7 @@ import {native} from '../api';
 import {getCurrentWindow} from '@tauri-apps/api/window';
 import './mapTabsMenu.css';
 export default function MapTabs({
+  titleElement,
   state,
   disabled,
   onSelect,
@@ -20,6 +21,7 @@ export default function MapTabs({
   onReorder,
   onOpenSaved,
 }: {
+  titleElement?: 'h1' | 'span';
   state: MapDocuments;
   disabled: boolean;
   onSelect: (id: string) => void;
@@ -79,7 +81,7 @@ export default function MapTabs({
       const leftRoom=Math.min(list.clientWidth,(label.left-strip.left)/zoom-16);
       const rightRoom=(space.getBoundingClientRect().right-label.right)/zoom-24;
       const before=Math.max(1,Math.floor((leftRoom+3)/109));
-      const after=Math.max(0,Math.floor((rightRoom+3)/109));
+      const after=leftRoom<106?0:Math.max(0,Math.floor((rightRoom+3)/109));
       const visible=Math.min(count,before+after);
       const left=Math.min(before,Math.max(Math.ceil(visible/2),visible-after,Math.min(2,visible)));
       const right=visible-left;
@@ -92,7 +94,9 @@ export default function MapTabs({
     const observer=new ResizeObserver(resize);
     for(const node of [header,list,title,space])observer.observe(node);
     return()=>observer.disconnect();
-  },[state.documents.length]);
+  // Workspace changes can replace the title node. Measuring the detached
+  // node gives a zero rectangle and places the right tabs over File.
+  },[state.documents.length,titleElement]);
   const capacity=layout.left+layout.right;
   const condensed=state.documents.length>capacity;
   const active=state.documents.findIndex(d=>d.id===state.activeId);
