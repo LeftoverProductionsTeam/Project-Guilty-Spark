@@ -1,5 +1,36 @@
 # Spark creator handoff
 
+## Indexed weapon from a second edition
+
+Verified on Windows Latest b315e441 and 477d1b1a. The test profile supplied editable CE Longest, the matching tags and Invader. MCC Blood Gulch was indexed and unopened.
+
+1. In **Build & playtest**, select **Use this target** for the configured CE target. For the known stock validation failure only, use **Stock CE source recovery → Review known CE corrections → Create separate corrected CE tagset → Use corrected source for this CE target**. Review what changes before accepting. Save with Ctrl+S.
+2. In **Level editor → Asset Library**, choose **All sources** and set **Browse indexed maps by location** to **MCC Halo 1**. Choose **Weapons**. Enter `weapons/pistol/pistol` in **Search loaded assets**. Drag the Blood Gulch result onto the map.
+3. Save and reopen the project from **Map library**. Check that the placed weapon returns. In **Build & playtest**, choose **Build for Chupathingy**.
+4. To make a private archive, use **Online → Browse games → Share this project’s build**. Set **Map export runtime** to **OpenCE** and choose **Create mod ZIP**.
+
+If a drop fails, correct the reported resource or source problem and use **Retry** to repeat preparation at the original position. Dismiss cancels the pending drop. Review any offered legacy melee correction before using it. These recovery paths passed browser tests. The packaged run exercised successful import.
+
+On 477d1b1a the placement retained 252 staged files and its source binding across reload. The compiled cache contained the imported weapon. A private Forerunner D3D11 run rendered the map. The harness launched the game and reimported the ZIP under the same profile. The cache hash matched. Pickup, firing, recipient installation and other donor combinations remain unverified.
+
+| Private run | SHA-256 |
+|---|---|
+| Spark 477d1b1a | `d981d83985025254f06b6642f9f43748a4be519d75906c8806b127d9a5f61309` |
+| Blood Gulch | `1b712ba7e0f634716f55cd7c840737ab2aa9dd9ae17c1bb161a158e7c4e6b102` |
+| Longest CE cache | `88b98f97a4bab7399fa979a873f180a84f10258705c490f8c94048cc373b24ea` |
+| Forerunner | `98ca1c1e3d0f15cff86697290c3d2e4c4f3848dbbf97413659c5b822e74a9946` |
+| D3D11 frame | `bdcb14750d3af29bb05d2881460e14502284a1058249ade828a8ad6f2e2e96b8` |
+| Export | `eac4d61dbec3e2079984c18305aea1e8b5a1d6258081834c3c3fc23573665e1b` |
+
+## Conquest rule setup
+
+Editor and native generation checks on 477d1b1a. Live multiplayer acceptance remains open.
+
+1. Use an editable multiplayer scenario with an empty device group table. In **Creator Studio → Game modes**, set **Map mode** to King of the Hill. Under **Rules → Forerunner Conquest**, use **Place hills in Level Editor**. Give each hill its own ID from 0 to 15. Use two to five separate hills with three to eight corners each.
+2. Return to **Rules → Enable Conquest**. In **Logic / Events → Add sequence**, set **When** to **Conquest signal**. Pick a hill or team signal and configure the sequence action. Save with Ctrl+S.
+3. Progress triggers at or above the percentage. Tickets trigger at or below it. Use ownership for a completed capture because progress resets at phase changes. Turn off **Once** for a rule that should fire again after its condition clears.
+4. Change or remove dependent rules before removing the marker. Host Team King on a compatible Forerunner build. The exported multiplayer requirements identify the needed outputs but do not select the host mode.
+
 ## Find assets across installed maps, December 18
 
 Latest faa23f1c Windows SHA-256 c255b5d90cf73bb72f9114e19e22133857fd66696b7ee21a4a31f99e6cdc5d08.
