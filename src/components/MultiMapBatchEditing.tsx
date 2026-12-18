@@ -47,7 +47,13 @@ export default function MultiMapBatchEditing({ open, entries, onClose, onOpenMcc
   const [job, setJob] = useState<string>();
   const [cancelRequested, setCancelRequested] = useState(false);
   const title = (id: string) => mapsById.get(id)?.title ?? id;
-  const rule = field && { class: field.class, path: field.path, field: field.field, value: Number(value) };
+  const [repairVehicles, setRepairVehicles] = useState(false);
+  const stockCandidates = ids.length >= 2 && ids.every(id => {
+    const map = mapsById.get(id);
+    return map?.version === 609 && map.scenarioType === 1;
+  });
+  const rule = field && { class: field.class, path: field.path, field: field.field, value: Number(value),
+    repairStockVehicles: stockCandidates && repairVehicles };
   const filtered = savedMaps.filter((entry) => `${entry.title} ${entry.engine}`.toLowerCase().includes(mapQuery.toLowerCase()));
   const unreadable = search?.unreadableMaps.filter((map) => ids.includes(map.projectId)) ?? [];
   const compatible = field ? ids.filter((id) => field.matchingProjectIds.includes(id)) : [];
@@ -83,6 +89,7 @@ export default function MultiMapBatchEditing({ open, entries, onClose, onOpenMcc
   }, [selection, query, includePartial, offset]);
 
   function clearEdit() {
+    setRepairVehicles(false);
     setField(undefined);
     setValue('');
     setPreview(undefined);
@@ -210,6 +217,16 @@ export default function MultiMapBatchEditing({ open, entries, onClose, onOpenMcc
             </div>}
             {unreadable.map(map => <p key={map.projectId} role="status">{title(map.projectId)} · {map.problem}</p>)}
             {missing.length > 0 && <p>Missing or incompatible field in {missing.map(title).join(', ')}.</p>}
+            {field && stockCandidates && <label>
+              <input type="checkbox" checked={repairVehicles} aria-label="Repair stock CE vehicle tags"
+                onChange={event => {
+                  setRepairVehicles(event.target.checked);
+                  setPreview(undefined);
+                  setOutcome(undefined);
+                  setProblem('');
+                }}/> Repair stock CE vehicle tags
+              <small>Invader MCC builds only. Resets Warthog gunner grenade settings and fixes Scorpion headlight and effect references in each build copy. Behavior can change. Missing or modified stock tags stop the build.</small>
+            </label>}
             {field && <div className="batch-toolbar">
               <label>New value <input type="number" step="any" value={value} onChange={event => {
                 setValue(event.target.value);
@@ -224,6 +241,7 @@ export default function MultiMapBatchEditing({ open, entries, onClose, onOpenMcc
           {preview && (
             <fieldset>
               <legend>Review and build</legend>
+              {rule?.repairStockVehicles && <p>Each map must match the reviewed stock tags. Spark checks all seven repairs during compilation.</p>}
               <button type="button" disabled={pending || Boolean(job)} onClick={onOpenMccTools}>MCC editing tools</button>
               <ul aria-label="Per-map review">
                 {preview.rows.map(({ projectId, edit, problem: issue }) => (

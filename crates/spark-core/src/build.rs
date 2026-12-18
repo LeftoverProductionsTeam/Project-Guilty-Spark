@@ -809,6 +809,15 @@ impl Runner<'_> {
         let mut output = String::new();
         let mut errors = vec![];
         let mut compile_errors = vec![];
+        let mut reasons = Vec::new();
+        let mut capture_reason = |line: &str| {
+            if reasons.len() < 3 && phase == "compile" &&
+                ["FATAL ERROR", "ERROR:", "Failed to find ", "Failed to compile tag "]
+                    .iter().any(|prefix| line.starts_with(prefix)) {
+                reasons.push(line.chars().take(320).collect::<String>());
+            }
+        };
+        let mut failed_status = None;
         let mut interactive_shader=None;
         let mut last_budget_check=Instant::now();
         let result = loop {
@@ -829,6 +838,7 @@ impl Runner<'_> {
                     compile_errors.extend(native_compile_errors(&line));
                 }
                 let display = line.trim();
+                capture_reason(display);
                 if (err || phase != "outdoor-sky-tree") && log_tool_line(err, display){
                     self.emit(phase, display, progress, if err { "tool" } else { "info" });
                 }
@@ -870,10 +880,8 @@ impl Runner<'_> {
                     } else if status.success() {
                         Ok(())
                     } else {
-                        invalid(format!(
-                            "{} exited with {status}; inspect the preceding tool diagnostics",
-                            executable.display()
-                        ))
+                        failed_status = Some(status);
+                        Ok(())
                     };
                 }
                 Ok(None) => {}
@@ -899,11 +907,20 @@ impl Runner<'_> {
                 compile_errors.extend(native_compile_errors(&line));
             }
             let display = line.trim();
+            capture_reason(display);
             if log_tool_line(err, display) {
                 self.emit(phase, display, progress, if err { "tool" } else { "info" });
             }
         }
         result?;
+        if let Some(status) = failed_status {
+            let cause = if reasons.is_empty() {
+                "Inspect the preceding tool diagnostics.".to_owned()
+            } else {
+                reasons.join("\n")
+            };
+            return invalid(format!("{} exited with {status}. {cause}", executable.display()));
+        }
         if let Some(budget)=&budget{budget.check()?;}
         if incomplete_output.load(Ordering::Relaxed) {
             return invalid("External tool output was truncated or unreadable. Validation cannot establish success from incomplete diagnostics; build stopped.");

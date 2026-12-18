@@ -19,6 +19,9 @@ pub struct Rule {
     pub path: String,
     pub field: String,
     pub value: f64,
+    // Keep existing review hashes and resumable batches stable when unchecked.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub repair_stock_vehicles: bool,
 }
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize)]
@@ -140,6 +143,12 @@ pub fn prepare(
         return invalid("Value exceeds native float range");
     }
     let mut draft = project.clone();
+    if rule.repair_stock_vehicles {
+        if !matches!(draft.conversion_profile.as_deref(), None | Some("faithful" | "stock-ce-recovery")) {
+            return invalid("A different conversion profile is saved for this map. Review it separately before applying stock vehicle repairs.");
+        }
+        draft.conversion_profile = Some("stock-ce-recovery".into());
+    }
     draft.tag_edits.retain(|edit| edit.tag_id != tag.id || edit.field_key != field.key);
     draft.tag_edits.push(TagEdit { tag_id: tag.id, field_key: field.key.clone(), value: after.clone() });
     project::validate_edits(&draft, inspection)?;
@@ -203,7 +212,7 @@ mod tests {
     }
 
     fn rule() -> Rule {
-        Rule { class: "weap".into(), path: "weapons/pistol/pistol".into(), field: "test-rate".into(), value: 3.0 }
+        Rule { class: "weap".into(), path: "weapons/pistol/pistol".into(), field: "test-rate".into(), value: 3.0, repair_stock_vehicles: false }
     }
 
     #[test]
@@ -253,6 +262,9 @@ mod tests {
             kind: "f32".into(), unit: "rounds/s".into(), map_name: "a10.map".into(),
         };
         let original = receipt_hash(&rule, std::slice::from_ref(&row)).unwrap();
+        rule.repair_stock_vehicles = true;
+        assert_ne!(original, receipt_hash(&rule, std::slice::from_ref(&row)).unwrap());
+        rule.repair_stock_vehicles = false;
         row.source_revision = "c".repeat(64);
         let edited = receipt_hash(&rule, std::slice::from_ref(&row)).unwrap();
         assert_ne!(original, edited);
@@ -291,7 +303,7 @@ mod tests {
         };
         let rule = Rule {
             class: "weap".into(), path: "weapons/pistol/pistol".into(),
-            field: "ready-time".into(), value: 1.5,
+            field: "ready-time".into(), value: 1.5, repair_stock_vehicles: false,
         };
         let mut input_hashes = vec![];
         for name in ["a10.map", "b30.map"] {

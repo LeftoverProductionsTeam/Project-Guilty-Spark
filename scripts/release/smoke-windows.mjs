@@ -683,6 +683,15 @@ try {
     await expect(sharedPistol).toHaveCount(1,{timeout:60000});
     await fields.selectOption(await sharedPistol.getAttribute('value'));
     await panel.getByRole('spinbutton',{name:'New value',exact:true}).fill('1.5');
+    const repairVehicles=process.env.SPARK_BATCH_REPAIR_VEHICLES==='1';
+    if(repairVehicles){
+      const repair=panel.getByRole('checkbox',{name:'Repair stock CE vehicle tags'});
+      await expect(repair).not.toBeChecked();
+      await panel.getByRole('button',{name:'Review every map',exact:true}).click();
+      await expect(panel.getByRole('list',{name:'Per-map review'})).toBeVisible({timeout:60000});
+      await repair.check();
+      await expect(panel.getByRole('list',{name:'Per-map review'})).toHaveCount(0);
+    }
     await panel.getByRole('button',{name:'Review every map',exact:true}).click();
     const reviewed=panel.getByRole('list',{name:'Per-map review',exact:true});
     await expect(reviewed.getByRole('listitem')).toHaveCount(2,{timeout:60000});
@@ -701,6 +710,12 @@ try {
     expect(await Promise.all(maps.map(async file=>hash(await fs.readFile(file))))).toEqual(originals);
     receipt.libraryBatch={maps:maps.map((file,index)=>({name:path.basename(file),sourceSha256:originals[index]})),
       savedCardDrop:true,mapSourceDrop:true,sharedFields:initial.length,nextPage,reviewReady,reviewRows,build,toolchain:mccKit?'MCC H1A':invaderDirectory?'Invader':'unconfigured'};
+    if(repairVehicles){
+      expect(build?.published).toBe(true);
+      expect(build.rows).toHaveLength(maps.length);
+      for(const row of build.rows)expect(row).toContain('verified');
+      receipt.checks.push('Opt-in stock vehicle repairs and verified per-map compilation');
+    }
     receipt.checks.push('Compact map library, two map drops, shared field discovery and native batch review');
     await page.screenshot({path:path.join(root,'map-library-batch.png')});
   }
