@@ -70,6 +70,11 @@ function VectorEditor({ title, value, onChange }: {
   </div></div>;
 }
 
+function manualCallback(beat: MissionBeat, number: number) {
+  const prefix = beat.squadNumber ? 'gs_sq' + String(beat.squadNumber).padStart(2, '0') : 'gs';
+  return prefix + '_complete_' + number;
+}
+
 function SquadBriefingCheck({beat}:{beat:MissionBeat}) {
   const [status,setStatus]=useState('');
   const [checking,setChecking]=useState(false);
@@ -108,6 +113,7 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
 }) {
   const [pane, setPane] = useMapState<Pane>(project.id,'creator-studio-pane','mission');
   const [openBeats,setOpenBeats]=useMapState<Record<string,boolean>>(project.id,'creator-mission-expanded',{});
+  const [removal, setRemoval] = useState<{ id: string; missions: MissionBeat[] }>();
   const [scriptActivation,setScriptActivation]=useState<Activation>('none');
   const [missionActivation,setMissionActivation]=useMapState<'manual'|'startup'>(project.id,'native-mission-startup',project.quickForge&&!project.quickForge.native?'startup':'manual');
   const [nextCinematic,setNextCinematic]=useMapState<'source'|'enabled'|'disabled'>(project.id,'native-mission-intro','source');
@@ -125,6 +131,7 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
   const [includingSound,setIncludingSound]=useState(false);
   const [cueSources,setCueSources]=useMapState<Record<string,string>>(project.id,'mission-cue-sources',{});
   const studio = useMemo(()=>project.studio ?? emptyCreatorStudio(),[project.studio]);
+  useEffect(() => { setRemoval(undefined); }, [studio.missions, pane]);
   const recoveredSource=!project.quickForge||!!project.quickForge.native;
   const escortCommandLists=useMemo(()=>{
     const lists=nativeAreas?.scenarioCommandLists??[];
@@ -177,6 +184,18 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
     setError('');
     edit({ ...project, studio: next }, label);
   };
+  function removeObjective(index: number) {
+    const beat = studio.missions[index];
+    if (!beat || usedAsCondition(beat.id)) return;
+    if (studio.missions.slice(index).some(row => row.trigger === 'manual') &&
+        (removal?.id !== beat.id || removal.missions !== studio.missions)) {
+      setRemoval({ id: beat.id, missions: studio.missions });
+      return;
+    }
+    setRemoval(undefined);
+    change({ ...studio, missions: studio.missions.filter(row => row.id !== beat.id) }, 'Remove mission beat');
+  }
+
   function reorderObjective(index: number, offset: -1 | 1) {
     try {
       const missions = moveMissionObjective(studio.missions, index, offset);
@@ -547,9 +566,24 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
         </details>
         <label title={usedAsCondition(beat.id)?'Later objectives use this step. Remove those conditions before changing its trigger.':'Choose what completes this objective after it starts. Use matching native source names for volumes, encounters and controls.'}>Trigger<select aria-label={"Mission trigger "+(i+1)} value={beat.trigger} disabled={usedAsCondition(beat.id)} onChange={e => updateBeat(beat.id, { trigger: e.target.value as MissionBeat['trigger'],...(e.target.value==='timer'?{timerSeconds:beat.timerSeconds??5}:{}),...(e.target.value!=='escort'?{escortFailure:undefined,escortRequiresPlayer:undefined,escortRoute:undefined}:{}),transportInsertion:undefined,...(!['escort','encounterCleared'].includes(e.target.value)?{encounterTeam:undefined}:{}),...(e.target.value!=='weaponOwned'?{createWeaponObject:undefined}:{}),...(e.target.value==='forerunnerExtractionSettled'?{triggerRef:'extraction_activate'}:{earlyExtraction:undefined,resetOnDeployment:undefined}) })}>
           <option value="manual">Manually advanced</option><option value="triggerVolume">Trigger volume (needs scenario binding)</option>
-          <option value="weaponOwned">Native weapon collected (actual ownership)</option><option value="forerunnerExtractionSettled" disabled={!forerunnerMission}>Forerunner extraction settled (engine callback)</option><option value="deviceActivated">Terminal activated (native control)</option><option value="encounterCleared">Encounter cleared (needs AI binding)</option><option value="escort">Survivor escort to area (native AI)</option><option value="timer">Timer (needs script binding)</option></select></label>
-        <label title="Choose an authored campaign group below or an exact encounter from the imported scenario. This reference alone does not place actors.">Encounter name (optional)<input list={encounterChoices} maxLength={128} value={beat.encounterName} placeholder="scenario encounter reference" onChange={e => updateBeat(beat.id, { encounterName: e.target.value })}/></label><button className="studio-beat-remove" type="button" aria-label={`Remove beat ${i + 1}`} disabled={usedAsCondition(beat.id)} title={usedAsCondition(beat.id)?'Remove dependent objective conditions first.':'Remove this mission beat'} onClick={() => change({ ...studio, missions: studio.missions.filter(m => m.id !== beat.id) }, 'Remove mission beat')}><Trash2 size={15}/></button></div>
-        {beat.trigger === 'manual' && <p className="subtle">Mission waits at this beat until another HaloScript trigger calls <code>{beat.squadNumber?"gs_sq"+String(beat.squadNumber).padStart(2,"0")+"_complete_"+(i+1):"gs_complete_"+(i+1)}</code>.</p>}
+          <option value="weaponOwned">Native weapon collected (actual ownership)</option><option value="forerunnerExtractionSettled" disabled={!forerunnerMission}>Forerunner extraction settled (engine callback)</option><option value="deviceActivated">Terminal activated (native control)</option><option value="encounterCleared">Encounter cleared (needs AI binding)</option><option value="escort">Survivor escort to area (native AI)</option><option value="timer">Timer (automatic delay)</option></select></label>
+        <label title="Choose an authored campaign group below or an exact encounter from the imported scenario. This reference alone does not place actors.">Encounter name (optional)<input list={encounterChoices} maxLength={128} value={beat.encounterName} placeholder="scenario encounter reference" onChange={e => updateBeat(beat.id, { encounterName: e.target.value })}/></label><button className="studio-beat-remove" type="button" aria-label={`Remove beat ${i + 1}`} disabled={usedAsCondition(beat.id) || (removal?.id===beat.id && removal.missions===studio.missions)} title={usedAsCondition(beat.id)?'Remove dependent objective conditions first.':'Remove this mission beat'} onClick={() => removeObjective(i)}><Trash2 size={15}/></button></div>
+        {removal?.id===beat.id && removal.missions===studio.missions &&
+          <div role="group" aria-label="Review mission script changes" onKeyDown={event=>{
+            if(event.key==='Escape'){event.stopPropagation();setRemoval(undefined);}
+          }}>
+            <p role="alert">Removing this beat changes HaloScript calls. Update any scripts that use these names before rebuilding.</p>
+            <ul>{studio.missions.map((row,index)=>index>=i && row.trigger==='manual' &&
+              <li key={row.id}>{row.title || 'Untitled beat'} · <code>{manualCallback(row,index+1)}</code>
+                {index===i?' removed':<> → <code>{manualCallback(row,index)}</code></>}</li>)}</ul>
+            <div className="button-row">
+              <button type="button" autoFocus onClick={()=>setRemoval(undefined)}>Cancel removal</button>
+              <button type="button" onClick={()=>removeObjective(i)}>
+                {studio.missions.slice(i+1).some(row=>row.trigger==='manual')?'Remove and renumber':'Remove and delete callback'}
+              </button>
+            </div>
+          </div>}
+        {beat.trigger === 'manual' && <p className="subtle">Mission waits at this beat until another HaloScript trigger calls <code>{manualCallback(beat,i+1)}</code>. Choose Timer to advance automatically after a delay.</p>}
         {(beat.trigger==='triggerVolume'||beat.trigger==='escort'||(beat.trigger==='manual'&&beat.triggerRef!=null))&&<div className="studio-arrival-fields">
           <label>{beat.trigger==='manual'?'Reference area · authoring only':beat.trigger==='escort'?'Survivor destination volume':'Scenario trigger-volume identifier'}<input list={volumeChoices} maxLength={31} spellCheck={false} placeholder="gs_entry_volume" value={beat.triggerRef ?? ''} onChange={e => updateBeat(beat.id, {triggerRef:e.target.value})}/></label>
           {beat.trigger==='triggerVolume'&&<label>Arrival source<select aria-label={'Mission arrival source '+(i+1)} value={beat.transportInsertion??''} onChange={event=>updateBeat(beat.id,{transportInsertion:(event.target.value||undefined) as MissionBeat['transportInsertion']})}>

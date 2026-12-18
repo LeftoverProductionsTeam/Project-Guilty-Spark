@@ -1786,6 +1786,54 @@ try{
     const {nativeProjectSwitching}=await import('./native-project-switching.mjs');
     await nativeProjectSwitching({page:main,root,invoke,report,step,openProject,inspector,x,setX,state,acknowledged,pages,nextPage,baseline:process.env.SPARK_PROJECT_SWITCH_BASELINE==='1',restart:async()=>{for(const page of pages().reverse())if(!page.isClosed())await close(page,'save');await waitForQaExit(child);await browser.close();await launchNative();return main;}});
   }
+  if(process.env.SPARK_LIFECYCLE_MISSION_ORDER==='1'){
+    if(!launchOnly)throw Error('Use an isolated launch-only library for mission sequencing');
+    const title='Mission order check';
+    await createMultiplayerMap(main,title,'haloCustomEdition');
+    await chooseTool(main,'Creator Studio');
+    const click=async(role,name)=>{
+      const control=main.getByRole(role,{name,exact:true,includeHidden:true});
+      await revealPagedControl(control);
+      await control.click({timeout:6000});
+    };
+    await click('tab','Game modes');
+    await main.getByLabel('Map mode',{exact:true}).selectOption('campaign');
+    await click('tab','Mission director');
+    const rows=main.locator('.studio-mission-record');
+    await click('button','Add beat');
+    const trigger=main.getByRole('combobox',{name:'Mission trigger 1',exact:true,includeHidden:true});
+    await revealPagedControl(trigger);
+    await trigger.selectOption('timer');
+    const delay=main.getByRole('spinbutton',{name:'Mission beat delay seconds',includeHidden:true});
+    await revealPagedControl(delay);
+    await delay.fill('12');await delay.press('Tab');
+    await click('button','Add beat');
+    await expect(rows.nth(1)).toContainText('gs_complete_2');
+    await click('button','Remove beat 1');
+    const warning=main.getByRole('group',{name:'Review mission script changes',exact:true});
+    await expect(warning.locator('code')).toHaveText(['gs_complete_2','gs_complete_1']);
+    await expect(rows).toHaveCount(2);
+    await click('button','Cancel removal');
+    await expect(warning).toHaveCount(0);
+    await expect(rows.nth(1)).toContainText('gs_complete_2');
+    await click('button','Remove beat 1');
+    await click('button','Remove and renumber');
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText('gs_complete_1');
+    await main.keyboard.press('Control+z');
+    await expect(rows).toHaveCount(2);
+    await main.keyboard.press('Control+y');
+    await expect(rows).toHaveCount(1);
+    await main.keyboard.press('Control+z');
+    await expect(rows).toHaveCount(2);
+    await main.keyboard.press('Control+s');
+    await expect(main.getByRole('button',{name:'Saved',exact:true}).first()).toBeVisible();
+    const entry=(await invoke(main,'bootstrap')).entries.find(e=>e.title===title);
+    await close(main,'save');await waitForQaExit(child);await browser.close();await launchNative();
+    const reopened=await invoke(main,'open_project',{id:entry.id});
+    expect(reopened.project.studio.missions).toMatchObject([{trigger:'timer',timerSeconds:12},{trigger:'manual'}]);
+    step('Campaign delay and manual callback numbering, cancel, removal, undo/redo and restart');
+  }
   if(process.env.SPARK_LIFECYCLE_TOOL_ACCESS==='1'){
     if(!launchOnly)throw Error('Tool acceptance uses the existing launch-only fixture');
     const {nativeToolAccess}=await import('./native-responsive-layout.mjs');
