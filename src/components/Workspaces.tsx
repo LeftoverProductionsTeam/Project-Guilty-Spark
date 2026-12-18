@@ -631,11 +631,43 @@ export function Preferences({
   undoLimit?:number;onUndoLimit?:(limit:number)=>void;
 }) {
   const [draft, setDraft] = useState(data.settings);
-  const [pathChecks,setPathChecks]=useState<Record<string,string>>({});
+  type FolderCheck={path:string;message:string;hasGlobals?:boolean};
+  const [pathChecks,setPathChecks]=useState<Record<string,FolderCheck>>({});
+  const [applying,setApplying]=useState(false);
+  const [applyError,setApplyError]=useState('');
+  const tagInput=useRef<HTMLInputElement>(null);
+  const currentDraft=useRef(draft);
+  currentDraft.current=draft;
+  const partialTags=pathChecks.hekTagsDirectory?.path===draft.hekTagsDirectory&&
+    pathChecks.hekTagsDirectory?.hasGlobals===false&&draft.hekTagsDirectory!==data.settings.hekTagsDirectory;
   async function checkPath(key:keyof Settings,value:string){
-    setPathChecks(old=>({...old,[key]:'Checking folder…'}));
-    try{const result=await call<string>('validate_setting_path',{key,path:value});setPathChecks(old=>({...old,[key]:result}));}
-    catch(e){setPathChecks(old=>({...old,[key]:String(e)}));}
+    const pending={path:value,message:'Checking folder…'};
+    setPathChecks(old=>({...old,[key]:pending}));
+    let result:FolderCheck;
+    try{
+      const report=await call<string|{hasGlobals:boolean;message:string}>('validate_setting_path',{key,path:value});
+      result={path:value,...(typeof report==='string'?{message:report}:report)};
+    }catch(e){result={path:value,message:String(e)};}
+    setPathChecks(old=>old[key]===pending?{...old,[key]:result}:old);
+    return result;
+  }
+  async function applyPreferences(allowPartial=false){
+    if(applying)return;
+    setApplying(true);setApplyError('');
+    try{
+      const tags=draft.hekTagsDirectory;
+      if(native&&tags&&tags!==data.settings.hekTagsDirectory){
+        const checked=await checkPath('hekTagsDirectory',tags);
+        if(currentDraft.current!==draft){setApplyError('Preferences changed during the check. Review and apply again.');return;}
+        if(!checked.hasGlobals&&!(allowPartial&&checked.hasGlobals===false)){
+          setApplyError('Preferences not applied. Review Editable Halo Tags.');
+          tagInput.current?.focus();
+          return;
+        }
+      }
+      await onApply(draft);
+    }catch(e){setApplyError(String(e));}
+    finally{setApplying(false);}
   }
   const previousSettings = useRef(data.settings);
   useEffect(() => {
@@ -679,11 +711,12 @@ export function Preferences({
         title={embedded ? 'Folders & preferences' : 'A workbench that knows its limits.'}
         description="Connect installed tools and runtimes. All paths and integrations stay local."
         actions={
-          <button className="primary" onClick={() => void onApply(draft).catch(()=>{})}>
+          <button className="primary" disabled={applying} onClick={() => void applyPreferences()}>
             Apply preferences
           </button>
         }
       />
+      {applyError&&<p role="alert">{applyError}</p>}
       <div className="settings-columns">
         <section className="surface path-settings">
           <h3>Tool &amp; runtime paths</h3>
@@ -697,6 +730,7 @@ export function Preferences({
               <div>
                 <input
                   aria-label={title}
+                  ref={key==='hekTagsDirectory'?tagInput:undefined}
                   value={(draft[key] as string | null) ?? ''}
                   placeholder={
                     key === 'steamDirectory'
@@ -705,13 +739,13 @@ export function Preferences({
                         ? (data.installation.mccPath ?? 'Auto-detect')
                         : 'Choose an installed folder or executable'
                   }
-                  onChange={(e) => {setDraft({ ...draft, [key]: e.target.value || null });setPathChecks(old=>({...old,[key]:'Not checked'}));}}
+                  onChange={(e) => {setApplyError('');setDraft({ ...draft, [key]: e.target.value || null });setPathChecks(old=>{const next={...old};delete next[key];return next;});}}
                 />
                 <button
                   onClick={() =>
                     void onAction(async () => {
                       const chosen = await call<string | null>('choose_setting_path', { key });
-                      if (chosen) {setDraft((d) => ({ ...d, [key]: chosen }));await checkPath(key,chosen);}
+                      if (chosen) {setApplyError('');setDraft((d) => ({ ...d, [key]: chosen }));await checkPath(key,chosen);}
                     })
                   }
                 >
@@ -719,8 +753,12 @@ export function Preferences({
                   Browse
                 </button>
               </div>
-              <button className="small-button" disabled={!native||!draft[key]} onClick={()=>void checkPath(key,String(draft[key]))}>Check folder</button>
-              <small role="status">{pathChecks[key]??'Not checked in this session. Folder selection alone does not prove compatibility.'}</small>
+              <button className="small-button" disabled={applying||!native||!draft[key]} onClick={()=>void checkPath(key,String(draft[key]))}>Check folder</button>
+              <small role="status">{pathChecks[key]?.path===draft[key]&&pathChecks[key]?pathChecks[key].message:'Not checked in this session. Folder selection alone does not prove compatibility.'}</small>
+              {key==='hekTagsDirectory'&&partialTags&&<>
+                <small>A partial tag folder can supply assets for editing. Native builds require a complete base tagset.</small>
+                <button className="small-button" disabled={applying} onClick={()=>void applyPreferences(true)}>Apply preferences with partial tags</button>
+              </>}
             </div>
           ))}
           <div className="setting-row">

@@ -1674,17 +1674,20 @@ async fn export_project(app: tauri::AppHandle, id: String) -> Reply<Option<PathB
     }
 }
 #[tauri::command]
-async fn validate_setting_path(key:String,path:PathBuf)->Reply<String> {
+async fn validate_setting_path(key:String,path:PathBuf)->Reply<serde_json::Value> {
     tauri::async_runtime::spawn_blocking(move || {
         if !path.is_absolute() || !path.is_dir(){return Err("Choose an existing absolute folder path".into());}
         core::reject_links(&path).map_err(error)?;
-        match key.as_str() {
+        if key=="hekTagsDirectory" {
+            let (has_globals,message)=core::connections::check_tag_folder(&path).map_err(error)?;
+            return Ok(serde_json::json!({"hasGlobals":has_globals,"message":message}));
+        }
+        let inspect=|| -> Reply<String> { match key.as_str() {
             "hekDirectory"=>{
                 let report=core::connections::inspect_kit(&path,"unconfirmed",None).map_err(error)?;
                 let tool=report.tools.iter().find(|t|t.name=="tool.exe").ok_or("Tool check unavailable")?;
                 Ok(format!("Map Builder: {}. Select its generation and check the full kit in Start here.",tool.state))
             },
-            "hekTagsDirectory"=>Ok(core::connections::inspect_kit(path.parent().unwrap_or(&path),"unconfirmed",Some(&path)).map_err(error)?.editable_tags),
             "resourceDirectory"=>{
                 let file=path.join("bitmaps.map");
                 if !file.is_file(){return Ok("No classic bitmaps.map found. MCC ipak resources require a separate reader; supported source images can be matched in World.".into());}
@@ -1699,7 +1702,8 @@ async fn validate_setting_path(key:String,path:PathBuf)->Reply<String> {
             "invaderDirectory"=>if path.join(if cfg!(windows){"invader-build.exe"}else{"invader-build"}).is_file(){Ok("Invader builder file found. Check SHA/version in Runtimes & friends; it has not been run by this folder check.".into())}else{Err("No invader-build executable found in this folder".into())},
             "metadataTemplateDirectory"=>Ok("Folder available. Build preflight checks its Excession scenario/package metadata before use.".into()),
             _=>Err("Unknown path preference".into()),
-        }
+        }};
+        inspect().map(serde_json::Value::String)
     }).await.map_err(error)?
 }
 

@@ -22,6 +22,20 @@ pub fn validate_sdk_archive(file:&Path)->Result<()> {
  let mut input=std::fs::File::open(file)?;if !input.metadata()?.is_file()||input.metadata()?.len()<32{return crate::invalid("SDK archive is missing or truncated; choose a complete installed SDK archive");}
  let mut signature=[0;6];input.read_exact(&mut signature)?;if signature!=[0x37,0x7a,0xbc,0xaf,0x27,0x1c]{return crate::invalid("This file is not a recognized 7z SDK archive. No settings or source were changed");}Ok(())
 }
+/// Check only the tag header. Folder selection must not hash unrelated kit binaries.
+pub fn check_tag_folder(root: &Path) -> Result<(bool, &'static str)> {
+    let globals = root.join("globals/globals.globals");
+    if !globals.is_file() || reject_links(&globals).is_err() {
+        return Ok((false, "Editable Halo Tags missing. Choose the extracted tags folder containing globals/globals.globals."));
+    }
+    let mut file = std::fs::File::open(globals)?;
+    let mut header = [0u8; 64];
+    if file.read_exact(&mut header).is_ok() && &header[60..64] == b"blam" && &header[36..40] == b"matg" {
+        Ok((true, "Editable globals tag header checked. Build preflight still needs to verify project dependencies."))
+    } else {
+        Ok((false, "The globals tag is not a supported editable Halo tag. Choose another extracted tags folder."))
+    }
+}
 pub fn inspect_kit(root:&Path,generation:&str,tags:Option<&Path>)->Result<KitReport> {
     reject_links(root)?;
     let mut tools=vec![];
@@ -51,13 +65,7 @@ pub fn inspect_kit(root:&Path,generation:&str,tags:Option<&Path>)->Result<KitRep
         tools.push(item);
     }
     let tag_root=tags.map(Path::to_path_buf).unwrap_or_else(||root.join("tags"));
-    let globals=tag_root.join("globals/globals.globals");
-    let editable_tags=if globals.is_file() && reject_links(&globals).is_ok() {
-        let mut f=std::fs::File::open(globals)?;let mut h=[0u8;64];
-        if f.read_exact(&mut h).is_ok() && &h[60..64]==b"blam" && &h[36..40]==b"matg" {
-            "Editable globals tag header checked; project dependencies still need a build preflight"
-        } else {"The globals tag is not a supported editable Halo tag"}
-    } else {"Editable Halo Tags missing — select a legal base tagset or extract the kit's bundled tags"}.into();
+    let editable_tags=check_tag_folder(&tag_root)?.1.into();
     let archive=root.join("HCEEK.7z");let sdk_archive=if archive.is_file(){Some(ToolFile{name:"HCEEK.7z".into(),purpose:"Installed source archive; prepare separately without replacing original tags".into(),path:Some(archive.clone()),state:match validate_sdk_archive(&archive){Ok(())=>"7z signature checked; contents not prepared".into(),Err(issue)=>issue.to_string()},sha256:None,bytes:std::fs::metadata(&archive)?.len(),executed:false})}else{None};
     Ok(KitReport{sdk_archive,root:root.into(),generation:generation.into(),tools,editable_tags,
         source_data:if root.join("data").is_dir(){"Source data folder found; required images/models are checked per project"}else{"Source data folder missing; imports use TIFF/JMS/source files in data"}.into(),

@@ -1786,6 +1786,53 @@ try{
     const {nativeProjectSwitching}=await import('./native-project-switching.mjs');
     await nativeProjectSwitching({page:main,root,invoke,report,step,openProject,inspector,x,setX,state,acknowledged,pages,nextPage,baseline:process.env.SPARK_PROJECT_SWITCH_BASELINE==='1',restart:async()=>{for(const page of pages().reverse())if(!page.isClosed())await close(page,'save');await waitForQaExit(child);await browser.close();await launchNative();return main;}});
   }
+  if(process.env.SPARK_LIFECYCLE_BUILD_SETUP==='1'){
+    if(!launchOnly||!invaderDirectory)throw Error('Build setup needs the isolated profile and installed Invader path');
+    await createMultiplayerMap(main,'Build setup review','haloCustomEdition');
+    await chooseTool(main,'Build & playtest');
+    await main.getByRole('button',{name:'Configure build tools',exact:true}).click({timeout:8000});
+    const tags=main.getByLabel('Editable Halo Tags',{exact:true});
+    await expect(tags).toBeVisible({timeout:8000});
+    const before=(await invoke(main,'bootstrap')).settings.hekTagsDirectory;
+    await tags.fill(invaderDirectory);
+    const row=tags.locator('xpath=ancestor::div[contains(@class,"setting-row")]');
+    await row.getByRole('button',{name:'Check folder',exact:true}).click();
+    await expect(row.getByRole('status')).toContainText('Editable Halo Tags missing',{timeout:8000});
+    const apply=main.getByRole('button',{name:'Apply preferences',exact:true});
+    const partial=row.getByRole('button',{name:'Apply preferences with partial tags',exact:true});
+    await apply.click();
+    await expect(main.getByText('Preferences not applied. Review Editable Halo Tags.',{exact:true})).toBeVisible({timeout:4000});
+    expect((await invoke(main,'bootstrap')).settings.hekTagsDirectory).toBe(before);
+    await expect(partial).toBeVisible();
+    await tags.fill(path.join(root,'missing-tags'));
+    await expect(partial).toHaveCount(0);
+    await apply.click();
+    await expect(row.getByRole('status')).toContainText('Choose an existing absolute folder path',{timeout:4000});
+    await expect(partial).toHaveCount(0);
+    expect((await invoke(main,'bootstrap')).settings.hekTagsDirectory).toBe(before);
+    step('Build tools retained saved settings after wrong and unavailable tag folders');
+    if(process.env.SPARK_LOGIC_TAGS){
+      const folder=await assertQaOutputPath(path.resolve(process.env.SPARK_LOGIC_TAGS),{reservationBytes:0});
+      const readTags=async()=>(await invoke(main,'bootstrap')).settings.hekTagsDirectory;
+      await tags.fill(folder);
+      await apply.click();
+      await expect.poll(readTags,{timeout:8000}).toBe(folder);
+      await expect(row.getByRole('status')).toContainText('Editable globals tag header checked');
+      await expect(partial).toHaveCount(0);
+      await tags.fill(path.join(folder,'globals'));
+      await apply.click();
+      await expect(partial).toBeVisible({timeout:4000});
+      expect(await readTags()).toBe(folder);
+      await partial.click();
+      await expect.poll(readTags,{timeout:8000}).toBe(path.join(folder,'globals'));
+      await tags.fill(folder);
+      await apply.click();
+      await expect.poll(readTags,{timeout:8000}).toBe(folder);
+      await close(main,'save');await waitForQaExit(child);await browser.close();await launchNative();
+      expect(await readTags()).toBe(folder);
+      step('Editable tag header, explicit partial folder override and restored path after restart');
+    }
+  }
   if(process.env.SPARK_LIFECYCLE_FIREFIGHT_SOURCE==='1'){
     if(!launchOnly||!nativeMap)throw Error('Use a private Firefight source review and an owned actor catalog');
     const title='Solo source review';
