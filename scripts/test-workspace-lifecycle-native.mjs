@@ -2226,6 +2226,14 @@ try{
     await expect(allow).toHaveCount(0);
     for(let i=0;i<2;i++){
       await main.getByRole('button',{name:'Place hills in Level Editor'}).click();
+      if(i===1&&process.env.SPARK_LIFECYCLE_TELEPORTERS==='1'){
+        await main.getByRole('button',{name:/Add linked teleporter pair/}).click();
+        await expect(main.getByText(/Created linked teleporter channel 0/).first()).toBeVisible();
+        await main.keyboard.press('Control+z');
+        await main.keyboard.press('Control+y');
+        await modes();
+        await main.getByRole('button',{name:'Place hills in Level Editor'}).click();
+      }
       await main.getByRole('button',{name:/Add four-corner hill/}).click();
       await modes();
     }
@@ -2251,6 +2259,12 @@ try{
     await expect(author.getByLabel('Hill 1 starts locked (all sequences)')).toBeChecked();
     const {project}=await invoke(main,'open_project',{id});
     expect(project.quickForge.objectives.filter(o=>o.kind==='hill')).toHaveLength(8);
+    if(process.env.SPARK_LIFECYCLE_TELEPORTERS==='1'){
+      const pair=project.quickForge.objectives.filter(o=>o.kind==='teleportFrom'||o.kind==='teleportTo');
+      expect(pair.map(o=>[o.kind,o.team])).toEqual([['teleportFrom',0],['teleportTo',0]]);
+      expect(Math.hypot(...pair[0].position.map((v,i)=>v-pair[1].position[i]))).toBeCloseTo(4);
+      step('Teleporter channel 0 reopened with two distinct endpoints after Undo and Redo');
+    }
     expect(project.quickForge.spawns.map(s=>s.team)).toEqual([0,1,0,1]);
     expect(project.quickForge.spawns.every(s=>s.gameModes.includes('king')&&s.gameModes.includes('slayer'))).toBe(true);
     expect(project.quickForge.workshop.brushes).toHaveLength(1);

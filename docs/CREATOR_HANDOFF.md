@@ -1,6 +1,23 @@
 # Spark creator handoff
 
-## Windows Latest 69afcc1e
+## Windows Latest a941e374
+
+**Place a linked teleporter in a multiplayer room.** Follow [the blank-room walkthrough](#from-a-blank-room-to-a-private-team-king-match) through the first hill. In **Creator Studio → Game modes → Rules → Forerunner Conquest → Place hills in Level Editor**, choose **Add linked teleporter pair**. Click for automatic placement or drag to set the entrance. In the test, Ctrl+Z removed the pair and Ctrl+Y restored it. Repeat **Place hills in Level Editor** for the second hill, then finish the walkthrough and [check the export](#check-your-export-before-sharing).
+
+Spark tries four directions for an exit four world units away. Both ends need clear space away from other teleporter markers. On a crowded or sloped floor, drag onto an open patch or reposition an existing pair. Four-corner hills need a clear 5 × 5 area. These placement checks sample the room and solids. After moving either marker, verify the floor, overhead clearance and direction of travel in game.
+
+**Packaged Windows check.** Build Latest.bat installed `a941e374aac74da5e48168ced787ff326fce872e`. Save and reopen preserved channel 0 with two endpoints four units apart, two hills, four player starts and the unlock rule. Native compilation, reviewed export and offline D3D11 Team King playback passed. Twelve movement samples reached tick 420 with full health. The sampled desktop VRAM drop peaked at 583 MiB. The automated player did not demonstrate teleporter traversal. Check entry, safe arrival and no immediate return loop in game. Guest synchronization and physical VR remain open.
+
+| Run identity | SHA-256 |
+|---|---|
+| GuiltySpark.exe | `39bb1fefbbbd650c70a20e97562c6090abfbd54e721b7a32687c3da5e5cbf22b` |
+| Forerunner | `a5ccf6649dcd910e890174fc9ac4e8d8a0049628e28f0e14b45a84b7804c1fe7` |
+| MCC cache | `bc5c4432b7bcac2eb6851191661cd62d07b160f034107f930960108498f2ae55` |
+| Mode | `b4d5974912e96c233f15357fd6f33944924f580157b08e2e388108606f25b0ab` |
+| ZIP | `849d60164e7de71452ef92a1f7cea42738a91a435d581829791d2a877a7c6c59` |
+| Frame | `47d4ea1d7400a13cb8f75e0de157e8419c44aaa651d1c910abd31b1b0c230298` |
+
+## Windows 69afcc1e
 
 **Build Latest.bat** installed `69afcc1e9ddb8ad873cffcf3ad62adf1a8cc2121`. The executable matched the completed startup manifest. This private creator build passed the blank-room workflow below with the optional Forerunner check enabled. Automation drove the packaged app, then staged the exported pair for an offline D3D11 Team King match with automated player input. Twelve position samples showed movement and full health at tick 420. The run did not exercise a menu launch, hill capture or peer synchronization.
 

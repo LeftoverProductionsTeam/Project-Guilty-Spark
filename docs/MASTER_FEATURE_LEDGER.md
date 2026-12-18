@@ -4,6 +4,8 @@ Original Master Engineering Prompts #04–#28 remain in scope alongside Product 
 
 ## Final Product Completion acceptance
 
+Windows a941e374 passed [linked teleporter placement with King objectives](CREATOR_HANDOFF.md), project reopen, MCC compilation and local playback. In-game traversal and multiplayer behavior remain open.
+
 Windows Latest 69afcc1e passed [reviewed export and private Team King playback](CREATOR_HANDOFF.md) after Save, reopen and native compilation. Simulated controllers exercised multiplayer start filters and grouped objectives. Separate 57be9355 GPU verification compared both Prisoner pages across three backends. These results leave headset, broader lighting, networking and recipient installation checks open.
 
 December 18 — Windows Latest 2761cb1c passed [blank-room Conquest setup through private Team King playback](CREATOR_HANDOFF.md). The first run exposed Slayer-only starts. The corrected workflow retained Slayer, added King and split the starts between teams. Fourteen native player samples showed movement. Guest synchronization and unlock behavior are not accepted.
