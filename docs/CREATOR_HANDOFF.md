@@ -2,6 +2,11 @@
 
 ## Desktop creator checks, December 18
 
+- **Level Editor → click terrain → Inspector → Terrain surface → Shared material → Browse replacement for base bitmap**. Choose **Asset Library → Replace shared material bitmap → Bitmap**. Every surface using the shader shares the change. Preview, undo, redo, save and reopen.
+- **Build & playtest → Conversion & source setup → Repair stock CE vehicle tags**. Use only for the matching CE multiplayer vehicle errors with Invader MCC conversion, original CE resource maps, Invader Edit and Bludgeon. Leave off for normal builds. The opt-in resets three Warthog grenade fields, fixes a Scorpion headlight index and removes three invalid effect links in the extracted copy. All three tags and the lens bitmap must match. For custom tags, leave recovery off and fix the source instead. Choose **Save & convert to MCC → Open compiled map**.
+
+Packaged `59925e0f` converted CE Blood Gulch with the shared **metal flat generic** base bitmap changed to **blood cliff rock**. Cache 13 SHA-256 `6d56a2e68f4227067aa13bf389ec01d0c85d6a52dbc6f528f91caf9408bcfe88` passed reopened shader identity, render and collision index counts, CRC, protection and stub checks. Original hash unchanged. The temporary test cache was discarded. In-game rendering and vehicle behavior were not tested.
+
 - **Level Editor → BSP Connections → Plan connected tunnel → Make three-route seam**. With matching CE tags for Timberland and Sidewinder, select **Connection route → High-ground route**, set **Tunnel width** to 4.5 and choose **Apply connection → Preview joined seam & clearance**. On `3c49ec3d` all three routes returned standing-player samples. Undo, Redo and reopening retained the plan. Vehicle traversal and in-game transitions remain unverified here.
 - **Tag Browser → Materials → Inspect bitmap pixels & reflections**. Select an editable shader with a bitmap, then inspect its original pixels. For a cubemap, switch between the six faces. On `7030d3ff` the packaged MCC Blood Gulch check compared source pixels and exercised all faces. The same session checked collision geometry, animation playback and sound controls. Machinima camera keys and green-screen settings survived an application restart. Sound quality and video export require separate checks.
 
