@@ -7,33 +7,37 @@ export interface DdsImage { width: number; height: number; format: DdsFormat; pi
 const LIMIT = 4096;
 const MAX_BYTES = 96 * 1024 * 1024;
 const fourcc = (v: DataView, p: number) => String.fromCharCode(v.getUint8(p), v.getUint8(p+1), v.getUint8(p+2), v.getUint8(p+3));
-function rgb565(c: number): [number, number, number] {
-  return [Math.round(((c >> 11) & 31) * 255 / 31), Math.round(((c >> 5) & 63) * 255 / 63), Math.round((c & 31) * 255 / 31)];
+// Reuse one table per image. A 1024 px texture contains 65,536 blocks.
+function rgb565(out: Uint8Array, at: number, c: number) {
+  out[at] = Math.round((c >> 11) * 255 / 31);
+  out[at+1] = Math.round(((c >> 5) & 63) * 255 / 63);
+  out[at+2] = Math.round((c & 31) * 255 / 31);
+  out[at+3] = 255;
 }
-function colors(view: DataView, at: number, alphaMode: boolean): number[][] {
+function colors(view: DataView, at: number, explicitAlpha: boolean, palette: Uint8Array) {
   const a = view.getUint16(at, true), b = view.getUint16(at+2, true);
-  const c0 = rgb565(a), c1 = rgb565(b);
-  const out = [[...c0, 255], [...c1, 255]];
-  if (a > b || alphaMode) {
-    out.push([0,1,2].map(i => Math.round((2*c0[i] + c1[i])/3)).concat(255));
-    out.push([0,1,2].map(i => Math.round((c0[i] + 2*c1[i])/3)).concat(255));
-  } else {
-    out.push([0,1,2].map(i => Math.round((c0[i] + c1[i])/2)).concat(255));
-    out.push([0,0,0,0]);
+  rgb565(palette,0,a);
+  rgb565(palette,4,b);
+  const opaque = a > b || explicitAlpha;
+  for(let i=0;i<3;i++){
+    const c0=palette[i], c1=palette[i+4];
+    palette[i+8]=opaque ? Math.round((2*c0+c1)/3) : Math.round((c0+c1)/2);
+    palette[i+12]=opaque ? Math.round((c0+2*c1)/3) : 0;
   }
-  return out;
+  palette[11]=255;
+  palette[15]=opaque ? 255 : 0;
 }
-function alphaDxt5(view: DataView, at: number): number[] {
-  const a0 = view.getUint8(at), a1 = view.getUint8(at+1), table = [a0, a1];
+function alphaDxt5(view: DataView, at: number, table: Uint8Array) {
+  const a0 = view.getUint8(at), a1 = view.getUint8(at+1);
+  table[0]=a0;
+  table[1]=a1;
   if (a0 > a1) {
-    for (let i=1;i<=6;i++) table.push(Math.round(((7-i)*a0 + i*a1)/7));
+    for (let i=1;i<=6;i++) table[i+1]=Math.round(((7-i)*a0 + i*a1)/7);
   } else {
-    for (let i=1;i<=4;i++) table.push(Math.round(((5-i)*a0 + i*a1)/5));
-    table.push(0,255);
+    for (let i=1;i<=4;i++) table[i+1]=Math.round(((5-i)*a0 + i*a1)/5);
+    table[6]=0;
+    table[7]=255;
   }
-  let bits = 0n;
-  for (let i=0;i<6;i++) bits |= BigInt(view.getUint8(at+2+i)) << BigInt(i*8);
-  return Array.from({length:16},(_,i)=>table[Number((bits >> BigInt(3*i)) & 7n)]);
 }
 /** Bounded header parsing; unknown DX10/BC7 formats fail closed. */
 export function decodeHaloDds(data: ArrayBuffer): DdsImage {
@@ -58,7 +62,9 @@ export function decodeHaloDds(data: ArrayBuffer): DdsImage {
     const pitch=v.getUint32(20,true)||width*stride;if(pitch<width*stride||pitch>width*stride+65536||128+pitch*height>data.byteLength)throw new Error('Luminance/alpha top mip truncated');
     const pixels=new Uint8Array(width*height*4);for(let y=0;y<height;y++)for(let x=0;x<width;x++){
       const at=128+y*pitch+x*stride,lum=format==='A8'?255:v.getUint8(at),a=format==='A8'?v.getUint8(at):format==='A8Y8'?v.getUint8(at+1):255;
-      pixels.set([lum,lum,lum,a],(y*width+x)*4);
+      const out=(y*width+x)*4;
+      pixels[out]=pixels[out+1]=pixels[out+2]=lum;
+      pixels[out+3]=a;
     }return {width,height,format,pixels};
   }
   if ((flags & 0x40) && !(flags & 0x4) && v.getUint32(88,true)===16) {
@@ -74,10 +80,19 @@ export function decodeHaloDds(data: ArrayBuffer): DdsImage {
     const pixels=new Uint8Array(width*height*4);
     for(let y=0;y<height;y++)for(let x=0;x<width;x++){
       const color=v.getUint16(128+y*pitch+x*2,true);
-      const rgba=format==='R5G6B5'?[...rgb565(color),255]:format==='A1R5G5B5'?
-        [Math.round(((color>>10)&31)*255/31),Math.round(((color>>5)&31)*255/31),Math.round((color&31)*255/31),(color&0x8000)?255:0]:
-        [((color>>8)&15)*17,((color>>4)&15)*17,(color&15)*17,((color>>12)&15)*17];
-      pixels.set(rgba,(y*width+x)*4);
+      const out=(y*width+x)*4;
+      if(format==='R5G6B5')rgb565(pixels,out,color);
+      else if(format==='A1R5G5B5'){
+        pixels[out]=Math.round(((color>>10)&31)*255/31);
+        pixels[out+1]=Math.round(((color>>5)&31)*255/31);
+        pixels[out+2]=Math.round((color&31)*255/31);
+        pixels[out+3]=(color&0x8000)?255:0;
+      }else{
+        pixels[out]=((color>>8)&15)*17;
+        pixels[out+1]=((color>>4)&15)*17;
+        pixels[out+2]=(color&15)*17;
+        pixels[out+3]=(color>>12)*17;
+      }
     }
     return {width,height,format,pixels};
   }
@@ -106,20 +121,27 @@ export function decodeHaloDds(data: ArrayBuffer): DdsImage {
   const topBytes = blocksX * blocksY * stride;
   if (128 + topBytes > data.byteLength) throw new Error('DDS mip 0 truncated');
   const pixels = new Uint8Array(width*height*4);
+  const palette=new Uint8Array(16), alphaTable=new Uint8Array(8);
   for (let by=0;by<blocksY;by++) for (let bx=0;bx<blocksX;bx++) {
     const at = 128+(by*blocksX+bx)*stride;
     const colorAt = at + (format==='DXT1'?0:8);
-    const palette = colors(v,colorAt,format!=='DXT1');
+    colors(v,colorAt,format!=='DXT1',palette);
     const indexBits = v.getUint32(colorAt+4,true);
-    const alphas = format === 'DXT5' ? alphaDxt5(v,at) : undefined;
-    let dxt3 = 0n;
-    if(format === 'DXT3') { for(let i=0;i<8;i++) dxt3 |= BigInt(v.getUint8(at+i)) << BigInt(8*i); }
-    for(let py=0;py<4;py++) for(let px=0;px<4;px++) {
-      const x=bx*4+px, y=by*4+py; if(x>=width || y>=height) continue;
-      const p=py*4+px, color=palette[(indexBits >>> (p*2)) & 3], out=(y*width+x)*4;
-      pixels.set(color,out);
-      if (format === 'DXT3') pixels[out+3] = Number((dxt3 >> BigInt(p*4)) & 15n) * 17;
-      if (alphas) pixels[out+3] = alphas[p];
+    if(format==='DXT5')alphaDxt5(v,at,alphaTable);
+    for(let py=0;py<4 && by*4+py<height;py++){
+      // Four DXT5 selectors fit in 12 bits. Adjacent rows share one byte.
+      const alphaBits = format==='DXT5'
+        ? v.getUint16(at+2+((py*3)>>1),true) >>> ((py&1)*4)
+        : format==='DXT3' ? v.getUint16(at+py*2,true) : 0;
+      for(let px=0;px<4 && bx*4+px<width;px++){
+        const c=((indexBits >>> (py*8+px*2)) & 3)*4;
+        const out=((by*4+py)*width+bx*4+px)*4;
+        pixels[out]=palette[c];
+        pixels[out+1]=palette[c+1];
+        pixels[out+2]=palette[c+2];
+        pixels[out+3]=format==='DXT5' ? alphaTable[(alphaBits >>> (px*3))&7]
+          : format==='DXT3' ? ((alphaBits >>> (px*4))&15)*17 : palette[c+3];
+      }
     }
   }
   return { width,height,format,pixels };

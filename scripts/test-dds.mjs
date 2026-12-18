@@ -1,5 +1,33 @@
 import assert from 'node:assert/strict';
 import { decodeHaloDds } from '../src/haloDds.ts';
+
+// DXT5's 3-bit selectors straddle bytes. Test both interpolation modes,
+// including the last row of a block and a cropped block at the right edge.
+for(const [a,b,table] of [[210,0,[210,0,180,150,120,90,60,30]],[0,200,[0,200,40,80,120,160,0,255]]]){
+  const {data,v}=dds('DXT5',7,4);
+  for(const at of [128,144]){
+    v.setUint8(at,a);v.setUint8(at+1,b);
+    for(let p=0;p<16;p++){
+      const selector=(at===128?p:7-p)&7;
+      const offset=at+2+Math.floor(p*3/8);
+      v.setUint16(offset,v.getUint16(offset,true)|(selector<<((p*3)%8)),true);
+    }
+  }
+  const {pixels}=decodeHaloDds(data);
+  for(let y=0;y<4;y++)for(let x=0;x<7;x++){
+    const p=y*4+x%4;
+    assert.equal(pixels[(y*7+x)*4+3],table[(x<4?p:7-p)&7]);
+  }
+}
+{
+  const {data,v}=dds('DXT1',8,4);
+  v.setUint16(128,0xf800,true);
+  v.setUint32(132,0xffffffff,true);
+  v.setUint32(140,0xffffffff,true);
+  const {pixels}=decodeHaloDds(data);
+  assert.deepEqual([...pixels.slice(0,4)],[85,0,0,255]);
+  assert.deepEqual([...pixels.slice(16,20)],[0,0,0,0]);
+}
 function dds(fmt,w=4,h=4) {
   const data=new ArrayBuffer(128+Math.ceil(w/4)*Math.ceil(h/4)*(fmt==='DXT1'?8:16));
   const v=new DataView(data), cc=(p,s)=>{for(let i=0;i<4;i++)v.setUint8(p+i,s.charCodeAt(i))};
