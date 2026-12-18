@@ -191,6 +191,59 @@ pub fn merge(tag: &[u8], encoded: &[u8], index: u16, size: [u16; 2]) -> Result<V
     Ok(result)
 }
 
+// Invader automatically uses BC1 for opaque input even when the HEK encoding
+// is DXT3/5. Keep its color bytes, mip ordering and source plate intact.
+pub fn retain_opaque_format(original: &[u8], encoded: &[u8]) -> Result<Option<Vec<u8>>> {
+    fn single(tag: &[u8]) -> Option<(&[u8], Range<usize>)> {
+        let long = |i: usize| u32::from_be_bytes(tag[i..i + 4].try_into().unwrap()) as usize;
+        if tag.len() < 284 || &tag[36..40] != b"bitm" || long(44) != 64
+            || &tag[56..58] != [0, 7] || &tag[60..64] != b"blam" || tag[64..66] != [0, 0]
+            || long(148) != 1 || long(160) != 1 || tag[40..44] != checksum(tag)
+        {
+            return None;
+        }
+        let end = tag.len() - 112;
+        let start = 172usize.checked_add(long(92))?;
+        let entry = &tag[end + 64..];
+        if start.checked_add(long(112))? != end || &entry[..4] != b"bitm"
+            || entry[8..12] != [0, 1, 0, 0] || entry[24..28] != [0; 4]
+            || tag[end + 52..end + 56] != [0; 4]
+        {
+            return None;
+        }
+        Some((entry, start..end))
+    }
+    let (Some((old, source)), Some((new, pixels))) = (single(original), single(encoded)) else {
+        return Ok(None);
+    };
+    let format = u16::from_be_bytes([old[12], old[13]]);
+    if !matches!(format, 15 | 16) || new[12..14] != [0, 14]
+        || old[4..12] != new[4..12] || old[20..22] != new[20..22]
+        || source.len() != pixels.len() * 2 || pixels.len() % 8 != 0 || pixels.is_empty()
+    {
+        return Ok(None);
+    }
+    let mut result = Vec::with_capacity(encoded.len() + pixels.len());
+    result.extend_from_slice(&encoded[..pixels.start]);
+    result[112..116].copy_from_slice(&(source.len() as u32).to_be_bytes());
+    for block in encoded[pixels.clone()].chunks_exact(8) {
+        // BC1 three-color indices 2 and 3 change meaning in BC2/3.
+        if u16::from_le_bytes([block[0], block[1]]) <= u16::from_le_bytes([block[2], block[3]])
+            && block[4..].iter().any(|byte| byte & 0xaa != 0)
+        {
+            return invalid("DXT1 transparency or midpoint colors cannot be copied exactly. Choose artwork with a full alpha channel.");
+        }
+        result.extend_from_slice(&[255; 8]);
+        result.extend_from_slice(block);
+    }
+    result.extend_from_slice(&encoded[pixels.end..]);
+    let pos = result.len() - 48 + 12;
+    result[pos..pos + 2].copy_from_slice(&format.to_be_bytes());
+    let crc = checksum(&result);
+    result[40..44].copy_from_slice(&crc);
+    Ok(Some(result))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -198,6 +251,36 @@ mod tests {
     fn seal(data: &mut [u8]) {
         let crc = checksum(data);
         data[40..44].copy_from_slice(&crc);
+    }
+
+    #[test]
+    fn opaque_blocks_preserve_original_alpha_format_or_refuse_ambiguous_colors() {
+        let mut original = fixture(&[4], 0);
+        original.drain(172..188);
+        original[115] = 16;
+        let mut encoded = original.clone();
+        encoded.drain(172..180);
+        encoded[115] = 8;
+        let end = encoded.len();
+        encoded[end - 35] = 14;
+        encoded[174] = 1;
+        encoded[176..180].fill(0x55);
+        seal(&mut encoded);
+        for format in [15, 16] {
+            let end = original.len();
+            original[end - 35] = format;
+            seal(&mut original);
+            let result = retain_opaque_format(&original, &encoded).unwrap().unwrap();
+            assert_eq!(&result[172..180], &[255; 8]);
+            assert_eq!(&result[180..188], &encoded[172..180]);
+            assert_eq!(&result[188..], &original[188..]);
+            assert_eq!(result[40..44], checksum(&result));
+        }
+        encoded[176] = 2;
+        seal(&mut encoded);
+        assert!(retain_opaque_format(&original, &encoded).is_err());
+        encoded[176] = 0;
+        assert!(retain_opaque_format(&original, &encoded).unwrap().is_none());
     }
 
     fn fixture(sizes: &[u16], color: u8) -> Vec<u8> {

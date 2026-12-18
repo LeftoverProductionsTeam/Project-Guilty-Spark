@@ -1237,16 +1237,63 @@ try{
       const page=Number(process.env.SPARK_LIFECYCLE_LIGHTMAP_PAGE??0);
       const level=path.basename(map,'.map').toLowerCase();
       expect(level).toMatch(/^[a-z0-9_]+$/);
+      const art=process.env.SPARK_LIFECYCLE_NATIVE_ART==='1';
+      let built,dimensions,targetsToBake,scratch,file;
+      if(art){
+        const tagsById=new Map(opened.inspection.tags.map(tag=>[tag.id,tag]));
+        const coverage=new Map();
+        for(const {shaderTagId,indexCount} of opened.inspection.renderMesh.materialRanges)
+          coverage.set(shaderTagId,(coverage.get(shaderTagId)??0)+indexCount);
+        let shader,id,original;
+        const context=()=>invoke(main,'native_tag_context',{projectId:project.id,tagId:id});
+        for(const [key] of [...coverage].sort((a,b)=>b[1]-a[1])){
+          shader=tagsById.get(key);
+          id=shader?.fields.find(f=>f.key==='shader-base-bitmap')?.value;
+          if(tagsById.get(id)?.class!=='bitm')continue;
+          original=await context();
+          if(original.bitmapArtworkDimensions)break;
+        }
+        expect(original?.bitmapArtworkDimensions).toBeTruthy();
+        const [w,h]=original.bitmapArtworkDimensions;
+        console.log('ART target',shader.path,id,original.tag,w,h);
+        await chooseTool(main,'Tag editor');
+        await main.getByRole('combobox',{name:'Filter tag class',exact:true}).selectOption(shader.class);
+        await main.getByRole('textbox',{name:'Search tags',exact:true}).fill(shader.path);
+        await main.locator('.tag-row').first().click();
+        await main.getByRole('tab',{name:'Properties',exact:true}).click();
+        const slot=main.locator('.material-bitmap-swap:visible').filter({has:main.getByRole('combobox',{name:'Bitmap',exact:true})});
+        await expect(slot.getByRole('combobox')).toHaveValue(String(id));
+        await slot.getByRole('button',{name:'Replace artwork in native build'}).click();
+        const width=w/Math.min(w,h),height=h/Math.min(w,h);
+        const dds=Buffer.alloc(128+width*height*2);
+        dds.write('DDS ');
+        for(const [offset,value] of [[4,124],[12,height],[16,width],[20,2*width],[76,32],[80,0x41],[88,16],[92,0x0f00],[96,0x00f0],[100,0x000f],[104,0xf000]])dds.writeUInt32LE(value,offset);
+        for(let i=128;i<dds.length;i+=2)dds.writeUInt16LE(0xff0f,i);
+        await expect(slot.getByLabel('Compile replacement bitmap artwork')).toBeEnabled();
+        await slot.getByLabel('Compile replacement bitmap artwork').setInputFiles({name:'surface.dds',mimeType:'image/vnd-ms.dds',buffer:dds});
+        const accept=slot.getByRole('button',{name:'Accept as new source revision'});
+        try{await accept.click({timeout:20000});}catch(e){console.log('ART review',(await slot.innerText()).slice(-700));throw e;}
+        await expect.poll(async()=>(await context()).tagSha256).not.toBe(original.tagSha256);
+        const revised=(await context()).tagSha256;
+        await main.keyboard.press('Control+s');
+        await main.reload();await openProject();
+        expect((await context()).tagSha256).toBe(revised);
+        built=await buildReviewedTags(parent);
+        expect(await hash(map)).toBe(originalSha);
+        expect(await hash(path.join(tags,tagsById.get(id).path+'.bitmap'))).toBe(original.tagSha256);
+        dimensions=[[w,h]];
+        report.lighting={bitmap:original.tag,originalSha,revised,cache:built.sha256};
+      }else{
       const ranges=opened.inspection.renderMesh.materialRanges.filter(r=>r.bspIndex===0&&r.lightmapPage===page);
       const id=ranges[0].lightmapBitmapTagId;
       const bitmap=opened.inspection.tags.find(t=>t.id===id&&t.class==='bitm');
-      const file=bitmap.path+'.bitmap';
+      file=bitmap.path+'.bitmap';
       const context=()=>invoke(main,'native_tag_context',{projectId:project.id,tagId:id});
       const original=await context();
-      const dimensions=original.lightmapPages??[original.bitmapArtworkDimensions];
+      dimensions=original.lightmapPages??[original.bitmapArtworkDimensions];
       console.log('Source page',file,page,dimensions);
       expect(dimensions[page]).toBeTruthy();
-      const targetsToBake=process.env.SPARK_LIFECYCLE_ALL_PAGES==='1'?dimensions.map((_,i)=>i):[page];
+      targetsToBake=process.env.SPARK_LIFECYCLE_ALL_PAGES==='1'?dimensions.map((_,i)=>i):[page];
       let revised=original.tagSha256;
       await chooseTool(main,'Level editor');
       await openDrawer(main,'Inspector');
@@ -1274,7 +1321,7 @@ try{
       await main.keyboard.press('Control+s');
       await main.reload();await openProject();
       expect((await context()).tagSha256).toBe(revised);
-      const built=await buildReviewedTags(parent);
+      built=await buildReviewedTags(parent);
       const invader=path.resolve(invaderDirectory);
       const pixels=async source=>{
         const bytes=await fs.readFile(source);
@@ -1291,7 +1338,7 @@ try{
         expect(bytes.readUInt32BE(112)).toBe(start-172-bytes.readUInt32BE(92));
         return result;
       };
-      const scratch=await finishStorage.createScratch('lightmap-readback');
+      scratch=await finishStorage.createScratch('lightmap-readback');
       await runOwned(path.join(invader,'invader-extract.exe'),['-t',scratch,'-s',file,built.output],{windowsHide:true,timeout:30000});
       const edited=await pixels(path.join(scratch,file));
       const previous=await pixels(path.join(tags,file));
@@ -1301,6 +1348,7 @@ try{
       expect(await hash(map)).toBe(originalSha);
       expect(await hash(path.join(tags,file))).toBe(original.tagSha256);
       report.lighting={file,page,dimensions,originalSha,revised,edited,previous,cache:built.sha256};
+      }
       if(process.env.SPARK_LIFECYCLE_FORERUNNER){
         const installed='maps_ce/'+level+'.map';
         const base=path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER),dir=await finishStorage.createScratch('lighting-game');
@@ -1325,6 +1373,16 @@ try{
           expect(log).not.toContain('(incomplete capture)');
           expect(log.match(/renderer=([\w-]+)/)?.[1]).toBe(renderer==='gl'?'gl':'bgfx-'+renderer);
           expect(log).toContain('scene capture: '+level+'@ce BSP 0');
+          if(art){
+            const frame=await fs.readFile(path.join(shots,compact?'frame00360.bmp':'frame00720.bmp'));
+            let magenta=0;
+            for(let i=frame.readUInt32LE(10);i<frame.length;i+=4)
+              if(frame[i]>60&&frame[i+2]>60&&frame[i+1]*3<Math.min(frame[i],frame[i+2]))magenta++;
+            console.log('ART rendered pixels',magenta,JSON.stringify(report.lighting));
+            expect(magenta).toBeGreaterThan(500);
+            report.lighting.captures.push({renderer,magenta,executable:await hash(path.join(dir,'forerunner.exe'))});
+            continue;
+          }
           const scene=await fs.readFile(path.join(dir,sceneName),'utf8');
           const pages=new Set(Array.from(scene.matchAll(/ lightmap ([0-9a-f]{8}) ([0-9]+) /g),m=>m[1]+'-'+m[2]).filter(v=>!v.startsWith('ffffffff')));
           for(const page of targetsToBake){
@@ -1365,7 +1423,7 @@ try{
           }
         }
       }
-      step('Selected CE GPU lightmap reviewed, accepted, reopened, compiled and extracted',report.lighting);
+      step(art?'Native DDS artwork reviewed, reopened and compiled':'Selected CE GPU lightmap reviewed, accepted, reopened, compiled and extracted',report.lighting);
     }else if(vrReloadMarker){
       await main.getByRole('button',{name:'Build for Chupathingy',exact:true}).click();
       const parent=await buildAfter([]);

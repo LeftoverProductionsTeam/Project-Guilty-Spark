@@ -1339,6 +1339,13 @@ pub(super) async fn native_operation_preview(
         let encoded = bounded_read(&output, MAX_TAG)?;
         let merged = recipes::lightmap_page::merge(&before,&encoded,*index,[*width,*height]).map_err(error)?;
         project::atomic_write(&output,&merged,false).map_err(error)?;
+    } else if let recipes::Operation::BitmapArtwork { lightmap_page: None, .. } = &operation {
+        let output = candidate.join(&relative);
+        let encoded = bounded_read(&output, MAX_TAG)?;
+        if let Some(restored) = recipes::lightmap_page::retain_opaque_format(&before, &encoded).map_err(error)? {
+            if restored.len() as u64 > MAX_TAG { return Err("Replacement exceeds the bitmap tag size limit".into()); }
+            project::atomic_write(&output, &restored, false).map_err(error)?;
+        }
     }
     if let Some(args)=operation.readback_arguments(&candidate,&source.class,&source.tag,&before_fields).map_err(error)? {
         let mut readback=String::new();
