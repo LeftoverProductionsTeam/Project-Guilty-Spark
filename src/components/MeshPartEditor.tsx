@@ -178,7 +178,7 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
     ctx.fillStyle = '#62666a';
     ctx.fillRect(0, 0, atlasSize, atlasSize);
     return canvas;
-  }, [form, form === 'selected' ? selectedMesh : null]);
+  }, [projectId, form, form === 'selected' ? selectedMesh : null]);
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   const texture = useMemo(() => {
     const texture = new THREE.CanvasTexture(canvas);
@@ -187,10 +187,17 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
   }, [canvas]);
   useEffect(() => () => texture.dispose(), [texture]);
   const history = useRef<ImageData[]>([]);
+  const redoPaint = useRef<ImageData[]>([]);
   const textureRequest = useRef(0);
   useEffect(() => () => { textureRequest.current += 1; }, [canvas, visible]);
   const lastStamp = useRef<{ x: number; y: number; chart: number } | null>(null);
-  useEffect(() => { history.current = []; lastStamp.current = null; setRevision(0); }, [canvas]);
+  useEffect(() => {
+    history.current = [];
+    redoPaint.current = [];
+    lastStamp.current = null;
+    setRevision(0);
+    setMessage('');
+  }, [canvas]);
   const retainedPaint = draft?.shape === form ? draft.paintPng : null;
   const [paintLoad, setPaintLoad] = useState<{ canvas: HTMLCanvasElement; loaded: boolean } | null>(null);
   const restoringPaint = !!retainedPaint && paintLoad?.canvas !== canvas;
@@ -236,10 +243,26 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
   }
 
   function rememberPaint() {
+    redoPaint.current = [];
     history.current.push(ctx.getImageData(0, 0, atlasSize, atlasSize));
     if (history.current.length > paintHistoryLimit) history.current.shift();
     setRevision(value => value + 1);
     lastStamp.current = null;
+  }
+
+  function stepPaint(redo: boolean) {
+    const from = redo ? redoPaint.current : history.current;
+    const to = redo ? history.current : redoPaint.current;
+    if (!from.length || restoringPaint || paintLoadFailed) return;
+    // Transfer one snapshot, keeping the same total history budget.
+    textureRequest.current += 1;
+    to.push(ctx.getImageData(0, 0, atlasSize, atlasSize));
+    ctx.putImageData(from.pop()!, 0, 0);
+    texture.needsUpdate = true;
+    lastStamp.current = null;
+    setRevision(history.current.length);
+    setTextureRevision(value => value + 1);
+    setMessage(redo ? 'Paint change restored.' : 'Paint change undone.');
   }
 
   async function replaceTexture(file: File) {
@@ -268,7 +291,12 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
   }
 
   function stamp(uv: THREE.Vector2, start: boolean) {
-    if (start) rememberPaint();
+    if (restoringPaint || paintLoadFailed) return;
+    if (start) {
+      textureRequest.current += 1;
+      setMessage('');
+      rememberPaint();
+    }
     const x = uv.x * atlasSize;
     const y = (1 - uv.y) * atlasSize;
     // Procedural shapes have six known UV islands. Never draw a connecting
@@ -399,16 +427,8 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
           if (painting) setEditingTool('orbit');
           setShowCollision(value => !value);
         }}>Collision preview</button>}
-        <button type="button" disabled={revision === 0 || !history.current.length} onClick={() => {
-          const previous = history.current.pop();
-          if (previous) {
-            ctx.putImageData(previous, 0, 0);
-            texture.needsUpdate = true;
-            lastStamp.current = null;
-            setRevision(value => value - 1);
-            setTextureRevision(value => value + 1);
-          }
-        }}>Undo paint</button>
+        <button type="button" disabled={!revision || restoringPaint || paintLoadFailed} onClick={() => stepPaint(false)}>Undo paint</button>
+        <button type="button" disabled={!redoPaint.current.length || restoringPaint || paintLoadFailed} onClick={() => stepPaint(true)}>Redo paint</button>
       </div>
       <label>Surface material <select value={material} onChange={event => setMaterial(event.target.value as PartMaterial)}>
         {Object.entries(partMaterials).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
@@ -439,7 +459,7 @@ export default function MeshPartEditor({ selectedMesh, visible, draft, projectId
       <div className="button-row">
         <button type="button" onClick={() => exportPart('obj')}>Export OBJ</button>
         <button type="button" onClick={() => exportPart('jms')}>Export JMS</button>
-        <button type="button" onClick={() => exportPart('png')}>Export paint PNG</button>
+        <button type="button" disabled={restoringPaint || paintLoadFailed} onClick={() => exportPart('png')}>Export paint PNG</button>
       </div>
       {form!=='selected'&&targets.length>0&&<details open={vehicleChoice?true:undefined}>
         <summary>Mount part</summary>

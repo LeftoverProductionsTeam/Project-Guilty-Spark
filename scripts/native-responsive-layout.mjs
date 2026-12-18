@@ -436,7 +436,7 @@ export async function nativeOpenCeFlavorSetup({page,root,invoke,report,step}){
   await call('plugin:window|set_size',{label,value:{Logical:{width,height}}});
   const surface=page.locator('[data-surface="get-started"]');const result=await auditPagedSurface(surface);await revealPagedControl(choices);
   const bounds=await page.evaluate(()=>({width:innerWidth,height:innerHeight,horizontalOverflow:document.documentElement.scrollWidth-innerWidth}));expect(bounds.horizontalOverflow).toBeLessThanOrEqual(1);
-  const screenshot='native-setup-flavors-'+width+'x'+height+'.png';await page.screenshot({path:path.join(root,screenshot)});layouts.push({requested:{width,height},...bounds,controls:result,screenshot});
+  const screenshot='native-setup-flavors-'+width+'x'+height+'.jpg';await page.screenshot({path:path.join(root,screenshot),type:'jpeg',quality:80});layouts.push({requested:{width,height},...bounds,controls:result,screenshot});
  }
  await call('plugin:window|set_size',{label,value:{Logical:{width:1500,height:950}}});
  const next=page.getByRole('button',{name:'Continue to tools',exact:true,includeHidden:true});await revealPagedControl(next);await next.click();

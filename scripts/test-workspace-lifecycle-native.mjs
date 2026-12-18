@@ -1837,6 +1837,8 @@ try{
     await editor.getByRole('button', { name: 'Paint mesh', exact: true }).click();
     const canvas = editor.locator('canvas');
     const undo = editor.getByRole('button', { name: 'Undo paint', exact: true });
+    const redo = editor.getByRole('button', { name: 'Redo paint', exact: true });
+    await expect(redo).toBeDisabled();
     async function paintBlade(){
       await canvas.scrollIntoViewIfNeeded();
       await canvas.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
@@ -1862,6 +1864,10 @@ try{
     await expect(undo).toBeEnabled();
     await undo.click();
     await expect(undo).toBeDisabled();
+    await redo.click();
+    await expect(redo).toBeDisabled();
+    await undo.click();
+    await expect(redo).toBeEnabled();
     if (process.env.SPARK_WARTHOG_TEXTURE_REPLACEMENT === '1') {
       const texture = await main.evaluate(() => {
         const image = document.createElement('canvas');
@@ -1876,10 +1882,12 @@ try{
       const replacement = { name: 'base.png', mimeType: 'image/png', buffer: Buffer.from(texture, 'base64') };
       await input.setInputFiles(replacement);
       await expect(editor.getByRole('status')).toHaveText('Texture applied to the preview.');
+      await expect(redo).toBeDisabled();
       await expect(undo).toBeEnabled();
       await undo.click();
       await expect(undo).toBeDisabled();
-      await input.setInputFiles(replacement);
+      await redo.click();
+      await expect(redo).toBeDisabled();
       await expect(undo).toBeEnabled();
       const collision = editor.getByRole('button', { name: 'Collision preview', exact: true });
       await collision.click();
@@ -1898,6 +1906,7 @@ try{
     }
     await brush.selectOption('block');
     await paintBlade();
+    await expect(redo).toBeDisabled();
     await brush.selectOption('circle');
     await paintBlade();
     if(vehicle){
@@ -1928,9 +1937,13 @@ try{
       const canvas=document.createElement('canvas');canvas.width=canvas.height=512;
       const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);
       const pixels=ctx.getImageData(0,0,512,512).data;
-      return pixels.some((red,index)=>index%4===0&&red>pixels[index+1]+20);
+      return {
+        brush:pixels.some((red,index)=>index%4===0&&red>pixels[index+1]+20),
+        restoredBase:pixels.some((red,i)=>i%4===0&&red===82&&pixels[i+1]===111&&pixels[i+2]===146),
+      };
     },saved.paintPng);
-    expect(painted).toBe(true);
+    expect(painted.brush).toBe(true);
+    if(process.env.SPARK_WARTHOG_TEXTURE_REPLACEMENT==='1')expect(painted.restoredBase).toBe(true);
     const priorPid=child.pid;
     for(const page of [...pages()].reverse())if(!page.isClosed())await close(page,'save');
     await waitForQaExit(child);await browser.close();await launchNative();
