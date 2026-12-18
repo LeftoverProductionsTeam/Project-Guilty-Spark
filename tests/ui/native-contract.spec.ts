@@ -4378,6 +4378,7 @@ test('QuickForge controller rays edit multiplayer starts and place grouped objec
  const point=()=>page.evaluate(()=>(window as any).__pointAtRidge());
  const saved=()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge);
  await press('library');await press('clear-asset-filters');
+ await expect.poll(()=>page.evaluate(()=>(window as any).__vrButtons())).not.toContain('clear-asset-filters');
  await press('next-group');await press('choose','start');await point();
  await press('properties');await press('more');
  await press('prev');await press('prev');await press('more');
@@ -5956,10 +5957,13 @@ test('expanded Build controls keep 5 px spacing during conversion', async ({ pag
     expect(spacing.padding).toBe(panel===conversion?'0px':'5px');
     for (const gap of spacing.gaps) expect(gap).toBeCloseTo(5, 1);
   }
-  const toggle = conversion.locator('.toggle-setting');
-  await expect(toggle).toHaveCSS('gap', '5px');
-  await expect(toggle).toHaveCSS('padding-top', '5px');
-  await expect(toggle.locator('span')).toHaveCSS('gap', '5px');
+  const toggles = conversion.locator('.toggle-setting');
+  await expect(toggles).toHaveCount(2);
+  for(const toggle of await toggles.all()){
+    await expect(toggle).toHaveCSS('gap', '5px');
+    await expect(toggle).toHaveCSS('padding-top', '5px');
+    await expect(toggle.locator('span')).toHaveCSS('gap', '5px');
+  }
   const launch = readiness.getByRole('button', { name: 'Launch in Steam', exact: true });
   expect((await launch.boundingBox())!.height).toBeLessThan(40);
 
@@ -5967,7 +5971,7 @@ test('expanded Build controls keep 5 px spacing during conversion', async ({ pag
   await expect(build.getByRole('button', { name: 'Cancel job' })).toBeVisible();
   await expect(build.locator('.progress-track')).toHaveCSS('margin-top', '5px');
   await expect(build.locator('.job-progress')).toHaveCSS('margin-top', '5px');
-  await expect(toggle.getByRole('checkbox')).toBeVisible();
+  for(const toggle of await toggles.all())await expect(toggle.getByRole('checkbox')).toBeVisible();
   await page.setViewportSize({ width: 800, height: 600 });
   await expect(resources.getByRole('button', { name: 'Choose source resources…' })).toBeVisible();
   expect(await build.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
@@ -5986,6 +5990,7 @@ test('Build places useful controls beside the inputs and reflows them at narrow 
       tagsDirectory: 'C:/Halo projects/Blood Gulch/tags', invaderDirectory: 'C:/Invader',
       ceCompatibleTagset: true, openSauce: false }];
     project.activeBuildTarget = 'ce-target';
+    project.builds=[{id:'ce',status:'validated',output:'synthetic-ce.map',timestamp:'CE conversion',target:'gbx-custom',sha256:'d'.repeat(64)}];
     const invoke = w.__TAURI_INTERNALS__.invoke;
     w.__TAURI_INTERNALS__.invoke = (command: string, args: unknown) => command === 'portability_profiles'
       ? Promise.resolve([{ profileId: 'ce', label: 'Halo Custom Edition', target: { platform: 'windows', architecture: 'x86' } }])
@@ -6614,7 +6619,9 @@ test('docked drawers resize the same canvas; floating restores its space',async(
  await expect.poll(async()=>Math.round((await viewport.boundingBox())!.width)).toBe(Math.round(full.width));
  await page.keyboard.press('Escape');await page.keyboard.press('Escape');
  await page.getByRole('button',{name:'Toggle workspace navigation',exact:true}).click();
- const navigation=page.locator('.gs-navigation-drawer');await expect.poll(async()=>{const a=await viewport.boundingBox(),b=await navigation.boundingBox();return !!a&&!!b&&a.x>=b.x+b.width;}).toBe(true);
+ const navigation=page.locator('.gs-navigation-drawer');
+ await expect(navigation).toBeInViewport();
+ await expect.poll(async()=>Math.round((await viewport.boundingBox())!.width)).toBe(Math.round(full.width));
  await page.keyboard.press('Escape');await expect.poll(async()=>Math.round((await viewport.boundingBox())!.width)).toBe(Math.round(full.width));
  expect(await canvas.evaluate(node=>node===(window as any).__dockCanvas)).toBe(true);
 });
@@ -7380,9 +7387,9 @@ for (const canBake of [false,true]) test(canBake?'World native lighting bake sav
  await page.getByRole('tab',{name:'Scene',exact:true}).click();
  const panel=page.locator('.gs-world-environment-panel');
  const draft=panel.getByRole('region',{name:'GPU lighting preview',exact:true});
- await expect(draft).toContainText('Preview sun, shadows and ambient light on one BSP page.');
+ await expect(draft).toContainText('Use Bake lighting & rebuild for native radiosity.');
  if(canBake){
-  await expect(draft).toContainText('GPU previews require opaque environment materials.');
+  await expect(draft).toContainText('A material is unsupported or missing. Choose a compatible BSP or use Bake lighting & rebuild.');
   await draft.getByRole('button',{name:'Native bake settings'}).click();
   await expect(panel.getByLabel('Native lighting bake quality')).toBeFocused();
   await expect(draft.getByRole('button',{name:'Preview lightmap',exact:true})).toBeDisabled();
@@ -7589,22 +7596,22 @@ test('opening a map uses Level editor and the top bar reflects the current works
     localStorage.setItem('guilty-spark-map-session-v1:b', JSON.stringify({ workspace: 'build' }));
   });
   await mockDesktop(page);
-  const workspaceButton = page.getByRole('button', { name: 'Open work and workspace windows', exact: true });
+  const workspaceTitle = page.locator('#gs-window-header #gs-workspace-title');
   const mapCard = (name: string) => page.locator('.map-card').filter({ has: page.getByRole('heading', { name, exact: true }) });
   const mapTab = (name: string) => page.getByRole('tab', { name, exact: true });
 
-  await expect(workspaceButton).toHaveText('Map library');
+  await expect(workspaceTitle).toHaveText('Map library');
   await mapCard('Synthetic baseline').click();
   await chooseTool(page, 'Build & playtest');
-  await expect(workspaceButton).toHaveText('Build & playtest');
+  await expect(workspaceTitle).toHaveText('Build & playtest');
 
   await chooseTool(page, 'Map library');
   await mapCard('Synthetic candidate').click();
   await expect(mapTab('Synthetic candidate')).toHaveAttribute('aria-selected', 'true');
-  await expect(workspaceButton).toHaveText('Level editor');
+  await expect(workspaceTitle).toHaveText('Level Editor');
 
   await mapTab('Synthetic baseline').click();
-  await expect(workspaceButton).toHaveText('Build & playtest');
+  await expect(workspaceTitle).toHaveText('Build & playtest');
 
   await page.evaluate(() => {
     const w = window as any, invoke = w.__TAURI_INTERNALS__.invoke;
@@ -7613,7 +7620,7 @@ test('opening a map uses Level editor and the top bar reflects the current works
   });
   await page.getByLabel('File menu', { exact: true }).click();
   await page.getByRole('menuitem', { name: 'Open map or archive…', exact: true }).click();
-  await expect(workspaceButton).toHaveText('Level editor');
+  await expect(workspaceTitle).toHaveText('Level Editor');
 });
 
 test('advertised project picker opens an unopened saved project and retains the first draft and Undo',async({page})=>{
@@ -7991,6 +7998,7 @@ test('BSP selected movement axes work in every orthographic view and preserve si
    const handle=viewport.getByRole('button',{name:`${view} ${axis} movement axis`,exact:true});await expect(handle).toBeVisible({timeout:5000});
    await handle.scrollIntoViewIfNeeded();
    const before=await values(),box=(await handle.locator('.bsp-axis-hit').boundingBox())!,index='XYZ'.indexOf(axis),horizontal=axis===axes[0];
+   expect(await handle.evaluate((el,b)=>el.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)),box)).toBe(true);
    await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();await page.mouse.move(box.x+box.width/2+(horizontal?24:0),box.y+box.height/2-(horizontal?0:24),{steps:8});await page.mouse.up();
    await expect.poll(async()=>(await values())[index]).toBeGreaterThan(before[index]);
    const after=await values();for(let k=0;k<3;k++)if(k!==index)expect(after[k]).toBeCloseTo(before[k],5);
@@ -8009,7 +8017,8 @@ test('BSP floor snap excludes the selected solid and shares Undo and Save with E
  await page.keyboard.press('Control+s');await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge.workshop.brushes.find((b:any)=>b.id==='ramp').position[2])).toBeCloseTo(.5,5);
  await page.keyboard.press('Control+z');await expect(z).toHaveValue('3');await page.keyboard.press('Control+y');await expect.poll(async()=>Number(await z.inputValue())).toBeCloseTo(.5,5);
  await page.keyboard.press('Control+z');await expect(z).toHaveValue('3');
- await workshop.getByRole('button',{name:'Move',exact:true}).focus();await page.keyboard.press('End');
+ await workshop.getByRole('button',{name:'Move',exact:true}).focus();
+ await expect(workshop.getByRole('button',{name:'Snap to floor',exact:true})).toBeEnabled();await page.keyboard.press('End');
  await expect.poll(async()=>Number(await z.inputValue())).toBeCloseTo(.5,5);
 });
 

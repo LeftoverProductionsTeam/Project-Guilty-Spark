@@ -560,13 +560,22 @@ function Ortho({
       {moveHandles&&pivot&&<g className="bsp-ortho-gizmo" transform={`translate(${pivot[axes[0]]} ${-pivot[axes[1]]}) scale(${width/viewportSize.width} ${vertical/viewportSize.height})`}>
         {axes.slice(0,2).map((axis,index)=>{
           const horizontal=index===0,color=['#ee5555','#58d86b','#568bff'][axis],name='XYZ'[axis];
+          // Keep each handle inside its pane when the four views are tiled.
+          // Scale only its length so the pointer target stays 14 pixels wide.
+          const room=horizontal
+            ? viewportSize.width*(.5-(pivot[axis]-camera.x)/width)
+            : viewportSize.height*(.5-(pivot[axis]-camera.y)/vertical);
+          const length=Math.max(16,Math.min(50,room-5));
+          const arm=length/50;
           return <g key={axis} role="button" tabIndex={disabled?-1:0} aria-disabled={disabled} aria-label={`${view} ${name} movement axis`} data-bsp-axis={name} className="bsp-ortho-axis"
             onPointerDown={event=>axisStart(event,axis)} onKeyDown={event=>axisKey(event,axis)}>
             <title>{name} axis: drag to move only {name}. Arrow keys: nudge; Shift: fine. End: floor snap.</title>
+            <g transform={horizontal ? `scale(${arm} 1)` : `scale(1 ${arm})`}>
             <line className="bsp-axis-hit" x1={horizontal?8:0} y1={horizontal?0:-8} x2={horizontal?48:0} y2={horizontal?0:-48} strokeWidth={14}/>
             <line x1={0} y1={0} x2={horizontal?46:0} y2={horizontal?0:-46} stroke={color} strokeWidth={2} pointerEvents="none"/>
             <path d={horizontal?'M 50 0 L 40 -4 L 40 4 Z':'M 0 -50 L -4 -40 L 4 -40 Z'} fill={color}/>
-            <text x={horizontal?54:-4} y={horizontal?4:-55} fill={color} fontSize={11} pointerEvents="none">{name}</text>
+            </g>
+            <text x={horizontal?Math.min(length+4,room-10):room<66?7:-4} y={horizontal?4:room<66?-length+10:-55} fill={color} fontSize={11} pointerEvents="none">{name}</text>
           </g>;
         })}
         <g role="button" tabIndex={disabled?-1:0} aria-disabled={disabled} aria-label={`${view} free movement handle`} className="bsp-ortho-axis" onPointerDown={event=>axisStart(event)} onKeyDown={event=>axisKey(event)}>
