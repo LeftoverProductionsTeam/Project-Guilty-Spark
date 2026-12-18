@@ -143,7 +143,12 @@ try {
     const call=(command,args)=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
     await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false}});
     const originals=await Promise.all(paths.map(async file=>hash(await fs.readFile(file))));
-    const maps=await call('import_paths',{paths});
+    // Keep campaign geometry inside WebView2. Only map identities are needed
+    // to drive the real Library after reload.
+    const maps=await page.evaluate(async paths=>{
+      const opened=await window.__TAURI_INTERNALS__.invoke('import_paths',{paths});
+      return opened.map(({project:{id,title}})=>({project:{id,title}}));
+    },paths);
     expect(maps.length).toBe(paths.length);
     await page.setViewportSize({width:1440,height:900});
     await page.addInitScript(()=>{
