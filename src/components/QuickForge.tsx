@@ -3563,7 +3563,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                     </section>
                   )}
                   {tab === 'properties' && chosen.length <= 1 && (
-                    <ForgeProperties
+                    <ForgeProperties waves={project.firefight?.waves}
                       readOnly={studioRole === 'viewer'}
                       missionGatedExtraction={project.studio?.missions.some(beat=>beat.trigger==='forerunnerExtractionSettled')}
                       document={doc}
@@ -4276,6 +4276,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
 }
 
 function ForgeProperties({
+  waves,
   document: doc,
   weaponPaths,
   onBakeNative,
@@ -4291,6 +4292,7 @@ function ForgeProperties({
 }: {
   document: QuickForgeDocument;
   readOnly: boolean;
+  waves?: readonly import('../firefight').WaveDefinition[];
   weaponPaths?: string[];
   onBakeNative:(quality:"draft"|"final")=>Promise<void>;
   chosen: ForgeNode[];
@@ -4335,7 +4337,7 @@ function ForgeProperties({
         <strong>{chosen.length ? `${chosen.length} selected` : 'Map properties'}</strong>
         <Pill>{node ? nodeCategory(node) : doc.gameMode}</Pill>
       </div>
-      <LogicEvents missionGatedExtraction={missionGatedExtraction} document={doc} node={node} source={logicSource} commit={commit} onSelect={onSelectLogic} />
+      <LogicEvents waves={waves} missionGatedExtraction={missionGatedExtraction} document={doc} node={node} source={logicSource} commit={commit} onSelect={onSelectLogic} />
       {node ? (
         <fieldset disabled={node.value.locked}>
           <label className="forge-field">

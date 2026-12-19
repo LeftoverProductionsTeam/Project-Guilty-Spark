@@ -181,7 +181,7 @@ export default function GameModeAuthoring({
         {target&&onSelectObject&&<button type="button" onClick={()=>onSelectObject(target.value.id)}>
           Edit {target.type==='trigger'?'area':'object'} in Level Editor
         </button>}
-        <LogicEvents document={doc} node={target} initiallyOpen
+        <LogicEvents waves={project.firefight?.waves} document={doc} node={target} initiallyOpen
           missionGatedExtraction={project.studio?.missions.some(beat=>beat.trigger==='forerunnerExtractionSettled')}
           commit={(next,description)=>edit({...project,quickForge:next},description)} onSelect={id=>{
             const pickup=doc.placements.find(item=>item.id===id&&(item.tagClass==='weap'||item.tagClass==='eqip'));

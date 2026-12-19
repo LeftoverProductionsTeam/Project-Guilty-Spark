@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 7006e3dd Windows Latest preserved. 42 native checks passed. Candidate 509a833b CE first draw 723 ms and textures 4439 ms versus 670 and 6862. A10 textures 14466 versus 12935 ms. Two-map menu check lost its window. ff9aa23d build stopped at 4606 MiB commit headroom before rendering. Temporary outputs cleaned. Bitmap and material batch tests passed including 48 shared slots reduced to 24 image requests in synthetic case.
-Next action: Validate grouped detail image reads and on-demand Scene controls in packaged single and two-map profiles after memory and GPU pressure subside. Check window survival after A10. First draw target 200 ms remains open.
+Latest verified revision: 7006e3dd Windows Latest unchanged. Local shared visual sequences in progress. React static render passed Firefight, Zombie, door, pickup, missing wave and campaign crew cases. Direct logic checks passed hidden ownership, references, serialization and removal. No packaged or native gameplay acceptance. Available commit 2524 MiB. No Spark QA running. See a4a91fa6 for viewport measurements and prior guarded stop.
+Next action: Guarded typecheck and packaged Logic / Events checks for level filter, wave changes, door threshold, campaign boarding, Undo and reopen when memory recovers. Verify native gameplay and repeat the pending viewport Scene and two-map profile before promotion.
 
 ## Acceptance
 

@@ -413,7 +413,7 @@ export default function Tags({
         <h3>Logic / Events</h3>
         {logicPlacement&&project.quickForge&&<>
           <label>Scenario instance<select aria-label="Logic asset instance" value={logicPlacement.id} onChange={event=>setRelatedSelection(previous=>({...previous,[`${contextKey}:logic`]:event.target.value}))}>{logicPlacements.map(placement=><option key={placement.id} value={placement.id}>{placement.name}</option>)}</select></label>
-          {openedContext('Logic')&&<LogicEvents key={logicPlacement.id} document={project.quickForge} node={{type:'placement',value:logicPlacement}} commit={(document,description)=>edit({...project,quickForge:document},description)} onSelect={id=>{writeMapSession(project.id,'forge.selection',[id]);onLevelEditor?.();}}/>}
+          {openedContext('Logic')&&<LogicEvents waves={project.firefight?.waves} key={logicPlacement.id} document={project.quickForge} node={{type:'placement',value:logicPlacement}} commit={(document,description)=>edit({...project,quickForge:document},description)} onSelect={id=>{writeMapSession(project.id,'forge.selection',[id]);onLevelEditor?.();}}/>}
         </>}
         {!logicPlacement&&<p className="subtle">Behavior belongs to a placed scenario instance. Drag this asset into an editable map, select the instance, then open Logic / Events to connect a trigger or edit native HaloScript. Asset tags have no added script fields.</p>}
         {onLevelEditor&&<button className="small-button" onClick={onLevelEditor}>Open Level Editor</button>}

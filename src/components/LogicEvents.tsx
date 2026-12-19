@@ -10,7 +10,7 @@ import {
   connectDoor,
   connectVehicleCrew,
   copyDeviceBehavior,
-  isLogicTarget,
+  isLogicTarget, eligibleCrew, referencesLogicTarget, reservedSequenceTargets,
   logicDocument,
   setNativeLogicName,
   setDevicePositionControl,
@@ -28,6 +28,7 @@ import { NumberField } from './ui';
 /** Instance-bound authoring inside the existing Inspector/history/compiler. */
 export default function LogicEvents({
   document: doc,
+  waves,
   node,
   source,
   missionGatedExtraction=false,
@@ -36,6 +37,7 @@ export default function LogicEvents({
   onSelect,
 }: {
   document: QuickForgeDocument;
+  waves?: readonly import('../firefight').WaveDefinition[];
   node: ForgeNode | null;
   source?: NativeLogicSource;
   missionGatedExtraction?:boolean;
@@ -107,15 +109,10 @@ export default function LogicEvents({
       : doors.some((d) => d.id === targetId)
         ? targetId
         : (doors[0]?.id ?? '');
-  const rules =
-    logic?.rules.filter(
-      (r) =>
-        !node ||
-        !isLogicTarget(node) ||
-        (node.type === 'trigger' && 'triggerId' in r.event && r.event.triggerId === node.value.id) ||
-        ('targetId' in r.event && r.event.targetId === node.value.id) ||
-        r.actions.some((a) => 'targetId' in a && a.targetId === node.value.id),
-    ) ?? [];
+  const [allSequences,setAllSequences]=useState(false);
+  const allRules=logic?.rules??[];
+  const filterId=node && isLogicTarget(node)?node.value.id:null;
+  const rules=filterId&&!allSequences?allRules.filter(rule=>referencesLogicTarget(rule,filterId)):allRules;
   const applyNativeBinding=(name:string)=>{
     if(!node)return false;
     try {
@@ -152,6 +149,7 @@ export default function LogicEvents({
     next.rules = next.rules.map(rule => {
       if (rule.id !== id) return rule;
       const updated = update(rule);
+      if(filterId&&!referencesLogicTarget(updated,filterId))setAllSequences(true);
       for (const action of updated.actions) {
         if (action.kind === 'devicePosition' || action.kind === 'devicePower') bindLogicDevice(next, action.targetId);
       }
@@ -416,7 +414,13 @@ export default function LogicEvents({
             </div>
           )}
           </>}
-          <RuleSequences hillIds={hillAreas(doc.objectives).map(h=>h.usageId)}
+          {filterId&&allRules.length>0&&<label>Show sequences
+            <select value={allSequences?'all':'selection'} onChange={e=>setAllSequences(e.target.value==='all')}>
+              <option value="selection">Selected object ({allRules.filter(rule=>referencesLogicTarget(rule,filterId)).length})</option>
+              <option value="all">Entire level ({allRules.length})</option>
+            </select>
+          </label>}
+          <RuleSequences waves={waves} hillIds={hillAreas(doc.objectives).map(h=>h.usageId)}
             setStartLock={(hill,initiallyLocked)=>{
               const current=latestDocument.current;
               const next=logicDocument(current);
@@ -425,11 +429,13 @@ export default function LogicEvents({
               commit({...current,logic:next},'Change starting hill lock');
             }}
             signals={conquestSignals(doc)} rules={rules} logic={logic} trigger={trigger} selectedVehicle={vehicleSelected ? node.value.id : ''}
-            doors={doors} pickups={doc.placements.filter(p=>p.tagClass==='weap'||p.tagClass==='eqip')} selectedDoor={target} vehicles={namedVehicles} groups={groups} inactiveGroups={inactiveGroups}
+            allowCrew={campaign&&['haloCustomEdition','chupathingyCe','mccSteam'].includes(doc.runtimeId)} doors={doors} pickups={doc.placements.filter(p=>p.tagClass==='weap'||p.tagClass==='eqip')} selectedDoor={target} vehicles={namedVehicles} groups={groups} inactiveGroups={inactiveGroups}
             dormantScripts={dormantScripts} campaign={campaign} survival={!doc.native && isSoloSurvivalMode(doc.gameMode)} onSelect={onSelect} changeRule={changeRule}
             addSequence={event=>{
               try {
-                commit(addLogicSequence(latestDocument.current, event, {kind:'delay', seconds:1}), 'Add Logic / Events sequence');
+                const added=addLogicSequence(latestDocument.current,event,{kind:'delay',seconds:1});
+                if(filterId&&!referencesLogicTarget(added.logic!.rules.at(-1)!,filterId))setAllSequences(true);
+                commit(added,'Add Logic / Events sequence');
                 setError('');
               } catch (problem) { setError(String(problem)); }
             }}
@@ -634,6 +640,8 @@ export default function LogicEvents({
 }
 
 type SequenceProps = {
+  allowCrew:boolean;
+  waves?: readonly import('../firefight').WaveDefinition[];
   hillIds:number[];
   setStartLock:(hill:number,locked:boolean)=>void;
   signals: ReturnType<typeof conquestSignals>;
@@ -656,7 +664,7 @@ type SequenceProps = {
   removeRule: (id:string)=>void;
 };
 
-function RuleSequences({hillIds,setStartLock,signals,rules,logic,trigger,selectedVehicle,doors,pickups,selectedDoor,vehicles,groups,inactiveGroups,dormantScripts,
+function RuleSequences({waves,allowCrew,hillIds,setStartLock,signals,rules,logic,trigger,selectedVehicle,doors,pickups,selectedDoor,vehicles,groups,inactiveGroups,dormantScripts,
   campaign,survival,onSelect,changeRule,addSequence,removeRule}:SequenceProps) {
   const firstVehicle = vehicles.find(vehicle=>vehicle.id===selectedVehicle) ?? vehicles[0];
   const variables=[...new Set((logic?.rules??[]).filter(r=>r.enabled).flatMap(r=>r.actions.flatMap(a=>
@@ -757,9 +765,18 @@ function RuleSequences({hillIds,setStartLock,signals,rules,logic,trigger,selecte
                     onCommit={percent=>changeRule(rule.id,r=>r.event.kind==='conquest'?{...r,event:{...r.event,percent:Math.round(percent)}}:r)}/>
                 </label>}
             </>
-            : rule.event.kind==='waveCleared' ? <label title="Runs once when this wave is cleared in the first round. Connect a placed door to open a barricade, stocked supply room or new area.">
-              Wave<NumberField label="Cleared wave number" value={rule.event.wave} min={1} max={32}
-                onCommit={wave=>changeRule(rule.id,r=>({...r,event:{kind:'waveCleared',wave:Math.round(wave)}}))}/>
+            : rule.event.kind==='waveCleared' ? <label>
+              First round · wave cleared
+              {waves?.length ? <select aria-label="Cleared wave number" value={rule.event.wave}
+                onChange={e=>changeRule(rule.id,r=>({...r,event:{kind:'waveCleared',wave:Number(e.target.value)}}))}>
+                {(rule.event.wave<1||rule.event.wave>waves.length)&&<option disabled value={rule.event.wave}>Wave {rule.event.wave} missing – choose another</option>}
+                {waves.map((wave,i)=><option key={wave.id} value={i+1}>{i+1} · {wave.name}{wave.boss?' (boss)':''}</option>)}
+              </select> : <>
+                <NumberField label="Cleared wave number" value={rule.event.wave} min={1} max={32}
+                  onCommit={wave=>changeRule(rule.id,r=>({...r,event:{kind:'waveCleared',wave:Math.round(wave)}}))}/>
+                <small>Set up waves in Firefight rules before building this round.</small>
+              </>}
+              {waves?.length&&rule.event.wave>waves.length?<small role="alert">This round has {waves.length} waves. Select an existing wave before building.</small>:null}
             </label>
             : <label>{'triggerId' in rule.event ? 'Volume' : 'Vehicle'}
               <select aria-label={'triggerId' in rule.event ? 'Connection trigger' : 'Connection vehicle'}
@@ -773,15 +790,18 @@ function RuleSequences({hillIds,setStartLock,signals,rules,logic,trigger,selecte
         </div>
         <ol className="forge-sequence">
           {rule.actions.map((action,index)=>{
-            const assignedPickups=new Set(rules.filter(other=>other.enabled||other.id===rule.id)
-              .flatMap(other=>other.actions.flatMap(step=>step!==action&&step.kind==='releaseSupplies'?[step.targetId]:[])));
+            const {supplies:assignedPickups,crews}=reservedSequenceTargets(logic?.rules??rules,rule,index);
             const availablePickups=pickups.filter(pickup=>!assignedPickups.has(pickup.id)||
               (action.kind==='releaseSupplies'&&pickup.id===action.targetId));
-            const availableActions=rule.event.kind==='waveCleared'&&availablePickups[0]
-              ? [...actions,{label:'Release weapon or supplies',action:{kind:'releaseSupplies',targetId:availablePickups[0].id} as const}]
-              : actions;
+            const availableActions=actions.slice();
+            if(rule.event.kind==='waveCleared'&&availablePickups[0])
+              availableActions.push({label:'Release weapon or supplies',action:{kind:'releaseSupplies',targetId:availablePickups[0].id}});
+            const crewGroups=allowCrew?groups.filter(group=>eligibleCrew(group)&&!crews.has(group.name)):[];
+            const craft=firstVehicle&&!firstVehicle.locked?firstVehicle:vehicles.find(v=>!v.locked);
+            if(craft&&crewGroups[0])availableActions.push({label:'Seat AI crew',
+              action:{kind:'aiVehicleLoad',targetId:craft.id,encounterName:crewGroups[0].name,seat:''}});
             const key=actionKey(action);
-            const choices=action.kind==='aiPlace'?inactiveGroups:groups;
+            const choices=action.kind==='aiPlace'?inactiveGroups:action.kind==='aiVehicleLoad'?crewGroups:groups;
             return <li key={index} className="forge-sequence-step">
               <div className="forge-sequence-controls">
                 <select aria-label={'Sequence step '+(index+1)} value={key} onChange={e=>{
@@ -866,8 +886,10 @@ function RuleSequences({hillIds,setStartLock,signals,rules,logic,trigger,selecte
               </select></label>}
               {action.kind==='aiVehicleLoad' && <div className="forge-logic-pair">
                 <label>Vehicle<select aria-label="Connection crew vehicle" value={action.targetId} onChange={e=>updateAction(index,{...action,targetId:e.target.value})}>
-                  {vehicles.map(vehicle=><option key={vehicle.id} value={vehicle.id}>{vehicle.name}</option>)}
+                  {!vehicles.some(v=>v.id===action.targetId)&&<option disabled value={action.targetId}>Choose a named vehicle</option>}
+                  {vehicles.map(vehicle=><option key={vehicle.id} disabled={vehicle.locked} value={vehicle.id}>{vehicle.name}</option>)}
                 </select></label>
+                {!action.seat.trim()&&<small role="alert">Enter the seat label from Native vehicle seats. Spawn this encounter before boarding.</small>}
                 <label>Seat label<input aria-label="Connection crew seat text" maxLength={31} value={action.seat}
                   onChange={e=>updateAction(index,{...action,seat:e.target.value})}/></label>
               </div>}
@@ -892,8 +914,17 @@ function RuleSequences({hillIds,setStartLock,signals,rules,logic,trigger,selecte
           <input type="checkbox" checked={!!rule.condition} disabled={!selectedDoor && !rule.condition}
             onChange={e=>changeRule(rule.id,r=>({...r,condition:e.target.checked
               ? {targetId:selectedDoor,atLeast:0.95} : undefined}))}/>
-          Only if {doors.find(door=>door.id===(rule.condition?.targetId??selectedDoor))?.name??'the door'} is open
+          Check door position when this starts
         </label>}
+        {rule.condition&&<div className="forge-logic-pair">
+          <label>Door<select aria-label="Condition door" value={rule.condition.targetId}
+            onChange={e=>changeRule(rule.id,r=>({...r,condition:{...r.condition!,targetId:e.target.value}}))}>
+            {!doors.some(d=>d.id===rule.condition?.targetId)&&<option disabled value={rule.condition.targetId}>Choose a placed door</option>}
+            {doors.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}
+          </select></label>
+          <label>Open at least (%)<NumberField label="Minimum door opening" min={0} max={100} value={rule.condition.atLeast*100}
+            onCommit={percent=>changeRule(rule.id,r=>({...r,condition:{...r.condition!,atLeast:percent/100}}))}/></label>
+        </div>}
       </section>;
     })}
   </>;

@@ -306,14 +306,20 @@ export function connectDoor(
   return { ...doc, logic };
 }
 /** Seat only existing native AI. Spawning stays with its encounter/mission owner. */
+export function eligibleCrew(group:NonNullable<QuickForgeDocument['campaignEncounters']>[number]){
+  const count=group.count??1, normal=group.difficulty?.normal??count, insane=group.difficulty?.insane??count;
+  return /^[A-Za-z_][A-Za-z0-9_]{0,30}$/.test(group.name)&&count>=1&&count<=32&&
+    Math.min(normal,insane)>=1&&Math.max(normal,insane)<=count;
+}
+
 export function connectVehicleCrew(doc:QuickForgeDocument,targetId:string,encounterName:string,seat:string,event:LogicEvent={kind:'timer',seconds:.1}):QuickForgeDocument {
  const logic=logicDocument(doc),vehicle=doc.placements.find(p=>p.id===targetId&&p.tagClass==='vehi');
  if(doc.native||doc.gameMode!=='campaign'||!['haloCustomEdition','chupathingyCe','mccSteam'].includes(doc.runtimeId)||logic.manualSource!=null)
   throw Error('AI seating needs editable Campaign source and generated Logic / Events. Keep native/manual source in its existing workflow.');
  if(!vehicle||vehicle.locked||!vehicle.nativeName)throw Error('Choose an unlocked vehicle with a unique native scenario name first.');
  if(!/^[\x20-\x7e]{1,31}$/.test(seat)||!seat.trim()||/["\\]/.test(seat))throw Error('Seat text must match the native vehicle label:1–31 printable ASCII characters without quotes or backslashes. Inspect Native vehicle seats; the build verifies available matching seats.');
- const group=doc.campaignEncounters?.find(group=>group.name===encounterName),count=group?.count??1;
- if(!group||!/^[A-Za-z_][A-Za-z0-9_]{0,30}$/.test(encounterName)||Math.min(group.difficulty?.normal??count,group.difficulty?.insane??count)<1)
+ const group=doc.campaignEncounters?.find(group=>group.name===encounterName);
+ if(!group||!eligibleCrew(group))
   throw Error('Choose an authored campaign encounter with at least one actor on every difficulty. Its existing startup flag or mission still owns creation.');
  if(logic.rules.length>=32)throw Error('Native logic supports at most32 connections.');
  if(logic.rules.some(rule=>rule.enabled&&rule.actions.some(a=>a.kind==='aiVehicleLoad'&&a.encounterName===encounterName)))throw Error('This encounter already has an enabled seating owner. Disable or edit that connection first.');
@@ -499,6 +505,27 @@ export function removeLogicReferences(
     ),
   };
 }
+export function referencesLogicTarget(rule:LogicRule,id:string):boolean {
+  return rule.condition?.targetId===id ||
+    ('triggerId' in rule.event && rule.event.triggerId===id) ||
+    ('targetId' in rule.event && rule.event.targetId===id) ||
+    rule.actions.some(action=>'targetId' in action && action.targetId===id);
+}
+
+// The object filter only changes what the creator sees. Ownership is level-wide.
+export function reservedSequenceTargets(rules:readonly LogicRule[], current:LogicRule, index:number) {
+  const supplies=new Set<string>(), crews=new Set<string>();
+  for(const rule of rules){
+    if(!rule.enabled && rule.id!==current.id) continue;
+    rule.actions.forEach((step,i)=>{
+      if(rule.id===current.id && i===index)return;
+      if(step.kind==='releaseSupplies')supplies.add(step.targetId);
+      if(step.kind==='aiVehicleLoad')crews.add(step.encounterName);
+    });
+  }
+  return {supplies,crews};
+}
+
 export function isLogicTarget(node: ForgeNode | null): boolean {
   return node?.type === 'trigger' || (node?.type === 'placement' && ['mach','ctrl','vehi'].includes(node.value.tagClass));
 }

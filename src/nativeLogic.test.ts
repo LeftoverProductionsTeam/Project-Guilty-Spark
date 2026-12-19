@@ -12,6 +12,8 @@ import {
   centerDoorTrigger,
   connectDoor,
   connectVehicleCrew,
+  referencesLogicTarget, reservedSequenceTargets, eligibleCrew,
+  type LogicRule,
   copyDeviceBehavior,
   extractionLayout,
 } from './nativeLogic';
@@ -370,4 +372,24 @@ it('never replaces an existing Conquest script or removes a creator modification
    expect(()=>setConquest(custom,true)).toThrow(/preserved/);
    expect(setConquest(custom,false)).toBe(custom);
  }
+});
+
+it('keeps door conditions visible and reserves hidden sequences across the whole level',()=>{
+  const visible:LogicRule={id:'visible',name:'Gate',enabled:true,once:true,event:{kind:'timer',seconds:1},
+    condition:{targetId:'gate',atLeast:.65},actions:[{kind:'delay',seconds:1}]};
+  const hidden:LogicRule={...visible,id:'other',condition:null,actions:[
+    {kind:'releaseSupplies',targetId:'ammo'},
+    {kind:'aiVehicleLoad',targetId:'transport',encounterName:'team',seat:'driver'}]};
+  const rules=[visible,hidden];
+  expect(rules.filter(rule=>referencesLogicTarget(rule,'gate'))).toEqual([visible]);
+  expect(reservedSequenceTargets(rules,visible,0)).toEqual({supplies:new Set(['ammo']),crews:new Set(['team'])});
+  expect(reservedSequenceTargets(rules,hidden,1).crews.size).toBe(0);
+  hidden.enabled=false;
+  expect(reservedSequenceTargets(rules,visible,0)).toEqual({supplies:new Set(),crews:new Set()});
+  expect(reservedSequenceTargets(rules,hidden,1).supplies.has('ammo')).toBe(true);
+});
+it('offers only crews with valid populations on every difficulty',()=>{
+  const crew:Parameters<typeof eligibleCrew>[0]={name:'squad',actorPath:'characters/marine/marine',position:[0,0,0],startActive:true,count:2};
+  expect(eligibleCrew(crew)).toBe(true);
+  for(const normal of [0,3])expect(eligibleCrew({...crew,difficulty:{normal,insane:1}})).toBe(false);
 });
