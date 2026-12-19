@@ -930,7 +930,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     await expect(page.getByRole('region',{name:'Inspector panel',exact:true}).getByText('AI spawn zones',{exact:true})).toBeVisible();
    }
    await chooseTool(page,'Level editor');
-   const button=page.getByRole('button',{name:'Build & check playtest',exact:true});await expect(button).toBeEnabled();await button.click();
+   const button=page.getByRole('button',{name:'Build map',exact:true});await expect(button).toBeEnabled();await button.click();
    const toolbar=page.locator('.forge-build-toolbar');await expect(toolbar).toBeVisible();
    report.buildPanelLayout=await toolbar.evaluate(element=>{const box=element.getBoundingClientRect(),panel=element.closest('.forge-build-panel').getBoundingClientRect();return {viewport:[innerWidth,innerHeight],toolbarHeight:box.height,panelHeight:panel.height,horizontalOverflow:element.scrollWidth>element.clientWidth+1,pathsCollapsed:!document.querySelector('.forge-build-details').open};});
    expect(report.buildPanelLayout.toolbarHeight).toBeLessThan(120);expect(report.buildPanelLayout.horizontalOverflow).toBe(false);expect(report.buildPanelLayout.pathsCollapsed).toBe(true);
@@ -1220,7 +1220,7 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     await page.screenshot({path:path.join(output,'black-echo-prepared.png')});await close();await start();await chooseTool(page,'Map library');await open(seed.title);expect((await state(campaignId)).project.studio).toEqual(frozen.studio);if(blackEchoStartReview||blackEchoPatrolReview||blackEchoCombatReview)expect((await state(campaignId)).project.quickForge.campaignEncounters).toEqual(frozen.quickForge.campaignEncounters);await expect.poll(mission).toBe(prepared);
     if(blackEchoStoryReview){await chooseTool(page,'Creator Studio');await openMissionBeats(page);await page.getByRole('tab',{name:'Mission director',exact:true}).click();const currentReview=page.locator('details.studio-handoff').filter({has:page.locator('summary').filter({hasText:/^Native mission build$/})});const intro=currentReview.getByRole('checkbox',{name:'Play saved camera shots as the mission intro',exact:true});if(!await intro.isVisible())await currentReview.locator(':scope > summary').click();if(blackEchoIntroReview)await expect(intro).toBeChecked();else await expect(intro).not.toBeChecked();if(blackEchoSceneReview){const reopened=(await state(campaignId)).project;expect(reopened.studio.missions[1].cinematicCue.phase).toBe('complete');expect(reopened.studio.missions[4].cinematicCue.phase).toBe('start');}}
     if(blackEchoCameraReview&&!blackEchoStoryReview){await chooseTool(page,'Machinima');await openDrawer(page,'In-game recording');await expect(page.getByRole('checkbox',{name:'Include native engine camera controls in the next MCC build',exact:true})).toBeChecked();await expect(page.getByRole('combobox',{name:'Engine playback',exact:true})).toHaveValue('sequence');}
-    record.stage='native compile';await chooseTool(page,'Level editor');await page.getByRole('button',{name:'Build & check playtest',exact:true}).click();
+    record.stage='native compile';await chooseTool(page,'Level editor');await page.getByRole('button',{name:'Build map',exact:true}).click();
     let build;await expect.poll(async()=>{build=await call('quickforge_build_report',{projectId:campaignId});report.nativeBlackEchoBuild=build;if(build?.jobId)report.failedNativeJobId=build.jobId;return ['validated','failed','blocked'].includes(build?.status);},{timeout:300000,intervals:[1000,2000]}).toBe(true);expect(build.status,JSON.stringify(build.blockers)).toBe('validated');
     record.stage='independent compiled readback';const map=build.build.output,scenario=build.sources.scenarioPath.replaceAll('\\','/'),folder=path.join(output,'black-echo-readback');await fs.mkdir(folder);await run(path.join(invader,'invader-extract.exe'),['-s',scenario+'.scenario','-t',folder,map]);
     const read=async(key,root=folder)=>(await run(path.join(invader,'invader-edit.exe'),['-t',root,'-G',key,scenario+'.scenario'])).stdout.trim();
@@ -1277,8 +1277,8 @@ try{await withDevelopmentWorkspace('firefight-native-ui',async context=>{
     await page.keyboard.press('Control+z');await expect.poll(mission).toBeUndefined();await page.keyboard.press('Control+y');await expect.poll(mission).toBe(prepared);await save(campaignId);
     await close();await start();await chooseTool(page,'Map library');await open(campaignTitle);await expect.poll(mission).toBe(prepared);
     await chooseTool(page,'Creator Studio');await openMissionBeats(page);const select=page.getByRole('button',{name:'Select objective terminal in Level Editor',exact:true,includeHidden:true});await revealPagedControl(select);await select.click();
-    await expect(page.getByRole('button',{name:'Build & check playtest',exact:true})).toBeVisible();
-    await page.getByRole('button',{name:'Build & check playtest',exact:true}).click();
+    await expect(page.getByRole('button',{name:'Build map',exact:true})).toBeVisible();
+    await page.getByRole('button',{name:'Build map',exact:true}).click();
     let build;await expect.poll(async()=>{build=await call('quickforge_build_report',{projectId:campaignId});report.nativeTerminalBuild=build;if(build&&['failed','blocked'].includes(build.status))throw Error('Terminal campaign native build rejected: '+JSON.stringify(build.blockers));return build?.status;},{timeout:300000,intervals:[1000,2000]}).toBe('validated');
     const compiledMap=build.build.output,scenarioPath=build.sources.scenarioPath,folder=path.join(output,'terminal-independent-readback');await fs.mkdir(folder);
     const cacheHash=await hash(compiledMap);expect(cacheHash).toBe(build.build.sha256);

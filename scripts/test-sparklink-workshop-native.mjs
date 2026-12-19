@@ -413,7 +413,7 @@ async function retireRejectedQaNativeInputs(a,jobId){
 }
 async function uiBuild(a){
   const seen=new Set((await a.call('bootstrap')).logs.map(row=>row.jobId).filter(Boolean));
-  const button=a.page.getByRole('button',{name:'Build & check playtest',exact:true,includeHidden:true});
+  const button=a.page.getByRole('button',{name:'Build map',exact:true,includeHidden:true});
   await revealPagedControl(button);await expect(button).toBeEnabled();const began=performance.now();await button.click();
   let job;
   // Native admitted content is first materialized into a checked private

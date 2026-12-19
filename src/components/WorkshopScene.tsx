@@ -28,7 +28,7 @@ export function WorkshopObjectFields({
       <strong>{object.name}</strong>
       <p className="subtle">
         {project?.quickForge
-          ? 'Build & check playtest creates native static scenery and collision from closed OBJ geometry with UVs (4096 triangles per model). Transform edits apply to both.'
+          ? 'Build map creates native static scenery and collision from closed OBJ geometry with UVs (4096 triangles per model). Transform edits apply to both.'
           : 'Custom source mesh preview. Use a QuickForge/Workshop source map for native static scenery compilation.'}
       </p>
       {project?.quickForge && onMaterialBinding && (

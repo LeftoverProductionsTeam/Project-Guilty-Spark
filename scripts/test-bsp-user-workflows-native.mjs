@@ -281,7 +281,7 @@ try {
     await settled();
     await save();
     await controls.locator('summary').click();
-    await page.getByRole('button', { name: 'Build & check playtest', exact: true }).click();
+    await page.getByRole('button', { name: 'Build map', exact: true }).click();
     const began = performance.now();
     await expect
       .poll(

@@ -280,7 +280,7 @@
 .application .gs-settings-tabs{padding-left:72px;}
 /* Grow only the monitor header. Its hit area ends before the first workspace row. */
 :root[data-gs-native-frame=true] .application.gs-drawers:has(>.gs-compact-header .gs-spark-navigation) {
-  --gs-header-height:clamp(46px,5.8vh,58px);
+  --gs-header-height:clamp(56px,6.8vh,72px);
   --gs-portrait-size:calc(var(--gs-header-height) + 16px);
 }
 :root[data-gs-native-frame=true]:is([data-gs-maximized=true],[data-gs-fullscreen=true]) .gs-compact-header .gs-spark-navigation {
@@ -571,8 +571,10 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
 
 
 /* Workspace groups stay compact on small windows. */
-:root .application.gs-drawers>.gs-navigation-drawer{bottom:auto;height:auto;max-height:calc(100dvh - 82px);padding:var(--gs-ui-gap);gap:4px;border-radius:8px;}
+:root .application.gs-drawers>.gs-navigation-drawer{bottom:auto;height:auto;max-height:calc(100dvh - var(--gs-header-height) - 25px);padding:var(--gs-ui-gap);gap:4px;border-radius:8px;}
 .application.gs-drawers>.gs-navigation-drawer>nav{flex:0 1 auto;}
+.application.gs-drawers>.gs-navigation-drawer>nav>.gs-paged-surface[data-fill]{height:auto;flex:1 1 auto;}
+.application.gs-drawers>.gs-navigation-drawer>nav .gs-page-viewport{flex:1 1 auto;}
 .application.gs-drawers>.gs-navigation-drawer .gs-nav-groups{display:block;}
 .application.gs-drawers>.gs-navigation-drawer .gs-nav-group>.sidebar-label{
   display:block;padding:var(--gs-ui-gap);margin:0;color:var(--muted);letter-spacing:.08em;

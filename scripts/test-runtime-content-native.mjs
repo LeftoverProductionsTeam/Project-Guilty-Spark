@@ -328,7 +328,7 @@ async function verifyWorkshopPassage(){
   await materials.locator(':scope > summary').click();
   await page.keyboard.press('Control+s');
   await expect.poll(async()=>(await saved()).materials.find(m=>m.id==='surface')?.shaderPath).toContain('example_tutorial_metal_floor');
-  await page.getByRole('button',{name:'Build & check playtest',exact:true}).click();
+  await page.getByRole('button',{name:'Build map',exact:true}).click();
   await expect.poll(async()=>{
    const build=await call('quickforge_build_report',{projectId:created.project.id});
    if(build?.status==='failed')throw Error(JSON.stringify(build.blockers));

@@ -143,7 +143,7 @@ export function Assets({
       />
       <Notice tone="info">
         OBJ import now preserves vertex normals, UV seams and material-group boundaries in the preview mesh.
-        QuickForge/Workshop can build closed OBJ meshes as native static scenery: place the model, assign its Halo materials in the Custom model drawer, then Build & check playtest. External MTL textures, rigging and glTF are not imported. Add WAV/OGG sounds through the Level editor’s Asset library.
+        QuickForge/Workshop can build closed OBJ meshes as native static scenery: place the model, assign its Halo materials in the Custom model drawer, then Build map. External MTL textures, rigging and glTF are not imported. Add WAV/OGG sounds through the Level editor’s Asset library.
       </Notice>
       {partOpen!==null && <MeshPartEditor key={project.shapeDraft?.id ?? "new"} selectedMesh={mesh} visible={partOpen}
         draft={project.shapeDraft} projectId={project.id} inspection={inspection} onApplyDraft={onApplyShapeDraft} /> }

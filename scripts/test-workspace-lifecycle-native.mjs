@@ -2564,7 +2564,7 @@ try{
     if(process.env.SPARK_LIFECYCLE_CONQUEST==='1')await authorConquest(title);
     await chooseTool(main,'Build & playtest');
     if(connected&&process.env.SPARK_LIFECYCLE_WRL==='1')await checkToolOverlay(main,project.quickForge.workshop.brushes.find(b=>b.id==='room-b'));
-    const build=main.getByRole('button',{name:'Build & check playtest',exact:true});
+    const build=main.getByRole('button',{name:'Build map',exact:true});
     await expect(build).toBeEnabled({timeout:10000});
     await build.click();
     const read=()=>invoke(main,'quickforge_build_report',{projectId:id});
@@ -2612,7 +2612,7 @@ try{
         if(!(await fs.lstat(skyFile)).isFile()||await fs.lstat(backup).catch(error=>{if(error.code!=='ENOENT')throw error;}))throw Error('Expected a disposable regular sky tag and unused QA backup');
         await fs.rename(skyFile,backup);
         try{
-          await main.getByRole('button',{name:'Build & check playtest',exact:true}).click({timeout:8000});
+          await main.getByRole('button',{name:'Build map',exact:true}).click({timeout:8000});
           const failure=async()=>(await invoke(main,'bootstrap')).logs.findLast(e=>e.projectId===id&&!known.has(e.jobId)&&e.phase==='failed');
           await expect.poll(failure,{timeout:60000}).toBeTruthy();
           const failed=await failure();
@@ -2992,9 +2992,9 @@ try{
       await verifyExport(finalReport,8);
       await chooseTool(main,'Build & playtest');
       await expect(main.getByLabel('Build runtime target',{exact:true})).toHaveValue('haloCustomEdition',{timeout:8000});
-      const build=button('Build & check playtest');
+      const build=button('Build map');
       await expect(build).toBeEnabled({timeout:15000});
-      await click('Build & check playtest');
+      await click('Build map');
       await expect.poll(async()=>(await invoke(main,'quickforge_build_report',{projectId:id}))?.jobId,{timeout:30000}).not.toBe(finalReport.jobId);
       const job=await invoke(main,'quickforge_build_report',{projectId:id});
       expect(job.status).toBe('blocked');
@@ -3024,6 +3024,11 @@ try{
       expect(authoring[section].some(row=>row.name===name)).toBe(true);
     step('Reviewed '+authoring.commit+' catalog · '+authoring.map_functions.length+' functions, '+authoring.runtime_settings.length+' settings, '+authoring.map_requirements.length+' requirements');
     if(process.env.SPARK_CHECK_DIRECT_PLAY==='1'){
+      if(process.env.SPARK_DIRECT_PLAY_TAGS){
+        const ce=path.dirname(path.dirname(path.resolve(nativeMap)));
+        await invoke(main,'register_runtime',{registration:{id:'qa-ce',runtimeId:'haloCustomEdition',root:ce,executable:path.join(ce,'haloce.exe'),dataRoot:ce,version:null,networkVersion:null}});
+        await main.reload();
+      }
       await chooseTool(main,'Map library');
       await main.getByRole('button',{name:'Create a map',exact:true}).click();
       const dialog=main.getByRole('dialog').filter({has:main.getByLabel('New map template',{exact:true})});
@@ -3033,6 +3038,34 @@ try{
       await dialog.getByRole('button',{name:'Create editable map',exact:true}).click();
       await dialog.waitFor({state:'hidden',timeout:60000});
       await chooseTool(main,'Level editor');
+      if(process.env.SPARK_DIRECT_PLAY_TAGS){
+        const panel=main.getByRole('region',{name:'QuickForge build & playtest'});
+        await panel.getByRole('button',{name:'Set up campaign build'}).click();
+        const engine=panel.locator('.gs-build-targets');
+        if(await engine.getAttribute('open')===null)await engine.locator(':scope > summary').click();
+        await engine.getByLabel('New engine target runtime').selectOption('haloCustomEdition');
+        await engine.getByRole('button',{name:'Add runtime target'}).click();
+        const target=engine.locator('.build-target-profile').last();
+        await target.locator('select').first().selectOption('h1aEk');
+        for(const [label,dir] of [['Map Builder folder',process.env.SPARK_DIRECT_PLAY_HEK],['Editable Halo Tags folder',process.env.SPARK_DIRECT_PLAY_TAGS],['Invader folder',invaderDirectory]]){
+          const input=target.getByLabel(label,{exact:true});
+          await input.fill(path.resolve(dir));
+          await input.press('Tab');
+        }
+        await target.getByRole('button',{name:'Use this target'}).click();
+        await main.keyboard.press('Control+s');
+        const recovery=target.getByLabel('Stock CE source recovery',{exact:true});
+        if(await recovery.getAttribute('open')===null)await recovery.locator(':scope > summary').click();
+        await recovery.getByRole('button',{name:'Review known CE corrections'}).click();
+        try{
+          await recovery.getByRole('button',{name:'Create separate corrected CE tagset'}).click({timeout:20000});
+          await recovery.getByRole('button',{name:'Use corrected source for this CE target'}).click({timeout:120000});
+        }catch(error){throw Error(await recovery.innerText()+' '+error)}
+        await expect(target.getByLabel('Editable Halo Tags folder',{exact:true})).toHaveValue(/ce-source-recoveries/);
+        await target.getByRole('checkbox',{name:/I selected a CE base tagset/}).check();
+        await panel.locator('.forge-build-summary').click();
+        step('Configured the CE kit and separate recovered tags through the build panel');
+      }
       const bar=main.locator('.forge-build-actions:visible');
       const play=bar.getByRole('button',{name:'Play',exact:true});
       await expect(play).toBeEnabled({timeout:20000});

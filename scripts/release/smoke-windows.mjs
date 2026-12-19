@@ -187,6 +187,7 @@ try {
     await toggle.click();
     await expect(menu).toBeVisible();
     expect(await inset()).toBe(before);
+    await menu.evaluate(el=>Promise.allSettled(el.getAnimations().filter(a=>a instanceof CSSAnimation && a.animationName==='gs-slide-workspaces').map(a=>a.finished)));
     const bounds=await menu.boundingBox();
     expect(bounds.width).toBeLessThanOrEqual(208);
     const sizing=await menu.evaluate(el=>({height:innerHeight,overflow:Math.max(0,...[el,...el.querySelectorAll('*')].filter(n=>['auto','scroll'].includes(getComputedStyle(n).overflowY)).map(n=>n.scrollHeight-n.clientHeight))}));
@@ -219,7 +220,28 @@ try {
       await page.mouse.move(x,y+320);
       await expect.poll(async()=> (await pose()).screenElevation).toBeLessThan(-.12);
       await expect.poll(async()=>Math.abs((await pose()).screenHeading)).toBeLessThan(.025);
-      console.log('BELOW',JSON.stringify({b,pose:await pose()}));
+      const animation=()=>canvas.evaluate(n=>JSON.parse(n.dataset.gsAnimation||'null'));
+      const clip=await animation();
+      const samples=[];
+      const start=Date.now(), duration=Math.min(20000,Math.max(4000,(clip?.frames??0)*1000/30+500));
+      do {
+        const image=await page.screenshot({clip:b});
+        const lens=await page.evaluate(async bytes=>{
+          const bitmap=await createImageBitmap(new Blob([new Uint8Array(bytes)],{type:'image/png'}));
+          const ctx=new OffscreenCanvas(bitmap.width,bitmap.height).getContext('2d');
+          ctx.drawImage(bitmap,0,0);
+          const {data,width}=ctx.getImageData(0,0,bitmap.width,bitmap.height);
+          bitmap.close();
+          let x=0,n=0;
+          for(let i=0;i<data.length;i+=4)if(data[i+2]>205&&data[i+1]>110&&data[i]<100){x+=(i/4)%width;n++;}
+          return n>3?+(x/n/width).toFixed(3):null;
+        },[...image]);
+        samples.push(lens);
+        await page.waitForTimeout(350);
+      }while(Date.now()-start<duration);
+      console.log('BELOW',JSON.stringify({b,pose:await pose(),clip:clip?.name,frames:clip?.frames,duration,samples}));
+      await expect.poll(async()=>Math.abs((await pose()).screenHeading)).toBeLessThan(.025);
+
       await page.mouse.move(x+250,y);
       await expect.poll(async()=> (await pose()).screenHeading).toBeGreaterThan(.05);
       await toggle.click({button:'right'});

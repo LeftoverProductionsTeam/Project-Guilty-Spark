@@ -116,7 +116,7 @@ export async function nativeLogicRoundTrip({page,root,kit,tags,invader,cache,cal
  if(typeof reviewControl==='function'){
    // Equivalent source geometry, starts, SDK, compiler and launcher. A
    // compiler-valid control never asserts game loading or human gameplay.
-   await closeDrawers();await page.getByRole('button',{name:'Build & check playtest',exact:true}).click();
+   await closeDrawers();await page.getByRole('button',{name:'Build map',exact:true}).click();
    await expect.poll(async()=>{const result=await call('quickforge_build_report',{projectId:created.project.id});return result?.current&&result?.status;},{timeout:900000,intervals:[1000,2500]}).toBe('validated');
    receipt.controlBuild=await call('quickforge_build_report',{projectId:created.project.id});
    receipt.controlSource=await state();receipt.controlTrial=await reviewControl(created.project.id);
@@ -260,7 +260,7 @@ export async function nativeLogicRoundTrip({page,root,kit,tags,invader,cache,cal
    await page.getByRole('button',{name:'Objects & gameplay',exact:true}).click();
  }
  const authored=await state();receipt.nativeMaterialPaths=authored.materials.map(m=>({id:m.id,shaderPath:m.shaderPath}));receipt.nativeSkyPath=authored.skyPath;
- await page.getByRole('button',{name:'Build & check playtest',exact:true}).click();
+ await page.getByRole('button',{name:'Build map',exact:true}).click();
  const began=performance.now(),phases=[];let lastPhase='';
  await expect.poll(async()=>{const b=await call('bootstrap'),log=b.logs.findLast(l=>l.projectId===created.project.id);if(log?.phase!==lastPhase){lastPhase=log?.phase??'';phases.push({phase:lastPhase,elapsedMs:performance.now()-began,message:log?.message});console.log('NATIVE_PHASE',JSON.stringify(phases.at(-1)));}const failed=b.logs.find(l=>l.projectId===created.project.id&&l.phase==='failed');if(failed)throw Error(failed.message);const result=await call('quickforge_build_report',{projectId:created.project.id});return result?.current&&result?.status;},{timeout:900000,intervals:[1000,2500]}).toBe('validated');
  receipt.nativeBuildMs=performance.now()-began;receipt.nativePhases=phases;
@@ -531,7 +531,7 @@ export async function nativeCrossRuntimeAssetRoundTrip({page,root,kit,tags,invad
   if(spec.class==='vehi')expect(record.nativeDependencyClasses).toEqual(expect.arrayContaining(['.physics','.model_animations','.sound']));
   record.stage='visible edit/history saved; building native MCC output';await closeDrawers();
   if(!quick)await chooseTool(page,'Build & playtest');
-  const build=page.getByRole('button',{name:quick?'Build & check playtest':'Convert map to MCC',exact:true});await expect(build).toBeEnabled({timeout:90000});await build.click();
+  const build=page.getByRole('button',{name:quick?'Build map':'Convert map to MCC',exact:true});await expect(build).toBeEnabled({timeout:90000});await build.click();
   const began=performance.now();let result;
   await expect.poll(async()=>{const current=await project(id);result=quick?(await call('quickforge_build_report',{projectId:id}))?.build:current.builds.findLast(value=>value.status==='validated'&&value.output);const log=(await call('bootstrap')).logs.findLast(value=>value.projectId===id);if(log?.phase==='failed')throw Error(log.message);return result?.status;},{timeout:900000,intervals:[1000,2500]}).toBe('validated');
   record.buildMs=Math.round(performance.now()-began);record.build={id:result.id,status:result.status,target:result.target};record.outputSha256=await hash(result.output);

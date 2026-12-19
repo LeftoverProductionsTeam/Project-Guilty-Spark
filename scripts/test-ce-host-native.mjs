@@ -663,7 +663,7 @@ try {
     await openCreated();
     await page.getByRole('button', { name: 'Objects & gameplay', exact: true }).click();
     const compileBegan = performance.now();
-    await page.getByRole('button', { name: 'Build & check playtest', exact: true }).click();
+    await page.getByRole('button', { name: 'Build map', exact: true }).click();
     let nativeBuild;
     await expect
       .poll(

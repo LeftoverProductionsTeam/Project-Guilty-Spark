@@ -30,7 +30,7 @@ The final installed pair passed the recovery workflow below with an isolated pro
 
 ## Windows 0d507688 · recover a missing Workshop dependency
 
-**Build & playtest → Build stopped** shows the missing tag path even after restarting. Restore the file under your editable tags folder, or open **Engine build targets** and choose the matching **Editable Halo Tags folder**. Save any changes and choose **Build & check playtest**. If the warning says the previous verified map matches, **Export map or share** remains available. That export contains the earlier verified map.
+**Build & playtest → Build stopped** shows the missing tag path even after restarting. Restore the file under your editable tags folder, or open **Engine build targets** and choose the matching **Editable Halo Tags folder**. Save any changes and choose **Build map**. If the warning says the previous verified map matches, **Export map or share** remains available. That export contains the earlier verified map.
 
 The installed test used a newly extracted, disposable H1A tag set. It built two rooms, a corridor and ramp, exported JMS, restarted, then withheld `levels/test/bloodgulch/bloodgulch.sky` during a retry. On fbb30e45 the report still showed the successful JMS export. On 0d507688 the failed attempt and its path survived a second restart. The check restored the temporary file, verified its hash, exported the retained build and reimported identical cache bytes. The local Forerunner match reached tick 450. A saved sky edit excluded the old cache and Undo plus Save restored it. This covers a missing dependency before compilation. Capture of geometry errors during native compilation remains a separate test.
 
@@ -47,7 +47,7 @@ The installed test used a newly extracted, disposable H1A tag set. It built two 
 
 1. With the matching H1A Tool and editable tags configured, choose **Map library → Create a map**. Name the map, choose MCC Halo 1 and the blank template, then **Create editable map**.
 2. In **Level editor → BSP Workshop**, choose **Two rooms + corridor + ramp**. Under **Halo material paths & player starts**, set **Halo sky tag** to `levels/test/bloodgulch/bloodgulch`. Save with **Ctrl+S**.
-3. In **Build & playtest**, choose **Build & check playtest**. Once validated, choose **Export JMS sources**. Restart Spark and reopen the project from **Map library**.
+3. In **Build & playtest**, choose **Build map**. Once validated, choose **Export JMS sources**. Restart Spark and reopen the project from **Map library**.
 4. Return to **Build & playtest → Export map or share**. With Forerunner connected, enable **Check with Forerunner on export** and choose **Create mod ZIP**. You can now export the matching build after reopening without compiling again.
 5. After changing the sky, save and rebuild to share the change. To return to the previous build instead, undo the edit and save. If the compiled file changed or was removed, rebuild from the saved project.
 
@@ -69,7 +69,7 @@ Build Latest.bat passed and all 16 A10 and Blood Gulch preview comparisons match
 
 ## Windows Latest a14866ff · find and edit geometry near a compiler error
 
-In **Build & playtest → Build checks & diagnostics → Halo Tool error geometry**, use **Import Tool .wrl** with the file from the current geometry. Use **Frame errors** to show the problem in perspective. Expand **Nearby shapes** and choose **Inspect** beside the volume name. Check the highlighted edges before editing. Several volumes may meet at one edge, so a nearby shape is a hint. Save and use **Build & check playtest** again after correcting the source.
+In **Build & playtest → Build checks & diagnostics → Halo Tool error geometry**, use **Import Tool .wrl** with the file from the current geometry. Use **Frame errors** to show the problem in perspective. Expand **Nearby shapes** and choose **Inspect** beside the volume name. Check the highlighted edges before editing. Several volumes may meet at one edge, so a nearby shape is a hint. Save and use **Build map** again after correcting the source.
 
 The installed test sent a deliberately open triangle to H1A Tool in isolation. It imported the resulting three red edges on Room B’s floor into the connected layout. The perspective screenshot had 433 red pixels after framing and zero with the overlay hidden. Inspect selected Room B and opened its volume name. The valid layout then passed H1A compilation, Forerunner discovery, export, ZIP reimport and a local D3D11 match through tick 450. The malformed triangle was a separate compiler input. Automatic capture from a failed Workshop job and two-way vehicle traversal remain unverified.
 
@@ -108,7 +108,7 @@ The native staging checks included cancellation before copying, preservation of 
 
 ## Connected Workshop build · c70412f8
 
-In a new MCC multiplayer project, choose **Level editor → BSP Workshop → Two rooms + corridor + ramp**. Expand **Halo material paths & player starts**. Choose a sky available in the connected editing kit. The acceptance run used **levels/test/bloodgulch/bloodgulch**, checked Undo and Redo, saved and read back all four brushes and four distinct player starts. Use **Build & playtest → Build & check playtest** with H1A Tool, matching source tags and Invader configured. H1A structure compilation automatically requests phantom collision repair. Classic HEK keeps its original arguments.
+In a new MCC multiplayer project, choose **Level editor → BSP Workshop → Two rooms + corridor + ramp**. Expand **Halo material paths & player starts**. Choose a sky available in the connected editing kit. The acceptance run used **levels/test/bloodgulch/bloodgulch**, checked Undo and Redo, saved and read back all four brushes and four distinct player starts. Use **Build & playtest → Build map** with H1A Tool, matching source tags and Invader configured. H1A structure compilation automatically requests phantom collision repair. Classic HEK keeps its original arguments.
 
 When Tool produces a supported error file, use **Build checks & diagnostics → Halo Tool error geometry → Show last build errors in viewport**. Rebuild after editing the geometry. The overlay is read-only. Its button was exercised with a synthetic diagnostic. A real failed-build overlay still needs visual confirmation.
 
@@ -197,7 +197,7 @@ Build Latest.bat completed with 77 guide results and eight matching preview imag
 1. Start in **Map library → Create a map**. Choose Steam MCC / Halo 1 and the blank template. Use matching H1A Editing Kit source tags and Invader.
 2. Open **Level editor → BSP Workshop → Two rooms + corridor + ramp**. This replaces existing geometry. On the blank project it included four starts. Under **Halo material paths & player starts**, set **Halo sky tag** to `levels/test/bloodgulch/bloodgulch`. Undo, redo and save.
 3. Follow steps 3–5 in [Team King](#from-a-blank-room-to-a-private-team-king-match) and the two [Blue breach sequences](#blue-breach--two-client-gameplay-on-windows-5621f9a7). Save and reopen from **Map library**. Check the variable, reward team and initial lock.
-4. Open **Build & playtest → Build & check playtest**. After validation, use **Export map or share → Check with Forerunner on export → Create mod ZIP**. Host Team King with the matching map and mode.
+4. Open **Build & playtest → Build map**. After validation, use **Export map or share → Check with Forerunner on export → Create mod ZIP**. Host Team King with the matching map and mode.
 
 The desktop check used isolated, preconfigured tool and runtime paths. Native ZIP reimport returned the compiled cache hash. Two local Forerunner clients with automated player inputs each observed both players moving for 19 samples through tick 570. Both hills stayed neutral, hill 1 remained locked and tickets ended 100–100. The NVIDIA workload guard interrupted rendered testing. The successful simulation used the integrated Radeon for Spark and disabled drawing in both game clients. No visual, remote LAN or match completion claim.
 
@@ -610,7 +610,7 @@ Windows desktop verification covered the layout below plus this bend, geometry v
 
 For gameplay, switch to **Objects & gameplay** for triggers and player starts. AI spawn zones require Firefight. For two compatible imported maps, use **BSP Connections** and **Add both BSPs to Atlas**. The Workshop shelf does not convert compiled regions into editable brushes.
 
-**Installed test** · Started with a disposable blank project using the desktop project command. Chose **Two rooms + corridor + ramp**, dragged **Arched tunnel** to Top, saved a volume, set Position to (0, 7, 0), added a Cavern at (36, 0, 0) and an exact doorway portal. Saved, reopened and exported JMS. Under **Halo material paths & player starts**, assigned the tutorial metal floor and Blood Gulch sky. **Build & check playtest** ran the native fast radiosity pipeline. The MCC cache passed independent CRC, 12 seam rays and 99 floor samples.
+**Installed test** · Started with a disposable blank project using the desktop project command. Chose **Two rooms + corridor + ramp**, dragged **Arched tunnel** to Top, saved a volume, set Position to (0, 7, 0), added a Cavern at (36, 0, 0) and an exact doorway portal. Saved, reopened and exported JMS. Under **Halo material paths & player starts**, assigned the tutorial metal floor and Blood Gulch sky. **Build map** ran the native fast radiosity pipeline. The MCC cache passed independent CRC, 12 seam rays and 99 floor samples.
 
 A private D3D11 Forerunner client used scripted movement keys in local Slayer. From (32, -4, 0) it crossed the corridor, reached Room A and walked north into the new passage to (0.453, 10.800, 0) at full health. No teleport. This verifies the tested route only. The test used a separate guarded launch and does not establish visual lighting quality, GPU bake acceptance or automatic connections between imported BSPs.
 
@@ -661,7 +661,7 @@ The installed Windows build passed the six-wave MCC a10 authoring and restart ch
 
 Packaged Windows check with MCC a10 actors passed six waves, two rounds per set and two sets, independent group edits, ordering, Undo/Redo, preview event paging, Save and reopen after restart. This checks the plan, not 24 waves of gameplay.
 
-**Native verification** · In an existing isolated solo fixture, **Creator Studio → Game modes → Map mode → Firefight** changed the two group quantities from 2/1 to 1/2, set wave one to Covenant and wave two to 150% scoring. **Save mode → Use solo native rules → Prepare native solo round**, Undo/Redo, Save, restart and **Level editor → Build & check playtest** produced Relay Sweep. Independent extraction confirmed both quantities. Changing the second quantity to 3 blocked compilation before any tools ran and kept the previous map intact. Undo restored 2.
+**Native verification** · In an existing isolated solo fixture, **Creator Studio → Game modes → Map mode → Firefight** changed the two group quantities from 2/1 to 1/2, set wave one to Covenant and wave two to 150% scoring. **Save mode → Use solo native rules → Prepare native solo round**, Undo/Redo, Save, restart and **Level editor → Build map** produced Relay Sweep. Independent extraction confirmed both quantities. Changing the second quantity to 3 blocked compilation before any tools ran and kept the previous map intact. Undo restored 2.
 
 - MCC13 map SHA-256 `90df8919b9f6907fb6282a44890d0a23bbd92211b21f5b52d1dacaa05c66bb6d`
 - Mode receipt SHA-256 `4f42380029dd548109091a3b58ecf9fe71991741fb53ccb7b03d82de2d7d346c`
@@ -715,7 +715,7 @@ Spark tries four directions for an exit four world units away. Both ends need cl
 ### Check your export before sharing
 
 1. In **Settings & tools → Forerunner → Runtime folders…**, choose the **Saved engine profile** for your installed build. Use **Inspect registration → Read Forerunner capabilities → Review and save this Forerunner build**. Review again if the executable changes. The desktop acceptance run used a preconfigured test profile. The profile controls were exercised separately with a simulated runtime.
-2. Follow the room steps below through **Build & check playtest**. In **Build & playtest → Export map or share…**, select the destination matching the compiled cache. Enable **Check with Forerunner on export**, then choose **Create mod ZIP**. The checkbox appears for an active reviewed profile advertising the map checker. If missing, check the selected profile and its reported capabilities.
+2. Follow the room steps below through **Build map**. In **Build & playtest → Export map or share…**, select the destination matching the compiled cache. Enable **Check with Forerunner on export**, then choose **Create mod ZIP**. The checkbox appears for an active reviewed profile advertising the map checker. If missing, check the selected profile and its reported capabilities.
 3. Look for **Forerunner accepted the exported map and mode**. A rejection leaves the export intact. Resolve the reported mismatch, rebuild if the source changed, and check again before sharing. This checks the local pair. Test installation on a recipient separately.
 4. In **Online → Host game**, the OpenCE host setup lists **Playlist game type → Team King** among 17 variants. For a host started inside the game, also choose Team King there. The playlist selector was checked in the UI test. Network play remains open.
 
@@ -768,7 +768,7 @@ Earlier run on Windows Latest `2761cb1cf597c72faad2ab33706c51fa8836802e`. The pa
 4. Under **Rules → Forerunner Conquest**, click **Place hills in Level Editor → Add four-corner hill**. Return to Game modes and repeat once. Clicks look for separate positions using room geometry. Drag for a specific position. Check the corners and floor yourself on uneven terrain.
 5. Choose **Enable Conquest → Alternate red and blue starts**. This updates the team for every mode sharing these starts. The build checks for a King start on each team.
 6. In **Logic / Events → Add sequence**, set **When** to **Conquest signal** and select **Hill 0 · Red owns**. Set step 1 to **Lock or unlock hill**, choose hill 1, leave **Hill 1 starts locked (all sequences)** checked and choose **Unlock hill**. The starting state is shared across rules for that hill. Keep **Once** checked for a permanent unlock.
-7. Save, reopen from **Map library**, and check the sequence. Choose **Build & playtest → Build & check playtest**. After validation, use **Export map or share → Create mod ZIP** with MCC selected. Use **Team King** in a compatible Forerunner host. Exporting a mode file does not choose the match variant.
+7. Save, reopen from **Map library**, and check the sequence. Choose **Build & playtest → Build map**. After validation, use **Export map or share → Create mod ZIP** with MCC selected. Use **Team King** in a compatible Forerunner host. Exporting a mode file does not choose the match variant.
 
 The initial map compiled with Slayer-only starts but no player positions appeared in Team King. With both filters and alternating teams, the exported cache and mode passed Forerunner validation. Private D3D11 playback recorded 14 position samples, movement and full health at tick 420. The harness staged the pair and supplied local player input. It did not test a menu launch, second player, capture, unlock or network replication. The observed whole-desktop free VRAM drop peaked at 577 MiB for this run. QA disposed of its scratch files.
 
@@ -958,7 +958,7 @@ Desktop checks on Windows builds `c95c0ff4` and `cb87c0b2` covered correcting an
 1. Choose **Map library → Create a map → Steam MCC / Halo 1 → Custom Blank Project → Create editable map**. This run used the installed H1A kit, a verified subset of its extracted tags, Invader and the default room materials.
 2. In **Level editor → BSP Workshop**, choose **Start with one room**. Select the room and expand **Halo material paths & player starts**.
 3. Set **Halo sky tag** to `levels/test/bloodgulch/bloodgulch` and press Tab. Choose **Place 4 player starts in room**. The button appears for a selected room when the map has no starts. Check the positions. If the floor is uneven or crowded, place starts manually in **Objects & gameplay → Inspector → Palette → Player start**.
-4. Press **Ctrl+S** and confirm **Saved** in the bottom dock. Choose **Build & playtest → Build & check playtest**. After validation, open **Export map or share…** and choose **Create mod ZIP** with MCC selected.
+4. Press **Ctrl+S** and confirm **Saved** in the bottom dock. Choose **Build & playtest → Build map**. After validation, open **Export map or share…** and choose **Create mod ZIP** with MCC selected.
 
 Windows Latest `ba9f5ad2` passed sky and start Undo/Redo, saved history, native compilation and ZIP export through the desktop UI. The test harness staged the exported map and matching mode file in a private Forerunner session. D3D11 captured BSP 0 with 24 vertices and 12 triangles. Automated input moved the player through tick 450. This run did not test one-click launch, ZIP installation by another player, human interaction or visual lighting quality. The QA files were temporary.
 
@@ -978,7 +978,7 @@ Windows Latest 9f73368b. The desktop test supplied a clean MCC project, owned B4
 2. In **Asset library**, select the donor map and filter for doors. Drag **door small** onto the viewport. In **Inspector → Properties** set its position to (14, 0, 0) and Rotation Z to 0 for this layout.
 3. With the door selected, click **Asset library → Trigger volume**. In **Inspector**, click **Cover both sides → Enter → Open**. Save with Ctrl+S. Ctrl+Z removes the link and Ctrl+Y restores it.
 4. Return to **BSP Workshop → Room A → Halo material paths & player starts**. Set **Texture source map** to B40. Check that the shared material uses **b40_metal plate floor ext**, then click **Include shader & dependencies**. Confirm **Shader included**. All surfaces using this material share the edit. Undo and Redo restore the assignment and its binding together.
-5. Save. Choose **Objects & gameplay → Build & check playtest**. If Tool asks for a shader type, check the named material and include its source dependencies. New imports avoid names that Tool truncates or reads as numbered permutations.
+5. Save. Choose **Objects & gameplay → Build map**. If Tool asks for a shader type, check the named material and include its source dependencies. New imports avoid names that Tool truncates or reads as numbered permutations.
 
 The compiled MCC cache contained the imported shader on BSP geometry, a manual door, a 6 × 3 × 3 trigger and two scripts. Invader reported no CRC mismatch. Closing and restarting Spark preserved the saved scene, imports, Undo position and current build. The source map hash was unchanged. This test used native radiosity.
 
@@ -1039,7 +1039,7 @@ Windows build `ced3c937` passed missing-start recovery, export with six enemies,
 1. Open **Firefight rules**. If the source map was only open for the previous session, drop the original map on **Drop an actor map here** beside **Get enemies from**. Spark adds it to the library. Matching content reconnects the existing waves. A different source needs explicit review.
 2. Check the enemy in each wave. The MCC picker requires an actor definition and a unit. If an older wave uses a seat override, choose a replacement under **Replace unavailable wave actors** and apply the source. Review the loadout and prepare the round again after changing rules.
 3. Choose **Import enemies** and **Import starting weapons** with Invader configured. Keep the original MCC installation available for its classic audio bank. Press **Ctrl+S**. The imported count covers the selected actors and weapons, including their dependencies under each import.
-4. Choose **Export native round sources**, then **Build & playtest → Build & check playtest**. For a missing tag tree, open **Build tools** and select compatible editable tags containing `globals/globals.globals`. The MCC kit archive alone cannot supply a reviewed Custom Edition base tagset.
+4. Choose **Export native round sources**, then **Build & playtest → Build map**. For a missing tag tree, open **Build tools** and select compatible editable tags containing `globals/globals.globals`. The MCC kit archive alone cannot supply a reviewed Custom Edition base tagset.
 
 Windows build `30b6034a` was checked with MCC a10 and a new Custom Edition room. The desktop test dispatched the map drop through Spark's drop handler, imported the Captain and pistol, reopened the project after a second restart, verified both receipts and existing shader bindings, and exported the eight-actor round. Build checks correctly stopped at the missing Custom Edition tag tree. No playable cache or in-game behavior was verified for this round.
 

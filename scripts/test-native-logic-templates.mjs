@@ -429,14 +429,14 @@ try {
     expect(await fs.readFile(path.join(output, 'original-handwritten.hsc'), 'utf8')).toBe(originalManual);
   }
   // Build through the same visible action used by creators, not a substitute compiler.
-  await expect(page.getByRole('button', { name: 'Build & check playtest', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Build map', exact: true })).toBeEnabled();
   for (const label of ['Build tools', 'Asset library', 'Inspector']) {
     const panel = page.getByRole('region', { name: `${label} panel`, exact: true });
     if (await panel.isVisible())
       await panel.getByRole('button', { name: `Close ${label}`, exact: true }).click();
     await expect(panel).toBeHidden();
   }
-  await page.getByRole('button', { name: 'Build & check playtest', exact: true }).click();
+  await page.getByRole('button', { name: 'Build map', exact: true }).click();
   // C69: keep the genuine job visible while using another workspace. This is
   // the native compiler, not an emulated timer or an alternate build entrypoint.
   await chooseTool(page,'Creator Studio');

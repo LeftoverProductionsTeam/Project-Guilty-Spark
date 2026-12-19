@@ -472,7 +472,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   const [tab, setTab] = useMapState<'palette' | 'properties' | 'firefight' | 'sound' | 'encounters'>(
     project.id,
     'forge.inspector',
-    'palette',
+    'properties',
   );
   const [actorId, setActorId] = useState('');
   const [encounterPlacement,setEncounterPlacement] = useState<{place:(position:Vec3)=>boolean}|null>(null);
@@ -945,6 +945,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     [expandedBuild, setExpandedBuild] = useState(false);
   const receipt = buildReview?.receipt ?? null;
   const mapFirst=useMapFirst();
+  const shelfOpen=useWorkspacePanelOpen('asset-library');
+  const shelfTools=!!library && shelfOpen && !bspMode;
   const buildPanel = useRef<HTMLElement>(null);
   useEffect(()=>{if(mapFirst)setExpandedBuild(false);},[mapFirst]);
   useEffect(() => {
@@ -3090,6 +3092,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   )}
                   {tab === 'palette' && (
                     <>
+                      {(!shelfTools||doc.native||doc.workshop)&&<>
                       <div className="forge-panel-heading">
                         <strong>{doc.workshop ? 'Workshop geometry' : 'Original geometry'}</strong>
                         <Pill>Editable</Pill>
@@ -3121,11 +3124,13 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                         Click to add at the origin, or drag onto a floor or surface. Resize using Properties
                         or the scale gizmo.
                       </p>
+                      </>}
                       <div className="forge-panel-heading">
                         <strong>Scenario tools</strong>
                         <HelpTip help="Spawn points, objective markers and AI zones author scenario metadata. They do not create game entities until the scenario/tag pipeline compiles them." />
                       </div>
                       <div className="forge-brush-palette">
+                        {!shelfTools&&<>
                         <button
                           {...draggable({ type: 'trigger' })}
                           title="Drag a trigger box onto the map. Resize it with the gizmo or Inspector, then choose a door action or edit its HaloScript in Logic / Events."
@@ -3141,6 +3146,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                           <Users size={18} />
                           Player start
                         </button>
+                        </>}
                         {objectiveItems.map(([kind, title]) => (
                           <button
                             key={kind}
@@ -3152,14 +3158,14 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                             {title}
                           </button>
                         ))}
-                        <button
+                        {(!shelfTools||!project.firefight)&&<button
                           title="Place an editor Firefight AI zone. Actual AI encounters, navigation and networking must be built into the Halo scenario and verified in-game."
                           {...draggable({ type: 'zone' })}
                           onClick={() => add({ type: 'zone' })}
                         >
                           <Flag size={17} />
                           AI spawn zone
-                        </button>
+                        </button>}
                       </div>
                       <div className="forge-gametype-panel">
                         <div className="forge-panel-heading">
@@ -3663,7 +3669,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
               {exporting ? 'Exporting…' : 'Export JMS sources'}
             </button>
             <button
-              className="primary"
+              className={multiplayer?'primary':undefined}
               disabled={buildBlocked}
               title={
                 preflight.ready && !scenarioRiskErrors && !netgameBlocked
@@ -3686,7 +3692,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
               }}
             >
               <Hammer size={14} />
-              {props.activeJob ? 'Build running…' : 'Build & check playtest'}
+              {props.activeJob ? 'Build running…' : 'Build map'}
             </button>
             {props.onConnectBuild && playableId && (
               <button type="button" className="small-button" disabled={!!props.activeJob}

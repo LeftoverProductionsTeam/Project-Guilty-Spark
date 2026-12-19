@@ -208,7 +208,7 @@ try {
       await expect.poll(async()=> (await call('open_project',{id:created.project.id})).project.buildTargets[0].tagsDirectory)
         .toContain('ce-source-recoveries');
     }
-    const build = page.getByRole('button',{name:'Build & check playtest',exact:true});
+    const build = page.getByRole('button',{name:'Build map',exact:true});
     await expect(build).toBeEnabled();
     await build.click();
     let compiled;
@@ -446,8 +446,8 @@ try {
     await save();
     beforeExtrusion = await editClickedSurface();
     const started = Date.now();
-    await expect(page.getByRole('button', { name: 'Build & check playtest', exact: true })).toBeEnabled();
-    await page.getByRole('button', { name: 'Build & check playtest', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Build map', exact: true })).toBeEnabled();
+    await page.getByRole('button', { name: 'Build map', exact: true }).click();
     await expect
       .poll(async () => (await call('quickforge_build_report', { projectId: created.project.id }))?.status, {
         timeout: 180000,

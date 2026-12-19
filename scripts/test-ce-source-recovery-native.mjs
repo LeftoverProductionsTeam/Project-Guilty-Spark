@@ -262,7 +262,7 @@ try {
   await page.screenshot({ path: path.join(root, 'ce-recovery-selected.png') });
   await page.getByRole('button', { name: 'Close Project setup', exact: true }).click();
   await page.getByRole('button', { name: 'Objects & gameplay', exact: true }).click();
-  await page.getByRole('button', { name: 'Build & check playtest', exact: true }).click();
+  await page.getByRole('button', { name: 'Build map', exact: true }).click();
   await expect
     .poll(async () => (await call('quickforge_build_report', { projectId: p.id }))?.status, {
       timeout: 180000,

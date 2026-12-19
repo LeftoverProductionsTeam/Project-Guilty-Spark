@@ -329,7 +329,7 @@ try {
   receipt.actualGpu = gpu;
   await page.screenshot({ path: path.join(root, 'workshop-objects.png') });
   if (a.length === 5) {
-    const build = page.getByRole('button', { name: 'Build & check playtest', exact: true });
+    const build = page.getByRole('button', { name: 'Build map', exact: true });
     await expect(build).toBeEnabled();
     await build.click();
     await expect

@@ -4537,7 +4537,7 @@ test('QuickForge controller rays browse assets and reorder a campaign through Sa
  const completed=await page.evaluate(()=>(window as any).__sparkMock.saved);
  expect(completed.quickForge.logic.triggers[0].nativeName).toBe(completed.studio.missions[2].triggerRef);
  expect(completed.quickForge.logic.handwrittenSources[0].content).toContain('game_won');
- await expect(page.getByRole('button',{name:'Build & check playtest',includeHidden:true})).toBeEnabled();
+ await expect(page.getByRole('button',{name:'Build map',includeHidden:true})).toBeEnabled();
  await page.evaluate(()=>{(window as any).__sparkMock.calls.length=0;});
  await press('build');
  await expect.poll(()=>page.evaluate(()=>(window as any).__vrBuild)).toBe(completed.id);
@@ -8562,7 +8562,7 @@ test('campaign individual starts share form source, editor selection, pose prope
  await poses.getByRole('button',{name:'Duplicate AI start',exact:true}).click();await expect.poll(async()=>(await group()).count).toBe(3);await poses.getByRole('button',{name:'Remove AI start',exact:true}).click();await expect.poll(async()=>(await group()).count).toBe(2);
  await page.keyboard.press('Control+z');await expect.poll(async()=>(await group()).count).toBe(3);await page.keyboard.press('Control+y');await expect.poll(async()=>(await group()).count).toBe(2);
  await poses.getByRole('combobox',{name:'Campaign starting location',exact:true}).selectOption('grid-0');await poses.getByRole('checkbox',{name:'Lock start editing',exact:true}).check();await expect(x).toBeDisabled();await expect(poses.getByRole('button',{name:'Reset AI starts to grid',exact:true})).toBeDisabled();await poses.getByRole('checkbox',{name:'Lock start editing',exact:true}).uncheck();
- await poses.getByRole('button',{name:'Select AI start in Level Editor',exact:true}).click();await expect(page.getByRole('button',{name:'Build & check playtest',exact:true})).toBeVisible();await openDrawer(page,'Inspector');const props=page.getByRole('region',{name:'Inspector panel',exact:true}).getByRole('button',{name:'Properties',exact:true});await revealPagedControl(props);await props.click();
+ await poses.getByRole('button',{name:'Select AI start in Level Editor',exact:true}).click();await expect(page.getByRole('button',{name:'Build map',exact:true})).toBeVisible();await openDrawer(page,'Inspector');const props=page.getByRole('region',{name:'Inspector panel',exact:true}).getByRole('button',{name:'Properties',exact:true});await revealPagedControl(props);await props.click();
  await expect(page.getByRole('textbox',{name:'Selected object name',exact:true})).toHaveValue('guards / Start 0');await expect(page.getByRole('spinbutton',{name:'Rotation X',exact:true})).toBeDisabled();await expect(page.getByRole('spinbutton',{name:'Rotation Z',exact:true})).toHaveValue('90');
  await page.keyboard.press('Control+s');await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge.campaignEncounters[0].starts[0].position[0])).toBe(2);
 });
