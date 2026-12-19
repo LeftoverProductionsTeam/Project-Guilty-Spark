@@ -111,7 +111,7 @@ try{
   const cameraBefore=JSON.parse(await canvas.getAttribute('data-gs-camera-pose'));
   await page.getByRole('button',{name:'Toggle Inspector',exact:true}).click();
   const connection=page.getByRole('region',{name:'Halo Textures',exact:true});
-  await connection.getByText('Found resources',{exact:false}).click();
+  await connection.getByText('Find shared textures',{exact:true}).click();
   await connection.getByRole('button',{name:'Check image coverage',exact:true}).click();
   await expect(connection.getByRole('button',{name:'Recheck image coverage',exact:true})).toBeVisible();
   await page.screenshot({path:path.join(output,'resource-image-coverage.png')});

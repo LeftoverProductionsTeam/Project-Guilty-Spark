@@ -40,30 +40,45 @@ export default function SceneEffects({
     },
     [scene, gl],
   );
-  const prepared = useShaderPreparation(pipeline ? undefined : materialRevision);
+  // There is no previous framebuffer to preserve on entry. Draw the actual
+  // scene immediately, then prepare streamed materials in the background.
+  const firstFrame = useRef(true);
+  const drawn = useRef<object | undefined>(undefined);
+  useLayoutEffect(()=>{ firstFrame.current=true; },[gl,scene]);
+  const prepared = useShaderPreparation(pipeline ? undefined : materialRevision, true);
   useFrame(() => {
-    if (!prepared()) return;
+    if (!firstFrame.current && drawn.current!==materialRevision && !prepared()) return;
+    firstFrame.current=false;
     if (pipeline) {
       pipeline.composer.render();
     } else gl.render(scene, camera);
+    drawn.current=materialRevision;
   }, 1);
   return null;
 }
 
 // Call from the frame loop after the scene has mounted. Drivers without
 // parallel linking keep the normal synchronous path and shader diagnostics.
-export function useShaderPreparation(materialRevision?: object) {
+export function useShaderPreparation(materialRevision?: object, streaming=false) {
   const {gl,scene,camera,invalidate}=useThree();
   const preparation = useRef<{ revision: object; frameReady: boolean } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useLayoutEffect(() => () => {
     clearTimeout(timer.current);
     preparation.current = null;
-  }, [gl, scene, camera, materialRevision]);
+  }, [gl, scene, camera, streaming ? !!materialRevision : materialRevision]);
   return () => {
     if (materialRevision && !gl.xr.isPresenting && !gl.getContext().isContextLost() &&
       gl.extensions.has('KHR_parallel_shader_compile')) {
-      if (preparation.current?.revision !== materialRevision) {
+      // A stream of arrivals must not restart the wait on every frame.
+      // Once the pending batch is ready, let one frame through even if
+      // later slots arrived while it was linking.
+      const current=preparation.current;
+      if(streaming && current && !current.frameReady){
+        current.revision=materialRevision;
+        return false;
+      }
+      if (current?.revision!==materialRevision) {
         const batch = { revision: materialRevision, frameReady: false };
         preparation.current = batch;
         const ready = () => {

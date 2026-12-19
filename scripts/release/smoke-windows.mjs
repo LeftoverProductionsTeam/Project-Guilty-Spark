@@ -224,7 +224,7 @@ try {
     // to drive the real Library after reload.
     const maps=await page.evaluate(async paths=>{
       const opened=await window.__TAURI_INTERNALS__.invoke('import_paths',{paths});
-      return opened.map(({project:{id,title}})=>({project:{id,title}}));
+      return opened.map(({project:{id,title},inspection})=>({project:{id,title,bspCount:inspection?.mesh.parts?.length??0}}));
     },paths);
     expect(maps.length).toBe(paths.length);
     await page.setViewportSize({width:1440,height:900});
@@ -235,6 +235,27 @@ try {
         if(!event.target.closest('.map-card'))return;
         window.openStart=window.clickStart;
         window.firstDraw=null;
+        window.firstThumb=null;
+        window.materialsAt=null;
+        window.texturesAt=null;
+        const started=window.openStart;
+        const track=()=>{
+          if(started!==window.openStart || performance.now()-started>90000)return;
+          const root=[...document.querySelectorAll('.world-layout')].find(el=>el.getBoundingClientRect().width>0);
+          if(root){
+            const elapsed=Math.round(performance.now()-started);
+            if(!window.firstThumb&&[...document.querySelectorAll('.library-asset-preview img')].some(img=>
+              img.complete&&img.naturalWidth&&img.getBoundingClientRect().width>0))window.firstThumb=elapsed;
+            const d=root.dataset;
+            // Do not count the empty pre-inspection frame as a completed load.
+            if(d.materialLoading==='false'&&d.pendingMaterials==='0'&&Number(d.sourceShaders)>0){
+              window.materialsAt??=elapsed;
+              if(d.reflectionLoading!=='true')window.texturesAt??=elapsed;else window.texturesAt=null;
+            }else window.materialsAt=window.texturesAt=null;
+          }
+          if(!window.firstThumb||!window.texturesAt)requestAnimationFrame(track);
+        };
+        requestAnimationFrame(track);
         const proto=WebGL2RenderingContext.prototype, draw=proto.drawElements;
         proto.drawElements=function(...args){
           const result=draw.apply(this,args);
@@ -269,11 +290,22 @@ try {
     for(const [mapIndex,{project}] of maps.entries()){
       await chooseTool(page,'Map library');
       await page.locator('.map-card[data-project-id="'+project.id+'"]').click();
-      const first=await frame(viewport),thumbnail=await frame(card);
-      await expect(page.locator('.world-layout[data-material-loading="false"][data-pending-materials="0"]:visible')).toBeVisible({timeout:90000});
-      const ready=await frame('.world-layout[data-material-loading="false"][data-pending-materials="0"]');
+      const first=await frame(viewport);
+      await page.waitForFunction(()=>window.firstDraw>0,null,{timeout:60000});
+      // Real reversible toolbar action with a visible result, timed from map open.
+      const grid=page.getByRole('button',{name:'Toggle grid',exact:true});
+      const wasActive=await grid.evaluate(button=>button.classList.contains('active'));
+      const toggle=async active=>{
+        await grid.click();
+        await expect.poll(()=>grid.evaluate(button=>button.classList.contains('active'))).toBe(active);
+      };
+      await toggle(!wasActive);
+      const interactive=await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>resolve(Math.round(performance.now()-window.openStart)))));
+      await toggle(wasActive);
+      await page.waitForFunction(()=>window.firstThumb&&window.texturesAt,null,{timeout:90000});
+      const [thumbnail,ready,texturesReady]=await page.evaluate(()=>[window.firstThumb,window.materialsAt,window.texturesAt]);
       const loading=await page.evaluate(()=>{
-        const root=document.querySelector('.world-layout'),calls={};
+        const root=[...document.querySelectorAll('.world-layout')].find(el=>el.getBoundingClientRect().width>0),calls={};
         for(const e of performance.getEntriesByType('measure')){
           if(e.startTime<window.openStart)continue;
           const key=e.name.replace(/^spark\.(ipc\.)?/,'');
@@ -282,7 +314,7 @@ try {
         }
         return {firstDraw:window.firstDraw,shaders:root.dataset.sourceShaders,lightmaps:root.dataset.sourceLightmaps,details:root.dataset.sourceDetails,calls};
       });
-      const profile={map:project.title,first,thumbnail,ready,...loading};
+      const profile={map:project.title,bspCount:project.bspCount,first,interactive,thumbnail,ready,texturesReady,...loading};
       (receipt.viewportProfiles??=[]).push(profile);
       console.log('LOAD '+JSON.stringify(profile));
       if(process.env.SPARK_VIEWPORT_EXPECT_COUNTS){

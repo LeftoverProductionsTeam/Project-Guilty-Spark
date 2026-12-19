@@ -328,10 +328,10 @@ function FrameCamera({
     if(!focusBounds&&!playerView&&frame>0&&focus){const center=new THREE.Vector3(...focus.position).add(new THREE.Vector3(0,0,.3));const size=Math.max(...focus.scale)*(focus.kind==='Vehicle'?5:1.8);camera.up.set(0,0,1);camera.position.copy(center).add(new THREE.Vector3(size,-size,size*.7));camera.lookAt(center);orbit?.target?.copy(center);orbit?.update?.();return;}
     const box = focusBounds?.clone() ?? new THREE.Box3();
     if (!focusBounds && mesh?.positions.length) {
-      const p = mesh.positions;
+      const p = mesh.positions, point = new THREE.Vector3();
       for (const index of mesh.indices) {
         const i = index * 3;
-        box.expandByPoint(new THREE.Vector3(p[i], p[i + 1], p[i + 2]));
+        box.expandByPoint(point.fromArray(p,i));
       }
     } else if (!focusBounds) {
       for (const o of objects) box.expandByPoint(new THREE.Vector3(...o.position));

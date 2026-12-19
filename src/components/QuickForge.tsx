@@ -710,7 +710,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       if(!material){notify('Choose a BSP material before placing shapes.','error');return;}
       try {
         const placed=placeLibrarySection(doc,shape,snapPoint(point,gridSnap?snap:0),material.id,construction);
-        void applyWorkshopSource(placed.document,'Place Workshop '+shape).then(ok=>{if(ok)setSurfaceSelection({brushId:placed.brushId});});
+        void applyWorkshopSource(placed.document,shape.startsWith('prefab:')?'Place saved volume':'Place Workshop '+shape).then(ok=>{if(ok)setSurfaceSelection({brushId:placed.brushId});});
       }catch(error){notify(String(error),'error');}
     },
     library ? (paths, point) => void dropFiles(paths, point) : undefined,
@@ -1914,7 +1914,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   {selectedVolume?'Save volume · '+selectedVolume.name:'Select a volume to save'}
                 </button>
                 {prefabs.map(({brush,id})=><span className="volume-prefab" key={id}>
-                  {sectionButton('prefab:'+id,brush.name,'Drag to place this saved volume. It needs matching materials in this map.')}
+                  {sectionButton('prefab:'+id,brush.name,'Drag to reuse the shape and its materials. Building needs the referenced Halo shaders.')}
                   <button type="button" aria-label={'Remove saved volume '+brush.name} title="Remove from this library only" onClick={()=>rememberPrefabs(readVolumePrefabs().filter(p=>p.id!==id))}>×</button>
                 </span>)}
               </div>

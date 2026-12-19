@@ -670,10 +670,49 @@ function passageParts(point:Vec3,material:string,options:TunnelOptions,curved:bo
   });
 }
 
+// Carry references with the brush in the same undoable Workshop edit. The
+// native Workshop validator checks shader paths before accepting the edit.
+function applyPrefabMaterials(doc:QuickForgeDocument,prefab:VolumePrefab,brush:BspBrush) {
+  const materials=doc.materials.slice();
+  const sources=new Map(prefab.materials.map(m=>[m.id,m]));
+  if(sources.size!==prefab.materials.length||sources.size>64)
+    throw Error('This saved volume has invalid materials. Save it again from the original map.');
+  const bindings=new Map<string,string>();
+  const normalize=(path:string)=>path.replaceAll('\\','/').toLowerCase();
+  for(const face of brush.faces){
+    const source=sources.get(face.materialId);
+    if(!source)throw Error('This volume is missing a face material. Save it again from the original map.');
+    let id=bindings.get(source.id);
+    if(!id){
+      const path=source.shaderPath;
+      const match=materials.find(m=>path?m.shaderPath&&normalize(m.shaderPath)===normalize(path):
+        m.name===source.name&&!m.shaderPath&&m.color.every((v,i)=>source.color[i]===v));
+      if(match)id=match.id;
+      else {
+        if(materials.length>=64)throw Error('This volume needs another material. Free a material slot in this map first (64 maximum).');
+        if(!Array.isArray(source.color)||source.color.length!==3||source.color.some(v=>!Number.isFinite(v)||v<0||v>1))
+          throw Error('Invalid saved material color. Save the volume again from the original map.');
+        const names=new Set(materials.map(m=>m.name.toLowerCase()));
+        let name=source.name;
+        for(let n=2;names.has(name.toLowerCase());n++){
+          const suffix='_'+n;
+          name=source.name.slice(0,31-suffix.length)+suffix;
+        }
+        id=crypto.randomUUID();
+        materials.push({id,name,shaderPath:path,color:[...source.color]});
+      }
+      bindings.set(source.id,id);
+    }
+    face.materialId=id;
+  }
+  return materials.length===doc.materials.length?doc.materials:materials;
+}
+
 export function placeLibrarySection(doc:QuickForgeDocument,key:string,point:Vec3,material:string,options:ConstructionOptions){
   if(!doc.workshop||doc.native||!point.every(Number.isFinite)||!doc.materials.some(m=>m.id===material))
     throw Error('Choose a Workshop surface and a valid material.');
   let brushes:BspBrush[];
+  let materials=doc.materials;
   if(key==='bend'||key==='archedTunnel')brushes=passageParts(point,material,options.tunnel,key==='bend');
   else if(key.startsWith('prefab:')){
     const prefab=options.prefabs.find(p=>'prefab:'+p.id===key);
@@ -682,12 +721,7 @@ export function placeLibrarySection(doc:QuickForgeDocument,key:string,point:Vec3
     brush.id=crypto.randomUUID();
     const center=workshopPivot(brush),floor=Math.min(...brush.vertices.map(v=>worldVertex(brush,v)[2]));
     brush.position=brush.position.map((n,i)=>n+point[i]-(i===2?floor:center[i])) as Vec3;
-    for(const face of brush.faces){
-      const source=prefab.materials.find(m=>m.id===face.materialId);
-      const match=source&&doc.materials.find(m=>source.shaderPath?m.shaderPath===source.shaderPath:m.name===source.name);
-      if(!match)throw Error('Add the prefab material '+(source?.shaderPath||source?.name||face.materialId)+' to this map first.');
-      face.materialId=match.id;
-    }
+    materials=applyPrefabMaterials(doc,prefab,brush);
     brushes=[brush];
   }else if(Object.hasOwn(sectionNames,key)){
     const id=crypto.randomUUID();
@@ -713,7 +747,7 @@ export function placeLibrarySection(doc:QuickForgeDocument,key:string,point:Vec3
   if(doc.workshop.brushes.length+brushes.length>64)throw Error('Workshop allows 64 volumes. Reduce the bend or remove unused volumes.');
   const all=[...doc.workshop.brushes];
   for(const b of brushes){b.name=nextWorkshopName(all,b.name.slice(0,30));all.push(b);}
-  return {document:{...doc,workshop:{...doc.workshop,brushes:all}},brushId:brushes[0].id};
+  return {document:{...doc,materials,workshop:{...doc.workshop,brushes:all}},brushId:brushes[0].id};
 }
 
 export function placeWorkshopPrimitive(doc:QuickForgeDocument,kind:WorkshopPrimitive,point:Vec3,materialId:string) {

@@ -320,7 +320,7 @@ function worldFaceNormalForTest(brush:BspBrush,vertices:number[]) {
 }
 
 describe('Asset Library construction',()=>{
- const doc={workshop:{schemaVersion:1,brushes:[],portals:[]},materials:[{id:'metal',name:'Metal',shaderPath:'test/metal'}],geometry:[]} as unknown as QuickForgeDocument;
+ const doc={workshop:{schemaVersion:1,brushes:[],portals:[]},materials:[{id:'metal',name:'Metal',color:[1,.5,0],shaderPath:'test/metal'}],geometry:[]} as unknown as QuickForgeDocument;
  const options={tunnel:tunnelDefaults,prefabs:[]};
  it('joins curved tunnel rings at both turns and rejects a collapsed inner radius',()=>{
    for(const bend of [-90,90]){
@@ -337,6 +337,21 @@ describe('Asset Library construction',()=>{
      expect(new Set(parts.map(b=>b.name)).size).toBe(4);
    }
    expect(()=>placeLibrarySection(doc,'bend',[0,0,0],'metal',{...options,tunnel:{...tunnelDefaults,length:1}})).toThrow(/tight/);
+ });
+ it('brings materials into another project once and preserves a local shader with the same name',()=>{
+   const floor=placeLibrarySection(doc,'floor',[0,0,0],'metal',options);
+   const prefab=saveVolumePrefab(floor.document,floor.brushId);
+   const target={...doc,materials:[{...doc.materials[0],shaderPath:'local/metal'}]};
+   const drop=(d:QuickForgeDocument)=>placeLibrarySection(d,'prefab:'+prefab.id,[2,4,1],'metal',{...options,prefabs:[prefab]}).document;
+   const result=drop(target);
+   expect(result.materials).toHaveLength(2);
+   expect(result.materials[1]).toMatchObject({name:'Metal_2',shaderPath:'test/metal',color:[1,.5,0]});
+   expect(result.workshop!.brushes[0].faces.every(f=>f.materialId===result.materials[1].id)).toBe(true);
+   expect(drop(result).materials).toBe(result.materials);
+   expect(target.materials).toHaveLength(1);
+   expect(()=>drop({...target,materials:Array.from({length:64},(_,i)=>({...target.materials[0],id:i?String(i):'metal'}))})).toThrow(/64 maximum/);
+   prefab.materials=[];
+   expect(()=>drop(target)).toThrow(/missing a face material/);
  });
  it('creates editable sections and preserves the saved source through material remapping',()=>{
    for(const key of Object.keys(sectionNames)){

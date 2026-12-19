@@ -468,3 +468,20 @@ export function updateHaloMaterial(material: THREE.Material, scene: THREE.Scene,
   if(!useLocal&&environment?.value){const v=environment.value;m.uniforms.lightDirection.value.fromArray(sunlightPosition(v)).transformDirection(camera.matrixWorldInverse);
     m.uniforms.ambientFill.value.fromArray(v.ambientColor).multiplyScalar(v.ambientIntensity);m.uniforms.sunFill.value.fromArray(v.sunColor).multiplyScalar(v.sunIntensity);}
 }
+
+/** Only the last committed set of passes for a mesh may be reused. Streaming a
+ * different page rebuilds the texture dictionary, even for unchanged roles. */
+export function resolveHaloPasses(previous: HaloPassBinding | undefined,
+  ...inputs: Parameters<typeof createHaloMaterial>) {
+  if (previous) {
+    const [base, light, metadata, extra, sky] = previous.inputs;
+    if (base === inputs[0] && light === inputs[1] && metadata === inputs[2] && sky === inputs[4] &&
+      (extra === inputs[3] || (Object.keys(extra).length === Object.keys(inputs[3]).length &&
+        Object.keys(extra).every(role => extra[role] === inputs[3][role])))) return previous;
+  }
+  return { inputs, passes: createHaloMaterialPasses(...inputs) };
+}
+export interface HaloPassBinding {
+  inputs: Parameters<typeof createHaloMaterial>;
+  passes: THREE.ShaderMaterial[];
+}

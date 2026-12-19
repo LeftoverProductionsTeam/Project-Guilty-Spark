@@ -11,13 +11,21 @@ export default function HaloTextures({project,onConnected,onBeforeConnect,notify
   onConnected?: (open:OpenProject)=>Promise<void>;onBeforeConnect?:()=>Promise<void>;notify:(message:string)=>void}) {
   const [path,setPath]=useState(''),[candidates,setCandidates]=useState<Candidate[]>([]);
   const [busy,setBusy]=useState(false),[reviewed,setReviewed]=useState(false),[message,setMessage]=useState('');
+  const [opened,setOpened]=useState(false),[scanned,setScanned]=useState(false);
   const classic=!!project.source&&[6,7,609].includes(project.source.cacheVersion);
   const context=project.id+':'+textureResourceScope(project.source),current=useRef(context);
   current.current=context;
-  useEffect(()=>{let live=true;setPath('');setMessage('');setCandidates([]);setReviewed(false);setBusy(false);
-    if(classic)void call<Candidate[]>('bitmap_resource_candidates',{projectId:project.id})
-      .then(value=>{if(live)setCandidates(value);}).catch(()=>{if(live)setCandidates([]);});
-    return ()=>{live=false;};},[context,classic]);
+  useEffect(()=>{setPath('');setMessage('');setCandidates([]);setReviewed(false);setBusy(false);setScanned(false);},[context]);
+  // The map still auto-connects its own resources. Only inspect alternatives
+  // when the creator opens the chooser. Ignore responses from a previous map.
+  useEffect(()=>{
+    if(!classic||!opened||scanned)return;
+    let live=true;
+    void call<Candidate[]>('bitmap_resource_candidates',{projectId:project.id})
+      .then(value=>{if(live){setCandidates(value);setScanned(true);}})
+      .catch(()=>{if(live){setScanned(true);setMessage('Could not search for textures. Choose the map’s resource folder or locate bitmaps.map.');}});
+    return ()=>{live=false;};
+  },[context,classic,opened,scanned,project.id]);
   async function review() {
     const started=current.current;
     setBusy(true);setMessage('Checking exact image indexes in found resource files…');
@@ -49,7 +57,9 @@ export default function HaloTextures({project,onConnected,onBeforeConnect,notify
     {classic?<>
       <div className="analysis-actions"><button disabled={busy} onClick={()=>void connect('file')}>Locate Halo Textures</button>
         <button disabled={busy} className="small-button" onClick={()=>void connect('folder')}>Choose resource folder</button></div>
-      <details><summary>Found resources · {candidates.length}</summary>
+      <details onToggle={event=>setOpened(event.currentTarget.open)}>
+        <summary>{scanned?'Found resources · '+candidates.length:opened?'Looking for textures…':'Find shared textures'}</summary>
+        {scanned&&!candidates.length&&<small>No matches. Choose the folder containing this map’s bitmaps.map.</small>}
         <button disabled={busy||!candidates.length} className="small-button" onClick={()=>void review()}>{reviewed?'Recheck image coverage':'Check image coverage'}</button>
         <div className="gs-texture-candidates">{candidates.map(c=><article key={c.path}>
           <strong>{c.reason}</strong><code className="path-text">{c.path}</code>

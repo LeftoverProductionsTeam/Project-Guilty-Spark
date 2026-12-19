@@ -1,4 +1,4 @@
-import { useMemo, useEffect } from 'react';
+import { useMemo, useEffect, useLayoutEffect, useRef } from 'react';
 import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { MeshData, ShaderPreview } from '../types';
@@ -6,7 +6,7 @@ import { shaderLegend, shaderForTriangle } from '../renderView';
 import { batchBspGeometry, batchOpaqueObjectGeometry, renderIndices } from '../haloGeometry';
 import { materialLightmapKey } from '../haloLightmap';
 import type {SourceObjectLighting} from '../haloLightmap';
-import { createHaloMaterialPasses, updateHaloMaterial } from '../haloMaterial';
+import { resolveHaloPasses, type HaloPassBinding, updateHaloMaterial } from '../haloMaterial';
 import {glassWithoutDiffuse,nativeMeterInputs} from '../nativeShaderTextures';
 import {createChromaMaterial} from '../chromaKey';
 const EMPTY_SHADER_TEXTURES: Record<number, THREE.Texture> = {};
@@ -124,20 +124,26 @@ export default function HaloMesh({
     }
     return signature;
   },[legend,shaderTextures,extraTextures]);
+  const committed = useRef<{sourceObject:boolean;values:THREE.Material[]; native:Map<string,HaloPassBinding>} | null>(null);
+  const legendByTag = useMemo(()=>new Map(legend.map(entry=>[entry.tagId,entry])),[legend]);
   const materials = useMemo(() => {
     if(!legend.length)return null;
     const values:THREE.Material[]=[new THREE.MeshStandardMaterial({color:'#526e79',side:THREE.DoubleSide,roughness:0.85})];
     const slots=new Map<string,number[]>();
+    const native=new Map<string,HaloPassBinding>();
     let untexturedSlot: number[] | undefined;
     for(const key of materialKeys){
       const [tagText,lightPageKey]=key.split('|'),tag=Number(tagText);
-      const entry=legend.find(item=>item.tagId===tag),lightMap=lightPageKey?(lightmapTextures[lightPageKey]??null):null;
+      const entry=legendByTag.get(tag),lightMap=lightPageKey?(lightmapTextures[lightPageKey]??null):null;
       let passes:THREE.Material[];
       const metadata=shaderMetadata[tag],meterInputs=nativeMeterInputs(metadata,data.stationaryFunctionValues),meterUnavailable=metadata?.kind==='meter'&&!meterInputs;
       if(!meterUnavailable&&(shaderTextures[tag]||glassWithoutDiffuse(metadata))&&!materialLens&&!wireframe){
         const extra=extraForShader(extraTextures,tag);
         const source=shaderMetadata[tag],change=source?.changeColorSource?data.changeColors?.[source.changeColorSource-1]:undefined;
-        passes=createHaloMaterialPasses(shaderTextures[tag]??null,lightMap,source?.kind==='meter'?{...source,meterInputs:meterInputs!}:change?{...source,changeColor:change}:source,extra,sky);
+        const resolved=resolveHaloPasses(committed.current?.sourceObject===sourceObject?committed.current.native.get(key):undefined,shaderTextures[tag]??null,lightMap,
+          source?.kind==='meter'?{...source,meterInputs:meterInputs!}:change?{...source,changeColor:change}:source,extra,sky);
+        native.set(key,resolved);
+        passes=resolved.passes;
       }else if (!shaderTextures[tag] && !lightMap && !materialLens) {
         if (!untexturedSlot) {
           const material = new THREE.MeshStandardMaterial({
@@ -156,16 +162,16 @@ export default function HaloMesh({
       for(const material of passes)material.userData.haloSourceObject=sourceObject;
       slots.set(key,passes.map((_,i)=>values.length+i));values.push(...passes);
     }
-    return{values,slots};
-  },[legend,materialKeys,bindings,lightmapTextures,materialLens,shaderMetadata,data.changeColors,data.stationaryFunctionValues,sky,sourceObject,wireframe]);
+    return{values,slots,native,sourceObject};
+  },[legend,legendByTag,materialKeys,bindings,lightmapTextures,materialLens,shaderMetadata,data.changeColors,data.stationaryFunctionValues,sky,sourceObject,wireframe]);
   useEffect(()=>{
     for(const material of materials?.values??[])material.userData.haloObjectLighting=localLighting??null;
     invalidate();
   },[materials,localLighting,invalidate]);
   // Texture completion may replace a material without rebuilding its geometry.
   // Rebuild groups only if the ordered native pass layout actually changes.
-  const materialLayout=materials?[...materials.slots].map(([key,slots])=>key+':'+slots.join(',')).join(';'):'';
-  const opaqueLayout = (materials?.values ?? [fallback]).map(material => material.transparent ? '0' : '1').join('');
+  const materialLayout=useMemo(()=>materials?[...materials.slots].map(([key,slots])=>key+':'+slots.join(',')).join(';'):'',[materials]);
+  const opaqueLayout = useMemo(()=>(materials?.values ?? [fallback]).map(material => material.transparent ? '0' : '1').join(''),[materials,fallback]);
   const buffers = useMemo(()=>{
     if (!sourceObject) return prepareBuffers(data,hasSecondUvs);
     let prepared=modelBuffers.get(data);
@@ -217,7 +223,20 @@ export default function HaloMesh({
   }, [geometry, data.parts, batchBsp, wireframe, sky, sourceObject, greenScreen, opaqueLayout]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   useEffect(() => () => batches?.forEach(batch => batch.geometry.dispose()), [batches]);
-  useEffect(() => () => materials?.values.forEach((material) => material.dispose()), [materials]);
+  // Retire only displaced materials after a commit. Interrupted renders never
+  // evict the live set. Texture lifetime remains with the owning map.
+  useLayoutEffect(()=>{
+    const previous=committed.current;
+    if(previous && previous!==materials){
+      const retained=new Set(materials?.values);
+      for(const material of previous.values)if(!retained.has(material))material.dispose();
+    }
+    committed.current=materials;
+  },[materials]);
+  useLayoutEffect(()=>()=>{
+    committed.current?.values.forEach(material=>material.dispose());
+    committed.current=null;
+  },[]);
   return <>
     {(batches ?? [{geometry, sourceFaces: undefined}]).map(({geometry: drawGeometry, sourceFaces}, index) => <mesh
       key={index}

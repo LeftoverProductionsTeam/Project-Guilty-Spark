@@ -583,6 +583,26 @@ fn ce_image_metadata_layout(body:&[u8],header:&MapHeader,image:usize,expected_ki
     if !meta.external {return invalid("Indexed CE bitmap raw pixels must be explicitly resource-backed");}
     Ok(meta)
 }
+fn prepare_bitmap_resource(
+    header: &MapHeader, inspection: &MapInspection, resources: Option<(&Path, &str)>,
+    ids: impl Iterator<Item = u32>,
+) -> (Option<(File, crate::resource_map::ResourceIndex)>, Option<String>) {
+    let mut resource_snapshot = None;
+    let mut resource_failure = None;
+    if header.version == 609 && !header.compressed && !header.extended {
+        if let Some((resource_path, pinned)) = resources {
+            let tags = ids.map(|id| inspection.tags.iter()
+                .find(|tag| tag.id == id && tag.external && tag.class == "bitm")
+                .map(|tag| tag.path.as_str()));
+            match crate::resource_map::capture_ce_bitmaps(resource_path, pinned, tags) {
+                Ok(snapshot) => resource_snapshot = snapshot,
+                Err(e) => resource_failure = Some(bitmap_failure(&e).1),
+            }
+        }
+    }
+    (resource_snapshot, resource_failure)
+}
+
 fn ensure_bitmap_resource(resources:Option<(&Path,&str)>,snapshot:&mut Option<(File,crate::resource_map::ResourceIndex)>,failure:&mut Option<String>)->Result<()> {
     let (path,hash)=resources.ok_or_else(||SparkError::Invalid("Explicit project-pinned bitmaps.map required for external bitmap data".into()))?;
     if snapshot.is_none()&&failure.is_none(){match crate::resource_map::open_verified(path,hash){Ok(open)=>*snapshot=Some(open),Err(error)=>*failure=Some(bitmap_failure(&error).1)}}
@@ -657,8 +677,8 @@ pub fn preview_owned_cube_batch_with_mips(path:&Path,expected:&str,inspection:&M
     if actual!=expected||actual!=inspection.sha256||header.version!=inspection.header.version {
         return invalid("Reflection cube source identity changed");
     }
-    let mut resource_snapshot = None;
-    let mut resource_failure: Option<String> = None;
+    let (mut resource_snapshot, mut resource_failure) = prepare_bitmap_resource(
+        &header, inspection, resources, ids.iter().copied());
     let mut items = Vec::with_capacity(ids.len());
     let mut raw_bytes = 0usize;
     let mut rgba_bytes = 0usize;
@@ -674,8 +694,8 @@ pub fn preview_owned_cube_batch_with_mips(path:&Path,expected:&str,inspection:&M
     }
     // A change during any face read rejects the whole transaction, including
     // earlier successful items. Never expose pixels from a failed final audit.
-    if let Some((file, _)) = resource_snapshot.as_mut() {
-        crate::resource_map::verify_open_handle_hash(file, resources.unwrap().1)?;
+    if let Some((file, index)) = resource_snapshot.as_mut() {
+        index.finish_bitmap_reads(file, resources.unwrap().1)?;
     }
     Ok(OwnedCubeBatch { source_sha256: actual, items })
 }
@@ -870,19 +890,8 @@ pub fn preview_owned_bitmap_batch_with_palette(
     }
     let mut spent = 0usize;let mut decoded_spent=0usize;
     let palette = OnceCell::new();
-    let mut resource_snapshot: Option<(File, crate::resource_map::ResourceIndex)> = None;
-    let mut resource_failure: Option<String> = None;
-    if header.version == 609 && !header.compressed && !header.extended {
-        if let Some((resource_path, pinned)) = resources {
-            let tags = requests.iter().map(|r| inspection.tags.iter()
-                .find(|tag| tag.id == r.bitmap_tag_id && tag.external && tag.class == "bitm")
-                .map(|tag| tag.path.as_str()));
-            match crate::resource_map::capture_ce_bitmaps(resource_path, pinned, tags) {
-                Ok(snapshot) => resource_snapshot = snapshot,
-                Err(e) => resource_failure = Some(bitmap_failure(&e).1),
-            }
-        }
-    }
+    let (mut resource_snapshot, mut resource_failure) = prepare_bitmap_resource(
+        &header, inspection, resources, requests.iter().map(|r| r.bitmap_tag_id));
     let mut aliases=BitmapAliases::default();
     let mut metadata_bytes=0usize;
     let mut items = Vec::with_capacity(requests.len());let mut mip_items=Vec::new();

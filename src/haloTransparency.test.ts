@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { applyHaloBlend, genericCombiner } from './haloTransparency';
-import { createHaloMaterial, createHaloMaterialPasses, updateHaloMaterial } from './haloMaterial';
+import { resolveHaloPasses, createHaloMaterial, createHaloMaterialPasses, updateHaloMaterial } from './haloMaterial';
 import { planOwnedMaterialPreviews } from './ownedMaterialBatch';
 import type { MapHeader, Tag } from './types';
 import type { ShaderPreview, ShaderStage } from './types';
@@ -142,4 +142,22 @@ describe('source transparent materials', () => {
     m.dispose();
     t.dispose();
   });
+});
+
+it('keeps unchanged passes through other page uploads and invalidates every changed shader input',()=>{
+  const base=new THREE.Texture(),light=new THREE.Texture(),detail=new THREE.Texture();
+  const original=resolveHaloPasses(undefined,base,light,undefined,{detail});
+  expect(resolveHaloPasses(original,base,light,undefined,{detail})).toBe(original);
+  for(const next of [
+    resolveHaloPasses(original,detail,light,undefined,{detail}),
+    resolveHaloPasses(original,base,null,undefined,{detail}),
+    resolveHaloPasses(original,base,light,undefined,{}),
+    resolveHaloPasses(original,base,light,undefined,{detail:base}),
+    resolveHaloPasses(original,base,light,undefined,{detail},true),
+  ]){
+    expect(next.passes[0]).not.toBe(original.passes[0]);
+    next.passes.forEach(p=>p.dispose());
+  }
+  original.passes.forEach(p=>p.dispose());
+  for(const texture of [base,light,detail])texture.dispose();
 });

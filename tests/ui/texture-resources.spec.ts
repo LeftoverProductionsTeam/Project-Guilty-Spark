@@ -17,7 +17,9 @@ test.beforeEach(async({page})=>{
   await page.goto('/tests/ui/fixtures/textureResources.html');
 });
 test('coverage is explicit, compact and checked only on demand',async({page})=>{
-  await page.getByText('Found resources · 2',{exact:true}).click();
+  expect(await page.evaluate(()=>(window as any).calls.some((c:any)=>c.command==='bitmap_resource_candidates'))).toBe(false);
+  await page.getByText('Find shared textures',{exact:true}).click();
+  await expect(page.getByText('Found resources · 2',{exact:true})).toBeVisible();
   expect(await page.evaluate(()=>(window as any).calls.some((c:any)=>c.command==='review_bitmap_resource_candidates'))).toBe(false);
   await page.getByRole('button',{name:'Check image coverage',exact:true}).click();
   await expect(page.getByText('510 verified · 2 missing / mismatched · 32 outside flat preview · 142 embedded',{exact:true})).toBeVisible();
@@ -37,7 +39,9 @@ test('a recovered location and secondary pin publish a new preview identity',asy
 });
 test('a late review for another map cannot populate the current drawer',async({page})=>{
   await page.evaluate(()=>{(window as any).deferReview=true;});
-  await page.getByText('Found resources · 2',{exact:true}).click();
+  expect(await page.evaluate(()=>(window as any).calls.some((c:any)=>c.command==='bitmap_resource_candidates'))).toBe(false);
+  await page.getByText('Find shared textures',{exact:true}).click();
+  await expect(page.getByText('Found resources · 2',{exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Check image coverage',exact:true}).click();
   await expect.poll(()=>page.evaluate(()=>typeof (window as any).releaseReview)).toBe('function');
   await page.getByRole('button',{name:'Switch map',exact:true}).click();

@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: e8321133 Windows Latest. SHA-256 0d29122f2436dd195636899a767f2b424423d18c23e4e55805ba52dafdd56067. Build Latest.bat, 77 package guides, 16 unchanged bitmap outputs, 111 native tests (9 ignored), 804 unit tests and 17 Edge workflows passed. CE Blood Gulch repeat batch 178 to 99 ms, A10 94 to 103 ms. Installed Blood Gulch guide check and both viewport profiles passed with matched material counts.
-Next action: Check installed Warthog placement through Undo, Redo, Save and reopen when sustained GPU contention clears. Both attempts stopped safely. Profile A10 materials (41 calls, ready at 23.46 s) and thumbnail delays before further tuning. See CREATOR_HANDOFF.md and the 47 lettered tests in MASTER_FEATURE_LEDGER.md. Native gameplay, peers and physical VR remain separate.
+Latest verified revision: e8321133 Windows Latest. SHA-256 0d29122f2436dd195636899a767f2b424423d18c23e4e55805ba52dafdd56067. Build Latest.bat, 77 package guides, 16 unchanged bitmap outputs, 111 native tests (9 ignored), 804 unit tests and 17 Edge workflows passed. CE Blood Gulch repeat batch 178 to 99 ms, A10 94 to 103 ms.
+Next action: Build and verify Windows Latest with unchanged previews and guide sweep. Profile the installed Blood Gulch, A10 and large regional map using first draw, grid interaction, initial thumbnail and materials. Check Firefight beyond wave one. Native scope 111 passed and 9 ignored. 806 unit tests. Edge 19 of 20 then both focused viewport checks passed after the idle sample fix.
 
 ## Acceptance
 

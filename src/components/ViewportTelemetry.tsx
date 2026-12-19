@@ -86,6 +86,7 @@ export default function ViewportTelemetry(){
       // Material preparation can skip a frame without submitting any draws.
       if (Object.values(draws.counts).some(count => count > 0))
         lastDrawSample.current = { counts: draws.counts, sampledAt: Date.now() };
+      else nextDrawSample.current = 0; // Sample the next real draw, even on an idle viewport.
     }
     if (gl.domElement.dataset.gsDrawProfiling !== 'true') lastDrawSample.current = null;
     // GPU counters before gl.render describe the previous frame and can omit
