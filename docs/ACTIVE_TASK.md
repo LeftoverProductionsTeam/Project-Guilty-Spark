@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 1372bd0f Windows Latest and Radeon UI check. Pointer movement and native 20-bone Johnson idle confirmed at 48px, Library checked at two widths. Prior Wizard background and CE kit placement retained.
-Next action: Remove the inherited cyan portrait filter from live meshes. Check playback controls and publish only to local Latest.
+Latest verified revision: 4d444242 Windows Latest SHA-256 7bcc3b8f0cc5f72c88c329a8eac41827436d9b6b4443593a3f7a8104f6ad9db2. 77 guides and available destinations, finder and glass passed. Radeon installed private NSIS repair, startup, animated Johnson, Cortana and monitor portraits at 62px, monitor resized to 56px at 800x600, pointer tracking, animation controls and uninstall passed. Earlier Wizard background and CE kit placement retained.
+Next action: Resume creator performance and workspace checks from existing evidence. Keep native gameplay acceptance separate from guide navigation.
 
 ## Acceptance
 

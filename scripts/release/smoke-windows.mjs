@@ -1195,7 +1195,13 @@ try {
     await page.screenshot({ path: path.join(root, 'map-library-spark.png') });
     const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
     await page.setViewportSize({ width: 800, height: 600 });
-    await expect.poll(() => canvas.evaluate(node => node.clientHeight)).toBeLessThan(220);
+    // Wait for the WebGL canvas to follow the responsive portrait after resize.
+    const portraitSized = () => canvas.evaluate(node => {
+      const stage = node.closest('.gs-spark-emblem').getBoundingClientRect();
+      const view = node.getBoundingClientRect();
+      return Math.abs(stage.width-view.width)<.5 && Math.abs(stage.height-view.height)<.5;
+    });
+    await expect.poll(portraitSized).toBe(true);
     const narrowStage = await showcase.boundingBox(), narrowModel = await canvas.boundingBox();
     expect(narrowModel.x + narrowModel.width / 2).toBeCloseTo(narrowStage.x + narrowStage.width / 2, 0);
     expect(narrowModel.height).toBeGreaterThan(20);
@@ -1210,6 +1216,7 @@ try {
     expect(await library.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
     await page.screenshot({ path: path.join(root, 'map-library-spark-800.png') });
     await page.setViewportSize(viewport);
+    await expect.poll(portraitSized).toBe(true);
     await switcher.click({button:'right'});
     await picker.selectOption('character:johnson');
     await expect(preview).toHaveAttribute('data-model-variant', 'sgt_johnson-100', { timeout: 90000 });
