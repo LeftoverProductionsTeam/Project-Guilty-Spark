@@ -4,6 +4,8 @@ Original Master Engineering Prompts #04–#28 remain in scope alongside Product 
 
 ## Final Product Completion acceptance
 
+Windows e8321133. [Installed guide checks, texture timings and viewport results](CREATOR_HANDOFF.md) cover all 77 guide entries and both profiled maps. The [47 lettered tests](#lettered-acceptance-tests) now connect to specific requirement IDs. Prompt 24 previously appeared only under VR. The new links preserve the open integration tests without changing any final acceptance rating.
+
 The current check pins all 475 original IDs, feature names, source documents and topics to 056bc69f. All 25 numbered prompt files match the archived manifest and link to active workflow groups. Across 29 groups, 466 rows have command traces and nine retain research boundaries. No historical owner files were missing. These checks detect lost references. See [the creator handoff](CREATOR_HANDOFF.md) for what was actually exercised in the editor and which runtime checks are still open.
 
 - Windows 4a919d8e. See CREATOR_HANDOFF.md for Firefight six-wave desktop persistence and the separate 1/2 native Relay Sweep test. One active host actor observed in wave one. Later waves, Zombie and peer replication remain open.

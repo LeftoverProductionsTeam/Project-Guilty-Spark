@@ -1,6 +1,40 @@
 # Spark creator handoff
 
-## Windows Latest fbb8bfbc · Finding tools and loading maps
+## Windows Latest e8321133 · Lighting, AI and map loading
+
+Open **Learning center → Find a demo or workflow**. With a compiled map open, choose a guide and use its **Open** button.
+
+| Search for | What opens | Next step |
+|---|---|---|
+| Preview and bake a lightmap | Level editor → Inspector → Scene → GPU lighting preview | Choose a compatible page and its native size. Preview lightmap shows the result. Review in working tags before accepting, saving and rebuilding. |
+| Change the sky, lighting and fog | Level editor → Inspector → Scene | Adjust the environment. Use map lighting and fog returns to the source settings. |
+| Move an AI starting position | AI & scenario | Inspect the encounter. A supported source build unlocks Edit native scenario & assets → Map scenario → AI starting positions. |
+| Set up VR editing | Level editor | Open VR setup beside the glasses, then Check headset. |
+| Find community credits | Community Thanks | Search by person or project. Remember someone saves a local nomination. |
+
+**Installed checks**. Both the no-map test and the Blood Gulch run opened all 77 guides and exercised 75 actions. Two research entries have no launch button. With Blood Gulch loaded, both lighting links selected Scene and the GPU guide exposed the preview panel. The room and automatic door guides correctly asked for an editable source map. Twenty workspace titles were checked at 1,000 and 1,440 pixels. These checks establish navigation. They do not establish a new native bake, gameplay, multiplayer synchronization or physical VR acceptance.
+
+**Native bitmap timing**. For compatible Custom Edition batches, Spark copies the requested metadata and pixel ranges while verifying the entire shared resource. It uses only those verified bytes. Mixed, ambiguous and oversized requests retain the original read path. The package compared the same eight images per map six times against fbb8bfbc. The original maps and 16 preview records, including DDS data, matched.
+
+| Map | First batch, previous → current | Median of five repeats, previous → current |
+|---|---:|---:|
+| CE Blood Gulch | 265 → 236 ms | 178 → 99 ms |
+| MCC A10 | 1,031 → 968 ms | 94 → 103 ms |
+
+**Installed viewport**. Same 1,440 × 900 method as the last complete 345e080f profile below. One run per build with different desktop activity. Each row compares 345e080f → e8321133. The repeat batch timing above measures a separate operation.
+
+| Map | First draw | First thumbnail | Materials ready | Shaders / lightmaps / detail textures |
+|---|---:|---:|---:|---:|
+| Blood Gulch | 1,930 → 1,855 ms | 2,413 → 2,892 ms | 5,376 → 5,315 ms | 124 / 15 / 176 |
+| A10 | 3,152 → 3,070 ms | 4,562 → 4,941 ms | 19,752 → 23,463 ms | 172 / 309 / 237 |
+
+Four switches from Build & playtest back to Level editor per map took 217–267 ms for Blood Gulch and 432–445 ms for A10. Asset search took 30–91 ms and 51–227 ms respectively. Both source hashes stayed intact. A10 made 41 bitmap batch requests. Its slower material completion and both first thumbnails need follow-up. The data do not support a general speedup.
+
+**Asset Library**. The assault rifle, pistol and Warthog each filled 90% of the preview height with clear margins. Sustained GPU contention ended the initial guide and placement runs. The guide check subsequently passed. A separate placement-only run also stopped under sustained GPU load before the drag, Undo, Redo, Save and reopen sequence could be verified. The previous installed placement result below remains historical.
+
+**Build**. Latest/Build Latest.bat ran the Windows build and checks. The verified installed executable matches source `e8321133e40f0a4aa086ac8bd9f41f0a367a9df4`, SHA-256 `0d29122f2436dd195636899a767f2b424423d18c23e4e55805ba52dafdd56067`. Focused Rust checks passed 111 with nine ignored. Type checking, 804 unit checks and 17 simulated desktop workflows passed. The latter covered donor search, placement, unavailable sources, material replacement, AI start review, headset refusal and workspace navigation. See [lettered acceptance tests](MASTER_FEATURE_LEDGER.md#lettered-acceptance-tests) for the separate owner and engine checks.
+
+## Windows fbb8bfbc · Finding tools and loading maps
 
 [Look up a guide in the master ledger](MASTER_FEATURE_LEDGER.md#learning-center-guide-index) by the same name shown under **Learning center → Find a demo or workflow**. The index connects each guide to related requirement IDs. The CSV records their separate acceptance criteria. To edit a compiled map, open it in **Map library** first. To edit rooms or create an automatic door, choose **Map library → Create a map**, use a blank source template and then **Create editable map**.
 
