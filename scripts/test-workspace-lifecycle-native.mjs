@@ -64,7 +64,8 @@ if(nativeOnly&&!nativeMap)throw Error('Native-only acceptance requires an owned 
 const inputInfo=nativeMap&&nativeMap!=='-'?await fs.stat(path.resolve(nativeMap)):null;
 if(inputInfo&&!inputInfo.isFile())throw Error('Native acceptance input must be an existing owned cache');
 if((previewOnly||contextOnly)&&(!inputInfo||inputInfo.size>128*1024*1024))throw Error('The small native preview/context test requires a cache within128MiB; use the full reserved native workflow for larger fixtures');
-const reservationBytes=assetReuse||hudSourceTags?2*1024**3:hudOnly?1024**3:rebuildOnly?4*1024**3:(previewOnly||contextOnly||geometryOnly&&process.env.SPARK_GEOMETRY_HANDOFF_ONLY==='1')?1024**3:logicOnly?2*1024**3:4*1024**3;
+// Restoring and re-applying retain two more source revisions (2.03 GiB measured total on Prisoner).
+const reservationBytes=lightingSource&&process.env.SPARK_LIFECYCLE_LIGHTMAP_RESTORE==='1'?3*1024**3:assetReuse||hudSourceTags?2*1024**3:hudOnly?1024**3:rebuildOnly?4*1024**3:(previewOnly||contextOnly||geometryOnly&&process.env.SPARK_GEOMETRY_HANDOFF_ONLY==='1')?1024**3:logicOnly?2*1024**3:4*1024**3;
 await fs.mkdir(await assertQaOutputPath(root,{reservationBytes}));
 const app=path.join(root,'application','GuiltySpark-workspace-lifecycle.exe');
 const report={schemaVersion:1,appSha256:crypto.createHash('sha256').update(await fs.readFile(path.resolve(source))).digest('hex'),mockedIpc:false,detachMethod,scope:assetReuse?'native-three-map-assets':lightingSource?'native-lightmap-source':hudSourceTags?'native-hud-source':weaponHudOnly?'native-hud-weapon-meter':hudOnly?'native-hud-layout':walkthroughOnly?'native-guided-walkthrough':process.env.SPARK_LIFECYCLE_PROJECT_SWITCH==='1'?'native-project-switching':launchOnly?'native-layout-only':geometryOnly?'native-geometry-roundtrip':logicOnly?'native-logic-roundtrip':contextOnly?'native-asset-contexts':previewOnly?'native-source-preview':nativeOnly?'native-edit-only':'workspace-lifecycle',physicalMonitorDisconnectTested:false,physicalSecondaryMonitorTransferTested:false,cases:[],errors:[],complete:false};
@@ -1404,7 +1405,20 @@ try{
         const accept=gpu.getByRole('button',{name:'Accept as new source revision',exact:true});
         await accept.click();
         await expect.poll(async()=>(await context()).tagSha256).not.toBe(revised);
-        revised=(await context()).tagSha256;
+        const after=(await context()).tagSha256;
+        if(process.env.SPARK_LIFECYCLE_LIGHTMAP_RESTORE==='1'){
+          const reviewId=(await context()).history.find(item=>item.beforeSha256===revised&&item.afterSha256===after)?.id;
+          expect(reviewId).toBeTruthy();
+          const recover=async()=>gpu.getByLabel('Retained native previews').selectOption(reviewId,{timeout:20000});
+          await recover();
+          await gpu.getByRole('button',{name:'Restore before-edit tag',exact:true}).click({timeout:10000});
+          await expect.poll(async()=>(await context()).tagSha256).toBe(revised);
+          await recover();
+          await accept.click({timeout:10000});
+          await expect.poll(async()=>(await context()).tagSha256).toBe(after);
+          console.log('Lighting restore and re-accept matched',index,after);
+        }
+        revised=after;
       }
       await main.keyboard.press('Control+s');
       await main.reload();await openProject();

@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 9ad58c70 Windows Latest. Three-donor CE cache and integrated Radeon viewport verified. See CREATOR_HANDOFF.md.
-Next action: Implement BSP surface emission and optional shadowed diffuse bounce. Check GPU output, working tag history, native compilation and runtime separately.
+Latest verified revision: e64a2269 Windows Latest. Prisoner GPU page 1 restored, re-applied, saved, reopened and verified in D3D11 and Vulkan. Integrated Radeon Blood Gulch and A10 profiles recorded.
+Next action: Compare moving water, skies, decals and object lighting against matching native frames. Profile cold material readiness on integrated Radeon. See CREATOR_HANDOFF.md.
 
 ## Acceptance
 

@@ -1,5 +1,21 @@
 # Spark creator handoff
 
+## Windows e64a2269 · Surface lighting and water
+
+**Level Editor → Inspector → Scene → GPU lighting preview**. Use an editable CE source with a validated build and complete secondary UVs. Pick a BSP page and native dimensions. Keep original lighting controls the existing page contribution. Emitting surfaces scales authored environment shader power and colour. Sunlight bounce samples sunlit surfaces once with neutral reflectance. Both start at zero. Higher shadow quality increases sampling. Check the sample count and coverage after **Preview lightmap**. For complex interiors, use **Bake lighting & rebuild** with the matching native tools.
+
+Choose **Review GPU lightmap in working tags → Accept as new source revision**. To reverse or reapply, select the matching edit in **Retained previews & recovery** and use **Restore before-edit tag** or **Accept as new source revision**. Reselect the edit if the review closes. This is separate from project Undo/Redo. Save, then use **Runtime and tool details → Build CE working tag edits**. Reopen preserves the accepted bitmap, not a running preview.
+
+**Packaged test**. Prisoner BSP 0, page 1 of pages 0 and 1. AMD Radeon integrated D3D11, 256 × 256, 80% original, 100% emission, 35% bounce. Preview 1,839 ms, 4 sampled lights and 14,080 covered texels. Restore and re-accept matched both tag hashes. Save, reopen, Invader build and extraction preserved RGB565 and page 0 exactly. Forerunner D3D11 and Vulkan each rendered a frame and matched all 65,536 decoded page texels. This verifies data transfer. It does not establish brightness or material parity.
+
+- Spark SHA-256 40a7abc74b42cc1175ebc01ddbfed3dd0c3f1bc8384d94bb17232f8fe8731039
+- Forerunner 50ae8be858c93621a9c8d99df7db5e9bc78c5d41154bd5baa036393fa06a838c
+- Compiled cache 02f5c6b481785d01d96aae6e23244cb1eeb53605973b99c3408d7b797b8830bd
+- Page 0 c5eca6688061f8ede872a0c7d88b137716203cf46b29ed331b69f2f62f4ac22e
+- Page 1 3c27d75f8471068748139852a530a71ff453602f6e67d1006d39de86e60e56ce (e5c50451-1)
+
+**Integrated Radeon viewport**. CE Blood Gulch first draw 729 ms, grid interactive 3,490 ms, textures ready 5,088 ms. MCC A10 (9 BSPs) 2,312 / 5,199 / 13,744 ms respectively. Single samples. The 200 ms first draw goal remains open. Native water preview requires a resolved base map and supports up to four ripple layers. Moving water, skies, decals, object lighting and environmental effects still need matched scene comparisons. No blanket parity or speedup claim.
+
 ## Asset Library · Windows 9ad58c70
 
 Open **Level Editor → Asset Library**. Use **All sources** to include connected maps. Choose a map to narrow the search. **Browse sources → Link folder** adds another map directory. Use **Rescan** after replacing files. Open a ZIP through Browse sources before searching its tags.
