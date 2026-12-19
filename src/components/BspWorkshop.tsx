@@ -667,6 +667,8 @@ export default function BspWorkshop(props: Props) {
     if(svg){const matrix=svg.getScreenCTM();if(!matrix)return null;const local=new DOMPoint(x,y).matrixTransform(matrix.inverse()),view=svg.dataset.bspView as Exclude<BspView,'perspective'>,axes=viewAxes[view];if(!axes)return null;const point:Vec3=[0,0,0];point[axes[0]]=snapNumber(local.x,grid);point[axes[1]]=snapNumber(-local.y,grid);return point;}
     return element?.closest('canvas')?perspectiveDrop.current?.(x,y)??null:null;
   };
+  const [fitOpening,setFitOpening] = useState(false);
+  const [opening,setOpening] = useState({width:4,height:3});
   const [seamTargetId, setSeamTargetId] = useState(''), [seamFaceId, setSeamFaceId] = useState('');
   const [materialId, setMaterialId] = useState(doc.materials.find((m) => !m.name.startsWith('+'))?.id ?? '');
   const nameInput = useRef<HTMLInputElement>(null);
@@ -1427,7 +1429,7 @@ export default function BspWorkshop(props: Props) {
                       </button>
                       {brush.role === 'space' && <details className="bsp-seam-tools">
                         <summary>Join source faces</summary>
-                        <p>Connect matching opposite faces with an overlapping corridor. For smaller openings, draw a Corridor into both rooms.</p>
+                        <p>Join matching faces in full, or fit a smaller passage between rectangular walls with level floors.</p>
                         <label>To volume<select aria-label="Join target volume" value={seamTarget?.id ?? ''}
                           onChange={event => {setSeamTargetId(event.target.value); setSeamFaceId('');}}>
                           {!seamTargets.length && <option value="">Add another room first</option>}
@@ -1437,10 +1439,17 @@ export default function BspWorkshop(props: Props) {
                           <option value="" disabled>Choose an opposite face</option>
                           {seamTarget?.faces.map(f => <option key={f.id} value={f.id}>{workshopFaceLabel(seamTarget, f)}</option>)}
                         </select></label>
+                        <label><input type="checkbox" checked={fitOpening} onChange={e=>setFitOpening(e.target.checked)}/>Fit passage to shared wall area</label>
+                        {fitOpening && <>
+                          <label>Passage width<input type="number" min="0.01" step="any" value={opening.width||''} onChange={e=>setOpening({...opening,width:Number(e.target.value)})}/></label>
+                          <label>Passage height<input type="number" min="0.01" step="any" value={opening.height||''} onChange={e=>setOpening({...opening,height:Number(e.target.value)})}/></label>
+                          <button onClick={()=>setOpening({width:6,height:4})}>Use Warthog opening · 6 × 4</button>
+                          <small>Centered where the walls overlap. Check turns, obstacles and vehicle clearance in playtest.</small>
+                        </>}
                         <button disabled={!seamTarget || !seamEnd} onClick={() => {
                           try {
                             const next = joinWorkshopFaces(brush, face.id, seamTarget!, seamEnd!.id,
-                              crypto.randomUUID(), nextWorkshopName(w.brushes, 'Corridor'));
+                              crypto.randomUUID(), nextWorkshopName(w.brushes, 'Corridor'), undefined, fitOpening ? opening : undefined);
                             void apply({...doc, workshop: {...w, brushes: [...w.brushes, next]}}, 'Join BSP source faces with corridor');
                             setSelection({brushId: next.id});
                           } catch (error) {setError(String(error));}

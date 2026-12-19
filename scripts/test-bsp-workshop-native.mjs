@@ -9,7 +9,8 @@ import { spawn } from 'node:child_process';
 import { PerspectiveCamera, Vector3 } from 'three';
 const expect = assertion.configure({ timeout: 45000 }),
   a = process.argv.slice(2);
-const visualPortal = process.env.SPARK_VISUAL_PORTAL_ACCEPTANCE === '1';
+const fitted = process.env.SPARK_FITTED_PASSAGE === '1';
+const visualPortal = fitted || process.env.SPARK_VISUAL_PORTAL_ACCEPTANCE === '1';
 if ((a.length !== 2 && a.length !== 5) || (visualPortal && a.length !== 5))
   throw Error(
     'test-bsp-workshop-native <built Spark exe> <fresh acceptance root> [H1A kit source-tags Invader]',
@@ -137,7 +138,22 @@ try {
     const workshop = page.getByLabel('Native BSP Workshop');
     const named = workshop.locator('.bsp-source-list');
     await named.getByRole('button', {name:/Corridor$/}).click();
-    await workshop.getByRole('combobox', {name:'BSP source face'}).selectOption('face-3');
+    const faceSelect = workshop.getByRole('combobox', {name:'BSP source face'});
+    if (fitted) {
+      await workshop.getByRole('button',{name:'Delete volume',exact:true}).click();
+      await expect(workshop.locator('footer')).toContainText('3 editable volumes');
+      await named.getByRole('button',{name:/Room A$/}).click();
+      await faceSelect.selectOption('face-3');
+      await workshop.locator('.bsp-seam-tools summary').click();
+      await workshop.getByLabel('Join target volume').selectOption('room-b');
+      await workshop.getByLabel('Join target face').selectOption('face-5');
+      await workshop.getByLabel('Fit passage to shared wall area').check();
+      await workshop.getByRole('button',{name:'Use Warthog opening · 6 × 4'}).click();
+      await workshop.getByRole('button',{name:'Create connecting corridor'}).click();
+      await expect(workshop.locator('footer')).toContainText('4 editable volumes');
+      await named.getByRole('button',{name:/Corridor 1$/}).click();
+    }
+    await faceSelect.selectOption(fitted?'end':'face-3');
     await workshop.getByRole('button', {name:'Fit passage portal'}).click();
     const along = workshop.getByRole('slider', {name:'Portal position along passage'});
     await along.press('ArrowRight');
@@ -146,7 +162,12 @@ try {
     await save();
     const authored = (await state()).workshop.portals[0];
     expect(authored.points).toHaveLength(4);
-    expect(authored.points.every(point=>Math.abs(point[0]-13.86)<0.001)).toBe(true);
+    if(fitted){
+      const span = axis => Math.max(...authored.points.map(p=>p[axis]))-Math.min(...authored.points.map(p=>p[axis]));
+      expect(span(1)).toBeCloseTo(6);
+      expect(span(2)).toBeCloseTo(4);
+    }
+    expect(authored.points.every(point=>Math.abs(point[0]-(fitted?13.8775:13.86))<0.001)).toBe(true);
     await page.keyboard.press('Control+z');
     await expect(workshop.locator('footer')).toContainText('0 authored portals');
     await page.keyboard.press('Control+y');

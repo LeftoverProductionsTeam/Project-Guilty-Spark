@@ -165,6 +165,7 @@ export function joinWorkshopFaces(
   id: string,
   name: string,
   overlap = 0.125,
+  opening?: {width:number; height:number},
 ): BspBrush {
   const a = from.faces.find((f) => f.id === fromFace),
     b = to.faces.find((f) => f.id === toFace);
@@ -175,8 +176,8 @@ export function joinWorkshopFaces(
   const n = worldFaceNormal(from, a),
     otherNormal = worldFaceNormal(to, b);
   if (dot(n, otherNormal) > -0.99999) throw Error('Choose parallel faces that face toward each other.');
-  const points = a.vertices.map((i) => worldVertex(from, from.vertices[i]));
-  const other = b.vertices.map((i) => worldVertex(to, to.vertices[i])).reverse();
+  let points = a.vertices.map((i) => worldVertex(from, from.vertices[i]));
+  let other = b.vertices.map((i) => worldVertex(to, to.vertices[i])).reverse();
   const center = (ring: Vec3[]): Vec3 =>
     ring.reduce((v, p) => add(v, p.map((x) => x / ring.length) as Vec3), [0, 0, 0] as Vec3);
   const firstCenter = center(points),
@@ -184,8 +185,41 @@ export function joinWorkshopFaces(
     separation = dot(sub(secondCenter, firstCenter), n);
   if (separation < 0.01 || separation > 512)
     throw Error('The chosen faces must face across a gap of 0.01–512 units.');
-  let ring: Vec3[] | null = null;
-  for (let shift = 0; shift < 4; shift++) {
+  if (opening) {
+    const {width, height} = opening;
+    if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0)
+      throw Error('Enter a positive passage width and height.');
+    if (Math.abs(n[2]) > 1e-6 || Math.hypot(...add(n, otherNormal)) > 1e-6)
+      throw Error('Choose two parallel upright walls to fit a passage.');
+    const across = cross([0, 0, 1], n);
+    const bounds = (corners: Vec3[]) => {
+      const x = corners.map(p => dot(p, across)), z = corners.map(p => p[2]);
+      const left = Math.min(...x), right = Math.max(...x), floor = Math.min(...z), top = Math.max(...z);
+      for (const u of [left, right]) for (const v of [floor, top])
+        if (!corners.some((p,i) => Math.abs(x[i]-u)<1e-5 && Math.abs(p[2]-v)<1e-5 &&
+          Math.abs(dot(sub(p,corners[0]),n))<1e-5))
+          throw Error('Choose rectangular walls. For a clipped wall, draw a corridor manually.');
+      return {left, right, floor, top};
+    };
+    const start = bounds(points), finish = bounds(other);
+    const left = Math.max(start.left,finish.left), right = Math.min(start.right,finish.right);
+    const headroom = Math.min(start.top-start.floor,finish.top-finish.floor);
+    if (right <= left) throw Error('Slide the rooms sideways until the selected walls overlap.');
+    if (width > right-left+1e-6 || height > headroom+1e-6)
+      throw Error(`Opening fits up to ${Math.floor((right-left+1e-6)*100)/100} wide × ${Math.floor((headroom+1e-6)*100)/100} high. Reduce the size or extend the walls.`);
+    if (Math.abs(start.floor-finish.floor)>1e-5)
+      throw Error('Align the two floor heights or use a ramp between the rooms.');
+    const mid = (left+right)/2;
+    const openingAt = (origin: Vec3): Vec3[] =>
+      [[-1,0],[1,0],[1,1],[-1,1]].map(([side,level]) => {
+        const offset = mid + side*width/2 - dot(origin,across);
+        return [origin[0]+offset*across[0],origin[1]+offset*across[1],start.floor+level*height];
+      });
+    points = openingAt(firstCenter);
+    other = openingAt(secondCenter);
+  }
+  let ring: Vec3[] | null = opening ? other : null;
+  for (let shift = 0; !ring && shift < 4; shift++) {
     const candidate = other.map((_, i) => other[(i + shift) % 4]);
     if (
       points.every((p, i) => Math.hypot(...sub(sub(p, firstCenter), sub(candidate[i], secondCenter))) < 1e-4)

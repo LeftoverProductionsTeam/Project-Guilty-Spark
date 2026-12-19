@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 82b7aca5 Windows Latest. SHA-256 fbb9228138d765521a9226babd6dbeb3ae3bd741facd1133bd403bb8179940e8. Build Latest.bat, 77 guides, 16 preview results. Installed File export from Blood Gulch and Beaver Creek staging matched 252 files. Native CE609 scenery radius copy reopened. Original hashes unchanged.
-Next action: Complete compatible source placement through rebuild and gameplay. Keep CE recovery, cross-edition transfers, arbitrary cache merging and gameplay evidence separate. 453 incomplete, 17 verified, five blocked.
+Latest verified revision: 82b7aca5 Windows Latest. SHA-256 fbb9228138d765521a9226babd6dbeb3ae3bd741facd1133bd403bb8179940e8. Installed File export and CE staging verified.
+Next action: Build and test fitted opposite-wall openings through native portal assembly, CE compilation and Forerunner movement. Terrain, vehicle and multi-BSP traversal still require separate evidence.
 
 ## Acceptance
 

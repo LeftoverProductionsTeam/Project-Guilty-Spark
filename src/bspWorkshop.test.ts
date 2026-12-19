@@ -150,6 +150,20 @@ describe('editable Workshop source', () => {
     expect(() => extrudeFace(b, 'missing', 2, 'e')).toThrow();
     expect(() => extrudeFace(b, 'face-3', 0, 'e')).toThrow();
   });
+  it('fits a smaller opening to the shared span of unequal offset walls and keeps portal winding', () => {
+    const a = boxBrush('a','space',[-8,-6,0],[8,6,5],'m');
+    const b = boxBrush('b','space',[20,-1,0],[36,9,4],'m');
+    const fit = (width:number,height:number) => joinWorkshopFaces(a,'face-3',b,'face-5','c','Hall',undefined,{width,height});
+    const hall = fit(6,4);
+    expect(manifold(hall)).toBe(true);
+    expect(volume(hall)).toBeCloseTo(12.25*6*4);
+    expect(Math.min(...hall.vertices.map(v=>v[1]))).toBeCloseTo(-0.5);
+    expect(workshopPortalSection(hall,'end',0.5).every(p=>Math.abs(p[0]-14)<1e-5)).toBe(true);
+    expect(()=>fit(8,3)).toThrow(/7 wide/);
+    expect(()=>fit(4,5)).toThrow(/4 high/);
+    b.position[2]+=1;
+    expect(()=>fit(4,3)).toThrow(/floor heights/);
+  });
   it('joins matching opposed source walls with a closed overlapping corridor and refuses incompatible seams', () => {
     const a = boxBrush('a', 'space', [-8, -6, 0], [8, 6, 5], 'm');
     const b = boxBrush('b', 'space', [20, -6, 0], [36, 6, 5], 'm');
