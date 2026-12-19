@@ -70,6 +70,7 @@ try {
     .flatMap((c) => c.pages())
     .find((p) => p.url().includes('tauri.localhost'));
   page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('crash',()=>console.error('Packaged WebView renderer crashed'));
   await expect(page.locator('.application')).toBeVisible({ timeout: 90000 });
   receipt.windowShellMs = performance.now() - launchedAt;
   await confirmQaAdapter(page,receipt);
@@ -440,6 +441,18 @@ try {
         }
         return times;
       });
+      if(process.env.SPARK_CHECK_SCENE==='1'){
+        const tabs=page.getByRole('tablist',{name:'Inspector views'}).filter({visible:true});
+        const rows=page.locator('.world-layout:visible .material-lens-assignment');
+        await tabs.getByRole('tab',{name:'Details',exact:true}).click();
+        await expect(rows).toHaveCount(0);
+        await tabs.getByRole('tab',{name:'Scene',exact:true}).click();
+        await expect(rows.first()).toBeVisible();
+        const count=await rows.count();
+        await tabs.getByRole('tab',{name:'Details',exact:true}).click();
+        await expect(rows).toHaveCount(0);
+        console.log('SCENE '+JSON.stringify({map:project.title,assignments:count}));
+      }
       const search=await filter();
       const canvas=page.locator(viewport+':visible').first(),box=await canvas.boundingBox();
       await page.mouse.move(box.x+box.width*.48,box.y+box.height*.45);
@@ -2513,6 +2526,7 @@ try {
   }
   throw error;
 } finally {
+  if (!receipt.complete) console.error('Packaged app failure',JSON.stringify({exit:child.exitCode,signal:child.signalCode,errors:errors.slice(-3),lastOutput:Buffer.concat(chunks).toString().slice(-450)}));
   receipt.errors = errors;
   await fs.writeFile(path.join(root, 'startup.json'), JSON.stringify(receipt, null, 2) + '\n');
   await fs.writeFile(path.join(root, 'process.log'), Buffer.concat(chunks));

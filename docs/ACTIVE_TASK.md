@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 7006e3dd Windows Latest. CE Blood Gulch first draw 670 ms and textures ready 6862 ms. 42 native bitmap and resource tests passed for the candidate.
-Next action: Verify packaged CE Blood Gulch and MCC A10 draw, interaction, complete texture timings, counts, portrait availability and installer.
+Latest verified revision: 7006e3dd Latest preserved. Candidate 509a833b CE textures 4439 ms with matching counts but window closed on File menu after A10. No promotion. Investigating offscreen Scene work.
+Next action: Check Blood Gulch and A10 packaged profiles, multiple-map switching, on-demand Scene controls and animated portrait.
 
 ## Acceptance
 

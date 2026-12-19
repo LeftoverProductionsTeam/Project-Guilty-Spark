@@ -2424,8 +2424,12 @@ export default function World({
     setSurfaceSelection([pick]);
     return true;
   }
-  const materials = useMemo(() => shaderLegend(previewMesh), [previewMesh]);
-  const availableLightmapPages = useMemo(() => inspectLightmapPages(previewMesh), [previewMesh]);
+  // The inspector keeps all tabs mounted. Build the large read-only reports
+  // and assignment rows only when their Scene view is actually requested.
+  // The renderer independently validates every texture and BSP page above.
+  const showMaterials = inspector.view==='scene' && !chosen && (viewMode==='materials'||viewMode==='render');
+  const materials = useMemo(() => showMaterials ? shaderLegend(previewMesh) : [], [showMaterials,previewMesh]);
+  const availableLightmapPages = useMemo(() => showMaterials ? inspectLightmapPages(previewMesh) : [], [showMaterials,previewMesh]);
   const terrainShaders=useMemo(()=>new Set(inspection?.renderMesh?.materialRanges?.map(r=>r.shaderTagId)),[inspection?.renderMesh]);
   const materialPlan = useMemo(() => {
     if (!inspection?.renderMesh) return null;
@@ -2445,17 +2449,17 @@ export default function World({
     if(!remaining)return;let live=true;queueMicrotask(()=>{if(live)void previewVerifiedMaterialBatch('both',true);});return()=>{live=false;};
   },[project.id,inspection?.sha256,textureScope,automaticTextures,ownedPreviewPlan,autoPreviewLocked,activity.active,activity.graphicsResident]);
   const materialAudit = useMemo(() => {
-    if(!inspection || !previewMesh?.materialRanges?.length) return null;
+    if(!showMaterials || !inspection || !previewMesh?.materialRanges?.length) return null;
     try { return buildMaterialAudit(inspection, previewMesh); }
     catch { return null; } // a malformed cache never takes down the World viewport
-  }, [inspection,previewMesh]);
+  }, [showMaterials,inspection,previewMesh]);
   // Always use the complete, source-attributed compiled BSP mesh, not only a
   // viewport-selected subset, so page and material conflicts are not hidden.
   const bspAudit = useMemo(() => {
-    if (!inspection?.renderMesh?.materialRanges?.length) return {review:null, error:null};
+    if (!showMaterials || !inspection?.renderMesh?.materialRanges?.length) return {review:null, error:null};
     try { return {review:auditHaloBspRender(inspection, inspection.renderMesh),error:null}; }
     catch (e) { return {review:null,error:String(e)}; }
-  }, [inspection]);
+  }, [showMaterials,inspection]);
   function exportBspReview() {
     try {
       if(!inspection || !bspAudit.review)throw new Error('No validated BSP render audit is available');
@@ -3605,7 +3609,7 @@ export default function World({
             )}
           </section>
           <RenderFeatures project={project} edit={edit} inline />
-          {!chosen && (viewMode === 'materials' || viewMode === 'render') && materials.length > 0 && (
+          {showMaterials && materials.length > 0 && (
             <div className="material-lens">
               <p>
                 Shader IDs originate from this map. Internal mipmaps and exact pixels from pinned classic
