@@ -4,6 +4,8 @@ Original Master Engineering Prompts #04–#28 remain in scope alongside Product 
 
 ## Final Product Completion acceptance
 
+1a745bfd · [Terrain and portal acceptance](CREATOR_HANDOFF.md). Six rows distinguish installed editing, compiled output, private renderer-disabled infantry movement and read-only MegaWorld geometry. The D3D11 run stopped before crossing. No full gameplay gate was promoted.
+
 82b7aca5 · [Tag exchange and compiled copies](CREATOR_HANDOFF.md). All 453 incomplete entries have recorded gaps, acceptance tests and next actions across 29 workflow families. Of those, 444 have shared implementation links and nine are research entries. Seventeen incomplete rows carry the historical NOT IMPLEMENTED label, which overlaps these groups. A link alone does not establish working UI or native acceptance. The 17 verified and five blocked decisions are unchanged.
 
 - Missing implementation remains for arbitrary binary tag merging and general source reconstruction.

@@ -73,6 +73,7 @@ try {
     .contexts()
     .flatMap((c) => c.pages())
     .find((p) => p.url().includes('tauri.localhost'));
+  if (fitted) await page.setViewportSize({width:1280,height:800});
   page.on('pageerror', (e) => errors.push(String(e)));
   call = (command, args = {}) =>
     page.evaluate(({ command, args }) => window.__TAURI_INTERNALS__.invoke(command, args), { command, args });
@@ -189,6 +190,7 @@ try {
     await page.locator('.map-card').filter({has:page.getByRole('heading',{name:created.project.title,exact:true})}).click();
     await expect(workshop).toBeVisible();
     expect((await state()).workshop.portals[0]).toEqual(authored);
+    if (fitted) await fs.writeFile(path.join(root,'passage.json'), JSON.stringify(await state()), {flag:'wx'});
     if (process.env.SPARK_VISUAL_RECOVER_CE_SOURCE === '1') {
       const view = page.getByRole('region',{name:'Map viewer',exact:true});
       const buildPanel = view.locator('.forge-build-summary');

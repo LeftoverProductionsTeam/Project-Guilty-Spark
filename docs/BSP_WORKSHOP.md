@@ -1,5 +1,19 @@
 # Native BSP Workshop
 
+## Fit a corridor and blend a terrain edge
+
+**Inside one BSP.** Start with two playable rooms in Level editor → BSP Workshop. Select the first room, choose a wall under **Source face**, then open **Join source faces**. Pick the second room and its opposing wall. For unequal or offset walls, select **Fit passage to shared wall area**. Set width and height or choose **Use Warthog opening · 6 × 4**. Click **Create connecting corridor**. The corridor inherits the first wall’s material and overlaps each room by 0.125 world units. Move the rooms sideways if there is no shared width. If the floor elevations differ, align them or draw a ramp. The preset sizes the opening only. Check approaches and turns in game.
+
+Select the corridor’s **end** face. Choose **Fit passage portal**, set the position inside the passage, then **Place fitted portal**. Save and reopen before **Build & check playtest**. This portal divides visibility within one BSP. Use **BSP Connections** for separate imported regions.
+
+**Terrain tiles.** In Level editor select an unlocked terrain tile in World Outliner. In the sculpt controls set **Terrain brush radius**. When a neighboring tile has a mismatched border, choose **Blend** beside its name. The selected border takes the neighbor’s heights. The correction fades inward across the radius in grid cells. Radius zero affects the edge only. The neighbor can stay locked. Ctrl+Z reverses the blend.
+
+Tiles must meet along a full edge, with equal dimensions, grid resolution and base elevation, without rotation. A conflicting third tile or a change that breaks a joined corner stops the edit. Align the corner first or blend from the opposite tile. Imported compiled scenery and terrain require the separate BSP Connections workflow.
+
+For the 1a745bfd compilation and movement results see [Creator handoff](CREATOR_HANDOFF.md). In the guarded desktop test, SPARK_FITTED_PASSAGE=1 selects the replacement passage workflow and saves the reopened source as passage.json in the test directory. The opt-in compile_fitted_workshop_passage test accepts that document at the guarded output root, with SPARK_PASSAGE_KIT, SPARK_PASSAGE_TAGS and SPARK_PASSAGE_INVADER pointing to the matching kit, CE source and Invader respectively.
+
+## Existing workflow notes
+
 The current [demo workflows](DEMO_WORKFLOWS.md) add named volumes, explicit Room/Corridor/Ramp drawing, nearest-source-face picking, face/edge/vertex axes, matching-face corridor joins and opt-in world-distance UV tiling through the same source/compiler pipeline. Use **Learning center → Guides**, or **Build the demos · step by step** inside the Workshop. The historical evidence below retains its original scope; newer C63 human door acceptance is recorded separately in [C63](CONTINUATION_63_NATIVE_LOGIC.md).
 
 [C57](CONTINUATION_57_MEGAWORLD.md) adds direct source-face selection from Objects & gameplay into these existing tools, with native wall-extrusion/build/Undo acceptance. Its compiled Timberland–Sidewinder route and portal/start diagnostics retain a separate, still-pending two-way player gate. General imported-landscape reconstruction remains open.

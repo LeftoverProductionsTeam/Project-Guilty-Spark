@@ -2026,6 +2026,48 @@ try {
     expect(hash(await fs.readFile(map))).toBe(original);
     receipt.checks.push('Centered workspace names with an open map and unchanged original');
   }
+  if (process.env.SPARK_TERRAIN_BLEND === '1') {
+    const call = (command, args = {}) => page.evaluate(({command,args}) => window.__TAURI_INTERNALS__.invoke(command,args), {command,args});
+    await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false}});
+    await page.setViewportSize({width:1440,height:900});
+    const {project} = await call('create_quickforge_project',{title:'Terrain boundary QA',template:'customBlank',target:'haloCustomEdition'});
+    const doc = project.quickForge;
+    const materialId = doc.materials.find(m=>!m.name.startsWith('+')).id;
+    const tile = (name,x,height) => ({id:crypto.randomUUID(),name,materialId,kind:'terrain',position:[x,0,-1],
+      rotation:[0,0,0],dimensions:[8,8,2],steps:4,heights:Array(25).fill(height),visible:true,locked:false});
+    doc.geometry=[tile('West',0,0),tile('East',8,1)];
+    await call('save_project',{project});
+    const id=project.id;
+    const open=async()=>{
+      await page.reload();
+      await chooseTool(page,'Map library');
+      await page.locator('.map-card[data-project-id="'+id+'"]').click();
+      await chooseTool(page,'Level editor');
+      if(!await page.locator('.forge-tree-select').first().isVisible()) await openDrawer(page,'Build tools');
+      await page.locator('.forge-tree-select').filter({hasText:'West'}).click();
+      if(!await page.locator('.forge-inspector').isVisible()) await openDrawer(page,'Inspector');
+    };
+    const save=async value=>{
+      await page.keyboard.press('Control+s');
+      await expect.poll(async()=>{
+        const {project}=await call('open_project',{id});
+        return project.quickForge.geometry.map(b=>b.heights[14]);
+      },{timeout:15000}).toEqual([value,1]);
+    };
+    await open();
+    const blend=page.getByRole('button',{name:/Blend .* to East/});
+    await revealPagedControl(blend);
+    await blend.click();
+    await save(1);
+    await page.keyboard.press('Control+z');
+    await save(0);
+    await page.keyboard.press('Control+y');
+    await save(1);
+    await open();
+    await expect(page.getByText('1 terrain source seam',{exact:true})).toBeVisible();
+    await expect(blend).toHaveCount(0);
+    receipt.checks.push('Terrain border blend, Undo, Redo, Save and reopen with one joined seam');
+  }
   if (process.env.SPARK_CE_TAG_EXCHANGE === '1') {
     const directory = path.resolve('Runtimes/Halo Custom Edition/maps');
     const paths = ['bloodgulch.map', 'beavercreek.map'].map(name => path.join(directory, name));

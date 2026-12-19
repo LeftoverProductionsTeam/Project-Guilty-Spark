@@ -1,5 +1,20 @@
 # Spark creator handoff
 
+## Windows Latest 1a745bfd · Passage and terrain checks
+
+[Fit a passage or blend a border](BSP_WORKSHOP.md#fit-a-corridor-and-blend-a-terrain-edge). Build Latest.bat promoted 1a745bfdba78f239dd2df3653639cd38961fdeb6. GuiltySpark.exe SHA-256 defc711c69d11b83ed712690688b5b540aab19b73214efcc33e29b8cc9cf4fce. The startup record matched the installed executable. The installed terrain test used two prepared tiles. Blend, Save, Undo, Save, Redo and reopening preserved one seam and the destination heights.
+
+The desktop Workshop check started blank, used Two rooms + corridor + ramp, deleted the corridor, fitted a 6 × 4 replacement between Room A and Room B and placed an exact portal at X 13.8775. Undo, Redo, Save and reopen passed. Sustained GPU pressure interrupted desktop compilation. The following native builds used the editor geometry functions separately and the same H1A toolchain, CE source corrections and Invader. They were separate generated caches, not one uninterrupted desktop session.
+
+| CE609 SHA-256 | Result in private Forerunner Slayer |
+|---|---|
+| 435278b4f35952b1740197458133f4c290685382c6221efa0a6869e3663bc016 | D3D11 loaded and moved from X 32 to 20.328. The resource guard stopped the run before the doorway. |
+| fa109e598eb61d24e87feccdb704be42cd8658df99bcd02335aa545a12d86048 | Renderer disabled. Normal A, S and W inputs moved the player from X 32 through the opening to 4.262 and back to 26.192. Portal crossings at ticks 390–420 and 660–690 stayed at Z 0 with health and shields both 1.00. |
+
+Forerunner executable SHA-256 50ae8be858c93621a9c8d99df7db5e9bc78c5d41154bd5baa036393fa06a838c. These temporary builds exercised infantry traversal inside one BSP. Rendered traversal, ramp traversal, occupied vehicle clearance and separate BSP transitions remain open.
+
+Read-only MegaWorld regression on c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400 matched the mode hash and 19 unique region IDs. Twelve regions share slot 0, seven use odd slots 1–13 and six other slots contain connecting geometry. All 14 slots had finite bounds and nonempty collision and render geometry. Atlas counted 139,083 collision triangles, 145,469 render triangles and zero missing shader references. This does not certify visual fidelity or travel between regions.
+
 ## Tag transfer and compiled copies · 82b7aca5
 
 **Inspect a reference.** Select a tag in Tag editor → Properties. Follow the arrow beside a linked field to inspect its target. For comparison across maps, use Native Output → Extract, export or transfer tags → Export tag reference + dependencies. This saves a list of references only. Open the destination and choose Tag editor → Dependencies → Cross-map Tag Migration Preview → Review a previously exported tag manifest. Expand Indexed dependency comparison and choose Open matching tag. Matches require the same tag class and path. A numeric ID from the other map can point to something completely different.

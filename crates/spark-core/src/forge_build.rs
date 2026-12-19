@@ -767,6 +767,40 @@ pub fn run_prepared_job(
 mod tool_generation_tests {
     use super::*;
     #[test]
+    #[ignore = "Requires a guarded Workshop document, matching CE tags, H1A kit and Invader"]
+    fn compile_fitted_workshop_passage() {
+        let root=PathBuf::from(std::env::var_os("SPARK_GENERATED_ROOT").unwrap());
+        let doc: quickforge::QuickForgeDocument=serde_json::from_slice(
+            &fs::read(root.join("passage.json")).unwrap()).unwrap();
+        assert_eq!(doc.runtime_id,RuntimeId::HaloCustomEdition);
+        assert_eq!(doc.workshop.as_ref().unwrap().portals.len(),1);
+        let mut project=Project::new("Workshop passage");
+        project.quick_forge=Some(doc);
+        let tools=ForgeToolchain{
+            hek_directory:Some(std::env::var_os("SPARK_PASSAGE_KIT").unwrap().into()),
+            hek_tags_directory:Some(std::env::var_os("SPARK_PASSAGE_TAGS").unwrap().into()),
+            invader_directory:Some(std::env::var_os("SPARK_PASSAGE_INVADER").unwrap().into()),
+            hek_flavor:Some("h1aEk".into()),
+        };
+        let id=uuid::Uuid::new_v4().to_string();
+        project.active_build_target=Some(id.clone());
+        project.build_targets.push(crate::project::EngineBuildTarget{
+            id, name:"Owned CE source tags".into(),runtime_id:RuntimeId::HaloCustomEdition,
+            builder:"invader-ce".into(),hek_directory:tools.hek_directory.clone(),
+            hek_flavor:tools.hek_flavor.clone(),tags_directory:tools.hek_tags_directory.clone(),
+            invader_directory:tools.invader_directory.clone(),ce_compatible_tagset:true,open_sauce:false,
+        });
+        let receipt=run_job(&project,&tools,&root.join("jobs"),&uuid::Uuid::new_v4().to_string(),
+            false,vec![],Arc::new(AtomicBool::new(false)),|_|{}).unwrap();
+        assert_eq!(receipt.status,"validated","{:?}",receipt.blockers);
+        let file=receipt.build.as_ref().unwrap().output.as_ref().unwrap();
+        let native=maps::inspect_map(file,None).unwrap();
+        assert_eq!(native.header.version,609);
+        assert!(!native.mesh.indices.is_empty());
+        println!("Native CE {} collision triangles {}", native.mesh.indices.len()/3,native.sha256);
+        fs::write(root.join("passage-receipt.json"),serde_json::to_vec(&receipt).unwrap()).unwrap();
+    }
+    #[test]
     fn chupathingy_authoring_requires_a_reviewed_ce_profile_and_keeps_other_engines_separate() {
         use crate::project::EngineBuildTarget;
         let mut p=Project::new("Chupathingy authoring");
