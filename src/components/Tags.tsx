@@ -7,7 +7,7 @@ import TagFields from './TagFields';
 import {isReflectionField} from '../nativeShaderTextures';
 import HudEditor from './HudEditor';
 import {isNativeHud,type HudDuplicateSource} from '../nativeHud';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDownToLine, ArrowRight, ChevronRight, FileCode2, GitBranch, RotateCcw, Search, Sparkles } from 'lucide-react';
 import type { LibraryEntry, MapInspection, Project, Tag, TagField } from '../types';
 import {
@@ -95,18 +95,22 @@ export default function Tags({
   const [hudReview,setHudReview]=useState<{key:string;source:HudDuplicateSource}|null>(null);
   const [vrPointPreview, setVrPointPreview] = useState<{ tagId: number; point: VrPointPreview } | null>(null);
   const [previewMaterials,setPreviewMaterials] = useState<{key:string;ids:number[]}|null>(null);
+  const [exchangeOpen,setExchangeOpen]=useState(false);
+  const listRequest=useRef(0);
   const [extractingTag,setExtractingTag] = useState<number|null>(null);
   const [exchangeJobs,setExchangeJobs] = useState<{
     jobId:string;sourceProjectId:string;sourceEngine:string;sourceVersion:number;
     sourceSha256:string;requestedTag:string;fileCount:number;totalBytes:number;
   }[]>([]);
+  const compatibleJobs=exchangeJobs.filter(job=>job.sourceProjectId!==project.id &&
+    job.sourceEngine===project.source?.engine && job.sourceVersion===project.source?.cacheVersion);
   const [selectedExchange,setSelectedExchange]=useState('');
   const [stagingTag,setStagingTag]=useState(false);
   const [stagedReceipt,setStagedReceipt]=useState<{
     jobId:string;tagRoot:string;fileCount:number;totalBytes:number;notice:string;status:string;
   }|null>(null);
   const [extractionReceipt,setExtractionReceipt] = useState<{
-    jobId:string;tagRoot:string;files:{path:string;bytes:number;sha256:string}[];
+    sourceKey:string;jobId:string;tagRoot:string;files:{path:string;bytes:number;sha256:string}[];
     totalBytes:number;status:string;requestedTag:string;notice:string;
   }|null>(null);
   function applyNativeFields(review: BaboonProjectFieldReview) {
@@ -119,21 +123,25 @@ export default function Tags({
     }), project);
     return edit(revised, 'Apply reviewed native tag values') !== false;
   }
+  const sourceKey=JSON.stringify([project.id,inspection?.sha256,selected]);
   async function refreshTagExchanges() {
     if (!native) return;
+    const request=++listRequest.current;
     try {
       const result=await call<typeof exchangeJobs>('list_tag_exchanges');
+      if(request!==listRequest.current)return;
       setExchangeJobs(result);
+      setSelectedExchange(id=>result.some(row=>row.jobId===id)?id:'');
     } catch(error) {notify(`Could not list extracted tag sources: ${String(error)}`);}
   }
   useEffect(() => {
-    if(native) void refreshTagExchanges();
-  // Source jobs are refreshed on mount or explicit user action.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if(exchangeOpen&&native) void refreshTagExchanges();
+    return ()=>{listRequest.current++;};
+  }, [exchangeOpen,project.id,inspection?.sha256]);
   useEffect(() => {
+    setSelectedExchange('');
     setStagedReceipt(null);
-  }, [project.id]);
+  }, [project.id,inspection?.sha256]);
   useEffect(() => {
     if (focusTagId !== null && focusTagId !== undefined && inspection?.tags.some((tag) => tag.id === focusTagId)) {
       navigateToTag(focusTagId);
@@ -147,6 +155,7 @@ export default function Tags({
   const hasHudEdits=project.tagEdits.some(change=>change.fieldKey.startsWith('hud:'));
   async function extractSelectedTag() {
     if (!selectedTag) return;
+    setExchangeOpen(true);
     setExtractingTag(selectedTag.id);
     setExtractionReceipt(null);
     try {
@@ -157,13 +166,13 @@ export default function Tags({
           tagId: selectedTag.id,
         },
       );
-      setExtractionReceipt(receipt);
+      setExtractionReceipt({...receipt,sourceKey});
       await refreshTagExchanges();
       notify(
-        `Invader extracted ${receipt.files.length} real tag files to an isolated local folder. Not imported into any other map.`,
+        `Extracted ${receipt.requestedTag} and its related files (${receipt.files.length} total) to a separate folder.`,
       );
     } catch (error) {
-      notify(`Actual tag extraction rejected: ${String(error)}`);
+      notify(`Could not extract this tag: ${String(error)}`);
     } finally {
       setExtractingTag(null);
     }
@@ -201,8 +210,8 @@ export default function Tags({
   const materialField = materialBitmapField(material);
   const ownBitmapField = materialBitmapField(selectedTag);
   const bitmaps=useMemo(()=>material?material.references.flatMap(reference=>{
-    const target=reference.class==='bitm'?tags.find(tag=>tag.id===effectiveReferenceId(project,material,reference)&&tag.class==='bitm'):undefined;
-    return target?[target]:[];
+    const target=reference.class==='bitm'?lookupTag(tags,effectiveReferenceId(project,material,reference)):undefined;
+    return target?.class==='bitm'?[target]:[];
   }).filter((tag,index,values)=>values.findIndex(value=>value.id===tag.id)===index):materialRelated?.bitmaps??[],[material,materialRelated,inspection,project.tagEdits]);
   const [bitmapQuery,setBitmapQuery]=useState('');
   const [liveBitmap,setLiveBitmap]=useState<{context:string;shader:number;bitmap:number}|null>(null);
@@ -222,7 +231,8 @@ export default function Tags({
   const firstPersonModel = firstPersonReference
     ? tags.find(tag => tag.id === firstPersonReference.targetId && tag.class === 'mod2' && !tag.external) : undefined;
   const markerModelId = selectedTag?.references.find(reference => reference.label === 'Model')?.targetId;
-  const markerModel = tags.find(tag => tag.id === markerModelId && tag.class === 'mod2' && !tag.external);
+  const modelTag = lookupTag(tags,markerModelId);
+  const markerModel = modelTag?.class==='mod2'&&!modelTag.external?modelTag:undefined;
   const firstPersonGraph = selectedTag?.references.some(reference =>
     reference.label === 'First-person animation graph' &&
     tags.some(tag => tag.id === reference.targetId && tag.class === 'antr' && !tag.external));
@@ -607,7 +617,7 @@ export default function Tags({
                 onClick={() => {writeMapSession(project.id,'smart-edit.open',true);chooseContext('Properties');}}>
                 Save edited map copy…
               </button>}
-              <details className="tag-secondary-actions">
+              <details className="tag-secondary-actions" open={exchangeOpen} onToggle={event=>setExchangeOpen(event.currentTarget.open)}>
                 <summary>Extract, export or transfer tags</summary>
                 <div className="tag-exchange-actions">
                   <button
@@ -644,15 +654,15 @@ export default function Tags({
                       : 'Extract real .tag + dependencies (Invader)'}
                   </button>
                   <span className="subtle">
-                    Requires owner-installed Invader in Settings and matching original resource maps. Actual
-                    extraction is opt-in and never overwrites game tags.
+                    Select Invader in Settings and connect the original map resources. Extraction reads the original map. Build your edits first to extract a revised version.
                   </span>
-                  {extractionReceipt && (
+                  {extractionReceipt?.sourceKey===sourceKey && (
                     <div className="tag-extraction-receipt" role="status">
                       <strong>
                         {extractionReceipt.files.length} files / {formatNumber(extractionReceipt.totalBytes)}{' '}
                         bytes · {extractionReceipt.status}
                       </strong>
+                      <strong>{extractionReceipt.requestedTag}</strong>
                       <code>{extractionReceipt.tagRoot}</code>
                       <button
                         type="button"
@@ -672,7 +682,7 @@ export default function Tags({
                   )}
                   {native && project.source && (
                     <div className="tag-staging-panel">
-                      <strong>Cross-map .tag staging (isolated, no scenario edits)</strong>
+                      <strong>Bring tags from another map</strong>
                       <button
                         type="button"
                         className="small-button"
@@ -680,25 +690,19 @@ export default function Tags({
                         disabled={stagingTag}
                         onClick={() => void refreshTagExchanges()}
                       >
-                        Refresh extracted source jobs
+                        Refresh available tags
                       </button>
                       <select
                         aria-label="Select extracted tag tree from another compatible map"
+                        disabled={stagingTag}
                         value={selectedExchange}
                         onChange={(e) => {
                           setSelectedExchange(e.target.value);
                           setStagedReceipt(null);
                         }}
                       >
-                        <option value="">Choose extracted tags from another map</option>
-                        {exchangeJobs
-                          .filter(
-                            (j) =>
-                              j.sourceProjectId !== project.id &&
-                              j.sourceEngine === project.source?.engine &&
-                              j.sourceVersion === project.source?.cacheVersion,
-                          )
-                          .map((j) => (
+                        <option value="">{compatibleJobs.length?'Choose extracted tags from another map':'No compatible tag sets found'}</option>
+                        {compatibleJobs.map((j) => (
                             <option key={j.jobId} value={j.jobId}>
                               {j.requestedTag} · {j.fileCount} files · {j.sourceSha256.slice(0, 12)}
                             </option>
@@ -708,7 +712,7 @@ export default function Tags({
                         type="button"
                         className="small-button"
                         title="Verify original tag and dependency hashes, then copy the tag tree into a new isolated destination folder. Never merges into a scenario or stock installation."
-                        disabled={!selectedExchange || stagingTag}
+                        disabled={stagingTag || !compatibleJobs.some(job=>job.jobId===selectedExchange)}
                         onClick={async () => {
                           setStagingTag(true);
                           setStagedReceipt(null);
@@ -756,9 +760,8 @@ export default function Tags({
                         </div>
                       )}
                       <span className="subtle">
-                        Same Halo engine/cache version only. All tag bytes are re-hashed before and after
-                        copying into new managed storage. You must still resolve dependencies and compile a
-                        compatible scenario.
+                        {compatibleJobs.length===0&&'Open another map of this Halo version, select a tag and choose File → Export tag + dependencies. Return here and refresh. '}
+                        Spark checks the files and copies them to a separate project folder. To place a supported object, drag it from the Asset Library and rebuild the map.
                       </span>
                     </div>
                   )}
@@ -832,6 +835,7 @@ export default function Tags({
               notify={notify}
             />
             <TagMigrationReviewPanel
+              onNavigate={id=>navigateToTag(id,'Properties')}
               key={`migration:${project.id}:${inspection.sha256}`}
               project={project}
               inspection={inspection}

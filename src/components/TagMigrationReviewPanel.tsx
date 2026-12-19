@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Download, FileSearch, GitCompareArrows, ShieldAlert } from 'lucide-react';
 import type { MapInspection, Project } from '../types';
 import { exportTagMigrationReview, reviewTagMigration } from '../tagMigrationReview';
@@ -6,9 +6,11 @@ import { downloadLocalText } from '../exportHelpers';
 import { Pill } from './ui';
 
 /** No native process, map mutation, or filesystem write. Explicitly user-selected JSON only. */
-export default function TagMigrationReviewPanel({project,inspection,notify}:{
+export default function TagMigrationReviewPanel({project,inspection,notify,onNavigate}:{
+  onNavigate:(id:number)=>void;
   project:Project;inspection:MapInspection;notify:(message:string)=>void;
 }) {
+  const generation=useRef(0);
   const [contents,setContents]=useState('');
   const [filename,setFilename]=useState('');
   const [fileError,setFileError]=useState('');
@@ -19,6 +21,7 @@ export default function TagMigrationReviewPanel({project,inspection,notify}:{
   },[contents,project,inspection]);
   const report=outcome.report;
   async function selectFile(file:File|undefined){
+    const request=++generation.current;
     setFileError('');setContents('');setFilename('');
     if(!file)return;
     if(file.size>524288 || file.size<=0 || !/\.json$/i.test(file.name)){
@@ -26,18 +29,19 @@ export default function TagMigrationReviewPanel({project,inspection,notify}:{
     }
     try{
       const text=await file.text();
+      if(request!==generation.current)return;
       if(text.length>524288)throw new Error('Manifest exceeds 512 KiB');
       setContents(text);setFilename(file.name);
-    }catch(error){setFileError(`Could not read manifest: ${String(error)}`);}
+    }catch(error){if(request===generation.current)setFileError(`Could not read manifest: ${String(error)}`);}
   }
   return <section className="gs-tag-migration" aria-label="Cross-map tag migration preview">
     <details className="gs-migration-disclosure">
     <summary><GitCompareArrows size={13}/><strong>Cross-map Tag Migration Preview</strong><small>{report?`${report.selected.length} tags reviewed`:'Read-only manifest review'}</small></summary>
-    <p className="subtle">Old Eschaton/HMT-style transplants need more than matching datum IDs. Export a <strong>tag reference + dependencies</strong> JSON manifest from one map, open the destination map here, then select the JSON to compare class/path identities. Source and destination caches stay untouched.</p>
+    <p className="subtle">Choose a tag reference file from another map. Open a match to inspect or edit it in this map. For missing tags, open the original map and choose File → Export tag + dependencies. Comparing files leaves both maps unchanged.</p>
     <div className="gs-migration-actions">
       <label htmlFor="gs-migration-file"><FileSearch size={14}/> Review a previously exported tag manifest</label>
       <input id="gs-migration-file" type="file" accept=".json,application/json" aria-label="Choose a source map tag-reference JSON manifest"
-        onChange={e=>void selectFile(e.target.files?.[0])}/>
+        onChange={e=>{void selectFile(e.target.files?.[0]);e.target.value='';}}/>
       {filename&&<small>Loaded locally: {filename}</small>}
     </div>
     {(fileError||outcome.error)&&<p role="alert" className="gs-lineage-warning"><ShieldAlert size={14}/>{fileError||outcome.error}</p>}
@@ -57,11 +61,11 @@ export default function TagMigrationReviewPanel({project,inspection,notify}:{
       <details className="gs-lineage-detail" open>
         <summary>Selected source tag identities ({report.selected.length})</summary>
         <div className="gs-lineage-list">
-          {report.selected.slice(0,64).map((item,i)=><div key={i} className="gs-migration-row">
+          {report.selected.map((item,i)=><div key={i} className="gs-migration-row">
             <div><code>{item.class}</code> <strong>{item.path}</strong><small>{item.note}</small></div>
             <Pill tone={item.status==='identity-present'?'blue':'amber'}>{item.status.replaceAll('-',' ')}</Pill>
+            {item.destinationId!==undefined&&<button type="button" className="small-button" onClick={()=>onNavigate(item.destinationId!)}>Open matching tag</button>}
           </div>)}
-          {report.selected.length>64&&<p className="subtle">Showing 64 of {report.selected.length} selected tags; the report contains bounded totals for all.</p>}
         </div>
       </details>
       <details className="gs-lineage-detail">
@@ -71,6 +75,7 @@ export default function TagMigrationReviewPanel({project,inspection,notify}:{
             <div><code>{item.fromClass} → {item.targetClass}</code>
               <strong>{item.targetPath??'Reference target path not indexed'}</strong></div>
             <Pill tone={item.status==='present-in-target'?'blue':'amber'}>{item.status.replaceAll('-',' ')}</Pill>
+            {item.destinationId!==undefined&&<button type="button" className="small-button" onClick={()=>onNavigate(item.destinationId!)}>Open matching tag</button>}
           </div>)}
           {report.dependencies.length===0&&<p className="subtle">No references were indexed in the selected source tags. That does not establish an empty underlying dependency tree.</p>}
         </div>

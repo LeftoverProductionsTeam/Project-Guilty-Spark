@@ -97,7 +97,7 @@ export default function TagFields({
         const unitTeam = field.key === 'unit-default-team';
         const detailedReference = field.kind === 'reference' && ['proj', 'actv', 'vehi'].includes(field.targetClass ?? '');
         const references=field.kind==='reference' ? index.byClass.get(field.targetClass??'')?.slice()??[] : [];
-        const linked = (compact || detailedReference || tag.class === 'actv') && references.some(candidate=>candidate.id===value);
+        const linked = field.kind==='reference' && !!field.targetClass && index.byId.get(value)?.class===field.targetClass;
         if (compact && field.targetClass === 'bitm') references.sort((a,b)=>a.path.localeCompare(b.path));
         if(detailedReference)references.sort((a,b)=>shortPath(renamedTagPath(project,a)).localeCompare(shortPath(renamedTagPath(project,b)))||renamedTagPath(project,a).localeCompare(renamedTagPath(project,b)));
         const picker = field.kind === 'reference' && (
@@ -108,7 +108,7 @@ export default function TagFields({
             title={referencePath(value)}
             onChange={(event) => change(field, Number(event.target.value))}
           >
-            {!references.some(candidate => candidate.id === value) && (
+            {!linked && (
               <option value={value} disabled>Unresolved reference · {value}</option>
             )}
             {references.map((candidate) => {

@@ -13,6 +13,7 @@ export type DependencyStatus =
   'present-in-target' | 'in-selected-source' | 'missing-from-target' |
   'class-conflict' | 'unknown-source-path' | 'inconsistent-source-reference';
 export interface MigrationTagRow {
+  destinationId?:number;
   class: string;
   path: string;
   status: MigrationStatus;
@@ -20,6 +21,7 @@ export interface MigrationTagRow {
   note: string;
 }
 export interface MigrationDependencyRow {
+  destinationId?:number;
   fromClass: string;
   targetClass: string;
   targetPath: string | null;
@@ -102,7 +104,7 @@ export function reviewTagMigration(manifestJson:string,project:Project,inspectio
     const status:MigrationStatus=byIdentity.has(identity)?'identity-present':
       classesAtPath.has(norm(tag.path))?'class-conflict':'not-present';
     selectedCounts[status]++;
-    selected.push({class:tag.class,path:tag.path,status,
+    selected.push({class:tag.class,path:tag.path,status,destinationId:byIdentity.get(identity)?.id,
       note:status==='identity-present'?'Matching class/path only. Contents and processed fields may differ.':
         status==='class-conflict'?'Target uses this path under a different tag class; manual reconciliation required.':
           'Not present in inspected target cache; a real compatible source tag may need extraction.'});
@@ -121,7 +123,8 @@ export function reviewTagMigration(manifestJson:string,project:Project,inspectio
       }
       dependencyCounts[disposition]++;
       if(dependencies.length<MAX_DEPENDENCY_ROWS)
-        dependencies.push({fromClass:tag.class,targetClass:ref.class,targetPath:ref.path,status:disposition});
+        dependencies.push({fromClass:tag.class,targetClass:ref.class,targetPath:ref.path,status:disposition,
+          destinationId:disposition==='present-in-target'&&ref.path?byIdentity.get(key({class:ref.class,path:ref.path}))?.id:undefined});
     }
   }
   const compatible=bundle.source.cacheVersion===inspection.header.version &&

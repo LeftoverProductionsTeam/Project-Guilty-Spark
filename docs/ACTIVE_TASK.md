@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 2b1e0e93 Windows Latest. SHA-256 af0cc1b1c36f77847cb8236e12213e661a0b4c5cc53410e1348810be3752b7e5. Build Latest.bat, 77 guide routes, 16 preview results matched. 806 unit and 111 native checks passed, 9 ignored. Both installed viewport runs passed, Blood Gulch 870 ms, A10 2994 ms first draw. Relay Sweep prepared, reopened and compiled, live wave one only.
-Next action: After sustained GPU contention clears, run one guarded desktop profile on MegaWorld. Check Relay Sweep in Forerunner by strafing north from (-5,-4) past the ramp to Y=3, then east toward (4,3). Refresh each held movement key until the turn, observe the host actors, wave two and victory. Review delayed A10 thumbnails, CE first interaction and Warthog placement. See CREATOR_HANDOFF.md for evidence and remaining gates.
+Next action: Validate the integrated tag transfer build. 12 native tests passed including CE pistol extraction, staging and separate scenery copy readback. Reconcile individual tag rows and guide after installation.
 
 ## Acceptance
 

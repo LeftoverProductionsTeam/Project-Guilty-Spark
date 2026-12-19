@@ -180,12 +180,15 @@ pub(crate) fn verify_source_snapshot(source:&project::Source,resources:Option<&P
 // Direct extraction plus the existing native dependency reader avoids that
 // compiler path; it does not ignore extraction errors or missing references.
 fn direct_asset_closure(query:&str,output:&str,files:&[ExtractedFile])->Result<std::collections::BTreeSet<String>> {
+    checked_asset_closure(query,output,files,2048)
+}
+fn checked_asset_closure(query:&str,output:&str,files:&[ExtractedFile],limit:usize)->Result<std::collections::BTreeSet<String>> {
     let mut wanted=std::collections::BTreeSet::from([query.replace('\\',"/")]);
     for row in crate::native_operations::dependency_lines(output)? {
         if row.reported_broken{return invalid(format!("Native asset dependency is broken: {}",row.path));}
         wanted.insert(row.path);
     }
-    if wanted.len()>2048{return invalid("Native asset closure exceeds 2048 checked tags");}
+    if wanted.len()>limit{return invalid(format!("Native asset closure exceeds {limit} checked tags"));}
     let available:std::collections::BTreeSet<_>=files.iter().map(|file|file.path.as_str()).collect();
     if let Some(missing)=wanted.iter().find(|path|!available.contains(path.as_str())){return invalid(format!("Direct extraction is missing an asset dependency: {missing}"));}
     Ok(wanted)
@@ -262,13 +265,17 @@ pub fn extract_selected_tag(
     let scoped_actor = scoped_mcc && tag.class == "actv";
     let direct_asset = !scoped_actor && matches!(tag.class.as_str(),"actv"|"vehi");
     let dependency_reader = if whole_cache { None } else { build::tool_path(tools, "invader-dependency") };
+    // Recursive extraction may exit cleanly while omitting a loose dependency.
+    // Use the same exact-source recovery as a reported partial extraction.
+    let verify_recursive = dependency_reader.is_some() && !direct_asset && !scoped_mcc
+        && matches!(tag.class.as_str(), "weap" | "eqip" | "itmc" | "bipd" | "scen" | "mach" | "ctrl" | "senv" | "soso" | "mod2" | "proj");
     if (direct_asset || scoped_mcc) && dependency_reader.is_none() {
         return invalid("invader-dependency is required to recover the complete native asset closure");
     }
     if let Some(reader)=&dependency_reader{reject_links(reader)?;}
     if cancel.load(std::sync::atomic::Ordering::Relaxed){return invalid("Native extraction cancelled before input preparation");}
     let prepared_legacy=crate::legacy::normalized_extraction_input(source,inspection)?;
-    let mut inputs=ExtractInputs{legacy_input_sha256:prepared_legacy.as_ref().map(|(_,report)|report.input_sha256.clone()),schema_version:if scoped_mcc{6}else if tag.class=="vehi"{5}else if direct_asset{4}else if prepared_legacy.is_some(){3}else if whole_cache{2}else{1},tools:std::collections::BTreeMap::from([("invader-extract".into(),maps::hash_file(&executable)?),("invader-info".into(),maps::hash_file(&info)?)]),resources:project::resource_hashes(resources)?,resource_directory:resources.to_owned(),audio_bank:if scoped_mcc { source.audio_resources.clone() } else { None }};
+    let mut inputs=ExtractInputs{legacy_input_sha256:prepared_legacy.as_ref().map(|(_,report)|report.input_sha256.clone()),schema_version:if verify_recursive{7}else if scoped_mcc{6}else if tag.class=="vehi"{5}else if direct_asset{4}else if prepared_legacy.is_some(){3}else if whole_cache{2}else{1},tools:std::collections::BTreeMap::from([("invader-extract".into(),maps::hash_file(&executable)?),("invader-info".into(),maps::hash_file(&info)?)]),resources:project::resource_hashes(resources)?,resource_directory:resources.to_owned(),audio_bank:if scoped_mcc { source.audio_resources.clone() } else { None }};
     if let Some(reader)=&dependency_reader{inputs.tools.insert("invader-dependency".into(),maps::hash_file(reader)?);}
     if let Some(receipt)=reusable_extraction(managed_root,source,&project.id,&query,&inputs)?{return Ok(receipt);}
     let out_root=managed_root.join("tag-exchanges");
@@ -324,7 +331,8 @@ pub fn extract_selected_tag(
                 if !direct_asset && !scoped_actor && dependency_reader.is_some() => Some(reason),
             Err(reason) => return Err(reason),
         };
-        if let Some(reader) = dependency_reader.as_ref().filter(|_| scoped_mcc || partial.is_some()) {
+        let mut recursive_listing = None;
+        if let Some(reader) = dependency_reader.as_ref().filter(|_| verify_recursive || scoped_mcc || partial.is_some()) {
             let dependency_args = ["-t".into(), tags.to_string_lossy().into_owned(), "-r".into(), query.clone()];
             // Invader may reject a valid effect while compiling the recursive
             // search graph. Recover exact loose tags from the preserved cache.
@@ -336,7 +344,7 @@ pub fn extract_selected_tag(
                 runner.run(&executable, &root_args, &staging, "extract", 71)?;
             }
             let mut retried = std::collections::BTreeSet::new();
-            let broken = loop {
+            let (broken, initial_listing) = loop {
                 let listed = runner.run(reader, &dependency_args, &staging, "asset-dependencies", 72)?;
                 let broken: Vec<_> = crate::native_operations::dependency_lines(&listed)?
                     .into_iter().filter(|row| row.reported_broken).collect();
@@ -350,7 +358,7 @@ pub fn extract_selected_tag(
                     retried.insert(key);
                 }
                 if exact_queries.is_empty() {
-                    break broken;
+                    break (broken, listed);
                 }
                 // Use non-recursive searches for the omitted tags. The next
                 // native dependency readback checks any references they add.
@@ -411,14 +419,21 @@ pub fn extract_selected_tag(
                 let bank = inputs.audio_bank.as_ref().ok_or_else(|| SparkError::Invalid("Native asset audio bank is unpinned".into()))?;
                 crate::mcc_audio::Bank::open(bank)?.verify()?;
             }
-            let checked = runner.run(reader, &dependency_args, &staging, "asset-dependencies", 76)?;
+            // Only sound recovery writes tags after the last recursive listing.
+            let checked = if broken_sounds.is_empty() {
+                initial_listing
+            } else {
+                runner.run(reader, &dependency_args, &staging, "asset-dependencies", 76)?
+            };
             if maps::hash_file(reader)? != inputs.tools["invader-dependency"] {
                 return invalid("Native asset dependency reader changed during extraction");
             }
-            let (files, _) = inventory_with_limit(&tags, MAX_FILES)?;
-            let wanted = direct_asset_closure(&query, &checked, &files)?;
             if partial.is_some() || scoped_actor {
+                let (files, _) = inventory_with_limit(&tags, MAX_FILES)?;
+                let wanted = direct_asset_closure(&query, &checked, &files)?;
                 retain_asset_closure(&tags, &files, &wanted)?;
+            } else {
+                recursive_listing = Some(checked);
             }
         }
         if let Some(reader)=dependency_reader.as_ref().filter(|_| direct_asset) {
@@ -433,6 +448,9 @@ pub fn extract_selected_tag(
         }
         let (files,total_bytes) = inventory_with_limit(&tags, extraction_file_limit(source.cache_version, &query))
             .map_err(|error| SparkError::Invalid(format!("Could not verify Invader output: {error}")))?;
+        if let Some(listing) = recursive_listing {
+            checked_asset_closure(&query, &listing, &files, if verify_recursive { MAX_FILES } else { 2048 })?;
+        }
         if files.is_empty() || !files.iter().any(|f|f.path.eq_ignore_ascii_case(&expected.to_string_lossy().replace('\\',"/"))) {
             return invalid("Invader finished without producing the selected requested .tag file");
         }
@@ -637,6 +655,71 @@ mod tests {
     }
 
     use super::*;
+    #[test]
+    #[ignore = "requires the local CE maps, Invader and guarded QA workspace"]
+    fn installed_ce_weapon_exchange() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().parent().unwrap();
+        let maps_dir = root.join("Runtimes/Halo Custom Edition/maps");
+        let work = std::env::var_os("SPARK_GENERATED_ROOT").expect("use guarded Cargo");
+        let output = tempfile::tempdir_in(work).unwrap();
+        let tools = Toolchain {
+            invader_directory: Some(root.join("tools/invader")),
+            resource_directory: Some(maps_dir.clone()),
+            h1a_directory: None,
+            base_tags_directory: None,
+        };
+        let open = |name: &str| {
+            let path = maps_dir.join(format!("{name}.map"));
+            let inspection = maps::inspect_map(&path, Some(&maps_dir)).unwrap();
+            let mut project = Project::new(name);
+            project.source = Some(project::Source {
+                audio_resources: None, original_path: path.clone(), preserved_path: path,
+                sha256: inspection.sha256.clone(), cache_version: inspection.header.version,
+                engine: inspection.header.engine.clone(), scenario_path: format!("levels/test/{name}/{name}"),
+                archive: None, resource_directory: Some(maps_dir.clone()),
+                resource_sha256: project::resource_hashes(&maps_dir).unwrap(),
+            });
+            (project, inspection)
+        };
+        let (source, inspection) = open("bloodgulch");
+        let (target, _) = open("beavercreek");
+        let tag = inspection.tags.iter().find(|tag| tag.class=="weap" &&
+            tag.path.replace('\\',"/").eq_ignore_ascii_case("weapons/pistol/pistol")).unwrap();
+        let new_id = || uuid::Uuid::new_v4().to_string();
+        let receipt = extract_selected_tag(&source, &inspection, &tools, output.path(), &new_id(),
+            tag.id, Arc::new(AtomicBool::new(false)), |_| {}).unwrap();
+        assert!(receipt.files.iter().any(|file|file.path.ends_with(".projectile")));
+        let staged = stage_into_project(&target, output.path(), &receipt.job_id, &new_id()).unwrap();
+        assert_eq!(receipt.inventory(&staged.tag_root).unwrap().0, receipt.files);
+        // CE609 permits a separate fixed-size scenery edit, never a binary weapon merge.
+        let mut edited = source.clone();
+        edited.scene = inspection.objects.clone();
+        let scenery = inspection.tags.iter().find(|t| t.class == "scen" && !t.external &&
+            t.fields.iter().any(|f| f.key == "bounding-radius")).unwrap();
+        let radius = scenery.fields.iter().find(|f| f.key == "bounding-radius").unwrap();
+        let expected = (radius.value.as_f64().unwrap() + 0.125) as f32;
+        edited.tag_edits.push(project::TagEdit {
+            tag_id: scenery.id, field_key: radius.key.clone(), value: serde_json::json!(expected),
+        });
+        let plan = crate::smart_edit::analyze(&edited, &inspection).unwrap();
+        assert!(plan.direct_blockers.is_empty(), "{:?}", plan.direct_blockers);
+        assert_eq!(plan.cells.len(), 1);
+        let bytes = crate::smart_edit::read_direct_source(&edited).unwrap();
+        let copy = crate::smart_edit::apply(&bytes, &plan.cells).unwrap();
+        assert!(crate::smart_edit::verify_footprint(&bytes, &copy, &plan.cells).unwrap() > 0);
+        let path = output.path().join("bloodgulch.map");
+        fs::write(&path, copy).unwrap();
+        let reopened = maps::inspect_map(&path, Some(&maps_dir)).unwrap();
+        let changed = reopened.tags.iter().find(|t| t.id == scenery.id && t.path == scenery.path).unwrap();
+        let actual = changed.fields.iter().find(|f| f.key == radius.key).unwrap();
+        assert_eq!(actual.value.as_f64().unwrap() as f32, expected);
+        for p in [&source, &target] {
+            let original=p.source.as_ref().unwrap();
+            assert_eq!(maps::hash_file(&original.original_path).unwrap(), original.sha256);
+        }
+        println!("CE weapon verified {} files, {} bytes",receipt.files.len(),receipt.total_bytes);
+    }
+
     #[test]
     fn class_and_path_are_strict(){
         assert_eq!(tag_query("weapons\\pistol\\pistol","weap").unwrap().0,"weapons\\pistol\\pistol.weapon");

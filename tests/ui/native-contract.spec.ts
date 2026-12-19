@@ -705,6 +705,44 @@ async function openFixture(page: Page) {
   await expect(page.getByRole('heading', { name: 'test', exact: true })).toBeVisible();
 }
 
+test('tag transfer opens the matching local dependency and keeps late extraction results with the original selection',async({page})=>{
+  await mockDesktop(page);
+  await page.evaluate(()=>{
+    const w=window as any, invoke=w.__TAURI_INTERNALS__.invoke;
+    w.__sparkMock.projects.a.inspection.tags.push({id:72,index:1,class:'proj',path:'projectiles/bolt',external:false,fields:[],references:[]});
+    w.__TAURI_INTERNALS__.invoke=async(command:string,args:any)=>{
+      if(command==='list_tag_exchanges'){w.exchangeReads=(w.exchangeReads??0)+1;return [];}
+      if(command==='extract_selected_tag_tree')return new Promise(resolve=>w.completeExtract=()=>resolve({
+        jobId:'original',files:[],requestedTag:'test.weapon',tagRoot:'original-only',totalBytes:0,status:'done',notice:'done'}));
+      return invoke(command,args);
+    };
+  });
+  await openFixture(page);
+  await page.getByRole('tab',{name:'Native Output',exact:true}).click();
+  expect(await page.evaluate(()=>(window as any).exchangeReads??0)).toBe(0);
+  await page.getByText('Extract, export or transfer tags',{exact:true}).click();
+  await expect.poll(()=>page.evaluate(()=>(window as any).exchangeReads)).toBe(1);
+  await page.getByRole('button',{name:/Extract real .tag/}).click();
+  await page.getByRole('tab',{name:'Dependencies',exact:true}).click();
+  const review=page.getByRole('region',{name:'Cross-map tag migration preview'});
+  await review.locator('summary').first().click();
+  const manifest={format:'guilty-spark-tag-reference-bundle',version:1,gameDataIncluded:false,
+    source:{sha256:'b'.repeat(64),cacheVersion:7,engine:'Synthetic test fixture',scenarioPath:'levels/source'},
+    tags:[{id:99,class:'weap',path:'weapons/test',dependencies:[
+      {label:'Projectile',class:'proj',path:'projectiles/bolt',targetId:1},
+      {label:'Missing',class:'bitm',path:'absent/image',targetId:72}]}]};
+  await review.locator('input[type=file]').setInputFiles({name:'review.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(manifest))});
+  await review.locator('summary').filter({hasText:'Indexed dependency comparison'}).click();
+  const links=review.getByRole('button',{name:'Open matching tag'});
+  await expect(links).toHaveCount(2);
+  await links.last().click();
+  await expect(page.getByRole('heading',{name:'bolt',exact:true})).toBeVisible();
+  await page.evaluate(()=>(window as any).completeExtract());
+  await page.getByRole('tab',{name:'Native Output',exact:true}).click();
+  await expect.poll(()=>page.evaluate(()=>(window as any).exchangeReads)).toBeGreaterThan(1);
+  await expect(page.getByText('original-only',{exact:true})).toHaveCount(0);
+});
+
 test('model previews disclose unsupported source material coverage and preserve edits across contexts',async({page})=>{
   await mockDesktop(page);
   await page.evaluate(()=>{
