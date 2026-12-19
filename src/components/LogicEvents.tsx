@@ -659,7 +659,7 @@ type SequenceProps = {
 function RuleSequences({hillIds,setStartLock,signals,rules,logic,trigger,selectedVehicle,doors,pickups,selectedDoor,vehicles,groups,inactiveGroups,dormantScripts,
   campaign,survival,onSelect,changeRule,addSequence,removeRule}:SequenceProps) {
   const firstVehicle = vehicles.find(vehicle=>vehicle.id===selectedVehicle) ?? vehicles[0];
-  const variables=[...new Set(rules.filter(r=>r.enabled).flatMap(r=>r.actions.flatMap(a=>
+  const variables=[...new Set((logic?.rules??[]).filter(r=>r.enabled).flatMap(r=>r.actions.flatMap(a=>
     a.kind==='setVariable'&&a.name.trim()?[a.name]:[])))];
   const variableField=(name:string,atLeast:number,update:(name:string,atLeast:number)=>void)=><>
     <label>Variable<select aria-label="Sequence variable" value={name} onChange={e=>update(e.target.value,atLeast)}>
@@ -685,6 +685,7 @@ function RuleSequences({hillIds,setStartLock,signals,rules,logic,trigger,selecte
     const existing=logic?.rules.flatMap(rule=>rule.actions).find(a=>a.kind==='hillLock'&&a.hill===hill);
     return existing?.kind==='hillLock'?existing.initiallyLocked:true;
   };
+  if(signals.length)actions.push({label:'Award a Conquest point',action:{kind:'awardTicket',team:'red'}});
   if(signals.length&&hillIds.length)actions.push({label:'Lock or unlock hill',
     action:{kind:'hillLock',hill:hillIds[0],locked:false,initiallyLocked:initialState(hillIds[0])}});
   if (doors[0]) {
@@ -802,6 +803,12 @@ function RuleSequences({hillIds,setStartLock,signals,rules,logic,trigger,selecte
               </>}
               {action.kind==='waitForVariable'&&variableField(action.name,action.atLeast,
                 (name,atLeast)=>updateAction(index,{kind:'waitForVariable',name,atLeast}))}
+              {action.kind==='awardTicket'&&<>
+                <label>Reward team<select aria-label="Conquest reward team" value={action.team}
+                  onChange={e=>updateAction(index,{kind:'awardTicket',team:e.target.value==='red'?'red':'blue'})}>
+                  <option value="red">Red</option><option value="blue">Blue</option></select></label>
+                <small>During active play the host removes one ticket from the other team. Leave Once checked for a single reward.</small>
+              </>}
               {action.kind==='hillLock' && <>
                 <label>Hill<select aria-label="Conquest target hill" value={action.hill}
                   onChange={e=>{

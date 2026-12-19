@@ -916,3 +916,21 @@ fn visual_variables_link_sequences_and_rearm_without_injecting_labels() {
     d.logic.as_mut().unwrap().rules[0].enabled=false;
     assert!(l::generate(&d).is_err());
 }
+
+#[test]
+fn conquest_ticket_rewards_pulse_and_rearm_one_shared_group() {
+    let mut d = conquest_level();
+    let award=l::Action::AwardTicket{team:"blue".into()};
+    d.logic.as_mut().unwrap().rules[0].actions=vec![award.clone(),award];
+    let source=l::generate(&d).unwrap().unwrap().content;
+    assert_eq!(source.matches("(global boolean gs_scoring_blue false)").count(),1);
+    assert_eq!(source.matches("(device_group_set gs_score_blue 1.0)").count(),2);
+    assert_eq!(source.matches("(device_group_set gs_score_blue 0.0)").count(),2);
+    assert!(l::conquest_features(&d).unwrap().iter().any(|f|f=="mode.conquest_awards.v1"));
+    let cmds=l::scenario_commands(&d,"levels\\test").unwrap();
+    assert_eq!(cmds.iter().filter(|c|c.args.iter().any(|a|a=="gs_score_blue")).count(),1);
+    d.logic.as_mut().unwrap().rules[0].enabled=false;
+    assert!(!l::conquest_features(&d).unwrap().iter().any(|f|f=="mode.conquest_awards.v1"));
+    d.logic.as_mut().unwrap().rules[0].actions[0]=l::Action::AwardTicket{team:"yellow".into()};
+    assert!(l::generate(&d).is_err());
+}

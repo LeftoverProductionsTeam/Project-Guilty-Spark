@@ -89,6 +89,7 @@ pub enum Event {
     deny_unknown_fields
 )]
 pub enum Action {
+    AwardTicket { team: String },
     SetVariable { name: String, number: i16 },
     WaitForVariable { name: String, at_least: i16 },
     HillLock { hill: u16, locked: bool, initially_locked: bool },
@@ -230,6 +231,7 @@ pub fn verify_vehicle_crew_seats(doc:&QuickForgeDocument,vehicle_id:&str,labels:
 // actually used by enabled visual rules. Device links follow the signal table.
 #[derive(Default)]
 struct ConquestBindings {
+    awards: BTreeSet<String>,
     outputs: BTreeSet<String>,
     locks: std::collections::BTreeMap<u16, bool>,
 }
@@ -238,7 +240,7 @@ fn conquest_bindings(doc: &QuickForgeDocument) -> Result<ConquestBindings> {
     let mut bindings = ConquestBindings::default();
     let Some(logic) = &doc.logic else { return Ok(bindings) };
     if !logic.rules.iter().any(|r| matches!(r.event, Event::Conquest { .. })
-        || r.actions.iter().any(|a| matches!(a, Action::HillLock { .. }))) {
+        || r.actions.iter().any(|a| matches!(a, Action::HillLock { .. } | Action::AwardTicket { .. }))) {
         return Ok(bindings);
     }
     if doc.native.is_some() || doc.game_mode != "king" || logic.manual_source.is_some()
@@ -257,6 +259,12 @@ fn conquest_bindings(doc: &QuickForgeDocument) -> Result<ConquestBindings> {
     }
     for rule in &logic.rules {
         for action in &rule.actions {
+            if let Action::AwardTicket { team } = action {
+                if !matches!(team.as_str(), "red" | "blue") {
+                    return invalid("Choose red or blue for the Conquest objective reward.");
+                }
+                if rule.enabled { bindings.awards.insert(team.clone()); }
+            }
             let Action::HillLock { hill, initially_locked, .. } = action else { continue };
             if !hills.contains_key(hill) {
                 return invalid(format!("Hill {hill} is missing. Choose another hill in '{}'.", rule.name));
@@ -281,13 +289,14 @@ fn conquest_bindings(doc: &QuickForgeDocument) -> Result<ConquestBindings> {
 }
 
 pub fn conquest_features(doc: &QuickForgeDocument) -> Result<Vec<String>> {
-    let ConquestBindings { outputs, locks } = conquest_bindings(doc)?;
+    let ConquestBindings { outputs, locks, awards } = conquest_bindings(doc)?;
     let mut features = Vec::new();
     if !outputs.is_empty() { features.push("mode.conquest_outputs.v1".into()); }
     if outputs.iter().any(|s| s.ends_with("_progress")) {
         features.push("mode.conquest_progress.v1".into());
     }
     if !locks.is_empty() { features.push("mode.conquest_locks.v1".into()); }
+    if !awards.is_empty() { features.push("mode.conquest_awards.v1".into()); }
     Ok(features)
 }
 
@@ -297,6 +306,9 @@ fn signal_groups(doc: &QuickForgeDocument) -> Result<Vec<(String, f32)>> {
     for signal in bindings.outputs {
         let initial = if signal.starts_with("gs_tickets_") { 1. } else { 0. };
         groups.push((signal, initial));
+    }
+    for team in bindings.awards {
+        groups.push((format!("gs_score_{team}"), 0.));
     }
     for (hill, locked) in bindings.locks {
         groups.push((format!("gs_hill_{hill}_locked"), if locked { 1. } else { 0. }));
@@ -597,6 +609,9 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
     for name in variables(logic) {
         lines.push(format!("(global short {} 0)", native_name("var", name)));
     }
+    for team in conquest_bindings(doc)?.awards {
+        lines.push(format!("(global boolean gs_scoring_{team} false)"));
+    }
     lines.push("(script startup gs_logic_init".into());
     for device in &logic.devices {
         let name = device_name(logic, &device.placement_id);
@@ -664,6 +679,20 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
                 lines.push(format!("  (vehicle_load_magic (unit {vehicle}) \"{seat}\" (ai_actors {encounter_name}))"));
                 continue;
             }
+            if let Action::AwardTicket { team } = action {
+                // The host consumes one rising edge and needs a low scoring tick
+                // to rearm. Serialize overlapping objectives for each team.
+                lines.extend([
+                    format!("  (sleep_until (not gs_scoring_{team}) 1)"),
+                    format!("  (set gs_scoring_{team} true)"),
+                    format!("  (device_group_set gs_score_{team} 1.0)"),
+                    "  (sleep 2)".into(),
+                    format!("  (device_group_set gs_score_{team} 0.0)"),
+                    "  (sleep 2)".into(),
+                    format!("  (set gs_scoring_{team} false)"),
+                ]);
+                continue;
+            }
             if let Action::Delay { seconds } = action {
                 lines.extend(sleep_lines(*seconds));
                 continue;
@@ -690,7 +719,7 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
                 Action::Objective { .. } => format!("  (hud_set_objective_text {})", objective_name(rule, step)),
                 Action::WakeScript { script_name } => format!("  (wake {script_name})"),
                 Action::ReleaseSupplies { target_id } => format!("  (object_create {})", native_name("supply",target_id)),
-                Action::Delay { .. } | Action::AiVehicleLoad { .. } => unreachable!("handled above"),
+                Action::AwardTicket { .. } | Action::Delay { .. } | Action::AiVehicleLoad { .. } => unreachable!("handled above"),
             });
         }
         if rule.condition.is_some() {

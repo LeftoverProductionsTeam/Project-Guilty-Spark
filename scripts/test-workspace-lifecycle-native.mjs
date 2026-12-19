@@ -198,6 +198,7 @@ async function verifyCreatorMatch(build,exported){
   const conquest=process.env.SPARK_LIFECYCLE_CONQUEST==='1';
   if(conquest){
     console.log('Packaged Conquest requirements',pair.requiredNativeFeatures);
+    if(process.env.SPARK_LIFECYCLE_REWARD==='1')expect(pair.requiredNativeFeatures).toContain('mode.conquest_awards.v1');
     expect(pair.requiredNativeFeatures).toEqual(expect.arrayContaining(['mode.conquest_outputs.v1','mode.conquest_locks.v1']));
   }
   const env=privateCaptureEnv(dir,'d3d11',selector+(conquest?':team_king':':slayer'),'creator.obj',shots,true);
@@ -2329,6 +2330,16 @@ try{
     }
     await author.getByLabel('Sequence step 1',{exact:true}).last().selectOption('hillLock');
     await author.getByLabel('Conquest target hill').selectOption('1');
+    if(process.env.SPARK_LIFECYCLE_REWARD==='1'){
+      await author.getByRole('button',{name:'Add step',exact:true}).last().click();
+      await author.getByLabel('Sequence step 2',{exact:true}).selectOption('awardTicket');
+      const team=author.getByLabel('Conquest reward team');
+      await team.selectOption('blue');
+      await main.keyboard.press('Control+z');
+      await expect(team).toHaveValue('red');
+      await main.keyboard.press('Control+y');
+      await expect(team).toHaveValue('blue');
+    }
     await main.keyboard.press('Control+s');
     await expect(main.getByText('Saved',{exact:true}).first()).toBeVisible();
     const id=(await invoke(main,'bootstrap')).entries.find(e=>e.title===title).id;
@@ -2342,6 +2353,7 @@ try{
     if(phased){
       await expect(author.getByLabel('Set variable name')).toHaveValue('Blue breach');
       await expect(author.getByLabel('Sequence variable',{exact:true})).toHaveValue('Blue breach');
+      if(process.env.SPARK_LIFECYCLE_REWARD==='1')await expect(author.getByLabel('Conquest reward team')).toHaveValue('blue');
       step('Blue ownership sets a named stage and a second sequence watches it after reopening');
     }
     await expect(author.getByLabel('Hill 1 starts locked (all sequences)')).toBeChecked();
