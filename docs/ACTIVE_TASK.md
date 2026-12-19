@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 24576ab0 Windows Latest. SHA-256 ae19573d8f5073da729c77041c32aa0d7b62a82605bc230bc6206b3219b4895b. All five packaged campaign and Firefight editor checks passed on AMD Radeon. See CREATOR_HANDOFF.md.
-Next action: Test real campaign checkpoint reload, transport radio and clearance on an owned flight. Keep Infection objectives distinct from Zombie survival and validate multiplayer progression separately.
+Latest verified revision: 24576ab0 Windows Latest. Five desktop campaign and Firefight checks passed.
+Next action: Share VR precision transforms and snapping with desktop. Verify controller rays and Machinima audio timing separately from physical OpenXR acceptance.
 
 ## Acceptance
 

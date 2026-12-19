@@ -518,3 +518,11 @@ export function pointInsideForgeRoom(document:QuickForgeDocument,point:Vec3):boo
 export function forgeGeometryKey(document: QuickForgeDocument): string {
   return JSON.stringify([document.geometry, document.workshop ?? null]);
 }
+
+// WebXR reserves axes 0/1 for the pad and 2/3 for the stick.
+// A Vive wand can report an idle stick pair. Never mix axes from two controls.
+export function trackedMotionAxes(axes:readonly number[]):[number,number] {
+  const read=(i:number)=>Number.isFinite(axes[i])?Math.max(-1,Math.min(1,axes[i])):0;
+  const x=read(2),y=read(3);
+  return Math.max(Math.abs(x),Math.abs(y))>0.22?[x,y]:[read(0),read(1)];
+}

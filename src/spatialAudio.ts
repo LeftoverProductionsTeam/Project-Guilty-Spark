@@ -503,7 +503,10 @@ export class SpatialSoundMixer {
     }
     if (errors.length) throw Error(errors.join('\n'));
   }
-  async play(emitter: SoundEmitter) {
+  async play(emitter: SoundEmitter, timeline?: {lateMs:number;speed:number}) {
+    if(timeline && (!Number.isFinite(timeline.lateMs)||timeline.lateMs<0||
+        !Number.isFinite(timeline.speed)||timeline.speed<0.25||timeline.speed>2))
+      throw Error('Choose a valid timeline position and playback speed.');
     if (this.disposed || this.finishing || !emitter.enabled) return;
     if (!this.voices.length && !this.inFlight.size) this.playbackFailure = null;
     if (this.inFlight.has(emitter.id) || this.voices.some((v) => v.emitter.id === emitter.id && emitter.loop))
@@ -564,6 +567,12 @@ export class SpatialSoundMixer {
       )
         return;
       emitter = current;
+      // The cue clock is in timeline time. A late frame must not restart a
+      // finished line or steal a voice from the current shot.
+      const pitch = 2 ** (emitter.pitch / 12);
+      const offset = timeline ? pitch * (timeline.lateMs / 1000 +
+        Math.max(0,this.context.currentTime-now)*timeline.speed) : 0;
+      if (timeline && offset >= buffer.buffer.duration) return;
       if (this.voices.length >= this.scene.maxVoices) {
         const victim = [...this.voices].sort(
           (a, b) => a.emitter.priority - b.emitter.priority || a.started - b.started,
@@ -579,7 +588,7 @@ export class SpatialSoundMixer {
       source.loop = emitter.loop && clip.canLoop !== false;
       if (clip.loopStart !== undefined) source.loopStart = clip.loopStart;
       if (clip.loopEnd !== undefined) source.loopEnd = clip.loopEnd;
-      source.playbackRate.value = 2 ** (emitter.pitch / 12);
+      source.playbackRate.value = pitch * (timeline?.speed ?? 1);
       gain.gain.value = this.gain(emitter);
       let panner: PannerNode | null = null;
       if (emitter.spatial) {
@@ -621,7 +630,8 @@ export class SpatialSoundMixer {
       };
       this.cooldown.set(emitter.id, this.context.currentTime);
       try {
-        source.start();
+        if(offset>0)source.start(0,offset);
+        else source.start();
       } catch (error) {
         this.stopVoice(voice);
         throw error;

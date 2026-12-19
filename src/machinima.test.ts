@@ -1,6 +1,6 @@
 import type {ActorPoseCue} from './machinima';
 import {describe,it,expect} from 'vitest';
-import {DEFAULT_MACHINIMA,encodeCameraTake,parseCameraTake,sampleCamera,takeDuration,poseShot,validMachinimaSettings,shotListCsv,cameraMarkersInRange,actorPoseAt,validActorPoseCues,actorAnimationAt,validActorAnimationCues,dialogueAt,validDialogueCues,validEffectCues,effectAt,takeSounds,playTakeSounds} from './machinima';
+import {DEFAULT_MACHINIMA,encodeCameraTake,parseCameraTake,sampleCamera,takeDuration,poseShot,validMachinimaSettings,shotListCsv,cameraMarkersInRange,actorPoseAt,mergePerformance,validActorPoseCues,actorAnimationAt,validActorAnimationCues,dialogueAt,validDialogueCues,validEffectCues,effectAt,takeSounds,playTakeSounds} from './machinima';
 import {cropFrame} from './machinimaCapture';
 import {emptyCreatorStudio,validateCreatorStudio} from './creatorStudio';
 const a=poseShot({position:[0,0,1],lookAt:[0,1,1],fov:60,roll:170},'First'),b=poseShot({position:[10,0,1],lookAt:[10,1,1],fov:90,roll:-170},'Second');a.durationMs=1000;b.durationMs=1000;
@@ -117,4 +117,13 @@ it('keeps timed sounds and effects tied to the selected camera range', () => {
   clock = 2000;
   afterLast(clock, 1);
   expect(resumed).toEqual([3000, 2000, 3000, 2000]);
+});
+
+it('inserts a performance without overwriting blocking or silently trimming the end',()=>{
+ const pose=(atMs:number)=>({atMs,position:[0,1,2] as [number,number,number],yaw:0});
+ const prior=[pose(0),pose(500)];
+ expect(mergePerformance(prior,[pose(100),pose(400)]).map(c=>c.atMs)).toEqual([0,100,400,500]);
+ expect(()=>mergePerformance(prior,[pose(10),pose(550)])).toThrow('overlaps');
+ expect(()=>mergePerformance(prior,Array.from({length:255},(_,i)=>pose(i+1)))).toThrow('256');
+ expect(prior).toHaveLength(2);
 });

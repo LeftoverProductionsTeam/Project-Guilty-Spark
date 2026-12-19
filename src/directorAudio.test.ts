@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { directorSoundEmitters, prepareDirectorAudio } from './directorAudio';
 import { createEmitter, emptySoundScene, publishAudioListener } from './spatialAudio';
 import type { SoundEmitter } from './spatialAudio';
-const clip = { length: 48000, numberOfChannels: 1 } as AudioBuffer;
+const clip = { duration:1, length: 48000, numberOfChannels: 1 } as AudioBuffer;
 function fixture() {
   const parameter = () => ({
     value: 0,
@@ -47,14 +47,25 @@ function fixture() {
   scene.emitters = [createEmitter(1, 'Wind')];
   const load = vi.fn(async (_context:BaseAudioContext,_emitter:SoundEmitter) => clip),
     controller = new AbortController();
-  const prepare = () =>
+  const prepare = (cueIds?:string[]) =>
     prepareDirectorAudio('map', 'source', 'a'.repeat(64), scene, controller.signal, {
       context: () => context as unknown as AudioContext,
       load,
-    });
+    },{cueIds});
   return { context, destination, starts, close, connections, track, scene, controller, load, prepare };
 }
 describe('Director saved map audio ownership', () => {
+  it('catches up late camera cues, matches their rate and skips expired dialogue',async()=>{
+    const f=fixture(),id=f.scene.emitters[0].id;
+    const create=vi.spyOn(f.context,'createBufferSource');
+    const audio=await f.prepare([id]);
+    await audio.playCue(id,250,0.5);
+    expect(create.mock.results[0].value.playbackRate.value).toBe(0.5);
+    expect(f.starts).toHaveBeenCalledWith(0,0.25);
+    await audio.playCue(id,1100,2);
+    expect(f.starts).toHaveBeenCalledTimes(1);
+    audio.dispose();
+  });
   it('preloads without voices or speaker output, starts once, follows the camera, and disposes once', async () => {
     const f = fixture();
     const audio = await f.prepare();

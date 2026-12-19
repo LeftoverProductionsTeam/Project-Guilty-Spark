@@ -550,7 +550,11 @@ export default function ForgeSidecarPanel({ project, map, edit, selected, onSele
         ? 'Move one fixed vehicle, weapon or equipment copy in a private LAN Forge session.'
         : 'Move one fixed scenery copy in Local Forge.'} Move the selected placement in the viewport or set its position here. Keep an accepted position to save it in the layout.</p>
       {!live ? <>
-        {!eligible && <small>Use a layout with one object, set Physics to Fixed, enable Place at start, and set Respawn delay to 0.</small>}
+        {!eligible && (sceneCopies.length!==1
+          ? <small>Live Link works with one layout object. Use a separate single-object layout to keep this one intact.</small>
+          : <button type="button" disabled={liveBusy} onClick={()=>changeProperties({physics:'fixed',placeAtStart:true,respawnSeconds:0})}>
+              Use fixed physics, place at start and disable respawn
+            </button>)}
         <button type="button" disabled={!eligible || liveBusy} onClick={()=>void startLive()}>
         {mode === 'lan' ? 'Start private LAN Live Link' : 'Start private Live Link'}
       </button></>

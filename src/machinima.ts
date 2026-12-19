@@ -38,6 +38,16 @@ export interface ActorPoseCue extends ActorRehearsalPose {
 }
 export const ACTOR_POSE_CUE_LIMIT = 256;
 
+/** Keep existing blocking intact, including keys outside the selected take. */
+export function mergePerformance(existing:readonly ActorPoseCue[],samples:readonly ActorPoseCue[]) {
+  if(!samples.length || !validActorPoseCues(samples))throw Error('Record at least one valid actor pose.');
+  if(existing.some(cue=>cue.atMs>=samples[0].atMs && cue.atMs<=samples[samples.length-1].atMs))
+    throw Error('The performance overlaps an existing actor cue. Record in an empty interval.');
+  const merged=[...existing,...samples].sort((a,b)=>a.atMs-b.atMs);
+  if(!validActorPoseCues(merged))throw Error('The actor track holds 256 poses. Shorten the performance or remove unused cues.');
+  return merged;
+}
+
 export function validActorPoseCues(rows: unknown): rows is ActorPoseCue[] {
   return Array.isArray(rows) && rows.length <= ACTOR_POSE_CUE_LIMIT && rows.every((cue, index) =>
     cue && Number.isInteger(cue.atMs) && finite(cue.atMs, 0, 256 * 600_000)
@@ -151,7 +161,7 @@ export function takeSounds(dialogue: readonly DialogueCue[], effects: readonly E
 }
 
 export function playTakeSounds(
-  cues: ReturnType<typeof takeSounds>, start: number, play: (id: string) => void,
+  cues: ReturnType<typeof takeSounds>, start: number, play: (id: string, lateMs:number) => void,
 ) {
   // The first pass may start mid-take. Later laps begin at the take boundary.
   const first = cues.findIndex(cue => cue.atMs >= start);
@@ -160,7 +170,7 @@ export function playTakeSounds(
   return (time: number, loop: number) => {
     if (loop !== previousLoop) next = 0;
     while (next < cues.length && cues[next].atMs <= time) {
-      play(cues[next].emitterId);
+      play(cues[next].emitterId, time - cues[next].atMs);
       next++;
     }
     previousLoop = loop;

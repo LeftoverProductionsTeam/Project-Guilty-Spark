@@ -6,6 +6,7 @@ import {
 } from 'three';
 import type {Object3D,XRTargetRaySpace} from 'three';
 import type { WorkshopSelection } from '../bspWorkshop';
+import {snapPoint,trackedMotionAxes} from '../forge';
 import type {SculptMode} from '../terrain';
 import type {SceneObject,Vec3,Workspace} from '../types';
 import {navGroups,workspaceCatalog} from '../workspaceCatalog';
@@ -47,6 +48,7 @@ function immersiveShelf(items:Item[], group:string, page:number) {
 }
 type Command = SculptMode|'desktop'|'select'|'move'|'place'|'prev'|'next'|'turn-left'|'turn-right'|'undo'|'redo'|'save'|'exit'
   |'play-vr'|'library'|'previous-group'|'next-group'|'choose'|'mission'|'earlier'|'later'|'prepare'|'arrival'|'finish'|'loadout'|'properties'|'less'|'more'|'duplicate'|'remove'|'build'|'bsp'|'bsp-face'|'bsp-edge'|'bsp-vertex'|'bsp-move'|'bsp-extrude'|'bsp-portal'|'encounter'
+  |'axis'|'step'|'nudge-minus'|'nudge-plus'|'toggle-snap'
   |'clear-asset-filters'|'outliner'|'choose-object'|'workspaces'|'workspace-group'|'workspace-list'|'open-workspace';
 export type ImmersiveField = {key:string; label:string; value:number|string; unit:string};
 type Props = {
@@ -71,7 +73,9 @@ type Props = {
   encounterFloor?:(hit:import("three").Intersection)=>Vec3|null;
   onEncounterPoint?:(point:Vec3)=>boolean;
   onSelect:(id:string|null,face?:WorkshopSelection,point?:Vec3)=>void;
-  onTransform:(object:ImmersiveObject)=>boolean|Promise<boolean>;
+  snapStep:number;
+  toggleSnap:()=>void;
+  onTransform:(object:ImmersiveObject,mode:'surface'|'precise')=>boolean|Promise<boolean>;
   onPlace:(key:string,position:Vec3)=>Promise<boolean>;
   onHistory:(kind:'undo'|'redo')=>void;
   onAdjust:(key:string,direction:1|-1)=>boolean|Promise<boolean>;
@@ -110,6 +114,7 @@ const propertyCommands:ReadonlyArray<Key> = [
   ['prev','Previous field'], ['next','Next field'], ['less','Decrease'], ['more','Increase'], ['select','Back to tools'],
   ...projectCommands,
   ['raise','Raise'], ['lower','Lower'], ['flatten','Flatten'], ['smooth','Smooth'], ['desktop','Desktop'],
+  ['axis','Axis'], ['step','Step'], ['nudge-minus','Nudge −'], ['nudge-plus','Nudge +'], ['toggle-snap','Snap'],
 ];
 const bspCommands:ReadonlyArray<Key> = [
   ['bsp-face','Face'], ['bsp-edge','Edge'], ['bsp-vertex','Vertex'], ['bsp-move','Move to point'], ['bsp-extrude','Extrude face'], ['bsp-portal','Place portal'],
@@ -237,6 +242,9 @@ export default function ImmersiveMapEditor(props:Props){
         let objectShelf=immersiveShelf([],objectGroup,objectPage);
         const objective=()=>current.current.mission?.objectives.find(item=>item.id===objectiveId);
         let fieldIndex=0;
+        let axis=0,precision=0;
+        const axisNames=['X','Y','Z','Yaw'];
+        const increment=()=>axis===3?[1,5,15][precision]:[0.01,0.1,0.5][precision];
         let sculpt:SculptMode='raise';
         let bspMoving=false;
         let waiting=false;
@@ -297,6 +305,7 @@ export default function ImmersiveMapEditor(props:Props){
           ]:tool==='mission'?missionCommands:tool==='bsp'?bspCommands:tool==='properties'||tool==='sculpt'?propertyCommands:commands;
           const available=(command:Command)=>{
             switch(command){
+              case 'axis':case 'step':case 'nudge-minus':case 'nudge-plus':return !!chosen?.visible;
               case 'desktop':return !!latest.desktop;
               case 'workspaces':return !!latest.onWorkspace;
               case 'previous-group':case 'next-group':return (tool==='outliner'?objectShelf:shelf).groups.length>1;
@@ -322,7 +331,10 @@ export default function ImmersiveMapEditor(props:Props){
           };
           buttons.forEach((button,index)=>{
             const raw=keys[index];
-            const key=raw?.[0]==='desktop'&&latest.desktop?['desktop',latest.desktop.label] as const:
+            const key=raw?.[0]==='axis'?['axis','Axis: '+axisNames[axis]] as const:
+              raw?.[0]==='step'?['step','Step: '+increment()+(axis===3?'°':'')] as const:
+              raw?.[0]==='toggle-snap'?['toggle-snap','Snap: '+(latest.snapStep||'off')] as const:
+              raw?.[0]==='desktop'&&latest.desktop?['desktop',latest.desktop.label] as const:
               raw?.[0]==='build'&&latest.onCompile?['build','Compile map'] as const:
               field?.key.startsWith('spawn-')&&raw?.[0]==='more'?['more',field.key==='spawn-team'?'Blue':'Enable'] as const:
               field?.key.startsWith('spawn-')&&raw?.[0]==='less'?['less',field.key==='spawn-team'?'Red':'Disable'] as const:
@@ -509,13 +521,33 @@ export default function ImmersiveMapEditor(props:Props){
               }finally{waiting=false;}
               return;
             }
+            if(command==='toggle-snap'){latest.toggleSnap();return;}
+            if(command==='axis'||command==='step'){
+              if(command==='axis')axis=(axis+1)%axisNames.length;
+              else precision=(precision+1)%3;
+              refresh();return;
+            }
+            if(command==='nudge-minus'||command==='nudge-plus'){
+              const object=latest.selected?pose(latest.selected):undefined;
+              if(!object)return;
+              const delta=increment()*(command==='nudge-plus'?1:-1);
+              const position:Vec3=[...object.position],rotation:Vec3=[...object.rotation];
+              if(axis===3)rotation[0]+=delta*Math.PI/180;
+              else position[axis]+=delta;
+              waiting=true;
+              try{
+                const changed=await latest.onTransform({...object,position,rotation},'precise');
+                if(xrSessionLive())info.draw(changed?axisNames[axis]+' '+(axis===3?(rotation[0]*180/Math.PI).toFixed(2)+'°':position[axis].toFixed(3)):'Unable to move this selection');
+              }finally{waiting=false;}
+              return;
+            }
             if(command==='turn-left'||command==='turn-right'){
               const object=latest.selected?pose(latest.selected):undefined;
               if(!object){info.draw('Select an object first');return;}
               const [yaw,pitch,roll]=object.rotation;
               waiting=true;
               try {
-                const turned=await latest.onTransform({...object,rotation:[yaw+(command==='turn-right'?1:-1)*Math.PI/12,pitch,roll]});
+                const turned=await latest.onTransform({...object,rotation:[yaw+(command==='turn-right'?1:-1)*Math.PI/12,pitch,roll]},'precise');
                 if(xrSessionLive())info.draw(turned?'Turned '+object.name:'Turn was rejected. Check Spark for details.');
               } finally {waiting=false;}
               return;
@@ -577,13 +609,13 @@ export default function ImmersiveMapEditor(props:Props){
             return;
           }
           if(tool==='select'){latest.onSelect(found.target.id,found.face,found.hit.point.toArray() as Vec3);info.draw(found.target.id ? pose(found.target.id)?.name??'Object selected' : 'Surface selected');return;}
-          const position=found.hit.point.toArray() as Vec3;
+          const position=snapPoint(found.hit.point.toArray() as Vec3,latest.snapStep);
           if(tool==='move'){
             const chosen=latest.selected ? pose(latest.selected):undefined;
             if(!chosen){info.draw('Select an object first');return;}
             waiting=true;
             try {
-              const moved=await latest.onTransform({...chosen,position});
+              const moved=await latest.onTransform({...chosen,position},'surface');
               if(!xrSessionLive())return;
               if(!moved){info.draw('Move was rejected. Check Spark for details.');return;}
               tool='select';refresh();info.draw('Moved '+chosen.name);
@@ -675,7 +707,7 @@ export default function ImmersiveMapEditor(props:Props){
     for(const input of session.inputSources){
       const axes=input.gamepad?.axes;
       if(!axes||axes.length<2)continue;
-      const x=axes.at(-2)??0, y=axes.at(-1)??0;
+      const [x,y]=trackedMotionAxes(axes);
       if(input.handedness==='right'){
         if(Math.abs(y)>0.22)state.position.z-=y*1.5*dt;
       }else{

@@ -2449,6 +2449,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   viewportChildren={(textures) => (
                     <>
                       {props.onImmersiveHistory&&<ImmersiveMapEditor connect={setXrControl} onActive={setXrActive}
+                        snapStep={gridSnap?snap:0} toggleSnap={()=>setGridSnap(!gridSnap)}
                         onStatus={status=>setXrMessage(status)} selected={vrNode?.value.id??vrWorkshopBrush?.id??null}
                         objects={[
                           ...nodes.map(node=>({...node.value,kind:nodeCategory(node),rotation:[nodeRotation(node)[2],nodeRotation(node)[1],nodeRotation(node)[0]] as Vec3})),
@@ -2513,16 +2514,16 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                           select(id,false);
                           if(id&&doc.workshop?.brushes.some(brush=>brush.id===id))setSurfaceSelection({brushId:id});
                         }}
-                        onTransform={object=>{
+                        onTransform={(object,mode)=>{
                           if(!xrEditable)return false;
                           const [yaw,pitch,roll]=object.rotation;
                           if(vrWorkshopBrush?.id===object.id){
-                            const position=snapPoint(object.position,gridSnap?snap:0);
+                            const position=object.position;
                             return applyWorkshopSource(workshopWithBrush({...vrWorkshopBrush,position,rotation:[roll,pitch,yaw]}),'Transform BSP volume');
                           }
                           if(!vrNode||vrNode.value.id!==object.id)return false;
-                          const point=snapPoint(object.position,gridSnap?snap:0);
-                          const position=vrNode.type==='brush'&&object.position.some((value,axis)=>value!==vrNode.value.position[axis])
+                          const point=object.position;
+                          const position=vrNode.type==='brush'&&mode==='surface'
                             ?[point[0],point[1],point[2]+vrNode.value.dimensions[2]/2] as Vec3:point;
                           const transformed=transformForgeNode(vrNode,position,[roll,pitch,yaw]);
                           return changeNode(node=>node.value.id===transformed.value.id?transformed:node,'Transform in VR')===true;

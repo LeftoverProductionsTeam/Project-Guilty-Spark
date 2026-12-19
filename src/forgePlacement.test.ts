@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {makeTeleporterPair} from './haloGametypeScenario';
-import {forgeAreaFits,teleportPlacement,blocksWorkshopEdit,pointInsideForgeRoom} from './forge';
+import {trackedMotionAxes,forgeAreaFits,teleportPlacement,blocksWorkshopEdit,pointInsideForgeRoom} from './forge';
 import type {QuickForgeDocument} from './forge';
 const document:QuickForgeDocument={schemaVersion:1,name:'Placement test',template:'customBlank',runtimeId:'haloCustomEdition',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[{id:'room',name:'Room',kind:'room',position:[0,0,4],rotation:[0,0,0],dimensions:[24,32,8],materialId:'m',visible:true,locked:false,steps:4,heights:[]}],materials:[],placements:[],spawns:[],objectives:[]};
 describe('QuickForge source placement containment',()=>{
@@ -71,4 +71,12 @@ describe('grouped objective clearance',()=>{
     expect(()=>teleportPlacement(small)).toThrow(/four units/);
     expect(small.objectives).toEqual([]);
   });
+});
+
+it('reads wand pads, stick-only and dual inputs without blending hands or extra axes',()=>{
+ expect(trackedMotionAxes([.4,-.8])).toEqual([.4,-.8]);
+ expect(trackedMotionAxes([.4,-.8,0,0])).toEqual([.4,-.8]);
+ expect(trackedMotionAxes([0,0,.5,.7])).toEqual([.5,.7]);
+ expect(trackedMotionAxes([.8,.6,-.5,0,1,1])).toEqual([-.5,0]);
+ expect(trackedMotionAxes([NaN,Infinity])).toEqual([0,0]);
 });

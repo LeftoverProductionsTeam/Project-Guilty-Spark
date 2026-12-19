@@ -8,7 +8,7 @@ export interface DirectorAudio {
   stream: MediaStream;
   start: () => Promise<void>;
   finish: () => Promise<void>;
-  playCue: (emitterId: string) => Promise<void>;
+  playCue: (emitterId: string, lateMs?:number, speed?:number) => Promise<void>;
   dispose: () => void;
 }
 const clipKey = soundKey;
@@ -120,9 +120,9 @@ export async function prepareDirectorAudio(
         await mixer!.event('ambient');
         await mixer!.event('mapStart');
       },
-      async playCue(emitterId) {
+      async playCue(emitterId, lateMs=0, speed=1) {
         const cue = cues.get(emitterId);
-        if (!disposed && cue) await mixer!.play(cue);
+        if (!disposed && cue) await mixer!.play(cue,{lateMs,speed});
       },
       async finish() {
         await mixer?.finish();

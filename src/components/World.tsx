@@ -139,7 +139,7 @@ import AtlasExtraction,{ExtractionSupply} from './AtlasExtraction';
 import {addOpenedAtlasBsp} from '../megaworldLayout';
 import '../megaworldLayout.css';
 import ForgeSidecarPanel, { supportsForgeLayout, type ForgeLivePreview } from './ForgeSidecarPanel';
-import { addHmvPlacement, isHmvPlacement, removeHmvPlacement } from '../forgeSidecar';
+import { addHmvPlacement, isHmvPlacement, removeHmvPlacement, inspectForgeSidecar, updateHmvPlacementProperties } from '../forgeSidecar';
 import ViewportTags from './ViewportTags';
 import ViewportAssetLibrary from './ViewportAssetLibrary';
 import type {ViewportLibraryControls} from './ViewportAssetLibrary';
@@ -2082,9 +2082,22 @@ export default function World({
     const tag=lookupTag(inspection.tags,model?.tagId??object.tagId);
     return tag?.external?undefined:tag;
   },[inspection,project.id,project.scene,project.source?.sha256,selected]);
-  const vrFields=useMemo(()=>vrTag?.fields
+  const vrLayout=useMemo(()=>{
+    if(!xrActive||!inspection||!project.forgeSidecar)return null;
+    try{return inspectForgeSidecar(project.forgeSidecar,inspection);}
+    catch{return null;}
+  },[xrActive,project.forgeSidecar,inspection]);
+  const placement=selected?vrLayout?.properties.get(selected):undefined;
+  const vrFields=useMemo(()=>[
+    ...(placement?[
+      {key:'hmv-physics',label:'Forge physics',value:placement.physics,unit:''},
+      {key:'hmv-team',label:'Forge team',value:placement.team===-1?'Unassigned':placement.team===0?'Red':placement.team===1?'Blue':'Team '+placement.team,unit:''},
+      {key:'hmv-start',label:'Place at start',value:placement.placeAtStart?'Yes':'No',unit:''},
+      {key:'hmv-delay',label:'Respawn delay',value:placement.respawnSeconds,unit:'s'},
+    ]:[]),
+    ...(vrTag?.fields
     .filter(field=>field.kind!=='reference'&&!field.key.startsWith('vehicle-spawn-flags-')&&field.max>field.min)
-    .map(field=>({key:field.key,label:field.label,value:fieldValue(project,vrTag,field),unit:field.unit}))??[],[project,vrTag]);
+    .map(field=>({key:field.key,label:field.label,value:fieldValue(project,vrTag,field),unit:field.unit}))??[])],[project,vrTag,placement]);
   const xrReview=!!(nativeSourceScope||nativeAiStart?.active||nativeVolume?.active||nativeCommand?.active||nativeCamera?.active||pickTarget);
   const vrMayEdit=()=>activity.active&&immersiveWritable&&!xrReview&&!forgeLivePreview&&!ortho;
   const vrStatus=!xrAvailable
@@ -2587,6 +2600,20 @@ export default function World({
     }catch(error){notify(String(error));return false;}
   }
   function adjustVrField(key:string,direction:1|-1):boolean {
+    if(key.startsWith('hmv-')){
+      if(!vrMayEdit()||!inspection||!chosen||!placement||!supportsForgeLayout(project,inspection))return false;
+      const next={...placement};
+      const choices=['normal','fixed','phased'] as const;
+      if(key==='hmv-physics')next.physics=choices[(choices.indexOf(next.physics)+direction+3)%3];
+      else if(key==='hmv-team')next.team=(next.team+1+direction+9)%9-1;
+      else if(key==='hmv-start')next.placeAtStart=!next.placeAtStart;
+      else if(key==='hmv-delay')next.respawnSeconds=Math.max(0,Math.min(600,next.respawnSeconds+direction));
+      else return false;
+      try{
+        const updated=updateHmvPlacementProperties(project,inspection,chosen,next);
+        return updated!==project&&edit(updated,'Edit Forge placement in VR')!==false;
+      }catch(error){notify(String(error));return false;}
+    }
     const field=vrTag?.fields.find(entry=>entry.key===key&&entry.kind!=='reference');
     if(!vrMayEdit()||!vrTag||!field||!vrFields.some(entry=>entry.key===key))return false;
     const current=fieldValue(project,vrTag,field);
@@ -2944,6 +2971,7 @@ export default function World({
               >
                 <ViewportActivity continuous={cinematic||xrActive} />
                 {scopedXr&&library&&onImmersiveHistory&&<ImmersiveMapEditor connect={setXrControl} onActive={setXrActive}
+                  snapStep={snap?0.5:0} toggleSnap={()=>setSnap(!snap)}
                   onStatus={notify} selected={selected} objects={project.scene} assets={xrAssets} fields={vrFields} onWorkspace={onImmersiveWorkspace}
                   desktop={terrainShader?{label:'Material on desktop',open:()=>inspector.show('details')}
                     : bipedAnimationTag?{label:'Animate on desktop',open:()=>onBipedAnimations?.(bipedAnimationTag.id)}

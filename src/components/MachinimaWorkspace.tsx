@@ -31,7 +31,7 @@ import {
   validEffectCues,
   takeSounds,
   playTakeSounds,
-  ACTOR_POSE_CUE_LIMIT,
+  ACTOR_POSE_CUE_LIMIT, mergePerformance,
   ACTOR_ANIMATION_CUE_LIMIT,
   ACTOR_ANIMATION_CLIP_LIMIT,
   ACTOR_ANIMATION_TRANSFORM_LIMIT,
@@ -430,6 +430,46 @@ export default function MachinimaWorkspace({
   const actorCueTime = rangeStart + Math.max(0, Math.min(duration, Math.round(time)));
   const canSaveActorCue = actorReady && duration > 0 && !transport.preview && !playing && !recording && !takeCapture
     && (actorCues.length < ACTOR_POSE_CUE_LIMIT || actorCues.some(cue => cue.atMs === actorCueTime));
+  const [performanceDraft,setPerformanceDraft]=useState<{
+    projectId:string; start:number; end:number; capacity:number; actor:RehearsalActorControl;
+    samples:ActorPoseCue[]; running:boolean;
+  }|null>(null);
+  const nextPose=actorCues.find(c=>c.atMs>=actorCueTime);
+  const endOfPerformance=Math.min(rangeStart+duration,(nextPose?.atMs??Infinity)-1);
+  function beginPerformance(){
+    const actor=rehearsalActor.current,first=actor?.readPose();
+    if(!actor||!first||!canSaveActorCue||actorCueTime>=endOfPerformance)return;
+    setPerformanceDraft({projectId:project.id,start:actorCueTime,end:endOfPerformance,
+      capacity:ACTOR_POSE_CUE_LIMIT-actorCues.length,actor,samples:[{...first,atMs:actorCueTime}],running:true});
+  }
+  useEffect(()=>{
+    const draft=performanceDraft;
+    if(!draft)return;
+    if(draft.projectId!==project.id){setPerformanceDraft(null);return;}
+    if(!draft.running)return;
+    const finish=()=>setPerformanceDraft(current=>current===draft?{...draft,running:false}:current);
+    if(!active||playing||recording||transport.preview||takeCapture||draft.capacity<=1){finish();return;}
+    const started=performance.now();
+    const timer=setInterval(()=>{
+      if(draft.actor!==rehearsalActor.current){finish();return;}
+      const atMs=Math.min(draft.end,draft.start+Math.round(performance.now()-started));
+      const pose=draft.actor.readPose();
+      if(pose&&atMs>draft.samples[draft.samples.length-1].atMs)
+        draft.samples.push({...pose,atMs});
+      if(atMs===draft.end||draft.samples.length>=draft.capacity)finish();
+    },100);
+    return ()=>clearInterval(timer);
+  },[performanceDraft,project.id,active,playing,recording,transport.preview,takeCapture]);
+  function keepPerformance(){
+    if(!performanceDraft||performanceDraft.running||performanceDraft.projectId!==project.id)return;
+    try{
+      const samples=performanceDraft.samples;
+      if(samples[samples.length-1].atMs>fullDuration)throw Error('Restore the original timeline length before keeping this performance.');
+      if(save(shots,'Record actor performance',settings,{actorPoseCues:mergePerformance(actorCues,samples)})){
+        setSelectedCueTime(samples[0].atMs);setPerformanceDraft(null);
+      }
+    }catch(error){setMessage(String(error));}
+  }
   function saveActorCue() {
     const pose = rehearsalActor.current?.readPose();
     if (!canSaveActorCue || !pose) return;
@@ -600,8 +640,8 @@ export default function MachinimaWorkspace({
   }
 
   function useCueClock(cues: ReturnType<typeof takeSounds>, start: number, audio: DirectorAudio) {
-    playCues.current = playTakeSounds(cues, start, id => {
-      void audio.playCue(id).catch(error => {
+    playCues.current = playTakeSounds(cues, start, (id,lateMs) => {
+      void audio.playCue(id,lateMs,settings.speed).catch(error => {
         setMessage(String(error));
         stopRecording.current?.();
       });
@@ -911,7 +951,14 @@ export default function MachinimaWorkspace({
           </details>
           <details className="director-actor-controls">
             <summary>Actor blocking</summary>
-            <button disabled={!canSaveActorCue} onClick={saveActorCue}
+            <small>Use Free camera. Walk with the arrow keys and turn with Q/E. Recording starts at the playhead and stops at the next pose, take end or 256 poses. Only grounded poses are captured.</small>
+            {!performanceDraft?<button disabled={!canSaveActorCue||actorCueTime>=endOfPerformance}
+              onClick={beginPerformance}>Record actor performance</button>:<div className="compact-action-row">
+              {performanceDraft.running?<button onClick={()=>setPerformanceDraft({...performanceDraft,running:false})}>Stop performance</button>
+                :<button disabled={playing||recording||!!takeCapture} onClick={keepPerformance}>Keep performance ({performanceDraft.samples.length} poses)</button>}
+              <button onClick={()=>setPerformanceDraft(null)}>Discard performance</button>
+            </div>}
+            <button disabled={!canSaveActorCue||!!performanceDraft} onClick={saveActorCue}
               title="Use Free camera and move the biped with the arrow keys and Q/E. Saves its current pose for editor playback.">
               Save actor pose at playhead
             </button>
@@ -1342,6 +1389,7 @@ export default function MachinimaWorkspace({
             step={0.25}
             onCommit={(v) => preference('speed', v)}
           />
+          <small>Timed audio follows playback speed, including pitch. Use 1× for natural voices.</small>
           <NumberField
             label="Focus distance"
             value={settings.focusDistance}
