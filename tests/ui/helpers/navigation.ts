@@ -26,7 +26,10 @@ export async function chooseTool(page: Page, name: string) {
   if (!(await drawer.isVisible()))
     await page.getByRole('button', { name: 'Toggle workspace navigation', exact: true }).click();
   const command=drawer.getByRole('button', { name, exact: true, includeHidden:true });
-  await revealPagedControl(command);await command.click();
+  await drawer.waitFor({state:'visible'});
+  // Wait for the slide before Playwright scrolls the selected row into view.
+  await drawer.evaluate(el=>Promise.allSettled(el.getAnimations().filter(a=>a instanceof CSSAnimation && a.animationName==='gs-slide-workspaces').map(a=>a.finished)).then(()=>undefined));
+  await command.click();
 }
 
 /** Use the library’s in-window creator for tests that continue editing that same view. */

@@ -2514,7 +2514,7 @@ test('the Spark corner visual clears the curved frame and stays above window gla
       [2,8].map(inset=>document.elementsFromPoint(x+dx*inset,y+dy*inset).includes(shell))),
    };
   })).toEqual({trailingGutters:[2,2],cornerHits:[[false,true],[false,true],[false,true]]});
-  await expect.poll(async()=>{const mark=await emblem.boundingBox(),hit=await button.boundingBox();return !!mark&&!!hit&&mark.x>=hit.x-1&&mark.y>=0&&mark.x+mark.width<=hit.x+hit.width+1&&mark.y+mark.height<=hit.y+hit.height;}).toBe(true);
+  await expect.poll(async()=>{const mark=await emblem.boundingBox(),hit=await button.boundingBox();return !!mark&&!!hit&&mark.width>=56&&mark.x>=hit.x-1&&mark.y>=0&&mark.x+mark.width<=hit.x+hit.width+1&&mark.y+mark.height<=hit.y+hit.height;}).toBe(true);
   if(await button.getAttribute('aria-expanded')!=='true')await button.click();
   await expect(page.locator('.gs-navigation-drawer')).toBeVisible();
   await button.click();await expect(page.locator('.gs-navigation-drawer')).toBeHidden();

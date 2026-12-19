@@ -278,13 +278,19 @@
 @media(prefers-reduced-motion:reduce){.gs-spark-loading{animation:none;}}
 .application.gs-drawers .gs-workspace-content .editor-bar{padding-left:76px;}
 .application .gs-settings-tabs{padding-left:72px;}
-/* Restored windows have a transparent 16px inset. Let the portrait fill
-   that corner without growing the title bar or covering the first editor row. */
+/* Grow only the monitor header. Its hit area ends before the first workspace row. */
+:root[data-gs-native-frame=true] .application.gs-drawers:has(>.gs-compact-header .gs-spark-navigation) {
+  --gs-header-height:clamp(40px,5vh,46px);
+  --gs-portrait-size:calc(var(--gs-header-height) + 16px);
+}
+:root[data-gs-native-frame=true]:is([data-gs-maximized=true],[data-gs-fullscreen=true]) .gs-compact-header .gs-spark-navigation {
+  width:var(--gs-header-height);
+}
 :root[data-gs-native-frame=true]:not([data-gs-maximized=true],[data-gs-fullscreen=true]) .gs-compact-header .gs-spark-navigation {
-  position:fixed;inset:1px auto auto 1px;width:48px;min-width:48px;height:48px;
+  position:fixed;inset:1px auto auto 1px;width:var(--gs-portrait-size);min-width:var(--gs-portrait-size);height:var(--gs-portrait-size);
 }
 :root[data-gs-native-frame=true]:not([data-gs-maximized=true],[data-gs-fullscreen=true]) .application.gs-drawers>.gs-compact-header {
-  padding-left:37px;
+  padding-left:calc(var(--gs-portrait-size) - 11px);
 }
 .application.gs-drawers>.gs-navigation-drawer{left:5px;top:calc(var(--gs-header-height) + 5px);}
 :root[data-gs-native-frame=true]:not([data-gs-maximized=true],[data-gs-fullscreen=true]) .application.gs-drawers>.gs-navigation-drawer {
