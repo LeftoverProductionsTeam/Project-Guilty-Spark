@@ -2772,7 +2772,23 @@ try{
       await expect(lab.getByRole('button',{name:'Build & play in Forerunner',exact:true})).toBeEnabled({timeout:15000});
       try{
         await press('button','Start staged solo test',lab);
-        await expect.poll(async()=>(await invoke(main,'runtime_rebuild_status'))?.gameSha256,{timeout:50000}).toBe(original);
+        let phase;
+        await expect.poll(async()=>{
+          const status=await invoke(main,'runtime_rebuild_status');
+          if(status?.phase==='awaitingMapStartup'&&status.consoleTail.includes('startup map waiting for a player profile')){
+            console.log('Native first-run setup requested');
+            if(process.env.SPARK_QA_INTERACTIVE_PROFILE!=='1')throw Error('Create the private player profile in the Forerunner menu before validating the first gameplay tick.');
+          }
+          if(status?.phase!==phase){
+            phase=status?.phase;
+            console.log('Private session',phase,status?.detail,status?.error);
+          }
+          if(!status||status.phase==='failed'||status.phase==='stopped'){
+            const error=await lab.locator('.notice').allTextContents();
+            if(error.length||status)throw Error(JSON.stringify([error,status?.error,status?.consoleTail?.slice(-1000)]));
+          }
+          return status?.gameSha256;
+        }, {timeout:process.env.SPARK_QA_INTERACTIVE_PROFILE==='1'?150000:50000}).toBe(original);
         await expect(lab).toContainText('Game '+original.slice(0,8));
         await press('button','Stop playtest',lab);
         await expect.poll(async()=>(await invoke(main,'runtime_rebuild_status'))?.phase,{timeout:15000}).toBe('stopped');
@@ -2781,6 +2797,7 @@ try{
         step('Forerunner confirmed staged solo SHA-256 '+original+' and returned to editing');
       }finally{
         const session=await invoke(main,'runtime_rebuild_status');
+        if(session?.gameSha256!==original&&session?.phase!=='stopped')console.log('Solo diagnostics',session?.detail,session?.error,session?.consoleTail?.slice(-1300),(await lab.allTextContents()).join(' ').slice(-550));
         if(session&&session.projectId===opened.project.id&&!['failed','stopped'].includes(session.phase))
           await invoke(main,'runtime_rebuild_stop',{sessionId:session.id});
       }

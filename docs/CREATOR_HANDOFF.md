@@ -1,5 +1,14 @@
 # Spark creator handoff
 
+## Forerunner authoring and private solo tests · Windows 5df5af43
+
+1. Open **Settings & tools → Forerunner → Runtime folders…**. Select your saved engine profile. For a new folder use **Inspect registration → Save registration**. Choose **Read Forerunner capabilities**. Under **Browse**, search the installed build’s script functions, map requirements, runtime settings or tool support. Player and server settings are reference information. Use **Review and save this Forerunner build** after checking the installation. Review again if the executable or runtime library changes.
+2. For a working scenario source, open **Edit or attach scenario HaloScript → List recovered modules → Edit selected module → Forerunner script reference**. Choose **Insert function name** to replace the selection in your draft. Supply the arguments shown, review the changed source and save it. Insertion alone does not compile or run a script.
+3. For a supported Custom Edition solo project with matching build tools and source, open **Creator Studio → Playtest lab → Build & play in Forerunner**. Spark saves and compiles the current source. **Start staged solo test** instead launches a current validated copy. Both require a self-contained, standard CE solo map. On the first launch create a player profile in the private game menu. Keep the game open until the map starts.
+4. Compare **Compiled** and **Game** in the lab. **Game not confirmed** means Spark has no matching first gameplay tick. Check **Native playtest details**. Use **Stop playtest**, change the source in the editor and build again. Confirm the new hash matches the running revision. This is a restart, not a live campaign replacement.
+
+Installed Spark SHA-256 8a7711c0fa6d28f79f4103a6b8edd27f6e804701ca7f20ad812ba4c219870365. Installed Forerunner 0eb0b5fa SHA-256 839f39718158257d325a435b538ce2a51709653eb00ab97f455769539b2fa823. The isolated desktop check rejected unreviewed lookup and read 373 functions, 646 settings and 31 requirements after review. The staged be_native@ce trial reached the game’s first-run player profile prompt. No gameplay receipt or second revision was verified. Desktop compile-and-launch, profile change, conflict handling and live position checks used simulated responses. Native peer editing and recipient installation remain separate checks.
+
 ## Desktop, VR and Machinima · Windows d2e87ff0
 
 - **Level editor → Enter VR editing** uses the open map. Trigger selects, grip recalls the palette. Use the left stick or pad to fly and the right one to change height. Under **Properties**, cycle **Axis** through X, Y, Z and yaw, then choose **Step** and nudge either way. Translation steps are 0.01, 0.1 and 0.5 world units. Yaw steps are 1°, 5° and 15°. **Snap** changes the desktop grid setting. Precision edits bypass grid rounding. Return to the main palette for 15° turns.

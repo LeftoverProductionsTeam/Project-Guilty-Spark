@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: d2e87ff0 Windows Latest. See CREATOR_HANDOFF.md for tracked controls and performance gates.
-Next action: Bind Forerunner authoring discovery to reviewed installs and verify revision handoff and safe live readback.
+Latest verified revision: 5df5af43 Windows Latest. Installed discovery passed. Native solo profile setup outstanding. See CREATOR_HANDOFF.md.
+Next action: Verify private solo startup after native profile creation and a changed build. Confirm Forge readback and recipient installation on distinct peers.
 
 ## Acceptance
 
