@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 71f869a6 Windows Latest, MegaWorld source aircraft, passenger fares, undo, redo, save and reopen passed on Radeon. Forerunner 195b282a accepted combined paid flight and supply metadata ba2256f4 for c0837526 in temporary validation.
-Next action: Verify store search, order, copy and prices on installed Windows Spark. Preserve paired original files. Actual in-game booking and purchases remain separate.
+Latest verified revision: 3726ea9b Windows Latest ffe76bf6. Installed regional source checks, fares, Undo and Redo, save/reopen and ordered supply stores passed. Forerunner 821a6d23 accepted c0837526 with mode ba2256f4 in isolated validation. Exact evidence in CREATOR_HANDOFF.md. Temporary checks cleaned up.
+Next action: Exercise the exported Extraction pair in gameplay for passenger booking, account settlement, cargo release and multiplayer persistence. Source map alone does not recover mode-only settings.
 
 ## Acceptance
 

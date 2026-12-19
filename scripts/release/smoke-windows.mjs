@@ -684,8 +684,8 @@ try {
     await expect(fares.getByLabel('Spirit price')).toHaveValue('15');
     const store=page.locator('.extraction-supply:visible');
     await store.locator('summary').click();
-    await expect(store.getByLabel('Faction',{exact:true})).toBeVisible({timeout:30000});
-    await store.getByLabel('Faction',{exact:true}).selectOption('unsc');
+    await expect(store.getByRole('combobox',{name:'Faction',exact:true})).toBeVisible({timeout:30000});
+    await store.getByRole('combobox',{name:'Faction',exact:true}).selectOption('unsc');
     for(const [type,item,price] of [['weap','weapons/rocket launcher/rocket launcher','120'],['eqip','powerups/over shield','70']]){
       await store.getByLabel('Supply type').selectOption(type);
       await store.getByLabel('Find an item').fill(item);
@@ -694,7 +694,7 @@ try {
       await store.getByLabel(item+' price in credits').fill(price);
     }
     await store.getByRole('button',{name:'Move powerups/over shield up'}).click();
-    await store.getByLabel('Faction',{exact:true}).selectOption('cov');
+    await store.getByRole('combobox',{name:'Faction',exact:true}).selectOption('cov');
     await store.getByRole('button',{name:'Add 2 missing items from UNSC'}).click();
     await store.getByLabel('powerups/over shield price in credits').fill('55');
     await store.getByRole('button',{name:'Apply supply store'}).click();

@@ -1,5 +1,20 @@
 # Spark creator handoff
 
+## Extraction passenger flights and faction stores · Windows Latest 3726ea9b
+
+Open the regional MCC multiplayer map and press **Ctrl+K**, type **Extraction**, then press **Enter**. The same controls live under **Creator Studio → Game modes → Extraction**.
+
+1. Open **Passenger flights → Check aircraft in source map**. This checks the original map for named aircraft, boarding and landing signals, and each craft’s field and return areas. Use **Aircraft waypoints** and **Pickup & return areas** for physical locations. The fare label only names the existing stop.
+2. Enter a destination and a price of 1–1,000,000 whole credits, then apply the Pelican or Spirit fare. Use **Make Pelican free** or **Make Spirit free** to remove a charge. Each faction has one outbound destination. Evacuation and cargo delivery are separate.
+3. In **Supply store**, choose a faction and supply type, search for a local item, then **Add to store**. Edit prices and use the arrows to set the order. Switch faction to add missing offers without replacing existing prices. Each faction supports 32 offers. With custom offers, a faction with no entries has no store. Remove all custom offers to restore the standard catalog. Supply routes must already exist in the source.
+4. Choose **Apply supply store** to check both catalogs and delivery positions. Save with **Ctrl+S**. Keep the exported map and its matching mode file together. A project retains the authoring settings. Opening just a compiled map does not recover custom prices from a separate mode file.
+
+Installed checks used isolated copies. The desktop check exercised fare Undo/Redo, Save and reopen, store search, ordering, copy and saved independent prices. A separate native export test applied the same values and checked that reverting fares preserves the paid export. Forerunner accepted the resulting pair as Extraction, MCC 13 multiplayer. Booking, delivery, debit, multiplayer synchronization and persistence have not been verified in gameplay by these checks.
+
+- Map SHA-256 `c0837526cf79f22fd590c6afde2f0e59b1fae4f4087bc84404d52613e27f5400`
+- Temporary mode SHA-256 `ba2256f4f7ab7f9e0733bce398ef659b0d52f5e44775f026c809dfda1d611791`
+- Forerunner SHA-256 `821a6d235ac4ad5754909e6208fa22594959b4f4b51b43175aaaa81633126d08`
+
 ## Finding tools · Windows Latest 698fa9ac
 
 Press **Ctrl+K** anywhere in the main workspace. Type what you want to do or a label you saw in a guide. Use ↑ and ↓ to select, Enter to open and Esc to close.
