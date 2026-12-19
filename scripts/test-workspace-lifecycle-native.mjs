@@ -251,7 +251,10 @@ async function verifyCreatorMatch(build,exported){
       const pixels=await fs.readFile(frame);
       expect(pixels.toString('ascii',0,2)).toBe('BM');
       expect(new Set(pixels.subarray(pixels.readUInt32LE(10))).size).toBeGreaterThan(40);
-      evidence.peers.push({role:i?'guest':'host',local,samples:ticks.length,frame:await digest(frame)});
+      // Older peers only report individual time on hill. Keep native team
+      // telemetry separate so movement cannot be counted as a ticket award.
+      const conquestTrace=trace.split(/\r?\n/).filter(line=>line.includes('network test: conquest tick='));
+      evidence.peers.push({role:i?'guest':'host',local,samples:ticks.length,frame:await digest(frame),conquestTrace});
     }
     expect(evidence.peers.map(p=>p.local).sort()).toEqual([0,1]);
     expect(runs[0].value.trace).toContain('network test: game 1, team_king');

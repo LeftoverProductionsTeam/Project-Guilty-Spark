@@ -1,5 +1,11 @@
 # Spark creator handoff
 
+## Level Editor → View → Map first · Windows df816666
+
+Turn on **Map first** to tuck away the docked tools. Use the **World Outliner**, **Inspector** and **Asset Library** edge tabs to open them over the map. Press Esc to close the active drawer. Drag the panel title to float it or pull it outside the editor to open a separate window. Use **Return** in that window to bring it back. Turn **Map first** off to restore the previous docks. F11 controls fullscreen separately.
+
+On packaged Blood Gulch the viewport widened from 840 to 1,480 pixels. Verified the asset drawer, Esc, fullscreen Outliner and Inspector tear-off, narrow detached headers, return and dock restoration. Browser layout checks covered imported and Workshop maps at 1024 × 720, 1500 × 900, 2560 × 1080 and 3840 × 2160. Physical monitor transfer remains unverified.
+
 ## Blue breach · two-client gameplay on Windows 5621f9a7
 
 Follow [the blank-room walkthrough](#from-a-blank-room-to-a-private-team-king-match) through **Alternate red and blue starts**, using a new MCC map named Blue breach. Replace step 6 with the following two sequences under **Creator Studio → Game modes → Logic / Events**.
