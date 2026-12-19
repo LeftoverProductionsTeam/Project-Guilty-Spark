@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: a14866ff Windows Latest. Reproduced Workshop history loss after a JMS export. Verified 11 native readiness checks, 825 frontend tests and 5 sharing workflows.
-Next action: Verify the packaged Workshop build, JMS export, clean restart, game launch and revision workflow. Keep native failed-job geometry and vehicle clearance open.
+Latest verified revision: fbb30e45 Windows Latest SHA-256 ca24cc00fd46019f390c4784f613322fe99223275ea02789d07667432afae791. Build Latest and private NSIS install, repair and removal passed. Workshop JMS restart, ZIP reimport, Forerunner ec17de96 tick 450 and saved change plus Undo recovery passed.
+Next action: Exercise a failed Workshop retry with the same saved source and validate automatic error geometry capture. Keep vehicle traversal separate.
 
 ## Acceptance
 

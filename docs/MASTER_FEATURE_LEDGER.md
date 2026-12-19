@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+P03-006 · Windows Latest fbb30e45 preserved Workshop build identity through source export, restart, packaging and a saved edit followed by Undo and Save. See [creator handoff](CREATOR_HANDOFF.md) for the exact cache and runtime. This check did not exercise cancellation.
+
 **P03-003 · a14866ff** — [Native diagnostics and connected map export](CREATOR_HANDOFF.md). H1A open-edge import, perspective rendering and named source selection passed. Failed-job capture and two-way vehicle clearance remain open.
 
 **Connected Workshop build · c70412f8** — [Packaged compilation and match evidence](CREATOR_HANDOFF.md). P03-005 passed its original Halo Tool and game-load test. P03-003 remains incomplete for collision and traversal. P03-001 passed its original save, reopen and geometry build test in the [installed tunnel and cavern run](BSP_WORKSHOP.md#forerunner-traversal). P03-006 passed the specified staging test and native receipt inspection on [35577c8b](CREATOR_HANDOFF.md). Current counts are 20 verified, 450 incomplete, 5 blocked and 0 explicitly deferred.

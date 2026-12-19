@@ -1,5 +1,29 @@
 # Spark creator handoff
 
+## Windows Latest fbb30e45 · keep a playable map after exporting sources
+
+1. With the matching H1A Tool and editable tags configured, choose **Map library → Create a map**. Name the map, choose MCC Halo 1 and the blank template, then **Create editable map**.
+2. In **Level editor → BSP Workshop**, choose **Two rooms + corridor + ramp**. Under **Halo material paths & player starts**, set **Halo sky tag** to `levels/test/bloodgulch/bloodgulch`. Save with **Ctrl+S**.
+3. In **Build & playtest**, choose **Build & check playtest**. Once validated, choose **Export JMS sources**. Restart Spark and reopen the project from **Map library**.
+4. Return to **Build & playtest → Export map or share**. With Forerunner connected, enable **Check with Forerunner on export** and choose **Create mod ZIP**. You can now export the matching build after reopening without compiling again.
+5. After changing the sky, save and rebuild to share the change. To return to the previous build instead, undo the edit and save. If the compiled file changed or was removed, rebuild from the saved project.
+
+On a14866ff the restart returned zero builds. Latest retained one with the same SHA-256, recovered identical map bytes from the ZIP, excluded the previous build after saving a different sky and recovered it after Undo and Save. The installed desktop check used an isolated profile with automated kit setup, runtime registration and local D3D11 match launch. Forerunner ec17de96 advanced through tick 450 on BSP 0 with 98 vertices and 58 triangles. This run covered a single player. Failed retry recovery and two-way vehicle traversal still need installed checks.
+
+**SHA-256 evidence** from the temporary run
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Latest | ca24cc00fd46019f390c4784f613322fe99223275ea02789d07667432afae791 |
+| NSIS installer | e783668e04fb1223d761df05ee40f7db1b23a439eeeb1fa9c67c767b9c2dba4d |
+| cache | 150a12c8b288be2895a223eafa204c82192f0dd679d2fef1029ef0149f687d0b |
+| mode | 06b6f4b1befbd28ab8eac325ab65e9729f370b466ddf672a2f2f9d397cba8748 |
+| zip | 90d843ce05b77a3ea21dc6109ac264d0037f4a4ac4d61f6622ad75e299819d80 |
+| runtime | 73f40fed3aee851e8f5d664efa4b73940d66a374b4b086481b61c015afb6f8af |
+| frame | 4d44cfe30a02c08129941bc9dc899bad340da08453d050ee9bfbff3aa68e0ff5 |
+
+Build Latest.bat passed and all 16 A10 and Blood Gulch preview comparisons matched. On this Windows host the temporary installation differed from Latest only by the three-byte installer marker. Repair restored the missing notices file and uninstall removed the test payload, registration and shortcuts.
+
 ## Windows Latest a14866ff · find and edit geometry near a compiler error
 
 In **Build & playtest → Build checks & diagnostics → Halo Tool error geometry**, use **Import Tool .wrl** with the file from the current geometry. Use **Frame errors** to show the problem in perspective. Expand **Nearby shapes** and choose **Inspect** beside the volume name. Check the highlighted edges before editing. Several volumes may meet at one edge, so a nearby shape is a hint. Save and use **Build & check playtest** again after correcting the source.
