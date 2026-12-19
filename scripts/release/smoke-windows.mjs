@@ -646,13 +646,16 @@ try {
     const map=path.resolve(process.env.SPARK_EXTRACTION_FARES_MAP);
     const invoke=(command,args)=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
     await invoke('save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false}});
-    const id=await page.evaluate(async map=>(await window.__TAURI_INTERNALS__.invoke('import_paths',{paths:[map]}))[0].project.id,map);
+    const {id,title}=await page.evaluate(async map=>{
+      const [{project}]=await window.__TAURI_INTERNALS__.invoke('import_paths',{paths:[map]});
+      return {id:project.id,title:project.title};
+    },map);
     const fares=page.locator('.passenger-fares:visible');
     async function openFares(){
       await page.reload();
       await chooseTool(page,'Map library');
       await page.locator('.map-card[data-project-id="'+id+'"]').click({timeout:30000});
-      await expect(page.locator('.map-tab-bar')).toContainText('megaworld',{timeout:90000,ignoreCase:true});
+      await expect(page.locator('.map-tab-bar')).toContainText(title,{timeout:30000});
       await page.keyboard.press('Control+k');
       const find=page.getByRole('textbox',{name:'Search workspaces',exact:true});
       await find.fill('extraction');
@@ -679,6 +682,30 @@ try {
     await expect(fares.getByLabel('Spirit destination')).toHaveValue('East Ridge');
     await expect(fares.getByLabel('Pelican price')).toHaveValue('37');
     await expect(fares.getByLabel('Spirit price')).toHaveValue('15');
+    const store=page.locator('.extraction-supply:visible');
+    await store.locator('summary').click();
+    await expect(store.getByLabel('Faction',{exact:true})).toBeVisible({timeout:30000});
+    await store.getByLabel('Faction',{exact:true}).selectOption('unsc');
+    for(const [type,item,price] of [['weap','weapons/rocket launcher/rocket launcher','120'],['eqip','powerups/over shield','70']]){
+      await store.getByLabel('Supply type').selectOption(type);
+      await store.getByLabel('Find an item').fill(item);
+      await store.getByLabel('Catalog item').selectOption(item);
+      await store.getByRole('button',{name:'Add to store'}).click();
+      await store.getByLabel(item+' price in credits').fill(price);
+    }
+    await store.getByRole('button',{name:'Move powerups/over shield up'}).click();
+    await store.getByLabel('Faction',{exact:true}).selectOption('cov');
+    await store.getByRole('button',{name:'Add 2 missing items from UNSC'}).click();
+    await store.getByLabel('powerups/over shield price in credits').fill('55');
+    await store.getByRole('button',{name:'Apply supply store'}).click();
+    await expect(store.getByRole('status')).toContainText('Supply store applied',{timeout:30000});
+    await page.keyboard.press('Control+s');
+    const readStores=()=>page.evaluate(async id=>(await window.__TAURI_INTERNALS__.invoke('open_project',{id})).project.extractionSupply,id);
+    await expect.poll(readStores,{timeout:30000}).toEqual([
+      {faction:'cov',offers:[{class:'eqip',tagPath:'powerups/over shield',price:55},{class:'weap',tagPath:'weapons/rocket launcher/rocket launcher',price:120}]},
+      {faction:'unsc',offers:[{class:'eqip',tagPath:'powerups/over shield',price:70},{class:'weap',tagPath:'weapons/rocket launcher/rocket launcher',price:120}]}
+    ]);
+    receipt.checks.push('Supply item search, order, cross-faction copy, separate prices and saved store review');
     receipt.checks.push('Regional aircraft source check, independent Pelican and Spirit fares, Undo, Redo, Save and reopen');
   }
   if (process.env.SPARK_CREATOR_HANDOFF_MAP) {

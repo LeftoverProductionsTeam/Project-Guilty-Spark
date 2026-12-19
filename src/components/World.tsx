@@ -3422,7 +3422,7 @@ export default function World({
             stores={project.extractionSupply??[]} readOnly={!immersiveWritable}
             onChange={stores=>{
               const current=projectValue.current;
-              if(current.id!==project.id||current.source?.sha256!==inspection.sha256)return false;
+              if(current.id!==project.id||current.source?.sha256!==inspection.sha256||current.extractionSupply!==project.extractionSupply)return false;
               return edit({...current,extractionSupply:stores},'Configure Extraction supply store');
             }}/>}
           <label>Spawn pool<select aria-label="Spawn pool" disabled={checkingLoot} value={lootRegion?.regionId??""} onChange={event=>setLootRegionId(event.target.value)}>

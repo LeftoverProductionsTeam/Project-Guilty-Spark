@@ -66,18 +66,37 @@ export function ExtractionSupply({projectId,inspection,stores,readOnly,onChange}
   const [faction,setFaction]=useState<SupplyFaction>('unsc');
   const [category,setCategory]=useState<SupplyClass>('weap');
   const [choice,setChoice]=useState('');
+  const [search,setSearch]=useState('');
   const [work,setWork]=useState(false);
   const [error,setError]=useState('');
-  const [saved,setSaved]=useState(false);
+  const [saved,setSaved]=useState<string|null>(null);
   const sourceKey=JSON.stringify(stores);
   const [draft,setDraft]=useState<{sourceKey:string;stores:ExtractionSupplyStore[]}|null>(null);
   const all=draft?.sourceKey===sourceKey?draft.stores:stores;
   const route=routes?.find(entry=>entry.faction===faction);
   const store=all.find(entry=>entry.faction===faction)??{faction,offers:[]};
   const point=store.destination??route?.position;
-  const choices=useMemo(()=>inspection.tags.filter(tag=>!tag.external&&tag.class===category)
-    .map(tag=>supplyPath(tag.path)).sort((a,b)=>a.localeCompare(b)),[inspection,category]);
-  const available=choices.filter(path=>!store.offers.some(offer=>offer.class===category&&offer.tagPath===path));
+  const choices=useMemo(()=>{
+    if(!open)return [];
+    // Match the exporter's unique, local tag requirement before offering a purchase.
+    const valid=new Map<string,boolean>();
+    for(const tag of inspection.tags){
+      if(tag.class!==category)continue;
+      const path=supplyPath(tag.path);
+      valid.set(path,!valid.has(path)&&!tag.external&&tag.dataOffset!=null);
+    }
+    return [...valid.keys()].filter(path=>valid.get(path)).sort((a,b)=>a.localeCompare(b));
+  },[open,inspection.tags,category]);
+  const query=supplyPath(search.trim());
+  const available=choices.filter(path=>path.includes(query)&&!store.offers.some(offer=>offer.class===category&&offer.tagPath===path));
+  const other=all.find(entry=>entry.faction!==faction);
+  const additions=other?.offers.filter(item=>!store.offers.some(row=>row.class===item.class&&row.tagPath===item.tagPath))??[];
+  const dirty=draft?.sourceKey===sourceKey;
+  function moveOffer(index:number,delta:number){
+    const offers=store.offers.slice();
+    offers.splice(index+delta,0,...offers.splice(index,1));
+    update({...store,offers});
+  }
   const tagPath=available.includes(choice)?choice:available[0]??'';
 
   useEffect(()=>{
@@ -95,8 +114,9 @@ export function ExtractionSupply({projectId,inspection,stores,readOnly,onChange}
     const stores=[...all.filter(entry=>entry.faction!==faction),next].sort((a,b)=>a.faction.localeCompare(b.faction));
     setDraft({sourceKey,stores});
     setError('');
-    setSaved(false);
+    setSaved(null);
   }
+  useEffect(()=>{setDraft(null);setError('');},[sourceKey]);
   async function apply(){
     const configured=all.filter(entry=>entry.offers.length);
     setWork(true);
@@ -105,7 +125,7 @@ export function ExtractionSupply({projectId,inspection,stores,readOnly,onChange}
       await call('review_extraction_supply',{projectId,expectedSha256:inspection.sha256,stores:configured});
       if(onChange(configured)===false)return;
       setDraft(null);
-      setSaved(true);
+      setSaved(JSON.stringify(configured));
     }catch(reason){setError(String(reason));}
     finally{setWork(false);}
   }
@@ -134,16 +154,19 @@ export function ExtractionSupply({projectId,inspection,stores,readOnly,onChange}
             </label>)}</div>
             {store.destination&&<button type="button" onClick={()=>update({...store,destination:undefined})}>Use authored point</button>}
           </div>
-          <label>Supply type<select value={category} onChange={event=>{setCategory(event.target.value as SupplyClass);setChoice('');}}>
+          <label>Supply type<select value={category} onChange={event=>{setCategory(event.target.value as SupplyClass);setSearch('');setChoice('');}}>
             {Object.entries(supplyClasses).map(([value,label])=><option key={value} value={value}>{label}</option>)}
           </select></label>
+          <label>Find an item<input type="search" value={search} placeholder="Item name or tag path" onChange={event=>setSearch(event.target.value)}/></label>
           <label>Catalog item<select value={tagPath} onChange={event=>setChoice(event.target.value)}>
             {!available.length&&<option value="">No available items</option>}
             {available.map(path=><option key={path} value={path}>{path}</option>)}
           </select></label>
           <button type="button" disabled={!tagPath||store.offers.length>=32}
             onClick={()=>update({...store,offers:[...store.offers,{class:category,tagPath,price:25}]})}>Add to store</button>
-          {!!store.offers.length&&<small>Price in credits</small>}
+          {other&&additions.length>0&&<button type="button" disabled={additions.length+store.offers.length>32}
+            onClick={()=>update({...store,offers:[...store.offers,...additions]})}>Add {additions.length} missing items from {supplyFactions[other.faction]}</button>}
+          <small>{store.offers.length}/32 items · Prices in credits · The terminal uses this order.</small>
           <ul aria-label="Store offers">{store.offers.map((offer,index)=><li key={offer.class+offer.tagPath}>
             <span title={offer.tagPath}>{offer.tagPath.split('/').at(-1)} <small>{supplyClasses[offer.class]}</small></span>
             <input type="number" min={1} max={1000000} step={1} aria-label={offer.tagPath+' price in credits'}
@@ -151,15 +174,21 @@ export function ExtractionSupply({projectId,inspection,stores,readOnly,onChange}
                 const price=event.currentTarget.valueAsNumber;
                 update({...store,offers:store.offers.map((row,i)=>i===index?{...row,price}:row)});
               }} />
-            <button type="button" aria-label={'Remove '+offer.tagPath} onClick={()=>update({...store,offers:store.offers.filter((_,i)=>i!==index)})}>×</button>
+            <div className="offer-actions">
+            <button type="button" aria-label={'Move '+offer.tagPath+' up'} disabled={!index} onClick={()=>moveOffer(index,-1)}>↑</button>
+            <button type="button" aria-label={'Move '+offer.tagPath+' down'} disabled={index===store.offers.length-1} onClick={()=>moveOffer(index,1)}>↓</button>
+            <button type="button" aria-label={'Remove '+offer.tagPath} onClick={()=>update({...store,offers:store.offers.filter((_,i)=>i!==index)})}>×</button></div>
           </li>)}</ul>
-          <button type="button" disabled={!draft||all.some(row=>row.destination?.some(axis=>!Number.isFinite(axis))
+          <small>{all.every(row=>!row.offers.length)?'No custom offers. Both factions use the standard store.':
+            'Custom stores at HQ and in the Field Kit · '+(['unsc','cov'] as const).map(side=>supplyFactions[side]+' '+(all.find(row=>row.faction===side)?.offers.length||'closed')).join(' · ')}</small>
+          {dirty&&<button type="button" onClick={()=>{setDraft(null);setError('');}}>Discard store changes</button>}
+          <button type="button" disabled={!dirty||all.some(row=>row.destination?.some(axis=>!Number.isFinite(axis))
             || row.offers.some(offer=>!Number.isInteger(offer.price)||offer.price<1||offer.price>1000000))}
             onClick={()=>void apply()}>{work?'Checking store…':'Apply supply store'}</button>
-          {saved&&<small role="status">Supply store applied. Save the project to keep it.</small>}
+          {saved===sourceKey&&!dirty&&<small role="status">Supply store applied. Save the project to keep it.</small>}
         </>}
       </fieldset>}
-      <small>Catalogs export with the map. This Forerunner version does not offer supply purchases.</small>
+      <small>Apply changes for both factions, then Save and export the map with its mode. Use matching Forerunner versions that support faction supplies.</small>
     </>}
   </details>;
 }

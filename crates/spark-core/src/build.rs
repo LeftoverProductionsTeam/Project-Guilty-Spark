@@ -2269,6 +2269,10 @@ fn passenger_fares_export_owned_cache() {
         ExtractionPassengerFare { faction: "unsc".into(), destination: "West Ridge".into(), price: 37 },
         ExtractionPassengerFare { faction: "cov".into(), destination: "East Ridge".into(), price: 15 },
     ];
+    project.extraction_supply = serde_json::from_value(serde_json::json!([
+        {"faction":"cov","offers":[{"class":"eqip","tagPath":"powerups/over shield","price":55},{"class":"weap","tagPath":"weapons/rocket launcher/rocket launcher","price":120}]},
+        {"faction":"unsc","offers":[{"class":"eqip","tagPath":"powerups/over shield","price":70},{"class":"weap","tagPath":"weapons/rocket launcher/rocket launcher","price":120}]}
+    ])).unwrap();
     let loaded: Project = serde_json::from_slice(&serde_json::to_vec(&project).unwrap()).unwrap();
     let (file, mode) = write_map_export_mode(&export, &loaded).unwrap();
     assert_eq!(mode, "extraction");
@@ -2276,4 +2280,20 @@ fn passenger_fares_export_owned_cache() {
     assert_eq!(receipt["extractionPassengerFares"], serde_json::to_value(&project.extraction_passenger_fares).unwrap());
     assert!(receipt["requiredNativeFeatures"].as_array().unwrap().iter().any(|v| v == "extraction.passenger_fares.v1"));
     assert_eq!(receipt["cacheSha256"], maps::hash_file(&source).unwrap());
+    assert_eq!(receipt["extractionSupplyOffers"][0]["price"], 55);
+    assert_eq!(receipt["extractionSupplyOffers"][2]["price"], 70);
+    assert!(receipt["requiredNativeFeatures"].as_array().unwrap().iter().any(|v| v == "extraction.supply.v1"));
+    if std::env::var_os("SPARK_QA_PRINT_FARE_RECEIPT").is_some() {
+        println!("SPARK_FARE_RECEIPT {}", serde_json::to_string(&fs::read_to_string(export.output.with_extension("spark-mode.json")).unwrap()).unwrap());
+    }
+    project.extraction_passenger_fares.clear();
+    project.extraction_supply.clear();
+    assert!(write_map_export_mode(&export, &project).is_err(), "must not overwrite a paid revision");
+    let free = tempfile::tempdir().unwrap();
+    let copy = free.path().join(source.file_name().unwrap());
+    fs::copy(&source, &copy).unwrap();
+    let (path, _) = write_map_export_mode(&MapExport {output:copy, ..export}, &project).unwrap();
+    let receipt: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    assert!(receipt.get("extractionPassengerFares").is_none());
+    assert!(!receipt["requiredNativeFeatures"].as_array().unwrap().iter().any(|v| v == "extraction.passenger_fares.v1"));
 }
