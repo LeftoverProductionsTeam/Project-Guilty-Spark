@@ -2735,6 +2735,47 @@ try{
       expect(added.find(row=>row.tagClass==='actv').fileCount).toBeGreaterThan(1);
     }
   }
+  if(process.env.SPARK_LIFECYCLE_ACTOR_PERFORMANCE==='1'){
+    if(!launchOnly||!nativeMap)throw Error('Use a separate library and an owned map with a player biped');
+    const source=path.resolve(nativeMap);
+    const hash=async()=>crypto.createHash('sha256').update(await fs.readFile(source)).digest('hex');
+    const original=await hash();
+    const [opened]=await invoke(main,'import_paths',{paths:[source]});
+    const id=opened.project.id;
+    await main.reload();await chooseTool(main,'Map library');
+    await main.locator('.map-card[data-project-id="'+id+'"]').click();
+    await chooseTool(main,'Machinima');
+    await openDrawer(main,'Camera keys');
+    const press=async name=>{
+      const item=main.getByRole('button',{name,exact:typeof name==='string',includeHidden:true});
+      await revealPagedControl(item);await expect(item).toBeEnabled({timeout:30000});
+      await item.click({timeout:5000});
+    };
+    await press('Capture camera key');
+    await press('Free camera');
+    await openDrawer(main,'Camera keys');
+    const actor=main.locator('.director-actor-controls');
+    await revealPagedControl(actor.locator('summary'));
+    if(!await actor.evaluate(e=>e.open))await actor.locator('summary').click();
+    await press('Record actor performance');
+    await main.keyboard.down('q');
+    try{await main.waitForTimeout(550);}finally{await main.keyboard.up('q');}
+    if(await actor.getByText('Stop performance',{exact:true}).count())await press('Stop performance');
+    await press(/^Keep performance/);
+    const poses=async()=> (await state(main,id)).project.studio.actorPoseCues??[];
+    await expect.poll(async()=>(await poses()).length).toBeGreaterThan(1);
+    const recorded=await poses();
+    expect(recorded.some(p=>Math.abs(p.yaw-recorded[0].yaw)>.01)).toBe(true);
+    await main.keyboard.press('Control+z');await expect.poll(poses).toEqual([]);
+    await main.keyboard.press('Control+y');await expect.poll(poses).toEqual(recorded);
+    await main.keyboard.press('Control+s');
+    await expect.poll(async()=>(await state(main,id)).history?.head.dirty).toBe(false);
+    await close(main,'save');await waitForQaExit(child);await browser.close();await launchNative();
+    const reopened=await invoke(main,'open_project',{id});
+    expect(reopened.project.studio.actorPoseCues).toEqual(recorded);
+    expect(await hash()).toBe(original);
+    step('Machinima actor turn, keep, Undo, Redo, Save and restart with '+recorded.length+' timed poses');
+  }
   if(process.env.SPARK_LIFECYCLE_FIREFIGHT_WAVES==='1'){
     if(!launchOnly||!nativeMap)throw Error('Firefight checks require an owned actor source and isolated library');
     await chooseTool(main,'Map library');
