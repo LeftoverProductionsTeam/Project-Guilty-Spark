@@ -865,6 +865,12 @@ In **Creator Studio → Game modes**, use **Map mode**. The checked blank projec
 3. Choose **Validate rules & actors**. If a wave is empty, use **Add group** on that wave or undo the removal. Validate again after editing.
 4. Choose **Preview waves → Preview rule sequence**. The default runs one round up to eight waves. Select a number for a shorter preview or to cross into another configured round. **Next events** and **Previous events** page through the event log in groups of 100. Save with **Ctrl+S**.
 
+**Firefight and Zombie Apocalypse** share **Firefight rules**. Open **Wave timing** on any wave. Enter a time limit and a break in seconds. **Use default** links that value back to **Survival rules**. The native solo timer starts once the wave has spawned. The break applies only if another wave follows.
+
+**Survival rules → Preview rules & supplies** controls spawn attempts, spawn pattern seed, revives, starting equipment and wave supplies for offline previews. **Use solo native rules** clears preview supplies, revives and scaling while keeping wave timings. Undo restores the previous rules. For native starting weapons use **Player loadout**.
+
+Windows Latest 5553cdc7 passed separate Firefight and Zombie projects on AMD integrated graphics with the A10 actor catalog. Both checks added a room, duplicated a wave, recovered from a missing player start, exported solo sources, changed the first group from six to eight, prepared again and re-exported. The generated HaloScript contained 630 ticks for the 21-second limit and 135 ticks for the 4.5-second break. Restart restored both values. Undo and Redo restored and invalidated export readiness as expected. These checks stop at native source export. Cache compilation, in-game behavior, infection and multiplayer progression remain separate.
+
 Windows build `e3153aaa` used the MCC a10 actor catalog. The desktop check covered duplication, independent counts, reordering, Undo/Redo, a blocked empty wave and recovery, two-, six- and eight-wave previews, event paging and reopening saved rules after restart. The source hash stayed unchanged. The simulator starts at wave one. It does not check actual spawn positions, AI navigation or game execution.
 
 ### Export a solo Firefight round

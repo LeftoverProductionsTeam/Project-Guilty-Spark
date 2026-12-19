@@ -2639,13 +2639,18 @@ try{
   }
   if(process.env.SPARK_LIFECYCLE_FIREFIGHT_SOURCE==='1'){
     if(!launchOnly||!nativeMap)throw Error('Use a private Firefight source review and an owned actor catalog');
-    const title='Solo source review';
+    const survivalMode=process.env.SPARK_LIFECYCLE_ZOMBIE_SOURCE==='1'?'zombie':'firefight';
+    const title=survivalMode+' solo source review';
+    await chooseTool(main,'Map library');
     if(process.env.SPARK_LIFECYCLE_FIREFIGHT_IMPORTS==='1'){
       const {settings}=await invoke(main,'bootstrap');
       const mccDirectory=path.resolve(path.dirname(nativeMap),'../..');
       await invoke(main,'save_settings',{settings:{...settings,invaderDirectory,mccDirectory}});
     }
-    const [donor]=await invoke(main,'import_paths',{paths:[path.resolve(nativeMap)]});
+    const donor=await main.evaluate(async file=>{
+      const [opened]=await window.__TAURI_INTERNALS__.invoke('import_paths',{paths:[file]});
+      return {project:{id:opened.project.id},inspection:{tags:opened.inspection.tags.filter(tag=>tag.class==='actv')}};
+    },path.resolve(nativeMap));
     await main.reload();
     await createMultiplayerMap(main,title,'haloCustomEdition');
     const button=name=>main.getByRole('button',{name,exact:true,includeHidden:true});
@@ -2659,7 +2664,7 @@ try{
     await sky.fill('levels/test/bloodgulch/bloodgulch');await sky.press('Tab');
     await chooseTool(main,'Creator Studio');
     await main.getByRole('tab',{name:'Game modes',exact:true}).click();
-    await main.getByLabel('Map mode',{exact:true}).selectOption('firefight');
+    await main.getByLabel('Map mode',{exact:true}).selectOption(survivalMode);
     await chooseTool(main,'Firefight rules');
     await main.getByLabel('Firefight actor source',{exact:true}).selectOption(donor.project.id);
     await click('Create custom waves');
@@ -2671,6 +2676,18 @@ try{
       await expect(enemy.locator('option:checked')).toHaveText(actor.path.split(/[\\/]/).at(-1));
       await expect(enemy).not.toContainText('warthog gunner');
     }
+    const timing=async(edit)=>{
+      const first=main.locator('.forge-wave').first();
+      const summary=first.locator('summary').filter({hasText:'Wave timing'});
+      if(!await summary.evaluate(el=>el.parentElement.open))await summary.click();
+      for(const [label,value] of [['time limit','21'],['break after wave','4.5']]){
+        const field=first.getByLabel('Wave 1 '+label+' (seconds)',{exact:true});
+        if(edit){await field.fill(value);await field.press('Tab');}
+        await expect(field).toHaveValue(value);
+      }
+    };
+    await click('Duplicate wave 1');
+    await timing(true);
     await click('Use solo native rules');
     const zone=main.getByRole('spinbutton',{name:'AI zone 1 X',exact:true});
     await zone.fill('3');await zone.press('Tab');
@@ -2682,7 +2699,8 @@ try{
     await main.getByRole('group',{name:'Geometry authoring mode'}).getByRole('button',{name:/^(QuickForge|Objects & gameplay)$/}).click();
     await openDrawer(main,'Inspector');
     await click('Palette');
-    await click('Player start');
+    const start=main.getByTitle(/^Add a player starting marker to the scenario source/);
+    await revealPagedControl(start);await start.click();
     await chooseTool(main,'Firefight rules');
     await expect(exportButton).toBeEnabled({timeout:5000});
     await click('Export native round sources');
@@ -2701,6 +2719,9 @@ try{
       const header=content.split(/\r?\n/).find(line=>line.startsWith(prefix));
       expect(JSON.parse(header.slice(prefix.length)).waves[0].groups[0].count).toBe(expected);
       expect(content).toContain('gs_ff_bootstrap');
+      expect(JSON.parse(header.slice(prefix.length)).waves[0]).toMatchObject({timeLimitMs:21000,breakAfterMs:4500});
+      expect(content).toContain(' 1 630)');
+      expect(content).toContain('(sleep 135)');
     };
     await verifyExport(receipt,6);
     const count=main.getByRole('spinbutton',{name:'Wave 1 enemy 1 count',exact:true});
@@ -2721,6 +2742,7 @@ try{
     await chooseTool(main,'Firefight rules');
     const restoredCount=main.getByRole('spinbutton',{name:'Wave 1 enemy 1 count',exact:true});
     await expect(restoredCount).toHaveValue('8');
+    await timing(false);
     const restoredExport=button('Export native round sources');
     await expect(restoredExport).toBeEnabled();
     await restoredCount.fill('7');await restoredCount.press('Tab');
@@ -4445,5 +4467,5 @@ finally{
   await physicalSample('after-cleanup');
   await fs.writeFile(path.join(root,'acceptance.json'),JSON.stringify(report,null,2));
   process.off('SIGINT',interrupt);process.off('SIGTERM',interrupt);
-  console.log(JSON.stringify({complete:report.complete,cases:report.cases.length,errors:report.errors}));
+  console.log(JSON.stringify({complete:report.complete,cases:report.cases.length,errors:report.errors,failureStack:report.failureStack?.slice(0,850)}));
 }
