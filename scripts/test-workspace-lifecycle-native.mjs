@@ -2720,6 +2720,7 @@ try{
     await expect(exportButton).toBeEnabled({timeout:20000});
     const id=(await invoke(main,'bootstrap')).entries.find(e=>e.title===title).id;
     const receipt=await invoke(main,'quickforge_build_report',{projectId:id});
+    if(invaderDirectory)await finishStorage.createScratch('survival-hud');
     const verifyExport=async(report,expected)=>{
       expect(report.status).toBe('exported');
       expect(report.blockers).toEqual([]);
@@ -2739,6 +2740,20 @@ try{
       const messages=await fs.readFile(path.join(directory,hmt),'utf16le');
       for(const line of ['gs_ff_ready=Get ready','gs_ff_wave_1=Hold the entrance','gs_ff_wave_2=Wave 2 of ','gs_ff_victory=Area secure','gs_ff_score_0=Team wave-clear score: 0'])
         expect(messages).toContain(line);
+      if(invaderDirectory){
+        const data=path.join(directory,'data'),tags=path.join(root,'survival-hud',String(expected));
+        const relative=path.relative(data,path.join(directory,hmt)).replace(/\.hmt$/i,'');
+        if(relative.startsWith('..')||path.isAbsolute(relative))throw Error('Expected exported HUD under data');
+        await fs.mkdir(tags);
+        await runOwned(path.resolve(invaderDirectory,'invader-string.exe'),
+          ['-t',tags,'-d',data,'-T','hud_message_text',relative],{windowsHide:true,timeout:15000});
+        const tag=await fs.readFile(path.join(tags,relative+'.hud_message_text'));
+        expect(tag.toString('ascii',36,40)).toBe('hmt ');
+        const text=tag.toString('utf16le',192,192+tag.readUInt32BE(64)).split('\0');
+        for(const phrase of ['Get ready','Hold the entrance','Area secure','Team wave-clear score: 0'])
+          expect(text).toContain(phrase);
+        step('Compiled and checked native HUD text for enemy count '+expected);
+      }
     };
     await verifyExport(receipt,6);
     const count=main.getByRole('spinbutton',{name:'Wave 1 enemy 1 count',exact:true});

@@ -873,6 +873,12 @@ Windows Latest 5553cdc7 passed separate Firefight and Zombie projects on AMD int
 
 Windows build `e3153aaa` used the MCC a10 actor catalog. The desktop check covered duplication, independent counts, reordering, Undo/Redo, a blocked empty wave and recovery, two-, six- and eight-wave previews, event paging and reopening saved rules after restart. The source hash stayed unchanged. The simulator starts at wave one. It does not check actual spawn positions, AI navigation or game execution.
 
+### Edit Firefight messages
+
+In **Firefight rules**, enable **Native HUD: waves, team score and replay instructions** and open **Edit in-game messages**. Set the opening, wave directions, victory, defeat and timeout text. Clear a field to restore its automatic message. A custom wave message replaces the enemy count prompt. Round numbers and team scores remain automatic. Each message accepts up to 100 printable ASCII characters except % and =. Prepare the solo round again after editing.
+
+Windows Latest `da75ed46` passed separate Firefight and Zombie Apocalypse checks on AMD integrated graphics. The desktop workflow saved and reopened custom prompts and timing, checked Undo/Redo and exported successive six- and eight-enemy revisions. The check compiled each exported HUD source with Invader and read back the opening, first wave, victory and automatic starting score from the resulting native tag. Complete map compilation and Forerunner gameplay were outside this check.
+
 ### Export a solo Firefight round
 
 1. On a new Custom Edition level, open **Level editor → BSP Workshop → Start with one room**. Under **Halo material paths & player starts**, set **Halo sky tag** to a sky in your editable tags.
