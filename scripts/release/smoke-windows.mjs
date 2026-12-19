@@ -292,6 +292,10 @@ try {
       await page.locator('.map-card[data-project-id="'+project.id+'"]').click();
       const first=await frame(viewport);
       await page.waitForFunction(()=>window.firstDraw>0,null,{timeout:60000});
+      // Keep reached milestones when a large scene is interrupted before
+      // materials settle. A complete profile still requires the checks below.
+      const firstDraw=await page.evaluate(()=>window.firstDraw);
+      console.log('DRAW '+JSON.stringify({map:project.title,bspCount:project.bspCount,first,firstDraw}));
       // Real reversible toolbar action with a visible result, timed from map open.
       const grid=page.getByRole('button',{name:'Toggle grid',exact:true});
       const wasActive=await grid.evaluate(button=>button.classList.contains('active'));
@@ -302,6 +306,7 @@ try {
       await toggle(!wasActive);
       const interactive=await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>resolve(Math.round(performance.now()-window.openStart)))));
       await toggle(wasActive);
+      console.log('GRID '+JSON.stringify({map:project.title,interactive}));
       await page.waitForFunction(()=>window.firstThumb&&window.texturesAt,null,{timeout:90000});
       const [thumbnail,ready,texturesReady]=await page.evaluate(()=>[window.firstThumb,window.materialsAt,window.texturesAt]);
       const loading=await page.evaluate(()=>{

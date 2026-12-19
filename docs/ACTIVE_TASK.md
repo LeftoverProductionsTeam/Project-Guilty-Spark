@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: e8321133 Windows Latest. SHA-256 0d29122f2436dd195636899a767f2b424423d18c23e4e55805ba52dafdd56067. Build Latest.bat, 77 package guides, 16 unchanged bitmap outputs, 111 native tests (9 ignored), 804 unit tests and 17 Edge workflows passed. CE Blood Gulch repeat batch 178 to 99 ms, A10 94 to 103 ms.
-Next action: Build and verify Windows Latest with unchanged previews and guide sweep. Profile the installed Blood Gulch, A10 and large regional map using first draw, grid interaction, initial thumbnail and materials. Check Firefight beyond wave one. Native scope 111 passed and 9 ignored. 806 unit tests. Edge 19 of 20 then both focused viewport checks passed after the idle sample fix.
+Latest verified revision: 2b1e0e93 Windows Latest. SHA-256 af0cc1b1c36f77847cb8236e12213e661a0b4c5cc53410e1348810be3752b7e5. Build Latest.bat, 77 guide routes, 16 preview results matched. 806 unit and 111 native checks passed, 9 ignored. Both installed viewport runs passed, Blood Gulch 870 ms, A10 2994 ms first draw. Relay Sweep prepared, reopened and compiled, live wave one only.
+Next action: Check the large-map profile under the shared guard. The original run and second Firefight pass stopped at GPU contention. Verify the authored second wave using a left strafe around the Room A ramp then approach east, preserving the two hashes in CREATOR_HANDOFF.md. See the ledger for other gates.
 
 ## Acceptance
 

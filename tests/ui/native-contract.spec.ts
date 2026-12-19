@@ -5825,6 +5825,62 @@ test('BSP flat square drops as editable textured source and saves in one step',a
   await expect(workshop.locator('.bsp-source-list button')).toHaveCount(0);
 });
 
+test('saved tunnel carries its face materials into another Workshop project with Undo and Redo',async({page})=>{
+  await mockDesktop(page);
+  await page.evaluate(()=>{
+    const {projects}=(window as any).__sparkMock;
+    for(const id of ['a','b'])projects[id].project.quickForge={
+      schemaVersion:1,name:'Workshop '+id,template:'customBlank',runtimeId:'mccSteam',gameMode:'slayer',skyPath:null,buildQuality:'draft',
+      geometry:[],materials:[{id:'metal',name:'Metal',color:[.7,.7,.7],shaderPath:'levels/'+id+'/metal'}],
+      placements:[],spawns:[],objectives:[],workshop:{schemaVersion:1,brushes:[],portals:[]},
+    };
+  });
+  await openFixture(page);
+  await chooseTool(page,'Level editor');
+  await openDrawer(page,'Asset library');
+  const workshop=page.getByLabel('Native BSP Workshop',{exact:true});
+  const shelf=page.getByRole('region',{name:'Asset library panel',exact:true});
+  const options=shelf.locator('.construction-options');
+  await shelf.getByRole('button',{name:'Arched tunnel',exact:true}).click();
+  await expect(workshop.getByLabel('Volume name',{exact:true})).toHaveValue(/Arched tunnel/);
+  await options.locator('summary').click();
+  await options.getByRole('button',{name:/^Save volume · Arched tunnel/}).click();
+  await chooseTool(page,'Map library');
+  await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic candidate',exact:true})}).click();
+  await chooseTool(page,'Level editor');
+  await openDrawer(page,'Asset library');
+  await expect(options).toBeVisible();
+  if(await options.getAttribute('open')===null)await options.locator('summary').click();
+  const saved=options.getByRole('button',{name:/^Arched tunnel .* copy/});
+  await saved.hover();
+  const target=workshop.getByLabel('top orthographic editing view',{exact:true});
+  const bounds=await target.boundingBox();
+  await page.mouse.down();
+  await page.mouse.move(bounds!.x+bounds!.width*.4,bounds!.y+bounds!.height*.5,{steps:12});
+  await expect(workshop.locator('svg [data-workshop-preview]').first()).toBeVisible();
+  await page.mouse.up();
+  const volumes=workshop.locator('.bsp-source-list button');
+  await expect(volumes).toHaveCount(1);
+  const snapshot=()=>page.evaluate(()=>{
+    const doc=(window as any).__sparkMock.saved?.quickForge;
+    if(!doc)return;
+    return [doc.materials.map((m:any)=>m.shaderPath),doc.workshop.brushes.length,
+      doc.workshop.brushes[0]?.faces.every((face:any)=>face.materialId===doc.materials[1]?.id)??false];
+  });
+  const expected=[['levels/b/metal','levels/a/metal'],1,true];
+  await page.keyboard.press('Control+s');
+  await expect.poll(snapshot).toEqual(expected);
+  await page.locator('.runtime-dock-heading').click();
+  await page.keyboard.press('Control+z');
+  await expect(volumes).toHaveCount(0);
+  await page.keyboard.press('Control+s');
+  await expect.poll(snapshot).toEqual([['levels/b/metal'],0,false]);
+  await page.keyboard.press('Control+y');
+  await expect(volumes).toHaveCount(1);
+  await page.keyboard.press('Control+s');
+  await expect.poll(snapshot).toEqual(expected);
+});
+
 test('BSP Shapes drops editable source stairs and preserves one-action Undo and immediate Save',async({page})=>{
  await page.addInitScript(()=>localStorage.setItem('spark-test-forge',JSON.stringify({schemaVersion:1,name:'Synthetic forge',template:'emptyArena',runtimeId:'mccSteam',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[],materials:[{id:'metal',name:'Metal',color:'#777777',shaderPath:'levels/test/metal',uScale:1,vScale:1}],placements:[],spawns:[],objectives:[],workshop:{schemaVersion:1,brushes:[],portals:[]}})));
  await mockDesktop(page);await openFixture(page);await chooseTool(page,'Level editor');const workshop=page.getByLabel('Native BSP Workshop',{exact:true});
