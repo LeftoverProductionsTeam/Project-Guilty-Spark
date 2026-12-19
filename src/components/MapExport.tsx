@@ -10,6 +10,7 @@ export default function MapExport({projectId,buildId,runtimeId='mccSteam',onSave
   const [runtime,setRuntime]=useState<RuntimeId|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[result,setResult]=useState<Exported|null>(null);
   const [open,setOpen]=useState(false),[options,setOptions]=useState<Options|null>(null),[optionsError,setOptionsError]=useState('');
   const [checkProfile,setCheckProfile]=useState('');
+  const [retry,setRetry]=useState(0);
   const generation=useRef(0);
   useLayoutEffect(()=>{generation.current++;setCheckProfile('');setResult(null);setError('');setBusy(false);setRuntime(null);setOptions(null);setOptionsError('');return()=>{generation.current++;};},[projectId,buildId,runtimeId]);
   useEffect(()=>{
@@ -23,7 +24,7 @@ export default function MapExport({projectId,buildId,runtimeId='mccSteam',onSave
         value.runtimes.includes(runtimeId)?runtimeId:value.runtimes[0]??null);
     }).catch(reason=>{if(active){setOptions(null);setRuntime(null);setOptionsError(String(reason));}});
     return()=>{active=false;};
-  },[open,inline,projectId,buildId,runtimeId]);
+  },[open,inline,projectId,buildId,runtimeId,retry]);
   async function exportMap(share=false){
     if(!runtime||!options?.runtimes.includes(runtime)||busy)return;
     const current=generation.current;setBusy(true);setError('');setResult(null);
@@ -47,7 +48,7 @@ export default function MapExport({projectId,buildId,runtimeId='mccSteam',onSave
       :<Notice tone="info">Native cache {options.cacheVersion} has no compatible mod-folder destination. Build a compatible conversion to export.</Notice>)}
     {options?.cacheVersion===609&&<small>Custom Edition play requires the matching bitmaps.map, sounds.map, and loc.map banks.</small>}
     {onReview&&<button type="button" className="small-button" onClick={onReview}>Review conversion changes</button>}
-    {optionsError&&<Notice tone="error">{optionsError}</Notice>}
+    {optionsError&&<Notice tone="error">Couldn’t check export destinations. {optionsError} <button type="button" onClick={()=>setRetry(value=>value+1)}>Retry export check</button></Notice>}
     <small>Uses Settings → Storage. Keeps the native filename and original files. Credits travel with the export. Record creator and permission details in Preservation record before sharing.</small>
     {result&&<div role="status">{result.shareZip&&<><small>Your friend can open this ZIP in Online → Browse games → Shared map.</small><code>{result.shareZip}</code></>}<small>{result.reused?'Existing identical export verified.':'Native map exported and hash-verified.'}</small><code>{result.output}</code>{result.modeMetadata && <><small>Game mode · {({zombieSurvival:'Zombie survival',extraction:'Extraction',firefight:'Firefight',campaign:'Campaign',multiplayer:'Multiplayer'} as Record<string,string>)[result.gameplayMode??'']??'Unclassified'}</small><code>{result.modeMetadata}</code></>}{result.credits && <><small>Map attribution and permissions</small><code>{result.credits}</code></>}</div>}
     {result?.forerunnerCheck&&('Ok' in result.forerunnerCheck

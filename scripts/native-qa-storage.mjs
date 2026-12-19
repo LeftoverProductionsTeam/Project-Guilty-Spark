@@ -2051,7 +2051,7 @@ export async function runDevelopmentCommand(command, args, context, options = {}
 export const embeddedFrontendConfig = (directory) => ({ build: { frontendDist: [path.resolve(directory)] } });
 /** Explicit artifact export is distinct from retaining a compiler cache. Only
  * the application and package files are admitted; never copy a target tree. */
-export async function exportDevelopmentBuild(release, destination) {
+export async function exportDevelopmentBuild(release, destination, { executableOnly = false } = {}) {
   if (!path.isAbsolute(destination)) throw Error('Choose an absolute build export folder');
   const output = await canonicalOutputPath(destination);
   if (contains(projectRoot, output) || contains(output, projectRoot))
@@ -2076,7 +2076,7 @@ export async function exportDevelopmentBuild(release, destination) {
         files.push({ source, relative: path.relative(release, source) });
     }
   }
-  if (await fs.stat(bundle).catch(() => null)) await packages(bundle);
+  if (!executableOnly && await fs.stat(bundle).catch(() => null)) await packages(bundle);
   if (!files.length || files.length > 32)
     throw Error('Build export needs a bounded application/package inventory');
   const rows = [];

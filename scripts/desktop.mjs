@@ -56,7 +56,7 @@ async function validateAndPromote(context, releaseDir, verification) {
   const destination = path.join(context.directory, 'playtest-candidate');
   const smoke = path.join(context.directory, 'playtest-startup');
   const executable = path.join(destination, 'GuiltySpark.exe');
-  const exported = await exportDevelopmentBuild(releaseDir, destination);
+  const exported = await exportDevelopmentBuild(releaseDir, destination, { executableOnly: true });
   if(context.env.SPARK_TITLE_MAP||context.env.SPARK_VERSION_PICKER_MAPS||context.env.SPARK_VIEWPORT_PROFILE_MAPS||context.env.SPARK_ASSET_LIBRARY_MAP||context.env.SPARK_OUTLINER_MAP||context.env.SPARK_BSP_GIZMO_MAP) await context.beginRendering?.('editor',context.env.SPARK_QA_RADEON_LUID);
   if (exported.workingTreeDirty) throw Error('Commit the candidate source before validating it');
   await runDevelopmentCommand(process.execPath, [
@@ -83,6 +83,15 @@ async function validateAndPromote(context, releaseDir, verification) {
     throw Error('Candidate source changed during native validation');
   await fs.writeFile(path.join(destination, 'BUILD.json'), JSON.stringify(exported, null, 2), { flag: 'wx' });
   await fs.copyFile(path.join(smoke, 'startup.json'), path.join(destination, 'startup.json'));
+  if (context.env.SPARK_PRIVATE_NSIS_EXPORT) {
+    const bundle = await exportDevelopmentBuild(releaseDir, path.resolve(context.env.SPARK_PRIVATE_NSIS_EXPORT));
+    const [app, setup] = bundle.files;
+    if (bundle.workingTreeDirty || bundle.sourceCommit !== exported.sourceCommit ||
+        bundle.files.length !== 2 || app.sha256 !== exported.files[0].sha256 ||
+        !/^bundle\/nsis\/[^/]+-setup\.exe$/i.test(setup.file))
+      throw Error('Installer and tested Windows build must share a clean revision and executable');
+    console.log(JSON.stringify({ privateInstaller: bundle }));
+  }
   return promoteValidatedPlaytest(destination, { verifyOnly: verification === '--verify-only' });
 }
 async function main() {
@@ -104,8 +113,10 @@ async function main() {
       const verification = request[1];
       if (playtest && (process.platform !== 'win32' || request.length > 2 || ![undefined, '--verify-only', '--verify-monitor', '--verify-shape-paint', '--verify-creator'].includes(verification)))
         throw Error('Use desktop playtest [--verify-only | --verify-monitor | --verify-shape-paint | --verify-creator] on Windows');
-      const { args, exportTo } = prepareDesktopArguments(playtest ? ['build', '--no-bundle'] : request, config, {
-        owned: Boolean(process.env.SPARK_BUILD_WORKSPACE),
+      const { args, exportTo } = prepareDesktopArguments(playtest
+        ? context.env.SPARK_PRIVATE_NSIS_EXPORT ? ['build', '--bundles', 'nsis', '--', '--locked'] : ['build', '--no-bundle']
+        : request, config, {
+        owned: playtest || Boolean(process.env.SPARK_BUILD_WORKSPACE),
       });
       await runDevelopmentCommand(
         process.execPath,

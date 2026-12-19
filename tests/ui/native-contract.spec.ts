@@ -10785,6 +10785,9 @@ for (const flow of ['imported map','QuickForge build','stale QuickForge build'] 
       }
       if (command === 'storage_map_export_options') {
         w.__sparkMock.calls.push({command,args});
+        if(flow==='QuickForge build'&&!w.__sparkMock.exportAvailable){
+          throw Error('Map file temporarily busy');
+        }
         return {forerunnerSha256:flow==='QuickForge build'?'a'.repeat(64):null,cacheVersion:13,runtimes:['mccSteam','openCe']};
       }
       if (command === 'storage_export_map') {
@@ -10813,6 +10816,12 @@ for (const flow of ['imported map','QuickForge build','stale QuickForge build'] 
     await expect(page.getByText('Save and build this map to create a mod ZIP.',{exact:true})).toBeVisible();
     await expect(create).toHaveCount(0);
     return;
+  }
+  if(flow==='QuickForge build'){
+    await expect(page.getByText(/Map file temporarily busy/)).toBeVisible();
+    await expect(create).toBeDisabled();
+    await page.evaluate(()=>{(window as any).__sparkMock.exportAvailable=true;});
+    await page.getByRole('button',{name:'Retry export check'}).click();
   }
   await expect(create).toBeEnabled();
   if (flow === 'imported map')

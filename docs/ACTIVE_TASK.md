@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: f236be7f Windows Latest. Packaged viewport, shelf, Outliner, history and transition evidence in CREATOR_HANDOFF.md.
-Next action: Reduce measured bitmap batch latency and cold import work. Recheck rapid fullscreen changes and mixed DPI monitor transfer. Native solo profile and peer checks remain open.
+Latest verified revision: f236be7f Windows Latest with 77 guides and 16 pinned previews. Evidence checkpoint 3e30aabc.
+Next action: Verify private NSIS packaging and installed Latest, trace connected creator workflow through multiplayer and mod export. Preserve Previous and source assets.
 
 ## Acceptance
 

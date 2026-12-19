@@ -427,6 +427,10 @@ test('explicit build export copies only admitted artifacts and protects differen
     await fs.writeFile(path.join(release, 'bundle', 'nsis', 'Spark.exe'), 'owned installer');
     await fs.writeFile(path.join(release, 'debug.pdb'), 'disposable symbols');
     const result = await exportDevelopmentBuild(release, destination);
+    const isolated = path.join(parent, 'single');
+    const portable = await exportDevelopmentBuild(release, isolated, { executableOnly: true });
+    assert.deepEqual(portable.files, result.files.filter(row => row.file === 'GuiltySpark.exe'));
+    assert.deepEqual(await fs.readdir(isolated), ['GuiltySpark.exe']);
     assert.equal(result.files.length, 2);
     assert.match(result.sourceCommit, /^[a-f0-9]{40}$/);
     assert.equal(typeof result.workingTreeDirty, 'boolean');
