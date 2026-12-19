@@ -1633,6 +1633,17 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       },
     };
   }
+  function showToolGeometry(raw:string,centimetres:boolean) {
+    const overlay=parseHaloWrl(raw,centimetres);
+    if(!overlay.faces.length&&!overlay.segments.length)throw Error('No supported error edges or faces in this file.');
+    setWrlCentimetres(centimetres);
+    setWrlSource(raw);
+    setWrlLoadedSourceHash(preflight.sameDocument && report ? report.sourceSha256 : null);
+    setWrlVisible(true);
+    setWrlFocus(true);
+    setDiagnosticError('');
+    setFrame(v=>v+1);
+  }
   async function loadWrl(file: File) {
     if (!/\.wrl$/i.test(file.name) || file.size === 0 || file.size > 2 * 1024 * 1024) {
       setDiagnosticError('Select a local .wrl Halo Tool file under 2 MiB.');
@@ -1645,13 +1656,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
         throw new Error(
           'Editor geometry changed during WRL import; reselect the diagnostic after your edit.',
         );
-      parseHaloWrl(raw, wrlCentimetres);
-      setWrlSource(raw);
-      setWrlLoadedSourceHash(preflight.sameDocument && report ? report.sourceSha256 : null);
-      setWrlVisible(true);
-      setWrlFocus(true);
-      setDiagnosticError('');
-      setFrame((v) => v + 1);
+      showToolGeometry(raw,wrlCentimetres);
       notify(
         'Loaded local Halo Tool error geometry as a read-only overlay; it is not source geometry or compiled collision.',
       );
@@ -1755,6 +1760,9 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
         !!buildReview.receipt.sources &&
         !!report &&
         (buildReview.receipt.sourceDocumentSha256 ?? buildReview.receipt.sources.sourceSha256) !== report.sourceSha256));
+  // A failed build is never marked current. Match its input geometry separately.
+  const structureMatches=!!receipt?.structureWrl&&receipt.projectId===project.id&&preflight.sameDocument&&!!report&&
+    (receipt.sourceDocumentSha256??receipt.sources?.sourceSha256)===report.sourceSha256;
   const editableGeometryCurrent = !!snapshot && forgeGeometryKey(snapshot.document) === forgeGeometryKey(doc);
   const canSnapSelection = studioRole !== 'viewer' && props.immersiveWritable !== false &&
     editableGeometryCurrent && cameraMode === 'orbit' && !xrActive && !activeSculpt &&
@@ -3924,6 +3932,14 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   <HelpTip help="Load a .wrl produced by Halo 1 Tool after a structure build. Its red/green/yellow error edges and faces appear on top of QuickForge. This is independent of the editor's simulated collision; repair source geometry and rerun Tool. Halo 2+ VRML 2 is not supported." />
                 </div>
                 <div className="analysis-actions">
+                  {receipt?.structureWrl&&<>
+                    <button type="button" className="small-button" disabled={!structureMatches}
+                      onClick={()=>{
+                        try{showToolGeometry(receipt.structureWrl!,true);}
+                        catch(error){setDiagnosticError(String(error));}
+                      }}>Show last build errors in viewport</button>
+                    {!structureMatches&&<small>Build again to see errors for the current geometry.</small>}
+                  </>}
                   <button
                     className="small-button"
                     title="Read a local Halo 1 Tool .wrl (VRML 1.0). Never writes to source maps or runs Tool."

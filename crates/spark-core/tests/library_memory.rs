@@ -132,7 +132,7 @@ fn a_clean_reopen_restores_only_matching_recorded_native_build_metadata() {
     let mut p=library.create("Native metadata restart").unwrap();p.quick_forge=Some(quickforge::create_arena("Native metadata restart","smallIndoorArena").unwrap());
     library.save(&p,None).unwrap();let file=library.save_explicit(&p,None).unwrap().project_path;let original=std::fs::read(&file).unwrap();
     let record=BuildRecord{id:uuid::Uuid::new_v4().to_string(),timestamp:String::new(),status:"validated".into(),target:"mcc-cea".into(),output:Some(root.join("synthetic-not-playable.map")),sha256:Some("a".repeat(64)),message:"Metadata only; actual artifact validation remains mandatory".into(),project_fingerprint:p.fingerprint().unwrap()};
-    let mut receipt=QuickForgeBuildReceipt{schema_version:1,job_id:record.id.clone(),project_id:p.id.clone(),project_fingerprint:p.fingerprint().unwrap(),source_document_sha256:None,current:None,status:"validated".into(),duration_ms:0,sources:None,blockers:vec![],warnings:vec![],build:Some(record.clone()),tool_identities:Default::default()};
+    let mut receipt=QuickForgeBuildReceipt{structure_wrl:None,schema_version:1,job_id:record.id.clone(),project_id:p.id.clone(),project_fingerprint:p.fingerprint().unwrap(),source_document_sha256:None,current:None,status:"validated".into(),duration_ms:0,sources:None,blockers:vec![],warnings:vec![],build:Some(record.clone()),tool_identities:Default::default()};
     library.set_setting(&format!("quickforge.receipt.{}",p.id),&receipt).unwrap();
     // Compiler completion records native metadata without implicitly saving an
     // author's RAM edits. A clean restart must recover the matching metadata

@@ -13625,3 +13625,23 @@ test('Extraction passenger fares are independent, editable and undoable',async({
   await page.keyboard.press('Control+y');
   await expect(fares.locator('summary')).toHaveText('Passenger flights · Covenant 15 cr');
 });
+
+test('Workshop offers compiler geometry only for matching source',async({page})=>{
+  await page.addInitScript(()=>localStorage.setItem('spark-test-forge',JSON.stringify({schemaVersion:1,name:'Synthetic forge',template:'emptyArena',runtimeId:'mccSteam',gameMode:'slayer',skyPath:null,buildQuality:'draft',geometry:[],materials:[],placements:[],spawns:[],objectives:[],workshop:{schemaVersion:1,brushes:[],portals:[]}})));
+  await mockDesktop(page);
+  const text=await (await import('node:fs/promises')).readFile('tests/fixtures/synthetic_halo1_tool_errors.wrl','utf8');
+  await page.evaluate(text=>{
+    const api=(window as any).__TAURI_INTERNALS__,invoke=api.invoke;
+    api.invoke=(command:string,args:any)=>{
+      if(command==='quickforge_validate')return Promise.resolve({valid:true,issues:[],vertices:0,triangles:0,closedComponents:0,sourceSha256:'a'.repeat(64)});
+      if(command==='quickforge_build_report')return Promise.resolve({current:false,status:'failed',jobId:'issue',projectId:args.projectId,
+        sources:{sourceSha256:'a'.repeat(64),commands:[],dependencies:[]},blockers:['Structure failed'],warnings:[],toolIdentities:{},structureWrl:text});
+      return invoke(command,args);
+    };
+  },text);
+  await openFixture(page);await chooseTool(page,'Build & playtest');
+  const show=page.getByRole('button',{name:'Show last build errors in viewport',includeHidden:true});
+  await revealPagedControl(show);await expect(show).toBeEnabled({timeout:5000});await show.click();
+  await expect(page.getByRole('button',{name:'Frame WRL',includeHidden:true})).toBeEnabled();
+  await expect(page.getByRole('button',{name:'Hide errors',includeHidden:true})).toBeEnabled();
+});

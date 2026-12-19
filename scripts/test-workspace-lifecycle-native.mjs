@@ -2518,7 +2518,8 @@ try{
     if(!job)throw Error((await invoke(main,'bootstrap')).logs.find(e=>e.projectId===id&&e.phase==='failed')?.message);
     expect(job.status,job.blockers.join(' ').slice(0,750)).toBe('validated');
     expect(job.current).toBe(true);
-    step('New MCC room passed native compilation and source identity checks');
+    expect(job.sources.commands.find(command=>command.phase==='structure')?.args.slice(3)).toEqual(['true']);
+    step('New MCC room passed native compilation with phantom collision repair and source identity checks');
     if(process.env.SPARK_LIFECYCLE_FORERUNNER){
       const engine=path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER);
       const registration={id:'creator-export-check',runtimeId:'openCe',root:engine,executable:path.join(engine,'halo.exe'),dataRoot:engine,version:null,networkVersion:null};

@@ -811,7 +811,7 @@ fn restore_collision_flags(
     }
     Ok(values.len())
 }
-fn structure_witness(path: &Path) -> Option<String> {
+pub(crate) fn read_tool_wrl(path: &Path) -> Option<String> {
     const MAX_BYTES: u64 = 256 * 1024;
     reject_links(path).ok()?;
     let file = fs::File::open(path).ok()?;
@@ -824,6 +824,10 @@ fn structure_witness(path: &Path) -> Option<String> {
     if text.len() as u64 > MAX_BYTES || !text.starts_with("#VRML V1.0") && !text.starts_with("#VRML 1.0") {
         return None;
     }
+    Some(text)
+}
+fn structure_witness(path:&Path)->Option<String>{
+    let text=read_tool_wrl(path)?;
     Some(serde_json::json!({"name": path.file_name()?.to_str()?, "text": text}).to_string())
 }
 

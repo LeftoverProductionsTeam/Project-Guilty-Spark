@@ -141,6 +141,7 @@ export interface ForgeSourceExport {
   blockers: string[];
 }
 export interface QuickForgeBuildReceipt {
+  structureWrl?: string;
   current?: boolean;
   sourceDocumentSha256?: string;
   schemaVersion: number;

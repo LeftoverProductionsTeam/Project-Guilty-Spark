@@ -34,6 +34,8 @@ pub fn tools_for_target(project:&Project,fallback:ForgeToolchain)->Result<ForgeT
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all="camelCase")]
 pub struct QuickForgeBuildReceipt {
+    #[serde(default, skip_serializing_if="Option::is_none")]
+    pub structure_wrl: Option<String>,
     pub schema_version: u32,
     pub job_id: String,
     pub project_id: String,
@@ -171,6 +173,20 @@ fn halo_tool_prefix(flavor:Option<&str>,workspace:&Path,stage:&Path)->Result<Vec
         _=>invalid("Unknown Halo Tool generation; configure classic HEK or H1A explicitly"),
     }
 }
+// H1A accepts a fourth argument. Classic HEK must retain the original command.
+fn structure_options(commands: &mut [quickforge::ForgeCommand], flavor: Option<&str>) -> bool {
+    if flavor != Some("h1aEk") {return false;}
+    let Some(command) = commands.iter_mut().find(|c| c.phase=="structure" && c.tool=="haloTool") else {return false};
+    if command.args.len()!=3 || command.args[0]!="structure" {return false;}
+    command.args.push("true".into());
+    true
+}
+
+fn workshop_wrl(jms:&Path)->Option<String>{
+    let name=jms.file_stem()?.to_str()?;
+    crate::bsp_compile::read_tool_wrl(&jms.with_file_name(format!("{name}_errors.wrl")))
+}
+
 fn tool_file(tools: &ForgeToolchain) -> Option<PathBuf> {
     tools.hek_directory.as_ref().map(|p|p.join(if cfg!(windows){"tool.exe"}else{"tool"})).filter(|p|p.is_file())
 }
@@ -478,7 +494,7 @@ pub fn run_prepared_job(
     crate::reject_links(&directory)?;fs::create_dir(&directory)?;
     storage_lease.mark_owned()?;
     let emit=|phase:&str,message:String,progress:u8,severity:&str|on_event(JobEvent{job_id:job_id.into(),project_id:project.id.clone(),phase:phase.into(),severity:severity.into(),message,progress,timestamp:chrono::Utc::now().to_rfc3339()});
-    let mut receipt=QuickForgeBuildReceipt{schema_version:1,job_id:job_id.into(),project_id:project.id.clone(),project_fingerprint:project.fingerprint()?,source_document_sha256:if custom.models.is_empty(){None}else{Some(quickforge::validate(project.quick_forge.as_ref().unwrap())?.source_sha256)},current:None,status:"failed".into(),duration_ms:0,sources:None,blockers:extra_blockers,warnings:vec!["Compiler integration requires an owner-installed HCEEK and extracted legal tags. Source exports and structural validation do not prove game loading or multiplayer.".into()],build:None,tool_identities:BTreeMap::new()};
+    let mut receipt=QuickForgeBuildReceipt{structure_wrl:None,schema_version:1,job_id:job_id.into(),project_id:project.id.clone(),project_fingerprint:project.fingerprint()?,source_document_sha256:if custom.models.is_empty(){None}else{Some(quickforge::validate(project.quick_forge.as_ref().unwrap())?.source_sha256)},current:None,status:"failed".into(),duration_ms:0,sources:None,blockers:extra_blockers,warnings:vec!["Compiler integration requires an owner-installed HCEEK and extracted legal tags. Source exports and structural validation do not prove game loading or multiplayer.".into()],build:None,tool_identities:BTreeMap::new()};
     let result=(||->Result<()> {
         if cancel.load(Ordering::Relaxed){return invalid("Build cancelled");}
         emit("geometry","Validating editable geometry and writing JMS source".into(),5,"info");
@@ -507,6 +523,9 @@ pub fn run_prepared_job(
             if !sources.blockers.contains(blocker) {
                 sources.blockers.push(blocker.clone());
             }
+        }
+        if structure_options(&mut sources.commands,tools.hek_flavor.as_deref()) {
+            project::atomic_write(&sources.scenario_plan_path,&serde_json::to_vec_pretty(&sources.commands)?,false)?;
         }
         // Include resolved model shader classes in the native build receipt.
         sources.dependencies.extend(requirements.iter().filter(|dependency|dependency.kind=="modelShader").cloned());
@@ -645,7 +664,12 @@ pub fn run_prepared_job(
                 if count.trim()!="0"{return invalid("Logic naming requires an empty new scenario table; existing names and handwritten references are protected");}
                 reviewed_new_logic_names=true;
             }
-            let output=runner.run(&executable,&args,workspace,&command.phase,(25+index*45/sources.commands.len().max(1)) as u8)?;
+            let result=runner.run(&executable,&args,workspace,&command.phase,(25+index*45/sources.commands.len().max(1)) as u8);
+            if command.phase=="structure" && !cancel.load(Ordering::Relaxed) {
+                // The staged job may be retired on failure. Preserve only its bounded diagnostic.
+                receipt.structure_wrl=workshop_wrl(&sources.jms_path);
+            }
+            let output=result?;
             if let Some(line)=output.lines().find(|line|{let text=line.to_ascii_lowercase();text.contains("### error")||text.contains("exception halt")||text.contains("exception_breakpoint")}){return invalid(format!("{} compiler rejected the source: {}",command.phase,line.chars().take(400).collect::<String>()));}
             for expected in &command.expected_outputs {
                 let file=workspace.join(safe_relative(expected)?);crate::reject_links(&file)?;
@@ -928,7 +952,7 @@ mod tool_generation_tests {
         h1a_scene_preflight(&tags,1).unwrap();
         let document=quickforge::create_arena("Reuse shell","smallIndoorArena").unwrap();
         let tools=ForgeToolchain{hek_tags_directory:Some(tags.clone()),hek_flavor:Some("h1aEk".into()),..Default::default()};
-        let receipt=QuickForgeBuildReceipt{schema_version:1,job_id:uuid::Uuid::new_v4().to_string(),project_id:uuid::Uuid::new_v4().to_string(),project_fingerprint:String::new(),source_document_sha256:None,current:None,status:"validated".into(),duration_ms:0,sources:None,blockers:vec![],warnings:vec![],build:None,tool_identities:Default::default()};
+        let receipt=QuickForgeBuildReceipt{structure_wrl:None,schema_version:1,job_id:uuid::Uuid::new_v4().to_string(),project_id:uuid::Uuid::new_v4().to_string(),project_fingerprint:String::new(),source_document_sha256:None,current:None,status:"validated".into(),duration_ms:0,sources:None,blockers:vec![],warnings:vec![],build:None,tool_identities:Default::default()};
         assert!(!reuse_has_scene_sources(&tools,&receipt,&document),"a previously cache-only receipt must not suppress newly available scene dependencies");
         let missing=tags.join("ui/shell/bitmaps/team_background.bitmap");fs::write(&missing,b"truncated").unwrap();
         assert!(h1a_scene_preflight(&tags,1).is_err());assert_eq!(fs::read(missing).unwrap(),b"truncated");
@@ -994,6 +1018,31 @@ mod tool_generation_tests {
         assert!(args.is_empty());
         assert!(halo_tool_prefix(None,cwd,&cwd.join("tags")).is_err());
         assert!(halo_tool_prefix(Some("other"),cwd,&cwd.join("tags")).is_err());
+    }
+    #[test]
+    fn workshop_fix_is_h1a_only_and_idempotent(){
+        let mut commands=[quickforge::ForgeCommand{phase:"structure".into(),tool:"haloTool".into(),
+            args:vec!["structure".into(),"levels".into(),"room".into()],expected_outputs:vec![]}];
+        assert!(!structure_options(&mut commands,Some("legacyHek")));
+        assert!(!structure_options(&mut commands,None));
+        assert!(structure_options(&mut commands,Some("h1aEk")));
+        assert!(!structure_options(&mut commands,Some("h1aEk")));
+        assert_eq!(commands[0].args,["structure","levels","room","true"]);
+    }
+    #[test]
+    fn workshop_only_keeps_the_current_bounded_halo_witness(){
+        let root=tempfile::tempdir().unwrap();
+        let jms=root.path().join("room.jms");
+        let wrl=root.path().join("room_errors.wrl");
+        fs::write(root.path().join("other_errors.wrl"),"#VRML V1.0").unwrap();
+        assert_eq!(workshop_wrl(&jms),None);
+        for bad in ["#VRML V2.0".to_owned(),format!("#VRML V1.0{}"," ".repeat(262144))]{
+            fs::write(&wrl,bad).unwrap();
+            assert_eq!(workshop_wrl(&jms),None);
+        }
+        let text=include_str!("../../../tests/fixtures/synthetic_halo1_tool_errors.wrl");
+        fs::write(&wrl,text).unwrap();
+        assert_eq!(workshop_wrl(&jms).as_deref(),Some(text));
     }
     #[test]
     fn h1a_tool_receives_scoped_content_paths_only() {
