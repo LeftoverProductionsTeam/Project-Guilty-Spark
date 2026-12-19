@@ -40,7 +40,7 @@ import ViewportAssetLibrary from './ViewportAssetLibrary';
 import type {LibraryModelDrop} from '../useOwnedForgeModels';
 import ViewportTags from './ViewportTags';
 import WorkshopScene, { WorkshopObjectFields } from './WorkshopScene';
-import { createViewportCatalog, immersiveLibrary, placeLibraryModel, libraryModelDropPoint, librarySoundEmitters } from '../viewportAssets';
+import { createViewportCatalog, immersiveLibrary, placeKitObject, placeLibraryModel, libraryModelDropPoint, librarySoundEmitters } from '../viewportAssets';
 import { useViewportAssetDrop } from '../useViewportAssetDrop';
 import { emptySoundScene } from '../spatialAudio';
 import SoundMixer from './SoundMixer';
@@ -429,6 +429,9 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   },[]);
   const activeBuildTarget = project.buildTargets?.find((target) => target.id === project.activeBuildTarget);
   const [playRuntime,setPlayRuntime]=useMapState<RuntimeId>(project.id,'hosting.runtime',props.document.runtimeId);
+  const kitFolder = activeBuildTarget ? activeBuildTarget.hekDirectory : data.settings.hekDirectory;
+  const kitTarget = (activeBuildTarget ? activeBuildTarget.tagsDirectory : data.settings.hekTagsDirectory)
+    || (kitFolder ? kitFolder.replace(/[\\/]+$/, '')+'/tags' : null);
   const buildRuntime = activeBuildTarget?.runtimeId ?? props.document.runtimeId;
   const beginAssetImport=useAssetImportGuard(project.id,activity.active);
   const outlinerOpen = useWorkspacePanelOpen('forge-palette');
@@ -704,6 +707,19 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     viewportElement,
     dropPoint,
     (key,point,indexed)=>{
+      if(!indexed&&key.startsWith('kit:')){
+        if(!activity.active||!library||studioRole==='viewer'||assetBusy||library.busy||bspBusy||surfaceBusy)return;
+        try {
+          const placed=placeKitObject(latestProject.current,kitTarget,key,snapPoint(point,gridSnap?snap:0));
+          if(edit(placed.project,'Place editing kit object')===false)return;
+          setSelected([placed.selectedId]);
+          setWorkshopSelected(null);
+          setTab('properties');
+          inspector.show('details');
+          notify('Placed a tag reference. Build with this tags folder to check dependencies and see the model in game.','success');
+        } catch(error){notify(String(error),'error');}
+        return;
+      }
       const shape=!indexed&&doc.workshop&&key.startsWith('shape:')&&key.slice(6);
       if(!shape){void dropLibraryAsset(key,point,undefined,indexed);return;}
       if(doc.native||studioRole==='viewer'||assetBusy||library?.busy||bspBusy||surfaceBusy)return;
@@ -1877,6 +1893,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       {library && (
         <WorkspacePanel id="asset-library" label="Asset library" title="Asset Library" defaultDock="bottom" defaultSize={defaultAssetShelfHeight} defaultOpen>
           <ViewportAssetLibrary
+            kitTarget={doc.native ? null : kitTarget}
             documents={librarySources}
             openTag={library.onOpenSourceTag}
             projectId={project.id}
@@ -3728,7 +3745,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
               <div className="forge-hint" role="group" aria-label="Build tool paths">
                 Halo Tool: {(activeBuildTarget ? activeBuildTarget.hekDirectory : data.settings.hekDirectory) || 'not configured'}
                 <br />
-                Source tag root: {(activeBuildTarget ? activeBuildTarget.tagsDirectory : data.settings.hekTagsDirectory) || 'not configured'}
+                Source tag root: {kitTarget || 'not configured'}
                 <br />
                 Invader: {(activeBuildTarget ? activeBuildTarget.invaderDirectory : data.settings.invaderDirectory) || 'not configured'}
               </div>

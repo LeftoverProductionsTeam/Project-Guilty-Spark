@@ -117,6 +117,38 @@ try {
   await cdp.detach();
   receipt.checks.push('embedded frontend bytes match build');
 
+  if (process.env.SPARK_KIT_DROP) {
+    const tags=path.resolve(process.env.SPARK_KIT_DROP);
+    const call=(command,args={})=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
+    const file=path.join(tags,'weapons','pistol','pistol.weapon');
+    const original=hash(await fs.readFile(file));
+    await call('save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false,hekTagsDirectory:tags}});
+    await page.reload();
+    await page.setViewportSize({width:1600,height:960});
+    await createMultiplayerMap(page,'Kit placement','haloCustomEdition');
+    await chooseTool(page,'Level editor');
+    const mode=page.getByRole('group',{name:'Geometry authoring mode'});
+    await mode.getByRole('button',{name:'BSP Workshop',exact:true}).click();
+    await page.getByRole('button',{name:'Start with one room',exact:true}).click();
+    await mode.getByRole('button',{name:'Objects & gameplay',exact:true}).click();
+    const shelf=page.getByRole('region',{name:'Asset library panel',exact:true});
+    await shelf.getByLabel('Asset library map',{exact:true}).selectOption('kits');
+    await shelf.getByLabel('Search loaded assets').fill('weapons/pistol/pistol.weapon');
+    const row=shelf.getByRole('button',{name:/pistol.weapon.*Drag to place/}).first();
+    await row.dragTo(page.locator('.forge-viewport canvas').first(),{timeout:15000});
+    const read=async()=>{
+      const entry=(await call('bootstrap')).entries.find(e=>e.title==='Kit placement');
+      return entry?(await call('open_project',{id:entry.id})).project.quickForge.placements:null;
+    };
+    for(const [key,count] of [['',1],['Control+z',0],['Control+y',1]]){
+      if(key)await page.keyboard.press(key);
+      await page.keyboard.press('Control+s');
+      await expect.poll(async()=>(await read())?.length,{timeout:12000}).toBe(count);
+    }
+    expect(await read()).toMatchObject([{tagPath:'weapons/pistol/pistol',tagClass:'weap',tagId:null,sourceSha256:null}]);
+    expect(hash(await fs.readFile(file))).toBe(original);
+    receipt.checks.push('Kit pistol dragged into new room, saved, undone, redone and reopened without changing source');
+  }
   if (process.env.SPARK_CHECK_WORKSPACE_GLASS === '1') {
     const toggle=page.getByRole('button',{name:'Toggle workspace navigation',exact:true});
     const menu=page.locator('.gs-navigation-drawer');

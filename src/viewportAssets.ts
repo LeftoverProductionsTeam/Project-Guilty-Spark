@@ -284,44 +284,7 @@ export function placeLibraryModel(
   const point = libraryModelDropPoint(project, position);
   if (!asset.sourceProjectId || !/^[a-f\d]{64}$/i.test(asset.sourceSha256) || !Number.isInteger(asset.tagId))
     throw Error('The model needs its original map and tag identity.');
-  if (project.quickForge) {
-    const old = replaceId ? project.quickForge.placements.find((p) => p.id === replaceId) : undefined;
-    if (replaceId && !old) throw Error('Select a placed model to replace.');
-    if (!old && project.quickForge.placements.length >= 1024)
-      throw Error('The placement library is full (1024 objects).');
-    if(asset.class==='ctrl'&&project.quickForge.placements.filter(p=>p.tagClass==='ctrl'&&p.id!==old?.id).length>=100)
-      throw Error('The native control-terminal limit is full (100).');
-    if (old?.hmvPhysics && old.hmvPhysics !== 'normal' && !isHmvPlacementGroup(asset.class)) {
-      throw Error('Set HMV physics to Normal before replacing this placement with a class unsupported by HMV.');
-    }
-    const placement = {
-      ...placeAsset(asset, old?.position ?? point),
-      ...(old
-        ? {
-            id: old.id,
-            rotation: [...old.rotation] as Vec3,
-            team: old.team,
-            respawnSeconds: old.respawnSeconds,
-            ...(old.hmvPhysics ? { hmvPhysics: old.hmvPhysics } : {}),
-            visible: old.visible,
-            locked: old.locked,
-          }
-        : {}),
-    };
-    if (old?.locked) throw Error('Unlock this model before replacing it.');
-    return {
-      project: {
-        ...project,
-        quickForge: {
-          ...project.quickForge,
-          placements: old
-            ? project.quickForge.placements.map((p) => (p.id === old.id ? placement : p))
-            : [...project.quickForge.placements, placement],
-        },
-      },
-      selectedId: placement.id,
-    };
-  }
+  if(project.quickForge)return placeForgeModel(project,asset,point,replaceId);
   const old = replaceId ? project.scene.find((object) => object.id === replaceId) : undefined;
   if (replaceId && !old) throw Error('Select a model to replace.');
   if (!old && project.scene.length >= 20000) throw Error('The scene object limit is full.');
@@ -400,4 +363,70 @@ export async function librarySoundEmitters(
     emitter.bus = 'effects';
   }
   return [emitter];
+}
+
+
+const kitExtensions: Record<ForgeModel['class'],string> = {
+  scen:'scenery',vehi:'vehicle',weap:'weapon',eqip:'equipment',bipd:'biped',
+  itmc:'item_collection',mach:'device_machine',ctrl:'device_control',
+};
+function kitFolder(root:string) {
+  return root.replaceAll('\\','/').replace(/^\/\/\?\//,'').replace(/\/+$/,'').toLowerCase();
+}
+export function kitObjectKey(target:string|null|undefined,root:string,id:string,file:string) {
+  if(!target||!root||!Object.hasOwn(kitExtensions,id)||kitFolder(target)!==kitFolder(root))return;
+  const ext='.'+kitExtensions[id as ForgeModel['class']];
+  if(!file.toLowerCase().endsWith(ext))return;
+  const path=file.slice(0,-ext.length);
+  if(!path||path.length>254||path.split('/').some(p=>!p||/[. ]$/.test(p)||/[\\:*?"<>|\x00-\x1f]/.test(p)))return;
+  return 'kit:'+JSON.stringify([root,id,file]);
+}
+export function placeKitObject(project:Project,target:string|null|undefined,key:string,position:Vec3) {
+  if(!project.quickForge||project.quickForge.native)throw Error('Open an editable BSP Workshop project to place kit objects.');
+  const [root,id,file]=JSON.parse(key.slice(4));
+  if(kitObjectKey(target,root,id,file)!==key)throw Error('The build tags folder changed. Reselect the matching editing kit.');
+  const path=file.slice(0,file.lastIndexOf('.'));
+  return placeForgeModel(project,{class:id,name:path.split('/').at(-1)!.slice(0,48),path,
+    sourceProjectId:null,sourceSha256:null,tagId:null},libraryModelDropPoint(project,position));
+}
+function placeForgeModel(project:Project,asset:ForgeModel|import('./forge').KitModel,point:Vec3,replaceId?:string|null){
+  if (project.quickForge) {
+    const old = replaceId ? project.quickForge.placements.find((p) => p.id === replaceId) : undefined;
+    if (replaceId && !old) throw Error('Select a placed model to replace.');
+    if (!old && project.quickForge.placements.length >= 1024)
+      throw Error('The placement library is full (1024 objects).');
+    if(asset.class==='ctrl'&&project.quickForge.placements.filter(p=>p.tagClass==='ctrl'&&p.id!==old?.id).length>=100)
+      throw Error('The native control-terminal limit is full (100).');
+    if (old?.hmvPhysics && old.hmvPhysics !== 'normal' && !isHmvPlacementGroup(asset.class)) {
+      throw Error('Set HMV physics to Normal before replacing this placement with a class unsupported by HMV.');
+    }
+    const placement = {
+      ...placeAsset(asset, old?.position ?? point),
+      ...(old
+        ? {
+            id: old.id,
+            rotation: [...old.rotation] as Vec3,
+            team: old.team,
+            respawnSeconds: old.respawnSeconds,
+            ...(old.hmvPhysics ? { hmvPhysics: old.hmvPhysics } : {}),
+            visible: old.visible,
+            locked: old.locked,
+          }
+        : {}),
+    };
+    if (old?.locked) throw Error('Unlock this model before replacing it.');
+    return {
+      project: {
+        ...project,
+        quickForge: {
+          ...project.quickForge,
+          placements: old
+            ? project.quickForge.placements.map((p) => (p.id === old.id ? placement : p))
+            : [...project.quickForge.placements, placement],
+        },
+      },
+      selectedId: placement.id,
+    };
+  }
+  throw Error('Open a Forge project to place this object.');
 }

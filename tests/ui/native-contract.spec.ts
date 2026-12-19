@@ -13565,3 +13565,27 @@ test('campaign relationships and checkpoints survive sequence editing and Save',
  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge.logic.rules[0].actions)).toEqual([
   {kind:'alliance',first:'player',second:'covenant',allied:true},{kind:'checkpoint'}]);
 });
+
+test('Editing kit drag places a local reference with undo, redo and save',async({page})=>{
+ await page.addInitScript(()=>localStorage.setItem('spark-test-settings',JSON.stringify({hekTagsDirectory:'kit/tags'})));
+ await openWorkshopControlFixture(page);
+ await page.evaluate(()=>{
+   const ipc=(window as any).__TAURI_INTERNALS__,invoke=ipc.invoke;
+   ipc.invoke=(cmd:string,args:any)=>cmd==='editing_kit_assets'?Promise.resolve([['kit/tags',{tags:[['weap','weapons/pistol.weapon']],skipped:0,truncated:false}]]):invoke(cmd,args);
+ });
+ await page.getByRole('button',{name:'Objects & gameplay',exact:true}).first().click();
+ const shelf=page.getByRole('region',{name:'Asset library panel',exact:true});
+ await shelf.getByLabel('Asset library map',{exact:true}).selectOption('kits');
+ const row=shelf.getByRole('button',{name:/pistol.*Drag to place/});
+ await expect(row).toBeVisible();
+ await row.dragTo(page.locator('.forge-viewport canvas').first());
+ const saved=()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge?.placements);
+ await page.keyboard.press('Control+s');
+ await expect.poll(saved).toMatchObject([{tagPath:'weapons/pistol',tagClass:'weap',sourceSha256:null,tagId:null}]);
+ await page.keyboard.press('Control+z');
+ await page.keyboard.press('Control+s');
+ await expect.poll(saved).toHaveLength(0);
+ await page.keyboard.press('Control+y');
+ await page.keyboard.press('Control+s');
+ await expect.poll(saved).toMatchObject([{tagPath:'weapons/pistol'}]);
+});

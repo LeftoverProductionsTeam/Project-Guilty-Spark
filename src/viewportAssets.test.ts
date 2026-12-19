@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { createViewportCatalog, filterViewportAssets, immersiveLibrary, placeLibraryModel, sourcePlacement, viewportAssetCatalog, checkedDropPoint } from './viewportAssets';
+import { kitObjectKey, placeKitObject, createViewportCatalog, filterViewportAssets, immersiveLibrary, placeLibraryModel, sourcePlacement, viewportAssetCatalog, checkedDropPoint } from './viewportAssets';
 import type { Project } from './types';
 import type { ForgeAsset } from './forge';
 import type { MapDocument } from './mapDocuments';
@@ -157,4 +157,21 @@ it('keeps ordered multi-map catalog searches correct through unrelated scene edi
   maps[0].history.current={...maps[0].history.current,assets:[{kind:'obj',id:'new',name:'Rock'}] as Project['assets']};
   expect(catalog(maps)[3000].name).toBe('Rock');
   expect(catalog([...maps].reverse())[0].sourceId).toBe('map5');
+});
+
+it('places local kit references only in editable worlds with the matching tag root',()=>{
+  const p={...project(),quickForge:{placements:[],geometry:[]}} as unknown as Project;
+  const target='D:/Kit/tags',root='d:/kit/TAGS/';
+  const key=kitObjectKey(target,root,'weap','weapons/test.weapon')!;
+  expect(key).toBeTruthy();
+  expect(kitObjectKey(target,root,'weap','../test.weapon')).toBeUndefined();
+  expect(kitObjectKey(target,root,'weap','test.vehicle')).toBeUndefined();
+  expect(kitObjectKey(target,root,'bitm','ui/test.bitmap')).toBeUndefined();
+  expect(kitObjectKey(target,'other','weap','test.weapon')).toBeUndefined();
+  expect(()=>placeKitObject(p,'other',key,[1,2,3])).toThrow(/folder changed/);
+  const result=placeKitObject(p,target,key,[1,2,3]);
+  expect(p.quickForge!.placements).toHaveLength(0);
+  expect(JSON.parse(JSON.stringify(result.project)).quickForge.placements[0]).toMatchObject({
+    id:result.selectedId,tagPath:'weapons/test',tagClass:'weap',tagId:null,sourceProjectId:null,sourceSha256:null,position:[1,2,3]
+  });
 });

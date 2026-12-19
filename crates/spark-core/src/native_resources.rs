@@ -24,6 +24,25 @@ pub struct Binding {
 }
 
 pub fn review(source: &Source, inspection: &MapInspection, directory: &Path) -> Result<Binding> {
+    review_inner(source, inspection, directory, None)
+}
+
+// Extraction needs all resource identities for its receipt, including optional
+// files. Share this one fresh snapshot with the header and coverage checks.
+pub(crate) fn extraction_hashes(source:&Source, inspection:&MapInspection, directory:&Path) -> Result<BTreeMap<String,String>> {
+    let hashes=crate::project::resource_hashes(directory)?;
+    for (name, expected) in &source.resource_sha256 {
+        if hashes.get(name)!=Some(expected) {
+            return invalid(format!("{name} differs from the recorded source. Choose the original resource folder before extracting."));
+        }
+    }
+    if [6,7,609].contains(&source.cache_version) {
+        review_inner(source,inspection,directory,Some(&hashes))?;
+    }
+    Ok(hashes)
+}
+
+fn review_inner(source:&Source, inspection:&MapInspection, directory:&Path, snapshot:Option<&BTreeMap<String,String>>) -> Result<Binding> {
     crate::source_identity::validate(source, inspection)?;
     reject_links(directory)?;
     if ![6, 7, 609].contains(&inspection.header.version) || inspection.header.extended {
@@ -57,7 +76,10 @@ pub fn review(source: &Source, inspection: &MapInspection, directory: &Path) -> 
         if u32::from_le_bytes(header[..4].try_into().unwrap()) != kind {
             return invalid(format!("{} has the wrong native resource kind; viewer packs and other editions cannot authorize extraction",resource.name));
         }
-        let hash = maps::hash_file(&path)?;
+        let hash = match snapshot {
+            Some(values) => values.get(&resource.name).cloned().ok_or_else(||SparkError::Invalid("Source resources changed during review".into()))?,
+            None => maps::hash_file(&path)?,
+        };
         if let Some(expected) = source.resource_sha256.get(&resource.name) {
             if expected != &hash {
                 return invalid(format!("{} differs from this preserved source's recorded identity. Source resources were not substituted.",resource.name));

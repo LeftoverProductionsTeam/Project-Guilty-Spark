@@ -407,7 +407,8 @@ export function catalogAssets(open: OpenProject): ForgeAsset[] {
       cacheVersion: open.inspection!.header.version,
     }));
 }
-export function placeAsset(asset: ForgeModel, position: Vec3): ForgePlacement {
+export type KitModel = Pick<ForgeModel,"name"|"path"|"class"> & {tagId:null;sourceProjectId:null;sourceSha256:null};
+export function placeAsset(asset: ForgeModel | KitModel, position: Vec3): ForgePlacement {
   return {
     tagId: asset.tagId,
     id: crypto.randomUUID(),

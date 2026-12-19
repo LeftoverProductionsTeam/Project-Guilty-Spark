@@ -10,7 +10,7 @@ import { call, native } from '../api';
 import type { CSSProperties, PointerEvent, ReactNode } from 'react';
 import { useMapState } from '../mapSession';
 import { useWorkspaceActivity } from './WorkspaceActivity';
-import { assetGroups, viewportNativeAssetMatchesType, assetSearchText, filterViewportAssets } from '../viewportAssets';
+import { kitObjectKey, assetGroups, viewportNativeAssetMatchesType, assetSearchText, filterViewportAssets } from '../viewportAssets';
 import type { AssetSourceDocument } from '../assetSources';
 import type { ViewportAsset } from '../viewportAssets';
 import type { MapDocument } from '../mapDocuments';
@@ -54,6 +54,7 @@ export interface ViewportLibraryControls {
 
 export default function ViewportAssetLibrary({
   projectId,
+  kitTarget,
   documents,
   openTag,
   assets,
@@ -73,6 +74,7 @@ export default function ViewportAssetLibrary({
   dismissFailure,
 }: {
   projectId: string;
+  kitTarget?:string|null;
   documents: AssetSourceDocument[];
   openTag: ViewportLibraryControls['onOpenSourceTag'];
   assets: ViewportAsset[];
@@ -504,7 +506,7 @@ export default function ViewportAssetLibrary({
             <button disabled={(page+1)*pageSize>=total} onClick={()=>setAssetPage(page+1)}>Next assets</button>
           </header>}
           {kitMode&&<section className="library-tag-results" aria-label="Editing kit files">
-            <small>{!kits?'Reading editing kit folders…':!kits.length?'Connect an editing kit and its tags folder in Settings.':total+' files · Click to find this path in maps. Loose tags need a matching source build.'}
+            <small>{!kits?'Reading editing kit folders…':!kits.length?'Connect an editing kit and its tags folder in Settings.':total+' files · Click to find in maps. '+(kitTarget?'Drag matching objects to place a reference. Build checks dependencies.':'To place objects, open a Workshop project and set its build tags folder.')}
               <button type="button" disabled={!kits} onClick={()=>setRescan(n=>n+1)}>Rescan kits</button>
             </small>
             {kits?.map(([root,listing])=><small key={root}>{root} · {listing.tags.length} tags
@@ -512,9 +514,12 @@ export default function ViewportAssetLibrary({
               {listing.truncated?' · Scan limit reached. Choose a smaller tags folder.':''}</small>)}
             {kitRows.slice(page*pageSize,(page+1)*pageSize).map(({root,id,path})=>{
               const Icon=tagIcons.get(id)??FileBox;
-              return <button key={JSON.stringify([root,path])} title={root+' / '+path+' · Find in maps'} onClick={()=>{
+              const key=kitObjectKey(kitTarget,root,id,path);
+              return <button key={JSON.stringify([root,path])} title={root+' / '+path+(key?' · Drag to place a reference or click to find in maps':' · Find in maps')}
+                disabled={unavailable} onPointerDown={key?event=>begin({key},event):undefined} onClick={event=>{
+                if(key&&!acceptClick(event))return;
                 setQuery(path.slice(0,path.lastIndexOf('.')));setKind('tags');setSource('all');setLocation('');
-              }}><code><Icon aria-hidden="true" size={13}/>{id}</code><span>{path}</span><small>Find in maps</small></button>;
+              }}><code><Icon aria-hidden="true" size={13}/>{id}</code><span>{path}</span><small>{key?'Drag to place':'Find in maps'}</small></button>;
             })}
           </section>}
           {tagMode&&!kitMode&&<section className="library-tag-results" aria-label="Loaded map tags">

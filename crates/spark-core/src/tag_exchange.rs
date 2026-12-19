@@ -271,8 +271,9 @@ pub fn extract_selected_tag(
     job_id:&str,tag_id:u32,cancel:Arc<AtomicBool>,on_event:impl Fn(JobEvent)+Send+Sync,
 )->Result<TagExtractReceipt>{
     uuid::Uuid::parse_str(job_id).map_err(|_|SparkError::Invalid("Invalid extraction job id".into()))?;
-    let mut extraction_project=project.clone();
-    if let Some(source)=extraction_project.source.as_mut().filter(|s|s.resource_sha256.contains_key("mcc-textures")) {
+    let mut extraction_project=std::borrow::Cow::Borrowed(project);
+    if extraction_project.source.as_ref().is_some_and(|s|s.resource_sha256.contains_key("mcc-textures")) {
+        let source=extraction_project.to_mut().source.as_mut().unwrap();
         if source.cache_version!=13{return invalid("MCC preview texture pins cannot authorize extraction of a classic cache");}
         let paks=source.resource_directory.as_ref().ok_or_else(||SparkError::Invalid("MCC texture pin has no resource folder".into()))?;
         let maps=paks.parent().and_then(Path::parent).ok_or_else(||SparkError::Invalid("MCC maps folder is unavailable".into()))?.join("maps");
@@ -281,7 +282,7 @@ pub fn extract_selected_tag(
         // The actual resource maps used by Invader are captured and checked before/after.
         source.resource_sha256=project::resource_hashes(&maps)?;source.resource_directory=Some(maps);
     }
-    let project=&extraction_project;
+    let project=extraction_project.as_ref();
     let source=project.source.as_ref().ok_or_else(||SparkError::Invalid("No imported Halo source cache".into()))?;
     if source.sha256!=inspection.sha256 || source.cache_version!=inspection.header.version ||
         source.engine!=inspection.header.engine {return invalid("Inspection is not the preserved source cache");}
@@ -301,11 +302,7 @@ pub fn extract_selected_tag(
     let resources=source.resource_directory.as_deref().or(tools.resource_directory.as_deref()).or_else(||source.preserved_path.parent()).ok_or_else(||SparkError::Invalid("No source map resources folder".into()))?;
     reject_links(resources)?;
     if !resources.is_dir(){return invalid("Selected resource directory is missing");}
-    for (name,digest) in &source.resource_sha256 {
-        if !["bitmaps.map","sounds.map","loc.map"].contains(&name.as_str()) ||
-            maps::hash_file(&resources.join(name))?!=*digest {return invalid("Source resource checksum changed; extraction blocked");}
-    }
-     if [6,7,609].contains(&source.cache_version){crate::native_resources::review(source,inspection,resources)?;}
+    let resource_hashes=crate::native_resources::extraction_hashes(source,inspection,resources)?;
     // Scenario recovery must not invoke Invader's recursive single-tag compiler:
     // it receives empty script/data build parameters. Extract the complete cache
     // in its supported non-recursive mode, keeping all tags and script source.
@@ -332,7 +329,7 @@ pub fn extract_selected_tag(
     if let Some(reader)=&dependency_reader{reject_links(reader)?;}
     if cancel.load(std::sync::atomic::Ordering::Relaxed){return invalid("Native extraction cancelled before input preparation");}
     let prepared_legacy=crate::legacy::normalized_extraction_input(source,inspection)?;
-    let mut inputs=ExtractInputs{legacy_input_sha256:prepared_legacy.as_ref().map(|(_,report)|report.input_sha256.clone()),schema_version:if verify_recursive{7}else if scoped_mcc{6}else if tag.class=="vehi"{5}else if direct_asset{4}else if prepared_legacy.is_some(){3}else if whole_cache{2}else{1},tools:std::collections::BTreeMap::from([("invader-extract".into(),maps::hash_file(&executable)?),("invader-info".into(),maps::hash_file(&info)?)]),resources:project::resource_hashes(resources)?,resource_directory:resources.to_owned(),audio_bank:if scoped_mcc { source.audio_resources.clone() } else { None }};
+    let mut inputs=ExtractInputs{legacy_input_sha256:prepared_legacy.as_ref().map(|(_,report)|report.input_sha256.clone()),schema_version:if verify_recursive{7}else if scoped_mcc{6}else if tag.class=="vehi"{5}else if direct_asset{4}else if prepared_legacy.is_some(){3}else if whole_cache{2}else{1},tools:std::collections::BTreeMap::from([("invader-extract".into(),maps::hash_file(&executable)?),("invader-info".into(),maps::hash_file(&info)?)]),resources:resource_hashes,resource_directory:resources.to_owned(),audio_bank:if scoped_mcc { source.audio_resources.clone() } else { None }};
     if let Some(reader)=&dependency_reader{inputs.tools.insert("invader-dependency".into(),maps::hash_file(reader)?);}
     if let Some(receipt)=reusable_extraction(managed_root,source,&project.id,&query,&inputs)?{return Ok(receipt);}
     let out_root=managed_root.join("tag-exchanges");
@@ -743,8 +740,10 @@ mod tests {
         let tag = inspection.tags.iter().find(|tag| tag.class=="weap" &&
             tag.path.replace('\\',"/").eq_ignore_ascii_case("weapons/pistol/pistol")).unwrap();
         let new_id = || uuid::Uuid::new_v4().to_string();
+        let started=std::time::Instant::now();
         let receipt = extract_selected_tag(&source, &inspection, &tools, output.path(), &new_id(),
             tag.id, Arc::new(AtomicBool::new(false)), |_| {}).unwrap();
+        println!("Cold pistol extraction took {:?}",started.elapsed());
         assert!(receipt.files.iter().any(|file|file.path.ends_with(".projectile")));
         let staged = stage_into_project(&target, output.path(), &receipt.job_id, &new_id()).unwrap();
         assert_eq!(receipt.inventory(&staged.tag_root).unwrap().0, receipt.files);
