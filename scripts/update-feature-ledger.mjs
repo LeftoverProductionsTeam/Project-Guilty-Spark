@@ -52,7 +52,17 @@ async function reconcileCurrent(){
  const promptIdentity=crypto.createHash('sha256').update(JSON.stringify(manifest.map(item=>[item.index,item.filename,item.sha256]))).digest('hex');
  if(promptIdentity!=='bccab83f509975da0e510bab5f04ef24952efa11ecf7e657002d27e2dac8d39c')
    throw Error('Numbered prompt identities differ from the preserved #04–#28 manifest');
- for(const item of manifest){const bytes=await fs.readFile(path.join('docs/Master Engineering Prompts',item.filename));if(bytes.length!==item.bytes||crypto.createHash('sha256').update(bytes).digest('hex')!==item.sha256)throw Error('Preserved prompt changed: '+item.filename);}
+ const letteredTests=new Map();
+ for(const item of manifest){
+   const bytes=await fs.readFile(path.join('docs/Master Engineering Prompts',item.filename));
+   if(bytes.length!==item.bytes||crypto.createHash('sha256').update(bytes).digest('hex')!==item.sha256)
+     throw Error('Preserved prompt changed: '+item.filename);
+   for(const [,letter,title] of bytes.toString('utf8').matchAll(/^### Test ([A-Z]) — (.+)$/gm)){
+     const key=String(item.index).padStart(2,'0')+'-'+letter;
+     if(letteredTests.has(key))throw Error('Duplicate archived test '+key);
+     letteredTests.set(key,{title:title.trim(),index:item.index});
+   }
+ }
  const names=execFileSync('rg',['--files','src','src-tauri/src','src-tauri/examples','crates','-g','*.ts','-g','*.tsx','-g','*.rs'],{encoding:'utf8',maxBuffer:1024**2}).trim().split(/\r?\n/).map(slash);
  const sources=new Map();for(const name of names){const stat=await fs.lstat(name);if(!stat.isFile()||stat.isSymbolicLink()||stat.size>4*1024**2)throw Error('Unexpected source '+name);sources.set(name,await fs.readFile(name,'utf8'));}
  const declaredKinds=new Map();
@@ -86,6 +96,21 @@ async function reconcileCurrent(){
  const guideTable=ledger.split('## Learning center guide index')[1]?.split(/\r?\n## /)[0]??'';
  const dataRows=text=>text.split(/\r?\n/).filter(line=>line.startsWith('|')).slice(2)
    .map(line=>line.split('|').slice(1,-1).map(cell=>cell.trim()));
+ // Family-level links alone missed all twelve integration tests in prompt 24.
+ const testsTable=ledger.split('## Lettered acceptance tests')[1]?.split(/\r?\n## /)[0]??'';
+ const testLinks=new Map();
+ const cases=dataRows(testsTable);
+ for(const [key,title,links] of cases){
+   const test=letteredTests.get(key);
+   if(!test||test.title!==title)throw Error('Unknown, repeated or renamed prompt test '+key);
+   for(const id of links.split(', ')){
+     if(!acceptance.has(id))throw Error('Unknown requirement '+id+' for test '+key);
+     if(!testLinks.has(id))testLinks.set(id,new Set());
+     testLinks.get(id).add(test.index);
+   }
+   letteredTests.delete(key);
+ }
+ if(letteredTests.size)throw Error('Unlinked prompt tests: '+[...letteredTests.keys()].join(', '));
  const indexed=new Map();
  for(const [title,key,links,status] of dataRows(guideTable)){
    const id=key.replaceAll('`','');
@@ -147,14 +172,14 @@ async function reconcileCurrent(){
   // are retained and must be demonstrated before its status can be promoted.
   const review=(family==='research'?'Research capability has no completed native workflow. ':'Shared subsystem source path inspected; requirement-specific behavioral acceptance remains as recorded. ')+(missing.length?'Historical owner reference needs repair: '+missing.join('; ')+'. ':'')+(trace.length?`Registered native IPC found (${uniqueCommands.length} owner-slice commands; first12 shown).`:'Local UI/state or script workflow; no direct registered native IPC found in the two-hop owner slice.');
   reviews.push({id:row[0],family,commands:trace.length,missing});
-  const prompts=workflow.prompts.map(number=>'docs/Master Engineering Prompts/'+manifest.find(item=>item.index===number).filename).join('; ');
+  const prompts=[...new Set([...workflow.prompts,...(testLinks.get(row[0])??[])])].map(number=>'docs/Master Engineering Prompts/'+manifest.find(item=>item.index===number).filename).join('; ');
   const related=table.filter(other=>other[0]!==row[0]&&(workflowTopicAliases[other[3]]??other[3])===family).map(other=>other[0]).join('; ');
   return [...before[index],prompts,workflow.screen,workflow.state+'; '+roots.join('; '),trace.join('\n')||'No direct native command in this UI slice',core.join('; ')||'See preserved Implementation files; native implementation is not established by this row',workflow.result,related||'No overlapping family row',review];
  });
  if(identity(out)!==originalIdentity||out.some((row,index)=>JSON.stringify(row.slice(0,19))!==JSON.stringify(before[index])))throw Error('Integration changed an original requirement or evidence field');
  const unlinked=manifest.filter(item=>!covered.has(item.index));
  if(unlinked.length)throw Error('Unlinked master prompts: '+unlinked.map(item=>item.filename).join(', '));
- const result={requirements:out.length,linkedPrompts:covered.size,linkedSupplements:supplements.length,guideLinks:SPARK_FEATURES.length,directives:directives.length,workflowFamilies:families.size,numberedPrompts:manifest.length,identitySha256:originalIdentity,withNativeCommandPaths:reviews.filter(row=>row.commands>0).length,researchRows:reviews.filter(row=>row.family==='research').map(row=>row.id),unresolvedHistoricalOwners:reviews.filter(row=>row.missing.length),nativeGameplayNewlyAccepted:false};
+ const result={requirements:out.length,linkedPrompts:covered.size,letteredTests:cases.length,linkedSupplements:supplements.length,guideLinks:SPARK_FEATURES.length,directives:directives.length,workflowFamilies:families.size,numberedPrompts:manifest.length,identitySha256:originalIdentity,withNativeCommandPaths:reviews.filter(row=>row.commands>0).length,researchRows:reviews.filter(row=>row.family==='research').map(row=>row.id),unresolvedHistoricalOwners:reviews.filter(row=>row.missing.length),nativeGameplayNewlyAccepted:false};
  const serialized=[...headers.slice(0,19),...traceHeaders,...(retainFinal?[finalHeader]:[])];
  const reviewed=retainFinal?out.map(row=>[...row,acceptance.get(row[0])]):out;
  const csv=[serialized,...reviewed].map(row=>row.map(csvQuote).join(',')).join('\n')+'\n';

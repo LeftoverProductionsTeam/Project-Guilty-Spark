@@ -207,6 +207,62 @@ These links identify related work. A single guide can cover part of a requiremen
 | Customize the workspace | `interface` | C32-theme, C33-glass | Built in |
 | Follow a lesson or look up a word | `learn` | C32-academy, C33-onboarding | Built in |
 
+## Lettered acceptance tests
+
+Use the prompt number and test letter to find the procedure in the [original prompts](Master%20Engineering%20Prompts/). Look up the IDs in the [master CSV](MASTER_FEATURE_LEDGER.csv) for related evidence and remaining checks. Each test still needs its own result, including conditions that go beyond those rows. For example, 04-K covers the loading indicator on an uncached model, its return from cache and a missing dependency. 24-I requires a visible error, a reversible fix and a comparison of compiler results.
+
+This index covers the 47 headings explicitly labeled Test A, Test B and so on. See the full 25-prompt audit below for procedures under other headings.
+
+| Prompt and test | Original heading | Related requirements |
+| --- | --- | --- |
+| 04-A | Basic navigation | C51-011, C33R-compact-nav |
+| 04-B | Pop-out workspace | C59-001, C53-003 |
+| 04-C | Workspace switching | C50-workspace-polish, C33R-map-context |
+| 04-D | Multiple maps | C33W-map-documents, C33R-map-context |
+| 04-E | Same map in two windows | C43-window-history, C50-window-transfer |
+| 04-F | Return to Work | NEW-008, C33R-map-context |
+| 04-G | Navigation history | P09-008, C50-workspace-polish |
+| 04-H | External tool | C36-external-tools, C35-external-tags |
+| 04-I | Native build | BSPW-native-build, C34-recovery |
+| 04-J | Fade | P09-008, C33R-performance |
+| 04-K | Shield recharge | NAR-startup, C34U-dependency-guide, C35-performance |
+| 04-L | Multi-monitor | C59-001, C53-003 |
+| 04-M | Customization | C33-glass, C33R-dark-glow |
+| 04-N | Resource limits | C34-performance, C48-endurance |
+| 04-O | Existing Halo regression | C36-roundtrip, C50-completion-regressions |
+| 04-P | Complete user journey | P09-008, C34-operations |
+| 18-A | Unified server discovery | C36-community-join, C34-protocols |
+| 18-B | Automatic compatible client selection | C34-join-game, C34-identity |
+| 18-C | Accurate incompatibility handling | C34-protocols, C36-preflight |
+| 18-D | Direct MCC map loading | C34-content-probe, C34-resources |
+| 18-E | High-resolution asset budget | C34-performance, C33-textures |
+| 18-F | Native map identity | C34-identity, C58-001 |
+| 18-G | Two-peer game validation | C34-join-game, C36-community-join |
+| 18-H | Fail-safe handling | C34-fault-tests, C34-recovery |
+| 24-A | Direct map editing | C36-roundtrip, C44-direct-map-boundary |
+| 24-B | Baboon interoperability | C37-baboon, C36-external-tools |
+| 24-C | Mantle interoperability | C40-mantle, BSPW-interoperability |
+| 24-D | Native BSP traversal | C43-two-regions, C50-tunnel-acceptance, C57-002 |
+| 24-E | Playable CE-to-MCC conversion | C58-002, C33R-conversion-cases |
+| 24-F | Multiplayer AI | C34-ai-authority, C34-ai-recovery, C36-ai-sync |
+| 24-G | Zombie Apocalypse | C34-zombie-mcc, C44-zombie-authority, C50-native-carrier-diagnostics |
+| 24-H | Tool and runtime selection | C34-tool-dock, C63-runtime-onboarding, C34U-dependency-guide |
+| 24-I | Geometry Doctor | P03-003, BSPW-views, BSPW-native-build |
+| 24-J | Workspace recovery | C43-window-history, C59-001, C34-recovery |
+| 24-K | Native data preservation | C36-native-policy, P04-003, C33-textures, C33R-animations, NAR-recursive-import |
+| 24-L | Performance and release integrity | C34-performance, C33R-performance, C50-completion-regressions |
+| 27-A | Eschaton replacement | P10-02, C36-roundtrip |
+| 27-B | SwordEdit replacement | P10-02, P07-003 |
+| 27-C | Asset operations | C32-legacy, NAR-recursive-import |
+| 27-D | Rename and rebuild | P10-02, C36-roundtrip |
+| 27-E | Actual Mac application | P5-04, P05-008 |
+| 27-F | Legacy gameplay | P10-001, P10-06, C32-legacy |
+| 28-A | Clean Mac | P5-04, P05-008 |
+| 28-B | Clean Linux | C49-linux-packages, P5-04 |
+| 28-C | Clean Windows | P05-008, C34-baseline |
+| 28-D | Dependency removal | C34U-dependency-guide, C34-fault-tests |
+| 28-E | Long-term stability | C48-endurance, C34-performance, C34-recovery |
+
 ## Later directives by workflow
 
 Use this index to find all 35 November supplements alongside the numbered prompts. A directive can affect multiple features. The [directive ledger](DIRECTIVE_LEDGER.md) groups the work into 34 decisions with separate evidence and remaining checks. Historical requests do not change current release permissions.
