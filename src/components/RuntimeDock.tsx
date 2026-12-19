@@ -1,3 +1,4 @@
+import {ScriptReference} from './AuthoringReference';
 import {inspectScenarioBindings} from '../scenarioBindings';
 import {missionSoundCueForImport} from '../nativeSoundPlacement';
 import {emptyCreatorStudio,exportStudioEvidence,missionSoundImport} from '../creatorStudio';
@@ -184,6 +185,7 @@ export default function RuntimeDock({
   const scriptEditor=useRef<HTMLDetailsElement>(null);
   const [scriptsOpen,setScriptsOpen]=useState(false);
   const currentProject=useRef(project);currentProject.current=project;
+  const scenarioEditor=useRef<HTMLTextAreaElement>(null);
   const savedScript=project?.scenarioScriptDraft;
   const [scriptReview,setScriptReview]=useState<{draft:NonNullable<Project['scenarioScriptDraft']>;sha256:string}|null>(null);
   const scriptAttachment:ScriptEditorAttachment|null=savedScript?{
@@ -1463,7 +1465,17 @@ export default function RuntimeDock({
             <label>Recovered or new HaloScript module<input type="file" accept=".hsc" style={{maxWidth:'100%',minWidth:0}} disabled={busy||working} onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value='';void selectScript(file);}}/></label>
             {selectedScript&&<>
               <p><strong>{selectedScript.filename}</strong> · <code className="wrap-code">{selectedScript.sha256||'Edited draft — review to calculate its hash'}</code></p>
-              <label>Edit source<textarea rows={10} spellCheck={false} disabled={busy||working}
+              <ScriptReference insert={busy||working?undefined:name=>{
+                const editor=scenarioEditor.current;
+                if(!editor||editor.value!==selectedScript.content)return;
+                const start=editor.selectionStart,end=editor.selectionEnd;
+                const content=editor.value.slice(0,start)+name+editor.value.slice(end);
+                keepScriptDraft({...selectedScript,content,sha256:'',reviewed:false});
+                requestAnimationFrame(()=>{
+                  if(editor.isConnected&&editor.value===content){editor.focus();editor.setSelectionRange(start+name.length,start+name.length);}
+                });
+              }}/>
+              <label>Edit source<textarea ref={scenarioEditor} rows={10} spellCheck={false} disabled={busy||working}
                 style={{width:'100%',boxSizing:'border-box'}} value={selectedScript.content} onChange={event=>{
                   keepScriptDraft({...selectedScript,content:event.target.value,sha256:'',reviewed:false});
                 }}/></label>

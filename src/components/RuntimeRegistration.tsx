@@ -1,3 +1,4 @@
+import {AuthoringReference} from './AuthoringReference';
 import { useEffect, useRef, useState } from 'react';
 import { call, native } from '../api';
 import { relocateRuntimeRegistration,type CompanionRuntimeDiscovery } from '../runtimeWorkbench';
@@ -372,6 +373,7 @@ export default function Registration({
           </>:<p className="subtle">This build does not advertise authored-map startup. Use the native custom campaign chooser for an eligible staged solo test.</p>}
           {companion.dependencySha256&&<p>SDL library SHA-256: <code className="wrap-code">{companion.dependencySha256}</code></p>}
           {companion.capabilitiesSha256&&<p>Contract identity: <code className="wrap-code">{companion.capabilitiesSha256}</code></p>}
+          <AuthoringReference key={companion.executableSha256} discovery={companion}/>
           {companion.reviewIssue&&<Notice>{companion.reviewIssue}</Notice>}
           <button disabled={busy||!companion.dependencySha256||!companion.capabilitiesSha256||!!companion.reviewIssue||inspected!==fingerprint} onClick={()=>void reviewCompanion()}>Review and save this Forerunner build</button>
           <p className="subtle">Use only an installed build you trust. Saving checks its executable, matching SDL library and versioned contract again, then pins them in this profile. A changed build needs a fresh review. This is your local review, not an upstream signature.</p>

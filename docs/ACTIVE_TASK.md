@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: d2e87ff0 Windows Latest. SHA-256 8fbaf12994fb9b94bd4f90485e770de75c39edf1c2d7f5f1d345a99aaca8677b. See CREATOR_HANDOFF.md for simulated controller and browser evidence.
-Next action: Run installed actor performance check after sustained GPU contention clears. Verify tracked headset controls and private LAN object readback separately.
+Latest verified revision: d2e87ff0 Windows Latest. See CREATOR_HANDOFF.md for tracked controls and performance gates.
+Next action: Bind Forerunner authoring discovery to reviewed installs and verify revision handoff and safe live readback.
 
 ## Acceptance
 

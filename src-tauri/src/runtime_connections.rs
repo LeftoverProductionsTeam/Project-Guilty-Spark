@@ -360,6 +360,8 @@ pub(super) struct CompanionDiscovery {
     capabilities_sha256:String,
     dependency_sha256:Option<String>,
     review_issue:Option<String>,
+    authoring:Option<serde_json::Value>,
+    authoring_issue:Option<String>,
 }
 pub(super) fn companion_query(executable: &Path, arguments: &[&str]) -> Reply<Vec<u8>> {
     let mut command=steam::command(executable.to_string_lossy().as_ref());
@@ -371,11 +373,15 @@ pub(super) fn companion_query(executable: &Path, arguments: &[&str]) -> Reply<Ve
     let stdout=child.stdout.take().ok_or("Runtime stdout is unavailable")?;
     let stderr=child.stderr.take().ok_or("Runtime stderr is unavailable")?;
     let (sender,receiver)=std::sync::mpsc::channel();
+    // The separately advertised catalog contains hundreds of signatures.
+    // Keep diagnostics, capability checks and map checks at their existing limit.
+    let catalog = arguments == ["--spark-authoring", "1"];
     let read=|mut stream:Box<dyn Read+Send>,index:usize,sender:std::sync::mpsc::Sender<(usize,Reply<Vec<u8>>)>| {
+        let limit=if catalog && index==0 {4*1024*1024}else{65536};
         std::thread::spawn(move || {
             let mut bytes=vec![];
-            let result=stream.by_ref().take(65537).read_to_end(&mut bytes).map_err(error)
-                .and_then(|_|if bytes.len()>65536 { Err("Runtime discovery exceeded 64 KiB".into()) }else{Ok(bytes)});
+            let result=stream.by_ref().take(limit as u64+1).read_to_end(&mut bytes).map_err(error)
+                .and_then(|_|if bytes.len()>limit { Err(format!("Runtime discovery exceeded {} KiB",limit/1024)) }else{Ok(bytes)});
             let _=sender.send((index,result));
         });
     };
@@ -410,6 +416,35 @@ pub(super) fn query_companion_capabilities(executable:&Path,expected_sha256:&str
     if maps::hash_file(executable).map_err(error)?!=expected_sha256{return Err("Runtime executable changed during capability discovery".into());}
     Ok(capabilities)
 }
+fn authoring_catalog(executable:&Path, caps:&CompanionCapabilities)->Reply<Option<serde_json::Value>> {
+    if !caps.process_entrypoints.iter().any(|arg| arg=="--spark-authoring") { return Ok(None); }
+    let bytes=companion_query(executable,&["--spark-authoring","1"])?;
+    let data:serde_json::Value=serde_json::from_slice(&bytes).map_err(|_|"Forerunner returned an unreadable authoring catalog")?;
+    if data["schema"]!="spark-forerunner.authoring" || data["contract_version"]!=1 ||
+       data["commit"].as_str()!=Some(caps.build.commit.as_str()) {
+        return Err("The authoring catalog does not match this build. Inspect the runtime again.".into());
+    }
+    for key in ["map_functions","runtime_settings","map_requirements"] {
+        let rows=data[key].as_array().ok_or_else(||format!("Missing {key} in the runtime catalog"))?;
+        let mut names=std::collections::HashSet::new();
+        for row in rows {
+            let name=row["name"].as_str().unwrap_or_default();
+            let strings=|field:&str|row.get(field).is_none_or(|values|values.as_array().is_some_and(|list|list.iter().all(|v|v.is_string())));
+            let valid=match key {
+                "map_functions"=>row["returns"].is_string() && row["min_args"].is_u64()
+                    && (row["max_args"].is_u64() || row.get("max_args").is_some_and(|v|v.is_null()))
+                    && row["download_allowed"].is_boolean() && strings("parameters"),
+                "runtime_settings"=>row["type"].is_string() && row["default_text"].is_string() && strings("choices"),
+                _=>row["scope"].is_string(),
+            };
+            if !valid || name.is_empty() || !names.insert(name) || ["usage","help"].iter().any(|k|row.get(*k).is_some_and(|v|!v.is_string())) {
+                return Err(format!("Invalid or duplicate entry in {key}. Refresh the runtime catalog."));
+            }
+        }
+    }
+    Ok(Some(data))
+}
+
 /// An explicit profile save is the approval boundary, not capability advertising.
 pub(super) fn verify_companion_review(executable:&Path,review:&runtime::CompanionReview)->Reply<()>{
     review.validate(&maps::hash_file(executable).map_err(error)?).map_err(error)?;
@@ -419,7 +454,7 @@ pub(super) fn verify_companion_review(executable:&Path,review:&runtime::Companio
     Ok(())
 }
 #[tauri::command]
-pub(super) async fn inspect_companion_runtime(app:tauri::AppHandle,registration_id:String,expected_executable_sha256:String)->Reply<CompanionDiscovery>{
+pub(super) async fn inspect_companion_runtime(app:tauri::AppHandle,registration_id:String,expected_executable_sha256:String,require_reviewed:Option<bool>)->Reply<CompanionDiscovery>{
     tauri::async_runtime::spawn_blocking(move || {
         let state=app.state::<AppState>();
         let registrations:Vec<runtime::RuntimeRegistration>=lock(&state.library)?.setting("runtimeRegistrations").map_err(error)?;
@@ -430,7 +465,20 @@ pub(super) async fn inspect_companion_runtime(app:tauri::AppHandle,registration_
             return Err("Installed executable changed or inspection is incomplete; inspect the saved profile again".into());
         }
         let executable=installation.executable.as_ref().ok_or("Registered executable is unavailable")?;
+        if require_reviewed==Some(true) {
+            let review=registration.reviewed_companion.as_ref().ok_or("Review this installed Forerunner build first")?;
+            review.validate(&expected_executable_sha256).map_err(error)?;
+            if runtime::companion_dependency_sha256(executable,&review.capabilities).map_err(error)?!=review.dependency_sha256 {
+                return Err("The runtime library changed. Review this installation again.".into());
+            }
+        }
         let capabilities=query_companion_capabilities(executable,&expected_executable_sha256)?;
+        if require_reviewed==Some(true) && registration.reviewed_companion.as_ref().is_none_or(|review|!capabilities.matches_reviewed(&review.capabilities)) {
+            return Err("Forerunner capabilities changed. Review the installation again.".into());
+        }
+        let (authoring,authoring_issue)=match authoring_catalog(executable,&capabilities) {
+            Ok(data)=>(data,None),Err(issue)=>(None,Some(issue)),
+        };
         // Same executable bytes are insufficient if the user replaced this saved
         // profile's paths or identity while the bounded query was running.
         let current_registrations:Vec<runtime::RuntimeRegistration>=lock(&state.library)?.setting("runtimeRegistrations").map_err(error)?;
@@ -443,8 +491,11 @@ pub(super) async fn inspect_companion_runtime(app:tauri::AppHandle,registration_
         if current.executable_sha256!=installation.executable_sha256 {return Err("Runtime executable changed during capability discovery; response discarded".into());}
         let capabilities_sha256=capabilities.identity_sha256().map_err(error)?;
         let (dependency_sha256,review_issue)=match runtime::companion_dependency_sha256(executable,&capabilities){Ok(sha)=>(Some(sha),None),Err(issue)=>(None,Some(error(issue)))};
+        if require_reviewed==Some(true) && registration.reviewed_companion.as_ref().is_none_or(|review|dependency_sha256.as_ref()!=Some(&review.dependency_sha256)) {
+            return Err("Forerunner library changed during discovery. Review this installation again.".into());
+        }
         if maps::hash_file(executable).map_err(error)?!=expected_executable_sha256{return Err("Forerunner executable changed during dependency inspection; response discarded".into());}
-        Ok(CompanionDiscovery{registration_id,executable_sha256:expected_executable_sha256,capabilities,capabilities_sha256,dependency_sha256,review_issue})
+        Ok(CompanionDiscovery{registration_id,executable_sha256:expected_executable_sha256,capabilities,capabilities_sha256,dependency_sha256,review_issue,authoring,authoring_issue})
     }).await.map_err(error)?
 }
 

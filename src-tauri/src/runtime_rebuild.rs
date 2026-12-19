@@ -333,6 +333,7 @@ pub(crate) async fn runtime_rebuild_check_vr(
     expected_executable_sha256: String,
     project_id: Option<String>,
     vr_build_id: Option<String>,
+    desktop: Option<bool>,
     vr_manual_reload: Option<bool>,
     vr_two_hands: Option<bool>,
     vr_world_grip: Option<bool>,
@@ -346,7 +347,11 @@ pub(crate) async fn runtime_rebuild_check_vr(
             two_hands: vr_two_hands.unwrap_or(false),
             world_grip: vr_world_grip.unwrap_or(false),
         };
-        require_forerunner_vr(&reg, &expected_executable_sha256, &controls)?;
+        if desktop == Some(true) {
+            if controls.enabled() { return Err("Tracked controls require a VR test".into()); }
+        } else {
+            require_forerunner_vr(&reg, &expected_executable_sha256, &controls)?;
+        }
         let Some(project_id) = project_id else { return Ok(None); };
         check_document_owner(&state, &project_id, &owner)?;
         let project = lock(&state.library)?.get(&project_id).map_err(error)?;
@@ -770,7 +775,7 @@ fn drive(app: tauri::AppHandle, owner: String, reg: runtime::RuntimeRegistration
 }
 
 #[tauri::command]
-pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::WebviewWindow, project_id: String, confirmed_restart: bool, runtime_id:Option<runtime::RuntimeId>, expected_registration:Option<runtime::RuntimeRegistration>, expected_executable_sha256:Option<String>, vehicle_build_id: Option<String>, vr_build_id:Option<String>, vr_manual_reload:Option<bool>, vr_two_hands:Option<bool>, vr_world_grip:Option<bool>) -> Reply<View> {
+pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::WebviewWindow, project_id: String, confirmed_restart: bool, runtime_id:Option<runtime::RuntimeId>, expected_registration:Option<runtime::RuntimeRegistration>, expected_executable_sha256:Option<String>, vehicle_build_id: Option<String>, vr_build_id:Option<String>, desktop_build_id:Option<String>, vr_manual_reload:Option<bool>, vr_two_hands:Option<bool>, vr_world_grip:Option<bool>) -> Reply<View> {
     let owner=window.label().to_owned();
     tauri::async_runtime::spawn_blocking(move||{
         if !confirmed_restart { return Err("Confirm the window-owned private playtest before starting".into()); }
@@ -787,6 +792,9 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
         };
         if controls.enabled() && vr_build_id.is_none() {
             return Err("Tracked test controls are only available during a Forerunner VR playtest".into());
+        }
+        if desktop_build_id.is_some() && (runtime_id != runtime::RuntimeId::OpenCe || vehicle_build_id.is_some() || vr_build_id.is_some()) {
+            return Err("Choose a single Forerunner solo playtest type".into());
         }
         if vr_build_id.is_some() {
             if runtime_id!=runtime::RuntimeId::OpenCe || vehicle_build_id.is_some() {
@@ -807,7 +815,7 @@ pub(crate) async fn runtime_rebuild_start(app: tauri::AppHandle, window: tauri::
             }
             (checked_vehicle_build(&state, &project, &id)?, false, vec![])
         } else if runtime_id == runtime::RuntimeId::OpenCe {
-            checked_build_for(&state, &project, vr_build_id.as_deref(), 0)?
+            checked_build_for(&state, &project, vr_build_id.as_deref().or(desktop_build_id.as_deref()), 0)?
         } else {
             (checked_build(&state, &project, None)?, false, vec![])
         };

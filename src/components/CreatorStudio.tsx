@@ -804,7 +804,7 @@ export default function CreatorStudio({ project, inspection, edit, notify, onOpe
             playtests: [...studio.playtests, { id:freshId(), caseId:'QA-001', target:'Halo Custom Edition', verdict:'notRun',
               performedAt:'', evidence:'', notes:'', manuallyReported:true }] }, 'Add playtest record')}><Plus size={15}/> Add test</button>
         </div></div>
-      {native&&soloProject&&(hasCeBuild
+      {native&&soloProject&&(hasCeBuild||project.source?.cacheVersion===609||project.quickForge?.runtimeId==='haloCustomEdition'
         ? <RuntimeLiveRebuild key={project.id} project={project} runtimeId="openCe" compact onSave={onSave}/>
         : <p>Build a Custom Edition solo map to start a private Forerunner test here.</p>)}
       {studio.playtests.map((test, i) => <div className="studio-record" key={test.id}>

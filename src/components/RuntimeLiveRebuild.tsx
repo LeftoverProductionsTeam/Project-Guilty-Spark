@@ -1,8 +1,8 @@
-import {useEffect,useRef,useState} from 'react';
+import {useContext,useEffect,useRef,useState} from 'react';
 import {Copy,Play,RefreshCw,Square} from 'lucide-react';
 import {call,native} from '../api';
 import type {Project,RuntimeId,RuntimeRegistration} from '../types';
-import {useWorkspaceActivity} from './WorkspaceActivity';
+import {DesktopPlaytest,useWorkspaceActivity} from './WorkspaceActivity';
 import {Notice} from './ui';
 interface Session {
   id:string;runtimeId?:RuntimeId;stagedMap?:string;startupMap?:string|null;vehicleTest?:boolean;engineSha256?:Record<string,string>;projectId:string;phase:string;sourceFingerprint:string;
@@ -10,6 +10,8 @@ interface Session {
   processId:number|null;pendingJobId:string|null;detail:string;error:string|null;consoleTail:string;ceResourceSha256?:Record<string,string>;requiredNativeFeatures?:string[];
 }
 export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathingyCe',vehicleBuildId,compact=false}:{project:Project|null;onSave?:()=>Promise<void>;runtimeId?:'chupathingyCe'|'openCe';vehicleBuildId?:string|null;compact?:boolean}) {
+  const compile=useContext(DesktopPlaytest),pending=useRef<AbortController|null>(null);
+  const [progress,setProgress]=useState('');
   const {active}=useWorkspaceActivity(),[session,setSession]=useState<Session|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const [profileEpoch,setProfileEpoch]=useState(0),[profile,setProfile]=useState<{registration:RuntimeRegistration;sha256:string}|null>(null),[profileIssue,setProfileIssue]=useState('');
   const forerunner=runtimeId==='openCe',vehicleTest=vehicleBuildId!==undefined;
@@ -32,32 +34,43 @@ export default function RuntimeLiveRebuild({project,onSave,runtimeId='chupathing
   const generation=useRef(0),requesting=useRef(false),acting=useRef(false),version=useRef(0);
   useEffect(()=>{
     const epoch=++generation.current;
-    setBusy(false);setError('');
+    setBusy(false);setProgress('');setError('');
     if(!native||!active)return;
     async function poll(){if(requesting.current||acting.current)return;const request=version.current;requesting.current=true;try{const next=await call<Session|null>('runtime_rebuild_status');if(epoch===generation.current&&request===version.current)setSession(next);}catch(problem){if(epoch===generation.current&&request===version.current)setError(String(problem));}finally{requesting.current=false;}}
     void poll();const timer=setInterval(()=>void poll(),2000);
-    return()=>{generation.current++;clearInterval(timer);};
+    return()=>{generation.current++;pending.current?.abort();clearInterval(timer);};
   },[active,project?.id,runtimeId,profileEpoch]);
   const running=!!session&&!['stopped','failed'].includes(session.phase),matching=session?.projectId===project?.id;
   if(vehicleTest&&!canStart&&!(running&&session?.vehicleTest))return null;
-  async function perform(action:'start'|'rebuild'|'stop') {
+  async function perform(action:'compile'|'start'|'rebuild'|'stop') {
     if(acting.current||(action==='start'&&!canStart))return;
     const epoch=generation.current;version.current++;acting.current=true;setBusy(true);setError('');
     try {
+      if(action==='compile'&&compile&&project&&profile&&forerunner&&!vehicleTest){
+        const controller=new AbortController();
+        pending.current=controller;
+        await compile(project.id,profile,text=>{if(epoch===generation.current)setProgress(text);},controller.signal);
+        const next=await call<Session|null>('runtime_rebuild_status');
+        if(epoch===generation.current)setSession(next);
+        return;
+      }
+      if(action==='compile')throw Error('Select a reviewed Forerunner profile and a solo map.');
       if(action==='start'&&forerunner&&!profile)throw Error(profileIssue||'Inspect the selected Forerunner profile first.');
       if(action!=='stop'){if(!project||!onSave)throw Error('Open and save this project before starting its native playtest.');await onSave();if(epoch!==generation.current)throw Error('The workspace changed while saving. Start the playtest from its map.');}
       if(action==='stop'){await call('runtime_rebuild_stop',{sessionId:session!.id});}
       else {const next=await call<Session>(action==='start'?'runtime_rebuild_start':'runtime_rebuild_begin',action==='start'?{projectId:project!.id,confirmedRestart:true,vehicleBuildId:vehicleBuildId??undefined,...(forerunner?{runtimeId,expectedRegistration:profile!.registration,expectedExecutableSha256:profile!.sha256}:{})}:{sessionId:session!.id});if(epoch===generation.current)setSession(next);}
     } catch(problem){if(epoch===generation.current)setError(String(problem));}
-    finally{acting.current=false;if(epoch===generation.current)setBusy(false);}
+    finally{pending.current=null;acting.current=false;if(epoch===generation.current){setBusy(false);setProgress('');}}
   }
   const instructions = <p className="subtle">{vehicleTest?"Starts Forerunner with a private copy of this map. Choose Zombies → Play Solo → Spark Vehicle Playtest.":forerunner?'Uses the saved project’s validated CE solo build in disposable private folders. Compatible Xbox-derived tags may supply its assets; the original Xbox cache is preserved and is not relabeled as CE. Current reviewed startup builds receive a request for the staged CE map; older reviewed builds use their native custom campaign chooser. Native map requirements are checked against the selected build before staging. Create a player profile on the first run if prompted. Spark reuses it for this Forerunner profile and clears staged files when you stop. Supported builds confirm the exact map after its first gameplay tick. Use Stop, edit and rebuild, then start another test.':'Build saved changes, then restart the private playtest. The round resets; failed builds keep the running map.'}</p>;
   return <section className="runtime-rebuild-controls" aria-label={vehicleTest?'Forerunner vehicle playtest':forerunner?'Forerunner solo playtest':'Chupathingy Live Rebuild'}>
     <strong>{vehicleTest?'Test the rebuilt vehicle in Forerunner':forerunner?'Forerunner · staged solo playtest':'Chupathingy · Live Rebuild'}</strong>
     {forerunner&&profileIssue&&<p role="status">{profileIssue}</p>}
     <div className="analysis-actions">
+      {forerunner&&!vehicleTest&&compile&&<button disabled={!native||busy||running||!profile||!project||!onSave} title="Save this map, compile its current solo source and launch the verified copy" onClick={()=>void perform('compile')}><Play size={13}/>Build &amp; play in Forerunner</button>}
+      {progress&&<span role="status">{progress}</span>}
       <button disabled={!native||busy||running||!canStart||!project||!onSave||(forerunner&&!profile)} onClick={()=>void perform('start')}><Play size={13}/>{vehicleTest?'Open private vehicle test':forerunner?'Start staged solo test':'Start compiled playtest'}</button>
-      {!vehicleTest&&<button disabled={!native||busy||!running||!matching||forerunner||(session?.runtimeId??'chupathingyCe')!=='chupathingyCe'||!!session?.pendingJobId} title={forerunner?'Forerunner requires Stop, a new validated build and another private test. Automatic restart is unavailable.':undefined} onClick={()=>void perform('rebuild')}><RefreshCw size={13}/>{session?.pendingJobId?'Building…':'Live Rebuild'}</button>}
+      {!vehicleTest&&!forerunner&&<button disabled={!native||busy||!running||!matching||(session?.runtimeId??'chupathingyCe')!=='chupathingyCe'||!!session?.pendingJobId} onClick={()=>void perform('rebuild')}><RefreshCw size={13}/>{session?.pendingJobId?'Building…':'Live Rebuild'}</button>}
       <button disabled={!native||busy||!running} onClick={()=>void perform('stop')}><Square size={13}/>Stop playtest</button>
       {session?.consoleTail.trim() && <button onClick={()=>void navigator.clipboard.writeText(session.consoleTail).catch(problem=>setError(String(problem)))}>
         <Copy size={13}/>Copy diagnostic tail

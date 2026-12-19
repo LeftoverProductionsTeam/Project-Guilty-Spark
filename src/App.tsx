@@ -97,6 +97,7 @@ import {createLatestRefresh} from './latestRefresh';
 import {WindowHistories,queuedWindowRefresh} from './windowHistory';
 import MapTabs from './components/MapTabs';
 import RuntimeDock from './components/RuntimeDock';
+import {DesktopPlaytest,type DesktopProfile} from './components/WorkspaceActivity';
 import {EditorAudioProvider,EditorSoundControls} from './components/EditorAudio';
 import ExternalMapSync from './components/ExternalMapSync';
 import {applyComparedField} from './compare';
@@ -1611,23 +1612,23 @@ export default function App() {
     }catch(reason){notice(String(reason),'error');}finally{setBusy(false);}
   }
   const immersiveTestBusy=useRef(false);
-  async function immersivePlaytest(projectId:string,release:()=>Promise<void>,update:(status:string)=>void,signal:AbortSignal){
-    if(immersiveTestBusy.current)throw Error('A VR playtest is already preparing.');
+  async function immersivePlaytest(projectId:string,release:()=>Promise<void>,update:(status:string)=>void,signal:AbortSignal,desktop?:DesktopProfile){
+    if(immersiveTestBusy.current)throw Error('A playtest is already preparing.');
     immersiveTestBusy.current=true;
     let unsubscribe:(()=>void)|undefined;
     try{
       const checkCurrent=()=>{
         signal.throwIfAborted();
         if(historyRef.current.current?.id!==projectId||windowWritersRef.current[projectId]!==true)
-          throw Error('Return to the editing window for this map before starting the VR playtest.');
+          throw Error('Return to the editing window for this map before starting the playtest.');
         return historyRef.current.current;
       };
       checkCurrent();
-      update('Checking Forerunner VR…');
-      const profile=(await call<RuntimeRegistration[]>('list_runtime_registrations')).find(item=>item.runtimeId==='openCe');
+      update(desktop?'Checking Forerunner…':'Checking Forerunner VR…');
+      const profile=desktop?.registration??(await call<RuntimeRegistration[]>('list_runtime_registrations')).find(item=>item.runtimeId==='openCe');
       if(!profile)throw Error('Connect and review the Forerunner Windows64 OpenXR build in Settings & tools.');
       const plan=await call<{executableSha256:string}>('inspect_runtime_launch',{registration:profile});
-      const expected={expectedRegistration:profile,expectedExecutableSha256:plan.executableSha256,
+      const expected=desktop?{desktop:true,expectedRegistration:profile,expectedExecutableSha256:desktop.sha256}:{expectedRegistration:profile,expectedExecutableSha256:plan.executableSha256,
         ...Object.fromEntries(VR_PLAYTEST_CONTROLS.map(control=>[control.argument,readMapSession<boolean>(projectId,control.key,false)===true]))};
       await call('runtime_rebuild_check_vr',expected);
       checkCurrent();
@@ -1663,7 +1664,7 @@ export default function App() {
       update('Map verified. Switching to Forerunner…');
       await release();
       checkCurrent();
-      const session=await call<{detail:string}>('runtime_rebuild_start',{projectId,confirmedRestart:true,runtimeId:'openCe',vrBuildId:jobId,...expected});
+      const session=await call<{detail:string}>('runtime_rebuild_start',{projectId,confirmedRestart:true,runtimeId:'openCe',...(desktop?{desktopBuildId:jobId}:{vrBuildId:jobId}),...expected});
       update(session.detail);
       notice(session.detail,'success');
     }catch(error){
@@ -2198,6 +2199,7 @@ export default function App() {
             </div>
           </NavigationDrawer>
           <main aria-labelledby="gs-workspace-title" className={`main-content workspace-${workspace}`}>
+            <DesktopPlaytest.Provider value={(id,profile,progress,signal)=>immersivePlaytest(id,async()=>{},progress,signal,profile)}>
             <EditorAudioProvider
               project={current}
               inspection={inspection}
@@ -2419,6 +2421,7 @@ export default function App() {
                 {ready&&retainedLevels()}
               </WorkspacePanels>
             </EditorAudioProvider>
+            </DesktopPlaytest.Provider>
           </main>
           {ready&&<RuntimeDock
             onSetupFlavor={openCommunityFlavorSetup}

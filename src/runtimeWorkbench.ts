@@ -440,6 +440,12 @@ export function relocateRuntimeRegistration(registration:RuntimeRegistration,roo
 
 /** Read-only version-1 response; operation names never authorize arbitrary calls. */
 export interface CompanionRuntimeDiscovery {
+ authoringIssue?:string|null;
+ authoring?:{
+   map_functions:{name:string;returns:string;usage?:string;parameters?:string[];help?:string;download_allowed:boolean;min_args:number;max_args:number|null}[];
+   runtime_settings:{name:string;type:string;default_text:string;choices?:string[];help?:string}[];
+   map_requirements:{name:string;scope:string}[];
+ }|null;
  registrationId:string; executableSha256:string; capabilitiesSha256?:string;dependencySha256?:string|null;reviewIssue?:string|null;
  capabilities:{schema:'spark-forerunner.runtime-capabilities';contract_version:1;engine:'Forerunner';
  build:{upstream_version:string;commit:string;platform:string;architecture:string};simulation_hz:number;

@@ -2735,6 +2735,57 @@ try{
       expect(added.find(row=>row.tagClass==='actv').fileCount).toBeGreaterThan(1);
     }
   }
+  if(process.env.SPARK_LIFECYCLE_RUNTIME_CATALOG==='1'){
+    if(!launchOnly||!process.env.SPARK_LIFECYCLE_FORERUNNER)throw Error('Use the isolated desktop library with the reviewed installation');
+    const engine=path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER);
+    const registration={id:'creator-runtime-check',runtimeId:'openCe',root:engine,executable:path.join(engine,'halo.exe'),dataRoot:engine,version:null,networkVersion:null};
+    const hash=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
+    const request={registrationId:registration.id,expectedExecutableSha256:await hash(registration.executable)};
+    expect(request.expectedExecutableSha256).toBe(process.env.SPARK_QA_EXPECTED_RUNTIME);
+    await invoke(main,'register_runtime',{registration});
+    await expect(invoke(main,'inspect_companion_runtime',{...request,requireReviewed:true})).rejects.toBeTruthy();
+    const initial=await invoke(main,'inspect_companion_runtime',request);
+    const {executableSha256,dependencySha256,capabilities}=initial;
+    await invoke(main,'register_runtime',{registration:{...registration,reviewedCompanion:{executableSha256,dependencySha256,capabilities}}});
+    const {authoring,authoringIssue}=await invoke(main,'inspect_companion_runtime',{...request,requireReviewed:true});
+    expect(authoring,authoringIssue??'Expected the advertised authoring catalog').toBeTruthy();
+    expect(authoring.commit).toBe(capabilities.build.commit);
+    for(const [section,name] of [['map_functions','ai_allegiance'],['runtime_settings','display.mode'],['map_requirements','mode.identity.v1']])
+      expect(authoring[section].some(row=>row.name===name)).toBe(true);
+    step('Reviewed '+authoring.commit+' catalog · '+authoring.map_functions.length+' functions, '+authoring.runtime_settings.length+' settings, '+authoring.map_requirements.length+' requirements');
+    if(process.env.SPARK_QA_STAGED_SOLO==='1'){
+      const source=path.join(engine,'maps_ce','be_native.map'),original=await hash(source);
+      const ce=path.dirname(path.dirname(path.resolve(nativeMap)));
+      await invoke(main,'register_runtime',{registration:{id:'qa-ce',runtimeId:'haloCustomEdition',root:ce,executable:path.join(ce,'haloce.exe'),dataRoot:ce,version:null,networkVersion:null}});
+      const [opened]=await invoke(main,'import_paths',{paths:[source]});
+      await main.reload();await chooseTool(main,'Map library');
+      await main.locator('.map-card[data-project-id="'+opened.project.id+'"]').click({timeout:12000});
+      const press=async(role,name,scope=main)=>{
+        const item=scope.getByRole(role,{name,exact:true,includeHidden:true});
+        await revealPagedControl(item);await item.click({timeout:12000});
+      };
+      await chooseTool(main,'Build & playtest');
+      await press('button','Validate existing CE cache');
+      await expect.poll(async()=>(await invoke(main,'project_build_history',{id:opened.project.id})).builds.at(-1)?.status,{timeout:45000}).toBe('validated');
+      await chooseTool(main,'Creator Studio');await press('tab','Playtest lab');
+      const lab=main.getByRole('region',{name:'Forerunner solo playtest'});
+      await expect(lab.getByRole('button',{name:'Build & play in Forerunner',exact:true})).toBeEnabled({timeout:15000});
+      try{
+        await press('button','Start staged solo test',lab);
+        await expect.poll(async()=>(await invoke(main,'runtime_rebuild_status'))?.gameSha256,{timeout:50000}).toBe(original);
+        await expect(lab).toContainText('Game '+original.slice(0,8));
+        await press('button','Stop playtest',lab);
+        await expect.poll(async()=>(await invoke(main,'runtime_rebuild_status'))?.phase,{timeout:15000}).toBe('stopped');
+        await chooseTool(main,'Level editor');
+        expect(await hash(source)).toBe(original);
+        step('Forerunner confirmed staged solo SHA-256 '+original+' and returned to editing');
+      }finally{
+        const session=await invoke(main,'runtime_rebuild_status');
+        if(session&&session.projectId===opened.project.id&&!['failed','stopped'].includes(session.phase))
+          await invoke(main,'runtime_rebuild_stop',{sessionId:session.id});
+      }
+    }
+  }
   if(process.env.SPARK_LIFECYCLE_ACTOR_PERFORMANCE==='1'){
     if(!launchOnly||!nativeMap)throw Error('Use a separate library and an owned map with a player biped');
     const source=path.resolve(nativeMap);
