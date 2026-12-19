@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: fbb30e45 Windows Latest. Missing sky retry preserved the compiled map but the last report incorrectly stayed exported. Forerunner reached tick 450. Restored the temporary tag and cleaned up.
-Next action: Build and check missing-tag retry on the installed desktop, restart, export retained map, verify gameplay and revision recovery.
+Latest verified revision: 0d507688 Windows Latest. Missing sky failure persists across restart with original map available. ZIP, local D3D11 match through tick 450, revision exclusion and Undo passed.
+Next action: Validate retained map workflow on the performance build. Measure first draw, interaction and texture readiness on CE Blood Gulch and MCC A10.
 
 ## Acceptance
 

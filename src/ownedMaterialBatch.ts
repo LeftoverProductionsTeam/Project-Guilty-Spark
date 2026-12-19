@@ -43,6 +43,21 @@ export function planOwnedMaterialPreviews(
   return materialPreviewBatch(inspection).plan(mesh,assignedShaders,assignedLightmaps);
 }
 
+// The source audit includes full UV coverage and every BSP material. A texture
+// arriving or being removed changes eligibility only, never that audit.
+export function remainingMaterialTasks<T extends {key:string}>(
+  plan: OwnedMaterialPreviewPlan & {detailTasks: readonly T[]},
+  shaders: Readonly<Record<number,unknown>>,
+  pages: Readonly<Record<string,unknown>>,
+  extras: Readonly<Record<string,unknown>>,
+) {
+  return {
+    shaderTasks: plan.shaderTasks.filter(task=>!Object.hasOwn(shaders,task.shaderTagId)),
+    lightmapTasks: plan.lightmapTasks.filter(task=>!Object.hasOwn(pages,task.key)),
+    detailTasks: plan.detailTasks.filter(task=>!Object.hasOwn(extras,task.key)),
+  };
+}
+
 export function materialPreviewBatch(inspection:Pick<MapInspection,'sha256'|'header'|'tags'>) {
   let index:ReturnType<typeof indexMaterialTags> | undefined;
   const tags=()=>index??=indexMaterialTags(inspection);
@@ -82,20 +97,34 @@ function planMesh(
     }
     result.shaderTasks.push({kind:'shader',shaderTagId:shader.shaderTagId,bitmapTagId:bitmap.id,imageIndex:0,key});
   }
-  for (const page of inspectLightmapPages(mesh)) {
-    if (!page.withRealUvs || assignedLightmaps.has(page.key)) continue;
-    const section = mesh.materialRanges.filter(range =>
-      range.bspIndex === page.bspIndex && range.lightmapPage === page.page && range.indexCount > 0);
-    if (!section.length || section.some(range => range.hasLightmapUvs !== true)) {
+  // Validate every positive-length section, including conflicting metadata
+  // from ranges omitted by the UV coverage summary. Page indices are BSP-local.
+  const pages=inspectLightmapPages(mesh).filter(page=>page.withRealUvs&&!assignedLightmaps.has(page.key));
+  if (!pages.length) return result;
+  const sections=new Map<string,{id:number|null|undefined;complete:boolean;conflict:boolean}>();
+  for (const range of mesh.materialRanges) {
+    const {bspIndex,lightmapPage:page,lightmapBitmapTagId:id}=range;
+    if (!(range.indexCount>0) || page==null) continue;
+    let address:string;
+    try { address=lightmapPageKey(bspIndex,page); } catch { continue; }
+    const section=sections.get(address);
+    if (!section) sections.set(address,{id,complete:range.hasLightmapUvs===true,conflict:false});
+    else {
+      section.complete &&= range.hasLightmapUvs===true;
+      section.conflict ||= section.id!==id;
+    }
+  }
+  for (const page of pages) {
+    const section=sections.get(page.key);
+    if (!section?.complete) {
       result.skipped.push({key:page.key,reason:'Incomplete secondary lightmap UV data'});
       continue;
     }
-    const ids = new Set(section.map(range => range.lightmapBitmapTagId));
-    if (ids.size !== 1) {
+    if (section.conflict) {
       result.skipped.push({key:page.key,reason:'BSP material sections disagree about their lightmap bitmap tag'});
       continue;
     }
-    const id = section[0].lightmapBitmapTagId;
+    const id=section.id;
     const tag = id == null ? undefined : tags.get(id);
     if (!Number.isSafeInteger(id) || id! < 0 || id! > 0xffffffff || !tag || !canRequestBitmapMetadata(tag,inspection.header.version)) {
       result.skipped.push({key:page.key,reason:'No verified internal lightmap bitmap metadata for this BSP'});

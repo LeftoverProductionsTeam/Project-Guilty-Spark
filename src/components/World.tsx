@@ -100,7 +100,7 @@ import { loadUserShaderTexture } from '../haloTexture';
 import { decodeHaloDds } from '../haloDds';
 import { call, native } from '../api';
 import { decodeOwnedBitmapPreview } from '../ownedBitmapPreview';
-import { MAX_OWNED_PREVIEWS_PER_CLICK, materialPreviewBatch,canRequestBitmapMetadata } from '../ownedMaterialBatch';
+import { MAX_OWNED_PREVIEWS_PER_CLICK, materialPreviewBatch,remainingMaterialTasks,canRequestBitmapMetadata } from '../ownedMaterialBatch';
 import type { OwnedMaterialPreviewTask } from '../ownedMaterialBatch';
 import {bitmapImageKey, decodeOwnedBitmapBatch, uniqueBitmapTargets, MAX_NATIVE_BATCH_RGBA_BYTES} from '../ownedBitmapBatch';
 import type {OwnedBitmapBatchResponse} from '../ownedBitmapBatch';
@@ -1552,9 +1552,12 @@ export default function World({
   useEffect(() => () => {Object.values(lightmapsRef.current).forEach(t=>t.dispose());}, []);
   const texturesRef = useRef(shaderTextures);
   texturesRef.current = shaderTextures;
-  function reserveGpuDraftBytes(bytes:number){
+  function residentTextureBytes(){
     const all=new Set([...residentTextures.current,...Object.values(texturesRef.current),...Object.values(lightmapsRef.current),...Object.values(extrasRef.current)]);
-    const resident=[...all].reduce((sum,t)=>sum+previewTextureBytes(t),0);
+    return [...all].reduce((sum,t)=>sum+previewTextureBytes(t),0);
+  }
+  function reserveGpuDraftBytes(bytes:number){
+    const resident=residentTextureBytes();
     if(!Number.isSafeInteger(bytes)||bytes<=0||gpuDraftReservedBytes.current+resident+bytes>texturePreviewBudget())
       throw Error('GPU draft exceeds the remaining Storage & Cache preview budget. Choose a smaller page or release unused previews.');
     gpuDraftReservedBytes.current+=bytes;
@@ -1563,8 +1566,11 @@ export default function World({
   }
   function withinTextureBudget(texture:THREE.Texture,replaced?:THREE.Texture,queued:THREE.Texture[]=[]){
     const all=[...new Set([...residentTextures.current,...Object.values(texturesRef.current),...Object.values(lightmapsRef.current),...Object.values(extrasRef.current),...queued])].filter(t=>t!==replaced&&t!==texture);
-    if(gpuDraftReservedBytes.current+all.reduce((sum,t)=>sum+previewTextureBytes(t),0)+previewTextureBytes(texture)>texturePreviewBudget()){
-      texture.dispose();throw new Error(`The ${texturePreviewBudget()/1024**2} MiB resident texture budget is full. Review Storage & Cache limits before loading more images.`);
+    admitTexture(texture,all.reduce((sum,t)=>sum+previewTextureBytes(t),0),texturePreviewBudget());
+  }
+  function admitTexture(texture:THREE.Texture,resident:number,limit:number){
+    if(gpuDraftReservedBytes.current+resident+previewTextureBytes(texture)>limit){
+      texture.dispose();throw new Error(`The ${limit/1024**2} MiB resident texture budget is full. Review Storage & Cache limits before loading more images.`);
     }
     residentTextures.current.add(texture);texture.addEventListener('dispose',()=>residentTextures.current.delete(texture));
   }
@@ -1772,6 +1778,9 @@ export default function World({
       const baseImages=await fillRuntimeTexturePreviews(project,inspection,targets,decodeOwnedBitmapBatch(response,targets));
       const decoded=await readOwnedBitmapMipmaps(projectAtStart,targets,baseImages,isCurrent);
       if(!isCurrent())return;
+      // No yields until commit. Count existing textures once, then charge each
+      // admitted native mip chain to the running batch total.
+      const resident=residentTextureBytes(),limit=texturePreviewBudget();
       let textureBytes=0;
       const defer=(key:string)=>{
         if(!automatic||tasks.length===1||isolatedPreviews.current.has(key))return false;
@@ -1797,7 +1806,7 @@ export default function World({
         }
         const texture = new THREE.DataTexture(image.pixels,image.width,image.height,THREE.RGBAFormat);
         configureSourceTexture(texture,task.kind,found.originalMipmaps??[image]);
-        try{withinTextureBudget(texture);}catch(e){failed++;failures.push({bitmapTagId:task.bitmapTagId,imageIndex:task.imageIndex,code:'budget-exceeded',reason:String(e)});continue;}
+        try{admitTexture(texture,resident+textureBytes,limit);}catch(e){failed++;failures.push({bitmapTagId:task.bitmapTagId,imageIndex:task.imageIndex,code:'budget-exceeded',reason:String(e)});continue;}
         if(task.kind==='shader') {const metadata=lookupTag(inspection?.tags,task.shaderTagId)?.shaderPreview;
           if(metadata){texture.userData.alphaTest=metadata.alphaTest;texture.repeat.set(...metadata.uvScale);}}
         if(task.kind==='lightmap'&&!found.compatibleRuntime){
@@ -1813,7 +1822,7 @@ export default function World({
         if(task.kind==='shader')shaderLoaded.set(task.shaderTagId,{texture,label});
         else if(task.kind==='lightmap')lightmapLoaded.set(task.key,{texture,label});
         else extraLoaded.set(task.key,{texture,label});
-        textureBytes+=byteCount;
+        textureBytes+=previewTextureBytes(texture);
         done++;
       }
       if(!isCurrent()){discard();return;}
@@ -2418,12 +2427,16 @@ export default function World({
   const materials = useMemo(() => shaderLegend(previewMesh), [previewMesh]);
   const availableLightmapPages = useMemo(() => inspectLightmapPages(previewMesh), [previewMesh]);
   const terrainShaders=useMemo(()=>new Set(inspection?.renderMesh?.materialRanges?.map(r=>r.shaderTagId)),[inspection?.renderMesh]);
-  const ownedPreviewPlan = useMemo(() => {
+  const materialPlan = useMemo(() => {
     if (!inspection?.renderMesh) return null;
-    try {return planWorldMaterialPreviews(inspection, materialModels,
-      new Set(Object.keys(shaderTextures).map(Number)), new Set(Object.keys(lightmapTextures)),sourceAppearance?.skyMesh,new Set(Object.keys(extraTextures)),project.renderFeatures);}
-    catch {return null;}
-  }, [inspection,materialModels,shaderTextures,lightmapTextures,extraTextures,sourceAppearance,project.renderFeatures]);
+    try {
+      return planWorldMaterialPreviews(inspection,materialModels,new Set(),new Set(),
+        sourceAppearance?.skyMesh,new Set(),project.renderFeatures);
+    } catch {return null;}
+  }, [inspection,materialModels,sourceAppearance?.skyMesh,project.renderFeatures]);
+  const ownedPreviewPlan = useMemo(() => materialPlan &&
+    remainingMaterialTasks(materialPlan,shaderTextures,lightmapTextures,extraTextures),
+    [materialPlan,shaderTextures,lightmapTextures,extraTextures]);
   useEffect(()=>{
     const scope=`${project.id}:${inspection?.sha256}:${textureScope}`;
     if(automaticScope.current!==scope){automaticScope.current=scope;automaticAttempts.current.clear();isolatedPreviews.current.clear();}
