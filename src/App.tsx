@@ -356,7 +356,7 @@ export default function App() {
         if(disposed)return;
         ownedUrl=URL.createObjectURL(blob);
         setOwnedHeaderArt({url:ownedUrl,tagId:selected.bitmapTagId});
-        setOwnedHeaderStatus(`Verified local bitmap #${selected.bitmapTagId} · ${image.width} × ${image.height}. Header art is memory-only.`);
+        setOwnedHeaderStatus(`Verified local bitmap #${selected.bitmapTagId} · ${image.width} × ${image.height}. The image stays in memory while this map is open.`);
       } catch(error) {
         if(!disposed)setOwnedHeaderStatus(`Bitmap preview unavailable: ${String(error)}`);
       } finally{if(!disposed)setOwnedHeaderLoading(false);}
@@ -1869,12 +1869,12 @@ export default function App() {
       soundSource={current?.source&&inspection?.sha256===current.source.sha256?{id:current.id,title:current.title,hash:inspection.sha256}:undefined}
       onAssignSound={(cue,ref)=>setInterfacePreferences(previous=>({...previous,uiAudioEnabled:true,cues:{...previous.cues,[cue]:ref}}))}
       onSoundResources={()=>void action(async()=>{if(!current)return;await save(false,current.id);const open=await call<OpenProject|null>('choose_project_resources',{projectId:current.id});if(open)await applyResourceMetadata(open);})}
-      onChooseBitmap={(id)=>{try{
+      onChooseBitmap={(id,background)=>{try{
         if(!current || !inspection)throw new Error('Import/open a preserved Halo map before choosing an interface bitmap');
         const pinned=pinOwnedInterfaceBitmap(current,inspection,id);
-        setInterfacePreferences(previous=>({...previous,bitmap:pinned}));
+        setInterfacePreferences(previous=>({...previous,bitmap:previous.bitmap?.bitmapTagId===id && matchesOwnedInterfaceBitmap(previous.bitmap,current,inspection)?previous.bitmap:pinned,bitmapBackground:background}));
       }catch(error){notice(String(error),'error');}}}
-      onClearBitmap={()=>setInterfacePreferences(previous=>({...previous,bitmap:null}))}
+      onClearBitmap={()=>setInterfacePreferences(previous=>({...previous,bitmap:null,bitmapBackground:false}))}
       onOpenTags={() => {
         setFocusTagId(inspection?.tags.find((tag) => tag.class === 'snd!')?.id ?? null);
         setWorkspace('tags');
@@ -2011,6 +2011,10 @@ export default function App() {
         );
     }
   }
+  const artImage = ownedHeaderArt && ownedHeaderArt.tagId===bitmapPreference?.bitmapTagId &&
+    matchesOwnedInterfaceBitmap(bitmapPreference,current,inspection)
+    ? 'linear-gradient(90deg,rgba(7,17,26,.96) 0%,rgba(9,24,35,.9) 44%,rgba(8,22,33,.58) 100%),url("'+ownedHeaderArt.url+'")'
+    : undefined;
   const orbWorkspace = workspace === 'world' ? 'quickforge' : workspace === 'interface' ? 'settings' : canonicalWorkspace(workspace);
   const orbWorkspaceTitle = workspaceLabel(orbWorkspace);
   const windowTitle = orbWorkspace === 'quickforge' ? 'Level Editor'
@@ -2018,16 +2022,18 @@ export default function App() {
     : workspaceLabel(workspace);
   return (
     <>
-      <div className="gs-window-content" onKeyDown={navigateComposite}>
+      <div className="gs-window-content" onKeyDown={navigateComposite}
+        data-map-art={artImage && interfacePreferences.bitmapBackground ? 'true' : undefined}
+        style={artImage && interfacePreferences.bitmapBackground ? {'--gs-map-art':artImage} as React.CSSProperties : undefined}>
         <NavigationShell className="application gs-drawers" data-panel-window={requestedPanel(location.search,workspace)??undefined} inert={closing || undefined} onWheelCapture={event=>{const field=event.target;if(field instanceof HTMLInputElement&&field.type==='number'&&document.activeElement===field)field.blur();}}>
           <header
             id="gs-window-header"
             className="app-header gs-compact-header"
             data-tauri-drag-region="deep"
             style={
-              ownedHeaderArt && matchesOwnedInterfaceBitmap(bitmapPreference, current, inspection)
+              artImage
                 ? {
-                    backgroundImage: `linear-gradient(90deg,rgba(7,17,26,.96) 0%,rgba(9,24,35,.9) 44%,rgba(8,22,33,.58) 100%),url("${ownedHeaderArt.url}")`,
+                    backgroundImage: artImage,
                     backgroundSize: 'cover',
                     backgroundPosition: 'center',
                   }

@@ -44,6 +44,7 @@ export interface InterfacePreferences {
   monitorEyeColor:string;
   cues: Partial<Record<CueName, LocalCueReference>>;
   /** A user-selected Halo tag ID and exact source hash, NEVER image bytes. */
+  bitmapBackground: boolean;
   bitmap: LocalInterfaceBitmapRef | null;
 }
 export const DEFAULT_INTERFACE: InterfacePreferences = {
@@ -72,6 +73,7 @@ export const DEFAULT_INTERFACE: InterfacePreferences = {
   glowIntensity:0.65,
   monitorEyeColor:'#57dfff',
   cues: {},
+  bitmapBackground: false,
   bitmap: null,
 };
 export const INTERFACE_STORAGE_KEY = 'guilty-spark:interface-v1';
@@ -126,6 +128,7 @@ export function sanitizeInterfacePreferences(v: unknown): InterfacePreferences {
     glowSecondary:color(v.glowSecondary,DEFAULT_INTERFACE.glowSecondary),
     glowIntensity:typeof v.glowIntensity==='number'&&Number.isFinite(v.glowIntensity)?Math.max(0,Math.min(1,v.glowIntensity)):DEFAULT_INTERFACE.glowIntensity,
     cues,
+    bitmapBackground:v.bitmapBackground===true && validLocalInterfaceBitmapRef(v.bitmap),
     bitmap: validLocalInterfaceBitmapRef(v.bitmap) ? {
       projectId:v.bitmap.projectId,bitmapTagId:v.bitmap.bitmapTagId,sourceSha256:v.bitmap.sourceSha256.toLowerCase(),
     } : null,

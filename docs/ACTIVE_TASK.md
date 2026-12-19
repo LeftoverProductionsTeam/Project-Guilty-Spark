@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 911816a5 Windows Latest and matching NSIS. New source checks passed for CE pistol extraction and staging, 252 files, 2.177 s extraction. Browser kit placement, Undo, Redo and Save passed.
-Next action: Validate matching kit object drag in packaged Windows build and reopen its saved reference. Native kit compilation remains open.
+Latest verified revision: 55b4c3c7 Windows Latest. Radeon packaged pistol drag in an editable room, save, undo, redo and reopen passed without changes to extracted tag. CE weapon extraction 2.177 s, 252 files verified.
+Next action: Package shared header and workbench background then check the Windows app with real map art.
 
 ## Acceptance
 

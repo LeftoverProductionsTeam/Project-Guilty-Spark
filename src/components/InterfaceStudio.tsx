@@ -43,7 +43,7 @@ export default function InterfaceStudio({
   bitmapStatus: string;
   bitmapLoading: boolean;
   bitmapUrl?: string;
-  onChooseBitmap: (id:number)=>void;
+  onChooseBitmap: (id:number,background:boolean)=>void;
   onClearBitmap: ()=>void;
   homeModelSettings?:ReactNode;
   scaleStatus?:{scale:number;error:string};
@@ -62,7 +62,7 @@ export default function InterfaceStudio({
   const soundTags=useMemo(()=>section==='sounds'?sourceTags?.filter(t=>t.class==='snd!')??[]:[],[sourceTags,section]);
   const bitmaps=useMemo(()=>matching(bitmapTags,bitmapQuery),[bitmapTags,bitmapQuery]);
   const eligible=bitmaps.slice(0,100);
-  const selectedBitmap=eligible.find(tag=>tag.id===chosenBitmap) ?? (bitmapQuery.trim()?eligible[0]:undefined);
+  const selectedBitmap=eligible.find(tag=>tag.id===chosenBitmap) ?? (bitmapQuery.trim()?eligible[0]:bitmapTags.find(tag=>tag.id===chosenBitmap));
   const sounds=useMemo(()=>matching(soundTags,soundQuery).slice(0,100),[soundTags,soundQuery]);
   const canBrowseSounds=soundTags.length>0;
   const assignTag=sounds.find(tag=>tag.id===soundTag) ?? (soundQuery.trim()?sounds[0]:undefined);
@@ -151,6 +151,7 @@ export default function InterfaceStudio({
     </section>
     <section className="analysis-card gs-panel-appearance gs-wallpaper-settings">
       <h2><ImageIcon size={16}/> Workspace background</h2>
+      {preferences.bitmapBackground&&bitmapUrl&&<p>Map art is covering your usual background. <button onClick={()=>onChange({...preferences,bitmapBackground:false})}>Restore workspace background</button></p>}
       {background.hasImage&&<div className="gs-wallpaper-preview" role="img" aria-label="Workspace background preview"/>}
       <div className="button-row">
         <button type="button" disabled={background.busy} onClick={()=>document.getElementById('gs-wallpaper-file')?.click()}>
@@ -185,23 +186,26 @@ export default function InterfaceStudio({
       <small>Ctrl+Alt+O restores full opacity and clears the tint. These settings stay on this device.</small>
     </section></>}
     {section==='art'&&<section className="analysis-card interface-bitmap-workshop">
-      <h2><ImageIcon size={19}/> Workbench header image</h2>
-      <p>Search the open map for artwork. Choose a result to preview it in your header.</p>
+      <h2><ImageIcon size={19}/> Header & workspace image</h2>
+      <p>Search the open map for artwork. Use the same artwork and tint on your top bar and workspace. Your usual background returns when you switch maps.</p>
       {bitmapTags.length ? <>
         <input type="search" value={bitmapQuery} maxLength={160} onChange={e=>setBitmapQuery(e.target.value)} placeholder="Search bitmap names…" aria-label="Search local Halo bitmaps" />
         <select aria-label="Select owned bitmap tag" value={selectedBitmap?.id??''} onChange={e=>setChosenBitmap(e.target.value?Number(e.target.value):null)}>
           <option value="">{eligible.length ? "Choose an image" : "No images match"}</option>
           {eligible.map(tag=><option key={tag.id} value={tag.id}>{tag.path.split(/[\\/]/).at(-1)} · {tag.path}</option>)}
-          {chosenBitmap!==null && !eligible.some(tag=>tag.id===chosenBitmap) &&
-            <option value={chosenBitmap}>Current selected tag #{chosenBitmap} (outside filter)</option>}
+          {selectedBitmap && !eligible.includes(selectedBitmap) &&
+            <option value={selectedBitmap.id}>{selectedBitmap.path}</option>}
         </select>
         {bitmaps.length>100 && <small>Showing the first 100 of {bitmaps.length}. Type part of an image name to narrow the list.</small>}
         <div className="analysis-actions">
-          <button type="button" className="primary" disabled={bitmapLoading || chosenBitmap===null || !bitmapTags.some(t=>t.id===chosenBitmap)}
-            onClick={()=>chosenBitmap!==null&&onChooseBitmap(chosenBitmap)}>{bitmapLoading?'Reading local game bitmap…':'Use verified bitmap as header art'}</button>
+          <button type="button" disabled={bitmapLoading||!selectedBitmap}
+            onClick={()=>selectedBitmap&&onChooseBitmap(selectedBitmap.id,false)}>Header only</button>
+          <button type="button" className="primary" disabled={bitmapLoading||!selectedBitmap}
+            onClick={()=>selectedBitmap&&onChooseBitmap(selectedBitmap.id,true)}>Use as background</button>
           <button type="button" disabled={!preferences.bitmap} onClick={()=>{onClearBitmap();setChosenBitmap(null);}}>Clear local art</button>
         </div>
       </> : <p>Open a Halo map with bitmap tags to choose an image. <button onClick={onOpenMap}>Open a map</button></p>}
+      {preferences.bitmapBackground&&<button type="button" onClick={()=>onChange({...preferences,bitmapBackground:false})}>Restore workspace background</button>}
       <p role="status" className="interface-bitmap-status"><ShieldCheck size={14}/>{bitmapStatus}</p>
       {bitmapUrl && <img className="interface-art-thumbnail" src={bitmapUrl} alt="Applied header artwork preview"/>}
     </section>}

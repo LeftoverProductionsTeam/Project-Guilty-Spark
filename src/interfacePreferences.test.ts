@@ -82,3 +82,12 @@ it('saves the menu eye tint safely without changing native source references',()
  const values=new Map<string,string>(),storage={getItem:(key:string)=>values.get(key)??null,setItem:(key:string,value:string)=>values.set(key,value)};saveInterfacePreferences(prefs,storage);expect(readInterfacePreferences(storage).monitorEyeColor).toBe('#f07abb');
  const root={dataset:{},style:{setProperty:(key:string,value:string)=>values.set(key,value)}} as unknown as HTMLElement;applyInterfacePreferences(prefs,root);expect(values.get('--gs-monitor-eye-color')).toBe('#f07abb');expect(prefs.bitmap).toBeNull();
 });
+
+it('stores the workspace art choice only with a verified source reference, without image bytes',()=>{
+  const bitmap={projectId:'test',bitmapTagId:3782868998,sourceSha256:'a'.repeat(64)};
+  const profile={schemaVersion:1,bitmap};
+  expect(sanitizeInterfacePreferences(profile).bitmapBackground).toBe(false);
+  expect(sanitizeInterfacePreferences({...profile,bitmapBackground:true,bitmap:{...bitmap,bytes:'local'}})).toMatchObject({bitmapBackground:true,bitmap});
+  expect(sanitizeInterfacePreferences({...profile,bitmapBackground:true,bitmap:null}).bitmapBackground).toBe(false);
+  expect(sanitizeInterfacePreferences({...profile,bitmapBackground:true,bitmap:{...bitmap,bytes:'local'}}).bitmap).toEqual(bitmap);
+});

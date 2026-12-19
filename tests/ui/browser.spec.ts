@@ -25,7 +25,7 @@ test('Interface Studio keeps compact categories, keyboard navigation and saved p
   await page.reload();await chooseTool(page,'Settings & tools');await page.getByRole('tab',{name:'Interface Studio',exact:true}).click();
   await expect(categories.getByRole('tab',{name:'Menu sounds',exact:true})).toHaveAttribute('aria-selected','true');
   await categories.getByRole('tab',{name:'Header art',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'Workbench header image',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Header & workspace image',exact:true})).toBeVisible();
   await page.setViewportSize({width:800,height:600});
   for(const name of ['Appearance','Window','Menu sounds','Header art'])await expect(categories.getByRole('tab',{name,exact:true})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(0);

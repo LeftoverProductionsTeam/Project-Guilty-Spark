@@ -117,6 +117,34 @@ try {
   await cdp.detach();
   receipt.checks.push('embedded frontend bytes match build');
 
+  if (process.env.SPARK_HEADER_BACKGROUND) {
+    const file=path.resolve(process.env.SPARK_HEADER_BACKGROUND);
+    const invoke=(command,args)=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
+    await invoke('save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false}});
+    const [{project,inspection}]=await invoke('import_paths',{paths:[file]});
+    await invoke('auto_connect_classic_textures',{projectId:project.id,knownInspectionSha256:inspection.sha256});
+    await page.reload();
+    await chooseTool(page,'Map library');
+    await page.locator('.map-card[data-project-id="'+project.id+'"]').click();
+    await chooseTool(page,'Settings & tools');
+    await page.getByRole('tab',{name:'Interface Studio',exact:true}).click();
+    await page.getByRole('tab',{name:'Header art',exact:true}).click();
+    const select=page.getByLabel('Select owned bitmap tag');
+    const art=inspection.tags.find(t=>t.class==='bitm'&&t.path.includes('basis clear afternoon'))??inspection.tags.find(t=>t.class==='bitm');
+    await page.getByLabel('Search local Halo bitmaps').fill(art.path);
+    await select.selectOption(String(art.id));
+    const image=selector=>page.locator(selector).evaluate(el=>getComputedStyle(el).backgroundImage);
+    const previous=await image('main.main-content');
+    await page.getByRole('button',{name:'Use as background',exact:true}).click();
+    await expect(page.locator('.interface-art-thumbnail')).toBeVisible({timeout:15000});
+    const header=await image('#gs-window-header');
+    expect(header).toContain('blob:');
+    expect(await image('main.main-content')).toBe(header);
+    await page.getByRole('button',{name:'Restore workspace background',exact:true}).click();
+    await expect.poll(()=>image('main.main-content')).toBe(previous);
+    expect(await image('#gs-window-header')).toBe(header);
+    receipt.checks.push('Map art matched the header and restored the workspace while keeping the header');
+  }
   if (process.env.SPARK_KIT_DROP) {
     const tags=path.resolve(process.env.SPARK_KIT_DROP);
     const call=(command,args={})=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});

@@ -1251,3 +1251,12 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
   .gs-workspace-panel[data-dock="bottom"]{--gs-drawer-in:0 28px}
 }
 @keyframes gs-panel-enter {from{translate:var(--gs-drawer-in);opacity:.25}}
+
+/* Share the verified header image. No extra canvas or full-screen blur pass. */
+:root .gs-window-content[data-map-art] .application.gs-drawers > .main-content {
+  background-color:#081621;
+  background-image:var(--gs-map-art);
+  background-position:center;
+  background-size:cover;
+  background-repeat:no-repeat;
+}
