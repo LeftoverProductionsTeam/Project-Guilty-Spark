@@ -2190,7 +2190,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                 {props.onImmersiveHistory&&<>
                   <button type="button" className="small-button"
                     disabled={!xrControl||(!xrOpening&&!xrActive&&(!xrSupported||!xrEditable))}
-                    title={xrMessage||(!xrSupported?'Connect a WebXR headset first.':'Use the tracked controller to edit this map.')}
+                    title={xrMessage||(!xrSupported?'Connect a WebXR headset first.':'Left stick to fly. Right stick to turn or change height. Grip recalls tools.')}
                     onClick={()=>{
                       if(xrOpening){void xrControl?.stop();return;}
                       setXrOpening(true);setXrMessage('');
@@ -2469,6 +2469,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                       {props.onImmersiveHistory&&<ImmersiveMapEditor connect={setXrControl} onActive={setXrActive}
                         snapStep={gridSnap?snap:0} toggleSnap={()=>setGridSnap(!gridSnap)}
                         onStatus={status=>setXrMessage(status)} selected={vrNode?.value.id??vrWorkshopBrush?.id??null}
+                        rotationMode={vrNode?.type==='campaignFiring'?'none':vrWorkshopBrush||vrNode?.type==='brush'||vrNode?.type==='placement'?'full':'yaw'}
                         objects={[
                           ...nodes.map(node=>({...node.value,kind:nodeCategory(node),rotation:[nodeRotation(node)[2],nodeRotation(node)[1],nodeRotation(node)[0]] as Vec3})),
                           ...(doc.workshop?.brushes??[]).map(brush=>({id:brush.id,name:brush.name,kind:'BSP volumes',position:brush.position,

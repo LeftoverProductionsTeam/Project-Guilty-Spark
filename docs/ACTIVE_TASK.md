@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: da75ed46 Windows Latest. SHA-256 c0b322a256830e1b6afd08f64ac18e6cf45a12fbdfc26fbd8f24a2a393121b07. Firefight and Zombie projects passed desktop HUD editing and native HMT compilation for both revisions, Save, restart and Undo/Redo.
-Next action: Verify the complete compiled Firefight cache in gameplay including later waves and scoring. Keep runtime waves separate from authored encounters.
+Latest verified revision: da75ed46 Windows Latest. VR controller simulations passed multiplayer placement, alignment, precision rotation, navigation, mission edits, terrain and portal workflows.
+Next action: Check VR authoring with the packaged Windows editor and isolated project data.
 
 ## Acceptance
 

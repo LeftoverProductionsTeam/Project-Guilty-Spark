@@ -2108,7 +2108,7 @@ export default function World({
     : !immersiveWritable ? 'Choose Edit here to take ownership of this map.'
     : ortho ? 'Switch the viewport to Perspective.'
     : xrReview||forgeLivePreview ? 'Close the placement, BSP, or Live Link review before entering.'
-    : 'Headset detected. Use the left stick to fly, the right stick for height, grip to recall the palette and trigger to select.';
+    : 'Headset detected. Use the left stick to fly, the right stick for turns and height, grip to recall the palette and trigger to select.';
   const authoredNames = inspection?.sha256 === project.source?.sha256
     ? inspection?.authoredObjectNames : undefined;
   function authoredName(object: SceneObject) {
@@ -2973,6 +2973,7 @@ export default function World({
                 <ViewportActivity continuous={cinematic||xrActive} />
                 {scopedXr&&library&&onImmersiveHistory&&<ImmersiveMapEditor connect={setXrControl} onActive={setXrActive}
                   snapStep={snap?0.5:0} toggleSnap={()=>setSnap(!snap)}
+                  rotationMode={nativeAiStart?.active?Number.isFinite(nativeAiStart.originalFacingRadians)?'yaw':'none':chosen&&yawOnlyKinds.includes(chosen.kind)?'yaw':'full'}
                   onStatus={notify} selected={selected} objects={project.scene} assets={xrAssets} fields={vrFields} onWorkspace={onImmersiveWorkspace}
                   desktop={terrainShader?{label:'Material on desktop',open:()=>inspector.show('details')}
                     : bipedAnimationTag?{label:'Animate on desktop',open:()=>onBipedAnimations?.(bipedAnimationTag.id)}

@@ -4438,6 +4438,7 @@ async function prepareControllerFixture(page:Page){
       const controller=xr.getController(0);
       const panel=controller.parent.children.find((node:any)=>node.children.some((item:any)=>item.userData.command==='save'));
       const activeButtons=()=>panel.children.filter((item:any)=>item.visible&&item.userData.command);
+      w.__vrPosition=()=>controller.parent.position.toArray();
       w.__vrButtons=()=>activeButtons().map((item:any)=>item.userData.command);
       w.__vrChoices=(command:string)=>activeButtons().filter((item:any)=>item.userData.command===command).map((item:any)=>item.userData.choice);
       w.__pointAtRidge=(x=.1)=>{
@@ -4478,7 +4479,15 @@ test('QuickForge controller rays edit multiplayer starts and place grouped objec
  const saved=()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge);
  await press('library');await press('clear-asset-filters');
  await expect.poll(()=>page.evaluate(()=>(window as any).__vrButtons())).not.toContain('clear-asset-filters');
- await press('next-group');await press('choose','start');await point();
+ await press('next-group');await press('choose','start');await page.evaluate(()=>(window as any).__pointAtRidge(1));
+ await press('save');
+ const placed=(await saved()).spawns[0].position;
+ const ridge=(await saved()).geometry[0].position;
+ expect(placed[0]).not.toBe(ridge[0]);
+ await press('outliner');await press('match-axis');await press('choose-object','ridge');await press('save');
+ await expect.poll(async()=>(await saved()).spawns[0].position).toEqual([ridge[0],placed[1],placed[2]]);
+ await press('undo');await press('save');
+ await expect.poll(async()=>(await saved()).spawns[0].position).toEqual(placed);
  await press('properties');await press('more');
  await press('prev');await press('prev');await press('more');
  await press('save');
@@ -4521,7 +4530,20 @@ test('QuickForge controller rays browse assets and reorder a campaign through Sa
  await press('select');
  const point=()=>page.evaluate(()=>(window as any).__pointAtRidge());
  await press('outliner');await press('choose-object','ridge');
- await press('properties');await press('raise');await point();await press('save');
+ const viewpoint=()=>page.evaluate(()=>(window as any).__vrPosition());
+ const beforeVisit=await viewpoint();
+ await press('outliner');await press('visit');
+ expect(await viewpoint()).not.toEqual(beforeVisit);
+ await press('outliner');await press('back-view');
+ expect(await viewpoint()).toEqual(beforeVisit);
+ await press('properties');
+ for(let i=0;i<4;i++)await press('axis');
+ await press('nudge-plus');await press('axis');await press('nudge-minus');await press('save');
+ const rotation=()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge.geometry[0].rotation);
+ await expect.poll(rotation).toEqual([expect.closeTo(-Math.PI/180,5),expect.closeTo(Math.PI/180,5),0]);
+ await press('undo');await press('undo');await press('save');
+ await expect.poll(rotation).toEqual([0,0,0]);
+ await press('raise');await point();await press('save');
  const tile=()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge.geometry[0]);
  await expect.poll(async()=>(await tile())?.heights?.[12]).toBeGreaterThan(0);
  await press('prev');await press('more');await press('save');

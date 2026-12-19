@@ -49,13 +49,14 @@ function immersiveShelf(items:Item[], group:string, page:number) {
 type Command = SculptMode|'desktop'|'select'|'move'|'place'|'prev'|'next'|'turn-left'|'turn-right'|'undo'|'redo'|'save'|'exit'
   |'play-vr'|'library'|'previous-group'|'next-group'|'choose'|'mission'|'earlier'|'later'|'prepare'|'arrival'|'finish'|'loadout'|'properties'|'less'|'more'|'duplicate'|'remove'|'build'|'bsp'|'bsp-face'|'bsp-edge'|'bsp-vertex'|'bsp-move'|'bsp-extrude'|'bsp-portal'|'encounter'
   |'axis'|'step'|'nudge-minus'|'nudge-plus'|'toggle-snap'
-  |'clear-asset-filters'|'outliner'|'choose-object'|'workspaces'|'workspace-group'|'workspace-list'|'open-workspace';
+  |'match-axis'|'visit'|'back-view'|'clear-asset-filters'|'outliner'|'choose-object'|'workspaces'|'workspace-group'|'workspace-list'|'open-workspace';
 export type ImmersiveField = {key:string; label:string; value:number|string; unit:string};
 type Props = {
   connect:(control:ImmersiveControl|null)=>void;
   onActive:(active:boolean)=>void;
   onStatus:(message:string)=>void;
   selected:string|null;
+  rotationMode:'none'|'yaw'|'full';
   objects:ImmersiveObject[];
   assets:Item[];
   onResetAssetFilters?:()=>void;
@@ -243,8 +244,11 @@ export default function ImmersiveMapEditor(props:Props){
         const objective=()=>current.current.mission?.objectives.find(item=>item.id===objectiveId);
         let fieldIndex=0;
         let axis=0,precision=0;
-        const axisNames=['X','Y','Z','Yaw'];
-        const increment=()=>axis===3?[1,5,15][precision]:[0.01,0.1,0.5][precision];
+        const axisNames=['X','Y','Z','Yaw','Pitch','Roll'];
+        const axisCount=()=>current.current.rotationMode==='none'?3:current.current.rotationMode==='yaw'?4:6;
+        let previousView:Vector3|undefined;
+        let matching:string|undefined;
+        const increment=()=>axis>=3?[1,5,15][precision]:[0.01,0.1,0.5][precision];
         let sculpt:SculptMode='raise';
         let bspMoving=false;
         let waiting=false;
@@ -254,6 +258,8 @@ export default function ImmersiveMapEditor(props:Props){
         const refresh=()=>{
           const latest=current.current;
           const chosen=latest.objects.find(object=>object.id===latest.selected);
+          if(axis>=axisCount())axis=0;
+          if(tool!=='outliner'||!chosen?.visible||matching!==chosen.id)matching=undefined;
           if(tool==='library'){
             shelf=immersiveShelf(latest.assets,group,page);
             group=shelf.active;page=shelf.index;
@@ -274,6 +280,7 @@ export default function ImmersiveMapEditor(props:Props){
           if(tool==='sculpt'&&!latest.onSculpt)tool='properties';
           if(tool==='encounter'&&!latest.onEncounterPoint)tool='select';
           info.draw(tool==='library' ? group ? group+' · '+(page+1)+' / '+shelf.pages : latest.onResetAssetFilters ? 'No matching assets. Clear the library filters to see loaded assets.' : 'No loaded assets match this library.'
+            : tool==='outliner'&&matching ? 'Match '+axisNames[axis]+' of '+chosen?.name+' · Pick a reference object'
             : tool==='outliner' ? objectGroup ? 'World Outliner · '+objectGroup+' · '+(objectPage+1)+' / '+objectShelf.pages : 'World Outliner · No placed objects'
             : tool==='workspaces' ? (workspaceGroup?.name??'Desktop workspaces')+' · Opens outside headset mode'
             : tool==='mission' ? latest.mission?.loadout ? 'Choose a starting loadout to prepare a mission'
@@ -295,6 +302,8 @@ export default function ImmersiveMapEditor(props:Props){
             ...(latest.onResetAssetFilters?[['clear-asset-filters','Clear library filters'] as const]:[]),
           ]:tool==='outliner'?[
             ...browserKeys,
+            ['visit','Go to selection'],['back-view','Return to view'],
+            ['axis','Axis'],['match-axis',matching?'Cancel match':'Match '+axisNames[axis]],
             ...objectShelf.items.map(item=>['choose-object',item.name,item.key] as const),
           ]:tool==='workspaces'?[
             ['select','Back to tools'],
@@ -305,6 +314,10 @@ export default function ImmersiveMapEditor(props:Props){
           ]:tool==='mission'?missionCommands:tool==='bsp'?bspCommands:tool==='properties'||tool==='sculpt'?propertyCommands:commands;
           const available=(command:Command)=>{
             switch(command){
+              case 'match-axis':return latest.objects.length>1&&!!chosen?.visible;
+              case 'visit':return !!chosen?.visible;
+              case 'back-view':return !!previousView;
+              case 'turn-left':case 'turn-right':return !!chosen?.visible&&latest.rotationMode!=='none';
               case 'axis':case 'step':case 'nudge-minus':case 'nudge-plus':return !!chosen?.visible;
               case 'desktop':return !!latest.desktop;
               case 'workspaces':return !!latest.onWorkspace;
@@ -332,7 +345,7 @@ export default function ImmersiveMapEditor(props:Props){
           buttons.forEach((button,index)=>{
             const raw=keys[index];
             const key=raw?.[0]==='axis'?['axis','Axis: '+axisNames[axis]] as const:
-              raw?.[0]==='step'?['step','Step: '+increment()+(axis===3?'°':'')] as const:
+              raw?.[0]==='step'?['step','Step: '+increment()+(axis>=3?'°':'')] as const:
               raw?.[0]==='toggle-snap'?['toggle-snap','Snap: '+(latest.snapStep||'off')] as const:
               raw?.[0]==='desktop'&&latest.desktop?['desktop',latest.desktop.label] as const:
               raw?.[0]==='build'&&latest.onCompile?['build','Compile map'] as const:
@@ -390,8 +403,47 @@ export default function ImmersiveMapEditor(props:Props){
               return;
             }
             if(command==='outliner'){tool='outliner';refresh();return;}
+            if(command==='visit'||command==='back-view'){
+              const object=latest.selected?pose(latest.selected):undefined;
+              if(command==='back-view'&&previousView){
+                rig.position.copy(previousView);previousView=undefined;
+              }else if(command==='visit'&&object){
+                const head=gl.xr.getCamera().matrixWorld;
+                const forward=new Vector3(0,0,-1).transformDirection(head);
+                forward.z=0;
+                if(forward.lengthSq()<0.0001)forward.set(0,0,-1).applyQuaternion(rig.quaternion);
+                previousView=rig.position.clone();
+                const target=new Vector3(...object.position).addScaledVector(forward.normalize(),-2);
+                target.z+=0.4;
+                rig.position.add(target.sub(new Vector3().setFromMatrixPosition(head)));
+              }else return;
+              rig.updateMatrixWorld(true);tool='select';refresh();
+              info.draw(command==='visit'?'At selection · World Outliner to return':'Previous view restored');
+              return;
+            }
+            if(command==='match-axis'){
+              matching=matching?undefined:latest.selected??undefined;
+              refresh();return;
+            }
             if(command==='choose-object'){
               const object=latest.objects.find(row=>row.id===panelHit.object.userData.choice);
+              if(matching){
+                const source=pose(matching);
+                if(!source||latest.selected!==source.id){matching=undefined;refresh();return;}
+                if(!object||object.id===source.id){info.draw('Pick a different reference object');return;}
+                const position:Vec3=[...source.position],rotation:Vec3=[...source.rotation];
+                if(axis<3)position[axis]=object.position[axis];
+                else rotation[axis-3]=object.rotation[axis-3];
+                waiting=true;
+                try{
+                  const changed=await latest.onTransform({...source,position,rotation},'precise');
+                  if(xrSessionLive()){
+                    matching=undefined;tool='select';refresh();
+                    info.draw(changed?'Matched '+axisNames[axis]+' to '+object.name:'Check the selection and its lock before matching');
+                  }
+                }finally{waiting=false;}
+                return;
+              }
               if(object){latest.onSelect(object.id);tool='select';refresh();info.draw(object.name);}
               return;
             }
@@ -523,7 +575,7 @@ export default function ImmersiveMapEditor(props:Props){
             }
             if(command==='toggle-snap'){latest.toggleSnap();return;}
             if(command==='axis'||command==='step'){
-              if(command==='axis')axis=(axis+1)%axisNames.length;
+              if(command==='axis')axis=(axis+1)%axisCount();
               else precision=(precision+1)%3;
               refresh();return;
             }
@@ -532,12 +584,12 @@ export default function ImmersiveMapEditor(props:Props){
               if(!object)return;
               const delta=increment()*(command==='nudge-plus'?1:-1);
               const position:Vec3=[...object.position],rotation:Vec3=[...object.rotation];
-              if(axis===3)rotation[0]+=delta*Math.PI/180;
+              if(axis>=3)rotation[axis-3]+=delta*Math.PI/180;
               else position[axis]+=delta;
               waiting=true;
               try{
                 const changed=await latest.onTransform({...object,position,rotation},'precise');
-                if(xrSessionLive())info.draw(changed?axisNames[axis]+' '+(axis===3?(rotation[0]*180/Math.PI).toFixed(2)+'°':position[axis].toFixed(3)):'Unable to move this selection');
+                if(xrSessionLive())info.draw(changed?axisNames[axis]+' '+(axis>=3?(rotation[axis-3]*180/Math.PI).toFixed(2)+'°':position[axis].toFixed(3)):'Unable to move this selection');
               }finally{waiting=false;}
               return;
             }
@@ -669,7 +721,7 @@ export default function ImmersiveMapEditor(props:Props){
         opened.addEventListener('end',cleanup,{once:true});
         scene.add(rig);rig.add(camera);
         camera.position.set(0,0,0);camera.quaternion.identity();
-        motion.current=rig;
+        motion.current=rig;turnHeld.current=false;
         try{
           gl.xr.enabled=true;
           gl.xr.setReferenceSpaceType('local');
@@ -690,6 +742,8 @@ export default function ImmersiveMapEditor(props:Props){
     };
   },[get,gl,scene]);
 
+  const turnHeld=useRef(false);
+  const pivot=useRef(new Vector3());
   const heading=useRef(new Vector3());
   const side=useRef(new Vector3());
   useFrame((_state,delta)=>{
@@ -709,7 +763,15 @@ export default function ImmersiveMapEditor(props:Props){
       if(!axes||axes.length<2)continue;
       const [x,y]=trackedMotionAxes(axes);
       if(input.handedness==='right'){
-        if(Math.abs(y)>0.22)state.position.z-=y*1.5*dt;
+        // Snap about the tracked head, even when the player has walked off the rig origin.
+        if(Math.abs(x)<0.35)turnHeld.current=false;
+        if(!turnHeld.current&&Math.abs(x)>0.75&&Math.abs(x)>Math.abs(y)){
+          turnHeld.current=true;
+          const angle=-Math.sign(x)*Math.PI/6;
+          const center=pivot.current.setFromMatrixPosition(gl.xr.getCamera().matrixWorld);
+          state.position.sub(center).applyAxisAngle(new Vector3(0,0,1),angle).add(center);
+          state.rotation.z+=angle;
+        }else if(Math.abs(y)>0.22&&Math.abs(y)>Math.abs(x))state.position.z-=y*1.5*dt;
       }else{
         if(Math.abs(x)>0.22)state.position.addScaledVector(side.current,x*2.5*dt);
         if(Math.abs(y)>0.22)state.position.addScaledVector(heading.current,-y*2.5*dt);
