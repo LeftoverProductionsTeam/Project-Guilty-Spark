@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 5df5af43 Windows Latest. Installed discovery passed. Native solo profile setup outstanding. See CREATOR_HANDOFF.md.
-Next action: Profile PC editing, panel bounds and recovery. Verify targeted improvements and keep native gameplay gates open.
+Latest verified revision: f236be7f Windows Latest. Packaged viewport, shelf, Outliner, history and transition evidence in CREATOR_HANDOFF.md.
+Next action: Reduce measured bitmap batch latency and cold import work. Recheck rapid fullscreen changes and mixed DPI monitor transfer. Native solo profile and peer checks remain open.
 
 ## Acceptance
 

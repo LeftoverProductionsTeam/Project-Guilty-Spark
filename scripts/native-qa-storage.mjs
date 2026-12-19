@@ -1527,7 +1527,23 @@ export function intensivePressure(sample, admission, consecutive = 0, rendering 
   return streak;
 }
 
-export async function windowsResources(roots=[],meter) {
+// Only the explicitly pinned, WebView-verified Radeon editor uses shared RAM.
+// Sum process counters per engine, then use the busiest engine, not the sum of
+// unrelated copy, video and graphics pipelines or another adapter's load.
+export function radeonCounterName(luid){
+  if(!/^-?\d{1,10},\d{1,10}$/.test(luid))throw Error('Invalid Radeon adapter identifier');
+  const [hi,lo]=luid.split(',').map(Number);
+  if(hi< -2147483648||hi>2147483647||lo>4294967295)throw Error('Invalid Radeon adapter identifier');
+  return 'luid_'+[hi,lo].map(n=>'0x'+(n>>>0).toString(16).padStart(8,'0')).join('_')+'_phys_0';
+}
+export function sharedGraphicsSample(raw,ram,commit){
+  const [shared,engines]=JSON.parse(raw);
+  if(!Number.isFinite(shared)||shared<0||!Array.isArray(engines)||!engines.length||
+     engines.some(value=>!Number.isFinite(value)||value<0))throw Error('Missing Radeon memory or engine counters');
+  return {gpu:Math.min(100,Math.max(...engines)),sharedUsedMiB:Math.ceil(shared/1048576),
+    vram:Math.min(ram,commit)};
+}
+export async function windowsResources(roots=[],meter,integrated) {
   const system=path.join(process.env.SystemRoot,'System32');
   const read=(program,args)=>new Promise((resolve,reject)=>
     execFile(program,args,{windowsHide:true,timeout:5000,maxBuffer:8192},(error,out)=>
@@ -1537,23 +1553,33 @@ export async function windowsResources(roots=[],meter) {
     await noLinks(meter.executable);
     if(await fileHash(meter.executable)!==meter.sha256)throw Error('Allocation meter identity changed');
   }
+  const adapter=integrated?radeonCounterName(integrated):null;
   const start=ticks();
   const [memory,graphics,drives]=await Promise.all([
     meter ? read(meter.executable,['--memory']) : read(path.join(system,'WindowsPowerShell','v1.0','powershell.exe'),['-NoProfile','-NonInteractive','-Command',
       '$ErrorActionPreference="Stop"; $m=Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory; [long]$m.AvailableMBytes; [math]::Floor(([long]$m.CommitLimit-[long]$m.CommittedBytes)/1MB)']),
+    adapter ? read(path.join(system,'WindowsPowerShell','v1.0','powershell.exe'),['-NoProfile','-NonInteractive','-Command',
+      `$ErrorActionPreference="Stop"
+       $card=Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdapterMemory -Filter "Name='${adapter}'"
+       $rows=Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -Filter "Name LIKE '%${adapter}_eng_%'"
+       $loads=@($rows | Group-Object { $_.Name -replace '^pid_[0-9]+_','' } | ForEach-Object { ($_.Group | Measure-Object UtilizationPercentage -Sum).Sum })
+       ConvertTo-Json -Compress -InputObject @($card.SharedUsage,$loads)`]) :
     read(path.join(system,'nvidia-smi.exe'),['--query-gpu=utilization.gpu,memory.free','--format=csv,noheader,nounits']),
     Promise.all([...new Set([projectRoot,os.tmpdir(),defaultQaRoot,...roots].map(p=>path.parse(path.resolve(p)).root))].map(p=>fs.statfs(p))),
     new Promise(resolve=>setTimeout(resolve,500)),
   ]);
   const end=ticks(), [ram,commit]=memory.split(/\s+/).map(Number);
   if(!graphics.trim())throw Error('GPU telemetry unavailable');
+  const disk=Math.floor(Math.min(...drives.map(d=>d.bavail*d.bsize))/1048576);
+  const cpu=100*(1-(end[0]-start[0])/(end[1]-start[1]));
+  if(adapter)return {cpu,ram,commit,disk,...sharedGraphicsSample(graphics,ram,commit)};
   const cards=graphics.split(/\r?\n/).map(row=>{
     if(!/^\d+\s*,\s*\d+$/.test(row))throw Error('Invalid GPU telemetry');
     return row.split(',').map(Number);
   });
-  return {cpu:100*(1-(end[0]-start[0])/(end[1]-start[1])),ram,commit,
+  return {cpu,ram,commit,disk,
     gpu:Math.max(...cards.map(row=>row[0])),vram:Math.min(...cards.map(row=>row[1])),
-    disk:Math.floor(Math.min(...drives.map(d=>d.bavail*d.bsize))/1048576)};
+  };
 }
 
 // Shared with Forerunner. No expiry, lock stealing or process-name based cleanup.
@@ -1640,7 +1666,7 @@ async function inheritedWorkspace(){
 }
 
 function monitorIntensive(track,seconds,roots,meter,rendering,initial) {
-  let previous=initial, minimum=initial.vram, burst=0, last=performance.now();
+  let previous=initial, minimum=initial.vram, burst=0, last=performance.now(),integrated,peakShared=0;
   const children=new Set();
   let failure,pending,streak=0,stopping;
   const stop=error=>{
@@ -1653,7 +1679,10 @@ function monitorIntensive(track,seconds,roots,meter,rendering,initial) {
   const deadline=setTimeout(()=>{void stop(Error('QA time limit reached')).catch(console.error);},seconds*1000);
   const timer=setInterval(()=>{
     if(pending||stopping)return;
-    pending=windowsResources(roots,meter).then(sample=>{
+    const adapter=integrated;
+    pending=windowsResources(roots,meter,adapter).then(sample=>{
+      if(adapter!==integrated)return;
+      peakShared=Math.max(peakShared,sample.sharedUsedMiB??0);
       const now=performance.now();
       if(now-last>15000)throw Error('Resource monitor missed two intervals. Pausing QA.');
       last=now;
@@ -1666,13 +1695,21 @@ function monitorIntensive(track,seconds,roots,meter,rendering,initial) {
   },5000);
   timer.unref();deadline.unref();
   return {
-    async beginRendering(kind="editor"){
+    async beginRendering(kind="editor",editorLuid){
+      if(editorLuid&&kind!=="editor")throw Error("Only the pinned WebView editor can select the Radeon monitor");
       if(failure)throw failure;
-      const sample=await windowsResources(roots,meter);
+      const sample=await windowsResources(roots,meter,editorLuid);
       if(failure)throw failure;
       const plan=capturePlan(sample.vram,kind==='large');
       const planned=kind==='editor'?editorBudget():kind==='playback'?140+140:plan.planned;
       intensivePressure(sample,true,0,true,planned);
+      if(integrated!==editorLuid){
+        integrated=editorLuid;
+        initial=previous=sample;
+        minimum=sample.vram;
+        burst=0;
+        peakShared=sample.sharedUsedMiB??0;
+      }
       rendering=true;
       return plan;
     },
@@ -1692,7 +1729,8 @@ function monitorIntensive(track,seconds,roots,meter,rendering,initial) {
       clearTimeout(deadline);clearInterval(timer);
       await pending;
       await stop();
-      if(rendering)console.log('QA desktop VRAM (MiB)',{start:initial.vram,minimum,peakDelta:initial.vram-minimum,burst});
+      if(integrated)console.log('QA Radeon shared memory (MiB)',{peakShared,minimumAvailableSystemMemory:minimum,burst});
+      else if(rendering)console.log('QA desktop VRAM (MiB)',{start:initial.vram,minimum,peakDelta:initial.vram-minimum,burst});
       return failure;
     }
   };

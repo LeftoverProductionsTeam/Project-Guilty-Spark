@@ -21,7 +21,7 @@ import {
   retainGeneratedSchemaState,
   readDevelopmentStorage,
   withDevelopmentWorkspace,
-  withIntensiveLease, capturePlan, editorBudget, intensivePressure, runDevelopmentCommand,
+  withIntensiveLease, capturePlan, editorBudget, radeonCounterName, sharedGraphicsSample, intensivePressure, runDevelopmentCommand,
 } from './native-qa-storage.mjs';
 import { prepareDesktopArguments } from './desktop.mjs';
 import { safeQaCopy } from './qa-safe-copy.mjs';
@@ -1153,6 +1153,15 @@ test('shared intensive lease refuses competing owners and retains replacements',
   }),/Retained/);
   assert.equal(await fs.readFile(file,'utf8'),'other owner');
 }));
+
+test('Radeon editor reads the selected adapter and shared headroom without borrowing another card budget',()=>{
+  assert.equal(radeonCounterName('0,92807'),'luid_0x00000000_0x00016a87_phys_0');
+  assert.throws(()=>radeonCounterName('0,4294967296'));
+  assert.throws(()=>radeonCounterName('0,10;'));
+  assert.throws(()=>sharedGraphicsSample('[0,[]]',12000,9000));
+  assert.throws(()=>sharedGraphicsSample('[null,[0]]',12000,9000));
+  assert.deepEqual(sharedGraphicsSample('[2097152,[20,41]]',12000,9000),{gpu:41,sharedUsedMiB:2,vram:9000});
+});
 
 test('shared intensive limits gate admission, hard pressure and sustained load',()=>{
   const base={cpu:64,gpu:34,ram:8192,commit:8192,vram:4096,disk:12288};

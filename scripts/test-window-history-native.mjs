@@ -1,5 +1,5 @@
-import { assertQaOutputPath } from './native-qa-storage.mjs';
-import {openViewMenu,revealPagedControl} from '../tests/ui/helpers/navigation.ts';
+import { adapterFlags,confirmQaAdapter,assertQaOutputPath } from './native-qa-storage.mjs';
+import {openViewMenu,revealPagedControl,chooseTool as choose} from '../tests/ui/helpers/navigation.ts';
 // Real local WebViews, persistent journal, window leases and process death.
 // No mock IPC, tool launch, game session or remote collaborator is used here.
 import fs from 'node:fs/promises';import path from 'node:path';import crypto from 'node:crypto';
@@ -14,10 +14,9 @@ let child,browser,main;
 const pages=()=>browser.contexts().flatMap(c=>c.pages()).filter(p=>p.url().includes('tauri.localhost'));
 const invoke=(page,command,args={})=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
 async function start(){const endpoint=net.createServer();await new Promise(r=>endpoint.listen(0,'127.0.0.1',r));const port=endpoint.address().port;await new Promise(r=>endpoint.close(r));
-  child=spawn(exe,[],{windowsHide:true,stdio:'ignore',env:{...process.env,GUILTY_SPARK_DATA_DIR:path.join(output,'library'),WEBVIEW2_USER_DATA_FOLDER:path.join(output,'webview'),WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:`--remote-debugging-port=${port} --disable-background-timer-throttling --disable-renderer-backgrounding`}});
-  await expect.poll(()=>fetch(`http://127.0.0.1:${port}/json/version`).then(r=>r.ok,()=>false)).toBe(true);browser=await chromium.connectOverCDP(`http://127.0.0.1:${port}`);await expect.poll(()=>pages().length).toBeGreaterThan(0);main=pages()[0];main.on('pageerror',e=>report.errors.push(String(e)));await expect(main.getByLabel('View and window options',{exact:true})).toBeVisible();
+  child=spawn(exe,[],{windowsHide:true,stdio:'ignore',env:{...process.env,GUILTY_SPARK_DATA_DIR:path.join(output,'library'),WEBVIEW2_USER_DATA_FOLDER:path.join(output,'webview'),WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:`--remote-debugging-port=${port} --disable-background-timer-throttling --disable-renderer-backgrounding${adapterFlags}`}});
+  await expect.poll(()=>fetch(`http://127.0.0.1:${port}/json/version`).then(r=>r.ok,()=>false)).toBe(true);browser=await chromium.connectOverCDP(`http://127.0.0.1:${port}`);await expect.poll(()=>pages().length).toBeGreaterThan(0);main=pages()[0];main.on('pageerror',e=>report.errors.push(String(e)));await expect(main.getByLabel('View and window options',{exact:true})).toBeVisible();await confirmQaAdapter(main,report);
 }
-async function choose(page,name){const drawer=page.locator('.gs-navigation-drawer');if(!await drawer.isVisible())await page.getByRole('button',{name:'Toggle workspace navigation',exact:true}).click();await drawer.getByRole('button',{name,exact:true}).click();}
 async function openProject(page,title){await choose(page,'Map library');await page.locator('.map-card').filter({has:page.getByRole('heading',{name:title,exact:true})}).click();await expect(page.getByLabel('Native BSP Workshop')).toBeVisible();}
 const x=page=>page.locator('.bsp-source-fields .bsp-workshop-vector').first().getByRole('spinbutton',{name:'X',exact:true});
 async function closeChanges(page){const close=page.getByRole('button',{name:'Close Changes',exact:true});if(await close.isVisible())await close.click();}
@@ -38,7 +37,7 @@ async function withoutPaint(page,action){
 try{
   await start();const boot=await invoke(main,'bootstrap');await invoke(main,'save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false}});
   const created=await invoke(main,'create_quickforge_project',{title:'C43 history A',template:'customBlank',target:'haloCustomEdition'}),id=created.project.id;
-  await main.reload();await main.locator('.map-card').filter({has:main.getByRole('heading',{name:'C43 history A',exact:true})}).click();await main.getByRole('button',{name:'BSP Workshop',exact:true}).click();await main.getByRole('button',{name:'Two rooms + corridor + ramp',exact:true}).click();
+  await main.reload();await choose(main,'Map library');await main.locator('.map-card').filter({has:main.getByRole('heading',{name:'C43 history A',exact:true})}).click();await main.getByRole('button',{name:'BSP Workshop',exact:true}).click();await main.getByRole('button',{name:'Two rooms + corridor + ramp',exact:true}).click();
   // API-created projects still perform the real owned-runtime material setup.
   // Finish that separate authored transaction before measuring one user undo.
   await expect.poll(async()=>{const s=await state(main,id);const materials=s?.project.quickForge.materials;return !!materials?.length&&materials.every(m=>!!m.shaderPath);}).toBe(true);
@@ -100,7 +99,7 @@ try{
   expect((await state(editor,id)).history).toEqual(ownerBeforeMove.history);
   expect(await digest(descriptor)).toBe(savedBeforeMove);
   step('read-only saved-project window, pop out and keyboard close preserve the writer, its draft and the saved descriptor',{descriptorSha256:savedBeforeMove,historyRevision:ownerBeforeMove.history.revision});
-  await changes(observer);await observer.getByRole('button',{name:'Edit here',exact:true}).click();await expect.poll(async()=>(await state(observer,id)).writable).toBe(true);await expect.poll(async()=>(await state(editor,id)).writable).toBe(false);
+  await changes(observer);await observer.getByRole('region',{name:'Changes drawer',exact:true}).getByRole('button',{name:'Edit here',exact:true}).click();await expect.poll(async()=>(await state(observer,id)).writable).toBe(true);await expect.poll(async()=>(await state(editor,id)).writable).toBe(false);
   await closeChanges(observer);await observer.keyboard.press('Control+z');await value(observer,0.5);await value(editor,0.5);await observer.keyboard.press('Control+y');await value(observer,0.75);
   const current=await acknowledged(observer,id,0.75),beforeRevision=current.history.revision;
   const staleKey=crypto.randomUUID(),staleProject={...current.project,title:'Unacknowledged stale draft'};

@@ -1,4 +1,4 @@
-import { assertQaOutputPath } from './native-qa-storage.mjs';
+import { adapterFlags,confirmQaAdapter,assertQaOutputPath } from './native-qa-storage.mjs';
 // Actual WebView/Tauri title-bar events and OS maximize state. No mocked IPC.
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -34,7 +34,7 @@ const child = spawn(exe, [], {
     ...process.env,
     GUILTY_SPARK_DATA_DIR: path.join(root, 'library'),
     WEBVIEW2_USER_DATA_FOLDER: path.join(root, 'webview'),
-    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}${adapterFlags}`,
   },
 });
 let browser;
@@ -60,6 +60,7 @@ try {
     .contexts()
     .flatMap((c) => c.pages())
     .find((p) => p.url().includes('tauri.localhost'));
+  await confirmQaAdapter(page,report);
   page.on('pageerror', (e) => report.errors.push(String(e)));
   const call = (command, args = {}) =>
     page.evaluate(({ command, args }) => window.__TAURI_INTERNALS__.invoke(command, args), { command, args });
@@ -87,8 +88,9 @@ try {
   // beyond the curved application without crossing native window bounds.
   expect(report.restored.x).toBe(16);
   expect(report.restored.y).toBe(16);
-  expect(report.restored.width).toBe(report.restored.viewport[0]-16);
-  expect(report.restored.height).toBe(report.restored.viewport[1]-16);
+  // The restored native frame reserves two pixels for the right and bottom resize edges.
+  expect(report.restored.width).toBe(report.restored.viewport[0]-16-2);
+  expect(report.restored.height).toBe(report.restored.viewport[1]-16-2);
   expect(report.restored.borderRadius).not.toBe('0px');
   expect(await call('plugin:window|is_maximized')).toBe(false);
   const point = await header.evaluate((e) => {
@@ -104,10 +106,22 @@ try {
     }
     throw Error('No unoccupied title-bar surface');
   });
+  const expectFullWindow=async mode=>{
+    await expect.poll(async()=>{
+      const size=await page.locator('.application').evaluate(e=>{
+        const r=e.getBoundingClientRect();
+        return {gaps:[r.x,r.y,innerWidth-r.right,innerHeight-r.bottom],
+          scale:devicePixelRatio,viewport:[innerWidth,innerHeight],inset:getComputedStyle(e).inset,
+          fullscreen:document.documentElement.dataset.gsFullscreen,maximized:document.documentElement.dataset.gsMaximized};
+      });
+      report[mode]=size;
+      return size;
+    },{timeout:9000}).toMatchObject({gaps:[0,0,0,0]});
+  };
   await header.dblclick({ position: point, delay: 70 });
   await expect.poll(() => call('plugin:window|is_maximized')).toBe(true);
   report.doubleClickMaximized = true;
-  await expect.poll(()=>page.locator('.application').evaluate(e=>{const r=e.getBoundingClientRect();return r.x===0&&r.y===0&&r.width===innerWidth&&r.height===innerHeight;})).toBe(true);
+  await expectFullWindow(report.frameworkDoubleClickRoundTrip?'fullscreen':'maximized');
   await page.getByRole('button', { name: 'Restore window', exact: true }).click();
   await expect.poll(() => call('plugin:window|is_maximized')).toBe(false);
   // Same documented framework route, independent of the restored window size.
@@ -116,9 +130,11 @@ try {
   await header.dispatchEvent('mousedown', { button: 0, detail: 2, bubbles: true, cancelable: true });
   await expect.poll(() => call('plugin:window|is_maximized')).toBe(false);
   report.frameworkDoubleClickRoundTrip = true;
+  await expect.poll(()=>page.locator('.application').evaluate(e=>e.getBoundingClientRect().x)).toBe(16);
   await page.keyboard.press('F11');
   await expect.poll(()=>call('plugin:window|is_fullscreen')).toBe(true);
-  await expect.poll(()=>page.locator('.application').evaluate(e=>{const r=e.getBoundingClientRect();return r.x===0&&r.y===0&&r.width===innerWidth&&r.height===innerHeight;})).toBe(true);
+
+  await expectFullWindow(report.frameworkDoubleClickRoundTrip?'fullscreen':'maximized');
   await page.keyboard.press('Escape');await expect.poll(()=>call('plugin:window|is_fullscreen')).toBe(false);
   await expect.poll(()=>page.locator('.application').evaluate(e=>{const r=e.getBoundingClientRect();return r.x===16&&r.y===16;})).toBe(true);
   report.fullscreenUsesCompleteViewportAndRestoresCorner=true;

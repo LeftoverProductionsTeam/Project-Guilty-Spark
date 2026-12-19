@@ -1,5 +1,23 @@
 # Spark creator handoff
 
+## PC editing · Windows Latest f236be7f
+
+- **Level editor → Asset Library**. Search, then drag the model to the viewport. Use Ctrl+Z and Ctrl+Y for Undo and Redo. The installed Blood Gulch check placed a Warthog, saved and reopened it, and retained the collection and search settings. The original map hash stayed unchanged. Assault rifle, pistol and Warthog thumbnails used 90% of the limiting image dimension without clipping.
+- **World Outliner**. Drag its header to float it or pull past the edge for a separate window. Return preserved the search. Drag the resize grip or focus it and use arrow keys. A temporary reduction in available space no longer overwrites a floating panel’s size when clicking its contents.
+- **Tools → Changes → Edit here** transfers editing between windows. A stale revision was refused and the draft could be retained separately. Nine installed window-history checks passed, including recovery of an acknowledged unsaved transform after abrupt exit and Undo/Redo after restart. Save explicitly before closing. Recovery cannot guarantee an edit that never reached the journal.
+- **F11 / Escape** enters and leaves fullscreen. Three consecutive packaged checks measured zero edge gaps maximized and fullscreen after waiting for window restoration. Earlier immediate transitions timed out twice. Physical mixed-scale display movement and unplugging a monitor are still unverified.
+
+### Measurements
+
+Windows Latest SHA-256 31a980ce1bc1f6b118c47ac46ecef71c6deaa4eec99c1380b5ddfa0d553dfe81. The release check followed available actions across 77 guides and matched 16 pinned bitmap previews. Installed WebView2 on integrated Radeon, isolated library, times in ms from opening an already imported map. The grid toggle includes the time the driver took to locate and operate the control. It is an upper bound on interaction readiness.
+
+| Map | First draw | Grid toggle | First thumbnail | Textures ready |
+| --- | ---: | ---: | ---: | ---: |
+| CE Blood Gulch | 867 | 2832 | 3144 | 5105 |
+| MCC A10, nine BSPs | 3556 | 7610 | 6435 | 18638 |
+
+The first shelf row fit without scrolling or overflow at eight desktop sizes per map, from 800×600 to 3840×2160. The two-map run peaked at 1930 MiB of adapter-wide shared memory. The synthetic six-map catalog check took 4.70 ms for 100 repeated searches during unrelated edits, previously 162.07 ms. This measures catalog reuse only. First draw missed 200 ms. The cold Warthog import took 24.33 s from extraction to imported event. Bitmap batches took the most summed request time and overlap other work. No native compiler speedup is claimed.
+
 ## Forerunner authoring and private solo tests · Windows 5df5af43
 
 1. Open **Settings & tools → Forerunner → Runtime folders…**. Select your saved engine profile. For a new folder use **Inspect registration → Save registration**. Choose **Read Forerunner capabilities**. Under **Browse**, search the installed build’s script functions, map requirements, runtime settings or tool support. Player and server settings are reference information. Use **Review and save this Forerunner build** after checking the installation. Review again if the executable or runtime library changes.
