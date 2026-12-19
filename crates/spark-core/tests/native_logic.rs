@@ -894,3 +894,25 @@ fn conquest_requires_king_starts_for_each_team() {
     d.spawns[1].game_modes = vec!["allGames".into()];
     assert_eq!(missing(&d), 0);
 }
+
+#[test]
+fn visual_variables_link_sequences_and_rearm_without_injecting_labels() {
+    let mut d = conquest_level();
+    let name = "Gate 1) (game_won".to_string();
+    let rules = &mut d.logic.as_mut().unwrap().rules;
+    rules[0].actions = vec![l::Action::SetVariable {name:name.clone(), number:2}];
+    rules[1].event = l::Event::Variable {name:name.clone(), at_least:2};
+    rules[1].once = false;
+    rules[1].actions = vec![l::Action::WaitForVariable {name:name.clone(),at_least:1},
+        l::Action::SetVariable {name:name.clone(),number:0}];
+    let source = l::generate(&d).unwrap().unwrap().content;
+    let id = l::native_name("var",&name);
+    assert!(!source.contains(&name));
+    assert_eq!(source.matches(&format!("(global short {id} 0)")).count(),1);
+    assert!(source.contains(&format!("(set {id} 2)")));
+    assert!(source.contains(&format!("(sleep_until (>= {id} 1) 1)")));
+    assert!(source.contains(&format!("(sleep_until (not (>= {id} 2)) 1)")));
+    d.logic.as_mut().unwrap().rules[1].actions.pop();
+    d.logic.as_mut().unwrap().rules[0].enabled=false;
+    assert!(l::generate(&d).is_err());
+}

@@ -14,12 +14,15 @@ export interface LogicTrigger {
   locked: boolean;
 }
 export type LogicEvent =
+  | { kind:'variable'; name:string; atLeast:number }
   | { kind: 'enter' | 'exit'; triggerId: string }
   | { kind: 'timer'; seconds: number }
   | { kind: 'waveCleared'; wave: number }
   | { kind: 'conquest'; signal: string; percent: number }
   | { kind: 'vehicleOccupied' | 'vehicleEmpty'; targetId: string };
 export type LogicAction =
+  | { kind:'setVariable'; name:string; number:number }
+  | { kind:'waitForVariable'; name:string; atLeast:number }
   | { kind: 'hillLock'; hill: number; locked: boolean; initiallyLocked: boolean }
   | { kind: 'devicePosition' | 'devicePower'; targetId: string; value: number }
   | { kind: 'releaseSupplies'; targetId: string }

@@ -72,6 +72,7 @@ pub struct Rule {
     deny_unknown_fields
 )]
 pub enum Event {
+    Variable { name: String, at_least: i16 },
     Enter { trigger_id: String },
     Exit { trigger_id: String },
     Timer { seconds: f32 },
@@ -88,6 +89,8 @@ pub enum Event {
     deny_unknown_fields
 )]
 pub enum Action {
+    SetVariable { name: String, number: i16 },
+    WaitForVariable { name: String, at_least: i16 },
     HillLock { hill: u16, locked: bool, initially_locked: bool },
     DevicePosition { target_id: String, value: f32 },
     DevicePower { target_id: String, value: f32 },
@@ -347,6 +350,12 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<()> {
     }
     let mut names: BTreeSet<String> = ["gs_logic_ready".to_owned(), "gs_logic_init".to_owned()]
         .into_iter().chain(logic.rules.iter().map(|r| native_name("evt", &r.id))).collect();
+    let written = variables(logic);
+    for name in &written {
+        if !names.insert(native_name("var", name)) {
+            return invalid("Two sequence variables share a native name. Rename one.");
+        }
+    }
     for placement in doc.placements.iter().filter(|p|p.native_name.is_some()) {
         if !names.insert(placement.native_name.clone().unwrap()){return invalid("Native vehicle, device and trigger names must be unique");}
     }
@@ -416,7 +425,17 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<()> {
         {
             return invalid("Logic rules need unique identities, a name and 1–8 typed actions");
         }
+        let check_variable = |name: &str, read: bool| -> Result<()> {
+            if !text(name, 128) || name.trim() != name {
+                return invalid("Give the variable a name without leading or trailing spaces.");
+            }
+            if read && rule.enabled && !written.contains(name) {
+                return invalid(format!("Sequence '{}' needs an enabled Set variable step for '{}'.",rule.name,name));
+            }
+            Ok(())
+        };
         match &rule.event {
+            Event::Variable { name, .. } => check_variable(name, true)?,
             Event::Enter{trigger_id}|Event::Exit{trigger_id} if !logic.triggers.iter().any(|t|&t.id==trigger_id)=>return invalid(format!("Logic rule '{}' references a missing trigger",rule.name)),
             Event::VehicleOccupied { target_id } | Event::VehicleEmpty { target_id }
                 if !campaign_sequence || !doc.placements.iter().any(|p| p.id == *target_id && p.tag_class == "vehi" && p.native_name.is_some()) =>
@@ -430,6 +449,8 @@ pub fn validate(doc: &QuickForgeDocument) -> Result<()> {
         }
         for action in &rule.actions {
             match action {
+                Action::SetVariable { name, .. } => check_variable(name, false)?,
+                Action::WaitForVariable { name, .. } => check_variable(name, true)?,
                 Action::DevicePosition { target_id, value }
                 | Action::DevicePower { target_id, value } => {
                     if !devices.contains(target_id.as_str()) || !unit(*value) {
@@ -541,6 +562,19 @@ fn volume(logic: &Document, id: &str) -> String {
         .unwrap_or_else(|| native_name("tv", id));
     format!("(volume_test_objects {name} (players))")
 }
+// Use stable names across rule reordering. Never interpolate a creator label into HSC.
+fn variables(logic: &Document) -> BTreeSet<&str> {
+    logic.rules.iter().filter(|r| r.enabled).flat_map(|r| &r.actions)
+        .filter_map(|action| match action {
+            Action::SetVariable { name, .. } => Some(name.as_str()),
+            _ => None,
+        }).collect()
+}
+
+fn variable_condition(name: &str, at_least: i16) -> String {
+    format!("(>= {} {at_least})", native_name("var", name))
+}
+
 pub fn has_source(doc:&QuickForgeDocument)->bool {
     doc.logic.is_some() || crate::quickforge::campaign_profile(doc).is_some() || doc.placements.iter().any(|p|p.native_name.is_some()||p.transport_signals.is_some())
 }
@@ -559,8 +593,11 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
         "; Generated from Spark Logic / Events; ordinary Halo 1 HaloScript.".into(),
         "; Native named objects and volumes are supplied by the scenario plan.".into(),
         "(global boolean gs_logic_ready false)".into(),
-        "(script startup gs_logic_init".into(),
     ];
+    for name in variables(logic) {
+        lines.push(format!("(global short {} 0)", native_name("var", name)));
+    }
+    lines.push("(script startup gs_logic_init".into());
     for device in &logic.devices {
         let name = device_name(logic, &device.placement_id);
         if doc.placements.iter().any(|p| p.id == device.placement_id && p.tag_class == "mach") {
@@ -599,6 +636,8 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
                 format!("  (sleep_until {} 1)", volume(logic, trigger_id)),
                 format!("  (sleep_until (not {}) 1)", volume(logic, trigger_id)),
             ]),
+            Event::Variable { name, at_least } =>
+                lines.push(format!("  (sleep_until {} 1)", variable_condition(name, *at_least))),
             Event::Conquest { signal, percent } => lines.push(format!("  (sleep_until {} 1)", conquest_condition(signal, *percent))),
             Event::Timer { seconds } => lines.extend(sleep_lines(*seconds)),
             Event::WaveCleared { wave } => lines.push(format!(
@@ -630,6 +669,10 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
                 continue;
             }
             lines.push(match action {
+                Action::SetVariable { name, number } =>
+                    format!("  (set {} {number})", native_name("var", name)),
+                Action::WaitForVariable { name, at_least } =>
+                    format!("  (sleep_until {} 1)", variable_condition(name, *at_least)),
                 Action::HillLock { hill, locked, .. } => format!("  (device_group_set gs_hill_{hill}_locked {})", if *locked { "1.0" } else { "0.0" }),
                 Action::DevicePosition { target_id, value } => format!(
                     "  (device_set_position {} {})",
@@ -655,6 +698,7 @@ pub fn generate(doc: &QuickForgeDocument) -> Result<Option<Source>> {
         }
         if !rule.once {
             let reset = match &rule.event {
+                Event::Variable { name, at_least } => Some(variable_condition(name, *at_least)),
                 Event::Conquest { signal, percent } => Some(conquest_condition(signal, *percent)),
                 Event::Enter { trigger_id } => Some(volume(logic, trigger_id)),
                 Event::VehicleOccupied { target_id } => Some(vehicle_occupied(doc, target_id)),

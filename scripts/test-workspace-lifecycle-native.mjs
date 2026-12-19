@@ -212,6 +212,47 @@ async function verifyCreatorMatch(build,exported){
     const sample=await windowsResources([dir],finishStorage.commandGuard);
     intensivePressure(sample,true,0,true,capturePlan(sample.vram).planned);
   }
+  if(conquest&&process.env.SPARK_LIFECYCLE_KING_PAIR==='1'){
+    const sample=await windowsResources([dir],finishStorage.commandGuard);
+    intensivePressure(sample,true,0,true,2*capturePlan(sample.vram).planned);
+    const guest=await finishStorage.createScratch('king-guest');
+    for(const folder of ['maps','mcc_maps','logs','saves'])await fs.mkdir(path.join(guest,folder));
+    for(const file of ['maps/ui.map','forerunner.exe','openxr_loader.dll','SDL3.dll',staged,path.join('mcc_maps',path.basename(exported.modeMetadata))]){
+      await fs.copyFile(path.join(dir,file),path.join(guest,file));
+      expect(await digest(path.join(guest,file))).toBe(await digest(path.join(dir,file)));
+    }
+    const peers=[dir,guest],addresses=['127.0.0.231','127.0.0.232'];
+    const runs=await Promise.allSettled(peers.map(async(folder,i)=>{
+      const environment=privateCaptureEnv(folder,'d3d11',selector,'creator.obj',path.join(folder,'logs'),true);
+      Object.assign(environment,{HALO_NET_ADDRESS:addresses[i],HALO_NET_BROADCAST:addresses[1-i],
+        HALO_NET_MAP_SHARE:'false',HALO_NET_MAP_SEED:'false',HALO_NET_MAP_DOWNLOAD:'false',HALO_NET_JOIN_FROM_CLIPBOARD:'false',
+        HALO_NETWORK_TEST:i?'join':'host:'+selector+':team_king',HALO_NETWORK_TEST_START:'9',
+        HALO_TEST_INPUT:i?'bot:19':'bot:7',HALO_EXIT_AFTER:'34'});
+      const result=await runOwned(path.join(folder,'forerunner.exe'),[],{...opts,cwd:folder,env:environment,timeout:60000});
+      const trace=result.stdout+result.stderr;
+      const ticks=trace.split('\n').filter(line=>line.includes('network test: tick ')&&line.includes('player 0: (')&&line.includes('player 1: ('));
+      console.log('Team King peer',i,ticks.length,ticks.at(-1),trace.split('\n').filter(l=>/team_king|failed to|error:|conquest|mcc: loaded|joining/i.test(l)).slice(-8));
+      return {trace,ticks};
+    }));
+    evidence.peers=[];
+    for(const [i,result] of runs.entries()){
+      if(result.status==='rejected')throw result.reason;
+      const {trace,ticks}=result.value;
+      expect(trace).toContain('renderer=bgfx-d3d11');
+      expect(trace).toContain('mcc: loaded '+selector+' (');
+      expect(ticks.length).toBeGreaterThanOrEqual(5);
+      expect(ticks.some(line=>line.includes('local '+i+' camera'))).toBe(true);
+      for(const player of [0,1])expect(new Set(ticks.map(line=>line.split('player '+player+': (')[1].split(')')[0])).size).toBeGreaterThan(1);
+      const frame=path.join(peers[i],'logs','frame00720.bmp');
+      const pixels=await fs.readFile(frame);
+      expect(pixels.toString('ascii',0,2)).toBe('BM');
+      expect(new Set(pixels.subarray(pixels.readUInt32LE(10))).size).toBeGreaterThan(40);
+      evidence.peers.push({local:i,samples:ticks.length,frame:await digest(frame)});
+    }
+    expect(runs[0].value.trace).toContain('network test: game 1, team_king');
+    step('Private Team King peers rendered the exported pair and moved in the shared match',evidence);
+    return evidence;
+  }
   const {stdout,stderr}=await runOwned(exe,[],opts),log=stdout+stderr;
   if(conquest){
     console.log('Team King launch',log.split('\n').filter(l=>/conquest|team_king|gs_hill/i.test(l)).slice(-12));
@@ -2244,6 +2285,7 @@ try{
     report.performancePass=timing;
   }
   async function authorConquest(title){
+    const signal=process.env.SPARK_LIFECYCLE_KING_PAIR==='1'?'gs_hill_0_blue':'gs_hill_0_red';
     const modes=async()=>{
       await chooseTool(main,'Creator Studio');
       await main.getByRole('tab',{name:'Game modes',exact:true}).click();
@@ -2275,8 +2317,17 @@ try{
     const author=main.getByRole('region',{name:'Game mode authoring'});
     await author.getByRole('button',{name:'Add sequence',exact:true}).click();
     await author.getByLabel('Logic event',{exact:true}).selectOption('conquest');
-    await author.getByLabel('Conquest signal',{exact:true}).selectOption('gs_hill_0_red');
-    await author.getByLabel('Sequence step 1',{exact:true}).selectOption('hillLock');
+    await author.getByLabel('Conquest signal',{exact:true}).selectOption(signal);
+    const phased=process.env.SPARK_LIFECYCLE_PHASES==='1';
+    if(phased){
+      await author.getByLabel('Sequence step 1',{exact:true}).selectOption('setVariable');
+      await author.getByLabel('Set variable name').fill('Blue breach');
+      await author.getByLabel('Set variable name').press('Tab');
+      await author.getByRole('button',{name:'Add sequence',exact:true}).click();
+      await author.getByLabel('Logic event',{exact:true}).last().selectOption('variable');
+      await expect(author.getByLabel('Sequence variable',{exact:true})).toHaveValue('Blue breach');
+    }
+    await author.getByLabel('Sequence step 1',{exact:true}).last().selectOption('hillLock');
     await author.getByLabel('Conquest target hill').selectOption('1');
     await main.keyboard.press('Control+s');
     await expect(main.getByText('Saved',{exact:true}).first()).toBeVisible();
@@ -2286,8 +2337,13 @@ try{
     await main.locator(`.map-card[data-project-id="${id}"]`).click();
     await modes();
     await main.getByRole('tab',{name:'Logic / Events',exact:true}).click();
-    await expect(author.getByLabel('Conquest signal',{exact:true})).toHaveValue('gs_hill_0_red');
+    await expect(author.getByLabel('Conquest signal',{exact:true})).toHaveValue(signal);
     await expect(author.getByLabel('Conquest target hill')).toHaveValue('1');
+    if(phased){
+      await expect(author.getByLabel('Set variable name')).toHaveValue('Blue breach');
+      await expect(author.getByLabel('Sequence variable',{exact:true})).toHaveValue('Blue breach');
+      step('Blue ownership sets a named stage and a second sequence watches it after reopening');
+    }
     await expect(author.getByLabel('Hill 1 starts locked (all sequences)')).toBeChecked();
     const {project}=await invoke(main,'open_project',{id});
     expect(project.quickForge.objectives.filter(o=>o.kind==='hill')).toHaveLength(8);
@@ -2308,7 +2364,7 @@ try{
     const hekTagsDirectory=await assertQaOutputPath(path.resolve(process.env.SPARK_LOGIC_TAGS),{reservationBytes:0});
     await invoke(main,'save_settings',{settings:{...settings,hekDirectory:process.env.SPARK_LOGIC_KIT,hekFlavor:'h1aEk',hekTagsDirectory,invaderDirectory}});
     await main.reload();
-    const title='First room check';
+    const title=process.env.SPARK_LIFECYCLE_PHASES==='1'?'Blue breach':'First room check';
     await createMultiplayerMap(main,title);
     await chooseTool(main,'Level editor');
     await main.getByRole('group',{name:'Geometry authoring mode'}).getByRole('button',{name:'BSP Workshop',exact:true}).click();

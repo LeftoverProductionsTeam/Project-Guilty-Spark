@@ -659,7 +659,19 @@ type SequenceProps = {
 function RuleSequences({hillIds,setStartLock,signals,rules,logic,trigger,selectedVehicle,doors,pickups,selectedDoor,vehicles,groups,inactiveGroups,dormantScripts,
   campaign,survival,onSelect,changeRule,addSequence,removeRule}:SequenceProps) {
   const firstVehicle = vehicles.find(vehicle=>vehicle.id===selectedVehicle) ?? vehicles[0];
+  const variables=[...new Set(rules.filter(r=>r.enabled).flatMap(r=>r.actions.flatMap(a=>
+    a.kind==='setVariable'&&a.name.trim()?[a.name]:[])))];
+  const variableField=(name:string,atLeast:number,update:(name:string,atLeast:number)=>void)=><>
+    <label>Variable<select aria-label="Sequence variable" value={name} onChange={e=>update(e.target.value,atLeast)}>
+      {!variables.includes(name)&&<option value={name}>{name} (no enabled setter)</option>}
+      {variables.map(v=><option key={v} value={v}>{v}</option>)}
+    </select></label>
+    <label>At least<NumberField label="Variable threshold" value={atLeast} min={-32767} max={32767}
+      onCommit={n=>update(name,Math.round(n))}/></label>
+    {!variables.includes(name)&&<small role="alert">Add a Set variable step with this name in an enabled sequence.</small>}
+  </>;
   const eventFor = (kind:LogicEvent['kind']):LogicEvent => {
+    if (kind==='variable') return {kind,name:variables[0]??'Stage',atLeast:1};
     if (kind==='conquest') return {kind,signal:signals[0].signal,percent:50};
     if (kind==='timer') return {kind, seconds:1};
     if (kind==='waveCleared') return {kind, wave:1};
@@ -667,6 +679,8 @@ function RuleSequences({hillIds,setStartLock,signals,rules,logic,trigger,selecte
     return {kind, targetId:firstVehicle!.id};
   };
   const actions: {label:string; action:LogicAction}[] = [{label:'Wait',action:{kind:'delay',seconds:1}}];
+  actions.push({label:'Set variable',action:{kind:'setVariable',name:variables[0]??'Stage',number:1}},
+    {label:'Wait for variable',action:{kind:'waitForVariable',name:variables[0]??'Stage',atLeast:1}});
   const initialState=(hill:number)=>{
     const existing=logic?.rules.flatMap(rule=>rule.actions).find(a=>a.kind==='hillLock'&&a.hill===hill);
     return existing?.kind==='hillLock'?existing.initiallyLocked:true;
@@ -712,6 +726,7 @@ function RuleSequences({hillIds,setStartLock,signals,rules,logic,trigger,selecte
             <option value="enter" disabled={!trigger}>Player enters volume</option>
             <option value="exit" disabled={!trigger}>Player leaves volume</option>
             <option value="timer">Timer</option>
+            <option value="variable">Variable reaches a value</option>
             {(signals.length>0||rule.event.kind==="conquest")&&<option disabled={!signals.length} value="conquest">Conquest signal</option>}
             {(survival||rule.event.kind==='waveCleared')&&<option value="waveCleared" disabled={!survival}>Survival wave cleared</option>}
             {(firstVehicle || 'targetId' in rule.event) && <>
@@ -722,6 +737,8 @@ function RuleSequences({hillIds,setStartLock,signals,rules,logic,trigger,selecte
           {rule.event.kind==='timer' ? <label>Seconds<NumberField label="Logic timer seconds"
             value={rule.event.seconds} min={0.034} max={3600}
             onCommit={seconds=>changeRule(rule.id,r=>({...r,event:{kind:'timer',seconds}}))}/></label>
+            : rule.event.kind==='variable' ? variableField(rule.event.name,rule.event.atLeast,
+                (name,atLeast)=>changeRule(rule.id,r=>({...r,event:{kind:'variable',name,atLeast}})))
             : rule.event.kind==='conquest' ? <>
               <label>Signal<select aria-label="Conquest signal" value={rule.event.signal}
                 onChange={e=>changeRule(rule.id,r=>({...r,event:{kind:'conquest',signal:e.target.value,percent:50}}))}>
@@ -776,6 +793,15 @@ function RuleSequences({hillIds,setStartLock,signals,rules,logic,trigger,selecte
                 <button title="Remove step" aria-label={'Remove step '+(index+1)} disabled={rule.actions.length===1}
                   onClick={()=>changeRule(rule.id,r=>({...r,actions:r.actions.filter((_,i)=>i!==index)}))}>×</button>
               </div>
+              {action.kind==='setVariable'&&<>
+                <label>Variable name<input aria-label="Set variable name" maxLength={32} value={action.name}
+                  onChange={e=>updateAction(index,{...action,name:e.target.value})}/></label>
+                <label>Set to<NumberField label="Variable value" min={-32767} max={32767} value={action.number}
+                  onCommit={n=>updateAction(index,{...action,number:Math.round(n)})}/></label>
+                <small>Starts at 0 each game. Use the same name in another sequence to share a stage. Each client tracks its own value.</small>
+              </>}
+              {action.kind==='waitForVariable'&&variableField(action.name,action.atLeast,
+                (name,atLeast)=>updateAction(index,{kind:'waitForVariable',name,atLeast}))}
               {action.kind==='hillLock' && <>
                 <label>Hill<select aria-label="Conquest target hill" value={action.hill}
                   onChange={e=>{

@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: e64a2269 Windows Latest. Prisoner GPU page 1 restored, re-applied, saved, reopened and verified in D3D11 and Vulkan. Integrated Radeon Blood Gulch and A10 profiles recorded.
-Next action: Compare moving water, skies, decals and object lighting against matching native frames. Profile cold material readiness on integrated Radeon. See CREATOR_HANDOFF.md.
+Latest verified revision: fbb8bfbc Windows Latest. SHA-256 803bb32be5f92923dfb70c68d7c144c6ca89a0344e6fbb5bca9327e5737b551d. 16 native previews unchanged. Package passed 73 guides after Interface Studio. Edge exercised 48 map actions plus three settings links. Reconciled 475 identities, 25 numbered prompts, 35 supplements and 34 directive decisions.
+Next action: Verify packaged Blue breach variable sequence and Team King host plus guest. Base two-player editor export passed on e64a2269. Mode-specific acceptance remains open.
 
 ## Acceptance
 
