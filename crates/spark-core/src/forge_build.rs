@@ -34,6 +34,9 @@ pub fn tools_for_target(project:&Project,fallback:ForgeToolchain)->Result<ForgeT
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all="camelCase")]
 pub struct QuickForgeBuildReceipt {
+    /// Supplied only after checking the saved project, job and cache bytes.
+    #[serde(skip_deserializing,skip_serializing_if="Option::is_none")]
+    pub retained_build_id: Option<String>,
     #[serde(default, skip_serializing_if="Option::is_none")]
     pub structure_wrl: Option<String>,
     pub schema_version: u32,
@@ -207,7 +210,7 @@ fn authoring_preflight(project:&Project,tools:&ForgeToolchain,document:&quickfor
         _=>Ok(()),
     }
 }
-fn target(runtime: RuntimeId)->Result<(&'static str,u32)> {
+pub fn target(runtime: RuntimeId)->Result<(&'static str,u32)> {
     match runtime {
         RuntimeId::MccSteam=>Ok(("mcc-cea",13)),
         RuntimeId::ChupathingyCe|RuntimeId::OpenCe|RuntimeId::HaloCustomEdition=>Ok(("gbx-custom",609)),
@@ -494,7 +497,7 @@ pub fn run_prepared_job(
     crate::reject_links(&directory)?;fs::create_dir(&directory)?;
     storage_lease.mark_owned()?;
     let emit=|phase:&str,message:String,progress:u8,severity:&str|on_event(JobEvent{job_id:job_id.into(),project_id:project.id.clone(),phase:phase.into(),severity:severity.into(),message,progress,timestamp:chrono::Utc::now().to_rfc3339()});
-    let mut receipt=QuickForgeBuildReceipt{structure_wrl:None,schema_version:1,job_id:job_id.into(),project_id:project.id.clone(),project_fingerprint:project.fingerprint()?,source_document_sha256:if custom.models.is_empty(){None}else{Some(quickforge::validate(project.quick_forge.as_ref().unwrap())?.source_sha256)},current:None,status:"failed".into(),duration_ms:0,sources:None,blockers:extra_blockers,warnings:vec!["Compiler integration requires an owner-installed HCEEK and extracted legal tags. Source exports and structural validation do not prove game loading or multiplayer.".into()],build:None,tool_identities:BTreeMap::new()};
+    let mut receipt=QuickForgeBuildReceipt{retained_build_id:None,structure_wrl:None,schema_version:1,job_id:job_id.into(),project_id:project.id.clone(),project_fingerprint:project.fingerprint()?,source_document_sha256:if custom.models.is_empty(){None}else{Some(quickforge::validate(project.quick_forge.as_ref().unwrap())?.source_sha256)},current:None,status:"failed".into(),duration_ms:0,sources:None,blockers:extra_blockers,warnings:vec!["Compiler integration requires an owner-installed HCEEK and extracted legal tags. Source exports and structural validation do not prove game loading or multiplayer.".into()],build:None,tool_identities:BTreeMap::new()};
     let result=(||->Result<()> {
         if cancel.load(Ordering::Relaxed){return invalid("Build cancelled");}
         emit("geometry","Validating editable geometry and writing JMS source".into(),5,"info");
@@ -952,7 +955,7 @@ mod tool_generation_tests {
         h1a_scene_preflight(&tags,1).unwrap();
         let document=quickforge::create_arena("Reuse shell","smallIndoorArena").unwrap();
         let tools=ForgeToolchain{hek_tags_directory:Some(tags.clone()),hek_flavor:Some("h1aEk".into()),..Default::default()};
-        let receipt=QuickForgeBuildReceipt{structure_wrl:None,schema_version:1,job_id:uuid::Uuid::new_v4().to_string(),project_id:uuid::Uuid::new_v4().to_string(),project_fingerprint:String::new(),source_document_sha256:None,current:None,status:"validated".into(),duration_ms:0,sources:None,blockers:vec![],warnings:vec![],build:None,tool_identities:Default::default()};
+        let receipt=QuickForgeBuildReceipt{retained_build_id:None,structure_wrl:None,schema_version:1,job_id:uuid::Uuid::new_v4().to_string(),project_id:uuid::Uuid::new_v4().to_string(),project_fingerprint:String::new(),source_document_sha256:None,current:None,status:"validated".into(),duration_ms:0,sources:None,blockers:vec![],warnings:vec![],build:None,tool_identities:Default::default()};
         assert!(!reuse_has_scene_sources(&tools,&receipt,&document),"a previously cache-only receipt must not suppress newly available scene dependencies");
         let missing=tags.join("ui/shell/bitmaps/team_background.bitmap");fs::write(&missing,b"truncated").unwrap();
         assert!(h1a_scene_preflight(&tags,1).is_err());assert_eq!(fs::read(missing).unwrap(),b"truncated");

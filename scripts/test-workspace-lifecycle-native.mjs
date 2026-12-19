@@ -2584,6 +2584,24 @@ try{
     expect(await digestFile(job.build.output)).toBe(job.build.sha256);
     console.log('Workshop identity',JSON.stringify({source:job.sources.sourceSha256,jms:job.sources.jmsSha256,tool:job.toolIdentities.haloTool,cache:job.build.sha256}));
     step('New MCC room passed native compilation with phantom collision repair and source identity checks');
+    if(process.env.SPARK_LIFECYCLE_WORKSHOP_RESTART==='1'){
+      await main.getByRole('button',{name:'Export JMS sources',exact:true}).click({timeout:6000});
+      await expect.poll(async()=>(await read())?.status,{timeout:20000}).toBe('exported');
+      const before=child.pid;
+      await close(main,'clean');await waitForQaExit(child);await browser.close();await launchNative();
+      expect(child.pid).not.toBe(before);
+      await chooseTool(main,'Map library');
+      await main.locator('.map-card').filter({has:main.getByRole('heading',{name:title,exact:true})}).click({timeout:10000});
+      await chooseTool(main,'Build & playtest');
+      const reopened=await read();
+      const history=await invoke(main,'project_build_history',{id});
+      console.log('Workshop reopened',JSON.stringify({latest:reopened?.status,builds:history.builds.length,retained:reopened?.retainedBuildId}));
+      expect(history.builds.some(b=>b.id===job.jobId&&b.sha256===job.build.sha256)).toBe(true);
+      expect(reopened.status).toBe('exported');
+      expect(reopened.retainedBuildId).toBe(job.jobId);
+      await expect(main.getByRole('button',{name:'Connect this build',exact:true})).toBeVisible();
+      step('JMS export and a clean desktop restart preserved the verified playable build');
+    }
     if(process.env.SPARK_LIFECYCLE_FORERUNNER){
       const engine=path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER);
       const registration={id:'creator-export-check',runtimeId:'openCe',root:engine,executable:await companionExecutable(engine),dataRoot:engine,version:null,networkVersion:null};
@@ -2620,6 +2638,24 @@ try{
       }
       const match=await verifyCreatorMatch(job.build,{shareZip,output,modeMetadata});
       console.log('First room match',JSON.stringify(match));
+      if(process.env.SPARK_LIFECYCLE_WORKSHOP_RESTART==='1'){
+        await chooseTool(main,'Level editor');
+        await main.getByRole('group',{name:'Geometry authoring mode'}).getByRole('button',{name:'BSP Workshop',exact:true}).click();
+        const section=main.locator('summary').filter({hasText:'Halo material paths & player starts'});
+        if(!await section.evaluate(el=>el.parentElement.open))await section.click();
+        const currentSky=main.getByLabel('Halo sky tag',{exact:true});
+        await expect(currentSky).toHaveValue(value);
+        await currentSky.fill('levels/test/tutorial/tutorial');await currentSky.press('Tab');
+        await expect(main.locator('.bsp-source-fields[aria-busy="false"]')).toBeVisible();
+        await main.keyboard.press('Control+s');
+        await expect.poll(async()=>(await read()).retainedBuildId).toBeFalsy();
+        await main.keyboard.press('Control+z');
+        await expect(currentSky).toHaveValue(value);
+        await main.keyboard.press('Control+s');
+        await expect.poll(async()=>(await read()).retainedBuildId,{timeout:10000}).toBe(job.jobId);
+        expect(await digestFile(job.build.output)).toBe(job.build.sha256);
+        step('A saved change excluded the older cache and Undo and Save restored its exact identity');
+      }
     }
   }
   if(process.env.SPARK_LIFECYCLE_TARGET_SWITCH==='1'){

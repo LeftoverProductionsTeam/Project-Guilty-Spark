@@ -142,6 +142,7 @@ export interface ForgeSourceExport {
 }
 export interface QuickForgeBuildReceipt {
   structureWrl?: string;
+  retainedBuildId?: string;
   current?: boolean;
   sourceDocumentSha256?: string;
   schemaVersion: number;

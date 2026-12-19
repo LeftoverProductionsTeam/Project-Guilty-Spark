@@ -10761,7 +10761,7 @@ test('Regional warfare opens the matching native authoring controls', async ({pa
  await expect(authoring.locator('.native-trigger-volumes > summary')).toBeFocused();
 });
 
-for (const flow of ['imported map','QuickForge build','stale QuickForge build'] as const)
+for (const flow of ['imported map','QuickForge build','stale QuickForge build','JMS after build','failed retry after build'] as const)
   test('Share opens the current ZIP controls directly: '+flow, async ({page}) => {
   await mockDesktop(page);
   await page.evaluate((flow) => {
@@ -10782,7 +10782,10 @@ for (const flow of ['imported map','QuickForge build','stale QuickForge build'] 
         return {currentExportBuildId:current.id, currentBuildMessage:'Current validated cache'};
       }
       if (command === 'quickforge_build_report') {
-        return {schemaVersion:1,current:flow !== 'stale QuickForge build',status:'validated',build:current,
+        const retained=flow==='JMS after build'||flow==='failed retry after build';
+        return {schemaVersion:1,current:flow !== 'stale QuickForge build' && flow!=='failed retry after build',
+          status:flow==='JMS after build'?'exported':flow==='failed retry after build'?'failed':'validated',
+          retainedBuildId:retained?current.id:undefined,build:retained?null:current,
           jobId:current.id,projectId:project.id,projectFingerprint:'test-revision',durationMs:10,
           sources:{sourceSha256:'b'.repeat(64),dependencies:[],commands:[]},
           blockers:[],warnings:[],toolIdentities:{}};
@@ -10815,6 +10818,8 @@ for (const flow of ['imported map','QuickForge build','stale QuickForge build'] 
   const create = page.getByRole('button',{name:'Create mod ZIP',exact:true});
   if (flow !== 'imported map')
     await expect(page.locator('.forge-build-summary')).toContainText('0 vertices · 0 triangles');
+  if(flow==='JMS after build'||flow==='failed retry after build')
+    await expect(page.locator('.forge-build-summary')).toContainText('Map ready');
   if (flow === 'stale QuickForge build') {
     await expect(page.getByText('Rebuild required',{exact:true})).toBeVisible();
     await expect(page.getByText('Save and build this map to create a mod ZIP.',{exact:true})).toBeVisible();

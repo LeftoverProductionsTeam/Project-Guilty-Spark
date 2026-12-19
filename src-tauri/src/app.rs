@@ -380,6 +380,9 @@ fn bounded_read(path: &Path, limit: u64) -> Reply<Vec<u8>> {
     Ok(bytes)
 }
 fn verified_build(state: &AppState, project: &Project, id: &str) -> Reply<BuildRecord> {
+    verify_build_for_revision(state,project,id,&project.fingerprint().map_err(error)?)
+}
+fn verify_build_for_revision(state:&AppState,project:&Project,id:&str,fingerprint:&str)->Reply<BuildRecord>{
     uuid::Uuid::parse_str(id).map_err(error)?;
     if !project
         .builds
@@ -394,7 +397,7 @@ fn verified_build(state: &AppState, project: &Project, id: &str) -> Reply<BuildR
             .map_err(error)?;
     if record.id != id
         || record.status != "validated"
-        || record.project_fingerprint != project.fingerprint().map_err(error)?
+        || record.project_fingerprint != fingerprint
     {
         return Err(
             "Build is stale or its receipt is invalid; rebuild the current saved project".into(),
@@ -1211,8 +1214,19 @@ fn verify_compiler_location(state:&AppState, tools:&forge_build::ForgeToolchain)
 }
 fn save_forge_receipt(state:&AppState, receipt:&forge_build::QuickForgeBuildReceipt)->Reply<()> {
     let lib=lock(&state.library)?;
+    if let Some(record)=&receipt.build {
+        lib.record_build(&receipt.project_id,record).map_err(error)?;
+    } else if let Ok(Some(previous))=lib.quickforge_receipt(&receipt.project_id) {
+        // Older releases restored a build solely from the last Workshop receipt.
+        // Preserve it before replacing that receipt with a source-only attempt.
+        if previous.status=="validated" && previous.project_id==receipt.project_id {
+            let project=lib.get(&receipt.project_id).map_err(error)?;
+            if let Some(record)=project.builds.iter().find(|b|b.id==previous.job_id && b.status=="validated") {
+                lib.record_build(&receipt.project_id,record).map_err(error)?;
+            }
+        }
+    }
     lib.set_setting(&format!("quickforge.receipt.{}",receipt.project_id),receipt).map_err(error)?;
-    if let Some(record)=&receipt.build {let mut project=lib.get(&receipt.project_id).map_err(error)?;project.builds.push(record.clone());project.modified_at=chrono::Utc::now().to_rfc3339();lib.save(&project,None).map_err(error)?;}
     Ok(())
 }
 #[tauri::command]
@@ -1230,7 +1244,10 @@ async fn quickforge_export(app:tauri::AppHandle,window:tauri::WebviewWindow,proj
         }
         baboon_native::guard_regeneration(&state,&project)?;
         let receipt=forge_build::run_job(&project,&forge_build::tools_for_target(&project,forge_tools(&state)?).map_err(error)?,&state.root.join("jobs"),&uuid::Uuid::new_v4().to_string(),true,forge_provenance_blockers(&state,&project),Arc::new(AtomicBool::new(false)),|e|event(&app,e)).map_err(error)?;
-        save_forge_receipt(&state,&receipt)?;Ok(receipt)
+        save_forge_receipt(&state,&receipt)?;
+        let mut receipt=receipt;
+        attach_retained_build(&state,&project,&mut receipt,&project.fingerprint().map_err(error)?);
+        Ok(receipt)
     }).await.map_err(error)?
 }
 #[tauri::command]
@@ -1257,30 +1274,49 @@ fn quickforge_build(app:tauri::AppHandle,project_id:String)->Reply<String> {
         let _=app.emit("spark:library-changed",());
     });Ok(returned)
 }
+// A source export or failed attempt has its own status and diagnostics.
+// Keep a matching playable map available independently of that status.
+fn attach_retained_build(state:&AppState,project:&Project,r:&mut forge_build::QuickForgeBuildReceipt,fingerprint:&str) {
+    if r.schema_version!=1 || r.project_id!=project.id || r.status=="validated" {return;}
+    let Some(doc)=project.quick_forge.as_ref() else{return};
+    let Ok((target,_))=forge_build::target(doc.runtime_id) else{return};
+    let Some(build)=project.builds.iter().rev().find(|b|b.status=="validated" && b.target==target && b.project_fingerprint==fingerprint) else{return};
+    match verify_build_for_revision(state,project,&build.id,fingerprint) {
+        Ok(actual) if actual.target==target && actual.sha256==build.sha256 && actual.output==build.output => r.retained_build_id=Some(actual.id),
+        _=>r.warnings.push("The previous map is missing or changed. Build again before exporting or playing.".into()),
+    }
+}
 fn quickforge_report(state:&AppState,project:&Project)->Reply<Option<forge_build::QuickForgeBuildReceipt>> {
-    let receipt=lock(&state.library)?.quickforge_receipt(&project.id).map_err(error)?;
+    let mut receipt=lock(&state.library)?.quickforge_receipt(&project.id).map_err(error)?;
+    if receipt.is_none(){return Ok(None);}
     let fingerprint=project.fingerprint().map_err(error)?;
+    if let Some(r)=receipt.as_mut(){attach_retained_build(state,project,r,&fingerprint);}
     Ok(receipt.map(|mut r|{
         let identity=r.schema_version==1&&r.project_id==project.id&&r.project_fingerprint==fingerprint;
         let reviewed=if !identity {Err("This receipt belongs to another source revision or unsupported schema".into())}
             else if r.status=="validated" {
                 r.build.as_ref().ok_or_else(||"The validated receipt has no native output".to_owned()).and_then(|build|{
                     if r.job_id!=build.id||build.project_fingerprint!=fingerprint||build.status!="validated" {return Err("Native build and receipt identities differ".into());}
-                    let actual=verified_build(state,project,&build.id)?;
+                    let actual=verify_build_for_revision(state,project,&build.id,&fingerprint)?;
                     if actual.output!=build.output||actual.sha256!=build.sha256||actual.target!=build.target {return Err("Native output and optional receipt disagree".into());}
                     Ok(())
                 })
             }else if r.status=="exported" {Ok(())} // Current source export is never a compiled build.
             else{Err("The last native build did not pass validation".into())};
         r.current=Some(reviewed.is_ok());
-        if let Err(reason)=reviewed {r.warnings.push(format!("{reason}. Rebuild the current source; previous receipts and editable content were retained."));}
+        if let (Err(reason),None)=(reviewed,&r.retained_build_id) {
+            r.warnings.push(format!("{reason}. Rebuild the current source; previous receipts and editable content were retained."));
+        }
         r
     }))
 }
 #[tauri::command]
-fn quickforge_build_report(state:State<AppState>,project_id:String)->Reply<Option<forge_build::QuickForgeBuildReceipt>> {
-    let project=lock(&state.library)?.get(&project_id).map_err(error)?;
-    quickforge_report(&state,&project)
+async fn quickforge_build_report(app:tauri::AppHandle,project_id:String)->Reply<Option<forge_build::QuickForgeBuildReceipt>> {
+    tauri::async_runtime::spawn_blocking(move||{
+        let state=app.state::<AppState>();
+        let project=lock(&state.library)?.get(&project_id).map_err(error)?;
+        quickforge_report(&state,&project)
+    }).await.map_err(error)?
 }
 #[tauri::command]
 fn create_project(state: State<AppState>, title: String) -> Reply<OpenProject> {
@@ -4696,8 +4732,34 @@ mod readiness_tests {
         fs::write(native.output.unwrap(),b"tampered").unwrap();assert!(current_native_build(&state,&p).is_err());
     }
     fn record_quickforge_receipt(state:&AppState,p:&Project,record:&BuildRecord)->forge_build::QuickForgeBuildReceipt {
-        let receipt=forge_build::QuickForgeBuildReceipt{structure_wrl:None,schema_version:1,job_id:record.id.clone(),project_id:p.id.clone(),project_fingerprint:p.fingerprint().unwrap(),source_document_sha256:None,current:None,status:"validated".into(),duration_ms:0,sources:None,blockers:vec![],warnings:vec![],build:Some(record.clone()),tool_identities:Default::default()};
+        let receipt=forge_build::QuickForgeBuildReceipt{retained_build_id:None,structure_wrl:None,schema_version:1,job_id:record.id.clone(),project_id:p.id.clone(),project_fingerprint:p.fingerprint().unwrap(),source_document_sha256:None,current:None,status:"validated".into(),duration_ms:0,sources:None,blockers:vec![],warnings:vec![],build:Some(record.clone()),tool_identities:Default::default()};
         lock(&state.library).unwrap().set_setting(&format!("quickforge.receipt.{}",p.id),&receipt).unwrap();receipt
+    }
+    #[test]
+    fn workshop_exports_and_failures_preserve_only_a_matching_verified_build(){
+        let (_temp,state,mut p,mut build)=fixture();
+        p.quick_forge=Some(core::quickforge::create_arena("History","smallIndoorArena").unwrap());
+        build.target="mcc-cea".into();
+        build.project_fingerprint=p.fingerprint().unwrap();
+        p.builds[0]=build.clone();
+        fs::write(state.root.join("jobs").join(&build.id).join("receipt.json"),serde_json::to_vec(&build).unwrap()).unwrap();
+        let mut attempt=record_quickforge_receipt(&state,&p,&build);
+        attempt.build=None;
+        attempt.job_id=uuid::Uuid::new_v4().to_string();
+        for status in ["exported","failed","cancelled"]{
+            attempt.status=status.into();
+            save_forge_receipt(&state,&attempt).unwrap();
+            let report=quickforge_report(&state,&p).unwrap().unwrap();
+            assert_eq!(report.retained_build_id.as_ref(),Some(&build.id));
+            assert_eq!(report.status,status);
+            assert!(report.build.is_none());
+            assert_eq!(report.current,Some(status=="exported"));
+        }
+        let mut changed=p.clone();
+        changed.quick_forge.as_mut().unwrap().sky_path=Some("levels/test/bloodgulch/bloodgulch".into());
+        assert!(quickforge_report(&state,&changed).unwrap().unwrap().retained_build_id.is_none());
+        fs::write(build.output.unwrap(),b"changed output").unwrap();
+        assert!(quickforge_report(&state,&p).unwrap().unwrap().retained_build_id.is_none());
     }
     #[test]
     fn quickforge_current_report_requires_actual_owned_output_integrity() {

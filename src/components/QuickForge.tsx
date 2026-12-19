@@ -1780,6 +1780,9 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
         !!buildReview.receipt.sources &&
         !!report &&
         (buildReview.receipt.sourceDocumentSha256 ?? buildReview.receipt.sources.sourceSha256) !== report.sourceSha256));
+  const retainedId = !props.dirty && buildReview?.epoch===props.epoch && receipt?.projectId===project.id
+    ? receipt.retainedBuildId : undefined;
+  const playableId = receipt?.status==='validated' && !staleReceipt ? receipt.build?.id : retainedId;
   // A failed build is never marked current. Match its input geometry separately.
   const structureMatches=!!receipt?.structureWrl&&receipt.projectId===project.id&&preflight.sameDocument&&!!report&&
     (receipt.sourceDocumentSha256??receipt.sources?.sourceSha256)===report.sourceSha256;
@@ -3612,14 +3615,14 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
           <button className="forge-build-summary" title={expandedBuild?"Hide build details":"Show build details"} aria-expanded={expandedBuild} onClick={() => setExpandedBuild(!expandedBuild)}>
             <Hammer size={17} />
             <strong>{project.title}</strong>
-            <Pill tone={receipt?.status === 'validated' && !staleReceipt ? 'green' : 'muted'}>
+            <Pill tone={playableId ? 'green' : 'muted'}>
               {props.activeJob
                 ? (lastLog?.phase ?? 'Building')
                 : staleReceipt && props.dirty
                   ? 'Last result · edits changed'
                   : receipt?.status === 'validated' && staleReceipt
                     ? 'Rebuild required'
-                    : (receipt?.status ?? 'Not built')}
+                    : retainedId ? 'Map ready' : (receipt?.status ?? 'Not built')}
             </Pill>
             <span>
               {report
@@ -3673,10 +3676,10 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
               <Hammer size={14} />
               {props.activeJob ? 'Build running…' : 'Build & check playtest'}
             </button>
-            {props.onConnectBuild && receipt?.status==='validated' && receipt.build?.id && !staleReceipt && (
+            {props.onConnectBuild && playableId && (
               <button type="button" className="small-button" disabled={!!props.activeJob}
                 title="Open this validated cache in its own map tab. Use it as a base or donor in Construction."
-                onClick={()=>props.onConnectBuild?.(project.id,receipt.build!.id!)}>
+                onClick={()=>props.onConnectBuild?.(project.id,playableId)}>
                 Connect this build
               </button>
             )}
@@ -3764,8 +3767,11 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                 )}
               </div>
             </div>
-            {receipt?.status === 'validated' && receipt.build?.id && !staleReceipt ? (
-              <MapExport projectId={project.id} buildId={receipt.build.id} runtimeId={buildRuntime}
+            {retainedId && <Notice tone="info">{receipt?.status==='exported'
+              ? 'JMS sources exported. Your verified map is still available below.'
+              : 'The latest attempt did not produce a map. The previous verified build matches this saved project.'}</Notice>}
+            {playableId ? (
+              <MapExport key={playableId} projectId={project.id} buildId={playableId} runtimeId={buildRuntime}
                 onSave={props.shareBuild ? undefined : props.onSave} inline={props.shareBuild} />
             ) : props.shareBuild ? (
               <Notice tone="info">Save and build this map to create a mod ZIP.</Notice>
