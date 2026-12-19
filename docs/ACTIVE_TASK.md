@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 698fa9ac Windows Latest and matching NSIS, finder and 77 guides checked. Prior scoring on f8898fd4.
-Next action: Measure shared glass and interface costs, improve contrast and interaction performance, validate through existing guards.
+Latest verified revision: 911816a5 Windows Latest 5521aea37b55dcc48f4cc78bceeb836da8934fa0cb1845ba054209f9cff2b63c. Local glass and tag filtering improvements. 84 to 12 observed root writes for 12 slider changes, 4 browser checks and 821 unit tests passed. Packaged opaque and finder glass, 77 guides and 16 unchanged previews passed. Private NSIS b2d5703e9497442481347da974067e8c330e677897d058eb962b0e3ef513326f installed, repaired, launched and uninstalled in isolation with only the expected 3 marker bytes changed.
+Next action: Measure scene first draw separately from map previews. Keep gameplay, headset, peer and clean-machine tests separate. No Spark QA job pending.
 
 ## Acceptance
 
