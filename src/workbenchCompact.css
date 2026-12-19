@@ -1303,3 +1303,15 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
 }
 
 .gs-spark-emblem .home-native-model * {pointer-events:none!important;}
+
+/* The static portrait needs a feathered rim. Live mesh edges already have alpha. */
+body .gs-spark-emblem[data-portrait=true]:has(.native-model-preview[data-model-first-frame=true]) {
+  filter:none!important;mask-image:none;transition:none;
+}
+.gs-model-options .native-model-animation-controls :is(select,button) {
+  color:inherit;border:1px solid #bedcec40;border-radius:5px;background:#0a141de0;
+  min-height:27px;font-size:12px;
+}
+.gs-model-options .native-model-animation-controls select {flex:1;max-width:none;}
+.gs-model-options .native-model-animation-controls button {min-width:28px;}
+.gs-model-options .native-model-animation-controls button:hover {border-color:var(--accent);}

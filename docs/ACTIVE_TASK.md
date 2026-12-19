@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 24e806b0 Windows Latest. Wizard map art shared the exact header gradient and restored the prior background. Prior kit drag and CE pistol exchange retained.
-Next action: Verify the animated corner model, slim navigation and Library in packaged Windows. Academy guide and browser layout checks passed.
+Latest verified revision: 1372bd0f Windows Latest and Radeon UI check. Pointer movement and native 20-bone Johnson idle confirmed at 48px, Library checked at two widths. Prior Wizard background and CE kit placement retained.
+Next action: Remove the inherited cyan portrait filter from live meshes. Check playback controls and publish only to local Latest.
 
 ## Acceptance
 

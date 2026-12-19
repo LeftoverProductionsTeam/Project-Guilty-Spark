@@ -1170,6 +1170,9 @@ try {
     expect(view.height).toBeLessThanOrEqual(stage.height+1);
     await expect(preview).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
     await expect(preview).toHaveCSS('background-image','none');
+    await expect(showcase).toHaveCSS('filter','none');
+    await expect(showcase).toHaveCSS('mask-image','none');
+    await expect(showcase.locator('img[data-spark-emblem]')).toBeHidden();
     await page.keyboard.press('Escape');
     const screenSize=await page.evaluate(()=>[innerWidth,innerHeight]);
     const moveShowcasePointer=(x,y)=>page.mouse.move(screenSize[0]*x,screenSize[1]*y);
@@ -1216,6 +1219,20 @@ try {
     expect(sample.name).toMatch(/^stand .*idle/i);
     expect(sample.source).toBe('verified-skeletal-animation');
     await expect.poll(async () => (await playback()).samplePosition).not.toEqual(sample.samplePosition);
+    await expect(showcase).toHaveCSS('filter','none');
+    const options=page.locator('.gs-model-options');
+    const clips=options.getByLabel('Showcase animation');
+    await expect(clips).toBeVisible();
+    await options.getByRole('button',{name:'Pause showcase animation'}).click();
+    await expect.poll(async()=>(await playback()).playing).toBe(false);
+    await expect(page.locator('.gs-navigation-drawer')).toBeHidden();
+    if(await clips.locator('option').count()>1){
+      await clips.selectOption({index:1});
+      await expect.poll(async()=>(await playback()).name).toBe(await clips.locator('option').nth(1).textContent());
+      await clips.selectOption({index:0});
+    }
+    await options.getByRole('button',{name:'Play showcase animation'}).click();
+    await expect.poll(async()=>(await playback()).playing).toBe(true);
     await page.screenshot({ path: path.join(root, 'map-library-johnson.png') });
     const hash = await preview.getAttribute('data-model-source-hash');
     receipt.homeLibrary = { fullWidth: true, integratedShowcase: true, cornerModel: true, previewWidth: stage.width, narrowPreviewWidth: narrowStage.width, modelHeight: view.height, narrowModelHeight: narrowModel.height, preservedLayout: true, gap: 5, left, right,
