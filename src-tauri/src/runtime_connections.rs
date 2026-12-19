@@ -39,17 +39,21 @@ fn forerunner_latest_root(root:&Path)->bool{
     named(root.file_name(),"Latest") && root.parent().is_some_and(|parent|
         named(parent.file_name(),"Project Forerunner") || named(parent.file_name(),"Forerunner"))
 }
+fn candidate_names(root:&Path) -> &'static [&'static str] {
+    if forerunner_latest_root(root) { &["forerunner.exe", "halo.exe", "chupathingy.exe"] }
+    else { &["halo.exe", "chupathingy.exe"] }
+}
 fn community(root: &Path) -> Reply<Detected> {
     core::reject_links(root).map_err(error)?;
     let root = fs::canonicalize(root).map_err(error)?;
     // New Chupathingy packages keep halo.exe as a setup launcher. Identify
     // the actual engine independently; a familiar filename is never evidence.
-    let (executable, hash, runtime_id, version, declared_forerunner) = ["halo.exe","chupathingy.exe"].into_iter().find_map(|name|{
+    let (executable, hash, runtime_id, version, declared_forerunner) = candidate_names(&root).iter().copied().find_map(|name|{
         let (executable,hash,_)=dependency_install::pe_identity(&root.join(name)).ok()?;
         if let Some((runtime_id,version))=community_identity(&hash){
             return Some((executable,hash,runtime_id,version,false));
         }
-        (name=="halo.exe" && forerunner_latest_root(&root) &&
+        (matches!(name,"forerunner.exe"|"halo.exe") && forerunner_latest_root(&root) &&
             tool_ecosystem_native::declares_windows_product(&executable,"Forerunner"))
             .then_some((executable,hash,runtime::RuntimeId::OpenCe,"Forerunner",true))
     }).ok_or("Portable client is not a reviewed OpenCE/Chupathingy executable")?;
@@ -104,7 +108,7 @@ pub(super) fn discover(state: &AppState) -> Reply<Vec<Detected>> {
                 found.push(Detected{runtime_id:runtime::RuntimeId::HaloCustomEdition,root:ce.root.clone(),data_root:ce.root.clone(),executable,executable_sha256:hash,version:None,content_ready:ce_setup::require_startup(&ce.root).is_ok(),detail:"Custom Edition found near a linked folder or preserved map source. Connection does not launch it or establish live-link.".into()});
             }
         }
-        if root.join("halo.exe").is_file() {if let Ok(candidate)=community(&root) {
+        if candidate_names(&root).iter().any(|name|root.join(name).is_file()) {if let Ok(candidate)=community(&root) {
             if !found.iter().any(|old|old.runtime_id==candidate.runtime_id&&old.executable_sha256==candidate.executable_sha256){found.push(candidate);}
         }}
         if found.len()>=16 {break;}
@@ -245,6 +249,16 @@ mod tests {
         assert!(!forerunner_latest_root(Path::new("owned/OpenCE/Latest")));
         assert_eq!(roots.iter().collect::<std::collections::HashSet<_>>().len(),roots.len());
         assert!(nearby_roots((0..100).map(|n|PathBuf::from(format!("owned-{n}/maps")))).len()<=256);
+    }
+    #[test]
+    fn named_forerunner_prefers_current_release_and_still_requires_identity() {
+        let dir=tempfile::tempdir().unwrap();
+        let latest=dir.path().join("Project Forerunner/Latest");
+        fs::create_dir_all(&latest).unwrap();
+        assert_eq!(&candidate_names(&latest)[..2], &["forerunner.exe","halo.exe"]);
+        assert!(!candidate_names(dir.path()).contains(&"forerunner.exe"));
+        fs::write(latest.join("forerunner.exe"),b"MZnot a reviewed client").unwrap();
+        assert!(community(&latest).is_err());
     }
     #[test]
     fn reviewed_community_flavors_retain_their_own_exact_identity() {

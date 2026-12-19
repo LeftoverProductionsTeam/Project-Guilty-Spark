@@ -180,6 +180,11 @@ async function inspector(page,select=false){
 }
 async function setX(page,value){await x(page).fill(String(value));await x(page).press('Tab');}
 async function acknowledged(page,id,value){await expect.poll(async()=>{const s=await state(page,id);return s.project?.quickForge.geometry[0]?.position[0];}).toBe(value);return state(page,id);}
+async function companionExecutable(engine){
+  const file=path.join(engine,'forerunner.exe');
+  try{await fs.access(file);return file;}
+  catch(error){if(error.code!=='ENOENT')throw error;return path.join(engine,'halo.exe');}
+}
 async function verifyCreatorMatch(build,exported){
   const pair=JSON.parse(await fs.readFile(exported.modeMetadata,'utf8'));
   expect(pair).toMatchObject({cacheSha256:build.sha256,mode:'multiplayer',cacheVersion:13,scenarioType:1});
@@ -2522,9 +2527,18 @@ try{
     step('New MCC room passed native compilation with phantom collision repair and source identity checks');
     if(process.env.SPARK_LIFECYCLE_FORERUNNER){
       const engine=path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER);
-      const registration={id:'creator-export-check',runtimeId:'openCe',root:engine,executable:path.join(engine,'halo.exe'),dataRoot:engine,version:null,networkVersion:null};
+      const registration={id:'creator-export-check',runtimeId:'openCe',root:engine,executable:await companionExecutable(engine),dataRoot:engine,version:null,networkVersion:null};
       const expectedExecutableSha256=crypto.createHash('sha256').update(await fs.readFile(registration.executable)).digest('hex');
-      await invoke(main,'register_runtime',{registration});
+      if(process.env.SPARK_LIFECYCLE_DISCOVERY==='1'){
+        const detected=(await invoke(main,'discover_halo_connections')).find(item=>item.executableSha256===expectedExecutableSha256);
+        expect(detected).toMatchObject({runtimeId:'openCe',version:'Forerunner',contentReady:true});
+        expect(path.basename(detected.executable).toLowerCase()).toBe('forerunner.exe');
+        await invoke(main,'connect_detected_halo',{runtimeId:detected.runtimeId,executableSha256:expectedExecutableSha256});
+        const connectedProfile=(await invoke(main,'list_runtime_registrations')).find(item=>item.executable===detected.executable);
+        expect(connectedProfile).toBeTruthy();
+        Object.assign(registration,connectedProfile);
+        step('Discovered and connected the named Forerunner release by exact executable identity');
+      }else await invoke(main,'register_runtime',{registration});
       const discovery=await invoke(main,'inspect_companion_runtime',{registrationId:registration.id,expectedExecutableSha256});
       await invoke(main,'register_runtime',{registration:{...registration,reviewedCompanion:{
         executableSha256:discovery.executableSha256,dependencySha256:discovery.dependencySha256,capabilities:discovery.capabilities,
@@ -2860,7 +2874,7 @@ try{
   if(process.env.SPARK_LIFECYCLE_RUNTIME_CATALOG==='1'){
     if(!launchOnly||!process.env.SPARK_LIFECYCLE_FORERUNNER)throw Error('Use the isolated desktop library with the reviewed installation');
     const engine=path.resolve(process.env.SPARK_LIFECYCLE_FORERUNNER);
-    const registration={id:'creator-runtime-check',runtimeId:'openCe',root:engine,executable:path.join(engine,'halo.exe'),dataRoot:engine,version:null,networkVersion:null};
+    const registration={id:'creator-runtime-check',runtimeId:'openCe',root:engine,executable:await companionExecutable(engine),dataRoot:engine,version:null,networkVersion:null};
     const hash=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
     const request={registrationId:registration.id,expectedExecutableSha256:await hash(registration.executable)};
     expect(request.expectedExecutableSha256).toBe(process.env.SPARK_QA_EXPECTED_RUNTIME);

@@ -191,7 +191,7 @@ mod windows {
     }
     // Process-name inspection only; pack selection never attaches to a game.
     pub fn presentation_game_running() -> Result<bool> {
-        Ok(processes()?.iter().any(|(_,name)| ["halo.exe","chupathingy.exe","haloce.exe"].iter().any(|n|name.eq_ignore_ascii_case(n))))
+        Ok(processes()?.iter().any(|(_,name)| ["forerunner.exe","halo.exe","chupathingy.exe","haloce.exe"].iter().any(|n|name.eq_ignore_ascii_case(n))))
     }
     fn check_anticheat() -> Result<()> {
         if processes()?.iter().any(|(_, name)| {

@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 13714284 Windows Latest. Workshop source checks passed 17 native tests, 825 frontend tests and two browser workflows.
-Next action: Run guarded native connected room workflow with H1A and inspect matching diagnostics.
+Latest verified revision: c70412f8 Windows Latest. Connected room native compile, ZIP reimport and D3D11 match through tick 450 verified. See CREATOR_HANDOFF.md.
+Next action: Verify discovery, export and guarded match from installed Workshop using the measured SDK dependency hints. Reuse collision evidence separately from traversal.
 
 ## Acceptance
 

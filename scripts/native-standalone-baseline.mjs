@@ -78,7 +78,11 @@ export async function nativeStandaloneBaseline({context,archive,kit,invader,repo
     if(prior?.archiveSha256!==spec.sourceArchive.sha256||!Array.isArray(prior.manifest)||prior.manifest.length>4096)throw Error('SDK seed belongs to another source');
     replayRows=prior.manifest;report.seedReceiptSha256=await hash(file);
   }
-  const seeds=[...new Set([...spec.tagFiles,...shell.tagFiles,...replayRows].map(row=>nativeTagPath(row.path)))];
+  // The pinned Blood Gulch archive needed five passes through the same solid
+  // archive. Seed names only. Invader still verifies every dependency and
+  // the staged files are rehashed before and after native acceptance.
+  const hints=scenario==='levels/test/bloodgulch/bloodgulch.scenario'?shell.bloodGulchDependencyHints:[];
+  const seeds=[...new Set([...spec.tagFiles,...shell.tagFiles,...replayRows].map(row=>nativeTagPath(row.path)).concat(hints.map(nativeTagPath)))];
   report.pinnedSeedFiles=seeds.length;
   if(preparedTags){
     if(!seedPreparation?.originalInputsUnchanged)throw Error('Prepared SDK receipt has no completed input-preservation check');

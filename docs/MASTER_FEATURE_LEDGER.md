@@ -1,5 +1,7 @@
 # Canonical cumulative feature and evidence ledger
 
+**Connected Workshop build · c70412f8** — [Packaged compilation and match evidence](CREATOR_HANDOFF.md). P03-005 passed its original Halo Tool and game-load test. P03-003 remains incomplete for collision and traversal. Current counts are 18 verified, 452 incomplete, 5 blocked and 0 explicitly deferred.
+
 Original Master Engineering Prompts #04–#28 remain in scope alongside Product Completion V3. Preserve all 475 CSV requirement IDs. Later directives add to the open workflow and acceptance requirements below. Current priorities and capability classifications belong to the active checkpoint. The engineering contract defines the review required before new implementation. Continue independent implementation while another workflow awaits native or human acceptance.
 
 ## Final Product Completion acceptance

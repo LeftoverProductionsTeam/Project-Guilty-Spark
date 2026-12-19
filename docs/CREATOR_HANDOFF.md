@@ -1,5 +1,21 @@
 # Spark creator handoff
 
+## Connected Workshop build · c70412f8
+
+In a new MCC multiplayer project, choose **Level editor → BSP Workshop → Two rooms + corridor + ramp**. Expand **Halo material paths & player starts**. Choose a sky available in the connected editing kit. The acceptance run used **levels/test/bloodgulch/bloodgulch**, checked Undo and Redo, saved and read back all four brushes and four distinct player starts. Use **Build & playtest → Build & check playtest** with H1A Tool, matching source tags and Invader configured. H1A structure compilation automatically requests phantom collision repair. Classic HEK keeps its original arguments.
+
+When Tool produces a supported error file, use **Build checks & diagnostics → Halo Tool error geometry → Show last build errors in viewport**. Rebuild after editing the geometry. The overlay is read-only. Its button was exercised with a synthetic diagnostic. A real failed-build overlay still needs visual confirmation.
+
+Under **Export map or share**, enable **Check with Forerunner on export** and choose **Create mod ZIP**. The installed editor ran in an isolated profile with prepared kit paths and runtime registration. The ZIP imported with the same cache hash. A private automated Slayer match rendered on D3D11 and recorded player movement through tick 450. BSP 0 reported 98 vertices and 58 triangles. No full traversal or multiplayer result is inferred.
+
+| Disposable run | SHA-256 |
+| --- | --- |
+| MCC13 map | b1f73c1ccd21d6ec4554848821f4a909b372b83010e4f3a721e8aaa7bcb6380b |
+| Mode | 45a82f83d01871aa5dded45f20215805ed5ba6b92c19ecdcec1241e8dc2150be |
+| ZIP | 873adf13b59a54020ca6058d8cdf8dac910f7e8fbc735b68b0e3208b548f877e |
+| Forerunner | 821a6d235ac4ad5754909e6208fa22594959b4f4b51b43175aaaa81633126d08 |
+| Frame 360 | 1f0d09b12cc8439983d5bc4ae7ab0630a038701c2c2cfddd02b7531474f60510 |
+
 ## Extraction passenger flights and faction stores · Windows Latest 3726ea9b
 
 Open the regional MCC multiplayer map and press **Ctrl+K**, type **Extraction**, then press **Enter**. The same controls live under **Creator Studio → Game modes → Extraction**.
