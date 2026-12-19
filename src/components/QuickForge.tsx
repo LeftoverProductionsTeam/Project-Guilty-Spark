@@ -24,7 +24,7 @@ import NativePlayerProfileEditor from './NativePlayerProfileEditor';
 import { defaultNativePlayerProfile } from '../firefight';
 import TerrainMaterialDetails from './TerrainMaterialDetails';
 import { resolveWorkshopShader } from '../useWorkshopTextures';
-import { defaultAssetShelfHeight, LevelPanelShortcuts, LevelToolbarSlot, WorkspacePanel, WorkspacePanelAddon, useWorkspaceFileActions, useRevealWorkspacePanel, useWorkspacePanelOpen } from './WorkspacePanels';
+import { defaultAssetShelfHeight, LevelPanelShortcuts, LevelToolbarSlot, WorkspacePanel, WorkspacePanelAddon, useWorkspaceFileActions, useRevealWorkspacePanel, useMapFirst, useWorkspacePanelOpen } from './WorkspacePanels';
 import LevelInspector, { useFollowInspectedSelection, useLevelInspector } from './LevelInspector';
 import { useWorkspaceActivity } from './WorkspaceActivity';
 import SmartEditPanel from './SmartEditPanel';
@@ -920,7 +920,9 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     [exporting, setExporting] = useState(false),
     [expandedBuild, setExpandedBuild] = useState(false);
   const receipt = buildReview?.receipt ?? null;
+  const mapFirst=useMapFirst();
   const buildPanel = useRef<HTMLElement>(null);
+  useEffect(()=>{if(mapFirst)setExpandedBuild(false);},[mapFirst]);
   useEffect(() => {
     if (!activity.active||!(props.buildWorkspace||props.shareBuild)) return;
     setExpandedBuild(true);
@@ -3558,7 +3560,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       </div>
       <section ref={buildPanel} aria-label="QuickForge build & playtest" className={`forge-build-panel ${expandedBuild ? 'expanded' : ''}`}>
         <div className="forge-build-heading">
-          <button className="forge-build-summary" aria-expanded={expandedBuild} onClick={() => setExpandedBuild(!expandedBuild)}>
+          <button className="forge-build-summary" title={expandedBuild?"Hide build details":"Show build details"} aria-expanded={expandedBuild} onClick={() => setExpandedBuild(!expandedBuild)}>
             <Hammer size={17} />
             <strong>{project.title}</strong>
             <Pill tone={receipt?.status === 'validated' && !staleReceipt ? 'green' : 'muted'}>
@@ -3615,7 +3617,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                   return;
                 }
                 setBuildError('');
-                setExpandedBuild(true);
+                if(!mapFirst)setExpandedBuild(true);
                 void props.onBuild().catch((e) => setBuildError(String(e)));
               }}
             >

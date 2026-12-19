@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 340acb2e Windows Latest. Blue breach visual stages compiled and played by two clients through tick 570. Capture event still needs verification.
-Next action: Verify Forerunner objective rewards and two-client Blue breach. Ticket counts need host evidence.
+Latest verified revision: 5621f9a7 Windows Latest. Blue breach authored with visual variables and rewards. Native compile, export and two moving players through tick 570 verified. See CREATOR_HANDOFF.md.
+Next action: Validate optional Map first overlay drawers, fullscreen tear-off and dock restoration. Conquest host ticket evidence remains open.
 
 ## Acceptance
 

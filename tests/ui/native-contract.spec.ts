@@ -13423,3 +13423,47 @@ test('loaded map guides open the advertised workspace and editing section',async
     });
   }
 });
+
+for(const fresh of [false,true])test('Map first overlays drawers and restores docks '+(fresh?'workshop':'imported'),async({page})=>{
+ await page.setViewportSize({width:1500,height:900});
+ if(fresh)await openWorkshopControlFixture(page);
+ else{
+   await mockDesktop(page);
+   await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();
+ }
+ const shell=page.locator('.gs-workspace-shell[data-workspace="level"]:visible');
+ const area=shell.locator('.gs-workspace-content');
+ const scene=fresh?shell.locator('.forge-main'):page.getByTestId('viewport');
+ const toggle=async()=>{
+   await page.getByLabel('View and window options',{exact:true}).click();
+   await page.getByRole('button',{name:'Map first',exact:true}).click();
+ };
+ const outer=page.getByRole('complementary',{name:'World Outliner',exact:true});
+ await expect(outer).toBeVisible();
+ await expect(scene).toBeVisible();
+ await expect(area).toHaveCSS('padding-left','300px');
+ await expect(area).toHaveCSS('padding-bottom','236px');
+ const initial=await area.evaluate(el=>getComputedStyle(el).padding);
+ await toggle();
+ await expect(outer).toBeHidden();
+ await expect(area).toHaveCSS('padding','0px');
+ for(const [width,height] of [[1500,900],[1024,720],[2560,1080],[3840,2160]]){
+   await page.setViewportSize({width,height});
+   await expect.poll(async()=> (await scene.boundingBox())!.width).toBeGreaterThan(width*.88);
+   for(const label of ['World Outliner','Inspector','Asset Library']){
+     const tab=page.getByRole('button',{name:label,exact:true});
+     const before=await scene.boundingBox();
+     await tab.click({timeout:4000});
+     await expect(tab).toHaveAttribute('aria-expanded','true');
+     await expect(shell.locator('.gs-workspace-panel:visible')).toHaveCount(1);
+     expect((await scene.boundingBox())!.width).toBeCloseTo(before!.width,0);
+     expect((await scene.boundingBox())!.height).toBeCloseTo(before!.height,0);
+     await page.keyboard.press('Escape');
+     await expect(tab).toHaveAttribute('aria-expanded','false');
+   }
+ }
+ await page.setViewportSize({width:1500,height:900});
+ await toggle();
+ await expect(outer).toBeVisible();
+ await expect(area).toHaveCSS('padding',initial);
+});

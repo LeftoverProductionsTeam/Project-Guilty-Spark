@@ -242,14 +242,18 @@ async function verifyCreatorMatch(build,exported){
       expect(trace).toContain('renderer=bgfx-d3d11');
       expect(trace).toContain('mcc: loaded '+selector+' (');
       expect(ticks.length).toBeGreaterThanOrEqual(5);
-      expect(ticks.some(line=>line.includes('local '+i+' camera'))).toBe(true);
+      // Player slots follow join order. The host can be player 1.
+      const local=Number(ticks.at(-1).match(/\| local ([01]) camera/)?.[1]);
+      expect([0,1]).toContain(local);
+      expect(ticks.filter(line=>line.includes('local '+local+' camera')).length).toBeGreaterThanOrEqual(5);
       for(const player of [0,1])expect(new Set(ticks.map(line=>line.split('player '+player+': (')[1].split(')')[0])).size).toBeGreaterThan(1);
       const frame=path.join(peers[i],'logs','frame00720.bmp');
       const pixels=await fs.readFile(frame);
       expect(pixels.toString('ascii',0,2)).toBe('BM');
       expect(new Set(pixels.subarray(pixels.readUInt32LE(10))).size).toBeGreaterThan(40);
-      evidence.peers.push({local:i,samples:ticks.length,frame:await digest(frame)});
+      evidence.peers.push({role:i?'guest':'host',local,samples:ticks.length,frame:await digest(frame)});
     }
+    expect(evidence.peers.map(p=>p.local).sort()).toEqual([0,1]);
     expect(runs[0].value.trace).toContain('network test: game 1, team_king');
     step('Private Team King peers rendered the exported pair and moved in the shared match',evidence);
     return evidence;
@@ -1086,9 +1090,32 @@ try{
       await inspect.getByLabel('Inspector drawer options',{exact:true}).click();
       step('Original shader mip chains, saved Inspector width and collapse preference');
     }
+    const mapFirst=process.env.SPARK_LIFECYCLE_MAP_FIRST==='1';
+    const toggleMap=async()=>{
+      await main.getByLabel('View and window options',{exact:true}).click();
+      await main.getByRole('button',{name:'Map first',exact:true}).click();
+    };
+    const viewport=main.getByTestId('viewport');
+    const widthOfMap=async()=>Math.round((await viewport.boundingBox()).width);
+    let wide=0;
+    if(mapFirst){
+      await expect(main.getByRole('region',{name:'Objects panel',exact:true})).toBeVisible();
+      const original=await widthOfMap();
+      await toggleMap();
+      await expect(main.locator('.gs-workspace-panel:visible')).toHaveCount(0);
+      await expect.poll(widthOfMap).toBeGreaterThan(original+100);
+      wide=await widthOfMap();
+      console.log('Map first viewport width',original,wide);
+      const shelf=main.getByRole('button',{name:'Asset Library',exact:true});
+      await shelf.click();
+      await expect(shelf).toHaveAttribute('aria-expanded','true');
+      await main.keyboard.press('Escape');
+      await expect(shelf).toHaveAttribute('aria-expanded','false');
+    }
     for(const name of ['Objects','Inspector']){
       const drawer=main.getByRole('region',{name:name+' panel',exact:true});
       if(!await drawer.isVisible())await openDrawer(main,name);
+      if(mapFirst)await expect.poll(widthOfMap).toBe(wide);
       await main.keyboard.press('F11');
       await expect(main.locator('html')).toHaveAttribute('data-gs-fullscreen','true');
       const handle=drawer.locator('.gs-panel-drag');
@@ -1117,6 +1144,11 @@ try{
       if(await main.locator('html').getAttribute('data-gs-fullscreen')==='true')await main.keyboard.press('F11');
       await expect(main.locator('html')).not.toHaveAttribute('data-gs-fullscreen','true');
       step('Native fullscreen tear-off, narrow header and return',name);
+    }
+    if(mapFirst){
+      await toggleMap();
+      await expect.poll(widthOfMap).toBeLessThan(wide-100);
+      step('Map first overlays and normal dock restoration');
     }
   }
   else if(assetReuse){

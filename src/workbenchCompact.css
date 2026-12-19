@@ -1211,3 +1211,25 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
 @container (max-width:735px){
   .application .firefight-plan .firefight-waves {grid-column:1;grid-row:1}
 }
+
+/* Map first keeps panel dimensions independent of the renderer's drawing area. */
+.application .gs-workspace-shell[data-map-first] .forge-build-panel {
+  flex: 0 0 auto;
+  height: auto;
+  max-height: 40%;
+}
+.application .gs-workspace-shell[data-map-first] .forge-build-heading {min-height:30px;padding-block:2px}
+.application .gs-workspace-shell[data-map-first] .forge-build-content {flex:0 1 auto}
+.application .gs-workspace-shell[data-map-first] .outliner-children {display:flex;flex-direction:column;gap:1px}
+.application .gs-workspace-shell[data-map-first] .outliner-children :is(.forge-tree-row,.object-row) {padding-block:0;margin:0;min-height:26px}
+.application .gs-workspace-shell[data-map-first] .outliner-children :is(.forge-tree-row,.object-row)>button {min-height:24px;padding-block:1px;margin-block:0}
+@media(prefers-reduced-motion:no-preference){
+  :root:not([data-gs-reduced-motion="true"]):not([data-gs-workspace-transitions="false"]) .gs-workspace-shell[data-map-first] .gs-workspace-panel:not([hidden],[data-dock="float"]) {
+    animation:gs-panel-enter 145ms ease-out;
+  }
+  .gs-workspace-panel[data-dock="left"]{--gs-drawer-in:-28px 0}
+  .gs-workspace-panel[data-dock="right"]{--gs-drawer-in:28px 0}
+  .gs-workspace-panel[data-dock="top"]{--gs-drawer-in:0 -28px}
+  .gs-workspace-panel[data-dock="bottom"]{--gs-drawer-in:0 28px}
+}
+@keyframes gs-panel-enter {from{translate:var(--gs-drawer-in);opacity:.25}}

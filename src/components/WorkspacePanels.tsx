@@ -42,6 +42,7 @@ export interface WorkspaceFileAction {
   id: string; label: string; run: () => void; disabled?: boolean; hint?: string; shortcut?: string; group?: 'new';
 }
 interface ContextValue {
+  mapFirst:boolean;
   scope:string;
   workspace:string;
   registerFileActions: (scope: string, actions: WorkspaceFileAction[]) => () => void;
@@ -130,14 +131,18 @@ export default function WorkspacePanels({
   },[id,workspace]);
   const windowLayoutId=native?`${id}:window:${getCurrentWindow().label}`:id;
   const [requestedDrawer,setRequestedDrawer] = useMapState(id,'level.requestedDrawer','');
-  const [raw, setRaw] = useMapState<WorkspaceLayout>(windowLayoutId, `layout.${workspace}`, () => readMapSession<WorkspaceLayout>(id,`layout.${workspace}`,{
+  const [docked, setDocked] = useMapState<WorkspaceLayout>(windowLayoutId, `layout.${workspace}`, () => readMapSession<WorkspaceLayout>(id,`layout.${workspace}`,{
     version: 1,
     focus: false,
     panels: {},
   }));
+  const [overlayMode,setOverlayMode]=useMapState(windowLayoutId,'level.mapFirst',false);
+  const [overlay,setOverlay]=useMapState<WorkspaceLayout>(windowLayoutId,'level.overlayPanels',{version:1,focus:false,panels:{}});
+  const mapFirst=workspace==='level'&&!detached&&overlayMode;
+  const raw=mapFirst?overlay:docked, setRaw=mapFirst?setOverlay:setDocked;
   // A new detached view inherits the last layout, then arranges its own panels.
   // Moving a drawer on one monitor must not cover another window's inspector.
-  useEffect(()=>{if(!native||detached)return;const persist=()=>writeMapSession(id,`layout.${workspace}`,raw);persist();window.addEventListener('gs:save-viewport-context',persist);return()=>window.removeEventListener('gs:save-viewport-context',persist);},[id,workspace,raw,detached]);
+  useEffect(()=>{if(!native||detached)return;const persist=()=>writeMapSession(id,`layout.${workspace}`,docked);persist();window.addEventListener('gs:save-viewport-context',persist);return()=>window.removeEventListener('gs:save-viewport-context',persist);},[id,workspace,docked,detached]);
   const normalizeLayout = useCallback((value: unknown) => cleanLayout(value, workspace === 'level'), [workspace]);
   const layout = useMemo(() => normalizeLayout(raw), [normalizeLayout, raw]);
   const { fullscreen, change: changeFullscreen, error: windowError } = useWindowFullscreen();
@@ -181,7 +186,7 @@ export default function WorkspacePanels({
     [detached, registeredPlacements, contentSize, workspace]);
   const context = useMemo<ContextValue>(
     () => ({
-      scope:windowLayoutId,
+      mapFirst,scope:windowLayoutId,
       workspace,
       registerFileActions,
       contentHosts,
@@ -200,7 +205,7 @@ export default function WorkspacePanels({
           const current = normalizeLayout(old), dock = d.defaultDock!;
           if (current.panels[d.id]) return old;
           // A saved panel choice or an occupied dock wins over defaults.
-          const open = d.defaultOpen === true && !Object.values(current.panels).some(panel => panel.open && panel.dock === dock);
+          const open = !mapFirst && d.defaultOpen === true && !Object.values(current.panels).some(panel => panel.open && panel.dock === dock);
           return changePanel(current,d.id,{dock,open,[dock==='bottom'||dock==='top' ? 'height' : 'width']:d.defaultSize});
         });
         return () => setDescriptors((previous) => previous.filter((p) => p.id !== d.id));
@@ -217,7 +222,7 @@ export default function WorkspacePanels({
         setRaw((old) => changePanel(normalizeLayout(old), panel, { open: true }, workspace === 'level'));
       },
     }),
-    [windowLayoutId, workspace, host, layout, peek, setRaw, contentHosts, attachContent,onEditHere,onDetachPanel,canDetachPanel,detached,registerFileActions,padding,descriptors,normalizeLayout],
+    [mapFirst, windowLayoutId, workspace, host, layout, peek, setRaw, contentHosts, attachContent,onEditHere,onDetachPanel,canDetachPanel,detached,registerFileActions,padding,descriptors,normalizeLayout],
   );
   // Wait for the level editor to register the drawer, including on a cold workspace switch.
   useEffect(() => {
@@ -287,7 +292,7 @@ export default function WorkspacePanels({
   }, []);
   return (
     <Context.Provider value={context}>
-      <div className="gs-workspace-shell" data-fullscreen={fullscreen} data-workspace={workspace} data-detached-panel={detached??undefined}>
+      <div className="gs-workspace-shell" data-fullscreen={fullscreen} data-map-first={mapFirst||undefined} data-workspace={workspace} data-detached-panel={detached??undefined}>
         <HeaderTools target="gs-header-file-tools"><nav className="gs-workspace-menus" aria-label="File and tools">
           <details className="gs-file-menu" onToggle={event=>{if(event.currentTarget.open)closeOtherHeaderMenus(event.currentTarget);}} onKeyDown={headerMenuKeyDown}>
             <summary aria-label="File menu">File <span aria-hidden="true">▾</span></summary>
@@ -323,6 +328,20 @@ export default function WorkspacePanels({
               <div><PagedSurface name="view-menu" label="View menu" maxHeight={420}>
                 <section className="gs-view-commands" aria-label="Window view">
                   <button aria-label={fullscreen?'Exit fullscreen editing':'Fullscreen editing'} aria-pressed={fullscreen} onClick={event=>{event.currentTarget.closest('details')!.open=false;void changeFullscreen();}}>{fullscreen?<Shrink size={15}/>:<Expand size={15}/>}<span>{fullscreen?'Exit fullscreen':'Fullscreen'}</span><kbd>F11</kbd></button>
+                  {workspace==='level'&&!detached&&<button aria-label="Map first" aria-pressed={mapFirst}
+                    title="Use the whole workspace for your map. Pull tools over it from the edges and press Esc to put them away. Turn off to restore your docks."
+                    onClick={event=>{
+                      event.currentTarget.closest('details')!.open=false;
+                      setPeek(null);
+                      if(!mapFirst){
+                        const panels={...layout.panels,...normalizeLayout(overlay).panels};
+                        for(const id of Object.keys(panels))panels[id]={...panels[id],open:false};
+                        setOverlay({version:1,focus:false,panels});
+                      }
+                      setOverlayMode(!mapFirst);
+                    }}>
+                    <PanelLeftClose size={15}/><span>Map first</span><small>{mapFirst?'On · restore docks':'Slide panels over map'}</small>
+                  </button>}
                   {onPopout&&!detached&&<button aria-label="Pop out workspace" title="Open this workspace in a resizable window for another monitor. Map editors move their current draft and Undo history to that window." onClick={event=>{event.currentTarget.closest('details')!.open=false;onPopout();}}><SquareArrowOutUpRight size={15}/><span>Move workspace to a new window</span></button>}
                 </section>
                 {viewActions&&<section className="gs-view-audio" aria-label="Map preview sound"><strong>Map preview sound</strong>{viewActions}</section>}
@@ -351,7 +370,8 @@ export default function WorkspacePanels({
                   onClick={event => {
                     event.currentTarget.closest('details')?.removeAttribute('open');
                     setPeek(null);
-                    setRaw(old => levelDrawers.slice(0,3).reduce((current,drawer) => {
+                    setOverlayMode(false);
+                    setDocked(old => levelDrawers.slice(0,3).reduce((current,drawer) => {
                       const id = drawer.ids.find(id => descriptors.some(panel => panel.id===id));
                       return id ? changePanel(current,id,{open:true,dock:drawer.dock,
                         [drawer.dock==='bottom' ? 'height' : 'width']:drawer.size}) : current;
@@ -360,7 +380,8 @@ export default function WorkspacePanels({
                 <button
                   onClick={() => {
                     setPeek(null);
-                    setRaw({ version: 1, focus: false, panels: {} });
+                    if(workspace==='level'){setOverlayMode(false);setOverlay({version:1,focus:false,panels:{}});}
+                    setDocked({ version: 1, focus: false, panels: {} });
                   }}
                 >
                   <RotateCcw size={13} />
@@ -379,7 +400,7 @@ export default function WorkspacePanels({
         <div
           className="gs-workspace-content"
           ref={contentRoot}
-          style={{ paddingLeft: padding.left, paddingRight: padding.right, paddingTop:padding.top, paddingBottom: padding.bottom }}
+          style={mapFirst?{padding:0}:{ paddingLeft: padding.left, paddingRight: padding.right, paddingTop:padding.top, paddingBottom: padding.bottom }}
         >
           {children}
         </div>
@@ -389,6 +410,7 @@ export default function WorkspacePanels({
   );
 }
 /** Register expensive drawers without loading their contents while closed. */
+export function useMapFirst(){return useContext(Context)?.mapFirst===true;}
 export function useWorkspacePanelOpen(id:string){
   const context=useContext(Context),{active}=useWorkspaceActivity();
   return active && (context?.detached ? context.detached === id : context?.panels[id]?.open === true);

@@ -1,5 +1,24 @@
 # Spark creator handoff
 
+## Blue breach · two-client gameplay on Windows 5621f9a7
+
+Follow [the blank-room walkthrough](#from-a-blank-room-to-a-private-team-king-match) through **Alternate red and blue starts**, using a new MCC map named Blue breach. Replace step 6 with the following two sequences under **Creator Studio → Game modes → Logic / Events**.
+
+1. **Add sequence → When → Conquest signal → Hill 0 · Blue owns**. Choose **Set variable**, name it Blue breach and keep the value 1. Leave Once checked.
+2. **Add sequence → When → Variable reaches a value**. Select Blue breach and set At least to 1. Set step 1 to **Lock or unlock hill**, target hill 1, initially locked, action Unlock. Choose **Add step → Award a Conquest point → Blue**. Leave Once checked. A point costs the other team one ticket during active play.
+3. Save and reopen the project, build and export as in step 7. Host Team King with matching Forerunner versions and the same map and mode on both machines.
+
+Whole-number variables start at zero each game. **Wait for variable** pauses a sequence until the threshold is reached. A repeating threshold rearms after the value falls below the threshold. Use another **Set variable** step to reset it. Each client runs its own script state. Variables are not persistent inventory, synchronized currency or account progress. Conquest awards and hill locks are host controlled.
+
+The installed editor created both rules without typed scripts, exercised reward team Undo/Redo, saved and reopened, built through the H1A kit and exported a checked ZIP. The mode required Conquest outputs, locks and awards v1. Two hidden D3D11 Forerunner processes on the same PC used bot inputs over loopback. Each saw both players move for 19 observations through tick 570 and agreed on seven hits. Individual hill time 34/99 does not measure team tickets. Host confirmation of the capture, unlock and award is outstanding. This does not verify a complete round or a physical LAN. Managed test output was retired.
+
+- Map SHA-256 923df251a72c61b26a5b6c23416145e59e089172839760f0f5715c00adbde2a5
+- Mode e0d932fa77309e69eca4455f45bdbaf4b4f1d03a9bfc58e8e5a98d2092248dfe
+- ZIP a5ad1855fcc2e307f8d52ca70fe6b8908a3dfa2a1b5adeb4c4e45ef7a42e8ef6
+- Forerunner 792f73264025c25b83bd8924b96c636188ce4b29f290dc55a4fb448d1becbe70
+- Host frame adbd16f784cf75667d56ab9e69c2e2baf93e360dfee44fb442032f041f529b51
+- Guest frame 76f0257fedf3b2334d351b3d5c33450e6c598cec4512bc619579d8e90bb2f95a
+
 ## Windows e64a2269 · Surface lighting and water
 
 **Level Editor → Inspector → Scene → GPU lighting preview**. Use an editable CE source with a validated build and complete secondary UVs. Pick a BSP page and native dimensions. Keep original lighting controls the existing page contribution. Emitting surfaces scales authored environment shader power and colour. Sunlight bounce samples sunlit surfaces once with neutral reflectance. Both start at zero. Higher shadow quality increases sampling. Check the sample count and coverage after **Preview lightmap**. For complex interiors, use **Bake lighting & rebuild** with the matching native tools.
