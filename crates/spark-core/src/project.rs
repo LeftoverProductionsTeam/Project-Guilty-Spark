@@ -236,6 +236,8 @@ pub struct Project {
     #[serde(default,skip_serializing_if="Option::is_none")]
     pub megaworld_layout:Option<crate::megaworld::Layout>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extraction_passenger_fares: Vec<crate::native_operations::ExtractionPassengerFare>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extraction_supply: Vec<crate::native_operations::ExtractionSupplyStore>,
     #[serde(default,skip_serializing_if="Vec::is_empty")]
     pub animations:Vec<crate::animations::AnimationAsset>,
@@ -363,6 +365,7 @@ impl Project {
             ce_world_translation:None,
             inherited_bsp_connections:vec![],
             megaworld_layout:None,
+            extraction_passenger_fares: Vec::new(),
             extraction_supply: Vec::new(),
             conversion_profile:None,
             render_features:None,
@@ -453,6 +456,7 @@ impl Project {
         crate::powerups::validate(&self.powerups)?;
         if let Some(controls)=&self.gameplay_controls{controls.validate()?;}
         if let Some(layout)=&self.megaworld_layout{layout.validate()?;}
+        crate::native_operations::validate_passenger_fares(&self.extraction_passenger_fares)?;
         crate::native_operations::validate_extraction_supply(&self.extraction_supply)?;
         if !self.inherited_bsp_connections.is_empty() {
             let total = self.inherited_bsp_connections.len()

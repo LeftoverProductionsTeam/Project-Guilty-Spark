@@ -9,6 +9,7 @@ export type ExtractionQuantities = Record<ExtractionCategory,number>;
 export const defaultExtractionQuantities:ExtractionQuantities = {weapons:3,equipment:0,vehicles:1,encounters:0};
 export type SupplyFaction = 'unsc'|'cov';
 export type SupplyClass = 'weap'|'eqip'|'vehi';
+export interface ExtractionPassengerFare { faction:SupplyFaction; destination:string; price:number }
 export interface ExtractionSupplyOffer { class:SupplyClass;tagPath:string;price:number }
 export interface ExtractionSupplyStore { faction:SupplyFaction;destination?:Vec3;offers:ExtractionSupplyOffer[] }
 export interface ExtractionPool {equipment?:number[];encounters?:number[];quantities?:ExtractionQuantities;playerStarts:number[];weapons:number[];vehicles:number[];authoredVehicleIds?:string[];authoredWeaponIds?:string[];authoredEquipmentIds?:string[]}

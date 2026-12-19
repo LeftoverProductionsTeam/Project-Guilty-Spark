@@ -2,6 +2,86 @@
 //! Uses the existing reviewed source writer; never grants inventory or edits originals.
 use super::*;
 
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ExtractionPassengerFare {
+    pub faction: String,
+    pub destination: String,
+    pub price: u32,
+}
+
+pub fn validate_passenger_fares(fares: &[ExtractionPassengerFare]) -> Result<()> {
+    let mut seen = std::collections::BTreeSet::new();
+    for fare in fares {
+        if !matches!(fare.faction.as_str(), "unsc" | "cov") || !seen.insert(&fare.faction) {
+            return invalid("Set at most one passenger fare for each faction");
+        }
+        if !(1..=1_000_000).contains(&fare.price) {
+            return invalid("Enter 1 to 1,000,000 whole credits or choose free insertion");
+        }
+        let label = &fare.destination;
+        if label.is_empty() || label.len() > 31 || label.starts_with(' ')
+            || !label.bytes().all(|b| b.is_ascii_alphanumeric() || b" ._'-".contains(&b))
+        {
+            return invalid("Use 1–31 English letters, digits, spaces, dots, underscores, apostrophes or hyphens for the destination. Start without a space.");
+        }
+    }
+    Ok(())
+}
+
+/// Passenger insertion is independent of cargo delivery and ground evacuation.
+pub fn check_passenger_routes(cache: &Path, map: &crate::maps::MapInspection, fares: &[ExtractionPassengerFare]) -> Result<()> {
+    use crate::maps;
+    validate_passenger_fares(fares)?;
+    if fares.is_empty() { return Ok(()); }
+    if map.header.version != 13 || map.header.scenario_type != 1 || map.header.extended {
+        return invalid("Passenger fares require a regional MCC Extraction multiplayer map");
+    }
+    let logic = maps::scenario_logic_readback(cache, map)?;
+    for fare in fares {
+        check_passenger_aircraft(&logic, fare.faction == "cov")?;
+    }
+    Ok(())
+}
+
+pub fn check_passenger_aircraft(logic: &crate::maps::ScenarioLogicReadback, covenant: bool) -> Result<()> {
+    let craft = if covenant { "spirit" } else { "pelican" };
+    let ship = format!("extraction_{craft}");
+    if !crate::native_logic::bound_vehicle(logic, &ship) {
+        return invalid(format!("Name one passenger aircraft {ship} in Vehicles or keep this route free"));
+    }
+    for name in [format!("{ship}_zone"), format!("{craft}_return")] {
+        if logic.volumes.iter().filter(|row| row.name == name).count() != 1 {
+            return invalid(format!("Add one {name} area in Pickup & return areas or keep this route free"));
+        }
+    }
+    for name in [format!("{ship}_boarded"), format!("{ship}_landed")] {
+        if logic.groups.iter().filter(|row| row.name == name).count() != 1 {
+            return invalid(format!("The {craft} route needs one device group named {name}. Check the flight setup or keep this route free."));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn passenger_fares_match_native_limits() {
+    let one = ExtractionPassengerFare { faction:"unsc".into(), destination:"O'Neil Ridge-2.1_A".into(), price:1 };
+    let mut two = ExtractionPassengerFare { faction:"cov".into(), destination:"X".repeat(31), price:1_000_000 };
+    assert!(validate_passenger_fares(&[]).is_ok());
+    assert!(validate_passenger_fares(&[one.clone(), two.clone()]).is_ok());
+    assert!(validate_passenger_fares(&[one.clone(), one]).is_err());
+    for price in [0, 1_000_001] {
+        two.price = price;
+        assert!(validate_passenger_fares(std::slice::from_ref(&two)).is_err());
+    }
+    two.price = 37;
+    for label in ["", " A", "Main/Base", "é", &"a".repeat(32)] {
+        two.destination = label.into();
+        assert!(validate_passenger_fares(std::slice::from_ref(&two)).is_err());
+    }
+}
+
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ExtractionSupplyStore {

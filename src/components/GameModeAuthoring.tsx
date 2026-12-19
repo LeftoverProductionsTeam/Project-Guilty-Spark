@@ -7,7 +7,7 @@ import {useMapState, writeMapSession} from '../mapSession';
 import Firefight from './Firefight';
 import { isSoloSurvivalMode } from '../firefight';
 import LogicEvents from './LogicEvents';
-import AtlasExtraction, {ExtractionSupply} from './AtlasExtraction';
+import AtlasExtraction, {ExtractionSupply,PassengerFares} from './AtlasExtraction';
 import type { NativeScenarioTool } from './NativeTagOperations';
 
 export default function GameModeAuthoring({
@@ -42,7 +42,7 @@ export default function GameModeAuthoring({
   const recovery=!!project.source&&(!doc||!!doc.native);
   const compiledLoot=recovery&&!doc&&!!inspection&&inspection.sha256===project.source?.sha256&&inspection.header.scenarioType===1&&[609,13].includes(inspection.header.version);
   const editableEncounters=!!doc||project.builds.some(build=>build.status==='validated'&&['mcc-cea','gbx-custom'].includes(build.target));
-  const compatibleSupply=compiledLoot&&inspection.header.version===13;
+  const compatibleSupply=compiledLoot&&inspection.header.version===13&&!inspection.header.extended;
   const soloSource=recovery&&!!inspection&&inspection.sha256===project.source?.sha256&&
     inspection.header.scenarioType===0&&inspection.header.version===609&&!inspection.header.extended;
   const conquest=useMemo(()=>doc&&!doc.native?conquestReview(doc):null,[doc]);
@@ -198,7 +198,7 @@ export default function GameModeAuthoring({
       <button type="button" onClick={()=>openNativeTool('reinforcements')}>Reinforcement starts</button>
       <button type="button" onClick={()=>openNativeTool('flights')}>Aircraft waypoints</button>
       {onLevelEditor&&<button type="button" onClick={()=>inViewport('extraction')}>Place regional loot</button>}
-      <button type="button" onClick={()=>setSection('extraction')}>Vehicle pools &amp; supply orders</button>
+      <button type="button" onClick={()=>setSection('extraction')}>Passenger flights, vehicle pools &amp; supplies</button>
       <p className="subtle">Set up the native map here. Scoring, capture ownership and contested areas require a compatible game mode.</p>
     </div>}
     {section==='extraction'&&<>
@@ -217,6 +217,7 @@ export default function GameModeAuthoring({
         </>}
         {onLevelEditor&&compiledLoot&&<button type="button" onClick={()=>inViewport('extraction')}>Place loot in viewport</button>}
       </div>
+      {compatibleSupply&&<PassengerFares key={project.id} project={project} readOnly={readOnly} edit={edit}/>}
       {compatibleSupply&&<ExtractionSupply key={project.id+inspection.sha256} projectId={project.id} inspection={inspection}
         stores={project.extractionSupply??[]} readOnly={readOnly}
         onChange={stores=>{

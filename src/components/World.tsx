@@ -135,7 +135,7 @@ import EnvironmentControls from './EnvironmentControls';
 import{defaultAssetShelfHeight,LevelPanelShortcuts,LevelToolbarSlot,WorkspacePanel,useRevealWorkspacePanel,useWorkspacePanelOpen}from'./WorkspacePanels';
 import LevelInspector, { useFollowInspectedSelection, useLevelInspector } from './LevelInspector';
 import NativeTagOperations from './NativeTagOperations';
-import AtlasExtraction,{ExtractionSupply} from './AtlasExtraction';
+import AtlasExtraction,{ExtractionSupply,PassengerFares} from './AtlasExtraction';
 import {addOpenedAtlasBsp} from '../megaworldLayout';
 import '../megaworldLayout.css';
 import ForgeSidecarPanel, { supportsForgeLayout, type ForgeLivePreview } from './ForgeSidecarPanel';
@@ -3417,6 +3417,7 @@ export default function World({
       </WorkspacePanel>}
       {canAuthorLoot&&lootPanel&&<WorkspacePanel id="extraction-loot" label="Extraction loot">
         <div className="extraction-loot-controls">
+          {inspection?.header.version===13&&!inspection.header.extended&&<PassengerFares key={project.id} project={project} readOnly={!immersiveWritable} edit={edit}/>}
           {inspection?.header.version===13&&<ExtractionSupply key={project.id+inspection.sha256} projectId={project.id} inspection={inspection}
             stores={project.extractionSupply??[]} readOnly={!immersiveWritable}
             onChange={stores=>{

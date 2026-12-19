@@ -642,6 +642,45 @@ try {
     receipt.mapTabs={bounds,title,menu,locations,checkedLocations,counts,originals};
     receipt.checks.push('Four maps flank the centered title, indexed assets page in both directions with an empty search, originals unchanged');
   }
+  if(process.env.SPARK_EXTRACTION_FARES_MAP){
+    const map=path.resolve(process.env.SPARK_EXTRACTION_FARES_MAP);
+    const invoke=(command,args)=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
+    await invoke('save_settings',{settings:{...boot.settings,onboardingCompleted:true,autoBuild:false}});
+    const id=await page.evaluate(async map=>(await window.__TAURI_INTERNALS__.invoke('import_paths',{paths:[map]}))[0].project.id,map);
+    const fares=page.locator('.passenger-fares:visible');
+    async function openFares(){
+      await page.reload();
+      await chooseTool(page,'Map library');
+      await page.locator('.map-card[data-project-id="'+id+'"]').click({timeout:30000});
+      await expect(page.locator('.map-tab-bar')).toContainText('megaworld',{timeout:90000,ignoreCase:true});
+      await page.keyboard.press('Control+k');
+      const find=page.getByRole('textbox',{name:'Search workspaces',exact:true});
+      await find.fill('extraction');
+      await find.press('Enter');
+      await fares.locator('summary').click({timeout:30000});
+    }
+    await openFares();
+    await fares.getByRole('button',{name:'Check aircraft in source map'}).click();
+    for(const [craft,name,price] of [['Pelican','West Ridge','37'],['Spirit','East Ridge','15']]){
+      await expect(fares).toContainText(craft+' aircraft, zones and boarding signals found.',{timeout:30000});
+      await fares.getByLabel(craft+' destination').fill(name);
+      await fares.getByLabel(craft+' price').fill(price);
+      await fares.getByRole('button',{name:'Apply '+craft+' fare'}).click();
+      await expect(fares.locator('summary')).toContainText(price+' cr');
+    }
+    await page.keyboard.press('Control+z');
+    await expect(fares.locator('summary')).not.toContainText('15 cr');
+    await page.keyboard.press('Control+y');
+    await expect(fares.locator('summary')).toContainText('15 cr');
+    await page.keyboard.press('Control+s');
+    await expect.poll(()=>page.evaluate(async id=>(await window.__TAURI_INTERNALS__.invoke('open_project',{id})).project.extractionPassengerFares?.length,id),{timeout:30000}).toBe(2);
+    await openFares();
+    await expect(fares.getByLabel('Pelican destination')).toHaveValue('West Ridge');
+    await expect(fares.getByLabel('Spirit destination')).toHaveValue('East Ridge');
+    await expect(fares.getByLabel('Pelican price')).toHaveValue('37');
+    await expect(fares.getByLabel('Spirit price')).toHaveValue('15');
+    receipt.checks.push('Regional aircraft source check, independent Pelican and Spirit fares, Undo, Redo, Save and reopen');
+  }
   if (process.env.SPARK_CREATOR_HANDOFF_MAP) {
     const map = path.resolve(process.env.SPARK_CREATOR_HANDOFF_MAP);
     const original = hash(await fs.readFile(map));

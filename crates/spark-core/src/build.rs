@@ -46,7 +46,7 @@ pub fn export_map_copy_with_atlas(
     manager: &crate::storage::Store, project_id: &str, build: &BuildRecord,
     runtime_id: crate::runtime::RuntimeId, base: &Path, layout: Option<&crate::megaworld::Layout>,
 ) -> Result<MapExport> {
-    export_map_copy_with_authoring(manager, project_id, build, runtime_id, base, layout, &[])
+    export_map_copy_with_authoring(manager, project_id, build, runtime_id, base, layout, &[], &[])
 }
 
 /// Track authoring receipt revisions independently of the compiled geometry.
@@ -54,6 +54,7 @@ pub fn export_map_copy_with_authoring(
     manager: &crate::storage::Store, project_id: &str, build: &BuildRecord,
     runtime_id: crate::runtime::RuntimeId, base: &Path, layout: Option<&crate::megaworld::Layout>,
     supply: &[crate::native_operations::ExtractionSupplyStore],
+    fares: &[crate::native_operations::ExtractionPassengerFare],
 ) -> Result<MapExport> {
     use std::io::{Read, Write};
     for id in [project_id, build.id.as_str()] {
@@ -82,7 +83,12 @@ pub fn export_map_copy_with_authoring(
     if let Some(layout) = layout { layout.validate()?; }
     let selected: Vec<_> = layout.into_iter().flat_map(|layout| layout.regions.iter().filter_map(|region|
         layout.extraction.get(&region.region_id).map(|pool| (region, pool)))).collect();
-    let directory = if !selected.is_empty() || !supply.is_empty() {
+    crate::native_operations::validate_passenger_fares(fares)?;
+    let directory = if !fares.is_empty() {
+        let inputs = serde_json::to_vec(&("extraction-passenger-fares-v1", selected, supply, fares))?;
+        let digest = crate::hex_bytes(Sha256::digest(inputs));
+        base.join(format!("{name_prefix}-{}", &digest[..16]))
+    } else if !selected.is_empty() || !supply.is_empty() {
         let inputs = if supply.is_empty() { serde_json::to_vec(&selected)? }
             else { serde_json::to_vec(&("extraction-supply-v1", selected, supply))? };
         let digest = crate::hex_bytes(Sha256::digest(inputs));
@@ -269,7 +275,16 @@ fn write_map_mode(
     {
         return invalid("Supply stores require a compiled regional Extraction map");
     }
+    let fares = &project.extraction_passenger_fares;
+    if !fares.is_empty() {
+        if !native_features.iter().any(|feature| feature == crate::creative::MEGAWORLD_EXTRACTION_FEATURE) {
+            return invalid("Paid insertion needs regional Extraction with both faction bases");
+        }
+        crate::native_operations::check_passenger_routes(output, &map, fares)?;
+        native_features.push("extraction.passenger_fares.v1".into());
+    }
     let supplies = crate::native_operations::compile_extraction_supply(output, &map, &project.extraction_supply)?;
+    if !supplies.is_empty() { native_features.push("extraction.supply.v1".into()); }
     let mut receipt = serde_json::json!({
         "schemaVersion": 1, "fileName": name, "cacheSha256": export.sha256,
         "cacheVersion": map.header.version, "scenarioPath": map.scenario_path,
@@ -277,6 +292,7 @@ fn write_map_mode(
         "requiredResourceBanks": resources, "requiredNativeFeatures": native_features,
         "runtimeSettings": runtime_settings,
     });
+    if !fares.is_empty() { receipt["extractionPassengerFares"] = serde_json::to_value(fares)?; }
     if !pools.is_empty() {
         receipt["extractionPools"] = serde_json::to_value(pools)?;
     }
@@ -986,7 +1002,7 @@ fn validate_cache_copy(
     if spatial && (!maps::reviewed_spatial_source(&inspection.sha256, inspection.header.version)
         || project.bsp_surface_draft.as_ref().is_some_and(|draft| !draft.is_empty())
         || project.megaworld_layout.is_some() || project.shape_draft.is_some() || project.gameplay_controls.is_some()
-        || !project.extraction_supply.is_empty() || !project.inherited_bsp_connections.is_empty()) {
+        || !project.extraction_supply.is_empty() || !project.extraction_passenger_fares.is_empty() || !project.inherited_bsp_connections.is_empty()) {
         return invalid("Build CE spatial copy requires the reviewed stock CE Blood Gulch cache and position-only edits");
     }
     if !project.tag_duplicates.is_empty() || !project.tag_renames.is_empty() || !project.tag_edits.is_empty()
@@ -2233,4 +2249,31 @@ mod tests {
             .to_string()
             .contains("truncated or unreadable"));
     }
+}
+
+#[test]
+#[ignore = "requires an owned regional Extraction cache"]
+fn passenger_fares_export_owned_cache() {
+    use crate::native_operations::ExtractionPassengerFare;
+    let root = tempfile::tempdir().unwrap();
+    let source = PathBuf::from(std::env::var_os("SPARK_SUPPLY_CACHE").unwrap());
+    let output = root.path().join(source.file_name().unwrap());
+    let bytes = fs::copy(&source, &output).unwrap();
+    let mut project = Project::new("Extraction fares");
+    let export = MapExport {
+        project_id: project.id.clone(), build_id: uuid::Uuid::new_v4().to_string(),
+        project_fingerprint: project.fingerprint().unwrap(), sha256: maps::hash_file(&output).unwrap(),
+        output, bytes, cache_version: 13, runtime_id: crate::runtime::RuntimeId::MccSteam, reused: false,
+    };
+    project.extraction_passenger_fares = vec![
+        ExtractionPassengerFare { faction: "unsc".into(), destination: "West Ridge".into(), price: 37 },
+        ExtractionPassengerFare { faction: "cov".into(), destination: "East Ridge".into(), price: 15 },
+    ];
+    let loaded: Project = serde_json::from_slice(&serde_json::to_vec(&project).unwrap()).unwrap();
+    let (file, mode) = write_map_export_mode(&export, &loaded).unwrap();
+    assert_eq!(mode, "extraction");
+    let receipt: serde_json::Value = serde_json::from_slice(&fs::read(file).unwrap()).unwrap();
+    assert_eq!(receipt["extractionPassengerFares"], serde_json::to_value(&project.extraction_passenger_fares).unwrap());
+    assert!(receipt["requiredNativeFeatures"].as_array().unwrap().iter().any(|v| v == "extraction.passenger_fares.v1"));
+    assert_eq!(receipt["cacheSha256"], maps::hash_file(&source).unwrap());
 }

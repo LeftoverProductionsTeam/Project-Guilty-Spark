@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 4d444242 Windows Latest SHA-256 7bcc3b8f0cc5f72c88c329a8eac41827436d9b6b4443593a3f7a8104f6ad9db2. 77 guides and available destinations, finder and glass passed. Radeon installed private NSIS repair, startup, animated Johnson, Cortana and monitor portraits at 62px, monitor resized to 56px at 800x600, pointer tracking, animation controls and uninstall passed. Earlier Wizard background and CE kit placement retained.
-Next action: Resume creator performance and workspace checks from existing evidence. Keep native gameplay acceptance separate from guide navigation.
+Latest verified revision: 4d444242 Windows Latest. Local changes add regional passenger flight settings, aircraft checks and independent fare export. Seven prior layout checks and 77 guide routes passed on the earlier UI.
+Next action: Build and check Extraction passenger fare editing on an isolated installed MegaWorld copy. Native two-faction export passed on the owned map. Keep in-game booking and payment separate.
 
 ## Acceptance
 

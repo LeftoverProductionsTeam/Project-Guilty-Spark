@@ -270,6 +270,7 @@ export interface Project {
   inheritedBspConnections?: import('./bspAssembly').BspAssembly[];
   /** Reversible Atlas plans only; native geometry and build identity stay separate. */
   megaworldLayout?: import('./megaworldLayout').MegaworldLayout | null;
+  extractionPassengerFares?: import('./megaworldLayout').ExtractionPassengerFare[];
   extractionSupply?: import('./megaworldLayout').ExtractionSupplyStore[];
   animations?: import('./animation').AnimationAsset[];
   animationAssignments?: import('./animation').AnimationAssignment[];

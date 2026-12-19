@@ -10,6 +10,53 @@ const supplyFactions={unsc:'UNSC',cov:'Covenant'};
 const supplyClasses={weap:'Weapon',eqip:'Equipment',vehi:'Vehicle'};
 const supplyPath=(path:string)=>path.replaceAll('\\','/').toLowerCase();
 
+export function PassengerFares({project,readOnly,edit}:{
+  project:Project;readOnly:boolean;edit:(next:Project,description:string)=>boolean|void;
+}){
+  const fares=project.extractionPassengerFares??[];
+  const [checking,setChecking]=useState(false);
+  const [checks,setChecks]=useState<(string|null)[]>();
+  const [error,setError]=useState('');
+  async function checkAircraft(){
+    setChecking(true);setChecks(undefined);setError('');
+    try{
+      setChecks(await call<[string|null,string|null]>('review_passenger_aircraft',{projectId:project.id,expectedSha256:project.source?.sha256}));
+    }catch(reason){setError(String(reason));}
+    finally{setChecking(false);}
+  }
+  return <details className="passenger-fares">
+    <summary>Passenger flights · {fares.length ? fares.map(f=>supplyFactions[f.faction]+' '+f.price+' cr').join(' · ') : 'Free insertion'}</summary>
+    <p>Set the booking shown at each faction terminal. Names describe the existing flight. Move stops with Aircraft waypoints and Pickup &amp; return areas. Supply deliveries and evacuation are separate.</p>
+    {native&&<button type="button" disabled={checking} onClick={checkAircraft}>{checking?'Checking…':'Check aircraft in source map'}</button>}
+    {error&&<p role="alert">{error}</p>}
+    {(['unsc','cov'] as const).map((faction,index)=>{
+      const fare=fares.find(row=>row.faction===faction);
+      const craft=faction==='unsc'?'Pelican':'Spirit';
+      return <form key={[faction,fare?.destination,fare?.price].join(':')} onSubmit={event=>{
+        event.preventDefault();
+        if(readOnly)return;
+        const form=new FormData(event.currentTarget);
+        const next=fares.filter(row=>row.faction!==faction);
+        next.push({faction,destination:String(form.get('destination')),price:Number(form.get('price'))});
+        edit({...project,extractionPassengerFares:next.sort((a,b)=>a.faction.localeCompare(b.faction))},'Set '+craft+' fare');
+      }}>
+        <fieldset disabled={readOnly}>
+          <legend>{supplyFactions[faction]} · {craft} · {fare?fare.destination+' · '+fare.price+' cr':'Free'}</legend>
+          {checks&&<p role="status">{checks[index]??craft+" aircraft, zones and boarding signals found."}</p>}
+          <div className="analysis-actions">
+            <label>Destination<input name="destination" aria-label={craft+' destination'} defaultValue={fare?.destination} placeholder="Field stop name"
+              required maxLength={31} pattern="[A-Za-z0-9._'\-][A-Za-z0-9 ._'\-]*" title="Use English letters, numbers, dots, underscores, apostrophes or hyphens. Spaces are allowed after the first character."/></label>
+            <label>Credits<input type="number" name="price" aria-label={craft+' price'} required min={1} max={1000000} step={1} defaultValue={fare?.price}/></label>
+            <button type="submit">Apply {craft} fare</button>
+            {fare&&<button type="button" onClick={()=>edit({...project,extractionPassengerFares:fares.filter(row=>row.faction!==faction)},'Make '+craft+' free')}>Make {craft} free</button>}
+          </div>
+        </fieldset>
+      </form>;
+    })}
+    <small>Apply each fare, then Save and export for Forerunner. The compiled map needs both bases and a working passenger route for each paid flight.</small>
+  </details>;
+}
+
 export function ExtractionSupply({projectId,inspection,stores,readOnly,onChange}:{
   projectId:string;inspection:MapInspection;stores:ExtractionSupplyStore[];readOnly:boolean;
   onChange:(stores:ExtractionSupplyStore[])=>boolean|void;

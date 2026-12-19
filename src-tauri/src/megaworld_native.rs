@@ -94,6 +94,23 @@ pub(super) async fn review_atlas_extraction_points(
 }
 
 #[tauri::command]
+pub(super) async fn review_passenger_aircraft(
+    app: tauri::AppHandle, project_id: String, expected_sha256: String,
+) -> Reply<[Option<String>; 2]> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let project = lock(&state.library)?.get(&project_id).map_err(error)?;
+        let source = project.source.as_ref().ok_or("Open a regional Extraction map")?;
+        let map = inspect(&state, &project)?;
+        if map.sha256 != expected_sha256 || source.sha256 != expected_sha256 {
+            return Err("The source changed. Reopen the map before checking flights.".into());
+        }
+        let logic = core::maps::scenario_logic_readback(&source.preserved_path, &map).map_err(error)?;
+        Ok([false, true].map(|cov| core::native_operations::check_passenger_aircraft(&logic, cov).err().map(|e| e.to_string())))
+    }).await.map_err(error)?
+}
+
+#[tauri::command]
 pub(super) async fn review_extraction_supply(
     app: tauri::AppHandle, project_id: String, expected_sha256: String,
     stores: Option<Vec<core::native_operations::ExtractionSupplyStore>>,

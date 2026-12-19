@@ -4329,6 +4329,7 @@ pub fn run() {
             megaworld_native::review_atlas_burial,
             megaworld_native::review_atlas_extraction_points,
             megaworld_native::review_extraction_supply,
+            megaworld_native::review_passenger_aircraft,
             megaworld_native::import_megaworld_region,
             workspace_windows::release_project_document,
             workspace_windows::discard_project_changes,

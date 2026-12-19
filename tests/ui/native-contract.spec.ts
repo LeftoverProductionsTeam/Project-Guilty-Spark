@@ -13590,3 +13590,35 @@ test('Editing kit drag places a local reference with undo, redo and save',async(
  await page.keyboard.press('Control+s');
  await expect.poll(saved).toMatchObject([{tagPath:'weapons/pistol'}]);
 });
+
+test('Extraction passenger fares are independent, editable and undoable',async({page})=>{
+  await mockDesktop(page);
+  await page.evaluate(()=>{
+    const {project,inspection}=(window as any).__sparkMock.projects.a;
+    project.source.cacheVersion=13;
+    Object.assign(inspection.header,{version:13,scenarioType:1,extended:false});
+  });
+  await openFixture(page);
+  await page.keyboard.press('Control+k');
+  const find=page.getByRole('textbox',{name:'Search workspaces',exact:true});
+  await find.fill('extraction');
+  await find.press('Enter');
+  const fares=page.locator('.passenger-fares:visible');
+  await fares.locator('summary').click();
+  for(const [craft,name,price] of [['Pelican','West Ridge','37'],['Spirit',"O'Neil-2",'15']]){
+    const apply=fares.getByRole('button',{name:'Apply '+craft+' fare'});
+    await fares.getByLabel(craft+' destination').fill(name);
+    await fares.getByLabel(craft+' price').fill('0');
+    await apply.click();
+    await expect(fares.getByRole('button',{name:'Make '+craft+' free'})).toHaveCount(0);
+    await fares.getByLabel(craft+' price').fill(price);
+    await apply.click();
+    await expect(fares.locator('summary')).toContainText(price+' cr');
+  }
+  await fares.getByRole('button',{name:'Make Pelican free'}).click();
+  await expect(fares.locator('summary')).toHaveText('Passenger flights · Covenant 15 cr');
+  await page.keyboard.press('Control+z');
+  await expect(fares.locator('summary')).toContainText('UNSC 37 cr');
+  await page.keyboard.press('Control+y');
+  await expect(fares.locator('summary')).toHaveText('Passenger flights · Covenant 15 cr');
+});

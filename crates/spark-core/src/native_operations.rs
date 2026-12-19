@@ -53,6 +53,7 @@ fn reviewed_emission(before: &str, after: &str, requested: &MaterialEmission) ->
     Ok(changes)
 }
 pub(crate) use factions::{ExtractionSupplyReceiptOffer, GROUND_CALL_CONTROLS, GROUND_CALL_ZONES};
+pub use factions::{ExtractionPassengerFare, validate_passenger_fares, check_passenger_routes, check_passenger_aircraft};
 pub use factions::{compile_extraction_supply, extraction_supply_routes, validate_extraction_supply, ExtractionSupplyRoute, ExtractionSupplyStore};
 pub use factions::{faction_service_owner,needs_faction_control_readback,NativeFactionService,NativeFactionBody,NativeFactionBodyBinding,NativeFactionKit,NativeFactionSnapshot,NativeSquadTerminal,NativeSquadTerminalSnapshot};
 pub fn native_squad_terminal_snapshots(fields:&str)->Result<Vec<NativeSquadTerminalSnapshot>>{factions::squad_snapshots(fields)}
