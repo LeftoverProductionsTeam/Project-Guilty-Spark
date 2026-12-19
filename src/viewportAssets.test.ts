@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { filterViewportAssets, immersiveLibrary, placeLibraryModel, sourcePlacement, viewportAssetCatalog, checkedDropPoint } from './viewportAssets';
+import { createViewportCatalog, filterViewportAssets, immersiveLibrary, placeLibraryModel, sourcePlacement, viewportAssetCatalog, checkedDropPoint } from './viewportAssets';
 import type { Project } from './types';
 import type { ForgeAsset } from './forge';
 import type { MapDocument } from './mapDocuments';
@@ -132,4 +132,29 @@ it('narrows a loaded asset search and resets on edits, source or category change
  expect(filterViewportAssets(rows,'all','sounds','pelican')).toHaveLength(0);
  expect(filterViewportAssets(rows,'all','models','crate')).toHaveLength(29700);
  expect(filterViewportAssets(rows,'all','models','')).toHaveLength(30000);
+});
+
+it('keeps ordered multi-map catalog searches correct through unrelated scene edits',()=>{
+  const maps=Array.from({length:6},(_,i)=>({
+    history:{current:{...project(),id:'map'+i,source:{sha256:hash,engine:'CE'},assets:[]} as unknown as Project},
+    inspection:{sha256:hash,header:{version:609},tags:Array.from({length:3000},(_,id)=>({id,class:'scen',path:'trees/oak'+id}))} as unknown as MapDocument['inspection'],
+  }));
+  const catalog=createViewportCatalog();
+  const original=catalog(maps);
+  const filtered=filterViewportAssets(original,'all','models','oak2');
+  const start=performance.now();
+  let result=filtered;
+  for(let i=0;i<100;i++){
+    maps[0].history.current={...maps[0].history.current,scene:[]};
+    result=filterViewportAssets(catalog(maps),'all','models','oak2');
+  }
+  console.log('100 scene edits and shelf lookups, 18000 assets (ms)',performance.now()-start);
+  expect(result.length).toBe(6666);
+  expect(result).toBe(filtered);
+  expect(catalog(maps)).toBe(original);
+  maps[0].history.current={...maps[0].history.current,title:'Renamed'};
+  expect(catalog(maps)[0].sourceTitle).toBe('Renamed');
+  maps[0].history.current={...maps[0].history.current,assets:[{kind:'obj',id:'new',name:'Rock'}] as Project['assets']};
+  expect(catalog(maps)[3000].name).toBe('Rock');
+  expect(catalog([...maps].reverse())[0].sourceId).toBe('map5');
 });

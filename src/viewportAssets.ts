@@ -104,8 +104,7 @@ export function filterViewportAssets(assets: readonly ViewportAsset[], source: s
       item.kind==='sound'?viewportNativeAssetMatchesType(item.looping?'lsnd':'snd!',kind):
       kind==='all'||kind===(item.kind==='mesh'?'models':'sounds')) &&
     (!search || assetText(item).includes(search)));
-  if(search)lastFilter.set(assets,{source:active,kind,search,rows});
-  else lastFilter.delete(assets);
+  lastFilter.set(assets,{source:active,kind,search,rows});
   return rows;
 }
 
@@ -187,21 +186,53 @@ function nativeCatalog(project:Project, inspection:MapInspection, source:{source
   return rows;
 }
 
+// Keep one combined list per mounted editor. Never retain entire document histories.
+// Native rows are invalidated by nativeCatalog, imported rows by the asset snapshot.
+export function createViewportCatalog() {
+  let previous:ReturnType<typeof catalogParts>=[];
+  let rows:ViewportAsset[]=[];
+  const select=(documents:Parameters<typeof viewportAssetCatalog>[0])=>{
+    const parts=catalogParts(documents);
+    if(previous.length===parts.length && parts.every((part,i)=>{
+      const prior=previous[i];
+      return part.native===prior.native && part.files===prior.files &&
+        part.source.sourceId===prior.source.sourceId && part.source.sourceTitle===prior.source.sourceTitle &&
+        part.source.sourceEdition===prior.source.sourceEdition;
+    }))return rows;
+    const next=combineCatalog(parts);
+    previous=parts;
+    rows=next;
+    return rows;
+  };
+  return (documents:Parameters<typeof viewportAssetCatalog>[0])=>{
+    const start=profileStart();
+    try{return select(documents);}
+    finally{profileEnd('spark.catalog.assets',start);}
+  };
+}
+const noNativeAssets:ViewportAsset[]=[];
+function catalogParts(documents:Parameters<typeof viewportAssetCatalog>[0]){
+  return documents.flatMap(({history:{current:project},inspection})=>{
+    if(!project)return [];
+    const source={sourceId:project.id,sourceTitle:project.title,sourceEdition:project.source?.engine??'Workshop source'};
+    const native=inspection && project.source && inspection.sha256===project.source.sha256
+      ? nativeCatalog(project,inspection,source) : noNativeAssets;
+    return [{source,native,files:project.assets}];
+  });
+}
 function buildCatalog(
   documents: { history: { current: Project | null }; inspection: MapInspection | null }[],
 ): ViewportAsset[] {
-  return documents.flatMap((document) => {
-    const project = document.history.current;
-    if (!project) return [];
-    const source = { sourceId: project.id, sourceTitle: project.title, sourceEdition: project.source?.engine ?? 'Workshop source' };
-    const inspection = document.inspection;
-    const native=inspection && project.source && inspection.sha256===project.source.sha256
-      ? nativeCatalog(project,inspection,source) : [];
-    const imported: ViewportAsset[] = project.assets
+  return combineCatalog(catalogParts(documents));
+}
+
+function combineCatalog(parts:ReturnType<typeof catalogParts>):ViewportAsset[] {
+  return parts.flatMap(({source,native,files})=>{
+    const imported: ViewportAsset[] = files
       .filter((asset) => asset.kind === 'obj' || asset.kind === 'custom-sound')
       .map((asset) => ({
         ...source,
-        key: `${project.id}:${asset.kind}:${asset.id}`,
+        key: `${source.sourceId}:${asset.kind}:${asset.id}`,
         kind: asset.kind === 'obj' ? 'mesh' : 'customSound',
         name: asset.name,
         path: asset.name,

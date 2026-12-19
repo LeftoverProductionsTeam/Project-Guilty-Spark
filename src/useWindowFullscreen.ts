@@ -8,23 +8,33 @@ let restoreMaximized = false;
 export function useWindowFullscreen() {
   const [fullscreen, setFullscreen] = useState(false),
     [error, setError] = useState('');
-  const busy = useRef(false),
+  const revision = useRef(0), busy = useRef(false),
     alive = useRef(true);
   useEffect(() => {
     alive.current = true;
+    let frame=0;
     const read = async () => {
+      if(busy.current)return;
+      const request=++revision.current;
       try {
         const value = native ? await getCurrentWindow().isFullscreen() : !!document.fullscreenElement;
-        if (alive.current) setFullscreen(!!value);
+        if (alive.current&&request===revision.current) setFullscreen(!!value);
       } catch {
         /* F11 still reports actionable failures through the control. */
       }
     };
     void read();
-    const stop = native ? getCurrentWindow().onResized(() => void read()) : null;
+    // Coalesce native resize bursts. Late replies from before a mode switch
+    // must not flip the buttons back to the previous display state.
+    const stop = native ? getCurrentWindow().onResized(() => {
+      if(!alive.current||frame||busy.current)return;
+      frame=requestAnimationFrame(()=>{frame=0;void read();});
+    }) : null;
     document.addEventListener('fullscreenchange', read);
     return () => {
       alive.current = false;
+      revision.current++;
+      cancelAnimationFrame(frame);
       document.removeEventListener('fullscreenchange', read);
       void stop?.then((fn) => fn());
     };
@@ -32,6 +42,7 @@ export function useWindowFullscreen() {
   const change = useCallback(async (enabled?: boolean) => {
     if (busy.current) return;
     busy.current = true;
+    revision.current++;
     try {
       const active = native ? await getCurrentWindow().isFullscreen() : !!document.fullscreenElement;
       const next = enabled ?? !active;
@@ -64,7 +75,11 @@ export function useWindowFullscreen() {
         setError('');
       }
     } catch (reason) {
-      if (alive.current) setError(`Fullscreen unavailable: ${String(reason)}`);
+      if (alive.current) {
+        const actual=native?await getCurrentWindow().isFullscreen().catch(()=>undefined):!!document.fullscreenElement;
+        if(alive.current&&actual!==undefined)setFullscreen(actual);
+        setError('Could not switch display mode. Try F11 again after moving the window to the desired monitor. '+String(reason));
+      }
     } finally {
       busy.current = false;
     }

@@ -65,19 +65,40 @@ function watchPreview(element: Element, update: (visible: boolean)=>void) {
     observer?.unobserve(element);
   };
 }
-let running=0;
-const queue:{start:()=>void;priority:()=>number}[]=[];
-function schedule(action:()=>Promise<void>,priority:()=>number){
+// Reserve at most one renderer per texture identity, even across two maps.
+// A card leaving the grid releases its queued closure immediately.
+const rendering=new Set<string>();
+type PreviewTask={key:string;start:()=>void;priority:()=>number};
+const queue=new Set<PreviewTask>();
+function drainQueue(){
+  while(rendering.size<2){
+    let next:PreviewTask|undefined;
+    let best=0;
+    for(const card of queue){
+      if(rendering.has(card.key))continue;
+      const priority=card.priority();
+      if(priority>best){next=card;best=priority;if(best===2)break;}
+    }
+    if(!next)return;
+    queue.delete(next);
+    next.start();
+  }
+}
+function schedule(key:string,action:()=>Promise<void>,priority:()=>number,signal:AbortSignal){
   return new Promise<void>((resolve,reject)=>{
-    const start=()=>{
-      running++;
+    if(signal.aborted){resolve();return;}
+    const cancel=()=>{queue.delete(card);resolve();};
+    const card={key,priority,start:()=>{
+      signal.removeEventListener('abort',cancel);
+      rendering.add(key);
       void action().then(resolve,reject).finally(()=>{
-        running--;
-        queue.sort((a,b)=>b.priority()-a.priority());
-        queue.shift()?.start();
+        rendering.delete(key);
+        drainQueue();
       });
-    };
-    if(running<2)start();else queue.push({start,priority});
+    }};
+    signal.addEventListener('abort',cancel,{once:true});
+    queue.add(card);
+    drainQueue();
   });
 }
 export default memo(function LibraryAssetPreview({ item }: { item: ViewportAsset }) {
@@ -115,7 +136,7 @@ function AssetPreview({item,cacheKey,persistent}:{item:ModelItem;cacheKey:string
   useEffect(() => {
     if(item.kind!=='model'||src||!activity.active||!activity.graphicsResident)return;
     let active=true,visible=false,scheduled=false,finished=false;
-    let hovered=false;
+    let hovered=false,waiting:AbortController|undefined;
     const priority=()=>!active||!visible?-1:hovered?2:1;
     const startVisible = () => {
       if(!active||!visible||scheduled||finished)return;
@@ -125,8 +146,11 @@ function AssetPreview({item,cacheKey,persistent}:{item:ModelItem;cacheKey:string
         const cached=memory || (persistent?await cachedPreview(cacheKey):'');
         if(!active||!visible)return;
         if(cached){finished=true;setDiskHit(!memory);remember(cacheKey,cached);setSrc(cached);return;}
-        await schedule(async()=>{
+        waiting=new AbortController();
+        await schedule(cacheKey,async()=>{
           if(!active||!visible)return;
+          const ready=thumbs.get(cacheKey);
+          if(ready){finished=true;setSrc(ready);return;}
           setError('');
           await new Promise<void>((resolve, reject) => {
             const timer = setTimeout(() => {
@@ -163,7 +187,7 @@ function AssetPreview({item,cacheKey,persistent}:{item:ModelItem;cacheKey:string
             };
             setSnapshot(()=>finish);
           });
-        },priority);
+        },priority,waiting.signal);
       })().catch(error=>{
         finished=true;
         if(active)setError(String(error));
@@ -173,7 +197,7 @@ function AssetPreview({item,cacheKey,persistent}:{item:ModelItem;cacheKey:string
       });
     };
     const element=host.current;
-    const stop=element && watchPreview(element,value=>{visible=value;if(value)startVisible();else cancel.current?.();});
+    const stop=element && watchPreview(element,value=>{visible=value;if(value)startVisible();else {waiting?.abort();cancel.current?.();}});
     const enter=()=>{hovered=true;},leave=()=>{hovered=false;};
     if(element){
       element.addEventListener('pointerenter',enter);
@@ -181,6 +205,7 @@ function AssetPreview({item,cacheKey,persistent}:{item:ModelItem;cacheKey:string
     }
     return ()=>{
       active=false;
+      waiting?.abort();
       stop?.();
       element?.removeEventListener('pointerenter',enter);
       element?.removeEventListener('pointerleave',leave);

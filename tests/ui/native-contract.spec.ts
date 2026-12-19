@@ -2012,6 +2012,22 @@ test('Asset Library respects a saved closed floating placement and an occupied d
  await expect(page.getByRole('region',{name:'Objects panel',exact:true})).toBeVisible();
 });
 
+test('floating shelf preserves its preferred size after use in a smaller window',async({page})=>{
+ await page.setViewportSize({width:1280,height:920});
+ await page.addInitScript(()=>localStorage.setItem('guilty-spark-map-session-v1:a:window:main',JSON.stringify({'layout.level':{version:1,focus:false,panels:{'asset-library':{open:true,dock:'float',width:480,height:590,x:40,y:20,pinned:false}}}})));
+ await mockDesktop(page);await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();
+ const shelf=page.getByRole('region',{name:'Asset library panel',exact:true});
+ const height=async()=>shelf.evaluate(el=>el.offsetHeight);
+ await expect.poll(height).toBe(590);
+ await page.setViewportSize({width:920,height:510});
+ await expect.poll(height).toBeLessThan(590);
+ await shelf.locator(':scope > header .gs-panel-drag').click();
+ await page.setViewportSize({width:1280,height:920});
+ await expect.poll(height).toBe(590);
+ await shelf.getByRole('separator',{name:/Resize Asset library drawer/i}).press('ArrowUp');
+ await expect.poll(height).toBe(580);
+});
+
 test('Asset Library remains accessible across QuickForge BSP and Objects modes',async({page})=>{
  await openWorkshopControlFixture(page);
  const shortcut=page.getByRole('button',{name:'Asset Library',exact:true}),library=page.getByRole('region',{name:'Asset library panel',exact:true});

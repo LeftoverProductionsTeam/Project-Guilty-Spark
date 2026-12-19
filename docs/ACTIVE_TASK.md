@@ -4,7 +4,7 @@ Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as 
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
 Latest verified revision: 5df5af43 Windows Latest. Installed discovery passed. Native solo profile setup outstanding. See CREATOR_HANDOFF.md.
-Next action: Verify private solo startup after native profile creation and a changed build. Confirm Forge readback and recipient installation on distinct peers.
+Next action: Profile PC editing, panel bounds and recovery. Verify targeted improvements and keep native gameplay gates open.
 
 ## Acceptance
 

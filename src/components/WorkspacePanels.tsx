@@ -592,13 +592,6 @@ export function WorkspacePanel({
   return createPortal(
     <section
       ref={section}
-      onPointerUp={() => {
-        if (placement.dock === 'float' && section.current) {
-          const { offsetWidth: width, offsetHeight: height } = section.current;
-          if (Math.abs(width - placement.width) > 2 || Math.abs(height - placement.height) > 2)
-            context.update(id, { width, height });
-        }
-      }}
       hidden={!active || (context.detached? !detached : !placement.open)}
       className="gs-workspace-panel"
       data-panel-id={id}
@@ -702,10 +695,34 @@ export function WorkspacePanel({
       <div className="gs-panel-content"><WorkspaceSession id={context.scope} workspace={'drawer-'+id}><PagedSurface name={id} label={label+' drawer'} fill findControls={id !== 'asset-library' && !(context.workspace === 'level' && id === 'objects')}>{detachError&&<p role="alert">{detachError}</p>}{children}<div ref={appendHost} className="gs-panel-addons"/></PagedSurface></WorkspaceSession></div>
       <div className="gs-panel-resize" role="separator" tabIndex={0} aria-label={`Resize ${label} drawer`}
         aria-orientation={placement.dock==='top'||placement.dock==='bottom'?'horizontal':'vertical'}
-        onPointerDown={event=>{if(event.button!==0)return;event.preventDefault();event.currentTarget.setPointerCapture(event.pointerId);resize.current={pointer:event.pointerId,x:event.clientX,y:event.clientY,width:placement.width,height:placement.height};}}
-        onPointerMove={event=>{const origin=resize.current;if(!origin||origin.pointer!==event.pointerId)return;const dx=event.clientX-origin.x,dy=event.clientY-origin.y;if(placement.dock==='float')context.update(id,{width:origin.width+dx,height:origin.height+dy});else if(placement.dock==='top'||placement.dock==='bottom')context.update(id,{height:origin.height+dy*(placement.dock==='bottom'?-1:1)});else context.update(id,{width:origin.width+dx*(placement.dock==='right'?-1:1)});}}
-        onPointerUp={()=>{resize.current=null;}} onPointerCancel={()=>{resize.current=null;}}
-        onKeyDown={event=>{const horizontal=placement.dock==='top'||placement.dock==='bottom',delta=event.key===(horizontal?'ArrowDown':'ArrowRight')?10:event.key===(horizontal?'ArrowUp':'ArrowLeft')?-10:0;if(!delta)return;event.preventDefault();const sign=placement.dock==='right'||placement.dock==='bottom'?-1:1;context.update(id,horizontal?{height:placement.height+delta*sign}:{width:placement.width+delta*sign});}}/>
+        onPointerDown={event=>{
+          if(event.button!==0||!section.current||resize.current)return;
+          event.preventDefault();
+          event.currentTarget.setPointerCapture(event.pointerId);
+          const {offsetWidth:width,offsetHeight:height}=section.current;
+          resize.current={pointer:event.pointerId,x:event.clientX,y:event.clientY,width,height};
+        }}
+        onPointerMove={event=>{
+          const origin=resize.current;
+          if(!origin||origin.pointer!==event.pointerId)return;
+          if(!(event.buttons&1)){resize.current=null;return;}
+          const dx=event.clientX-origin.x,dy=event.clientY-origin.y;
+          if(placement.dock==='float')context.update(id,{width:origin.width+dx,height:origin.height+dy});
+          else if(placement.dock==='top'||placement.dock==='bottom')context.update(id,{height:origin.height+dy*(placement.dock==='bottom'?-1:1)});
+          else context.update(id,{width:origin.width+dx*(placement.dock==='right'?-1:1)});
+        }}
+        onLostPointerCapture={event=>{if(resize.current?.pointer===event.pointerId)resize.current=null;}}
+        onKeyDown={event=>{
+          const panel=section.current;
+          const vertical=event.key==='ArrowDown'||event.key==='ArrowUp';
+          if(!panel||(!vertical&&event.key!=='ArrowLeft'&&event.key!=='ArrowRight'))return;
+          if(placement.dock!=='float'&&vertical!==(placement.dock==='top'||placement.dock==='bottom'))return;
+          event.preventDefault();
+          event.stopPropagation();
+          const sign=placement.dock==='right'||placement.dock==='bottom'?-1:1;
+          const delta=(event.key==='ArrowDown'||event.key==='ArrowRight'?10:-10)*sign;
+          context.update(id,vertical?{height:panel.offsetHeight+delta}:{width:panel.offsetWidth+delta});
+        }}/>
     </section>,
     context.host,
     id,

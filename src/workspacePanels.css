@@ -224,6 +224,8 @@
   max-width: 100%;
 }
 .gs-workspace-panel[data-dock='float'] {
+  min-width: min(240px, 100% - 8px);
+  min-height: min(160px, 100% - 8px);
   resize: none;
 }
 .gs-workspace-panel[data-dock='top'] {left:0;right:0;top:0;border-radius:0 0 12px 12px;border-top:0;}

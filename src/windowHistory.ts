@@ -84,7 +84,17 @@ export class WindowHistories {
        previous.past.every((p,i)=>entry.keys.get(p)===head.past[i])&&previous.future.every((p,i)=>entry.keys.get(p)===head.future[i]))return entry.tail;
     const operation=entry.tail.then(async()=>{
       if(entry.blocked)throw Error('Window history is awaiting conflict review. Your draft remains open.');
-      const snapshots=all.filter((p,i)=>!entry.known.has(key(p))&&all.indexOf(p)===i).map(project=>({key:key(project),project}));
+      // Metadata refreshes can give different objects the same immutable key.
+      // Publish one copy per key, even when edits queue behind the initial attach.
+      const snapshots:Snapshot[]=[];
+      for(const project of all){
+        const snapshotKey=key(project);
+        if(entry.known.has(snapshotKey))continue;
+        snapshots.push({key:snapshotKey,project});
+        // A failed commit blocks this entry until reattachment. On success
+        // the acknowledged head below replaces the entire set.
+        entry.known.add(snapshotKey);
+      }
       const receipt=await call<CommitReceipt>('commit_workspace_history',{projectId:id,revision:entry.revision,head,snapshots});
       entry.revision=receipt.revision;
       entry.known=new Set([head.current,...head.past,...head.future]);

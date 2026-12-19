@@ -143,7 +143,7 @@ import { addHmvPlacement, isHmvPlacement, removeHmvPlacement, inspectForgeSideca
 import ViewportTags from './ViewportTags';
 import ViewportAssetLibrary from './ViewportAssetLibrary';
 import type {ViewportLibraryControls} from './ViewportAssetLibrary';
-import {viewportAssetCatalog,immersiveLibrary,sourcePlacement,placeLibraryModel,libraryModelDropPoint,librarySoundEmitters} from '../viewportAssets';
+import {createViewportCatalog,immersiveLibrary,sourcePlacement,placeLibraryModel,libraryModelDropPoint,librarySoundEmitters} from '../viewportAssets';
 import type {ViewportAsset} from '../viewportAssets';
 import {useOwnedForgeModels,useLibraryModelDrop,forgeModelKey} from '../useOwnedForgeModels';
 import type {LibraryModelDrop,OwnedModelView} from '../useOwnedForgeModels';
@@ -1059,7 +1059,8 @@ export default function World({
   const tagDocument=library?.documents.find(document=>document.id===tagSource);
   const tagContext=tagSource===project.id?{project,inspection}:tagDocument?.history.current?{project:tagDocument.history.current,inspection:tagDocument.inspection}:null;
   const librarySources = useAssetLibrarySources(library?.documents ?? []);
-  const catalog = useMemo(() => viewportAssetCatalog(librarySources), [librarySources]);
+  const catalogFor = useMemo(createViewportCatalog, []);
+  const catalog = useMemo(() => catalogFor(librarySources), [catalogFor,librarySources]);
   const placementFailures = useAssetPlacementFailures(project.id);
   const [xrLibraryQuery,setXrLibraryQuery]=useMapState(project.id,'viewport.library.query','',xrActive||xrOpening);
   const [xrLibrarySource,setXrLibrarySource]=useMapState(project.id,'viewport.library.source','all',xrActive||xrOpening);

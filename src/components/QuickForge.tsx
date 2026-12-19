@@ -40,7 +40,7 @@ import ViewportAssetLibrary from './ViewportAssetLibrary';
 import type {LibraryModelDrop} from '../useOwnedForgeModels';
 import ViewportTags from './ViewportTags';
 import WorkshopScene, { WorkshopObjectFields } from './WorkshopScene';
-import { viewportAssetCatalog, immersiveLibrary, placeLibraryModel, libraryModelDropPoint, librarySoundEmitters } from '../viewportAssets';
+import { createViewportCatalog, immersiveLibrary, placeLibraryModel, libraryModelDropPoint, librarySoundEmitters } from '../viewportAssets';
 import { useViewportAssetDrop } from '../useViewportAssetDrop';
 import { emptySoundScene } from '../spatialAudio';
 import SoundMixer from './SoundMixer';
@@ -571,7 +571,8 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     };
   }, [project.id, revealPanel]);
   const librarySources = useAssetLibrarySources(library?.documents ?? []);
-  const catalog = useMemo(() => viewportAssetCatalog(librarySources), [librarySources]);
+  const catalogFor = useMemo(createViewportCatalog, []);
+  const catalog = useMemo(() => catalogFor(librarySources), [catalogFor,librarySources]);
   const placementFailures = useAssetPlacementFailures(project.id);
   const [xrQuery,setXrQuery]=useMapState(project.id,'viewport.library.query','',xrActive||xrOpening);
   const [xrSource,setXrSource]=useMapState(project.id,'viewport.library.source','all',xrActive||xrOpening);
