@@ -872,6 +872,17 @@ pub fn preview_owned_bitmap_batch_with_palette(
     let palette = OnceCell::new();
     let mut resource_snapshot: Option<(File, crate::resource_map::ResourceIndex)> = None;
     let mut resource_failure: Option<String> = None;
+    if header.version == 609 && !header.compressed && !header.extended {
+        if let Some((resource_path, pinned)) = resources {
+            let tags = requests.iter().map(|r| inspection.tags.iter()
+                .find(|tag| tag.id == r.bitmap_tag_id && tag.external && tag.class == "bitm")
+                .map(|tag| tag.path.as_str()));
+            match crate::resource_map::capture_ce_bitmaps(resource_path, pinned, tags) {
+                Ok(snapshot) => resource_snapshot = snapshot,
+                Err(e) => resource_failure = Some(bitmap_failure(&e).1),
+            }
+        }
+    }
     let mut aliases=BitmapAliases::default();
     let mut metadata_bytes=0usize;
     let mut items = Vec::with_capacity(requests.len());let mut mip_items=Vec::new();
@@ -958,9 +969,9 @@ pub fn preview_owned_bitmap_batch_with_palette(
             error_code,
         };if extra{mip_items.push(item)}else{items.push(item)};
     }
-    if let Some((file, _)) = resource_snapshot.as_mut() {
+    if let Some((file, index)) = resource_snapshot.as_mut() {
         let (_, pinned) = resources.ok_or_else(|| SparkError::Invalid("Resource identity lost".into()))?;
-        crate::resource_map::verify_open_handle_hash(file, pinned)?;
+        index.finish_bitmap_reads(file, pinned)?;
     }
     Ok(OwnedBitmapBatch {
         source_sha256: snapshot_hash,

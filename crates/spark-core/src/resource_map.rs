@@ -34,6 +34,8 @@ pub struct ResourceIndex {
     entries: Arc<[ResourceEntry]>,
     // Immutable alongside entries; duplicates retain their count and are never silently resolved.
     by_path: Arc<BTreeMap<String, (usize, usize)>>,
+    // Batch-local only. Never stored in BITMAP_INDEX.
+    captured: Option<Vec<(u64, Vec<u8>)>>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -125,15 +127,36 @@ fn parse_index_kind(file: &mut File, len: u64,expected_kind:u32) -> Result<Resou
 fn parse_index(file:&mut File,len:u64)->Result<ResourceIndex>{parse_index_kind(file,len,1)}
 
 fn verify_handle_hash(file: &mut File, expected_sha256: &str) -> Result<()> {
+    verify_and_capture(file, expected_sha256, &mut [])
+}
+
+// Copy only from the exact blocks being hashed. A successful capture needs
+// neither later file reads nor a second full pass to check those reads.
+fn verify_and_capture(file: &mut File, expected_sha256: &str, spans: &mut [(u64, Vec<u8>)]) -> Result<()> {
+    let mut remaining = spans;
+    let mut offset = 0u64;
     let mut hasher = Sha256::new();
     file.seek(SeekFrom::Start(0))?;
     let mut buf = [0u8; 65536];
     loop {
         let n = file.read(&mut buf)?;
         if n == 0 { break; }
+        let end = offset + n as u64;
+        if end > MAX_RESOURCE_BYTES { return invalid("Resource grew past the file size limit"); }
         hasher.update(&buf[..n]);
+        while let Some((start, bytes)) = remaining.first_mut() {
+            if *start >= end { break; }
+            let stop = *start + bytes.len() as u64;
+            let src = start.saturating_sub(offset) as usize;
+            let dest = offset.saturating_sub(*start) as usize;
+            let count = (end.min(stop) - offset.max(*start)) as usize;
+            bytes[dest..dest+count].copy_from_slice(&buf[src..src+count]);
+            if stop > end { break; }
+            remaining = &mut remaining[1..];
+        }
+        offset = end;
     }
-    if crate::hex_bytes(hasher.finalize()) != expected_sha256.to_ascii_lowercase() {
+    if !remaining.is_empty() || crate::hex_bytes(hasher.finalize()) != expected_sha256.to_ascii_lowercase() {
         return invalid("Resource map differs from this project's recorded SHA-256");
     }
     Ok(())
@@ -151,7 +174,9 @@ pub fn open_verified_localization(path:&Path,expected_sha256:&str)->Result<(File
     open_verified_kind(path,expected_sha256,"loc.map",3)
 }
 
-fn open_verified_kind(path:&Path,expected_sha256:&str,name:&str,kind:u32)->Result<(File,ResourceIndex)>{
+static BITMAP_INDEX: Mutex<Option<(String, ResourceIndex)>> = Mutex::new(None);
+
+fn open_resource(path: &Path, expected_sha256: &str, name: &str) -> Result<(File, u64)> {
     if !matches!(path.file_name().and_then(|n| n.to_str()), Some(n) if n.eq_ignore_ascii_case(name)) {
         return invalid(format!("Select the exact {name} file, not a different resource map"));
     }
@@ -159,17 +184,20 @@ fn open_verified_kind(path:&Path,expected_sha256:&str,name:&str,kind:u32)->Resul
         return invalid("An explicit recorded resource SHA-256 is required");
     }
     reject_links(path)?;
-    let mut file = File::open(path)?;
+    let file = File::open(path)?;
     let meta = file.metadata()?;
     if !meta.is_file() || !(16..=MAX_RESOURCE_BYTES).contains(&meta.len()) {
         return invalid("The pinned bitmap resource is not a regular bounded file");
     }
-    let len = meta.len();
+    Ok((file, meta.len()))
+}
+
+fn open_verified_kind(path:&Path,expected_sha256:&str,name:&str,kind:u32)->Result<(File,ResourceIndex)>{
+    let (mut file, len) = open_resource(path, expected_sha256, name)?;
     verify_handle_hash(&mut file, expected_sha256)?;
     // Cache only one immutable bitmap directory. A hit still reads and hashes
     // the entire current handle above. No path, timestamp or open file is retained.
     // Pixel readers continue to verify this handle again after their range reads.
-    static BITMAP_INDEX: Mutex<Option<(String, ResourceIndex)>> = Mutex::new(None);
     if kind == 1 {
         if let Ok(cache) = BITMAP_INDEX.lock() {
             if let Some((_, index)) = cache.as_ref().filter(|(sha, index)| {
@@ -188,7 +216,68 @@ fn open_verified_kind(path:&Path,expected_sha256:&str,name:&str,kind:u32)->Resul
     }
     Ok((file, index))
 }
+// A warm directory tells us which CE entries to keep during verification.
+// Mixed, oversized or ambiguous batches retain the ordinary per-item reader.
+pub(crate) fn capture_ce_bitmaps<'a>(
+    path: &Path, hash: &str, tags: impl Iterator<Item = Option<&'a str>>,
+) -> Result<Option<(File, ResourceIndex)>> {
+    let cached = BITMAP_INDEX.lock().ok().and_then(|cache| {
+        cache.as_ref().filter(|(sha, _)| sha.eq_ignore_ascii_case(hash)).map(|(_, i)| i.clone())
+    });
+    let Some(mut index) = cached else { return Ok(None) };
+    let Some(mut spans) = index.ce_spans(tags) else { return Ok(None) };
+    let (mut file, len) = open_resource(path, hash, "bitmaps.map")?;
+    if len != index.file_size { return invalid("Bitmap resource size changed since inspection"); }
+    verify_and_capture(&mut file, hash, &mut spans)?;
+    index.captured = Some(spans);
+    Ok(Some((file, index)))
+}
+
 impl ResourceIndex {
+    fn ce_spans<'a>(&self, tags: impl Iterator<Item = Option<&'a str>>) -> Option<Vec<(u64, Vec<u8>)>> {
+        let mut ranges = Vec::new();
+        for tag in tags {
+            let path = tag?;
+            for entry in [self.exact(path).ok()?, self.exact(&format!("{path}__pixels")).ok()?] {
+                ranges.push((entry.data_offset, entry.data_size));
+            }
+        }
+        ranges.sort_unstable();
+        ranges.dedup();
+        let mut previous_end = 0;
+        let mut total = 0;
+        for &(start, size) in &ranges {
+            total += size;
+            // At most the combined metadata and raw preview budgets.
+            if size == 0 || start < previous_end || total > 32 * 1024 * 1024 { return None; }
+            previous_end = start + size;
+        }
+        if ranges.is_empty() { return None; }
+        Some(ranges.into_iter().map(|(at, size)| (at, vec![0; size as usize])).collect())
+    }
+
+    pub(crate) fn finish_bitmap_reads(&self, file: &mut File, hash: &str) -> Result<()> {
+        if self.captured.is_some() { Ok(()) } else { verify_handle_hash(file, hash) }
+    }
+
+    fn bitmap_bytes(&self, file: &mut File, at: u64, size: usize) -> Result<Vec<u8>> {
+        if let Some(spans) = &self.captured {
+            // Never fall back to mutable disk bytes after a verified capture.
+            let i = spans.partition_point(|(start, _)| *start <= at);
+            if i > 0 {
+                let (start, bytes) = &spans[i-1];
+                let offset = (at - start) as usize;
+                if let Some(data) = bytes.get(offset..).and_then(|tail| tail.get(..size)) {
+                    return Ok(data.to_vec());
+                }
+            }
+            return invalid("Requested bitmap bytes are outside the verified capture");
+        }
+        let mut bytes = vec![0; size];
+        read_exact_at(file, at, &mut bytes)?;
+        Ok(bytes)
+    }
+
     pub(crate) fn has_external_image_key(&self, tag: &str, generation: u32, image: usize) -> Result<bool> {
         Ok(self.count_exact(&bitmap_image_key(tag,generation,image)?)>0)
     }
@@ -197,7 +286,7 @@ impl ResourceIndex {
         for (i,entry) in entries.iter().enumerate() {
             let record=by_path.entry(entry.path.clone()).or_insert((i,0usize));record.1+=1;
         }
-        Self{kind_code,file_size,entries:entries.into(),by_path:Arc::new(by_path)}
+        Self{kind_code,file_size,entries:entries.into(),by_path:Arc::new(by_path),captured:None}
     }
     pub fn entries(&self)->&[ResourceEntry]{&self.entries}
     fn exact(&self, requested: &str) -> Result<&ResourceEntry> {
@@ -280,7 +369,7 @@ pub(crate) fn read_indexed_bitmap_metadata(file:&mut File,index:&ResourceIndex,
     let next=spent.checked_add(size).ok_or_else(||SparkError::Invalid("CE bitmap metadata budget overflow".into()))?;
     if next>16*1024*1024 {return invalid("CE bitmap metadata transaction exceeds the 16 MiB budget");}
     *spent=next;
-    let mut bytes=vec![0;size];read_exact_at(file,selected.data_offset,&mut bytes)?;Ok(bytes)
+    index.bitmap_bytes(file, selected.data_offset, size)
 }
 
 pub(crate) fn read_indexed_font_metadata(file: &mut File, index: &ResourceIndex, path: &str, slot: u32) -> Result<Vec<u8>> {
@@ -319,7 +408,7 @@ pub(crate) fn read_external_mip_from_verified(
         return invalid("Selected mip escapes the exact bitmap resource image span");
     }
     let at=raw_offset.checked_add(mip_offset as u64).ok_or_else(||SparkError::Invalid("External mip offset overflow".into()))?;
-    let mut bytes=vec![0u8;mip_size];read_exact_at(file,at,&mut bytes)?;Ok(bytes)
+    index.bitmap_bytes(file, at, mip_size)
 }
 
 pub(crate) fn prove_external_image_range(index: &ResourceIndex, tag_path: &str,
@@ -389,6 +478,39 @@ mod tests {
         std::fs::copy(&path,copy.path()).unwrap();
         (copy,sha)
     }
+    #[test]
+    fn verified_ce_capture_is_sparse_bounded_and_uses_only_hashed_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("bitmaps.map");
+        let mut original: Vec<u8> = (0..150000).map(|n| (n % 251) as u8).collect();
+        let hash = crate::hex_bytes(Sha256::digest(&original));
+        std::fs::write(&path, &original).unwrap();
+        let (mut file, len) = open_resource(&path, &hash, "bitmaps.map").unwrap();
+        let mut index = ResourceIndex::new(1, len, vec![
+            ResourceEntry { path: "wall".into(), data_offset: 64, data_size: 110 },
+            ResourceEntry { path: "wall__pixels".into(), data_offset: 65530, data_size: 70000 },
+        ]);
+        assert!(index.ce_spans([None].into_iter()).is_none());
+        assert!(index.ce_spans([Some("other")].into_iter()).is_none());
+        let mut spans = index.ce_spans([Some("wall"), Some("wall")].into_iter()).unwrap();
+        assert_eq!(spans.len(), 2);
+        verify_and_capture(&mut file, &hash, &mut spans).unwrap();
+        assert_eq!(spans[0].1, &original[64..174]);
+        assert_eq!(spans[1].1, &original[65530..135530]);
+        index.captured = Some(spans);
+        original[1] ^= 1;
+        std::fs::write(&path, &original).unwrap();
+        assert!(verify_and_capture(&mut file, &hash, index.captured.as_mut().unwrap()).is_err());
+        let before = original[65536];
+        original[65536] ^= 1;
+        std::fs::write(&path, &original).unwrap();
+        assert_eq!(index.bitmap_bytes(&mut file, 65536, 1).unwrap(), [before]);
+        assert!(index.bitmap_bytes(&mut file, 135529, 2).is_err());
+        assert!(index.bitmap_bytes(&mut file, 10, 1).is_err());
+        Arc::make_mut(&mut index.entries)[1].data_size = 32 * 1024 * 1024;
+        assert!(index.ce_spans([Some("wall")].into_iter()).is_none());
+    }
+
     #[test] fn bounded_index_and_verified_exact_span() {
         let (tmp,sha) = fixture();
         // The parser fixture has a neutral temp basename; rename within a
