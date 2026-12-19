@@ -1,5 +1,49 @@
 # Spark creator handoff
 
+## Windows creator package · 27a9d624
+
+Private x64 build from clean source `27a9d624b51a4c2b0e6867219d47a3f1e1e65627`. Run **Latest → GuiltySpark.exe** directly or use **Project Guilty Spark_1.0.0_x64-setup.exe** for a per-user install. Use only one copy at a time when editing the same project.
+
+| File | SHA-256 |
+| --- | --- |
+| Portable at this revision | `3012fe4453d55e749d3b806cb266bbc5dbc17ef06f1d23d0dab32323ae9c49d1` |
+| NSIS installer | `d127f036bf84c525d45e65240c38a545ede89097c7a1c10d4b32013d0a90b9cc` |
+| Installed executable | `7a1234589919171ba52e18baef752959210cdafde3b56265e0d1ee8641b539e9` |
+
+Build Latest.bat completed with 77 guide results and eight matching preview images each on CE Blood Gulch and MCC A10. Workspace ready took 1,327 ms in that launch. This measures startup rather than map rendering. The release verifier allowed only the three-byte NSIS marker change. Local install, four license and credit file hashes, repair of a missing notices file, installed workspace startup and uninstall passed. Removal verified files, registration and shortcuts. This test used a temporary installation on the development PC. Signing, clean second-machine installation and public distribution are separate gates.
+
+**Sharing**. Open **Online → Browse games → Share this project’s build**. If the destination check fails, resolve the file or folder issue and choose **Retry export check** without leaving the panel. That failure path passed with a simulated busy file. To verify the actual pair, select **Check with Forerunner on export** after reviewing the runtime, then **Create mod ZIP**. A saved ZIP can still fail the runtime check. Read the check result before sharing.
+
+### Connected Team King check
+
+1. Start in **Map library → Create a map**. Choose Steam MCC / Halo 1 and the blank template. Use matching H1A Editing Kit source tags and Invader.
+2. Open **Level editor → BSP Workshop → Two rooms + corridor + ramp**. This replaces existing geometry. On the blank project it included four starts. Under **Halo material paths & player starts**, set **Halo sky tag** to `levels/test/bloodgulch/bloodgulch`. Undo, redo and save.
+3. Follow steps 3–5 in [Team King](#from-a-blank-room-to-a-private-team-king-match) and the two [Blue breach sequences](#blue-breach--two-client-gameplay-on-windows-5621f9a7). Save and reopen from **Map library**. Check the variable, reward team and initial lock.
+4. Open **Build & playtest → Build & check playtest**. After validation, use **Export map or share → Check with Forerunner on export → Create mod ZIP**. Host Team King with the matching map and mode.
+
+The desktop check used isolated, preconfigured tool and runtime paths. Native ZIP reimport returned the compiled cache hash. Two local Forerunner clients with automated player inputs each observed both players moving for 19 samples through tick 570. Both hills stayed neutral, hill 1 remained locked and tickets ended 100–100. The NVIDIA workload guard interrupted rendered testing. The successful simulation used the integrated Radeon for Spark and disabled drawing in both game clients. No visual, remote LAN or match completion claim.
+
+| Temporary test output | SHA-256 |
+| --- | --- |
+| Map | `5597e4c86c5d24a556be062eed7d8d59d8c32e64071c22ec12ee99c178f67005` |
+| Mode | `c75b757ba3c047c911ce8ecd2efdae61307e78b3d40e12ba5504f66ec5c4a1cb` |
+| ZIP | `74be791bc4f752935e0b201106b54a24fa4e48c56615a70dd720991ef098cb3f` |
+| Forerunner | `839f39718158257d325a435b538ce2a51709653eb00ab97f455769539b2fa823` |
+
+### Revised starts and scoring
+
+Reopen the same configuration. In **Level editor → BSP Workshop → Halo material paths & player starts**, set the second and fourth starts (Blue after alternating teams) one world unit to either side of hill 0’s center along X, with Y at the center. Keep them on the floor. This is an acceptance setup to test capture, not a recommended competitive spawn layout. Save, rebuild and export again.
+
+In the rendering-disabled two-client check, both clients saw Blue own hill 0 by tick 150. The host recorded hill 1 unlocking at 150 and one Blue award at 151. Red tickets fell from 100 to 99 by tick 180 and ended at 94 against 100 at tick 570. Later ticket losses include normal hill drain. Both peers agreed. This check used stationary players. The earlier moving check used different starts.
+
+- Revised map `65761e09bbbb2a64e6f6725bc51ba82fc8defffb352d9e30b014dbf05543e217`
+- Revised mode `f1ea6f16e772a937d76fd7da1152e767c2351d980504daa0753143bf9fd2eb0e`
+- Revised ZIP `5d147051520fb87fcbcb59adb632bf6572afb4c8bcdb11b99f502c42c2eceb82`
+
+Both ZIPs were reimported through Spark’s native importer in the isolated library and checked against the respective cache hashes. Test content was retired with the disposable workspace. Neither package was distributed. Earlier imported-level, asset, lighting and AI checks below used separate projects. Combining those edits in this exact match remains unverified.
+
+A separate rendered D3D11 test of the same settings exposed a team assignment issue. Both peers showed Red on a Blue-labelled start, hill 1 stayed locked and no award fired. At tick 541 their ticket samples differed by one. The native forced-team path in Forerunner’s game_engine.c selects CTF-compatible starts when the host option is on and both sides qualify. A King start's team label alone cannot enforce assignment.
+
 ## PC editing · Windows Latest f236be7f
 
 - **Level editor → Asset Library**. Search, then drag the model to the viewport. Use Ctrl+Z and Ctrl+Y for Undo and Redo. The installed Blood Gulch check placed a Warthog, saved and reopened it, and retained the collection and search settings. The original map hash stayed unchanged. Assault rifle, pistol and Warthog thumbnails used 90% of the limiting image dimension without clipping.

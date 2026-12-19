@@ -13333,6 +13333,13 @@ test('Forerunner Conquest uses King hills and preserves other scripts through hi
  await expect.poll(sources).toEqual([{filename:'local.hsc',content:'; mine'}]);
  await area.getByText('Enable Conquest').click();
  await page.getByText('Alternate red and blue starts').click();
+ const shareStarts=area.getByRole('button',{name:'Allow CTF at 4 King starts'});
+ await shareStarts.click();
+ await expect(area.getByText('Team starts · Red 2 · Blue 2')).toBeVisible();
+ await page.keyboard.press('Control+z');
+ await expect(shareStarts).toBeVisible();
+ await page.keyboard.press('Control+y');
+ await expect(area.getByText('Team starts · Red 2 · Blue 2')).toBeVisible();
  await page.getByRole('tab',{name:'Logic / Events',exact:true}).click();
  const author=page.getByRole('region',{name:'Game mode authoring'});
     await author.getByRole('button',{name:'Add sequence',exact:true}).click();
@@ -13352,7 +13359,7 @@ test('Forerunner Conquest uses King hills and preserves other scripts through hi
  await page.keyboard.press('Control+s');
  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge.logic.rules[0]?.actions[0]))
    .toEqual({kind:'hillLock',hill:0,locked:false,initiallyLocked:true});
- expect(await page.evaluate(()=>(window as any).__sparkMock.saved.quickForge.spawns.map((s:any)=>[s.team,...s.gameModes]))).toEqual([0,1,0,1].map(team=>[team,'slayer','king']));
+ expect(await page.evaluate(()=>(window as any).__sparkMock.saved.quickForge.spawns.map((s:any)=>[s.team,...s.gameModes]))).toEqual([0,1,0,1].map(team=>[team,'slayer','king','ctf']));
  await expect.poll(()=>page.evaluate(()=>(window as any).__sparkMock.saved?.quickForge.logic.rules[0]?.event))
    .toEqual({kind:'conquest',signal:'gs_hill_1_red_progress',percent:65});
  await page.getByRole('tab',{name:'Rules',exact:true}).click();

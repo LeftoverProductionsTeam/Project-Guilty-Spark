@@ -49,6 +49,10 @@ export default function GameModeAuthoring({
   const spawnMode=CLASSIC_GAME_MODES.find(mode=>mode===(doc?.gameMode==='teamSlayer'?'slayer':doc?.gameMode));
   const eligible=doc&&spawnMode?doc.spawns.filter(s=>validSpawnForMode(s,spawnMode)):[];
   const expandable=doc&&spawnMode?doc.spawns.filter(s=>!s.locked&&s.gameModes.length<4&&!validSpawnForMode(s,spawnMode)):[];
+  // Forerunner game_engine_force_team_spawns switches to CTF start filters
+  // for both teams only when the host enables forced team spawning.
+  const teamStarts=conquest?.enabled&&spawnMode==='king'?doc?.spawns.filter(s=>validSpawnForMode(s,'ctf'))??[]:[];
+  const canShare=eligible.filter(s=>!s.locked&&s.gameModes.length<4&&!teamStarts.includes(s));
   const [modeError,setModeError]=useState('');
   const survival=isSoloSurvivalMode(doc?.gameMode);
   const waves=project.firefight?.waves.length??0;
@@ -129,6 +133,14 @@ export default function GameModeAuthoring({
             }catch(error){setModeError(error instanceof Error?error.message:String(error));}
           }}>{conquest.enabled?'Remove Conquest marker':'Enable Conquest'}</button>
         </div>
+        {conquest.enabled&&spawnMode==='king'&&<div className="analysis-actions">
+          <span>Team starts · Red {teamStarts.filter(s=>s.team===0).length} · Blue {teamStarts.filter(s=>s.team===1).length}</span>
+          <small>For fixed sides, enable Force Team Spawns on the host. Forerunner then uses CTF starts if both teams have one. Otherwise either team can start on either side.</small>
+          {canShare.length>0&&<button type="button" disabled={readOnly} onClick={()=>edit({...project,quickForge:{
+            ...doc,spawns:doc.spawns.map(s=>canShare.includes(s)?{...s,gameModes:[...s.gameModes,'ctf']}:s)
+          }},'Allow CTF at King starts for forced team spawning')}>Allow CTF at {canShare.length} King starts</button>}
+          {eligible.some(s=>!teamStarts.includes(s)&&!canShare.includes(s))&&<small>Locked or full starts skipped. Select each start in Level Editor to review its mode filters.</small>}
+        </div>}
         {conquest.enabled&&!conquest.problem&&<p>In Logic / Events, add a sequence and choose Conquest signal. Use ownership for completed captures. Progress resets after each phase. Use the Lock or unlock hill step to gate the next hill. Choose Award a Conquest point to reward a team for an objective. Host Team King in Forerunner.</p>}
         {conquest.problem&&<p>{conquest.problem}</p>}
         {modeError&&<p role="alert">{modeError}</p>}
