@@ -322,3 +322,36 @@ test('workspace artwork lasts across reload and can be removed without changing 
   await page.getByRole('button',{name:'Remove image',exact:true}).click();
   await expect(page.locator('html')).not.toHaveAttribute('data-gs-wallpaper','true');
 });
+
+test('Glass slider updates only the changing preference and keeps search blur local',async({page})=>{
+  await page.setViewportSize({width:1440,height:900});
+  await page.goto('/');
+  await chooseTool(page,'Settings & tools');
+  await page.getByRole('tab',{name:'Interface Studio',exact:true}).click();
+  await page.getByRole('tab',{name:'Window',exact:true}).click();
+  const slider=page.getByLabel('Panel opacity',{exact:true});
+  await slider.focus();
+  await page.evaluate(()=>{
+    const w=window as any;
+    w.changed=[];
+    w.observer=new MutationObserver(rows=>w.changed.push(...rows.map(r=>r.attributeName)));
+    w.observer.observe(document.documentElement,{attributes:true,attributeFilter:['style','data-gs-theme','data-gs-panels','data-gs-frosted','data-gs-reduced-motion','data-gs-workspace-transitions','data-gs-shield-loading']});
+  });
+  for(let i=0;i<12;i++)await slider.press('ArrowRight');
+  await expect(page.locator('html')).toHaveCSS('--gs-panel-opacity','84%');
+  const writes=await page.evaluate(()=>{const w=window as any;w.observer.disconnect();return w.changed as string[];});
+  await slider.press('End');
+  await expect(page.locator('html')).toHaveCSS('--gs-panel-opacity','100%');
+  const sample=page.locator('.gs-panel-sample-menu');
+  const opaque=await sample.evaluate(el=>getComputedStyle(el).backdropFilter);
+  await slider.press('Home');
+  await expect(page.locator('html')).toHaveCSS('--gs-panel-opacity','42%');
+  await page.keyboard.press('Control+k');
+  const shade=page.locator('.gs-finder-backdrop'),panel=page.locator('.gs-finder-dialog');
+  await expect(panel).toBeVisible();
+  console.log('GLASS',JSON.stringify({writes:writes.length,opaque,shade:await shade.evaluate(el=>getComputedStyle(el).backdropFilter),panel:await panel.evaluate(el=>getComputedStyle(el).backdropFilter)}));
+  expect(writes.filter(name=>name!=='style')).toEqual([]);
+  expect(opaque).toBe('none');
+  await expect(shade).toHaveCSS('backdrop-filter','none');
+  await expect(panel).toHaveCSS('backdrop-filter',/blur/);
+});

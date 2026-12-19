@@ -20,7 +20,7 @@ import type {LearningSection,WorkflowRoute} from './workflowHistory';
 import {librarySoundEmitters} from './viewportAssets';
 import {beginProjectMutation,projectMutationPending,afterProjectMutation} from './projectMutation';
 import type { NativeLighting } from './environment';
-import { lazy, Suspense, useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -197,7 +197,7 @@ export default function App() {
   const windowWritersRef=useRef(windowWriters);windowWritersRef.current=windowWriters;
   const previewProjects=useRef(new Set<string>());
   useEffect(()=>{const next=new Set(documents.documents.map(doc=>doc.id));for(const id of previewProjects.current)if(!next.has(id))releaseNativePreviewResources(id);previewProjects.current=next;},[documents.documents]);
-  const resourceIdentities=JSON.stringify(documents.documents.map(d=>[d.id,textureResourceScope(d.history.current?.source)]));
+  const resourceIdentities=useMemo(()=>JSON.stringify(documents.documents.map(d=>[d.id,textureResourceScope(d.history.current?.source)])),[documents.documents]);
   useEffect(()=>{for(const doc of documents.documents){if(doc.history.current)publishTextureResources(doc.history.current);}},[resourceIdentities]);
   const activeMap=activeDocument(documents),history=activeMap?.history??{...initialHistory,limit:documents.limit};
   const dispatch=useCallback((action:HistoryAction)=>dispatchDocument({type:'history',action}),[]);
@@ -649,10 +649,10 @@ export default function App() {
   );
   // Preview loading follows the accepted documents, including Undo and
   // observer updates. Ordinary edits keep this list of input identities stable.
-  const meshInputs = JSON.stringify(documents.documents.flatMap(({history})=>{
+  const meshInputs = useMemo(()=>JSON.stringify(documents.documents.flatMap(({history})=>{
     const project = history.current;
     return project ? project.assets.filter(asset=>asset.kind==='obj').map(asset=>[project.id,project.source?.sha256??null,asset.id,asset.sha256]) : [];
-  }).sort());
+  }).sort()),[documents.documents]);
   useEffect(()=>{
     if (!native) return;
     let living = true;
@@ -1863,13 +1863,10 @@ export default function App() {
         return audioPlayer.current.play(cue,interfacePreferencesRef.current,true);
       }}
       homeModelSettings={<ShowcaseChoice data={data}/>}
-      bitmapTags={matchesOwnedInterfaceBitmap(bitmapPreference,current,inspection) || (!bitmapPreference && !!current?.source && !!inspection && inspection.sha256.toLowerCase()===current.source.sha256.toLowerCase())
-        ? (inspection?.tags.filter(tag=>tag.class==='bitm').map(tag=>({id:tag.id,path:tag.path})) ?? [])
-        : (current?.source && inspection?.sha256.toLowerCase()===current.source.sha256.toLowerCase()
-          ? (inspection?.tags.filter(tag=>tag.class==='bitm').map(tag=>({id:tag.id,path:tag.path})) ?? []) : [])}
+      sourceTags={current?.source && inspection?.sha256.toLowerCase()===current.source.sha256.toLowerCase()?inspection.tags:undefined}
       bitmapStatus={ownedHeaderStatus} bitmapLoading={ownedHeaderLoading} bitmapUrl={ownedHeaderArt?.url}
       onOpenMap={()=>setWorkspace('library')}
-      soundSource={current?.source&&inspection?.sha256===current.source.sha256?{id:current.id,title:current.title,hash:inspection.sha256,tags:inspection.tags.filter(tag=>tag.class==='snd!')}:undefined}
+      soundSource={current?.source&&inspection?.sha256===current.source.sha256?{id:current.id,title:current.title,hash:inspection.sha256}:undefined}
       onAssignSound={(cue,ref)=>setInterfacePreferences(previous=>({...previous,uiAudioEnabled:true,cues:{...previous.cues,[cue]:ref}}))}
       onSoundResources={()=>void action(async()=>{if(!current)return;await save(false,current.id);const open=await call<OpenProject|null>('choose_project_resources',{projectId:current.id});if(open)await applyResourceMetadata(open);})}
       onChooseBitmap={(id)=>{try{
@@ -1878,7 +1875,6 @@ export default function App() {
         setInterfacePreferences(previous=>({...previous,bitmap:pinned}));
       }catch(error){notice(String(error),'error');}}}
       onClearBitmap={()=>setInterfacePreferences(previous=>({...previous,bitmap:null}))}
-      canBrowseSounds={!!inspection?.tags.some((tag) => tag.class === 'snd!')}
       onOpenTags={() => {
         setFocusTagId(inspection?.tags.find((tag) => tag.class === 'snd!')?.id ?? null);
         setWorkspace('tags');

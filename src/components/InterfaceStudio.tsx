@@ -1,5 +1,5 @@
 import { AudioLines, ExternalLink, Image as ImageIcon, Palette, RotateCcw, ShieldCheck, Volume2, VolumeX } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type {ReactNode} from 'react';
 import type { InterfacePreferences, CueName, ThemeName } from '../interfacePreferences';
 import { cueNames, DEFAULT_INTERFACE } from '../interfacePreferences';
@@ -19,9 +19,14 @@ const themes: { id: ThemeName; title: string; description: string }[] = [
 ];
 const eventLabels: Record<CueName, string> = { select: 'Menu navigation', confirm: 'Confirm / save', warning: 'Warning / error' };
 
+function matching<T extends {path:string}>(tags:T[],query:string){
+  const needle=query.trim().toLowerCase().replaceAll('\\','/');
+  return needle?tags.filter(tag=>tag.path.toLowerCase().replaceAll('\\','/').includes(needle)):tags;
+}
+
 export default function InterfaceStudio({
-  background, preferences, onChange, onPreview, onOpenTags, canBrowseSounds,
-  bitmapTags, bitmapStatus, bitmapLoading, bitmapUrl, onChooseBitmap, onClearBitmap,
+  background, preferences, onChange, onPreview, onOpenTags,
+  sourceTags, bitmapStatus, bitmapLoading, bitmapUrl, onChooseBitmap, onClearBitmap,
   soundSource, onAssignSound, onOpenMap, onSoundResources,
   homeModelSettings,scaleStatus,
 }: {
@@ -30,12 +35,11 @@ export default function InterfaceStudio({
   onChange: (next: InterfacePreferences) => void;
   onPreview: (cue: CueName) => Promise<void>;
   onOpenMap: () => void;
-  soundSource?: { id: string; hash: string; title: string; tags: {id:number;path:string}[] };
+  soundSource?: { id: string; hash: string; title: string };
   onAssignSound: (cue:CueName, ref:LocalCueReference)=>void;
   onSoundResources: ()=>void;
   onOpenTags: () => void;
-  canBrowseSounds: boolean;
-  bitmapTags: {id:number;path:string}[];
+  sourceTags?: readonly {id:number;path:string;class:string}[];
   bitmapStatus: string;
   bitmapLoading: boolean;
   bitmapUrl?: string;
@@ -53,11 +57,14 @@ export default function InterfaceStudio({
   const [soundQuery,setSoundQuery]=useState('');
   const [soundTag,setSoundTag]=useState<number|null>(null);
   const [audioStatus,setAudioStatus]=useState('');
-  const matching = (tags: {id:number;path:string}[], query:string) => tags.filter(tag=>tag.path.toLowerCase().replaceAll('\\','/').includes(query.trim().toLowerCase().replaceAll('\\','/')));
-  const bitmaps=matching(bitmapTags,bitmapQuery);
+  // Ignore large tag tables while adjusting glass, theme and scaling.
+  const bitmapTags=useMemo(()=>section==='art'?sourceTags?.filter(t=>t.class==='bitm')??[]:[],[sourceTags,section]);
+  const soundTags=useMemo(()=>section==='sounds'?sourceTags?.filter(t=>t.class==='snd!')??[]:[],[sourceTags,section]);
+  const bitmaps=useMemo(()=>matching(bitmapTags,bitmapQuery),[bitmapTags,bitmapQuery]);
   const eligible=bitmaps.slice(0,100);
   const selectedBitmap=eligible.find(tag=>tag.id===chosenBitmap) ?? (bitmapQuery.trim()?eligible[0]:undefined);
-  const sounds=matching(soundSource?.tags??[],soundQuery).slice(0,100);
+  const sounds=useMemo(()=>matching(soundTags,soundQuery).slice(0,100),[soundTags,soundQuery]);
+  const canBrowseSounds=soundTags.length>0;
   const assignTag=sounds.find(tag=>tag.id===soundTag) ?? (soundQuery.trim()?sounds[0]:undefined);
   return <div className="analysis-page interface-studio interface-compact">
     <PageTitle
@@ -201,7 +208,7 @@ export default function InterfaceStudio({
     {section==='sounds'&&<section className="analysis-card interface-sound-workshop">
       <h2><AudioLines size={19}/> Sound workshop · local Halo sources</h2>
       <p>Choose a sound from the open map, play a sample, then assign it to a menu event.</p>
-      {soundSource?.tags.length ? <div className="interface-audio-picker">
+      {soundSource&&soundTags.length ? <div className="interface-audio-picker">
         <label>Find sounds in {soundSource.title}<input type="search" value={soundQuery} onChange={event=>setSoundQuery(event.target.value)} placeholder="Search sound names…" /></label>
         <select aria-label="Map sound" value={assignTag?.id??''} onChange={event=>setSoundTag(event.target.value?Number(event.target.value):null)}>
           <option value="">{sounds.length?'Choose a sound':'No sounds match'}</option>

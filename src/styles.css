@@ -1296,7 +1296,9 @@ small {
 }
 .thumbnail-top .pill {
   font-size: 8px;
-  backdrop-filter: blur(6px);
+}
+.thumbnail-top .pill.dark {
+  background: #101820f2;
 }
 .no-thumbnail {
   height: 100%;
@@ -1715,7 +1717,6 @@ small {
   top: 15px;
   left: 15px;
   padding: var(--gs-ui-gap);
-  background: #0d181ed9;
   border: 1px solid #3a555b66;
   border-radius: 4px;
   font-size: 8px;
@@ -1724,7 +1725,7 @@ small {
   align-items: center;
   gap: var(--gs-ui-gap);
   pointer-events: none;
-  backdrop-filter: blur(5px);
+  background: linear-gradient(#17272ff5,#0d181ef5);
 }
 .axis-hint {
   position: absolute;
@@ -3334,7 +3335,6 @@ small {
   position: fixed;
   inset: 0;
   background: #050c12bb;
-  backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3778,7 +3778,7 @@ body:has(.file-drop-hint[data-drop-area="batch"]) [data-batch-source-drop] {
 .gs-header-find {display:inline-flex;align-items:center;gap:var(--gs-ui-gap);color:#bed9d9;background:#16252d;border:1px solid #3b5862;border-radius:7px;font-size:12px;padding:var(--gs-ui-gap);white-space:nowrap}
 .gs-header-find kbd,.gs-finder-footer kbd,.gs-finder-field kbd {font-family:inherit;font-size:10px;color:#afc6ca;background:#20323b;border:1px solid #42606a;padding:2px var(--gs-ui-gap);border-radius:4px}
 .gs-header-find:hover {background:#204039;border-color:var(--accent)}
-.gs-finder-backdrop {position:fixed;inset:0;background:rgba(3,10,15,.76);backdrop-filter:blur(6px);z-index:1000;display:flex;align-items:flex-start;justify-content:center;padding:clamp(24px,14vh,125px) 16px 24px}
+.gs-finder-backdrop {position:fixed;inset:0;background:rgba(3,10,15,.76);z-index:1000;display:flex;align-items:flex-start;justify-content:center;padding:clamp(24px,14vh,125px) 16px 24px}
 .gs-finder-dialog {width:min(650px,100%);max-height:min(680px,82vh);overflow:hidden;display:flex;flex-direction:column;background:#11202a;border:1px solid #58877e;box-shadow:0 30px 95px #000a;border-radius:12px}
 .gs-finder-top {display:flex;justify-content:space-between;align-items:center;padding:var(--gs-ui-gap);border-bottom:1px solid #314c55}
 .gs-finder-title {display:flex;align-items:center;gap:var(--gs-ui-gap);letter-spacing:.05em;color:#c4f1df}

@@ -149,16 +149,21 @@ export function saveInterfacePreferences(preferences: InterfacePreferences, stor
   }
 }
 export function applyInterfacePreferences(preferences: InterfacePreferences, root: HTMLElement): void {
-  root.dataset.gsPanels = preferences.frostedPanels ? 'glass' : 'solid';
+  // Reassigning a data attribute invalidates selectors across the whole workbench.
+  const data=(key:string,value:string)=>{
+    if(root.dataset[key]!==value)root.dataset[key]=value;
+  };
+  data('gsOpaquePanels', String(preferences.panelOpacity===100));
+  data('gsPanels', preferences.frostedPanels ? 'glass' : 'solid');
   root.style.setProperty('--gs-glass-color',preferences.glassColor);
   root.style.setProperty('--gs-background-dim',preferences.backgroundDim+'%');
   root.style.setProperty('--gs-panel-opacity', preferences.panelOpacity + '%');
-  root.dataset.gsFrosted = String(preferences.frostedPanels);
+  data('gsFrosted', String(preferences.frostedPanels));
   root.style.setProperty('--gs-panel-blur', preferences.panelBlur+'px');
-  root.dataset.gsTheme = preferences.theme;
-  root.dataset.gsReducedMotion = preferences.reducedMotion ? 'true' : 'false';
-  root.dataset.gsWorkspaceTransitions=String(preferences.workspaceTransitions);
-  root.dataset.gsShieldLoading=String(preferences.shieldLoading);
+  data('gsTheme', preferences.theme);
+  data('gsReducedMotion', preferences.reducedMotion ? 'true' : 'false');
+  data('gsWorkspaceTransitions', String(preferences.workspaceTransitions));
+  data('gsShieldLoading', String(preferences.shieldLoading));
   root.style.setProperty('--gs-window-opacity',String(preferences.windowOpacity));
   root.style.setProperty('--gs-window-tint',preferences.windowTint);
   root.style.setProperty('--gs-window-tint-strength',String(preferences.windowTintStrength));

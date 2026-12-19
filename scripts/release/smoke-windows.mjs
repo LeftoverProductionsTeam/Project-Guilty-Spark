@@ -2264,6 +2264,21 @@ try {
     // Reproduce settings navigation after the appearance panel was used.
     await chooseTool(page,'Settings & tools');
     await page.getByRole('tab',{name:'Interface Studio',exact:true}).click();
+    if (process.env.SPARK_GLASS_CHECK==='1') {
+      await page.getByRole('tab',{name:'Window',exact:true}).click();
+      const opacity=page.getByLabel('Panel opacity',{exact:true});
+      await opacity.press('End');
+      await expect(page.locator('html')).toHaveCSS('--gs-panel-opacity','100%');
+      await expect(page.locator('.gs-panel-sample-menu')).toHaveCSS('backdrop-filter','none');
+      await opacity.press('Home');
+      await expect(page.locator('html')).toHaveCSS('--gs-panel-opacity','42%');
+      await page.keyboard.press('Control+k');
+      await expect(page.locator('.gs-finder-backdrop')).toHaveCSS('backdrop-filter','none');
+      await expect(page.locator('.gs-finder-dialog')).toHaveCSS('backdrop-filter',/blur/);
+      await page.keyboard.press('Escape');
+      await page.getByRole('button',{name:'Reset glass',exact:true}).click();
+      receipt.checks.push('Opaque glass skips blur and translucent search blurs only its panel');
+    }
     const settingsGuides={
       'ce-setup':'Dependencies & setup','dependency-guide':'Dependencies & setup',
       'forerunner-connection':'Games & tools',

@@ -1071,10 +1071,12 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
     :root[data-gs-panels="glass"][data-gs-frosted="true"] {
       --gs-glass-ink:color-mix(in srgb,var(--gs-glass-color) 32%,#020406);
       --gs-glass-fill:color-mix(in srgb,var(--gs-glass-ink) var(--gs-panel-opacity),transparent);
-      --gs-glass-edge:#f4faff57;
-      --gs-glass-sheen:linear-gradient(180deg,#f4fffd12,transparent 36px),
-        linear-gradient(118deg,#ecfff814,transparent 38%,#dbfff506 80%,#dbfff510);
-      --gs-glass-filter:blur(var(--gs-panel-blur,20px)) saturate(122%) brightness(.57);
+      --gs-glass-edge:color-mix(in srgb,#efffff 27%,transparent);
+      --gs-glass-sheen:linear-gradient(180deg,#f5ffff1c,transparent 32px),
+        linear-gradient(122deg,#ecfff810,transparent 34%,#13232b05 74%,#dbfff50b);
+      --gs-glass-filter:blur(var(--gs-panel-blur,20px)) saturate(135%) brightness(.52);
+      --gs-glass-depth:inset 0 1px #f0ffff42,inset 1px 0 #e2fff115,inset 0 -1px #0006,
+        0 2px 5px #0003,0 10px 28px #0004;
     }
     :root[data-gs-panels="glass"][data-gs-frosted="true"] .application.gs-drawers {
       --panel:var(--gs-glass-ink);
@@ -1089,14 +1091,27 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
     :root[data-gs-panels="glass"][data-gs-frosted="true"] .application.gs-drawers>.main-content {
       background:transparent;
     }
-    :root[data-gs-panels="glass"][data-gs-frosted="true"] .application :is(.gs-workspace-panel,.gs-navigation-drawer,.gs-panel-sample-menu,.gs-map-switcher-popup,[role="menu"]) {
+    :root[data-gs-panels="glass"][data-gs-frosted="true"] .application :is(.gs-workspace-panel,.gs-navigation-drawer,.gs-panel-sample-menu,.gs-map-switcher-popup,.gs-finder-dialog,.modal-backdrop>.modal,[role="menu"]) {
       --panel:var(--gs-glass-ink);
       --line:#edf8ff42;
       --muted:#d1dce3;
       background:var(--gs-glass-sheen),var(--gs-glass-fill);
       border-color:var(--gs-glass-edge);
       backdrop-filter:var(--gs-glass-filter);
-      box-shadow:inset 0 1px #ffffff38,inset 1px 0 #e2fff10d,inset 0 -1px #0005,0 8px 24px #0005;
+      box-shadow:var(--gs-glass-depth);
+    }
+    :root[data-gs-panels="glass"] .application :is(.gs-finder-backdrop,.modal-backdrop) {
+      background:rgba(2,7,12,.46);
+    }
+    :root[data-gs-panels="glass"] .application :is(.gs-finder-dialog,.modal-backdrop>.modal) {
+      --gs-glass-fill:color-mix(in srgb,var(--gs-glass-ink) max(66%,var(--gs-panel-opacity)),transparent);
+    }
+    :root[data-gs-panels="glass"] .application .gs-finder-item.active {
+      background:color-mix(in srgb,var(--accent) 16%,#06101480);
+      border-color:color-mix(in srgb,var(--accent) 55%,transparent);
+    }
+    :root[data-gs-panels="glass"] .application .gs-finder-item small {
+      color:var(--muted);
     }
     :root[data-gs-panels="glass"][data-gs-frosted="true"] .gs-workspace-panel :is(.gs-panel-content,.panel.hierarchy,.panel.inspector,.object-list,.outliner-children,.outliner-group,.panel-search,.viewport-asset-library,.viewport-asset-list) {
       background:transparent;
@@ -1120,6 +1135,9 @@ html[data-gs-reduced-motion=true] .gs-spark-emblem{transition:none;}@media(prefe
 }
 .application .panel.hierarchy .panel-search input {min-width:0;flex:1;}
 .application .panel.hierarchy .panel-search button {flex:none;width:auto;}
+
+/* Fully opaque surfaces cannot show a blurred backdrop. Keep the tint and gloss. */
+:root[data-gs-panels="glass"][data-gs-opaque-panels="true"] { --gs-glass-filter:none; }
 
 /* Leave the scene renderer untouched. Only the workbench gets the photograph. */
 :root[data-gs-wallpaper] .application.gs-drawers {
