@@ -2240,6 +2240,27 @@ try {
     const guides = page.getByRole('navigation', {name:'Task guides'});
     const article = page.locator('.learning-guide');
     const title = page.locator('.gs-workspace-window-title');
+    if(process.env.SPARK_CHECK_EMPTY_FINDER==='1'){
+      const find=async query=>{
+        await page.keyboard.press('Control+k');
+        const field=page.getByRole('textbox',{name:'Search workspaces',exact:true});
+        await field.fill(query);
+        return page.locator('.gs-finder-row').filter({has:page.locator('.gs-finder-item.active')});
+      };
+      const room=await find('Where do I find Volume name?');
+      await expect(room).toContainText('Build rooms and tunnels');
+      await room.getByRole('button',{name:'New level'}).click();
+      const wizard=page.getByRole('dialog',{name:'New BSP Workshop level'});
+      await expect(wizard.getByRole('combobox',{name:'New map template'})).toHaveValue('customBlank');
+      await wizard.getByRole('button',{name:'Close new map'}).click();
+      const assets=await find('Where is my asset library?');
+      await assets.getByRole('button',{name:'Map library'}).click();
+      await expect(title).toHaveText('Map library');
+      await find('no-such-workflow');
+      await page.getByRole('button',{name:'Browse features',exact:true}).click();
+      await expect(page.getByRole('searchbox',{name:'Find a Spark feature'})).toBeVisible();
+      receipt.checks.push('Tool search opened the blank level wizard, map library and feature browser');
+    }
     // Reproduce settings navigation after the appearance panel was used.
     await chooseTool(page,'Settings & tools');
     await page.getByRole('tab',{name:'Interface Studio',exact:true}).click();

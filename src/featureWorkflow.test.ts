@@ -129,6 +129,11 @@ it.each([
   ['change the sky','environment'],
   ['visual scripting','visual-logic'],
   ['aircraft waypoints','extraction'],
+  ['Where do I find Volume name?', 'bsp-workshop'],
+  ['How do I share a mod ZIP?', 'build'],
+  ['force team spawns','game-modes'],
+  ['wallpaper','interface'],
+  ['how do I merge two levels?', 'bsp-connections'],
 ])('finds %s', (query,id) => {
   expect(filterWorkspaceFinder(taskItems,query)[0]?.feature?.id).toBe(id);
 });

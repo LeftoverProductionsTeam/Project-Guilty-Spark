@@ -1,4 +1,4 @@
-import { SPARK_FEATURES, searchWords, taskKeywords, taskLabel, taskSummary, type SparkFeature } from './featureCatalog';
+import { SPARK_FEATURES, matchesGuide, searchWords, taskKeywords, taskLabel, taskSummary, type SparkFeature } from './featureCatalog';
 import type { Workspace } from './types';
 export interface WorkspaceFinderItem {id: Workspace; label: string; help: string; keywords?: string; feature?: SparkFeature}
 
@@ -15,7 +15,11 @@ export function filterWorkspaceFinder(items: readonly WorkspaceFinderItem[], inp
   return items.map((item,index)=>{
     const title=item.label.toLocaleLowerCase();
     const terms=`${item.feature?'':item.id} ${item.label} ${item.keywords??''} ${item.help}`.toLocaleLowerCase();
-    if(!words.every(word=>terms.includes(word)))return null;
+    if(!words.every(word=>terms.includes(word))){
+      // Instructions can mention other tasks. Prefer a matching tool name.
+      if(!item.feature||!matchesGuide(item.feature.id,words))return null;
+      return {item,index,rank:0};
+    }
     const exact=title===input.trim().toLowerCase() || (!item.feature && item.id===input.trim().toLowerCase());
     const rank=(exact?1000:0) + (item.feature && words.every(word=>item.keywords?.toLowerCase().includes(word))?2:0) + words.reduce((score,word)=>score+(title.startsWith(word)?5:title.includes(word)?3:1),0);
     return {item,index,rank};

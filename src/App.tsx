@@ -2455,6 +2455,7 @@ export default function App() {
           {showFinder && !help && !createModal && (
             <Suspense fallback={<div role="status">Opening search…</div>}><WorkspaceFinder
               items={finderItems}
+              onNewLevel={busy?undefined:()=>{markFirstVisitSeen();setCreateModal('workshop');}}
               launchOnly={showFinder==='launch'}
               runtime={dependencyRuntime}
               onRuntimeChange={setDependencyRuntime}

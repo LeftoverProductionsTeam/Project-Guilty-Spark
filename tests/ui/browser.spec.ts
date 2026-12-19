@@ -125,7 +125,7 @@ test('workspace search keeps focus bounded and navigates with the keyboard', asy
   await search.fill('zzzz-no-workspace');
   await search.press('ArrowUp');await search.press('Enter');
   await expect(page.getByRole('dialog')).toBeVisible();
-  await expect(page.getByText('No workspace matches.',{exact:false})).toBeVisible();
+  await expect(page.getByText('No matching Spark tools.',{exact:false})).toBeVisible();
   await search.fill('QuickForge');await search.press('Enter');
   await page.getByRole('button',{name:'Create a new Halo level',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Make a place to play.'})).toBeVisible();

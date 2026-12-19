@@ -60,3 +60,26 @@ test('task search explains missing maps and opens the exact guide',async({page})
   await field.press('Enter');
   await expect(page.locator('.learning-guide')).toHaveAttribute('data-workflow','visual-logic');
 });
+
+test('task search starts a level, opens the map library or recovers from no matches',async({page})=>{
+  await page.setViewportSize({width:1024,height:720});
+  await page.goto('/');
+  await expect(page.locator('#gs-window-header')).toBeVisible();
+  const search=async(query:string)=>{
+    await page.keyboard.press('Control+k');
+    await page.getByRole('textbox',{name:'Search workspaces'}).fill(query);
+    return page.locator('.gs-finder-row').filter({has:page.locator('.gs-finder-item.active')});
+  };
+  const room=await search('Where do I find Volume name?');
+  await expect(room).toContainText('Build rooms and tunnels');
+  await room.getByRole('button',{name:'New level'}).click();
+  const wizard=page.getByRole('dialog',{name:'New BSP Workshop level'});
+  await expect(wizard.getByRole('combobox',{name:'New map template'})).toHaveValue('customBlank');
+  await wizard.getByRole('button',{name:'Close new map'}).click();
+  const assets=await search('Where is my asset library?');
+  await assets.getByRole('button',{name:'Map library'}).click();
+  await expect(page.getByRole('dialog',{name:'Find tools & workspaces'})).toHaveCount(0);
+  await search('no-such-workflow');
+  await page.getByRole('button',{name:'Browse features',exact:true}).click();
+  await expect(page.getByRole('searchbox',{name:'Find a Spark feature'})).toBeVisible();
+});

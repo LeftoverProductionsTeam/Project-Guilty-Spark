@@ -9,12 +9,13 @@ import { type FeatureNavigation, featureWorkflowTarget, openFeatureWorkflow, rea
 import { workspaceLabel } from '../workspaceCatalog';
 import { taskItems, filterWorkspaceFinder } from '../workspaceFinder';
 
-export default function WorkspaceFinder({items,onNavigate,onClose,project=null,settings,onSettings,onSetupFlavor,launchOnly=false,runtime,onRuntimeChange}: {
+export default function WorkspaceFinder({items,onNavigate,onClose,onNewLevel,project=null,settings,onSettings,onSetupFlavor,launchOnly=false,runtime,onRuntimeChange}: {
   launchOnly?:boolean;runtime:RuntimeId;onRuntimeChange:(runtime:RuntimeId)=>void;
   project?:Project|null;settings?:Settings;onSettings?:()=>void;onSetupFlavor?:(flavor:OpenCeFlavor)=>void;
   items: readonly WorkspaceFinderItem[];
   onNavigate: FeatureNavigation;
   onClose:()=>void;
+  onNewLevel?:()=>void;
 }){
   const [query,setQuery]=useState('');
   const [selected,setSelected]=useState(0);
@@ -50,6 +51,9 @@ export default function WorkspaceFinder({items,onNavigate,onClose,project=null,s
   },[]);
   const navigate:FeatureNavigation=(id,setup)=>{onNavigate(id,setup);onClose();};
   const needsMap=(item:WorkspaceFinderItem)=>!!item.feature && item.feature.workspace!=='library' && featureWorkflowTarget(item.feature,project)==='library';
+  // Offer each prerequisite once even when a search finds many guides.
+  const firstNewLevel=onNewLevel?results.find(item=>needsMap(item)&&item.feature?.workshopEntry):undefined;
+  const firstLibrary=results.find(item=>needsMap(item)&&(!onNewLevel||!item.feature?.workshopEntry));
   const describe=(item:WorkspaceFinderItem)=>{
     if(!item.feature)return item.help;
     if(needsMap(item))return item.feature.workshopEntry?'Guide · Create or open an editable level first':'Guide · Open a map first';
@@ -84,9 +88,11 @@ export default function WorkspaceFinder({items,onNavigate,onClose,project=null,s
         {results.map((item,index)=><div className="gs-finder-row" key={item.feature?.id??'workspace-'+item.id}><button className={activeIndex===index?'gs-finder-item active':'gs-finder-item'} aria-label={item.label} aria-description={describe(item)} aria-current={activeIndex===index?'true':undefined} onMouseEnter={()=>setSelected(index)} onClick={()=>open(item)}>
           <span><strong>{item.label}</strong><small>{describe(item)}</small></span><ArrowRight size={16}/>
         </button>
+          {item===firstNewLevel&&onNewLevel&&<button type="button" onClick={()=>{onClose();onNewLevel();}}>New level</button>}
+          {item===firstLibrary&&<button type="button" onClick={()=>navigate('library')}>Map library</button>}
           {item.feature&&!needsMap(item)&&<button type="button" aria-label={'Guide for '+item.label} onClick={()=>readFeatureGuide(item.feature!.id,navigate)}>Guide</button>}
         </div>)}
-        {!results.length&&<div className="gs-finder-empty" role="status">No workspace matches. Try a simpler term such as “maps”, “tags”, or “build”.</div>}
+        {!results.length&&<div className="gs-finder-empty" role="status">No matching Spark tools. Try “maps”, “tags” or “build”. <button type="button" onClick={()=>navigate('features')}>Browse features</button></div>}
         </div>}
         {settings&&<section ref={external} id={externalId} tabIndex={-1} className="gs-finder-installed" aria-label="External tools"><HeaderRuntime label="Halo runtime" ariaLabel="Tool launcher runtime" className="field" includeCompatibility value={runtime} onChange={onRuntimeChange} onSetupFlavor={onSetupFlavor ? flavor => { onClose(); onSetupFlavor(flavor); } : undefined}/><ToolEcosystem compact launchFirst={launchOnly} heading={launchOnly?"Tools for selected Halo":"Installed tools & downloads"} project={project} settings={settings} runtime={runtime} search={query} onSettings={()=>{onClose();onSettings?.();}} onOpenWorkspace={navigate}/></section>}
 

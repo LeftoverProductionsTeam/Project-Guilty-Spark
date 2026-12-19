@@ -729,21 +729,21 @@ const taskNames: Record<string, [string, string]> = {
   'interchange': ['Import or export 3D models', ''],
   'vehicles': ['Resize a vehicle during play', ''],
   'effects': ['Adjust highlights and other visual effects', ''],
-  'game-modes': ['Create a game mode', 'gametype game type custom modes rules teams scoring conquest'],
-  'visual-logic': ['Connect events and actions', 'visual scripting scripts logic triggers conditions map events'],
+  'game-modes': ['Create a game mode', 'gametype game type custom modes rules teams scoring conquest force team spawns team starts king hill ctf capture flag'],
+  'visual-logic': ['Connect events and actions', 'visual scripting scripts logic triggers conditions map events variables timers rewards'],
   'extraction': ['Set up Extraction', 'aircraft waypoints pickup evacuation terminals faction supply loot transport insertion'],
   'cinematic-timeline': ['Plan a cutscene', 'cinematic timeline camera shots cinematics'],
-  'bsp-workshop': ['Build rooms and tunnels', 'bsp workshop room make tunnel curved stairs ramps bridges cave shapes geometry'],
+  'bsp-workshop': ['Build rooms and tunnels', 'bsp workshop room make tunnel curved stairs ramps bridges caves shapes geometry corridor walls floors ceilings platforms passages prefab prefabs'],
   'native-door-logic': ['Make a door open automatically', 'trigger volume door switch'],
   'native-vehicle-script-names': ['Name a vehicle for mission events', 'pelican spirit transport'],
-  'bsp-connections': ['Connect two maps with a tunnel', 'merge combine maps join bsp connections'],
+  'bsp-connections': ['Connect two maps with a tunnel', 'merge combine maps levels join bsp connections stitch seams'],
   'megaworld-atlas': ['Plan regions in MegaWorld', 'atlas'],
   'native-external-roundtrip': ['Bring outside tag edits back into Spark', 'baboon invader'],
   'native-firefight-round': ['Build a solo Firefight round', 'zombie apocalypse survival enemies waves'],
   'native-asset-import': ['Import models and the files they need', 'cross map drag drop asset library dependencies'],
   'sparklink-native': ['Edit a shared map with SparkLink', 'collaboration'],
   'viewport-assets': ['Place objects from the Asset Library', 'drag drop place scenery weapons vehicles'],
-  'interface': ['Customize the workspace', 'glass background image colors opacity theme'],
+  'interface': ['Customize the workspace', 'glass background image colors colours opacity theme wallpaper transparency blur'],
   'gpu-lighting': ['Preview and bake a lightmap', 'GPU lighting lightmaps bake shadows radiosity page'],
   'ai-starts': ['Move an AI starting position', 'AI spawns spawn points encounter squad starting locations'],
   'vr-editing': ['Set up VR editing', 'VR setup headset controllers immersive virtual reality'],
@@ -751,7 +751,7 @@ const taskNames: Record<string, [string, string]> = {
   'environment': ['Change the sky, lighting and fog', 'sun light bake lightmaps shadows'],
   'appearance': ['Preview textures and lighting', 'materials lightmaps decals'],
   'tags': ['Edit weapons, vehicles and materials', 'replace swap texture bitmap tag editor'],
-  'build': ['Build and test a map', 'compile package export playtest'],
+  'build': ['Build and test a map', 'compile package export playtest share mod zip send friend'],
   'sessions': ['Host a private game', 'halo server multiplayer'],
   'missions': ['Plan a mission', 'objectives campaign mission director'],
   'library': ['Open a map', 'create new blank level'],
@@ -811,17 +811,21 @@ export function taskKeywords(feature: SparkFeature) {
   return [feature.title, feature.category, ...(taskNames[feature.id] ?? [])].join(' ');
 }
 export function searchWords(input: string) {
-  const words = input.trim().toLowerCase().slice(0,120).split(/\s+/).filter(Boolean);
-  const meaningful = words.filter(word => !/^(how|do|i|can|my|the|a|an|to|where|is|in|for|you)$/.test(word));
+  const words = input.trim().toLowerCase().slice(0,120).split(/[\s?!,.:;“”→]+/).filter(Boolean);
+  const meaningful = words.filter(word => !/^(how|do|i|can|my|the|a|an|to|where|is|in|for|you|find|want|me|please|with|does|it)$/.test(word));
   return meaningful.length ? meaningful : words;
 }
-const guideIndex = SPARK_FEATURES.map(feature =>
+const guideIndex = new Map(SPARK_FEATURES.map(feature => [feature.id,
   [taskKeywords(feature), taskSummary(feature), feature.summary, ...feature.steps].join(' ').toLowerCase(),
-);
+] as const));
+export function matchesGuide(id:string, words:readonly string[]) {
+  const text=guideIndex.get(id);
+  return !!text && words.every(word=>text.includes(word));
+}
 export function searchFeatures(query: string, category = 'All'): SparkFeature[] {
   const words = searchWords(query);
-  return SPARK_FEATURES.filter((feature, index) =>
+  return SPARK_FEATURES.filter(feature =>
     (category === 'All' || feature.category === category) &&
-    words.every(word => guideIndex[index].includes(word)),
+    matchesGuide(feature.id,words),
   );
 }
