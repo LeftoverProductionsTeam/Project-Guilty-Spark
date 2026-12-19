@@ -28,11 +28,13 @@ export default function AnimatedBiped({
   animation,
   onError,
   timeline,
+  onPose,
 }: {
   model: OwnedModelView;
   animation?: AnimationPreview | null;
   onError: (message: string) => void;
   timeline?: RehearsalAnimationTrack;
+  onPose?: (positions: Float32Array) => void;
 }) {
   const group = useRef<Group>(null),
     elapsed = useRef(0),
@@ -120,6 +122,7 @@ export default function AnimatedBiped({
         player, time: elapsed.current, loop, rootMotion,
         frame: player.sample(elapsed.current, loop, rootMotion),
       } : before;
+      onPose?.(sample.frame.positions);
       // A material update can replace the draw geometry while the clip is paused.
       // Apply the current pose to each new position buffer before it draws.
       group.current.traverse((object) => {

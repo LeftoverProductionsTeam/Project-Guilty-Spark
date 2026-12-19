@@ -64,7 +64,8 @@ export default function HomeModel({ data,busy,controls }: { data: Bootstrap;busy
   return (
     <div className="home-native-model" data-lighting="studio" data-model-available={!!model}>
       {model ? (
-        <NativeModelPreview key={showcaseKey(model)} asset={model} showcase cornerControls={controls} requireAnimation={character === 'johnson'} environment={homeLighting}/>
+        <NativeModelPreview key={showcaseKey(model)} asset={model} showcase cornerControls={controls}
+          headPortrait={model.class==='bipd' && !/(?:^|[\\/])(?:monitor|343|sentinel)[\\/]/i.test(model.path)} requireAnimation={character === 'johnson'} environment={homeLighting}/>
       ) : (
         createPortal(<small role="status">{message}</small>,controls)
       )}

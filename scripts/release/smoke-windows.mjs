@@ -1235,6 +1235,12 @@ try {
     await expect.poll(async()=>(await playback()).playing).toBe(true);
     await page.screenshot({ path: path.join(root, 'map-library-johnson.png') });
     const hash = await preview.getAttribute('data-model-source-hash');
+    await expect(preview).toHaveAttribute('data-head-portrait','true');
+    await picker.selectOption('character:cortana');
+    await expect(preview).toHaveAttribute('data-model-first-frame','true',{timeout:90000});
+    await expect(preview).toHaveAttribute('data-head-portrait','true');
+    await expect(preview).not.toHaveAttribute('data-model-variant','sgt_johnson-100');
+    await page.screenshot({ path: path.join(root, 'map-library-cortana.png') });
     receipt.homeLibrary = { fullWidth: true, integratedShowcase: true, cornerModel: true, previewWidth: stage.width, narrowPreviewWidth: narrowStage.width, modelHeight: view.height, narrowModelHeight: narrowModel.height, preservedLayout: true, gap: 5, left, right,
       johnson: { name: sample.name, bones: sample.bones, hash, moving: true } };
     receipt.checks.push('Full-width Map Library with a transparent corner model, upright Spark tracking and animated Johnson');

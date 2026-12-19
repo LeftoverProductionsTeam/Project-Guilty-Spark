@@ -1315,3 +1315,8 @@ body .gs-spark-emblem[data-portrait=true]:has(.native-model-preview[data-model-f
 .gs-model-options .native-model-animation-controls select {flex:1;max-width:none;}
 .gs-model-options .native-model-animation-controls button {min-width:28px;}
 .gs-model-options .native-model-animation-controls button:hover {border-color:var(--accent);}
+
+/* Soften the neck at the edge of the transparent title-bar portrait. */
+.gs-spark-emblem .native-model-preview[data-head-portrait=true] canvas {
+  mask-image: linear-gradient(#000 80%, transparent 100%);
+}

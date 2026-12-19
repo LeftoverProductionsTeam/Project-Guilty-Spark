@@ -94,6 +94,7 @@ function Model({
   live,
   showcase,
   corner,
+  headPortrait,
   portrait,
   animation,
   framingClip,
@@ -109,6 +110,7 @@ function Model({
   live: boolean;
   showcase: boolean;
   corner:boolean;
+  headPortrait:boolean;
   portrait: boolean;
   animation?: AnimationPreview;
   framingClip?: AnimationClip;
@@ -155,6 +157,7 @@ function Model({
     window.addEventListener('pointermove', follow, { passive: true, capture: true });
     return () => window.removeEventListener('pointermove', follow, true);
   }, [interactiveShowcase, live, invalidate]);
+  const pivot = useRef<THREE.Group>(null);
   const fit = useMemo(() => {
     let positions: ArrayLike<number> = view.mesh.positions;
     if (interactiveShowcase && framingClip) {
@@ -167,18 +170,46 @@ function Model({
     const box = new THREE.Box3(), vertex = new THREE.Vector3();
     for (let i = 0; i < positions.length; i += 3)
       box.expandByPoint(vertex.set(positions[i], positions[i + 1], positions[i + 2]));
+    if (headPortrait && !box.isEmpty()) {
+      // Track the skinned head, even when a pose moves it away from the body axis.
+      const rig = view.mesh.rig;
+      const heads = rig?.nodes.map(node => /(?:^|[ _-])head(?:$|[ _-])/i.test(node.name));
+      const offsets: number[] = [];
+      if (rig && heads?.some(Boolean)) {
+        for (let i = 0, w = 0; i < positions.length; i += 3, w += 2) {
+          const influence = (heads[rig.indices[w]] ? rig.weights[w] : 0)
+            + (heads[rig.indices[w + 1]] ? rig.weights[w + 1] : 0);
+          if (influence >= .5) offsets.push(i);
+        }
+      }
+      if (!offsets.length) {
+        const chin = box.max.z - (box.max.z - box.min.z) * .14;
+        for (let i = 0; i < positions.length; i += 3) if (positions[i + 2] >= chin) offsets.push(i);
+      }
+      const bounds = new THREE.Box3();
+      const follow = (pose: ArrayLike<number>, target: THREE.Vector3) => {
+        bounds.makeEmpty();
+        for (const i of offsets) bounds.expandByPoint(vertex.set(pose[i], pose[i + 1], pose[i + 2]));
+        bounds.getCenter(target);
+      };
+      const center = new THREE.Vector3();
+      follow(positions, center);
+      const size = bounds.getSize(new THREE.Vector3());
+      const radius = Math.max(size.z, size.y) * .51;
+      if (radius > .001) return { center, radius, follow };
+    }
     const center = box.getCenter(new THREE.Vector3());
     let radius = 0.01;
     for (let i = 0; i < positions.length; i += 3)
       radius = Math.max(radius, vertex.set(positions[i], positions[i + 1], positions[i + 2]).distanceTo(center));
     return { center, radius };
-  }, [interactiveShowcase, framingClip, view.mesh]);
+  }, [interactiveShowcase, framingClip, view.mesh, headPortrait]);
   useEffect(() => {
     camera.up.set(0, 0, 1);
     const aspect=camera instanceof THREE.PerspectiveCamera?camera.aspect:1;
     const stored=thumbnailFrame?null:readMapSession<unknown>(identity.projectId,sessionKey,null);
     const restore=!showcase&&framing.revision===0&&validModelPreviewCamera(stored,identity.sourceHash,fit.radius)?stored:null;
-    camera.position.fromArray(restore?.position??(portrait?[fit.radius*3.15,0,0]:modelFitPosition(corner?fit.radius*.93:fit.radius,aspect,42,corner?'front':framing.preset)));
+    camera.position.fromArray(restore?.position??(portrait?[fit.radius*3.15,0,0]:modelFitPosition(corner?fit.radius*(fit.follow ? .95 : .85):fit.radius,aspect,42,corner?'front':framing.preset)));
     const target=new THREE.Vector3().fromArray(restore?.target??[0,0,0]);
     controls.current?.target.copy(target);camera.lookAt(target);controls.current?.update();
     showcaseRestYaw.current = Math.atan2(camera.position.y - target.y, camera.position.x - target.x);
@@ -249,11 +280,16 @@ function Model({
   }, [markerPosition, vrPoint, gl, invalidate]);
   return (
     <><group ref={group}>
-      <group position={fit.center.clone().multiplyScalar(-1)}>
+      <group ref={pivot} position={fit.center.clone().multiplyScalar(-1)}>
         {surface === 'collision' ? (
           collision && <HaloMesh data={collision} wireframe color="#84dddb" />
         ) : animation ? (
-          <AnimatedBiped model={view} animation={animation} onError={onAnimationError} />
+          <AnimatedBiped model={view} animation={animation} onError={onAnimationError}
+            onPose={fit.follow ? positions => {
+              if (!pivot.current) return;
+              fit.follow(positions, pivot.current.position);
+              pivot.current.position.negate();
+            } : undefined} />
         ) : (
           <HaloMesh
             data={view.mesh}
@@ -296,6 +332,7 @@ export default function NativeModelPreview({
   onSnapshot,
   thumbnail = false,
   cornerControls,
+  headPortrait = false,
   showcase = false,
   portrait = false,
   animate = showcase,
@@ -309,6 +346,7 @@ export default function NativeModelPreview({
   firstPersonWeaponId?: number;
   vrPoint?: VrPointPreview;
   cornerControls?:HTMLElement;
+  headPortrait?:boolean;
   showcase?: boolean;
   portrait?: boolean;
   animate?: boolean;
@@ -519,6 +557,7 @@ export default function NativeModelPreview({
       data-model-triangles={view ? view.mesh.indices.length / 3 : 0}
       data-model-shader-ids={materialIds.join(',')}
       data-model-ready={!!view?.ready}
+      data-head-portrait={headPortrait}
       data-model-first-frame={firstFrame===frameKey}
       data-model-surface={surface}
       data-collision-triangles={surface==='collision'&&collisionValue?.mesh?collisionValue.mesh.indices.length/3:undefined}
@@ -573,6 +612,7 @@ export default function NativeModelPreview({
               live={live&&visible&&activity.active}
               showcase={showcase}
               corner={!!cornerControls}
+              headPortrait={headPortrait}
               portrait={portrait}
               animation={animation}
               framingClip={framingClip}
