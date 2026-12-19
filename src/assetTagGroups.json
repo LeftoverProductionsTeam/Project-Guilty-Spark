@@ -1,0 +1,91 @@
+{
+  "bitmaps": {
+    "label": "Bitmaps & textures",
+    "classes": [
+      "bitm"
+    ]
+  },
+  "shaders": {
+    "label": "Materials & shaders",
+    "classes": [
+      "shdr",
+      "senv",
+      "soso",
+      "sotr",
+      "schi",
+      "scex",
+      "swat",
+      "sgla",
+      "smet",
+      "spla"
+    ]
+  },
+  "meshes": {
+    "label": "Model tags",
+    "classes": [
+      "mod2",
+      "mode",
+      "coll",
+      "phys"
+    ]
+  },
+  "animation": {
+    "label": "Animations",
+    "classes": [
+      "antr",
+      "magy"
+    ]
+  },
+  "hud": {
+    "label": "HUD & menus",
+    "classes": [
+      "hud#",
+      "hudg",
+      "unhi",
+      "wphi",
+      "grhi",
+      "DeLa",
+      "Soul",
+      "font",
+      "ustr",
+      "str#",
+      "hmt "
+    ]
+  },
+  "effects": {
+    "label": "Effects & particles",
+    "classes": [
+      "effe",
+      "part",
+      "pctl",
+      "cont",
+      "deca",
+      "lens",
+      "ligh",
+      "elec",
+      "flag",
+      "glw!",
+      "rain",
+      "jpt!",
+      "cdmg"
+    ]
+  },
+  "level": {
+    "label": "Levels, BSPs & skies",
+    "classes": [
+      "scnr",
+      "sbsp",
+      "sky ",
+      "fog ",
+      "wind"
+    ]
+  },
+  "actors": {
+    "label": "AI & dialogue",
+    "classes": [
+      "actr",
+      "actv",
+      "udlg"
+    ]
+  }
+}

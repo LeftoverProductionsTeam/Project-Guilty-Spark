@@ -2163,6 +2163,13 @@ try {
     const add = library.getByRole('button',{name:/^Add .*warthog.* at view$/i}).first();
     await expect(add).toBeEnabled();
     const picture = add.locator('..').locator('.asset-preview-drag');
+    await picture.getByRole('button',{name:/^Collections for /}).click();
+    await library.getByLabel('Collection name',{exact:true}).fill('Garage');
+    await library.getByRole('button',{name:'Save to collection'}).click();
+    const assetType=library.getByLabel('Asset library type',{exact:true});
+    await assetType.selectOption('bitmaps');
+    await expect(library.getByRole('region',{name:'Loaded map tags'}).locator('code').first()).toHaveText('bitm');
+    await assetType.selectOption('vehi');
     await expect(picture.locator('img')).toBeVisible({timeout:30000});
     await revealPagedControl(picture);
     const from = await picture.boundingBox();
@@ -2207,9 +2214,13 @@ try {
     await expect(library).toBeHidden();await shortcut.click();await expect(library).toBeVisible();
     await expect(library.getByRole('searchbox',{name:'Search loaded assets',exact:true})).toHaveValue('warthog');
     await expect(slider).toHaveValue('72');
+    await assetType.selectOption('collection:Garage');
+    await expect(library.locator('.viewport-asset-list article')).toHaveCount(1);
+    await expect(add).toBeEnabled();
+    await expect(picture.locator('.asset-bookmark')).toHaveAttribute('data-saved','true');
     expect((await call('open_project',{id})).project.scene).toEqual(saved);
     expect(hash(await fs.readFile(map))).toBe(originalHash);
-    receipt.assetLibrary = {mapSha256:originalHash,projectId:id,before,after:saved.length,search:true,placement:true,dragAndDrop:true,dragImportMs,undoRedo:true,saveReopen:true,savedClosedLayout:true,previewSizePersistence:true};
+    receipt.assetLibrary = {collectionReopen:true,bitmapCategory:true,mapSha256:originalHash,projectId:id,before,after:saved.length,search:true,placement:true,dragAndDrop:true,dragImportMs,undoRedo:true,saveReopen:true,savedClosedLayout:true,previewSizePersistence:true};
     receipt.checks.push('Asset Library discovery, search, native asset placement, Undo/Redo, Save/reopen and workspace preference persistence');
   }
   if (process.env.SPARK_GUIDE_SWEEP === '1') {

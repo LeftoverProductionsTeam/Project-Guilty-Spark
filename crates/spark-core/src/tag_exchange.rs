@@ -57,43 +57,100 @@ impl TagExtractReceipt {
         inventory_with_limit(root, extraction_file_limit(self.source_version, &self.requested_tag))
     }
 }
+const TAG_EXTENSIONS: &[(&str,&str)] = &[
+        ("scnr","scenario"),("sbsp","scenario_structure_bsp"),
+        ("weap","weapon"),("proj","projectile"),("bipd","biped"),
+        ("scen","scenery"),("vehi","vehicle"),("eqip","equipment"),("garb","garbage"),
+        ("itmc","item_collection"),("bitm","bitmap"),
+        ("senv","shader_environment"),("soso","shader_model"),
+        ("schi","shader_transparent_chicago"),("scex","shader_transparent_chicago_extended"),
+        ("sky ","sky"),("actr","actor"),("actv","actor_variant"),
+        ("mod2","gbxmodel"),("mode","model"),("antr","model_animations"),
+        ("snd!","sound"),("lsnd","sound_looping"),
+        ("effe","effect"),("jpt!","damage_effect"),
+        ("mach","device_machine"),("ctrl","device_control"),
+        ("lifi","device_light_fixture"),("matg","globals"),
+        ("trak","camera_track"),("coll","model_collision_geometry"),
+        ("DeLa","ui_widget_definition"),("Soul","ui_widget_collection"),
+        ("tagc","tag_collection"),("ustr","unicode_string_list"),("str#","string_list"),
+        ("font","font"),("hmt ","hud_message_text"),("hud#","hud_number"),
+        ("hudg","hud_globals"),("wphi","weapon_hud_interface"),
+        ("unhi","unit_hud_interface"),("grhi","grenade_hud_interface"),
+        ("vcky","virtual_keyboard"),("mply","multiplayer_scenario_description"),
+        ("sotr","shader_transparent_generic"),
+        ("spla","shader_transparent_plasma"),("swat","shader_transparent_water"),
+        ("sgla","shader_transparent_glass"),("smet","shader_transparent_meter"),
+        ("fog ","fog"),("ssce","sound_scenery"),("snde","sound_environment"),
+        ("ligh","light"),("lens","lens_flare"),("deca","decal"),
+        ("mgs2","light_volume"),("colo","color_table"),
+        ("devc","input_device_defaults"),("metr","meter"),
+        ("phys","physics"),("pphy","point_physics"),("part","particle"),
+        ("pctl","particle_system"),("rain","weather_particle_system"),
+        ("wind","wind"),("cont","contrail"),("flag","flag"),("elec","lightning"),
+        ("ant!","antenna"),("glw!","glow"),("cdmg","continuous_damage_effect"),
+        ("udlg","dialogue"),("foot","material_effects"),("boom","spheroid"),
+        ("dobc","detail_object_collection"),("plac","placeholder"),
+];
 pub fn extension(class:&str)->Result<&'static str>{
-    match class {
-        "scnr"=>Ok("scenario"),"sbsp"=>Ok("scenario_structure_bsp"),
-        "weap"=>Ok("weapon"),"proj"=>Ok("projectile"),"bipd"=>Ok("biped"),
-        "scen"=>Ok("scenery"),"vehi"=>Ok("vehicle"),"eqip"=>Ok("equipment"),"garb"=>Ok("garbage"),
-        "itmc"=>Ok("item_collection"),"bitm"=>Ok("bitmap"),
-        "senv"=>Ok("shader_environment"),"soso"=>Ok("shader_model"),
-        "schi"=>Ok("shader_transparent_chicago"),"scex"=>Ok("shader_transparent_chicago_extended"),
-        "sky "=>Ok("sky"),"actr"=>Ok("actor"),"actv"=>Ok("actor_variant"),
-        "mod2"=>Ok("gbxmodel"),"mode"=>Ok("model"),"antr"=>Ok("model_animations"),
-        "snd!"=>Ok("sound"),"lsnd"=>Ok("sound_looping"),
-        "effe"=>Ok("effect"),"jpt!"=>Ok("damage_effect"),
-        "mach"=>Ok("device_machine"),"ctrl"=>Ok("device_control"),
-        "lifi"=>Ok("device_light_fixture"),"matg"=>Ok("globals"),
-        "trak"=>Ok("camera_track"),"coll"=>Ok("model_collision_geometry"),
-        "DeLa"=>Ok("ui_widget_definition"),"Soul"=>Ok("ui_widget_collection"),
-        "tagc"=>Ok("tag_collection"),"ustr"=>Ok("unicode_string_list"),"str#"=>Ok("string_list"),
-        "font"=>Ok("font"),"hmt "=>Ok("hud_message_text"),"hud#"=>Ok("hud_number"),
-        "hudg"=>Ok("hud_globals"),"wphi"=>Ok("weapon_hud_interface"),
-        "unhi"=>Ok("unit_hud_interface"),"grhi"=>Ok("grenade_hud_interface"),
-        "vcky"=>Ok("virtual_keyboard"),"mply"=>Ok("multiplayer_scenario_description"),
-        "sotr"=>Ok("shader_transparent_generic"),
-        "spla"=>Ok("shader_transparent_plasma"),"swat"=>Ok("shader_transparent_water"),
-        "sgla"=>Ok("shader_transparent_glass"),"smet"=>Ok("shader_transparent_meter"),
-        "fog "=>Ok("fog"),"ssce"=>Ok("sound_scenery"),"snde"=>Ok("sound_environment"),
-        "ligh"=>Ok("light"),"lens"=>Ok("lens_flare"),"deca"=>Ok("decal"),
-        "mgs2"=>Ok("light_volume"),"colo"=>Ok("color_table"),
-        "devc"=>Ok("input_device_defaults"),"metr"=>Ok("meter"),
-        "phys"=>Ok("physics"),"pphy"=>Ok("point_physics"),"part"=>Ok("particle"),
-        "pctl"=>Ok("particle_system"),"rain"=>Ok("weather_particle_system"),
-        "wind"=>Ok("wind"),"cont"=>Ok("contrail"),"flag"=>Ok("flag"),"elec"=>Ok("lightning"),
-        "ant!"=>Ok("antenna"),"glw!"=>Ok("glow"),"cdmg"=>Ok("continuous_damage_effect"),
-        "udlg"=>Ok("dialogue"),"foot"=>Ok("material_effects"),"boom"=>Ok("spheroid"),
-        "dobc"=>Ok("detail_object_collection"),"plac"=>Ok("placeholder"),
-        _=>invalid(format!("Invader tag class {class:?} needs a verified extension mapping before extraction"))
+    match TAG_EXTENSIONS.iter().find(|(id,_)| *id == class) {
+        Some((_,ext)) => Ok(*ext),
+        None => invalid(format!("Invader tag class {class:?} needs a verified extension mapping before extraction"))
     }
 }
+
+// Browse names only. Never issue a transfer receipt or trust source data
+// based on a filename. The existing importer still validates actual bytes.
+#[derive(serde::Serialize,Default)]
+pub struct KitListing {
+    pub tags: Vec<(&'static str, String)>,
+    pub skipped: usize,
+    pub truncated: bool,
+}
+pub fn list_kit_tags(root:&Path) -> Result<KitListing> {
+    crate::reject_links(root)?;
+    if root.parent().is_none() || !root.is_dir() {
+        return invalid("Select the editing kit tags folder in Settings");
+    }
+    let mut result = KitListing::default();
+    let mut pending = vec![root.to_path_buf()];
+    let mut remaining = 100_000;
+    'folders: while let Some(folder) = pending.pop() {
+        if crate::reject_links(&folder).is_err() {result.skipped+=1;continue;}
+        let entries = match std::fs::read_dir(&folder) {
+            Ok(entries)=>entries,
+            Err(e) if folder == root => return Err(e.into()),
+            Err(_) => {result.skipped+=1;continue;}
+        };
+        for entry in entries {
+            if remaining==0 {result.truncated=true;break 'folders;}
+            remaining-=1;
+            let Ok(entry)=entry else {result.skipped+=1;continue};
+            let Ok(ty)=entry.file_type() else {result.skipped+=1;continue};
+            let path=entry.path();
+            if ty.is_dir() {pending.push(path);continue;}
+            if !ty.is_file() {result.skipped+=1;continue;}
+            let Some(ext)=path.extension().and_then(|v|v.to_str()) else {continue};
+            let Some(&(class,_))=TAG_EXTENSIONS.iter().find(|(_,v)|ext.eq_ignore_ascii_case(v)) else {continue};
+            let Some(name)=path.strip_prefix(root).ok().and_then(|p|p.to_str()) else {result.skipped+=1;continue};
+            result.tags.push((class,name.replace('\\',"/")));
+        }
+    }
+    result.tags.sort_unstable_by(|a,b|a.1.cmp(&b.1));
+    Ok(result)
+}
+
+#[test]
+fn kit_listing_uses_native_extensions_and_relative_paths(){
+    let dir=tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("sky")).unwrap();
+    for name in ["sky/day.SKY","secret.txt","day.weapon.bak","grass.bitmap"]{
+        std::fs::write(dir.path().join(name),[]).unwrap();
+    }
+    let list=list_kit_tags(dir.path()).unwrap();
+    assert_eq!(list.tags,vec![("bitm","grass.bitmap".into()),("sky ","sky/day.SKY".into())]);
+    assert!(!list.truncated);
+}
+
 fn extraction_file_limit(source_version: u32, requested_tag: &str) -> usize {
     // Whole MCC scenarios can carry many more small tags. Keep the ordinary
     // asset limit and the same byte, path, and receipt checks for both.

@@ -106,11 +106,11 @@ function ModelThumbnail({item}:{item:ModelItem}){
 }
 function AssetPreview({item,cacheKey,persistent}:{item:ModelItem;cacheKey:string;persistent:boolean}) {
   const host = useRef<HTMLDivElement>(null),
-    complete = useRef<((url: string, completeMaterials?:boolean) => void) | null>(null);
+    cancel = useRef<(()=>void)|null>(null);
   const [src, setSrc] = useState(thumbs.get(cacheKey) ?? ''),
     [diskHit,setDiskHit]=useState(false),
     [error, setError] = useState(''),
-    [render, setRender] = useState(false);
+    [snapshot, setSnapshot] = useState<((url:string,ok?:boolean)=>void)|null>(null);
   const activity=useWorkspaceActivity();
   useEffect(() => {
     if(item.kind!=='model'||src||!activity.active||!activity.graphicsResident)return;
@@ -131,13 +131,23 @@ function AssetPreview({item,cacheKey,persistent}:{item:ModelItem;cacheKey:string
           await new Promise<void>((resolve, reject) => {
             const timer = setTimeout(() => {
               finished=true;
-              complete.current=null;
-              if(active)setRender(false);
+              cancel.current=null;
+              if(active)setSnapshot(null);
               reject(Error('Model preview timed out. Open the source to inspect its missing resources.'));
             },30000);
-            complete.current = (url, completeMaterials) => {
+            let pending=true;
+            cancel.current=()=>{
+              pending=false;
               clearTimeout(timer);
-              complete.current=null;
+              cancel.current=null;
+              setSnapshot(null);
+              resolve();
+            };
+            const finish=(url:string,completeMaterials?:boolean)=>{
+              if(!pending||finished)return;
+              pending=false;
+              clearTimeout(timer);
+              cancel.current=null;
               finished=true;
               if(active){
                 if(url){
@@ -147,11 +157,11 @@ function AssetPreview({item,cacheKey,persistent}:{item:ModelItem;cacheKey:string
                 }else{
                   setError('Model unavailable in this source map.');
                 }
-                setRender(false);
+                setSnapshot(null);
               }
               resolve();
             };
-            setRender(true);
+            setSnapshot(()=>finish);
           });
         },priority);
       })().catch(error=>{
@@ -163,7 +173,7 @@ function AssetPreview({item,cacheKey,persistent}:{item:ModelItem;cacheKey:string
       });
     };
     const element=host.current;
-    const stop=element && watchPreview(element,value=>{visible=value;if(value)startVisible();});
+    const stop=element && watchPreview(element,value=>{visible=value;if(value)startVisible();else cancel.current?.();});
     const enter=()=>{hovered=true;},leave=()=>{hovered=false;};
     if(element){
       element.addEventListener('pointerenter',enter);
@@ -174,16 +184,16 @@ function AssetPreview({item,cacheKey,persistent}:{item:ModelItem;cacheKey:string
       stop?.();
       element?.removeEventListener('pointerenter',enter);
       element?.removeEventListener('pointerleave',leave);
-      complete.current?.('');
-      setRender(false);
+      cancel.current?.();
+      setSnapshot(null);
     };
   }, [cacheKey, persistent, src, activity.active, activity.graphicsResident]);
   return (
     <div className="library-asset-preview" ref={host} data-preview-source={diskHit?'disk':undefined}>
-      {render ? (
+      {snapshot ? (
           <>
             <small className="asset-thumb-loading">Loading&hellip;</small>
-            <NativeModelPreview asset={item.asset} live={false} thumbnail onSnapshot={(url,ok) => complete.current?.(url,ok)} />
+            <NativeModelPreview asset={item.asset} live={false} thumbnail onSnapshot={snapshot} />
           </>
         ) : src ? (
           <img src={src} draggable={false} alt={'Actual textured Halo model: ' + item.name} width="192" height="128" />

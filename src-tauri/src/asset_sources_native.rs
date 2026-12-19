@@ -384,7 +384,7 @@ pub(super) struct IndexSearch {
 #[tauri::command]
 pub(super) async fn search_asset_source_indexes(app: tauri::AppHandle, source_ids: Vec<String>, term: String, kind: String, offset: Option<u32>) -> Reply<IndexSearch> {
     if source_ids.len() > 5120 || term.len() > 240 ||
-        !["all","tags","models","sounds","doors","scen","weap","vehi","eqip","bipd","ctrl","itmc"].contains(&kind.as_str()) {
+        !["all","tags","models","sounds","doors","scen","weap","vehi","eqip","bipd","ctrl","itmc"].contains(&kind.as_str()) && core::library::Library::asset_tag_classes(&kind).is_none() {
         return Err("Asset Library search exceeds its supported filters or bounds".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
@@ -657,4 +657,30 @@ pub(super) fn default_material_map_for(state:&AppState,runtimes:&[runtime::Runti
         }
     }
     Err("Link an owned matching Blood Gulch map to supply its exact grass and metal shaders".into())
+}
+
+// No caller-supplied filesystem paths. Scan only on explicit shelf demand.
+#[tauri::command]
+pub(super) async fn editing_kit_assets(app:tauri::AppHandle) -> Reply<Vec<(String,tag_exchange::KitListing)>> {
+    static SCAN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    tauri::async_runtime::spawn_blocking(move || {
+        let _scan=SCAN.try_lock().map_err(|_|"Another window is reading the editing kit. Try again shortly.")?;
+        let state=app.state::<AppState>();
+        let settings=lock(&state.settings)?.clone();
+        let mut roots=Vec::new();
+        if let Some(tags)=settings.hek_tags_directory.or_else(||settings.hek_directory.map(|p|p.join("tags"))) {
+            roots.push(tags);
+        }
+        if let Some(root)=lock(&state.installation)?.editing_tools.as_ref(){
+            let tags=root.join("tags");
+            if tags.is_dir()&&!roots.contains(&tags){roots.push(tags);}
+        }
+        let mut lists=vec![];
+        for root in roots {
+            let name=root.display().to_string();
+            let listing=tag_exchange::list_kit_tags(&root).unwrap_or_else(|_|tag_exchange::KitListing{skipped:1,..Default::default()});
+            lists.push((name,listing));
+        }
+        Ok(lists)
+    }).await.map_err(error)?
 }

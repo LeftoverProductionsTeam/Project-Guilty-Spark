@@ -1,21 +1,40 @@
-import { ArrowLeftRight, Scaling, Box, Crosshair, Car, UserRound, Package, Boxes, Settings2, DoorOpen, Volume2, Music, Image, Paintbrush, FileBox, Layers } from 'lucide-react';
+import { Star, ArrowLeftRight, Scaling, Box, Crosshair, Car, UserRound, Package, Boxes, Settings2, DoorOpen, Volume2, Music, Image, Paintbrush, FileBox, Layers } from 'lucide-react';
+import tagCategories from '../assetTagGroups.json';
 import { searchMapTags } from '../tagRenames';
 import AssetSourceBrowser from './AssetSourceBrowser';
 import LibraryAssetPreview from './LibraryAssetPreview';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { discoverAssetSources, loadAssetSource, searchAssetSourceIndexes } from '../assetSources';
 import type { AssetIndexEntry, AssetSourceCandidate, AssetSourceInventory } from '../assetSources';
-import { native } from '../api';
+import { call, native } from '../api';
 import type { CSSProperties, PointerEvent, ReactNode } from 'react';
 import { useMapState } from '../mapSession';
 import { useWorkspaceActivity } from './WorkspaceActivity';
-import { assetGroups, assetSearchText, filterViewportAssets } from '../viewportAssets';
+import { assetGroups, viewportNativeAssetMatchesType, assetSearchText, filterViewportAssets } from '../viewportAssets';
 import type { AssetSourceDocument } from '../assetSources';
 import type { ViewportAsset } from '../viewportAssets';
 import type { MapDocument } from '../mapDocuments';
 import type { Vec3 } from '../types';
 import '../viewportAssets.css';
 type IndexedHit = {map: AssetSourceCandidate; tag: AssetIndexEntry};
+type KitListing=[string,{tags:[string,string][];skipped:number;truncated:boolean}];
+let kitRequest:Promise<KitListing[]>|undefined;
+function readKits(){
+  return kitRequest??=call<KitListing[]>('editing_kit_assets').finally(()=>{kitRequest=undefined;});
+}
+const collectionKey='spark.assetCollections.v1';
+type Bookmark={collection:string;identity:string;source:string;title:string;name:string};
+function identity(item:ViewportAsset){
+  const hash=item.kind==='model'?item.asset.sourceSha256:item.kind==='sound'?item.sourceSha256:'';
+  return JSON.stringify([item.key,item.path,hash]);
+}
+function readBookmarks():Bookmark[]{
+  try{
+    const data:unknown=JSON.parse(localStorage.getItem(collectionKey)??'[]');
+    if(Array.isArray(data))return data.filter(b=>b&&[b.collection,b.identity,b.source,b.title,b.name].every(v=>typeof v==='string'));
+  }catch{/* Storage may be unavailable. Saving reports the error. */}
+  return [];
+}
 const indexedHitLimit = 60;
 const tagIcons=new Map<string,typeof Box>([
   ['weap',Crosshair],['vehi',Car],['bipd',UserRound],['scen',Box],['eqip',Package],['itmc',Boxes],
@@ -76,12 +95,19 @@ export default function ViewportAssetLibrary({
   const loading = useRef(false);
   const {active} = useWorkspaceActivity();
   const [indexSearch,setIndexSearch] = useState<{key:string;maps:AssetSourceCandidate[];hits:IndexedHit[];scanning:boolean;unavailable:number}|null>(null);
-  async function chooseSource(value: string) {
+  async function chooseSource(value: string, selected?:AssetIndexEntry) {
+    if(value==='kits')setKind('tags');
     if (!value.startsWith('discovered:')) {setSource(value); return;}
     if (loading.current) return;
     loading.current = true; setSourceBusy(true); setSourceError('');
     try {
-      await loadAssetSource(value.slice(11), open=>setSource(open.project.id));
+      const sources=await loadAssetSource(value.slice(11), open=>setSource(open.project.id));
+      if(selected){
+        const matches=sources.filter(source=>source.inspection?.tags.some(t=>
+          t.id===selected.id&&t.class===selected.class&&t.path===selected.path));
+        if(matches.length!==1)throw Error('The source changed or the tag is ambiguous. Select the loaded map and search again.');
+        await openTag(matches[0].project.id,selected.id);
+      }
     }
     catch (error) {setSourceError(String(error));}
     finally {loading.current = false; setSourceBusy(false);}
@@ -95,6 +121,44 @@ export default function ViewportAssetLibrary({
   const [query, setQuery] = useMapState(projectId, 'viewport.library.query', ''),
     [source, setSource] = useMapState(projectId, 'viewport.library.source', 'all'),
     [kind, setKind] = useMapState(projectId, 'viewport.library.kind', 'all');
+  const [bookmarks,setBookmarks]=useState(readBookmarks);
+  const [editing,setEditing]=useState<ViewportAsset|null>(null);
+  const [group,setGroup]=useState('Favorites');
+  const collections=useMemo(()=>Array.from(new Set(bookmarks.map(b=>b.collection))),[bookmarks]);
+  useEffect(()=>{if(kind.startsWith('collection:')&&!collections.includes(kind.slice(11)))setKind('all');},[kind,collections,setKind]);
+  const collection=kind.startsWith('collection:')?kind.slice(11):'';
+  const pinned=useMemo(()=>new Set(bookmarks.filter(b=>!collection||b.collection===collection).map(b=>b.identity)),[bookmarks,collection]);
+  useEffect(()=>{
+    const reload=()=>setBookmarks(readBookmarks());
+    window.addEventListener('storage',reload);
+    window.addEventListener(collectionKey,reload);
+    return ()=>{window.removeEventListener('storage',reload);window.removeEventListener(collectionKey,reload);};
+  },[]);
+  function updateBookmarks(entry:Bookmark,remove:boolean){
+    const rest=readBookmarks().filter(b=>b.identity!==entry.identity||b.collection!==entry.collection);
+    if(!remove)rest.push(entry);
+    try{
+      localStorage.setItem(collectionKey,JSON.stringify(rest));
+      window.dispatchEvent(new Event(collectionKey));
+      if(collection&&!rest.some(b=>b.collection===collection))setKind('all');
+      setEditing(null);
+    }catch{setSourceError('Cannot save this collection. Check available local storage.');}
+  }
+  const category=Object.hasOwn(tagCategories,kind)?tagCategories[kind as keyof typeof tagCategories]:undefined;
+  const kitMode=source==='kits';
+  const tagMode=kind==='tags'||!!category||kitMode;
+  const [kits,setKits]=useState<KitListing[]|null>(null);
+  const [rescan,setRescan]=useState(0);
+  useEffect(()=>{
+    if(!active||!kitMode)return;
+    let current=true;
+    setKits(null);
+    setSourceError('');
+    readKits().then(rows=>{if(current)setKits(rows);},error=>{
+      if(current){setSourceError(String(error));setKits([]);}
+    });
+    return ()=>{current=false;};
+  },[active,kitMode,rescan]);
   const [storedPreviewSize, setPreviewSize] = useMapState(projectId, 'viewport.library.previewSize', 0);
   const [autoSize,setAutoSize] = useState(96);
   const shelf=useRef<HTMLDivElement>(null);
@@ -118,9 +182,14 @@ export default function ViewportAssetLibrary({
     const p=doc.history.current;
     return p && (doc.inspection || p.assets.length) ? [[p.id,p.title+' · '+(p.source?.engine??'Workshop source')] as const] : [];
   }),[ordered]);
-  const activeSource = sources.some(([id])=>id===source)?source:'all';
+  const activeSource = kitMode?'kits':sources.some(([id])=>id===source)?source:'all';
   // A scene edit replaces document objects without changing the set of
   // installed maps. Keep a completed index search across those edits.
+  const unresolved=useMemo(()=>{
+    if(!collection)return [];
+    const live=new Set(assets.map(identity));
+    return bookmarks.filter(b=>b.collection===collection&&!live.has(b.identity));
+  },[collection,bookmarks,assets]);
   const loadedIds=JSON.stringify(sources.map(([id])=>id).sort());
   const availableMaps=useMemo(()=>{
     const grouped=new Map<string,AssetSourceCandidate[]>();
@@ -146,7 +215,16 @@ export default function ViewportAssetLibrary({
   const [indexPage,setIndexPage]=useState(0);
   const [assetPage,setAssetPage]=useState(0);
   useEffect(()=>{setIndexPage(0);setAssetPage(0);},[term,kind,activeSource,projectId,inventory,scope]);
-  const indexKey=activeSource==='all'&&!tooLong?JSON.stringify([term,kind,indexPage]):'';
+  const kitRows=useMemo(()=>kitMode&&kits?kits.flatMap(([root,listing])=>listing.tags
+    .filter(([id,path])=>{
+      if(term&&!id.toLowerCase().includes(term)&&!assetSearchText(path).includes(term))return false;
+      if(category)return category.classes.includes(id);
+      if(kind==='tags')return true;
+      const object=Object.hasOwn(assetGroups,id);
+      if(kind==='all')return object||id==='snd!'||id==='lsnd';
+      return kind==='models'?object:viewportNativeAssetMatchesType(id,kind);
+    }).map(([id,path])=>({id,path,root}))):[],[kitMode,kits,term,category,kind]);
+  const indexKey=!collection&&activeSource==='all'&&!tooLong?JSON.stringify([term,kind,indexPage]):'';
   useEffect(()=>{
     if(!active||!indexKey||!searchableMaps.length)return;
     // A parked panel keeps its completed page. A new inventory, query or
@@ -183,28 +261,29 @@ export default function ViewportAssetLibrary({
   const indexed=indexKey&&indexSearch?.key===indexKey&&indexSearch.maps===searchableMaps?indexSearch:null;
   const searching=!!indexKey&&searchableMaps.length>0&&(!indexed||indexed.scanning);
   const shown = useMemo(()=>{
-    if(kind==='tags')return [];
+    if(tagMode)return [];
     if(activeSource!=='all'&&!assets.some(item=>item.sourceId===activeSource))return [];
-    const rows=filterViewportAssets(assets,activeSource,kind,query);
+    const matches=filterViewportAssets(assets,activeSource,collection?'all':kind,query);
+    const rows=collection?matches.filter(item=>pinned.has(identity(item))):matches;
     if(activeSource!=='all'||rows[0]?.sourceId===projectId)return rows;
     return rows.filter(row=>row.sourceId===projectId).concat(rows.filter(row=>row.sourceId!==projectId));
-  },[assets,activeSource,kind,query,projectId]);
-  const tagGroups=useMemo(()=>kind!=='tags'?[]:ordered.flatMap(doc=>{
+  },[assets,activeSource,kind,query,projectId,collection,pinned]);
+  const tagGroups=useMemo(()=>!tagMode?[]:ordered.flatMap(doc=>{
     const project=doc.history.current;
     if(!project||!doc.inspection||(activeSource!=='all'&&project.id!==activeSource))return [];
     const {matches:tags,paths}=searchMapTags(doc.inspection.tags,term,project.tagRenames);
-    return [{tags,paths,id:project.id,title:project.title}];
+    return [{tags:category?tags.filter(t=>category.classes.includes(t.class)):tags,paths,id:project.id,title:project.title}];
   }),[kind,ordered,activeSource,term]);
   const byTag = useMemo(()=>{
     const rows=new Map<string,ViewportAsset>();
-    if(kind==='tags')for(const item of assets) {
+    if(tagMode)for(const item of assets) {
       if(item.placementIssue)continue;
       const id=item.kind==='model'?item.asset.tagId:item.kind==='sound'?item.tagId:null;
       if(id!==null)rows.set(item.sourceId+':'+id,item);
     }
     return rows;
   },[kind,assets]);
-  const total=kind==='tags'?tagGroups.reduce((n,g)=>n+g.tags.length,0):shown.length;
+  const total=kitMode?kitRows.length:tagMode?tagGroups.reduce((n,g)=>n+g.tags.length,0):shown.length;
   const pageSize=150;
   const page=Math.max(0,Math.min(assetPage,Math.ceil(total/pageSize)-1));
   const tagRows=useMemo(()=>{
@@ -235,13 +314,13 @@ export default function ViewportAssetLibrary({
   const tagButtons=useMemo(()=>tagRows.map(({tag,id,title,renamed})=>{
           const key=id+':'+tag.id, item=byTag.get(key),Icon=tagIcons.get(tag.class)??FileBox;
           return <button key={key} type="button" disabled={unavailable}
-            title={title+' · '+(renamed?renamed+' (original: '+tag.path+')':tag.path)+(item?' · Drag to place':' · Open tag')}
+            title={title+' · '+(renamed?renamed+' (original: '+tag.path+')':tag.path)+' · '+tag.references.length+' direct references'+(tag.external?' · External resources':'')+(item?' · Drag to place':' · Open tag')}
             onPointerDown={item?event=>handlers.current.begin(item,event):undefined}
             onClick={event=>{if(!item||handlers.current.acceptClick(event))void handlers.current.openTag(id,tag.id).catch(error=>setSourceError(String(error)))}}>
             <code><Icon size={13} aria-hidden="true"/>{tag.class}</code><span>{renamed??tag.path}</span><small>{title}{renamed?' · Renamed':''}</small>
           </button>;
         }),[tagRows,byTag,unavailable]);
-  const CategoryIcon=tagIcons.get(kind)??(kind==='sounds'?Volume2:kind==='models'?Box:kind==='doors'?DoorOpen:kind==='tags'?FileBox:Boxes);
+  const CategoryIcon=tagIcons.get(kind)??(kind==='sounds'?Volume2:kind==='models'?Box:kind==='doors'?DoorOpen:tagMode?FileBox:Boxes);
   const cards=useMemo(()=>displayed.map((item) => {
           const Icon=item.kind==='model'?tagIcons.get(item.asset.class)??Box:item.kind==='mesh'?Box:Volume2;
           const block = item.placementIssue ?? placementFailures?.get(item.key)?.reason;
@@ -262,6 +341,11 @@ export default function ViewportAssetLibrary({
                 }}
               >
                 <LibraryAssetPreview item={item} />
+                <button type="button" className="asset-bookmark" aria-label={'Collections for '+item.name}
+                  data-saved={pinned.has(identity(item))||undefined} title="Save to a collection or remove from it"
+                  onClick={()=>{setGroup(collection||'Favorites');setEditing(item);}}>
+                  <Star size={14} fill={pinned.has(identity(item))?'currentColor':'none'}/>
+                </button>
                 {canReplace && (item.kind === 'model' || item.kind === 'mesh') && (
                   <button
                     type="button"
@@ -288,7 +372,7 @@ export default function ViewportAssetLibrary({
               </button>
             </article>
           );
-        }), [displayed,placementFailures,canReplace,unavailable]);
+        }), [displayed,placementFailures,canReplace,unavailable,pinned,collection]);
   const sourceIssues = [...new Set(displayed.flatMap(item=>item.placementIssue?[item.placementIssue]:[]))];
   const failedItems = useMemo(()=>{
     if(!placementFailures?.size)return [];
@@ -301,7 +385,7 @@ export default function ViewportAssetLibrary({
       style={{'--asset-preview-size': `${previewSize}px`} as CSSProperties}>
       <div className="asset-library-toolbar">
         <input aria-label="Search loaded assets" type="search" value={query}
-          onChange={event => setQuery(event.target.value)} placeholder={kind==='tags'?'Search tag paths or classes…':activeSource==='all'?'Search assets across maps…':'Search this map…'} />
+          onChange={event => setQuery(event.target.value)} placeholder={tagMode?'Search tag paths or classes…':activeSource==='all'?'Search assets across maps…':'Search this map…'} />
         <select
           aria-label="Asset library map"
           value={activeSource}
@@ -310,16 +394,19 @@ export default function ViewportAssetLibrary({
           onChange={(event) => void chooseSource(event.target.value)}
         >
           <option value="all">All sources</option>
+          {native&&<option value="kits">Editing kit tags</option>}
           {sourceOptions}
         </select>
         <CategoryIcon className="library-category-icon" size={16} aria-hidden="true"/>
         <select
           aria-label="Asset library type"
           value={kind}
-          onChange={(event) => setKind(event.target.value)}
+          onChange={(event) => {if(event.target.value.startsWith('collection:'))setSource('all');setKind(event.target.value);}}
         >
           <option value="all">Models and sounds</option>
+          {!!collections.length&&<optgroup label="My collections">{collections.map(name=><option key={name} value={'collection:'+name}>★ {name}</option>)}</optgroup>}
           <option value="tags">All map tags</option>
+          {Object.entries(tagCategories).map(([key,group])=><option key={key} value={key}>{group.label}</option>)}
           <option value="itmc">Item collections</option>
           <option value="models">All models</option>
           <option value="scen">Scenery</option>
@@ -337,7 +424,7 @@ export default function ViewportAssetLibrary({
           {importModel && <button type="button" aria-label="Import OBJ model" disabled={unavailable} onClick={importModel} title="Import OBJ model"><Box size={15}/><span>Import OBJ</span></button>}
           {importSound && <button type="button" aria-label="Import WAV / OGG sound" disabled={unavailable} onClick={importSound} title="Import WAV or OGG sound"><Music size={15}/><span>Import audio</span></button>}
         </div>}
-        {kind!=='tags'&&<label className="asset-preview-size" title="Preview size">
+        {!tagMode&&<label className="asset-preview-size" title="Preview size">
           <Scaling size={14} aria-hidden="true"/>
           <span>Preview size</span>
           <input type="range" aria-label="Preview size" min={48} max={160} step={8} value={previewSize}
@@ -345,6 +432,24 @@ export default function ViewportAssetLibrary({
         </label>}
       </div>
       {importing && <small role="status">Checking asset dependencies…</small>}
+      {editing&&<form className="button-row" onSubmit={event=>{
+        event.preventDefault();
+        if(group.trim())updateBookmarks({collection:group.trim(),identity:identity(editing),source:editing.sourceId,title:editing.sourceTitle,name:editing.name},false);
+      }}>
+        <strong>{editing.name}</strong>
+        <input aria-label="Collection name" placeholder="Collection name" value={group} maxLength={60} onChange={e=>setGroup(e.target.value)}/>
+        {!!collections.length&&<select aria-label="Use existing collection" value={collections.includes(group)?group:''} onChange={e=>setGroup(e.target.value)}>
+          <option value="">New collection</option>{collections.map(name=><option key={name}>{name}</option>)}
+        </select>}
+        <button type="submit" disabled={!group.trim()}>Save to collection</button>
+        {bookmarks.filter(b=>b.identity===identity(editing)).map(b=><button type="button" key={b.collection} onClick={()=>updateBookmarks(b,true)}>Remove from {b.collection}</button>)}
+        <button type="button" onClick={()=>setEditing(null)}>Cancel</button>
+      </form>}
+      {unresolved.map(b=><div className="button-row" key={b.identity}>
+        <small>{b.name} · {b.title}</small>
+        {sources.some(([id])=>id===b.source)?<small>Asset changed or missing. Find it again to update this collection.</small>:inventory?.maps.some(m=>m.projectId===b.source)?<button disabled={unavailable} onClick={()=>void chooseSource('discovered:saved:'+b.source)}>Load {b.title}</button>:<small>Open the original source map to use this asset.</small>}
+        <button onClick={()=>updateBookmarks(b,true)}>Remove from collection</button>
+      </div>)}
       {sourceBusy && <small role="status">Reading source assets…</small>}
       {sourceError && <small role="alert">{sourceError}</small>}
       {activeSource==='all'&&tooLong&&searchableMaps.length>0&&<small role="status">Searching loaded maps only. Shorten the path to 240 UTF-8 bytes to include unopened maps.</small>}
@@ -358,7 +463,7 @@ export default function ViewportAssetLibrary({
         </button>
         <button type="button" disabled={unavailable} onClick={()=>dismissFailure?.(item.key)} aria-label={`Dismiss failed placement of ${item.name}`}>Dismiss</button>
       </div>)}
-      <div className="asset-results" data-cards={kind!=='tags'&&!!total||undefined}>
+      <div className="asset-results" data-cards={!tagMode&&!!total||undefined}>
         {scenarioTools&&<div className="asset-shapes">{scenarioTools}</div>}
         {!!indexKey&&searchableMaps.length>0 && <section className="indexed-asset-results" data-browsing={!term||undefined} data-icon-grid={!total||undefined} aria-label="Assets in other maps" title="Drag to place or click to load the source map">
           <header className="asset-result-pages">
@@ -367,7 +472,7 @@ export default function ViewportAssetLibrary({
               <option value="">All locations</option>
               {[...availableMaps].filter(([,maps])=>maps.some(map=>!map.archive)).map(([name])=><option key={name} value={name}>{name}</option>)}
             </select>
-            <small className={indexed?.hits.length?"asset-index-hint":undefined}>{!searching&&!indexed?.hits.length?(indexed?.unavailable?'Incomplete search':'No matching assets in these maps'):kind==='tags'?'Drag objects or sounds · Click to load map':'Drag to place · Click for map previews'}</small>
+            <small className={indexed?.hits.length?"asset-index-hint":undefined}>{!searching&&!indexed?.hits.length?(indexed?.unavailable?'Incomplete search':'No matching assets in these maps'):tagMode?'Drag objects or sounds · Click other tags to edit':'Drag to place · Click for map previews'}</small>
             {(indexPage>0||(indexed?.hits.length??0)>indexedHitLimit)&&<span className="asset-result-nav">
               <button disabled={!indexPage} onClick={()=>setIndexPage(indexPage-1)}>Previous</button>
               <small>Page {indexPage+1}</small>
@@ -381,9 +486,9 @@ export default function ViewportAssetLibrary({
               const placeable=Object.hasOwn(assetGroups,tag.class)||tag.class==='snd!'||tag.class==='lsnd';
               return <button type="button" key={map.id+':'+tag.id} disabled={unavailable}
                 onPointerDown={placeable?event=>begin({key:'indexed:'+map.id+':'+tag.id,indexed:{map,tag}},event):undefined}
-                onClick={event=>{if(!placeable||acceptClick(event))void chooseSource('discovered:'+map.id)}}
-                title={tag.path+' · '+tag.class+' · '+map.name+' · '+map.location+(placeable?' · Drag to place or click to load map previews':' · Click to load the source map')} aria-label={`Load ${name} from ${map.name} · ${map.location}`}>
-                <Icon aria-hidden="true" size={16}/><strong>{kind==='tags'?tag.class+' · ':''}{name}</strong><small>{map.name} · {map.location}</small>
+                onClick={event=>{if(!placeable||acceptClick(event))void chooseSource('discovered:'+map.id,placeable?undefined:tag)}}
+                title={tag.path+' · '+tag.class+' · '+map.name+' · '+map.location+(placeable?' · Drag to place or click to load map previews':' · Open in Tag editor')} aria-label={`Load ${name} from ${map.name} · ${map.location}`}>
+                <Icon aria-hidden="true" size={16}/><strong>{tagMode?tag.class+' · ':''}{name}</strong><small>{map.name} · {map.location}</small>
               </button>;
             })}
           </div>
@@ -392,22 +497,36 @@ export default function ViewportAssetLibrary({
             <button type="button" disabled={unavailable} onClick={()=>void refreshSources(true)}>Retry search</button>
           </small>}
         </section>}
-        {(!!total||kind==='tags')&&<div className="loaded-asset-results">
+        {(!!total||tagMode)&&<div className="loaded-asset-results">
           {total>pageSize&&<header className="asset-result-pages">
-            <small>{kind==='tags'?'Map tags':'Loaded assets'} {page*pageSize+1}–{Math.min(total,(page+1)*pageSize)} of {total}</small>
+            <small>{tagMode?'Map tags':'Loaded assets'} {page*pageSize+1}–{Math.min(total,(page+1)*pageSize)} of {total}</small>
             <button disabled={!page} onClick={()=>setAssetPage(page-1)}>Previous assets</button>
             <button disabled={(page+1)*pageSize>=total} onClick={()=>setAssetPage(page+1)}>Next assets</button>
           </header>}
-          {kind==='tags'&&<section className="library-tag-results" aria-label="Loaded map tags">
+          {kitMode&&<section className="library-tag-results" aria-label="Editing kit files">
+            <small>{!kits?'Reading editing kit folders…':!kits.length?'Connect an editing kit and its tags folder in Settings.':total+' files · Click to find this path in maps. Loose tags need a matching source build.'}
+              <button type="button" disabled={!kits} onClick={()=>setRescan(n=>n+1)}>Rescan kits</button>
+            </small>
+            {kits?.map(([root,listing])=><small key={root}>{root} · {listing.tags.length} tags
+              {listing.skipped>0?' · Some files or folders could not be read. Check the tags folder in Settings.':''}
+              {listing.truncated?' · Scan limit reached. Choose a smaller tags folder.':''}</small>)}
+            {kitRows.slice(page*pageSize,(page+1)*pageSize).map(({root,id,path})=>{
+              const Icon=tagIcons.get(id)??FileBox;
+              return <button key={JSON.stringify([root,path])} title={root+' / '+path+' · Find in maps'} onClick={()=>{
+                setQuery(path.slice(0,path.lastIndexOf('.')));setKind('tags');setSource('all');setLocation('');
+              }}><code><Icon aria-hidden="true" size={13}/>{id}</code><span>{path}</span><small>Find in maps</small></button>;
+            })}
+          </section>}
+          {tagMode&&!kitMode&&<section className="library-tag-results" aria-label="Loaded map tags">
             <small>{total} tags · Drag objects or sounds · Click to edit the source.</small>
             {tagButtons}
           </section>}
-          {kind!=='tags'&&<div className="asset-card-window">
+          {!tagMode&&<div className="asset-card-window">
             <div className="viewport-asset-list" key={page}>{cards}</div>
           </div>}
         </div>}
       </div>
-      {!total&&!indexed?.hits.length&&!searching&&!sourceBusy&&<div className="button-row">
+      {!kitMode&&!total&&!indexed?.hits.length&&!searching&&!sourceBusy&&<div className="button-row">
         {!indexed?.unavailable&&<small role="status">{kind==='doors'?'No doors in the loaded sources. Use Browse sources to load assets from a campaign map such as a10.':
           term?'No matching assets. Try another name, category or map.':activeSource!=='all'?'No assets in this category for the selected map.':'Use Browse sources to open a map or choose a different category.'}</small>}
         {(term||scope||activeSource!=='all'||kind!=='all'||indexPage>0)&&<button type="button"

@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 1a745bfd Windows Latest SHA-256 defc711c69d11b83ed712690688b5b540aab19b73214efcc33e29b8cc9cf4fce. Installed terrain blend history and portal source passed. CE609 fa109e59 private Forerunner 50ae8be8 renderer-disabled infantry round trip passed. Separate D3D11 435278b4 stopped before crossing. MegaWorld c0837526 read-only regression passed.
-Next action: Verify a full rendered crossing once GPU pressure subsides. Occupied vehicle clearance, ramp traversal, separate BSP transitions and arbitrary imported terrain remain open. See CREATOR_HANDOFF.md for hashes and gates.
+Latest verified revision: 1a745bfd Windows Latest SHA-256 defc711c69d11b83ed712690688b5b540aab19b73214efcc33e29b8cc9cf4fce. CE609 fa109e59 private renderer-disabled infantry round trip passed.
+Next action: Verify Asset Library category search, donor navigation, favorites, preview scheduling and native exchange. Retain outstanding terrain gates in CREATOR_HANDOFF.md.
 
 ## Acceptance
 

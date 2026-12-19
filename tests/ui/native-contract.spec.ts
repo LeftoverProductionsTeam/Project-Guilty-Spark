@@ -1865,6 +1865,48 @@ test('Level editor fits complete first-row previews before and after other maps 
  }
 });
 
+test('Asset Library finds editing kit paths in maps without placing unverified files',async({page})=>{
+ await mockDesktop(page);
+ await page.evaluate(()=>{
+   const ipc=(window as any).__TAURI_INTERNALS__,invoke=ipc.invoke;
+   ipc.invoke=(cmd:string,args:any)=>cmd==='editing_kit_assets'?Promise.resolve([['kit/tags',{tags:[['weap','weapons/test.weapon'],['bitm','ui/a.bitmap']],skipped:0,truncated:false}]]):invoke(cmd,args);
+ });
+ await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();
+ const shelf=page.getByRole('region',{name:'Asset library panel',exact:true});
+ const source=shelf.getByLabel('Asset library map',{exact:true});
+ await source.selectOption('kits');
+ const files=shelf.getByRole('region',{name:'Editing kit files'});
+ await expect(files).toContainText('ui/a.bitmap');
+ await shelf.getByLabel('Asset library type',{exact:true}).selectOption('weap');
+ await expect(files).not.toContainText('ui/a.bitmap');
+ await files.getByRole('button',{name:/weapons\/test/}).click();
+ await expect(source).toHaveValue('all');
+ await expect(shelf.getByLabel('Search loaded assets')).toHaveValue('weapons/test');
+ await expect(shelf.getByRole('region',{name:'Loaded map tags'})).toContainText('weapons/test');
+});
+
+test('Asset Library saves a named collection and filters model and tag categories independently',async({page})=>{
+ await mockDesktop(page);
+ await page.locator('.map-card').filter({has:page.getByRole('heading',{name:'Synthetic baseline',exact:true})}).click();
+ const shelf=page.getByRole('region',{name:'Asset library panel',exact:true});
+ const type=shelf.getByLabel('Asset library type',{exact:true});
+ const star=shelf.getByRole('button',{name:'Collections for test',exact:true});
+ await star.click();
+ await shelf.getByLabel('Collection name',{exact:true}).fill('Loadout');
+ await shelf.getByRole('button',{name:'Save to collection'}).click();
+ await type.selectOption('collection:Loadout');
+ await expect(shelf.locator('.viewport-asset-list article')).toHaveCount(1);
+ await expect(star).toHaveAttribute('data-saved','true');
+ await type.selectOption('bitmaps');
+ await expect(shelf.getByRole('region',{name:'Loaded map tags'})).toBeVisible();
+ await expect(shelf.locator('.library-tag-results code:not(:has-text("bitm"))')).toHaveCount(0);
+ await type.selectOption('collection:Loadout');
+ await star.click();
+ await shelf.getByRole('button',{name:'Remove from Loadout'}).click();
+ await expect(type).toHaveValue('all');
+ await expect(star).not.toHaveAttribute('data-saved','true');
+});
+
 test('Asset Library has a compact toolbar and remembers preview size through placement and reopen',async({page})=>{
  await page.setViewportSize({width:1500,height:900});
  await mockDesktop(page);

@@ -4402,6 +4402,7 @@ pub fn run() {
             bootstrap,
             startup_status,
             asset_sources_native::discover_asset_sources,
+            asset_sources_native::editing_kit_assets,
             asset_sources_native::read_asset_source_index,
             asset_sources_native::search_asset_source_indexes,
             asset_sources_native::read_local_texture_preview,

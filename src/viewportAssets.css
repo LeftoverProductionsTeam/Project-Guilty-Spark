@@ -463,3 +463,14 @@
     max-width:min(640px,calc(anchor-size(width,60vw) - 24px));
   }
 }
+
+.asset-preview-drag > .asset-bookmark {
+  position:absolute;
+  top:2px;
+  left:2px;
+  min-height:20px;
+  width:20px;
+  padding:0;
+  opacity:.68;
+}
+.asset-preview-drag > .asset-bookmark:is(:hover,:focus-visible,[data-saved]) {opacity:1;color:var(--accent);}

@@ -389,6 +389,12 @@ impl Library {
         Ok(missing as usize)
     }
 
+    pub fn asset_tag_classes(kind: &str) -> Option<&'static serde_json::Value> {
+        static GROUPS: std::sync::OnceLock<serde_json::Value> = std::sync::OnceLock::new();
+        let groups = GROUPS.get_or_init(|| serde_json::from_str(include_str!("../../../src/assetTagGroups.json")).expect("asset categories"));
+        groups.get(kind)?.get("classes")
+    }
+
     pub fn search_asset_source_indexes(&self, sources: &[(String, String)], term: &str, kind: &str, offset: u32) -> Result<Vec<maps::AssetIndexHit>> {
         // The caller supplies the currently discovered source/revision pairs in
         // display order. Stale and disconnected entries cannot match.
@@ -411,15 +417,15 @@ impl Library {
              CROSS JOIN json_each(source.entries) AS entry
              WHERE (?2='' OR instr(lower(source.entries),?4)>0)
                AND (?2='' OR (instr(lower(entry.value),?4)>0 AND
-                    (instr(replace(lower(asset_path),char(92),'/'),?2)>0 OR (?3='tags' AND instr(lower(asset_class),?2)>0)))) AND (
-                 ?3='tags' OR ?3=asset_class
+                    (instr(replace(lower(asset_path),char(92),'/'),?2)>0 OR ((?3='tags' OR ?6 IS NOT NULL) AND instr(lower(asset_class),?2)>0)))) AND (
+                 ?3='tags' OR ?3=asset_class OR asset_class IN (SELECT value FROM json_each(?6))
                  OR (?3 IN ('all','sounds') AND asset_class IN ('snd!','lsnd'))
                  OR (?3 IN ('all','models') AND asset_class IN ('scen','weap','eqip','vehi','bipd','itmc','mach','ctrl'))
                  OR (?3='doors' AND asset_class IN ('mach','ctrl'))
              )
              LIMIT 61 OFFSET ?5",
         )?;
-        let entries = statement.query_map(params![serde_json::to_string(sources)?, term, kind, needle, offset], |row| {
+        let entries = statement.query_map(params![serde_json::to_string(sources)?, term, kind, needle, offset, Self::asset_tag_classes(kind).map(ToString::to_string)], |row| {
             Ok(maps::AssetIndexHit {
                 source_id: row.get(0)?,
                 tag: maps::AssetIndexEntry { id: row.get(1)?, class: row.get(2)?, path: row.get(3)? },
@@ -1093,6 +1099,9 @@ mod asset_source_index_tests {
         assert_eq!(search("pine","all").len(),4);
         assert_eq!(search("pine","tags").len(),6);
         assert_eq!(search("bitm","tags").len(),2);
+        assert_eq!(search("bitm","bitmaps").len(),2);
+        assert_eq!(search("pine","bitmaps")[0].tag.id,3);
+        assert!(search("pine","shaders").is_empty());
         assert_eq!(search("pine","models").len(),2);
         assert_eq!(search("pine","sounds").len(),2);
         assert!(search("scen","all").is_empty());
