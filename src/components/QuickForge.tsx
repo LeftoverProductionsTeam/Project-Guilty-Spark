@@ -437,6 +437,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
   const outlinerOpen = useWorkspacePanelOpen('forge-palette');
   const [outlinerQuery, setOutlinerQuery] = useMapState(project.id, 'forge.outliner.query', '');
   const [workshopSelection,setWorkshopSelection] = useMapState<import('../bspWorkshop').WorkshopSelection | null>(project.id, 'bsp.selection', () => null);
+  const [,setWorkshopView] = useMapState<import('../bspWorkshop').BspView | null>(project.id,'bsp.maximized',null);
   const [frameBrush, setFrameBrush] = useState(0);
   const [bspMode, setBspMode] = useMapState(project.id, 'forge.bspWorkshop', !!doc.workshop);
   const [surfaceSelection, setSurfaceSelection] = useMapState<{brushId:string;faceId?:string;point?:Vec3}|null>(project.id, 'forge.sourceSurface', () => null);
@@ -899,6 +900,11 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       return { value: null, error: String(e) };
     }
   }, [wrlStale, wrlParse.value, preflight.sameDocument, snapshot]);
+  const nearbyShapes = useMemo(()=>{
+    if(!wrlBrushMatch.value)return [];
+    const shapes=new Map([...doc.geometry,...(doc.workshop?.brushes ?? [])].map(b=>[b.id,b.name]));
+    return wrlBrushMatch.value.candidates.filter(c=>shapes.has(c.brushId)).map(c=>({...c,name:shapes.get(c.brushId)}));
+  },[wrlBrushMatch.value,doc.geometry,doc.workshop]);
   const compilerTriage = useMemo(() => {
     if (
       !preflight.sameDocument ||
@@ -1144,9 +1150,16 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
     setTab('encounters');setMode('translate');
     if(frameStart){setWrlFocus(false);setFrame(value=>value+1);}
   }
+  function focusWorkshopBrush(id:string) {
+    setWrlFocus(false);
+    setWorkshopSelection({brushId:id});
+    setBspMode(true);
+    setWorkshopView(view=>view ? 'perspective' : null);
+    setFrameBrush(value=>value+1);
+  }
   const frameFromTree=useOutlinerFocus(project.id,'forge',activity.active,(kind,id)=>{
     if(kind==='brush'&&doc.workshop?.brushes.some(item=>item.id===id)){
-      setWorkshopSelection({brushId:id});setBspMode(true);setFrameBrush(value=>value+1);return;
+      focusWorkshopBrush(id);return;
     }
     if(kind==='node'&&nodes.some(item=>item.value.id===id))select(id,false,false);
     else if(kind==='mesh'&&project.scene.some(item=>item.id===id&&item.assetId)){
@@ -1633,16 +1646,23 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
       },
     };
   }
+  function frameToolErrors() {
+    setWrlVisible(true);
+    setWrlFocus(true);
+    if(bspMode){
+      setWorkshopView(view=>view ? 'perspective' : null);
+      setFrameBrush(value=>value+1);
+    }
+    setFrame(value=>value+1);
+  }
   function showToolGeometry(raw:string,centimetres:boolean) {
     const overlay=parseHaloWrl(raw,centimetres);
     if(!overlay.faces.length&&!overlay.segments.length)throw Error('No supported error edges or faces in this file.');
     setWrlCentimetres(centimetres);
     setWrlSource(raw);
     setWrlLoadedSourceHash(preflight.sameDocument && report ? report.sourceSha256 : null);
-    setWrlVisible(true);
-    setWrlFocus(true);
+    frameToolErrors();
     setDiagnosticError('');
-    setFrame(v=>v+1);
   }
   async function loadWrl(file: File) {
     if (!/\.wrl$/i.test(file.name) || file.size === 0 || file.size > 2 * 1024 * 1024) {
@@ -2163,6 +2183,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
             libraryShapes={libraryShapes} construction={construction}
             projectId={project.id}
             frameBrush={frameBrush}
+            frameErrors={wrlFocus}
             atlasLayout={project.megaworldLayout}
             onAtlasLayout={(layout,description)=>{if(studioRole!=='viewer')props.edit({...project,megaworldLayout:layout},description);}}
             document={doc}
@@ -3968,12 +3989,9 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                         className="small-button"
                         title="Move the camera to imported compiler error geometry; press Frame arena to return."
                         disabled={wrlStale || !wrlParse.value}
-                        onClick={() => {
-                          setWrlFocus(true);
-                          setFrame((v) => v + 1);
-                        }}
+                        onClick={frameToolErrors}
                       >
-                        Frame WRL
+                        Frame errors
                       </button>
                       <button
                         className="small-button"
@@ -4041,8 +4059,9 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                 )}
                 {wrlSource && !wrlStale && (
                   <p className="forge-hint">
-                    Compiler diagnostic source association is user-selected, not cryptographically verified.
-                    Confirm the WRL came from your current build before treating its markings as relevant.
+                    {structureMatches && wrlSource===receipt?.structureWrl
+                      ? 'These errors came from the build for the current geometry.'
+                      : 'Check that this file came from your current build before editing nearby shapes.'}
                   </p>
                 )}
                 {wrlStale && (
@@ -4060,7 +4079,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                 {wrlBrushMatch.value && (
                   <details className="forge-tool-diagnostics" aria-label="WRL source brush association">
                     <summary title="Approximate match of imported Tool WRL error geometry to current authored brush bounds; does not identify an exact fault or repair a BSP.">
-                      Locate possible WRL issue brushes · {wrlBrushMatch.value.candidates.length} candidate(s)
+                      Nearby shapes · {nearbyShapes.length}
                     </summary>
                     <p className="forge-hint">
                       Reviewed {wrlBrushMatch.value.sampledPrimitives} of{' '}
@@ -4071,13 +4090,18 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                       change.
                     </p>
                     <div className="analysis-actions">
-                      {wrlBrushMatch.value.candidates.map((candidate) => (
+                      {nearbyShapes.map((candidate) => (
                         <button
                           type="button"
                           className="small-button"
                           key={candidate.brushId}
                           title={`Select probable source brush. ${candidate.diagnosticSamples} diagnostic samples; nearest ${candidate.closestDistance.toFixed(3)} editor units. This does not edit geometry.`}
                           onClick={() => {
+                            if(doc.workshop?.brushes.some(b=>b.id===candidate.brushId)){
+                              focusWorkshopBrush(candidate.brushId);
+                              return;
+                            }
+                            setBspMode(false);
                             setSelected([candidate.brushId]);
                             setTab('properties');
                             notify(
@@ -4086,8 +4110,7 @@ function ForgeEditor(props: Props & { project: Project; document: QuickForgeDocu
                           }}
                         >
                           Inspect{' '}
-                          {doc.geometry.find((brush) => brush.id === candidate.brushId)?.name ??
-                            'source brush'}{' '}
+                          {candidate.name}{' '}
                           ({candidate.diagnosticSamples})
                         </button>
                       ))}

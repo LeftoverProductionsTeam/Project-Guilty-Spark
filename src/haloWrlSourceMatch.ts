@@ -32,7 +32,7 @@ const MIN_BETTER_THAN_NEXT_SQ = 1e-6;
 
 function brushBounds(mesh: Pick<ForgeMesh,'positions'|'indices'|'parts'>): Bounds[] {
   if (!mesh || !Array.isArray(mesh.positions) || !Array.isArray(mesh.indices) ||
-      !Array.isArray(mesh.parts) || !mesh.parts.length || mesh.parts.length > 256 ||
+      !Array.isArray(mesh.parts) || !mesh.parts.length || mesh.parts.length > mesh.indices.length / 3 ||
       mesh.positions.length % 3 || mesh.indices.length % 3 ||
       mesh.indices.length > 32000*3 || mesh.positions.length > 96000*3 ||
       !mesh.positions.every(n=>Number.isFinite(n) && Math.abs(n)<=2048) ||
@@ -48,6 +48,9 @@ function brushBounds(mesh: Pick<ForgeMesh,'positions'|'indices'|'parts'>): Bound
       throw new Error('WRL-to-brush matching requires a complete, ordered source brush triangle inventory');
     end=part.indexStart+part.indexCount;
     let box = byBrush.get(part.brushId);
+    // Workshop emits one part per triangle. Bound the boxes searched per
+    // sample independently of the triangle inventory checked above.
+    if(!box && byBrush.size >= 256) throw new Error('Too many distinct source volumes to locate errors');
     if(!box){box={id:part.brushId,min:[Infinity,Infinity,Infinity],max:[-Infinity,-Infinity,-Infinity]};byBrush.set(part.brushId,box);}
     for(let j=part.indexStart;j<end;j++) {
       const idx=mesh.indices[j]*3;

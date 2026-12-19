@@ -79,6 +79,7 @@ interface Props {
   onAtlasLayout: (layout: import('../megaworldLayout').MegaworldLayout, description:string) => void;
   projectId: string;
   frameBrush?: number;
+  frameErrors?: boolean;
   document: QuickForgeDocument;
   mesh: ForgeMesh | null;
   report: GeometryReport | null;
@@ -98,11 +99,17 @@ interface Props {
   onBusy?: (busy: boolean) => void;
 }
 type Selection = WorkshopSelection;
-function FrameWorkshopBrush({request, brush}: {request?: number; brush?: BspBrush}) {
+function FrameWorkshopBrush({request, brush, errors}: {request?: number; brush?: BspBrush; errors?: WrlDiagnostics | null}) {
   const {camera,controls} = useThree();
   useEffect(() => {
-    if (!request || !brush) return;
-    const bounds = new THREE.Box3().setFromPoints(brush.vertices.map(vertex => new THREE.Vector3(...worldVertex(brush,vertex))));
+    if (!request) return;
+    const bounds = new THREE.Box3();
+    if (errors) {
+      bounds.min.fromArray(errors.bounds.min);
+      bounds.max.fromArray(errors.bounds.max);
+    } else if (brush) {
+      bounds.setFromPoints(brush.vertices.map(vertex => new THREE.Vector3(...worldVertex(brush,vertex))));
+    }
     if (bounds.isEmpty()) return;
     const center = bounds.getCenter(new THREE.Vector3());
     const size = Math.max(3,bounds.getSize(new THREE.Vector3()).length());
@@ -1153,7 +1160,7 @@ export default function BspWorkshop(props: Props) {
                     />
                     <OrbitControls makeDefault target={[12, 0, 1]} enableDamping={false} />
                     <ViewportSession id={projectId} channel="bsp" requiresControls />
-                    <FrameWorkshopBrush request={props.frameBrush} brush={brush} />
+                    <FrameWorkshopBrush request={props.frameBrush} brush={brush} errors={props.frameErrors ? props.wrlOverlay : null} />
                     <RightMouseFly />
                     {props.wrlOverlay && <WrlErrorOverlay diagnostics={props.wrlOverlay} />}
                     <SceneEnvironment value={sourceSurfaceEnvironment(doc.environment)} overrideLighting />

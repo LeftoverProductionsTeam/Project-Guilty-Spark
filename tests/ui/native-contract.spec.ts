@@ -13642,6 +13642,6 @@ test('Workshop offers compiler geometry only for matching source',async({page})=
   await openFixture(page);await chooseTool(page,'Build & playtest');
   const show=page.getByRole('button',{name:'Show last build errors in viewport',includeHidden:true});
   await revealPagedControl(show);await expect(show).toBeEnabled({timeout:5000});await show.click();
-  await expect(page.getByRole('button',{name:'Frame WRL',includeHidden:true})).toBeEnabled();
+  await expect(page.getByRole('button',{name:'Frame errors',includeHidden:true})).toBeEnabled();
   await expect(page.getByRole('button',{name:'Hide errors',includeHidden:true})).toBeEnabled();
 });

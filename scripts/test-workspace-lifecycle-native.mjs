@@ -180,6 +180,32 @@ async function inspector(page,select=false){
 }
 async function setX(page,value){await x(page).fill(String(value));await x(page).press('Tab');}
 async function acknowledged(page,id,value){await expect.poll(async()=>{const s=await state(page,id);return s.project?.quickForge.geometry[0]?.position[0];}).toBe(value);return state(page,id);}
+// Exercise the installed file picker with actual H1A output. An isolated
+// open triangle lies entirely on Room B's floor in Workshop coordinates.
+async function checkToolOverlay(page,brush){
+  const cwd=await finishStorage.createScratch('wrl-check');
+  const models=path.join(cwd,'data/levels/qa/models');
+  await fs.mkdir(models,{recursive:true});
+  await fs.mkdir(path.join(cwd,'tags'));
+  let jms="8200\n0\n1\nframe\n-1\n-1\n0\t0\t0\t1\n0\t0\t0\n1\n+sky\n<none>\n0\n1\n__unnamed\n3\n";
+  for(const p of [[2600,100,0],[2900,100,0],[2600,400,0]])jms+="0\n"+p.join('\t')+"\n0\t0\t1\n-1\n0\n0\n0\n0\n";
+  await fs.writeFile(path.join(models,'probe.jms'),jms+"1\n0\n0\n0\t1\t2\n",{flag:'wx'});
+  const failure=await runOwned(path.join(process.env.SPARK_LOGIC_KIT,'tool.exe'),
+    ['-data_dir','data','-tags_dir','tags','-game_root_dir','.','structure','levels\\qa','probe','true'],
+    {cwd,windowsHide:true,timeout:20000}).catch(e=>e);
+  expect((failure.stdout+failure.stderr).match(/edge #\d+ is open/ig)).toHaveLength(3);
+  const diagnostics=page.locator('.forge-build-diagnostics').first();
+  if(!await diagnostics.evaluate(el=>el.open))await diagnostics.locator(':scope > summary').click({timeout:5000});
+  const input=diagnostics.locator('input[accept=".wrl"]');
+  await input.setInputFiles(path.join(models,'probe_errors.wrl'),{timeout:5000});
+  const group=diagnostics.locator('details[aria-label="WRL source brush association"]');
+  await group.locator('summary').click({timeout:6000});
+  const inspect=group.getByRole('button',{name:'Inspect '+brush.name+' (3)',exact:true});
+  await expect(inspect).toBeVisible({timeout:5000});
+  await inspect.click();
+  await expect(page.getByLabel('Volume name',{exact:true})).toHaveValue(brush.name,{timeout:7000});
+  step('H1A open edges mapped to the named Workshop volume at 1/100 scale');
+}
 async function companionExecutable(engine){
   const file=path.join(engine,'forerunner.exe');
   try{await fs.access(file);return file;}
@@ -2514,6 +2540,7 @@ try{
     step(connected?'Two rooms, corridor and ramp saved with four player starts':'Created and saved four room starts after Undo/Redo');
     if(process.env.SPARK_LIFECYCLE_CONQUEST==='1')await authorConquest(title);
     await chooseTool(main,'Build & playtest');
+    if(connected&&process.env.SPARK_LIFECYCLE_WRL==='1')await checkToolOverlay(main,project.quickForge.workshop.brushes.find(b=>b.id==='room-b'));
     const build=main.getByRole('button',{name:'Build & check playtest',exact:true});
     await expect(build).toBeEnabled({timeout:10000});
     await build.click();

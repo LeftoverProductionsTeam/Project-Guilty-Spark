@@ -25,6 +25,10 @@ assert.equal(review.ambiguousPrimitives,1);
 assert.throws(()=>matchWrlToSourceBrushes({...mesh,indices:[0,1,999,3,4,5]},{segments:[seg([0,0,0],[1,0,0])],faces:[]}),/invalid or oversized/);
 assert.throws(()=>matchWrlToSourceBrushes({...mesh,parts:[{brushId:'alpha',indexStart:0,indexCount:3}]},{segments:[seg([0,0,0],[1,0,0])],faces:[]}),/inventory/);
 assert.throws(()=>matchWrlToSourceBrushes(mesh,{segments:[seg([Infinity,0,0],[1,0,0])],faces:[]}),/unsafe coordinate/);
+const tiled={...mesh,indices:Array.from({length:300},()=>[0,1,2]).flat(),
+  parts:Array.from({length:300},(_,i)=>({brushId:'alpha',indexStart:i*3,indexCount:3}))};
+assert.equal(matchWrlToSourceBrushes(tiled,{segments:[seg([0,0,0],[1,0,0])],faces:[]}).candidates[0].brushId,'alpha');
+assert.throws(()=>matchWrlToSourceBrushes({...tiled,parts:tiled.parts.map((p,i)=>({...p,brushId:String(i)}))},{segments:[seg([0,0,0],[1,0,0])],faces:[]}),/distinct source volumes/);
 const large=Array.from({length:1000},(_,i)=>seg([i%2?10.2:.2,.2,0],[i%2?10.4:.4,.2,0]));
 review=matchWrlToSourceBrushes(mesh,{segments:large,faces:[]});
 assert(review.sampledPrimitives<=192 && review.totalPrimitives===1000 && review.sampledPrimitives>=150);
