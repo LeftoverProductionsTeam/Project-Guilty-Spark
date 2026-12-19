@@ -13245,6 +13245,7 @@ test('loaded map guides open the advertised workspace and editing section',async
     'ce-setup':'Dependencies & setup','forerunner-connection':'Games & tools','dependency-guide':'Dependencies & setup',
     'game-modes':'Rules','visual-logic':'Logic / Events',extraction:'Extraction',
     'cinematic-timeline':'Cinematic timeline','custom-powerups':'Custom power-ups',
+    environment:'Scene','gpu-lighting':'Scene',
     missions:'Mission director',sessions:'Halo server','portability-lab':'Portability Lab',
     build:'Build',convert:'Build','working-tag-build':'Build',
   };

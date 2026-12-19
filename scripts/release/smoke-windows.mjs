@@ -2141,6 +2141,10 @@ try {
       if (label==='Choose a map first' || label==='Create or open source map') expect(destination).toBe('Map library');
       else if (feature.id!=='learn') expect(label.toLowerCase()).toBe('open '+destination.toLowerCase());
       const width = await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
+      if(label!=='Choose a map first' && ['gpu-lighting','environment'].includes(feature.id)){
+        await expect(page.getByRole('tab',{name:'Scene',selected:true,exact:true})).toBeVisible();
+        if(feature.id==='gpu-lighting') await expect(page.getByRole('heading',{name:'GPU lighting preview',exact:true})).toBeVisible();
+      }
       if(settingsGuides[feature.id]){
         await expect(page.getByRole('tab',{name:settingsGuides[feature.id],exact:true,selected:true})).toBeVisible();
       }

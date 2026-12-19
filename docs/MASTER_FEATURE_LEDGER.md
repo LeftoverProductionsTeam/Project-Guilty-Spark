@@ -134,6 +134,10 @@ These links identify related work. A single guide can cover part of a requiremen
 | Set up Extraction | `extraction` | P04-002, C34-connected-world | Authoring |
 | Plan a cutscene | `cinematic-timeline` | P04-004 | Authoring |
 | Change the same value on several maps | `multi-map-batch-editing` | C41-smart-router, C33R-map-context | Halo tools required |
+| Move an AI starting position | `ai-starts` | P04-003, P3-05 | Halo tools required |
+| Preview and bake a lightmap | `gpu-lighting` | C33-lighting, Living-03, C33W-mcc-visuals | Halo tools required |
+| Set up VR editing | `vr-editing` | P04-010, C34-creation-vision | Version specific |
+| Find community credits | `community-credits` | C33-community, C32-academy | Built in |
 | Native actor & multiplayer AI lab | `native-ai-research` | C34-ai-authority, C36-ai-sync | Research |
 | Original Zombie Apocalypse recovery | `zombie-original` | P03-008, C44-zombie-authority | Research |
 | Build rooms and tunnels | `bsp-workshop` | P03-001, P03-002, C32-bsp | Halo tools required |

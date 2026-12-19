@@ -2,13 +2,21 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('./mapSession', () => ({ writeMapSession: vi.fn() }));
 import { writeMapSession } from './mapSession';
 import { filterWorkspaceFinder, taskItems } from './workspaceFinder';
+import { canonicalWorkspace, workspaceCatalog } from './workspaceCatalog';
 import { SPARK_FEATURES } from './featureCatalog';
 import { featureWorkflowTarget, openFeatureWorkflow } from './featureWorkflow';
 import type { Project } from './types';
 import { readFileSync, readdirSync } from 'node:fs';
 
 describe('guided demo entrypoints', () => {
+  it('reaches every workspace from the guides, excluding the workflow directory itself', () => {
+    const routes = new Set(SPARK_FEATURES.filter(f=>f.status!=='Research').map(f=>canonicalWorkspace(f.workspace)));
+    expect(workspaceCatalog.filter(w=>w.id!=='features'&&!routes.has(w.id))).toEqual([]);
+  });
   it.each([
+    ['environment', 'viewport.tags.inspector-view', 'scene'],
+    ['gpu-lighting', 'level.requestedDrawer', 'inspector'],
+    ['gpu-lighting', 'viewport.tags.inspector-view', 'scene'],
     ['viewport-assets', 'level.requestedDrawer', 'asset-library'],
     ['game-modes', 'creator.modeSection', 'rules'],
     ['visual-logic', 'creator.modeSection', 'events'],
@@ -115,6 +123,9 @@ it('makes each supported guide reachable by name and keeps research separate', (
 it.each([
   ['how do I make a tunnel','bsp-workshop'],
   ['where is the asset library','viewport-assets'],
+  ['GPU lighting', 'gpu-lighting'],
+  ['VR setup', 'vr-editing'],
+  ['AI spawns', 'ai-starts'],
   ['change the sky','environment'],
   ['visual scripting','visual-logic'],
   ['aircraft waypoints','extraction'],

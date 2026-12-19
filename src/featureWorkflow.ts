@@ -1,5 +1,6 @@
 import type { SparkFeature } from './featureCatalog';
 import type { Project, Workspace } from './types';
+import { inspectorPanelId } from './workspaceLayout';
 import { writeMapSession } from './mapSession';
 
 export type FeatureNavigation = (workspace:Workspace, setup?:'dependencies'|'forerunner')=>void;
@@ -22,6 +23,11 @@ export function openFeatureWorkflow(
     if (feature.id === 'dependency-guide' || feature.id === 'ce-setup') return navigate(target,'dependencies');
   }
   if (target === 'world' && project) {
+    if (feature.id === 'environment' || feature.id === 'gpu-lighting') {
+      writeMapSession(project.id, 'level.target', 'source');
+      writeMapSession(project.id, 'viewport.tags.inspector-view', 'scene');
+      writeMapSession(project.id, 'level.requestedDrawer', inspectorPanelId);
+    }
     if (feature.id === 'viewport-assets' || feature.id === 'native-asset-import') {
       writeMapSession(project.id, 'level.target', 'source');
       writeMapSession(project.id, 'level.requestedDrawer', 'asset-library');
