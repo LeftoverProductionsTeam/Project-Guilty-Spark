@@ -1,6 +1,46 @@
 # Spark creator handoff
 
-## Windows Latest e52c8a75 · Loading and creator checks
+## Windows Latest fbb8bfbc · Finding tools and loading maps
+
+[Look up a guide in the master ledger](MASTER_FEATURE_LEDGER.md#learning-center-guide-index) by the same name shown under **Learning center → Find a demo or workflow**. The index connects each guide to related requirement IDs. The CSV records their separate acceptance criteria. To edit a compiled map, open it in **Map library** first. To edit rooms or create an automatic door, choose **Map library → Create a map**, use a blank source template and then **Create editable map**.
+
+**Settings links**. After using Interface Studio, return to **Learning center**. **Connect or install Custom Edition** and **Find missing tools and files** open **Settings & tools → Dependencies & setup**. Choose Halo Custom Edition there for CE setup. **Connect Forerunner** opens **Games & tools** with Forerunner setup selected. These actions take you to the right controls without starting an installation. A normal workspace switch retains your last settings tab.
+
+The fbb8bfbc Windows package passed the guide check from Interface Studio with no active map. All 73 guide entries opened, all 71 launch actions reached their expected screens, and both research entries omitted launch buttons. All three setup guides reached the intended settings tabs. This check covers navigation. It does not download tools or establish native gameplay acceptance.
+
+The installed Windows application at 345e080f opened CE Blood Gulch and MCC A10, loaded native materials, searched assets, moved the view and returned from Build & playtest. All seven focused Learning center actions opened the intended section with a map loaded. The separate Edge test used a simulated compiled map to check all three setup guides and all 48 map-dependent actions, including the source-map redirects and the selected tabs for rules, logic, Extraction, cinematics, power-ups, missions, hosting, portability and builds. The two research guides retain their restrictions.
+
+### Native preview timing
+
+The native reader now shares the map buffer directly without an extra full copy. It checks the size on read and hashes the entire source. The same eight bitmap requests per map were repeated six times in each profile. The checks compared the source hashes and complete successful preview records, including DDS bytes. All sixteen matched the previous build.
+
+| Eight-image batch, ms | e52c8a75 baseline | 345e080f candidate | 345e080f installed | fbb8bfbc package |
+|---|---:|---:|---:|---:|
+| CE Blood Gulch first | 248 | 249 | 253 | 265 |
+| CE Blood Gulch median of next five | 164 | 173 | 183 | 178 |
+| MCC A10 first | 1,028 | 1,039 | 994 | 1,031 |
+| MCC A10 median of next five | 134 | 94 | 93 | 94 |
+
+The A10 repeat median fell 30%. Blood Gulch's median rose 9%. Both first batches were slower on the final package. Each profile used a single run, so desktop activity and cache state may affect the comparison. The next performance check should separate time spent verifying shared bitmap files from decoding and displaying the images.
+
+### Viewport check
+
+The earlier complete two-map comparison used b6a47cec because the e52c8a75 rendering run was interrupted. Same 1440 × 900 profile, one run per revision. Desktop GPU load varied. The web view heap is a sample of JavaScript memory after switching workspaces, excluding native and GPU memory.
+
+| Map and build | First draw | First thumbnail | Materials ready | Web view heap |
+|---|---:|---:|---:|---:|
+| Blood Gulch b6a47cec | 895 ms | 2,131 ms | 4,818 ms | 88 MiB |
+| Blood Gulch 345e080f | 1,930 ms | 2,413 ms | 5,376 ms | 99 MiB |
+| A10 b6a47cec | 2,518 ms | 4,875 ms | 19,721 ms | 687 MiB |
+| A10 345e080f | 3,152 ms | 4,562 ms | 19,752 ms | 322 MiB |
+
+The first draw took longer on both maps and Blood Gulch needs further profiling. Both runs retained 124 shaders, 15 lightmaps and 176 detail textures on Blood Gulch and 172, 309 and 237 on A10. These checks cover editor rendering. Native game playback, physical VR and multiplayer acceptance remain separate.
+
+The map reader in 345e080f is unchanged in fbb8bfbc. Testing of the final package included the original preview hash checks.
+
+Windows Latest source `fbb8bfbcf61c0500016b51308a843160099f0dc6`, executable SHA-256 `803bb32be5f92923dfb70c68d7c144c6ca89a0344e6fbb5bca9327e5737b551d`. Build Latest.bat and installed hash verification passed. The focused core run passed 105 checks with nine ignored. Type checking and 797 frontend unit tests passed.
+
+## Windows e52c8a75 · Loading and creator checks
 
 - **Level Editor → BSP Workshop**. Select Move and use the colored handles in the top, front and side views. Short panes keep the handles clear of the shape controls. Undo reverses the move.
 - **Level Editor → Object tags → Shared tag → Edit native terminal behavior**. With a native terminal selected from a mission, preview a change and choose **Accept as new source revision**. The old placement handles clear. The tag stays open so **Restore before-edit tag** is still available. This edits the shared definition. Mission roles remain separate.

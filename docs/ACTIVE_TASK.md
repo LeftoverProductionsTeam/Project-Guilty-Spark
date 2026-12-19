@@ -3,8 +3,8 @@
 Task: Independent visual authoring with MegaWorld, Extraction and Black Echo as acceptance projects
 Status: implementation incomplete
 Starting revision: 4d12cebf on local master. Earlier editor and VR requirements remain active.
-Latest verified revision: 345e080f Windows Latest. CE Blood Gulch and MCC A10 passed native preview and loaded rendering checks. A follow-up guide sweep caught stale Interface Studio navigation. The fix passed a 51-action editor test, type checking and 797 unit tests.
-Next action: Verify setup links in the package after visiting Interface Studio. Keep first draw, shared resource reads, gameplay, VR and multiplayer checks separate. Ledger review covers 475 rows, 25 prompts, 35 supplements, 34 directive decisions and 73 guides.
+Latest verified revision: fbb8bfbc Windows Latest. SHA-256 803bb32be5f92923dfb70c68d7c144c6ca89a0344e6fbb5bca9327e5737b551d. 16 native previews unchanged. Package passed 73 guides after Interface Studio. Edge exercised 48 map actions plus three settings links. Reconciled 475 identities, 25 numbered prompts, 35 supplements and 34 directive decisions.
+Next action: Recheck all guides on installed Blood Gulch after the shared slot and GPU are available. Profile shared bitmap I/O and first draw. See CREATOR_HANDOFF.md for completed 345e080f two-map timings, A10 gains and Blood Gulch regression. Gameplay, physical VR and peer checks remain separate.
 
 ## Acceptance
 
