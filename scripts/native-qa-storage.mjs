@@ -2227,3 +2227,22 @@ function isEarlierPlaytestCommit(previous, next) {
     throw error;
   }
 }
+
+// Scope adapter selection to the isolated QA WebView. LUIDs change on reboot.
+const radeonLuid=process.env.SPARK_QA_RADEON_LUID;
+if(radeonLuid&&!/^-?\d{1,10},\d{1,10}$/.test(radeonLuid))throw Error('Expected a Windows adapter high,low identifier');
+export const adapterFlags=radeonLuid?' --use-angle=d3d11 --use-adapter-luid='+radeonLuid:'';
+export async function confirmQaAdapter(page,receipt){
+  if(radeonLuid){
+    const renderer=await page.evaluate(()=>{
+      const gl=document.createElement('canvas').getContext('webgl2');
+      const info=gl?.getExtension('WEBGL_debug_renderer_info');
+      const name=info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):'unknown';
+      gl?.getExtension('WEBGL_lose_context')?.loseContext();
+      return name;
+    });
+    console.log('QA adapter',renderer);
+    if(!/AMD Radeon\(TM\) Graphics/i.test(renderer))throw Error('Integrated Radeon was not selected. Stopping before profiling.');
+    receipt.renderer=renderer;
+  }
+}

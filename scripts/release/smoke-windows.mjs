@@ -1,4 +1,4 @@
-import { assertQaOutputPath, withDevelopmentWorkspace, runDevelopmentCommand } from '../native-qa-storage.mjs';
+import { adapterFlags, confirmQaAdapter, assertQaOutputPath, withDevelopmentWorkspace, runDevelopmentCommand } from '../native-qa-storage.mjs';
 // Real packaged WebView2 + native IPC. A fresh isolated library, no Halo required.
 import { chromium, expect } from '@playwright/test';
 import fs from 'node:fs/promises';
@@ -28,7 +28,7 @@ const child = spawn(app, [], {
     ...process.env,
     GUILTY_SPARK_DATA_DIR: path.join(root, 'library'),
     WEBVIEW2_USER_DATA_FOLDER: path.join(root, 'webview'),
-    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-address=127.0.0.1 --remote-debugging-port=${port}`,
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-address=127.0.0.1 --remote-debugging-port=${port}${adapterFlags}`,
   },
 });
 let browser;
@@ -72,6 +72,7 @@ try {
   page.on('pageerror', (e) => errors.push(String(e)));
   await expect(page.locator('.application')).toBeVisible({ timeout: 90000 });
   receipt.windowShellMs = performance.now() - launchedAt;
+  await confirmQaAdapter(page,receipt);
   const boot = await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('bootstrap'));
   receipt.nativeBootstrapMs = performance.now() - launchedAt;
   if (!boot?.settings || !Array.isArray(boot.entries))
@@ -295,6 +296,15 @@ try {
       // Keep reached milestones when a large scene is interrupted before
       // materials settle. A complete profile still requires the checks below.
       const firstDraw=await page.evaluate(()=>window.firstDraw);
+      {
+        const actual=await page.locator(viewport).filter({visible:true}).first().evaluate(canvas=>{
+          const gl=canvas.getContext('webgl2'),info=gl?.getExtension('WEBGL_debug_renderer_info');
+          return info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):'unknown';
+        });
+        console.log('VIEWPORT ADAPTER',actual);
+        if(adapterFlags)expect(actual).toBe(receipt.renderer);
+        receipt.renderer=actual;
+      }
       console.log('DRAW '+JSON.stringify({map:project.title,bspCount:project.bspCount,first,firstDraw}));
       // Real reversible toolbar action with a visible result, timed from map open.
       const grid=page.getByRole('button',{name:'Toggle grid',exact:true});

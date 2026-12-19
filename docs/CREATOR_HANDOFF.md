@@ -1,5 +1,41 @@
 # Spark creator handoff
 
+## Asset Library · Windows 9ad58c70
+
+Open **Level Editor → Asset Library**. Use **All sources** to include connected maps. Choose a map to narrow the search. **Browse sources → Link folder** adds another map directory. Use **Rescan** after replacing files. Open a ZIP through Browse sources before searching its tags.
+
+- **Find textures and other tags.** Change **Models and sounds** to **Bitmaps & textures**, **Materials & shaders**, **Model tags**, **Animations**, **HUD & menus**, **Effects & particles**, **Levels, BSPs & skies**, **AI & dialogue** or **All map tags**. Search by path or tag class. Hover a loaded result for its source and direct reference count. Click to open it in Tag editor. An object in Other maps loads the map’s previews on click. Drag a supported object directly to place it.
+- **Check editing kit files.** Choose **Editing kit tags** in the map selector. Select a category or search by relative path. **Find in maps** looks up the path without the extension. Check the class and source before using a match. A match can be a different version of the asset. This is a file listing for recognized tag extensions in configured and detected kit folders. It does not validate file contents or place loose files.
+- **Reuse assets.** Click the star on a model or sound, enter a collection name and choose **Save to collection**. Select the collection under **My collections** in the type list. Load the original source if prompted. Use the star again to remove a bookmark. Collections are local shortcuts. They do not copy or package files, and changing a collection is separate from project Undo.
+- **Check placements.** Drop onto a visible surface, inspect the result and use Ctrl+Z or Ctrl+Y to undo or redo. Save with Ctrl+S. A scene preview alone cannot establish native compatibility. Keep the source map and its matching resource files available. For source transfer and compilation limits, see the tag workflows below.
+
+The Windows build from 9ad58c70210186c8306229d64252fb723944119f has SHA-256 b746b2b749f74b4df27554b76014d6e48268d207cd963d72117547c0e7bdc887. Eight Blood Gulch and eight A10 previews matched the pinned digests. Fourteen native tests included a 252-file CE weapon transfer. Seventeen simulated desktop workflows covered category search, kit lookup, collections, drag and drop and source history. These checks do not certify every edition or in-game output.
+
+### Package and runtime evidence
+
+The installed shelf test placement added a Warthog to Blood Gulch (186 to 187 objects). Undo, Redo, Save, reopen, the Garage collection and bitmap filter passed. Rifle, pistol and Warthog thumbnails each filled 90% of their limiting dimension without touching an edge. The cold drop took 18.95 seconds to commit. Extraction and native dependency processing remain costly. The preview is separate from commit.
+
+A second test used the installed executable in a disposable library. It imported a Timberland boulder (8 files), a Sidewinder Ghost (247) and a Death Island pistol (252) into Blood Gulch. The pistol was copied from Timberland after import and pasted after closing Death Island. Position edits, Undo, Redo, Save, app restart and reopening passed. Invader compiled the CE project. The ZIP round trip through a fresh library reproduced the exact cache. Forerunner rendered frames and advanced local Slayer. Its item log showed the namespaced pistol at 104.75, −162.16, 0.04. This was automated offline gameplay. Driving the Ghost, firing the pistol and listening for audio were outside this test.
+
+- CE cache SHA-256 `13fd923fae9b93ce50ef661751277eec4dfe87a8e4e669d3786a541d4fc23832`
+- Forerunner SHA-256 `50ae8be858c93621a9c8d99df7db5e9bc78c5d41154bd5baa036393fa06a838c`
+- Captured frame SHA-256 `fbc5e994439338a810f6eec92f399c3069611ce26d7ab06b9884e23db5fe8d37`
+
+Temporary test files were retired. The runtime renderer was not pinned. Spark’s test WebView used the integrated Radeon. Two earlier attempts stopped on sustained GPU pressure.
+
+### Packaged viewport profile
+
+One sequential 1440 × 900 profile per GPU with fresh isolated libraries and the same maps. The running viewport reported its D3D11 adapter. OS file caches were not cleared. All times are milliseconds from opening the map except the final two columns. Grid measures completion of a real grid toggle, including UI automation. Search measures two animation frames after a filter change. Frame intervals measure animation callbacks during movement.
+
+| GPU | Map | First draw | Grid | First thumbnail | Textures settled | Median search | 95th percentile frame interval |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Radeon integrated | Blood Gulch CE | 661 | 2586 | 2261 | 4371 | 36 | 32 |
+| RTX 4070 Ti | Blood Gulch CE | 604 | 2488 | 2156 | 4066 | 30 | 30 |
+| Radeon integrated | A10 MCC | 2458 | 4824 | 4704 | 13400 | 74 | 63 |
+| RTX 4070 Ti | A10 MCC | 2189 | 4777 | 3943 | 13074 | 52 | 55 |
+
+The Blood Gulch 200 ms target remains open. A separate integrated run reached first draw at 888 ms. Counts matched across adapters at 124 shaders / 15 lightmaps / 176 details for Blood Gulch and 172 / 309 / 237 for A10. This checks coverage, not pixel equivalence. Windows defaults were unchanged. The QA-only SPARK_QA_RADEON_LUID selector takes the current Windows high,low pair in decimal and rejects a different reported renderer. Adapter identifiers can change after restart.
+
 ## Windows Latest 1a745bfd · Passage and terrain checks
 
 [Fit a passage or blend a border](BSP_WORKSHOP.md#fit-a-corridor-and-blend-a-terrain-edge). Build Latest.bat promoted 1a745bfdba78f239dd2df3653639cd38961fdeb6. GuiltySpark.exe SHA-256 defc711c69d11b83ed712690688b5b540aab19b73214efcc33e29b8cc9cf4fce. The startup record matched the installed executable. The installed terrain test used two prepared tiles. Blend, Save, Undo, Save, Redo and reopening preserved one seam and the destination heights.

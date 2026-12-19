@@ -1,4 +1,4 @@
-import { windowsResources, intensivePressure, capturePlan, assertQaOutputPath, beginQaStorage, waitForQaExit, stopQaProcess } from './native-qa-storage.mjs';
+import { adapterFlags, confirmQaAdapter, windowsResources, intensivePressure, capturePlan, assertQaOutputPath, beginQaStorage, waitForQaExit, stopQaProcess } from './native-qa-storage.mjs';
 // Opt-in real desktop acceptance. Separate WebViews, native ownership and disk
 // journals; never substitutes IPC responses or touches the user's projects.
 import fs from 'node:fs/promises';
@@ -127,12 +127,13 @@ async function launchNative(library='library',profile='webview'){
   }
   const server=net.createServer();await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const port=server.address().port;await new Promise(resolve=>server.close(resolve));
   debugPort=port;
-  child=spawn(app,[],{windowsHide:true,stdio:'ignore',env:{...process.env,GUILTY_SPARK_DATA_DIR:path.join(root,library),WEBVIEW2_USER_DATA_FOLDER:path.join(root,profile),WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:`--remote-debugging-port=${port}`}});
+  child=spawn(app,[],{windowsHide:true,stdio:'ignore',env:{...process.env,GUILTY_SPARK_DATA_DIR:path.join(root,library),WEBVIEW2_USER_DATA_FOLDER:path.join(root,profile),WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:`--remote-debugging-port=${port}${adapterFlags}`}});
   await finishStorage.trackProcess(child);
   await expect.poll(()=>fetch(`http://127.0.0.1:${port}/json/version`).then(r=>r.ok,()=>false)).toBe(true);browser=await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
   try{await expect.poll(()=>pages().length).toBeGreaterThan(0);}
   catch(error){report.startupPages=await Promise.all(browser.contexts().flatMap(context=>context.pages()).map(async page=>({url:page.url(),title:await page.title().catch(()=>''),body:(await page.locator('body').innerText().catch(()=>'')).slice(0,1200)})));throw error;}
   main=pages()[0];main.on('pageerror',error=>report.errors.push(String(error)));
+  await confirmQaAdapter(pages()[0],report);
   if(profilePreview){
     const windowMs=performance.now()-started;
     if(!report.previewProfile)report.previewProfile={appWindowMs:windowMs,conditions:'Fresh application/profile; OS file cache not cleared; same embedded app, source, settings and readiness checks',calls:[]};
@@ -1121,7 +1122,7 @@ try{
 
     report.threeMap.stage='install the recipient ZIP in a private runtime';
     const runtime=await finishStorage.createScratch('asset-runtime');
-    const engine=path.resolve(process.env.SPARK_QA_SHARED_MAP_FORERUNNER),runtimeInputs=['halo.exe','SDL3.dll','maps/ui.map'];
+    const engine=path.resolve(process.env.SPARK_QA_SHARED_MAP_FORERUNNER),runtimeInputs=['halo.exe','SDL3.dll','openxr_loader.dll','maps/ui.map'];
     await fs.mkdir(path.join(runtime,'maps'));
     const inputHashes=await Promise.all(runtimeInputs.map(file=>hash(path.join(engine,file))));
     for(const [index,file] of runtimeInputs.entries()){
